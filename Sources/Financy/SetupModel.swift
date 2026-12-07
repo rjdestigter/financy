@@ -31,15 +31,17 @@ final class SetupModel {
 
     @ObservationIgnored private weak var store: Store?
     /// The account a new profile starts with. It's left out while statements make the real ones, and kept if
-    /// none do.
-    @ObservationIgnored private var starter: [Account] = []
+    /// none do, or if something has come to use it meanwhile (`unusedStarter`).
+    @ObservationIgnored private var starter = Set<UUID>()
     @ObservationIgnored private var generation = 0
+    /// `Store.revision` when `built` was worked out: anything else changing the data since makes it stale.
+    @ObservationIgnored private var builtOn = -1
+    @ObservationIgnored private var forecastTask: Task<Void, Never>?
 
     func start(_ store: Store) {
         guard self.store == nil else { return }
         self.store = store
-        let used = Set(store.data.transactions.map(\.accountID))
-        starter = store.data.accounts.filter { $0.balance == 0 && !used.contains($0.id) }
+        starter = Set(store.data.accounts.map(\.id).filter { store.data.isUntouched($0) })
         if let name = store.setupLaunch.step, let step = Step(name: name) { self.step = step }
         if !store.setupLaunch.files.isEmpty { add(store.setupLaunch.files) }
     }
@@ -104,6 +106,26 @@ final class SetupModel {
         rebuild()
     }
 
+    /// A new name changes nothing else, so it's taken as it is: no statement is read again for a keystroke.
+    func rename(_ account: SetupDraft.Made, to name: String) {
+        guard var result = built, name != account.name else { return }
+        draft.rename(account, to: name, in: &result)
+        built = result
+        forecastSoon()
+    }
+
+    /// A balance typed for an account no statement gave one for. Nil takes it back.
+    func setBalance(_ account: SetupDraft.Made, to balance: Cents?) {
+        guard let store, var result = built else { return }
+        if let balance, draft.setBalance(account, to: balance, in: &result, today: store.today) {
+            built = result
+            forecastSoon()
+        } else {
+            // Taken back, the account goes by its statements again, which means reading them.
+            change(account) { $0.balance = balance }
+        }
+    }
+
     func change(_ account: SetupDraft.Made, _ change: (inout SetupDraft.Edit) -> Void) {
         var edit = self.edit(account)
         change(&edit)
@@ -130,18 +152,26 @@ final class SetupModel {
 
     // MARK: Working it out
 
+    /// The starting account, while nothing uses it. The assistant and the inbox keep working during setup, and
+    /// one of them may have hung a bill on it: then it stays.
+    private func unusedStarter(_ store: Store) -> [Account] {
+        store.data.accounts.filter { starter.contains($0.id) && store.data.isUntouched($0.id) }
+    }
+
     /// A new profile's own data, without the account it starts with.
     private func base(_ store: Store) -> AppData {
         var data = store.data
-        let ids = Set(starter.map(\.id))
-        data.accounts.removeAll { ids.contains($0.id) }
+        let unused = Set(unusedStarter(store).map(\.id))
+        data.accounts.removeAll { unused.contains($0.id) }
         return data
     }
 
     private func rebuild() {
         guard let store else { return }
+        forecastTask?.cancel()
         let result = draft.build(on: base(store), today: store.today)
         built = result
+        builtOn = store.revision
         generation += 1
         let mine = generation
         guard !result.data.transactions.isEmpty else {
@@ -169,7 +199,19 @@ final class SetupModel {
 
     private func refreshForecast() {
         guard let store, let built else { forecast = nil; return }
+        // While what repeats is being looked for again, it's refreshed when that's done.
+        guard !finding else { return }
         forecast = FirstForecast.make(SetupDraft.finish(built, keeping: kept, starter: []), today: store.today)
+    }
+
+    /// The forecast, once typing has stopped for a moment.
+    private func forecastSoon() {
+        forecastTask?.cancel()
+        forecastTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            self?.refreshForecast()
+        }
     }
 
     // MARK: Leaving
@@ -178,9 +220,18 @@ final class SetupModel {
     func finish(opening screen: Screen = .overview) {
         guard let store, !finding else { return }
         if demo { openDemo(); return }
-        // Worked out once more, on the data as it is now.
-        let result = draft.build(on: base(store), today: store.today)
-        store.data = SetupDraft.finish(result, keeping: kept, starter: starter)
+        forecastTask?.cancel()
+        // What's on screen is what's kept. Only when something else has changed the data since (an assistant, the
+        // inbox, a new day) is it worked out once more on the data as it is now; `finish` then looks the kept
+        // items up again, since that makes its transactions afresh.
+        var result = built
+        if result == nil || builtOn != store.revision { result = draft.build(on: base(store), today: store.today) }
+        guard let result else { return }
+        let data = SetupDraft.finish(result, keeping: kept, starter: unusedStarter(store))
+        // An Undo left by something that happened during setup would take the data back to before all this.
+        // Its words stay; setting them again drops the Undo.
+        if let text = store.message { store.message = text }
+        store.data = data
         store.open(screen)
         if screen == .settings { store.focusAssistants = true }
     }

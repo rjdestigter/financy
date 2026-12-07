@@ -180,7 +180,7 @@ struct SetupForecast: View {
                 }
                 stat(forecast.nextPay == nil ? "Going out in six weeks" : "Bills before then", Money.format(forecast.goingOut),
                      forecast.goingOutNames.isEmpty ? "Nothing scheduled" : forecast.goingOutNames.joined(separator: ", "))
-                stat("In \(name) today", Money.format(forecast.account.balance), startNote(forecast.account), warn: startMissing(forecast.account))
+                stat("In \(name) today", Money.format(forecast.current), startNote(forecast), warn: startMissing(forecast.account))
             }
         }
         .padding(22)
@@ -203,11 +203,14 @@ struct SetupForecast: View {
         return !made.hasBalance && !made.files.isEmpty && !model.balanceWasTyped(made)
     }
 
-    func startNote(_ account: Account) -> String {
+    /// Where today's figure comes from: the balance it starts at, and whether anything has been added since.
+    func startNote(_ forecast: FirstForecast) -> String {
+        let account = forecast.account
         guard let made = model.accounts.first(where: { $0.id == account.id }) else { return "" }
         if startMissing(account) { return "The file has no balance: go back to Your accounts and type it in" }
         if made.files.isEmpty || model.balanceWasTyped(made) { return "As you typed it in" }
-        return "As of your last statement, \(Day.monthNames[account.balanceDate.month - 1]) \(account.balanceDate.day)"
+        let dated = "\(Day.monthNames[account.balanceDate.month - 1]) \(account.balanceDate.day)"
+        return forecast.movedSince ? "Your statement's balance of \(dated), and what's come since" : "As of your last statement, \(dated)"
     }
 
     func unpaid(_ cards: [String]) -> some View {

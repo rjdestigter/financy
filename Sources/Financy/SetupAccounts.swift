@@ -18,7 +18,7 @@ struct SetupAccounts: View {
             SetupHeading(eyebrow: "Step 2 of 4", title: "Drop in a statement from each account",
                          lead: "Download the last few months from your bank's website, then drag the files here. Financy makes the accounts, fills in the balances and reads every transaction.")
             dropZone(first: accounts.isEmpty)
-            ForEach(model.files.filter { $0.problem != nil }) { file in
+            ForEach(model.files.filter { $0.problem != nil && $0.apart == nil }) { file in
                 SetupNote(tone: .warn, systemImage: "exclamationmark.triangle") {
                     HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -40,7 +40,7 @@ struct SetupAccounts: View {
                     }
                 }
             }
-            ForEach(model.files.filter { $0.problem == nil && $0.apart != nil }) { file in
+            ForEach(model.files.filter { $0.apart != nil }) { file in
                 whichAccount(file)
             }
             byHand
@@ -93,10 +93,14 @@ struct SetupAccounts: View {
         let other = model.accounts.first { $0.id == file.alongside }
         // Named with the file it came from: before they're renamed, these accounts are all called the same.
         let name = other.map { account in account.files.first.map { "\(account.name) (\($0))" } ?? account.name } ?? "another account"
-        return SetupNote(tone: .plain, systemImage: "questionmark.circle") {
+        return SetupNote(tone: file.problem == nil ? .plain : .warn, systemImage: file.problem == nil ? "questionmark.circle" : "exclamationmark.triangle") {
             VStack(alignment: .leading, spacing: 8) {
                 Text("\(Text(file.fileName).font(SetupType.bodySemibold)) doesn't say which account it's from. It's laid out like \(name), so it may be more of that one.")
                     .fixedSize(horizontal: false, vertical: true)
+                // Taken as its own account, it couldn't be read for certain. It can still be more of the other.
+                if let problem = file.problem {
+                    Text("As its own account: \(problem)").fixedSize(horizontal: false, vertical: true)
+                }
                 Picker("", selection: Binding(get: { file.apart ?? true }, set: { model.setApart($0, file: file.id) })) {
                     Text("Its own account").tag(true)
                     Text("More of \(other?.name ?? "that one")").tag(false)
@@ -192,7 +196,7 @@ struct SetupAccountRow: View {
             if !typing { name = account.name }
             return
         }
-        model.change(account) { $0.name = typed }
+        model.rename(account, to: typed)
     }
 
     var kindMenu: some View {
@@ -238,14 +242,46 @@ struct SetupAccountRow: View {
         } else {
             // The file has no balance in it, and the forecast needs somewhere to start.
             VStack(alignment: .trailing, spacing: 3) {
-                CentsField(title: account.kind.isDebt ? "Owed today" : "Balance today",
-                           cents: Binding(get: { model.edit(account).balance ?? 0 }, set: { v in model.change(account) { $0.balance = v } }))
-                    .frame(width: 120)
+                SetupBalanceField(title: account.kind.isDebt ? "Owed today" : "Balance today", value: model.edit(account).balance) {
+                    model.setBalance(account, to: $0)
+                }
+                .frame(width: 120)
                 Text(account.kind.isDebt ? "Owed today: not in the file" : "Balance today: not in the file")
                     .font(SetupType.detail).foregroundStyle(model.balanceWasTyped(account) ? Palette.mute : Palette.warn)
             }
         }
     }
+}
+
+/// A balance that may not have been typed yet. An empty field is no balance, and stays none when it's only been
+/// clicked into: nothing is a different answer from zero.
+struct SetupBalanceField: View {
+    var title: String
+    var value: Cents?
+    var set: (Cents?) -> Void
+    private let textState = State<String>(initialValue: "")
+    private var text: String { get { textState.wrappedValue } nonmutating set { textState.wrappedValue = newValue } }
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("", text: textState.projectedValue, prompt: Text("Type it in").foregroundColor(Palette.faint))
+            .textFieldStyle(.plain).font(Typo.body).multilineTextAlignment(.trailing).monospacedDigit()
+            .focused($focused)
+            .onAppear { text = shown }
+            .onChange(of: value) { _, _ in if !focused { text = shown } }
+            // Each keystroke is passed on, as in `CentsField`: a button pressed right after typing sees the amount.
+            .onChange(of: text) { _, typed in
+                guard focused else { return }
+                let trimmed = typed.trimmingCharacters(in: .whitespaces)
+                let amount = trimmed.isEmpty ? nil : Money.parse(trimmed)
+                if trimmed.isEmpty || amount != nil, amount != value { set(amount) }
+            }
+            .onChange(of: focused) { _, on in if !on { text = shown } }
+            .inputChrome(focused: focused)
+            .accessibilityLabel(title)
+    }
+
+    var shown: String { value.map(CentsField.render) ?? "" }
 }
 
 /// A name, a kind and what's in it, for an account with no statement. Calls back with no kind when cancelled.

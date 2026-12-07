@@ -14,6 +14,8 @@ struct SetupView: View {
                 .frame(width: 252)
             Hairline(vertical: true)
             VStack(spacing: 0) {
+                // What the app has to say is said here too: a profile that couldn't be opened, a file the inbox took in.
+                if let message = store.message { Banner(text: message, undo: store.undoAction) { store.message = nil } }
                 ScrollView {
                     Group {
                         switch model.step {
