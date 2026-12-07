@@ -237,7 +237,11 @@ public enum RegularItems {
                 .sorted { ($0.value.count, $1.key) > ($1.value.count, $0.key) }.prefix(3).compactMap { $0.value.first }
             // A date moved off a holiday isn't on its usual weekday: the day after and before are tried too.
             let tried = anchors + anchors.prefix(1).flatMap { [$0.adding(days: 1), $0.adding(days: -1)] }
-            families.append((tried.flatMap { each(.weekly(weeks: weeks, anchor: $0)) }, within, 3))
+            // A schedule gives no dates before the one it counts from, and the first date seen may be the one
+            // that was moved: each is taken back, whole periods at a time, to before the first.
+            let from = first.adding(days: -10)
+            let reaching = tried.map { $0 > from ? $0.adding(days: -((from.days(until: $0) + step - 1) / step) * step) : $0 }
+            families.append((reaching.flatMap { each(.weekly(weeks: weeks, anchor: $0)) }, within, 3))
         }
         switch gap {
         case ...10:
@@ -293,7 +297,11 @@ public enum RegularItems {
                 // Most dates on the day, nearly all near it, and few gaps.
                 guard exact * 5 >= days.count * 2, (exact + close) * 5 >= days.count * 4, missed * 10 <= inside.count * 3, let earliest else { continue }
                 let score = exact * 3 + close * 2 - missed * 3 - stray * 3
-                if score > (best?.score ?? Int.min) { best = Fit(schedule: schedule, first: earliest, score: score) }
+                guard score > (best?.score ?? Int.min) else { continue }
+                // It counts from the first date it asked for that was answered.
+                var kept = schedule
+                if case .weekly(let weeks, _) = kept.recurrence { kept.recurrence = .weekly(weeks: weeks, anchor: earliest) }
+                best = Fit(schedule: kept, first: earliest, score: score)
             }
         }
         return best

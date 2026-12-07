@@ -124,6 +124,21 @@ struct RegularItemChecks {
         expect(all.count == 8 && all.prefix(2).allSatisfy { $0.direction == .income } && all[2].name == "Rent Maple Court", "\(all.map(\.name))")
     }
 
+    /// The first payment seen can be the one a holiday moved: every second Friday, starting with the Thursday
+    /// before Christmas.
+    func firstOneMoved() {
+        var book = Book()
+        for day in [Day(2026, 12, 24), Day(2027, 1, 8), Day(2027, 1, 22)] { book.add(book.chequing, day, "DIRECT DEPOSIT LAKESIDE DENTAL", 1500) }
+        let pay = book.found("Lakeside")
+        expect(pay.count == 1 && pay.first?.schedule.label == "Every 2 weeks on Fri · business day before if needed", "\(pay.map(\.schedule.label))")
+        expect(pay.first?.schedule.start == Day(2026, 12, 25) && pay.first?.timesSeen == 3)
+        // Scheduled, each payment is tied to its own date, the first to the holiday it was moved from.
+        var data = book.data
+        guard let item = pay.first else { return }
+        let rule = data.schedule(item)
+        expect(Set(data.transactions.filter { $0.ruleID == rule.id }.compactMap(\.fulfills)) == [Day(2026, 12, 25), Day(2027, 1, 8), Day(2027, 1, 22)])
+    }
+
     /// Shopping that happens often, or now and then, on no particular day isn't regular. Nor is something that
     /// stopped, or that's been seen too little to tell.
     func whatIsNotRegular() {
