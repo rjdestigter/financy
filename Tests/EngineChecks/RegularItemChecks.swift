@@ -1,0 +1,197 @@
+import Foundation
+import FinanceCore
+
+/// Finding what repeats in transactions. Every payee and amount is made up.
+struct RegularItemChecks {
+    /// A household with a chequing account, a card and a savings account, and transactions added by hand.
+    struct Book {
+        var data = Seed.blank(today: Day(2026, 12, 7))
+        let chequing = Account(name: "Everyday Chequing", kind: .chequing, balance: 0, balanceDate: Day(2026, 1, 1), importKey: "5551234")
+        let visa = Account(name: "Rewards Visa", kind: .creditCard, balance: 0, balanceDate: Day(2026, 1, 1), importKey: "5560")
+        let savings = Account(name: "Rainy Day Savings", kind: .savings, balance: 0, balanceDate: Day(2026, 1, 1), importKey: "9990001")
+        var count = 0
+
+        init() {
+            data.accounts = [chequing, visa, savings]
+            // Each account's statements run to early December.
+            for account in [chequing, visa, savings] { add(account, Day(2026, 12, 4), "ONE-OFF PURCHASE \(account.name)", -1.00) }
+        }
+
+        mutating func add(_ account: Account, _ day: Day, _ payee: String, _ dollars: Double) {
+            count += 1
+            data.transactions.append(Transaction(accountID: account.id, date: day, payee: payee, amount: Money.cents(dollars), importHash: "check|\(count)"))
+        }
+
+        /// The same payee and amount on one day of each of these months of 2026.
+        mutating func monthly(_ account: Account, _ payee: String, _ dollars: Double, day: Int, months: ClosedRange<Int>) {
+            for m in months { add(account, Day(2026, m, day), payee, dollars) }
+        }
+
+        func found(_ name: String) -> [RegularItem] {
+            RegularItems.find(in: data).filter { $0.name.lowercased().hasPrefix(name.lowercased()) }
+        }
+    }
+
+    /// The demo household's transactions, with its scheduled items taken away, give them back: the same dates
+    /// over the coming year, the same amounts where they're fixed, and none of the day-to-day shopping.
+    func findsTheDemoSchedule() {
+        let today = Day(2026, 12, 7)
+        var data = Demo.make(today: today)
+        let had = data.rules.filter { !$0.isEstimate && !$0.name.hasPrefix("Extra spending") }
+        expect(had.count == 18, "\(had.count) scheduled items in the demo")
+        data.rules = []
+        data.mortgage = nil
+        for i in data.transactions.indices {
+            data.transactions[i].ruleID = nil; data.transactions[i].fulfills = nil
+            data.transactions[i].isTransfer = false; data.transactions[i].categoryID = nil
+        }
+        let items = RegularItems.find(in: data)
+        let calendar = BusinessCalendar(years: 2026...2028, settings: data.settings)
+        func dates(_ s: Schedule) -> [Day] { s.occurrences(from: today, through: today.adding(days: 365), calendar: calendar).map(\.actual) }
+
+        var matched = Set<String>()
+        for rule in had {
+            guard let item = items.first(where: { $0.accountID == rule.accountID && $0.name.lowercased().hasPrefix(rule.name.lowercased()) }) else {
+                expect(false, "\(rule.name) wasn't found")
+                continue
+            }
+            matched.insert(item.id)
+            expect(dates(item.schedule) == dates(rule.schedule), "\(rule.name): \(item.schedule.label), was \(rule.schedule.label)")
+            expect(item.isSure && item.timesSeen >= 20, "\(rule.name) seen \(item.timesSeen) times")
+            expect(item.matchText.count == 1 && rule.name.lowercased().contains(item.matchText[0]) || item.matchText[0].contains(rule.name.lowercased()), "\(rule.name): \(item.matchText)")
+            if case .fixed(let amount) = rule.amount, amount > 0, rule.bill == nil { expect(item.amount == amount && !item.varies, "\(rule.name): \(item.amount)") }
+            if case .steps = rule.amount { expect(item.amount == rule.amount.amount(on: today) && !item.varies, "\(rule.name): \(item.amount)") }
+            if case .seasonal = rule.amount { expect(item.varies, "\(rule.name) varies") }
+            // A transfer is one when its other side is in an account's transactions. The TFSA's isn't.
+            let toSeen = rule.toAccountID.map { to in data.transactions.contains { $0.accountID == to && $0.amount == item.amount } } ?? false
+            expect(item.direction == (rule.direction == .transfer && !toSeen ? .expense : rule.direction), "\(rule.name): \(item.direction)")
+            if toSeen { expect(item.toAccountID == rule.toAccountID, "\(rule.name) goes to the wrong account") }
+        }
+        // Besides those: the mortgage payment, and a few things bought on the same day two years running.
+        let others = items.filter { !matched.contains($0.id) }
+        expect(others.filter(\.isSure).map(\.name) == ["Mortgage payment"], "\(others.filter(\.isSure).map(\.name))")
+        expect(others.filter { !$0.isSure }.allSatisfy { if case .yearly = $0.schedule.recurrence { return $0.timesSeen == 2 } else { return false } })
+        for shop in ["Safeway", "Sobeys", "Costco", "Tim Hortons", "Starbucks", "Shell", "Esso", "SkipTheDishes", "Walmart", "Amazon", "Visa payment", "Interest"] {
+            expect(!items.contains { $0.name.lowercased().hasPrefix(shop.lowercased()) }, "\(shop) isn't a regular item")
+        }
+        expect(items.first?.direction == .income && items.prefix(3).allSatisfy { $0.direction == .income }, "income first")
+    }
+
+    /// Dates that keep to a schedule, allowing for weekends, holidays and a day or two's delay in posting.
+    func schedules() {
+        var book = Book()
+        // Every Friday.
+        for week in 0..<8 { book.add(book.chequing, Day(2026, 10, 9).adding(days: week * 7), "ALLOWANCE TO SAM", -20) }
+        // Every second Friday, the Thursday before when Friday is Good Friday.
+        for day in [Day(2026, 1, 9), Day(2026, 1, 23), Day(2026, 2, 6), Day(2026, 2, 20), Day(2026, 3, 6), Day(2026, 3, 20), Day(2026, 4, 2), Day(2026, 4, 17), Day(2026, 5, 1)] {
+            book.add(book.chequing, day, "PAYROLL DEPOSIT NORTHWIND LOGISTICS 00\(day.day)417", 2480.12)
+        }
+        for more in 1...15 { book.add(book.chequing, Day(2026, 5, 1).adding(days: more * 14), "PAYROLL DEPOSIT NORTHWIND LOGISTICS 00\(more)93", 2480.12) }
+        // The 15th, or the next business day.
+        for day in [Day(2026, 6, 15), Day(2026, 7, 15), Day(2026, 8, 17), Day(2026, 9, 15), Day(2026, 10, 15), Day(2026, 11, 16)] {
+            book.add(book.chequing, day, "RENT MAPLE COURT", -1650)
+        }
+        // The 11th, sometimes posted a day or two late.
+        for (month, day) in [(6, 11), (7, 12), (8, 11), (9, 13), (10, 11), (11, 11)] { book.add(book.visa, Day(2026, month, day), "STREAMING CO 866-555-0100", -16.99) }
+        // The last day of the month.
+        for month in 5...11 { book.add(book.chequing, Day(2026, month, Day.daysIn(2026, month)), "MONTHLY PLAN FEE", -4) }
+        // The 15th and the last day of the month, early when that's a weekend.
+        for day in [Day(2026, 7, 15), Day(2026, 7, 31), Day(2026, 8, 14), Day(2026, 8, 31), Day(2026, 9, 15), Day(2026, 9, 30), Day(2026, 10, 15), Day(2026, 10, 30), Day(2026, 11, 13), Day(2026, 11, 30)] {
+            book.add(book.chequing, day, "DIRECT DEPOSIT HARBOUR CLINIC", 1840.55)
+        }
+        // Every four weeks, which no day of the month keeps up with.
+        for visit in 0..<8 { book.add(book.visa, Day(2026, 4, 21).adding(days: visit * 28), "DOG GROOMING SALON", -85) }
+        // Once a year.
+        for year in [2024, 2025, 2026] { book.add(book.chequing, Day(year, 3, 10), "HOME INSURANCE PREMIUM", -1284.00) }
+
+        func label(_ name: String) -> String { book.found(name).first?.schedule.label ?? "not found" }
+        expect(label("Allowance") == "Weekly on Fri", label("Allowance"))
+        expect(label("Northwind") == "Every 2 weeks on Fri · business day before if needed", label("Northwind"))
+        expect(label("Rent") == "Monthly on the 15th · business day after if needed", label("Rent"))
+        expect(label("Streaming") == "Monthly on the 11th", label("Streaming"))
+        expect(label("Monthly Plan Fee") == "Monthly on the last day of the month", label("Monthly Plan Fee"))
+        expect(label("Harbour") == "Twice a month, the 15th and last day of the month · business day before if needed", label("Harbour"))
+        expect(label("Dog Grooming") == "Every 4 weeks on Tue", label("Dog Grooming"))
+        expect(label("Home Insurance") == "Yearly on Mar 10th", label("Home Insurance"))
+
+        // What each is: the bank's words and numbers aren't part of the name, and the text kept finds the next one.
+        let pay = book.found("Northwind").first
+        expect(pay?.name == "Northwind Logistics" && pay?.matchText == ["payroll deposit northwind logistics"], "\(String(describing: pay?.name)) \(String(describing: pay?.matchText))")
+        expect(pay?.direction == .income && pay?.amount == 248_012 && pay?.varies == false && pay?.timesSeen == 24 && pay?.yearly == 248_012 * 26)
+        let streaming = book.found("Streaming").first
+        expect(streaming?.name == "Streaming Co" && streaming?.matchText == ["streaming co"] && streaming?.accountID == book.visa.id && streaming?.direction == .expense)
+        let all = RegularItems.find(in: book.data)
+        expect(all.count == 8 && all.prefix(2).allSatisfy { $0.direction == .income } && all[2].name == "Rent Maple Court", "\(all.map(\.name))")
+    }
+
+    /// Shopping that happens often, or now and then, on no particular day isn't regular. Nor is something that
+    /// stopped, or that's been seen too little to tell.
+    func whatIsNotRegular() {
+        var book = Book()
+        // Forty grocery trips scattered through the year, and coffee most weekdays.
+        for i in 0..<40 { book.add(book.visa, Day(2026, 1, 2).adding(days: (i * i * 7 + i * 3) % 330), "CORNER GROCER #\(1000 + i % 3)", -Double(20 + (i * 37) % 90)) }
+        for i in 0..<120 where i % 7 < 5 && i % 3 != 0 { book.add(book.visa, Day(2026, 6, 1).adding(days: i), "COFFEE SHOP", -4.50) }
+        // Three visits about a month apart, on different days.
+        for day in [Day(2026, 8, 10), Day(2026, 9, 12), Day(2026, 10, 9)] { book.add(book.visa, day, "NOODLE HOUSE", -32.40) }
+        // A subscription that ended in the spring.
+        book.monthly(book.visa, "OLD MAGAZINE", -9.99, day: 5, months: 1...5)
+        // Seen once; and seen twice a month apart for different amounts.
+        book.add(book.chequing, Day(2026, 11, 3), "FURNITURE BARN", -1234.56)
+        book.add(book.chequing, Day(2026, 10, 20), "CITY HYDRO", -96.10)
+        book.add(book.chequing, Day(2026, 11, 20), "CITY HYDRO", -112.45)
+        expect(RegularItems.find(in: book.data).isEmpty, "\(RegularItems.find(in: book.data).map(\.name))")
+
+        // Twice a month apart for the same amount is found, but flagged as not much to go on.
+        book.monthly(book.chequing, "PARKING PASS", -75, day: 3, months: 10...11)
+        let twice = book.found("Parking")
+        expect(twice.count == 1 && twice[0].isSure == false && twice[0].schedule.label == "Monthly on the 3rd", "\(twice.map(\.schedule.label))")
+        // A third hydro bill makes it regular, with an amount that varies.
+        book.add(book.chequing, Day(2026, 9, 21), "CITY HYDRO", -88.02)
+        let hydro = book.found("City Hydro")
+        expect(hydro.count == 1 && hydro[0].varies && hydro[0].amount == 9_610 && hydro[0].isSure, "\(hydro.map(\.amount))")
+    }
+
+    /// One payee can be two things at once, or one thing whose price went up.
+    func amounts() {
+        var book = Book()
+        // Two subscriptions from one company, on their own days.
+        book.monthly(book.visa, "APP STORE BILL", -3.99, day: 5, months: 5...11)
+        book.monthly(book.visa, "APP STORE BILL", -14.99, day: 20, months: 5...11)
+        let two = book.found("App Store").sorted { $0.amount < $1.amount }
+        expect(two.count == 2 && two.map(\.amount) == [399, 1_499] && two.map(\.schedule.label) == ["Monthly on the 5th", "Monthly on the 20th"], "\(two.map(\.schedule.label))")
+        expect(Set(two.map(\.id)).count == 2 && two.allSatisfy { !$0.varies && $0.timesSeen == 7 })
+
+        // A price that went up: one item, at the new price, with all of its history.
+        book.monthly(book.visa, "STREAMING CO", -16.99, day: 11, months: 3...8)
+        book.monthly(book.visa, "STREAMING CO", -18.99, day: 11, months: 9...11)
+        let streaming = book.found("Streaming")
+        expect(streaming.count == 1 && streaming[0].amount == 1_899 && !streaming[0].varies && streaming[0].timesSeen == 9, "\(streaming.map(\.amount))")
+
+        // A new price seen only once so far isn't taken as settled.
+        book.monthly(book.visa, "CLOUD BACKUP", -5.00, day: 8, months: 5...10)
+        book.add(book.visa, Day(2026, 11, 8), "CLOUD BACKUP", -6.00)
+        let backup = book.found("Cloud Backup")
+        expect(backup.count == 1 && backup[0].varies && backup[0].amount == 500, "\(backup.map(\.amount))")
+    }
+
+    /// Money moving between your own accounts is a transfer, listed once, from the side it leaves. Paying a card
+    /// that's in the app isn't listed: the card's own settings say how it's paid.
+    func transfers() {
+        var book = Book()
+        for month in 6...11 {
+            book.add(book.chequing, Day(2026, month, 16), "TFR-TO 9990001", -300)
+            book.add(book.savings, Day(2026, month, 16), "TFR-FROM 5551234", 300)
+            let owing = Double(900 + month * 37)
+            book.add(book.chequing, Day(2026, month, 12), "VISA PAYMENT", -owing)
+            book.add(book.visa, Day(2026, month, 13), "PAYMENT - THANK YOU", owing)
+            book.add(book.savings, Day(2026, month, Day.daysIn(2026, month)), "INTEREST PAID", 2.10 + Double(month) / 100)
+        }
+        let items = RegularItems.find(in: book.data)
+        expect(items.map(\.name) == ["Interest Paid", "Tfr-To"], "\(items.map(\.name))")
+        let move = items.last
+        expect(move?.direction == .transfer && move?.accountID == book.chequing.id && move?.toAccountID == book.savings.id && move?.amount == 30_000)
+        // With a rate on the account, the forecast works its interest out already.
+        book.data.accounts[2].interestRate = 0.025
+        expect(RegularItems.find(in: book.data).map(\.name) == ["Tfr-To"])
+    }
+}

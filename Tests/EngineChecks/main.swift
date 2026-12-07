@@ -80,6 +80,11 @@ run("CSVChecks.sameLayoutOnTwoAccounts") { try CSVChecks().sameLayoutOnTwoAccoun
 run("CSVChecks.fileThatNamesItsAccounts") { try CSVChecks().fileThatNamesItsAccounts() }
 run("CSVChecks.eachAccountInItsOwnOrder") { try CSVChecks().eachAccountInItsOwnOrder() }
 run("CSVChecks.besideTheReadyMadeReaders") { try CSVChecks().besideTheReadyMadeReaders() }
+run("RegularItemChecks.findsTheDemoSchedule") { RegularItemChecks().findsTheDemoSchedule() }
+run("RegularItemChecks.schedules") { RegularItemChecks().schedules() }
+run("RegularItemChecks.whatIsNotRegular") { RegularItemChecks().whatIsNotRegular() }
+run("RegularItemChecks.amounts") { RegularItemChecks().amounts() }
+run("RegularItemChecks.transfers") { RegularItemChecks().transfers() }
 run("ProjectionTests.projectsAndFindsLowPoint") { ProjectionTests().projectsAndFindsLowPoint() }
 run("ManualTests.cardPaymentClearsCard") { ManualTests().cardPaymentClearsCard() }
 run("ManualTests.markAsPaidTakesItOffTheForecast") { ManualTests().markAsPaidTakesItOffTheForecast() }

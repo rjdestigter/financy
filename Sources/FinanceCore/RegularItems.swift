@@ -1,0 +1,301 @@
+import Foundation
+
+/// Something that repeats in the transactions and isn't scheduled yet: rent, pay, a subscription, a bill.
+/// `RegularItems.find` works these out.
+public struct RegularItem: Identifiable, Hashable, Sendable {
+    /// The account, the direction and the payee, so the same item has the same id each time it's found.
+    public var id: String
+    public var name: String
+    /// Income, an expense, or a transfer when the other side shows up in another of your accounts.
+    public var direction: Direction
+    /// The account it's seen in: where income arrives, or where an expense or transfer leaves from.
+    public var accountID: UUID
+    /// Where a transfer goes.
+    public var toAccountID: UUID?
+    /// The amount each time, positive. When it varies, the middle of the recent ones.
+    public var amount: Cents
+    /// The amount isn't the same each time (a utility bill, pay by the hour), so `amount` is an estimate.
+    public var varies: Bool
+    public var schedule: Schedule
+    /// Text every one of its transactions has in common, which finds the next one.
+    public var matchText: [String]
+    /// How its transactions are already filed, when they agree.
+    public var categoryID: UUID?
+    /// The transactions it was found in, oldest first.
+    public var transactionIDs: [UUID]
+    public var lastSeen: Day
+
+    public var timesSeen: Int { transactionIDs.count }
+    /// Seen three times or more. Twice, a year or a month apart, may be chance.
+    public var isSure: Bool { timesSeen >= 3 }
+    /// What it comes to in a year, positive.
+    public var yearly: Cents { amount * (schedule.recurrence.perYear ?? 1) }
+}
+
+public enum RegularItems {
+    /// What repeats in the transactions that no scheduled item covers yet. Income first, then the biggest over a
+    /// year.
+    ///
+    /// A payee is regular when its dates fit a schedule the app can hold (weekly, every two or four weeks, twice a
+    /// month, monthly, yearly), allowing for weekends and holidays, and it was still happening when the account's
+    /// transactions end. Shopping that happens often but on no particular day isn't.
+    public static func find(in data: AppData) -> [RegularItem] {
+        let years = data.transactions.map(\.date.year)
+        guard let low = years.min(), let high = years.max() else { return [] }
+        let calendar = BusinessCalendar(years: (low - 1)...(high + 1), settings: data.settings)
+        let kinds = Dictionary(data.accounts.map { ($0.id, $0.kind) }, uniquingKeysWith: { a, _ in a })
+        // Where each account's transactions end: an item that stopped well before then has stopped.
+        var ends: [UUID: Day] = [:]
+        for t in data.transactions { ends[t.accountID] = max(ends[t.accountID] ?? t.date, t.date) }
+
+        struct Key: Hashable { var account: UUID; var income: Bool; var words: String }
+        var groups: [Key: [Transaction]] = [:]
+        for t in data.transactions where t.ruleID == nil && t.amount != 0 {
+            guard let kind = kinds[t.accountID], kind.isCash || kind == .creditCard else { continue }
+            let words = self.words(t.payee).joined(separator: " ")
+            guard !words.isEmpty else { continue }
+            groups[Key(account: t.accountID, income: t.amount > 0, words: words), default: []].append(t)
+        }
+
+        /// One payee's transactions, as an item if they keep to a schedule. `tag` tells apart two items with the
+        /// same payee (two subscriptions from one company).
+        func item(_ group: [Transaction], _ key: Key, tag: String = "") -> RegularItem? {
+            guard let end = ends[key.account], let last = group.last else { return nil }
+            guard let fit = fit(group.map(\.date), income: key.income, calendar: calendar) else { return nil }
+            let perYear = fit.schedule.recurrence.perYear ?? 1
+            guard last.date.days(until: end) <= 365 / perYear * 3 / 2 + 5 else { return nil }
+
+            // The amount: what it's been lately when that's settled, otherwise the middle of the recent ones.
+            // Settled is the same every time, or one change (a new price) that's been seen at least twice. A bill
+            // that happens to come to the same amount twice running, after others, still varies.
+            let recent = group.suffix(6).map { abs($0.amount) }
+            let changes = zip(recent, recent.dropFirst()).filter { $0 != $1 }.count
+            let settled = changes == 0 || (changes == 1 && recent.count >= 3 && recent.suffix(2).allSatisfy { $0 == recent.last })
+            let amount = settled ? recent.last! : recent.sorted()[recent.count / 2]
+            // Twice isn't much to go on: both have to be the same amount.
+            if group.count < 3 && !settled { return nil }
+
+            // A transfer, when most of them have their other side in another account: the same amount the other
+            // way within a few days.
+            var others: [UUID: Int] = [:]
+            for t in group {
+                let sides = Set(data.transactions.filter { $0.accountID != t.accountID && $0.amount == -t.amount && abs($0.date.days(until: t.date)) <= 3 }.map(\.accountID))
+                for side in sides { others[side, default: 0] += 1 }
+            }
+            let other = others.max { ($0.value, $0.key.uuidString) < ($1.value, $1.key.uuidString) }.flatMap { $0.value * 5 >= group.count * 3 ? $0.key : nil }
+            // The side the money arrives on is the same transfer seen again; the side it leaves from stands for it.
+            if other != nil && key.income { return nil }
+            // Paying a card that's in the app: the card's own settings say how it's paid, so it isn't scheduled too.
+            if let other, kinds[other] == .creditCard { return nil }
+            // Marked as a move between accounts, with no other account to show for it: nothing to schedule it to.
+            if other == nil && group.filter(\.isTransfer).count * 2 > group.count { return nil }
+
+            let filed = Dictionary(grouping: group.compactMap(\.categoryID), by: { $0 }).max { ($0.value.count, $0.key.uuidString) < ($1.value.count, $1.key.uuidString) }
+            var schedule = fit.schedule
+            schedule.start = fit.first
+            return RegularItem(
+                id: "\(key.account)|\(key.income ? "in" : "out")|\(key.words)\(tag)", name: name(last.payee),
+                direction: other != nil ? .transfer : key.income ? .income : .expense, accountID: key.account, toAccountID: other,
+                amount: amount, varies: !settled, schedule: schedule, matchText: common(group.map(\.payee)).map { [$0] } ?? [],
+                categoryID: other == nil && (filed?.value.count ?? 0) * 2 > group.count ? filed?.key : nil,
+                transactionIDs: group.map(\.id), lastSeen: last.date)
+        }
+
+        var found: [RegularItem] = []
+        for (key, unsorted) in groups where unsorted.count >= 2 {
+            let group = unsorted.sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }
+            // Already scheduled: an item on this account whose text these transactions carry.
+            let sample = (group.last?.payee ?? "").lowercased()
+            if data.rules.contains(where: { r in r.isActive && r.accountID == key.account && r.matchText.contains { !$0.isEmpty && sample.contains($0.lowercased()) } }) { continue }
+            if let m = data.mortgage, m.payFromAccountID == key.account, m.paymentMatchText.contains(where: { !$0.isEmpty && sample.contains($0.lowercased()) }) { continue }
+            // Interest on an account with a rate: the forecast already works it out.
+            if key.income, key.words.contains("interest"), data.account(key.account)?.interestRate != nil { continue }
+
+            // One payee can be several things at once, each with its own amount and day (two subscriptions from
+            // one company): amounts seen three times or more whose dates run alongside each other. Those are tried
+            // each on their own. Amounts that follow one another are one thing whose price changed, and an amount
+            // that's rarely the same twice is one thing that varies: both are tried whole.
+            let stable = Dictionary(grouping: group, by: \.amount).filter { $0.value.count >= 3 }.sorted { $0.key < $1.key }.map(\.value)
+            let alongside = stable.indices.contains { i in
+                stable.indices.contains { j in i < j && stable[i].first!.date <= stable[j].last!.date && stable[j].first!.date <= stable[i].last!.date }
+            }
+            if !alongside, let whole = item(group, key) {
+                found.append(whole)
+                continue
+            }
+            var rest = group
+            for same in stable where same.count < group.count {
+                guard let one = item(same, key, tag: "|\(same[0].amount)") else { continue }
+                found.append(one)
+                let used = Set(one.transactionIDs)
+                rest.removeAll { used.contains($0.id) }
+            }
+            if rest.count >= 2, rest.count < group.count || alongside, let one = item(rest, key, tag: rest.count == group.count ? "" : "|rest") { found.append(one) }
+        }
+        return found.sorted {
+            if ($0.direction == .income) != ($1.direction == .income) { return $0.direction == .income }
+            return ($0.yearly, $1.id) > ($1.yearly, $0.id)
+        }
+    }
+
+    // MARK: Payees
+
+    /// The words of a payee that stay the same from one time to the next, in lower case: reference numbers, card
+    /// and store numbers, phone numbers and dates are left out.
+    static func words(_ payee: String) -> [String] {
+        payee.lowercased().split(whereSeparator: \.isWhitespace).filter { token in
+            token.contains(where: \.isLetter) && token.filter(\.isNumber).count < 3
+        }.map(String.init)
+    }
+
+    /// What banks put in front of a payee's name.
+    private static let prefixes = ["aft", "pre-authorized debit", "pre-authorized credit", "pre-authorized payment", "preauthorized debit",
+                                   "preauthorized credit", "preauthorized payment", "pos purchase", "point of sale purchase",
+                                   "visa debit purchase", "debit card purchase", "online banking", "bill payment", "direct deposit",
+                                   "payroll deposit", "misc payment", "recurring payment", "-", "–", "|"]
+
+    /// A name to show: the payee without its numbers or the bank's own words in front, and not in capitals.
+    static func name(_ payee: String) -> String {
+        let kept = payee.split(whereSeparator: \.isWhitespace).filter { token in
+            token.contains(where: \.isLetter) && token.filter(\.isNumber).count < 3
+        }.map(String.init)
+        var rest = kept
+        var dropped = true
+        while dropped {
+            dropped = false
+            for prefix in prefixes.map({ $0.split(separator: " ").map(String.init) }) where rest.count > prefix.count {
+                if rest.prefix(prefix.count).map({ $0.lowercased() }) == prefix { rest.removeFirst(prefix.count); dropped = true }
+            }
+        }
+        if rest.joined().filter(\.isLetter).count < 3 { rest = kept }
+        let text = rest.joined(separator: " ")
+        return text == text.uppercased() || text == text.lowercased() ? text.capitalized : text
+    }
+
+    /// The longest run of whole words every payee has, in lower case: what the next one will have too. Nil when
+    /// it's too short to tell this payee from another.
+    static func common(_ payees: [String]) -> String? {
+        let all = payees.map { $0.lowercased().split(whereSeparator: \.isWhitespace).map(String.init) }
+        guard var run = all.first else { return nil }
+        for other in all.dropFirst() {
+            // The longest run of words the two share.
+            var best: (start: Int, count: Int) = (0, 0)
+            for i in run.indices {
+                for j in other.indices {
+                    var n = 0
+                    while i + n < run.count, j + n < other.count, run[i + n] == other[j + n] { n += 1 }
+                    if n > best.count { best = (i, n) }
+                }
+            }
+            run = Array(run[best.start..<(best.start + best.count)])
+            if run.isEmpty { return nil }
+        }
+        // Not the bank's punctuation at either end.
+        while let word = run.first, !word.contains(where: \.isLetter) { run.removeFirst() }
+        while let word = run.last, !word.contains(where: \.isLetter) { run.removeLast() }
+        let text = run.joined(separator: " ")
+        guard text.filter(\.isLetter).count >= 4 else { return nil }
+        // The words are a run in every payee, but the space between them may not be the same: then the longest
+        // word stands for it.
+        if payees.allSatisfy({ $0.lowercased().contains(text) }) { return text }
+        return run.filter { $0.filter(\.isLetter).count >= 4 }.max { $0.count < $1.count }
+    }
+
+    // MARK: Fitting a schedule
+
+    struct Fit {
+        var schedule: Schedule
+        /// The first date the schedule asks for that a transaction answers.
+        var first: Day
+        var score: Int
+    }
+
+    /// The schedule these dates keep to, when they keep to one.
+    static func fit(_ dates: [Day], income: Bool, calendar: BusinessCalendar) -> Fit? {
+        let days = Array(Set(dates)).sorted()
+        guard days.count >= 2, let first = days.first, let last = days.last else { return nil }
+        let gaps = zip(days.dropFirst(), days).map { $1.days(until: $0) }.sorted()
+        let gap = gaps[gaps.count / 2]
+
+        // Business days: banks', and for income the payroll ones as well. Money in tends to come early when its
+        // day is a weekend; money out tends to go late.
+        let shifts: [(Shift, CalendarKind)] = income
+            ? [(.keep, .bank), (.before, .payroll), (.before, .bank), (.after, .bank)]
+            : [(.keep, .bank), (.after, .bank), (.before, .bank)]
+        func each(_ recurrence: Recurrence) -> [Schedule] {
+            shifts.map { Schedule(recurrence, shift: $0.0, calendar: $0.1, start: first.adding(days: -10)) }
+        }
+        // Days of the month seen, the commonest first, with the last day and last business day when dates fall there.
+        let seen = Dictionary(grouping: days, by: \.day).sorted { ($0.value.count, $1.key) > ($1.value.count, $0.key) }.map(\.key)
+        let monthEnd: [MonthDay] = days.contains(where: { $0.day >= Day.daysIn($0.year, $0.month) - 3 }) ? [.last, .lastBusinessDay] : []
+
+        /// Candidates, how close a date must be to count, and how many dates it takes to believe it.
+        var families: [(schedules: [Schedule], within: Int, atLeast: Int)] = []
+        func weekly(_ weeks: Int, within: Int) {
+            let step = weeks * 7
+            let anchors = Dictionary(grouping: days, by: { (($0.serial % step) + step) % step })
+                .sorted { ($0.value.count, $1.key) > ($1.value.count, $0.key) }.prefix(3).compactMap { $0.value.first }
+            // A date moved off a holiday isn't on its usual weekday: the day after and before are tried too.
+            let tried = anchors + anchors.prefix(1).flatMap { [$0.adding(days: 1), $0.adding(days: -1)] }
+            families.append((tried.flatMap { each(.weekly(weeks: weeks, anchor: $0)) }, within, 3))
+        }
+        switch gap {
+        case ...10:
+            weekly(1, within: 1)
+        case 11...20:
+            weekly(2, within: 2)
+            let halves = monthEnd + seen.prefix(8).map { MonthDay.day($0) }
+            var pairs: [Schedule] = []
+            for a in seen.prefix(8) {
+                for b in halves {
+                    // The second date comes a week or more after the first.
+                    if case .day(let d) = b { if d - a < 7 { continue } } else if a > 22 { continue }
+                    pairs += each(.twiceMonthly(.day(a), b))
+                }
+            }
+            families.append((pairs, 2, 4))
+        case 21...45:
+            // The day asked for may never be seen when it keeps landing on weekends: days either side are tried.
+            let near = Set(seen.flatMap { d in (-2...2).map { d + $0 } }).filter { (1...31).contains($0) }
+            let ordered = seen + near.subtracting(seen).sorted()
+            families.append(((monthEnd + ordered.map { MonthDay.day($0) }).flatMap { each(.monthly($0)) }, 3, 2))
+            weekly(4, within: 2)
+        case 300...430:
+            let yearDays = Set(days.map { [$0.month, $0.day] })
+            families.append((yearDays.sorted { ($0[0], $0[1]) < ($1[0], $1[1]) }.flatMap { each(.yearly(month: $0[0], .day($0[1]))) }, 5, 2))
+        default:
+            return nil
+        }
+
+        var best: Fit?
+        for family in families where days.count >= family.atLeast {
+            for schedule in family.schedules {
+                let expected = schedule.occurrences(from: first.adding(days: -family.within), through: last.adding(days: family.within), calendar: calendar)
+                guard !expected.isEmpty else { continue }
+                // Each date takes the nearest expected date that's still free.
+                var free = [Bool](repeating: true, count: expected.count)
+                var exact = 0, close = 0, earliest: Day?
+                for day in days {
+                    var pick: Int?
+                    for (i, o) in expected.enumerated() where free[i] {
+                        let off = abs(o.actual.days(until: day))
+                        if off <= family.within, pick.map({ off < abs(expected[$0].actual.days(until: day)) }) ?? true { pick = i }
+                    }
+                    guard let i = pick else { continue }
+                    free[i] = false
+                    if expected[i].actual == day { exact += 1 } else { close += 1 }
+                    earliest = min(earliest ?? expected[i].nominal, expected[i].nominal)
+                }
+                // Expected dates, between the first and last seen, that nothing answered.
+                let inside = expected.indices.filter { expected[$0].actual >= first && expected[$0].actual <= last }
+                let missed = inside.filter { free[$0] }.count
+                let stray = days.count - exact - close
+                // Most dates on the day, nearly all near it, and few gaps.
+                guard exact * 5 >= days.count * 2, (exact + close) * 5 >= days.count * 4, missed * 10 <= inside.count * 3, let earliest else { continue }
+                let score = exact * 3 + close * 2 - missed * 3 - stray * 3
+                if score > (best?.score ?? Int.min) { best = Fit(schedule: schedule, first: earliest, score: score) }
+            }
+        }
+        return best
+    }
+}
