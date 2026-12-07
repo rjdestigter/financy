@@ -440,7 +440,7 @@ final class Store {
             guard let text = BankFormats.text(from: raw) else {
                 throw ImportError.unrecognized("It isn't a text file.")
             }
-            let (format, rows) = try BankFormats.read(text)
+            let (format, rows) = try BankFormats.read(text, accounts: data.accounts)
             guard !rows.isEmpty else { throw ImportError.empty }
             var copy = data
             let outcome = Importer.apply(rows, fileName: url.lastPathComponent, to: &copy, today: today)

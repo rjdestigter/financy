@@ -67,6 +67,19 @@ run("StatementChecks.balanceKeepsItsOwnDay") { try StatementChecks().balanceKeep
 run("StatementChecks.sameIdsInTwoAccounts") { try StatementChecks().sameIdsInTwoAccounts() }
 run("StatementChecks.unknownAndEmpty") { try StatementChecks().unknownAndEmpty() }
 run("StatementChecks.olderEncodings") { try StatementChecks().olderEncodings() }
+run("CSVChecks.dates") { CSVChecks().dates() }
+run("CSVChecks.amounts") { CSVChecks().amounts() }
+run("CSVChecks.separators") { CSVChecks().separators() }
+run("CSVChecks.columnsWithoutAHeader") { CSVChecks().columnsWithoutAHeader() }
+run("CSVChecks.columnsByName") { CSVChecks().columnsByName() }
+run("CSVChecks.doubts") { CSVChecks().doubts() }
+run("CSVChecks.oneSideEmpty") { CSVChecks().oneSideEmpty() }
+run("CSVChecks.whatDoesNotFit") { CSVChecks().whatDoesNotFit() }
+run("CSVChecks.savedLayoutReadsTheNextFile") { try CSVChecks().savedLayoutReadsTheNextFile() }
+run("CSVChecks.sameLayoutOnTwoAccounts") { try CSVChecks().sameLayoutOnTwoAccounts() }
+run("CSVChecks.fileThatNamesItsAccounts") { try CSVChecks().fileThatNamesItsAccounts() }
+run("CSVChecks.eachAccountInItsOwnOrder") { try CSVChecks().eachAccountInItsOwnOrder() }
+run("CSVChecks.besideTheReadyMadeReaders") { try CSVChecks().besideTheReadyMadeReaders() }
 run("ProjectionTests.projectsAndFindsLowPoint") { ProjectionTests().projectsAndFindsLowPoint() }
 run("ManualTests.cardPaymentClearsCard") { ManualTests().cardPaymentClearsCard() }
 run("ManualTests.markAsPaidTakesItOffTheForecast") { ManualTests().markAsPaidTakesItOffTheForecast() }

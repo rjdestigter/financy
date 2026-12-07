@@ -113,6 +113,9 @@ public struct Account: Identifiable, Codable, Hashable, Sendable {
     public var paidFrom: UUID?
     /// Text that identifies this account in bank exports (e.g. "12345678-loan-1" or "1234").
     public var importKey: String?
+    /// How this account's bank lays out its CSV statements, once that's been worked out for one file. The next
+    /// file laid out the same way is read with it.
+    public var csvMapping: CSVMapping? = nil
     public var includeInCash: Bool
     /// Annual interest rate as a fraction (0.0275 = 2.75%). Worked out on each day's balance, paid monthly.
     public var interestRate: Double?
