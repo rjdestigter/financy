@@ -73,6 +73,7 @@ run("CSVChecks.separators") { CSVChecks().separators() }
 run("CSVChecks.columnsWithoutAHeader") { CSVChecks().columnsWithoutAHeader() }
 run("CSVChecks.columnsByName") { CSVChecks().columnsByName() }
 run("CSVChecks.doubts") { CSVChecks().doubts() }
+run("CSVChecks.oneSideEmpty") { CSVChecks().oneSideEmpty() }
 run("CSVChecks.whatDoesNotFit") { CSVChecks().whatDoesNotFit() }
 run("CSVChecks.savedLayoutReadsTheNextFile") { try CSVChecks().savedLayoutReadsTheNextFile() }
 run("CSVChecks.sameLayoutOnTwoAccounts") { try CSVChecks().sameLayoutOnTwoAccounts() }

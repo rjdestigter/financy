@@ -42,6 +42,9 @@ public struct CSVMapping: Codable, Hashable, Sendable {
         case dateOrder
         /// Whether a positive amount is money in or money out.
         case sign
+        /// A lone column of amounts, none negative, sits beside an empty column. The empty one may be its other
+        /// half (money in beside money out) with nothing in it in this file.
+        case columns
     }
 
     public struct Guess: Sendable {
@@ -84,7 +87,12 @@ public struct CSVMapping: Codable, Hashable, Sendable {
             // With no header to go by, a dated row that's wider than the layout, or stops short of a column the
             // layout reads, is laid out some other way. Reading it anyway would take the wrong cells for amounts.
             if header == nil, row.count > width || row.count <= reach { return nil }
-            guard let cents = value(row) else { continue }
+            guard let cents = value(row) else {
+                // A dated row with no amount where the layout looks, but one in a column the layout doesn't read,
+                // is laid out some other way. Passing over it would leave a transaction out without a word.
+                if row.indices.contains(where: { !used.contains($0) && CSVText.number(row[$0])?.decimals == 2 }) { return nil }
+                continue
+            }
             var owing: Cents?
             if let balance, !cell(row, balance).isEmpty {
                 guard let b = CSVText.amount(cell(row, balance)) else { continue }
@@ -242,6 +250,7 @@ public struct CSVMapping: Codable, Hashable, Sendable {
         }
 
         // By what's in them, for whatever the names didn't settle.
+        var lone: Int?
         let money = (0..<width).filter { !taken.contains($0) && columns[$0].isMoney }
         if m.amount == nil && m.debit == nil && m.credit == nil {
             // Two columns side by side, never both filled in on one row and never negative: money out, then money in.
@@ -253,6 +262,7 @@ public struct CSVMapping: Codable, Hashable, Sendable {
                 m.debit = pair; m.credit = pair + 1
             } else if let one = money.first(where: { columns[$0].negatives > 0 }) ?? money.first {
                 m.amount = one
+                lone = one
             } else {
                 return nil
             }
@@ -286,14 +296,34 @@ public struct CSVMapping: Codable, Hashable, Sendable {
 
         // The balance: by name, or the column that runs with the amounts. Either way, how it runs says whether the
         // file counts money owed as positive.
-        let amounts = data.map { m.value($0) }
+        var amounts = data.map { m.value($0) }
         func runs(_ column: Int) -> (oldestFirst: Bool, opposite: Bool)? {
             run(amounts, data.map { CSVText.amount(cell($0, column)) }, oldestFirst: oldestFirst, breaks: breaks)
         }
         if m.balance == nil, let found = money.first(where: { !taken.contains($0) && runs($0) != nil }) {
             m.balance = found; taken.insert(found)
         }
-        let opposite = m.balance.flatMap(runs)?.opposite ?? false
+        var opposite = m.balance.flatMap(runs)?.opposite
+
+        // A lone column of amounts, none negative, beside an empty column: likely one of a pair whose other half
+        // has nothing in it this time (a statement with only withdrawals, or only deposits). Kept as a single
+        // column, a later file's other half would go unread. The balance says which half this is: it falls as
+        // money goes out. Without one, it's left as it is and flagged.
+        if let one = lone, columns[one].negatives == 0 {
+            func empty(_ c: Int) -> Bool { c >= 0 && c < width && !taken.contains(c) && columns[c].filled == 0 }
+            if opposite == true, empty(one + 1) {
+                (m.amount, m.debit, m.credit) = (nil, one, one + 1)
+            } else if opposite == false, empty(one - 1) {
+                (m.amount, m.debit, m.credit) = (nil, one - 1, one)
+            } else if empty(one + 1) || empty(one - 1) {
+                doubts.insert(.columns)
+            }
+            if m.amount == nil {
+                taken.formUnion([one - 1, one, one + 1].filter { $0 == m.debit || $0 == m.credit })
+                amounts = data.map { m.value($0) }
+                opposite = m.balance.flatMap(runs)?.opposite
+            }
+        }
 
         if m.amount != nil {
             // One column of amounts. Most rows of a statement are money going out, so when most are positive the
@@ -302,9 +332,9 @@ public struct CSVMapping: Codable, Hashable, Sendable {
             let positive = signed.filter { $0 > 0 }.count
             if positive * 2 > signed.count { m.amountFlipped = true; doubts.insert(.sign) }
             else if positive * 2 == signed.count { doubts.insert(.sign) }
-            m.balanceFlipped = m.amountFlipped != opposite
+            m.balanceFlipped = m.amountFlipped != (opposite ?? false)
         } else {
-            m.balanceFlipped = opposite
+            m.balanceFlipped = opposite ?? false
         }
 
         // The account: by name, or a column that says the same thing on every row and looks like an account or

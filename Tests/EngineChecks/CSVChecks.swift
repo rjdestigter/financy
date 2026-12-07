@@ -212,6 +212,33 @@ struct CSVChecks {
         expect(settled.mapping.dateOrder == .dayFirst && settled.doubts.isEmpty && settled.rows[1].date == Day(2026, 11, 13))
     }
 
+    /// A statement with only withdrawals, or only deposits, leaves the other column empty. The layout still has
+    /// both, so a later file with the other kind reads in full.
+    func oneSideEmpty() {
+        let onlyOut = """
+        11/30/2026,RENT MAPLE COURT,1650.00,,1830.12
+        12/02/2026,TFR-TO 9990001,200.00,,1630.12
+        12/04/2026,COFFEE SHOP,4.50,,1625.62
+        """
+        let out = read(onlyOut)
+        expect(out.mapping.debit == 2 && out.mapping.credit == 3 && out.mapping.amount == nil && out.mapping.balance == 4, "\(out.mapping)")
+        expect(!out.mapping.balanceFlipped && out.doubts.isEmpty && out.rows.map(\.amount) == [-165_000, -20_000, -450], "\(out.doubts) \(out.rows.map(\.amount))")
+        expect(out.mapping.rows(from: chequingNoHeader)?.map(\.amount) == [248_012, -165_000, -20_000, -1_699, -450], "the deposit in a later file is read")
+
+        let onlyIn = "11/13/2026,PAYROLL NORTHWIND LOGISTICS,,2480.12,3480.12\n11/27/2026,PAYROLL NORTHWIND LOGISTICS,,2480.12,5960.24\n"
+        let into = read(onlyIn)
+        expect(into.mapping.debit == 2 && into.mapping.credit == 3 && into.mapping.balance == 4 && into.doubts.isEmpty, "\(into.mapping) \(into.doubts)")
+        expect(into.rows.map(\.amount) == [248_012, 248_012] && into.mapping.rows(from: chequingNoHeader)?.count == 5)
+
+        // No balance to say which half it is: it's read as one column, flagged, and a later file with something in
+        // the other column is refused, not read with those rows left out.
+        let noBalance = "12/01/2026,RENT MAPLE COURT,1650.00,\n12/02/2026,TFR-TO 9990001,200.00,\n12/04/2026,COFFEE SHOP,4.50,\n"
+        let unsure = read(noBalance)
+        expect(unsure.mapping.amount == 2 && unsure.mapping.debit == nil && unsure.doubts.contains(.columns), "\(unsure.mapping) \(unsure.doubts)")
+        let withDeposit = noBalance + "12/05/2026,PAYROLL NORTHWIND,,2480.12\n12/06/2026,BOOKS,20.00,\n12/07/2026,SHOES,80.00,\n"
+        expect(unsure.mapping.rows(from: withDeposit) == nil, "a row with its amount in a column the layout doesn't read")
+    }
+
     /// Text that isn't a statement gets no guess, and a layout reads only files laid out its way.
     func whatDoesNotFit() {
         expect(CSVMapping.guess("Name,Email,Phone\nSam Sample,sam@example.com,555-0100\n") == nil)
