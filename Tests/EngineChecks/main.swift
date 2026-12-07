@@ -80,6 +80,18 @@ run("CSVChecks.sameLayoutOnTwoAccounts") { try CSVChecks().sameLayoutOnTwoAccoun
 run("CSVChecks.fileThatNamesItsAccounts") { try CSVChecks().fileThatNamesItsAccounts() }
 run("CSVChecks.eachAccountInItsOwnOrder") { try CSVChecks().eachAccountInItsOwnOrder() }
 run("CSVChecks.besideTheReadyMadeReaders") { try CSVChecks().besideTheReadyMadeReaders() }
+run("RegularItemChecks.findsTheDemoSchedule") { RegularItemChecks().findsTheDemoSchedule() }
+run("RegularItemChecks.schedules") { RegularItemChecks().schedules() }
+run("RegularItemChecks.firstOneMoved") { RegularItemChecks().firstOneMoved() }
+run("RegularItemChecks.textThatFindsTheNextOne") { RegularItemChecks().textThatFindsTheNextOne() }
+run("RegularItemChecks.whatIsNotRegular") { RegularItemChecks().whatIsNotRegular() }
+run("RegularItemChecks.amounts") { RegularItemChecks().amounts() }
+run("RegularItemChecks.twoOfTheSame") { RegularItemChecks().twoOfTheSame() }
+run("RegularItemChecks.oneScheduledOfTwo") { RegularItemChecks().oneScheduledOfTwo() }
+run("RegularItemChecks.transfers") { RegularItemChecks().transfers() }
+run("RegularItemChecks.transfersToTwoAccounts") { RegularItemChecks().transfersToTwoAccounts() }
+run("RegularItemChecks.schedulingOne") { RegularItemChecks().schedulingOne() }
+run("RegularItemChecks.importingAScheduledTransfer") { RegularItemChecks().importingAScheduledTransfer() }
 run("ProjectionTests.projectsAndFindsLowPoint") { ProjectionTests().projectsAndFindsLowPoint() }
 run("ManualTests.cardPaymentClearsCard") { ManualTests().cardPaymentClearsCard() }
 run("ManualTests.markAsPaidTakesItOffTheForecast") { ManualTests().markAsPaidTakesItOffTheForecast() }
