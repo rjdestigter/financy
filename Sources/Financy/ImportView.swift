@@ -155,7 +155,7 @@ struct ImportView: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("From an AI assistant").font(Typo.secondaryMedium).foregroundStyle(Palette.ink)
-                Text("An AI assistant you've connected (Claude, or any other that supports MCP) can add receipts and bills, and set up new billers, straight into the app with the finances MCP server. Each change shows here with Undo.")
+                Text("An AI assistant you've connected (Claude, or any other that supports MCP) can add receipts and bills, and set up new billers, straight into the app with the Financy MCP server. Each change shows here with Undo.")
                     .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
             }
             .padding(12)

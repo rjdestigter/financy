@@ -1,7 +1,7 @@
 # Receipt file format, version 1
 
 A receipt is one JSON file, UTF-8, ending in `.json` (`.receipt.json` reads well). The app reads it from
-Import (drop or choose the file), or Claude adds one through the finances MCP server (`docs/mcp.md`).
+Import (drop or choose the file), or Claude adds one through the Financy MCP server (`docs/mcp.md`).
 See `example-receipt.json`.
 
 ## Fields

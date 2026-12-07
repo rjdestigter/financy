@@ -1,7 +1,7 @@
-# The finances MCP server
+# The Financy MCP server
 
-`finances-mcp` lets an AI assistant work in the Finances app: add receipts and utility bills, and set up new
-billers. It's built with the app and ships inside it, at `Finances.app/Contents/MacOS/finances-mcp`, and speaks MCP
+`financy-mcp` lets an AI assistant work in the Financy app: add receipts and utility bills, and set up new
+billers. It's built with the app and ships inside it, at `Financy.app/Contents/MacOS/financy-mcp`, and speaks MCP
 over stdio, so it works with Claude and with any other app that can run a local MCP server (see "Connecting it").
 Nothing in the tools or their answers assumes which assistant is on the other end.
 
@@ -21,13 +21,13 @@ against its own data. If the app isn't running, the server opens it in the backg
 
 ## Staying current
 
-An AI app starts the server once and keeps it running, even after Finances is updated underneath it. So the server
+An AI app starts the server once and keeps it running, even after Financy is updated underneath it. So the server
 holds nothing that can go stale (`AssistantRelay` in `Sources/FinanceCore/AssistantSocket.swift`):
 
 - **The tool list comes from the app.** `tools/list` and the instructions are asked of the running app; only when
   it isn't running does the server offer the list built into it (and it doesn't open the app for that). Tool calls
   go to the app by name, so a server started before an update still runs tools added since.
-- **The AI app is told when the list changes.** Every answer from Finances carries a fingerprint of its tool list,
+- **The AI app is told when the list changes.** Every answer from Financy carries a fingerprint of its tool list,
   and the server checks it every 30 seconds while the AI app is idle (`FINANCES_MCP_WATCH`, in seconds; 0 turns it
   off). When it differs from what was given, the server sends `notifications/tools/list_changed` once, and an app
   that follows MCP asks for the list again.
@@ -40,7 +40,7 @@ holds nothing that can go stale (`AssistantRelay` in `Sources/FinanceCore/Assist
   and receipt or bill files dropped there by hand are imported the same way.
 
 To load a new server after all (for example to pick up a change to the server itself), quit and reopen the AI app, or
-turn the Finances connector off and on in it.
+turn the Financy connector off and on in it.
 
 ## Tools
 
@@ -106,7 +106,7 @@ Claude desktop app: Settings → Developer → Edit Config, then add to `claude_
 ```json
 {
   "mcpServers": {
-    "finances": { "command": "/Applications/Finances.app/Contents/MacOS/finances-mcp" }
+    "financy": { "command": "/Applications/Financy.app/Contents/MacOS/financy-mcp" }
   }
 }
 ```
@@ -114,11 +114,11 @@ Claude desktop app: Settings → Developer → Edit Config, then add to `claude_
 Claude Code:
 
 ```bash
-claude mcp add finances --scope user -- /Applications/Finances.app/Contents/MacOS/finances-mcp
+claude mcp add financy --scope user -- /Applications/Financy.app/Contents/MacOS/financy-mcp
 ```
 
 Any other app that can run a local (stdio) MCP server: give it the same command,
-`/Applications/Finances.app/Contents/MacOS/finances-mcp`, with no arguments. Many read the same `mcpServers` block
+`/Applications/Financy.app/Contents/MacOS/financy-mcp`, with no arguments. Many read the same `mcpServers` block
 as above from their own config file. An assistant that only runs in a browser, or only connects to MCP servers over
 the internet, can't use it: the server has to be started on this Mac.
 
@@ -128,7 +128,7 @@ separate copy of the app on that file.
 ## Trying it by hand
 
 ```bash
-echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_receipts","arguments":{}}}' | /Applications/Finances.app/Contents/MacOS/finances-mcp
+echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_receipts","arguments":{}}}' | /Applications/Financy.app/Contents/MacOS/financy-mcp
 ```
 
 ## Pay statements

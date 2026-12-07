@@ -13,7 +13,7 @@ struct SettingsView: View {
         @Bindable var store = store
         ScrollViewReader { proxy in
         Page(maxWidth: 960, spacing: 0) {
-            SettingsSection(title: "Appearance", detail: "Match your Mac, or keep Finances light or dark.") {
+            SettingsSection(title: "Appearance", detail: "Match your Mac, or keep Financy light or dark.") {
                 Picker("Appearance", selection: $store.appearance) {
                     ForEach(Appearance.allCases) { Text($0.label).tag($0) }
                 }
@@ -195,7 +195,7 @@ struct SettingsView: View {
 
     func saveCopy() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Finances backup \(Day.today()).json"
+        panel.nameFieldStringValue = "Financy backup \(Day.today()).json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try DataFile(url: url).save(store.data) } catch { store.message = "Couldn't save the copy: \(error.localizedDescription)" }
     }

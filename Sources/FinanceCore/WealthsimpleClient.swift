@@ -63,7 +63,7 @@ public enum WealthsimpleKeychain {
         var add = query(account)
         add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        add[kSecAttrLabel as String] = "Finances – Wealthsimple session"
+        add[kSecAttrLabel as String] = "Financy – Wealthsimple session"
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 

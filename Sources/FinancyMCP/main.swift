@@ -1,15 +1,15 @@
 import Foundation
 import FinanceCore
 
-// finances-mcp: the MCP server (stdio, JSON-RPC 2.0, one message per line) that lets an AI assistant work in the
-// Finances app: Claude, or any other app that speaks MCP. It only relays (`AssistantRelay`): the tool list and instructions come from the running app, and each tool
+// financy-mcp: the MCP server (stdio, JSON-RPC 2.0, one message per line) that lets an AI assistant work in the
+// Financy app: Claude, or any other app that speaks MCP. It only relays (`AssistantRelay`): the tool list and instructions come from the running app, and each tool
 // call goes to the app over its local socket (AssistantSocket), whose answer comes back. If the app isn't running,
 // the list built into this binary is offered, and a tool call opens the app in the background first.
 //
-// An AI app keeps a server running across Finances updates, so nothing here should go stale: when the app's tool
+// An AI app keeps a server running across Financy updates, so nothing here should go stale: when the app's tool
 // list changes (it's updated, or opened after the list was given), the AI app is told with
 // notifications/tools/list_changed. The name that app gives when it connects is passed along with each tool call,
-// so the Finances banner can say who made a change.
+// so the Financy banner can say who made a change.
 //
 // It talks to the profile the app has open (Profile menu). FINANCES_DATA points it at another data file, the same as the app (a test copy); that copy of the app is opened
 // with the same setting, and FINANCES_TODAY is passed along too.
@@ -21,13 +21,13 @@ nonisolated var socketPath: String { AssistantSocket.path(dataFile: dataURL) }
 /// Seconds between checks of the app's tool list while the AI app is idle (FINANCES_MCP_WATCH; 0 turns it off).
 let watchInterval = env["FINANCES_MCP_WATCH"].flatMap(Double.init) ?? 30
 
-func log(_ s: String) { FileHandle.standardError.write(Data("finances-mcp: \(s)\n".utf8)) }
+func log(_ s: String) { FileHandle.standardError.write(Data("financy-mcp: \(s)\n".utf8)) }
 
 /// The app this server came in, or the installed one.
 func appBundle() -> URL {
     let exe = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
     let bundle = exe.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    return bundle.pathExtension == "app" ? bundle : URL(fileURLWithPath: "/Applications/Finances.app")
+    return bundle.pathExtension == "app" ? bundle : URL(fileURLWithPath: "/Applications/Financy.app")
 }
 
 /// Opens the app in the background, without taking focus.
@@ -57,7 +57,7 @@ func connection() throws -> Int32 {
         Thread.sleep(forTimeInterval: 0.25)
         if let fd = AssistantSocket.connect(socketPath) { return fd }
     }
-    throw AssistantError("The Finances app didn't start. Open it, then try again.")
+    throw AssistantError("The Financy app didn't start. Open it, then try again.")
 }
 
 // MARK: - The tool list
@@ -126,7 +126,7 @@ func call(_ name: String, _ args: [String: Any]) -> [String: Any] {
         defer { close(fd) }
         let raw = try AssistantSocket.request(fd, try AssistantRelay.toolRequest(name, args, client: listState.client))
         guard let answer = try JSONSerialization.jsonObject(with: raw) as? [String: Any] else {
-            throw AssistantError("The Finances app's answer couldn't be read.")
+            throw AssistantError("The Financy app's answer couldn't be read.")
         }
         noticed(answer["fingerprint"] as? String)
         return result(answer["text"] as? String ?? "", error: answer["ok"] as? Bool != true)
@@ -157,7 +157,7 @@ func handle(_ msg: [String: Any]) {
         if let c = listState.client { log("connected to \(c)") }
         result = ["protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
                   "capabilities": ["tools": ["listChanged": true]],
-                  "serverInfo": ["name": "finances", "version": "relay-\(AssistantRelay.version)"],
+                  "serverInfo": ["name": "financy", "version": "relay-\(AssistantRelay.version)"],
                   "instructions": catalogue().instructions]
     case "ping": result = [:]
     case "tools/list":

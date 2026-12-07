@@ -226,7 +226,7 @@ struct WealthsimpleSignIn: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Sign in to Wealthsimple").font(Typo.section).foregroundStyle(Palette.ink)
-            Text("Read-only: Finances can see balances and activity, and can't trade or move money. The session is kept in your Mac's Keychain; nothing you type or paste here is kept.")
+            Text("Read-only: Financy can see balances and activity, and can't trade or move money. The session is kept in your Mac's Keychain; nothing you type or paste here is kept.")
                 .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
             Picker("", selection: usePasskeyState.projectedValue) {
                 Text("Passkey").tag(true)
@@ -316,8 +316,8 @@ struct WealthsimpleSignIn: View {
                   if (!credential) throw new Error('No passkey.');
                   const text = JSON.stringify(credential.toJSON());
                   try { await navigator.clipboard.writeText(text); } catch { copyResult(text); }
-                  console.info('Copied. Go back to Finances and click Paste and sign in.');
-                  alert('Copied. Go back to Finances and click Paste and sign in.');
+                  console.info('Copied. Go back to Financy and click Paste and sign in.');
+                  alert('Copied. Go back to Financy and click Paste and sign in.');
                 } catch (e) { console.error('Passkey: ' + e.name + ': ' + e.message); alert('Passkey: ' + e.message); }
               }, { once: true, capture: true });
               console.info('Now click anywhere on the Wealthsimple page.');

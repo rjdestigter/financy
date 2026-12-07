@@ -3,13 +3,13 @@ import AppKit
 import FinanceCore
 
 @main
-struct FinancesApp: App {
+struct FinancyApp: App {
     private let storeState = State<Store>(initialValue: Store())
     private var store: Store { get { storeState.wrappedValue } nonmutating set { storeState.wrappedValue = newValue } }
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        WindowGroup("Finances") {
+        WindowGroup("Financy") {
             RootView()
                 .environment(store)
                 .frame(minWidth: 1080, minHeight: 700)
