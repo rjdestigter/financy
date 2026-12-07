@@ -235,6 +235,8 @@ public enum Importer {
         data.transactions.removeAll { replaced.contains($0.id) }
         data.transactions.append(contentsOf: newTx)
         record.added = newTx.count
+        // A payment matched to a scheduled transfer is a move between accounts, and so is its other side.
+        record.needsReview -= data.fileScheduledTransfers(among: Set(newTx.map(\.id)))
         record.replacedManual = replaced.count
         let receipts = data.matchWaitingReceipts()
         if receipts > 0 { record.receiptsMatched = receipts }
@@ -359,5 +361,43 @@ public enum Importer {
                 t.lines = r.filed(bill.lines)
             }
         }
+    }
+}
+
+extension AppData {
+    /// Files what a scheduled transfer accounts for among the transactions just imported (`new`): the payment
+    /// matched to it, and its other side in the account the money goes to (the same amount the other way within
+    /// a few days), whichever of the two came in first. Only what isn't filed yet is touched: a transfer that's
+    /// given a category keeps it. Returns how many of the new ones no longer need a look.
+    mutating func fileScheduledTransfers(among new: Set<UUID>) -> Int {
+        let moves = Dictionary(rules.filter { $0.direction == .transfer && $0.toAccountID != nil }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let days = transactions.filter { new.contains($0.id) }.map(\.date)
+        guard !moves.isEmpty, let low = days.min(), let high = days.max() else { return 0 }
+        var filed = 0
+        func file(_ i: Int) {
+            guard !transactions[i].isFiled else { return }
+            if transactions[i].needsReview && new.contains(transactions[i].id) { filed += 1 }
+            transactions[i].isTransfer = true
+            transactions[i].needsReview = false
+        }
+        // Only what's near the days just imported can be a new payment or the other side of one.
+        let near = transactions.indices.filter { transactions[$0].date >= low.adding(days: -6) && transactions[$0].date <= high.adding(days: 6) }
+        let leaving = near.filter { i in transactions[i].ruleID.map { moves[$0] != nil } ?? false }
+            .sorted { (transactions[$0].date, transactions[$0].id.uuidString) < (transactions[$1].date, transactions[$1].id.uuidString) }
+        var used = Set<Int>()
+        for i in leaving {
+            let t = transactions[i]
+            guard let to = t.ruleID.flatMap({ moves[$0]?.toAccountID }) else { continue }
+            func away(_ k: Int) -> Int { abs(transactions[k].date.days(until: t.date)) }
+            // Each payment has one other side, so two transfers of the same amount keep their own: one already
+            // filed as a move before any other, then the nearest in time.
+            let side = near.filter { transactions[$0].accountID == to && transactions[$0].amount == -t.amount && !used.contains($0) && away($0) <= 3 }
+                .min { (transactions[$0].isTransfer ? 0 : 1, away($0)) < (transactions[$1].isTransfer ? 0 : 1, away($1)) }
+            if let side { used.insert(side) }
+            guard new.contains(t.id) || side.map({ new.contains(transactions[$0].id) }) ?? false else { continue }
+            file(i)
+            if let side, transactions[side].ruleID == nil { file(side) }
+        }
+        return filed
     }
 }
