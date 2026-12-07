@@ -93,7 +93,7 @@ let listState = ListState()
 func appCatalogue() -> AssistantRelay.Catalogue? {
     guard let fd = AssistantSocket.connect(socketPath) else { return nil }
     defer { close(fd) }
-    guard let raw = try? AssistantSocket.request(fd, AssistantRelay.listRequest()) else { return nil }
+    guard let raw = try? AssistantSocket.request(fd, AssistantRelay.listRequest(client: listState.client)) else { return nil }
     return AssistantRelay.Catalogue(answer: raw)
 }
 

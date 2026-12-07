@@ -6,7 +6,10 @@ nonisolated(unsafe) var current = ""
 func expect(_ ok: Bool, _ msg: @autoclosure () -> String = "", file: StaticString = #file, line: UInt = #line) {
     if !ok { failures += 1; print("  ✘ \(current) line \(line) \(msg())") }
 }
+/// CHECKS=<text> runs only the checks with that in their name, while working on one part.
+let only = ProcessInfo.processInfo.environment["CHECKS"].flatMap { $0.isEmpty ? nil : $0 }
 func run(_ name: String, _ body: () throws -> Void) {
+    if let only, !name.contains(only) { return }
     current = name
     let before = failures
     do { try body() } catch { failures += 1; print("  ✘ \(name) threw \(error)") }
@@ -163,6 +166,15 @@ run("RelayChecks.versions") { try RelayChecks().versions() }
 run("RelayChecks.socketRoundTrip") { try RelayChecks().socketRoundTrip() }
 run("RelayChecks.inbox") { try RelayChecks().inbox() }
 run("RelayChecks.client") { try RelayChecks().client() }
+run("RelayChecks.presence") { RelayChecks().presence() }
+run("SetupStatusChecks.newProfile") { SetupStatusChecks().newProfile() }
+run("SetupStatusChecks.typedInByHand") { SetupStatusChecks().typedInByHand() }
+run("SetupStatusChecks.emptyAccountsOfTheirOwn") { try SetupStatusChecks().emptyAccountsOfTheirOwn() }
+run("SetupStatusChecks.onlyWhatStillRepeats") { try SetupStatusChecks().onlyWhatStillRepeats() }
+run("SetupStatusChecks.wholeHousehold") { SetupStatusChecks().wholeHousehold() }
+run("SetupStatusChecks.statementsBehind") { SetupStatusChecks().statementsBehind() }
+run("SetupStatusChecks.noAmounts") { try SetupStatusChecks().noAmounts() }
+run("SetupStatusChecks.listed") { SetupStatusChecks().listed() }
 run("ReadChecks.offByDefault") { try ReadChecks().offByDefault() }
 run("ReadChecks.balances") { try ReadChecks().balances() }
 run("ReadChecks.calendar") { try ReadChecks().calendar() }
@@ -230,5 +242,5 @@ if CommandLine.arguments.contains("demo-bills") { demoBillReport() }
 if let i = CommandLine.arguments.firstIndex(of: "audit") { auditReport(CommandLine.arguments[i + 1]) }
 if let i = CommandLine.arguments.firstIndex(of: "snapshot") { snapshotReport(CommandLine.arguments[i + 1]) }
 if let i = CommandLine.arguments.firstIndex(of: "import") { importReport(Array(CommandLine.arguments[(i + 1)...])) }
-print(failures == 0 ? "All checks passed" : "\(failures) failed")
+print(failures == 0 ? (only.map { "Checks with “\($0)” in their name passed; the rest weren't run" } ?? "All checks passed") : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

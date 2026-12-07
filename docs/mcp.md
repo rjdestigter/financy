@@ -39,6 +39,16 @@ holds nothing that can go stale (`AssistantRelay` in `Sources/FinanceCore/Assist
   while it's open, and moves each file to `Inbox/Done` or `Inbox/Failed` with a note (`name.txt`). Statements
   and receipt or bill files dropped there by hand are imported the same way.
 
+## Knowing an assistant is connected
+
+Settings → AI assistants, and the last step of the first-run setup, say which assistants are connected ("Claude is
+connected."). That's worked out from the server checking in: it asks the app for its tool list when the AI app
+starts it and every 30 seconds after, giving the AI app's name each time, and the app counts one as connected
+until it has been quiet for 75 seconds (`AssistantPresence`). So it means the AI app is open with the Financy
+connector running, and it lapses a little over a minute after that app is quit. Like the name in the banner, it's
+what the server says: the app can't check it. With `FINANCES_MCP_WATCH=0` an assistant shows as connected only for
+a minute or so after each thing it does.
+
 To load a new server after all (for example to pick up a change to the server itself), quit and reopen the AI app, or
 turn the Financy connector off and on in it.
 
@@ -46,6 +56,12 @@ turn the Financy connector off and on in it.
 
 - `get_finance_context`: today's date, categories, catalogue items, billers with their meters, template lines and
   rates, account names and kinds, and receipts waiting for their statement.
+- `get_setup_status`: what's set up and what's missing, for an assistant helping someone get started: the
+  province, accounts, bank statements and regular items (the four a forecast is made from), then pay statements,
+  utility bills, a mortgage, the budget, investments and the retirement plan. Each part says where it stands and
+  how what's missing gets added: a tool, or something you do in the app. It gives names, counts and dates only,
+  never a balance or an amount, so it needs neither switch below (`SetupStatus` in
+  `Sources/FinanceCore/AssistantSetup.swift`).
 - `add_receipt`: a receipt (`docs/receipt-format.md`). Lines plus taxes must equal the total.
 - `add_bill`: a bill from a biller already set up (`docs/bill-format.md`), optionally with the path of its PDF,
   which the app keeps a copy of. Returns the next estimate and any rate changes.
