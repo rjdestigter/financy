@@ -1,0 +1,249 @@
+import Foundation
+import Observation
+import FinanceCore
+
+/// The first-run setup while it's on screen: which step, the statements dropped in, and what's been worked out
+/// from them. Nothing is kept in the data until "Open Financy": the household is worked out again from the
+/// statements on every change (`SetupDraft`), so a file can be taken out or an account renamed at any step.
+@MainActor @Observable
+final class SetupModel {
+    enum Step: Int, CaseIterable, Comparable {
+        case welcome, province, accounts, regular, forecast, sharper
+        static func < (a: Step, b: Step) -> Bool { a.rawValue < b.rawValue }
+        /// What a test copy calls it in FINANCES_SETUP.
+        init?(name: String) {
+            guard let step = Step.allCases.first(where: { "\($0)" == name }) else { return nil }
+            self = step
+        }
+    }
+
+    var step: Step = .welcome
+    /// "Look around first" was chosen: the last screen says goodbye to the demo instead of showing a forecast.
+    var demo = false
+    private(set) var draft = SetupDraft()
+    private(set) var built: SetupDraft.Built?
+    /// What repeats in the statements, and whether that's still being worked out.
+    private(set) var found: [RegularItem] = []
+    private(set) var finding = false
+    private(set) var forecast: FirstForecast?
+    /// The regular items the person ticked or unticked themselves. The rest go by `RegularItem.isSure`.
+    private var chosen: [String: Bool] = [:]
+
+    @ObservationIgnored private weak var store: Store?
+    /// The account a new profile starts with. It's left out while statements make the real ones, and kept if
+    /// none do, or if something has come to use it meanwhile (`unusedStarter`).
+    @ObservationIgnored private var starter = Set<UUID>()
+    @ObservationIgnored private var generation = 0
+    /// `Store.revision` when `built` was worked out: anything else changing the data since makes it stale.
+    @ObservationIgnored private var builtOn = -1
+    @ObservationIgnored private var forecastTask: Task<Void, Never>?
+
+    func start(_ store: Store) {
+        guard self.store == nil else { return }
+        self.store = store
+        starter = Set(store.data.accounts.map(\.id).filter { store.data.isUntouched($0) })
+        if let name = store.setupLaunch.step, let step = Step(name: name) { self.step = step }
+        if !store.setupLaunch.files.isEmpty { add(store.setupLaunch.files) }
+    }
+
+    // MARK: Where you live
+
+    var province: Province {
+        get { store?.data.settings.home ?? .alberta }
+        set {
+            guard let store, store.data.settings.home != newValue else { return }
+            store.data.settings.home = newValue
+            if built != nil { rebuild() }
+        }
+    }
+
+    /// The Mac's time zone says which province this is, so the one that's picked started as a guess.
+    let guessed = Province.guess(timeZone: TimeZone.current.identifier) != nil
+
+    // MARK: Your accounts
+
+    var accounts: [SetupDraft.Made] { built?.accounts ?? [] }
+    var files: [SetupDraft.File] { built?.files ?? [] }
+    func edit(_ account: SetupDraft.Made) -> SetupDraft.Edit { draft.edits[account.key] ?? SetupDraft.Edit() }
+    func balanceWasTyped(_ account: SetupDraft.Made) -> Bool { draft.balanceWasTyped(account) }
+
+    func add(_ urls: [URL]) {
+        for url in urls {
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            let text = (try? Data(contentsOf: url)).flatMap { Self.isText($0) ? BankFormats.text(from: $0) : nil }
+            // The same file dropped twice is one file.
+            if text != nil, draft.drops.contains(where: { $0.fileName == url.lastPathComponent && $0.text == text }) { continue }
+            draft.drops.append(SetupDraft.Drop(fileName: url.lastPathComponent, text: text))
+        }
+        rebuild()
+    }
+
+    /// A PDF or a picture isn't a statement that can be read here, though its bytes would pass for text in an
+    /// old encoding. Text has no zero bytes, unless it's UTF-16, which says so at the start.
+    static func isText(_ data: Data) -> Bool {
+        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) { return true }
+        return !data.starts(with: Array("%PDF".utf8)) && !data.prefix(4096).contains(0)
+    }
+
+    func remove(file id: UUID) {
+        draft.drops.removeAll { $0.id == id }
+        rebuild()
+    }
+
+    /// Takes an account out: the one added by hand, or the files a statement account was read from.
+    func remove(_ account: SetupDraft.Made) {
+        draft.byHand.removeAll { $0.id == account.id }
+        let from = Set(files.filter { $0.accounts.contains(account.id) }.map(\.id))
+        draft.drops.removeAll { from.contains($0.id) }
+        draft.edits[account.key] = nil
+        rebuild()
+    }
+
+    func setApart(_ apart: Bool, file id: UUID) {
+        guard let i = draft.drops.firstIndex(where: { $0.id == id }), draft.drops[i].apart != apart else { return }
+        draft.drops[i].apart = apart
+        rebuild()
+    }
+
+    /// A new name changes nothing else, so it's taken as it is: no statement is read again for a keystroke.
+    func rename(_ account: SetupDraft.Made, to name: String) {
+        guard var result = built, name != account.name else { return }
+        draft.rename(account, to: name, in: &result)
+        built = result
+        forecastSoon()
+    }
+
+    /// A balance typed for an account no statement gave one for. Nil takes it back.
+    func setBalance(_ account: SetupDraft.Made, to balance: Cents?) {
+        guard let store, var result = built else { return }
+        if let balance, draft.setBalance(account, to: balance, in: &result, today: store.today) {
+            built = result
+            forecastSoon()
+        } else {
+            // Taken back, the account goes by its statements again, which means reading them.
+            change(account) { $0.balance = balance }
+        }
+    }
+
+    func change(_ account: SetupDraft.Made, _ change: (inout SetupDraft.Edit) -> Void) {
+        var edit = self.edit(account)
+        change(&edit)
+        guard edit != draft.edits[account.key] else { return }
+        draft.edits[account.key] = edit
+        rebuild()
+    }
+
+    func addByHand(name: String, kind: AccountKind, amount: Cents) {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        draft.byHand.append(SetupDraft.ByHand(name: name.isEmpty ? kind.label : name, kind: kind, amount: amount))
+        rebuild()
+    }
+
+    // MARK: What repeats
+
+    func isOn(_ item: RegularItem) -> Bool { chosen[item.id] ?? item.isSure }
+    var kept: [RegularItem] { found.filter(isOn) }
+
+    func toggle(_ item: RegularItem) {
+        chosen[item.id] = !isOn(item)
+        refreshForecast()
+    }
+
+    // MARK: Working it out
+
+    /// The starting account, while nothing uses it. The assistant and the inbox keep working during setup, and
+    /// one of them may have hung a bill on it: then it stays.
+    private func unusedStarter(_ store: Store) -> [Account] {
+        store.data.accounts.filter { starter.contains($0.id) && store.data.isUntouched($0.id) }
+    }
+
+    /// A new profile's own data, without the account it starts with.
+    private func base(_ store: Store) -> AppData {
+        var data = store.data
+        let unused = Set(unusedStarter(store).map(\.id))
+        data.accounts.removeAll { unused.contains($0.id) }
+        return data
+    }
+
+    private func rebuild() {
+        guard let store else { return }
+        forecastTask?.cancel()
+        let result = draft.build(on: base(store), today: store.today)
+        built = result
+        builtOn = store.revision
+        generation += 1
+        let mine = generation
+        guard !result.data.transactions.isEmpty else {
+            found = []
+            finding = false
+            refreshForecast()
+            return
+        }
+        // Looking for what repeats takes a moment with a year of statements, so it's done off to the side.
+        finding = true
+        let data = result.data
+        Task.detached(priority: .userInitiated) {
+            // Not on every keystroke of a name or a balance: only once things have stopped changing.
+            try? await Task.sleep(for: .milliseconds(200))
+            guard await self.generation == mine else { return }
+            let items = RegularItems.find(in: data)
+            await MainActor.run {
+                guard self.generation == mine else { return }
+                self.found = items
+                self.finding = false
+                self.refreshForecast()
+            }
+        }
+    }
+
+    private func refreshForecast() {
+        guard let store, let built else { forecast = nil; return }
+        // While what repeats is being looked for again, it's refreshed when that's done.
+        guard !finding else { return }
+        forecast = FirstForecast.make(SetupDraft.finish(built, keeping: kept, starter: []), today: store.today)
+    }
+
+    /// The forecast, once typing has stopped for a moment.
+    private func forecastSoon() {
+        forecastTask?.cancel()
+        forecastTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            self?.refreshForecast()
+        }
+    }
+
+    // MARK: Leaving
+
+    /// Keeps what was set up and opens the app on a screen.
+    func finish(opening screen: Screen = .overview) {
+        guard let store, !finding else { return }
+        if demo { openDemo(); return }
+        forecastTask?.cancel()
+        // What's on screen is what's kept. Only when something else has changed the data since (an assistant, the
+        // inbox, a new day) is it worked out once more on the data as it is now; `finish` then looks the kept
+        // items up again, since that makes its transactions afresh.
+        var result = built
+        if result == nil || builtOn != store.revision { result = draft.build(on: base(store), today: store.today) }
+        guard let result else { return }
+        let data = SetupDraft.finish(result, keeping: kept, starter: unusedStarter(store))
+        // An Undo left by something that happened during setup would take the data back to before all this.
+        // Its words stay; setting them again drops the Undo.
+        if let text = store.message { store.message = text }
+        store.data = data
+        store.open(screen)
+        if screen == .settings { store.focusAssistants = true }
+    }
+
+    /// The made-up household: its own profile, or in a test copy, which has no profiles, this file.
+    private func openDemo() {
+        guard let store else { return }
+        if store.profile == nil {
+            store.data = Demo.make(today: store.today)
+            store.open(.overview)
+        } else {
+            ProfileActions.openDemo(from: store)
+        }
+    }
+}

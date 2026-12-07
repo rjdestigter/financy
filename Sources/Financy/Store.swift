@@ -47,6 +47,8 @@ final class Store {
     var showImporter = false
     /// Account to expand when Settings opens.
     var focusAccount: UUID?
+    /// Scroll Settings to the AI assistants section.
+    var focusAssistants = false
     /// Scroll Settings to Categories, and open this one if set.
     var focusCategories = false
     var focusCategory: UUID?
@@ -100,6 +102,12 @@ final class Store {
         }
     }
 
+    /// A profile that's just been made is waiting for the first-run setup, which is shown in place of the app.
+    var settingUp: Bool { data.settings.setupPending == true }
+    /// For a test copy that opens on the setup: the files to drop into it (FINANCES_IMPORT) and the step to open
+    /// on (FINANCES_SETUP=accounts, regular, forecast…).
+    @ObservationIgnored private(set) var setupLaunch: (files: [URL], step: String?) = ([], nil)
+
     @ObservationIgnored private let file: DataFile
     @ObservationIgnored private var socket: Int32?
     /// Inbox files that couldn't be moved out after importing, so they aren't imported again.
@@ -131,6 +139,11 @@ final class Store {
             }
         } else {
             loaded = Store.startingData(profile, today: today)
+            // Someone's first time in this profile: it's set up from their statements before anything else.
+            // (A test copy can go straight in with FINANCES_SETUP=skip.)
+            if profile?.demo != true, ProcessInfo.processInfo.environment["FINANCES_SETUP"] != "skip" {
+                loaded.awaitSetup(timeZone: TimeZone.current.identifier)
+            }
         }
         // Bill estimates follow the bills received (they're worked out again here in case the rules changed).
         loaded.refreshBillEstimates()
@@ -161,8 +174,12 @@ final class Store {
             if s == .settings { focusAccount = account } else { cashFlowAccount = account }
         }
         // …and import files at launch: FINANCES_IMPORT=/path/a.json:/path/b.csv.
-        if Store.testFile != nil, let paths = env["FINANCES_IMPORT"] {
-            importFiles(paths.split(separator: ":").map { URL(fileURLWithPath: String($0)) })
+        // While the setup is waiting they're dropped into it instead.
+        let dropped = Store.testFile == nil ? [] : (env["FINANCES_IMPORT"] ?? "").split(separator: ":").map { URL(fileURLWithPath: String($0)) }
+        if settingUp {
+            if Store.testFile != nil { setupLaunch = (dropped, env["FINANCES_SETUP"]) }
+        } else if !dropped.isEmpty {
+            importFiles(dropped)
         }
         appearance.apply()
         autoRecordDue()

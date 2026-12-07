@@ -49,3 +49,29 @@ public enum Province: String, Codable, CaseIterable, Hashable, Sendable, Identif
         }
     }
 }
+
+public extension Province {
+    /// A guess at where someone lives from their Mac's time zone ("America/Edmonton"), to start the setup with.
+    /// Nil when the zone isn't one of Canada's. A zone shared by two provinces goes to the one with more people:
+    /// Toronto's covers most of Quebec too, Halifax's covers Prince Edward Island.
+    static func guess(timeZone identifier: String) -> Province? {
+        let zones: [String: Province] = [
+            "America/St_Johns": .newfoundlandAndLabrador, "America/Goose_Bay": .newfoundlandAndLabrador,
+            "America/Halifax": .novaScotia, "America/Glace_Bay": .novaScotia,
+            "America/Moncton": .newBrunswick,
+            "America/Blanc-Sablon": .quebec, "America/Montreal": .quebec,
+            "America/Toronto": .ontario, "America/Nipigon": .ontario, "America/Thunder_Bay": .ontario,
+            "America/Atikokan": .ontario, "America/Rainy_River": .ontario,
+            "America/Winnipeg": .manitoba,
+            "America/Regina": .saskatchewan, "America/Swift_Current": .saskatchewan,
+            "America/Edmonton": .alberta,
+            "America/Vancouver": .britishColumbia, "America/Dawson_Creek": .britishColumbia,
+            "America/Fort_Nelson": .britishColumbia, "America/Creston": .britishColumbia,
+            "America/Whitehorse": .yukon, "America/Dawson": .yukon,
+            "America/Yellowknife": .northwestTerritories, "America/Inuvik": .northwestTerritories,
+            "America/Iqaluit": .nunavut, "America/Pangnirtung": .nunavut, "America/Rankin_Inlet": .nunavut,
+            "America/Resolute": .nunavut, "America/Cambridge_Bay": .nunavut,
+        ]
+        return zones[identifier]
+    }
+}

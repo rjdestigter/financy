@@ -101,8 +101,9 @@ public extension AppData {
     /// balance in the statement it starts at nothing as of its last row, or today when that's still to come: a
     /// balance dated ahead would hide what's scheduled before then.
     @discardableResult
-    mutating func addAccount(for statement: StatementAccount, name: String? = nil, kind: AccountKind? = nil, layout: CSVMapping? = nil, today: Day) -> Account {
-        var account = Account(name: name ?? statement.name, kind: kind ?? statement.kind ?? .chequing, balance: statement.balance ?? 0,
+    mutating func addAccount(for statement: StatementAccount, name: String? = nil, kind: AccountKind? = nil, layout: CSVMapping? = nil, today: Day,
+                             id: UUID = UUID()) -> Account {
+        var account = Account(id: id, name: name ?? statement.name, kind: kind ?? statement.kind ?? .chequing, balance: statement.balance ?? 0,
                               balanceDate: min(statement.balanceDate ?? statement.to, today), importKey: statement.importKey)
         account.csvMapping = layout
         accounts.append(account)

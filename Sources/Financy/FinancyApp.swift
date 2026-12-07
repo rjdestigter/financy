@@ -20,23 +20,29 @@ struct FinancyApp: App {
         .commands {
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { store.open(.settings) }.keyboardShortcut(",", modifiers: [.command])
+                    .disabled(store.settingUp)
             }
             CommandGroup(replacing: .newItem) {
-                Button("Record a Transaction…") { store.newEntry() }.keyboardShortcut("n", modifiers: [.command])
-                Button("Update Balance…") {
-                    if let a = store.cashFlowAccount ?? store.mainAccount?.id { store.balanceFor = BalanceRequest(id: a) }
+                // None of these has anywhere to go while the first-run setup is up.
+                Group {
+                    Button("Record a Transaction…") { store.newEntry() }.keyboardShortcut("n", modifiers: [.command])
+                    Button("Update Balance…") {
+                        if let a = store.cashFlowAccount ?? store.mainAccount?.id { store.balanceFor = BalanceRequest(id: a) }
+                    }
+                    .keyboardShortcut("b", modifiers: [.command, .shift])
+                    Divider()
+                    Button("Import Statements…") {
+                        store.screen = .importRules
+                        store.showImporter = true
+                    }
+                    .keyboardShortcut("i", modifiers: [.command])
                 }
-                .keyboardShortcut("b", modifiers: [.command, .shift])
-                Divider()
-                Button("Import Statements…") {
-                    store.screen = .importRules
-                    store.showImporter = true
-                }
-                .keyboardShortcut("i", modifiers: [.command])
+                .disabled(store.settingUp)
             }
             CommandGroup(before: .sidebar) {
                 ForEach(Screen.allCases.filter { $0 != .settings }) { s in
                     Button(s.title) { store.open(s) }.keyboardShortcut(s.shortcut, modifiers: [.command])
+                        .disabled(store.settingUp)
                 }
                 Divider()
             }

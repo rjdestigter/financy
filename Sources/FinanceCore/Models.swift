@@ -591,6 +591,9 @@ public struct Settings: Codable, Hashable, Sendable {
     /// Where the household lives. Nil only in a file saved before provinces existed, until `AppData.migrate`
     /// sets Alberta, which is what the app assumed then. Read `home` instead.
     public var province: Province? = nil
+    /// A profile that's just been made and hasn't been through the first-run setup yet. Nil once it has, and in
+    /// every file from before the setup existed.
+    public var setupPending: Bool? = nil
 
     /// The province or territory the household lives in.
     public var home: Province {
