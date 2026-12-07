@@ -86,6 +86,7 @@ run("RegularItemChecks.firstOneMoved") { RegularItemChecks().firstOneMoved() }
 run("RegularItemChecks.textThatFindsTheNextOne") { RegularItemChecks().textThatFindsTheNextOne() }
 run("RegularItemChecks.whatIsNotRegular") { RegularItemChecks().whatIsNotRegular() }
 run("RegularItemChecks.amounts") { RegularItemChecks().amounts() }
+run("RegularItemChecks.twoOfTheSame") { RegularItemChecks().twoOfTheSame() }
 run("RegularItemChecks.oneScheduledOfTwo") { RegularItemChecks().oneScheduledOfTwo() }
 run("RegularItemChecks.transfers") { RegularItemChecks().transfers() }
 run("RegularItemChecks.transfersToTwoAccounts") { RegularItemChecks().transfersToTwoAccounts() }

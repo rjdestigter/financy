@@ -111,6 +111,21 @@ public enum RegularItems {
 
         /// One payee's transactions, oldest first, as the item or items they make.
         func items(_ group: [Transaction], _ key: Key, tag: String) -> [RegularItem] {
+            // Two of the same thing (a subscription each for two people) are charged the same amount on the same
+            // day. Taken together they'd look like one, and half of what's paid would go unforecast: the second
+            // of each such pair is set apart from the first, and each set is tried on its own.
+            struct Same: Hashable { var date: Day; var amount: Cents }
+            var seen: [Same: Int] = [:], sets: [[Transaction]] = []
+            for t in group {
+                let n = seen[Same(date: t.date, amount: t.amount), default: 0]
+                seen[Same(date: t.date, amount: t.amount)] = n + 1
+                if n == sets.count { sets.append([]) }
+                sets[n].append(t)
+            }
+            return sets.enumerated().flatMap { n, set in set.count >= 2 ? byAmount(set, key, tag: n == 0 ? tag : "\(tag)|\(n + 1)") : [] }
+        }
+
+        func byAmount(_ group: [Transaction], _ key: Key, tag: String) -> [RegularItem] {
             // One payee can be several things at once, each with its own amount and day (two subscriptions from
             // one company): amounts seen three times or more whose dates run alongside each other. Those are tried
             // each on their own. Amounts that follow one another are one thing whose price changed, and an amount

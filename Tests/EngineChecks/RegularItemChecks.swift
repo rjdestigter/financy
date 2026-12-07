@@ -221,6 +221,26 @@ struct RegularItemChecks {
         expect(gym.count == 1 && !gym[0].varies && gym[0].amount == 4_200 && gym[0].timesSeen == 7, "\(gym.map(\.amount))")
     }
 
+    /// Two of the same subscription, charged the same amount on the same day, are two items: scheduled, each
+    /// payment has its own date to answer and the forecast has both.
+    func twoOfTheSame() {
+        var book = Book()
+        for _ in 1...2 { book.monthly(book.visa, "CLOUD DRIVE", -9.99, day: 9, months: 5...11) }
+        let found = book.found("Cloud Drive")
+        expect(found.count == 2 && found.allSatisfy { $0.amount == 999 && $0.timesSeen == 7 && !$0.varies && $0.schedule.label == "Monthly on the 9th" }, "\(found.map(\.timesSeen))")
+        expect(Set(found.map(\.id)).count == 2 && Set(found.flatMap(\.transactionIDs)).count == 14 && found.reduce(0) { $0 + $1.yearly } == 999 * 24)
+        guard found.count == 2 else { return }
+
+        var data = book.data
+        let first = data.schedule(found[0])
+        expect(Set(data.transactions.filter { $0.ruleID == first.id }.compactMap(\.fulfills)).count == 7)
+        let left = RegularItems.find(in: data)
+        expect(left.count == 1 && left.first?.timesSeen == 7 && left.first?.amount == 999, "\(left.map(\.timesSeen))")
+        guard let other = left.first else { return }
+        let second = data.schedule(other)
+        expect(Set(data.transactions.filter { $0.ruleID == second.id }.compactMap(\.fulfills)).count == 7 && RegularItems.find(in: data).isEmpty)
+    }
+
     /// A scheduled item speaks for its own payments, not for everything else from the same payee: the other of
     /// two subscriptions, or money that comes in under the name money goes out to.
     func oneScheduledOfTwo() {
