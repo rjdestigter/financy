@@ -74,6 +74,10 @@ run("CSVChecks.columnsWithoutAHeader") { CSVChecks().columnsWithoutAHeader() }
 run("CSVChecks.columnsByName") { CSVChecks().columnsByName() }
 run("CSVChecks.doubts") { CSVChecks().doubts() }
 run("CSVChecks.whatDoesNotFit") { CSVChecks().whatDoesNotFit() }
+run("CSVChecks.savedLayoutReadsTheNextFile") { try CSVChecks().savedLayoutReadsTheNextFile() }
+run("CSVChecks.sameLayoutOnTwoAccounts") { try CSVChecks().sameLayoutOnTwoAccounts() }
+run("CSVChecks.fileThatNamesItsAccounts") { try CSVChecks().fileThatNamesItsAccounts() }
+run("CSVChecks.besideTheReadyMadeReaders") { try CSVChecks().besideTheReadyMadeReaders() }
 run("ProjectionTests.projectsAndFindsLowPoint") { ProjectionTests().projectsAndFindsLowPoint() }
 run("ManualTests.cardPaymentClearsCard") { ManualTests().cardPaymentClearsCard() }
 run("ManualTests.markAsPaidTakesItOffTheForecast") { ManualTests().markAsPaidTakesItOffTheForecast() }

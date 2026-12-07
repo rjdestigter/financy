@@ -31,10 +31,13 @@ public struct ParsedRow: Hashable, Sendable {
 public enum ImportError: Error, LocalizedError {
     case unrecognized(String)
     case empty
+    /// The file is laid out the way several accounts' statements are, and doesn't say which it's for.
+    case severalAccounts([String])
     public var errorDescription: String? {
         switch self {
         case .unrecognized(let why): "This file isn't a format the app knows yet. \(why)"
         case .empty: "The file has no transactions in it."
+        case .severalAccounts(let names): "This file could be for \(names.joined(separator: " or ")): their statements are laid out the same way, and it doesn't say which account it's from."
         }
     }
 }
@@ -80,8 +83,8 @@ public enum BankFormats {
         return String(data: data, encoding: .windowsCP1252) ?? String(data: data, encoding: .isoLatin1)
     }
 
-    /// Detects the format and returns rows.
-    public static func read(_ text: String) throws -> (format: String, rows: [ParsedRow]) {
+    /// Detects the format and returns rows. `accounts` are the ones whose saved CSV layouts may be tried.
+    public static func read(_ text: String, accounts: [Account] = []) throws -> (format: String, rows: [ParsedRow]) {
         if OFX.looksLike(text) { return (OFX.formatName(text), try OFX.read(text)) }
         let table = CSV.parse(text)
         guard let first = table.first else { throw ImportError.empty }
@@ -89,10 +92,29 @@ public enum BankFormats {
         if header.contains("fullaccount") && header.contains("debitamount") {
             return ("Servus CSV", try servus(table))
         }
+        // A layout someone confirmed for one of their accounts comes before the CIBC reader, which takes any file
+        // that starts with a date.
+        if let rows = try saved(text, accounts) { return ("CSV", rows) }
         if first.count >= 4, Day(iso: first[0]) != nil {
             return ("CIBC CSV", cibc(table))
         }
         throw ImportError.unrecognized("Supported now: OFX or QFX from any bank (often called a Money, Quicken or Quickbooks download), Servus CSV and CIBC “Download Transactions” CSV.")
+    }
+
+    /// The file's rows, read with a layout saved on one of the accounts, when one fits. A layout with a column
+    /// that names the account leaves finding it to the import keys, as with any statement. One without belongs to
+    /// the account it's saved on; when it's saved on several, the file can't say which it's for.
+    static func saved(_ text: String, _ accounts: [Account]) throws -> [ParsedRow]? {
+        var fits: [(account: Account, mapping: CSVMapping, rows: [ParsedRow])] = []
+        for account in accounts {
+            guard let mapping = account.csvMapping, let rows = mapping.rows(from: text) else { continue }
+            fits.append((account, mapping, rows))
+        }
+        guard let first = fits.first else { return nil }
+        let own = fits.filter { $0.mapping.account == nil }
+        guard let one = own.first else { return first.rows }
+        guard own.count == 1 else { throw ImportError.severalAccounts(own.map(\.account.name)) }
+        return one.rows.map { var row = $0; row.accountID = one.account.id; return row }
     }
 
     /// "FullAccount",Date,"Description","ChequeNumber","DebitAmount","CreditAmount","Balance"
@@ -222,7 +244,11 @@ public enum Importer {
         // Bank-reported balances win: the newest row (first in file order on its day) is the balance now.
         for id in touched {
             guard let idx = data.accounts.firstIndex(where: { $0.id == id }) else { continue }
-            let withBal = rows.filter { r in r.balance != nil && r.accountText.localizedCaseInsensitiveContains(data.accounts[idx].importKey ?? "\u{0}") }
+            let withBal = rows.filter { r in
+                guard r.balance != nil else { return false }
+                if let named = r.accountID { return named == id }
+                return r.accountText.localizedCaseInsensitiveContains(data.accounts[idx].importKey ?? "\u{0}")
+            }
             guard let newest = withBal.min(by: { ($0.date, -$0.index) > ($1.date, -$1.index) }), let b = newest.balance else { continue }
             // The balance's own date when the statement gives one, but never a day that hasn't come yet.
             let asOf = newest.balanceDate.map { max(newest.date, min($0, today)) } ?? newest.date

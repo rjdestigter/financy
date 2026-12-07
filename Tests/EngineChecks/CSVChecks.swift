@@ -226,4 +226,86 @@ struct CSVChecks {
         // More rows, later, under the same header.
         expect(named.rows(from: nameAndMemo + "\n12/6/2026,DEBIT,BOOKSHOP,,-31.20\n")?.count == 6)
     }
+
+    // MARK: A layout kept with an account
+
+    /// A household with a chequing account and a card, each findable by the last digits of its number.
+    func household() -> (AppData, chequing: UUID, card: UUID) {
+        var data = Seed.blank(today: Day(2026, 12, 7))
+        let chequing = Account(name: "Everyday Chequing", kind: .chequing, balance: 0, balanceDate: Day(2026, 10, 1), importKey: "5551234")
+        let card = Account(name: "Rewards Visa", kind: .creditCard, balance: 0, balanceDate: Day(2026, 10, 1), importKey: "5560")
+        data.accounts = [chequing, card]
+        return (data, chequing.id, card.id)
+    }
+
+    /// Once a layout is kept with an account, files laid out that way import into it with nothing more to say:
+    /// the first, and a later one that overlaps it.
+    func savedLayoutReadsTheNextFile() throws {
+        var (data, chequing, card) = household()
+        let today = Day(2026, 12, 9)
+        var refused = false
+        do { _ = try BankFormats.read(chequingNoHeader, accounts: data.accounts) } catch { refused = true }
+        expect(refused, "not known until a layout is kept")
+
+        data.accounts[0].csvMapping = read(chequingNoHeader).mapping
+        let (format, rows) = try BankFormats.read(chequingNoHeader, accounts: data.accounts)
+        expect(format == "CSV" && rows.count == 5 && rows.allSatisfy { $0.accountID == chequing })
+        let first = Importer.apply(rows, fileName: "one.csv", to: &data, today: today)
+        expect(first.record.added == 5 && first.unknownAccounts.isEmpty, "\(first.record.added) added, unknown \(first.unknownAccounts)")
+        expect(data.account(chequing)?.balance == 160_863 && data.account(chequing)?.balanceDate == Day(2026, 12, 4), "\(String(describing: data.account(chequing)?.balance))")
+
+        let later = chequingNoHeader + "\n12/08/2026,HYDRO,96.10,,1512.53\n"
+        let second = Importer.apply(try BankFormats.read(later, accounts: data.accounts).rows, fileName: "two.csv", to: &data, today: today)
+        expect(second.record.added == 1 && second.record.duplicates == 5, "\(second.record.added) added, \(second.record.duplicates) already here")
+        expect(data.account(chequing)?.balance == 151_253 && data.account(chequing)?.balanceDate == Day(2026, 12, 8))
+        expect(data.transactions.count == 6 && data.transactions.allSatisfy { $0.accountID == chequing })
+
+        // The card's statement is laid out the same way. Kept with one account only, the file is that account's,
+        // and what's owed is negative.
+        data.accounts[0].csvMapping = nil
+        data.accounts[1].csvMapping = read(cardNoHeader).mapping
+        let cards = Importer.apply(try BankFormats.read(cardNoHeader, accounts: data.accounts).rows, fileName: "visa.csv", to: &data, today: today)
+        expect(cards.record.added == 3 && data.account(card)?.balance == -128_668 && data.account(card)?.balanceDate == Day(2026, 12, 5), "\(String(describing: data.account(card)?.balance))")
+    }
+
+    /// Two accounts at one bank whose statements look alike: the file can't say which it's for, so it isn't guessed.
+    func sameLayoutOnTwoAccounts() throws {
+        var (data, _, _) = household()
+        data.accounts[0].csvMapping = read(chequingNoHeader).mapping
+        data.accounts[1].csvMapping = read(cardNoHeader).mapping
+        var said = ""
+        do { _ = try BankFormats.read(chequingNoHeader, accounts: data.accounts) } catch { said = error.localizedDescription }
+        expect(said.contains("Everyday Chequing") && said.contains("Rewards Visa"), said)
+        expect(data.transactions.isEmpty)
+    }
+
+    /// A file that names its accounts finds each by its import key, whichever account the layout is kept with.
+    func fileThatNamesItsAccounts() throws {
+        var (data, chequing, card) = household()
+        data.accounts[0].csvMapping = read(severalAccounts).mapping
+        let rows = try BankFormats.read(severalAccounts, accounts: data.accounts).rows
+        expect(rows.count == 5 && rows.allSatisfy { $0.accountID == nil })
+        let outcome = Importer.apply(rows, fileName: "all.csv", to: &data, today: Day(2026, 12, 9))
+        expect(outcome.record.added == 5 && outcome.unknownAccounts.isEmpty, "\(outcome.unknownAccounts)")
+        expect(data.transactions.filter { $0.accountID == chequing }.count == 3 && data.transactions.filter { $0.accountID == card }.count == 2)
+    }
+
+    /// The ready-made readers still read their own files when layouts are kept, and a layout survives being saved.
+    func besideTheReadyMadeReaders() throws {
+        var (data, _, _) = household()
+        data.accounts[0].csvMapping = read(chequingNoHeader).mapping
+        data.accounts[1].csvMapping = read(purchasesPositive).mapping
+        expect(try BankFormats.read(ImportTests().servusCSV, accounts: data.accounts).format == "Servus CSV")
+        let cibc = "2026-12-04,COFFEE SHOP,4.50,,4500********5560\n2026-12-01,PAYMENT THANK YOU,,500.00,4500********5560\n"
+        expect(try BankFormats.read(cibc, accounts: data.accounts).format == "CIBC CSV")
+        expect(try BankFormats.read(StatementChecks().chequingQFX, accounts: data.accounts).format == "QFX")
+
+        let saved = try JSONDecoder().decode([Account].self, from: JSONEncoder().encode(data.accounts))
+        expect(saved[0].csvMapping == data.accounts[0].csvMapping && saved[1].csvMapping?.amountFlipped == true)
+        // An account saved before layouts existed has none.
+        data.accounts[0].csvMapping = nil
+        let plain = try JSONEncoder().encode(data.accounts[0])
+        expect(!String(decoding: plain, as: UTF8.self).contains("csvMapping"))
+        expect(try JSONDecoder().decode(Account.self, from: plain).csvMapping == nil)
+    }
 }
