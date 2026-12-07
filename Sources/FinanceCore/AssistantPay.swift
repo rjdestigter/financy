@@ -15,14 +15,14 @@ extension AssistantTools {
             "to": ["type": "string", "description": "End of the pay period, yyyy-mm-dd."],
             "items": [
                 "type": "array",
-                "description": "Every line on the statement: earnings, deductions (statutory and others) and taxable benefits, including ones with only a year-to-date figure this time (amount 0).",
+                "description": "Every line on the statement: earnings, deductions (statutory and others) and taxable benefits, including ones with only a year-to-date figure this time (amount 0). Statements from any province or territory work, in English or French.",
                 "items": [
                     "type": "object",
                     "required": ["name", "kind", "amount"],
                     "properties": [
-                        "name": ["type": "string", "description": "As printed, e.g. “Regular”, “Federal Tax”, “EE RRSP $”, “Ltd”, “Er Rrsp”."],
+                        "name": ["type": "string", "description": "As printed, in the statement's own language, e.g. “Regular”, “Federal Tax”, “Impôt provincial”, “EE RRSP $”, “Ltd”, “Er Rrsp”."],
                         "kind": ["type": "string", "enum": payItemKinds, "description":
-                            "earning: pay (regular, sabbatical, overtime, cash bonus). incomeTax: income tax withheld (on Alberta statements “Federal Tax” is federal and provincial together). cpp, cpp2, ei: those contributions. rrsp: your own RRSP contribution taken off. deduction: anything else taken off (benefit premiums, co-pay, LTD). benefit: a taxable benefit you don't get as cash (employer RRSP match, life insurance, gift cards)."],
+                            "earning: pay (regular, vacation, sabbatical, overtime, cash bonus). incomeTax: income tax withheld. Most statements have one line, federal and provincial together, often just called “Federal Tax”; a Quebec statement has two, federal and Quebec's own, and each is its own item of this kind. cpp: Canada Pension Plan, or the Quebec Pension Plan (QPP, RRQ) on a Quebec statement. cpp2: the second, additional contribution (CPP2, QPP2). ei: Employment Insurance (AE). qpip: Quebec Parental Insurance Plan (RQAP), on Quebec statements only. rrsp: your own RRSP (REER) contribution taken off. deduction: anything else taken off (benefit premiums, union dues, co-pay, LTD, a territory's payroll tax). benefit: a taxable benefit you don't get as cash (employer RRSP match, life insurance, gift cards)."],
                         "amount": ["type": "number", "description": "This pay, in dollars, positive (also for deductions). 0 when only a year-to-date figure is shown."],
                         "yearToDate": ["type": "number", "description": "The year-to-date figure, in dollars, positive."],
                         "hours": ["type": "number"]
@@ -37,7 +37,7 @@ extension AssistantTools {
 
     nonisolated(unsafe) static let payTool: [String: Any] = [
         "name": "add_pay_statement",
-        "description": "Adds a pay statement. Its deposit is split into gross pay and what came off it (income tax, CPP, EI, RRSP, benefit premiums), each under its category, and the PDF is kept with it. The pay calculator learns the salary and RRSP rates from it; the answer says whether the calculator agrees with the statement's tax, CPP and EI, and what the next pay is expected to be. A statement with the same pay date replaces the earlier copy.",
+        "description": "Adds a pay statement from any province or territory. Its deposit is split into gross pay and what came off it (income tax, CPP or QPP, EI, RRSP, benefit premiums), each under its category, and the PDF is kept with it. The pay calculator learns the salary and RRSP rates from it; the answer says what the next pay is expected to be and, where the calculator has the province's rules (get_finance_context gives the province), whether it agrees with the statement's tax, CPP and EI. A statement with the same pay date replaces the earlier copy.",
         "inputSchema": payStatementSchema
     ]
 }
@@ -154,6 +154,29 @@ extension AppData {
         return [(.incomeTax, s.total(.incomeTax), c.tax), (.cpp, s.total(.cpp), c.cpp), (.cpp2, s.total(.cpp2), c.cpp2), (.ei, s.total(.ei), c.ei)]
     }
 
+    /// What the calculator can be held against on this statement: what the household's province allows
+    /// (`Province.payChecks`), and nothing on one with QPIP, which is from a Quebec employer wherever they live.
+    public func payChecks(for s: PayStatement) -> [PayItemKind] {
+        s.items.contains { $0.kind == .qpip } ? [] : settings.home.payChecks
+    }
+
+    /// The line of add_pay_statement's answer on how the calculator compares, saying what wasn't compared and why.
+    func calculatorLine(_ s: PayStatement, job: Int) -> String {
+        let home = settings.home
+        let kinds = payChecks(for: s)
+        guard !kinds.isEmpty else {
+            return "The pay calculator wasn't compared with this statement: it's from Quebec, whose income tax, QPP, QPIP and EI rate aren't built yet."
+        }
+        let names = kinds.contains(.incomeTax) ? "income tax, CPP and EI" : "CPP and EI"
+        let differs = calculatorCheck(s, job: job).filter { kinds.contains($0.item) && $0.statement != $0.calculator }
+        var line = differs.isEmpty ? "The pay calculator agrees with its \(names) to the cent."
+            : "The pay calculator differs: " + differs.map { "\($0.item.label) \(Money.format($0.statement)) on the statement, \(Money.format($0.calculator)) calculated" }.joined(separator: "; ") + "."
+        if !kinds.contains(.incomeTax) {
+            line += " Income tax wasn't compared: the calculator uses Alberta's rules for now, and the rates and credits in \(home.nameInASentence) differ."
+        }
+        return line
+    }
+
     mutating func assistantAddPayStatement(_ args: [String: Any], documents: BillDocuments?) throws -> AssistantResult {
         var (employer, s, deposit) = try AppData.payStatement(args)
         if let path = args["document"] as? String, !path.isEmpty, let documents {
@@ -165,16 +188,17 @@ extension AppData {
         var text = "Filed the pay statement for \(s.payDate.medium): \(Money.format(s.gross)) gross, \(Money.format(s.net)) deposited\(f.replaced ? ", replacing the copy with that date" : "")."
         if s.document != nil { text += " Kept the PDF with it." }
         text += f.linked ? "\nIts deposit is split into pay and deductions." : "\nIts deposit isn't in the app yet (\(ruleName), \(Money.format(s.net))); it will be split when it's imported or marked as received."
-        let check = calculatorCheck(s, job: f.job).filter { $0.statement != $0.calculator }
-        if check.isEmpty {
-            text += "\nThe pay calculator agrees with its income tax, CPP and EI to the cent."
-        } else {
-            text += "\nThe pay calculator differs: " + check.map { "\($0.item.label) \(Money.format($0.statement)) on the statement, \(Money.format($0.calculator)) calculated" }.joined(separator: "; ") + "."
-        }
+        text += "\n" + calculatorLine(s, job: f.job)
         if let next = pays(of: job, through: s.payDate.adding(days: 45)).values.filter({ !$0.isStatement && $0.pay.payDate > s.payDate })
             .min(by: { $0.pay.payDate < $1.pay.payDate })?.pay {
             text += "\nNext pay (\(next.payDate.medium)) is expected to be \(Money.format(next.net)): income tax \(Money.format(next.total(.incomeTax)))" +
                 (next.total(.cpp) + next.total(.ei) > 0 ? ", CPP \(Money.format(next.total(.cpp))), EI \(Money.format(next.total(.ei)))" : "") + "."
+            // Said to the person as the app says it elsewhere, so the assistant can pass it on.
+            if payChecks(for: s).isEmpty, settings.home != .quebec {
+                text += " That's worked out with Alberta's rules for now; Quebec's own aren't built yet, so the real figure will differ."
+            } else if let notice = settings.home.rulesNotice {
+                text += " " + notice
+            }
         }
         return AssistantResult(text: text, banner: "filed your pay statement for \(s.payDate.medium) (\(Money.format(s.net)) deposited).")
     }

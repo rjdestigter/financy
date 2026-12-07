@@ -38,6 +38,13 @@ public enum Province: String, Codable, CaseIterable, Hashable, Sendable, Identif
     /// built so far; the others get Alberta's figures and are told so (`rulesNotice`).
     public var rulesBuilt: Bool { self == .alberta }
 
+    /// What the pay calculator can be held against on a pay statement from here. Income tax only where the
+    /// province's own rules are built; CPP and EI everywhere but Quebec, which has QPP, QPIP and its own EI rate.
+    public var payChecks: [PayItemKind] {
+        if self == .quebec { return [] }
+        return rulesBuilt ? [.incomeTax, .cpp, .cpp2, .ei] : [.cpp, .cpp2, .ei]
+    }
+
     /// What to say beside pay, tax and the plan when the province's own rules aren't built. Nil for Alberta.
     public var rulesNotice: String? {
         switch self {
