@@ -67,6 +67,9 @@ run("StatementChecks.balanceKeepsItsOwnDay") { try StatementChecks().balanceKeep
 run("StatementChecks.sameIdsInTwoAccounts") { try StatementChecks().sameIdsInTwoAccounts() }
 run("StatementChecks.unknownAndEmpty") { try StatementChecks().unknownAndEmpty() }
 run("StatementChecks.olderEncodings") { try StatementChecks().olderEncodings() }
+run("CSVChecks.dates") { CSVChecks().dates() }
+run("CSVChecks.amounts") { CSVChecks().amounts() }
+run("CSVChecks.separators") { CSVChecks().separators() }
 run("ProjectionTests.projectsAndFindsLowPoint") { ProjectionTests().projectsAndFindsLowPoint() }
 run("ManualTests.cardPaymentClearsCard") { ManualTests().cardPaymentClearsCard() }
 run("ManualTests.markAsPaidTakesItOffTheForecast") { ManualTests().markAsPaidTakesItOffTheForecast() }

@@ -40,8 +40,8 @@ public enum ImportError: Error, LocalizedError {
 }
 
 public enum CSV {
-    /// RFC 4180-ish parser: quoted fields, escaped quotes, CRLF.
-    public static func parse(_ text: String) -> [[String]] {
+    /// RFC 4180-ish parser: quoted fields, escaped quotes, CRLF. Some banks separate with a semicolon or a tab.
+    public static func parse(_ text: String, separator: Unicode.Scalar = ",") -> [[String]] {
         var rows: [[String]] = [], row: [String] = [], field = ""
         var inQuotes = false
         var it = text.unicodeScalars.makeIterator()
@@ -57,7 +57,7 @@ public enum CSV {
             } else {
                 switch c {
                 case "\"": inQuotes = true
-                case ",": row.append(field); field = ""
+                case separator: row.append(field); field = ""
                 case "\n": row.append(field); rows.append(row); row = []; field = ""
                 case "\r": break
                 default: field.unicodeScalars.append(c)
