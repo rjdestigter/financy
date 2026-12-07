@@ -70,6 +70,10 @@ run("StatementChecks.olderEncodings") { try StatementChecks().olderEncodings() }
 run("CSVChecks.dates") { CSVChecks().dates() }
 run("CSVChecks.amounts") { CSVChecks().amounts() }
 run("CSVChecks.separators") { CSVChecks().separators() }
+run("CSVChecks.columnsWithoutAHeader") { CSVChecks().columnsWithoutAHeader() }
+run("CSVChecks.columnsByName") { CSVChecks().columnsByName() }
+run("CSVChecks.doubts") { CSVChecks().doubts() }
+run("CSVChecks.whatDoesNotFit") { CSVChecks().whatDoesNotFit() }
 run("ProjectionTests.projectsAndFindsLowPoint") { ProjectionTests().projectsAndFindsLowPoint() }
 run("ManualTests.cardPaymentClearsCard") { ManualTests().cardPaymentClearsCard() }
 run("ManualTests.markAsPaidTakesItOffTheForecast") { ManualTests().markAsPaidTakesItOffTheForecast() }

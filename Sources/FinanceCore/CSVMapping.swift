@@ -1,0 +1,304 @@
+import Foundation
+
+/// How a bank's CSV is laid out: which column holds what. It's guessed from a file (`CSVMapping.guess`), and once
+/// it's kept with an account, the next file laid out the same way reads without asking (`rows(from:)`).
+/// Columns are counted from 0.
+public struct CSVMapping: Codable, Hashable, Sendable {
+    /// What separates the columns: ",", ";" or a tab.
+    public var separator: String
+    /// The header row's names (`CSVText.tidy`), when the file has one. Another file is laid out the same way when
+    /// it has the same header.
+    public var header: [String]?
+    /// How many columns the rows have. For a file with no header, this and the columns reading as they should
+    /// are what say another file is laid out the same way.
+    public var width: Int
+    public var date: Int
+    public var dateOrder: CSVText.DateOrder
+    /// The columns that make up the description, joined in this order.
+    public var description: [Int]
+    /// One column of amounts, or a column each for money out (`debit`) and money in (`credit`).
+    public var amount: Int?
+    public var debit: Int?
+    public var credit: Int?
+    public var balance: Int?
+    /// The column that names the account, when one file can hold several.
+    public var account: Int?
+    /// The file writes money out as a positive number, as card statements often do, so amounts are turned round.
+    public var amountFlipped: Bool
+    /// The file writes money owed as a positive balance, so the balance is turned round.
+    public var balanceFlipped: Bool
+
+    public init(separator: String = ",", header: [String]? = nil, width: Int, date: Int, dateOrder: CSVText.DateOrder = .monthFirst,
+                description: [Int], amount: Int? = nil, debit: Int? = nil, credit: Int? = nil, balance: Int? = nil,
+                account: Int? = nil, amountFlipped: Bool = false, balanceFlipped: Bool = false) {
+        self.separator = separator; self.header = header; self.width = width; self.date = date; self.dateOrder = dateOrder
+        self.description = description; self.amount = amount; self.debit = debit; self.credit = credit
+        self.balance = balance; self.account = account; self.amountFlipped = amountFlipped; self.balanceFlipped = balanceFlipped
+    }
+
+    /// What a guess couldn't settle from the file alone, for the person to confirm.
+    public enum Doubt: String, Sendable {
+        /// Every date reads as a real date with the month first and with the day first.
+        case dateOrder
+        /// Whether a positive amount is money in or money out.
+        case sign
+    }
+
+    public struct Guess: Sendable {
+        public var mapping: CSVMapping
+        public var doubts: Set<Doubt>
+    }
+
+    // MARK: Reading a file with a mapping
+
+    private func cell(_ row: [String], _ column: Int) -> String { column < row.count ? row[column] : "" }
+
+    /// The row's amount as the app keeps it: money in is positive. Nil when the row has none.
+    private func value(_ row: [String]) -> Cents? {
+        if let amount {
+            return CSVText.amount(cell(row, amount)).map { amountFlipped ? -$0 : $0 }
+        }
+        let out = debit.map { cell(row, $0) } ?? "", into = credit.map { cell(row, $0) } ?? ""
+        guard !out.isEmpty || !into.isEmpty else { return nil }
+        let paid = out.isEmpty ? 0 : CSVText.amount(out), received = into.isEmpty ? 0 : CSVText.amount(into)
+        guard let paid, let received else { return nil }
+        // Some banks put a minus on what went out; it's money out either way.
+        return abs(received) - abs(paid)
+    }
+
+    /// The file's rows, when it's laid out the way this mapping says. Nil when it isn't: the header differs, the
+    /// rows have a different number of columns, or too few of them read as a date and an amount.
+    public func rows(from text: String) -> [ParsedRow]? {
+        guard let mark = separator.first else { return nil }
+        var table = CSVText.table(text, separator: mark)
+        if let header {
+            guard let at = table.prefix(30).firstIndex(where: { $0.map(CSVText.tidy) == header }) else { return nil }
+            table = Array(table[(at + 1)...])
+        }
+        let used = Set([date] + description + [amount, debit, credit, balance, account].compactMap { $0 })
+        var out: [ParsedRow] = [], looked = 0, widest = 0
+        for row in table where row.count >= 3 {
+            looked += 1
+            guard let day = CSVText.day(cell(row, date), order: dateOrder), let cents = value(row) else { continue }
+            var owing: Cents?
+            if let balance, !cell(row, balance).isEmpty {
+                guard let b = CSVText.amount(cell(row, balance)) else { continue }
+                owing = balanceFlipped ? -b : b
+            }
+            var words = description.map { cell(row, $0) }.filter { !$0.isEmpty }.joined(separator: " ")
+            // A row with nothing in its description columns is described by whatever else it says.
+            if words.isEmpty {
+                words = row.indices.filter { !used.contains($0) && row[$0].contains(where: \.isLetter) }.map { row[$0] }.max { $0.count < $1.count } ?? ""
+            }
+            out.append(ParsedRow(accountText: account.map { cell(row, $0) } ?? "", date: day,
+                                 description: words.split(whereSeparator: \.isWhitespace).joined(separator: " "),
+                                 amount: cents, balance: owing))
+            widest = max(widest, row.count)
+        }
+        guard !out.isEmpty, out.count * 5 >= looked * 4 else { return nil }
+        if header == nil, widest != width { return nil }
+
+        // Rows are numbered newest first, whichever way the bank wrote them. The dates say which way that is;
+        // when every row has the same date, the running balance does.
+        var oldestFirst = out.first!.date < out.last!.date
+        if out.first!.date == out.last!.date, let run = CSVMapping.run(out.map(\.amount), out.map(\.balance), oldestFirst: nil) {
+            oldestFirst = run.oldestFirst
+        }
+        for i in out.indices { out[i].index = oldestFirst ? out.count - 1 - i : i }
+        return out
+    }
+
+    /// How a column of balances moves with the amounts beside it, when it does: whether the oldest row comes first,
+    /// and whether the balance moves the opposite way to the amounts (money owed, written as a positive number).
+    /// Nil when the column isn't a running balance of these amounts.
+    static func run(_ amounts: [Cents?], _ balances: [Cents?], oldestFirst: Bool?) -> (oldestFirst: Bool, opposite: Bool)? {
+        guard amounts.count == balances.count, amounts.count >= 2 else { return nil }
+        // Oldest first: each balance is the one above plus this row's amount. Newest first: the one above is this
+        // one plus the amount above.
+        var hits = [0, 0, 0, 0], steps = 0
+        for i in 1..<amounts.count {
+            guard let above = balances[i - 1], let here = balances[i], let amountAbove = amounts[i - 1], let amount = amounts[i] else { continue }
+            steps += 1
+            let step = here - above
+            if step == amount { hits[0] += 1 }
+            if step == -amount { hits[1] += 1 }
+            if step == -amountAbove { hits[2] += 1 }
+            if step == amountAbove { hits[3] += 1 }
+        }
+        let allowed = oldestFirst.map { $0 ? [0, 1] : [2, 3] } ?? [0, 1, 2, 3]
+        guard steps > 0, let best = allowed.max(by: { hits[$0] < hits[$1] }), hits[best] > 0, hits[best] * 5 >= steps * 4 else { return nil }
+        // When both ways fit as well (a row of equal amounts), take the first: oldest first, moving the same way.
+        let pick = allowed.first { hits[$0] == hits[best] } ?? best
+        return (pick < 2, pick % 2 == 1)
+    }
+
+    // MARK: Guessing the layout
+
+    /// What's known about one column from the rows that hold transactions.
+    private struct Column {
+        var filled = 0, numbers = 0, withCents = 0, negatives = 0, withLetters = 0, length = 0
+        var values = Set<String>()
+        /// Every cell that has something in it is a number.
+        var isNumeric: Bool { numbers == filled }
+        /// A column of amounts: all numbers, nearly all written with cents.
+        var isMoney: Bool { filled > 0 && isNumeric && withCents * 5 >= filled * 4 }
+    }
+
+    /// Works out which column holds what, from the header's names where the file has a header and from what's in
+    /// the columns where it doesn't. Nil when the text isn't a table of transactions: no column of dates, no
+    /// amounts, or nothing to describe them.
+    public static func guess(_ text: String) -> Guess? {
+        let mark = CSVText.separator(of: text)
+        let table = CSVText.table(text, separator: mark)
+        func cell(_ row: [String], _ column: Int) -> String { column < row.count ? row[column] : "" }
+        func isDay(_ s: String) -> Bool { CSVText.day(s, order: .monthFirst) != nil || CSVText.day(s, order: .dayFirst) != nil }
+        let most = table.map(\.count).max() ?? 0
+        guard most >= 3 else { return nil }
+
+        // The date column is the one where the most rows hold a date. Those rows are the transactions.
+        let dated = (0..<most).map { c in table.filter { $0.count >= 3 && isDay(cell($0, c)) }.count }
+        guard let top = dated.max(), top > 0, var dateColumn = dated.firstIndex(of: top),
+              let first = table.firstIndex(where: { $0.count >= 3 && isDay(cell($0, dateColumn)) }) else { return nil }
+        let data = table[first...].filter { $0.count >= 3 && isDay(cell($0, dateColumn)) }
+        let width = data.map(\.count).max() ?? most
+
+        // The row above the first transaction is a header when it's all names: no dates, no numbers.
+        var names: [String]?
+        if first > 0 {
+            let above = table[first - 1]
+            if above.count >= 3, above.filter({ $0.contains(where: \.isLetter) }).count >= 2,
+               !above.contains(where: { isDay($0) || CSVText.amount($0) != nil }) {
+                names = above.map(CSVText.tidy)
+            }
+        }
+        func named(_ column: Int, _ words: [String]) -> Bool {
+            guard let names, column < names.count else { return false }
+            return words.contains { names[column].contains($0) }
+        }
+        // With two columns of dates, the day it posted is the one the bank's own records go by.
+        if let posted = (0..<width).first(where: { dated[$0] == top && named($0, ["post"]) }) { dateColumn = posted }
+
+        var columns = [Column](repeating: Column(), count: width)
+        for row in data {
+            for c in 0..<width {
+                let v = cell(row, c)
+                guard !v.isEmpty else { continue }
+                columns[c].filled += 1
+                if let n = CSVText.number(v) {
+                    columns[c].numbers += 1
+                    if n.decimals == 2 { columns[c].withCents += 1 }
+                    if n.cents < 0 { columns[c].negatives += 1 }
+                }
+                if v.contains(where: \.isLetter) { columns[c].withLetters += 1 }
+                columns[c].length += v.count
+                columns[c].values.insert(v)
+            }
+        }
+
+        var m = CSVMapping(separator: String(mark), header: names, width: width, date: dateColumn, description: [])
+        var doubts = Set<Doubt>()
+        // Columns of dates are spoken for, whichever one was picked.
+        var taken = Set((0..<width).filter { dated[$0] * 2 > data.count }).union([dateColumn])
+
+        // By name, where there's a header. A named amount column needn't be written with cents; it does need to
+        // hold numbers.
+        if names != nil {
+            let accountColumns = (0..<width).filter { !taken.contains($0) && named($0, ["account", "compte", "card", "carte", "folio"]) && !named($0, ["balance", "solde", "amount", "montant"]) }
+            if let c = accountColumns.first(where: { named($0, ["number", "numero"]) }) ?? accountColumns.first(where: { !named($0, ["type"]) }) ?? accountColumns.first {
+                m.account = c
+            }
+            taken.formUnion(accountColumns)
+            for c in 0..<width where !taken.contains(c) && columns[c].isNumeric {
+                if named(c, ["balance", "solde"]) { if m.balance == nil { m.balance = c; taken.insert(c) } }
+                else if named(c, ["debit", "withdraw", "retrait", "paid out", "money out"]) { if m.debit == nil { m.debit = c; taken.insert(c) } }
+                else if named(c, ["credit", "deposit", "depot", "paid in", "money in"]) { if m.credit == nil { m.credit = c; taken.insert(c) } }
+                else if named(c, ["amount", "montant", "cad"]), columns[c].filled > 0 { if m.amount == nil { m.amount = c; taken.insert(c) } }
+            }
+            // A column each way beats a single one, should a file have both.
+            if m.debit != nil || m.credit != nil { m.amount = nil }
+        }
+
+        // By what's in them, for whatever the names didn't settle.
+        let money = (0..<width).filter { !taken.contains($0) && columns[$0].isMoney }
+        if m.amount == nil && m.debit == nil && m.credit == nil {
+            // Two columns side by side, never both filled in on one row and never negative: money out, then money in.
+            let pair = money.first { a in
+                money.contains(a + 1) && columns[a].negatives == 0 && columns[a + 1].negatives == 0
+                    && data.allSatisfy { (CSVText.amount(cell($0, a)) ?? 0) == 0 || (CSVText.amount(cell($0, a + 1)) ?? 0) == 0 }
+            }
+            if let pair {
+                m.debit = pair; m.credit = pair + 1
+            } else if let one = money.first(where: { columns[$0].negatives > 0 }) ?? money.first {
+                m.amount = one
+            } else {
+                return nil
+            }
+            taken.formUnion([m.amount, m.debit, m.credit].compactMap { $0 })
+        }
+
+        // Which way the dates read, when numbers alone don't say.
+        let dates = data.map { cell($0, dateColumn) }
+        let monthFirst = dates.map { CSVText.day($0, order: .monthFirst) }, dayFirst = dates.map { CSVText.day($0, order: .dayFirst) }
+        let asMonths = monthFirst.compactMap { $0 }, asDays = dayFirst.compactMap { $0 }
+        if asMonths.count != asDays.count {
+            m.dateOrder = asMonths.count > asDays.count ? .monthFirst : .dayFirst
+        } else if monthFirst != dayFirst {
+            // Both read. A statement's dates run in order, which only one reading may keep. Failing that, month
+            // first, as most Canadian banks write it.
+            func inOrder(_ days: [Day]) -> Bool { days == days.sorted() || days == days.sorted(by: >) }
+            m.dateOrder = !inOrder(asMonths) && inOrder(asDays) ? .dayFirst : .monthFirst
+            doubts.insert(.dateOrder)
+        }
+        let days = data.compactMap { CSVText.day(cell($0, dateColumn), order: m.dateOrder) }
+        let oldestFirst: Bool? = days.count < 2 || days.first == days.last ? nil : days.first! < days.last!
+
+        // The balance: by name, or the column that runs with the amounts. Either way, how it runs says whether the
+        // file counts money owed as positive.
+        let amounts = data.map { m.value($0) }
+        func runs(_ column: Int) -> (oldestFirst: Bool, opposite: Bool)? {
+            run(amounts, data.map { CSVText.amount(cell($0, column)) }, oldestFirst: oldestFirst)
+        }
+        if m.balance == nil, let found = money.first(where: { !taken.contains($0) && runs($0) != nil }) {
+            m.balance = found; taken.insert(found)
+        }
+        let opposite = m.balance.flatMap(runs)?.opposite ?? false
+
+        if m.amount != nil {
+            // One column of amounts. Most rows of a statement are money going out, so when most are positive the
+            // file is counting money out as positive. It's a guess either way without a column each.
+            let signed = amounts.compactMap { $0 }.filter { $0 != 0 }
+            let positive = signed.filter { $0 > 0 }.count
+            if positive * 2 > signed.count { m.amountFlipped = true; doubts.insert(.sign) }
+            else if positive * 2 == signed.count { doubts.insert(.sign) }
+            m.balanceFlipped = m.amountFlipped != opposite
+        } else {
+            m.balanceFlipped = opposite
+        }
+
+        // The account: by name, or a column that says the same thing on every row and looks like an account or
+        // card number.
+        if m.account == nil, names == nil {
+            m.account = (0..<width).first { c in
+                !taken.contains(c) && !columns[c].isMoney && columns[c].filled * 5 >= data.count * 4 && columns[c].values.count <= 3
+                    && columns[c].values.allSatisfy { v in v.contains("*") || v.filter(\.isNumber).count >= 4 }
+            }
+        }
+        if let account = m.account { taken.insert(account) }
+
+        // The description: by name, or the column of words with the most to say. A column that repeats the same
+        // few words (a transaction type, the branch's name) says little, and one that never changes says nothing.
+        let worded = (0..<width).filter { !taken.contains($0) && columns[$0].filled > 0 && columns[$0].withLetters * 2 > columns[$0].filled }
+        func weight(_ c: Int) -> Double {
+            let length = Double(columns[c].length) / Double(columns[c].filled)
+            if data.count >= 2, columns[c].values.count == 1 { return length / 20 }
+            return data.count >= 4 ? length * Double(columns[c].values.count) / Double(columns[c].filled) : length
+        }
+        let byName = worded.first { named($0, ["description"]) } ?? worded.first { named($0, ["payee", "merchant", "name", "detail", "libelle", "narrative", "particulars"]) }
+        guard let main = byName ?? worded.max(by: { weight($0) < weight($1) }) else { return nil }
+        m.description = [main]
+        // "Description 1" and "Description 2", or a description and its sub-description, are read together.
+        if named(main, ["description"]) { m.description += worded.filter { $0 != main && named($0, ["description"]) } }
+
+        return Guess(mapping: m, doubts: doubts)
+    }
+}

@@ -44,4 +44,186 @@ struct CSVChecks {
         expect(CSVText.separator(of: tabs) == "\t" && CSVText.table(tabs, separator: "\t")[1][1] == "COFFEE, TEA")
         expect(CSVText.tidy(" Date-Posted ") == "date posted" && CSVText.tidy("Dépôt") == "depot" && CSVText.tidy("CAD$") == "cad$")
     }
+
+    // MARK: Layouts
+
+    /// No header: date, description, money out, money in, running balance. Oldest first.
+    let chequingNoHeader = """
+    11/13/2026,PAYROLL NORTHWIND LOGISTICS,,2480.12,3480.12
+    12/01/2026,RENT MAPLE COURT,1650.00,,1830.12
+    12/02/2026,TFR-TO 9990001,200.00,,1630.12
+    12/04/2026,STREAMING CO,16.99,,1613.13
+    12/04/2026,COFFEE SHOP,4.50,,1608.63
+    """
+
+    /// The same layout for a card: purchases in the first amount column, and the balance is what's owed.
+    let cardNoHeader = """
+    11/20/2026,PAYMENT - THANK YOU,,500.00,10.12
+    12/03/2026,FURNITURE BARN,1234.56,,1244.68
+    12/05/2026,IRON GYM,42.00,,1286.68
+    """
+
+    /// A header, one signed amount, two description columns, and several accounts in one file, each named.
+    let severalAccounts = """
+    "Account Type","Account Number","Transaction Date","Cheque Number","Description 1","Description 2","CAD$","USD$"
+    Chequing,01234-5551234,11/13/2026,,"PAYROLL","NORTHWIND LOGISTICS",2480.12,,
+    Chequing,01234-5551234,12/1/2026,,"RENT MAPLE COURT","",-1650.00,,
+    Chequing,01234-5551234,12/4/2026,,"COFFEE SHOP","",-4.50,,
+    Visa,4500000000005560,12/3/2026,,"FURNITURE BARN","ANYTOWN",-1234.56,,
+    Visa,4500000000005560,12/5/2026,,"IRON GYM","",-42.00,,
+    """
+
+    /// No header: date, signed amount, a dash, the kind of transaction, the description. Newest first.
+    let amountSecond = """
+    12/4/2026,-4.50,-,"POS Purchase","COFFEE SHOP"
+    12/4/2026,-16.99,-,"POS Purchase","STREAMING CO"
+    12/2/2026,-200.00,-,"Transfer","TO SAVINGS 9990001"
+    12/1/2026,-1650.00,-,"Bill Payment","RENT MAPLE COURT"
+    11/13/2026,2480.12,-,"Payroll Deposit","NORTHWIND LOGISTICS"
+    """
+
+    /// Lines before the header, dates as eight digits, amounts not always written with two decimals.
+    let linesBeforeHeader = """
+    Following data is valid as of 20261205101500 (Year/Month/Day/Hour/Minute/Second)
+
+    First Bank Card,Transaction Type,Date Posted, Transaction Amount,Description
+
+    '5000111122223333',CREDIT,20261113,2480.12,[DN]PAYROLL NORTHWIND
+    '5000111122223333',DEBIT,20261201,-1650.0,[PR]RENT MAPLE COURT
+    '5000111122223333',DEBIT,20261204,-4.5,[PR]COFFEE SHOP
+    """
+
+    /// A header where the payee is under "Name", beside a kind and a memo.
+    let nameAndMemo = """
+    Date,Transaction,Name,Memo,Amount
+    11/13/2026,CREDIT,PAYROLL NORTHWIND LOGISTICS,Direct deposit,2480.12
+    12/1/2026,DEBIT,RENT MAPLE COURT,Pre-authorized,-1650
+    12/2/2026,DEBIT,STREAMING CO,,-16.99
+    12/4/2026,DEBIT,COFFEE SHOP,,-4.5
+    12/5/2026,OTHER,,Interest Paid,0.37
+    """
+
+    /// No header and many columns: branch, account number, kind of account, date, a counter, description, cheque
+    /// number, money out, money in, four columns for loans, balance.
+    let manyColumns = """
+    "CAISSE DU PLATEAU","81530001234","EOP","2026/11/13",00001,"PAIE NORTHWIND LOGISTIQUE","",,2480.12,,,,,3480.12
+    "CAISSE DU PLATEAU","81530001234","EOP","2026/12/01",00002,"LOYER COUR DES ERABLES","",1650.00,,,,,,1830.12
+    "CAISSE DU PLATEAU","81530001234","EOP","2026/12/04",00003,"CAFE DU COIN","",4.50,,,,,,1825.62
+    """
+
+    /// French: semicolons between columns, commas for decimals, spaces in thousands. Newest first.
+    let french = """
+    Date;Description;Catégorie;Retrait;Dépôt;Solde
+    2026-12-04;CAFÉ DU COIN;Restaurants;4,50;;1 825,62
+    2026-12-01;LOYER COUR DES ÉRABLES;Logement;1 650,00;;1 830,12
+    2026-11-13;PAIE NORTHWIND LOGISTIQUE;Revenus;;2 480,12;3 480,12
+    """
+
+    /// A card that writes purchases as positive amounts, with the month named and two date columns.
+    let purchasesPositive = """
+    Date,Date Processed,Description,Amount
+    05 Dec 2026,06 Dec 2026,IRON GYM,42.00
+    03 Dec 2026,04 Dec 2026,FURNITURE BARN,"1,234.56"
+    20 Nov 2026,20 Nov 2026,PAYMENT RECEIVED - THANK YOU,-500.00
+    """
+
+    func read(_ text: String, line: UInt = #line) -> (mapping: CSVMapping, doubts: Set<CSVMapping.Doubt>, rows: [ParsedRow]) {
+        guard let guess = CSVMapping.guess(text) else {
+            expect(false, "no guess", line: line)
+            return (CSVMapping(width: 0, date: 0, description: []), [], [])
+        }
+        let rows = guess.mapping.rows(from: text)
+        expect(rows != nil, "the guess doesn't read its own file", line: line)
+        return (guess.mapping, guess.doubts, rows ?? [])
+    }
+
+    // MARK: Guessing
+
+    /// No header: the pair of amount columns, and the balance that runs with them, are found from what's in them.
+    func columnsWithoutAHeader() {
+        let (m, doubts, rows) = read(chequingNoHeader)
+        expect(m.header == nil && m.width == 5 && m.date == 0 && m.description == [1], "\(m)")
+        expect(m.debit == 2 && m.credit == 3 && m.amount == nil && m.balance == 4 && m.account == nil, "\(m)")
+        expect(!m.amountFlipped && !m.balanceFlipped && doubts.isEmpty, "\(doubts)")
+        expect(rows.count == 5 && rows[0].amount == 248_012 && rows[1].amount == -165_000 && rows[4].amount == -450)
+        expect(rows[1].date == Day(2026, 12, 1) && rows[1].description == "RENT MAPLE COURT" && rows[4].balance == 160_863)
+        expect(rows[4].index < rows[3].index && rows[3].index < rows[0].index, "numbered newest first")
+
+        // The same columns for a card: what's owed comes in as negative.
+        let card = read(cardNoHeader)
+        expect(card.mapping.debit == 2 && card.mapping.credit == 3 && card.mapping.balance == 4 && card.mapping.balanceFlipped && !card.mapping.amountFlipped, "\(card.mapping)")
+        expect(card.rows.map(\.amount) == [50_000, -123_456, -4_200] && card.rows.last?.balance == -128_668, "\(card.rows.map(\.balance))")
+
+        // One signed amount, and a column of words that repeats beside the one that describes.
+        let second = read(amountSecond)
+        expect(second.mapping.date == 0 && second.mapping.amount == 1 && second.mapping.description == [4] && second.mapping.balance == nil, "\(second.mapping)")
+        expect(second.doubts.isEmpty && second.rows.first?.description == "COFFEE SHOP" && second.rows.last?.amount == 248_012)
+        expect(second.rows[0].index < second.rows[4].index, "newest first already")
+
+        // Many columns: the account number is found, and the branch's name isn't taken for the description.
+        let many = read(manyColumns)
+        expect(many.mapping.date == 3 && many.mapping.description == [5] && many.mapping.debit == 7 && many.mapping.credit == 8, "\(many.mapping)")
+        expect(many.mapping.balance == 13 && many.mapping.account == 1 && many.mapping.width == 14 && !many.mapping.balanceFlipped, "\(many.mapping)")
+        expect(many.rows.map(\.amount) == [248_012, -165_000, -450] && many.rows[0].accountText == "81530001234" && many.rows[2].balance == 182_562)
+    }
+
+    /// With a header, the names say which column is which.
+    func columnsByName() {
+        let (m, doubts, rows) = read(severalAccounts)
+        expect(m.header?.count == 8 && m.header?[6] == "cad$" && m.date == 2 && m.account == 1, "\(m)")
+        expect(m.amount == 6 && m.debit == nil && m.balance == nil && m.description == [4, 5] && doubts.isEmpty, "\(m) \(doubts)")
+        expect(rows.count == 5 && rows[0].description == "PAYROLL NORTHWIND LOGISTICS" && rows[1].description == "RENT MAPLE COURT")
+        expect(rows[3].accountText == "4500000000005560" && rows[3].amount == -123_456 && rows[3].date == Day(2026, 12, 3))
+
+        // Lines before the header are passed over, and a named amount needn't be written with cents.
+        let before = read(linesBeforeHeader)
+        expect(before.mapping.header == ["first bank card", "transaction type", "date posted", "transaction amount", "description"], "\(String(describing: before.mapping.header))")
+        expect(before.mapping.date == 2 && before.mapping.amount == 3 && before.mapping.account == 0 && before.mapping.description == [4], "\(before.mapping)")
+        expect(before.rows.map(\.amount) == [248_012, -165_000, -450] && before.rows[1].date == Day(2026, 12, 1) && before.rows[0].accountText.contains("3333"))
+
+        // The payee under "Name"; a row without one is described by its memo.
+        let named = read(nameAndMemo)
+        expect(named.mapping.description == [2] && named.mapping.amount == 4 && named.doubts.isEmpty, "\(named.mapping) \(named.doubts)")
+        expect(named.rows.map(\.description) == ["PAYROLL NORTHWIND LOGISTICS", "RENT MAPLE COURT", "STREAMING CO", "COFFEE SHOP", "Interest Paid"], "\(named.rows.map(\.description))")
+        expect(named.rows[1].amount == -165_000 && named.rows[4].amount == 37)
+
+        // French names, semicolons, commas for decimals.
+        let fr = read(french)
+        expect(fr.mapping.separator == ";" && fr.mapping.debit == 3 && fr.mapping.credit == 4 && fr.mapping.balance == 5 && fr.mapping.description == [1], "\(fr.mapping)")
+        expect(fr.rows.map(\.amount) == [-450, -165_000, 248_012] && fr.rows[0].balance == 182_562 && fr.rows[0].description == "CAFÉ DU COIN")
+        expect(fr.rows[0].index < fr.rows[2].index && !fr.mapping.balanceFlipped)
+    }
+
+    /// What a file can't settle is said, so it can be asked: whether positive means money out, and which way
+    /// round a date's numbers go.
+    func doubts() {
+        // Most rows positive: purchases are being written as positive. A guess, so it's flagged.
+        let card = read(purchasesPositive)
+        expect(card.mapping.date == 0 && card.mapping.amount == 3 && card.mapping.amountFlipped && card.doubts == [.sign], "\(card.mapping) \(card.doubts)")
+        expect(card.rows.map(\.amount) == [-4_200, -123_456, 50_000] && card.rows[2].date == Day(2026, 11, 20))
+
+        // Every date reads both ways. Month first unless only day first keeps the dates in order.
+        let either = read("Date,Description,Amount\n03/04/2026,COFFEE SHOP,-4.50\n05/04/2026,BOOKS,-20.00\n")
+        expect(either.mapping.dateOrder == .monthFirst && either.doubts == [.dateOrder] && either.rows[0].date == Day(2026, 3, 4), "\(either.doubts)")
+        let dayFirst = read("Date,Description,Amount\n02/12/2026,COFFEE SHOP,-4.50\n01/12/2026,BOOKS,-20.00\n03/11/2026,SHOES,-80.00\n")
+        expect(dayFirst.mapping.dateOrder == .dayFirst && dayFirst.doubts == [.dateOrder] && dayFirst.rows[2].date == Day(2026, 11, 3), "\(dayFirst.mapping.dateOrder)")
+        // One date that only reads one way settles it.
+        let settled = read("Date,Description,Amount\n02/12/2026,COFFEE SHOP,-4.50\n13/11/2026,BOOKS,-20.00\n")
+        expect(settled.mapping.dateOrder == .dayFirst && settled.doubts.isEmpty && settled.rows[1].date == Day(2026, 11, 13))
+    }
+
+    /// Text that isn't a statement gets no guess, and a layout reads only files laid out its way.
+    func whatDoesNotFit() {
+        expect(CSVMapping.guess("Name,Email,Phone\nSam Sample,sam@example.com,555-0100\n") == nil)
+        expect(CSVMapping.guess("Date,Amount\n2026-12-04,-4.50\n") == nil, "two columns aren't enough")
+        expect(CSVMapping.guess("") == nil && CSVMapping.guess("just some words\n") == nil)
+
+        let noHeader = read(chequingNoHeader).mapping
+        expect(noHeader.rows(from: cardNoHeader)?.count == 3, "the same bank's other account is laid out the same")
+        expect(noHeader.rows(from: amountSecond) == nil && noHeader.rows(from: manyColumns) == nil && noHeader.rows(from: severalAccounts) == nil)
+        let named = read(nameAndMemo).mapping
+        expect(named.rows(from: purchasesPositive) == nil && named.rows(from: chequingNoHeader) == nil, "a different header")
+        // More rows, later, under the same header.
+        expect(named.rows(from: nameAndMemo + "\n12/6/2026,DEBIT,BOOKSHOP,,-31.20\n")?.count == 6)
+    }
 }
