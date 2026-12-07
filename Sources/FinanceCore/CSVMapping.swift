@@ -188,10 +188,8 @@ public struct CSVMapping: Codable, Hashable, Sendable {
 
         // The date column is the one where the most rows hold a date. Those rows are the transactions.
         let dated = (0..<most).map { c in table.filter { $0.count >= 3 && isDay(cell($0, c)) }.count }
-        guard let top = dated.max(), top > 0, var dateColumn = dated.firstIndex(of: top),
-              let first = table.firstIndex(where: { $0.count >= 3 && isDay(cell($0, dateColumn)) }) else { return nil }
-        let data = table[first...].filter { $0.count >= 3 && isDay(cell($0, dateColumn)) }
-        let width = data.map(\.count).max() ?? most
+        guard let top = dated.max(), top > 0, let likely = dated.firstIndex(of: top),
+              let first = table.firstIndex(where: { $0.count >= 3 && isDay(cell($0, likely)) }) else { return nil }
 
         // The row above the first transaction is a header when it's all names: no dates, no numbers.
         var names: [String]?
@@ -206,8 +204,19 @@ public struct CSVMapping: Codable, Hashable, Sendable {
             guard let names, column < names.count else { return false }
             return words.contains { names[column].contains($0) }
         }
-        // With two columns of dates, the day it posted is the one the bank's own records go by.
-        if let posted = (0..<width).first(where: { dated[$0] == top && named($0, ["post"]) }) { dateColumn = posted }
+        // With a header, the date column goes by its name: one called a date, and of two, the day it posted, which
+        // is what the bank's own records go by. Never the column that names the account: an account number of
+        // eight digits can read as a date on every row.
+        let accountWords = ["account", "compte", "card", "carte", "folio"]
+        var dateColumn = likely
+        if names != nil {
+            func rank(_ c: Int) -> (Int, Int) { (named(c, ["post"]) ? 2 : named(c, ["date"]) ? 1 : 0, dated[c]) }
+            let dateLike = (0..<most).filter { dated[$0] > 0 && !named($0, accountWords) }
+            if let best = dateLike.max(by: { rank($0) < rank($1) || (rank($0) == rank($1) && $0 > $1) }) { dateColumn = best }
+        }
+        let data = table[first...].filter { $0.count >= 3 && isDay(cell($0, dateColumn)) }
+        guard !data.isEmpty else { return nil }
+        let width = data.map(\.count).max() ?? most
 
         var columns = [Column](repeating: Column(), count: width)
         for row in data {
@@ -228,13 +237,13 @@ public struct CSVMapping: Codable, Hashable, Sendable {
 
         var m = CSVMapping(separator: String(mark), header: names, width: width, date: dateColumn, description: [])
         var doubts = Set<Doubt>()
-        // Columns of dates are spoken for, whichever one was picked.
-        var taken = Set((0..<width).filter { dated[$0] * 2 > data.count }).union([dateColumn])
+        // Columns of dates are spoken for, whichever one was picked. One that names the account isn't one of them.
+        var taken = Set((0..<width).filter { dated[$0] * 2 > data.count && !named($0, accountWords) }).union([dateColumn])
 
         // By name, where there's a header. A named amount column needn't be written with cents; it does need to
         // hold numbers.
         if names != nil {
-            let accountColumns = (0..<width).filter { !taken.contains($0) && named($0, ["account", "compte", "card", "carte", "folio"]) && !named($0, ["balance", "solde", "amount", "montant"]) }
+            let accountColumns = (0..<width).filter { !taken.contains($0) && named($0, accountWords) && !named($0, ["balance", "solde", "amount", "montant"]) }
             if let c = accountColumns.first(where: { named($0, ["number", "numero"]) }) ?? accountColumns.first(where: { !named($0, ["type"]) }) ?? accountColumns.first {
                 m.account = c
             }

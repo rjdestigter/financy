@@ -175,6 +175,15 @@ struct CSVChecks {
         expect(rows.count == 5 && rows[0].description == "PAYROLL NORTHWIND LOGISTICS" && rows[1].description == "RENT MAPLE COURT")
         expect(rows[3].accountText == "4500000000005560" && rows[3].amount == -123_456 && rows[3].date == Day(2026, 12, 3))
 
+        // An account number of eight digits reads as a date on every row. The header says which column is which.
+        let numberLikeADate = read("Account Number,Date,Description,Amount\n20261204,2026-11-13,PAYROLL NORTHWIND,2480.12\n20261204,2026-12-01,RENT MAPLE COURT,-1650.00\n20261204,2026-12-02,STREAMING CO,-16.99\n")
+        expect(numberLikeADate.mapping.date == 1 && numberLikeADate.mapping.account == 0 && numberLikeADate.mapping.description == [2], "\(numberLikeADate.mapping)")
+        expect(numberLikeADate.rows.map(\.date) == [Day(2026, 11, 13), Day(2026, 12, 1), Day(2026, 12, 2)] && numberLikeADate.rows[0].accountText == "20261204")
+        // Of two date columns, the posted one, wherever it sits.
+        let twoDates = read("Posted Date,Transaction Date,Description,Amount\n2026-12-03,2026-12-01,RENT MAPLE COURT,-1650.00\n2026-12-05,2026-12-04,COFFEE SHOP,-4.50\n")
+        let twoDatesSwapped = read("Transaction Date,Posted Date,Description,Amount\n2026-12-01,2026-12-03,RENT MAPLE COURT,-1650.00\n2026-12-04,2026-12-05,COFFEE SHOP,-4.50\n")
+        expect(twoDates.mapping.date == 0 && twoDatesSwapped.mapping.date == 1 && twoDatesSwapped.rows[0].date == Day(2026, 12, 3), "\(twoDates.mapping.date) \(twoDatesSwapped.mapping.date)")
+
         // Lines before the header are passed over, and a named amount needn't be written with cents.
         let before = read(linesBeforeHeader)
         expect(before.mapping.header == ["first bank card", "transaction type", "date posted", "transaction amount", "description"], "\(String(describing: before.mapping.header))")
