@@ -23,7 +23,11 @@ public struct SetupDraft: Sendable {
     public struct Edit: Hashable, Sendable {
         public var name: String?
         public var kind: AccountKind?
-        public init(name: String? = nil, kind: AccountKind? = nil) { self.name = name; self.kind = kind }
+        /// What's in it today, or what's owed as a positive amount, for an account whose file gives no balance.
+        public var balance: Cents?
+        public init(name: String? = nil, kind: AccountKind? = nil, balance: Cents? = nil) {
+            self.name = name; self.kind = kind; self.balance = balance
+        }
     }
 
     /// An account with no statement: a name and what's in it.
@@ -56,7 +60,8 @@ public struct SetupDraft: Sendable {
         public var kind: AccountKind
         /// The statement said what kind it is. False: it's a guess (chequing) and worth a look.
         public var kindKnown: Bool
-        /// Its balance, negative when it's owed, and whether a statement gave it. Without one it starts at nothing.
+        /// Its balance, negative when it's owed, and whether a statement gave it. Without one it's what the person
+        /// typed (`Edit.balance`), and nothing until they do.
         public var balance: Cents
         public var hasBalance: Bool
         public var transactions: Int
@@ -198,6 +203,11 @@ public struct SetupDraft: Sendable {
 
         let days = Dictionary(grouping: data.transactions, by: \.accountID).mapValues { $0.map(\.date) }
         for i in made.indices {
+            // A balance the person typed, where the file had none: it's what the account holds today.
+            if !made[i].hasBalance, let typed = edits[made[i].key]?.balance, let a = data.accounts.firstIndex(where: { $0.id == made[i].id }) {
+                data.accounts[a].balance = data.accounts[a].kind.isDebt ? -abs(typed) : typed
+                data.accounts[a].balanceDate = today
+            }
             guard let account = data.account(made[i].id) else { continue }
             made[i].balance = account.balance
             made[i].transactions = days[made[i].id]?.count ?? 0
@@ -216,6 +226,9 @@ public struct SetupDraft: Sendable {
         data.settings.setupPending = nil
         return data
     }
+
+    /// The balance the forecast starts from was typed in, not read from a statement.
+    public func balanceWasTyped(_ account: Made) -> Bool { !account.hasBalance && edits[account.key]?.balance != nil }
 
     // MARK: Words for what went wrong
 
@@ -239,5 +252,14 @@ public struct SetupDraft: Sendable {
         default:
             error.localizedDescription
         }
+    }
+}
+
+public extension AppData {
+    /// Marks a profile that's just been made as waiting for the first-run setup, and starts it on the province
+    /// its Mac's time zone suggests.
+    mutating func awaitSetup(timeZone identifier: String) {
+        settings.setupPending = true
+        if let province = Province.guess(timeZone: identifier) { settings.home = province }
     }
 }

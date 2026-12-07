@@ -159,6 +159,38 @@ struct SetupChecks {
         expect(built.data.accounts.map(\.name) == ["Cash jar", "Store card"] && built.data.accounts.allSatisfy { $0.balanceDate == today })
     }
 
+    /// A file with no balance in it: the account holds nothing until the person says what's in it, and then it
+    /// holds that today. A profile waiting for setup starts on the province its time zone suggests.
+    func balanceTypedIn() {
+        var draft = SetupDraft()
+        let csv = "Date,Description,Withdrawals,Deposits\n2026-11-03,CORNER GROCER,54.20,\n2026-11-14,PAYROLL NORTHWIND,,2480.12\n2026-12-01,RENT MAPLE COURT,1650.00,"
+        draft.drops = [SetupDraft.Drop(fileName: "everyday.csv", text: csv)]
+        let bare = draft.build(on: base(), today: today)
+        expect(bare.files[0].problem == nil && bare.accounts.count == 1, "\(bare.files)")
+        guard let account = bare.accounts.first else { return }
+        expect(!account.hasBalance && account.balance == 0 && account.transactions == 3 && !draft.balanceWasTyped(account))
+
+        draft.edits[account.key] = SetupDraft.Edit(balance: 91_240)
+        let typed = draft.build(on: base(), today: today)
+        expect(typed.accounts[0].balance == 91_240 && !typed.accounts[0].hasBalance && draft.balanceWasTyped(typed.accounts[0]))
+        expect(typed.data.accounts[0].balanceDate == today && typed.accounts[0].id == account.id)
+        // As a card, what's typed is what's owed.
+        draft.edits[account.key] = SetupDraft.Edit(kind: .creditCard, balance: 91_240)
+        expect(draft.build(on: base(), today: today).accounts[0].balance == -91_240)
+        // A statement's own balance isn't typed over.
+        var other = SetupDraft()
+        other.drops = [SetupDraft.Drop(fileName: "chequing.qfx", text: chequing())]
+        let read = other.build(on: base(), today: today)
+        other.edits[read.accounts[0].key] = SetupDraft.Edit(balance: 5)
+        expect(other.build(on: base(), today: today).accounts[0].balance == read.accounts[0].balance && read.accounts[0].hasBalance)
+
+        var fresh = Seed.blank(today: today)
+        fresh.awaitSetup(timeZone: "America/Toronto")
+        expect(fresh.settings.setupPending == true && fresh.settings.home == .ontario)
+        fresh.awaitSetup(timeZone: "Europe/Paris")
+        expect(fresh.settings.home == .ontario)
+    }
+
     /// From statements to a forecast: what repeats is found, the ones kept are scheduled, and the first forecast
     /// says when the account is lowest and what comes before the next pay.
     func throughToTheForecast() {

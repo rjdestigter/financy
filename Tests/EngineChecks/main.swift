@@ -95,6 +95,7 @@ run("SetupChecks.statementsBecomeAccounts") { SetupChecks().statementsBecomeAcco
 run("SetupChecks.filesThatAreNotRead") { SetupChecks().filesThatAreNotRead() }
 run("SetupChecks.filesThatNameNoAccount") { SetupChecks().filesThatNameNoAccount() }
 run("SetupChecks.accountsByHand") { SetupChecks().accountsByHand() }
+run("SetupChecks.balanceTypedIn") { SetupChecks().balanceTypedIn() }
 run("SetupChecks.throughToTheForecast") { SetupChecks().throughToTheForecast() }
 run("RegularItemChecks.findsTheDemoSchedule") { RegularItemChecks().findsTheDemoSchedule() }
 run("RegularItemChecks.schedules") { RegularItemChecks().schedules() }
