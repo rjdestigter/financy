@@ -221,6 +221,35 @@ struct RegularItemChecks {
         expect(gym.count == 1 && !gym[0].varies && gym[0].amount == 4_200 && gym[0].timesSeen == 7, "\(gym.map(\.amount))")
     }
 
+    /// A scheduled item speaks for its own payments, not for everything else from the same payee: the other of
+    /// two subscriptions, or money that comes in under the name money goes out to.
+    func oneScheduledOfTwo() {
+        var book = Book()
+        book.monthly(book.visa, "APP STORE BILL", -3.99, day: 5, months: 5...11)
+        book.monthly(book.visa, "APP STORE BILL", -14.99, day: 20, months: 5...11)
+        book.monthly(book.chequing, "E-TRANSFER JORDAN LEE", 700, day: 2, months: 5...11)
+        book.monthly(book.chequing, "E-TRANSFER JORDAN LEE", -45, day: 15, months: 5...11)
+        func left(_ data: AppData) -> [String] { RegularItems.find(in: data).map { "\($0.name) \($0.direction == .income ? "+" : "-")\($0.amount)" }.sorted() }
+        expect(left(book.data) == ["App Store Bill -1499", "App Store Bill -399", "E-Transfer Jordan Lee +70000", "E-Transfer Jordan Lee -4500"], "\(left(book.data))")
+
+        var data = book.data
+        guard let cheap = RegularItems.find(in: data).first(where: { $0.amount == 399 }) else { return expect(false, "not found") }
+        data.schedule(cheap)
+        expect(left(data) == ["App Store Bill -1499", "E-Transfer Jordan Lee +70000", "E-Transfer Jordan Lee -4500"], "\(left(data))")
+        guard let share = RegularItems.find(in: data).first(where: { $0.direction == .income }) else { return expect(false, "not found") }
+        data.schedule(share)
+        expect(left(data) == ["App Store Bill -1499", "E-Transfer Jordan Lee -4500"], "\(left(data))")
+        for item in RegularItems.find(in: data) { data.schedule(item) }
+        expect(left(data).isEmpty && data.rules.count == 4 && data.transactions.filter { $0.ruleID != nil }.count == 28, "\(left(data))")
+
+        // An item set up by hand after its payments came in: they were never tied to it, but they're its own and
+        // aren't found again. The other subscription still is.
+        var byHand = book.data
+        byHand.rules.append(RecurringRule(name: "Apps", direction: .expense, amount: .fixed(399), schedule: Schedule(.monthly(.day(5)), start: Day(2026, 12, 1)),
+                                          accountID: book.visa.id, matchText: ["app store"]))
+        expect(left(byHand).filter { $0.hasPrefix("App Store") } == ["App Store Bill -1499"], "\(left(byHand))")
+    }
+
     /// Money moving between your own accounts is a transfer, listed once, from the side it leaves. Paying a card
     /// that's in the app isn't listed: the card's own settings say how it's paid.
     func transfers() {

@@ -51,9 +51,12 @@ public enum RegularItems {
         // The account each transaction's other side is in, when it's a move between two of them.
         let sides = otherSides(data.transactions)
 
+        // What a scheduled item already stands for, though it was never tied to it.
+        let spoken = spokenFor(in: data, calendar: calendar)
+
         struct Key: Hashable { var account: UUID; var income: Bool; var words: String }
         var groups: [Key: [Transaction]] = [:]
-        for t in data.transactions where t.ruleID == nil && t.amount != 0 {
+        for t in data.transactions where t.ruleID == nil && t.amount != 0 && !spoken.contains(t.id) {
             guard let kind = kinds[t.accountID], kind.isCash || kind == .creditCard else { continue }
             let words = self.words(t.payee).joined(separator: " ")
             guard !words.isEmpty else { continue }
@@ -132,10 +135,9 @@ public enum RegularItems {
         var found: [RegularItem] = []
         for (key, unsorted) in groups where unsorted.count >= 2 {
             let group = unsorted.sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }
-            // Already scheduled: an item on this account whose text these transactions carry.
+            // The mortgage payment has its own place in the app.
             let sample = (group.last?.payee ?? "").lowercased()
-            if data.rules.contains(where: { r in r.isActive && r.accountID == key.account && r.matchText.contains { !$0.isEmpty && sample.contains($0.lowercased()) } }) { continue }
-            if let m = data.mortgage, m.payFromAccountID == key.account, m.paymentMatchText.contains(where: { !$0.isEmpty && sample.contains($0.lowercased()) }) { continue }
+            if !key.income, let m = data.mortgage, m.payFromAccountID == key.account, m.paymentMatchText.contains(where: { !$0.isEmpty && sample.contains($0.lowercased()) }) { continue }
             // Interest on an account with a rate: the forecast already works it out.
             if key.income, key.words.contains("interest"), data.account(key.account)?.interestRate != nil { continue }
 
@@ -156,6 +158,57 @@ public enum RegularItems {
             if ($0.direction == .income) != ($1.direction == .income) { return $0.direction == .income }
             return ($0.yearly, $1.id) > ($1.yearly, $0.id)
         }
+    }
+
+    /// Transactions a scheduled item already stands for, though they aren't tied to it: it was set up after they
+    /// came in. A transaction is one when it's the item's as a statement's row would be (its account, its
+    /// direction, its text, its amount) and falls on one of the item's dates that nothing else has taken. So one
+    /// of two subscriptions from the same company, scheduled, doesn't speak for the other's payments.
+    static func spokenFor(in data: AppData, calendar: BusinessCalendar) -> Set<UUID> {
+        let open = data.transactions.filter { $0.ruleID == nil && $0.amount != 0 }
+        guard let low = open.map(\.date).min(), let high = open.map(\.date).max() else { return [] }
+        let window = ProjectionEngine.matchWindowDays
+        var out = Set<UUID>()
+        for rule in data.rules where rule.isActive {
+            let texts = rule.matchText.filter { !$0.isEmpty }.map { $0.lowercased() }
+            guard !texts.isEmpty else { continue }
+            let mine = open.filter { t in
+                guard t.accountID == rule.accountID, (t.amount > 0) == (rule.direction == .income), !out.contains(t.id) else { return false }
+                let text = t.payee.lowercased() + " " + t.memo.lowercased()
+                return texts.contains { text.contains($0) }
+            }.sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }
+            guard !mine.isEmpty else { continue }
+
+            // Its dates as far back as the transactions go: it may have been set up to start from today.
+            var schedule = rule.schedule
+            if schedule.start > low, schedule.end == .never {
+                if case .weekly(let weeks, let anchor) = schedule.recurrence, anchor > low {
+                    let step = max(1, weeks) * 7
+                    schedule.recurrence = .weekly(weeks: weeks, anchor: anchor.adding(days: -((low.days(until: anchor) + step - 1) / step) * step))
+                }
+                schedule.start = low
+            }
+            let taken = Set(data.transactions.filter { $0.ruleID == rule.id }.compactMap(\.fulfills))
+            let expected = schedule.occurrences(from: low.adding(days: -window), through: high.adding(days: window), calendar: calendar)
+                .filter { !taken.contains($0.nominal) }
+            var free = [Bool](repeating: true, count: expected.count)
+            // As near as a statement's row has to be to match: roughly for an estimate, closely otherwise.
+            let loose: Bool = { if case .fixed = rule.amount { return rule.isEstimate } else { return true } }()
+            for t in mine {
+                var pick: Int?
+                for (i, o) in expected.enumerated() where free[i] {
+                    let off = abs(o.actual.days(until: t.date))
+                    guard off <= window, pick.map({ off < abs(expected[$0].actual.days(until: t.date)) }) ?? true else { continue }
+                    let asked = abs(rule.amount.amount(on: o.nominal))
+                    let tolerance = loose ? max(asked * 45 / 100, 2_000) : max(asked / 50, 100)
+                    if rule.amountFromBills || abs(asked - abs(t.amount)) <= tolerance { pick = i }
+                }
+                guard let pick else { continue }
+                free[pick] = false
+                out.insert(t.id)
+            }
+        }
+        return out
     }
 
     /// For each transaction that is one side of a move between accounts, the account its other side is in: the
