@@ -76,10 +76,15 @@ public struct CSVMapping: Codable, Hashable, Sendable {
             table = Array(table[(at + 1)...])
         }
         let used = Set([date] + description + [amount, debit, credit, balance, account].compactMap { $0 })
+        let reach = used.max() ?? 0
         var out: [ParsedRow] = [], looked = 0, widest = 0
         for row in table where row.count >= 3 {
             looked += 1
-            guard let day = CSVText.day(cell(row, date), order: dateOrder), let cents = value(row) else { continue }
+            guard let day = CSVText.day(cell(row, date), order: dateOrder) else { continue }
+            // With no header to go by, a dated row that's wider than the layout, or stops short of a column the
+            // layout reads, is laid out some other way. Reading it anyway would take the wrong cells for amounts.
+            if header == nil, row.count > width || row.count <= reach { return nil }
+            guard let cents = value(row) else { continue }
             var owing: Cents?
             if let balance, !cell(row, balance).isEmpty {
                 guard let b = CSVText.amount(cell(row, balance)) else { continue }

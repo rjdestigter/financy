@@ -221,6 +221,9 @@ struct CSVChecks {
         let noHeader = read(chequingNoHeader).mapping
         expect(noHeader.rows(from: cardNoHeader)?.count == 3, "the same bank's other account is laid out the same")
         expect(noHeader.rows(from: amountSecond) == nil && noHeader.rows(from: manyColumns) == nil && noHeader.rows(from: severalAccounts) == nil)
+        // One row with a column missing among rows that fit: its cells would be read as the wrong things.
+        expect(noHeader.rows(from: chequingNoHeader + "\n12/05/2026,REFUND,25.00,110.00\n") == nil, "a row one column short")
+        expect(noHeader.rows(from: chequingNoHeader + "\n12/05/2026,REFUND,,25.00,1633.63,EXTRA\n") == nil, "a row one column over")
         let named = read(nameAndMemo).mapping
         expect(named.rows(from: purchasesPositive) == nil && named.rows(from: chequingNoHeader) == nil, "a different header")
         // More rows, later, under the same header.
