@@ -177,19 +177,40 @@ public enum RegularItems {
         return text == text.uppercased() || text == text.lowercased() ? text.capitalized : text
     }
 
-    /// The longest run of whole words every payee has, in lower case: what the next one will have too. Nil when
-    /// it's too short to tell this payee from another.
+    /// Which of these lower-case words are the bank's own: part of what banks put in front of a payee's name.
+    static func bankWords(_ words: [String]) -> Set<Int> {
+        var out = Set<Int>()
+        for prefix in prefixes.map({ $0.split(separator: " ").map(String.init) }) where prefix.contains(where: { $0.contains(where: \.isLetter) }) {
+            guard words.count >= prefix.count else { continue }
+            for i in 0...(words.count - prefix.count) where Array(words[i..<(i + prefix.count)]) == prefix {
+                out.formUnion(i..<(i + prefix.count))
+            }
+        }
+        return out
+    }
+
+    /// The run of whole words every payee has that says the most about who it is, in lower case: what the next
+    /// one will have too. The bank's own words ("POS PURCHASE") count for nothing beside the payee's, so a run
+    /// of them isn't picked over the name. Nil when what's shared is too short, or only the bank's words, to
+    /// tell this payee from another.
     static func common(_ payees: [String]) -> String? {
         let all = payees.map { $0.lowercased().split(whereSeparator: \.isWhitespace).map(String.init) }
         guard var run = all.first else { return nil }
+        /// Letters in the words of a run that are the payee's own.
+        func own(_ words: ArraySlice<String>, _ bank: Set<Int>) -> Int {
+            words.indices.filter { !bank.contains($0) }.reduce(0) { $0 + words[$1].filter(\.isLetter).count }
+        }
         for other in all.dropFirst() {
-            // The longest run of words the two share.
-            var best: (start: Int, count: Int) = (0, 0)
+            // The run of words the two share that has the most of the payee's own, then the longest.
+            let bank = bankWords(run)
+            var best: (start: Int, count: Int, own: Int) = (0, 0, -1)
             for i in run.indices {
                 for j in other.indices {
                     var n = 0
                     while i + n < run.count, j + n < other.count, run[i + n] == other[j + n] { n += 1 }
-                    if n > best.count { best = (i, n) }
+                    guard n > 0 else { continue }
+                    let letters = own(run[i..<(i + n)], bank)
+                    if (letters, n) > (best.own, best.count) { best = (i, n, letters) }
                 }
             }
             run = Array(run[best.start..<(best.start + best.count)])
@@ -199,11 +220,12 @@ public enum RegularItems {
         while let word = run.first, !word.contains(where: \.isLetter) { run.removeFirst() }
         while let word = run.last, !word.contains(where: \.isLetter) { run.removeLast() }
         let text = run.joined(separator: " ")
-        guard text.filter(\.isLetter).count >= 4 else { return nil }
+        let bank = bankWords(run)
+        guard text.filter(\.isLetter).count >= 4, own(run[...], bank) > 0 else { return nil }
         // The words are a run in every payee, but the space between them may not be the same: then the longest
-        // word stands for it.
+        // word of the payee's own stands for it.
         if payees.allSatisfy({ $0.lowercased().contains(text) }) { return text }
-        return run.filter { $0.filter(\.isLetter).count >= 4 }.max { $0.count < $1.count }
+        return run.indices.filter { !bank.contains($0) && run[$0].filter(\.isLetter).count >= 4 }.map { run[$0] }.max { $0.count < $1.count }
     }
 
     // MARK: Fitting a schedule

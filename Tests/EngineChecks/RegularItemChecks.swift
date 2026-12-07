@@ -124,6 +124,28 @@ struct RegularItemChecks {
         expect(all.count == 8 && all.prefix(2).allSatisfy { $0.direction == .income } && all[2].name == "Rent Maple Court", "\(all.map(\.name))")
     }
 
+    /// The text kept to find the next one is the payee's own, not the bank's words in front of it, however many
+    /// of those there are: other purchases on the card don't carry it.
+    func textThatFindsTheNextOne() {
+        var book = Book()
+        for month in 5...11 { book.add(book.chequing, Day(2026, month, 9), "POS PURCHASE \(month % 2 == 0 ? 1111 : 2222) MOVIEBOX", -12.99) }
+        for month in 5...11 { book.add(book.chequing, Day(2026, month, 18), "ONLINE BANKING BILL PAYMENT 00\(month)731 NORTHSIDE WATER", -61.40) }
+        let box = book.found("Moviebox").first
+        expect(box?.matchText == ["moviebox"] && box?.name == "Moviebox", "\(String(describing: box?.matchText))")
+        let water = book.found("Northside").first
+        expect(water?.matchText == ["northside water"] && water?.name == "Northside Water", "\(String(describing: water?.matchText))")
+
+        // Scheduled, it doesn't claim another purchase the bank words the same way, or hide it from being found.
+        var data = book.data
+        guard let box else { return }
+        let rule = data.schedule(box)
+        expect(RegularItems.find(in: data).map(\.name) == ["Northside Water"], "\(RegularItems.find(in: data).map(\.name))")
+        var row = ParsedRow(accountText: "", date: Day(2026, 12, 9), description: "POS PURCHASE 1111 CORNER GROCER", amount: -1_299)
+        row.accountID = book.chequing.id
+        _ = Importer.apply([row], fileName: "december.csv", to: &data, today: Day(2026, 12, 10))
+        expect(data.transactions.last?.ruleID == nil && data.transactions.filter { $0.ruleID == rule.id }.count == 7)
+    }
+
     /// The first payment seen can be the one a holiday moved: every second Friday, starting with the Thursday
     /// before Christmas.
     func firstOneMoved() {

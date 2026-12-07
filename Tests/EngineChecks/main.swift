@@ -83,6 +83,7 @@ run("CSVChecks.besideTheReadyMadeReaders") { try CSVChecks().besideTheReadyMadeR
 run("RegularItemChecks.findsTheDemoSchedule") { RegularItemChecks().findsTheDemoSchedule() }
 run("RegularItemChecks.schedules") { RegularItemChecks().schedules() }
 run("RegularItemChecks.firstOneMoved") { RegularItemChecks().firstOneMoved() }
+run("RegularItemChecks.textThatFindsTheNextOne") { RegularItemChecks().textThatFindsTheNextOne() }
 run("RegularItemChecks.whatIsNotRegular") { RegularItemChecks().whatIsNotRegular() }
 run("RegularItemChecks.amounts") { RegularItemChecks().amounts() }
 run("RegularItemChecks.transfers") { RegularItemChecks().transfers() }
