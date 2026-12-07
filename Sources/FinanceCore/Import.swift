@@ -7,11 +7,17 @@ public struct ParsedRow: Hashable, Sendable {
     public var description: String
     public var amount: Cents
     public var balance: Cents?
+    /// The day `balance` is as of, when the source says and it isn't simply the row's own date: a statement's
+    /// closing balance can be dated after its last transaction.
+    public var balanceDate: Day? = nil
     /// Position in the file, used to order same-day rows (exports are newest first).
     public var index: Int
-    /// Set when the row comes from a sync rather than a file: the account it's in, the source's own id (which keeps it
-    /// from being added twice), and how to file it when no payee rule does.
+    /// Set when the row comes from a sync rather than a file: the account it's in, and how to file it when no
+    /// payee rule does.
     public var accountID: UUID? = nil
+    /// The source's own id for the row, which keeps it from being added twice. A sync's ids are unique on their
+    /// own. A file's (an OFX statement's) are only unique within one account, so the import keeps them apart by
+    /// the account the row lands in.
     public var externalID: String? = nil
     public var categoryID: UUID? = nil
     public var isTransfer = false
@@ -64,8 +70,19 @@ public enum CSV {
 }
 
 public enum BankFormats {
+    /// The text of an export, however the bank saved it: UTF-8 (with or without a byte-order mark), UTF-16 with
+    /// one, or Windows-1252, which older exports use for accents and curly quotes. Nil when it isn't text.
+    public static func text(from data: Data) -> String? {
+        if data.starts(with: [0xEF, 0xBB, 0xBF]) { return String(data: data.dropFirst(3), encoding: .utf8) }
+        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) { return String(data: data, encoding: .utf16) }
+        if let utf8 = String(data: data, encoding: .utf8) { return utf8 }
+        // Windows-1252 leaves a few bytes undefined; Latin-1 reads anything.
+        return String(data: data, encoding: .windowsCP1252) ?? String(data: data, encoding: .isoLatin1)
+    }
+
     /// Detects the format and returns rows.
     public static func read(_ text: String) throws -> (format: String, rows: [ParsedRow]) {
+        if OFX.looksLike(text) { return (OFX.formatName(text), try OFX.read(text)) }
         let table = CSV.parse(text)
         guard let first = table.first else { throw ImportError.empty }
         let header = first.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
@@ -75,7 +92,7 @@ public enum BankFormats {
         if first.count >= 4, Day(iso: first[0]) != nil {
             return ("CIBC CSV", cibc(table))
         }
-        throw ImportError.unrecognized("Supported now: Servus CSV and CIBC “Download Transactions” CSV.")
+        throw ImportError.unrecognized("Supported now: OFX or QFX from any bank (often called a Money, Quicken or Quickbooks download), Servus CSV and CIBC “Download Transactions” CSV.")
     }
 
     /// "FullAccount",Date,"Description","ChequeNumber","DebitAmount","CreditAmount","Balance"
@@ -139,7 +156,8 @@ public enum Importer {
 
             let base = "\(acct.id)|\(row.date)|\(row.description)|\(row.amount)|\(row.balance.map(String.init) ?? "-")"
             let n = seenInFile[base, default: 0]; seenInFile[base] = n + 1
-            let hash = row.externalID.map { "ext|\($0)" } ?? "\(base)|\(n)"
+            // A file's ids can repeat from one bank or account to the next, so they count only within the account.
+            let hash = row.externalID.map { row.accountID == nil ? "ext|\(acct.id)|\($0)" : "ext|\($0)" } ?? "\(base)|\(n)"
             if existing.contains(hash) { record.duplicates += 1; continue }
 
             var t = Transaction(accountID: acct.id, date: row.date, payee: row.description, amount: row.amount,
@@ -205,14 +223,16 @@ public enum Importer {
         for id in touched {
             guard let idx = data.accounts.firstIndex(where: { $0.id == id }) else { continue }
             let withBal = rows.filter { r in r.balance != nil && r.accountText.localizedCaseInsensitiveContains(data.accounts[idx].importKey ?? "\u{0}") }
-            if let newest = withBal.min(by: { ($0.date, -$0.index) > ($1.date, -$1.index) }), let b = newest.balance,
-               newest.date >= data.accounts[idx].balanceDate {
+            guard let newest = withBal.min(by: { ($0.date, -$0.index) > ($1.date, -$1.index) }), let b = newest.balance else { continue }
+            // The balance's own date when the statement gives one, but never a day that hasn't come yet.
+            let asOf = newest.balanceDate.map { max(newest.date, min($0, today)) } ?? newest.date
+            if asOf >= data.accounts[idx].balanceDate {
                 data.accounts[idx].balance = b
-                data.accounts[idx].balanceDate = newest.date
+                data.accounts[idx].balanceDate = asOf
                 data.accounts[idx].balanceSetAt = Date()
-                if data.mortgage?.accountID == id, newest.date >= data.mortgage!.balanceDate {
+                if data.mortgage?.accountID == id, asOf >= data.mortgage!.balanceDate {
                     data.mortgage!.balance = -b
-                    data.mortgage!.balanceDate = newest.date
+                    data.mortgage!.balanceDate = asOf
                 }
             }
         }

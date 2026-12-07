@@ -40,7 +40,7 @@ struct ImportView: View {
                 .background(Circle().fill(Palette.accSoft))
             VStack(alignment: .leading, spacing: 3) {
                 Text("Drop statements, receipts or bills here").font(Typo.bodySemibold).foregroundStyle(Palette.ink)
-                Text("Servus CSV, CIBC “Download Transactions” CSV, and receipt and bill files (docs/receipt-format.md, docs/bill-format.md). Anything already imported is skipped, so importing a file twice is safe.")
+                Text("OFX or QFX from any bank (often called a Money, Quicken or Quickbooks download), Servus CSV, CIBC “Download Transactions” CSV, and receipt and bill files (docs/receipt-format.md, docs/bill-format.md). Anything already imported is skipped, so importing a file twice is safe.")
                     .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 16)

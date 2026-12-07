@@ -40,7 +40,7 @@ Only the Command Line Tools are needed, not Xcode.
     regular one for the next year, then the 20-year one). It lists what happened or is expected (a transfer typed in
     by hand shows once), money in and out (not counting transfers or investment growth), spending by top-level
     category, each day's cash on hand, and any cash account dipping below its alert or zero.
-  - `Import`: reads Servus and CIBC CSV exports. It skips duplicates, applies payee rules and matches transactions to scheduled items.
+  - `Import`: reads OFX and QFX statements from any bank (`OFX`), and Servus and CIBC CSV exports. It skips duplicates, applies payee rules and matches transactions to scheduled items.
   - `Categories`: the category tree (up to three levels, `parentID`), with add, move, merge, archive and delete, and
     the migration from version 1's group names. The app files mortgage payments and interest by `role`, not by name.
   - `Budget`: monthly planned, spent and still-scheduled amounts. A category's planned amount is its own budget plus
