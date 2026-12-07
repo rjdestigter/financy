@@ -13,7 +13,8 @@ public struct StatementAccount: Identifiable, Hashable, Sendable {
     public var name: String
     /// Text that finds this account in its next statement. Nil when the statement doesn't name its account.
     public var importKey: String?
-    /// The latest balance the statement gives, and the day it's as of. Nil when it gives none.
+    /// The latest balance the statement gives, and the day it's as of, as importing its rows would date it:
+    /// never a day that hasn't come. Nil when it gives none.
     public var balance: Cents?
     public var balanceDate: Day?
     /// How many of the statement's rows are this account's, and the days they run from and to.
@@ -24,7 +25,7 @@ public struct StatementAccount: Identifiable, Hashable, Sendable {
 
 public enum StatementAccounts {
     /// The accounts these rows are for that none of `accounts` answers to, in the order they first appear.
-    public static func unknown(in rows: [ParsedRow], accounts: [Account]) -> [StatementAccount] {
+    public static func unknown(in rows: [ParsedRow], accounts: [Account], today: Day) -> [StatementAccount] {
         func known(_ text: String) -> Bool {
             accounts.contains { a in
                 guard let key = a.importKey, !key.isEmpty else { return false }
@@ -54,7 +55,7 @@ public enum StatementAccounts {
                !names.contains(where: { $0 != text && $0.localizedCaseInsensitiveContains(lastFour) }) { key = lastFour }
             let name = lastFour.map { "\(kind?.label ?? "Account") ••\($0)" } ?? kind?.label ?? (key.isEmpty ? "New account" : key)
             return StatementAccount(accountText: text, kind: kind, name: name, importKey: key.isEmpty ? nil : key,
-                                    balance: latest?.balance, balanceDate: latest.map { $0.balanceDate ?? $0.date },
+                                    balance: latest?.balance, balanceDate: latest.map { Importer.balanceDay(of: $0, today: today) },
                                     transactions: own.count, from: from, to: to)
         }
     }
@@ -96,11 +97,13 @@ public enum StatementAccounts {
 public extension AppData {
     /// Makes the account a statement is for. `name` and `kind` are the person's own, where the statement's
     /// aren't right or aren't there; `layout` is the CSV layout the statement was read by, kept so the next
-    /// file reads the same way. The balance is the statement's; importing its rows sets it again.
+    /// file reads the same way. The balance is the statement's; importing its rows sets it again. With no
+    /// balance in the statement it starts at nothing as of its last row, or today when that's still to come: a
+    /// balance dated ahead would hide what's scheduled before then.
     @discardableResult
-    mutating func addAccount(for statement: StatementAccount, name: String? = nil, kind: AccountKind? = nil, layout: CSVMapping? = nil) -> Account {
+    mutating func addAccount(for statement: StatementAccount, name: String? = nil, kind: AccountKind? = nil, layout: CSVMapping? = nil, today: Day) -> Account {
         var account = Account(name: name ?? statement.name, kind: kind ?? statement.kind ?? .chequing, balance: statement.balance ?? 0,
-                              balanceDate: statement.balanceDate ?? statement.to, importKey: statement.importKey)
+                              balanceDate: min(statement.balanceDate ?? statement.to, today), importKey: statement.importKey)
         account.csvMapping = layout
         accounts.append(account)
         return account

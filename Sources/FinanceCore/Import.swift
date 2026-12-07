@@ -251,8 +251,7 @@ public enum Importer {
                 return r.accountText.localizedCaseInsensitiveContains(data.accounts[idx].importKey ?? "\u{0}")
             }
             guard let newest = withBal.min(by: { ($0.date, -$0.index) > ($1.date, -$1.index) }), let b = newest.balance else { continue }
-            // The balance's own date when the statement gives one, but never a day that hasn't come yet.
-            let asOf = newest.balanceDate.map { max(newest.date, min($0, today)) } ?? newest.date
+            let asOf = balanceDay(of: newest, today: today)
             if asOf >= data.accounts[idx].balanceDate {
                 data.accounts[idx].balance = b
                 data.accounts[idx].balanceDate = asOf
@@ -273,6 +272,12 @@ public enum Importer {
         data.applyPayStatements()
         data.imports.insert(record, at: 0)
         return ImportOutcome(record: record, unknownAccounts: unknown.sorted())
+    }
+
+    /// The day a row's balance is as of: the balance's own date when the statement gives one, but never before
+    /// the row and never a day that hasn't come yet.
+    static func balanceDay(of row: ParsedRow, today: Day) -> Day {
+        row.balanceDate.map { max(row.date, min($0, today)) } ?? row.date
     }
 
     /// Links a transaction to the scheduled occurrence it fulfils.
