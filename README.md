@@ -128,7 +128,7 @@ on launch and when the date changes, each occurrence that's due is recorded once
 The **Profile** menu keeps separate sets of finances. Each profile has its own data file, documents, assistant socket and Wealthsimple sign-in (its own Keychain item). The app opens one profile at a time; switching saves, quits and reopens on the other one.
 
 - **Personal** is your own profile. It stays in `~/Library/Application Support/Finances/`. The others are in `Profiles/<id>/` inside that folder. `profiles.json` lists them and says which one opens.
-- **New Profile…** starts with one chequing account and the usual categories, with none of your data.
+- **New Profile…** opens on the first-run setup (below), with the usual categories and none of your data.
 - **New Demo Profile** makes up a Calgary household (`Demo.swift`): about two years of activity, pay statements, a mortgage, bills, investments and holdings. The same date always gives the same data. **Rebuild Demo Data…** makes it again up to today.
 - **Export a Copy…** saves the open profile as a JSON file. **Open a Data File as a Profile…** makes a new profile from such a file. To share the demo, export it from the Demo profile and send the file, or send the app: anyone can choose New Demo Profile.
 - **Delete This Profile…** moves the profile's folder to the Trash and removes its Wealthsimple sign-in. Personal can't be deleted.
@@ -164,6 +164,11 @@ contributions count money in from outside your TFSAs.
   `open -n build/Financy.app --env FINANCES_DATA=/tmp/test.json --env FINANCES_TODAY=2026-12-07`
   (add `--env FINANCES_SCREEN=cashFlow --env FINANCES_ACCOUNT=EQ` to open on a screen and account, and
   `--env FINANCES_IMPORT=/path/a.json:/path/b.csv` to import files at launch)
+
+- A data file that doesn't exist yet opens on the first-run setup: where you live, statements dropped in to make
+  the accounts, the pay and bills found repeating in them, and the first six weeks' forecast. Nothing is kept until
+  "Open Financy". In a test copy, `--env FINANCES_SETUP=skip` goes straight to the app, `--env FINANCES_SETUP=accounts`
+  (or `regular`, `forecast`, `sharper`) opens on that step, and `FINANCES_IMPORT` files are dropped into the setup.
 
 - In this SDK, SwiftUI's `@State` is a macro, and the Command Line Tools don't include its plugin.
   `scripts/unmacro_state.py` rewrites `@State var x = v` into a plain `State<T>` property.

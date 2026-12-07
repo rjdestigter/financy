@@ -47,6 +47,11 @@ struct RootView: View {
     @Environment(Store.self) private var store
 
     var body: some View {
+        // A profile that's just been made is set up from its statements first.
+        if store.settingUp { SetupView() } else { app }
+    }
+
+    @ViewBuilder var app: some View {
         @Bindable var store = store
         NavigationSplitView {
             Sidebar()

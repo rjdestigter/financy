@@ -17,9 +17,17 @@ enum ProfileActions {
     }
 
     static func newProfile(from store: Store) {
-        guard let name = ask("New profile", detail: "It starts with one chequing account and the usual categories. Your current profile isn't changed.",
+        guard let name = ask("New profile", detail: "It opens on a short setup that makes its accounts from bank statements. Your current profile isn't changed.",
                              value: "", button: "Create and Open") else { return }
-        create(name, data: Seed.blank(today: store.today), demo: false, from: store)
+        var data = Seed.blank(today: store.today)
+        data.awaitSetup(timeZone: TimeZone.current.identifier)
+        create(name, data: data, demo: false, from: store)
+    }
+
+    /// The demo profile, made if there isn't one yet. For "Look around first" in the setup.
+    static func openDemo(from store: Store) {
+        if let existing = profiles.load().profiles.first(where: \.demo) { open(existing.id, from: store); return }
+        create(Demo.profileName, data: Demo.make(today: store.today), demo: true, from: store)
     }
 
     static func newDemo(from store: Store) {

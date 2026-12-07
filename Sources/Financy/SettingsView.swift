@@ -48,15 +48,23 @@ struct SettingsView: View {
                             detail: "An AI assistant you've connected (Claude, or any other that supports MCP) can add the receipts, bills and pay statements you give it. Seeing your money and making other changes are separate, and each is off until you turn it on. Both apply to every assistant you connect.") {
                 assistants
             }
+            .id("assistants")
             SettingsSection(title: "Your data", detail: "Stored only on this Mac. Bank statements you import yourself; only Wealthsimple is read directly, when you've signed in.", last: true) {
                 dataSection
             }
         }
-        .onAppear { scrollToCategories(proxy) }
+        .onAppear { scrollToCategories(proxy); scrollToAssistants(proxy) }
         .onChange(of: store.focusCategories) { _, _ in scrollToCategories(proxy) }
+        .onChange(of: store.focusAssistants) { _, _ in scrollToAssistants(proxy) }
         }
         .navigationTitle("Settings")
         .navigationSubtitle("")
+    }
+
+    func scrollToAssistants(_ proxy: ScrollViewProxy) {
+        guard store.focusAssistants else { return }
+        store.focusAssistants = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { withAnimation { proxy.scrollTo("assistants", anchor: .top) } }
     }
 
     func scrollToCategories(_ proxy: ScrollViewProxy) {
