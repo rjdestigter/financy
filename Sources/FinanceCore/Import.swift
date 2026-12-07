@@ -9,9 +9,12 @@ public struct ParsedRow: Hashable, Sendable {
     public var balance: Cents?
     /// Position in the file, used to order same-day rows (exports are newest first).
     public var index: Int
-    /// Set when the row comes from a sync rather than a file: the account it's in, the source's own id (which keeps it
-    /// from being added twice), and how to file it when no payee rule does.
+    /// Set when the row comes from a sync rather than a file: the account it's in, and how to file it when no
+    /// payee rule does.
     public var accountID: UUID? = nil
+    /// The source's own id for the row, which keeps it from being added twice. A sync's ids are unique on their
+    /// own. A file's (an OFX statement's) are only unique within one account, so the import keeps them apart by
+    /// the account the row lands in.
     public var externalID: String? = nil
     public var categoryID: UUID? = nil
     public var isTransfer = false
@@ -150,7 +153,8 @@ public enum Importer {
 
             let base = "\(acct.id)|\(row.date)|\(row.description)|\(row.amount)|\(row.balance.map(String.init) ?? "-")"
             let n = seenInFile[base, default: 0]; seenInFile[base] = n + 1
-            let hash = row.externalID.map { "ext|\($0)" } ?? "\(base)|\(n)"
+            // A file's ids can repeat from one bank or account to the next, so they count only within the account.
+            let hash = row.externalID.map { row.accountID == nil ? "ext|\(acct.id)|\($0)" : "ext|\($0)" } ?? "\(base)|\(n)"
             if existing.contains(hash) { record.duplicates += 1; continue }
 
             var t = Transaction(accountID: acct.id, date: row.date, payee: row.description, amount: row.amount,

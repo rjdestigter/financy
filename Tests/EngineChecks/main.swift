@@ -62,6 +62,7 @@ run("StatementChecks.readsTheTaggedForm") { try StatementChecks().readsTheTagged
 run("StatementChecks.readsTheXMLForm") { try StatementChecks().readsTheXMLForm() }
 run("StatementChecks.importsAndSetsBalances") { try StatementChecks().importsAndSetsBalances() }
 run("StatementChecks.overlappingDownloadAddsOnlyWhatIsNew") { try StatementChecks().overlappingDownloadAddsOnlyWhatIsNew() }
+run("StatementChecks.sameIdsInTwoAccounts") { try StatementChecks().sameIdsInTwoAccounts() }
 run("StatementChecks.unknownAndEmpty") { try StatementChecks().unknownAndEmpty() }
 run("StatementChecks.olderEncodings") { try StatementChecks().olderEncodings() }
 run("ProjectionTests.projectsAndFindsLowPoint") { ProjectionTests().projectsAndFindsLowPoint() }

@@ -120,6 +120,35 @@ struct StatementChecks {
         expect(data.account(chequing)?.balance == 308_842 && data.account(chequing)?.balanceDate == Day(2026, 12, 8))
     }
 
+    /// Two accounts whose numbers and transaction ids happen to be the same (a chequing and a savings account, or
+    /// accounts at two banks) each keep their own transactions.
+    func sameIdsInTwoAccounts() throws {
+        func statement(_ type: String, _ payee: String) -> String {
+            """
+            OFXHEADER:100
+            <OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS>
+            <BANKACCTFROM><BANKID>000200000<ACCTID>0004410<ACCTTYPE>\(type)</BANKACCTFROM>
+            <BANKTRANLIST>
+            <STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261201<TRNAMT>-25.00<FITID>1<NAME>\(payee)</STMTTRN>
+            <STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261203<TRNAMT>40.00<FITID>2<NAME>\(payee) REFUND</STMTTRN>
+            </BANKTRANLIST>
+            </STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>
+            """
+        }
+        var data = Seed.blank(today: Day(2026, 12, 7))
+        let chequing = Account(name: "Chequing", kind: .chequing, balance: 0, balanceDate: Day(2026, 10, 1), importKey: "Checking 0004410")
+        let savings = Account(name: "Savings", kind: .savings, balance: 0, balanceDate: Day(2026, 10, 1), importKey: "Savings 0004410")
+        data.accounts = [chequing, savings]
+        let today = Day(2026, 12, 7)
+        let one = Importer.apply(try BankFormats.read(statement("CHECKING", "HARDWARE STORE")).rows, fileName: "chequing.ofx", to: &data, today: today)
+        let two = Importer.apply(try BankFormats.read(statement("SAVINGS", "BOOKSHOP")).rows, fileName: "savings.ofx", to: &data, today: today)
+        expect(one.record.added == 2 && two.record.added == 2 && two.record.duplicates == 0, "\(two.record.added) added, \(two.record.duplicates) skipped")
+        expect(data.transactions.filter { $0.accountID == savings.id }.map(\.payee).sorted() == ["BOOKSHOP", "BOOKSHOP REFUND"])
+        // Each still knows its own: the same file again adds nothing.
+        let again = Importer.apply(try BankFormats.read(statement("SAVINGS", "BOOKSHOP")).rows, fileName: "savings.ofx", to: &data, today: today)
+        expect(again.record.added == 0 && again.record.duplicates == 2 && data.transactions.count == 4)
+    }
+
     /// A statement for an account the app doesn't have says which, and one with nothing in it says so.
     func unknownAndEmpty() throws {
         var data = Seed.blank(today: Day(2026, 12, 7))
