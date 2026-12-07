@@ -7,8 +7,9 @@ import Foundation
 /// What comes out:
 /// - `accountText` is the account type and number, so an account's import key (its last digits) finds it.
 /// - Each row carries the bank's own transaction id, so a second download that overlaps the first adds nothing.
-/// - The statement's closing balance goes on the newest row, which is how the import sets the account's balance.
-///   The file's sign is kept: money owed on a card or loan is negative, as OFX says and as accounts store it.
+/// - The statement's closing balance goes on the newest row, with the day it is as of, which is how the import
+///   sets the account's balance. The file's sign is kept: money owed on a card or loan is negative, as OFX says
+///   and as accounts store it.
 public enum OFX {
     public static func looksLike(_ text: String) -> Bool {
         let head = text.prefix(4000).uppercased()
@@ -25,6 +26,7 @@ public enum OFX {
         var accountID = "", accountType = ""
         var transactions: [[String: String]] = []
         var balance: Cents?
+        var balanceDate: Day?
     }
 
     public static func read(_ text: String) throws -> [ParsedRow] {
@@ -54,8 +56,9 @@ public enum OFX {
             } else if inAccount {
                 if tag == "ACCTID" { statement?.accountID = value }
                 if tag == "ACCTTYPE" { statement?.accountType = value }
-            } else if inBalance, tag == "BALAMT" {
-                statement?.balance = amount(value)
+            } else if inBalance {
+                if tag == "BALAMT" { statement?.balance = amount(value) }
+                if tag == "DTASOF" { statement?.balanceDate = day(value) }
             }
         }
         for piece in unwrapped(text).split(separator: "<", omittingEmptySubsequences: true) {
@@ -107,8 +110,13 @@ public enum OFX {
             // Rows are numbered newest first, whichever way the bank wrote them.
             let oldestFirst = mine.first!.date <= mine.last!.date
             for i in mine.indices { mine[i].index = rows.count + (oldestFirst ? mine.count - 1 - i : i) }
-            if let balance = s.balance, let newest = mine.indices.min(by: { (mine[$0].date, -mine[$0].index) > (mine[$1].date, -mine[$1].index) }) {
+            // The closing balance goes on the newest row it covers, the newest one on or before the day it is as
+            // of, and keeps that day: it can be later than the last transaction. A balance from before every row
+            // here isn't the balance after any of them, so it's left out.
+            let covered = mine.indices.filter { i in s.balanceDate.map { mine[i].date <= $0 } ?? true }
+            if let balance = s.balance, let newest = covered.min(by: { (mine[$0].date, -mine[$0].index) > (mine[$1].date, -mine[$1].index) }) {
                 mine[newest].balance = balance
+                mine[newest].balanceDate = s.balanceDate
             }
             rows += mine
         }

@@ -120,6 +120,36 @@ struct StatementChecks {
         expect(data.account(chequing)?.balance == 308_842 && data.account(chequing)?.balanceDate == Day(2026, 12, 8))
     }
 
+    /// A statement's closing balance is as of its own day, which can be after the last transaction. A balance the
+    /// account already has from a day in between gives way to it, and one from a later day doesn't.
+    func balanceKeepsItsOwnDay() throws {
+        let asOfThe7th = chequingQFX.replacingOccurrences(of: "<LEDGERBAL><BALAMT>3184.52<DTASOF>20261204", with: "<LEDGERBAL><BALAMT>3184.52<DTASOF>20261207120000.000[-7:MST]")
+        let rows = try BankFormats.read(asOfThe7th).rows
+        expect(rows[4].date == Day(2026, 12, 4) && rows[4].balance == 318_452 && rows[4].balanceDate == Day(2026, 12, 7), "\(String(describing: rows[4].balanceDate))")
+
+        func balance(after known: Day, today: Day = Day(2026, 12, 9)) -> (Cents, Day, [Day]) {
+            var (data, chequing, _) = household()
+            data.accounts[0].balance = 100_000
+            data.accounts[0].balanceDate = known
+            _ = Importer.apply(rows, fileName: "chequing.qfx", to: &data, today: today)
+            return (data.account(chequing)!.balance, data.account(chequing)!.balanceDate, data.transactions.map(\.date).sorted())
+        }
+        // Known as of the 5th, after the last transaction (the 4th) but before the statement's balance (the 7th).
+        let newer = balance(after: Day(2026, 12, 5))
+        expect(newer.0 == 318_452 && newer.1 == Day(2026, 12, 7), "\(newer.0) as of \(newer.1)")
+        expect(newer.2.last == Day(2026, 12, 4), "the transaction keeps its own date")
+        // Known as of the 8th: the statement's balance is older, so it's left alone.
+        let older = balance(after: Day(2026, 12, 8))
+        expect(older.0 == 100_000 && older.1 == Day(2026, 12, 8), "\(older.0) as of \(older.1)")
+        // A balance dated ahead of today counts as today's.
+        let early = balance(after: Day(2026, 12, 5), today: Day(2026, 12, 6))
+        expect(early.0 == 318_452 && early.1 == Day(2026, 12, 6), "\(early.0) as of \(early.1)")
+
+        // A balance from before the last transactions goes on the newest row it covers.
+        let asOfThe2nd = try BankFormats.read(chequingQFX.replacingOccurrences(of: "<LEDGERBAL><BALAMT>3184.52<DTASOF>20261204", with: "<LEDGERBAL><BALAMT>3206.01<DTASOF>20261202")).rows
+        expect(asOfThe2nd.filter { $0.balance != nil }.map(\.date) == [Day(2026, 12, 2)], "\(asOfThe2nd.map(\.balance))")
+    }
+
     /// Two accounts whose numbers and transaction ids happen to be the same (a chequing and a savings account, or
     /// accounts at two banks) each keep their own transactions.
     func sameIdsInTwoAccounts() throws {

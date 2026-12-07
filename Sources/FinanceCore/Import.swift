@@ -7,6 +7,9 @@ public struct ParsedRow: Hashable, Sendable {
     public var description: String
     public var amount: Cents
     public var balance: Cents?
+    /// The day `balance` is as of, when the source says and it isn't simply the row's own date: a statement's
+    /// closing balance can be dated after its last transaction.
+    public var balanceDate: Day? = nil
     /// Position in the file, used to order same-day rows (exports are newest first).
     public var index: Int
     /// Set when the row comes from a sync rather than a file: the account it's in, and how to file it when no
@@ -220,14 +223,16 @@ public enum Importer {
         for id in touched {
             guard let idx = data.accounts.firstIndex(where: { $0.id == id }) else { continue }
             let withBal = rows.filter { r in r.balance != nil && r.accountText.localizedCaseInsensitiveContains(data.accounts[idx].importKey ?? "\u{0}") }
-            if let newest = withBal.min(by: { ($0.date, -$0.index) > ($1.date, -$1.index) }), let b = newest.balance,
-               newest.date >= data.accounts[idx].balanceDate {
+            guard let newest = withBal.min(by: { ($0.date, -$0.index) > ($1.date, -$1.index) }), let b = newest.balance else { continue }
+            // The balance's own date when the statement gives one, but never a day that hasn't come yet.
+            let asOf = newest.balanceDate.map { max(newest.date, min($0, today)) } ?? newest.date
+            if asOf >= data.accounts[idx].balanceDate {
                 data.accounts[idx].balance = b
-                data.accounts[idx].balanceDate = newest.date
+                data.accounts[idx].balanceDate = asOf
                 data.accounts[idx].balanceSetAt = Date()
-                if data.mortgage?.accountID == id, newest.date >= data.mortgage!.balanceDate {
+                if data.mortgage?.accountID == id, asOf >= data.mortgage!.balanceDate {
                     data.mortgage!.balance = -b
-                    data.mortgage!.balanceDate = newest.date
+                    data.mortgage!.balanceDate = asOf
                 }
             }
         }
