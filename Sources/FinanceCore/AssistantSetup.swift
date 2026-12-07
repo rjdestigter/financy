@@ -40,10 +40,24 @@ public struct SetupStatus: Sendable, Equatable {
 }
 
 extension AppData {
-    /// The accounts that are someone's own: all but the empty one a new profile starts with.
+    /// The accounts that are someone's own. While the first-run setup is open that leaves out the empty one a new
+    /// profile starts with, which the setup replaces with the accounts their statements make. Once it's finished
+    /// every account is theirs, an empty one they've added and named included.
     var accountsInUse: [Account] {
+        guard settings.setupPending == true else { return accounts }
         let used = Set(transactions.map(\.accountID))
         return accounts.filter { used.contains($0.id) || $0.balance != 0 || !isUntouched($0.id) }
+    }
+
+    /// The scheduled items that still repeat: switched on, on a repeating schedule, with a date still to come. A
+    /// one-time item, or one whose last date has passed, puts nothing regular in the forecast.
+    func rulesStillRepeating(today: Day) -> [RecurringRule] {
+        let through = today.adding(months: 13)
+        let calendar = BusinessCalendar(years: today.year...through.year, settings: settings)
+        return rules.filter { rule in
+            guard rule.isActive, rule.schedule.recurrence.perYear != nil else { return false }
+            return rule.schedule.nominalDates(through: through, calendar: calendar).contains { $0 >= today }
+        }
     }
 
     public func setupStatus(today: Day) -> SetupStatus {
@@ -71,23 +85,27 @@ extension AppData {
         // Statements: what the bank says happened, which everything else is found in.
         let imported = transactions.filter { $0.importHash != nil }
         let banked = own.filter { $0.kind.isCash && $0.kind != .cash || $0.kind == .creditCard }
-        let without = banked.filter { a in !imported.contains { $0.accountID == a.id } }
-        let newest = imported.map(\.date).max()
-        let stale = newest.map { $0.days(until: today) > 45 } ?? false
+        // Each account by its own newest: one statement from today doesn't make a card's from the summer current.
+        let latest = Dictionary(grouping: imported, by: \.accountID).compactMapValues { $0.map(\.date).max() }
+        let without = banked.filter { latest[$0.id] == nil }
+        let behind = banked.filter { a in latest[a.id].map { $0.days(until: today) > 45 } ?? false }
         var statements: String
-        if let newest, let oldest = imported.map(\.date).min() {
+        if let newest = imported.map(\.date).max(), let oldest = imported.map(\.date).min() {
             statements = "\(count(imported.count, "transaction")) from statements, \(oldest.medium) to \(newest.medium)."
-            if stale { statements += " That's more than six weeks old: a newer statement brings it up to today." }
+            if !behind.isEmpty {
+                statements += " More than six weeks old: \(list(behind.map { "\($0.name) (to \(latest[$0.id]?.medium ?? "?"))" })). A newer statement brings \(behind.count == 1 ? "it" : "each") up to today."
+            }
             if !without.isEmpty { statements += " No statement yet for: \(list(without.map(\.name)))." }
         } else {
             statements = "No statement has been imported."
         }
-        let statementsState: SetupStatus.State = imported.isEmpty ? .notYet : (stale || !without.isEmpty ? .partly : .done)
+        let statementsState: SetupStatus.State = imported.isEmpty ? .notYet : (!behind.isEmpty || !without.isEmpty ? .partly : .done)
         parts.append(.init(id: "statements", title: "Bank statements", state: statementsState, needed: true, summary: statements,
                            how: statementsState == .done ? nil : "The person downloads each account's transactions from their bank's website as CSV, OFX or QFX (a few months is enough) and drops the files on the app window. A bank statement as a PDF can't be read yet."))
 
-        // What repeats.
-        let regular = rules.filter(\.isActive)
+        // What repeats, and still will.
+        let regular = rulesStillRepeating(today: today)
+        let spent = rules.filter { rule in rule.isActive && !regular.contains { $0.id == rule.id } }
         let incomes = regular.filter { $0.direction == .income }, bills = regular.filter { $0.direction == .expense }
         let moves = regular.filter { $0.direction == .transfer }
         let regularState: SetupStatus.State = regular.isEmpty ? .notYet : (incomes.isEmpty || bills.isEmpty ? .partly : .done)
@@ -97,6 +115,7 @@ extension AppData {
                moves.isEmpty ? nil : count(moves.count, "transfer")].compactMap { $0 }.joined(separator: ", ") + " scheduled."
         if !regular.isEmpty, incomes.isEmpty { repeats += " No income is scheduled, so the forecast only goes down." }
         if !regular.isEmpty, bills.isEmpty { repeats += " No bill or payment is scheduled." }
+        if !spent.isEmpty { repeats += " Not counted, being one-time or past their last date: \(list(spent.map(\.name)))." }
         parts.append(.init(id: "regularItems", title: "Regular income and bills", state: regularState, needed: true, summary: repeats,
                            how: regularState == .done ? nil : "The first-run setup finds them in the statements; otherwise the person adds each on the app's Scheduled screen. set_up_biller adds a utility bill and add_pay_statement links pay to its income; no tool adds any other regular item yet."))
 
@@ -163,8 +182,9 @@ extension AppData {
             if let last = mine.map(\.date).max() { o["through"] = last.description }
             return o
         }
-        let regular = rules.filter(\.isActive)
+        let regular = rulesStillRepeating(today: today)
         func named(_ direction: Direction) -> [String] { regular.filter { $0.direction == direction }.map(\.name).sorted() }
+        let spent = rules.filter { rule in rule.isActive && !regular.contains { $0.id == rule.id } }.map(\.name).sorted()
         var notes = ["Names, counts and dates only: no balance or amount is in this, whether or not reading is turned on."]
         if status.setupOpen {
             notes.append("The first-run setup is on screen in the app. What the person does there (statements dropped in, regular items ticked) isn't in this status until they press Open Financy. Anything added with these tools is kept either way.")
@@ -184,7 +204,8 @@ extension AppData {
             },
             "next": status.remaining.map { "\($0.title): \($0.how ?? $0.summary)" },
             "accounts": accounts,
-            "regularItems": ["income": named(.income), "billsAndPayments": named(.expense), "transfers": named(.transfer)],
+            "regularItems": ["income": named(.income), "billsAndPayments": named(.expense), "transfers": named(.transfer),
+                             "oneTimeOrEnded": spent],
             "assistantsMay": ["seeMoney": settings.claudeReads == true, "makeChanges": settings.claudeActs == true],
             "notes": notes
         ] as [String: Any])

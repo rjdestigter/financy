@@ -61,6 +61,60 @@ struct SetupStatusChecks {
         expect(d.setupStatus(today: today).part("regularItems")?.state == .partly)
     }
 
+    /// Only the account a new profile starts with is left out, and only while the setup is open. An empty account
+    /// someone added and named is theirs.
+    func emptyAccountsOfTheirOwn() throws {
+        var d = Seed.blank(today: today)
+        d.awaitSetup(timeZone: "America/Edmonton")
+        expect(d.setupStatus(today: today).part("accounts")?.state == .notYet, "the starting account, during setup")
+        // Setup finished with nothing added: the chequing account is what they have.
+        d.settings.setupPending = nil
+        var s = d.setupStatus(today: today)
+        expect(s.part("accounts")?.state == .done && s.part("accounts")?.summary.hasPrefix("1 account: Chequing") == true, s.part("accounts")?.summary ?? "")
+        expect(s.part("investments")?.state == .notYet)
+        d.accounts.append(Account(name: "TFSA", kind: .investment, balance: 0, balanceDate: today))
+        s = d.setupStatus(today: today)
+        expect(s.part("investments")?.state == .done && s.part("investments")?.summary.contains("TFSA") == true, s.part("investments")?.summary ?? "")
+        expect(s.part("accounts")?.summary.hasPrefix("2 accounts") == true)
+        let listed = object(try d.runAssistantTool("get_setup_status", [:], today: today, documents: nil).text)["accounts"] as? [[String: Any]] ?? []
+        expect(listed.compactMap { $0["name"] as? String } == ["Chequing", "TFSA"], "\(listed)")
+    }
+
+    /// One-time items and ones past their last date put nothing regular ahead, so they don't make a forecast.
+    func onlyWhatStillRepeats() throws {
+        var d = Seed.blank(today: today)
+        d.accounts[0].balance = 120_000
+        let account = d.accounts[0].id
+        let past = today.adding(months: -2)
+        func rule(_ name: String, _ direction: Direction, _ schedule: Schedule) -> RecurringRule {
+            RecurringRule(name: name, direction: direction, amount: .fixed(50_000), schedule: schedule, accountID: account)
+        }
+        d.rules = [rule("Old bonus", .income, Schedule(.once(past), start: past)),
+                   rule("Old repair", .expense, Schedule(.once(past), start: past)),
+                   rule("Last year's lessons", .expense, Schedule(.monthly(.day(5)), start: today.adding(months: -12), end: .on(past))),
+                   rule("Three payments", .expense, Schedule(.monthly(.day(5)), start: today.adding(months: -6), end: .after(count: 3)))]
+        var s = d.setupStatus(today: today)
+        expect(s.part("regularItems")?.state == .notYet && !s.isUsable, s.part("regularItems")?.summary ?? "")
+        expect(s.part("regularItems")?.summary.contains("Old bonus") == true && s.part("regularItems")?.how != nil, "says what wasn't counted")
+
+        // One still to come, but once: it isn't something regular either.
+        d.rules.append(rule("Roof", .expense, Schedule(.once(today.adding(months: 2)), start: today)))
+        expect(d.setupStatus(today: today).part("regularItems")?.state == .notYet)
+
+        d.rules.append(rule("Pay", .income, Schedule(.weekly(weeks: 2, anchor: today.adding(days: 3)), start: today)))
+        s = d.setupStatus(today: today)
+        expect(s.part("regularItems")?.state == .partly && s.isUsable, s.part("regularItems")?.summary ?? "")
+        // Once a year counts, as does one that ends later on.
+        d.rules.append(rule("Car insurance", .expense, Schedule(.yearly(month: 11, .day(20)), start: past)))
+        d.rules.append(rule("Daycare", .expense, Schedule(.monthly(.day(1)), start: past, end: .on(today.adding(months: 8)))))
+        s = d.setupStatus(today: today)
+        expect(s.part("regularItems")?.state == .done && s.part("regularItems")?.summary.hasPrefix("1 income, 2 bills and payments") == true,
+               s.part("regularItems")?.summary ?? "")
+        let regular = object(try d.runAssistantTool("get_setup_status", [:], today: today, documents: nil).text)["regularItems"] as? [String: [String]] ?? [:]
+        expect(regular["billsAndPayments"] == ["Car insurance", "Daycare"] && regular["income"] == ["Pay"], "\(regular)")
+        expect(regular["oneTimeOrEnded"] == ["Last year's lessons", "Old bonus", "Old repair", "Roof", "Three payments"], "\(regular["oneTimeOrEnded"] ?? [])")
+    }
+
     /// The made-up household has all of it.
     func wholeHousehold() {
         let d = Demo.make(today: today)
@@ -79,6 +133,21 @@ struct SetupStatusChecks {
         d.accounts.append(Account(name: "Second chequing", kind: .chequing, balance: 5_000, balanceDate: today))
         let missing = d.setupStatus(today: today).part("statements")
         expect(missing?.state == .partly && missing?.summary.contains("No statement yet for: Second chequing") == true, missing?.summary ?? "")
+        expect(missing?.summary.contains("six weeks") == false, "the others are current")
+
+        // Each account goes by its own newest: chequing imported yesterday doesn't make a card from the summer current.
+        var one = Demo.make(today: today)
+        let card = Account(name: "Old Visa", kind: .creditCard, balance: -20_000, balanceDate: today)
+        one.accounts.append(card)
+        let last = today.adding(days: -90)
+        one.transactions.append(Transaction(accountID: card.id, date: last, payee: "Hardware store", amount: -4_500, importHash: "made-up|1"))
+        let part = one.setupStatus(today: today).part("statements")
+        expect(part?.state == .partly && part?.how != nil, part?.summary ?? "")
+        expect(part?.summary.contains("More than six weeks old: Old Visa (to \(last.medium)). A newer statement brings it up to today.") == true, part?.summary ?? "")
+        expect(part?.summary.contains("Everyday Chequing") == false, "only the one that's behind is named")
+        // A cash account in a drawer and an investment have no statements to be behind on.
+        one.accounts.append(Account(name: "Wallet", kind: .cash, balance: 4_000, balanceDate: today))
+        expect(one.setupStatus(today: today).part("statements")?.summary.contains("Wallet") == false)
     }
 
     /// What an assistant gets: names, counts and dates, never a figure, with reading off, and nothing changes.

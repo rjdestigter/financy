@@ -169,6 +169,8 @@ run("RelayChecks.client") { try RelayChecks().client() }
 run("RelayChecks.presence") { RelayChecks().presence() }
 run("SetupStatusChecks.newProfile") { SetupStatusChecks().newProfile() }
 run("SetupStatusChecks.typedInByHand") { SetupStatusChecks().typedInByHand() }
+run("SetupStatusChecks.emptyAccountsOfTheirOwn") { try SetupStatusChecks().emptyAccountsOfTheirOwn() }
+run("SetupStatusChecks.onlyWhatStillRepeats") { try SetupStatusChecks().onlyWhatStillRepeats() }
 run("SetupStatusChecks.wholeHousehold") { SetupStatusChecks().wholeHousehold() }
 run("SetupStatusChecks.statementsBehind") { SetupStatusChecks().statementsBehind() }
 run("SetupStatusChecks.noAmounts") { try SetupStatusChecks().noAmounts() }
