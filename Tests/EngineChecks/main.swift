@@ -97,6 +97,15 @@ run("SetupChecks.filesThatNameNoAccount") { SetupChecks().filesThatNameNoAccount
 run("SetupChecks.accountsByHand") { SetupChecks().accountsByHand() }
 run("SetupChecks.balanceTypedIn") { SetupChecks().balanceTypedIn() }
 run("SetupChecks.throughToTheForecast") { SetupChecks().throughToTheForecast() }
+run("SetupChecks.cibcWithoutAnAccount") { SetupChecks().cibcWithoutAnAccount() }
+run("SetupChecks.eitherFileFirst") { SetupChecks().eitherFileFirst() }
+run("SetupChecks.ownLayoutOrNone") { SetupChecks().ownLayoutOrNone() }
+run("SetupChecks.namedAccountsKeepTheirChanges") { SetupChecks().namedAccountsKeepTheirChanges() }
+run("SetupChecks.balanceFromAnyFile") { SetupChecks().balanceFromAnyFile() }
+run("SetupChecks.foundThenWorkedOutAgain") { SetupChecks().foundThenWorkedOutAgain() }
+run("SetupChecks.changedInPlace") { SetupChecks().changedInPlace() }
+run("SetupChecks.starterInUse") { SetupChecks().starterInUse() }
+run("SetupChecks.forecastAsTheAccountSeesIt") { SetupChecks().forecastAsTheAccountSeesIt() }
 run("RegularItemChecks.findsTheDemoSchedule") { RegularItemChecks().findsTheDemoSchedule() }
 run("RegularItemChecks.schedules") { RegularItemChecks().schedules() }
 run("RegularItemChecks.firstOneMoved") { RegularItemChecks().firstOneMoved() }

@@ -12,6 +12,10 @@ public struct FirstForecast: Sendable {
 
     /// The account day-to-day money runs through.
     public var account: Account
+    /// What's in it today: its last known balance and every transaction since. `movedSince` says there have been
+    /// some, so the figure is later than the balance's own date.
+    public var current: Cents
+    public var movedSince: Bool
     /// Its balance at the end of each day, today first.
     public var days: [BalancePoint]
     /// The lowest of them, the earliest when it's that low more than once.
@@ -41,15 +45,21 @@ public struct FirstForecast: Sendable {
         guard let first = points.first else { return nil }
         let tightest = points.reduce(first) { $1.balance < $0.balance ? $1 : $0 }
         let end = today.adding(days: span)
-        let mine = projection.items.filter { $0.accountID == account.id && $0.date >= today && $0.date <= end }.sorted { $0.date < $1.date }
+        // As the account sees them: a transfer arriving from another account is kept with the one it leaves.
+        let mine = projection.items(for: account.id).filter { $0.date >= today && $0.date <= end }.sorted { $0.date < $1.date }
         let income = Set(data.rules.filter { $0.direction == .income }.map(\.id))
         let pay = mine.first { item in
             guard item.amount > 0, case .rule(let id) = item.source else { return false }
             return income.contains(id)
         }
         let out = mine.filter { $0.amount < 0 && $0.date < (pay?.date ?? end.adding(days: 1)) }
-        let owing = data.accounts.filter { $0.kind == .creditCard && $0.balance < 0 && ($0.cardHabit == nil || $0.paidFrom == nil) }
-        return FirstForecast(account: account, days: points, tightest: tightest,
+        // What a card owes now, not what its last statement closed at.
+        let owing = data.accounts.filter { card in
+            card.kind == .creditCard && (card.cardHabit == nil || card.paidFrom == nil)
+                && ProjectionEngine.currentBalance(card, data.transactions, today: today) < 0
+        }
+        let current = ProjectionEngine.currentBalance(account, data.transactions, today: today)
+        return FirstForecast(account: account, current: current, movedSince: data.transactions.contains { ProjectionEngine.countsSinceBalance($0, account, today: today) }, days: points, tightest: tightest,
                              relief: points.first { $0.day > tightest.day && $0.balance > tightest.balance }?.day,
                              nextPay: pay.map { Pay(name: $0.name, amount: $0.amount, date: $0.date) },
                              goingOut: -out.reduce(0) { $0 + $1.amount },

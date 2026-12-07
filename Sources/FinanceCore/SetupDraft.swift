@@ -54,14 +54,15 @@ public struct SetupDraft: Sendable {
     /// An account as the setup made it.
     public struct Made: Identifiable, Hashable, Sendable {
         public var id: UUID
-        /// What `edits` goes by: the file that first made it and how that file names it.
+        /// What `edits` goes by. An account its statements name goes by that name, whichever file it's read
+        /// from; one they don't name goes by the file that made it.
         public var key: String
         public var name: String
         public var kind: AccountKind
         /// The statement said what kind it is. False: it's a guess (chequing) and worth a look.
         public var kindKnown: Bool
-        /// Its balance, negative when it's owed, and whether a statement gave it. Without one it's what the person
-        /// typed (`Edit.balance`), and nothing until they do.
+        /// Its balance, negative when it's owed, and whether any of its statements gave one. Without one it's
+        /// what the person typed (`Edit.balance`), and nothing until they do.
         public var balance: Cents
         public var hasBalance: Bool
         public var transactions: Int
@@ -99,6 +100,8 @@ public struct SetupDraft: Sendable {
     public mutating func build(on base: AppData, today: Day) -> Built {
         var data = base
         var made: [Made] = [], files: [File] = []
+        // Accounts made from CIBC downloads that name no account, and accounts a statement has given a balance for.
+        var unnamedCIBC = Set<UUID>(), given = Set<UUID>()
         func count(_ data: AppData) -> [UUID: Int] { Dictionary(grouping: data.transactions, by: \.accountID).mapValues(\.count) }
 
         for drop in drops {
@@ -113,15 +116,27 @@ public struct SetupDraft: Sendable {
                 var layout: CSVMapping?
                 // Accounts made earlier whose kept layout reads this file, when it names no account of its own. It
                 // may be more of one of them, or another account at the same bank: nothing in it says.
-                let fits: [(account: Account, rows: [ParsedRow])] = data.accounts.compactMap { account in
+                var fits: [(account: Account, rows: [ParsedRow])] = data.accounts.compactMap { account in
                     guard let kept = account.csvMapping, kept.account == nil, let own = kept.rows(from: text), !own.isEmpty else { return nil }
                     return (account, own.map { var row = $0; row.accountID = account.id; return row })
                 }
                 var read: StatementRead?
                 do { read = try BankFormats.readOrGuess(text, accounts: data.accounts) } catch ImportError.severalAccounts where !fits.isEmpty {}
                 let byKeptLayout = read.map { r in r.layout == nil && fits.contains { $0.account.id == r.rows.first?.accountID } } ?? true
+                // A CIBC download with no account in it, or an empty one, is the same question: left to the
+                // reader's stand-in name, two accounts' files would run together as one.
+                var bare: [ParsedRow]?
+                if let r = read, r.format == BankFormats.cibcFormat, !r.rows.isEmpty, r.rows.allSatisfy({ row in
+                    row.accountID == nil && (row.accountText == BankFormats.cibcUnnamed || row.accountText.trimmingCharacters(in: .whitespaces).isEmpty)
+                }) {
+                    let plain = r.rows.map { var row = $0; row.accountText = ""; return row }
+                    bare = plain
+                    fits = data.accounts.filter { unnamedCIBC.contains($0.id) }.map { account in
+                        (account, plain.map { var row = $0; row.accountID = account.id; return row })
+                    }
+                }
 
-                if byKeptLayout, !fits.isEmpty {
+                if byKeptLayout || bare != nil, !fits.isEmpty {
                     // Which of them it goes with: one that already has some of its rows, or whose balance it carries
                     // on from. With neither, a file covering the same days as the account is another account.
                     func likeness(_ fit: (account: Account, rows: [ParsedRow])) -> Int {
@@ -129,29 +144,39 @@ public struct SetupDraft: Sendable {
                         let already = Importer.apply(fit.rows, fileName: drop.fileName, to: &trial, today: today).record.duplicates
                         if already > 0 { return 2 + already }
                         let had = data.transactions.filter { $0.accountID == fit.account.id }.map(\.date)
-                        guard let last = had.max(), let oldest = fit.rows.min(by: { ($0.date, -$0.index) < ($1.date, -$1.index) }) else { return 0 }
+                        guard let first = had.min(), let last = had.max(), let newest = fit.rows.map(\.date).max(),
+                              let oldest = fit.rows.min(by: { ($0.date, -$0.index) < ($1.date, -$1.index) }) else { return 0 }
                         if oldest.date >= last, let balance = oldest.balance, balance - oldest.amount == fit.account.balance { return 2 }
-                        // No days in common, and nothing else it could be: taken as the next stretch of the same account.
-                        return fits.count == 1 && oldest.date > last ? 1 : 0
+                        // No days in common, and nothing else it could be: taken as another stretch of the same
+                        // account, whichever of the two files was read first.
+                        return fits.count == 1 && (oldest.date > last || newest < first) ? 1 : 0
                     }
                     let scored = fits.map { (fit: $0, like: likeness($0)) }
                     let best = scored.reduce(scored[0]) { $1.like > $0.like ? $1 : $0 }
                     let apart = drop.apart ?? (best.like == 0)
                     file.apart = apart
                     file.alongside = best.fit.account.id
-                    if apart {
-                        // Its own account, read by its own layout when that can be worked out: a card laid out like
-                        // a chequing account still has its balance the other way round.
-                        if let guess = CSVMapping.guess(text), guess.doubts.isEmpty, let own = guess.mapping.rows(from: text), !own.isEmpty {
-                            rows = own
-                            layout = guess.mapping
-                        } else {
-                            rows = best.fit.rows.map { var row = $0; row.accountID = nil; return row }
-                            layout = best.fit.account.csvMapping
-                        }
-                    } else {
+                    if !apart {
                         rows = best.fit.rows
+                    } else if let bare {
+                        rows = bare
+                    } else {
+                        // Its own account is read by its own layout: a card laid out like a chequing account has
+                        // its amounts the other way round. When that can't be worked out for certain the file isn't
+                        // read as another account's would be; it's refused, and can still be added to that one.
+                        guard let guess = CSVMapping.guess(text), let own = guess.mapping.rows(from: text), !own.isEmpty else {
+                            file.problem = Self.problem(for: [.columns])
+                            continue
+                        }
+                        guard guess.doubts.isEmpty else {
+                            file.problem = Self.problem(for: guess.doubts)
+                            continue
+                        }
+                        rows = own
+                        layout = guess.mapping
                     }
+                } else if let bare {
+                    rows = bare
                 } else if let read {
                     guard !read.rows.isEmpty else { throw ImportError.empty }
                     guard read.doubts.isEmpty else {
@@ -165,20 +190,37 @@ public struct SetupDraft: Sendable {
                 }
 
                 for statement in StatementAccounts.unknown(in: rows, accounts: data.accounts, today: today) {
-                    let key = "\(drop.id)|\(statement.accountText)"
+                    let key = statement.importKey.map { "named|\($0)" } ?? "\(drop.id)|\(statement.accountText)"
                     let id = ids[key] ?? UUID()
                     ids[key] = id
                     let edit = edits[key]
                     let account = data.addAccount(for: statement, name: edit?.name.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 },
                                                   kind: edit?.kind, layout: layout, today: today, id: id)
                     rows = StatementAccounts.assign(rows, of: statement, to: account)
+                    if bare != nil { unnamedCIBC.insert(id) }
                     made.append(Made(id: id, key: key, name: account.name, kind: account.kind, kindKnown: statement.kind != nil || edit?.kind != nil,
-                                     balance: 0, hasBalance: statement.balance != nil, transactions: 0, from: nil, to: nil, files: []))
+                                     balance: 0, hasBalance: false, transactions: 0, from: nil, to: nil, files: []))
                 }
 
                 let before = count(data)
                 let outcome = Importer.apply(rows, fileName: drop.fileName, to: &data, today: today)
                 let after = count(data)
+                // A balance the bank gave, whichever of an account's files it's in. Until one has, the account's
+                // nothing-as-of-its-last-row is only a stand-in, and no date on it keeps a real balance out.
+                let whose = Importer.owners(of: rows, among: data.accounts)
+                var latest: [UUID: ParsedRow] = [:]
+                for row in rows where row.balance != nil {
+                    guard let id = row.accountID ?? whose[row.accountText] else { continue }
+                    if let held = latest[id], (held.date, -held.index) >= (row.date, -row.index) { continue }
+                    latest[id] = row
+                }
+                for (id, row) in latest {
+                    if !given.contains(id), let balance = row.balance, let a = data.accounts.firstIndex(where: { $0.id == id }) {
+                        data.accounts[a].balance = balance
+                        data.accounts[a].balanceDate = Importer.balanceDay(of: row, today: today)
+                    }
+                    given.insert(id)
+                }
                 file.added = outcome.record.added
                 file.duplicates = outcome.record.duplicates
                 // Where its rows went: accounts that gained some, or that already had every one of them.
@@ -203,7 +245,8 @@ public struct SetupDraft: Sendable {
 
         let days = Dictionary(grouping: data.transactions, by: \.accountID).mapValues { $0.map(\.date) }
         for i in made.indices {
-            // A balance the person typed, where the file had none: it's what the account holds today.
+            if !made[i].files.isEmpty { made[i].hasBalance = given.contains(made[i].id) }
+            // A balance the person typed, where no file had one: it's what the account holds today.
             if !made[i].hasBalance, let typed = edits[made[i].key]?.balance, let a = data.accounts.firstIndex(where: { $0.id == made[i].id }) {
                 data.accounts[a].balance = data.accounts[a].kind.isDebt ? -abs(typed) : typed
                 data.accounts[a].balanceDate = today
@@ -222,6 +265,14 @@ public struct SetupDraft: Sendable {
     public static func finish(_ built: Built, keeping items: [RegularItem], starter: [Account]) -> AppData {
         var data = built.data
         if data.accounts.isEmpty { data.accounts = starter }
+        // Items found in an earlier working-out of the same statements point at that one's transactions. They're
+        // looked up again here, so what's scheduled is tied to the transactions that are kept.
+        var items = items
+        let here = Set(data.transactions.map(\.id))
+        if items.contains(where: { item in item.transactionIDs.contains { !here.contains($0) } }) {
+            let again = Dictionary(RegularItems.find(in: data).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            items = items.compactMap { again[$0.id] }
+        }
         for item in items { data.schedule(item) }
         data.settings.setupPending = nil
         return data
@@ -229,6 +280,30 @@ public struct SetupDraft: Sendable {
 
     /// The balance the forecast starts from was typed in, not read from a statement.
     public func balanceWasTyped(_ account: Made) -> Bool { !account.hasBalance && edits[account.key]?.balance != nil }
+
+    /// Renames an account in what's already been worked out. A name changes nothing else, so nothing is read again.
+    public mutating func rename(_ account: Made, to name: String, in built: inout Built) {
+        var edit = edits[account.key] ?? Edit()
+        edit.name = name
+        edits[account.key] = edit
+        if let i = built.accounts.firstIndex(where: { $0.id == account.id }) { built.accounts[i].name = name }
+        if let i = built.data.accounts.firstIndex(where: { $0.id == account.id }) { built.data.accounts[i].name = name }
+    }
+
+    /// Takes a typed balance into what's already been worked out, for an account no statement gave one for.
+    /// False when a statement did, and nothing is changed.
+    @discardableResult
+    public mutating func setBalance(_ account: Made, to balance: Cents, in built: inout Built, today: Day) -> Bool {
+        guard let m = built.accounts.firstIndex(where: { $0.id == account.id }), !built.accounts[m].hasBalance, !built.accounts[m].files.isEmpty,
+              let a = built.data.accounts.firstIndex(where: { $0.id == account.id }) else { return false }
+        var edit = edits[account.key] ?? Edit()
+        edit.balance = balance
+        edits[account.key] = edit
+        built.data.accounts[a].balance = built.data.accounts[a].kind.isDebt ? -abs(balance) : balance
+        built.data.accounts[a].balanceDate = today
+        built.accounts[m].balance = built.data.accounts[a].balance
+        return true
+    }
 
     // MARK: Words for what went wrong
 
@@ -256,6 +331,15 @@ public struct SetupDraft: Sendable {
 }
 
 public extension AppData {
+    /// Nothing has used this account: it holds nothing, and nothing else in the data refers to it (no
+    /// transaction, scheduled item, bill or plan).
+    func isUntouched(_ id: UUID) -> Bool {
+        guard let account = account(id), account.balance == 0, let json = try? JSONEncoder().encode(self),
+              let text = String(data: json, encoding: .utf8) else { return false }
+        // Once, as the account's own id.
+        return text.components(separatedBy: id.uuidString).count == 2
+    }
+
     /// Marks a profile that's just been made as waiting for the first-run setup, and starts it on the province
     /// its Mac's time zone suggests.
     mutating func awaitSetup(timeZone identifier: String) {

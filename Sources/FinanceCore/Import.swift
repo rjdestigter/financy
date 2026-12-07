@@ -96,7 +96,7 @@ public enum BankFormats {
         // that starts with a date.
         if let rows = try saved(text, accounts) { return ("CSV", rows) }
         if first.count >= 4, Day(iso: first[0]) != nil {
-            return ("CIBC CSV", cibc(table))
+            return (cibcFormat, cibc(table))
         }
         throw ImportError.unrecognized("Supported now: OFX or QFX from any bank (often called a Money, Quicken or Quickbooks download), Servus CSV and CIBC “Download Transactions” CSV.")
     }
@@ -138,12 +138,16 @@ public enum BankFormats {
         return out
     }
 
+    static let cibcFormat = "CIBC CSV"
+    /// What the CIBC reader calls the account of a file with no account column: a chequing or savings download.
+    static let cibcUnnamed = "CIBC"
+
     /// CIBC: 2026-12-04,COFFEE SHOP,12.00,,4000********1234  (debit = charge, credit = payment)
     static func cibc(_ table: [[String]]) -> [ParsedRow] {
         table.enumerated().compactMap { i, r in
             guard r.count >= 4, let d = Day(iso: r[0]) else { return nil }
             let debit = Money.parse(r[2]) ?? 0, credit = Money.parse(r[3]) ?? 0
-            return ParsedRow(accountText: r.count > 4 ? r[4] : "CIBC", date: d,
+            return ParsedRow(accountText: r.count > 4 ? r[4] : cibcUnnamed, date: d,
                              description: r[1].split(whereSeparator: \.isWhitespace).joined(separator: " "),
                              amount: credit - debit, balance: nil, index: i)
         }
