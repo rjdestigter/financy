@@ -144,6 +144,44 @@ struct StatementAccountChecks {
         expect(data.transactions.filter { $0.accountID == made[0].id }.count == 2 && data.transactions.filter { $0.accountID == made[1].id }.count == 2)
     }
 
+    /// An account that goes by a card's last four digits, and a file with two cards that end in them: the key
+    /// can't say which is which, so neither is taken for the account and nothing lands until it's said.
+    func keyThatFitsTwo() {
+        var (data, _, card) = StatementChecks().household()
+        data.accounts[1].importKey = "7788"
+        let rows = [row("Visa 4500000000007788", Day(2026, 12, 3), -4_200), row("Mastercard 5200000000007788", Day(2026, 12, 3), -1_000),
+                    row("Visa 4500000000007788", Day(2026, 12, 4), -600)]
+        let found = StatementAccounts.unknown(in: rows, accounts: data.accounts, today: today)
+        expect(found.map(\.accountText) == ["Visa 4500000000007788", "Mastercard 5200000000007788"], "\(found.map(\.accountText))")
+        expect(found.count == 2 && found.allSatisfy { $0.mayBe == card && $0.importKey == $0.accountText }, "\(found.map(\.importKey))")
+        guard found.count == 2 else { return }
+        var untouched = data
+        let refused = Importer.apply(rows, fileName: "cards.csv", to: &untouched, today: today)
+        expect(refused.record.added == 0 && refused.unknownAccounts.count == 2 && untouched.transactions.isEmpty, "\(refused.unknownAccounts)")
+
+        // Said: the Visa is the card that's there, the other is new. Each row then finds its own.
+        var said = data
+        said.attach(found[0], to: card)
+        let other = said.addAccount(for: found[1], today: today)
+        expect(StatementAccounts.unknown(in: rows, accounts: said.accounts, today: today).isEmpty)
+        let landed = Importer.apply(rows, fileName: "cards.csv", to: &said, today: today)
+        expect(landed.record.added == 3 && landed.unknownAccounts.isEmpty, "\(landed.unknownAccounts)")
+        expect(said.transactions.filter { $0.accountID == card }.count == 2 && said.transactions.filter { $0.accountID == other.id }.count == 1)
+
+        // Or both are new: each has the whole of its name to go by, which counts for more than four digits.
+        var both = data
+        let made = found.map { both.addAccount(for: $0, today: today) }
+        let apart = Importer.apply(rows, fileName: "cards.csv", to: &both, today: today)
+        expect(apart.record.added == 3 && both.transactions.filter { $0.accountID == card }.isEmpty)
+        expect(both.transactions.filter { $0.accountID == made[0].id }.count == 2 && both.transactions.filter { $0.accountID == made[1].id }.count == 1)
+
+        // One card in the file, written two ways, is still one name: the key settles it, and nothing is asked.
+        let one = [row("Visa 4500000000007788", Day(2026, 12, 3), -4_200), row("VISA  4500000000007788", Day(2026, 12, 4), -600)]
+        expect(StatementAccounts.unknown(in: one, accounts: data.accounts, today: today).isEmpty)
+        var plain = data
+        expect(Importer.apply(one, fileName: "visa.csv", to: &plain, today: today).record.added == 2 && plain.transactions.allSatisfy { $0.accountID == card })
+    }
+
     /// A CSV nothing knows, with no column for the account: its layout is worked out, the name and kind are
     /// asked for, and the layout kept with the account reads the next file.
     func fromACSVThatNamesNoAccount() throws {

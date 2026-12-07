@@ -17,6 +17,9 @@ public struct StatementAccount: Identifiable, Hashable, Sendable {
     /// never a day that hasn't come. Nil when it gives none.
     public var balance: Cents?
     public var balanceDate: Day?
+    /// An account already in the app whose import key fits this name and another in the same file, so it
+    /// couldn't be taken for either: one of them is probably it. Nil otherwise.
+    public var mayBe: UUID?
     /// How many of the statement's rows are this account's, and the days they run from and to.
     public var transactions: Int
     public var from: Day
@@ -26,14 +29,10 @@ public struct StatementAccount: Identifiable, Hashable, Sendable {
 public enum StatementAccounts {
     /// The accounts these rows are for that none of `accounts` answers to, in the order they first appear.
     public static func unknown(in rows: [ParsedRow], accounts: [Account], today: Day) -> [StatementAccount] {
-        func known(_ text: String) -> Bool {
-            accounts.contains { a in
-                guard let key = a.importKey, !key.isEmpty else { return false }
-                return text.localizedCaseInsensitiveContains(key)
-            }
-        }
+        // Known as importing knows it: a key that fits two names in the file settles neither, so both are here.
+        let owners = Importer.owners(of: rows, among: accounts)
         var order: [String] = [], mine: [String: [ParsedRow]] = [:]
-        for row in rows where row.accountID == nil && !known(row.accountText) {
+        for row in rows where row.accountID == nil && owners[row.accountText] == nil {
             if mine[row.accountText] == nil { order.append(row.accountText) }
             mine[row.accountText, default: []].append(row)
         }
@@ -54,8 +53,9 @@ public enum StatementAccounts {
             if kind == .creditCard, let lastFour, lastFour.count == 4,
                !names.contains(where: { $0 != text && $0.localizedCaseInsensitiveContains(lastFour) }) { key = lastFour }
             let name = lastFour.map { "\(kind?.label ?? "Account") ••\($0)" } ?? kind?.label ?? (key.isEmpty ? "New account" : key)
+            let fits = accounts.first { a in a.importKey.map { !$0.isEmpty && text.localizedCaseInsensitiveContains($0) } ?? false }
             return StatementAccount(accountText: text, kind: kind, name: name, importKey: key.isEmpty ? nil : key,
-                                    balance: latest?.balance, balanceDate: latest.map { Importer.balanceDay(of: $0, today: today) },
+                                    balance: latest?.balance, balanceDate: latest.map { Importer.balanceDay(of: $0, today: today) }, mayBe: fits?.id,
                                     transactions: own.count, from: from, to: to)
         }
     }

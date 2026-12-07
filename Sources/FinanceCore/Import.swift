@@ -170,12 +170,9 @@ public enum Importer {
         // Entries you typed in that a statement row now stands for.
         var replaced = Set<UUID>()
 
+        let owners = owners(of: rows, among: data.accounts)
         for row in rows.sorted(by: { ($0.date, -$0.index) < ($1.date, -$1.index) }) {
-            guard let acct = data.accounts.first(where: { a in
-                if let id = row.accountID { return a.id == id }
-                guard let k = a.importKey, !k.isEmpty else { return false }
-                return row.accountText.localizedCaseInsensitiveContains(k)
-            }) else { unknown.insert(row.accountText); continue }
+            guard let id = row.accountID ?? owners[row.accountText], let acct = data.account(id) else { unknown.insert(row.accountText); continue }
 
             let base = "\(acct.id)|\(row.date)|\(row.description)|\(row.amount)|\(row.balance.map(String.init) ?? "-")"
             let n = seenInFile[base, default: 0]; seenInFile[base] = n + 1
@@ -247,8 +244,7 @@ public enum Importer {
             guard let idx = data.accounts.firstIndex(where: { $0.id == id }) else { continue }
             let withBal = rows.filter { r in
                 guard r.balance != nil else { return false }
-                if let named = r.accountID { return named == id }
-                return r.accountText.localizedCaseInsensitiveContains(data.accounts[idx].importKey ?? "\u{0}")
+                return (r.accountID ?? owners[r.accountText]) == id
             }
             guard let newest = withBal.min(by: { ($0.date, -$0.index) > ($1.date, -$1.index) }), let b = newest.balance else { continue }
             let asOf = balanceDay(of: newest, today: today)
@@ -272,6 +268,30 @@ public enum Importer {
         data.applyPayStatements()
         data.imports.insert(record, at: 0)
         return ImportOutcome(record: record, unknownAccounts: unknown.sorted())
+    }
+
+    /// The account each account name in these rows goes to, by import key: the one whose key the name carries.
+    /// When it carries two accounts' keys the longer wins, being the more particular, and the earlier account
+    /// when they're as long. A key that fits two different names in the one file settles neither of them: they
+    /// are two accounts (two cards ending in the same digits, a chequing and a savings account under one
+    /// number), and which of them is this account has to be said, not guessed. Rows that already say whose
+    /// they are aren't looked at.
+    static func owners(of rows: [ParsedRow], among accounts: [Account]) -> [String: UUID] {
+        var out: [String: UUID] = [:]
+        for name in Set(rows.filter { $0.accountID == nil }.map(\.accountText)) {
+            var best: (id: UUID, length: Int)?
+            for account in accounts {
+                guard let key = account.importKey, !key.isEmpty, name.localizedCaseInsensitiveContains(key), key.count > (best?.length ?? 0) else { continue }
+                best = (account.id, key.count)
+            }
+            if let best { out[name] = best.id }
+        }
+        // The same name written with other capitals or spacing is still one name.
+        func plain(_ name: String) -> String { name.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        for names in Dictionary(grouping: out.keys, by: { out[$0] }).values where Set(names.map(plain)).count > 1 {
+            for name in names { out[name] = nil }
+        }
+        return out
     }
 
     /// The day a row's balance is as of: the balance's own date when the statement gives one, but never before

@@ -85,6 +85,7 @@ run("StatementAccountChecks.starredOutCards") { StatementAccountChecks().starred
 run("StatementAccountChecks.balanceDatedAhead") { try StatementAccountChecks().balanceDatedAhead() }
 run("StatementAccountChecks.kinds") { StatementAccountChecks().kinds() }
 run("StatementAccountChecks.accountsThatShareANumber") { StatementAccountChecks().accountsThatShareANumber() }
+run("StatementAccountChecks.keyThatFitsTwo") { StatementAccountChecks().keyThatFitsTwo() }
 run("StatementAccountChecks.fromACSVThatNamesNoAccount") { try StatementAccountChecks().fromACSVThatNamesNoAccount() }
 run("StatementAccountChecks.fromACSVThatNamesItsAccounts") { try StatementAccountChecks().fromACSVThatNamesItsAccounts() }
 run("StatementAccountChecks.tiedToAnAccountThatIsThere") { try StatementAccountChecks().tiedToAnAccountThatIsThere() }
