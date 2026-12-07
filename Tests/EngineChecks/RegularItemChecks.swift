@@ -187,6 +187,16 @@ struct RegularItemChecks {
         book.add(book.visa, Day(2026, 11, 8), "CLOUD BACKUP", -6.00)
         let backup = book.found("Cloud Backup")
         expect(backup.count == 1 && backup[0].varies && backup[0].amount == 500, "\(backup.map(\.amount))")
+
+        // Amounts that moved about and then stayed put for six months: it has varied, so it's an estimate.
+        for (month, dollars) in zip(3...11, [80.0, 110, 95, 100, 100, 100, 100, 100, 100]) { book.add(book.chequing, Day(2026, month, 22), "PRAIRIE GAS", -dollars) }
+        let gas = book.found("Prairie Gas")
+        expect(gas.count == 1 && gas[0].varies && gas[0].amount == 10_000, "\(gas.map(\.varies))")
+        // A first payment for part of a month, then the same every time: settled.
+        book.add(book.visa, Day(2026, 5, 14), "IRON GYM", -23.50)
+        book.monthly(book.visa, "IRON GYM", -42, day: 14, months: 6...11)
+        let gym = book.found("Iron Gym")
+        expect(gym.count == 1 && !gym[0].varies && gym[0].amount == 4_200 && gym[0].timesSeen == 7, "\(gym.map(\.amount))")
     }
 
     /// Money moving between your own accounts is a transfer, listed once, from the side it leaves. Paying a card

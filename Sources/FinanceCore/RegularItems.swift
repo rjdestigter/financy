@@ -65,12 +65,17 @@ public enum RegularItems {
             let perYear = fit.schedule.recurrence.perYear ?? 1
             guard last.date.days(until: end) <= 365 / perYear * 3 / 2 + 5 else { return nil }
 
-            // The amount: what it's been lately when that's settled, otherwise the middle of the recent ones.
-            // Settled is the same every time, or one change (a new price) that's been seen at least twice. A bill
-            // that happens to come to the same amount twice running, after others, still varies.
+            // The amount: what it is now when that's settled, otherwise the middle of the recent ones. Settled is
+            // an amount that holds from one time to the next over the whole of what's been seen: the same every
+            // time, or a price that changed and stayed changed, the latest seen at least twice. The first of all
+            // may stand alone (a part month). A bill that came to something different each time and then to the
+            // same amount for a while still varies: the next one may not match.
+            var holds: [Int] = []
+            for (i, t) in group.enumerated() {
+                if i > 0, t.amount == group[i - 1].amount { holds[holds.count - 1] += 1 } else { holds.append(1) }
+            }
+            let settled = holds.count == 1 || holds.dropFirst().allSatisfy { $0 >= 2 }
             let recent = group.suffix(6).map { abs($0.amount) }
-            let changes = zip(recent, recent.dropFirst()).filter { $0 != $1 }.count
-            let settled = changes == 0 || (changes == 1 && recent.count >= 3 && recent.suffix(2).allSatisfy { $0 == recent.last })
             let amount = settled ? recent.last! : recent.sorted()[recent.count / 2]
             // Twice isn't much to go on: both have to be the same amount.
             if group.count < 3 && !settled { return nil }
