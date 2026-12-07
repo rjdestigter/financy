@@ -30,12 +30,17 @@ extension AppData {
             transactions[i].ruleID = rule.id
             transactions[i].fulfills = expected[k].nominal
             if item.direction == .transfer {
+                // A move between accounts is filed as that: there's no category to ask for.
                 transactions[i].isTransfer = true
+                transactions[i].needsReview = false
                 // Its other side: the same amount the other way, in the account it goes to.
                 if let to = item.toAccountID, let side = transactions.indices.first(where: {
                     transactions[$0].accountID == to && transactions[$0].amount == -transactions[i].amount && !transactions[$0].isTransfer
                         && abs(transactions[$0].date.days(until: day)) <= 3
-                }) { transactions[side].isTransfer = true }
+                }) {
+                    transactions[side].isTransfer = true
+                    transactions[side].needsReview = false
+                }
             } else if transactions[i].categoryID == nil, let category = item.categoryID {
                 transactions[i].categoryID = category
                 transactions[i].needsReview = false

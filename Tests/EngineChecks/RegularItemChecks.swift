@@ -336,6 +336,8 @@ struct RegularItemChecks {
         book.monthly(book.chequing, "CITY HYDRO", -112.45, day: 20, months: 9...9)
         book.monthly(book.chequing, "CITY HYDRO", -88.02, day: 20, months: 10...11)
         var data = book.data
+        // As they came in from statements: nothing filed yet, so everything is waiting to be looked at.
+        for i in data.transactions.indices { data.transactions[i].needsReview = true }
         let rent = book.found("Rent")[0]
         let rule = data.schedule(rent)
         expect(data.rules.count == 1 && rule.name == "Rent Maple Court" && rule.direction == .expense && rule.amount == .fixed(165_000) && !rule.isEstimate)
@@ -356,6 +358,9 @@ struct RegularItemChecks {
         let move = data.schedule(RegularItems.find(in: data).first { $0.direction == .transfer }!)
         expect(move.direction == .transfer && move.toAccountID == book.savings.id)
         expect(data.transactions.filter { $0.payee.hasPrefix("TFR") }.allSatisfy(\.isTransfer) && data.transactions.filter { $0.ruleID == move.id }.count == 6)
+        // Filed as moves, neither side is left waiting for a category. Rent, which has none yet, still is.
+        expect(data.transactions.filter { $0.payee.hasPrefix("TFR") }.allSatisfy { !$0.needsReview }, "transfers still waiting")
+        expect(data.transactions.filter { $0.payee.hasPrefix("RENT") && $0.date < Day(2026, 12, 1) }.allSatisfy(\.needsReview))
         // One that varies is scheduled as an estimate, which matches a bill that isn't quite the same.
         let hydro = data.schedule(RegularItems.find(in: data).first { $0.name == "City Hydro" }!)
         expect(hydro.isEstimate && hydro.amount == .fixed(9_610) && RegularItems.find(in: data).isEmpty, "\(hydro.amount)")
