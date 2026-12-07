@@ -26,6 +26,7 @@ struct PayView: View {
                 }
             } else {
                 Page {
+                    ProvinceRulesNotice()
                     switcher(jobs)
                     if adding {
                         AddJobForm(onDone: { i in

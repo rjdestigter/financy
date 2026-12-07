@@ -43,9 +43,9 @@ public enum Province: String, Codable, CaseIterable, Hashable, Sendable, Identif
         switch self {
         case .alberta: nil
         case .quebec:
-            "Worked out with Alberta's rules for now. Quebec's own tax return, QPP and QPIP aren't built yet, so your real pay and tax will differ, and by more than in other provinces."
+            "Pay and tax are worked out with Alberta's rules for now. Quebec's own tax return, QPP and QPIP aren't built yet, so your real figures will differ, and by more than in other provinces."
         default:
-            "Worked out with Alberta's rules for now. \(name)'s own tax rates and credits aren't built yet, so your real pay and tax will differ."
+            "Pay and tax are worked out with Alberta's rules for now. \(name)'s own tax rates and credits aren't built yet, so your real figures will differ."
         }
     }
 }

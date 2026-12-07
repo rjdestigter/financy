@@ -306,6 +306,16 @@ struct Notice: View {
     }
 }
 
+/// On the screens that work out pay and tax: says Alberta's rules are used when you live somewhere else.
+struct ProvinceRulesNotice: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        if let text = store.data.settings.home.rulesNotice {
+            Notice(text: text, warn: true, action: ("Settings", { store.screen = .settings }))
+        }
+    }
+}
+
 /// The seven days of a week as tiles: money in and out, and cash at the end of the day. Click one to see it.
 struct WeekStrip: View {
     var days: [PeriodSnapshot.DaySummary]

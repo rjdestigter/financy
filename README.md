@@ -3,6 +3,12 @@
 A personal finance app for the Mac that replaces the "Finances" Google Sheet: accounts, recurring items, a
 day-by-day cash projection, the mortgage schedule, a budget, and statement import.
 
+## Where it works
+
+Pick your province or territory in Settings. Holidays follow it, and so do the dates your pay and payments
+move to, anywhere in Canada. Pay, income tax and tax in retirement use Alberta's rules for now, and the app
+says so on those screens when you live somewhere else. Quebec's own tax return, QPP and QPIP aren't built.
+
 ## Build and run
 
 ```bash

@@ -69,6 +69,7 @@ struct RetirementPlanScreen: View {
             VStack(alignment: .leading, spacing: 18) {
                 PlanAnswer(forecast: f, others: others)
                 PlanHelpers(hasJob: !jobs.isEmpty)
+                ProvinceRulesNotice()
                 if let notes = plan.oneForecastNotes { OneForecastNotice(notes: notes) }
                 if !openJobs.isEmpty {
                     NoLastDayNotice(jobs: openJobs, age: max(65, now + 1))
