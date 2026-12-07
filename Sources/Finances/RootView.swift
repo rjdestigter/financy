@@ -1,0 +1,280 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import FinanceCore
+
+enum Screen: String, CaseIterable, Identifiable, Hashable {
+    case overview, cashFlow, day, recurring, budget, bills, pay, investments, items, mortgage, retirement, importRules, settings
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .overview: "Overview"
+        case .cashFlow: "Cash flow"
+        case .day: "Calendar"
+        case .recurring: "Scheduled"
+        case .budget: "Budget"
+        case .bills: "Bills"
+        case .pay: "Pay"
+        case .investments: "Investments"
+        case .items: "Items"
+        case .mortgage: "Mortgage"
+        case .retirement: "Plan"
+        case .importRules: "Import"
+        case .settings: "Settings"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .overview: "square.grid.2x2"
+        case .cashFlow: "list.bullet.rectangle"
+        case .day: "calendar"
+        case .recurring: "arrow.triangle.2.circlepath"
+        case .budget: "chart.pie"
+        case .bills: "bolt"
+        case .pay: "dollarsign.circle"
+        case .investments: "chart.bar.xaxis"
+        case .items: "cart"
+        case .mortgage: "house"
+        case .retirement: "sun.horizon"
+        case .importRules: "tray.and.arrow.down"
+        case .settings: "gearshape"
+        }
+    }
+    /// ⌘1–⌘9 in sidebar order; Settings, last, has ⌘, instead.
+    var shortcut: KeyEquivalent { KeyEquivalent(Character(String(min((Screen.allCases.firstIndex(of: self) ?? 0) + 1, 9)))) }
+}
+
+struct RootView: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        @Bindable var store = store
+        NavigationSplitView {
+            Sidebar()
+                .navigationSplitViewColumnWidth(min: 230, ideal: 250, max: 320)
+        } detail: {
+            VStack(spacing: 0) {
+                if let m = store.message { Banner(text: m, undo: store.undoAction) { store.message = nil } }
+                Group {
+                    switch store.screen {
+                    case .overview: OverviewView()
+                    case .cashFlow: CashFlowView()
+                    case .day: DayView()
+                    case .recurring: RecurringView()
+                    case .budget: BudgetView()
+                    case .bills: BillsView()
+                    case .pay: PayView()
+                    case .investments: InvestmentsView()
+                    case .items: ItemsView()
+                    case .mortgage: MortgageView()
+                    case .retirement: RetirementView()
+                    case .importRules: ImportView()
+                    case .settings: SettingsView()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Large controls everywhere in the content, so popups, fields and buttons share one height.
+                .controlSize(.large)
+            }
+            .background(Palette.bg.ignoresSafeArea())
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        }
+        .navigationSubtitle(store.profile.map { $0.isDefault ? "" : $0.name } ?? "Test copy")
+        .tint(Palette.acc)
+        .fileImporter(isPresented: $store.showImporter, allowedContentTypes: [.commaSeparatedText, .plainText, .json, .data],
+                      allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { store.importFiles(urls) }
+        }
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            loadURLs(providers) { store.importFiles($0) }
+            return true
+        }
+        .sheet(item: $store.entry) { EntrySheet(draft: $0) }
+        .sheet(item: $store.balanceFor) { r in
+            let a = store.data.account(r.id)
+            BalanceSheet(accountID: r.id, current: a.map { store.currentBalance($0) } ?? 0,
+                         isDebt: a?.kind.isDebt ?? false)
+        }
+    }
+}
+
+/// Import results and errors. Stays until dismissed, because it usually says what to do next.
+struct Banner: View {
+    var text: String
+    var undo: (() -> Void)? = nil
+    var dismiss: () -> Void
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.acc).font(.system(size: 14))
+            Text(text).font(Typo.body).foregroundStyle(Palette.ink).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let undo { LinkButton(title: "Undo", action: undo) }
+            Button(action: dismiss) {
+                Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Palette.mute)
+                    .frame(width: 20, height: 20).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help("Dismiss")
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Palette.accSoft))
+        .padding(.horizontal, Metrics.pagePadding - 8).padding(.top, 8)
+    }
+}
+
+// MARK: - Sidebar
+
+struct Sidebar: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        // A List hosts the custom rows: it lines up under the toolbar the way a native sidebar does,
+        // which a plain ScrollView in this column doesn't.
+        List {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Screen.allCases) { s in
+                    NavRow(icon: s.icon, title: s.title, active: isActive(s)) { store.open(s) }
+                }
+                AccountGroups().padding(.top, 22)
+            }
+            .padding(.bottom, 20)
+            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        }
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .scrollIndicators(.never)
+        .background(Palette.side.ignoresSafeArea())
+    }
+
+    func isActive(_ s: Screen) -> Bool {
+        guard store.screen == s else { return false }
+        // When Cash flow shows an account other than the main one, the account row is the active one.
+        if s == .cashFlow, let a = store.cashFlowAccount, a != store.mainAccount?.id { return false }
+        return true
+    }
+}
+
+struct NavRow: View {
+    var icon: String
+    var title: String
+    var active: Bool
+    var action: () -> Void
+    private let hoveringState = State<Bool>(initialValue: false)
+    private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                    .font(.system(size: 13.5, weight: .regular))
+                    .foregroundStyle(active ? Palette.acc : Palette.mute)
+                    .frame(width: 20)
+                Text(title)
+                    .font(active ? Typo.bodySemibold : Typo.body)
+                    .foregroundStyle(Palette.ink)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: Metrics.radius)
+                .fill(active ? Palette.accSoft : hovering ? Palette.hover : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+/// Accounts grouped as cash, cards and loans, each with a total. Cards and loans show what's owed.
+struct AccountGroups: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let groups: [(String, [Account], Bool)] = [
+            ("Cash", store.cashAccounts, false),
+            ("Investments", store.investmentAccounts, false),
+            ("Home & assets", store.assetAccounts, false),
+            ("Credit cards", store.data.accounts.filter { $0.kind == .creditCard }, true),
+            ("Loans", store.data.accounts.filter { $0.kind == .mortgage || $0.kind == .loan }, true)
+        ]
+        VStack(alignment: .leading, spacing: 18) {
+            ForEach(groups, id: \.0) { title, accounts, owed in
+                if !accounts.isEmpty {
+                    let total = accounts.reduce(0) { $0 + store.currentBalance($1) }
+                    VStack(alignment: .leading, spacing: 1) {
+                        GroupLabel(text: owed ? "\(title) owed" : title,
+                                   trailing: Money.compact(owed ? -total : total))
+                            .padding(.horizontal, 8).padding(.bottom, 5)
+                        ForEach(accounts) { a in
+                            AccountRow(account: a, owed: owed, active: isActive(a)) {
+                                store.open(a.kind == .mortgage ? .mortgage : .cashFlow, account: a.id)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func isActive(_ a: Account) -> Bool {
+        if a.kind == .mortgage { return false }
+        return store.screen == .cashFlow && store.cashFlowAccount == a.id && a.id != store.mainAccount?.id
+    }
+}
+
+struct AccountRow: View {
+    @Environment(Store.self) private var store
+    var account: Account
+    var owed: Bool
+    var active: Bool
+    var action: () -> Void
+    private let hoveringState = State<Bool>(initialValue: false)
+    private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
+
+    var body: some View {
+        let bal = store.currentBalance(account)
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(account.name).font(active ? Typo.bodySemibold : Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
+                Spacer(minLength: 8)
+                MoneyText(cents: owed ? -bal : bal, weight: .regular, muted: true, size: 12)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: Metrics.radius)
+                .fill(active ? Palette.accSoft : hovering ? Palette.hover : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Update balance…") { store.balanceFor = BalanceRequest(id: account.id) }
+            if account.kind != .mortgage {
+                Button("Record a transaction…") { store.newEntry(account: account.id) }
+            }
+        }
+        .help(owed ? "\(account.name): \(Money.format(-bal)) owed" : "\(account.name): \(Money.format(bal))")
+    }
+}
+
+/// Reads file URLs from drag-and-drop providers.
+func loadURLs(_ providers: [NSItemProvider], then: @escaping @MainActor ([URL]) -> Void) {
+    let group = DispatchGroup()
+    let box = URLBox()
+    for p in providers {
+        group.enter()
+        _ = p.loadObject(ofClass: URL.self) { url, _ in
+            if let url { box.append(url) }
+            group.leave()
+        }
+    }
+    group.notify(queue: .main) { MainActor.assumeIsolated { then(box.urls) } }
+}
+
+final class URLBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _urls: [URL] = []
+    func append(_ u: URL) { lock.lock(); _urls.append(u); lock.unlock() }
+    var urls: [URL] { lock.lock(); defer { lock.unlock() }; return _urls }
+}

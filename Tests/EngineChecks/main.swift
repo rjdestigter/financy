@@ -1,0 +1,173 @@
+import Foundation
+import FinanceCore
+
+nonisolated(unsafe) var failures = 0
+nonisolated(unsafe) var current = ""
+func expect(_ ok: Bool, _ msg: @autoclosure () -> String = "", file: StaticString = #file, line: UInt = #line) {
+    if !ok { failures += 1; print("  ✘ \(current) line \(line) \(msg())") }
+}
+func run(_ name: String, _ body: () throws -> Void) {
+    current = name
+    let before = failures
+    do { try body() } catch { failures += 1; print("  ✘ \(name) threw \(error)") }
+    print(failures == before ? "✔ \(name)" : "✘ \(name)")
+}
+// For a test copy of the app: FINANCES_WRITE_DEMO=<path> writes the made-up demo household there and stops.
+if let path = ProcessInfo.processInfo.environment["FINANCES_WRITE_DEMO"] {
+    let day = ProcessInfo.processInfo.environment["FINANCES_TODAY"].flatMap { Day(iso: $0) } ?? Day.today()
+    // FINANCES_OLD_PLAN: with the plan as it was before one forecast, to see it converted when the app opens it.
+    var demo = Demo.make(today: day, oneForecast: ProcessInfo.processInfo.environment["FINANCES_OLD_PLAN"] == nil)
+    // FINANCES_PLAY_TO_SHORT: with the plan played up to its first question about coming up short, to see that card.
+    if ProcessInfo.processInfo.environment["FINANCES_PLAY_TO_SHORT"] != nil {
+        demo.makeMovesScheduled(today: day)
+        demo.startPlayOver()
+        for _ in 0..<20 {
+            guard let p = demo.playProjection(today: day), let q = demo.nextPlayQuestion(today: day, projection: p), q.kind != .short,
+                  let a = q.accounts.first.flatMap({ demo.account($0) }) else { break }
+            demo.answerPlay(q, with: a, today: day)
+        }
+    }
+    try DataFile(url: URL(fileURLWithPath: path)).save(demo)
+    print("Wrote the demo household to \(path)")
+    exit(0)
+}
+if ProcessInfo.processInfo.environment["SCRUB_PROBE"] != nil {
+    let t = PayrollTables.year(2026)
+    var y = PayYearToDate()
+    func line(_ n: String, _ benefits: Cents) { print(n, PayrollEngine.statutory(gross: 600_000, benefits: benefits, insurable: 18_000, rrsp: 36_000, ytd: y, periods: 24, tables: t)) }
+    y.cpp = 72_000; y.ei = 20_000; y.pensionable = 1_236_000; line("feb", 18_000)
+    y.cpp = 403_045; y.ei = 109_307; y.pensionable = 7_200_000; line("may", 18_000)
+    y.cpp = 423_045; y.cpp2 = 41_600; y.ei = 112_307; y.pensionable = 9_000_000; line("mid", 18_000); line("end", 20_500)
+    exit(0)
+}
+run("DayTests.weekdays") { DayTests().weekdays() }
+run("DayTests.roundTrip") { DayTests().roundTrip() }
+run("DayTests.addMonthsClamps") { DayTests().addMonthsClamps() }
+run("HolidayTests.alberta2027") { HolidayTests().alberta2027() }
+run("HolidayTests.victoriaDayIsMondayBeforeMay25") { HolidayTests().victoriaDayIsMondayBeforeMay25() }
+run("ScheduleTests.salaryFollowsThePayrollCalendar") { ScheduleTests().salaryFollowsThePayrollCalendar() }
+run("ScheduleTests.monthEndMovesToFriday") { ScheduleTests().monthEndMovesToFriday() }
+run("ScheduleTests.familyDayMovesMidMonthPayment") { ScheduleTests().familyDayMovesMidMonthPayment() }
+run("ScheduleTests.seventhMovesToMonday") { ScheduleTests().seventhMovesToMonday() }
+run("ScheduleTests.seasonalAmountsWrapAroundYearEnd") { ScheduleTests().seasonalAmountsWrapAroundYearEnd() }
+run("ScheduleTests.weeklyFromAnchor") { ScheduleTests().weeklyFromAnchor() }
+run("MortgageTests.balancesAfterExtraPayments") { MortgageTests().balancesAfterExtraPayments() }
+run("MortgageTests.dailyRate") { MortgageTests().dailyRate() }
+run("MortgageTests.extrasPayOffEarlier") { MortgageTests().extrasPayOffEarlier() }
+run("ImportTests.parsesServus") { try ImportTests().parsesServus() }
+run("ImportTests.importMatchesAndDedupes") { try ImportTests().importMatchesAndDedupes() }
+run("ImportTests.csvQuotes") { ImportTests().csvQuotes() }
+run("ProjectionTests.projectsAndFindsLowPoint") { ProjectionTests().projectsAndFindsLowPoint() }
+run("ManualTests.cardPaymentClearsCard") { ManualTests().cardPaymentClearsCard() }
+run("ManualTests.markAsPaidTakesItOffTheForecast") { ManualTests().markAsPaidTakesItOffTheForecast() }
+run("ManualTests.skipAndRestore") { ManualTests().skipAndRestore() }
+run("ManualTests.statementReplacesTypedEntry") { try ManualTests().statementReplacesTypedEntry() }
+run("InterestTests.paidMonthlyOnDailyBalance") { InterestTests().paidMonthlyOnDailyBalance() }
+run("InvestmentTests.growsWithContributions") { InvestmentTests().growsWithContributions() }
+run("LongRangeTests.paymentsStopAtPayoff") { LongRangeTests().paymentsStopAtPayoff() }
+run("AssetTests.changesByYearlyRate") { AssetTests().changesByYearlyRate() }
+run("AutoRecordTests.recordsDueOccurrencesOnce") { AutoRecordTests().recordsDueOccurrencesOnce() }
+run("CategoryTests.migratesGroupsToTree") { CategoryTests().migratesGroupsToTree() }
+run("CategoryTests.editsTheTree") { CategoryTests().editsTheTree() }
+run("SplitTests.linesCountUnderTheirCategories") { SplitTests().linesCountUnderTheirCategories() }
+run("SplitTests.statementKeepsLines") { try SplitTests().statementKeepsLines() }
+run("BillTests.estimatesEachLine") { BillTests().estimatesEachLine() }
+run("BillTests.forecastUsesBillsThenTheEstimate") { BillTests().forecastUsesBillsThenTheEstimate() }
+run("BillTests.fitsTheTemplateToBills") { BillTests().fitsTheTemplateToBills() }
+run("BillTests.paymentTakesTheBillsLines") { BillTests().paymentTakesTheBillsLines() }
+run("BillTests.untaxedLinesStayOutOfTax") { BillTests().untaxedLinesStayOutOfTax() }
+run("CatalogTests.readsAndChecksReceipts") { try CatalogTests().readsAndChecksReceipts() }
+run("CatalogTests.matchesAndSplits") { try CatalogTests().matchesAndSplits() }
+run("CatalogTests.waitsForTheStatement") { try CatalogTests().waitsForTheStatement() }
+run("CatalogTests.linksMergesAndRecordsCash") { try CatalogTests().linksMergesAndRecordsCash() }
+run("BillFileTests.readsAndFiles") { try BillFileTests().readsAndFiles() }
+run("BillFileTests.setsUpABillerAndFilesBills") { try BillFileTests().setsUpABillerAndFilesBills() }
+run("BillFileTests.keepsTheBillsDocument") { try BillFileTests().keepsTheBillsDocument() }
+run("TypedInBalanceTests.oldEntriesDontMoveTheBalance") { TypedInBalanceTests().oldEntriesDontMoveTheBalance() }
+run("BillPaymentTests.billUpdatesARecordedPayment") { try BillPaymentTests().billUpdatesARecordedPayment() }
+run("BillPaymentTests.statementReplacesAnEstimatedPayment") { BillPaymentTests().statementReplacesAnEstimatedPayment() }
+run("BudgetFromBillsTests.plansFromBills") { BudgetFromBillsTests().plansFromBills() }
+run("JobChecks.risingAmounts") { JobChecks().risingAmounts() }
+run("JobChecks.secondJobPays") { JobChecks().secondJobPays() }
+run("JobChecks.secondJobInRetirement") { JobChecks().secondJobInRetirement() }
+run("JobChecks.statementsFileToTheirJob") { try JobChecks().statementsFileToTheirJob() }
+run("JobChecks.everydayAccountsCount") { JobChecks().everydayAccountsCount() }
+run("JobChecks.futureJobStartsAtItsGross") { JobChecks().futureJobStartsAtItsGross() }
+run("SnapshotChecks.balancesAddUp") { SnapshotChecks().balancesAddUp() }
+run("SnapshotChecks.pastBalances") { SnapshotChecks().pastBalances() }
+run("SnapshotChecks.totals") { SnapshotChecks().totals() }
+run("SnapshotChecks.weekStarts") { SnapshotChecks().weekStarts() }
+run("RelayChecks.toolList") { RelayChecks().toolList() }
+run("RelayChecks.versions") { try RelayChecks().versions() }
+run("RelayChecks.socketRoundTrip") { try RelayChecks().socketRoundTrip() }
+run("RelayChecks.inbox") { try RelayChecks().inbox() }
+run("RelayChecks.client") { try RelayChecks().client() }
+run("ReadChecks.offByDefault") { try ReadChecks().offByDefault() }
+run("ReadChecks.balances") { try ReadChecks().balances() }
+run("ReadChecks.calendar") { try ReadChecks().calendar() }
+run("ReadChecks.budget") { try ReadChecks().budget() }
+run("ActChecks.offByDefault") { try ActChecks().offByDefault() }
+run("ActChecks.markPaid") { try ActChecks().markPaid() }
+run("ActChecks.markTransfer") { try ActChecks().markTransfer() }
+run("ActChecks.skip") { try ActChecks().skip() }
+run("ActChecks.categorize") { try ActChecks().categorize() }
+run("ActChecks.setBalance") { try ActChecks().setBalance() }
+run("ActChecks.listed") { ActChecks().listed() }
+run("MortgageSplitTests.addsTheCategories") { MortgageSplitTests().addsTheCategories() }
+run("MortgageSplitTests.futurePaymentsFollowTheSchedule") { MortgageSplitTests().futurePaymentsFollowTheSchedule() }
+run("MortgageSplitTests.pastPaymentsWorkBackFromTheBalance") { MortgageSplitTests().pastPaymentsWorkBackFromTheBalance() }
+run("MortgageSplitTests.usesTheBanksNumbers") { MortgageSplitTests().usesTheBanksNumbers() }
+run("MortgageSplitTests.markingAPaymentSplitsIt") { MortgageSplitTests().markingAPaymentSplitsIt() }
+run("PayrollTests.matchesTheStatements") { PayrollTests().matchesTheStatements() }
+run("PayrollTests.filesAndForecasts") { try PayrollTests().filesAndForecasts() }
+run("PayrollTests.refusesAStatementThatDoesntAddUp") { PayrollTests().refusesAStatementThatDoesntAddUp() }
+run("WealthsimpleTests.readsAccountsAndActivity") { WealthsimpleTests().readsAccountsAndActivity() }
+run("WealthsimpleTests.syncLandsInTheData") { WealthsimpleTests().syncLandsInTheData() }
+run("WealthsimpleTests.managedAccountsAndGroupContributions") { WealthsimpleTests().managedAccountsAndGroupContributions() }
+run("InvestmentReportTests.periodReturns") { InvestmentReportTests().periodReturns() }
+run("InvestmentReportTests.tfsaContributions") { InvestmentReportTests().tfsaContributions() }
+run("InvestmentReportTests.readsHoldings") { InvestmentReportTests().readsHoldings() }
+run("ProfileTests.listCreateSwitchRemove") { ProfileTests().listCreateSwitchRemove() }
+run("ProfileTests.nothingOfYours") { ProfileTests().nothingOfYours() }
+run("ProfileTests.demoIsRealistic") { ProfileTests().demoIsRealistic() }
+run("RateScenarioTests.defaults") { RateScenarioTests().defaults() }
+run("RateScenarioTests.forecastFollowsTheScenario") { RateScenarioTests().forecastFollowsTheScenario() }
+run("RetirementTests.governmentPensions") { RetirementTests().governmentPensions() }
+run("RetirementTests.demoPlan") { RetirementTests().demoPlan() }
+run("RetirementTests.followsRecurringItems") { RetirementTests().followsRecurringItems() }
+run("RetirementTests.drawdownInTheForecast") { RetirementTests().drawdownInTheForecast() }
+run("RetirementTests.jobsAndPeriodsStandAlone") { RetirementTests().jobsAndPeriodsStandAlone() }
+run("RetirementTests.payrollRRSPFromPay") { RetirementTests().payrollRRSPFromPay() }
+run("RetirementTests.yearlyRaises") { RetirementTests().yearlyRaises() }
+run("RetirementTests.homeSale") { RetirementTests().homeSale() }
+run("RetirementTests.partlyIndexedPension") { RetirementTests().partlyIndexedPension() }
+run("RetirementTests.savesAndLoads") { try RetirementTests().savesAndLoads() }
+run("AutoPlanChecks.switching") { try AutoPlanChecks().switching() }
+run("AutoPlanChecks.takesOver") { AutoPlanChecks().takesOver() }
+run("AutoPlanChecks.runsOut") { AutoPlanChecks().runsOut() }
+run("AutoPlanChecks.coversAndOrder") { AutoPlanChecks().coversAndOrder() }
+run("AutoPlanChecks.grossUp") { AutoPlanChecks().grossUp() }
+run("AutoPlanChecks.timeline") { AutoPlanChecks().timeline() }
+run("AutoPlanChecks.helpers") { AutoPlanChecks().helpers() }
+run("AutoPlanChecks.savingStops") { AutoPlanChecks().savingStops() }
+run("AutoPlanChecks.demoPlan") { AutoPlanChecks().demoPlan() }
+run("OneForecastChecks.converting") { try OneForecastChecks().converting() }
+run("OneForecastChecks.rulesFromToday") { OneForecastChecks().rulesFromToday() }
+run("OneForecastChecks.timeline") { OneForecastChecks().timeline() }
+run("OneForecastChecks.pensionsAndHelpers") { OneForecastChecks().pensionsAndHelpers() }
+run("OneForecastChecks.demo") { OneForecastChecks().demo() }
+run("ScheduledMovesChecks.converting") { try ScheduledMovesChecks().converting() }
+run("ScheduledMovesChecks.gapsAndFixes") { ScheduledMovesChecks().gapsAndFixes() }
+run("ScheduledMovesChecks.asNeeded") { ScheduledMovesChecks().asNeeded() }
+run("ScheduledMovesChecks.playing") { ScheduledMovesChecks().playing() }
+run("ScheduledMovesChecks.wholeBalance") { ScheduledMovesChecks().wholeBalance() }
+run("ScheduledMovesChecks.workingYearTax") { ScheduledMovesChecks().workingYearTax() }
+if CommandLine.arguments.contains("report") { report() }
+if CommandLine.arguments.contains("retirement") { retirementReport() }
+if CommandLine.arguments.contains("demo") { demoReport() }
+if CommandLine.arguments.contains("demo-bills") { demoBillReport() }
+if let i = CommandLine.arguments.firstIndex(of: "audit") { auditReport(CommandLine.arguments[i + 1]) }
+if let i = CommandLine.arguments.firstIndex(of: "snapshot") { snapshotReport(CommandLine.arguments[i + 1]) }
+if let i = CommandLine.arguments.firstIndex(of: "import") { importReport(Array(CommandLine.arguments[(i + 1)...])) }
+print(failures == 0 ? "All checks passed" : "\(failures) failed")
+exit(failures == 0 ? 0 : 1)

@@ -1,0 +1,657 @@
+import Foundation
+
+/// Money in cents. Integers keep every sum exact.
+public typealias Cents = Int
+
+public enum Money {
+    public static func cents(_ dollars: Double) -> Cents { Int((dollars * 100).rounded()) }
+
+    /// "$1,234.56" or "−$1,234.56"
+    public static func format(_ c: Cents, sign: Bool = false, decimals: Bool = true) -> String {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.minimumFractionDigits = decimals ? 2 : 0
+        f.maximumFractionDigits = decimals ? 2 : 0
+        let body = f.string(from: NSNumber(value: Double(abs(c)) / 100)) ?? "0"
+        if c < 0 { return "−$" + body }
+        return (sign && c > 0 ? "+$" : "$") + body
+    }
+
+    /// "$27.7k" and "$1.27M" style for headline numbers.
+    public static func compact(_ c: Cents) -> String {
+        let d = Double(abs(c)) / 100
+        let s: String
+        if d >= 999_950 {
+            var m = String(format: "%.2f", d / 1_000_000)
+            while m.hasSuffix("0") { m.removeLast() }
+            if m.hasSuffix(".") { m.removeLast() }
+            s = "$" + m + "M"
+        } else if d >= 1000 { s = String(format: "$%.1fk", d / 1000).replacingOccurrences(of: ".0k", with: "k") }
+        else { s = String(format: "$%.0f", d) }
+        return c < 0 ? "−" + s : s
+    }
+
+    /// Parses "$1,234.56", "-1234.56", "(12.00)", "−$5".
+    public static func parse(_ s: String) -> Cents? {
+        var t = s.trimmingCharacters(in: .whitespaces)
+        var negative = false
+        if t.hasPrefix("(") && t.hasSuffix(")") { negative = true; t = String(t.dropFirst().dropLast()) }
+        if t.hasPrefix("-") || t.hasPrefix("−") { negative = true; t = String(t.dropFirst()) }
+        t = t.replacingOccurrences(of: "$", with: "").replacingOccurrences(of: ",", with: "")
+        guard !t.isEmpty, let v = Double(t) else { return nil }
+        return cents(negative ? -v : v)
+    }
+}
+
+// MARK: - Accounts and transactions
+
+public enum AccountKind: String, Codable, CaseIterable, Sendable {
+    case chequing, savings, cash, creditCard, mortgage, loan, investment, asset
+
+    /// Counted as money on hand (investments aren't).
+    public var isCash: Bool { self == .chequing || self == .savings || self == .cash }
+    /// Can earn a rate in the forecast.
+    public var earns: Bool { self == .savings || self == .investment }
+    public var isDebt: Bool { self == .creditCard || self == .mortgage || self == .loan }
+    /// Something you own, like your home: its value is set by hand and changes by an expected yearly rate.
+    public var isAsset: Bool { self == .asset }
+    /// Worth what you say it is: no statements to import, value updated by hand.
+    public var isValuedByHand: Bool { self == .investment || self == .asset }
+    /// Has a yearly rate in the forecast: interest, an expected return, or a change in value.
+    public var hasRate: Bool { earns || self == .asset }
+    /// Has conservative and optimistic rates beside the expected one: investment returns and what a home is worth
+    /// swing both ways. A savings account earns its own rate whichever forecast you choose.
+    public var hasScenarioRates: Bool { self == .investment || self == .asset }
+    public var label: String {
+        switch self {
+        case .chequing: "Chequing"
+        case .savings: "Savings"
+        case .cash: "Cash"
+        case .creditCard: "Credit card"
+        case .mortgage: "Mortgage"
+        case .loan: "Loan"
+        case .investment: "Investment"
+        case .asset: "Home or other asset"
+        }
+    }
+}
+
+/// Tax registration of a savings or investment account.
+public enum Registration: String, Codable, CaseIterable, Sendable {
+    case tfsa, rrsp
+    public var label: String { self == .tfsa ? "TFSA" : "RRSP" }
+}
+
+/// How a credit card gets paid, which decides when card spending leaves the bank account.
+public enum CardHabit: Codable, Hashable, Sendable {
+    /// Each charge is paid off a few days later.
+    case payAsYouGo(lagDays: Int)
+    /// The statement balance is paid in full on the due date.
+    case statementInFull(statementDay: Int, dueDay: Int)
+
+    public var label: String {
+        switch self {
+        case .payAsYouGo(let d): "Pay each purchase within \(d) days"
+        case .statementInFull(_, let due): "Pay the statement in full on the \(Ordinal.of(due))"
+        }
+    }
+}
+
+public struct Account: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var kind: AccountKind
+    /// Balance as of `balanceDate`, after that day's transactions. Debts are negative.
+    public var balance: Cents
+    public var balanceDate: Day
+    /// When the balance was last set (by hand or from a statement). Entries typed in after this
+    /// count toward the balance even when they're dated on or before `balanceDate`.
+    public var balanceSetAt: Date?
+    public var lowBalanceAlert: Cents?
+    public var cardHabit: CardHabit?
+    /// Which account pays this card or loan.
+    public var paidFrom: UUID?
+    /// Text that identifies this account in bank exports (e.g. "12345678-loan-1" or "1234").
+    public var importKey: String?
+    public var includeInCash: Bool
+    /// Annual interest rate as a fraction (0.0275 = 2.75%). Worked out on each day's balance, paid monthly.
+    public var interestRate: Double?
+    /// TFSA or RRSP; nil for a regular account. A label only: the forecast doesn't model tax.
+    public var registration: Registration?
+    /// The Wealthsimple account this one is kept up to date from.
+    public var wealthsimpleID: String? = nil
+    /// Yearly rates for the conservative and optimistic forecasts; nil works them out from `interestRate`.
+    public var interestRateLow: Double? = nil
+    public var interestRateHigh: Double? = nil
+
+    public init(id: UUID = UUID(), name: String, kind: AccountKind, balance: Cents, balanceDate: Day,
+                lowBalanceAlert: Cents? = nil, cardHabit: CardHabit? = nil, paidFrom: UUID? = nil,
+                importKey: String? = nil, includeInCash: Bool = true) {
+        self.id = id; self.name = name; self.kind = kind; self.balance = balance; self.balanceDate = balanceDate
+        self.lowBalanceAlert = lowBalanceAlert; self.cardHabit = cardHabit; self.paidFrom = paidFrom
+        self.importKey = importKey; self.includeInCash = includeInCash
+    }
+}
+
+public struct Transaction: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var accountID: UUID
+    public var date: Day
+    public var payee: String
+    /// Positive = money in, negative = money out.
+    public var amount: Cents
+    public var categoryID: UUID?
+    /// Set when this is one side of a move between your own accounts.
+    public var isTransfer: Bool
+    /// The recurring rule this transaction fulfilled, if any.
+    public var ruleID: UUID?
+    /// The scheduled date of the occurrence it fulfilled.
+    public var fulfills: Day?
+    public var memo: String
+    /// Bank-reported balance after this transaction, when the export has one.
+    public var bankBalance: Cents?
+    /// Original currency text, e.g. "€9.99".
+    public var foreignAmount: String?
+    public var needsReview: Bool
+    /// Stable fingerprint so re-importing the same file adds nothing. Nil for entries typed in by hand.
+    public var importHash: String?
+    /// When it was typed in. It counts toward the balance until a newer balance is set.
+    public var recordedAt: Date?
+    /// Links the two sides of a transfer typed in by hand.
+    public var pairID: UUID?
+    /// What it was made up of, e.g. the lines of a receipt or a utility bill. Anything the lines don't
+    /// cover stays under `categoryID`.
+    public var lines: [LineItem]? = nil
+
+    /// Typed in by hand rather than imported.
+    public var isManual: Bool { importHash == nil }
+    public var isSplit: Bool { !(lines ?? []).isEmpty }
+
+    /// Signed amount for a line, in the transaction's direction.
+    public func signed(_ line: LineItem) -> Cents { amount < 0 ? -line.amount : line.amount }
+
+    /// What the lines don't cover, signed like `amount`.
+    public var unassigned: Cents { amount - (lines ?? []).reduce(0) { $0 + signed($1) } }
+
+    /// Where the money went: each line under its category (or the transaction's when it has none),
+    /// and anything left over under the transaction's category. Signed like `amount`.
+    public var allocations: [(categoryID: UUID?, amount: Cents, line: LineItem?)] {
+        var out = (lines ?? []).map { (categoryID: $0.categoryID ?? categoryID, amount: signed($0), line: Optional($0)) }
+        let rest = unassigned
+        if rest != 0 || out.isEmpty { out.append((categoryID: categoryID, amount: rest, line: nil)) }
+        return out
+    }
+
+    /// Filed: it has a category, or every line has one and they cover the whole amount.
+    public var isFiled: Bool {
+        if isTransfer || categoryID != nil { return true }
+        return isSplit && unassigned == 0 && (lines ?? []).allSatisfy { $0.categoryID != nil }
+    }
+
+    public init(id: UUID = UUID(), accountID: UUID, date: Day, payee: String, amount: Cents,
+                categoryID: UUID? = nil, isTransfer: Bool = false, ruleID: UUID? = nil, fulfills: Day? = nil,
+                memo: String = "", bankBalance: Cents? = nil, foreignAmount: String? = nil,
+                needsReview: Bool = false, importHash: String? = nil) {
+        self.id = id; self.accountID = accountID; self.date = date; self.payee = payee; self.amount = amount
+        self.categoryID = categoryID; self.isTransfer = isTransfer; self.ruleID = ruleID; self.fulfills = fulfills
+        self.memo = memo; self.bankBalance = bankBalance; self.foreignAmount = foreignAmount
+        self.needsReview = needsReview; self.importHash = importHash
+    }
+}
+
+/// One line of a transaction: an item on a receipt, a charge on a bill.
+public struct LineItem: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var name: String
+    /// Positive; it goes the same way as the transaction (money out for a purchase).
+    public var amount: Cents
+    /// Nil: filed under the transaction's category.
+    public var categoryID: UUID?
+    /// How much, e.g. 640 for 640 kWh or 2 for two cartons.
+    public var quantity: Double?
+    /// e.g. "kWh", "GJ", "kg".
+    public var unit: String?
+    /// The line of a bill template this is, for a utility bill.
+    public var billLineID: UUID? = nil
+    /// The catalogue item it is, e.g. "Milk 2% 4L" (`Catalog.swift`).
+    public var itemID: UUID? = nil
+
+    public init(id: UUID = UUID(), name: String, amount: Cents, categoryID: UUID? = nil,
+                quantity: Double? = nil, unit: String? = nil, billLineID: UUID? = nil, itemID: UUID? = nil) {
+        self.id = id; self.name = name; self.amount = amount; self.categoryID = categoryID
+        self.quantity = quantity; self.unit = unit; self.billLineID = billLineID; self.itemID = itemID
+    }
+
+    /// e.g. "640 kWh", or nil.
+    public var quantityText: String? {
+        guard let q = quantity else { return nil }
+        let n = q.formatted(.number.precision(.fractionLength(0...3)).grouping(.never))
+        let u = (unit ?? "").trimmingCharacters(in: .whitespaces)
+        return u.isEmpty ? n : "\(n) \(u)"
+    }
+
+    /// Price per unit, e.g. 18.2¢ per kWh, when there's a quantity.
+    public var unitPrice: Double? {
+        guard let q = quantity, q > 0 else { return nil }
+        return Double(amount) / q
+    }
+}
+
+// MARK: - Categories and budget
+
+public struct Category: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var name: String
+    /// Name of the top-level category this sits under (its own name at the top). Kept up to date by
+    /// `AppData.normalizeCategories()`; the tree itself is `parentID`.
+    public var group: String
+    /// Planned spending per month for this category itself, positive. Categories inside it add their own.
+    public var monthlyBudget: Cents
+    /// Annual or irregular costs: budgeted as a yearly amount set aside monthly. Set on the top level, inherited.
+    public var isIrregular: Bool
+    /// Set on the top level, inherited.
+    public var isIncome: Bool
+    /// Colour key for the dot shown next to items. Set on the top level, inherited.
+    public var colorKey: String
+    /// The category this one sits inside; nil at the top level. At most three levels deep.
+    public var parentID: UUID? = nil
+    /// Hidden from menus and the budget, but kept so past transactions still show it.
+    public var archived: Bool? = nil
+    /// What the app itself files under this category, so renaming it doesn't break anything.
+    public var role: CategoryRole? = nil
+
+    public var isArchived: Bool { archived == true }
+
+    public init(id: UUID = UUID(), name: String, group: String, monthlyBudget: Cents = 0,
+                isIrregular: Bool = false, isIncome: Bool = false, colorKey: String? = nil, parentID: UUID? = nil) {
+        self.id = id; self.name = name; self.group = group; self.monthlyBudget = monthlyBudget
+        self.isIrregular = isIrregular; self.isIncome = isIncome; self.colorKey = colorKey ?? group
+        self.parentID = parentID
+    }
+}
+
+/// Categories the app files things under by itself.
+public enum CategoryRole: String, Codable, Sendable, CaseIterable {
+    case mortgage, extraMortgage, interest
+    /// The parts of a regular mortgage payment, inside Mortgage.
+    case mortgageInterest, mortgagePrincipal, propertyTax
+    /// Pay, and what comes off it (pay statements).
+    case salary, incomeTax, cpp, ei, rrspContribution, payrollBenefits
+    public var defaultName: String {
+        switch self {
+        case .mortgage: "Mortgage"
+        case .extraMortgage: "Extra mortgage payments"
+        case .interest: "Interest"
+        case .mortgageInterest: "Interest"
+        case .mortgagePrincipal: "Principal"
+        case .propertyTax: "Property tax"
+        case .salary: "Salary"
+        case .incomeTax: "Income tax"
+        case .cpp: "CPP"
+        case .ei: "EI"
+        case .rrspContribution: "RRSP"
+        case .payrollBenefits: "Benefit premiums"
+        }
+    }
+    /// Found by its name when no category has the role yet (data from before roles). The mortgage parts never are:
+    /// they share names with other categories.
+    public var matchesByName: Bool { [.mortgage, .extraMortgage, .interest].contains(self) }
+}
+
+/// How a top-level category is budgeted.
+public enum CategoryKind: String, CaseIterable, Sendable {
+    case spending, irregular, income
+    public var label: String {
+        switch self {
+        case .spending: "Monthly spending"
+        case .irregular: "Irregular and annual"
+        case .income: "Income"
+        }
+    }
+}
+
+// MARK: - Recurring rules
+
+/// Which day in a month.
+public enum MonthDay: Codable, Hashable, Sendable {
+    case day(Int)            // clamped to the month's length
+    case last
+    case lastBusinessDay
+
+    public var label: String {
+        switch self {
+        case .day(let d): Ordinal.of(d)
+        case .last: "last day of the month"
+        case .lastBusinessDay: "last business day"
+        }
+    }
+}
+
+public enum Recurrence: Codable, Hashable, Sendable {
+    case once(Day)
+    case monthly(MonthDay)
+    case twiceMonthly(MonthDay, MonthDay)
+    /// Every `weeks` weeks, counting from `anchor`.
+    case weekly(weeks: Int, anchor: Day)
+    case yearly(month: Int, MonthDay)
+    /// Explicit list of dates (e.g. a few one-off payments).
+    case dates([Day])
+
+    /// How many times a year, for a regular one.
+    public var perYear: Int? {
+        switch self {
+        case .monthly: 12
+        case .twiceMonthly: 24
+        case .weekly(let w, _): w > 0 ? 52 / w : nil
+        case .yearly: 1
+        case .once, .dates: nil
+        }
+    }
+
+    public var label: String {
+        switch self {
+        case .once(let d): "Once on \(d.medium)"
+        case .monthly(let m): "Monthly on the \(m.label)"
+        case .twiceMonthly(let a, let b): "Twice a month, the \(a.label) and \(b.label)"
+        case .weekly(let w, let a): w == 1 ? "Weekly on \(Day.weekdayNames[a.weekday - 1])" : "Every \(w) weeks on \(Day.weekdayNames[a.weekday - 1])"
+        case .yearly(let m, let d): "Yearly on \(Day.monthNames[m - 1]) \(d.label)"
+        case .dates(let ds): ds.count == 1 ? "Once on \(ds[0].medium)" : "\(ds.count) dates"
+        }
+    }
+}
+
+/// What to do when a date lands on a weekend or holiday.
+public enum Shift: String, Codable, CaseIterable, Sendable {
+    case keep, before, after
+    public var label: String {
+        switch self {
+        case .keep: "Keep the date"
+        case .before: "Move to the business day before"
+        case .after: "Move to the business day after"
+        }
+    }
+}
+
+/// Which holiday list decides business days for a rule.
+public enum CalendarKind: String, Codable, CaseIterable, Sendable {
+    case bank, payroll
+}
+
+public enum EndRule: Codable, Hashable, Sendable {
+    case never
+    case on(Day)
+    case after(count: Int)
+}
+
+public struct Schedule: Codable, Hashable, Sendable {
+    public var recurrence: Recurrence
+    public var shift: Shift
+    public var calendar: CalendarKind
+    public var start: Day
+    public var end: EndRule
+
+    public init(_ recurrence: Recurrence, shift: Shift = .keep, calendar: CalendarKind = .bank,
+                start: Day, end: EndRule = .never) {
+        self.recurrence = recurrence; self.shift = shift; self.calendar = calendar; self.start = start; self.end = end
+    }
+}
+
+extension Schedule {
+    /// Happens once, on one date.
+    public var isOneTime: Bool { if case .once = recurrence { return true } else { return false } }
+}
+
+/// A month range that wraps around the year, e.g. Nov–Mar.
+public struct SeasonPeriod: Codable, Hashable, Sendable {
+    public var fromMonth: Int
+    public var toMonth: Int
+    public var amount: Cents
+
+    public init(_ from: Int, _ to: Int, _ amount: Cents) { fromMonth = from; toMonth = to; self.amount = amount }
+
+    public func contains(month m: Int) -> Bool {
+        fromMonth <= toMonth ? (m >= fromMonth && m <= toMonth) : (m >= fromMonth || m <= toMonth)
+    }
+    public var label: String {
+        fromMonth == toMonth ? Day.monthNames[fromMonth - 1] : "\(Day.monthNames[fromMonth - 1])–\(Day.monthNames[toMonth - 1])"
+    }
+}
+
+public struct AmountStep: Codable, Hashable, Sendable {
+    public var from: Day
+    public var amount: Cents
+    public init(from: Day, amount: Cents) { self.from = from; self.amount = amount }
+}
+
+/// How big each occurrence is. Amounts are positive; the rule's direction gives the sign.
+/// A recurring amount that grows each year: by inflation, or by a rate of your own.
+public struct AmountRise: Codable, Hashable, Sendable {
+    /// A year, e.g. 0.03. Nil: inflation, as set in your retirement plan (2.1% unless changed).
+    public var rate: Double?
+    /// The amount set on the item is in this day's dollars; it goes up each January 1 after.
+    public var from: Day
+    public init(rate: Double? = nil, from: Day) { self.rate = rate; self.from = from }
+
+    /// How much an amount has grown by `day`.
+    public func factor(on day: Day, inflation: Double) -> Double {
+        let years = day.year - from.year
+        return years > 0 ? pow(1 + (rate ?? inflation), Double(years)) : 1
+    }
+}
+
+public enum AmountRule: Codable, Hashable, Sendable {
+    case fixed(Cents)
+    /// Different amounts by month of the year (salary before/after CPP & EI max out, summer water).
+    case seasonal([SeasonPeriod])
+    /// Changes on given dates (a raise, a new mortgage payment).
+    case steps([AmountStep])
+
+    public func amount(on day: Day) -> Cents {
+        switch self {
+        case .fixed(let c): return c
+        case .seasonal(let ps): return ps.first { $0.contains(month: day.month) }?.amount ?? ps.first?.amount ?? 0
+        case .steps(let ss): return ss.sorted { $0.from < $1.from }.last { $0.from <= day }?.amount ?? ss.first?.amount ?? 0
+        }
+    }
+
+    public var typical: Cents {
+        switch self {
+        case .fixed(let c): c
+        case .seasonal(let ps): ps.isEmpty ? 0 : ps.map(\.amount).reduce(0, +) / ps.count
+        case .steps(let ss): ss.sorted { $0.from < $1.from }.last?.amount ?? 0
+        }
+    }
+
+    public var modeLabel: String {
+        switch self {
+        case .fixed: "Same each time"
+        case .seasonal: "By season"
+        case .steps: "Changes on a date"
+        }
+    }
+}
+
+public enum Direction: String, Codable, CaseIterable, Sendable {
+    case income, expense, transfer
+}
+
+public struct RecurringRule: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var detail: String
+    public var direction: Direction
+    public var amount: AmountRule
+    public var schedule: Schedule
+    /// Account the money leaves from (expenses, transfers) or arrives in (income).
+    public var accountID: UUID
+    /// Destination for transfers.
+    public var toAccountID: UUID?
+    public var categoryID: UUID?
+    /// Lowercased text that identifies this rule in imported descriptions.
+    public var matchText: [String]
+    /// A rough estimate (e.g. typical weekly spending) rather than a known bill.
+    public var isEstimate: Bool
+    public var isActive: Bool
+    public var note: String
+    /// Scheduled dates (before any weekend shift) left out of the forecast.
+    public var skipped: [Day]?
+    /// When set, each occurrence from this day on is recorded as a transaction on the day it's due.
+    public var autoRecordFrom: Day? = nil
+    /// Scheduled dates (before any weekend shift) already recorded automatically, so one you delete stays deleted.
+    public var autoRecorded: [Day]? = nil
+    /// Stops on the day you retire (from your retirement plan), whatever its own end date says.
+    public var endsAtRetirement: Bool? = nil
+    /// An expense with no end date that you've said is for life, so the retirement plan stops asking.
+    public var runsForLife: Bool? = nil
+    /// A transfer with no set amount: on each of its dates it moves what's needed. Into the everyday account, enough to
+    /// bring it up to the comfortable amount for the month ahead; out of it, whatever is above that. Only in a plan
+    /// whose moves are all scheduled (`AutoMoves.scheduled`), and only when one side is the everyday account.
+    public var asNeeded: Bool? = nil
+    /// A transfer of everything that's in the account on its date, whatever that comes to (for merging two accounts).
+    public var wholeBalance: Bool? = nil
+    public var recordsAutomatically: Bool { autoRecordFrom != nil }
+    /// How the bill is worked out, for a utility bill (`Bills.swift`).
+    public var bill: BillTemplate? = nil
+    /// Bills received, oldest first.
+    public var bills: [Bill]? = nil
+    /// Grows the amount each year (with inflation, say), so a forecast years out isn't stuck at today's prices.
+    public var rises: AmountRise? = nil
+    /// Has a breakdown with at least one line.
+    public var hasBill: Bool { !(bill?.lines ?? []).isEmpty }
+
+    public init(id: UUID = UUID(), name: String, detail: String = "", direction: Direction, amount: AmountRule,
+                schedule: Schedule, accountID: UUID, toAccountID: UUID? = nil, categoryID: UUID? = nil,
+                matchText: [String] = [], isEstimate: Bool = false, isActive: Bool = true, note: String = "") {
+        self.id = id; self.name = name; self.detail = detail; self.direction = direction; self.amount = amount
+        self.schedule = schedule; self.accountID = accountID; self.toAccountID = toAccountID
+        self.categoryID = categoryID; self.matchText = matchText; self.isEstimate = isEstimate
+        self.isActive = isActive; self.note = note
+    }
+
+    /// Signed amount for the account the rule belongs to.
+    public func signedAmount(on day: Day) -> Cents {
+        let a = amount.amount(on: day)
+        return direction == .income ? a : -a
+    }
+}
+
+// MARK: - Import rules
+
+/// "When the description contains … file it as …".
+public struct PayeeRule: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    /// Any of these (case-insensitive) matches.
+    public var contains: [String]
+    public var categoryID: UUID?
+    public var isTransfer: Bool
+    public var renameTo: String?
+    /// Only apply to this account, if set.
+    public var accountID: UUID?
+
+    public init(id: UUID = UUID(), contains: [String], categoryID: UUID? = nil, isTransfer: Bool = false,
+                renameTo: String? = nil, accountID: UUID? = nil) {
+        self.id = id; self.contains = contains; self.categoryID = categoryID; self.isTransfer = isTransfer
+        self.renameTo = renameTo; self.accountID = accountID
+    }
+
+    public func matches(_ text: String, accountID acct: UUID) -> Bool {
+        if let a = accountID, a != acct { return false }
+        let t = text.lowercased()
+        return contains.contains { t.contains($0.lowercased()) }
+    }
+}
+
+// MARK: - Settings
+
+public struct HolidayOverride: Codable, Hashable, Sendable {
+    public var bank: Bool?
+    public var payroll: Bool?
+    public init(bank: Bool? = nil, payroll: Bool? = nil) { self.bank = bank; self.payroll = payroll }
+}
+
+public struct Settings: Codable, Hashable, Sendable {
+    /// Keyed by holiday id, e.g. "truth-reconciliation".
+    public var holidayOverrides: [String: HolidayOverride]
+    public var extraDaysOff: [Day]
+    public var lookAheadDays: Int
+    public var projectionMonths: Int
+    /// Which rates the forecast uses for interest, returns and changes in value. Nil is expected.
+    public var rateScenario: RateScenario? = nil
+    /// You've let AI assistants see balances, transactions and the budget through the connector
+    /// (`AssistantTools.reading`). Nil is off: an assistant can add what you give it, but can't read your money.
+    /// It applies to every assistant you connect; the name is from when Claude was the only one, and is kept so
+    /// the setting in existing data stays as you left it.
+    public var claudeReads: Bool? = nil
+    /// You've let AI assistants make the changes in `AssistantTools.actions` when you ask: mark as paid, skip, file under a
+    /// category, set a balance. Nil is off. Adding receipts, bills and pay statements doesn't need it.
+    public var claudeActs: Bool? = nil
+
+    public init(holidayOverrides: [String: HolidayOverride] = [:], extraDaysOff: [Day] = [],
+                lookAheadDays: Int = 45, projectionMonths: Int = 12) {
+        self.holidayOverrides = holidayOverrides; self.extraDaysOff = extraDaysOff
+        self.lookAheadDays = lookAheadDays; self.projectionMonths = projectionMonths
+    }
+}
+
+public enum Ordinal {
+    public static func of(_ n: Int) -> String {
+        let suffix: String
+        switch (n % 100, n % 10) {
+        case (11...13, _): suffix = "th"
+        case (_, 1): suffix = "st"
+        case (_, 2): suffix = "nd"
+        case (_, 3): suffix = "rd"
+        default: suffix = "th"
+        }
+        return "\(n)\(suffix)"
+    }
+}
+
+// MARK: - Rate scenarios
+
+/// How the forecast treats interest, returns and changes in value: careful, as expected, or hopeful.
+public enum RateScenario: String, Codable, CaseIterable, Sendable, Identifiable {
+    case conservative, expected, optimistic
+    public var id: String { rawValue }
+    public var label: String {
+        switch self {
+        case .conservative: "Conservative"
+        case .expected: "Expected"
+        case .optimistic: "Optimistic"
+        }
+    }
+}
+
+extension Account {
+    /// The yearly rate the forecast uses in a scenario. The expected rate is `interestRate`; for an investment or a
+    /// home the others are what you set, or worked out from it when you haven't. Savings and every other account
+    /// earn their own rate in every scenario.
+    public func rate(_ s: RateScenario) -> Double? {
+        guard kind.hasScenarioRates else { return interestRate.flatMap { $0 != 0 ? $0 : nil } }
+        guard let r = interestRate, r != 0 else {
+            switch s {
+            case .expected: return nil
+            case .conservative: return interestRateLow
+            case .optimistic: return interestRateHigh
+            }
+        }
+        switch s {
+        case .expected: return r
+        case .conservative: return interestRateLow ?? Account.defaultRate(.conservative, expected: r, kind: kind)
+        case .optimistic: return interestRateHigh ?? Account.defaultRate(.optimistic, expected: r, kind: kind)
+        }
+    }
+
+    /// The rate used when you haven't set one for the scenario.
+    public static func defaultRate(_ s: RateScenario, expected r: Double, kind: AccountKind) -> Double {
+        func round4(_ x: Double) -> Double { (x * 10_000).rounded() / 10_000 }
+        switch (s, kind) {
+        case (.expected, _): return r
+        case (.conservative, .investment): return round4(max(r - 0.03, 0))
+        case (.optimistic, .investment): return round4(r + 0.02)
+        case (.conservative, .asset): return round4(r - 0.02)
+        case (.optimistic, .asset): return round4(r + 0.01)
+        default: return r
+        }
+    }
+}

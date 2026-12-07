@@ -1,0 +1,671 @@
+import SwiftUI
+import AppKit
+import FinanceCore
+
+struct RecurringView: View {
+    @Environment(Store.self) private var store
+    private let selectionState = State<UUID?>(initialValue: nil)
+    private var selection: UUID? { get { selectionState.wrappedValue } nonmutating set { selectionState.wrappedValue = newValue } }
+    /// Everything picked, when it's more than the one shown on the right: ⌘-click adds or drops one, ⇧-click a run.
+    private let pickedState = State<Set<UUID>>(initialValue: [])
+    private var picked: Set<UUID> { get { pickedState.wrappedValue } nonmutating set { pickedState.wrappedValue = newValue } }
+    private let confirmDeleteState = State<Bool>(initialValue: false)
+    private var confirmDelete: Bool { get { confirmDeleteState.wrappedValue } nonmutating set { confirmDeleteState.wrappedValue = newValue } }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ruleList.frame(width: 400)
+            Hairline(vertical: true)
+            Group {
+                let several = store.data.rules.filter { picked.contains($0.id) }
+                if several.count > 1 {
+                    SeveralPicked(rules: several, delete: { confirmDelete = true }, clear: { picked = [] })
+                } else if let id = selection, store.data.rules.contains(where: { $0.id == id }) {
+                    RuleEditor(ruleID: id, onDelete: { selection = store.data.rules.first?.id }).id(id)
+                } else {
+                    EmptyState(title: "Nothing selected", message: "Pick an item on the left to change its amount, dates or weekend rule.",
+                               systemImage: "arrow.triangle.2.circlepath")
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Palette.bg)
+        .navigationTitle("Scheduled")
+        .navigationSubtitle("\(store.data.rules.filter(\.isActive).count) active items")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button("Repeating Item") { addRule() }
+                    Button("One-Time Item") { addRule(once: true) }
+                    Divider()
+                    Button("Repeating Transfer Between Accounts") { addRule(transfer: true) }
+                    Button("One-Time Transfer Between Accounts") { addRule(once: true, transfer: true) }
+                } label: { Label("New item", systemImage: "plus") }
+                .help("Add a scheduled item: one that repeats, or one that happens once")
+            }
+        }
+        .onDeleteCommand { if picked.count > 1 { confirmDelete = true } }
+        .confirmationDialog("Delete \(picked.count) scheduled items?", isPresented: confirmDeleteState.projectedValue) {
+            Button("Delete \(picked.count) Items", role: .destructive) {
+                let gone = picked
+                store.data.rules.removeAll { gone.contains($0.id) }
+                picked = []
+                selection = store.data.rules.first?.id
+            }
+        } message: {
+            Text("They disappear from the forecast. Transactions already matched to them stay, but lose the link.")
+        }
+        .onAppear(perform: takeFocus)
+        .onChange(of: store.focusRule) { _, _ in takeFocus() }
+    }
+
+    func takeFocus() {
+        if let f = store.focusRule {
+            selection = f
+            store.focusRule = nil
+        } else if selection == nil {
+            selection = store.data.rules.first?.id
+        }
+    }
+
+    /// The list's groups, in the order shown.
+    var groups: [(String, [RecurringRule])] {
+        // One-time items get a group of their own, soonest first; everything else repeats.
+        let oneTime = store.data.rules.filter { $0.schedule.isOneTime }.sorted { $0.schedule.start < $1.schedule.start }
+        let repeating = store.data.rules.filter { !$0.schedule.isOneTime }
+        return [
+            ("Income", repeating.filter { $0.direction == .income }),
+            ("Bills and payments", repeating.filter { $0.direction == .expense && !$0.isEstimate }),
+            ("Transfers between your accounts", repeating.filter { $0.direction == .transfer }.sorted { ($0.name, $0.schedule.start) < ($1.name, $1.schedule.start) }),
+            ("Spending estimates", repeating.filter { $0.isEstimate && $0.direction != .transfer }),
+            ("One-time", oneTime)
+        ]
+    }
+
+    /// A click on a row: alone it shows the item; with ⌘ it adds or drops it; with ⇧ it takes the run from the last one.
+    func pick(_ id: UUID) {
+        let flags = NSApp.currentEvent?.modifierFlags ?? []
+        let order = groups.flatMap { $0.1.map(\.id) }
+        if flags.contains(.command) {
+            var all = picked.isEmpty ? Set([selection].compactMap { $0 }) : picked
+            if all.contains(id) { all.remove(id) } else { all.insert(id) }
+            picked = all
+            if all.count == 1 { selection = all.first }
+        } else if flags.contains(.shift), let from = selection.flatMap({ order.firstIndex(of: $0) }), let to = order.firstIndex(of: id) {
+            picked = Set(order[min(from, to)...max(from, to)])
+        } else {
+            picked = []
+            selection = id
+        }
+    }
+
+    var ruleList: some View {
+        let p = store.projection
+        let groups = groups
+        let mortgagePayment = store.data.mortgage?.currentPayment?.amount ?? 0
+        let monthlyOut = store.data.rules.filter { $0.isActive && $0.direction != .income }.reduce(0) { $0 + perMonth($1) } + mortgagePayment
+        let monthlyIn = store.data.rules.filter { $0.isActive && $0.direction == .income }.reduce(0) { $0 + perMonth($1) }
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    StatStrip {
+                        KeyStat(label: "In each month", value: "≈ \(Money.compact(monthlyIn))", valueColor: Palette.acc)
+                        KeyStat(label: "Out each month", value: "≈ \(Money.compact(monthlyOut))", note: "Incl. mortgage")
+                    }
+                    .padding(.bottom, 8)
+                    ForEach(groups, id: \.0) { title, rules in
+                        if !rules.isEmpty {
+                            GroupLabel(text: title, trailing: "\(rules.count)")
+                                .padding(.top, 22).padding(.bottom, 6)
+                            ForEach(Array(rules.enumerated()), id: \.element.id) { i, r in
+                                let next = p.items.first { if case .rule(let id) = $0.source { id == r.id } else { false } }
+                                RuleRow(rule: r, summary: summary(r), next: next?.date, selected: picked.count > 1 ? picked.contains(r.id) : selection == r.id) { pick(r.id) }
+                                    .separated(i > 0 && selection != r.id && selection != rules[i - 1].id)
+                                    .id(r.id)
+                            }
+                        }
+                    }
+                    let planned = planItems
+                    if !planned.isEmpty {
+                        GroupLabel(text: "From your pay and retirement plan", trailing: "\(planned.count)")
+                            .padding(.top, 22).padding(.bottom, 4)
+                        Text("Made from your settings rather than set up here, so they change when those do.")
+                            .font(Typo.secondary).foregroundStyle(Palette.faint).lineSpacing(2)
+                            .fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
+                        ForEach(Array(planned.enumerated()), id: \.offset) { i, item in
+                            PlanItemRow(item: item).separated(i > 0)
+                        }
+                    }
+                }
+                .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 32)
+            }
+            .onChange(of: selection) { _, id in
+                if let id { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: nil) } }
+            }
+        }
+    }
+
+    func summary(_ r: RecurringRule) -> String {
+        var parts = [r.schedule.recurrence.label]
+        // When it runs, for anything that hasn't started or has an end: several can share a name.
+        if !r.schedule.isOneTime {
+            let later = r.schedule.start > store.today
+            if case .on(let e) = r.schedule.end { parts.insert(later ? "\(r.schedule.start.monthYear) to \(e.monthYear)" : "To \(e.monthYear)", at: 0) }
+            else if later { parts.insert("From \(r.schedule.start.monthYear)", at: 0) }
+        }
+        if let j = store.data.job(forRule: r.id) { parts.append(j.statements.isEmpty ? "worked out on Pay" : "from your pay statements") }
+        else if r.amountFromBills { parts.append("from its bills") }
+        else if case .seasonal = r.amount { parts.append("varies by season") }
+        else if case .steps = r.amount { parts.append("changes over time") }
+        if store.data.account(r.accountID)?.kind == .creditCard || r.direction == .transfer {
+            parts.append(r.direction == .transfer ? "to \(store.accountName(r.toAccountID))" : store.accountName(r.accountID))
+        }
+        if let rise = r.rises {
+            parts.append(rise.rate.map { "rises \(PercentField.render($0))% a year" } ?? "rises with inflation")
+        }
+        if r.recordsAutomatically { parts.append("records automatically") }
+        let plan = store.data.resolvedRetirement
+        if plan?.homeSale?.stops.contains(r.id) == true { parts.append("stops when your home's sold") }
+        if let plan, let takeover = plan.takeover(today: store.today), takeover > store.today,
+           store.data.endsAtTakeover(r, plan: plan, takeover: takeover) {
+            parts.append(r.direction == .expense ? "part of what you live on from \(takeover.monthYear)" : "stops when you stop working, \(takeover.monthYear)")
+        }
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// What the forecast puts in from Pay and Retirement rather than from a recurring item.
+    var planItems: [PlanItem] {
+        let data = store.data
+        var out: [PlanItem] = []
+        for pay in data.jobs {
+            guard let a = pay.rrspAccountID.flatMap(data.account) else { continue }
+            let per = Cents((Double(pay.gross(on: store.today)) * (pay.rrspRate + pay.employerRRSPRate)).rounded())
+            guard per > 0 else { continue }
+            let end: Day? = data.rule(pay.ruleID).flatMap { if case .on(let d) = $0.schedule.end { d } else { nil } }
+            out.append(PlanItem(name: "Payroll RRSP contribution" + (data.jobs.count > 1 ? ", \(pay.employer)" : ""),
+                                detail: "Each pay into \(a.name), yours and your employer's" + (end.map { ", until \($0.medium)" } ?? ""),
+                                amount: per, screen: .pay))
+        }
+        guard let plan = data.resolvedRetirement else { return out }
+        if plan.isAutomatic, let takeover = plan.takeover(today: store.today) {
+            // What you live on, by phase, and the plan's own moves.
+            let phases = plan.phases
+            let everyday = data.everydayAccount(plan)?.name ?? "chequing"
+            for (i, ph) in phases.enumerated() {
+                let from = max(ph.fromAge.map { plan.birthday($0) } ?? takeover, takeover)
+                let to = i + 1 < phases.count ? phases[i + 1].fromAge.map { " to \(plan.birthday($0).monthYear)" } ?? "" : ""
+                out.append(PlanItem(name: "What you live on" + (phases.count > 1 ? ", \(ph.name)" : ""),
+                                    detail: "From \(from.monthYear)\(to), today's dollars. Replaces expenses with no end date",
+                                    amount: -ph.monthly, screen: .retirement))
+            }
+            if plan.moves?.scheduled != true {
+            out.append(PlanItem(name: "Money moved by your plan",
+                                detail: plan.oneForecast == true ? "Your money rules, from today: keeps a cushion in \(everyday), puts extra away, and tops it up when short"
+                                    : "From \(takeover.monthYear): tops up \(everyday) and puts extra away",
+                                amount: nil, screen: .retirement))
+            }
+        } else if let d = plan.drawdown {
+            let periods = d.schedule
+            for (i, p) in periods.enumerated() where p.monthly > 0 {
+                let end = i + 1 < periods.count ? " to \(periods[i + 1].from.monthYear)" : ""
+                out.append(PlanItem(name: "Retirement withdrawals", detail: "Monthly from \(p.from.monthYear)\(end) into \(data.drawdownAccount(d)?.name ?? "chequing"), today's dollars" + (d.risesWithInflation ? ", rising with inflation" : ""),
+                                    amount: p.monthly, screen: .retirement))
+            }
+        }
+        do {
+            let b = data.retirementBenefits(plan, today: store.today)
+            let cppAge = max(plan.cppStartAge, plan.retireAge), oasAge = max(plan.oasStartAge, plan.retireAge)
+            out.append(PlanItem(name: "CPP", detail: "Monthly from \(plan.birthday(plan.cppStartAge).monthYear), at \(plan.cppStartAge), today's dollars", amount: Money.cents(b.cpp(cppAge) / 12), screen: .retirement))
+            out.append(PlanItem(name: "OAS", detail: "Monthly from \(plan.birthday(plan.oasStartAge).monthYear), at \(plan.oasStartAge), today's dollars", amount: Money.cents(b.oas(oasAge) / 12), screen: .retirement))
+            for pen in plan.pensions {
+                out.append(PlanItem(name: pen.name, detail: "Monthly from \(plan.birthday(max(pen.fromAge, plan.retireAge)).monthYear), at \(pen.fromAge)", amount: pen.annual / 12, screen: .retirement))
+            }
+        }
+        if let hs = plan.homeSale, let home = data.account(hs.homeAccountID) {
+            out.append(PlanItem(name: "Sell \(home.name)", detail: "Once, \(plan.saleDay(hs).medium), at \(plan.age(on: plan.saleDay(hs)))", amount: nil, screen: .retirement))
+            if hs.rentMonthly > 0 {
+                out.append(PlanItem(name: "Rent", detail: "Monthly after the sale, today's dollars, rising with inflation", amount: -hs.rentMonthly, screen: .retirement))
+            }
+        }
+        return out
+    }
+
+    func perMonth(_ r: RecurringRule) -> Cents {
+        let a = r.typicalPayment(from: store.today)
+        switch r.schedule.recurrence {
+        case .weekly(let w, _): return a * 52 / max(w, 1) / 12
+        case .monthly: return a
+        case .twiceMonthly: return a * 2
+        case .yearly: return a / 12
+        default: return 0
+        }
+    }
+
+    func addRule(once: Bool = false, transfer: Bool = false) {
+        guard let acct = store.mainAccount else { return }
+        // A transfer needs somewhere to go: the first other account of yours that holds money.
+        let other = store.data.accounts.first { $0.id != acct.id && [.savings, .investment, .chequing].contains($0.kind) }
+        var r = RecurringRule(name: transfer ? "New transfer" : "New item", direction: transfer && other != nil ? .transfer : .expense, amount: .fixed(0),
+                              schedule: Schedule(once ? .once(store.today.adding(months: 1)) : .monthly(.day(1)), start: store.today), accountID: acct.id)
+        if transfer { r.toAccountID = other?.id }
+        store.data.rules.append(r)
+        selection = r.id
+    }
+}
+
+/// Shown on the right when more than one item is picked.
+struct SeveralPicked: View {
+    @Environment(Store.self) private var store
+    var rules: [RecurringRule]
+    var delete: () -> Void
+    var clear: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("\(rules.count) items picked").font(Typo.hero).foregroundStyle(Palette.ink)
+            Text("⌘-click adds or drops one. ⇧-click takes everything from the last one you clicked.")
+                .font(Typo.secondary).foregroundStyle(Palette.mute)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(rules.prefix(14).enumerated()), id: \.element.id) { i, r in
+                    HStack {
+                        Text(r.name).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
+                        Spacer(minLength: 12)
+                        Text(r.schedule.isOneTime ? r.schedule.start.medium
+                             : { if case .on(let e) = r.schedule.end { return "\(r.schedule.start.monthYear) to \(e.monthYear)" } else { return "from \(r.schedule.start.monthYear)" } }())
+                            .font(Typo.secondary).foregroundStyle(Palette.mute)
+                    }
+                    .frame(minHeight: 28).separated(i > 0)
+                }
+                if rules.count > 14 { Text("and \(rules.count - 14) more").font(Typo.secondary).foregroundStyle(Palette.mute).padding(.top, 6) }
+            }
+            .frame(maxWidth: 520)
+            HStack(spacing: 10) {
+                Button("Delete \(rules.count) Items…", role: .destructive, action: delete)
+                Button("Clear Selection", action: clear)
+            }
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+struct PlanItem {
+    var name: String
+    var detail: String
+    var amount: Cents?
+    var screen: Screen
+}
+
+/// A row for something the forecast makes from Pay or Retirement: read-only, with a way there.
+struct PlanItemRow: View {
+    @Environment(Store.self) private var store
+    var item: PlanItem
+
+    var body: some View {
+        Button { store.open(item.screen) } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: item.screen == .pay ? "banknote" : "sun.horizon").font(.system(size: 11)).foregroundStyle(Palette.faint)
+                    .frame(width: 14).padding(.top, 3)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.name).font(Typo.bodyMedium).foregroundStyle(Palette.ink).lineLimit(1)
+                    Text(item.detail).font(Typo.secondary).foregroundStyle(Palette.mute).lineLimit(2).lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 12)
+                VStack(alignment: .trailing, spacing: 4) {
+                    if let a = item.amount { MoneyText(cents: a, sign: true) }
+                    Text(item.screen == .pay ? "Pay ›" : "Plan ›").font(Typo.label).foregroundStyle(Palette.faint)
+                }
+            }
+            .padding(.vertical, 10)
+            .rowChrome(selected: false, minHeight: 50)
+        }
+        .buttonStyle(.plain)
+        .help("Change it on \(item.screen == .pay ? "Pay" : "Plan")")
+    }
+}
+
+struct RuleRow: View {
+    @Environment(Store.self) private var store
+    var rule: RecurringRule
+    var summary: String
+    var next: Day?
+    var selected: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Dot(color: store.dotColor(category: rule.categoryID, transfer: rule.direction == .transfer && rule.categoryID == nil))
+                    .opacity(rule.isActive ? 1 : 0.4)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(rule.name).font(Typo.bodyMedium).foregroundStyle(rule.isActive ? Palette.ink : Palette.mute).lineLimit(1)
+                    Text(summary).font(Typo.secondary).foregroundStyle(Palette.mute).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 2) {
+                    let typical = rule.typicalPayment(from: store.today)
+                    if rule.wholeBalance == true {
+                        Text("Everything in it").font(Typo.bodyMedium).foregroundStyle(Palette.mute)
+                    } else if rule.asNeeded == true {
+                        Text("As needed").font(Typo.bodyMedium).foregroundStyle(Palette.mute)
+                    } else {
+                        MoneyText(cents: rule.direction == .income ? typical : -typical, sign: true,
+                                  muted: !rule.isActive)
+                    }
+                    Text(rule.isActive ? next.map { relativeDay($0, today: store.today) } ?? "—" : "Paused")
+                        .font(Typo.label).foregroundStyle(Palette.faint)
+                }
+            }
+            .rowChrome(selected: selected, minHeight: 50)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// "Rises each year": grows a recurring amount in the forecast, with inflation or by a rate of your own.
+struct RiseControls: View {
+    @Environment(Store.self) private var store
+    @Binding var rule: RecurringRule
+
+    enum Mode: Hashable { case none, inflation, custom }
+
+    var body: some View {
+        let r = rule, today = store.today, inflation = store.data.inflationRate
+        let mode: Mode = r.rises == nil ? .none : r.rises?.rate == nil ? .inflation : .custom
+        Field(label: "Rises each year", hint: hint(r, today: today, inflation: inflation)) {
+            HStack(spacing: 8) {
+                Picker("Rises each year", selection: Binding(get: { mode }, set: { m in
+                    switch m {
+                    case .none: rule.rises = nil
+                    case .inflation: rule.rises = AmountRise(rate: nil, from: r.rises?.from ?? today)
+                    case .custom: rule.rises = AmountRise(rate: r.rises?.rate ?? inflation, from: r.rises?.from ?? today)
+                    }
+                })) {
+                    Text("Stays the same").tag(Mode.none)
+                    Text("With inflation (\(PercentField.render(inflation))%)").tag(Mode.inflation)
+                    Text("By a rate I set").tag(Mode.custom)
+                }
+                .menuField(width: 200)
+                if mode == .custom {
+                    PercentField(value: Binding(get: { r.rises?.rate ?? 0 }, set: { rule.rises?.rate = $0 }))
+                        .frame(width: 80)
+                }
+            }
+        }
+    }
+
+    func hint(_ r: RecurringRule, today: Day, inflation: Double) -> String {
+        guard let rise = r.rises else {
+            return "The forecast keeps today's amount for good. For spending that follows prices (groceries, utilities, insurance), have it rise with inflation."
+        }
+        let now = r.typicalPayment(from: today)
+        let later = [10, 20, 30].map { y -> String in
+            let d = Day(today.year + y, today.month, 1)
+            return "\(Money.format(Cents((Double(now) * rise.factor(on: d, inflation: inflation)).rounded()), decimals: false)) in \(d.year)"
+        }
+        let start = rise.from.year < today.year ? " The amount is in \(rise.from.year) dollars." : ""
+        var real = ""
+        if let rate = rise.rate, abs(rate - inflation) > 0.0001 {
+            // A rate of its own grows faster or slower than prices: say what that comes to in today's dollars.
+            let d = Day(today.year + 30, today.month, 1)
+            let r = Double(now) * rise.factor(on: d, inflation: inflation) / pow(1 + inflation, Double(d.year - rise.from.year))
+            real = " With inflation at \(PercentField.render(inflation))%, that's \(Money.format(Cents(r.rounded()), decimals: false)) in today's dollars by \(d.year), against \(Money.format(now, decimals: false)) now."
+        }
+        return "Up each January 1 in the forecast: \(later.joined(separator: ", ")).\(start)\(real)"
+    }
+}
+
+struct RuleEditor: View {
+    @Environment(Store.self) private var store
+    var ruleID: UUID
+    var onDelete: () -> Void
+    private let confirmDeleteState = State<Bool>(initialValue: false)
+    private var confirmDelete: Bool { get { confirmDeleteState.wrappedValue } nonmutating set { confirmDeleteState.wrappedValue = newValue } }
+
+    var everydayName: String {
+        store.data.resolvedRetirement.flatMap { store.data.everydayAccount($0)?.name } ?? "your everyday account"
+    }
+
+    /// A transfer to or from the everyday account, when moves are all scheduled, can move what's needed.
+    func canBeAsNeeded(_ r: RecurringRule) -> Bool {
+        guard store.data.movesAreScheduled, r.direction == .transfer, let plan = store.data.resolvedRetirement,
+              let everyday = store.data.everydayAccount(plan)?.id else { return false }
+        return r.accountID == everyday || r.toAccountID == everyday
+    }
+
+    var body: some View {
+        if let current = store.data.rules.first(where: { $0.id == ruleID }) {
+            let rule = store.binding(\.data.rules, id: ruleID, fallback: current)
+            let r = rule.wrappedValue
+            let history = store.data.transactions.filter { $0.ruleID == ruleID }.sorted { $0.date > $1.date }
+            Page(maxWidth: 720, spacing: 36) {
+                header(rule)
+
+                PageSection(title: "What it is") {
+                    VStack(alignment: .leading, spacing: 16) {
+                        FieldGrid {
+                            Field(label: "Type") {
+                                Picker("Type", selection: rule.direction) {
+                                    Text("Income").tag(Direction.income); Text("Expense").tag(Direction.expense)
+                                    Text("Transfer").tag(Direction.transfer)
+                                }
+                                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                            }
+                            Field(label: "Category") {
+                                Picker("Category", selection: rule.categoryID) {
+                                    Text("None").tag(UUID?.none)
+                                    ForEach(store.categorySections(keeping: r.categoryID)) { s in
+                                        Section(s.title) { ForEach(s.choices) { Text($0.label).tag(Optional($0.id)) } }
+                                    }
+                                }
+                                .menuField()
+                            }
+                            Field(label: r.direction == .income ? "Paid into" : r.direction == .transfer ? "From" : "Paid with") {
+                                Picker("Account", selection: rule.accountID) {
+                                    ForEach(store.data.accounts) { Text($0.name).tag($0.id) }
+                                }
+                                .menuField()
+                            }
+                            if r.direction == .transfer {
+                                Field(label: "To") {
+                                    Picker("To", selection: rule.toAccountID) {
+                                        Text("Choose…").tag(UUID?.none)
+                                        ForEach(store.data.accounts) { Text($0.name).tag(Optional($0.id)) }
+                                    }
+                                    .menuField()
+                                }
+                            }
+                        }
+                        Toggle(isOn: rule.isEstimate) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("This is a spending estimate").font(Typo.body)
+                                Text("An allowance for everyday spending rather than a bill. Shown with a dotted marker.")
+                                    .font(Typo.secondary).foregroundStyle(Palette.mute)
+                            }
+                        }
+                        .toggleStyle(.checkbox)
+                        if let job = store.data.job(forRule: r.id) {
+                            let end: Day? = { if case .on(let d) = r.schedule.end { d } else { nil } }()
+                            Text(end.map { "Your pay from \(job.employer): it stops after your last day there, \($0.medium) (its end date below)." }
+                                 ?? "Your pay from \(job.employer): give it an end date below for your last day there.")
+                                .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Toggle(isOn: Binding(get: { r.recordsAutomatically },
+                                             set: { on in
+                                                 rule.wrappedValue.autoRecordFrom = on ? store.today : nil
+                                                 if on { store.autoRecordDue() }
+                                             })) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Record it automatically when it's due").font(Typo.body)
+                                Text(r.recordsAutomatically
+                                     ? "Each one becomes a transaction on its scheduled date, for the scheduled amount. When your statement comes in, it replaces the recorded one."
+                                     : "Saves marking it as paid each time. Best for amounts that don't change, like a subscription or a transfer between your accounts.")
+                                    .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .toggleStyle(.checkbox)
+                    }
+                }
+
+                PageSection(title: "Amount") {
+                    if let job = store.data.job(forRule: r.id) {
+                        // Pay deposits come from the pay calculator and your statements.
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(job.statements.isEmpty
+                                 ? "Worked out on Pay from \(job.employer)'s gross pay: each deposit is what's left after income tax, CPP and EI, the way payroll works them out, with raises."
+                                 : "Worked out from your pay statements: each deposit is the statement's net pay once it's in, and the pay calculator's until then (tax, CPP and EI with their yearly maximums).")
+                                .font(Typo.body).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            LinkButton(title: "Open Pay") { store.open(.pay, rule: r.id) }
+                        }
+                    } else if r.amountFromBills {
+                        // A bill's payments come from its template and the bills received, not an amount set here.
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text("Worked out from its bills: each payment is the bill it pays once that's in, and an estimate from the bill breakdown until then. About \(Money.format(r.typicalPayment(from: store.today))) a payment over the next year.")
+                                .font(Typo.body).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            LinkButton(title: "Open in Bills") { store.open(.bills, rule: r.id) }
+                        }
+                    } else if r.wholeBalance == true {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text("Everything in the account: on its date it moves whatever is there, so the two accounts become one. Between two RRSPs no tax is held back.")
+                                .font(Typo.body).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            Button("Use a Fixed Amount") { rule.wrappedValue.wholeBalance = nil }
+                        }
+                    } else if r.asNeeded == true {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text("As needed: on each date it moves what brings \(everydayName) up to its comfortable amount for the month ahead, or takes what's above it. The forecast works out each amount; set the comfortable amount on Plan.")
+                                .font(Typo.body).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            Button("Use a Fixed Amount") { rule.wrappedValue.asNeeded = nil }
+                        }
+                    } else {
+                        AmountEditor(amount: rule.amount, history: history.map { abs($0.amount) })
+                        if canBeAsNeeded(r) {
+                            LinkButton(title: "Make it as needed") { rule.wrappedValue.asNeeded = true; rule.wrappedValue.rises = nil }
+                                .padding(.top, 8)
+                        }
+                    }
+                    if store.data.job(forRule: r.id) == nil && r.asNeeded != true && r.wholeBalance != true {
+                        RiseControls(rule: rule).padding(.top, 16)
+                    }
+                }
+                .onChange(of: r.amount) { _, _ in
+                    // A new amount is in today's dollars.
+                    if r.rises != nil { rule.wrappedValue.rises?.from = store.today }
+                }
+
+                PageSection(title: "When") {
+                    VStack(alignment: .leading, spacing: 20) {
+                        ScheduleEditor(schedule: rule.schedule)
+                        if let note = takeoverNote(r) {
+                            Text(note).font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                        }
+                        NextDates(schedule: r.schedule, amount: r.amount, expected: nextExpected(r))
+                    }
+                }
+
+                PageSection(title: "Matching your statements",
+                            subtitle: "Imported transactions that contain these words are matched to this item, so they aren't counted twice.") {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Field(label: "Description contains", hint: "Separate several with commas. Matching ignores capitals.") {
+                            Input(placeholder: "e.g. enmax", text: Binding(
+                                get: { r.matchText.joined(separator: ", ") },
+                                set: { rule.wrappedValue.matchText = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty } }),
+                                  monospaced: true)
+                        }
+                        Field(label: "Note") {
+                            Input(placeholder: "Anything worth remembering", text: rule.note, axis: .vertical)
+                        }
+                        if !history.isEmpty {
+                            VStack(alignment: .leading, spacing: 0) {
+                                GroupLabel(text: "Matched so far", trailing: "\(history.count)").padding(.bottom, 4)
+                                ForEach(Array(history.prefix(6).enumerated()), id: \.element.id) { j, t in
+                                    HStack {
+                                        Text(t.date.medium).font(Typo.secondary).foregroundStyle(Palette.mute)
+                                        Text(t.payee).font(Typo.secondary).foregroundStyle(Palette.faint).lineLimit(1)
+                                        Spacer()
+                                        MoneyText(cents: t.amount, sign: true, weight: .medium, size: 12)
+                                    }
+                                    .frame(minHeight: 30)
+                                    .separated(j > 0)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .confirmationDialog("Delete “\(r.name)”?", isPresented: confirmDeleteState.projectedValue) {
+                Button("Delete", role: .destructive) {
+                    store.data.rules.removeAll { $0.id == ruleID }
+                    onDelete()
+                }
+            } message: {
+                Text("It disappears from the projection. Transactions already matched to it stay, but lose the link.")
+            }
+        }
+    }
+
+    /// For a bill, what each coming payment is expected to be (the bill once it's in, else the estimate).
+    /// For an item with no end date that your retirement plan takes the place of: when, and what happens instead.
+    func takeoverNote(_ r: RecurringRule) -> String? {
+        guard let plan = store.data.resolvedRetirement, let takeover = plan.takeover(today: store.today), takeover > store.today,
+              store.data.endsAtTakeover(r, plan: plan, takeover: takeover) else { return nil }
+        let day = takeover.adding(days: -1).medium
+        switch r.direction {
+        case .expense:
+            return "With no end date, this runs until you stop working (\(day)). After that it's part of what you live on in your retirement plan. Give it an end date to keep it apart."
+        default:
+            return "With no end date, this runs until you stop working (\(day)). After that your retirement plan moves money between accounts itself. Give it an end date to keep it going."
+        }
+    }
+
+    func nextExpected(_ r: RecurringRule) -> ((Day) -> Cents)? {
+        if let job = store.data.job(forRule: r.id) {
+            let pays = store.data.pays(of: job, through: max(store.today, r.schedule.start).adding(months: 18))
+            return { pays[$0]?.pay.net ?? r.amount.amount(on: $0) }
+        }
+        guard r.amountFromBills || r.rises != nil else { return nil }
+        let cal = BusinessCalendar(years: (store.today.year - 1)...(store.today.year + 3), settings: store.data.settings)
+        let received = r.billsByPayment(calendar: cal)
+        let inflation = store.data.inflationRate
+        return { r.expectedPayment(on: $0, received: received, inflation: inflation).amount }
+    }
+
+    @ViewBuilder func header(_ rule: Binding<RecurringRule>) -> some View {
+        let r = rule.wrappedValue
+        let next = store.projection.items.first { if case .rule(let id) = $0.source { id == ruleID } else { false } }
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                TextField("Name", text: rule.name)
+                    .textFieldStyle(.plain).font(.system(size: 22, weight: .bold))
+                TextField("", text: rule.detail, prompt: Text("Add a description").foregroundColor(Palette.faint))
+                    .textFieldStyle(.plain).font(Typo.body).foregroundStyle(Palette.mute)
+                if let next {
+                    (Text("Next: ").foregroundColor(Palette.mute)
+                     + Text("\(next.date.short), \(Money.format(next.amount, sign: true))").foregroundColor(Palette.ink)
+                     + Text(next.amount > 0 ? " into \(store.accountName(next.accountID))" : " from \(store.accountName(next.accountID))")
+                        .foregroundColor(Palette.mute))
+                        .font(Typo.secondary).padding(.top, 6)
+                } else if !r.isActive {
+                    Text("Paused. It isn't part of the projection.").font(Typo.secondary).foregroundStyle(Palette.warn).padding(.top, 6)
+                }
+            }
+            Spacer()
+            HStack(spacing: 10) {
+                Toggle("Active", isOn: rule.isActive).toggleStyle(.switch).controlSize(.small)
+                    .help(r.isActive ? "Pause this item" : "Include this item in the projection")
+                Menu {
+                    Button("Delete…", role: .destructive) { confirmDelete = true }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help("More")
+            }
+            .padding(.top, 4)
+        }
+    }
+}

@@ -1,0 +1,180 @@
+import Foundation
+
+/// Changes you make by hand: transactions you type in, balances you correct, occurrences you skip.
+public enum Manual {
+    public enum Kind: String, CaseIterable, Sendable {
+        case spending, income, transfer
+    }
+
+    /// A scheduled occurrence a transaction stands for, so it comes off the forecast.
+    public struct Fulfilment: Hashable, Sendable {
+        /// Rule id, the mortgage's payment id, or an extra payment's id.
+        public var key: UUID
+        /// The scheduled date before any weekend shift.
+        public var nominal: Day
+        public init(key: UUID, nominal: Day) { self.key = key; self.nominal = nominal }
+    }
+
+    public struct Entry: Sendable {
+        public var kind: Kind
+        public var accountID: UUID
+        /// Where a transfer goes.
+        public var toAccountID: UUID?
+        /// Positive; the kind gives the direction.
+        public var amount: Cents
+        public var date: Day
+        public var payee: String
+        public var categoryID: UUID?
+        public var memo: String
+        public var fulfils: Fulfilment?
+        /// What it was made up of. Not for transfers.
+        public var lines: [LineItem]
+
+        public init(kind: Kind, accountID: UUID, toAccountID: UUID? = nil, amount: Cents, date: Day, payee: String,
+                    categoryID: UUID? = nil, memo: String = "", fulfils: Fulfilment? = nil, lines: [LineItem] = []) {
+            self.kind = kind; self.accountID = accountID; self.toAccountID = toAccountID; self.amount = amount
+            self.date = date; self.payee = payee; self.categoryID = categoryID; self.memo = memo; self.fulfils = fulfils
+            self.lines = lines
+        }
+    }
+
+    /// Adds a transaction typed in by hand. A transfer adds both sides. Without an explicit fulfilment,
+    /// it's matched to a scheduled item the same way an imported one is.
+    /// - Parameter recordedAt: keep the original time when editing, so an entry already counted in a
+    ///   balance you've since corrected isn't counted twice.
+    @discardableResult
+    public static func record(_ e: Entry, in data: inout AppData, recordedAt: Date = Date()) -> [UUID] {
+        let signed = e.kind == .income ? e.amount : -e.amount
+        let payee = e.payee.trimmingCharacters(in: .whitespaces)
+        var main = Transaction(accountID: e.accountID, date: e.date, payee: payee.isEmpty ? defaultPayee(e, data) : payee,
+                               amount: signed, categoryID: e.categoryID,
+                               isTransfer: e.kind == .transfer, memo: e.memo)
+        main.recordedAt = recordedAt
+        if e.kind != .transfer && !e.lines.isEmpty { main.lines = e.lines }
+        if let f = e.fulfils {
+            main.ruleID = f.key; main.fulfills = f.nominal
+        } else {
+            let cal = BusinessCalendar(years: (e.date.year - 1)...(e.date.year + 1), settings: data.settings)
+            Importer.match(&main, in: data, calendar: cal, already: data.transactions)
+            if main.categoryID == nil, !main.isTransfer, let r = data.rule(main.ruleID) { main.categoryID = r.categoryID }
+        }
+        var added = [main]
+        if e.kind == .transfer, let to = e.toAccountID, to != e.accountID {
+            let pair = UUID()
+            added[0].pairID = pair
+            // The side it arrives on isn't filed: the money is counted once, where it left.
+            var other = Transaction(accountID: to, date: e.date, payee: added[0].payee, amount: e.amount,
+                                    categoryID: nil, isTransfer: true, memo: e.memo)
+            other.recordedAt = recordedAt
+            other.pairID = pair
+            added.append(other)
+        }
+        data.transactions.append(contentsOf: added)
+        // A mortgage payment is split into interest, principal and property tax.
+        if let m = data.mortgage, added[0].ruleID == m.paymentRuleID { data.splitMortgagePayments() }
+        // A pay deposit is split into its statement's lines.
+        if !data.jobs.isEmpty, data.job(forRule: added[0].ruleID) != nil || added[0].amount > 0 { data.applyPayStatements() }
+        return added.map(\.id)
+    }
+
+    /// Removes a transaction, and the other side of a transfer you typed in.
+    public static func delete(_ id: UUID, in data: inout AppData) {
+        guard let t = data.transactions.first(where: { $0.id == id }) else { return }
+        data.transactions.removeAll { x in
+            x.id == id || (t.pairID != nil && x.pairID == t.pairID && x.isManual)
+        }
+    }
+
+    /// The other side of a transfer typed in by hand.
+    public static func partner(of t: Transaction, in data: AppData) -> Transaction? {
+        guard let p = t.pairID else { return nil }
+        return data.transactions.first { $0.pairID == p && $0.id != t.id }
+    }
+
+    /// Sets what the bank shows right now. Everything up to now is taken as included.
+    public static func setBalance(_ account: UUID, to balance: Cents, today: Day, in data: inout AppData, now: Date = Date()) {
+        guard let i = data.accounts.firstIndex(where: { $0.id == account }) else { return }
+        data.accounts[i].balance = balance
+        data.accounts[i].balanceDate = today
+        data.accounts[i].balanceSetAt = now
+        if data.mortgage?.accountID == account {
+            data.mortgage!.balance = -balance
+            data.mortgage!.balanceDate = today
+        }
+    }
+
+    /// Records every occurrence that's due by today of the rules set to record themselves, as scheduled.
+    /// Each occurrence is recorded once: delete one and it isn't recorded again.
+    /// - Returns: the scheduled items that were recorded.
+    @discardableResult
+    public static func autoRecord(in data: inout AppData, projection p: Projection, today: Day, now: Date = Date()) -> [ProjectedItem] {
+        var done: [ProjectedItem] = []
+        for it in p.items where it.date <= today {
+            guard case .rule(let id) = it.source, let i = data.rules.firstIndex(where: { $0.id == id }) else { continue }
+            let r = data.rules[i]
+            guard r.isActive, let from = r.autoRecordFrom, it.nominal >= from || (!it.isLate && it.date >= from),
+                  !(r.autoRecorded ?? []).contains(it.nominal) else { continue }
+            let kind: Kind = it.toAccountID != nil ? .transfer : it.amount > 0 ? .income : .spending
+            record(Entry(kind: kind, accountID: it.accountID, toAccountID: it.toAccountID, amount: abs(it.amount),
+                         date: it.isLate ? min(it.nominal, today) : it.date, payee: it.name, categoryID: it.categoryID,
+                         memo: "Recorded automatically", fulfils: Fulfilment(key: id, nominal: it.nominal),
+                         lines: it.toAccountID == nil ? (it.lines ?? []) : []),
+                   in: &data, recordedAt: now)
+            // Only recent dates matter; keep the list short.
+            data.rules[i].autoRecorded = Array(((r.autoRecorded ?? []) + [it.nominal]).sorted().suffix(60))
+            done.append(it)
+        }
+        return done
+    }
+
+    /// Scheduled items that can be marked as having happened: everything but interest and growth, which arrive
+    /// with the statement.
+    public static func canConfirm(_ it: ProjectedItem) -> Bool {
+        if case .interest = it.source { return false }
+        return true
+    }
+
+    /// "paid", "received" or "done", for buttons and messages about marking a scheduled item.
+    public static func verb(for it: ProjectedItem, in data: AppData) -> String {
+        if it.amount > 0 && !it.isTransfer { return "received" }
+        if it.isTransfer, let to = data.account(it.toAccountID), !to.kind.isDebt { return "done" }
+        return "paid"
+    }
+
+    /// What recording a scheduled item writes: its amount and accounts, dated today (or when it was expected, if
+    /// it's overdue), standing for that occurrence so it comes off the forecast. Nil for one that can't be marked.
+    public static func entry(for it: ProjectedItem, in data: AppData, today: Day) -> Entry? {
+        guard canConfirm(it) else { return nil }
+        let fulfils: Fulfilment? = switch it.source {
+        case .rule(let id): .init(key: id, nominal: it.nominal)
+        case .mortgageExtra(let id): .init(key: id, nominal: it.nominal)
+        case .mortgagePayment: data.mortgage.map { .init(key: $0.paymentRuleID, nominal: it.nominal) }
+        case .cardPayment, .interest, .retirement: nil // worked out from the balance or the plan, not a schedule
+        }
+        let kind: Kind = it.toAccountID != nil ? .transfer : it.amount > 0 ? .income : .spending
+        return Entry(kind: kind, accountID: it.accountID, toAccountID: it.toAccountID, amount: abs(it.amount),
+                     date: it.isLate ? min(it.nominal, today) : today, payee: it.name, categoryID: it.categoryID,
+                     fulfils: fulfils, lines: kind == .transfer ? [] : (it.lines ?? []))
+    }
+
+    public static func skip(rule: UUID, nominal: Day, in data: inout AppData) {
+        guard let i = data.rules.firstIndex(where: { $0.id == rule }) else { return }
+        var s = data.rules[i].skipped ?? []
+        if !s.contains(nominal) { s.append(nominal); s.sort() }
+        data.rules[i].skipped = s
+    }
+
+    public static func unskip(rule: UUID, nominal: Day, in data: inout AppData) {
+        guard let i = data.rules.firstIndex(where: { $0.id == rule }) else { return }
+        data.rules[i].skipped?.removeAll { $0 == nominal }
+        if data.rules[i].skipped?.isEmpty == true { data.rules[i].skipped = nil }
+    }
+
+    static func defaultPayee(_ e: Entry, _ data: AppData) -> String {
+        switch e.kind {
+        case .transfer: "Transfer to \(data.account(e.toAccountID)?.name ?? "another account")"
+        case .income: "Money in"
+        case .spending: data.category(e.categoryID)?.name ?? "Spending"
+        }
+    }
+}

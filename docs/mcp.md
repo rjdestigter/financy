@@ -1,0 +1,141 @@
+# The finances MCP server
+
+`finances-mcp` lets an AI assistant work in the Finances app: add receipts and utility bills, and set up new
+billers. It's built with the app and ships inside it, at `Finances.app/Contents/MacOS/finances-mcp`, and speaks MCP
+over stdio, so it works with Claude and with any other app that can run a local MCP server (see "Connecting it").
+Nothing in the tools or their answers assumes which assistant is on the other end.
+
+It only relays. Each tool call goes to the running app over a local socket beside the data file
+(`~/Library/Application Support/Finances/finances.sock`, which only your user can open), and the app runs it
+against its own data. If the app isn't running, the server opens it in the background first. So:
+
+- The assistant's answer is what actually happened ("matched COSTCO WHOLESALE on Dec 5 and split into 5 lines"), and a
+  mistake comes back straight away, while you're still talking.
+- Each change shows in the app's banner with Undo, like a change of your own. The banner names the app that made
+  it ("Claude marked Telus as paid"), from the name that app gave when it connected (`AssistantClient`), or says
+  "An assistant" when it gave none. The name is a label only: the app can't check it, so the two switches below
+  apply to every assistant you connect, not to one of them.
+- Nothing is written anywhere but your data file (and a copy of a bill's PDF when one is given). The assistant sees
+  only what the tools return: no balances or transactions, unless you turn on the reading tools below.
+- No tool pays anything or moves money: they change only what the app has recorded.
+
+## Staying current
+
+An AI app starts the server once and keeps it running, even after Finances is updated underneath it. So the server
+holds nothing that can go stale (`AssistantRelay` in `Sources/FinanceCore/AssistantSocket.swift`):
+
+- **The tool list comes from the app.** `tools/list` and the instructions are asked of the running app; only when
+  it isn't running does the server offer the list built into it (and it doesn't open the app for that). Tool calls
+  go to the app by name, so a server started before an update still runs tools added since.
+- **The AI app is told when the list changes.** Every answer from Finances carries a fingerprint of its tool list,
+  and the server checks it every 30 seconds while the AI app is idle (`FINANCES_MCP_WATCH`, in seconds; 0 turns it
+  off). When it differs from what was given, the server sends `notifications/tools/list_changed` once, and an app
+  that follows MCP asks for the list again.
+- **Versions.** Each request carries the relay version (2). A server from before versions were sent still works,
+  but its answers end with a note to restart the AI app. If the request format ever has to change, the app raises
+  `AssistantRelay.oldest` and older servers are refused with that advice instead of half-working.
+- **The old Inbox.** Servers from before the app answered directly put receipts and bills in `Inbox` beside the
+  data file. The app still imports anything there when it opens, when it comes to the front and every 5 seconds
+  while it's open, and moves each file to `Inbox/Done` or `Inbox/Failed` with a note (`name.txt`). Statements
+  and receipt or bill files dropped there by hand are imported the same way.
+
+To load a new server after all (for example to pick up a change to the server itself), quit and reopen the AI app, or
+turn the Finances connector off and on in it.
+
+## Tools
+
+- `get_finance_context`: today's date, categories, catalogue items, billers with their meters, template lines and
+  rates, account names and kinds, and receipts waiting for their statement.
+- `add_receipt`: a receipt (`docs/receipt-format.md`). Lines plus taxes must equal the total.
+- `add_bill`: a bill from a biller already set up (`docs/bill-format.md`), optionally with the path of its PDF,
+  which the app keeps a copy of. Returns the next estimate and any rate changes.
+- `set_up_biller`: a new biller: the recurring payment (account, day of the month, category), how each line is
+  charged (per unit, per day, both, the same each bill, or tax), and its first bill, from which the rates are
+  worked out.
+- `list_receipts` and `remove_receipt`.
+
+### Reading (off until you turn it on)
+
+Three tools show an assistant your money. They're always listed, but each is refused, with a note of where the
+switch is, until you turn on **Settings → AI assistants → Let assistants see balances, transactions and the budget**
+(kept with the profile's data as `Settings.claudeReads`; the name is from when Claude was the only assistant). What
+they return becomes part of your conversation with that assistant, so it goes wherever that conversation goes,
+usually off your Mac. They change nothing. Settings shows which assistant last looked, and at what.
+
+- `get_balances`: every account's balance today, cash on hand, what's owed on cards and net worth; for each cash
+  account its alert and its lowest point in the look-ahead window (the figure on Overview).
+- `get_calendar`: a day, a week or any stretch up to 93 days, past or future (`from`, `through`), as the Calendar
+  screen shows it: balances going in and coming out, everything recorded or expected, money in and out, spending by
+  category, each day's cash, and days a cash account drops below its alert. Later than the usual forecast, it uses
+  the 20-year one.
+- `get_budget`: a month (`month`, yyyy-mm) as the Budget screen shows it: income, and what's budgeted, spent, still
+  to come and left for each category.
+
+They answer from the app's own forecast (`AssistantForecast`), so the figures are the ones on screen. Each
+movement in `get_calendar` has an `id`, which the tools below take.
+
+### Chores (off until you turn them on)
+
+Four tools make one change each, the same as the app's own button (`Manual`). Like the reading tools they're
+always listed, but each is refused, changing nothing, until you turn on **Settings → AI assistants → Let assistants
+make changes you ask for** (`Settings.claudeActs`). The two switches are separate: either can be on without the other.
+Adding receipts, bills and pay statements needs neither.
+
+They work with reading on or off: you name the thing ("I paid Telus"), and the answer says only what happened to
+it. When what's meant isn't clear
+(two items match, two transactions that day), nothing changes and the answer says what to add.
+
+- `mark_paid`: records something expected (a bill, a card payment, a transfer, pay coming in) as having happened:
+  "Mark as paid". By `id`, or by `name` (its next occurrence, an overdue one first) and optionally `due`. `amount`
+  and `date` only when they differed from what was expected. Not interest or growth.
+- `skip_occurrence`: skips one occurrence of a recurring item, or puts it back with `restore`. Not an overdue one,
+  and not what the app works out itself (card payments, the mortgage).
+- `categorize_transaction`: files a recorded transaction under a category, by `id` or by `payee`, `date` and, if
+  needed, `amount`. One split into lines, or a move between accounts, is left alone.
+- `set_balance`: what an account shows now, like "Update balance". A debt is given as the amount owed.
+
+Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
+still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many.
+
+## Connecting it
+
+With the app in `/Applications` (`scripts/build-app.sh --install`):
+
+Claude desktop app: Settings → Developer → Edit Config, then add to `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "finances": { "command": "/Applications/Finances.app/Contents/MacOS/finances-mcp" }
+  }
+}
+```
+
+Claude Code:
+
+```bash
+claude mcp add finances --scope user -- /Applications/Finances.app/Contents/MacOS/finances-mcp
+```
+
+Any other app that can run a local (stdio) MCP server: give it the same command,
+`/Applications/Finances.app/Contents/MacOS/finances-mcp`, with no arguments. Many read the same `mcpServers` block
+as above from their own config file. An assistant that only runs in a browser, or only connects to MCP servers over
+the internet, can't use it: the server has to be started on this Mac.
+
+Set `FINANCES_DATA` (and `FINANCES_TODAY`) in the server's environment to work on a test copy; the server opens a
+separate copy of the app on that file.
+
+## Trying it by hand
+
+```bash
+echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_receipts","arguments":{}}}' | /Applications/Finances.app/Contents/MacOS/finances-mcp
+```
+
+## Pay statements
+
+- `add_pay_statement`: one pay statement (employer, pay date, every item with its kind and amount, net pay, and the
+  PDF). Earnings less deductions must equal the net pay. The first one links the pay to the recurring income item whose
+  name is in the employer's (or the one named in `deposit`). The answer says whether the pay calculator agrees with the
+  statement and what the next pay should be.
+- `set_tax_details`: other income for the year, RRSP contributions outside payroll and the RRSP limit, for the Pay
+  screen's year-end estimate.

@@ -1,0 +1,280 @@
+import Foundation
+
+// Receipt files: what was bought, line by line, in a small JSON format (docs/receipt-format.md) that you, a
+// script or Claude can write from a photo or an emailed receipt. A receipt is matched to the card or bank
+// transaction it was paid with, and becomes that transaction's lines. Until the statement with that
+// transaction is imported, it waits and is matched on import.
+
+/// A receipt file. Amounts are in dollars, as printed.
+public struct Receipt: Codable, Hashable, Sendable {
+    public static let formatName = "finances-receipt"
+    /// Always "finances-receipt".
+    public var format: String
+    public var version: Int
+    /// Where, as printed, e.g. "Costco Wholesale #548".
+    public var store: String
+    public var date: Day
+    /// "14:32", when printed.
+    public var time: String?
+    public var lines: [ReceiptLine]
+    /// Taxes, e.g. GST.
+    public var taxes: [ReceiptTax]?
+    public var subtotal: Double?
+    /// What was paid. Negative for a refund.
+    public var total: Double
+    public var payment: ReceiptPayment?
+    /// Where it came from, e.g. "Photo IMG_2041.jpg".
+    public var source: String?
+    public var note: String?
+
+    public init(store: String, date: Day, lines: [ReceiptLine], taxes: [ReceiptTax]? = nil, total: Double,
+                time: String? = nil, subtotal: Double? = nil, payment: ReceiptPayment? = nil, source: String? = nil,
+                note: String? = nil) {
+        format = Receipt.formatName; version = 1
+        self.store = store; self.date = date; self.time = time; self.lines = lines; self.taxes = taxes
+        self.subtotal = subtotal; self.total = total; self.payment = payment; self.source = source; self.note = note
+    }
+
+    public var totalCents: Cents { Receipts.cents(total) }
+    /// Store, date and total: the same purchase read twice has the same key.
+    public var key: String { "\(Catalog.key(store))|\(date)|\(totalCents)" }
+}
+
+public struct ReceiptLine: Codable, Hashable, Sendable {
+    /// As printed, e.g. "KS MLK 2% 4L".
+    public var text: String
+    /// What it is in plain words, e.g. "Milk 2% 4L". Becomes (or finds) the catalogue item.
+    public var name: String?
+    public var quantity: Double?
+    /// e.g. "jug", "kg".
+    public var unit: String?
+    public var unitPrice: Double?
+    /// The line's total; negative for a discount or coupon.
+    public var amount: Double
+    /// A category name or path, e.g. "Groceries" or "Food › Groceries".
+    public var category: String?
+
+    public init(text: String, name: String? = nil, quantity: Double? = nil, unit: String? = nil, unitPrice: Double? = nil,
+                amount: Double, category: String? = nil) {
+        self.text = text; self.name = name; self.quantity = quantity; self.unit = unit; self.unitPrice = unitPrice
+        self.amount = amount; self.category = category
+    }
+}
+
+public struct ReceiptTax: Codable, Hashable, Sendable {
+    public var name: String
+    public var amount: Double
+    public init(name: String, amount: Double) { self.name = name; self.amount = amount }
+}
+
+public struct ReceiptPayment: Codable, Hashable, Sendable {
+    /// e.g. "Visa", "Debit", "Cash".
+    public var method: String?
+    /// Last four digits of the card, which can pick the account.
+    public var last4: String?
+    public init(method: String? = nil, last4: String? = nil) { self.method = method; self.last4 = last4 }
+}
+
+/// A receipt the app has read.
+public struct StoredReceipt: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var receipt: Receipt
+    public var fileName: String
+    public var added: Date
+    /// The transaction it's matched to; nil while it waits for the statement.
+    public var transactionID: UUID?
+
+    public init(id: UUID = UUID(), receipt: Receipt, fileName: String, added: Date = Date(), transactionID: UUID? = nil) {
+        self.id = id; self.receipt = receipt; self.fileName = fileName; self.added = added; self.transactionID = transactionID
+    }
+}
+
+public enum ReceiptError: LocalizedError {
+    case notAReceipt
+    case unsupportedVersion(Int)
+    case problems([String])
+    public var errorDescription: String? {
+        switch self {
+        case .notAReceipt: "It isn't a receipt file."
+        case .unsupportedVersion(let v): "It's receipt format version \(v); this app reads version 1."
+        case .problems(let p): p.joined(separator: " ")
+        }
+    }
+}
+
+public enum Receipts {
+    static func cents(_ dollars: Double) -> Cents { Int((dollars * 100).rounded()) }
+
+    /// Whether these bytes look like a receipt file rather than a statement.
+    public static func isReceipt(_ data: Data) -> Bool {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return obj["format"] as? String == Receipt.formatName
+    }
+
+    /// Reads and checks a receipt file: its lines and taxes must add up to the total, to the cent.
+    public static func read(_ data: Data) throws -> Receipt {
+        guard isReceipt(data) else { throw ReceiptError.notAReceipt }
+        let r: Receipt
+        do { r = try JSONDecoder().decode(Receipt.self, from: data) }
+        catch { throw ReceiptError.problems(["It couldn't be read: \(describe(error))"]) }
+        guard r.version == 1 else { throw ReceiptError.unsupportedVersion(r.version) }
+        var problems: [String] = []
+        if r.store.trimmingCharacters(in: .whitespaces).isEmpty { problems.append("It has no store.") }
+        if r.lines.isEmpty { problems.append("It has no lines.") }
+        let sum = r.lines.reduce(0) { $0 + cents($1.amount) } + (r.taxes ?? []).reduce(0) { $0 + cents($1.amount) }
+        if sum != r.totalCents {
+            problems.append("Its lines and taxes add up to \(Money.format(sum)), not the total of \(Money.format(r.totalCents)).")
+        }
+        if !problems.isEmpty { throw ReceiptError.problems(problems) }
+        return r
+    }
+
+    static func describe(_ error: Error) -> String {
+        if case DecodingError.keyNotFound(let k, _) = error { return "“\(k.stringValue)” is missing." }
+        if case DecodingError.typeMismatch(_, let c) = error { return "“\(c.codingPath.map(\.stringValue).joined(separator: "."))” has the wrong kind of value." }
+        if case DecodingError.dataCorrupted(let c) = error { return c.debugDescription }
+        return error.localizedDescription
+    }
+
+    public static func encode(_ r: Receipt) throws -> Data {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try enc.encode(r)
+    }
+}
+
+public enum ReceiptOutcome: Equatable, Sendable {
+    case matched(UUID)
+    case waiting
+    /// Read before; the copy here was updated.
+    case updated(UUID?)
+}
+
+extension AppData {
+    /// The receipt's lines as transaction lines: each linked to a catalogue item (added when the receipt names one
+    /// that isn't there yet) and filed under the receipt's category or the item's. Taxes come last, unfiled, so they
+    /// count under the transaction's category.
+    public mutating func lineItems(for r: Receipt) -> [LineItem] {
+        let sign = r.totalCents < 0 ? -1 : 1
+        var out: [LineItem] = []
+        for l in r.lines {
+            let cat = categoryID(fromText: l.category)
+            var itemID = item(matching: l.text)?.id ?? l.name.flatMap { item(matching: $0)?.id }
+            // Discounts and deposits back (negative lines) don't become items of their own.
+            if itemID == nil, (sign < 0 ? l.amount < 0 : l.amount > 0), let n = l.name, !n.trimmingCharacters(in: .whitespaces).isEmpty {
+                itemID = addItem(name: n, categoryID: cat, unit: l.unit, aliases: [l.text])
+            } else if let id = itemID {
+                addAlias(l.text, to: id)
+            }
+            let it = item(itemID)
+            out.append(LineItem(name: it?.name ?? l.name ?? l.text, amount: sign * Receipts.cents(l.amount),
+                                categoryID: cat ?? it?.categoryID, quantity: l.quantity, unit: l.unit ?? it?.unit, itemID: itemID))
+        }
+        for t in r.taxes ?? [] where Receipts.cents(t.amount) != 0 {
+            out.append(LineItem(name: t.name, amount: sign * Receipts.cents(t.amount)))
+        }
+        return out
+    }
+
+    /// The transaction a receipt was paid with: the same amount, from the day of the receipt to five days after
+    /// (cards post late), not already split. The store's name in the description, or the card's last four digits
+    /// on the account, settles a tie; without either, only a single candidate counts.
+    public func transaction(for r: Receipt) -> Transaction? {
+        let words = Catalog.key(r.store).split(separator: " ").filter { $0.count >= 3 && !$0.allSatisfy(\.isNumber) }
+        let ids = Set(transactions.map(\.id))
+        let taken = Set((receipts ?? []).compactMap(\.transactionID)).intersection(ids)
+        let cands = transactions.filter { t in
+            !t.isTransfer && t.amount == -r.totalCents && !t.isSplit && !taken.contains(t.id)
+                && r.date.days(until: t.date) >= -1 && r.date.days(until: t.date) <= 5
+        }
+        func named(_ t: Transaction) -> Bool {
+            let p = Catalog.key(t.payee + " " + t.memo)
+            return words.contains { p.contains($0) }
+        }
+        func card(_ t: Transaction) -> Bool {
+            guard let l4 = r.payment?.last4, !l4.isEmpty, let k = account(t.accountID)?.importKey else { return false }
+            return k.contains(l4)
+        }
+        let strong = cands.filter { named($0) || card($0) }
+        let pool = strong.isEmpty ? (cands.count == 1 ? cands : []) : strong
+        return pool.min { abs(r.date.days(until: $0.date)) < abs(r.date.days(until: $1.date)) }
+    }
+
+    /// Gives a transaction a receipt's lines, and a category when it has none: the one most of the receipt is under.
+    mutating func apply(_ r: Receipt, to id: UUID) {
+        guard let i = transactions.firstIndex(where: { $0.id == id }) else { return }
+        let lines = lineItems(for: r)
+        transactions[i].lines = lines
+        if transactions[i].categoryID == nil {
+            var by: [UUID: Cents] = [:]
+            for l in lines { if let c = l.categoryID { by[c, default: 0] += abs(l.amount) } }
+            transactions[i].categoryID = by.max { $0.value < $1.value }?.key
+        }
+        if transactions[i].memo.isEmpty { transactions[i].memo = "Receipt from \(r.store)" }
+        transactions[i].needsReview = !transactions[i].isFiled
+    }
+
+    /// Adds a receipt: matches it now if its transaction is here, otherwise keeps it waiting.
+    /// The same receipt (store, date and total) read again replaces the earlier copy.
+    @discardableResult
+    public mutating func addReceipt(_ r: Receipt, fileName: String, now: Date = Date()) -> ReceiptOutcome {
+        // Its products join the catalogue now, so they show before the statement arrives.
+        _ = lineItems(for: r)
+        var list = receipts ?? []
+        if let i = list.firstIndex(where: { $0.receipt.key == r.key }) {
+            list[i].receipt = r; list[i].fileName = fileName
+            receipts = list
+            if let t = list[i].transactionID { apply(r, to: t) }
+            return .updated(list[i].transactionID)
+        }
+        var s = StoredReceipt(receipt: r, fileName: fileName, added: now)
+        if let t = transaction(for: r) {
+            s.transactionID = t.id
+            receipts = list + [s]
+            apply(r, to: t.id)
+            return .matched(t.id)
+        }
+        receipts = list + [s]
+        return .waiting
+    }
+
+    /// Matches waiting receipts to transactions that have arrived since. Returns how many matched.
+    @discardableResult
+    public mutating func matchWaitingReceipts() -> Int {
+        var n = 0
+        let ids = Set(transactions.map(\.id))
+        for s in receipts ?? [] where s.transactionID.map({ !ids.contains($0) }) ?? true {
+            guard let t = transaction(for: s.receipt), let i = receipts?.firstIndex(where: { $0.id == s.id }) else { continue }
+            receipts![i].transactionID = t.id
+            apply(s.receipt, to: t.id)
+            n += 1
+        }
+        return n
+    }
+
+    /// Records a waiting receipt as a transaction of its own, for something paid in cash or not in a statement.
+    @discardableResult
+    public mutating func recordReceipt(_ id: UUID, account: UUID, recordedAt: Date = Date()) -> UUID? {
+        guard let s = waitingReceipts.first(where: { $0.id == id }) else { return nil }
+        let r = s.receipt
+        let lines = lineItems(for: r)
+        var by: [UUID: Cents] = [:]
+        for l in lines { if let c = l.categoryID { by[c, default: 0] += abs(l.amount) } }
+        let ids = Manual.record(.init(kind: r.totalCents < 0 ? .income : .spending, accountID: account, amount: abs(r.totalCents),
+                                      date: r.date, payee: r.store, categoryID: by.max { $0.value < $1.value }?.key,
+                                      memo: "Receipt from \(r.store)", lines: lines),
+                                in: &self, recordedAt: recordedAt)
+        if let i = receipts?.firstIndex(where: { $0.id == id }) { receipts![i].transactionID = ids.first }
+        return ids.first
+    }
+
+    public mutating func deleteReceipt(_ id: UUID) {
+        receipts = (receipts ?? []).filter { $0.id != id }
+    }
+
+    /// Receipts with no transaction yet, or whose transaction was deleted.
+    public var waitingReceipts: [StoredReceipt] {
+        let ids = Set(transactions.map(\.id))
+        return (receipts ?? []).filter { $0.transactionID.map { !ids.contains($0) } ?? true }
+    }
+}

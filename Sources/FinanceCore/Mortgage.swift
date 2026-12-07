@@ -1,0 +1,373 @@
+import Foundation
+
+public enum Compounding: String, Codable, CaseIterable, Sendable {
+    case semiAnnual, monthly, daily
+    public var label: String {
+        switch self {
+        case .semiAnnual: "Semi-annual (Canadian fixed)"
+        case .monthly: "Monthly (variable)"
+        case .daily: "Daily"
+        }
+    }
+}
+
+/// A regular payment amount and the date it took effect.
+public struct PaymentChange: Codable, Hashable, Sendable, Identifiable {
+    public var id: UUID
+    public var from: Day
+    /// Full amount leaving the bank account, including property tax.
+    public var amount: Cents
+    /// The part of the payment that goes to the property tax account.
+    public var taxPortion: Cents
+    public var note: String
+
+    public init(id: UUID = UUID(), from: Day, amount: Cents, taxPortion: Cents, note: String = "") {
+        self.id = id; self.from = from; self.amount = amount; self.taxPortion = taxPortion; self.note = note
+    }
+}
+
+/// A recurring (or one-off) extra payment straight to principal.
+public struct ExtraPaymentPlan: Codable, Hashable, Sendable, Identifiable {
+    public var id: UUID
+    public var name: String
+    public var amount: AmountRule
+    public var schedule: Schedule
+    public var enabled: Bool
+    /// Lowercased description text that identifies this payment in imports.
+    public var matchText: [String]
+
+    public init(id: UUID = UUID(), name: String, amount: AmountRule, schedule: Schedule, enabled: Bool = true,
+                matchText: [String] = []) {
+        self.id = id; self.name = name; self.amount = amount; self.schedule = schedule
+        self.enabled = enabled; self.matchText = matchText
+    }
+}
+
+public struct MortgageConfig: Codable, Hashable, Sendable {
+    public var accountID: UUID
+    public var payFromAccountID: UUID
+    /// Stable id so imported payments can be matched to the regular payment.
+    public var paymentRuleID: UUID
+    /// Amount owed (positive) after the payment on `balanceDate`.
+    public var balance: Cents
+    public var balanceDate: Day
+    public var annualRate: Double
+    public var compounding: Compounding
+    public var daysPerYear: Int
+    public var payments: [PaymentChange]
+    public var paymentSchedule: Schedule
+    public var originalAmount: Cents
+    public var termName: String
+    public var termStart: Day?
+    public var renewalDate: Day?
+    public var prepaymentLimitPerYear: Cents?
+    public var extras: [ExtraPaymentPlan]
+    public var paymentMatchText: [String]
+
+    public init(accountID: UUID, payFromAccountID: UUID, paymentRuleID: UUID = UUID(), balance: Cents, balanceDate: Day,
+                annualRate: Double, compounding: Compounding = .semiAnnual, daysPerYear: Int = 365,
+                payments: [PaymentChange], paymentSchedule: Schedule, originalAmount: Cents, termName: String,
+                termStart: Day?, renewalDate: Day?, prepaymentLimitPerYear: Cents? = nil,
+                extras: [ExtraPaymentPlan] = [], paymentMatchText: [String] = []) {
+        self.accountID = accountID; self.payFromAccountID = payFromAccountID; self.paymentRuleID = paymentRuleID
+        self.balance = balance; self.balanceDate = balanceDate; self.annualRate = annualRate
+        self.compounding = compounding; self.daysPerYear = daysPerYear; self.payments = payments
+        self.paymentSchedule = paymentSchedule; self.originalAmount = originalAmount; self.termName = termName
+        self.termStart = termStart; self.renewalDate = renewalDate
+        self.prepaymentLimitPerYear = prepaymentLimitPerYear; self.extras = extras; self.paymentMatchText = paymentMatchText
+    }
+
+    /// Interest rate per day. Canadian fixed mortgages compound semi-annually,
+    /// so the daily rate is (1 + r/2)^(1/(days/2)) − 1.
+    public var dailyRate: Double {
+        let r = annualRate, n = Double(daysPerYear)
+        switch compounding {
+        case .semiAnnual: return pow(1 + r / 2, 2 / n) - 1
+        case .monthly: return pow(1 + r / 12, 12 / n) - 1
+        case .daily: return r / n
+        }
+    }
+
+    public var effectiveAnnualRate: Double { pow(1 + dailyRate, Double(daysPerYear)) - 1 }
+
+    public func payment(on d: Day) -> PaymentChange? {
+        payments.sorted { $0.from < $1.from }.last { $0.from <= d } ?? payments.first
+    }
+    public var currentPayment: PaymentChange? { payments.max { $0.from < $1.from } }
+}
+
+public struct MortgageRow: Hashable, Sendable {
+    public enum Kind: Sendable { case regular, extra }
+    public var date: Day
+    public var kind: Kind
+    /// Amount leaving the bank account.
+    public var payment: Cents
+    public var interest: Cents
+    public var tax: Cents
+    public var principal: Cents
+    public var balance: Cents
+    public var planName: String?
+    public var movedReason: String?
+}
+
+public struct MortgageProjection: Sendable {
+    public var rows: [MortgageRow]
+    public var payoffDate: Day?
+    public var totalInterest: Cents
+    public var extrasByYear: [Int: Cents]
+    /// Balance at the end of each month, keyed by first-of-month.
+    public var monthEndBalances: [(month: Day, balance: Cents)]
+}
+
+public enum MortgageEngine {
+    /// Projects the mortgage forward from its last known balance.
+    /// Interest accrues daily on the outstanding balance and is charged on each regular payment date,
+    /// which is how a Canadian lender's numbers work out.
+    public static func project(_ m: MortgageConfig, calendar: BusinessCalendar, includeExtras: Bool = true,
+                               maxYears: Int = 30) -> MortgageProjection {
+        let start = m.balanceDate.adding(days: 1)
+        let end = start.adding(months: maxYears * 12)
+        let rate = m.dailyRate
+
+        struct Event { var day: Day; var order: Int; var amount: Cents; var name: String?; var moved: String? }
+        var events: [Event] = []
+        for o in m.paymentSchedule.occurrences(from: start, through: end, calendar: calendar) {
+            events.append(Event(day: o.actual, order: 1, amount: m.payment(on: o.actual)?.amount ?? 0, name: nil, moved: o.movedReason))
+        }
+        if includeExtras {
+            for p in m.extras where p.enabled {
+                for o in p.schedule.occurrences(from: start, through: end, calendar: calendar) {
+                    events.append(Event(day: o.actual, order: 0, amount: p.amount.amount(on: o.nominal), name: p.name, moved: o.movedReason))
+                }
+            }
+        }
+        events.sort { ($0.day, $0.order) < ($1.day, $1.order) }
+
+        var bal = Double(m.balance)            // cents, as Double for accrual
+        var accrued = 0.0
+        var last = m.balanceDate
+        var rows: [MortgageRow] = []
+        var totalInterest = 0
+        var extrasByYear: [Int: Cents] = [:]
+        var payoff: Day?
+
+        for e in events {
+            guard bal > 0.5 else { break }
+            accrued += bal * rate * Double(last.days(until: e.day))
+            last = e.day
+            if e.order == 0 {
+                let pay = min(e.amount, Int(bal.rounded()))
+                bal -= Double(pay)
+                extrasByYear[e.day.year, default: 0] += pay
+                rows.append(MortgageRow(date: e.day, kind: .extra, payment: pay, interest: 0, tax: 0, principal: pay,
+                                        balance: Int(bal.rounded()), planName: e.name, movedReason: e.moved))
+            } else {
+                let interest = Int(accrued.rounded())
+                accrued = 0
+                let tax = m.payment(on: e.day)?.taxPortion ?? 0
+                var principal = e.amount - tax - interest
+                var payment = e.amount
+                if Double(principal) >= bal {
+                    principal = Int(bal.rounded())
+                    payment = principal + interest + tax
+                }
+                bal -= Double(principal)
+                totalInterest += interest
+                rows.append(MortgageRow(date: e.day, kind: .regular, payment: payment, interest: interest, tax: tax,
+                                        principal: principal, balance: Int(bal.rounded()), planName: nil, movedReason: e.moved))
+            }
+            if bal <= 0.5 { payoff = e.day; bal = 0 }
+        }
+
+        var monthEnds: [(Day, Cents)] = [(m.balanceDate.firstOfMonth, m.balance)]
+        var idx = 0
+        var cur = m.balance
+        var month = m.balanceDate.firstOfMonth.adding(months: 1)
+        let lastMonth = (payoff ?? rows.last?.date ?? m.balanceDate).firstOfMonth.adding(months: 1)
+        while month <= lastMonth {
+            while idx < rows.count && rows[idx].date < month { cur = rows[idx].balance; idx += 1 }
+            monthEnds.append((month, cur))
+            month = month.adding(months: 1)
+        }
+        return MortgageProjection(rows: rows, payoffDate: payoff, totalInterest: totalInterest,
+                                  extrasByYear: extrasByYear, monthEndBalances: monthEnds)
+    }
+
+    /// Interest the bank actually charged on each regular payment, worked out from consecutive
+    /// bank balances: payment − tax − drop in balance.
+    public static func bankInterest(transactions: [Transaction], config m: MortgageConfig) -> [Day: Cents] {
+        let txs = transactions.filter { $0.accountID == m.accountID && $0.bankBalance != nil }
+            .sorted { ($0.date, abs($0.bankBalance!)) < ($1.date, abs($1.bankBalance!)) }
+        // Bank balances are negative (owed). Order within a day: larger owed first.
+        let ordered = txs.sorted { $0.date != $1.date ? $0.date < $1.date : abs($0.bankBalance!) > abs($1.bankBalance!) }
+        var out: [Day: Cents] = [:]
+        for (i, t) in ordered.enumerated() where i > 0 && !m.isExtraPayment(t) {
+            let before = abs(ordered[i - 1].bankBalance!), after = abs(t.bankBalance!)
+            let principal = before - after
+            let tax = m.payment(on: t.date)?.taxPortion ?? 0
+            out[t.date] = t.amount - tax - principal
+        }
+        return out
+    }
+}
+
+extension MortgageConfig {
+    func isExtraPayment(_ t: Transaction) -> Bool {
+        let p = t.payee.lowercased()
+        return p.contains("principal payment") || extras.contains { $0.id == t.ruleID }
+    }
+}
+
+// MARK: - Splitting a payment into interest, principal and property tax
+
+/// What a regular mortgage payment was made of.
+public struct MortgageSplit: Hashable, Sendable {
+    public var interest: Cents
+    public var tax: Cents
+    public var principal: Cents
+    public var total: Cents { interest + tax + principal }
+}
+
+/// Works out the interest, principal and property tax in regular payments, the best way the data allows:
+/// 1. the bank's own numbers, from the mortgage account's balance before and after the payment (exact);
+/// 2. for payments after the last known balance, the schedule on the Mortgage screen;
+/// 3. for earlier ones, worked back from the last known balance.
+public struct MortgageSplitter: Sendable {
+    let m: MortgageConfig
+    let cal: BusinessCalendar
+    let bank: [Day: Cents]
+    let rows: [MortgageRow]
+
+    public init(_ m: MortgageConfig, transactions: [Transaction], calendar: BusinessCalendar, through: Day? = nil) {
+        self.m = m; cal = calendar
+        bank = MortgageEngine.bankInterest(transactions: transactions, config: m)
+        let years = max(1, m.balanceDate.year.distance(to: (through ?? m.balanceDate).year) + 1)
+        rows = MortgageEngine.project(m, calendar: calendar, maxYears: min(years, 30)).rows
+    }
+
+    /// The scheduled date (after weekend shifts) of the payment due on `nominal`.
+    func actual(_ nominal: Day) -> Day {
+        m.paymentSchedule.occurrences(from: nominal.adding(days: -7), through: nominal.adding(days: 7), calendar: cal)
+            .first { $0.nominal == nominal }?.actual ?? nominal
+    }
+
+    /// The payment due on `nominal`, of `amount` (what actually went through), paid on `paid`.
+    public func split(nominal: Day, amount: Cents, paid: Day? = nil) -> MortgageSplit {
+        let day = actual(nominal)
+        let tax = min(max(m.payment(on: day)?.taxPortion ?? 0, 0), amount)
+        func make(_ i: Cents) -> MortgageSplit {
+            let interest = max(0, min(i, amount - tax))
+            return MortgageSplit(interest: interest, tax: tax, principal: amount - tax - interest)
+        }
+        // 1. The bank's numbers, on the day it went through (or within a few days of it).
+        for d in [paid ?? day, day] {
+            for off in [0, -1, 1, -2, 2, -3, 3] { if let i = bank[d.adding(days: off)] { return make(i) } }
+        }
+        // 2. Still to come after the last known balance: the schedule.
+        if day > m.balanceDate {
+            if let r = rows.first(where: { $0.kind == .regular && $0.date == day }) { return make(r.interest) }
+            return make(0)
+        }
+        // 3. Before it: work back from the balance, a month at a time. Interest is charged on each payment for the
+        //    days since the one before, on what was owed each day; an extra payment in between lowers it from then on.
+        //    With X owed after the month's last extra: X = after + payment − tax − interest, and
+        //    interest = rate × (X × days + Σ extra × days from the month's start to it).
+        let rate = m.dailyRate
+        let regular = m.paymentSchedule.occurrences(from: day.adding(months: -2), through: m.balanceDate, calendar: cal)
+            .map(\.actual).sorted()
+        guard var i = regular.lastIndex(where: { $0 <= m.balanceDate }), regular.contains(day) else { return make(0) }
+        var extras: [(day: Day, amount: Cents)] = []
+        for p in m.extras where p.enabled {
+            for o in p.schedule.occurrences(from: day.adding(months: -2), through: m.balanceDate, calendar: cal) {
+                extras.append((o.actual, p.amount.amount(on: o.nominal)))
+            }
+        }
+        // An extra payment on a regular payment's day comes before it, as in the projection.
+        func extrasIn(after a: Day, through b: Day) -> [(day: Day, amount: Cents)] { extras.filter { $0.day > a && $0.day <= b } }
+        var after = Double(m.balance) + Double(extrasIn(after: regular[i], through: m.balanceDate).reduce(0) { $0 + $1.amount })
+        while i >= 0 {
+            let d = regular[i], start = i > 0 ? regular[i - 1] : d.adding(months: -1)
+            let ex = extrasIn(after: start, through: d)
+            let pay = Double(d == day ? amount : m.payment(on: d)?.amount ?? 0)
+            let t = Double(d == day ? tax : m.payment(on: d)?.taxPortion ?? 0)
+            let days = Double(start.days(until: d))
+            let weighted = ex.reduce(0.0) { $0 + Double($1.amount) * Double(start.days(until: $1.day)) }
+            let x = (after + pay - t - rate * weighted) / (1 + rate * days)
+            let interest = rate * (x * days + weighted)
+            if d == day { return make(Int(interest.rounded())) }
+            after = x + Double(ex.reduce(0) { $0 + $1.amount })
+            i -= 1
+        }
+        return make(0)
+    }
+}
+
+extension AppData {
+    /// The categories a mortgage payment is split into: interest, principal, property tax.
+    public var mortgageSplitCategories: (interest: UUID?, principal: UUID?, tax: UUID?) {
+        (categoryID(role: .mortgageInterest), categoryID(role: .mortgagePrincipal), categoryID(role: .propertyTax))
+    }
+
+    /// A payment's split as lines, each under its category.
+    public func mortgageLines(_ s: MortgageSplit) -> [LineItem] {
+        let c = mortgageSplitCategories
+        var out = [LineItem(name: "Interest", amount: s.interest, categoryID: c.interest),
+                   LineItem(name: "Principal", amount: s.principal, categoryID: c.principal)]
+        if s.tax != 0 { out.append(LineItem(name: "Property tax", amount: s.tax, categoryID: c.tax)) }
+        return out.filter { $0.amount != 0 }
+    }
+
+    /// Lines the app made by splitting a mortgage payment (rather than lines you wrote yourself).
+    func isMortgageSplit(_ lines: [LineItem]?) -> Bool {
+        guard let lines, !lines.isEmpty else { return true }
+        let c = mortgageSplitCategories
+        let ours = Set([c.interest, c.principal, c.tax].compactMap { $0 })
+        return lines.allSatisfy { l in l.categoryID.map(ours.contains) ?? ["Interest", "Principal", "Property tax"].contains(l.name) }
+    }
+
+    /// Splits each recorded mortgage payment into interest, principal and property tax, and brings earlier splits up
+    /// to date (a mortgage statement's balances give the bank's exact interest). Lines you wrote yourself are kept.
+    public mutating func splitMortgagePayments() {
+        guard let m = mortgage else { return }
+        let idx = transactions.indices.filter {
+            let t = transactions[$0]
+            return t.ruleID == m.paymentRuleID && t.fulfills != nil && t.amount < 0 && t.accountID == m.payFromAccountID
+        }
+        guard !idx.isEmpty else { return }
+        let last = idx.map { transactions[$0].date }.max()!
+        let cal = BusinessCalendar(years: (m.balanceDate.year - 3)...(max(last.year, m.balanceDate.year) + 1), settings: settings)
+        let splitter = MortgageSplitter(m, transactions: transactions, calendar: cal, through: last)
+        for i in idx where isMortgageSplit(transactions[i].lines) {
+            let t = transactions[i]
+            let s = splitter.split(nominal: t.fulfills!, amount: -t.amount, paid: t.date)
+            transactions[i].lines = mortgageLines(s)
+            if transactions[i].categoryID == nil { transactions[i].categoryID = categoryID(role: .mortgage) }
+            transactions[i].needsReview = transactions[i].needsReview && !transactions[i].isFiled
+        }
+    }
+
+    /// The regular mortgage payments due between these days, by category (interest, principal, property tax).
+    public func mortgagePlan(from first: Day, through last: Day) -> [UUID: Cents] {
+        guard let m = mortgage else { return [:] }
+        let cal = BusinessCalendar(years: (min(first.year, m.balanceDate.year) - 1)...(last.year + 1), settings: settings)
+        let splitter = MortgageSplitter(m, transactions: transactions, calendar: cal, through: last)
+        let paidOff = splitter.rows.last.flatMap { r in r.balance <= 0 ? r.date : nil }
+        var out: [UUID: Cents] = [:]
+        for o in m.paymentSchedule.occurrences(from: first, through: last, calendar: cal) {
+            if let paidOff, o.actual > paidOff { continue }
+            let amount = splitter.rows.first { $0.kind == .regular && $0.date == o.actual }?.payment ?? m.payment(on: o.actual)?.amount ?? 0
+            let paid = transactions.first { $0.ruleID == m.paymentRuleID && $0.fulfills == o.nominal && $0.accountID == m.payFromAccountID }
+            for l in mortgageLines(splitter.split(nominal: o.nominal, amount: paid.map { -$0.amount } ?? amount, paid: paid?.date)) {
+                if let c = l.categoryID ?? categoryID(role: .mortgage) { out[c, default: 0] += l.amount }
+            }
+        }
+        return out
+    }
+
+    /// Categories planned from the mortgage schedule rather than a budget.
+    public var mortgageCategories: Set<UUID> {
+        guard mortgage != nil else { return [] }
+        let c = mortgageSplitCategories
+        return Set([c.interest, c.principal, c.tax].compactMap { $0 })
+    }
+}

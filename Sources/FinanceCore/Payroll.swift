@@ -1,0 +1,607 @@
+import Foundation
+
+// Pay statements and the pay calculator. Each statement is kept on your payroll profile, and its deposit is split
+// into gross pay and what came off it (income tax, CPP, EI, RRSP, benefit premiums). Future pays are worked out the way
+// payroll does it: the CRA's formulas (T4127, option 1) with that year's tables, so the forecast follows CPP and EI
+// reaching their yearly maximums and starting again in January.
+
+public enum PayItemKind: String, Codable, CaseIterable, Sendable {
+    /// Pay: regular, sabbatical, overtime, a bonus paid in cash.
+    case earning
+    case incomeTax, cpp, cpp2, ei
+    /// Your contribution to a group RRSP, taken off the pay.
+    case rrsp
+    /// Anything else taken off: benefit premiums, long-term disability, co-pays.
+    case deduction
+    /// A taxable benefit you don't get as cash (your employer's RRSP match, life insurance): it's taxed, not paid.
+    case benefit
+
+    public var label: String {
+        switch self {
+        case .earning: "Pay"
+        case .incomeTax: "Income tax"
+        case .cpp: "CPP"
+        case .cpp2: "CPP2"
+        case .ei: "EI"
+        case .rrsp: "RRSP"
+        case .deduction: "Deduction"
+        case .benefit: "Taxable benefit"
+        }
+    }
+    /// Taken off the pay.
+    public var isDeduction: Bool { self != .earning && self != .benefit }
+    public var isStatutory: Bool { [.incomeTax, .cpp, .cpp2, .ei].contains(self) }
+    /// The category it's filed under.
+    public var role: CategoryRole? {
+        switch self {
+        case .earning: .salary
+        case .incomeTax: .incomeTax
+        case .cpp, .cpp2: .cpp
+        case .ei: .ei
+        case .rrsp: .rrspContribution
+        case .deduction: .payrollBenefits
+        case .benefit: nil
+        }
+    }
+}
+
+public struct PayItem: Codable, Hashable, Sendable, Identifiable {
+    public var id: UUID
+    public var name: String
+    public var kind: PayItemKind
+    /// This pay's amount, positive. Zero when the statement only shows a year-to-date figure.
+    public var amount: Cents
+    public var yearToDate: Cents?
+    public var hours: Double?
+
+    public init(id: UUID = UUID(), name: String, kind: PayItemKind, amount: Cents, yearToDate: Cents? = nil, hours: Double? = nil) {
+        self.id = id; self.name = name; self.kind = kind; self.amount = amount; self.yearToDate = yearToDate; self.hours = hours
+    }
+
+    /// A benefit that counts as insurable earnings for EI: your employer's RRSP match and cash-like rewards.
+    /// Insurance premiums and wellness or spending accounts don't.
+    public var isInsurable: Bool {
+        guard kind == .benefit else { return kind == .earning }
+        let k = Catalog.key(name)
+        return k.contains("rrsp") || k.contains("bonus")
+    }
+    /// The employer's RRSP contribution: a taxable benefit that also counts as your own RRSP contribution.
+    public var isEmployerRRSP: Bool { kind == .benefit && Catalog.key(name).contains("rrsp") }
+}
+
+/// One pay, from a statement or worked out ahead.
+public struct PayStatement: Codable, Hashable, Sendable, Identifiable {
+    public var id: UUID
+    public var payDate: Day
+    public var from: Day?
+    public var to: Day?
+    public var items: [PayItem]
+    /// What was deposited.
+    public var net: Cents
+    /// The statement PDF, in the app's documents folder.
+    public var document: String?
+    public var note: String
+
+    public init(id: UUID = UUID(), payDate: Day, from: Day? = nil, to: Day? = nil, items: [PayItem], net: Cents,
+                document: String? = nil, note: String = "") {
+        self.id = id; self.payDate = payDate; self.from = from; self.to = to; self.items = items; self.net = net
+        self.document = document; self.note = note
+    }
+
+    public func total(_ kind: PayItemKind) -> Cents { items.filter { $0.kind == kind }.reduce(0) { $0 + $1.amount } }
+    public var gross: Cents { total(.earning) }
+    public var deductions: Cents { items.filter(\.kind.isDeduction).reduce(0) { $0 + $1.amount } }
+    public var benefits: Cents { total(.benefit) }
+    /// Gross less everything taken off: what should have been deposited.
+    public var computedNet: Cents { gross - deductions }
+    /// The second pay of the month (benefit premiums often come off only that one).
+    public var isMonthEnd: Bool { payDate.day > 20 }
+    public var statutory: Cents { items.filter(\.kind.isStatutory).reduce(0) { $0 + $1.amount } }
+}
+
+public struct SalaryStep: Codable, Hashable, Sendable {
+    public var from: Day
+    /// Gross pay per period.
+    public var gross: Cents
+    public init(from: Day, gross: Cents) { self.from = from; self.gross = gross }
+}
+
+public struct PayrollProfile: Codable, Hashable, Sendable {
+    public var employer: String
+    /// The recurring item the pay is deposited by.
+    public var ruleID: UUID?
+    public var periodsPerYear: Int
+    /// Gross pay per period, and when it changed.
+    public var salary: [SalaryStep]
+    /// Your RRSP contribution as a share of gross pay.
+    public var rrspRate: Double
+    /// Your employer's match, as a share of gross pay.
+    public var employerRRSPRate: Double
+    public var statements: [PayStatement]
+    /// For the year-end estimate: income outside this job (interest, say) and RRSP contributions you make yourself.
+    public var otherIncome: Cents
+    public var extraRRSP: Cents
+    /// From your last notice of assessment.
+    public var rrspRoom: Cents?
+    public var rrspRoomYear: Int?
+    /// Where the RRSP contributions taken from each pay go (yours and your employer's). Set, the forecast puts them in
+    /// on each pay day until your last day at the job.
+    public var rrspAccountID: UUID? = nil
+    /// The raise you expect each year (0.025: 2.5%), from `raiseMonth` (January when not set). Forecast pays grow by it
+    /// after your last known salary. Nil: no raises.
+    public var yearlyRaise: Double? = nil
+    public var raiseMonth: Int? = nil
+
+    public init(employer: String, ruleID: UUID? = nil, periodsPerYear: Int = 24, salary: [SalaryStep] = [],
+                rrspRate: Double = 0, employerRRSPRate: Double = 0, statements: [PayStatement] = [],
+                otherIncome: Cents = 0, extraRRSP: Cents = 0) {
+        self.employer = employer; self.ruleID = ruleID; self.periodsPerYear = periodsPerYear; self.salary = salary
+        self.rrspRate = rrspRate; self.employerRRSPRate = employerRRSPRate; self.statements = statements
+        self.otherIncome = otherIncome; self.extraRRSP = extraRRSP
+    }
+
+    public func gross(on d: Day) -> Cents {
+        salary.sorted { $0.from < $1.from }.last { $0.from <= d }?.gross ?? salary.first?.gross ?? 0
+    }
+
+    /// Gross pay for a forecast pay: the salary then, with a raise for each raise month since it was set.
+    /// A job that starts later (`startsOn`) pays the salary as set when it starts; raises come after that.
+    public func forecastGross(on d: Day, startsOn: Day? = nil) -> Cents {
+        let base = gross(on: d)
+        guard let raise = yearlyRaise, raise != 0 else { return base }
+        let set = salary.sorted { $0.from < $1.from }.last { $0.from <= d }?.from ?? salary.first?.from ?? d
+        let from = max(set, startsOn ?? set)
+        let month = min(max(raiseMonth ?? 1, 1), 12)
+        var n = 0
+        for y in from.year...max(from.year, d.year) {
+            let r = Day(y, month, 1)
+            if r > from && r <= d { n += 1 }
+        }
+        return n == 0 ? base : Cents((Double(base) * pow(1 + raise, Double(n))).rounded())
+    }
+
+    /// The statement for a pay day: on it, or within a few days (a pay moved off a weekend).
+    public func statement(near d: Day) -> PayStatement? {
+        statements.filter { abs($0.payDate.days(until: d)) <= 4 }.min { abs($0.payDate.days(until: d)) < abs($1.payDate.days(until: d)) }
+    }
+
+    /// Learns the salary and RRSP rates from the newest statement.
+    public mutating func learn() {
+        guard let s = statements.max(by: { $0.payDate < $1.payDate }), s.gross > 0 else { return }
+        let regular = s.gross
+        if gross(on: s.payDate) != regular {
+            salary.removeAll { $0.from >= s.payDate }
+            salary.append(SalaryStep(from: s.payDate, gross: regular))
+            salary.sort { $0.from < $1.from }
+        }
+        rrspRate = Double(s.total(.rrsp)) / Double(regular)
+        employerRRSPRate = Double(s.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }) / Double(regular)
+    }
+}
+
+// MARK: - Tables
+
+/// One year's payroll tables (T4127, Alberta).
+public struct PayrollTables: Sendable {
+    public var year: Int
+    public var fedThresholds: [Double], fedRates: [Double], fedK: [Double]
+    public var abThresholds: [Double], abRates: [Double], abK: [Double]
+    public var bpafMax: Double, bpafMin: Double
+    public var bpaAB: Double
+    public var cea: Double
+    public var ympe: Double, yampe: Double, cppExemption: Double
+    public var cppRate: Double, cppBaseRate: Double, cppMax: Double, cppBaseMax: Double
+    public var cpp2Rate: Double, cpp2Max: Double
+    public var eiRate: Double, eiMax: Double
+    /// Alberta's supplemental credit for its 8% bracket starts above this much in credits.
+    public var abSupplementalFrom: Double
+    /// True when the year's tables aren't published yet and last year's are used.
+    public var isCarriedForward = false
+
+    public var fedLowest: Double { fedRates[0] }
+    public var abLowest: Double { abRates[0] }
+
+    static let y2026 = PayrollTables(
+        year: 2026,
+        fedThresholds: [0, 58_523, 117_045, 181_440, 258_482], fedRates: [0.14, 0.205, 0.26, 0.29, 0.33],
+        fedK: [0, 3_804, 10_241, 15_685, 26_024],
+        abThresholds: [0, 61_200, 154_259, 185_111, 246_813, 370_220], abRates: [0.08, 0.10, 0.12, 0.13, 0.14, 0.15],
+        abK: [0, 1_224, 4_309, 6_160, 8_628, 12_331],
+        bpafMax: 16_452, bpafMin: 14_829, bpaAB: 22_769, cea: 1_501,
+        ympe: 74_600, yampe: 85_000, cppExemption: 3_500,
+        cppRate: 0.0595, cppBaseRate: 0.0495, cppMax: 4_230.45, cppBaseMax: 3_519.45, cpp2Rate: 0.04, cpp2Max: 416,
+        eiRate: 0.0163, eiMax: 1_123.07, abSupplementalFrom: 0.08 * 61_200)
+
+    static let y2027 = PayrollTables(
+        year: 2027,
+        fedThresholds: [0, 60_044, 120_088, 186_157, 265_203], fedRates: [0.14, 0.205, 0.26, 0.29, 0.33],
+        fedK: [0, 3_903, 10_508, 16_092, 26_701],
+        abThresholds: [0, 62_424, 157_344, 188_813, 251_750, 377_625], abRates: [0.08, 0.10, 0.12, 0.13, 0.14, 0.15],
+        abK: [0, 1_248, 4_395, 6_283, 8_801, 12_577],
+        bpafMax: 16_879, bpafMin: 15_214, bpaAB: 23_225, cea: 1_540,
+        ympe: 76_700, yampe: 87_400, cppExemption: 3_500,
+        cppRate: 0.0575, cppBaseRate: 0.0475, cppMax: 4_209, cppBaseMax: 3_477, cpp2Rate: 0.04, cpp2Max: 428,
+        eiRate: 0.0164, eiMax: 1_161.12, abSupplementalFrom: 4_993.92)
+
+    /// The tables for a year; a later year uses the newest published ones.
+    public static func year(_ y: Int) -> PayrollTables {
+        if y <= 2026 { return y2026 }
+        if y == 2027 { return y2027 }
+        var t = y2027
+        t.isCarriedForward = true
+        return t
+    }
+
+    static func bracket(_ income: Double, _ th: [Double], _ rates: [Double], _ k: [Double]) -> Double {
+        let i = th.lastIndex { income >= $0 } ?? 0
+        return rates[i] * income - k[i]
+    }
+
+    /// The federal basic personal amount: the full amount up to the fourth bracket, falling to the minimum at the fifth.
+    public func bpaf(income: Double) -> Double {
+        let lo = fedThresholds[3], hi = fedThresholds[4]
+        guard income > lo else { return bpafMax }
+        return bpafMax - (bpafMax - bpafMin) * min(1, (income - lo) / (hi - lo))
+    }
+
+    /// Federal and Alberta tax on a year's taxable income, with the credits for CPP (base part) and EI.
+    public func annualTax(taxable a: Double, cppBase: Double, ei: Double, employment: Double) -> (federal: Double, alberta: Double) {
+        let k1 = fedLowest * bpaf(income: a)
+        let k2 = fedLowest * (min(cppBase, cppBaseMax) + min(ei, eiMax))
+        let k4 = min(fedLowest * max(employment, 0), fedLowest * cea)
+        let fed = max(0, Self.bracket(a, fedThresholds, fedRates, fedK) - k1 - k2 - k4)
+        let k1p = abLowest * bpaAB
+        let k2p = abLowest * (min(cppBase, cppBaseMax) + min(ei, eiMax))
+        let k5p = max(0, (k1p + k2p - abSupplementalFrom) * 0.25)
+        let ab = max(0, Self.bracket(a, abThresholds, abRates, abK) - k1p - k2p - k5p)
+        return (fed, ab)
+    }
+}
+
+// MARK: - Calculator
+
+/// What's been paid in so far this year.
+public struct PayYearToDate: Hashable, Sendable {
+    public var cpp: Cents = 0, cpp2: Cents = 0, ei: Cents = 0
+    public var pensionable: Cents = 0
+    public init() {}
+
+    /// Counts a pay in. A statement's own year-to-date figures win, so the year is right even without its earlier statements.
+    mutating func add(_ s: PayStatement) {
+        func sum(_ kinds: [PayItemKind], current: Cents, this: Cents) -> Cents {
+            let items = s.items.filter { kinds.contains($0.kind) }
+            if !items.isEmpty, items.allSatisfy({ $0.yearToDate != nil }) { return items.reduce(0) { $0 + $1.yearToDate! } }
+            return current + this
+        }
+        cpp = sum([.cpp], current: cpp, this: s.total(.cpp))
+        cpp2 = sum([.cpp2], current: cpp2, this: s.total(.cpp2))
+        ei = sum([.ei], current: ei, this: s.total(.ei))
+        pensionable = sum([.earning, .benefit], current: pensionable, this: s.gross + s.benefits)
+    }
+}
+
+public enum PayrollEngine {
+    public static func c(_ d: Double) -> Cents { Cents((d * 100).rounded()) }
+    public static func d(_ c: Cents) -> Double { Double(c) / 100 }
+
+    /// Income tax, CPP, CPP2 and EI on one pay, the way payroll works them out (T4127 option 1).
+    /// - Parameters:
+    ///   - gross: pay, in cash.
+    ///   - benefits: taxable benefits this pay; `insurable` of them count for EI.
+    ///   - rrsp: RRSP contributions taken off or made by your employer this pay; they come off taxable income.
+    public static func statutory(gross: Cents, benefits: Cents, insurable: Cents, rrsp: Cents, ytd: PayYearToDate,
+                                 periods: Int, tables t: PayrollTables) -> (tax: Cents, cpp: Cents, cpp2: Cents, ei: Cents) {
+        let p = Double(periods)
+        let pi = d(gross + benefits)
+        let cpp = max(0, min(t.cppMax - d(ytd.cpp), t.cppRate * (pi - t.cppExemption / p)))
+        let w = max(d(ytd.pensionable), t.ympe)
+        let cpp2 = max(0, min(t.cpp2Max - d(ytd.cpp2), max(0, d(ytd.pensionable) + pi - w) * t.cpp2Rate))
+        let ei = max(0, min(t.eiMax - d(ytd.ei), t.eiRate * d(gross + insurable)))
+        let cppC = d(c(cpp)), cpp2C = d(c(cpp2)), eiC = d(c(ei))
+        // The enhanced part of CPP, and CPP2, come off taxable income.
+        let f5 = cppC * ((t.cppRate - t.cppBaseRate) / t.cppRate) + cpp2C
+        let a = p * (pi - d(rrsp) - f5)
+        // Credits for CPP and EI count the year's whole contribution, so they hold once the maximum is reached.
+        let cppBase = min(max(p * cppC, d(ytd.cpp) + cppC) * (t.cppBaseRate / t.cppRate), t.cppBaseMax)
+        let eiYear = min(max(p * eiC, d(ytd.ei) + eiC), t.eiMax)
+        let (fed, ab) = t.annualTax(taxable: a, cppBase: cppBase, ei: eiYear, employment: a)
+        // Each year's tax is cut to the cent, then each part spread over the year's pays: this matches the statements
+        // more often than rounding the total (16 of the 20 in 2026 to the cent, the rest within a cent).
+        let fedYear = (fed * 100).rounded(.down) / 100, abYear = (ab * 100).rounded(.down) / 100
+        return (c(fedYear / p) + c(abYear / p), c(cppC), c(cpp2C), c(eiC))
+    }
+
+    /// The newest statement of the same kind (mid-month or month-end), as the pattern for a future pay.
+    static func pattern(_ p: PayrollProfile, monthEnd: Bool) -> [PayStatement] {
+        let same = p.statements.filter { $0.isMonthEnd == monthEnd }.sorted { $0.payDate > $1.payDate }
+        return same.isEmpty ? p.statements.sorted { $0.payDate > $1.payDate } : same
+    }
+
+    /// A future pay: gross from the salary, RRSP at its rates, deductions and benefits as on the last pays of the
+    /// same kind (a benefit counts only if it was on the last two), and statutory deductions worked out.
+    public static func forecast(_ p: PayrollProfile, payDate: Day, ytd: PayYearToDate, startsOn: Day? = nil) -> PayStatement {
+        let gross = p.forecastGross(on: payDate, startsOn: startsOn)
+        let recent = pattern(p, monthEnd: payDate.day > 20)
+        var items: [PayItem] = [PayItem(name: recent.first?.items.first { $0.kind == .earning }?.name ?? "Regular",
+                                        kind: .earning, amount: gross)]
+        let rrsp = c(d(gross) * p.rrspRate)
+        if rrsp > 0 { items.append(PayItem(name: recent.first?.items.first { $0.kind == .rrsp }?.name ?? "RRSP", kind: .rrsp, amount: rrsp)) }
+        if let last = recent.first {
+            for i in last.items where i.kind == .deduction && i.amount > 0 {
+                items.append(PayItem(name: i.name, kind: .deduction, amount: i.amount))
+            }
+            for i in last.items where i.kind == .benefit && i.amount > 0 && !i.isEmployerRRSP {
+                let again = recent.count < 2 || recent[1].items.contains { $0.kind == .benefit && Catalog.key($0.name) == Catalog.key(i.name) && $0.amount > 0 }
+                if again { items.append(PayItem(name: i.name, kind: .benefit, amount: i.amount)) }
+            }
+        }
+        let match = c(d(gross) * p.employerRRSPRate)
+        if match > 0 {
+            items.append(PayItem(name: recent.first?.items.first(where: \.isEmployerRRSP)?.name ?? "Employer RRSP", kind: .benefit, amount: match))
+        }
+        let benefits = items.filter { $0.kind == .benefit }
+        let s = statutory(gross: gross, benefits: benefits.reduce(0) { $0 + $1.amount },
+                          insurable: benefits.filter(\.isInsurable).reduce(0) { $0 + $1.amount },
+                          rrsp: rrsp + match, ytd: ytd, periods: p.periodsPerYear, tables: .year(payDate.year))
+        let names = recent.first?.items ?? []
+        func name(_ k: PayItemKind, _ fallback: String) -> String { names.first { $0.kind == k }?.name ?? fallback }
+        for (k, amount, fallback) in [(PayItemKind.incomeTax, s.tax, "Income tax"), (.cpp, s.cpp, "CPP"), (.cpp2, s.cpp2, "CPP2"), (.ei, s.ei, "EI")]
+        where amount > 0 {
+            items.append(PayItem(name: name(k, fallback), kind: k, amount: amount))
+        }
+        let order: [PayItemKind] = [.earning, .incomeTax, .cpp, .cpp2, .ei, .rrsp, .deduction, .benefit]
+        items.sort { order.firstIndex(of: $0.kind)! < order.firstIndex(of: $1.kind)! }
+        var out = PayStatement(payDate: payDate, items: items, net: 0)
+        out.net = out.computedNet
+        return out
+    }
+
+    /// Every pay from the first statement's year through `through`: the statement where there is one, otherwise the
+    /// forecast, keyed by the pay's scheduled date.
+    public static func pays(_ p: PayrollProfile, schedule: Schedule, through: Day, calendar cal: BusinessCalendar) -> [Day: (pay: PayStatement, isStatement: Bool)] {
+        guard !p.statements.isEmpty || !p.salary.isEmpty else { return [:] }
+        // A job without statements is worked out from its salary, from the year the item starts.
+        let firstYear = p.statements.map(\.payDate.year).min() ?? schedule.start.year
+        var out: [Day: (PayStatement, Bool)] = [:]
+        var ytd = PayYearToDate(), year = firstYear
+        var used = Set<UUID>()
+        for o in schedule.occurrences(from: Day(firstYear, 1, 1), through: through, calendar: cal) {
+            if o.actual.year != year { year = o.actual.year; ytd = PayYearToDate() }
+            if let s = p.statement(near: o.actual), !used.contains(s.id) {
+                used.insert(s.id)
+                ytd.add(s)
+                out[o.nominal] = (s, true)
+            } else if o.actual > (p.statements.map(\.payDate).max() ?? Day(firstYear, 1, 1)) {
+                let f = forecast(p, payDate: o.actual, ytd: ytd, startsOn: schedule.start)
+                ytd.add(f)
+                out[o.nominal] = (f, false)
+            }
+        }
+        return out
+    }
+}
+
+// MARK: - Year-end estimate
+
+/// The year's income tax: what's owed on everything, against what's been and will be withheld.
+public struct TaxYearEstimate: Hashable, Sendable {
+    public var year: Int
+    public var employment: Cents
+    public var otherIncome: Cents
+    public var rrspDeduction: Cents
+    public var cppDeduction: Cents
+    public var taxable: Cents
+    public var federal: Cents
+    public var alberta: Cents
+    public var withheld: Cents
+    public var cpp: Cents, cpp2: Cents, ei: Cents
+    public var paysCounted: Int, paysForecast: Int
+    public var tablesCarriedForward: Bool
+    /// From Wealthsimple: interest and dividends outside registered accounts, and RRSP contributions you made yourself.
+    public var wealthsimpleIncome: Cents = 0
+    public var wealthsimpleRRSP: Cents = 0
+    /// CPP, CPP2 and EI taken off pay beyond the year's maximums, with more than one employer: it comes back.
+    public var overpaid: Cents = 0
+    /// How many jobs paid in the year.
+    public var jobs: Int = 1
+    public var payable: Cents { federal + alberta }
+    /// Positive: a refund.
+    public var refund: Cents { withheld + overpaid - payable }
+}
+
+extension AppData {
+    /// The deposit item your main job's pay goes to.
+    public var payrollRule: RecurringRule? { rule(payroll?.ruleID) }
+
+    /// Every job: the main one first, then the others.
+    public var jobs: [PayrollProfile] { (payroll.map { [$0] } ?? []) + (otherJobs ?? []) }
+
+    /// The job whose pay a recurring item deposits.
+    public func job(forRule id: UUID?) -> PayrollProfile? {
+        guard let id else { return nil }
+        return jobs.first { $0.ruleID == id }
+    }
+
+    /// Recurring items that deposit a job's pay.
+    public var jobRuleIDs: Set<UUID> { Set(jobs.compactMap(\.ruleID)) }
+
+    /// Changes a job: 0 is the main one, then the others in order.
+    public mutating func updateJob(_ i: Int, _ change: (inout PayrollProfile) -> Void) {
+        if i == 0 {
+            if payroll != nil { change(&payroll!) }
+        } else if var list = otherJobs, list.indices.contains(i - 1) {
+            change(&list[i - 1])
+            otherJobs = list
+        }
+    }
+
+    /// Adds a job, as the main one if there's none yet. Returns where it is in `jobs`.
+    @discardableResult
+    public mutating func addJob(_ p: PayrollProfile) -> Int {
+        addPayrollCategories()
+        if payroll == nil { payroll = p; return 0 }
+        otherJobs = (otherJobs ?? []) + [p]
+        return otherJobs!.count
+    }
+
+    /// Removes a job. Its deposit item stays, back to its own amount. Removing the main one makes the next one main,
+    /// keeping the year-end figures.
+    public mutating func removeJob(_ i: Int) {
+        if i == 0 {
+            guard let old = payroll else { return }
+            if var list = otherJobs, !list.isEmpty {
+                var next = list.removeFirst()
+                next.otherIncome = old.otherIncome; next.extraRRSP = old.extraRRSP
+                next.rrspRoom = old.rrspRoom; next.rrspRoomYear = old.rrspRoomYear
+                payroll = next
+                otherJobs = list.isEmpty ? nil : list
+            } else {
+                payroll = nil
+            }
+        } else if var list = otherJobs, list.indices.contains(i - 1) {
+            list.remove(at: i - 1)
+            otherJobs = list.isEmpty ? nil : list
+        }
+    }
+
+    /// Every pay of your main job, statement or forecast, keyed by scheduled date.
+    public func pays(through: Day) -> [Day: (pay: PayStatement, isStatement: Bool)] {
+        payroll.map { pays(of: $0, through: through) } ?? [:]
+    }
+
+    /// Every pay of a job, statement or forecast, keyed by scheduled date.
+    public func pays(of p: PayrollProfile, through: Day) -> [Day: (pay: PayStatement, isStatement: Bool)] {
+        guard let r = rule(p.ruleID) else { return [:] }
+        let first = p.statements.map(\.payDate.year).min() ?? r.schedule.start.year
+        // Down to `through` too: matching activity from years before the first statement asks about pays back then.
+        let cal = BusinessCalendar(years: (min(first, through.year) - 1)...(through.year + 1), settings: settings)
+        return PayrollEngine.pays(p, schedule: r.schedule, through: through, calendar: cal)
+    }
+
+    /// A pay as lines on its deposit: pay under Salary, and each deduction under its category (negative).
+    public func payLines(_ s: PayStatement) -> [LineItem] {
+        s.items.filter { $0.kind != .benefit && $0.amount != 0 }.map { i in
+            let cat = i.kind.role.flatMap { categoryID(role: $0) }
+            return LineItem(name: i.name, amount: i.kind.isDeduction ? -i.amount : i.amount, categoryID: cat)
+        }
+    }
+
+    /// Lines the app made from a pay statement (rather than lines you wrote yourself).
+    func isPayLines(_ lines: [LineItem]?) -> Bool {
+        guard let lines, !lines.isEmpty else { return true }
+        let ours = Set(PayItemKind.allCases.compactMap { $0.role.flatMap { categoryID(role: $0) } })
+        return lines.allSatisfy { l in l.categoryID.map(ours.contains) ?? false }
+    }
+
+    /// Splits each pay deposit into its statement's lines, when the statement's net is what was deposited.
+    public mutating func applyPayStatements() {
+        for p in jobs { applyPayStatements(p) }
+    }
+
+    mutating func applyPayStatements(_ p: PayrollProfile) {
+        guard let r = rule(p.ruleID), !p.statements.isEmpty else { return }
+        for i in transactions.indices {
+            let t = transactions[i]
+            guard t.amount > 0, t.accountID == r.accountID, t.ruleID == r.id || t.ruleID == nil,
+                  isPayLines(t.lines), let s = p.statement(near: t.date) else { continue }
+            // A deposit the app recorded from the forecast takes the statement's amount.
+            let estimated = t.isManual && t.ruleID == r.id && t.memo == "Recorded automatically"
+            guard s.net == t.amount || estimated else { continue }
+            transactions[i].amount = s.net
+            transactions[i].lines = payLines(s)
+            if transactions[i].categoryID == nil { transactions[i].categoryID = categoryID(role: .salary) ?? r.categoryID }
+            if t.ruleID == nil {
+                transactions[i].ruleID = r.id
+                transactions[i].fulfills = r.schedule.occurrences(from: s.payDate.adding(days: -7), through: s.payDate.adding(days: 7),
+                                                                  calendar: BusinessCalendar(years: (s.payDate.year - 1)...(s.payDate.year + 1), settings: settings))
+                    .min { abs($0.actual.days(until: s.payDate)) < abs($1.actual.days(until: s.payDate)) }?.nominal
+            }
+            transactions[i].needsReview = transactions[i].needsReview && !transactions[i].isFiled
+        }
+    }
+
+    /// Categories planned from your pay rather than a budget: income tax, CPP, EI, RRSP and benefit premiums.
+    public var payrollCategories: Set<UUID> {
+        guard !jobs.isEmpty else { return [] }
+        return Set([CategoryRole.incomeTax, .cpp, .ei, .rrspContribution, .payrollBenefits].compactMap { categoryID(role: $0) })
+    }
+
+    /// What comes off the pays dated between these days, by category.
+    public func payrollPlan(from first: Day, through last: Day) -> [UUID: Cents] {
+        var out: [UUID: Cents] = [:]
+        for j in jobs {
+            for (_, v) in pays(of: j, through: last.adding(days: 7)) where v.pay.payDate >= first && v.pay.payDate <= last {
+                for l in payLines(v.pay) where l.amount < 0 {
+                    if let c = l.categoryID { out[c, default: 0] += -l.amount }
+                }
+            }
+        }
+        return out
+    }
+
+    /// The year's tax: employment income from the statements and forecast pays, plus other income, less RRSP
+    /// contributions (yours and your employer's, through payroll and on your own) and the enhanced CPP deduction.
+    /// Every job counts: each employer takes CPP and EI to the maximum on its own, so with two, what's over comes back.
+    public func taxEstimate(year: Int) -> TaxYearEstimate? {
+        guard let p = payroll else { return nil }
+        var all: [(pay: PayStatement, isStatement: Bool)] = []
+        var paying = 0
+        for j in jobs {
+            let these = pays(of: j, through: Day(year, 12, 31)).values.filter { $0.pay.payDate.year == year }
+            if !these.isEmpty { paying += 1 }
+            all += these
+        }
+        guard !all.isEmpty else { return nil }
+        let t = PayrollTables.year(year)
+        var employment: Cents = 0, rrsp: Cents = 0, withheld: Cents = 0, cpp: Cents = 0, cpp2: Cents = 0, ei: Cents = 0
+        for (s, _) in all {
+            employment += s.gross + s.benefits
+            rrsp += s.total(.rrsp) + s.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
+            withheld += s.total(.incomeTax)
+            cpp += s.total(.cpp); cpp2 += s.total(.cpp2); ei += s.total(.ei)
+        }
+        // Past the maximums with two employers: the credits stop there and the rest is refunded.
+        let paidCPP = cpp, paidCPP2 = cpp2, paidEI = ei
+        cpp = min(cpp, PayrollEngine.c(t.cppMax)); cpp2 = min(cpp2, PayrollEngine.c(t.cpp2Max)); ei = min(ei, PayrollEngine.c(t.eiMax))
+        let overpaid = (paidCPP - cpp) + (paidCPP2 - cpp2) + (paidEI - ei)
+        let ws = wealthsimple?.tax(year)
+        rrsp += p.extraRRSP + (ws?.rrspContributions ?? 0)
+        let other = p.otherIncome + (ws?.income ?? 0)
+        let enhanced = PayrollEngine.c(PayrollEngine.d(cpp) * ((t.cppRate - t.cppBaseRate) / t.cppRate)) + cpp2
+        let taxable = max(0, employment + other - rrsp - enhanced)
+        let cppBase = PayrollEngine.d(cpp) * (t.cppBaseRate / t.cppRate)
+        let (fed, ab) = t.annualTax(taxable: PayrollEngine.d(taxable), cppBase: cppBase, ei: PayrollEngine.d(ei),
+                                    employment: PayrollEngine.d(employment))
+        return TaxYearEstimate(year: year, employment: employment, otherIncome: p.otherIncome, rrspDeduction: rrsp,
+                               cppDeduction: enhanced, taxable: taxable, federal: PayrollEngine.c(fed), alberta: PayrollEngine.c(ab),
+                               withheld: withheld, cpp: cpp, cpp2: cpp2, ei: ei,
+                               paysCounted: all.filter(\.isStatement).count, paysForecast: all.filter { !$0.isStatement }.count,
+                               tablesCarriedForward: t.isCarriedForward,
+                               wealthsimpleIncome: ws?.income ?? 0, wealthsimpleRRSP: ws?.rrspContributions ?? 0,
+                               overpaid: overpaid, jobs: max(1, paying))
+    }
+
+    /// Makes sure the payroll categories exist: Salary under income, and Payroll deductions with Income tax, CPP, EI,
+    /// RRSP and Benefit premiums inside it.
+    public mutating func addPayrollCategories() {
+        if categoryID(role: .salary) == nil {
+            if let i = categories.firstIndex(where: { $0.isIncome && $0.name == "Salary" }) { categories[i].role = .salary }
+            else if let income = categories.first(where: { $0.isIncome && $0.parentID == nil }),
+                    let id = addCategory(name: "Salary", under: income.id),
+                    let i = categories.firstIndex(where: { $0.id == id }) { categories[i].role = .salary }
+        }
+        let parts: [CategoryRole] = [.incomeTax, .cpp, .ei, .rrspContribution, .payrollBenefits]
+        guard parts.contains(where: { categoryID(role: $0) == nil }) else { return }
+        let parent: UUID
+        if let p = categories.first(where: { $0.parentID == nil && $0.name == "Payroll deductions" })?.id { parent = p }
+        else {
+            guard let p = addCategory(name: "Payroll deductions", under: nil) else { return }
+            parent = p
+        }
+        for role in parts where categoryID(role: role) == nil {
+            guard let id = addCategory(name: role.defaultName, under: parent),
+                  let i = categories.firstIndex(where: { $0.id == id }) else { continue }
+            categories[i].role = role
+        }
+    }
+}

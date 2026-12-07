@@ -1,0 +1,243 @@
+import Foundation
+import FinanceCore
+
+/// Money between accounts is only the transfers you've scheduled; gaps are flagged with a transfer drafted.
+struct ScheduledMovesChecks {
+    let today = Day(2026, 12, 5)
+
+    func forecast(_ d: AppData) -> (RetirementForecast, Projection) {
+        let plan = d.resolvedRetirement!
+        let p = ProjectionEngine.project(d, today: today, months: d.retirementProjectionMonths(plan, today: today), scenario: .expected)
+        return (d.retirementForecast(plan, today: today, projection: p, scenario: .expected), p)
+    }
+
+    /// The demo household's rules become transfers, and the forecast stays close.
+    func converting() throws {
+        var d = Demo.make(today: today)
+        let (before, _) = forecast(d)
+        let n = d.rules.count
+        let notes = d.makeMovesScheduled(today: today)
+        expect(d.movesAreScheduled && !notes.isEmpty && d.rules.count > n, "transfers were added: \(d.rules.count - n)")
+        expect(d.makeMovesScheduled(today: today).isEmpty, "nothing the second time")
+        let (after, p) = forecast(d)
+        expect(!p.items.contains { $0.id.hasPrefix("retire|away|") || $0.id.hasPrefix("retire|draw|") || $0.id.hasPrefix("retire|cover|") },
+               "nothing moves by rule")
+        let a = before.years.last!.money, b = after.years.last!.money
+        expect(abs(Double(a - b)) < Double(max(a, 1)) * 0.1, "about the same money left at the end: \(a) and \(b)")
+        expect(after.runsOutAt == nil, "still lasts")
+        let plan = d.resolvedRetirement!
+        let gaps = d.planGaps(plan, today: today, projection: p)
+        expect(!gaps.contains { $0.kind == .short }, "nothing is left short: \(gaps.map(\.id))")
+        if ProcessInfo.processInfo.environment["FINANCES_VERBOSE"] != nil {
+            for r in d.rules.suffix(d.rules.count - n) { print("  ", r.name, r.amount, r.schedule.start, r.schedule.end) }
+            for g in gaps { print("  gap", g.kind, g.name, g.from, g.to, g.monthly, g.most) }
+            print("  end money", a, b)
+        }
+        let back = try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d))
+        expect(back.retirement == d.retirement && back.rules == d.rules, "saved and loaded")
+    }
+
+    /// With no transfers at all, the everyday account goes short and a drafted transfer covers it.
+    func gapsAndFixes() {
+        var d = Demo.make(today: today)
+        d.retirement?.moves?.scheduled = true
+        let plan = d.resolvedRetirement!
+        var (f, p) = forecast(d)
+        var gaps = d.planGaps(plan, today: today, projection: p)
+        let everyday = d.everydayAccount(plan)!
+        expect(gaps.contains { $0.kind == .piling && $0.accountID == everyday.id }, "cash piles up while working: \(gaps.map(\.id))")
+        guard let short = gaps.first(where: { $0.kind == .short && $0.accountID == everyday.id }) else { expect(false, "short after the jobs end"); return }
+        expect(f.runsOutAt == nil, "every account together still covers it")
+        let source = d.gapAccounts(short, plan: plan).first!
+        let fix = d.draftTransfer(for: short, other: source, today: today)
+        expect(fix.direction == .transfer && fix.toAccountID == everyday.id && fix.schedule.start == short.from && fix.schedule.end == .on(short.to))
+        d.rules.append(fix)
+        (f, p) = forecast(d)
+        gaps = d.planGaps(plan, today: today, projection: p)
+        let left = gaps.first { $0.kind == .short && $0.accountID == everyday.id && $0.from <= short.to }
+        expect(fix.asNeeded == true, "as needed, into the everyday account")
+        expect(left == nil || left!.from > short.from, "covered until \(source.name) runs dry: \(left?.from.description ?? "all of it")")
+        d.rules.removeAll { $0.id == fix.id }
+        // From an RRSP, tax is held back and the year's income counts it.
+        let rrsp = d.accounts.first { $0.registration == .rrsp }!
+        let t = d.draftTransfer(for: short, other: rrsp, today: today)
+        expect(t.asNeeded == true && t.accountID == rrsp.id)
+        d.rules.append(t)
+        (f, p) = forecast(d)
+        expect(p.items.contains { $0.id.hasPrefix("retire|held|") }, "tax held back")
+        expect(f.years.contains { ($0.taken[rrsp.id] ?? 0) > 0 }, "counted as taken from the RRSP")
+    }
+
+    /// As-needed transfers: a short set covers the whole plan, with no fixed amounts.
+    func asNeeded() {
+        var d = Demo.make(today: today)
+        d.makeMovesScheduled(today: today)
+        let fixed = d.rules.filter { d.isAppMadeTransfer($0) }.count
+        let n = d.suggestTransfers(today: today)
+        expect(n >= 2 && n <= 8 && n < fixed, "a handful in place of \(fixed): \(n)")
+        let (f, p) = forecast(d)
+        let plan = d.resolvedRetirement!
+        let everyday = d.everydayAccount(plan)!
+        expect(f.runsOutAt == nil, "the money lasts")
+        let gaps = d.planGaps(plan, today: today, projection: p)
+        expect(!gaps.contains { $0.kind == .short }, "nothing short: \(gaps.map(\.id))")
+        expect(!gaps.contains { $0.kind == .piling }, "nothing piling up")
+        // The everyday account stays near its comfortable amount once extra is swept away.
+        let later = p.balance(everyday.id, on: Day(2040, 6, 15)) ?? 0
+        expect(later > 0 && later < 6_000_000, "chequing isn't hoarding: \(later)")
+        expect(f.years.contains { $0.putAway > 0 } && f.years.contains { $0.savings > 0 }, "put away while working, taken after")
+        if ProcessInfo.processInfo.environment["FINANCES_VERBOSE"] != nil {
+            for r in d.rules where r.asNeeded == true { print("   ", r.name, r.schedule.start, r.schedule.end) }
+            print("   left", f.years.last!.money)
+        }
+        // Taking the source away leaves the everyday account short: nothing moves that isn't scheduled.
+        d.rules.removeAll { $0.asNeeded == true && $0.toAccountID == everyday.id }
+        let (_, q) = forecast(d)
+        expect(d.planGaps(plan, today: today, projection: q).contains { $0.kind == .short && $0.accountID == everyday.id }, "short without them")
+    }
+
+    /// Playing the plan: questions come in time order, each answer is one transfer, and it ends with nothing short.
+    func playing() {
+        var d = Demo.make(today: today)
+        d.makeMovesScheduled(today: today)
+        d.startPlayOver()
+        expect(!d.rules.contains { d.isAppMadeTransfer($0) }, "starts with no app-made transfers")
+        let plan = d.resolvedRetirement!
+        let everyday = d.everydayAccount(plan)!
+        var dates: [Day] = [], kinds: [PlayQuestion.Kind] = []
+        let t0 = Date()
+        var p = d.playProjection(today: today)!
+        let one = Date().timeIntervalSince(t0)
+        while let q = d.nextPlayQuestion(today: today, projection: p), dates.count < 30 {
+            let options = d.playOptions(q, today: today, projection: p)
+            expect(!options.isEmpty, "a question has answers")
+            if q.kind == .short {
+                expect(options.allSatisfy { $0.monthly > 0 || $0.first > 0 }, "each answer says what it takes")
+                // The first top-up also refills the everyday account, so it's the larger one; and what's told a month
+                // is every month of the rest of the year, not only the months something moved.
+                let cushion = Double(plan.moves?.cushion ?? 0)
+                for o in options where (o.lastsUntil ?? Day(9999, 1, 1)) > q.date.adding(months: 13) {
+                    expect(Double(o.first) >= cushion * 0.5, "the first top-up refills \(everyday.name): \(o.first) against a cushion of \(cushion)")
+                    let f = pow(1 + plan.inflation, Double(today.days(until: q.date)) / 365.25)
+                    var moved = 0.0
+                    for it in o.projection.items where it.date >= q.date.adding(months: 1) && it.date < q.date.adding(months: 12) && it.toAccountID == everyday.id
+                        && it.accountID == o.account.id && it.detail.hasPrefix("As needed") { moved += Double(-it.amount) / f }
+                    expect(Double(o.monthly) * 11 >= moved * 0.85 && Double(o.monthly - o.held) * 11 <= moved * 1.15,
+                           "a month is the rest of the year over eleven months: \(o.monthly) a month against \(Int(moved)) moved")
+                }
+            }
+            // The answer that lasts longest when short; the first offered otherwise.
+            let pick = q.kind == .short ? options.max { ($0.lastsUntil ?? Day(9999, 1, 1)) < ($1.lastsUntil ?? Day(9999, 1, 1)) }! : options[0]
+            dates.append(q.date); kinds.append(q.kind)
+            d.answerPlay(q, with: pick.account, today: today)
+            p = d.playProjection(today: today)!
+        }
+        expect(dates == dates.sorted(), "questions come in time order: \(dates)")
+        expect(dates.count >= 2 && dates.count <= 12, "a handful of questions: \(dates.count)")
+        expect(kinds.contains(.short) && kinds.contains(.extra), "asks about being short and about extra")
+        expect(d.firstShort(p, everyday: everyday.id, from: today, end: p.through) == nil, "nothing short at the end")
+        let (f, _) = forecast(d)
+        expect(f.runsOutAt == nil, "the money lasts")
+        if ProcessInfo.processInfo.environment["FINANCES_VERBOSE"] != nil {
+            print("    one projection \(Int(one * 1000)) ms;", zip(dates, kinds).map { "\($0) \($1)" })
+            for r in d.rules where d.isAppMadeTransfer(r) { print("   ", r.name, r.schedule.start, r.schedule.end, r.schedule.isOneTime) }
+        }
+        // Answering the rest by rule gets to the same place.
+        var e = Demo.make(today: today)
+        e.makeMovesScheduled(today: today)
+        e.startPlayOver()
+        let n = e.answerRestOfPlay(today: today)
+        let q = e.playProjection(today: today)!
+        expect(n >= 2 && e.nextPlayQuestion(today: today, projection: q) == nil, "answering the rest leaves no question: \(n)")
+        // A lump landing in the everyday account is asked about once, and answering it settles it.
+        var l = e
+        let plan2 = l.resolvedRetirement!, every = l.everydayAccount(plan2)!
+        let when = today.adding(months: 60)
+        l.rules.append(RecurringRule(name: "Windfall", direction: .income, amount: .fixed(30_000_000),
+                                     schedule: Schedule(.once(Day(when.year, when.month, 15)), start: Day(when.year, when.month, 15)), accountID: every.id))
+        let lq = l.nextPlayQuestion(today: today, projection: l.playProjection(today: today)!)
+        expect(lq?.kind == .lump, "a windfall is asked about: \(String(describing: lq?.kind)) \(String(describing: lq?.date))")
+        if let lq, let to = lq.accounts.compactMap({ l.account($0) }).last {
+            let before = l.playProjection(today: today)!
+            l.answerPlay(lq, with: to, today: today)
+            let after = l.playProjection(today: today)!
+            let next = l.nextPlayQuestion(today: today, projection: after)
+            expect(next?.kind != .lump || next?.date != lq.date, "answering settles it")
+            let land = Day(when.year, when.month, 20)
+            expect(abs((after.balance(every.id, on: land) ?? 0) - (before.balance(every.id, on: land) ?? 0)) < 100_000, "nothing is pulled in ahead of it")
+            expect((after.balance(to.id, on: lq.date.adding(days: 3)) ?? 0) > (before.balance(to.id, on: lq.date.adding(days: 3)) ?? 0) + 20_000_000, "it goes to the account picked")
+        }
+        // Changing an answer brings its question back.
+        let first = e.rules.filter { e.isAppMadeTransfer($0) }.min { $0.schedule.start < $1.schedule.start }!
+        e.replay(from: first)
+        expect(!e.rules.contains { e.isAppMadeTransfer($0) }, "replaying from the first clears the rest")
+    }
+
+    /// Taking from an RRSP in a year you're still working: April bills only the tax the withdrawal adds. The pay's
+    /// own tax came off each pay, and none of it is billed again.
+    func workingYearTax() {
+        var d = Demo.make(today: today)
+        d.makeMovesScheduled(today: today)
+        d.startPlayOver()
+        let plan = d.resolvedRetirement!, everyday = d.everydayAccount(plan)!
+        guard let rrsp = d.accounts.first(where: { $0.registration == .rrsp }) else { expect(false, "the demo has an RRSP"); return }
+        let day = Day(today.year + 2, 6, 15)
+        let base = forecast(d).1, jobs = d.jobRuleIDs
+        expect(base.items.contains { it in
+            guard it.date.year == day.year, it.amount > 0, case .rule(let id) = it.source else { return false }
+            return jobs.contains(id)
+        }, "still paid by a job then")
+        expect(!base.items.contains { $0.id == "retire|tax|\(day.year)" }, "no bill in April with nothing taken out")
+        /// Tax on a withdrawal: what's held back and what April bills, as a share of it.
+        func share(_ amount: Cents) -> (Double, Bool) {
+            var e = d
+            e.rules.append(e.lumpTransfer(from: rrsp, to: everyday, on: day, amount: amount, today: today))
+            let p = forecast(e).1
+            var gross = 0.0, tax = 0.0
+            for it in p.items where it.date.year == day.year && it.accountID == rrsp.id {
+                if it.toAccountID == everyday.id { gross += Double(-it.amount) } else if it.id.hasPrefix("retire|held|") { gross += Double(-it.amount); tax += Double(-it.amount) }
+            }
+            let bill = p.items.first { $0.id == "retire|tax|\(day.year)" }
+            tax -= Double(bill?.amount ?? 0)
+            return (gross > 0 ? tax / gross : -1, gross > 0)
+        }
+        let (small, a) = share(100_000), (large, b) = share(1_500_000)
+        expect(a && b, "the withdrawals happen")
+        expect(small > 0.15 && small < 0.55, "a small one is taxed at about your top rate, not billed the whole year's gap: \(small)")
+        expect(large > 0.15 && large < 0.55 && abs(large - small) < 0.12, "a larger one at about the same: \(large) and \(small)")
+    }
+
+    /// A whole-balance transfer empties one account into another on its date, with no tax between two RRSPs.
+    func wholeBalance() {
+        var d = Demo.make(today: today)
+        d.makeMovesScheduled(today: today)
+        let rrsps = d.accounts.filter { $0.registration == .rrsp }
+        guard rrsps.count >= 2 else { expect(false, "the demo has two RRSPs"); return }
+        // The last day of a month, when the month's growth is paid in: none of it may stay behind.
+        let month = today.adding(months: 24)
+        let day = Day(month.year, month.month, Day.daysIn(month.year, month.month))
+        let before = forecast(d).1
+        d.rules.removeAll { $0.direction == .transfer && ($0.accountID == rrsps[0].id || $0.accountID == rrsps[1].id) }
+        let base = forecast(d).1
+        d.rules.append(d.lumpTransfer(from: rrsps[0], to: rrsps[1], on: day, amount: nil, today: today))
+        let p = forecast(d).1
+        _ = before
+        let after = day.adding(days: 2)
+        expect((p.balance(rrsps[0].id, on: after) ?? 1) == 0, "the first is empty: \(p.balance(rrsps[0].id, on: after) ?? -1)")
+        expect((p.balance(rrsps[0].id, on: day.adding(months: 13)) ?? 1) == 0, "and stays empty")
+        // Once emptied it isn't offered as an answer any more.
+        var e = d
+        e.startPlayOver()
+        var asked = 0
+        while let q = e.nextPlayQuestion(today: today, projection: e.playProjection(today: today)!), asked < 30 {
+            if q.date >= day { expect(!q.accounts.contains(rrsps[0].id), "not offered after it's emptied (\(q.kind) \(q.date))") }
+            guard let a = q.accounts.compactMap({ e.account($0) }).last, e.answerPlay(q, with: a, today: today) != nil else { break }
+            asked += 1
+        }
+        expect(asked >= 2 && asked < 30, "the questions come to an end: \(asked)")
+        let together = (base.balance(rrsps[0].id, on: after) ?? 0) + (base.balance(rrsps[1].id, on: after) ?? 0)
+        let now = (p.balance(rrsps[0].id, on: after) ?? 0) + (p.balance(rrsps[1].id, on: after) ?? 0)
+        expect(abs(together - now) < 50_000, "nothing lost to tax between two RRSPs: \(together) vs \(now)")
+        expect(!p.items.contains { $0.id.hasPrefix("retire|held|") && $0.date == day }, "no tax held back")
+    }
+}

@@ -1,0 +1,282 @@
+import Foundation
+
+// Investment reports from Wealthsimple: how each account has done (value against what you put in, week by week),
+// what it paid you and cost you, contribution room, and what it holds.
+
+/// One week of an account's history.
+public struct WSHistoryPoint: Codable, Hashable, Sendable {
+    public var date: Day
+    public var value: Cents
+    /// Everything put in less everything taken out, to that day.
+    public var netDeposits: Cents
+
+    public init(date: Day, value: Cents, netDeposits: Cents) { self.date = date; self.value = value; self.netDeposits = netDeposits }
+
+    public init?(json a: WSJSON) {
+        guard let d = (a["date"] as? String).flatMap({ Day(iso: String($0.prefix(10))) }),
+              let v = WSParse.money(a["netLiquidationValueV2"]) else { return nil }
+        self.init(date: d, value: v, netDeposits: WSParse.money(a["netDepositsV2"]) ?? 0)
+    }
+}
+
+public struct WSHistory: Codable, Hashable, Sendable {
+    public var accountID: String
+    public var points: [WSHistoryPoint]
+    public init(accountID: String, points: [WSHistoryPoint]) { self.accountID = accountID; self.points = points }
+}
+
+/// Something an account holds.
+public struct WSHolding: Codable, Hashable, Sendable, Identifiable {
+    public var id: String { accountID + "|" + securityID }
+    public var accountID: String
+    public var securityID: String
+    public var symbol: String
+    public var name: String
+    /// e.g. "EXCHANGE_TRADED_FUND", "EQUITY", "CRYPTOCURRENCY".
+    public var securityType: String
+    public var quantity: Double
+    /// What it's worth, in Canadian dollars.
+    public var value: Cents
+    /// What was paid for it, in Canadian dollars, when known.
+    public var bookValue: Cents?
+    /// The currency it trades in.
+    public var currency: String
+
+    public init(accountID: String, securityID: String, symbol: String, name: String, securityType: String, quantity: Double,
+                value: Cents, bookValue: Cents? = nil, currency: String = "CAD") {
+        self.accountID = accountID; self.securityID = securityID; self.symbol = symbol; self.name = name
+        self.securityType = securityType; self.quantity = quantity; self.value = value; self.bookValue = bookValue; self.currency = currency
+    }
+
+    public var gain: Cents? { bookValue.map { value - $0 } }
+
+    /// What kind of thing it is, for the mix.
+    public var kind: String {
+        let t = securityType.uppercased()
+        if t.contains("CRYPTO") { return "Crypto" }
+        if t.contains("FUND") || t.contains("ETF") { return "Funds (ETFs)" }
+        if t.contains("EQUITY") || t.contains("STOCK") { return "Stocks" }
+        if t.contains("BOND") || t.contains("FIXED") { return "Bonds" }
+        if t.contains("OPTION") { return "Options" }
+        return securityType.isEmpty ? "Other" : WSAccount.label(securityType)
+    }
+
+    /// Reads a position from FetchIdentityPositions. Its value is put in Canadian dollars using its share of the account
+    /// when it's priced in another currency.
+    public init?(json p: WSJSON, account: WSAccount) {
+        let sec = p["security"] as? WSJSON ?? [:]
+        guard let secID = sec["id"] as? String else { return nil }
+        let stock = sec["stock"] as? WSJSON ?? [:]
+        let qty = (p["quantity"] as? String).flatMap(Double.init) ?? (p["quantity"] as? NSNumber)?.doubleValue ?? 0
+        let total = p["totalValue"] as? WSJSON ?? [:]
+        let currency = (total["currency"] as? String) ?? (sec["currency"] as? String) ?? "CAD"
+        var value = WSParse.money(total) ?? 0
+        var book = WSParse.money(p["bookValue"])
+        if currency != "CAD" {
+            // percentageOfAccount is a percentage (0–100) of the account's value in its own currency.
+            let pct = (p["percentageOfAccount"] as? NSNumber)?.doubleValue ?? (p["percentageOfAccount"] as? String).flatMap(Double.init)
+            if let pct, let acct = account.value, value != 0 {
+                let cad = Cents((Double(acct) * pct / 100).rounded())
+                book = book.map { Cents((Double($0) * Double(cad) / Double(value)).rounded()) }
+                value = cad
+            } else { book = nil }
+        }
+        self.init(accountID: account.id, securityID: secID, symbol: (stock["symbol"] as? String) ?? secID,
+                  name: (stock["name"] as? String) ?? "", securityType: (sec["securityType"] as? String) ?? "",
+                  quantity: qty, value: value, bookValue: book, currency: currency)
+    }
+}
+
+extension WSAccount {
+    public static func label(_ type: String) -> String {
+        typeNames[type] ?? type.replacingOccurrences(of: "_", with: " ").lowercased().capitalizedFirst
+    }
+}
+
+// MARK: - Reports
+
+/// How an account (or all of them) has done.
+public struct InvestmentPerformance: Hashable, Sendable, Identifiable {
+    public var id: String
+    public var name: String
+    public var value: Cents
+    /// Put in less taken out, since the account opened.
+    public var netDeposits: Cents
+    public var growth: Cents { value - netDeposits }
+    /// Growth as a share of what's been put in.
+    public var simpleReturn: Double? { netDeposits > 0 ? Double(growth) / Double(netDeposits) : nil }
+    /// This year and the last 12 months: growth (not counting money put in or taken out), and as a rate.
+    public var thisYear: PeriodReturn?
+    public var lastYear: PeriodReturn?
+}
+
+public struct PeriodReturn: Hashable, Sendable {
+    public var from: Day, to: Day
+    public var gain: Cents
+    public var rate: Double?
+}
+
+/// Paid and charged in a year, from the synced activity.
+public struct InvestmentIncome: Hashable, Sendable {
+    public var year: Int
+    /// By month 1–12.
+    public var dividends: [Int: Cents] = [:]
+    public var interest: [Int: Cents] = [:]
+    public var fees: Cents = 0
+    public var rebates: Cents = 0
+    public var foreignTax: Cents = 0
+    public var totalDividends: Cents { dividends.values.reduce(0, +) }
+    public var totalInterest: Cents { interest.values.reduce(0, +) }
+    /// Fees less what's paid back, positive.
+    public var netFees: Cents { -fees - rebates }
+}
+
+public struct ContributionRoom: Hashable, Sendable {
+    public var year: Int
+    public var rrspRoom: Cents?
+    public var rrspUsed: Cents
+    public var tfsaRoom: Cents?
+    public var tfsaContributions: Cents
+    public var tfsaWithdrawals: Cents
+    public var rrspLeft: Cents? { rrspRoom.map { $0 - rrspUsed } }
+    public var tfsaLeft: Cents? { tfsaRoom.map { $0 - tfsaContributions } }
+}
+
+public enum InvestmentMath {
+    /// Growth over a period from weekly points: the change in value less the change in what was put in, against the
+    /// starting value plus half the money put in during it (a simple Dietz return).
+    public static func period(_ points: [WSHistoryPoint], from: Day, to: Day) -> PeriodReturn? {
+        let ps = points.sorted { $0.date < $1.date }
+        guard let end = ps.last(where: { $0.date <= to }) else { return nil }
+        let start = ps.last(where: { $0.date <= from }) ?? ps.first(where: { $0.date >= from })
+        guard let start, start.date < end.date else { return nil }
+        let flows = end.netDeposits - start.netDeposits
+        let gain = (end.value - start.value) - flows
+        let base = Double(start.value) + Double(flows) / 2
+        return PeriodReturn(from: start.date, to: end.date, gain: gain, rate: base > 0 ? Double(gain) / base : nil)
+    }
+
+    /// Several accounts' histories added up, week by week (each carried forward to dates it has no point for).
+    public static func combine(_ histories: [[WSHistoryPoint]]) -> [WSHistoryPoint] {
+        let sorted = histories.map { $0.sorted { $0.date < $1.date } }
+        let dates = Set(sorted.flatMap { $0.map(\.date) }).sorted()
+        return dates.map { d in
+            var v: Cents = 0, n: Cents = 0
+            for h in sorted { if let p = h.last(where: { $0.date <= d }) { v += p.value; n += p.netDeposits } }
+            return WSHistoryPoint(date: d, value: v, netDeposits: n)
+        }
+    }
+}
+
+extension AppData {
+    /// Each Wealthsimple account worth something, and all of them together (id "all"), best first.
+    public func investmentPerformance(today: Day) -> [InvestmentPerformance] {
+        guard let link = wealthsimple else { return [] }
+        let hist = Dictionary((link.history ?? []).map { ($0.accountID, $0.points) }, uniquingKeysWith: { a, _ in a })
+        func make(_ id: String, _ name: String, value: Cents, deposits: Cents, points: [WSHistoryPoint]) -> InvestmentPerformance {
+            InvestmentPerformance(id: id, name: name, value: value, netDeposits: deposits,
+                                  thisYear: InvestmentMath.period(points, from: Day(today.year, 1, 1), to: today),
+                                  lastYear: InvestmentMath.period(points, from: today.adding(days: -365), to: today))
+        }
+        let accts = link.accounts.filter { ($0.value ?? 0) != 0 && $0.currency == "CAD" && !$0.type.contains("CREDIT") }
+        var out = accts.map { a in
+            make(a.id, linkedName(a), value: a.value ?? 0, deposits: a.netDeposits ?? hist[a.id]?.last?.netDeposits ?? 0, points: hist[a.id] ?? [])
+        }.sorted { $0.value > $1.value }
+        if out.count > 1 {
+            out.insert(make("all", "All accounts", value: out.reduce(0) { $0 + $1.value }, deposits: out.reduce(0) { $0 + $1.netDeposits },
+                            points: InvestmentMath.combine(accts.map { hist[$0.id] ?? [] })), at: 0)
+        }
+        return out
+    }
+
+    /// The app account's name when linked, else Wealthsimple's.
+    public func linkedName(_ w: WSAccount) -> String { accounts.first { $0.wealthsimpleID == w.id }?.name ?? w.name }
+
+    /// The value of everything over time, against what was put in.
+    public func investmentHistory() -> [WSHistoryPoint] {
+        InvestmentMath.combine((wealthsimple?.history ?? []).map(\.points))
+    }
+
+    /// Dividends, interest, fees and foreign tax in linked Wealthsimple accounts, from the synced activity.
+    public func investmentIncome(year: Int) -> InvestmentIncome {
+        let linked = Set(accounts.filter { $0.wealthsimpleID != nil }.map(\.id))
+        var r = InvestmentIncome(year: year)
+        for t in transactions where linked.contains(t.accountID) && t.date.year == year
+            && (t.importHash ?? "").hasPrefix("ext|ws:") {
+            let p = t.payee
+            if p.hasPrefix("Dividend") { r.dividends[t.date.month, default: 0] += t.amount }
+            else if p == "Interest" || p == "Stock lending earnings" { r.interest[t.date.month, default: 0] += t.amount }
+            else if p.hasPrefix("Management fee") || p == "Fee" { r.fees += t.amount }
+            else if p.hasPrefix("Reimbursement") && t.amount > 0 { r.rebates += t.amount }
+            else if p == "Non-resident tax" { r.foreignTax += t.amount }
+        }
+        return r
+    }
+
+    /// Fees less rebates over the last 12 months, as a share of the account's average value.
+    public func feeRate(_ w: WSAccount, today: Day) -> Double? {
+        guard let app = accounts.first(where: { $0.wealthsimpleID == w.id }) else { return nil }
+        let from = today.adding(days: -365)
+        let net = transactions.filter { $0.accountID == app.id && $0.date > from && $0.date <= today
+            && ($0.payee.hasPrefix("Management fee") || ($0.payee.hasPrefix("Reimbursement") && $0.amount > 0)) }
+            .reduce(0) { $0 + $1.amount }
+        let pts = (wealthsimple?.history ?? []).first { $0.accountID == w.id }?.points.filter { $0.date > from } ?? []
+        let avg = pts.isEmpty ? Double(w.value ?? 0) : Double(pts.reduce(0) { $0 + $1.value }) / Double(pts.count)
+        guard net < 0, avg > 0 else { return nil }
+        return Double(-net) / avg
+    }
+
+    /// RRSP room from your notice of assessment and TFSA room you entered, against this year's contributions.
+    public func contributionRoom(year: Int) -> ContributionRoom {
+        let est = taxEstimate(year: year)
+        let ws = wealthsimple?.tax(year)
+        let rrspRoom = payroll.flatMap { $0.rrspRoomYear == year ? $0.rrspRoom : nil }
+        let tfsaRoom = wealthsimple.flatMap { $0.tfsaRoomYear == year ? $0.tfsaRoom : nil }
+        return ContributionRoom(year: year, rrspRoom: rrspRoom, rrspUsed: est?.rrspDeduction ?? (ws?.rrspContributions ?? 0),
+                                tfsaRoom: tfsaRoom, tfsaContributions: ws?.tfsaContributions ?? 0, tfsaWithdrawals: ws?.tfsaWithdrawals ?? 0)
+    }
+
+    /// Holdings across accounts, added up by security, biggest first.
+    public func combinedHoldings() -> [(holding: WSHolding, accounts: [String])] {
+        guard let link = wealthsimple else { return [] }
+        var by: [String: (WSHolding, [String])] = [:]
+        for h in link.holdings ?? [] {
+            let name = link.accounts.first { $0.id == h.accountID }.map(linkedName) ?? h.accountID
+            if var e = by[h.securityID] {
+                e.0.quantity += h.quantity; e.0.value += h.value
+                e.0.bookValue = e.0.bookValue.flatMap { a in h.bookValue.map { a + $0 } }
+                e.1.append(name)
+                by[h.securityID] = e
+            } else {
+                var c = h; c.accountID = "all"
+                by[h.securityID] = (c, [name])
+            }
+        }
+        return by.values.map { (holding: $0.0, accounts: $0.1.sorted()) }.sorted { $0.holding.value > $1.holding.value }
+    }
+
+    /// Managed portfolios, whose funds Wealthsimple doesn't list as holdings: each with the funds its dividends came from
+    /// in the last year.
+    public func managedPortfolios(today: Day) -> [(account: WSAccount, funds: [String])] {
+        guard let link = wealthsimple else { return [] }
+        let held = Set((link.holdings ?? []).map(\.accountID))
+        return link.accounts.filter { w in
+            (w.value ?? 0) > 0 && !held.contains(w.id) && (w.type.contains("MANAGED") || w.type.contains("PORTFOLIO"))
+                && !w.type.contains("HISA") && !w.type.contains("CREDIT")
+        }.map { w in
+            let app = accounts.first { $0.wealthsimpleID == w.id }?.id
+            let funds = Set(transactions.filter { $0.accountID == app && $0.date > today.adding(days: -365) && $0.payee.hasPrefix("Dividend: ") }
+                .map { String($0.payee.dropFirst("Dividend: ".count)) })
+            return (w, funds.sorted())
+        }.sorted { ($0.account.value ?? 0) > ($1.account.value ?? 0) }
+    }
+
+    /// Cash not in any holding: savings and cash accounts, and what self-directed accounts haven't invested.
+    public func uninvestedCash(today: Day) -> Cents {
+        guard let link = wealthsimple else { return 0 }
+        let held = Dictionary(grouping: link.holdings ?? [], by: \.accountID).mapValues { $0.reduce(0) { $0 + $1.value } }
+        let managed = Set(managedPortfolios(today: today).map(\.account.id))
+        return link.accounts.filter { $0.currency == "CAD" && !$0.type.contains("CREDIT") && !managed.contains($0.id) }
+            .reduce(0) { $0 + max(0, ($1.value ?? 0) - (held[$1.id] ?? 0)) }
+    }
+}

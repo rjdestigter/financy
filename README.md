@@ -1,0 +1,333 @@
+# Finances
+
+A personal finance app for the Mac that replaces the "Finances" Google Sheet: accounts, recurring items, a
+day-by-day cash projection, the mortgage schedule, a budget, and statement import.
+
+## Build and run
+
+```bash
+scripts/build-app.sh --open      # builds build/Finances.app and opens it
+scripts/build-app.sh --install   # …or copies it to /Applications (the MCP server runs from there) and opens it
+swift run EngineChecks           # checks the engine, on a made-up household
+swift run EngineChecks report    # prints the projection, low point and payoff
+```
+
+Only the Command Line Tools are needed, not Xcode.
+
+## Layout
+
+- `Sources/FinanceCore`: the engine, with no UI.
+  - `Day`: calendar dates with no time zones.
+  - `Holidays`: Alberta and federal holidays, tracked separately for banks and payroll.
+  - `ScheduleEngine`: recurring dates, including moves off weekends and holidays.
+  - `Mortgage`: interest accrued daily with semi-annual compounding, charged on each payment date.
+  - `Projection`: daily balances for every account. Credit cards are paid according to each card's habit setting.
+    Savings earn interest, investments their expected return, and assets (a home, a car) change by their
+    expected yearly rate, which can be negative. Mortgage payments stop at payoff (the property
+    tax carries on) and loan payments stop once the loan is repaid, so the Plan screen and the 5, 10 and 20 year ranges in Cash flow stay sensible.
+  - `Snapshot` (`SnapshotEngine`, `PeriodSnapshot`): a day or a week at a glance, for the Calendar screen. Every
+    account's balance at the start and end: days before today are worked back from the last known balance through the
+    recorded transactions (unknown before an account's history starts; approximate for investments and assets, whose
+    value also moves on its own; the mortgage follows its schedule). Today and later come from the forecast (the
+    regular one for the next year, then the 20-year one). It lists what happened or is expected (a transfer typed in
+    by hand shows once), money in and out (not counting transfers or investment growth), spending by top-level
+    category, each day's cash on hand, and any cash account dipping below its alert or zero.
+  - `Import`: reads Servus and CIBC CSV exports. It skips duplicates, applies payee rules and matches transactions to scheduled items.
+  - `Categories`: the category tree (up to three levels, `parentID`), with add, move, merge, archive and delete, and
+    the migration from version 1's group names. The app files mortgage payments and interest by `role`, not by name.
+  - `Budget`: monthly planned, spent and still-scheduled amounts. A category's planned amount is its own budget plus
+    the budgets of the categories inside it.
+    A category bills are filed under (Enmax › Electricity, say) is planned from the bills paid that month instead:
+    the bill once it's in, otherwise the estimate (`AppData.billPlan`).
+    Mortgage › Interest, Principal and Property tax are planned the same way, from each month's payment (`AppData.mortgagePlan`).
+  - `MortgageSplitter`: each regular mortgage payment, once it's recorded (marked paid, recorded automatically or imported),
+    is split into Interest, Principal and Property tax lines (`AppData.splitMortgagePayments`). The split comes from
+    the bank's own numbers when the mortgage statement shows the balance before and after the payment. Otherwise
+    it comes from the Mortgage screen's schedule for later payments, or is worked back from the last known balance
+    for earlier ones. The mortgage account's side of a payment isn't counted in the budget, and nor is the receiving
+    side of a transfer you type in.
+  - `Payroll` (pay statements): each statement is kept on its job (`AppData.payroll` for the main one,
+    `AppData.otherJobs` for the rest; `AppData.jobs` is all of them) with its PDF, and its deposit is split
+    into gross pay (Salary) and what came off it (Payroll deductions › Income tax, CPP, EI, RRSP, Benefit premiums).
+    `PayrollEngine` works out future pays the CRA way (T4127 option 1, Alberta) with each year's tables
+    (`PayrollTables`: 2026 and 2027): CPP, CPP2 and EI until their yearly maximums, then income tax with credits that
+    hold once they're reached. The employer's RRSP match is a taxable benefit and an RRSP contribution, so it comes off
+    taxable income. A statement's year-to-date figures set where the year stands. Checked against the 20 statements
+    of 2026: tax, CPP, CPP2 and EI to the cent on 16, within a cent on the rest. The pay deposit's recurring item
+    follows the forecast in the projection and matching, and the payroll categories are planned from it on the
+    Budget screen. `taxEstimate(year:)` gives the year's tax against what's withheld, for the Pay screen, across every
+    job: each employer withholds and takes CPP and EI as if it were your only job, so the estimate shows what's owing
+    and refunds CPP, CPP2 and EI paid past the year's maximums. A job without statements is worked out from its gross
+    a pay (`SalaryStep`, in today's dollars) and pays a year; a statement filed for it takes over, the way it does for
+    the main job. A job that starts later pays the gross you set when it starts, with raises only after that, and
+    the Pay screen shows its taxes from the year it starts. Statements go to the job whose employer or deposit item
+    they name (`filePayStatement`).
+    A split transaction counts each line (`LineItem`) under its own category; what the lines don't cover stays under
+    the transaction's category (`Transaction.allocations`). `BudgetEngine.entries` lists what's behind a budget row.
+  - `Bills`: utility bills. A recurring item can have a bill template: meters (kWh, GJ, m³) with typical use for
+    each month, and lines worked out per unit, per day, both, the same each bill, or as a tax on the other lines,
+    optionally ending on a date (a promotion). The bills you receive are kept on the item. The payment a bill is
+    due on uses the bill's exact amount and lines; later payments are estimated from the template. While the
+    template follows its bills, every new bill refits it: the latest bill's prices, a least-squares fit for
+    daily-plus-usage charges, and use averaged by the month it's paid (gaps filled from the months either side).
+    A statement payment that matches a received bill takes its lines. A bill added after its payment was recorded
+    updates that payment: its lines, and its amount too when the app recorded it from the estimate. The Bills screen shows the history and
+    price changes, and lets you edit the template.
+  - `Catalog`: the things you buy. Each item has a name, a category, a unit and the other ways it's written on
+    receipts; a line on a split transaction links to an item (`LineItem.itemID`) when its name matches, ignoring
+    case and punctuation. That gives each item a purchase history and a price per unit over time. Items can be
+    merged (one product under two names) or deleted (their lines stay).
+  - `Receipts`: reads receipt files (`docs/receipt-format.md`, example in `docs/example-receipt.json`). A receipt's
+    products join the catalogue at once (discounts and taxes don't). It's matched to the card or bank transaction
+    with the same amount, from the day before to five days after; the store's name or the card's last four digits
+    settle a tie. A matched transaction is split into the receipt's lines. A receipt with no transaction yet waits
+    and is matched when the statement is imported, or can be recorded as paid in cash.
+  - `BillFiles`: reads bill files (`docs/bill-format.md`) and files each on its recurring item, linking lines to
+    the template by name.
+  - `Assistant`: the tools an AI assistant uses (receipts, bills, setting up a biller), run by the app against its own
+    data, and `BillDocuments`, the copies of bills' PDFs in Documents/ beside the data file.
+  - `AssistantRead`: the tools that show an assistant balances, a day or week, and the budget. Off until you turn
+    on Settings → AI assistants (`Settings.claudeReads`); they answer from the app's own forecast and change nothing.
+  - `AssistantAct`: the chores an assistant can do (mark as paid, skip, file under a category, set a balance), each
+    through `Manual`, the same code as the app's own buttons. Off until you turn on Settings → AI assistants
+    (`Settings.claudeActs`).
+  - `AssistantSocket`: the local socket (finances.sock beside the data file) the app listens on for finances-mcp.
+    `AssistantRelay` is what goes over it: the app's tool list (with a fingerprint, so the connector can tell
+    the AI app when it changes) and tool calls, each carrying the relay version and the AI app's name.
+    `AssistantClient` tidies that name for the banner ("Claude marked…", or "An assistant…" when none is given).
+  - `Inbox`: the folder beside the data file that older connectors used; the app still imports from it.
+  - `Seed`: the empty file a new profile starts from.
+- `Sources/Finances`: the SwiftUI app, one file per screen. `DesignSystem.swift` holds the colours (light and
+  dark), type scale, spacing and shared pieces such as rows, fields and money text; screens use only those.
+- `Sources/FinancesMCP`: `finances-mcp`, the MCP server that relays an AI assistant's tool calls (Claude's, or any other MCP app's) to the app, opening it if needed
+  (`docs/mcp.md`). The build script copies it into the app.
+- `Tests/EngineChecks`: the checks, as a runnable program, because Swift Testing's macros aren't in the Command Line Tools.
+
+## Data
+
+Everything is saved in one file, `~/Library/Application Support/Finances/finances.json`, and the previous
+version is kept as `finances.backup.json`. Nothing connects to a bank, except Wealthsimple once you sign in (below).
+
+How balances work: each account has a known balance as of a date (from a statement with a running balance, or
+set by hand with Update balance). Today's balance is that plus every transaction dated after it, plus any entry
+typed in after the balance was set and dated up to a week before it (older ones were already in that balance). When a statement arrives, its row replaces a matching typed-in entry
+(same account and amount, within a week), keeping how you filed it. A recurring item can be set to record itself:
+on launch and when the date changes, each occurrence that's due is recorded once as scheduled (`Manual.autoRecord`). Manual changes live in
+`Sources/FinanceCore/Manual.swift` and `Sources/Finances/ManualViews.swift`.
+
+## Profiles
+
+The **Profile** menu keeps separate sets of finances. Each profile has its own data file, documents, assistant socket and Wealthsimple sign-in (its own Keychain item). The app opens one profile at a time; switching saves, quits and reopens on the other one.
+
+- **Personal** is your own profile. It stays in `~/Library/Application Support/Finances/`. The others are in `Profiles/<id>/` inside that folder. `profiles.json` lists them and says which one opens.
+- **New Profile…** starts with one chequing account and the usual categories, with none of your data.
+- **New Demo Profile** makes up a Calgary household (`Demo.swift`): about two years of activity, pay statements, a mortgage, bills, investments and holdings. The same date always gives the same data. **Rebuild Demo Data…** makes it again up to today.
+- **Export a Copy…** saves the open profile as a JSON file. **Open a Data File as a Profile…** makes a new profile from such a file. To share the demo, export it from the Demo profile and send the file, or send the app: anyone can choose New Demo Profile.
+- **Delete This Profile…** moves the profile's folder to the Trash and removes its Wealthsimple sign-in. Personal can't be deleted.
+- finances-mcp talks to whichever profile is open.
+
+## Wealthsimple
+
+Settings › Wealthsimple signs in (you type your email, password and two-step code, or approve it in the Wealthsimple
+app) with a read-only scope, `invest.read trade.read tax.read`. The password goes to Wealthsimple only; the session's
+tokens are kept in the Keychain (item "local.finances.app.wealthsimple"). The protocol is ported from
+[ws-api](https://github.com/gboudreau/ws-api-python) (`Sources/FinanceCore/WealthsimpleClient.swift`); it's
+Wealthsimple's private web API, so it can change without notice. Only Wealthsimple hosts are called.
+
+A sync (Sync now, or at launch when it's been four hours) reads every account and the year's activity:
+- linked app accounts take Wealthsimple's value as their balance;
+- activity in linked accounts from the "bring in activity from" day becomes transactions, deduplicated by
+  Wealthsimple's id (`ext|ws:<id>`); bank transfers and moves between accounts are transfers, interest and dividends
+  go under Income › Interest & dividends, and buying and selling is left out;
+- across all accounts, the calendar year's RRSP deposits (not ones through payroll) and interest and dividends outside
+  registered accounts go to the Pay screen's tax estimate (`AppData.applyWealthsimple`, `Sources/FinanceCore/Wealthsimple.swift`).
+  Dividends are counted as ordinary income (the dividend tax credit isn't modelled) and only CAD activity is counted.
+
+The Investments screen (`Sources/Finances/InvestmentsView.swift`, `Sources/FinanceCore/Investments.swift`) uses the same
+sync, which also reads each account's weekly value and net deposits (`FetchAccountHistoricalFinancials`) and its holdings
+(`FetchIdentityPositions`). Period returns are simple Dietz: growth over the period less money moved in or out, against the
+starting value plus half the net flow. Managed portfolios don't list their holdings through this API, so they appear as one
+line each, named from the funds whose dividends they paid. TFSA room is entered by hand (from CRA My Account); TFSA
+contributions count money in from outside your TFSAs.
+
+## Notes
+
+- To try something without touching your data, run a copy on another data file and date:
+  `open -n build/Finances.app --env FINANCES_DATA=/tmp/test.json --env FINANCES_TODAY=2026-12-07`
+  (add `--env FINANCES_SCREEN=cashFlow --env FINANCES_ACCOUNT=EQ` to open on a screen and account, and
+  `--env FINANCES_IMPORT=/path/a.json:/path/b.csv` to import files at launch)
+
+- In this SDK, SwiftUI's `@State` is a macro, and the Command Line Tools don't include its plugin.
+  `scripts/unmacro_state.py` rewrites `@State var x = v` into a plain `State<T>` property.
+  Run it on any new view file before building.
+- Not built yet: importing card PDF statements, reports, pension projection, and a "Found in your
+  statements" section for spotting recurring items automatically. Bills are read from their PDFs by an AI assistant through
+  the MCP server, not by the app itself.
+- One rule for what a payment will be (`RecurringRule.expectedPayment`): the forecast, statement matching and the
+  Recurring screen all use it, so a bill's payment is the bill, else its estimate, everywhere.
+- **Rises each year** (`RecurringRule.rises`, `AmountRise`): a recurring item's amount, or its bill estimate line by
+  line, grows each January 1 after the day it was set, with inflation (the retirement plan's, 2.1% unless changed) or
+  a rate of its own, in Cash flow, Budget and Plan. A bill that's arrived keeps its own amount, and
+  changing the amount makes it today's dollars again.
+- A statement's copy of a payment replaces the one recorded for it (by you, or by the app automatically): by the
+  same amount within a week, or by being matched to the same scheduled payment even when the amount differs.
+
+## Retirement
+
+**One forecast** (`RetirementPlan.oneForecast == true`, the mode every plan is converted to on load by
+`FinanceData.makeOneForecast`; the sections below that describe a plan "taking over" are the older mode, kept only
+so old files convert and its checks still run with `Demo.make(today:, oneForecast: false)`):
+
+- There is no switch date and no main job. `takeover(today:)` is today, `endsAtTakeover` is always false, and no
+  "Living costs" items are made. Every recurring rule runs by its own schedule, on Retirement as on Recurring.
+- The money rules (cushion, put extra away, take from accounts in order) apply from day 0. They only shape the
+  forecast; nothing moves real money.
+- The whole app reads one projection run to the end of the plan (`Store.longRangeMonths`), so Calendar, Cash flow,
+  and Plan agree. (The old Long term screen is gone: its net worth chart and debts are on Plan, in
+  `NetWorthChart.swift` and `PlanRail`; pick 5, 10 or 20 years above the chart. The sidebar calls the screen "Plan";
+  the code still says retirement.)
+- The home sale has a date (`HomeSale.date`; `RetirementPlan.saleDay`). An item ends with the sale only when it's in
+  `HomeSale.stops` and its own end isn't earlier.
+- An expense with no end runs for life and is flagged (`openEndedExpenses`) unless `RecurringRule.runsForLife`.
+- CPP comes from the Service Canada figures at 60, 65 and 70 (`cppMonthlyAt60`, `cppAt65` a year, `cppMonthlyAt70`),
+  interpolated by start age.
+- The helpers: `roomToSpend` (most you can spend, as an "Extra spending" rule) and `endJobs(byAge:)` (earliest your
+  jobs can end).
+- Conversion ends open-ended saving transfers the day before the old takeover, turns each spending phase's amount
+  above today's recurring expenses into an "Extra spending" rule, and stores `oneForecastNotes`, shown once.
+  `FINANCES_OLD_PLAN=1` with `FINANCES_WRITE_DEMO` writes a pre-conversion demo file to test it.
+- **Nothing moves by rule** (`AutoMoves.scheduled == true`, set on load by `makeMovesScheduled` in
+  `ScheduledMoves.swift`): the money rules above are converted once into ordinary monthly transfer rules, and the
+  forecast is literal from then on. A transfer out of an RRSP has tax held back in the forecast; the money has run out
+  on a day everything spendable adds up to less than zero. `planGaps` flags accounts that go short and cash piling up
+  in the everyday account (above twice `cushion` plus $10,000), and `draftTransfer` makes the transfer that fixes one.
+  The older rule mode still runs when the flag is unset, for its checks.
+- The Recurring screen is called **Scheduled** in the app (the code still says recurring). One-time items
+  (`Recurrence.once`) get their own group, and the + menu adds repeating or one-time items and transfers.
+- The screen is `RetirementPlanView` (chart and timeline, with `PlanRail` beside them) and `OneForecastView.swift`.
+
+The Retirement screen answers one question: does your money last, counting every account? You say what you want to
+live on. From the day you stop working, the plan pays it and moves money between your accounts by itself; you don't
+schedule withdrawals.
+
+- **The answer** is at the top: "Your money lasts past 92" with what's left, or "Your money runs out at 81", and the
+  same for the other two sets of returns. **Find the Most I Can Spend** and **Find the Earliest I Can Stop Work** work
+  an answer out and set it for you to try.
+- **Your timeline** has every income and expense as a bar across your ages: jobs, other income, workplace pensions,
+  CPP (60 to 70), OAS (65 to 70), the home sale, the phases of what you live on, and expenses with dates of their own
+  (the mortgage, loans, anything with an end date). Drag the end of a bar (it snaps to whole ages), or pick a bar and
+  use its steppers or exact date.
+- **Trying a change**: a change here is saved straight away, and a bar at the bottom of the window shows before and
+  after with **Keep It** and **Put It Back** (which restores the plan and the dates of your recurring items). Moving
+  your main job's last day also moves items that ended that day or started the day after, and says which.
+- **What you want to live on** (`RetirementPlan.spending`, `SpendingPhase`) is one figure a month, after tax, in
+  today's dollars, split into phases by age. It starts at what your recurring expenses with no end date come to now.
+- **How money moves** (`RetirementPlan.moves`, `AutoMoves`) is three rules, set once: keep a cushion in your everyday
+  account; once a month anything above it goes to an account you choose (a savings account or investments outside a
+  plan; a TFSA or RRSP isn't offered because contribution room isn't tracked); and when the everyday account runs
+  short, take from your other accounts in an order, each used up before the next. The usual order is other chequing,
+  savings, investments outside a plan, RRSPs, then TFSAs; you can reorder them or untick one to leave it alone.
+  Another bank account that would be overdrawn is covered from the everyday account.
+- **One thing can go wrong**: every account together can't cover what you spend. That's the only warning, with the
+  age. An account running empty isn't one; the next takes over.
+
+The plan **takes over** (`RetirementPlan.takeover`) the day after your main job's last day, or on a birthday set under
+Your plan when there's no last day. From that day:
+
+- recurring expenses with no end date stop and the spending figure takes their place (a monthly "Living costs" item
+  from the everyday account, rising with inflation);
+- recurring transfers into or out of savings and investment accounts with no end date stop, and so does money with no
+  end date that lands straight in an RRSP or TFSA (a contribution), because the plan moves money itself;
+- anything with an end date, one-off items, the mortgage, loans, what stops when your home's sold, and income carry on
+  as scheduled.
+
+A job with no last day is counted for life, which makes any plan last, so the screen says so and offers to end it at
+the age the plan takes over.
+
+There's one engine (`RetirementAuto.swift`, and the day-by-day balance pass in `Projection.swift`). Every year on the
+screen is read from the same forecast as Cash flow and Long term, run on to the age you plan to, and turned into
+today's dollars at the plan's inflation:
+
+- **Jobs and other income** run until their own end dates. A job's pay counts as work at its gross. Its own tax
+  came off each pay, so in the April settlement it only sets the bracket the rest falls in.
+- **CPP, OAS and pensions** are paid by age.
+- **Tax**: an RRSP withdrawal is sized so that what you need arrives after the bank's withholding (10, 20 or 30%), a
+  quarter of a withdrawal from investments outside a plan is taxed (for the growth in them), and a TFSA or bank
+  account isn't. Each year's tax counts all of it (pay, other income, withdrawals, CPP, OAS, pensions), with the age
+  amount, pension credit and OAS clawback; the rest of the year's tax (or a refund) is settled on April 30. What's
+  settled is the tax beyond a job's pay: any gap between this estimate and what payroll took off isn't billed. In
+  a year before you retire, other income is left as entered too, so an RRSP withdrawal while you're still working
+  is billed only the tax it adds. From the year you retire, other income is taxed in full.
+- Savings grow at each account's rate in the chosen scenario the whole way. The conservative and optimistic cases
+  change only investment returns and what your home is worth (`AccountKind.hasScenarioRates`); a savings account
+  earns its own rate in every scenario.
+
+"What this does, year by year" shows what follows from the timeline and the rules: what you spend, what comes in, tax,
+what's taken from savings and from which accounts, and all your money. Not modelled: a spouse's CPP, OAS or
+pension unless you add it as income, RRIF minimums from 72, pension income splitting, and TFSA or RRSP contribution
+room.
+
+A plan from before this, with withdrawal periods you scheduled (`RetirementPlan.drawdown`), becomes an automatic one
+when the app opens it (`makeRetirementAutomatic`): the periods stay in the data file, unused, and the screen says so
+once.
+
+"What this is based on" lists every input, where it comes from and where to change it. The government amounts and
+rules of thumb (CPP maximum, OAS, clawback threshold, CPP-estimate assumptions) can be changed there; tax brackets and
+credits are the built-in 2026 tables. `swift run EngineChecks retirement` prints the demo's numbers, and
+`swift run EngineChecks audit <data file>` what the engine sees in a real file.
+`FINANCES_WRITE_DEMO=<path> swift run EngineChecks` writes the made-up demo household to a data file, for a test copy.
+
+### Your job, raises and payroll RRSP
+
+Pay can hold several jobs: **Add a job** picks the income item the pay comes in by, the employer, the gross a pay and
+how many pays a year; a switcher at the top moves between them. Each has a **Your job** section. Its **last day** is
+the pay item's end date: pay stops after it. **Raise each year**
+grows forecast pays from a month you choose (January by default), starting after your last statement; "Match
+inflation" sets it to the plan's inflation. **RRSP from each pay goes to** puts each pay's RRSP contributions, yours
+and your employer's, into that account on pay day until your last day, so you don't need a recurring item for them
+(Retirement flags one that would count them twice).
+
+Recurring lists what the forecast makes from Pay and Retirement (payroll RRSP, what you live on by phase, the plan's
+own moves, CPP, OAS, pensions, a home sale and rent) at the bottom, read-only, with a link to where each is set. An
+item the plan takes the place of says so on its row.
+
+### Selling your home
+
+Under **Selling your home** on Retirement: the home account, the age (sold on that birthday), selling costs (5%),
+the account the money goes into, the recurring items that stop with it (utilities, insurance) and monthly rent in
+today's dollars. In the forecast the home is sold for its forecast value, less costs and whatever is left on the
+mortgage; the mortgage and its payments stop, the rest goes into the account (tax-free, as a principal residence),
+and rent starts the month after, rising with inflation. The retirement forecast adds the proceeds to savings at that
+age and takes the rent out of them each year after.
+
+## Play your plan
+
+Plan opens with "Play your plan" (`Sources/Finances/PlayPlan.swift`): every bank and investment account as one
+stacked river over your life, in today's dollars. The forecast plays forward and stops at the first moment money
+has to move that no transfer covers, and asks one question (`Sources/FinanceCore/PlanPlay.swift`):
+
+- **Short**: the everyday account goes below zero. Each answer is an account to top it up from, shown with how
+  long it lasts and what it takes (with the tax held back, from an RRSP). The first top-up is told apart from the
+  rest: it also brings the everyday account back up to the comfortable amount, so it's the large one. "A month"
+  is the rest of the first year over all eleven months, not only the months something moved. It can still be
+  more than the headline's need, because extra in a good month is still moved out by the transfer that takes
+  extra, and comes back in a lean one.
+- **Extra**: cash piles up in the everyday account. Each answer is where it goes each month.
+- **A lump**: one month's extra is far larger than usual (a home sale). Each answer is where it goes, and extra
+  after it goes there too.
+
+Each answer becomes one as-needed transfer (`RecurringRule.asNeeded`). An account a whole-balance transfer has
+emptied isn't offered as an answer from that day on. A new top-up takes over from the one before it, which ends the day before. Questions are worked out
+from the forecast every time, earliest first, so an answer can't open a gap before it. Pointing at an answer
+draws the years that follow on the river. "Answer the Rest for Me" answers what's left by a plain rule (when
+short, the account with the most in it). "Change" on a transfer takes it and the later app-made ones away, so
+its question comes up again. "Start Over" takes away every transfer the app made. Every change is a trial with
+Put It Back, which restores every scheduled item as it was.
+
+An as-needed transfer into the everyday account tops it up each month to the comfortable amount for the month
+ahead, while the source has money; out of it, it moves what's above that amount (`Projection.swift`).
+
+You can also move money yourself, once: a set amount in today's dollars, or **everything in an account**
+(`RecurringRule.wholeBalance`), which moves whatever is there on the day so two accounts become one. Between two
+RRSPs no tax is held back; out of an RRSP into a bank account it is. The month's growth so far goes with
+it, so the account is left at exactly zero.

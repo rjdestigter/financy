@@ -1,0 +1,682 @@
+import Foundation
+import AppKit
+import SwiftUI
+import Observation
+import FinanceCore
+
+/// Owns the data file, recomputes the projection on every change and saves shortly after.
+@MainActor @Observable
+final class Store {
+    var data: AppData {
+        didSet { edits += 1; recompute(); scheduleSave() }
+    }
+    /// Counts every change to the data, to tell whether anything else changed it between two of an assistant's.
+    @ObservationIgnored private var edits = 0
+    /// One assistant's changes while its banner is still up and nothing else has touched the data: Undo takes back the
+    /// whole run, so several in a row (three bills marked paid) aren't left half undone.
+    @ObservationIgnored private var assistantRun: (before: AppData, count: Int, edits: Int, text: String, who: String?)?
+    private(set) var projection: Projection
+    private(set) var today: Day
+    var message: String? {
+        didSet { undoAction = nil }
+    }
+    /// Offered as Undo in the banner, for the change the message describes.
+    private(set) var undoAction: (() -> Void)?
+
+    func notify(_ text: String, undo: (() -> Void)? = nil) {
+        message = text
+        undoAction = undo
+    }
+    var lastImport: ImportOutcome?
+    /// What an assistant last read through the connector, which one (nil if it gave no name) and when, shown in
+    /// Settings. Not kept between launches.
+    var lastAssistantRead: (who: String?, what: String, date: Date)?
+    /// Wealthsimple sign-in and sync.
+    @ObservationIgnored let wealthsimple: WealthsimpleModel
+    /// The profile that's open; a test copy (FINANCES_DATA) has none.
+    @ObservationIgnored let profile: Profile?
+
+    // Navigation, shared so any screen can send you somewhere specific.
+    var screen: Screen = .overview
+    /// Account shown in Cash flow; nil means the main chequing account.
+    var cashFlowAccount: UUID?
+    /// Rule to select when Recurring opens.
+    var focusRule: UUID?
+    /// The job to show when Pay opens, by its deposit item.
+    var focusJob: UUID?
+    var showImporter = false
+    /// Account to expand when Settings opens.
+    var focusAccount: UUID?
+    /// Scroll Settings to Categories, and open this one if set.
+    var focusCategories = false
+    var focusCategory: UUID?
+    /// The day Calendar shows (today when nil), and whether it shows that day's whole week.
+    var snapshotDay: Day?
+    var snapshotWeek = false
+
+    /// Opens Calendar on a day, as a day or as its week.
+    func openDay(_ d: Day, week: Bool? = nil) {
+        snapshotDay = d
+        if let week { snapshotWeek = week }
+        screen = .day
+    }
+
+    /// The first day of the week on this Mac, 1 for Monday through 7 for Sunday.
+    var firstWeekday: Int { let f = Calendar.current.firstWeekday; return f == 1 ? 7 : f - 1 }
+
+    /// A day or a week at a glance. The regular forecast covers the next year; past that the long one is used.
+    func snapshot(from start: Day, through end: Day) -> PeriodSnapshot {
+        SnapshotEngine.snapshot(data, end <= projection.through ? projection : longRange, from: start, through: end)
+    }
+    /// The last day there's a forecast for.
+    var forecastEnd: Day { projection.today.adding(months: longRangeMonths) }
+    /// How far the long forecast runs: to the end of your retirement plan when there is one, and at least twenty years.
+    /// One forecast, so the calendar, Long term and Retirement all read the same one.
+    var longRangeMonths: Int {
+        let least = Store.longRangeYears * 12
+        return data.resolvedRetirement.map { max(least, data.retirementProjectionMonths($0, today: today)) } ?? least
+    }
+
+    func openAccountSettings(_ account: UUID) {
+        focusAccount = account
+        screen = .settings
+    }
+    /// The transaction sheet, when open.
+    var entry: EntryDraft?
+    /// The balance sheet, when open.
+    var balanceFor: BalanceRequest?
+
+    func open(_ s: Screen, account: UUID? = nil, rule: UUID? = nil) {
+        if let account { cashFlowAccount = account } else if s == .cashFlow { cashFlowAccount = nil }
+        if s == .pay { focusJob = rule } else if let rule { focusRule = rule }
+        screen = s
+    }
+
+    /// System, light or dark. Stored on this Mac only.
+    var appearance: Appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
+        didSet {
+            UserDefaults.standard.set(appearance.rawValue, forKey: "appearance")
+            appearance.apply()
+        }
+    }
+
+    @ObservationIgnored private let file: DataFile
+    @ObservationIgnored private var socket: Int32?
+    /// Inbox files that couldn't be moved out after importing, so they aren't imported again.
+    @ObservationIgnored private var inboxHandled: Set<String> = []
+    @ObservationIgnored var documents: BillDocuments { BillDocuments(dataFile: file.url) }
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+
+    /// For trying the app out: FINANCES_DATA points at another data file and FINANCES_TODAY (yyyy-mm-dd) sets the date.
+    static let testFile: URL? = ProcessInfo.processInfo.environment["FINANCES_DATA"].map { URL(fileURLWithPath: $0) }
+    static func currentDay() -> Day {
+        ProcessInfo.processInfo.environment["FINANCES_TODAY"].flatMap { Day(iso: $0) } ?? Day.today()
+    }
+
+    init(file: DataFile? = nil) {
+        let profile = Store.testFile == nil ? ProfileStore.standard.current : nil
+        let file = file ?? DataFile(url: Store.testFile ?? profile.map { ProfileStore.standard.dataURL($0.id) })
+        self.file = file
+        self.profile = profile
+        wealthsimple = WealthsimpleModel(keychainAccount: ProfileStore.keychainAccount(profile?.id ?? "test"))
+        let today = Store.currentDay()
+        self.today = today
+        var loaded: AppData
+        var note: String?
+        if file.exists {
+            do { loaded = try file.load() }
+            catch {
+                loaded = Store.startingData(profile, today: today)
+                note = "Couldn't read your data file, so the app started from the starting data. Your file is untouched at \(file.url.path). (\(error.localizedDescription))"
+            }
+        } else {
+            loaded = Store.startingData(profile, today: today)
+        }
+        // Bill estimates follow the bills received (they're worked out again here in case the rules changed).
+        loaded.refreshBillEstimates()
+        // Older files are brought up to date; the original is kept as the backup on the next save.
+        // Retirement plans from before withdrawal periods (cheap, and does nothing once done).
+        let before = loaded.retirement
+        loaded.migrateRetirementPlan()
+        // Plans with withdrawals you scheduled become automatic ones: a spending figure, and money moved by rules.
+        loaded.makeRetirementAutomatic(today: today)
+        // And automatic plans become one forecast: nothing replaced when you stop working, rules from today.
+        loaded.makeOneForecast(today: today)
+        loaded.makeMovesScheduled(today: today)
+        if loaded.retirement != before, file.exists { try? file.save(loaded) }
+        if loaded.version < AppData.currentVersion {
+            loaded.migrate()
+            // Save straight away, so anything the migration created keeps the same id next time.
+            if file.exists { try? file.save(loaded) }
+        }
+        self.data = loaded
+        self.projection = ProjectionEngine.project(loaded, today: today)
+        self.message = note
+        if !file.exists { try? file.save(loaded) }
+        // Test copies can open on a screen and account: FINANCES_SCREEN=settings FINANCES_ACCOUNT="EQ".
+        let env = ProcessInfo.processInfo.environment
+        if Store.testFile != nil, let s = env["FINANCES_SCREEN"].flatMap(Screen.init(rawValue:)) {
+            let account = loaded.accounts.first { $0.name == env["FINANCES_ACCOUNT"] }?.id
+            screen = s
+            if s == .settings { focusAccount = account } else { cashFlowAccount = account }
+        }
+        // …and import files at launch: FINANCES_IMPORT=/path/a.json:/path/b.csv.
+        if Store.testFile != nil, let paths = env["FINANCES_IMPORT"] {
+            importFiles(paths.split(separator: ":").map { URL(fileURLWithPath: String($0)) })
+        }
+        appearance.apply()
+        autoRecordDue()
+        startAssistantSocket()
+        startInbox()
+        // Wealthsimple balances and activity, if you're signed in and it's been a while. Not for test copies.
+        if Store.testFile == nil { Task { await wealthsimple.syncIfDue(self) } }
+        // Record items when a new day starts, or when the Mac wakes on a later day.
+        for name in [Notification.Name.NSCalendarDayChanged, NSApplication.didBecomeActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, Store.currentDay() != self.today else { return }
+                    self.recompute()
+                    self.autoRecordDue()
+                }
+            }
+        }
+    }
+
+    @ObservationIgnored private var autoRecording = false
+
+    /// Records the scheduled items you've set to record themselves, once they're due.
+    func autoRecordDue() {
+        guard !autoRecording else { return }
+        autoRecording = true
+        defer { autoRecording = false }
+        var copy = data
+        let done = Manual.autoRecord(in: &copy, projection: projection, today: today)
+        guard !done.isEmpty else { return }
+        data = copy
+        let list = done.prefix(3).map { "\($0.name) \(Money.format($0.amount, sign: true))" }.joined(separator: ", ")
+        notify("Recorded automatically: \(list)\(done.count > 3 ? " and \(done.count - 3) more" : ""). You can edit or delete them in Cash flow.")
+    }
+
+    var dataFileURL: URL { file.url }
+
+    /// Goes up every time the data changes, for views that keep something worked out from it.
+    @ObservationIgnored private(set) var revision = 0
+
+    func recompute() {
+        revision += 1
+        today = Store.currentDay()
+        projection = ProjectionEngine.project(data, today: today)
+        longRangeCache = nil
+        rangeCache = [:]
+        retirementCache = [:]
+    }
+
+    /// Which rates the forecast uses for interest and growth, kept with the data.
+    var rateScenario: RateScenario {
+        get { data.settings.rateScenario ?? .expected }
+        set { data.settings.rateScenario = newValue == .expected ? nil : newValue }
+    }
+
+    /// The long-range forecast in another scenario, for showing the range.
+    @ObservationIgnored private var rangeCache: [RateScenario: Projection] = [:]
+    func longRange(_ s: RateScenario) -> Projection {
+        if s == rateScenario { return longRange }
+        if let p = rangeCache[s] { return p }
+        let p = ProjectionEngine.project(data, today: today, months: longRangeMonths, scenario: s)
+        rangeCache[s] = p
+        return p
+    }
+
+    /// The forecast for the Retirement screen: the same as Long term's, run to a year past the day you'd retire.
+    @ObservationIgnored private var retirementCache: [String: Projection] = [:]
+    func retirementProjection(_ plan: RetirementPlan, _ s: RateScenario) -> Projection {
+        _ = projection.today // so views reading this update when the data changes
+        let months = data.retirementProjectionMonths(plan, today: today)
+        // The same forecast as everywhere else, when it runs as far.
+        if months == longRangeMonths, plan == data.resolvedRetirement { return longRange(s) }
+        let key = "\(s.rawValue)|\(months)"
+        if let p = retirementCache[key] { return p }
+        let p = ProjectionEngine.project(data, today: today, months: months, scenario: s)
+        retirementCache[key] = p
+        return p
+    }
+
+    // MARK: Trying a change to the retirement plan
+
+    /// Changes to the retirement plan you're trying out: what the plan and every recurring item's dates were before,
+    /// to put back, and what was changed. The changes themselves are already in `data` (and saved), so nothing's lost
+    /// if you leave it; this only keeps the way back.
+    struct RetirementTrial {
+        var plan: RetirementPlan?
+        var schedules: [UUID: Schedule]
+        /// Every item as it was, so putting it back restores amounts and anything deleted too.
+        var rules: [RecurringRule] = []
+        var changes: [String]
+        /// Things that moved along with a change of yours, by name.
+        var moved: [String]
+    }
+    private(set) var retirementTrial: RetirementTrial?
+    @ObservationIgnored private var trialBefore: [RateScenario: RetirementForecast] = [:]
+
+    /// Makes a change to the retirement plan (or to recurring items' dates) as something you're trying: the screen
+    /// shows before and after, with Keep it and Put it back. `change` returns the names of anything it moved along.
+    func tryRetirement(_ what: String, _ change: (inout AppData) -> [String]) {
+        var copy = data
+        let moved = change(&copy)
+        guard copy.retirement != data.retirement || copy.rules != data.rules else { return }
+        if retirementTrial == nil {
+            trialBefore = [:]
+            retirementTrial = RetirementTrial(plan: data.retirement,
+                                              schedules: Dictionary(data.rules.map { ($0.id, $0.schedule) }, uniquingKeysWith: { a, _ in a }),
+                                              rules: data.rules, changes: [], moved: [])
+        }
+        if retirementTrial?.changes.last != what { retirementTrial?.changes.append(what) }
+        for name in moved where !(retirementTrial?.moved.contains(name) ?? true) { retirementTrial?.moved.append(name) }
+        data = copy
+    }
+
+    func keepRetirementTrial() {
+        retirementTrial = nil
+        trialBefore = [:]
+    }
+
+    func undoRetirementTrial() {
+        guard let t = retirementTrial else { return }
+        retirementTrial = nil
+        trialBefore = [:]
+        data = restored(t)
+    }
+
+    private func restored(_ t: RetirementTrial) -> AppData {
+        var copy = data
+        copy.retirement = t.plan
+        // Items added while trying go, items changed or deleted come back as they were.
+        if !t.rules.isEmpty {
+            copy.rules = t.rules
+        } else {
+            copy.rules.removeAll { t.schedules[$0.id] == nil }
+            for i in copy.rules.indices { if let s = t.schedules[copy.rules[i].id] { copy.rules[i].schedule = s } }
+        }
+        return copy
+    }
+
+    /// How the plan came out before the changes you're trying, in a scenario.
+    func retirementBefore(_ s: RateScenario) -> RetirementForecast? {
+        guard let t = retirementTrial else { return nil }
+        if let f = trialBefore[s] { return f }
+        let was = restored(t)
+        guard let plan = was.resolvedRetirement else { return nil }
+        let p = ProjectionEngine.project(was, today: today, months: was.retirementProjectionMonths(plan, today: today), scenario: s)
+        let f = was.retirementForecast(plan, today: today, projection: p, scenario: s)
+        trialBefore[s] = f
+        return f
+    }
+
+    /// Which of the two retirement helpers is working something out ("spend" or "stop"), and what the last one found.
+    private(set) var retirementHelper: String?
+    var retirementHelperNote: String?
+
+    /// Finds how much more you could spend with the money still lasting, and adds it as an expense you're trying.
+    func findMostICanSpend() {
+        guard retirementHelper == nil, let plan = data.resolvedRetirement else { return }
+        let snapshot = data, day = today, s = rateScenario
+        let to = plan.lifeExpectancy, returns = s.label.lowercased()
+        retirementHelper = "spend"
+        retirementHelperNote = nil
+        Task {
+            let room = await Task.detached(priority: .userInitiated) { snapshot.roomToSpend(today: day, scenario: s) }.value
+            retirementHelper = nil
+            // Something changed while it was working: the answer's for a plan that's gone.
+            guard data.retirement == snapshot.retirement, data.rules == snapshot.rules else { return }
+            guard let room else {
+                retirementHelperNote = "As things are, your money doesn't last to \(to) with \(returns) returns, so there's no room to spend more. Something going out would have to end sooner, or more come in."
+                return
+            }
+            guard room > 0, let rule = snapshot.extraSpending(room, plan: plan, today: day) else {
+                retirementHelperNote = "You're at the most you can spend already: $50 a month more and the money runs out before \(to), with \(returns) returns."
+                return
+            }
+            tryRetirement("what you spend") { d in d.rules.append(rule); return [] }
+            retirementHelperNote = "You could spend \(Money.format(room, decimals: false)) a month more from \(rule.schedule.start.medium), in today's dollars, with the money lasting to \(to) on \(returns) returns. It's added as an Extra spending item for you to try: keep it or put it back."
+        }
+    }
+
+    /// Finds the earliest age every job can end with the money still lasting, and sets it as a change you're trying.
+    func findEarliestStop() {
+        guard retirementHelper == nil, let plan = data.resolvedRetirement, !data.jobRuleIDs.isEmpty else { return }
+        let snapshot = data, day = today, s = rateScenario
+        let to = plan.lifeExpectancy, returns = s.label.lowercased()
+        let current = data.lastDayOfWork.map { plan.endAge(of: $0) }
+        retirementHelper = "stop"
+        retirementHelperNote = nil
+        Task {
+            let age = await Task.detached(priority: .userInitiated) { snapshot.earliestStop(today: day, scenario: s) }.value
+            retirementHelper = nil
+            guard data.retirement == snapshot.retirement, data.rules == snapshot.rules else { return }
+            guard let age else {
+                retirementHelperNote = "Even with your jobs running to 75, your money doesn't last to \(to) with \(returns) returns. Something going out would have to come down first."
+                return
+            }
+            if age == current {
+                retirementHelperNote = "\(age) is the earliest your jobs can end already: a year sooner and the money runs out before \(to), with \(returns) returns."
+                return
+            }
+            tryRetirement("when your jobs end") { $0.endJobs(byAge: age) }
+            retirementHelperNote = "The earliest your jobs can end is \(age) (last day \(plan.lastDay(before: age).medium)), with the money lasting to \(to) on \(returns) returns. It's set for you to try: keep it or put it back."
+        }
+    }
+
+    /// Twenty years ahead, worked out only when the Long term screen asks for it.
+    @ObservationIgnored private var longRangeCache: Projection?
+    static let longRangeYears = 20
+    var longRange: Projection {
+        _ = projection.today // so views reading this update when the data changes
+        if let p = longRangeCache { return p }
+        let p = ProjectionEngine.project(data, today: today, months: longRangeMonths)
+        longRangeCache = p
+        return p
+    }
+
+    private func scheduleSave() {
+        saveTask?.cancel()
+        let snapshot = data
+        let file = self.file
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            do { try file.save(snapshot) }
+            catch { self?.message = "Couldn't save: \(error.localizedDescription)" }
+        }
+    }
+
+    /// What a profile starts from: a demo the demo household, any other an empty file.
+    static func startingData(_ p: Profile?, today: Day) -> AppData {
+        p?.demo == true ? Demo.make(today: today) : Seed.blank(today: today)
+    }
+    func startingData() -> AppData { Store.startingData(profile, today: today) }
+
+    func saveNow() {
+        saveTask?.cancel()
+        do { try file.save(data) } catch { message = "Couldn't save: \(error.localizedDescription)" }
+    }
+
+    // MARK: Import
+
+    func importFiles(_ urls: [URL]) {
+        var notes: [String] = []
+        for url in urls {
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            notes.append(importFile(url).note)
+        }
+        message = notes.joined(separator: "\n")
+    }
+
+    /// Imports one statement, receipt or bill file. Returns whether it worked and what happened.
+    func importFile(_ url: URL) -> (ok: Bool, note: String) {
+        do {
+            let raw = try Data(contentsOf: url)
+            if Receipts.isReceipt(raw) {
+                let r = try Receipts.read(raw)
+                var copy = data
+                let outcome = copy.addReceipt(r, fileName: url.lastPathComponent)
+                data = copy
+                let what = "\(url.lastPathComponent): receipt from \(r.store), \(Money.format(r.totalCents)) on \(r.date.medium)"
+                switch outcome {
+                case .matched(let id): return (true, "\(what), matched to \(data.transactions.first { $0.id == id }.map { "\($0.payee) on \($0.date.medium)" } ?? "a transaction") and split into \(r.lines.count) lines")
+                case .waiting: return (true, "\(what). It's waiting for the statement with that purchase.")
+                case .updated: return (true, "\(what), read before: updated.")
+                }
+            }
+            if BillFiles.isBill(raw) {
+                let b = try BillFiles.read(raw)
+                var copy = data
+                let f = try copy.fileBill(b)
+                data = copy
+                var s = "\(url.lastPathComponent): \(f.ruleName) bill of \(Money.format(b.totalCents)) dated \(b.date.medium)\(f.replaced ? ", replacing the copy with that date" : "")"
+                if !f.unlinked.isEmpty { s += ". Not on the template: \(f.unlinked.joined(separator: ", "))" }
+                return (true, s)
+            }
+            guard let text = String(data: raw, encoding: .utf8) ?? String(data: raw, encoding: .isoLatin1) else {
+                throw ImportError.unrecognized("It isn't a text file.")
+            }
+            let (format, rows) = try BankFormats.read(text)
+            guard !rows.isEmpty else { throw ImportError.empty }
+            var copy = data
+            let outcome = Importer.apply(rows, fileName: url.lastPathComponent, to: &copy, today: today)
+            data = copy
+            lastImport = outcome
+            var s = "\(url.lastPathComponent) (\(format)): \(outcome.record.added) added"
+            if outcome.record.duplicates > 0 { s += ", \(outcome.record.duplicates) already here" }
+            if outcome.record.matched > 0 { s += ", \(outcome.record.matched) matched scheduled items" }
+            if outcome.record.needsReview > 0 { s += ", \(outcome.record.needsReview) need a look" }
+            if let n = outcome.record.receiptsMatched { s += ", \(n) receipt\(n == 1 ? "" : "s") matched" }
+            if !outcome.unknownAccounts.isEmpty { s += ". No account for: \(outcome.unknownAccounts.joined(separator: ", "))" }
+            return (true, s)
+        } catch {
+            data.imports.insert(ImportRecord(fileName: url.lastPathComponent, problem: error.localizedDescription), at: 0)
+            return (false, "\(url.lastPathComponent): \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: AI assistants
+
+    /// Listens for finances-mcp, which relays an AI assistant's tool calls to the app (`AssistantSocket`).
+    func startAssistantSocket() {
+        let path = AssistantSocket.path(dataFile: file.url)
+        do {
+            socket = try AssistantSocket.listen(path) { [weak self] line in
+                DispatchQueue.main.sync {
+                    MainActor.assumeIsolated { self?.answerAssistant(line) ?? Store.answer(false, "The Finances app is closing.") }
+                }
+            }
+            NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    if let self, let fd = self.socket { AssistantSocket.stop(fd, path: path) }
+                }
+            }
+        } catch {
+            message = "AI assistants can't reach the app: \(error.localizedDescription)"
+        }
+    }
+
+    static func answer(_ ok: Bool, _ text: String) -> Data { AssistantRelay.answer(ok, text) }
+
+    /// Imports the inbox now, when the app comes to the front, and every few seconds while it's open (`Inbox`).
+    func startInbox() {
+        importInbox()
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.importInbox() }
+        }
+        Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.importInbox() }
+        }
+    }
+
+    /// Imports what's waiting in the inbox, moving each file to Done or Failed with a note. One banner for all of
+    /// them, with Undo.
+    func importInbox() {
+        let inbox = Inbox(dataFile: file.url)
+        let files = inbox.pending().filter { !inboxHandled.contains($0.path) }
+        guard !files.isEmpty else { return }
+        let before = data
+        var notes: [String] = []
+        for f in files {
+            let r = importFile(f)
+            if !inbox.finish(f, ok: r.ok, note: r.note) { inboxHandled.insert(f.path) }
+            notes.append(r.note)
+        }
+        saveNow()
+        notify("From the Inbox folder: " + notes.joined(separator: "\n")) { [weak self] in
+            self?.data = before
+            self?.message = nil
+        }
+    }
+
+    /// Runs one request from an assistant's connector: the tool list, or a tool call. Changes go in like your own,
+    /// with Undo in the banner, which names the assistant by the name its app gave (`AssistantClient`).
+    func answerAssistant(_ line: Data) -> Data {
+        let tool: String, args: [String: Any], relay: Int, who: String?
+        switch AssistantRelay.parse(line) {
+        case nil: return Store.answer(false, "The request couldn't be read.")
+        case .outdated?: return AssistantRelay.outdatedAnswer()
+        case .list?: return AssistantRelay.listAnswer()
+        case let .tool(name, arguments, r, client)?: (tool, args, relay, who) = (name, arguments, r, AssistantClient.name(client))
+        }
+        let before = data
+        var copy = data
+        do {
+            // The app's own forecasts, so the assistant's figures are the ones on screen. The long one is only worked out
+            // when a question reaches past the usual one.
+            let forecast = AssistantForecast(near: projection, far: { [self] in MainActor.assumeIsolated { self.longRange } })
+            let r = try copy.runAssistantTool(tool, args, today: today, documents: documents, forecast: forecast, client: who)
+            if let looked = r.looked { lastAssistantRead = (who, looked, Date()) }
+            if !AssistantTools.readOnly.contains(tool) {
+                let running = assistantRun.flatMap { $0.edits == edits && message == $0.text && $0.who == who ? $0 : nil }
+                data = copy
+                saveNow()
+                if let b = r.banner(by: who) {
+                    let start = running?.before ?? before, count = (running?.count ?? 0) + 1
+                    let text = count == 1 ? b : "\(b)\nUndo takes back all \(count) changes \(AssistantClient.inSentence(who)) just made."
+                    notify(text) { [weak self] in
+                        self?.data = start
+                        self?.message = nil
+                    }
+                    assistantRun = (start, count, edits, text, who)
+                } else if var run = running {
+                    // Nothing to announce (it was already so): the run carries on.
+                    run.edits = edits
+                    assistantRun = run
+                }
+            }
+            return AssistantRelay.answer(true, r.text, relay: relay)
+        } catch {
+            return AssistantRelay.answer(false, error.localizedDescription, relay: relay)
+        }
+    }
+
+    // MARK: Lookups
+
+    var cashAccounts: [Account] { data.accounts.filter(\.kind.isCash) }
+    var investmentAccounts: [Account] { data.accounts.filter { $0.kind == .investment } }
+    var invested: Cents { investmentAccounts.reduce(0) { $0 + currentBalance($1) } }
+    var assetAccounts: [Account] { data.accounts.filter(\.kind.isAsset) }
+
+    /// Starts a monthly transfer into an account and opens it in Recurring to set the amount.
+    func addContribution(to account: Account) {
+        guard let from = mainAccount else { return }
+        let r = RecurringRule(name: "\(account.name) contribution", direction: .transfer, amount: .fixed(0),
+                              schedule: Schedule(.monthly(.day(1)), start: today), accountID: from.id, toAccountID: account.id)
+        data.rules.append(r)
+        open(.recurring, rule: r.id)
+    }
+    var mainAccount: Account? { data.accounts.first { $0.kind == .chequing } }
+
+    func currentBalance(_ a: Account) -> Cents {
+        projection.daily[a.id]?.first?.balance ?? ProjectionEngine.currentBalance(a, data.transactions, today: today)
+    }
+
+    var netWorth: Cents { data.accounts.reduce(0) { $0 + currentBalance($1) } }
+
+    /// Sum of what's owed on cards, as a positive number.
+    var cardsOwed: Cents { -data.accounts.filter { $0.kind == .creditCard }.reduce(0) { $0 + min(currentBalance($1), 0) } }
+    var cashOnHand: Cents { cashAccounts.filter(\.includeInCash).reduce(0) { $0 + currentBalance($1) } }
+
+    /// A binding to one item of a list in the data, looked up by id on every read and write.
+    /// A binding that holds an array index crashes when the item is deleted while a view still shows it.
+    func binding<T: Identifiable>(_ list: ReferenceWritableKeyPath<Store, [T]>, id: T.ID, fallback: T) -> Binding<T> {
+        Binding(get: { self[keyPath: list].first { $0.id == id } ?? fallback },
+                set: { v in if let j = self[keyPath: list].firstIndex(where: { $0.id == id }) { self[keyPath: list][j] = v } })
+    }
+
+    func accountName(_ id: UUID?) -> String { data.account(id)?.name ?? "—" }
+    func categoryName(_ id: UUID?) -> String { data.category(id)?.name ?? "Uncategorized" }
+}
+
+enum Appearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .system: "Match system"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+    @MainActor func apply() {
+        guard let app = NSApp else { return }
+        switch self {
+        case .system: app.appearance = nil
+        case .light: app.appearance = NSAppearance(named: .aqua)
+        case .dark: app.appearance = NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
+// MARK: - Categories
+
+/// A category you can pick, labelled with its place in the tree.
+struct CategoryChoice: Identifiable, Hashable {
+    var id: UUID
+    var label: String
+}
+
+/// The choices under one top-level category, for a menu section.
+struct CategorySection: Identifiable {
+    var id: UUID
+    var title: String
+    var choices: [CategoryChoice]
+}
+
+extension Store {
+    /// Changes categories and keeps the tree consistent, with Undo when `message` is given.
+    func editCategories(_ message: String? = nil, _ change: (inout AppData) -> Void) {
+        let before = data
+        var copy = data
+        change(&copy)
+        copy.normalizeCategories()
+        data = copy
+        if let message {
+            notify(message) { [weak self] in
+                self?.data = before
+                self?.message = nil
+            }
+        }
+    }
+
+    func openCategories(_ id: UUID? = nil) {
+        focusCategory = id
+        focusCategories = true
+        screen = .settings
+    }
+
+    /// Menu sections for picking a category: one per top-level category, with the ones inside it.
+    /// Archived categories are left out, except `keeping` (the current choice) so it still shows.
+    func categorySections(keeping: UUID? = nil) -> [CategorySection] {
+        let d = data
+        func visible(_ c: FinanceCore.Category) -> Bool { !c.isArchived || c.id == keeping }
+        return d.topCategories.compactMap { top in
+            let inside = d.descendants(of: top.id).filter(visible)
+            guard visible(top) || !inside.isEmpty else { return nil }
+            var choices: [CategoryChoice] = []
+            if visible(top) { choices.append(CategoryChoice(id: top.id, label: inside.isEmpty ? top.name : "\(top.name), general")) }
+            for c in inside {
+                let label = c.parentID == top.id ? c.name : d.path(of: c.id).components(separatedBy: " › ").dropFirst().joined(separator: " › ")
+                choices.append(CategoryChoice(id: c.id, label: label))
+            }
+            return CategorySection(id: top.id, title: top.name, choices: choices)
+        }
+    }
+}
+
+extension Store {
+    /// "Bill of Nov 27" once it's arrived, otherwise what the estimate assumes, e.g. "Estimate · 244 kWh, 4 GJ".
+    func billNote(_ it: ProjectedItem) -> String? {
+        guard case .rule(let id) = it.source, let r = data.rule(id), r.hasBill, let t = r.bill else { return nil }
+        if let b = it.billID.flatMap({ bid in r.bills?.first { $0.id == bid } }) { return "Bill of \(b.date.medium)" }
+        let use = t.meters.map { m in
+            "\(m.usage(month: it.nominal.month).formatted(.number.precision(.fractionLength(0...1)))) \(m.unit)"
+        }
+        return (["Estimate"] + (use.isEmpty ? [] : [use.joined(separator: ", ")])).joined(separator: " · ")
+    }
+}

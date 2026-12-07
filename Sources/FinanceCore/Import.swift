@@ -1,0 +1,291 @@
+import Foundation
+
+/// One row read from a bank export, before it's matched to an account.
+public struct ParsedRow: Hashable, Sendable {
+    public var accountText: String
+    public var date: Day
+    public var description: String
+    public var amount: Cents
+    public var balance: Cents?
+    /// Position in the file, used to order same-day rows (exports are newest first).
+    public var index: Int
+    /// Set when the row comes from a sync rather than a file: the account it's in, the source's own id (which keeps it
+    /// from being added twice), and how to file it when no payee rule does.
+    public var accountID: UUID? = nil
+    public var externalID: String? = nil
+    public var categoryID: UUID? = nil
+    public var isTransfer = false
+
+    public init(accountText: String, date: Day, description: String, amount: Cents, balance: Cents? = nil, index: Int = 0) {
+        self.accountText = accountText; self.date = date; self.description = description; self.amount = amount
+        self.balance = balance; self.index = index
+    }
+}
+
+public enum ImportError: Error, LocalizedError {
+    case unrecognized(String)
+    case empty
+    public var errorDescription: String? {
+        switch self {
+        case .unrecognized(let why): "This file isn't a format the app knows yet. \(why)"
+        case .empty: "The file has no transactions in it."
+        }
+    }
+}
+
+public enum CSV {
+    /// RFC 4180-ish parser: quoted fields, escaped quotes, CRLF.
+    public static func parse(_ text: String) -> [[String]] {
+        var rows: [[String]] = [], row: [String] = [], field = ""
+        var inQuotes = false
+        var it = text.unicodeScalars.makeIterator()
+        var pending: Unicode.Scalar? = nil
+        func next() -> Unicode.Scalar? { if let p = pending { pending = nil; return p }; return it.next() }
+        while let c = next() {
+            if inQuotes {
+                if c == "\"" {
+                    if let n = it.next() {
+                        if n == "\"" { field.unicodeScalars.append("\"") } else { inQuotes = false; pending = n }
+                    } else { inQuotes = false }
+                } else { field.unicodeScalars.append(c) }
+            } else {
+                switch c {
+                case "\"": inQuotes = true
+                case ",": row.append(field); field = ""
+                case "\n": row.append(field); rows.append(row); row = []; field = ""
+                case "\r": break
+                default: field.unicodeScalars.append(c)
+                }
+            }
+        }
+        if !field.isEmpty || !row.isEmpty { row.append(field); rows.append(row) }
+        return rows.filter { !($0.count == 1 && $0[0].trimmingCharacters(in: .whitespaces).isEmpty) }
+    }
+}
+
+public enum BankFormats {
+    /// Detects the format and returns rows.
+    public static func read(_ text: String) throws -> (format: String, rows: [ParsedRow]) {
+        let table = CSV.parse(text)
+        guard let first = table.first else { throw ImportError.empty }
+        let header = first.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        if header.contains("fullaccount") && header.contains("debitamount") {
+            return ("Servus CSV", try servus(table))
+        }
+        if first.count >= 4, Day(iso: first[0]) != nil {
+            return ("CIBC CSV", cibc(table))
+        }
+        throw ImportError.unrecognized("Supported now: Servus CSV and CIBC “Download Transactions” CSV.")
+    }
+
+    /// "FullAccount",Date,"Description","ChequeNumber","DebitAmount","CreditAmount","Balance"
+    static func servus(_ table: [[String]]) throws -> [ParsedRow] {
+        let h = table[0].map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        func col(_ n: String) -> Int? { h.firstIndex(of: n) }
+        guard let ia = col("fullaccount"), let id = col("date"), let ides = col("description"),
+              let idr = col("debitamount"), let icr = col("creditamount") else { throw ImportError.unrecognized("Missing columns.") }
+        let ib = col("balance")
+        var out: [ParsedRow] = []
+        for (i, r) in table.dropFirst().enumerated() where r.count > max(ia, id, ides, idr, icr) {
+            let dateText = r[id].split(separator: " ").first.map(String.init) ?? ""
+            let p = dateText.split(separator: "/").compactMap { Int($0) }
+            guard p.count == 3 else { continue }
+            let debit = Money.parse(r[idr]) ?? 0, credit = Money.parse(r[icr]) ?? 0
+            out.append(ParsedRow(accountText: r[ia], date: Day(p[2], p[0], p[1]),
+                                 description: r[ides].split(whereSeparator: \.isWhitespace).joined(separator: " "),
+                                 amount: credit - debit, balance: ib.flatMap { r.count > $0 ? Money.parse(r[$0]) : nil }, index: i))
+        }
+        return out
+    }
+
+    /// CIBC: 2026-12-04,COFFEE SHOP,12.00,,4000********1234  (debit = charge, credit = payment)
+    static func cibc(_ table: [[String]]) -> [ParsedRow] {
+        table.enumerated().compactMap { i, r in
+            guard r.count >= 4, let d = Day(iso: r[0]) else { return nil }
+            let debit = Money.parse(r[2]) ?? 0, credit = Money.parse(r[3]) ?? 0
+            return ParsedRow(accountText: r.count > 4 ? r[4] : "CIBC", date: d,
+                             description: r[1].split(whereSeparator: \.isWhitespace).joined(separator: " "),
+                             amount: credit - debit, balance: nil, index: i)
+        }
+    }
+}
+
+public struct ImportOutcome: Sendable {
+    public var record: ImportRecord
+    public var unknownAccounts: [String]
+}
+
+public enum Importer {
+    /// Adds rows to `data`: skips duplicates, files them with payee rules, matches scheduled items,
+    /// and updates balances from the bank's own running balance.
+    public static func apply(_ rows: [ParsedRow], fileName: String, to data: inout AppData, today: Day) -> ImportOutcome {
+        var record = ImportRecord(fileName: fileName)
+        var unknown = Set<String>()
+        let existing = Set(data.transactions.compactMap(\.importHash))
+        var seenInFile: [String: Int] = [:]
+        let oldest = min(today.year - 3, rows.map(\.date.year).min() ?? today.year)
+        let cal = BusinessCalendar(years: (oldest - 1)...(max(today.year, rows.map(\.date.year).max() ?? today.year) + 1), settings: data.settings)
+        var touched = Set<UUID>()
+        var newTx: [Transaction] = []
+        // Entries you typed in that a statement row now stands for.
+        var replaced = Set<UUID>()
+
+        for row in rows.sorted(by: { ($0.date, -$0.index) < ($1.date, -$1.index) }) {
+            guard let acct = data.accounts.first(where: { a in
+                if let id = row.accountID { return a.id == id }
+                guard let k = a.importKey, !k.isEmpty else { return false }
+                return row.accountText.localizedCaseInsensitiveContains(k)
+            }) else { unknown.insert(row.accountText); continue }
+
+            let base = "\(acct.id)|\(row.date)|\(row.description)|\(row.amount)|\(row.balance.map(String.init) ?? "-")"
+            let n = seenInFile[base, default: 0]; seenInFile[base] = n + 1
+            let hash = row.externalID.map { "ext|\($0)" } ?? "\(base)|\(n)"
+            if existing.contains(hash) { record.duplicates += 1; continue }
+
+            var t = Transaction(accountID: acct.id, date: row.date, payee: row.description, amount: row.amount,
+                                bankBalance: row.balance, importHash: hash)
+            if let pr = data.payeeRules.first(where: { $0.matches(row.description, accountID: acct.id) }) {
+                t.categoryID = pr.categoryID
+                t.isTransfer = pr.isTransfer
+                if let n = pr.renameTo { t.payee = n; t.memo = row.description }
+            }
+            if t.categoryID == nil && !t.isTransfer { t.categoryID = row.categoryID; t.isTransfer = row.isTransfer }
+            if acct.kind == .mortgage { t.isTransfer = true }
+            // The statement's copy replaces one you typed in: same account and amount, within a week.
+            // It keeps how you filed it.
+            if let m = data.transactions
+                .filter({ $0.isManual && $0.accountID == acct.id && $0.amount == row.amount && !replaced.contains($0.id)
+                          && abs($0.date.days(until: row.date)) <= 7 })
+                .min(by: { abs($0.date.days(until: row.date)) < abs($1.date.days(until: row.date)) }) {
+                replaced.insert(m.id)
+                t.categoryID = m.categoryID ?? t.categoryID
+                t.isTransfer = m.isTransfer || t.isTransfer
+                t.ruleID = m.ruleID; t.fulfills = m.fulfills
+                t.recordedAt = m.recordedAt
+                t.pairID = m.pairID
+                t.lines = m.lines
+                if !m.memo.isEmpty { t.memo = m.memo }
+                // A receipt matched to the typed-in entry moves to the statement's copy.
+                if let k = data.receipts?.firstIndex(where: { $0.transactionID == m.id }) { data.receipts![k].transactionID = t.id }
+            }
+            if t.ruleID == nil {
+                // Entries you or the app recorded don't hold their payment against the statement: its copy is the real one.
+                match(&t, in: data, calendar: cal, already: data.transactions.filter { !replaced.contains($0.id) && !$0.isManual } + newTx)
+                // The statement's copy of a payment already recorded (by you, or by the app from the estimate) replaces
+                // it even when the amount differs, so it isn't counted twice.
+                if let rid = t.ruleID, let due = t.fulfills,
+                   let m = data.transactions.first(where: { $0.isManual && $0.accountID == acct.id && $0.ruleID == rid
+                                                            && $0.fulfills == due && !replaced.contains($0.id) }) {
+                    replaced.insert(m.id)
+                    t.categoryID = m.categoryID ?? t.categoryID
+                    t.pairID = m.pairID
+                    // Its lines only still fit when they add up to what was actually paid.
+                    if t.lines == nil, let ls = m.lines, ls.reduce(0, { $0 + $1.amount }) == abs(t.amount) { t.lines = ls }
+                    if !m.memo.isEmpty { t.memo = m.memo }
+                    if let k = data.receipts?.firstIndex(where: { $0.transactionID == m.id }) { data.receipts![k].transactionID = t.id }
+                }
+            }
+            if t.categoryID == nil, !t.isTransfer, let r = data.rule(t.ruleID) { t.categoryID = r.categoryID }
+            t.needsReview = !t.isFiled
+            if t.ruleID != nil { record.matched += 1 }
+            if t.needsReview { record.needsReview += 1 }
+            newTx.append(t)
+            touched.insert(acct.id)
+            record.firstDay = min(record.firstDay ?? row.date, row.date)
+            record.lastDay = max(record.lastDay ?? row.date, row.date)
+        }
+        data.transactions.removeAll { replaced.contains($0.id) }
+        data.transactions.append(contentsOf: newTx)
+        record.added = newTx.count
+        record.replacedManual = replaced.count
+        let receipts = data.matchWaitingReceipts()
+        if receipts > 0 { record.receiptsMatched = receipts }
+
+        // Bank-reported balances win: the newest row (first in file order on its day) is the balance now.
+        for id in touched {
+            guard let idx = data.accounts.firstIndex(where: { $0.id == id }) else { continue }
+            let withBal = rows.filter { r in r.balance != nil && r.accountText.localizedCaseInsensitiveContains(data.accounts[idx].importKey ?? "\u{0}") }
+            if let newest = withBal.min(by: { ($0.date, -$0.index) > ($1.date, -$1.index) }), let b = newest.balance,
+               newest.date >= data.accounts[idx].balanceDate {
+                data.accounts[idx].balance = b
+                data.accounts[idx].balanceDate = newest.date
+                data.accounts[idx].balanceSetAt = Date()
+                if data.mortgage?.accountID == id, newest.date >= data.mortgage!.balanceDate {
+                    data.mortgage!.balance = -b
+                    data.mortgage!.balanceDate = newest.date
+                }
+            }
+        }
+        record.accountNames = touched.compactMap { data.account($0)?.name }.sorted()
+        if record.added == 0 && record.duplicates == 0 && !unknown.isEmpty {
+            record.problem = "No account matched. Set an import key on the account (e.g. “cheq-0” or the card's last 4 digits)."
+        }
+        // Mortgage payments are split into interest, principal and property tax; the mortgage statement's balances
+        // give the bank's exact interest.
+        data.splitMortgagePayments()
+        data.applyPayStatements()
+        data.imports.insert(record, at: 0)
+        return ImportOutcome(record: record, unknownAccounts: unknown.sorted())
+    }
+
+    /// Links a transaction to the scheduled occurrence it fulfils.
+    static func match(_ t: inout Transaction, in data: AppData, calendar cal: BusinessCalendar, already: [Transaction]) {
+        let desc = t.payee.lowercased() + " " + t.memo.lowercased()
+        let taken = Set(already.compactMap { tx in tx.ruleID.flatMap { r in tx.fulfills.map { "\(r)|\($0)" } } })
+        let window = ProjectionEngine.matchWindowDays
+        let from = t.date.adding(days: -window - 3), to = t.date.adding(days: window)
+
+        struct Candidate { var key: UUID; var schedule: Schedule; var expected: (Day) -> Cents; var text: [String]; var loose: Bool }
+        var cands: [Candidate] = []
+        var jobPays: [UUID: [Day: (pay: PayStatement, isStatement: Bool)]] = [:]
+        for j in data.jobs { if let id = j.ruleID { jobPays[id] = data.pays(of: j, through: to.adding(days: 40)) } }
+        for r in data.rules where r.isActive {
+            let side: Bool = r.accountID == t.accountID || (r.direction == .transfer && r.toAccountID == t.accountID && false)
+            guard side else { continue }
+            var loose: Bool = { if case .fixed = r.amount { return r.isEstimate } else { return true } }()
+            // A utility bill is expected at the bill's amount once it's arrived, otherwise roughly at the estimate.
+            let received = r.amountFromBills ? r.billsByPayment(calendar: cal) : [:]
+            if r.amountFromBills { loose = true }
+            let pays = jobPays[r.id] ?? [:]
+            let isPay = !pays.isEmpty
+            let expected: (Day) -> Cents = { d in
+                let a = isPay ? (pays[d]?.pay.net ?? r.amount.amount(on: d)) : r.expectedPayment(on: d, received: received).amount
+                return r.direction == .income ? a : -a
+            }
+            cands.append(Candidate(key: r.id, schedule: r.schedule, expected: expected, text: r.matchText, loose: loose))
+        }
+        if let m = data.mortgage, m.payFromAccountID == t.accountID {
+            cands.append(Candidate(key: m.paymentRuleID, schedule: m.paymentSchedule,
+                                   expected: { -(m.payment(on: $0)?.amount ?? 0) }, text: m.paymentMatchText, loose: false))
+            for p in m.extras {
+                cands.append(Candidate(key: p.id, schedule: p.schedule, expected: { -p.amount.amount(on: $0) },
+                                       text: p.matchText, loose: true))
+            }
+        }
+
+        var best: (key: UUID, nominal: Day, score: Int)?
+        for c in cands {
+            if !c.text.isEmpty && !c.text.contains(where: { desc.contains($0.lowercased()) }) { continue }
+            for o in c.schedule.occurrences(from: from, through: to, calendar: cal) {
+                guard !taken.contains("\(c.key)|\(o.nominal)") else { continue }
+                let exp = c.expected(o.nominal)
+                guard exp != 0, (exp > 0) == (t.amount > 0) else { continue }
+                let diff = abs(abs(exp) - abs(t.amount))
+                let tol = c.loose ? max(abs(exp) * 45 / 100, 2_000) : max(abs(exp) / 50, 100)
+                guard diff <= tol else { continue }
+                // Without description text, only exact amounts within a few days count.
+                if c.text.isEmpty && (diff > 0 || abs(o.actual.days(until: t.date)) > 3) { continue }
+                let score = abs(o.actual.days(until: t.date)) * 1000 + diff
+                if best == nil || score < best!.score { best = (c.key, o.nominal, score) }
+            }
+        }
+        if let b = best {
+            t.ruleID = b.key; t.fulfills = b.nominal
+            // Paying a bill that's arrived: take its lines when the amount is the bill's.
+            if !t.isSplit, let r = data.rule(b.key), r.hasBill, let bill = r.billsByPayment(calendar: cal)[b.nominal],
+               bill.total == -t.amount {
+                t.lines = r.filed(bill.lines)
+            }
+        }
+    }
+}

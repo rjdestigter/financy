@@ -1,0 +1,254 @@
+import Foundation
+
+/// Categories form a tree up to three levels deep: a top-level category (what the Budget calls a group),
+/// the categories inside it, and optionally ones inside those, e.g. Utilities › Electricity › Usage.
+/// The order of `categories` is the order they're shown in, among siblings.
+extension AppData {
+    public static let maxCategoryDepth = 3
+
+    // MARK: Reading the tree
+
+    public func children(of id: UUID?) -> [Category] { categories.filter { $0.parentID == id } }
+    public var topCategories: [Category] { children(of: nil) }
+
+    /// 1 at the top level.
+    public func depth(of id: UUID) -> Int {
+        var d = 1, cur = category(id)?.parentID
+        var seen = Set<UUID>()
+        while let p = cur, seen.insert(p).inserted, let c = category(p) { d += 1; cur = c.parentID }
+        return d
+    }
+
+    /// Levels in this category's branch, counting itself: 1 when nothing is inside it.
+    public func height(of id: UUID) -> Int {
+        1 + (children(of: id).map { height(of: $0.id) }.max() ?? 0)
+    }
+
+    public func descendants(of id: UUID) -> [Category] {
+        children(of: id).flatMap { [$0] + descendants(of: $0.id) }
+    }
+
+    public func root(of id: UUID) -> Category? {
+        var c = category(id)
+        var seen = Set<UUID>()
+        while let p = c?.parentID, seen.insert(p).inserted, let parent = category(p) { c = parent }
+        return c
+    }
+
+    /// e.g. "Utilities › Electricity › Usage".
+    public func path(of id: UUID?) -> String {
+        guard let id, let c = category(id) else { return "" }
+        var names = [c.name], cur = c.parentID
+        var seen = Set<UUID>()
+        while let p = cur, seen.insert(p).inserted, let parent = category(p) { names.insert(parent.name, at: 0); cur = parent.parentID }
+        return names.joined(separator: " › ")
+    }
+
+    /// Depth-first, in display order.
+    public func categoriesInTreeOrder(includeArchived: Bool = true) -> [(category: Category, depth: Int)] {
+        func walk(_ parent: UUID?, _ d: Int) -> [(Category, Int)] {
+            children(of: parent).flatMap { c -> [(Category, Int)] in
+                guard includeArchived || !c.isArchived else { return [] }
+                return [(c, d)] + walk(c.id, d + 1)
+            }
+        }
+        return walk(nil, 1).map { (category: $0.0, depth: $0.1) }
+    }
+
+    public struct CategoryUsage: Sendable {
+        public var transactions = 0, rules = 0, payeeRules = 0
+        public var total: Int { transactions + rules + payeeRules }
+    }
+
+    public func usage(of id: UUID) -> CategoryUsage {
+        CategoryUsage(transactions: transactions.filter { $0.categoryID == id }.count,
+                      rules: rules.filter { $0.categoryID == id }.count,
+                      payeeRules: payeeRules.filter { $0.categoryID == id }.count)
+    }
+
+    /// Whether `id` (with everything inside it) can go inside `parent` (nil for the top level).
+    public func canMove(_ id: UUID, under parent: UUID?) -> Bool {
+        guard let parent else { return true }
+        if parent == id || descendants(of: id).contains(where: { $0.id == parent }) { return false }
+        return depth(of: parent) + height(of: id) <= AppData.maxCategoryDepth
+    }
+
+    // MARK: Changing the tree
+
+    /// Copies what's set on each top-level category (its name, colour and kind) to everything inside it.
+    public mutating func normalizeCategories() {
+        // Anything pointing at a missing parent moves to the top level.
+        let ids = Set(categories.map(\.id))
+        for i in categories.indices where categories[i].parentID.map({ !ids.contains($0) }) ?? false {
+            categories[i].parentID = nil
+        }
+        for i in categories.indices {
+            guard let r = root(of: categories[i].id) else { continue }
+            categories[i].group = r.name
+            categories[i].colorKey = r.colorKey
+            categories[i].isIrregular = r.isIrregular
+            categories[i].isIncome = r.isIncome
+        }
+    }
+
+    @discardableResult
+    public mutating func addCategory(name: String, under parent: UUID?) -> UUID? {
+        if let parent, depth(of: parent) >= AppData.maxCategoryDepth { return nil }
+        let r = parent.flatMap { root(of: $0) }
+        let c = Category(name: name, group: r?.name ?? name, isIrregular: r?.isIrregular ?? false,
+                         isIncome: r?.isIncome ?? false, colorKey: r?.colorKey ?? CategoryColors.next(after: categories),
+                         parentID: parent)
+        // Straight after its last sibling (or its parent), so it shows up where you added it.
+        let anchor = parent.map { p in ([p] + descendants(of: p).map(\.id)) }
+        if let anchor, let last = categories.lastIndex(where: { anchor.contains($0.id) }) {
+            categories.insert(c, at: last + 1)
+        } else {
+            categories.append(c)
+        }
+        normalizeCategories()
+        return c.id
+    }
+
+    public mutating func moveCategory(_ id: UUID, under parent: UUID?) {
+        guard canMove(id, under: parent), let i = categories.firstIndex(where: { $0.id == id }) else { return }
+        var c = categories.remove(at: i)
+        c.parentID = parent
+        let siblings = Set(children(of: parent).map(\.id))
+        if let last = categories.lastIndex(where: { siblings.contains($0.id) }) { categories.insert(c, at: last + 1) }
+        else { categories.append(c) }
+        normalizeCategories()
+    }
+
+    /// Swaps with the sibling before (-1) or after (+1).
+    public mutating func reorderCategory(_ id: UUID, by step: Int) {
+        guard let c = category(id) else { return }
+        let sibs = children(of: c.parentID)
+        guard let k = sibs.firstIndex(where: { $0.id == id }), sibs.indices.contains(k + step),
+              let a = categories.firstIndex(where: { $0.id == id }),
+              let b = categories.firstIndex(where: { $0.id == sibs[k + step].id }) else { return }
+        categories.swapAt(a, b)
+    }
+
+    /// Moves everything filed under `from` to `into`, adds its budget there, and removes it.
+    /// Categories inside `from` move into `into` where they fit, otherwise next to it.
+    public mutating func mergeCategory(_ from: UUID, into: UUID) {
+        guard from != into, let src = category(from), category(into) != nil,
+              !descendants(of: from).contains(where: { $0.id == into }) else { return }
+        for i in transactions.indices where transactions[i].categoryID == from { transactions[i].categoryID = into }
+        for i in rules.indices where rules[i].categoryID == from { rules[i].categoryID = into }
+        for i in payeeRules.indices where payeeRules[i].categoryID == from { payeeRules[i].categoryID = into }
+        if let j = categories.firstIndex(where: { $0.id == into }) {
+            categories[j].monthlyBudget += src.monthlyBudget
+            if categories[j].role == nil { categories[j].role = src.role }
+        }
+        for child in children(of: from) {
+            let target = canMove(child.id, under: into) ? into : category(into)?.parentID
+            if let k = categories.firstIndex(where: { $0.id == child.id }) { categories[k].parentID = target }
+        }
+        categories.removeAll { $0.id == from }
+        normalizeCategories()
+    }
+
+    /// Only for a category nothing is filed under and with nothing inside it.
+    public func canDeleteCategory(_ id: UUID) -> Bool {
+        usage(of: id).total == 0 && children(of: id).isEmpty && category(id)?.role == nil
+    }
+
+    public mutating func deleteCategory(_ id: UUID) {
+        guard canDeleteCategory(id) else { return }
+        categories.removeAll { $0.id == id }
+    }
+
+    /// Archiving a category archives everything inside it; restoring one restores the categories above it too.
+    public mutating func setArchived(_ id: UUID, _ on: Bool) {
+        let ids: Set<UUID>
+        if on {
+            ids = Set([id] + descendants(of: id).map(\.id))
+        } else {
+            var up = [id], cur = category(id)?.parentID
+            while let p = cur { up.append(p); cur = category(p)?.parentID }
+            ids = Set(up)
+        }
+        for i in categories.indices where ids.contains(categories[i].id) { categories[i].archived = on ? true : nil }
+    }
+
+    public mutating func setKind(_ id: UUID, _ kind: CategoryKind) {
+        guard let i = categories.firstIndex(where: { $0.id == id }) else { return }
+        categories[i].isIrregular = kind == .irregular
+        categories[i].isIncome = kind == .income
+        normalizeCategories()
+    }
+
+    // MARK: Migration
+
+    /// Brings data saved by older versions up to date.
+    public mutating func migrate() {
+        if version < 2 { buildCategoryTree() }
+        if version < 3 { addMortgageParts() }
+        version = AppData.currentVersion
+        splitMortgagePayments()
+        migrateRetirementPlan()
+        applyPayStatements()
+    }
+
+    /// Adds Interest, Principal and Property tax inside Mortgage, which the regular payment is split into. The
+    /// payment's part of Mortgage's own budget comes off it: those are planned from the schedule now.
+    mutating func addMortgageParts() {
+        guard let parent = categoryID(role: .mortgage) else { return }
+        var added = false
+        for role in [CategoryRole.mortgageInterest, .mortgagePrincipal, .propertyTax] where categoryID(role: role) == nil {
+            guard let id = addCategory(name: role.defaultName, under: parent),
+                  let i = categories.firstIndex(where: { $0.id == id }) else { continue }
+            categories[i].role = role
+            added = true
+        }
+        if added, let m = mortgage, let pay = m.currentPayment?.amount,
+           let i = categories.firstIndex(where: { $0.id == parent }) {
+            categories[i].monthlyBudget = max(0, categories[i].monthlyBudget - pay)
+        }
+    }
+
+    /// Version 1 kept a group name on each category. Each group becomes a top-level category: one of its
+    /// categories when it has the group's name (Utilities in Utilities), otherwise a new one named after the group.
+    mutating func buildCategoryTree() {
+        var groups: [String] = []
+        for c in categories where !groups.contains(c.group) { groups.append(c.group) }
+        for g in groups {
+            let members = categories.filter { $0.group == g && $0.parentID == nil }
+            guard !members.isEmpty else { continue }
+            let rootID: UUID
+            if let same = members.first(where: { $0.name.caseInsensitiveCompare(g) == .orderedSame }) {
+                rootID = same.id
+            } else {
+                let first = members[0]
+                let root = Category(name: g, group: g, isIrregular: members.allSatisfy(\.isIrregular),
+                                    isIncome: members.allSatisfy(\.isIncome), colorKey: first.colorKey)
+                let at = categories.firstIndex(where: { $0.id == first.id }) ?? categories.count
+                categories.insert(root, at: at)
+                rootID = root.id
+            }
+            for i in categories.indices where categories[i].group == g && categories[i].id != rootID && categories[i].parentID == nil {
+                categories[i].parentID = rootID
+            }
+        }
+        for role in CategoryRole.allCases where role.matchesByName {
+            if !categories.contains(where: { $0.role == role }),
+               let i = categories.firstIndex(where: { $0.name == role.defaultName }) {
+                categories[i].role = role
+            }
+        }
+        normalizeCategories()
+    }
+}
+
+/// Colours a top-level category can have; the keys are the ones `Palette.group` knows.
+public enum CategoryColors {
+    public static let keys = ["Income", "Mortgage", "Loans", "Home", "Irregular", "Utilities", "Food",
+                              "Gifts & donations", "Health", "Subscriptions", "Fees"]
+
+    /// The first colour no top-level category uses yet.
+    static func next(after categories: [Category]) -> String {
+        let used = Set(categories.filter { $0.parentID == nil }.map(\.colorKey))
+        return keys.first { !used.contains($0) } ?? "Fees"
+    }
+}

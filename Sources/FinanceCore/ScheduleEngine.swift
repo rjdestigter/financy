@@ -1,0 +1,85 @@
+import Foundation
+
+/// One date a schedule produces.
+public struct Occurrence: Hashable, Sendable {
+    /// The date the rule asks for (e.g. the 15th).
+    public var nominal: Day
+    /// The date after moving off weekends and holidays.
+    public var actual: Day
+    /// "Sun Jan 31" style reason when moved, else nil.
+    public var movedReason: String?
+
+    public var isMoved: Bool { nominal != actual }
+}
+
+public extension Schedule {
+    /// Nominal dates (before any weekend/holiday shift) from `start`, in order, up to `through`.
+    func nominalDates(through: Day, calendar cal: BusinessCalendar) -> [Day] {
+        var out: [Day] = []
+        func monthDay(_ md: MonthDay, _ y: Int, _ m: Int) -> Day {
+            switch md {
+            case .day(let d): return Day(y, m, min(d, Day.daysIn(y, m)))
+            case .last: return Day(y, m, Day.daysIn(y, m))
+            case .lastBusinessDay: return cal.lastBusinessDay(y, m, calendar)
+            }
+        }
+        func eachMonth(_ body: (Int, Int) -> Void) {
+            var y = start.year, m = start.month
+            while Day(y, m, 1) <= through {
+                body(y, m)
+                m += 1; if m > 12 { m = 1; y += 1 }
+            }
+        }
+        switch recurrence {
+        case .once(let d):
+            out = [d]
+        case .dates(let ds):
+            out = ds.sorted()
+        case .monthly(let md):
+            eachMonth { y, m in out.append(monthDay(md, y, m)) }
+        case .twiceMonthly(let a, let b):
+            eachMonth { y, m in out.append(contentsOf: [monthDay(a, y, m), monthDay(b, y, m)].sorted()) }
+        case .weekly(let weeks, let anchor):
+            let step = max(1, weeks) * 7
+            var d = anchor
+            if d < start {
+                let k = (anchor.days(until: start) + step - 1) / step
+                d = anchor.adding(days: k * step)
+            }
+            while d <= through { out.append(d); d = d.adding(days: step) }
+        case .yearly(let month, let md):
+            for y in start.year...max(start.year, through.year) { out.append(monthDay(md, y, month)) }
+        }
+        out = out.filter { $0 >= start && $0 <= through }
+        switch end {
+        case .never: break
+        case .on(let e): out = out.filter { $0 <= e }
+        case .after(let n): out = Array(out.prefix(n))
+        }
+        return out
+    }
+
+    /// Occurrences whose actual (shifted) date falls in `from...through`.
+    func occurrences(from: Day, through: Day, calendar cal: BusinessCalendar) -> [Occurrence] {
+        // Look a little past `through` so a date shifted back into range is caught.
+        nominalDates(through: through.adding(days: 7), calendar: cal).compactMap { n in
+            let a = cal.adjust(n, shift, calendar)
+            guard a >= from && a <= through else { return nil }
+            return Occurrence(nominal: n, actual: a, movedReason: a == n ? nil : "Moved from \(n.short), \(cal.reason(n))")
+        }
+    }
+
+    var label: String {
+        var s = recurrence.label
+        switch shift {
+        case .keep: break
+        case .before: s += " · business day before if needed"
+        case .after: s += " · business day after if needed"
+        }
+        return s
+    }
+}
+
+public extension RecurringRule {
+    var scheduleLabel: String { schedule.label }
+}

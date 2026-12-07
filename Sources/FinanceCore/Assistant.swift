@@ -1,0 +1,542 @@
+import Foundation
+
+// What an AI assistant (Claude, or any other that speaks MCP) can do in the app through the finances MCP server. The server (finances-mcp) only relays: each
+// call goes to the running app over a local socket (`AssistantSocket`), and the app runs it here against its own
+// data, so the result the assistant gets back is what actually happened.
+
+/// Copies of bills (PDFs) kept beside the data file, in Documents/<biller>/<date>.pdf.
+public struct BillDocuments: Sendable {
+    public let url: URL
+    public init(dataFile: URL) {
+        url = dataFile.deletingLastPathComponent().appendingPathComponent("Documents", isDirectory: true)
+    }
+
+    public func url(_ relative: String) -> URL { url.appendingPathComponent(relative) }
+
+    public static let extensions: Set<String> = ["pdf", "png", "jpg", "jpeg", "heic"]
+
+    /// Copies a bill's document in and returns its path relative to the Documents folder.
+    public func store(_ source: URL, biller: String, date: Day) throws -> String {
+        let fm = FileManager.default
+        let ext = source.pathExtension.lowercased()
+        guard BillDocuments.extensions.contains(ext) else {
+            throw AssistantError("The bill's document should be a PDF or a picture, not .\(ext).")
+        }
+        guard fm.fileExists(atPath: source.path) else { throw AssistantError("There's no file at \(source.path).") }
+        let size = (try? fm.attributesOfItem(atPath: source.path)[.size] as? Int) ?? 0
+        guard size > 0, size < 50_000_000 else { throw AssistantError("The document is empty or too big (over 50 MB).") }
+        if ext == "pdf" {
+            let head = (try? FileHandle(forReadingFrom: source).read(upToCount: 5)) ?? Data()
+            guard head.starts(with: Data("%PDF".utf8)) else { throw AssistantError("\(source.lastPathComponent) isn't a PDF.") }
+        }
+        let folder = Catalog.key(biller).replacingOccurrences(of: ".", with: "").split(separator: " ").joined(separator: "-")
+        let dir = url.appendingPathComponent(folder.isEmpty ? "bills" : folder, isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let rel = "\(dir.lastPathComponent)/\(date).\(ext)"
+        let target = url.appendingPathComponent(rel)
+        if source.standardizedFileURL != target.standardizedFileURL {
+            try? fm.removeItem(at: target)
+            try fm.copyItem(at: source, to: target)
+            try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+        }
+        return rel
+    }
+}
+
+public struct AssistantError: LocalizedError, Sendable {
+    public var message: String
+    public init(_ message: String) { self.message = message }
+    public var errorDescription: String? { message }
+}
+
+/// The tools and their input schemas, as MCP lists them.
+public enum AssistantTools {
+    public static let instructions = """
+    These tools work in the user's Finances app, a personal budgeting app on this Mac. Call get_finance_context first \
+    and use its category paths, catalogue item names, and billers' template line names, so lines file and link \
+    correctly. Copy amounts exactly as printed, in dollars: a receipt's lines plus taxes, and a bill's lines, must \
+    add up to the total to the cent, or it's refused. Each tool's answer says what the app did. The app opens in \
+    the background if it isn't running. get_balances, get_calendar and get_budget show the user's own money and \
+    work only when they've turned that on in the app (Settings → AI assistants); if one says reading is off, tell them \
+    where the switch is. Those three change nothing. mark_paid, skip_occurrence, categorize_transaction and \
+    set_balance each make one change in the app, which the user can undo from its banner. They have their own \
+    switch in the same place and say so when it's off. Use them only for a change the user asked for, and say \
+    what the answer says happened. No tool here can move money.
+    """
+
+    nonisolated(unsafe) static let day: [String: Any] = ["type": "string", "description": "yyyy-mm-dd"]
+    nonisolated(unsafe) static let money: [String: Any] = ["type": "number", "description": "Dollars, e.g. 12.98"]
+
+    nonisolated(unsafe) static let readings: [String: Any] = [
+        "type": "array",
+        "description": "Use on each meter for the period, e.g. 640 kWh",
+        "items": ["type": "object", "required": ["amount"],
+                  "properties": ["meter": ["type": "string", "description": "The meter's name"],
+                                 "amount": ["type": "number"], "unit": ["type": "string"]]]
+    ]
+    nonisolated(unsafe) static let billLines: [String: Any] = [
+        "type": "array",
+        "description": "This bill's charges and credits only (not a balance carried forward or a payment received).",
+        "items": ["type": "object", "required": ["name", "amount"],
+                  "properties": [
+                    "name": ["type": "string", "description": "Use the template line's name when it's that charge"],
+                    "line": ["type": "string", "description": "The template line, when the name differs; \"Meter › Line\" when two meters have a line of that name"],
+                    "amount": ["type": "number", "description": "Dollars; negative for a credit"],
+                    "quantity": ["type": "number"], "unit": ["type": "string"]]]
+    ]
+    nonisolated(unsafe) static let document: [String: Any] = [
+        "type": "string",
+        "description": "Optional: the full path of the bill's PDF on this Mac, so the app keeps a copy you can open from the bill. Leave it out if you don't have the file on disk."
+    ]
+
+    nonisolated(unsafe) static let billProperties: [String: Any] = [
+        "date": ["type": "string", "description": "Statement date, yyyy-mm-dd"],
+        "from": ["type": "string", "description": "First day the bill covers, yyyy-mm-dd"],
+        "to": ["type": "string", "description": "Last day the bill covers, yyyy-mm-dd"],
+        "readings": readings,
+        "lines": billLines,
+        "total": ["type": "number", "description": "This bill's new charges. The lines must add up to it to the cent."],
+        "source": ["type": "string", "description": "e.g. the PDF's file name"],
+        "note": ["type": "string"],
+        "document": document
+    ]
+
+    nonisolated(unsafe) static let receiptSchema: [String: Any] = [
+        "type": "object",
+        "required": ["store", "date", "lines", "total"],
+        "properties": [
+            "store": ["type": "string", "description": "As printed, e.g. \"Costco Wholesale #101 Springfield\""],
+            "date": day,
+            "time": ["type": "string", "description": "e.g. \"14:32\", if printed"],
+            "lines": [
+                "type": "array",
+                "description": "Every line, in order. A discount or coupon is its own line with a negative amount, right after what it applies to.",
+                "items": [
+                    "type": "object",
+                    "required": ["text", "amount"],
+                    "properties": [
+                        "text": ["type": "string", "description": "As printed, e.g. \"KS MLK 2% 4L\""],
+                        "name": ["type": "string", "description": "Plain name, e.g. \"Milk 2% 4L\". Use an existing catalogue item's name when it's the same product."],
+                        "quantity": ["type": "number"],
+                        "unit": ["type": "string", "description": "e.g. jug, kg"],
+                        "unitPrice": money,
+                        "amount": ["type": "number", "description": "The line's total in dollars; negative for a discount"],
+                        "category": ["type": "string", "description": "A category path from get_finance_context, e.g. \"Food › Groceries\""]
+                    ]
+                ]
+            ],
+            "taxes": ["type": "array", "items": ["type": "object", "required": ["name", "amount"],
+                                                  "properties": ["name": ["type": "string"], "amount": money]]],
+            "subtotal": money,
+            "total": ["type": "number", "description": "What was paid. Lines plus taxes must equal it to the cent. Negative for a refund."],
+            "payment": ["type": "object", "properties": ["method": ["type": "string", "description": "e.g. Visa, Debit, Cash"],
+                                                         "last4": ["type": "string", "description": "Last four digits of the card"]]],
+            "source": ["type": "string", "description": "Where it came from, e.g. \"Photo IMG_2041.jpg\""],
+            "note": ["type": "string"]
+        ]
+    ]
+
+    static var billSchema: [String: Any] {
+        var p = billProperties
+        p["biller"] = ["type": "string", "description": "The biller's name from get_finance_context, e.g. \"Enmax\""]
+        return ["type": "object", "required": ["biller", "date", "lines", "total"], "properties": p]
+    }
+
+    static var setUpSchema: [String: Any] {
+        var first = billProperties
+        first.removeValue(forKey: "source")
+        return [
+            "type": "object",
+            "required": ["name", "lines", "firstBill"],
+            "properties": [
+                "name": ["type": "string", "description": "What to call it, e.g. \"Telus\" or \"FortisAlberta\""],
+                "account": ["type": "string", "description": "For a new item: the account it's paid from, by name from get_finance_context"],
+                "category": ["type": "string", "description": "An existing category path for it, e.g. \"Utilities › Internet\""],
+                "paymentDay": ["description": "For a new item: day of the month the payment comes out (1–31), or \"last\". A bill is paid by the first payment on or after its statement date.",
+                               "oneOf": [["type": "integer", "minimum": 1, "maximum": 31], ["type": "string", "enum": ["last"]]]],
+                "matchText": ["type": "array", "items": ["type": "string"],
+                              "description": "Words in the bank statement's description that mark the payment, e.g. [\"telus\"]. Defaults to the name."],
+                "meters": ["type": "array", "description": "What's metered, if anything, e.g. Electricity in kWh",
+                           "items": ["type": "object", "required": ["name", "unit"],
+                                     "properties": ["name": ["type": "string"], "unit": ["type": "string"]]]],
+                "lines": [
+                    "type": "array",
+                    "description": "How the bill is worked out: one entry per regular charge or credit, in the bill's order. Rates are worked out from firstBill (and refined with each later bill).",
+                    "items": ["type": "object", "required": ["name", "charged"],
+                              "properties": [
+                                "name": ["type": "string"],
+                                "charged": ["type": "string", "enum": ["usage", "daily", "dailyAndUsage", "fixed", "tax"],
+                                            "description": "usage: per unit used. daily: per day of the period. dailyAndUsage: both (delivery charges). fixed: the same each bill (a plan, a promotion). tax: a percentage of the other lines (GST)."],
+                                "meter": ["type": "string", "description": "For usage lines, the meter; for others, the meter whose section of the bill it's in. A tax with a meter applies to that meter's lines only."],
+                                "untaxed": ["type": "boolean", "description": "Taxes on the bill don't apply to it (e.g. a phone payment that carries its own GST)"],
+                                "ends": ["type": "string", "description": "yyyy-mm-dd, for a promotion or payment plan that ends"]]]
+                ],
+                "firstBill": ["type": "object", "required": ["date", "lines", "total"], "properties": first,
+                              "description": "A bill from them, filed straight away. Its lines use the names above."]
+            ]
+        ]
+    }
+
+    public static var list: [[String: Any]] {
+        [
+            ["name": "get_finance_context",
+             "description": "What the Finances app knows that a receipt or bill should use: today's date, categories, catalogue items (names, units, how they're written on receipts), billers with their bill templates (meters and lines) and last bill, accounts by name and kind, and receipts waiting for their statement. No balances or transactions. Call this before the other tools.",
+             "inputSchema": ["type": "object", "properties": [String: Any]()],
+             "annotations": ["readOnlyHint": true]],
+            ["name": "add_receipt",
+             "description": "Adds a receipt. The app splits the matching card or bank transaction into its lines, or keeps the receipt until the statement with that purchase is imported, and adds new products to its item catalogue. Returns what happened. Adding the same receipt again (same store, date and total) replaces it.",
+             "inputSchema": receiptSchema],
+            ["name": "add_bill",
+             "description": "Adds a utility bill to a biller set up in the app. Its lines link to the bill template by name, the estimate for future bills is refitted, and the payment it's due on uses its exact amount. Returns the next estimate and any price changes. A bill with the same date replaces the earlier copy.",
+             "inputSchema": billSchema],
+            ["name": "set_up_biller",
+             "description": "Sets up a utility or other monthly bill (power, gas, water, internet, phone): the scheduled payment, and a bill template saying how each line is charged, with rates worked out from a first bill, which is filed too. If a scheduled item with that name already exists without a template (set up by hand), the template is added to it and its account, dates and category are kept. Use add_bill for later bills.",
+             "inputSchema": setUpSchema],
+            payTool,
+            taxTool,
+            ["name": "list_receipts",
+             "description": "Receipts in the app: those waiting for their statement, and the latest ones matched to a transaction.",
+             "inputSchema": ["type": "object", "properties": [String: Any]()],
+             "annotations": ["readOnlyHint": true]],
+            ["name": "remove_receipt",
+             "description": "Removes a receipt, e.g. one added by mistake. A transaction it split keeps its lines; a transaction it created (recorded as cash) is left for the user to delete.",
+             "inputSchema": ["type": "object", "required": ["store", "date", "total"],
+                             "properties": ["store": ["type": "string"], "date": day, "total": money]]]
+        ] + readingTools + actionTools
+    }
+
+    public static let readOnly: Set<String> = reading.union(["get_finance_context", "list_receipts"])
+
+    /// A short fingerprint of the tool list and instructions: it changes when they do.
+    public static var fingerprint: String { fingerprint(tools: list, instructions: instructions) }
+
+    public static func fingerprint(tools: [[String: Any]], instructions: String) -> String {
+        let obj: [String: Any] = ["tools": tools, "instructions": instructions]
+        let data = (try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys])) ?? Data()
+        // FNV-1a, 64 bits: enough to notice a change, not a security measure.
+        var h: UInt64 = 0xcbf2_9ce4_8422_2325
+        for b in data { h = (h ^ UInt64(b)) &* 0x0000_0100_0000_01b3 }
+        return String(h, radix: 16)
+    }
+}
+
+// MARK: - Running the tools
+
+/// The outcome of a tool: its text for the assistant, and a short line for the app's banner when it changed
+/// something.
+public struct AssistantResult: Sendable {
+    public var text: String
+    /// What was done, without who did it ("marked Telus as paid."): `banner(by:)` puts the assistant's name in front.
+    public var banner: String?
+    /// For a reading tool, what the assistant was shown ("your balances"), for the note in Settings.
+    public var looked: String?
+    public init(text: String, banner: String? = nil, looked: String? = nil) { self.text = text; self.banner = banner; self.looked = looked }
+
+    /// The banner's line: "Claude marked Telus as paid.", or "An assistant marked…" when the app gave no name.
+    public func banner(by client: String?) -> String? { banner.map { "\(AssistantClient.subject(client)) \($0)" } }
+}
+
+extension AppData {
+    /// Runs one tool. Changes go into `self`; nothing is saved here. The reading tools answer from `forecast` (the
+    /// app's own), or work one out. `client` is the assistant's name (`AssistantClient.name`), for labelling what
+    /// it adds.
+    public mutating func runAssistantTool(_ name: String, _ args: [String: Any], today: Day, documents: BillDocuments?,
+                                          forecast: AssistantForecast? = nil, client: String? = nil) throws -> AssistantResult {
+        if AssistantTools.reading.contains(name) {
+            try requireReading()
+            let f = forecast ?? assistantForecast(today: today)
+            switch name {
+            case "get_balances": return assistantBalances(f, today: today)
+            case "get_calendar": return try assistantCalendar(args, f, today: today)
+            default: return try assistantBudget(args, f, today: today)
+            }
+        }
+        if AssistantTools.actions.contains(name) {
+            try requireActing()
+            let f = forecast ?? assistantForecast(today: today)
+            switch name {
+            case "mark_paid": return try assistantMarkPaid(args, f, today: today)
+            case "skip_occurrence": return try assistantSkip(args, f, today: today)
+            case "categorize_transaction": return try assistantCategorize(args)
+            default: return try assistantSetBalance(args, f, today: today)
+            }
+        }
+        switch name {
+        case "get_finance_context": return AssistantResult(text: assistantContext(today: today))
+        case "add_receipt": return try assistantAddReceipt(args, client: client)
+        case "add_bill": return try assistantAddBill(args, documents: documents)
+        case "set_up_biller": return try assistantSetUpBiller(args, today: today, documents: documents)
+        case "add_pay_statement": return try assistantAddPayStatement(args, documents: documents)
+        case "set_tax_details": return try assistantSetTaxDetails(args)
+        case "list_receipts": return AssistantResult(text: assistantReceipts())
+        case "remove_receipt": return try assistantRemoveReceipt(args)
+        default: throw AssistantError("There's no tool called \(name).")
+        }
+    }
+
+    /// Dollars that print exactly in JSON (36.34, not 36.340000000000003).
+    static func dollars(_ c: Cents) -> NSDecimalNumber { NSDecimalNumber(decimal: Decimal(c) / 100) }
+
+    static func json(_ obj: Any) -> String {
+        let d = (try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data()
+        return String(decoding: d, as: UTF8.self)
+    }
+
+    func assistantContext(today: Day) -> String {
+        let cats = categories.filter { !$0.isArchived }.map { path(of: $0.id) }.sorted()
+        let items: [[String: Any]] = catalog.sorted { $0.name < $1.name }.map { c in
+            var o: [String: Any] = ["name": c.name]
+            if let u = c.unit { o["unit"] = u }
+            if c.categoryID != nil { o["category"] = path(of: c.categoryID) }
+            if !c.aliases.isEmpty { o["writtenAs"] = c.aliases }
+            return o
+        }
+        let billers: [[String: Any]] = rules.filter(\.hasBill).map { r in
+            let t = r.bill!
+            var o: [String: Any] = [
+                "name": r.name,
+                "meters": t.meters.map { ["name": $0.name, "unit": $0.unit] },
+                "lines": t.lines.map { l -> [String: Any] in
+                    var x: [String: Any] = ["name": l.name, "charged": l.basis.rawValue, "rate": l.rateText(unit: t.meter(l.meterID)?.unit)]
+                    if let m = t.meter(l.meterID) { x["meter"] = m.name }
+                    if let e = l.ends { x["ends"] = e.description }
+                    return x
+                }
+            ]
+            if let last = r.bills?.max(by: { $0.date < $1.date }) {
+                o["lastBill"] = ["date": last.date.description, "total": AppData.dollars(last.total)]
+            }
+            return o
+        }
+        let accounts: [[String: Any]] = accounts.map { ["name": $0.name, "kind": $0.kind.label] }
+        let waiting: [[String: Any]] = waitingReceipts.map {
+            ["store": $0.receipt.store, "date": $0.receipt.date.description, "total": AppData.dollars($0.receipt.totalCents)]
+        }
+        return AppData.json([
+            "today": today.description,
+            "categories": cats,
+            "items": items,
+            "billers": billers,
+            "accounts": accounts,
+            "receiptsWaitingForStatements": waiting,
+            "pay": payroll.map { p -> [String: Any] in
+                var o: [String: Any] = ["employer": p.employer, "statements": p.statements.count]
+                if let last = p.statements.map(\.payDate).max() { o["lastStatement"] = last.description }
+                if let others = otherJobs, !others.isEmpty {
+                    o["otherJobs"] = others.map { j -> [String: Any] in
+                        var x: [String: Any] = ["employer": j.employer, "statements": j.statements.count]
+                        if let r = rule(j.ruleID) { x["depositedBy"] = r.name }
+                        return x
+                    }
+                }
+                return o
+            } ?? [:]
+        ] as [String: Any])
+    }
+
+    static func decode<T>(_ args: [String: Any], format: String, read: (Data) throws -> T) throws -> T {
+        var obj = args
+        obj["format"] = format
+        obj["version"] = 1
+        obj.removeValue(forKey: "document")
+        let raw = try JSONSerialization.data(withJSONObject: obj)
+        do { return try read(raw) } catch { throw AssistantError(error.localizedDescription) }
+    }
+
+    mutating func assistantAddReceipt(_ args: [String: Any], client: String? = nil) throws -> AssistantResult {
+        let r = try AppData.decode(args, format: Receipt.formatName, read: Receipts.read)
+        let unknown = Set(r.lines.compactMap(\.category).filter { categoryID(fromText: $0) == nil })
+        let newItems = Set(r.lines.filter { r.total < 0 ? $0.amount < 0 : $0.amount > 0 }.compactMap(\.name)
+            .filter { item(matching: $0) == nil })
+        let outcome = addReceipt(r, fileName: "From \(AssistantClient.inSentence(client))")
+        let what = "\(r.store), \(Money.format(r.totalCents)) on \(r.date.medium)"
+        var s: String
+        switch outcome {
+        case .matched(let id):
+            let t = transactions.first { $0.id == id }
+            s = "Added the receipt from \(what). It matched \(t.map { "“\($0.payee)” on \($0.date.medium) in \(account($0.accountID)?.name ?? "an account")" } ?? "a transaction"), which is now split into \(r.lines.count + (r.taxes?.count ?? 0)) lines."
+        case .waiting:
+            s = "Added the receipt from \(what). No transaction matches it yet (same amount, from the day before to five days after), so it's waiting; it will be matched when the statement with that purchase is imported."
+        case .updated(let id):
+            s = "This receipt (\(what)) was already in the app; it's been replaced with this copy\(id != nil ? " and its transaction's lines updated" : "")."
+        }
+        if !newItems.isEmpty { s += "\nNew in the item catalogue: \(newItems.sorted().joined(separator: ", "))." }
+        if !unknown.isEmpty { s += "\nNot categories the app has, so those lines go under the transaction's category: \(unknown.sorted().joined(separator: ", "))." }
+        return AssistantResult(text: s, banner: "added a receipt from \(what).")
+    }
+
+    /// The next bill's estimate, for saying how a new bill changed it.
+    func nextEstimate(_ rule: UUID, after day: Day) -> Cents? {
+        guard let r = rules.first(where: { $0.id == rule }), let t = r.bill else { return nil }
+        return t.estimate(on: day.adding(months: 1)).reduce(0) { $0 + $1.amount }
+    }
+
+    func rateTexts(_ rule: UUID) -> [UUID: (String, String)] {
+        guard let t = rules.first(where: { $0.id == rule })?.bill else { return [:] }
+        return Dictionary(uniqueKeysWithValues: t.lines.map { ($0.id, ($0.name, $0.rateText(unit: t.meter($0.meterID)?.unit))) })
+    }
+
+    mutating func assistantAddBill(_ args: [String: Any], documents: BillDocuments?) throws -> AssistantResult {
+        let b = try AppData.decode(args, format: BillFile.formatName, read: BillFiles.read)
+        let problems = billProblems(b)
+        guard problems.isEmpty, let r = billRule(for: b.biller) else { throw AssistantError(problems.joined(separator: " ")) }
+        var doc: String?
+        if let path = args["document"] as? String, !path.isEmpty, let documents {
+            doc = try documents.store(URL(fileURLWithPath: (path as NSString).expandingTildeInPath), biller: r.name, date: b.date)
+        }
+        let beforeRates = rateTexts(r.id)
+        let beforeNext = nextEstimate(r.id, after: b.date)
+        let f = try fileBill(b, document: doc)
+        var s = "Filed the \(f.ruleName) bill dated \(b.date.medium): \(Money.format(b.totalCents))\(f.replaced ? ", replacing the copy with that date" : "")."
+        if doc != nil { s += " Kept a copy of the document with it." }
+        if let p = f.payment { s += "\n" + p }
+        if !f.unlinked.isEmpty {
+            s += "\nNot on the template, so kept on this bill but left out of estimates: \(f.unlinked.joined(separator: ", ")). If one is a regular charge, it needs a line on the template (Bills screen) or the template line's name."
+        }
+        let changes = rateTexts(r.id).compactMap { id, now -> String? in
+            guard let was = beforeRates[id], was.1 != now.1 else { return nil }
+            return "\(now.0): \(was.1) → \(now.1)"
+        }.sorted()
+        if !changes.isEmpty { s += "\nRates refitted from this bill: \(changes.joined(separator: "; "))." }
+        if let n = nextEstimate(r.id, after: b.date) {
+            s += "\nEstimate for the next bill: \(Money.format(n))" + (beforeNext.map { $0 != n ? " (was \(Money.format($0)))" : "" } ?? "") + "."
+        }
+        return AssistantResult(text: s, banner: "filed the \(f.ruleName) bill dated \(b.date.medium) (\(Money.format(b.totalCents)))." + (f.payment.map { " " + $0 } ?? ""))
+    }
+
+    mutating func assistantSetUpBiller(_ args: [String: Any], today: Day, documents: BillDocuments?) throws -> AssistantResult {
+        guard let name = (args["name"] as? String)?.trimmingCharacters(in: .whitespaces), !name.isEmpty else {
+            throw AssistantError("It needs a name.")
+        }
+        // A recurring item you already have (set up by hand) gets the bill template; its account, dates and
+        // category stay as they are.
+        let existing = rules.first(where: { Catalog.key($0.name) == Catalog.key(name) })
+        if let existing, existing.hasBill {
+            throw AssistantError("\(existing.name) is already set up with a bill template; use add_bill for its bills. Nothing was changed.")
+        }
+        if let existing, existing.direction != .expense {
+            throw AssistantError("\(existing.name) is a scheduled \(existing.direction == .income ? "income" : "transfer"), not a bill. Nothing was changed.")
+        }
+        var acct: Account? = existing.flatMap { account($0.accountID) }
+        if existing == nil {
+            let accountText = args["account"] as? String ?? ""
+            guard let a = accounts.first(where: { Catalog.key($0.name) == Catalog.key(accountText) }) else {
+                throw AssistantError("No account is called “\(accountText)”. Accounts: \(accounts.map(\.name).joined(separator: ", ")).")
+            }
+            acct = a
+        }
+        var category: UUID? = existing?.categoryID
+        if existing == nil, let c = args["category"] as? String, !c.isEmpty {
+            guard let id = categoryID(fromText: c) else { throw AssistantError("No category is called “\(c)”. Use a path from get_finance_context.") }
+            category = id
+        }
+        var monthDay: MonthDay = .day(1)
+        if existing == nil {
+            if let n = args["paymentDay"] as? Int, (1...31).contains(n) { monthDay = .day(n) }
+            else if let n = args["paymentDay"] as? Double, n == n.rounded(), (1...31).contains(Int(n)) { monthDay = .day(Int(n)) }
+            else if (args["paymentDay"] as? String)?.lowercased() == "last" { monthDay = .last }
+            else { throw AssistantError("paymentDay should be a day of the month (1–31) or \"last\".") }
+        }
+
+        var meters: [BillMeter] = []
+        for m in args["meters"] as? [[String: Any]] ?? [] {
+            guard let n = m["name"] as? String, let u = m["unit"] as? String, !n.isEmpty, !u.isEmpty else {
+                throw AssistantError("Each meter needs a name and a unit.")
+            }
+            meters.append(BillMeter(name: n, unit: u))
+        }
+        func meter(_ text: Any?) -> BillMeter? {
+            guard let t = text as? String, !t.isEmpty else { return nil }
+            return meters.first { Catalog.key($0.name) == Catalog.key(t) || Catalog.key($0.unit) == Catalog.key(t) }
+        }
+        var lines: [BillLine] = []
+        var problems: [String] = []
+        for x in args["lines"] as? [[String: Any]] ?? [] {
+            guard let n = x["name"] as? String, !n.isEmpty else { problems.append("A line has no name."); continue }
+            guard let basis = (x["charged"] as? String).flatMap(BillBasis.init(rawValue:)) else {
+                problems.append("“\(n)” needs charged: usage, daily, dailyAndUsage, fixed or tax."); continue
+            }
+            let m = meter(x["meter"])
+            if x["meter"] as? String != nil, m == nil { problems.append("“\(n)” names a meter that isn't in meters.") }
+            if basis.needsMeter && m == nil {
+                if meters.count == 1 { } else { problems.append("“\(n)” is charged by use, so it needs a meter."); continue }
+            }
+            var l = BillLine(name: n, basis: basis, meterID: (m ?? (basis.needsMeter ? meters.first : nil))?.id,
+                             rate: basis == .tax ? 0.05 : 0, isUsage: basis == .usage,
+                             ends: (x["ends"] as? String).flatMap { Day(iso: $0) })
+            if x["untaxed"] as? Bool == true { l.untaxed = true }
+            lines.append(l)
+        }
+        if lines.isEmpty { problems.append("It needs at least one line.") }
+        if Set(lines.map { Catalog.key($0.name) }).count != lines.count { problems.append("Two lines have the same name; give each its own.") }
+        guard problems.isEmpty else { throw AssistantError(problems.joined(separator: " ") + " Nothing was changed.") }
+
+        guard var first = args["firstBill"] as? [String: Any] else { throw AssistantError("It needs firstBill.") }
+        first["biller"] = name
+        let b = try AppData.decode(first, format: BillFile.formatName, read: BillFiles.read)
+        let match = (args["matchText"] as? [String])?.filter { !$0.isEmpty }.map { $0.lowercased() }
+        var rule = existing ?? RecurringRule(name: name, direction: .expense, amount: .fixed(b.totalCents),
+                                             schedule: Schedule(.monthly(monthDay), start: b.date), accountID: acct!.id,
+                                             categoryID: category, matchText: match?.isEmpty == false ? match! : [name.lowercased()])
+        rule.bill = BillTemplate(meters: meters, lines: lines, days: Double(b.from.flatMap { f in b.to.map { f.days(until: $0) + 1 } } ?? 30),
+                                 followsBills: true)
+        // Checked on a copy first, so a bill that doesn't fit leaves nothing behind.
+        var trial = self
+        if let existing, let i = trial.rules.firstIndex(where: { $0.id == existing.id }) { trial.rules[i] = rule } else { trial.rules.append(rule) }
+        let probs = trial.billProblems(b)
+        guard probs.isEmpty else { throw AssistantError(probs.joined(separator: " ") + " Nothing was changed.") }
+        var doc: String?
+        if let path = first["document"] as? String, !path.isEmpty, let documents {
+            doc = try documents.store(URL(fileURLWithPath: (path as NSString).expandingTildeInPath), biller: name, date: b.date)
+        }
+        let f = try trial.fileBill(b, document: doc)
+        self = trial
+        let t = rules.first { $0.id == f.ruleID }!.bill!
+        let when: String = {
+            if case .monthly(let md) = rule.schedule.recurrence { return "on the \(md.label)" }
+            return rule.schedule.recurrence.label.lowercased()
+        }()
+        var s = (existing != nil ? "Added a bill template to your existing scheduled item \(rule.name) (its account, dates and category are unchanged): paid from \(acct?.name ?? "its account") \(when), with"
+                                 : "Set up \(name), paid from \(acct?.name ?? "") \(when), with") + " \(t.lines.count) line\(t.lines.count == 1 ? "" : "s"), and filed the \(b.date.medium) bill (\(Money.format(b.totalCents)))."
+        s += "\nRates from that bill: " + t.lines.map { "\($0.name) \($0.rateText(unit: t.meter($0.meterID)?.unit))" }.joined(separator: "; ") + "."
+        if !f.unlinked.isEmpty { s += "\nNot matched to a line, so left out of estimates: \(f.unlinked.joined(separator: ", "))." }
+        if !meters.isEmpty { s += "\nUse is the same every month until more bills arrive; each new bill refines the seasons and rates." }
+        if let n = nextEstimate(f.ruleID, after: b.date) { s += "\nEstimate for the next bill: \(Money.format(n))." }
+        return AssistantResult(text: s, banner: "set up \(name) and filed its \(b.date.medium) bill.")
+    }
+
+    func assistantReceipts() -> String {
+        let ids = Set(transactions.map(\.id))
+        let all = receipts ?? []
+        func o(_ s: StoredReceipt) -> [String: Any] {
+            var x: [String: Any] = ["store": s.receipt.store, "date": s.receipt.date.description, "total": AppData.dollars(s.receipt.totalCents),
+                                    "lines": s.receipt.lines.count]
+            if let t = s.transactionID, ids.contains(t), let tx = transactions.first(where: { $0.id == t }) {
+                x["transaction"] = "\(tx.payee) on \(tx.date) in \(account(tx.accountID)?.name ?? "?")"
+            }
+            return x
+        }
+        let matched = all.filter { $0.transactionID.map(ids.contains) ?? false }.sorted { $0.added > $1.added }.prefix(20)
+        return AppData.json(["waiting": waitingReceipts.map(o), "matched": matched.map(o)] as [String: Any])
+    }
+
+    mutating func assistantRemoveReceipt(_ args: [String: Any]) throws -> AssistantResult {
+        guard let store = args["store"] as? String, let d = (args["date"] as? String).flatMap({ Day(iso: $0) }),
+              let total = (args["total"] as? Double) ?? (args["total"] as? Int).map(Double.init) else {
+            throw AssistantError("It needs the receipt's store, date (yyyy-mm-dd) and total.")
+        }
+        let cents = Receipts.cents(total)
+        let k = Catalog.key(store)
+        let found = (receipts ?? []).filter { $0.receipt.date == d && $0.receipt.totalCents == cents
+            && (Catalog.key($0.receipt.store).contains(k) || k.contains(Catalog.key($0.receipt.store))) }
+        guard found.count == 1, let s = found.first else {
+            throw AssistantError(found.isEmpty ? "No receipt from \(store) on \(d) for \(Money.format(cents))." : "More than one receipt fits; give the store's full name.")
+        }
+        deleteReceipt(s.id)
+        var text = "Removed the receipt from \(s.receipt.store) on \(d.medium)."
+        if let t = s.transactionID, let tx = transactions.first(where: { $0.id == t }) {
+            text += " Its transaction (“\(tx.payee)”, \(Money.format(tx.amount))) is still there with its lines; the user can delete it in the app if it shouldn't be."
+        }
+        return AssistantResult(text: text, banner: "removed the receipt from \(s.receipt.store) on \(d.medium).")
+    }
+}

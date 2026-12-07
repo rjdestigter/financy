@@ -1,0 +1,18 @@
+{
+  "format": "finances-receipt",
+  "version": 1,
+  "store": "Costco Wholesale #101 Springfield",
+  "date": "2026-12-04",
+  "time": "14:32",
+  "lines": [
+    { "text": "KS MLK 2% 4L", "name": "Milk 2% 4L", "quantity": 2, "unit": "jug", "unitPrice": 6.49, "amount": 12.98, "category": "Groceries" },
+    { "text": "KS BATH TISSUE", "name": "Toilet paper (30 rolls)", "amount": 24.99, "category": "Household" },
+    { "text": "TPD/1712399", "name": "Instant savings: toilet paper", "amount": -5.00, "category": "Household" },
+    { "text": "BANANAS", "name": "Bananas", "quantity": 1.36, "unit": "kg", "unitPrice": 1.74, "amount": 2.37, "category": "Groceries" }
+  ],
+  "taxes": [ { "name": "GST", "amount": 1.00 } ],
+  "subtotal": 35.34,
+  "total": 36.34,
+  "payment": { "method": "Visa", "last4": "4021" },
+  "source": "Photo IMG_2041.jpg"
+}

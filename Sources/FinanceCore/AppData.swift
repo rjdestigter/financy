@@ -1,0 +1,109 @@
+import Foundation
+
+/// Everything the app knows, saved as one JSON file.
+public struct AppData: Codable, Sendable {
+    /// 2: categories form a tree (`parentID`) instead of a group name.
+    /// 3: Mortgage has Interest, Principal and Property tax inside it, and payments are split into them.
+    public static let currentVersion = 3
+    public var version: Int
+    public var accounts: [Account]
+    public var transactions: [Transaction]
+    public var categories: [Category]
+    public var rules: [RecurringRule]
+    public var payeeRules: [PayeeRule]
+    public var mortgage: MortgageConfig?
+    public var settings: Settings
+    public var imports: [ImportRecord]
+    /// Things you buy, for per-item spending and prices.
+    public var items: [CatalogItem]? = nil
+    /// Receipts read from files: matched to a transaction, or waiting for the statement.
+    public var receipts: [StoredReceipt]? = nil
+    /// Your job's pay statements and what the pay calculator needs.
+    public var payroll: PayrollProfile? = nil
+    /// Jobs besides the main one: each with its own deposit item, pay, raises and statements. The main one holds the
+    /// year-end figures (other income, RRSP outside payroll, RRSP room).
+    public var otherJobs: [PayrollProfile]? = nil
+    /// Wealthsimple sync: its accounts as last seen, and what they add to the tax estimate.
+    public var wealthsimple: WealthsimpleLink? = nil
+    /// Your retirement plan: when you'd stop, CPP and OAS, pensions and the income you'd like.
+    public var retirement: RetirementPlan? = nil
+
+    public init(accounts: [Account] = [], transactions: [Transaction] = [], categories: [Category] = [],
+                rules: [RecurringRule] = [], payeeRules: [PayeeRule] = [], mortgage: MortgageConfig? = nil,
+                settings: Settings = Settings(), imports: [ImportRecord] = []) {
+        version = AppData.currentVersion
+        self.accounts = accounts; self.transactions = transactions; self.categories = categories
+        self.rules = rules; self.payeeRules = payeeRules; self.mortgage = mortgage
+        self.settings = settings; self.imports = imports
+    }
+
+    public func account(_ id: UUID?) -> Account? { id.flatMap { i in accounts.first { $0.id == i } } }
+    public func category(_ id: UUID?) -> Category? { id.flatMap { i in categories.first { $0.id == i } } }
+    public func categoryID(named name: String) -> UUID? { categories.first { $0.name == name }?.id }
+    /// The category the app files a kind of item under, falling back to its usual name.
+    public func categoryID(role: CategoryRole) -> UUID? {
+        categories.first { $0.role == role }?.id
+            ?? (role.matchesByName ? categories.first { $0.role == nil && $0.name == role.defaultName }?.id : nil)
+    }
+    public func rule(_ id: UUID?) -> RecurringRule? { id.flatMap { i in rules.first { $0.id == i } } }
+}
+
+public struct ImportRecord: Codable, Hashable, Sendable, Identifiable {
+    public var id: UUID
+    public var date: Date
+    public var fileName: String
+    public var accountNames: [String]
+    public var added: Int
+    public var duplicates: Int
+    public var matched: Int
+    public var needsReview: Int
+    public var firstDay: Day?
+    public var lastDay: Day?
+    public var problem: String?
+    /// Entries you typed in that this file's rows replaced.
+    public var replacedManual: Int?
+    /// Waiting receipts this file's transactions matched.
+    public var receiptsMatched: Int? = nil
+
+    public init(id: UUID = UUID(), date: Date = Date(), fileName: String, accountNames: [String] = [], added: Int = 0,
+                duplicates: Int = 0, matched: Int = 0, needsReview: Int = 0, firstDay: Day? = nil, lastDay: Day? = nil,
+                problem: String? = nil) {
+        self.id = id; self.date = date; self.fileName = fileName; self.accountNames = accountNames; self.added = added
+        self.duplicates = duplicates; self.matched = matched; self.needsReview = needsReview
+        self.firstDay = firstDay; self.lastDay = lastDay; self.problem = problem
+    }
+}
+
+/// Reads and writes the data file in Application Support, keeping the previous copy as a backup.
+public struct DataFile: Sendable {
+    public let url: URL
+
+    public init(url: URL? = nil) {
+        if let url { self.url = url; return }
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Finances", isDirectory: true)
+        self.url = dir.appendingPathComponent("finances.json")
+    }
+
+    public var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
+
+    public func load() throws -> AppData {
+        try JSONDecoder().decode(AppData.self, from: Data(contentsOf: url))
+    }
+
+    public func save(_ data: AppData) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                               attributes: [.posixPermissions: 0o700])
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let bytes = try enc.encode(data)
+        if fm.fileExists(atPath: url.path) {
+            let backup = url.deletingPathExtension().appendingPathExtension("backup.json")
+            try? fm.removeItem(at: backup)
+            try? fm.copyItem(at: url, to: backup)
+        }
+        try bytes.write(to: url, options: [.atomic])
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+}
