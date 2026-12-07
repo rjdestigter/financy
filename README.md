@@ -14,6 +14,7 @@ says so on those screens when you live somewhere else. Quebec's own tax return, 
 ```bash
 scripts/build-app.sh --open      # builds build/Financy.app and opens it
 scripts/build-app.sh --install   # …or copies it to /Applications (the MCP server runs from there) and opens it
+scripts/make-dmg.sh              # builds build/Financy-<version>.dmg for Apple silicon and Intel, for a GitHub release
 swift run EngineChecks           # checks the engine, on a made-up household
 swift run EngineChecks report    # prints the projection, low point and payoff
 ```
