@@ -87,6 +87,7 @@ run("RegularItemChecks.textThatFindsTheNextOne") { RegularItemChecks().textThatF
 run("RegularItemChecks.whatIsNotRegular") { RegularItemChecks().whatIsNotRegular() }
 run("RegularItemChecks.amounts") { RegularItemChecks().amounts() }
 run("RegularItemChecks.transfers") { RegularItemChecks().transfers() }
+run("RegularItemChecks.transfersToTwoAccounts") { RegularItemChecks().transfersToTwoAccounts() }
 run("RegularItemChecks.schedulingOne") { RegularItemChecks().schedulingOne() }
 run("ProjectionTests.projectsAndFindsLowPoint") { ProjectionTests().projectsAndFindsLowPoint() }
 run("ManualTests.cardPaymentClearsCard") { ManualTests().cardPaymentClearsCard() }

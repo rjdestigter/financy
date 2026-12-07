@@ -48,6 +48,9 @@ public enum RegularItems {
         var ends: [UUID: Day] = [:]
         for t in data.transactions { ends[t.accountID] = max(ends[t.accountID] ?? t.date, t.date) }
 
+        // The account each transaction's other side is in, when it's a move between two of them.
+        let sides = otherSides(data.transactions)
+
         struct Key: Hashable { var account: UUID; var income: Bool; var words: String }
         var groups: [Key: [Transaction]] = [:]
         for t in data.transactions where t.ruleID == nil && t.amount != 0 {
@@ -83,10 +86,7 @@ public enum RegularItems {
             // A transfer, when most of them have their other side in another account: the same amount the other
             // way within a few days.
             var others: [UUID: Int] = [:]
-            for t in group {
-                let sides = Set(data.transactions.filter { $0.accountID != t.accountID && $0.amount == -t.amount && abs($0.date.days(until: t.date)) <= 3 }.map(\.accountID))
-                for side in sides { others[side, default: 0] += 1 }
-            }
+            for t in group { if let side = sides[t.id] { others[side, default: 0] += 1 } }
             let other = others.max { ($0.value, $0.key.uuidString) < ($1.value, $1.key.uuidString) }.flatMap { $0.value * 5 >= group.count * 3 ? $0.key : nil }
             // The side the money arrives on is the same transfer seen again; the side it leaves from stands for it.
             if other != nil && key.income { return nil }
@@ -101,9 +101,32 @@ public enum RegularItems {
             return RegularItem(
                 id: "\(key.account)|\(key.income ? "in" : "out")|\(key.words)\(tag)", name: name(last.payee),
                 direction: other != nil ? .transfer : key.income ? .income : .expense, accountID: key.account, toAccountID: other,
-                amount: amount, varies: !settled, schedule: schedule, matchText: common(group.map(\.payee)).map { [$0] } ?? [],
+                amount: amount, varies: !settled, schedule: schedule, matchText: common(group.map(\.payee), numbers: other != nil).map { [$0] } ?? [],
                 categoryID: other == nil && (filed?.value.count ?? 0) * 2 > group.count ? filed?.key : nil,
                 transactionIDs: group.map(\.id), lastSeen: last.date)
+        }
+
+        /// One payee's transactions, oldest first, as the item or items they make.
+        func items(_ group: [Transaction], _ key: Key, tag: String) -> [RegularItem] {
+            // One payee can be several things at once, each with its own amount and day (two subscriptions from
+            // one company): amounts seen three times or more whose dates run alongside each other. Those are tried
+            // each on their own. Amounts that follow one another are one thing whose price changed, and an amount
+            // that's rarely the same twice is one thing that varies: both are tried whole.
+            let stable = Dictionary(grouping: group, by: \.amount).filter { $0.value.count >= 3 }.sorted { $0.key < $1.key }.map(\.value)
+            let alongside = stable.indices.contains { i in
+                stable.indices.contains { j in i < j && stable[i].first!.date <= stable[j].last!.date && stable[j].first!.date <= stable[i].last!.date }
+            }
+            if !alongside, let whole = item(group, key, tag: tag) { return [whole] }
+            var out: [RegularItem] = []
+            var rest = group
+            for same in stable where same.count < group.count {
+                guard let one = item(same, key, tag: "\(tag)|\(same[0].amount)") else { continue }
+                out.append(one)
+                let used = Set(one.transactionIDs)
+                rest.removeAll { used.contains($0.id) }
+            }
+            if rest.count >= 2, rest.count < group.count || alongside, let one = item(rest, key, tag: rest.count == group.count ? tag : "\(tag)|rest") { out.append(one) }
+            return out
         }
 
         var found: [RegularItem] = []
@@ -116,31 +139,41 @@ public enum RegularItems {
             // Interest on an account with a rate: the forecast already works it out.
             if key.income, key.words.contains("interest"), data.account(key.account)?.interestRate != nil { continue }
 
-            // One payee can be several things at once, each with its own amount and day (two subscriptions from
-            // one company): amounts seen three times or more whose dates run alongside each other. Those are tried
-            // each on their own. Amounts that follow one another are one thing whose price changed, and an amount
-            // that's rarely the same twice is one thing that varies: both are tried whole.
-            let stable = Dictionary(grouping: group, by: \.amount).filter { $0.value.count >= 3 }.sorted { $0.key < $1.key }.map(\.value)
-            let alongside = stable.indices.contains { i in
-                stable.indices.contains { j in i < j && stable[i].first!.date <= stable[j].last!.date && stable[j].first!.date <= stable[i].last!.date }
-            }
-            if !alongside, let whole = item(group, key) {
-                found.append(whole)
+            // The same wording can be money moved to two of your accounts, told apart only by a number the
+            // grouping leaves out: each account it goes to is tried on its own, and what's left together.
+            let to = Dictionary(grouping: group, by: { sides[$0.id] }).filter { $0.key != nil && $0.value.count >= 2 }
+            guard to.count >= 2 else {
+                found += items(group, key, tag: "")
                 continue
             }
-            var rest = group
-            for same in stable where same.count < group.count {
-                guard let one = item(same, key, tag: "|\(same[0].amount)") else { continue }
-                found.append(one)
-                let used = Set(one.transactionIDs)
-                rest.removeAll { used.contains($0.id) }
+            for (account, part) in to.sorted(by: { ($0.key?.uuidString ?? "") < ($1.key?.uuidString ?? "") }) {
+                found += items(part, key, tag: "|to \(account?.uuidString ?? "")")
             }
-            if rest.count >= 2, rest.count < group.count || alongside, let one = item(rest, key, tag: rest.count == group.count ? "" : "|rest") { found.append(one) }
+            let rest = group.filter { to[sides[$0.id]] == nil }
+            if rest.count >= 2 { found += items(rest, key, tag: "") }
         }
         return found.sorted {
             if ($0.direction == .income) != ($1.direction == .income) { return $0.direction == .income }
             return ($0.yearly, $1.id) > ($1.yearly, $0.id)
         }
+    }
+
+    /// For each transaction that is one side of a move between accounts, the account its other side is in: the
+    /// same amount the other way, in another account, within a few days. A transaction is the other side of one
+    /// at most, the nearest in time.
+    static func otherSides(_ transactions: [Transaction]) -> [UUID: UUID] {
+        var arriving: [Cents: [Transaction]] = [:]
+        for t in transactions where t.amount > 0 { arriving[t.amount, default: []].append(t) }
+        var used = Set<UUID>(), out: [UUID: UUID] = [:]
+        for t in transactions.filter({ $0.amount < 0 }).sorted(by: { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }) {
+            func away(_ other: Transaction) -> Int { abs(other.date.days(until: t.date)) }
+            let near = (arriving[-t.amount] ?? []).filter { $0.accountID != t.accountID && !used.contains($0.id) && away($0) <= 3 }
+            guard let side = near.min(by: { (away($0), $0.date, $0.id.uuidString) < (away($1), $1.date, $1.id.uuidString) }) else { continue }
+            used.insert(side.id)
+            out[t.id] = side.accountID
+            out[side.id] = t.accountID
+        }
+        return out
     }
 
     // MARK: Payees
@@ -192,8 +225,9 @@ public enum RegularItems {
     /// The run of whole words every payee has that says the most about who it is, in lower case: what the next
     /// one will have too. The bank's own words ("POS PURCHASE") count for nothing beside the payee's, so a run
     /// of them isn't picked over the name. Nil when what's shared is too short, or only the bank's words, to
-    /// tell this payee from another.
-    static func common(_ payees: [String]) -> String? {
+    /// tell this payee from another. A number at either end is left off, unless `numbers` says to keep it: for a
+    /// move between accounts it's the account, and all that tells one from another.
+    static func common(_ payees: [String], numbers: Bool = false) -> String? {
         let all = payees.map { $0.lowercased().split(whereSeparator: \.isWhitespace).map(String.init) }
         guard var run = all.first else { return nil }
         /// Letters in the words of a run that are the payee's own.
@@ -217,8 +251,9 @@ public enum RegularItems {
             if run.isEmpty { return nil }
         }
         // Not the bank's punctuation at either end.
-        while let word = run.first, !word.contains(where: \.isLetter) { run.removeFirst() }
-        while let word = run.last, !word.contains(where: \.isLetter) { run.removeLast() }
+        func kept(_ word: String) -> Bool { word.contains(where: \.isLetter) || (numbers && word.contains(where: \.isNumber)) }
+        while let word = run.first, !kept(word) { run.removeFirst() }
+        while let word = run.last, !kept(word) { run.removeLast() }
         let text = run.joined(separator: " ")
         let bank = bankWords(run)
         guard text.filter(\.isLetter).count >= 4, own(run[...], bank) > 0 else { return nil }

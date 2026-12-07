@@ -242,6 +242,36 @@ struct RegularItemChecks {
         expect(RegularItems.find(in: book.data).map(\.name) == ["Tfr-To"])
     }
 
+    /// The same amount moved each month to two accounts, worded alike but for the account's number: two
+    /// transfers, each to its own account, not one payment twice a month.
+    func transfersToTwoAccounts() {
+        var book = Book()
+        let holiday = Account(name: "Holiday Fund", kind: .savings, balance: 0, balanceDate: Day(2026, 1, 1), importKey: "9990002")
+        book.data.accounts.append(holiday)
+        book.add(holiday, Day(2026, 12, 4), "ONE-OFF PURCHASE", -1)
+        for month in 6...11 {
+            book.add(book.chequing, Day(2026, month, 5), "TFR-TO 9990001", -300)
+            book.add(book.savings, Day(2026, month, 5), "TFR-FROM 5551234", 300)
+            book.add(book.chequing, Day(2026, month, 20), "TFR-TO 9990002", -300)
+            book.add(holiday, Day(2026, month, 20), "TFR-FROM 5551234", 300)
+        }
+        let items = RegularItems.find(in: book.data)
+        expect(items.count == 2 && items.allSatisfy { $0.direction == .transfer && $0.accountID == book.chequing.id && $0.timesSeen == 6 }, "\(items.map(\.name)) \(items.map(\.direction))")
+        expect(Set(items.map(\.id)).count == 2)
+        let first = items.first { $0.toAccountID == book.savings.id }, second = items.first { $0.toAccountID == holiday.id }
+        expect(first?.schedule.label == "Monthly on the 5th" && first?.matchText == ["tfr-to 9990001"], "\(String(describing: first?.schedule.label))")
+        expect(second?.schedule.label == "Monthly on the 20th" && second?.matchText == ["tfr-to 9990002"], "\(String(describing: second?.schedule.label))")
+
+        // Scheduling one leaves the other to be found; scheduling both leaves nothing, and every side is a move.
+        var data = book.data
+        guard let first, let second else { return }
+        data.schedule(first)
+        let left = RegularItems.find(in: data)
+        expect(left.count == 1 && left.first?.toAccountID == holiday.id && left.first?.direction == .transfer, "\(left.map(\.name))")
+        data.schedule(left.first ?? second)
+        expect(RegularItems.find(in: data).isEmpty && data.transactions.filter { $0.payee.hasPrefix("TFR") }.allSatisfy(\.isTransfer))
+    }
+
     /// Scheduling a found item ties its transactions to it, so it isn't found again and the next one that comes
     /// in on a statement is matched to it.
     func schedulingOne() {
