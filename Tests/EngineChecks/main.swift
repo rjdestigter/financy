@@ -166,6 +166,7 @@ run("RelayChecks.versions") { try RelayChecks().versions() }
 run("RelayChecks.socketRoundTrip") { try RelayChecks().socketRoundTrip() }
 run("RelayChecks.inbox") { try RelayChecks().inbox() }
 run("RelayChecks.client") { try RelayChecks().client() }
+run("RelayChecks.presence") { RelayChecks().presence() }
 run("SetupStatusChecks.newProfile") { SetupStatusChecks().newProfile() }
 run("SetupStatusChecks.typedInByHand") { SetupStatusChecks().typedInByHand() }
 run("SetupStatusChecks.wholeHousehold") { SetupStatusChecks().wholeHousehold() }

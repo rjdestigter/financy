@@ -31,6 +31,8 @@ final class Store {
     /// What an assistant last read through the connector, which one (nil if it gave no name) and when, shown in
     /// Settings. Not kept between launches.
     var lastAssistantRead: (who: String?, what: String, date: Date)?
+    /// Which assistants' connectors have reached the app lately (`AssistantPresence`).
+    var assistantPresence = AssistantPresence()
     /// Wealthsimple sign-in and sync.
     @ObservationIgnored let wealthsimple: WealthsimpleModel
     /// The profile that's open; a test copy (FINANCES_DATA) has none.
@@ -537,9 +539,12 @@ final class Store {
         switch AssistantRelay.parse(line) {
         case nil: return Store.answer(false, "The request couldn't be read.")
         case .outdated?: return AssistantRelay.outdatedAnswer()
-        case .list?: return AssistantRelay.listAnswer()
+        case let .list(_, client)?:
+            assistantPresence.hear(AssistantClient.name(client), at: Date())
+            return AssistantRelay.listAnswer()
         case let .tool(name, arguments, r, client)?: (tool, args, relay, who) = (name, arguments, r, AssistantClient.name(client))
         }
+        assistantPresence.hear(who, at: Date())
         let before = data
         var copy = data
         do {

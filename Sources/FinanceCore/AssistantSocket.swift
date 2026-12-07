@@ -31,8 +31,11 @@ public enum AssistantRelay {
         return try JSONSerialization.data(withJSONObject: obj)
     }
 
-    public static func listRequest() -> Data {
-        (try? JSONSerialization.data(withJSONObject: ["relay": version, "list": true])) ?? Data()
+    /// Asked when the AI app starts the connector and now and then after, so it also tells the app who's there.
+    public static func listRequest(client: String? = nil) -> Data {
+        var obj: [String: Any] = ["relay": version, "list": true]
+        if let client { obj["client"] = client }
+        return (try? JSONSerialization.data(withJSONObject: obj)) ?? Data()
     }
 
     /// The app's tool list, from its answer to `listRequest`; nil for an app from before relay 2, which doesn't
@@ -64,7 +67,7 @@ public enum AssistantRelay {
     public enum Request {
         /// `client` is the AI app's name as its connector gave it; nil from a connector that doesn't send one.
         case tool(String, [String: Any], relay: Int, client: String?)
-        case list(relay: Int)
+        case list(relay: Int, client: String?)
         /// From a connector older than `oldest`.
         case outdated
     }
@@ -73,7 +76,7 @@ public enum AssistantRelay {
         guard let req = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return nil }
         let relay = req["relay"] as? Int ?? 1
         if relay < oldest { return .outdated }
-        if req["list"] as? Bool == true { return .list(relay: relay) }
+        if req["list"] as? Bool == true { return .list(relay: relay, client: req["client"] as? String) }
         guard let tool = req["tool"] as? String else { return nil }
         return .tool(tool, req["arguments"] as? [String: Any] ?? [:], relay: relay, client: req["client"] as? String)
     }
@@ -135,6 +138,46 @@ public enum AssistantClient {
     public static func subject(_ name: String?) -> String { name ?? "An assistant" }
     /// For the middle of one: "Claude", or "an assistant".
     public static func inSentence(_ name: String?) -> String { name ?? "an assistant" }
+}
+
+/// Which AI apps have a connector running that has reached the app lately. A connector asks for the tool list
+/// when its AI app starts it and every 30 seconds after (`FINANCES_MCP_WATCH`), so one that hasn't been heard from
+/// for a while has gone: its AI app was quit, or the connector was turned off there. Like the name, it's what the
+/// connector says and nothing more.
+public struct AssistantPresence: Sendable, Equatable {
+    /// How long after its last word a connector still counts as there: two of its checks and a little.
+    public static let window: TimeInterval = 75
+
+    /// When each was last heard from, by the name it gave ("" for one that gave none).
+    private var heard: [String: Date] = [:]
+
+    public init() {}
+
+    public mutating func hear(_ name: String?, at date: Date) { heard[name ?? ""] = date }
+
+    /// Those connected now, by name; nil stands for one that gave no name. It's left out when a named one is
+    /// there, since a connector from before names were sent with the list gives none between its tool calls.
+    public func connected(at now: Date) -> [String?] {
+        let live = heard.filter { now.timeIntervalSince($0.value) <= Self.window }.keys
+        let named = live.filter { !$0.isEmpty }.sorted()
+        return named.isEmpty ? (live.isEmpty ? [] : [nil]) : named
+    }
+
+    public func isConnected(at now: Date) -> Bool { !connected(at: now).isEmpty }
+
+    /// The one heard from last, connected or not.
+    public var last: (who: String?, date: Date)? {
+        heard.max { $0.value < $1.value }.map { ($0.key.isEmpty ? nil : $0.key, $0.value) }
+    }
+
+    /// "Claude is connected.", "Claude and Cursor are connected.", "An assistant is connected."; nil when none is.
+    public func line(at now: Date) -> String? {
+        let who = connected(at: now)
+        guard let first = who.first else { return nil }
+        guard who.count > 1 else { return "\(AssistantClient.subject(first)) is connected." }
+        let names = who.compactMap { $0 }
+        return "\(names.dropLast().joined(separator: ", ")) and \(names.last ?? "") are connected."
+    }
 }
 
 public enum AssistantSocket {

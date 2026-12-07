@@ -2,6 +2,31 @@ import SwiftUI
 import AppKit
 import FinanceCore
 
+/// Whether an AI app's connector is reaching the app, kept current as time passes: a connector checks in every
+/// half minute, and counts as gone once it has missed two (`AssistantPresence`).
+struct AssistantConnection: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 10)) { context in
+            let presence = store.assistantPresence
+            let line = presence.line(at: context.date)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: line != nil ? "checkmark.circle.fill" : "circle.dashed")
+                    .foregroundStyle(line != nil ? Palette.acc : Palette.faint).accessibilityHidden(true)
+                Text(line ?? Self.gone(presence.last, now: context.date))
+                    .font(Typo.secondary).foregroundStyle(line != nil ? Palette.ink : Palette.mute)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    static func gone(_ last: (who: String?, date: Date)?, now: Date) -> String {
+        guard let last else { return "No assistant is connected." }
+        return "No assistant is connected. \(AssistantClient.subject(last.who)) was, \(last.date.formatted(.relative(presentation: .named)))."
+    }
+}
+
 struct SettingsView: View {
     @Environment(Store.self) private var store
     private let yearState = State<Int>(initialValue: Day.today().year)
@@ -176,6 +201,7 @@ struct SettingsView: View {
 
     @ViewBuilder var assistants: some View {
         VStack(alignment: .leading, spacing: 10) {
+            AssistantConnection().padding(.bottom, 8)
             Toggle(AssistantTools.readingSwitch,
                    isOn: Binding(get: { store.data.settings.claudeReads == true },
                                  set: { store.data.settings.claudeReads = $0 ? true : nil }))

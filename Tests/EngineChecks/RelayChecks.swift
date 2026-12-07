@@ -14,8 +14,10 @@ struct RelayChecks {
         expect(AssistantTools.fingerprint(tools: tools, instructions: AssistantTools.instructions) != a, "a tool less changes it")
         expect(AssistantTools.fingerprint(tools: AssistantTools.list, instructions: AssistantTools.instructions + " ") != a, "new instructions change it")
 
-        guard case .list(let relay)? = AssistantRelay.parse(AssistantRelay.listRequest()) else { return expect(false, "list request") }
-        expect(relay == AssistantRelay.version)
+        guard case let .list(relay, nobody)? = AssistantRelay.parse(AssistantRelay.listRequest()) else { return expect(false, "list request") }
+        expect(relay == AssistantRelay.version && nobody == nil)
+        guard case let .list(_, somebody)? = AssistantRelay.parse(AssistantRelay.listRequest(client: "claude-ai")) else { return expect(false, "named list request") }
+        expect(somebody == "claude-ai", "the list request says who's asking")
         let answer = AssistantRelay.listAnswer()
         guard let c = AssistantRelay.Catalogue(answer: answer) else { return expect(false, "list answer reads") }
         let names = c.tools.compactMap { $0["name"] as? String }
@@ -70,6 +72,32 @@ struct RelayChecks {
         expect(answer["text"] as? String == "ran add_bill for An assistant", "\(answer)")
         let named = object(try AssistantSocket.request(c, try AssistantRelay.toolRequest("add_bill", [:], client: "claude-ai")))
         expect(named["text"] as? String == "ran add_bill for Claude", "\(named)")
+    }
+
+    /// The app says an assistant is connected while its connector keeps checking in, and stops saying so once
+    /// it has gone quiet.
+    func presence() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        var p = AssistantPresence()
+        expect(!p.isConnected(at: start) && p.line(at: start) == nil && p.last == nil, "nobody yet")
+        // A connector from before names came with the list.
+        p.hear(nil, at: start)
+        expect(p.connected(at: start).count == 1 && p.line(at: start) == "An assistant is connected.", p.line(at: start) ?? "")
+        // Its tool call gives the name; the two are one app.
+        p.hear("Claude", at: start + 10)
+        expect(p.connected(at: start + 10) == ["Claude"] && p.line(at: start + 10) == "Claude is connected.", "\(p.connected(at: start + 10))")
+        // It checks in every 30 seconds, so two checks missed is gone.
+        expect(p.isConnected(at: start + 10 + AssistantPresence.window))
+        let later = start + 11 + AssistantPresence.window
+        expect(!p.isConnected(at: later) && p.line(at: later) == nil)
+        expect(p.last?.who == "Claude" && p.last?.date == start + 10, "who was last there is still known")
+        // Back again, with another beside it.
+        p.hear("Claude", at: later)
+        p.hear("Cursor", at: later + 5)
+        expect(p.line(at: later + 6) == "Claude and Cursor are connected.", p.line(at: later + 6) ?? "")
+        p.hear("Zed", at: later + 6)
+        expect(p.line(at: later + 6) == "Claude, Cursor and Zed are connected.", p.line(at: later + 6) ?? "")
+        expect(p.line(at: later + 2 + AssistantPresence.window) == "Cursor and Zed are connected.")
     }
 
     /// Whichever AI app connects is named in the banner by the name it gave, tidied; nothing the app says to an

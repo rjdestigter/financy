@@ -334,6 +334,7 @@ struct SetupSharper: View {
                     Text("Got PDFs? Let an AI assistant read them.").font(SetupType.heading)
                     Text("Connect Claude, or any assistant that supports MCP, and hand it your pay statements, utility bills and receipts. It can only add what you give it. Seeing your money, or changing anything else, stays off until you turn it on in Settings.")
                         .foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                    AssistantConnection().padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 SetupButton(title: "Open assistant settings") { model.finish(opening: .settings) }
