@@ -166,6 +166,12 @@ run("RelayChecks.versions") { try RelayChecks().versions() }
 run("RelayChecks.socketRoundTrip") { try RelayChecks().socketRoundTrip() }
 run("RelayChecks.inbox") { try RelayChecks().inbox() }
 run("RelayChecks.client") { try RelayChecks().client() }
+run("SetupStatusChecks.newProfile") { SetupStatusChecks().newProfile() }
+run("SetupStatusChecks.typedInByHand") { SetupStatusChecks().typedInByHand() }
+run("SetupStatusChecks.wholeHousehold") { SetupStatusChecks().wholeHousehold() }
+run("SetupStatusChecks.statementsBehind") { SetupStatusChecks().statementsBehind() }
+run("SetupStatusChecks.noAmounts") { try SetupStatusChecks().noAmounts() }
+run("SetupStatusChecks.listed") { SetupStatusChecks().listed() }
 run("ReadChecks.offByDefault") { try ReadChecks().offByDefault() }
 run("ReadChecks.balances") { try ReadChecks().balances() }
 run("ReadChecks.calendar") { try ReadChecks().calendar() }

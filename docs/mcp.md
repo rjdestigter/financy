@@ -46,6 +46,12 @@ turn the Financy connector off and on in it.
 
 - `get_finance_context`: today's date, categories, catalogue items, billers with their meters, template lines and
   rates, account names and kinds, and receipts waiting for their statement.
+- `get_setup_status`: what's set up and what's missing, for an assistant helping someone get started: the
+  province, accounts, bank statements and regular items (the four a forecast is made from), then pay statements,
+  utility bills, a mortgage, the budget, investments and the retirement plan. Each part says where it stands and
+  how what's missing gets added: a tool, or something you do in the app. It gives names, counts and dates only,
+  never a balance or an amount, so it needs neither switch below (`SetupStatus` in
+  `Sources/FinanceCore/AssistantSetup.swift`).
 - `add_receipt`: a receipt (`docs/receipt-format.md`). Lines plus taxes must equal the total.
 - `add_bill`: a bill from a biller already set up (`docs/bill-format.md`), optionally with the path of its PDF,
   which the app keeps a copy of. Returns the next estimate and any rate changes.

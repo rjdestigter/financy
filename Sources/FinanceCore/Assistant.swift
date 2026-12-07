@@ -61,7 +61,9 @@ public enum AssistantTools {
     where the switch is. Those three change nothing. mark_paid, skip_occurrence, categorize_transaction and \
     set_balance each make one change in the app, which the user can undo from its banner. They have their own \
     switch in the same place and say so when it's off. Use them only for a change the user asked for, and say \
-    what the answer says happened. No tool here can move money.
+    what the answer says happened. No tool here can move money. When the user wants help setting Financy up, or \
+    asks what's left to do, call get_setup_status: it says what's there and what's missing without showing any \
+    amounts, and how each missing part gets added.
     """
 
     nonisolated(unsafe) static let day: [String: Any] = ["type": "string", "description": "yyyy-mm-dd"]
@@ -183,6 +185,7 @@ public enum AssistantTools {
              "description": "What the Financy app knows that a receipt or bill should use: today's date, categories, catalogue items (names, units, how they're written on receipts), billers with their bill templates (meters and lines) and last bill, accounts by name and kind, and receipts waiting for their statement. No balances or transactions. Call this before the other tools.",
              "inputSchema": ["type": "object", "properties": [String: Any]()],
              "annotations": ["readOnlyHint": true]],
+            setupTool,
             ["name": "add_receipt",
              "description": "Adds a receipt. The app splits the matching card or bank transaction into its lines, or keeps the receipt until the statement with that purchase is imported, and adds new products to its item catalogue. Returns what happened. Adding the same receipt again (same store, date and total) replaces it.",
              "inputSchema": receiptSchema],
@@ -205,7 +208,7 @@ public enum AssistantTools {
         ] + readingTools + actionTools
     }
 
-    public static let readOnly: Set<String> = reading.union(["get_finance_context", "list_receipts"])
+    public static let readOnly: Set<String> = reading.union(["get_finance_context", "get_setup_status", "list_receipts"])
 
     /// A short fingerprint of the tool list and instructions: it changes when they do.
     public static var fingerprint: String { fingerprint(tools: list, instructions: instructions) }
@@ -263,6 +266,7 @@ extension AppData {
         }
         switch name {
         case "get_finance_context": return AssistantResult(text: assistantContext(today: today))
+        case "get_setup_status": return AssistantResult(text: assistantSetupStatus(today: today))
         case "add_receipt": return try assistantAddReceipt(args, client: client)
         case "add_bill": return try assistantAddBill(args, documents: documents)
         case "set_up_biller": return try assistantSetUpBiller(args, today: today, documents: documents)
