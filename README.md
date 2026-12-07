@@ -18,7 +18,8 @@ Only the Command Line Tools are needed, not Xcode.
 
 - `Sources/FinanceCore`: the engine, with no UI.
   - `Day`: calendar dates with no time zones.
-  - `Holidays`: Alberta and federal holidays, tracked separately for banks and payroll.
+  - `Holidays`: each province's and territory's holidays (`Province`, picked in Settings), tracked separately
+    for banks and payroll.
   - `ScheduleEngine`: recurring dates, including moves off weekends and holidays.
   - `Mortgage`: interest accrued daily with semi-annual compounding, charged on each payment date.
   - `Projection`: daily balances for every account. Credit cards are paid according to each card's habit setting.

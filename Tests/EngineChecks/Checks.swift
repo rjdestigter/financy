@@ -21,7 +21,7 @@ struct DayTests {
 
 struct HolidayTests {
     func alberta2027() {
-        let h = Dictionary(uniqueKeysWithValues: AlbertaHolidays.holidays(2027).map { ($0.id, $0) })
+        let h = Dictionary(uniqueKeysWithValues: Holidays.holidays(2027).map { ($0.id, $0) })
         expect(h["family-day"]?.date == Day(2027, 2, 15))
         expect(h["good-friday"]?.date == Day(2027, 3, 26))
         expect(h["victoria-day"]?.date == Day(2027, 5, 24))
@@ -34,7 +34,7 @@ struct HolidayTests {
     }
     func victoriaDayIsMondayBeforeMay25() {
         for y in 2020...2035 {
-            let v = AlbertaHolidays.holidays(y).first { $0.id == "victoria-day" }!.date
+            let v = Holidays.holidays(y).first { $0.id == "victoria-day" }!.date
             expect(v.weekday == 1 && v.month == 5 && v.day >= 18 && v.day <= 24)
         }
     }

@@ -47,6 +47,11 @@ run("HolidayTests.alberta2027") { HolidayTests().alberta2027() }
 run("HolidayTests.victoriaDayIsMondayBeforeMay25") { HolidayTests().victoriaDayIsMondayBeforeMay25() }
 run("ProvinceChecks.olderFilesAreAlberta") { try ProvinceChecks().olderFilesAreAlberta() }
 run("ProvinceChecks.thirteenWithNames") { ProvinceChecks().thirteenWithNames() }
+run("ProvinceChecks.albertaIsAsItWas") { ProvinceChecks().albertaIsAsItWas() }
+run("ProvinceChecks.statutoryDays2027") { ProvinceChecks().statutoryDays2027() }
+run("ProvinceChecks.dates2027") { ProvinceChecks().dates2027() }
+run("ProvinceChecks.banksCloseOnFederalDays") { ProvinceChecks().banksCloseOnFederalDays() }
+run("ProvinceChecks.calendarFollowsTheProvince") { ProvinceChecks().calendarFollowsTheProvince() }
 run("ScheduleTests.salaryFollowsThePayrollCalendar") { ScheduleTests().salaryFollowsThePayrollCalendar() }
 run("ScheduleTests.monthEndMovesToFriday") { ScheduleTests().monthEndMovesToFriday() }
 run("ScheduleTests.familyDayMovesMidMonthPayment") { ScheduleTests().familyDayMovesMidMonthPayment() }

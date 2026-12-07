@@ -98,7 +98,7 @@ struct SettingsView: View {
     // MARK: Holidays
 
     @ViewBuilder var holidays: some View {
-        let list = AlbertaHolidays.holidays(year, overrides: store.data.settings.holidayOverrides)
+        let list = Holidays.holidays(year, province: store.data.settings.home, overrides: store.data.settings.holidayOverrides)
         VStack(alignment: .leading, spacing: 12) {
             Picker("Year", selection: yearState.projectedValue) {
                 ForEach((Day.today().year - 1)...(Day.today().year + 3), id: \.self) { Text(String($0)).tag($0) }
