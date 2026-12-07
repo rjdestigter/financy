@@ -156,12 +156,37 @@ public enum OFX {
         return out + rest
     }
 
+    /// Trims a value and turns its character references back into characters, in one pass, so text that was
+    /// itself escaped ("&amp;lt;", or anything inside CDATA) is decoded once and no further. An "&" that doesn't
+    /// start a reference, as in "A&W", is left as it is.
     static func decode(_ s: String) -> String {
-        var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         guard t.contains("&") else { return t }
-        for (entity, character) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&apos;", "'"), ("&#39;", "'"), ("&nbsp;", " "), ("&amp;", "&")] {
-            t = t.replacingOccurrences(of: entity, with: character)
+        var out = "", rest = Substring(t)
+        while let amp = rest.firstIndex(of: "&") {
+            out += rest[..<amp]
+            let after = rest[rest.index(after: amp)...]
+            if let semi = after.prefix(10).firstIndex(of: ";"), let character = reference(after[..<semi]) {
+                out.append(character)
+                rest = after[after.index(after: semi)...]
+            } else {
+                out.append("&")
+                rest = after
+            }
         }
-        return t
+        return out + rest
+    }
+
+    private static let named: [String: Character] = ["lt": "<", "gt": ">", "amp": "&", "quot": "\"", "apos": "'", "nbsp": " "]
+
+    /// What "&name;" stands for: a named reference, or a numbered one in decimal ("#201") or hexadecimal ("#x2019").
+    private static func reference(_ name: Substring) -> Character? {
+        guard name.hasPrefix("#") else { return named[name.lowercased()] }
+        let digits = name.dropFirst()
+        let hex = digits.hasPrefix("x") || digits.hasPrefix("X")
+        guard let code = UInt32(hex ? digits.dropFirst() : digits, radix: hex ? 16 : 10), code != 0 else { return nil }
+        // 128 to 159 aren't printable characters. Exports that use them mean the Windows-1252 ones (146 is ’).
+        if (0x80...0x9F).contains(code) { return String(data: Data([UInt8(code)]), encoding: .windowsCP1252)?.first }
+        return Unicode.Scalar(code).map(Character.init)
     }
 }

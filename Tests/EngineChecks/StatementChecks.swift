@@ -120,6 +120,30 @@ struct StatementChecks {
         expect(data.account(chequing)?.balance == 308_842 && data.account(chequing)?.balanceDate == Day(2026, 12, 8))
     }
 
+    /// Accents and punctuation written as numbered references come out as the characters, so payee rules match.
+    /// Text that was itself escaped is decoded once and no further.
+    func characterReferences() throws {
+        func name(_ written: String) throws -> String {
+            try BankFormats.read(chequingQFX.replacingOccurrences(of: "<NAME>COFFEE SHOP", with: "<NAME>" + written)).rows[4].description
+        }
+        let numbered = try name("CAF&#201; L&#x2019;&#xC9;TOILE")
+        expect(numbered == "CAFÉ L’ÉTOILE", numbered)
+        let windows = try name("CAF&#201; L&#146;&#201;TOILE")
+        expect(windows == "CAFÉ L’ÉTOILE", windows)
+        let named = try name("A&amp;W &lt;DRIVE-IN&gt; &quot;N&apos; GO&quot;")
+        expect(named == "A&W <DRIVE-IN> \"N' GO\"", named)
+        let plain = try name("A&W; B & C &#; &#xZZ; &bogus;")
+        expect(plain == "A&W; B & C &#; &#xZZ; &bogus;", plain)
+        let escaped = try name("&amp;#201; &amp;lt; &amp;amp;")
+        expect(escaped == "&#201; &lt; &amp;", escaped)
+
+        // Inside a wrapped value nothing is a reference.
+        let wrapped = try BankFormats.read(cardOFX.replacingOccurrences(of: "FURNITURE <BARN>", with: "R&#201;NO &amp; <BARN>")).rows[1].description
+        expect(wrapped == "R&#201;NO &amp; <BARN>", wrapped)
+        let outside = try BankFormats.read(cardOFX.replacingOccurrences(of: "IRON GYM", with: "GYM &#233;lite")).rows[0].description
+        expect(outside == "GYM élite", outside)
+    }
+
     /// A statement's closing balance is as of its own day, which can be after the last transaction. A balance the
     /// account already has from a day in between gives way to it, and one from a later day doesn't.
     func balanceKeepsItsOwnDay() throws {
