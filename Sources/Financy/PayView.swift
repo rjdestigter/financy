@@ -200,7 +200,7 @@ struct PayView: View {
                 MoneyText(cents: s.gross, weight: .regular).frame(width: 90, alignment: .trailing)
                 MoneyText(cents: s.total(.incomeTax), weight: .regular, muted: true).frame(width: 90, alignment: .trailing)
                 MoneyText(cents: s.total(.cpp) + s.total(.cpp2), weight: .regular, muted: true).frame(width: 80, alignment: .trailing)
-                MoneyText(cents: s.total(.ei), weight: .regular, muted: true).frame(width: 70, alignment: .trailing)
+                MoneyText(cents: s.total(.ei) + s.total(.qpip), weight: .regular, muted: true).frame(width: 70, alignment: .trailing)
                 MoneyText(cents: other, weight: .regular, muted: true).frame(width: 80, alignment: .trailing)
                 MoneyText(cents: s.net).frame(width: 90, alignment: .trailing)
                 if let note { Tag(text: note, tone: .accent) }
