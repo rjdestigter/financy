@@ -91,6 +91,7 @@ run("RegularItemChecks.oneScheduledOfTwo") { RegularItemChecks().oneScheduledOfT
 run("RegularItemChecks.transfers") { RegularItemChecks().transfers() }
 run("RegularItemChecks.transfersToTwoAccounts") { RegularItemChecks().transfersToTwoAccounts() }
 run("RegularItemChecks.schedulingOne") { RegularItemChecks().schedulingOne() }
+run("RegularItemChecks.importingAScheduledTransfer") { RegularItemChecks().importingAScheduledTransfer() }
 run("ProjectionTests.projectsAndFindsLowPoint") { ProjectionTests().projectsAndFindsLowPoint() }
 run("ManualTests.cardPaymentClearsCard") { ManualTests().cardPaymentClearsCard() }
 run("ManualTests.markAsPaidTakesItOffTheForecast") { ManualTests().markAsPaidTakesItOffTheForecast() }

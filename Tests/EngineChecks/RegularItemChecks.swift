@@ -365,4 +365,58 @@ struct RegularItemChecks {
         let hydro = data.schedule(RegularItems.find(in: data).first { $0.name == "City Hydro" }!)
         expect(hydro.isEstimate && hydro.amount == .fixed(9_610) && RegularItems.find(in: data).isEmpty, "\(hydro.amount)")
     }
+
+    /// Once a transfer is scheduled, the next one that comes in on a statement is filed as a move between
+    /// accounts, both sides, whichever account's statement arrives first.
+    func importingAScheduledTransfer() {
+        var book = Book()
+        for month in 6...11 {
+            book.add(book.chequing, Day(2026, month, 16), "TFR-TO 9990001", -300)
+            book.add(book.savings, Day(2026, month, 16), "TFR-FROM 5551234", 300)
+        }
+        var data = book.data
+        guard let found = RegularItems.find(in: data).first(where: { $0.direction == .transfer }) else { return expect(false, "not found") }
+        let move = data.schedule(found)
+        func row(_ account: Account, _ day: Day, _ text: String, _ amount: Cents) -> ParsedRow {
+            var row = ParsedRow(accountText: "", date: day, description: text, amount: amount)
+            row.accountID = account.id
+            return row
+        }
+        func sides(_ day: Day) -> [Transaction] { data.transactions.filter { $0.date == day } }
+
+        // December: both sides in one go.
+        let december = Day(2026, 12, 16)
+        let both = Importer.apply([row(book.chequing, december, "TFR-TO 9990001", -30_000), row(book.savings, december, "TFR-FROM 5551234", 30_000)],
+                                  fileName: "december.csv", to: &data, today: Day(2026, 12, 17))
+        expect(both.record.added == 2 && both.record.matched == 1 && both.record.needsReview == 0, "\(both.record.needsReview) to file")
+        expect(sides(december).count == 2 && sides(december).allSatisfy { $0.isTransfer && !$0.needsReview })
+        expect(sides(december).first { $0.amount < 0 }?.ruleID == move.id)
+
+        // January: the savings statement first. Nothing says what the deposit is until the other side arrives.
+        let january = Day(2027, 1, 16)
+        let arriving = Importer.apply([row(book.savings, january, "TFR-FROM 5551234", 30_000)], fileName: "savings.csv", to: &data, today: Day(2027, 1, 17))
+        expect(arriving.record.needsReview == 1 && sides(january).allSatisfy { !$0.isTransfer })
+        let leaving = Importer.apply([row(book.chequing, january, "TFR-TO 9990001", -30_000)], fileName: "chequing.csv", to: &data, today: Day(2027, 1, 17))
+        expect(leaving.record.matched == 1 && leaving.record.needsReview == 0)
+        expect(sides(january).count == 2 && sides(january).allSatisfy { $0.isTransfer && !$0.needsReview })
+
+        // February: the chequing statement first, the deposit two days later.
+        let february = Day(2027, 2, 16)
+        let first = Importer.apply([row(book.chequing, february, "TFR-TO 9990001", -30_000)], fileName: "chequing.csv", to: &data, today: Day(2027, 2, 19))
+        expect(first.record.needsReview == 0)
+        let second = Importer.apply([row(book.savings, february.adding(days: 2), "TFR-FROM 5551234", 30_000)], fileName: "savings.csv", to: &data, today: Day(2027, 2, 19))
+        expect(second.record.needsReview == 0 && sides(february.adding(days: 2)).allSatisfy { $0.isTransfer && !$0.needsReview })
+
+        // A deposit of the same amount with no transfer near it is left to be filed, and so is a second one
+        // beside a transfer that already has its other side.
+        let stray = Importer.apply([row(book.savings, Day(2027, 3, 3), "BRANCH DEPOSIT", 30_000), row(book.savings, february.adding(days: 1), "BRANCH DEPOSIT", 30_000)],
+                                   fileName: "savings.csv", to: &data, today: Day(2027, 3, 4))
+        expect(stray.record.added == 2 && stray.record.needsReview == 2 && data.transactions.filter { $0.payee == "BRANCH DEPOSIT" }.allSatisfy { !$0.isTransfer })
+
+        // A transfer that's given a category keeps it, and isn't refiled as a plain move.
+        guard let category = data.categories.first?.id, let k = data.rules.firstIndex(where: { $0.id == move.id }) else { return }
+        data.rules[k].categoryID = category
+        let march = Importer.apply([row(book.chequing, Day(2027, 3, 16), "TFR-TO 9990001", -30_000)], fileName: "chequing.csv", to: &data, today: Day(2027, 3, 17))
+        expect(march.record.matched == 1 && data.transactions.last?.categoryID == category && data.transactions.last?.isTransfer == false)
+    }
 }
