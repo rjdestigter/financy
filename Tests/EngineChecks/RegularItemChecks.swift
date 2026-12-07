@@ -194,4 +194,44 @@ struct RegularItemChecks {
         book.data.accounts[2].interestRate = 0.025
         expect(RegularItems.find(in: book.data).map(\.name) == ["Tfr-To"])
     }
+
+    /// Scheduling a found item ties its transactions to it, so it isn't found again and the next one that comes
+    /// in on a statement is matched to it.
+    func schedulingOne() {
+        var book = Book()
+        for day in [Day(2026, 6, 15), Day(2026, 7, 15), Day(2026, 8, 17), Day(2026, 9, 15), Day(2026, 10, 15), Day(2026, 11, 16)] {
+            book.add(book.chequing, day, "RENT MAPLE COURT", -1650)
+        }
+        for month in 6...11 {
+            book.add(book.chequing, Day(2026, month, 16), "TFR-TO 9990001", -300)
+            book.add(book.savings, Day(2026, month, 16), "TFR-FROM 5551234", 300)
+        }
+        book.monthly(book.chequing, "CITY HYDRO", -96.10, day: 20, months: 6...8)
+        book.monthly(book.chequing, "CITY HYDRO", -112.45, day: 20, months: 9...9)
+        book.monthly(book.chequing, "CITY HYDRO", -88.02, day: 20, months: 10...11)
+        var data = book.data
+        let rent = book.found("Rent")[0]
+        let rule = data.schedule(rent)
+        expect(data.rules.count == 1 && rule.name == "Rent Maple Court" && rule.direction == .expense && rule.amount == .fixed(165_000) && !rule.isEstimate)
+        expect(rule.matchText == ["rent maple court"] && rule.accountID == book.chequing.id && rule.schedule.start == Day(2026, 6, 15))
+        let tied = data.transactions.filter { $0.ruleID == rule.id }
+        expect(tied.count == 6 && Set(tied.compactMap(\.fulfills)).count == 6 && tied.compactMap(\.fulfills).min() == Day(2026, 6, 15), "\(tied.compactMap(\.fulfills))")
+        expect(tied.first { $0.date == Day(2026, 8, 17) }?.fulfills == Day(2026, 8, 15), "the Monday payment is the Saturday's")
+        expect(!RegularItems.find(in: data).contains { $0.name.hasPrefix("Rent") } && RegularItems.find(in: data).count == 2)
+
+        // December's rent arrives on a statement and is matched to it.
+        var row = ParsedRow(accountText: "", date: Day(2026, 12, 15), description: "RENT MAPLE COURT", amount: -165_000)
+        row.accountID = book.chequing.id
+        let outcome = Importer.apply([row], fileName: "december.csv", to: &data, today: Day(2026, 12, 16))
+        expect(outcome.record.added == 1 && outcome.record.matched == 1, "\(outcome.record.matched) matched")
+        expect(data.transactions.last?.ruleID == rule.id && data.transactions.last?.fulfills == Day(2026, 12, 15))
+
+        // A transfer: both sides are marked as a move between accounts.
+        let move = data.schedule(RegularItems.find(in: data).first { $0.direction == .transfer }!)
+        expect(move.direction == .transfer && move.toAccountID == book.savings.id)
+        expect(data.transactions.filter { $0.payee.hasPrefix("TFR") }.allSatisfy(\.isTransfer) && data.transactions.filter { $0.ruleID == move.id }.count == 6)
+        // One that varies is scheduled as an estimate, which matches a bill that isn't quite the same.
+        let hydro = data.schedule(RegularItems.find(in: data).first { $0.name == "City Hydro" }!)
+        expect(hydro.isEstimate && hydro.amount == .fixed(9_610) && RegularItems.find(in: data).isEmpty, "\(hydro.amount)")
+    }
 }

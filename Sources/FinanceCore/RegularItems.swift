@@ -1,7 +1,7 @@
 import Foundation
 
 /// Something that repeats in the transactions and isn't scheduled yet: rent, pay, a subscription, a bill.
-/// `RegularItems.find` works these out.
+/// `RegularItems.find` works these out; `AppData.schedule(_:)` turns one into a scheduled item.
 public struct RegularItem: Identifiable, Hashable, Sendable {
     /// The account, the direction and the payee, so the same item has the same id each time it's found.
     public var id: String
