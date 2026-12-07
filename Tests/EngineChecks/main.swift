@@ -58,6 +58,11 @@ run("MortgageTests.extrasPayOffEarlier") { MortgageTests().extrasPayOffEarlier()
 run("ImportTests.parsesServus") { try ImportTests().parsesServus() }
 run("ImportTests.importMatchesAndDedupes") { try ImportTests().importMatchesAndDedupes() }
 run("ImportTests.csvQuotes") { ImportTests().csvQuotes() }
+run("StatementChecks.readsTheTaggedForm") { try StatementChecks().readsTheTaggedForm() }
+run("StatementChecks.readsTheXMLForm") { try StatementChecks().readsTheXMLForm() }
+run("StatementChecks.importsAndSetsBalances") { try StatementChecks().importsAndSetsBalances() }
+run("StatementChecks.overlappingDownloadAddsOnlyWhatIsNew") { try StatementChecks().overlappingDownloadAddsOnlyWhatIsNew() }
+run("StatementChecks.unknownAndEmpty") { try StatementChecks().unknownAndEmpty() }
 run("ProjectionTests.projectsAndFindsLowPoint") { ProjectionTests().projectsAndFindsLowPoint() }
 run("ManualTests.cardPaymentClearsCard") { ManualTests().cardPaymentClearsCard() }
 run("ManualTests.markAsPaidTakesItOffTheForecast") { ManualTests().markAsPaidTakesItOffTheForecast() }

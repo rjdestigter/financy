@@ -66,6 +66,7 @@ public enum CSV {
 public enum BankFormats {
     /// Detects the format and returns rows.
     public static func read(_ text: String) throws -> (format: String, rows: [ParsedRow]) {
+        if OFX.looksLike(text) { return (OFX.formatName(text), try OFX.read(text)) }
         let table = CSV.parse(text)
         guard let first = table.first else { throw ImportError.empty }
         let header = first.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
@@ -75,7 +76,7 @@ public enum BankFormats {
         if first.count >= 4, Day(iso: first[0]) != nil {
             return ("CIBC CSV", cibc(table))
         }
-        throw ImportError.unrecognized("Supported now: Servus CSV and CIBC “Download Transactions” CSV.")
+        throw ImportError.unrecognized("Supported now: OFX or QFX from any bank (often called a Money, Quicken or Quickbooks download), Servus CSV and CIBC “Download Transactions” CSV.")
     }
 
     /// "FullAccount",Date,"Description","ChequeNumber","DebitAmount","CreditAmount","Balance"
