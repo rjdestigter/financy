@@ -1,0 +1,122 @@
+import Foundation
+
+/// An account a statement is for that the app doesn't have yet, as far as the statement says: enough to make the
+/// account, or to tie the statement to one that's there.
+public struct StatementAccount: Identifiable, Hashable, Sendable {
+    public var id: String { accountText }
+    /// How the statement's rows name the account. Empty when the statement doesn't name one (a CSV with no
+    /// account column).
+    public var accountText: String
+    /// The kind of account, when the statement says so or the number shows it. Nil: it has to be asked.
+    public var kind: AccountKind?
+    /// A name to start from: "Chequing ••1234".
+    public var name: String
+    /// Text that finds this account in its next statement. Nil when the statement doesn't name its account.
+    public var importKey: String?
+    /// The latest balance the statement gives, and the day it's as of, as importing its rows would date it:
+    /// never a day that hasn't come. Nil when it gives none.
+    public var balance: Cents?
+    public var balanceDate: Day?
+    /// An account already in the app whose import key fits this name and another in the same file, so it
+    /// couldn't be taken for either: one of them is probably it. Nil otherwise.
+    public var mayBe: UUID?
+    /// How many of the statement's rows are this account's, and the days they run from and to.
+    public var transactions: Int
+    public var from: Day
+    public var to: Day
+}
+
+public enum StatementAccounts {
+    /// The accounts these rows are for that none of `accounts` answers to, in the order they first appear.
+    public static func unknown(in rows: [ParsedRow], accounts: [Account], today: Day) -> [StatementAccount] {
+        // Known as importing knows it: a key that fits two names in the file settles neither, so both are here.
+        let owners = Importer.owners(of: rows, among: accounts)
+        var order: [String] = [], mine: [String: [ParsedRow]] = [:]
+        for row in rows where row.accountID == nil && owners[row.accountText] == nil {
+            if mine[row.accountText] == nil { order.append(row.accountText) }
+            mine[row.accountText, default: []].append(row)
+        }
+        let names = Set(rows.map(\.accountText))
+        return order.compactMap { text in
+            guard let own = mine[text], let from = own.map(\.date).min(), let to = own.map(\.date).max() else { return nil }
+            let kind = kind(of: text)
+            // The latest balance: the newest row that carries one, as the importer takes it.
+            let latest = own.filter { $0.balance != nil }.max { ($0.date, -$0.index) < ($1.date, -$1.index) }
+            let runs: [Substring] = text.split(whereSeparator: { !$0.isNumber })
+            // The end of its number: the last run of four digits or more, which is what's left showing at the end
+            // of a card however much of the rest is starred out. With none that long, the longest there is.
+            let lastFour = (runs.last { $0.count >= 4 } ?? runs.reversed().max { $0.count < $1.count }).map { String($0.suffix(4)) }
+            // What finds the account in its next statement is the whole of how this one names it: a type and a
+            // number together tell apart two accounts under one number. A card goes by its last four digits,
+            // the part that stays when a bank stars out the rest, unless another account here has them too.
+            var key = text.trimmingCharacters(in: .whitespaces)
+            if kind == .creditCard, let lastFour, lastFour.count == 4,
+               !names.contains(where: { $0 != text && $0.localizedCaseInsensitiveContains(lastFour) }) { key = lastFour }
+            let name = lastFour.map { "\(kind?.label ?? "Account") ••\($0)" } ?? kind?.label ?? (key.isEmpty ? "New account" : key)
+            let fits = accounts.first { a in a.importKey.map { !$0.isEmpty && text.localizedCaseInsensitiveContains($0) } ?? false }
+            return StatementAccount(accountText: text, kind: kind, name: name, importKey: key.isEmpty ? nil : key,
+                                    balance: latest?.balance, balanceDate: latest.map { Importer.balanceDay(of: $0, today: today) }, mayBe: fits?.id,
+                                    transactions: own.count, from: from, to: to)
+        }
+    }
+
+    /// The kind of account, from how a statement names it ("Checking 000-1234", "Visa", "…-loan-1") or the shape
+    /// of its number (a card's fifteen or sixteen digits). Nil when neither says.
+    public static func kind(of accountText: String) -> AccountKind? {
+        let text = accountText.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()
+        // Whole words, or their beginnings: "loan" isn't found in a name that merely contains it.
+        let words = " " + text.split(whereSeparator: { !$0.isLetter }).joined(separator: " ") + " "
+        func has(_ beginnings: [String]) -> Bool { beginnings.contains { words.contains(" " + $0) } }
+        if has(["mortgage", "hypothe"]) { return .mortgage }
+        if has(["line of credit", "credit line", "creditline", "loan", "pret ", "marge de credit"]) { return .loan }
+        if has(["visa", "mastercard", "master card", "amex", "american express", "credit card", "carte de credit"]) { return .creditCard }
+        if has(["saving", "epargne", "moneymrkt", "money market"]) { return .savings }
+        if has(["cheq", "check", "chq", "courant"]) { return .chequing }
+        // How a card statement with no type of its own is named by the reader.
+        if words.hasPrefix(" card ") { return .creditCard }
+        // A card number, whole or with its middle starred out.
+        let long = text.split(whereSeparator: \.isWhitespace).contains { token in
+            (15...16).contains(token.count) && token.allSatisfy { $0.isNumber || $0 == "*" || $0 == "x" } && token.filter(\.isNumber).count >= 8
+        }
+        return long ? .creditCard : nil
+    }
+
+    /// The statement's rows with those that name no account given to `account`. Rows that name their account are
+    /// left to find it by its import key, as they will next time.
+    public static func assign(_ rows: [ParsedRow], of statement: StatementAccount, to account: Account) -> [ParsedRow] {
+        guard statement.importKey == nil else { return rows }
+        return rows.map { row in
+            guard row.accountID == nil, row.accountText == statement.accountText else { return row }
+            var row = row
+            row.accountID = account.id
+            return row
+        }
+    }
+}
+
+public extension AppData {
+    /// Makes the account a statement is for. `name` and `kind` are the person's own, where the statement's
+    /// aren't right or aren't there; `layout` is the CSV layout the statement was read by, kept so the next
+    /// file reads the same way. The balance is the statement's; importing its rows sets it again. With no
+    /// balance in the statement it starts at nothing as of its last row, or today when that's still to come: a
+    /// balance dated ahead would hide what's scheduled before then.
+    @discardableResult
+    mutating func addAccount(for statement: StatementAccount, name: String? = nil, kind: AccountKind? = nil, layout: CSVMapping? = nil, today: Day) -> Account {
+        var account = Account(name: name ?? statement.name, kind: kind ?? statement.kind ?? .chequing, balance: statement.balance ?? 0,
+                              balanceDate: min(statement.balanceDate ?? statement.to, today), importKey: statement.importKey)
+        account.csvMapping = layout
+        accounts.append(account)
+        return account
+    }
+
+    /// Ties a statement to an account that's already there, so its rows and the next statement's find it. What
+    /// the account answered to before is replaced: a card that was reissued has a new number. False when there
+    /// is no such account.
+    @discardableResult
+    mutating func attach(_ statement: StatementAccount, to accountID: UUID, layout: CSVMapping? = nil) -> Bool {
+        guard let i = accounts.firstIndex(where: { $0.id == accountID }) else { return false }
+        if let key = statement.importKey { accounts[i].importKey = key }
+        if let layout { accounts[i].csvMapping = layout }
+        return true
+    }
+}
