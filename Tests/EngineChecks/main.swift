@@ -45,6 +45,7 @@ run("ProvinceChecks.statutoryDays2027") { ProvinceChecks().statutoryDays2027() }
 run("ProvinceChecks.dates2027") { ProvinceChecks().dates2027() }
 run("ProvinceChecks.banksCloseOnFederalDays") { ProvinceChecks().banksCloseOnFederalDays() }
 run("ProvinceChecks.calendarFollowsTheProvince") { ProvinceChecks().calendarFollowsTheProvince() }
+run("ProvinceChecks.novaScotiaRemembranceDayStaysOnItsDate") { ProvinceChecks().novaScotiaRemembranceDayStaysOnItsDate() }
 run("ScheduleTests.salaryFollowsThePayrollCalendar") { ScheduleTests().salaryFollowsThePayrollCalendar() }
 run("ScheduleTests.monthEndMovesToFriday") { ScheduleTests().monthEndMovesToFriday() }
 run("ScheduleTests.familyDayMovesMidMonthPayment") { ScheduleTests().familyDayMovesMidMonthPayment() }

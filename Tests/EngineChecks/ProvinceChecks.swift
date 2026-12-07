@@ -134,4 +134,36 @@ struct ProvinceChecks {
         let gives = calendar(.britishColumbia, ["boxing-day": HolidayOverride(bank: nil, payroll: true)])
         expect(!gives.isBusinessDay(boxingObserved, .payroll), "your own change wins")
     }
+
+    /// Nova Scotia's Remembrance Day is always November 11. In a year it falls on a weekend, banks may take the
+    /// Monday, but payroll has no other day off for it, so pay dated that Monday stays put. Elsewhere the Monday
+    /// is given instead.
+    func novaScotiaRemembranceDayStaysOnItsDate() {
+        func calendar(_ p: Province, _ year: Int) -> BusinessCalendar {
+            BusinessCalendar(years: year...year, settings: Settings(province: p))
+        }
+        func day(_ p: Province, _ year: Int) -> Holiday? { Holidays.holidays(year, province: p).first { $0.id == "remembrance-day" } }
+        // 2028: a Saturday. 2029: a Sunday.
+        for (year, monday) in [(2028, Day(2028, 11, 13)), (2029, Day(2029, 11, 12))] {
+            let ns = calendar(.novaScotia, year)
+            expect(day(.novaScotia, year)?.observed == monday && day(.novaScotia, year)?.payrollDay == nil, "\(year): no payroll day")
+            expect(ns.isBusinessDay(monday, .payroll), "\(year): payroll works the Monday")
+            expect(!ns.isBusinessDay(monday, .bank), "\(year): banks take the Monday")
+            expect(ns.adjust(monday, .before, .payroll) == monday, "\(year): pay dated the Monday stays")
+            expect(ns.adjust(monday, .before, .bank) == monday.adding(days: -3), "\(year): a payment moves to the Friday")
+            // British Columbia gives the Monday.
+            expect(day(.britishColumbia, year)?.payrollDay == monday && !calendar(.britishColumbia, year).isBusinessDay(monday, .payroll))
+        }
+        // 2027: a Thursday, so it's the day off for both.
+        let weekday = Day(2027, 11, 11)
+        expect(day(.novaScotia, 2027)?.payrollDay == weekday)
+        expect(!calendar(.novaScotia, 2027).isBusinessDay(weekday, .payroll) && !calendar(.novaScotia, 2027).isBusinessDay(weekday, .bank))
+        // Every other day, in every province, is still taken on the day it's observed.
+        for p in Province.allCases {
+            for h in Holidays.holidays(2028, province: p) + Holidays.holidays(2029, province: p)
+            where !(p == .novaScotia && h.id == "remembrance-day") {
+                expect(h.payrollDay == h.observed, "\(p.name) \(h.id)")
+            }
+        }
+    }
 }

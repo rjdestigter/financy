@@ -142,7 +142,7 @@ struct SettingsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(h.date.short).font(Typo.secondary).foregroundStyle(Palette.ink)
-                            if h.observed != h.date { Text("Observed \(h.observed.short)").font(Typo.label).foregroundStyle(Palette.acc) }
+                            if h.observed != h.date { Text(h.payrollDay == nil ? "Banks only: \(h.observed.short)" : "Observed \(h.observed.short)").font(Typo.label).foregroundStyle(Palette.acc) }
                         }
                         .frame(width: 130, alignment: .leading)
                         Toggle("Banks closed on \(h.name)", isOn: Binding(get: { h.bankClosed }, set: { setOverride(h.id, bank: $0) }))

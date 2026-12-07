@@ -10,6 +10,9 @@ public struct Holiday: Hashable, Sendable, Identifiable {
     public var bankClosed: Bool
     public var noPayroll: Bool
     public var note: String
+    /// The weekday payroll takes off for it: `observed`, or nil in a year when the holiday falls on a weekend
+    /// and employers give no other day for it (Remembrance Day in Nova Scotia).
+    public var payrollDay: Day?
 }
 
 /// Each province's and territory's holidays, with defaults for banks and payroll that Settings can change.
@@ -24,6 +27,8 @@ public enum Holidays {
         let date: @Sendable (Int) -> Day
         let bank: Bool, payroll: Bool
         let note: String
+        /// On a weekend, employers give the next weekday instead. False when the law ties the day to its date.
+        var payrollMoves = true
     }
 
     static let alberta: [Def] = [
@@ -46,8 +51,10 @@ public enum Holidays {
         if p == .alberta { return alberta }
         let notStatutory = "Not a statutory holiday in \(p.nameInASentence)"
         // A day banks close for everywhere; `statutory` says whether employers in the province give it too.
-        func federal(_ id: String, _ name: String, statutory: Bool, note: String? = nil, _ date: @escaping @Sendable (Int) -> Day) -> Def {
-            Def(id: id, name: name, date: date, bank: true, payroll: statutory, note: note ?? (statutory ? "" : notStatutory))
+        func federal(_ id: String, _ name: String, statutory: Bool, note: String? = nil, payrollMoves: Bool = true,
+                     _ date: @escaping @Sendable (Int) -> Day) -> Def {
+            Def(id: id, name: name, date: date, bank: true, payroll: statutory, note: note ?? (statutory ? "" : notStatutory),
+                payrollMoves: payrollMoves)
         }
         // A day of the province's own.
         func own(_ id: String, _ name: String, statutory: Bool = true, bank: Bool = true, note: String? = nil, _ date: @escaping @Sendable (Int) -> Day) -> Def {
@@ -112,11 +119,14 @@ public enum Holidays {
 
         let remembrance: (statutory: Bool, note: String?) = switch p {
         case .manitoba: (false, "Not a general holiday in Manitoba; most businesses close for the morning")
-        case .novaScotia: (true, "Under Nova Scotia's Remembrance Day Act")
+        case .novaScotia: (true, "Under Nova Scotia's Remembrance Day Act, always on November 11")
         case .ontario, .quebec: (false, nil)
         default: (true, nil)
         }
-        out.append(federal("remembrance-day", "Remembrance Day", statutory: remembrance.statutory, note: remembrance.note) { Day($0, 11, 11) })
+        // Nova Scotia's Act ties the day to November 11: on a weekend, banks may take the Monday, but ordinary
+        // employers give no other day, so pay dated that Monday doesn't move.
+        out.append(federal("remembrance-day", "Remembrance Day", statutory: remembrance.statutory, note: remembrance.note,
+                           payrollMoves: p != .novaScotia) { Day($0, 11, 11) })
 
         out.append(federal("christmas", "Christmas Day", statutory: true) { Day($0, 12, 25) })
         out.append(federal("boxing-day", "Boxing Day", statutory: p == .ontario) { Day($0, 12, 26) })
@@ -149,7 +159,8 @@ public enum Holidays {
             }
             let o = overrides[d.id]
             out.append(Holiday(id: d.id, name: d.name, date: date, observed: observed,
-                               bankClosed: o?.bank ?? d.bank, noPayroll: o?.payroll ?? d.payroll, note: d.note))
+                               bankClosed: o?.bank ?? d.bank, noPayroll: o?.payroll ?? d.payroll, note: d.note,
+                               payrollDay: d.payrollMoves || observed == date ? observed : nil))
         }
         return out
     }
@@ -179,7 +190,7 @@ public struct BusinessCalendar: Sendable {
         for y in years {
             for h in Holidays.holidays(y, province: settings.home, overrides: settings.holidayOverrides) {
                 if h.bankClosed { bank.insert(h.observed) }
-                if h.noPayroll { pay.insert(h.observed) }
+                if h.noPayroll, let day = h.payrollDay { pay.insert(day) }
                 byDay[h.observed] = h
             }
         }
