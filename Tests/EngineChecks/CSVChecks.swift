@@ -293,6 +293,33 @@ struct CSVChecks {
         expect(data.transactions.filter { $0.accountID == chequing }.count == 3 && data.transactions.filter { $0.accountID == card }.count == 2)
     }
 
+    /// A file with several accounts, one after the other: each account's rows are put in order by its own dates
+    /// and balance, so the balance kept is each account's latest. Here the file's first date is after its last,
+    /// though each account's rows run oldest first.
+    func eachAccountInItsOwnOrder() throws {
+        let grouped = """
+        Account,Date,Description,Amount,Balance
+        5551234,12/04/2026,COFFEE SHOP,-4.50,1613.13
+        5551234,12/04/2026,STREAMING CO,-16.99,1596.14
+        4500000000005560,11/20/2026,PAYMENT - THANK YOU,500.00,-786.68
+        4500000000005560,11/20/2026,IRON GYM,-42.00,-828.68
+        """
+        let (m, doubts, rows) = read(grouped)
+        expect(m.account == 0 && m.date == 1 && m.amount == 3 && m.balance == 4 && !m.amountFlipped && !m.balanceFlipped, "\(m) \(doubts)")
+        expect(rows[1].index < rows[0].index && rows[3].index < rows[2].index, "\(rows.map(\.index))")
+        var (data, chequing, card) = household()
+        data.accounts[0].csvMapping = m
+        _ = Importer.apply(try BankFormats.read(grouped, accounts: data.accounts).rows, fileName: "all.csv", to: &data, today: Day(2026, 12, 9))
+        expect(data.account(chequing)?.balance == 159_614 && data.account(card)?.balance == -82_868, "\(String(describing: data.account(chequing)?.balance)) \(String(describing: data.account(card)?.balance))")
+
+        // One account, one day, equal amounts, newest first: the balance says which row is the latest.
+        let sameDay = "Date,Description,Amount,Balance\n12/04/2026,PARKING,-5.00,90.00\n12/04/2026,PARKING,-5.00,95.00\n"
+        let newestFirst = read(sameDay).rows
+        expect(newestFirst[0].index < newestFirst[1].index && newestFirst[0].balance == 9_000, "\(newestFirst.map(\.index))")
+        let oldestFirst = read("Date,Description,Amount,Balance\n12/04/2026,PARKING,-5.00,95.00\n12/04/2026,PARKING,-5.00,90.00\n").rows
+        expect(oldestFirst[1].index < oldestFirst[0].index, "\(oldestFirst.map(\.index))")
+    }
+
     /// The ready-made readers still read their own files when layouts are kept, and a layout survives being saved.
     func besideTheReadyMadeReaders() throws {
         var (data, _, _) = household()

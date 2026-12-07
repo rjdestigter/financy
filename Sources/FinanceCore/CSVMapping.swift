@@ -103,25 +103,42 @@ public struct CSVMapping: Codable, Hashable, Sendable {
         guard !out.isEmpty, out.count * 5 >= looked * 4 else { return nil }
         if header == nil, widest != width { return nil }
 
-        // Rows are numbered newest first, whichever way the bank wrote them. The dates say which way that is;
-        // when every row has the same date, the running balance does.
-        var oldestFirst = out.first!.date < out.last!.date
-        if out.first!.date == out.last!.date, let run = CSVMapping.run(out.map(\.amount), out.map(\.balance), oldestFirst: nil) {
-            oldestFirst = run.oldestFirst
+        // Rows are numbered newest first, whichever way the bank wrote them, one account at a time: a file can hold
+        // several, one after the other. An account's dates say which way its rows run; when they're all the same
+        // day, its running balance does. Amounts and balances have their signs settled by now, so the balance
+        // moves the way the amounts do.
+        var accounts: [String] = [], members: [String: [Int]] = [:]
+        for i in out.indices {
+            if members[out[i].accountText] == nil { accounts.append(out[i].accountText) }
+            members[out[i].accountText, default: []].append(i)
         }
-        for i in out.indices { out[i].index = oldestFirst ? out.count - 1 - i : i }
+        var numbered = 0
+        for name in accounts {
+            let mine = members[name] ?? []
+            let first = out[mine.first!], last = out[mine.last!]
+            var oldestFirst = first.date < last.date
+            if first.date == last.date,
+               let run = CSVMapping.run(mine.map { out[$0].amount }, mine.map { out[$0].balance }, oldestFirst: nil, sameWay: true) {
+                oldestFirst = run.oldestFirst
+            }
+            for (k, i) in mine.enumerated() { out[i].index = numbered + (oldestFirst ? mine.count - 1 - k : k) }
+            numbered += mine.count
+        }
         return out
     }
 
     /// How a column of balances moves with the amounts beside it, when it does: whether the oldest row comes first,
     /// and whether the balance moves the opposite way to the amounts (money owed, written as a positive number).
-    /// Nil when the column isn't a running balance of these amounts.
-    static func run(_ amounts: [Cents?], _ balances: [Cents?], oldestFirst: Bool?) -> (oldestFirst: Bool, opposite: Bool)? {
+    /// Nil when the column isn't a running balance of these amounts. `sameWay` rules out the opposite way, for
+    /// amounts and balances whose signs are already settled. `breaks` are the rows where another account starts:
+    /// a balance doesn't run on from the account above.
+    static func run(_ amounts: [Cents?], _ balances: [Cents?], oldestFirst: Bool?, sameWay: Bool = false,
+                    breaks: Set<Int> = []) -> (oldestFirst: Bool, opposite: Bool)? {
         guard amounts.count == balances.count, amounts.count >= 2 else { return nil }
         // Oldest first: each balance is the one above plus this row's amount. Newest first: the one above is this
         // one plus the amount above.
         var hits = [0, 0, 0, 0], steps = 0
-        for i in 1..<amounts.count {
+        for i in 1..<amounts.count where !breaks.contains(i) {
             guard let above = balances[i - 1], let here = balances[i], let amountAbove = amounts[i - 1], let amount = amounts[i] else { continue }
             steps += 1
             let step = here - above
@@ -130,10 +147,11 @@ public struct CSVMapping: Codable, Hashable, Sendable {
             if step == -amountAbove { hits[2] += 1 }
             if step == amountAbove { hits[3] += 1 }
         }
-        let allowed = oldestFirst.map { $0 ? [0, 1] : [2, 3] } ?? [0, 1, 2, 3]
+        let allowed = (oldestFirst.map { $0 ? [0, 1] : [2, 3] } ?? [0, 1, 2, 3]).filter { !sameWay || $0 % 2 == 0 }
         guard steps > 0, let best = allowed.max(by: { hits[$0] < hits[$1] }), hits[best] > 0, hits[best] * 5 >= steps * 4 else { return nil }
-        // When both ways fit as well (a row of equal amounts), take the first: oldest first, moving the same way.
-        let pick = allowed.first { hits[$0] == hits[best] } ?? best
+        // When more than one reading fits as well (equal amounts on one day), a balance that moves the way the
+        // amounts do is the likelier, and then oldest first.
+        let pick = [0, 2, 1, 3].first { allowed.contains($0) && hits[$0] == hits[best] } ?? best
         return (pick < 2, pick % 2 == 1)
     }
 
@@ -254,14 +272,23 @@ public struct CSVMapping: Codable, Hashable, Sendable {
             m.dateOrder = !inOrder(asMonths) && inOrder(asDays) ? .dayFirst : .monthFirst
             doubts.insert(.dateOrder)
         }
-        let days = data.compactMap { CSVText.day(cell($0, dateColumn), order: m.dateOrder) }
-        let oldestFirst: Bool? = days.count < 2 || days.first == days.last ? nil : days.first! < days.last!
+        // Which way the rows run, from the first account whose dates differ: a file that holds several accounts
+        // puts one after the other, so the file's first and last dates say nothing.
+        let days = data.map { CSVText.day(cell($0, dateColumn), order: m.dateOrder) }
+        let owners = data.map { row in m.account.map { cell(row, $0) } ?? "" }
+        let breaks = Set(data.indices.dropFirst().filter { owners[$0] != owners[$0 - 1] })
+        var oldestFirst: Bool?
+        var start = 0
+        for end in Array(breaks).sorted() + [data.count] where oldestFirst == nil {
+            if let a = days[start], let b = days[end - 1], a != b { oldestFirst = a < b }
+            start = end
+        }
 
         // The balance: by name, or the column that runs with the amounts. Either way, how it runs says whether the
         // file counts money owed as positive.
         let amounts = data.map { m.value($0) }
         func runs(_ column: Int) -> (oldestFirst: Bool, opposite: Bool)? {
-            run(amounts, data.map { CSVText.amount(cell($0, column)) }, oldestFirst: oldestFirst)
+            run(amounts, data.map { CSVText.amount(cell($0, column)) }, oldestFirst: oldestFirst, breaks: breaks)
         }
         if m.balance == nil, let found = money.first(where: { !taken.contains($0) && runs($0) != nil }) {
             m.balance = found; taken.insert(found)
