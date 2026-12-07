@@ -1,0 +1,201 @@
+import Foundation
+import FinanceCore
+
+/// The first-run setup: statements dropped into a new profile become accounts, what repeats is scheduled, and
+/// the first forecast has something to say. Every account number, payee and amount here is made up.
+struct SetupChecks {
+    let today = Day(2026, 12, 7)
+
+    /// A new profile, without the account it would otherwise start with.
+    func base() -> AppData {
+        var data = Seed.blank(today: today)
+        data.accounts = []
+        data.settings.setupPending = true
+        return data
+    }
+
+    /// Six months of a chequing account as a bank would export it: pay every second Friday, rent on the 1st, a
+    /// phone bill on the 15th, hydro around the 12th for a different amount each time, and some shopping.
+    func chequing() -> String {
+        var lines: [String] = [], n = 0
+        func add(_ day: Day, _ amount: String, _ name: String) {
+            n += 1
+            lines.append(String(format: "<STMTTRN><TRNTYPE>%@<DTPOSTED>%04d%02d%02d<TRNAMT>%@<FITID>%d<NAME>%@</STMTTRN>",
+                                amount.hasPrefix("-") ? "DEBIT" : "CREDIT", day.year, day.month, day.day, amount, 70_000 + n, name))
+        }
+        var pay = Day(2026, 6, 5)
+        while pay <= Day(2026, 12, 4) { add(pay, "2480.12", "PAYROLL NORTHWIND LOGISTICS"); pay = pay.adding(days: 14) }
+        for month in 6...12 { add(Day(2026, month, 1), "-1650.00", "RENT MAPLE COURT") }
+        for month in 6...11 { add(Day(2026, month, 15), "-92.00", "PRAIRIE MOBILE") }
+        for (month, amount) in zip(6...11, ["-88.02", "-96.10", "-112.45", "-101.30", "-93.77", "-96.10"]) { add(Day(2026, month, 12), amount, "CITY HYDRO") }
+        for i in 0..<30 { add(Day(2026, 6, 2).adding(days: (i * i * 5 + i * 3) % 180), "-\(20 + (i * 37) % 90).00", "CORNER GROCER") }
+        return """
+        OFXHEADER:100
+        DATA:OFXSGML
+
+        <OFX>
+        <BANKMSGSRSV1><STMTTRNRS><STMTRS>
+        <CURDEF>CAD
+        <BANKACCTFROM><BANKID>000100000<ACCTID>000-7781234<ACCTTYPE>CHECKING</BANKACCTFROM>
+        <BANKTRANLIST>
+        \(lines.joined(separator: "\n"))
+        </BANKTRANLIST>
+        <LEDGERBAL><BALAMT>3184.52<DTASOF>20261204</LEDGERBAL>
+        </STMTRS></STMTTRNRS></BANKMSGSRSV1>
+        </OFX>
+        """
+    }
+
+    func province() {
+        expect(Province.guess(timeZone: "America/Edmonton") == .alberta && Province.guess(timeZone: "America/Toronto") == .ontario)
+        expect(Province.guess(timeZone: "America/Vancouver") == .britishColumbia && Province.guess(timeZone: "America/St_Johns") == .newfoundlandAndLabrador)
+        expect(Province.guess(timeZone: "America/Halifax") == .novaScotia && Province.guess(timeZone: "America/Iqaluit") == .nunavut)
+        expect(Province.guess(timeZone: "Europe/Paris") == nil && Province.guess(timeZone: "") == nil)
+        // Every province but the one with no zone of its own can be guessed.
+        let reachable = Set(TimeZone.knownTimeZoneIdentifiers.compactMap { Province.guess(timeZone: $0) })
+        expect(Set(Province.allCases).subtracting(reachable).isSubset(of: [.princeEdwardIsland]), "\(Set(Province.allCases).subtracting(reachable))")
+    }
+
+    /// Statements that say what they are become accounts with nothing asked, the same accounts every time the
+    /// household is worked out again.
+    func statementsBecomeAccounts() {
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "chequing.qfx", text: chequing()), SetupDraft.Drop(fileName: "visa.ofx", text: StatementChecks().cardOFX)]
+        let built = draft.build(on: base(), today: today)
+        expect(built.accounts.map(\.name) == ["Chequing ••1234", "Credit card ••5560"], "\(built.accounts.map(\.name))")
+        expect(built.accounts.map(\.kind) == [.chequing, .creditCard] && built.accounts.allSatisfy { $0.kindKnown && $0.hasBalance })
+        expect(built.accounts.map(\.balance) == [318_452, -128_644] && built.accounts.map(\.files) == [["chequing.qfx"], ["visa.ofx"]])
+        expect(built.accounts[0].transactions == built.data.transactions.filter { $0.accountID == built.accounts[0].id }.count && built.accounts[1].transactions == 3)
+        expect(built.accounts[0].from == Day(2026, 6, 1) && built.accounts[0].to == Day(2026, 12, 4))
+        expect(built.files.allSatisfy { $0.problem == nil && $0.duplicates == 0 } && built.files.map(\.accounts) == built.accounts.map { [$0.id] })
+        expect(built.data.accounts.map(\.id) == built.accounts.map(\.id) && built.data.settings.setupPending == true)
+
+        let again = draft.build(on: base(), today: today)
+        expect(again.accounts.map(\.id) == built.accounts.map(\.id), "the same accounts the second time")
+
+        // A name and a kind of the person's own, kept through every rebuild.
+        draft.edits[built.accounts[0].key] = SetupDraft.Edit(name: "Everyday", kind: .savings)
+        let edited = draft.build(on: base(), today: today)
+        expect(edited.accounts[0].name == "Everyday" && edited.accounts[0].kind == .savings && edited.data.accounts[0].name == "Everyday")
+        draft.edits[built.accounts[0].key] = SetupDraft.Edit(name: "  ")
+        expect(draft.build(on: base(), today: today).accounts[0].name == "Chequing ••1234", "an emptied name goes back to the statement's")
+
+        // The same file dropped twice makes nothing new, and says so. Taking a file away takes its account away.
+        draft.drops.append(SetupDraft.Drop(fileName: "chequing copy.qfx", text: chequing()))
+        let twice = draft.build(on: base(), today: today)
+        expect(twice.accounts.count == 2 && twice.files[2].added == 0 && twice.files[2].duplicates == built.accounts[0].transactions && twice.files[2].accounts == [built.accounts[0].id])
+        expect(twice.accounts[0].files == ["chequing.qfx", "chequing copy.qfx"])
+        draft.drops.removeAll { $0.fileName != "visa.ofx" }
+        let fewer = draft.build(on: base(), today: today)
+        expect(fewer.accounts.map(\.kind) == [.creditCard] && fewer.accounts[0].id == built.accounts[1].id && fewer.data.transactions.count == 3)
+    }
+
+    /// Files that can't be read say why, in plain words, and make nothing.
+    func filesThatAreNotRead() {
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "statement.pdf", text: nil), SetupDraft.Drop(fileName: "letter.txt", text: "Dear customer,\nyour statement is ready.\n"),
+                       SetupDraft.Drop(fileName: "card.csv", text: CSVChecks().purchasesPositive), SetupDraft.Drop(fileName: "empty.csv", text: "")]
+        let built = draft.build(on: base(), today: today)
+        expect(built.accounts.isEmpty && built.data.accounts.isEmpty && built.data.transactions.isEmpty)
+        expect(built.files.count == 4 && built.files.allSatisfy { $0.problem != nil && $0.added == 0 && $0.accounts.isEmpty })
+        expect(built.files[0].problem?.contains("PDF") == true && built.files[2].problem?.contains("money in") == true, "\(built.files.map { $0.problem ?? "" })")
+        // A good file beside them is still read.
+        draft.drops.append(SetupDraft.Drop(fileName: "visa.ofx", text: StatementChecks().cardOFX))
+        expect(draft.build(on: base(), today: today).accounts.count == 1)
+    }
+
+    /// CSVs with no column for the account: the first makes an account whose kind has to be said; one laid out
+    /// the same way is more of that account when it carries on from it, and another account when it covers the
+    /// same days. Either can be turned the other way.
+    func filesThatNameNoAccount() {
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "chequing.csv", text: CSVChecks().chequingNoHeader)]
+        let one = draft.build(on: base(), today: today)
+        expect(one.accounts.count == 1 && one.accounts[0].name == "New account" && !one.accounts[0].kindKnown && one.accounts[0].kind == .chequing)
+        expect(one.accounts[0].balance == 160_863 && one.accounts[0].transactions == 5 && one.files[0].apart == nil)
+        draft.edits[one.accounts[0].key] = SetupDraft.Edit(name: "Everyday", kind: .chequing)
+        expect(draft.build(on: base(), today: today).accounts[0].kindKnown)
+
+        // The same account's next download: it has rows already here.
+        let next = CSVChecks().chequingNoHeader + "\n12/08/2026,HYDRO,96.10,,1512.53"
+        draft.drops.append(SetupDraft.Drop(fileName: "chequing later.csv", text: next))
+        let more = draft.build(on: base(), today: today)
+        expect(more.accounts.count == 1 && more.files[1].apart == false && more.files[1].added == 1 && more.files[1].duplicates == 5, "\(more.files[1])")
+        expect(more.accounts[0].transactions == 6 && more.accounts[0].balance == 151_253 && more.files[1].alongside == more.accounts[0].id)
+
+        // A stretch that starts where the balance left off, with no row in common.
+        draft.drops[1] = SetupDraft.Drop(fileName: "chequing december.csv", text: "12/08/2026,HYDRO,96.10,,1512.53\n12/09/2026,COFFEE SHOP,4.50,,1508.03")
+        let carried = draft.build(on: base(), today: Day(2026, 12, 10))
+        expect(carried.accounts.count == 1 && carried.files[1].apart == false && carried.accounts[0].transactions == 7, "\(carried.files[1])")
+
+        // A card at the same bank, laid out the same way, over the same days: its own account, with what's owed
+        // read the right way round.
+        draft.drops[1] = SetupDraft.Drop(fileName: "card.csv", text: CSVChecks().cardNoHeader)
+        let two = draft.build(on: base(), today: today)
+        expect(two.accounts.count == 2 && two.files[1].apart == true && two.files[1].alongside == two.accounts[0].id, "\(two.files[1])")
+        expect(two.accounts[1].transactions == 3 && two.accounts[1].balance == -128_668 && two.accounts[0].transactions == 5, "\(two.accounts.map(\.balance))")
+        // Told it's the same account after all, it goes in with it.
+        draft.drops[1].apart = false
+        let together = draft.build(on: base(), today: today)
+        expect(together.accounts.count == 1 && together.accounts[0].transactions == 8 && together.files[1].apart == false)
+        // And a file taken for more of an account can be made its own.
+        draft.drops[1] = SetupDraft.Drop(fileName: "chequing later.csv", text: next, apart: true)
+        let split = draft.build(on: base(), today: today)
+        expect(split.accounts.count == 2 && split.accounts[1].transactions == 6 && split.files[1].apart == true)
+
+        // With two accounts laid out alike, a third file goes to the one it carries on from.
+        draft.drops = [SetupDraft.Drop(fileName: "chequing.csv", text: CSVChecks().chequingNoHeader), SetupDraft.Drop(fileName: "card.csv", text: CSVChecks().cardNoHeader),
+                       SetupDraft.Drop(fileName: "chequing later.csv", text: next)]
+        let three = draft.build(on: base(), today: today)
+        expect(three.accounts.count == 2 && three.files[2].problem == nil && three.files[2].accounts == [three.accounts[0].id] && three.accounts[0].transactions == 6, "\(three.files[2])")
+    }
+
+    /// An account with no statement is a name and an amount; what's owed is typed as it's said.
+    func accountsByHand() {
+        var draft = SetupDraft()
+        draft.byHand = [SetupDraft.ByHand(name: "Cash jar", kind: .cash, amount: 12_000), SetupDraft.ByHand(name: "Store card", kind: .creditCard, amount: 45_000)]
+        let built = draft.build(on: base(), today: today)
+        expect(built.accounts.map(\.balance) == [12_000, -45_000] && built.accounts.allSatisfy { $0.files.isEmpty && $0.kindKnown && $0.transactions == 0 })
+        expect(built.data.accounts.map(\.name) == ["Cash jar", "Store card"] && built.data.accounts.allSatisfy { $0.balanceDate == today })
+    }
+
+    /// From statements to a forecast: what repeats is found, the ones kept are scheduled, and the first forecast
+    /// says when the account is lowest and what comes before the next pay.
+    func throughToTheForecast() {
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "chequing.qfx", text: chequing()), SetupDraft.Drop(fileName: "visa.ofx", text: StatementChecks().cardOFX)]
+        let starter = Seed.blank(today: today).accounts
+        let built = draft.build(on: base(), today: today)
+        let found = RegularItems.find(in: built.data)
+        expect(found.map(\.name) == ["Payroll Northwind Logistics", "Rent Maple Court", "City Hydro", "Prairie Mobile"], "\(found.map(\.name))")
+        expect(found.allSatisfy(\.isSure) && found[2].varies && !found[1].varies)
+
+        let kept = found.filter { $0.name != "Prairie Mobile" }
+        let data = SetupDraft.finish(built, keeping: kept, starter: starter)
+        expect(data.settings.setupPending == nil && data.rules.map(\.name) == kept.map(\.name) && data.accounts.count == 2)
+        expect(data.transactions.filter { $0.ruleID != nil }.count == kept.reduce(0) { $0 + $1.timesSeen })
+
+        guard let forecast = FirstForecast.make(data, today: today) else { return expect(false, "no forecast") }
+        expect(forecast.account.id == built.accounts[0].id && forecast.days.count == 43 && forecast.days.first?.day == today && !forecast.isFlat)
+        expect(forecast.days.first?.balance == 318_452, "\(forecast.days.first?.balance ?? 0)")
+        // Pay every second Friday carries on from December 4.
+        expect(forecast.nextPay == FirstForecast.Pay(name: "Payroll Northwind Logistics", amount: 248_012, date: Day(2026, 12, 18)), "\(String(describing: forecast.nextPay))")
+        // Before then: hydro, around the 12th, at about what it's been.
+        expect(forecast.goingOutNames == ["City Hydro"] && forecast.goingOut > 8_000 && forecast.goingOut < 12_000, "\(forecast.goingOutNames) \(forecast.goingOut)")
+        expect(forecast.tightest.balance == forecast.days.map(\.balance).min() && forecast.tightest.day == forecast.days.first { $0.balance == forecast.tightest.balance }?.day)
+        // Lowest once hydro is paid, and it stays there until pay lands.
+        expect(forecast.tightest.day == Day(2026, 12, 12) && forecast.relief == Day(2026, 12, 18), "tightest on \(forecast.tightest.day)")
+        // The card owes money and nothing says how it's paid.
+        expect(forecast.unpaidCards == ["Credit card ••5560"])
+
+        // Nothing kept: the line is flat, and it says so. Nothing made: the profile keeps its starting account.
+        let bare = SetupDraft.finish(built, keeping: [], starter: starter)
+        expect(FirstForecast.make(bare, today: today)?.isFlat == true && FirstForecast.make(bare, today: today)?.nextPay == nil)
+        var empty = SetupDraft()
+        let nothing = SetupDraft.finish(empty.build(on: base(), today: today), keeping: [], starter: starter)
+        expect(nothing.accounts.map(\.name) == ["Chequing"] && nothing.settings.setupPending == nil)
+        var none = nothing
+        none.accounts = []
+        expect(FirstForecast.make(none, today: today) == nil)
+    }
+}
