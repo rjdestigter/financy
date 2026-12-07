@@ -283,6 +283,7 @@ rules of thumb (CPP maximum, OAS, clawback threshold, CPP-estimate assumptions) 
 credits are the built-in 2026 tables. `swift run EngineChecks retirement` prints the demo's numbers, and
 `swift run EngineChecks audit <data file>` what the engine sees in a real file.
 `FINANCES_WRITE_DEMO=<path> swift run EngineChecks` writes the made-up demo household to a data file, for a test copy.
+Add `FINANCES_PROVINCE=QC` (any two-letter code) to have that household live in another province.
 
 ### Your job, raises and payroll RRSP
 

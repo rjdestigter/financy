@@ -27,17 +27,10 @@ if let path = ProcessInfo.processInfo.environment["FINANCES_WRITE_DEMO"] {
             demo.answerPlay(q, with: a, today: day)
         }
     }
+    // FINANCES_PROVINCE: living somewhere else, by its two-letter code (ON, QC), to see that province's screens.
+    if let p = ProcessInfo.processInfo.environment["FINANCES_PROVINCE"].flatMap(Province.init(rawValue:)) { demo.settings.home = p }
     try DataFile(url: URL(fileURLWithPath: path)).save(demo)
     print("Wrote the demo household to \(path)")
-    exit(0)
-}
-if ProcessInfo.processInfo.environment["SCRUB_PROBE"] != nil {
-    let t = PayrollTables.year(2026)
-    var y = PayYearToDate()
-    func line(_ n: String, _ benefits: Cents) { print(n, PayrollEngine.statutory(gross: 600_000, benefits: benefits, insurable: 18_000, rrsp: 36_000, ytd: y, periods: 24, tables: t)) }
-    y.cpp = 72_000; y.ei = 20_000; y.pensionable = 1_236_000; line("feb", 18_000)
-    y.cpp = 403_045; y.ei = 109_307; y.pensionable = 7_200_000; line("may", 18_000)
-    y.cpp = 423_045; y.cpp2 = 41_600; y.ei = 112_307; y.pensionable = 9_000_000; line("mid", 18_000); line("end", 20_500)
     exit(0)
 }
 run("DayTests.weekdays") { DayTests().weekdays() }
