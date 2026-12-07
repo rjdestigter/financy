@@ -110,10 +110,11 @@ public enum BankFormats {
             guard let mapping = account.csvMapping, let rows = mapping.rows(from: text) else { continue }
             fits.append((account, mapping, rows))
         }
-        guard let first = fits.first else { return nil }
-        let own = fits.filter { $0.mapping.account == nil }
-        guard let one = own.first else { return first.rows }
-        guard own.count == 1 else { throw ImportError.severalAccounts(own.map(\.account.name)) }
+        // A layout that reads the account from the file comes first: what the file says about whose rows these
+        // are counts for more than which account a layout happens to be kept with.
+        if let named = fits.first(where: { $0.mapping.account != nil }) { return named.rows }
+        guard let one = fits.first else { return nil }
+        guard fits.count == 1 else { throw ImportError.severalAccounts(fits.map(\.account.name)) }
         return one.rows.map { var row = $0; row.accountID = one.account.id; return row }
     }
 

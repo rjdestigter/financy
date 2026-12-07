@@ -318,6 +318,19 @@ struct CSVChecks {
         let outcome = Importer.apply(rows, fileName: "all.csv", to: &data, today: Day(2026, 12, 9))
         expect(outcome.record.added == 5 && outcome.unknownAccounts.isEmpty, "\(outcome.unknownAccounts)")
         expect(data.transactions.filter { $0.accountID == chequing }.count == 3 && data.transactions.filter { $0.accountID == card }.count == 2)
+
+        // The card keeps the same layout without its account column. The file still says whose each row is, and
+        // that's what counts: nothing new goes to the card for being the one that keeps a layout.
+        var bare = read(severalAccounts).mapping
+        bare.account = nil
+        data.accounts[0].csvMapping = nil
+        data.accounts[1].csvMapping = bare
+        expect(try BankFormats.read(severalAccounts, accounts: data.accounts).rows.allSatisfy { $0.accountID == card }, "kept by one account only, it's that account's")
+        data.accounts[0].csvMapping = read(severalAccounts).mapping
+        for accounts in [data.accounts, data.accounts.reversed()] {
+            let both = try BankFormats.read(severalAccounts, accounts: Array(accounts)).rows
+            expect(both.allSatisfy { $0.accountID == nil } && both[3].accountText == "4500000000005560", "the file's own account numbers are used")
+        }
     }
 
     /// A file with several accounts, one after the other: each account's rows are put in order by its own dates
