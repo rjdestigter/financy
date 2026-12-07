@@ -43,8 +43,9 @@ public enum StatementAccounts {
             // The latest balance: the newest row that carries one, as the importer takes it.
             let latest = own.filter { $0.balance != nil }.max { ($0.date, -$0.index) < ($1.date, -$1.index) }
             let runs: [Substring] = text.split(whereSeparator: { !$0.isNumber })
-            // The end of its number: of the longest run of digits, the last one when two are as long.
-            let lastFour = runs.reversed().max { $0.count < $1.count }.map { String($0.suffix(4)) }
+            // The end of its number: the last run of four digits or more, which is what's left showing at the end
+            // of a card however much of the rest is starred out. With none that long, the longest there is.
+            let lastFour = (runs.last { $0.count >= 4 } ?? runs.reversed().max { $0.count < $1.count }).map { String($0.suffix(4)) }
             // What finds the account in its next statement is the whole of how this one names it: a type and a
             // number together tell apart two accounts under one number. A card goes by its last four digits,
             // the part that stays when a bank stars out the rest, unless another account here has them too.

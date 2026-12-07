@@ -81,6 +81,7 @@ run("CSVChecks.fileThatNamesItsAccounts") { try CSVChecks().fileThatNamesItsAcco
 run("CSVChecks.eachAccountInItsOwnOrder") { try CSVChecks().eachAccountInItsOwnOrder() }
 run("CSVChecks.besideTheReadyMadeReaders") { try CSVChecks().besideTheReadyMadeReaders() }
 run("StatementAccountChecks.fromAStatementThatSaysWhatItIs") { try StatementAccountChecks().fromAStatementThatSaysWhatItIs() }
+run("StatementAccountChecks.starredOutCards") { StatementAccountChecks().starredOutCards() }
 run("StatementAccountChecks.kinds") { StatementAccountChecks().kinds() }
 run("StatementAccountChecks.accountsThatShareANumber") { StatementAccountChecks().accountsThatShareANumber() }
 run("StatementAccountChecks.fromACSVThatNamesNoAccount") { try StatementAccountChecks().fromACSVThatNamesNoAccount() }

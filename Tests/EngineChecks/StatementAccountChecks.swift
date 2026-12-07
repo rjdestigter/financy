@@ -56,6 +56,22 @@ struct StatementAccountChecks {
         expect(again.record.added == 0 && again.record.duplicates == 5)
     }
 
+    /// A card's last four digits are the ones at its end, however much of the number is starred out, so the
+    /// same card is found in a file that hides more or less of it.
+    func starredOutCards() {
+        var data = empty()
+        for (text, name) in [("450000******5560", "Credit card ••5560"), ("4500********5560", "Credit card ••5560"), ("Visa 4500 00** **** 5560", "Credit card ••5560"),
+                             ("Chequing Plan - 0 - 12345678-cheq-0", "Chequing ••5678"), ("Creditline 77", "Loan ••77")] {
+            let found = StatementAccounts.unknown(in: [row(text, Day(2026, 12, 1), -1_000)], accounts: [])
+            expect(found.first?.name == name, "\(text): \(found.first?.name ?? "none")")
+        }
+        let found = StatementAccounts.unknown(in: [row("450000******5560", Day(2026, 12, 1), -1_000)], accounts: data.accounts)
+        expect(found.first?.importKey == "5560" && found.first?.kind == .creditCard, "\(found.first?.importKey ?? "none")")
+        guard let one = found.first else { return }
+        data.addAccount(for: one)
+        expect(StatementAccounts.unknown(in: [row("4500********5560", Day(2026, 12, 5), -2_000)], accounts: data.accounts).isEmpty)
+    }
+
     /// The kind of account, from the words a statement uses or the shape of a card's number.
     func kinds() {
         let expected: [(String, AccountKind?)] = [
