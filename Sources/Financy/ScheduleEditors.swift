@@ -99,7 +99,7 @@ struct ScheduleEditor: View {
                     Picker("Shift", selection: $schedule.shift) { ForEach(Shift.allCases, id: \.self) { Text($0.label).tag($0) } }.menuField()
                 }
                 if showCalendar && schedule.shift != .keep {
-                    Field(label: "Which holidays", hint: "Banks and payroll close on different days in Alberta") {
+                    Field(label: "Which holidays", hint: "Banks and payroll close on different days. Settings lists them.") {
                         Picker("Holidays", selection: $schedule.calendar) {
                             Text("Bank holidays").tag(CalendarKind.bank)
                             Text("Payroll holidays").tag(CalendarKind.payroll)

@@ -1,7 +1,7 @@
 import Foundation
 import FinanceCore
 
-/// The connection between an AI app's connector (finances-mcp) and the app, and the inbox older connectors used.
+/// The connection between an AI app's connector (financy-mcp) and the app, and the inbox older connectors used.
 struct RelayChecks {
     func object(_ d: Data) -> [String: Any] { (try? JSONSerialization.jsonObject(with: d) as? [String: Any]) ?? [:] }
 

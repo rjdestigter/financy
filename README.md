@@ -1,12 +1,18 @@
-# Finances
+# Financy
 
 A personal finance app for the Mac that replaces the "Finances" Google Sheet: accounts, recurring items, a
 day-by-day cash projection, the mortgage schedule, a budget, and statement import.
 
+## Where it works
+
+Pick your province or territory in Settings. Holidays follow it, and so do the dates your pay and payments
+move to, anywhere in Canada. Pay, income tax and tax in retirement use Alberta's rules for now, and the app
+says so on those screens when you live somewhere else. Quebec's own tax return, QPP and QPIP aren't built.
+
 ## Build and run
 
 ```bash
-scripts/build-app.sh --open      # builds build/Finances.app and opens it
+scripts/build-app.sh --open      # builds build/Financy.app and opens it
 scripts/build-app.sh --install   # …or copies it to /Applications (the MCP server runs from there) and opens it
 swift run EngineChecks           # checks the engine, on a made-up household
 swift run EngineChecks report    # prints the projection, low point and payoff
@@ -18,7 +24,8 @@ Only the Command Line Tools are needed, not Xcode.
 
 - `Sources/FinanceCore`: the engine, with no UI.
   - `Day`: calendar dates with no time zones.
-  - `Holidays`: Alberta and federal holidays, tracked separately for banks and payroll.
+  - `Holidays`: each province's and territory's holidays (`Province`, picked in Settings), tracked separately
+    for banks and payroll.
   - `ScheduleEngine`: recurring dates, including moves off weekends and holidays.
   - `Mortgage`: interest accrued daily with semi-annual compounding, charged on each payment date.
   - `Projection`: daily balances for every account. Credit cards are paid according to each card's habit setting.
@@ -91,15 +98,15 @@ Only the Command Line Tools are needed, not Xcode.
   - `AssistantAct`: the chores an assistant can do (mark as paid, skip, file under a category, set a balance), each
     through `Manual`, the same code as the app's own buttons. Off until you turn on Settings → AI assistants
     (`Settings.claudeActs`).
-  - `AssistantSocket`: the local socket (finances.sock beside the data file) the app listens on for finances-mcp.
+  - `AssistantSocket`: the local socket (finances.sock beside the data file) the app listens on for financy-mcp.
     `AssistantRelay` is what goes over it: the app's tool list (with a fingerprint, so the connector can tell
     the AI app when it changes) and tool calls, each carrying the relay version and the AI app's name.
     `AssistantClient` tidies that name for the banner ("Claude marked…", or "An assistant…" when none is given).
   - `Inbox`: the folder beside the data file that older connectors used; the app still imports from it.
   - `Seed`: the empty file a new profile starts from.
-- `Sources/Finances`: the SwiftUI app, one file per screen. `DesignSystem.swift` holds the colours (light and
+- `Sources/Financy`: the SwiftUI app, one file per screen. `DesignSystem.swift` holds the colours (light and
   dark), type scale, spacing and shared pieces such as rows, fields and money text; screens use only those.
-- `Sources/FinancesMCP`: `finances-mcp`, the MCP server that relays an AI assistant's tool calls (Claude's, or any other MCP app's) to the app, opening it if needed
+- `Sources/FinancyMCP`: `financy-mcp`, the MCP server that relays an AI assistant's tool calls (Claude's, or any other MCP app's) to the app, opening it if needed
   (`docs/mcp.md`). The build script copies it into the app.
 - `Tests/EngineChecks`: the checks, as a runnable program, because Swift Testing's macros aren't in the Command Line Tools.
 
@@ -113,7 +120,7 @@ set by hand with Update balance). Today's balance is that plus every transaction
 typed in after the balance was set and dated up to a week before it (older ones were already in that balance). When a statement arrives, its row replaces a matching typed-in entry
 (same account and amount, within a week), keeping how you filed it. A recurring item can be set to record itself:
 on launch and when the date changes, each occurrence that's due is recorded once as scheduled (`Manual.autoRecord`). Manual changes live in
-`Sources/FinanceCore/Manual.swift` and `Sources/Finances/ManualViews.swift`.
+`Sources/FinanceCore/Manual.swift` and `Sources/Financy/ManualViews.swift`.
 
 ## Profiles
 
@@ -124,7 +131,7 @@ The **Profile** menu keeps separate sets of finances. Each profile has its own d
 - **New Demo Profile** makes up a Calgary household (`Demo.swift`): about two years of activity, pay statements, a mortgage, bills, investments and holdings. The same date always gives the same data. **Rebuild Demo Data…** makes it again up to today.
 - **Export a Copy…** saves the open profile as a JSON file. **Open a Data File as a Profile…** makes a new profile from such a file. To share the demo, export it from the Demo profile and send the file, or send the app: anyone can choose New Demo Profile.
 - **Delete This Profile…** moves the profile's folder to the Trash and removes its Wealthsimple sign-in. Personal can't be deleted.
-- finances-mcp talks to whichever profile is open.
+- financy-mcp talks to whichever profile is open.
 
 ## Wealthsimple
 
@@ -143,7 +150,7 @@ A sync (Sync now, or at launch when it's been four hours) reads every account an
   registered accounts go to the Pay screen's tax estimate (`AppData.applyWealthsimple`, `Sources/FinanceCore/Wealthsimple.swift`).
   Dividends are counted as ordinary income (the dividend tax credit isn't modelled) and only CAD activity is counted.
 
-The Investments screen (`Sources/Finances/InvestmentsView.swift`, `Sources/FinanceCore/Investments.swift`) uses the same
+The Investments screen (`Sources/Financy/InvestmentsView.swift`, `Sources/FinanceCore/Investments.swift`) uses the same
 sync, which also reads each account's weekly value and net deposits (`FetchAccountHistoricalFinancials`) and its holdings
 (`FetchIdentityPositions`). Period returns are simple Dietz: growth over the period less money moved in or out, against the
 starting value plus half the net flow. Managed portfolios don't list their holdings through this API, so they appear as one
@@ -153,7 +160,7 @@ contributions count money in from outside your TFSAs.
 ## Notes
 
 - To try something without touching your data, run a copy on another data file and date:
-  `open -n build/Finances.app --env FINANCES_DATA=/tmp/test.json --env FINANCES_TODAY=2026-12-07`
+  `open -n build/Financy.app --env FINANCES_DATA=/tmp/test.json --env FINANCES_TODAY=2026-12-07`
   (add `--env FINANCES_SCREEN=cashFlow --env FINANCES_ACCOUNT=EQ` to open on a screen and account, and
   `--env FINANCES_IMPORT=/path/a.json:/path/b.csv` to import files at launch)
 
@@ -276,6 +283,7 @@ rules of thumb (CPP maximum, OAS, clawback threshold, CPP-estimate assumptions) 
 credits are the built-in 2026 tables. `swift run EngineChecks retirement` prints the demo's numbers, and
 `swift run EngineChecks audit <data file>` what the engine sees in a real file.
 `FINANCES_WRITE_DEMO=<path> swift run EngineChecks` writes the made-up demo household to a data file, for a test copy.
+Add `FINANCES_PROVINCE=QC` (any two-letter code) to have that household live in another province.
 
 ### Your job, raises and payroll RRSP
 
@@ -302,7 +310,7 @@ age and takes the rent out of them each year after.
 
 ## Play your plan
 
-Plan opens with "Play your plan" (`Sources/Finances/PlayPlan.swift`): every bank and investment account as one
+Plan opens with "Play your plan" (`Sources/Financy/PlayPlan.swift`): every bank and investment account as one
 stacked river over your life, in today's dollars. The forecast plays forward and stops at the first moment money
 has to move that no transfer covers, and asks one question (`Sources/FinanceCore/PlanPlay.swift`):
 

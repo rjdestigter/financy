@@ -585,11 +585,21 @@ public struct Settings: Codable, Hashable, Sendable {
     /// You've let AI assistants make the changes in `AssistantTools.actions` when you ask: mark as paid, skip, file under a
     /// category, set a balance. Nil is off. Adding receipts, bills and pay statements doesn't need it.
     public var claudeActs: Bool? = nil
+    /// Where the household lives. Nil only in a file saved before provinces existed, until `AppData.migrate`
+    /// sets Alberta, which is what the app assumed then. Read `home` instead.
+    public var province: Province? = nil
+
+    /// The province or territory the household lives in.
+    public var home: Province {
+        get { province ?? .alberta }
+        set { province = newValue }
+    }
 
     public init(holidayOverrides: [String: HolidayOverride] = [:], extraDaysOff: [Day] = [],
-                lookAheadDays: Int = 45, projectionMonths: Int = 12) {
+                lookAheadDays: Int = 45, projectionMonths: Int = 12, province: Province = .alberta) {
         self.holidayOverrides = holidayOverrides; self.extraDaysOff = extraDaysOff
         self.lookAheadDays = lookAheadDays; self.projectionMonths = projectionMonths
+        self.province = province
     }
 }
 

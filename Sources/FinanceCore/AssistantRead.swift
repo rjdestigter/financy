@@ -23,7 +23,7 @@ extension AssistantTools {
     /// Where the two switches are, as the refusals and the app's Settings name it.
     public static let settingsSection = "AI assistants"
     public static let readingSwitch = "Let assistants see balances, transactions and the budget"
-    static let readingOff = "Reading is turned off, so nothing was shown. To allow it, the user turns on \"\(readingSwitch)\" in the Finances app, under Settings → \(settingsSection)."
+    static let readingOff = "Reading is turned off, so nothing was shown. To allow it, the user turns on \"\(readingSwitch)\" in the Financy app, under Settings → \(settingsSection)."
     static let needsSwitch = "Works only when the user has turned on \"\(readingSwitch)\" in the app's Settings; otherwise it says so."
 
     /// The most days get_calendar gives at once.

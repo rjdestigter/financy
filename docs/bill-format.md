@@ -1,7 +1,7 @@
 # Bill file format
 
-One utility bill (power, gas, water, phone, internet) as JSON, for the Finances app to file on the recurring
-item it belongs to. Drop one on the Import screen, or have Claude add the bill from its PDF through the finances MCP server
+One utility bill (power, gas, water, phone, internet) as JSON, for the Financy app to file on the recurring
+item it belongs to. Drop one on the Import screen, or have Claude add the bill from its PDF through the Financy MCP server
 (`docs/mcp.md`), which takes the same fields. Example: [example-bill.json](example-bill.json).
 
 The recurring item needs a bill template first (Bills screen → Set up another bill). Each line is linked to the

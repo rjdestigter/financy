@@ -3,7 +3,7 @@ import Foundation
 import Darwin
 #endif
 
-// The local connection between finances-mcp and the running app: a Unix domain socket beside the data file
+// The local connection between financy-mcp and the running app: a Unix domain socket beside the data file
 // (finances.sock), readable only by you. One JSON request per line, one JSON answer per line (`AssistantRelay`):
 //   → {"relay": 2, "tool": "add_receipt", "arguments": {…}, "client": "claude-ai"}
 //   ← {"ok": true, "text": "…", "fingerprint": "…"}
@@ -20,7 +20,7 @@ public enum AssistantRelay {
     /// The oldest connector still served. Connectors from before `relay` was sent count as 1.
     public static let oldest = 1
 
-    public static let restartAdvice = "Quit and reopen the AI app you're using (or turn the Finances connector off and on in its settings) to load the current one."
+    public static let restartAdvice = "Quit and reopen the AI app you're using (or turn the Financy connector off and on in its settings) to load the current one."
 
     // MARK: Connector side
 
@@ -83,14 +83,14 @@ public enum AssistantRelay {
     public static func answer(_ ok: Bool, _ text: String, relay: Int = AssistantRelay.version) -> Data {
         var text = text
         if relay < version {
-            text += "\n\n(Note for the user: the Finances connector this assistant is running is out of date, so newer tools may be missing. \(restartAdvice))"
+            text += "\n\n(Note for the user: the Financy connector this assistant is running is out of date, so newer tools may be missing. \(restartAdvice))"
         }
         let obj: [String: Any] = ["ok": ok, "text": text, "fingerprint": AssistantTools.fingerprint]
         return (try? JSONSerialization.data(withJSONObject: obj)) ?? Data("{}".utf8)
     }
 
     public static func outdatedAnswer() -> Data {
-        answer(false, "The Finances app was updated and this connector is too old to work with it. Nothing was changed. \(restartAdvice)")
+        answer(false, "The Financy app was updated and this connector is too old to work with it. Nothing was changed. \(restartAdvice)")
     }
 
     public static func listAnswer() -> Data {
@@ -154,7 +154,7 @@ public enum AssistantSocket {
         return addr
     }
 
-    // MARK: Client (finances-mcp)
+    // MARK: Client (financy-mcp)
 
     /// Connects to the app; nil when it isn't listening.
     public static func connect(_ path: String) -> Int32? {
@@ -173,7 +173,7 @@ public enum AssistantSocket {
         var out = body
         out.append(0x0A)
         try writeAll(fd, out)
-        guard let line = readLine(fd) else { throw AssistantError("The Finances app closed the connection without answering.") }
+        guard let line = readLine(fd) else { throw AssistantError("The Financy app closed the connection without answering.") }
         return line
     }
 
@@ -184,7 +184,7 @@ public enum AssistantSocket {
             var off = 0
             while off < buf.count {
                 let n = write(fd, buf.baseAddress! + off, buf.count - off)
-                if n < 0 { if errno == EINTR { continue }; throw AssistantError("Couldn't write to the Finances app (\(errno)).") }
+                if n < 0 { if errno == EINTR { continue }; throw AssistantError("Couldn't write to the Financy app (\(errno)).") }
                 off += n
             }
         }

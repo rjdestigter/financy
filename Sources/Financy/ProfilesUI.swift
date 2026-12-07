@@ -43,11 +43,11 @@ enum ProfileActions {
     static func importFile(from store: Store) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
-        panel.message = "Choose a Finances data file (exported with Profile ▸ Export a Copy)."
+        panel.message = "Choose a Financy data file (exported with Profile ▸ Export a Copy)."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let data: AppData
         do { data = try DataFile(url: url).load() }
-        catch { store.message = "That file isn't Finances data: \(error.localizedDescription)"; return }
+        catch { store.message = "That file isn't Financy data: \(error.localizedDescription)"; return }
         guard let name = ask("Name the profile", detail: "The file is copied into the new profile; the original isn't changed.",
                              value: url.deletingPathExtension().lastPathComponent, button: "Create and Open") else { return }
         create(name, data: data, demo: false, from: store)
@@ -56,7 +56,7 @@ enum ProfileActions {
     static func exportCopy(from store: Store) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = "Finances – \(store.profile?.name ?? "copy") \(store.today).json"
+        panel.nameFieldStringValue = "Financy – \(store.profile?.name ?? "copy") \(store.today).json"
         if store.profile?.demo != true {
             panel.message = "This is your own data: keep it private. To share the app with people, export the demo profile instead."
         }

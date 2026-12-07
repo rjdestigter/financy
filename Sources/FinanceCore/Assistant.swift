@@ -1,6 +1,6 @@
 import Foundation
 
-// What an AI assistant (Claude, or any other that speaks MCP) can do in the app through the finances MCP server. The server (finances-mcp) only relays: each
+// What an AI assistant (Claude, or any other that speaks MCP) can do in the app through the Financy MCP server. The server (financy-mcp) only relays: each
 // call goes to the running app over a local socket (`AssistantSocket`), and the app runs it here against its own
 // data, so the result the assistant gets back is what actually happened.
 
@@ -52,7 +52,7 @@ public struct AssistantError: LocalizedError, Sendable {
 /// The tools and their input schemas, as MCP lists them.
 public enum AssistantTools {
     public static let instructions = """
-    These tools work in the user's Finances app, a personal budgeting app on this Mac. Call get_finance_context first \
+    These tools work in the user's Financy app, a personal budgeting app on this Mac. Call get_finance_context first \
     and use its category paths, catalogue item names, and billers' template line names, so lines file and link \
     correctly. Copy amounts exactly as printed, in dollars: a receipt's lines plus taxes, and a bill's lines, must \
     add up to the total to the cent, or it's refused. Each tool's answer says what the app did. The app opens in \
@@ -180,7 +180,7 @@ public enum AssistantTools {
     public static var list: [[String: Any]] {
         [
             ["name": "get_finance_context",
-             "description": "What the Finances app knows that a receipt or bill should use: today's date, categories, catalogue items (names, units, how they're written on receipts), billers with their bill templates (meters and lines) and last bill, accounts by name and kind, and receipts waiting for their statement. No balances or transactions. Call this before the other tools.",
+             "description": "What the Financy app knows that a receipt or bill should use: today's date, categories, catalogue items (names, units, how they're written on receipts), billers with their bill templates (meters and lines) and last bill, accounts by name and kind, and receipts waiting for their statement. No balances or transactions. Call this before the other tools.",
              "inputSchema": ["type": "object", "properties": [String: Any]()],
              "annotations": ["readOnlyHint": true]],
             ["name": "add_receipt",

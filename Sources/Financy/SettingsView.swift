@@ -13,11 +13,15 @@ struct SettingsView: View {
         @Bindable var store = store
         ScrollViewReader { proxy in
         Page(maxWidth: 960, spacing: 0) {
-            SettingsSection(title: "Appearance", detail: "Match your Mac, or keep Finances light or dark.") {
+            SettingsSection(title: "Appearance", detail: "Match your Mac, or keep Financy light or dark.") {
                 Picker("Appearance", selection: $store.appearance) {
                     ForEach(Appearance.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            SettingsSection(title: "Province",
+                            detail: "Where you live. It decides which days are holidays, and so when your pay and payments move. Pay, tax and the retirement plan use Alberta's rules for now, whichever you pick.") {
+                province
             }
             SettingsSection(title: "Accounts",
                             detail: "Each balance is as of a date. Importing a statement keeps it current, so you rarely need to edit these.") {
@@ -37,7 +41,7 @@ struct SettingsView: View {
                 alerts
             }
             SettingsSection(title: "Holidays",
-                            detail: "Alberta and federal. Banks decide when bills and mortgage payments move; payroll decides when your pay moves. Untick a day if your bank or employer works it.") {
+                            detail: "The days off in \(store.data.settings.home.nameInASentence), statutory and federal. Banks decide when bills and mortgage payments move; payroll decides when your pay moves. Tick or untick a day to match your bank or employer.") {
                 holidays
             }
             SettingsSection(title: AssistantTools.settingsSection,
@@ -95,10 +99,26 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: Province
+
+    @ViewBuilder var province: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker("Province or territory", selection: Binding(get: { store.data.settings.home },
+                                                               set: { store.data.settings.home = $0 })) {
+                ForEach(Province.allCases) { Text($0.name).tag($0) }
+            }
+            .menuField(width: 280)
+            if let notice = store.data.settings.home.rulesNotice {
+                Text(notice).font(Typo.secondary).foregroundStyle(Palette.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     // MARK: Holidays
 
     @ViewBuilder var holidays: some View {
-        let list = AlbertaHolidays.holidays(year, overrides: store.data.settings.holidayOverrides)
+        let list = Holidays.holidays(year, province: store.data.settings.home, overrides: store.data.settings.holidayOverrides)
         VStack(alignment: .leading, spacing: 12) {
             Picker("Year", selection: yearState.projectedValue) {
                 ForEach((Day.today().year - 1)...(Day.today().year + 3), id: \.self) { Text(String($0)).tag($0) }
@@ -122,7 +142,7 @@ struct SettingsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(h.date.short).font(Typo.secondary).foregroundStyle(Palette.ink)
-                            if h.observed != h.date { Text("Observed \(h.observed.short)").font(Typo.label).foregroundStyle(Palette.acc) }
+                            if h.observed != h.date { Text(h.payrollDay == nil ? "Banks only: \(h.observed.short)" : "Observed \(h.observed.short)").font(Typo.label).foregroundStyle(Palette.acc) }
                         }
                         .frame(width: 130, alignment: .leading)
                         Toggle("Banks closed on \(h.name)", isOn: Binding(get: { h.bankClosed }, set: { setOverride(h.id, bank: $0) }))
@@ -195,7 +215,7 @@ struct SettingsView: View {
 
     func saveCopy() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Finances backup \(Day.today()).json"
+        panel.nameFieldStringValue = "Financy backup \(Day.today()).json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try DataFile(url: url).save(store.data) } catch { store.message = "Couldn't save the copy: \(error.localizedDescription)" }
     }

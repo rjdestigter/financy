@@ -461,13 +461,13 @@ final class Store {
 
     // MARK: AI assistants
 
-    /// Listens for finances-mcp, which relays an AI assistant's tool calls to the app (`AssistantSocket`).
+    /// Listens for financy-mcp, which relays an AI assistant's tool calls to the app (`AssistantSocket`).
     func startAssistantSocket() {
         let path = AssistantSocket.path(dataFile: file.url)
         do {
             socket = try AssistantSocket.listen(path) { [weak self] line in
                 DispatchQueue.main.sync {
-                    MainActor.assumeIsolated { self?.answerAssistant(line) ?? Store.answer(false, "The Finances app is closing.") }
+                    MainActor.assumeIsolated { self?.answerAssistant(line) ?? Store.answer(false, "The Financy app is closing.") }
                 }
             }
             NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
