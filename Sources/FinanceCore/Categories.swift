@@ -186,6 +186,8 @@ extension AppData {
         if version < 2 { buildCategoryTree() }
         if version < 3 { addMortgageParts() }
         version = AppData.currentVersion
+        // Files from before provinces were a setting were all worked out for Alberta.
+        if settings.province == nil { settings.province = .alberta }
         splitMortgagePayments()
         migrateRetirementPlan()
         applyPayStatements()
