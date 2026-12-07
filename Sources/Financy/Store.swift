@@ -437,7 +437,7 @@ final class Store {
                 if !f.unlinked.isEmpty { s += ". Not on the template: \(f.unlinked.joined(separator: ", "))" }
                 return (true, s)
             }
-            guard let text = String(data: raw, encoding: .utf8) ?? String(data: raw, encoding: .isoLatin1) else {
+            guard let text = BankFormats.text(from: raw) else {
                 throw ImportError.unrecognized("It isn't a text file.")
             }
             let (format, rows) = try BankFormats.read(text)

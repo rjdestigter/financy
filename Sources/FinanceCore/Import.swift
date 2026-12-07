@@ -64,6 +64,16 @@ public enum CSV {
 }
 
 public enum BankFormats {
+    /// The text of an export, however the bank saved it: UTF-8 (with or without a byte-order mark), UTF-16 with
+    /// one, or Windows-1252, which older exports use for accents and curly quotes. Nil when it isn't text.
+    public static func text(from data: Data) -> String? {
+        if data.starts(with: [0xEF, 0xBB, 0xBF]) { return String(data: data.dropFirst(3), encoding: .utf8) }
+        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) { return String(data: data, encoding: .utf16) }
+        if let utf8 = String(data: data, encoding: .utf8) { return utf8 }
+        // Windows-1252 leaves a few bytes undefined; Latin-1 reads anything.
+        return String(data: data, encoding: .windowsCP1252) ?? String(data: data, encoding: .isoLatin1)
+    }
+
     /// Detects the format and returns rows.
     public static func read(_ text: String) throws -> (format: String, rows: [ParsedRow]) {
         if OFX.looksLike(text) { return (OFX.formatName(text), try OFX.read(text)) }

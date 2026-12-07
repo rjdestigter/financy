@@ -136,4 +136,26 @@ struct StatementChecks {
         // The CSV formats are still told apart from OFX.
         expect(try BankFormats.read(ImportTests().servusCSV).format == "Servus CSV")
     }
+
+    /// Exports saved the way older Windows software does (accents and curly quotes in Windows-1252), or with a
+    /// byte-order mark in front, read the same as plain UTF-8.
+    func olderEncodings() throws {
+        let french = chequingQFX.replacingOccurrences(of: "COFFEE SHOP", with: "CAFÉ L’ÉTOILE")
+        func descriptions(_ data: Data) throws -> [String] {
+            guard let text = BankFormats.text(from: data) else { return [] }
+            return try BankFormats.read(text).rows.map(\.description)
+        }
+        let windows = french.data(using: .windowsCP1252)!
+        expect(String(data: windows, encoding: .utf8) == nil, "these bytes aren't UTF-8")
+        let read = try descriptions(windows).last
+        expect(read == "CAFÉ L’ÉTOILE", read ?? "nothing")
+        expect(try descriptions(Data(french.utf8)).last == "CAFÉ L’ÉTOILE", "UTF-8 as before")
+        expect(try descriptions(french.data(using: .utf16)!).last == "CAFÉ L’ÉTOILE", "UTF-16 with its mark")
+
+        // A mark in front of a CSV must not hide its first column's name.
+        let marked = Data([0xEF, 0xBB, 0xBF]) + Data(ImportTests().servusCSV.utf8)
+        let text = BankFormats.text(from: marked) ?? ""
+        expect(try BankFormats.read(text).format == "Servus CSV" && text.first == "\"", "the mark is gone")
+        expect(try BankFormats.read(text).rows.count == 6)
+    }
 }
