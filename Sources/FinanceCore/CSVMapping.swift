@@ -367,8 +367,13 @@ public struct CSVMapping: Codable, Hashable, Sendable {
         let byName = worded.first { named($0, ["description"]) } ?? worded.first { named($0, ["payee", "merchant", "name", "detail", "libelle", "narrative", "particulars"]) }
         guard let main = byName ?? worded.max(by: { weight($0) < weight($1) }) else { return nil }
         m.description = [main]
-        // "Description 1" and "Description 2", or a description and its sub-description, are read together.
-        if named(main, ["description"]) { m.description += worded.filter { $0 != main && named($0, ["description"]) } }
+        // "Description 1" and "Description 2", or a description and its sub-description, are read together. A
+        // second one with nothing in it in this file is kept too: a later file may fill it in.
+        if named(main, ["description"]) {
+            m.description += (0..<width).filter { c in
+                c != main && !taken.contains(c) && named(c, ["description"]) && (worded.contains(c) || columns[c].filled == 0)
+            }
+        }
 
         return Guess(mapping: m, doubts: doubts)
     }

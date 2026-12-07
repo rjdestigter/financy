@@ -175,6 +175,13 @@ struct CSVChecks {
         expect(rows.count == 5 && rows[0].description == "PAYROLL NORTHWIND LOGISTICS" && rows[1].description == "RENT MAPLE COURT")
         expect(rows[3].accountText == "4500000000005560" && rows[3].amount == -123_456 && rows[3].date == Day(2026, 12, 3))
 
+        // A second description column with nothing in it this time is still part of the layout, so a later file
+        // that fills it in is read in full.
+        let secondEmpty = severalAccounts.replacingOccurrences(of: "\"NORTHWIND LOGISTICS\"", with: "\"\"").replacingOccurrences(of: "\"ANYTOWN\"", with: "\"\"")
+        let fromEmpty = read(secondEmpty)
+        expect(fromEmpty.mapping.description == [4, 5] && fromEmpty.rows[0].description == "PAYROLL", "\(fromEmpty.mapping.description)")
+        expect(fromEmpty.mapping.rows(from: severalAccounts)?.first?.description == "PAYROLL NORTHWIND LOGISTICS")
+
         // An account number of eight digits reads as a date on every row. The header says which column is which.
         let numberLikeADate = read("Account Number,Date,Description,Amount\n20261204,2026-11-13,PAYROLL NORTHWIND,2480.12\n20261204,2026-12-01,RENT MAPLE COURT,-1650.00\n20261204,2026-12-02,STREAMING CO,-16.99\n")
         expect(numberLikeADate.mapping.date == 1 && numberLikeADate.mapping.account == 0 && numberLikeADate.mapping.description == [2], "\(numberLikeADate.mapping)")
