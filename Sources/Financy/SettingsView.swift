@@ -19,6 +19,10 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
+            SettingsSection(title: "Province",
+                            detail: "Where you live. It decides which days are holidays, and so when your pay and payments move.") {
+                province
+            }
             SettingsSection(title: "Accounts",
                             detail: "Each balance is as of a date. Importing a statement keeps it current, so you rarely need to edit these.") {
                 AccountsEditor()
@@ -37,7 +41,7 @@ struct SettingsView: View {
                 alerts
             }
             SettingsSection(title: "Holidays",
-                            detail: "Alberta and federal. Banks decide when bills and mortgage payments move; payroll decides when your pay moves. Untick a day if your bank or employer works it.") {
+                            detail: "The days off in \(store.data.settings.home.nameInASentence), statutory and federal. Banks decide when bills and mortgage payments move; payroll decides when your pay moves. Tick or untick a day to match your bank or employer.") {
                 holidays
             }
             SettingsSection(title: AssistantTools.settingsSection,
@@ -93,6 +97,16 @@ struct SettingsView: View {
                        binding: Binding(get: { store.data.settings.projectionMonths }, set: { store.data.settings.projectionMonths = $0 }),
                        range: 3...36, step: 1)
         }
+    }
+
+    // MARK: Province
+
+    @ViewBuilder var province: some View {
+        Picker("Province or territory", selection: Binding(get: { store.data.settings.home },
+                                                           set: { store.data.settings.home = $0 })) {
+            ForEach(Province.allCases) { Text($0.name).tag($0) }
+        }
+        .menuField(width: 280)
     }
 
     // MARK: Holidays
