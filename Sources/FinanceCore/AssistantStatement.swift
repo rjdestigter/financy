@@ -111,19 +111,42 @@ extension AppData {
                              opening: opening, closing: closing, rows: rows)
     }
 
+    /// The last four digits of the number a name or statement key ends with: of its last run of four digits or
+    /// more, so "cheq 4567", "Visa ••4567" and "4520********4567" all end in 4567, and "45671234" doesn't.
+    static func ending(_ text: String?) -> String? {
+        var runs: [String] = [], run = ""
+        for c in (text ?? "") + " " {
+            if c.isNumber { run.append(c) } else { if run.count >= 4 { runs.append(run) }; run = "" }
+        }
+        return runs.last.map { String($0.suffix(4)) }
+    }
+
     /// The account in the app a statement is for: the one with that name, or else the only one of its kind ending
     /// in its digits. Nil when it's new.
     func existingAccount(for s: ReadStatement) throws -> Account? {
         let key = Catalog.key(s.accountName)
         let named = accounts.filter { Catalog.key($0.name) == key }
+        let digits = s.lastDigits.flatMap { $0.count == 4 ? $0 : nil }
+        func ends(_ a: Account, in digits: String) -> Bool { AppData.ending(a.importKey) == digits || AppData.ending(a.name) == digits }
         if let found = named.first, named.count == 1 {
             guard found.kind == s.kind else {
                 throw AssistantError("\(found.name) is \(found.kind.label.lowercased()) in the app, not \(s.kind.label.lowercased()). Give the kind it has, or another name if this is a different account. Nothing was added.")
             }
             return found
         }
-        guard let digits = s.lastDigits, digits.count == 4 else { return nil }
-        let near = accounts.filter { $0.kind == s.kind && (($0.importKey ?? "").contains(digits) || $0.name.contains(digits)) }
+        // Several go by that name: its kind, then the end of its number, has to settle which. A new account
+        // under a name that's taken twice already would only make a third.
+        if named.count > 1 {
+            var fit = named.filter { $0.kind == s.kind }
+            if fit.count > 1, let digits { fit = fit.filter { ends($0, in: digits) } }
+            if fit.count == 1 { return fit[0] }
+            let called = "\(named.count) accounts are called \(named[0].name) in the app"
+            throw AssistantError(digits == nil
+                ? "\(called). Say which with the last four digits of its number in `account.lastDigits`, or the person can rename one. Nothing was added."
+                : "\(called), and \(s.kind.label.lowercased()) with a number ending in \(digits ?? "") doesn't pick out one of them. The person can rename one, or give a new account another name. Nothing was added.")
+        }
+        guard let digits else { return nil }
+        let near = accounts.filter { $0.kind == s.kind && ends($0, in: digits) }
         if near.count > 1 {
             throw AssistantError("More than one \(s.kind.label.lowercased()) account ends in \(digits): \(near.map(\.name).joined(separator: ", ")). Say which by its name in `account.name`. Nothing was added.")
         }
@@ -150,6 +173,7 @@ extension AppData {
         var have: [String: Int] = [:]
         for t in transactions where t.accountID == account.id && !t.isManual { have[Importer.pair(account.id, t.date, t.amount), default: 0] += 1 }
         var seen: [String: Int] = [:], rows: [ParsedRow] = [], duplicates = 0
+        var used = Set(transactions.compactMap(\.importHash)), mine = Set<String>()
         for (i, r) in s.rows.enumerated() {
             let pair = Importer.pair(account.id, r.date, r.amount)
             let n = seen[pair, default: 0]
@@ -158,7 +182,13 @@ extension AppData {
             // Statements run oldest first, and the import takes the higher index as the earlier on a day.
             var row = ParsedRow(accountText: s.accountName, date: r.date, description: r.description, amount: r.amount, index: s.rows.count - i)
             row.accountID = account.id
-            row.externalID = "\(Importer.readMark)\(pair)|\(n)"
+            // Its own id, one the account doesn't already hold: the count above is what keeps a row from going in
+            // twice, and when one of two alike was deleted the other may hold either number.
+            var k = n
+            while used.contains("ext|\(Importer.readMark)\(pair)|\(k)") { k += 1 }
+            row.externalID = "\(Importer.readMark)\(pair)|\(k)"
+            used.insert("ext|" + (row.externalID ?? ""))
+            mine.insert("ext|" + (row.externalID ?? ""))
             rows.append(row)
         }
         var added = 0, matched = 0, needsReview = 0
@@ -177,6 +207,13 @@ extension AppData {
                 accounts[i].balanceSetAt = Date()
             }
             balanceSet = true
+        }
+        // An entry typed in after the balance was set counts on top of it, and the statement's copy of one keeps
+        // its time. Once the balance is this statement's own closing balance, its rows are inside it.
+        if balanceSet {
+            for i in transactions.indices where transactions[i].recordedAt != nil && mine.contains(transactions[i].importHash ?? "") {
+                transactions[i].recordedAt = nil
+            }
         }
         return StatementFiled(account: self.account(account.id) ?? account, made: made, added: added, duplicates: duplicates,
                               matched: matched, needsReview: needsReview, balanceSet: balanceSet)

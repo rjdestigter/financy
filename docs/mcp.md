@@ -161,7 +161,8 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_recei
 `AppData.addStatement` in `Sources/FinanceCore/AssistantStatement.swift`.
 
 - **Which account.** The one with that name in the app, else the only account of that kind whose name or
-  statement key ends in those four digits. Two that fit is a refusal that names them. None is a new account, made
+  statement key ends in those four digits (the end of the number, not four digits inside a longer one). Two that
+  fit is a refusal that names them, and so is a name two accounts share that the kind and digits don't settle. None is a new account, made
   with the statement's closing balance; the answer says so, and names the accounts that were there in case it
   should have been one of them. Only the last four digits are kept, whatever was sent.
 - **The balance.** The closing balance becomes the account's balance as of the statement's last day, unless the
@@ -174,6 +175,9 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_recei
   assistant already added. The limit: a bank that dates a purchase one way on the PDF (the day you bought) and
   another in its download (the day it posted) will show that purchase twice. Delete the extra one, and
   use one source for that account from then on.
+- **Entries you typed in.** The statement's row replaces one you typed in for the same amount within a week, as
+  a dropped file's does. When the closing balance is the account's balance, that row no longer counts on top of
+  it; an entry the statement doesn't mention still does.
 - **Undo.** The banner's Undo takes back the whole statement: its transactions, the account if one was made, and
   the balance.
 - It isn't behind either switch below. Like a receipt or a bill, it adds what you handed over and shows nothing

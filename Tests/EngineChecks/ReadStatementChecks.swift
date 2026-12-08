@@ -196,4 +196,94 @@ struct ReadStatementChecks {
         expect(r.text.contains("balance was left as it is: the app has a newer one, as of Dec 5, 2026"), r.text)
         expect(ProjectionEngine.currentBalance(d.accounts[0], d.transactions, today: today) == 90_000, "rows from before the balance don't move it")
     }
+
+    /// The end of a number is its end, not four digits somewhere inside a longer one. And a name two accounts
+    /// share has to be settled by the number, never by making a third.
+    func whichAccountExactly() throws {
+        var d = household()
+        d.accounts.append(Account(name: "Old chequing", kind: .chequing, balance: 0, balanceDate: Day(2026, 10, 31), importKey: "45671234"))
+        var args = chequing
+        args["account"] = ["name": "Everyday ••4567", "kind": "chequing", "lastDigits": "4567"]
+        _ = try add(&d, args)
+        expect(d.accounts.count == 3 && d.accounts[1].balance == 0 && d.transactions.allSatisfy { $0.accountID == d.accounts[2].id },
+               "45671234 doesn't end in 4567: a new account, and the other untouched")
+
+        // A key the bank masks still ends in its last four.
+        var e = household()
+        e.accounts.append(Account(name: "Card", kind: .creditCard, balance: 0, balanceDate: Day(2026, 10, 1), importKey: "4520********1234"))
+        _ = try add(&e, card)
+        expect(e.accounts.count == 2 && e.transactions.allSatisfy { $0.accountID == e.accounts[1].id }, "into Card, by the end of its key")
+
+        // Two called Chequing.
+        var f = household()
+        f.accounts.append(Account(name: "Chequing", kind: .chequing, balance: 0, balanceDate: Day(2026, 10, 31), importKey: "cheq 8842"))
+        let before = encoded(f)
+        do { _ = try add(&f, chequing); expect(false, "taken with two accounts of that name and no digits") }
+        catch { expect(error.localizedDescription.contains("2 accounts are called Chequing in the app") && error.localizedDescription.contains("`account.lastDigits`"), error.localizedDescription) }
+        args["account"] = ["name": "Chequing", "kind": "chequing", "lastDigits": "9999"]
+        do { _ = try add(&f, args); expect(false, "taken with digits neither has") }
+        catch { expect(error.localizedDescription.contains("doesn't pick out one of them") && error.localizedDescription.contains("Nothing was added"), error.localizedDescription) }
+        expect(encoded(f) == before, "and no third account is made")
+        args["account"] = ["name": "Chequing", "kind": "chequing", "lastDigits": "8842"]
+        _ = try add(&f, args)
+        expect(f.accounts.count == 2 && f.transactions.count == 5 && f.transactions.allSatisfy { $0.accountID == f.accounts[1].id }, "the one ending in 8842")
+    }
+
+    /// An entry typed in after the balance was set counts on top of it. Once a statement that has it closes at
+    /// that same balance, it's inside the balance; one the statement doesn't mention still counts.
+    func typedInEntryIsInTheBalance() throws {
+        var d = household()
+        let a = d.accounts[0].id
+        d.accounts[0].balance = 90_000
+        d.accounts[0].balanceDate = Day(2026, 11, 30)
+        d.accounts[0].balanceSetAt = Date(timeIntervalSinceNow: -3_600)
+        var onIt = Transaction(accountID: a, date: Day(2026, 11, 29), payee: "Hardware", amount: -10_000)
+        onIt.recordedAt = Date(timeIntervalSinceNow: -60)
+        var notOnIt = Transaction(accountID: a, date: Day(2026, 11, 28), payee: "Cheque to a neighbour", amount: -2_000)
+        notOnIt.recordedAt = Date(timeIntervalSinceNow: -60)
+        d.transactions = [onIt, notOnIt]
+        func now() -> Cents { ProjectionEngine.currentBalance(d.accounts[0], d.transactions, today: today) }
+        expect(now() == 78_000, "both count before the statement: \(now())")
+        let args: [String: Any] = ["account": ["name": "Chequing", "kind": "chequing"], "from": "2026-11-01", "to": "2026-11-30",
+                                   "openingBalance": 1000.00, "closingBalance": 900.00, "rows": [row("2026-11-29", "HARDWARE STORE", -100.00)]]
+        _ = try add(&d, args)
+        expect(d.transactions.count == 2 && d.transactions.filter(\.isManual).map(\.payee) == ["Cheque to a neighbour"], "the statement's copy stands for the typed-in one")
+        expect(now() == 88_000, "the statement's row is inside its closing balance; the cheque isn't: \(now())")
+        let once = encoded(d)
+        _ = try add(&d, args)
+        expect(encoded(d) == once && now() == 88_000, "and again changes nothing")
+    }
+
+    /// One of two alike that was deleted comes back when the statement is sent again, whichever it was.
+    func deletedOneComesBack() throws {
+        for which in ["|0", "|1"] {
+            var d = household()
+            _ = try add(&d, chequing)
+            guard let gone = d.transactions.first(where: { $0.amount == -8_431 && ($0.importHash ?? "").hasSuffix(which) }) else { return expect(false, "no row \(which)") }
+            d.transactions.removeAll { $0.id == gone.id }
+            let r = try add(&d, chequing)
+            expect(d.transactions.filter { $0.amount == -8_431 }.count == 2 && r.text.contains("1 transaction added, 4 already in the app"), "\(which): \(r.text)")
+            expect(Set(d.transactions.compactMap(\.importHash)).count == 5, "each has its own id")
+            let again = try add(&d, chequing)
+            expect(d.transactions.count == 5 && again.banner == nil)
+        }
+    }
+
+    /// The bank's file for days an assistant already read adds no rows, and still brings its newer balance.
+    func fileStillBringsItsBalance() throws {
+        var d = household()
+        _ = try add(&d, chequing)
+        let a = d.accounts[0].id
+        var rows = [ParsedRow(accountText: "x", date: Day(2026, 11, 3), description: "PAYROLL", amount: 210_000, index: 4),
+                    ParsedRow(accountText: "x", date: Day(2026, 11, 5), description: "RENT", amount: -150_000, index: 3),
+                    ParsedRow(accountText: "x", date: Day(2026, 11, 10), description: "GROCERY MART 0042", amount: -8_431, index: 2),
+                    ParsedRow(accountText: "x", date: Day(2026, 11, 10), description: "GROCERY MART 0042", amount: -8_431, index: 1),
+                    ParsedRow(accountText: "x", date: Day(2026, 11, 20), description: "E-TRF", amount: 5_000, balance: 168_138, index: 0)]
+        for i in rows.indices { rows[i].accountID = a }
+        // The file's ledger balance is as of the day it was downloaded.
+        rows[4].balanceDate = Day(2026, 12, 3)
+        let outcome = Importer.apply(rows, fileName: "bank.qfx", to: &d, today: today)
+        expect(outcome.record.added == 0 && outcome.record.duplicates == 5 && d.transactions.count == 5, "\(outcome.record.added) added")
+        expect(d.accounts[0].balance == 168_138 && d.accounts[0].balanceDate == Day(2026, 12, 3), "as of \(d.accounts[0].balanceDate)")
+    }
 }

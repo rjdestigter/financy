@@ -191,7 +191,8 @@ public enum Importer {
                 let key = pair(acct.id, row.date, row.amount)
                 let nth = seenPairs[key, default: 0]
                 seenPairs[key] = nth + 1
-                if nth < read[key, default: 0] { record.duplicates += 1; continue }
+                // The file's balance still counts for the account, even when all its rows were read already.
+                if nth < read[key, default: 0] { record.duplicates += 1; touched.insert(acct.id); continue }
             }
 
             var t = Transaction(accountID: acct.id, date: row.date, payee: row.description, amount: row.amount,

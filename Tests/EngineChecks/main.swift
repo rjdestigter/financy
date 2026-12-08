@@ -187,6 +187,10 @@ run("ReadStatementChecks.makesTheAccount") { try ReadStatementChecks().makesTheA
 run("ReadStatementChecks.notTwice") { try ReadStatementChecks().notTwice() }
 run("ReadStatementChecks.findsTheAccount") { try ReadStatementChecks().findsTheAccount() }
 run("ReadStatementChecks.newerBalanceStays") { try ReadStatementChecks().newerBalanceStays() }
+run("ReadStatementChecks.whichAccountExactly") { try ReadStatementChecks().whichAccountExactly() }
+run("ReadStatementChecks.typedInEntryIsInTheBalance") { try ReadStatementChecks().typedInEntryIsInTheBalance() }
+run("ReadStatementChecks.deletedOneComesBack") { try ReadStatementChecks().deletedOneComesBack() }
+run("ReadStatementChecks.fileStillBringsItsBalance") { try ReadStatementChecks().fileStillBringsItsBalance() }
 run("ReadChecks.offByDefault") { try ReadChecks().offByDefault() }
 run("ReadChecks.balances") { try ReadChecks().balances() }
 run("ReadChecks.calendar") { try ReadChecks().calendar() }
