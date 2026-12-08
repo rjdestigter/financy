@@ -201,7 +201,8 @@ struct SettingsView: View {
 
     @ViewBuilder var assistants: some View {
         VStack(alignment: .leading, spacing: 10) {
-            AssistantConnection().padding(.bottom, 8)
+            AssistantConnection()
+            ConnectButton().padding(.bottom, 8)
             Toggle(AssistantTools.readingSwitch,
                    isOn: Binding(get: { store.data.settings.claudeReads == true },
                                  set: { store.data.settings.claudeReads = $0 ? true : nil }))
