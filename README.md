@@ -85,19 +85,27 @@ optional. Choose **Set up with my AI assistant** on the welcome screen, or Setti
 An assistant can read what Financy can't read on its own, such as a PDF statement, a pay statement, a utility bill,
 a mortgage statement or a photo of a receipt, and add it for you. Each thing it adds shows in the app with Undo.
 
-- The files you hand an assistant go to that assistant's provider. Financy itself sends nothing anywhere.
-- An assistant can add the documents you give it. Seeing your balances and transactions, and making other
-  changes (marking something paid, setting a balance), are two separate switches, both off until you turn them
-  on.
+- What an assistant learns goes to its provider: the files you hand it, and whatever Financy answers it. Financy
+  itself sends nothing anywhere.
+- Two switches in Settings › AI assistants are off until you turn them on. With both off, Financy's answers
+  still carry what an assistant needs to file things in the right place: the names of your accounts, categories,
+  billers and the things you buy, how each bill is made up, and the date and total of a biller's last bill and of
+  receipts waiting to be matched. They don't carry your balances or your list of transactions.
+- **Let assistants see balances, transactions and the budget** adds exactly those to what an assistant can ask
+  for. **Let assistants make changes you ask for** lets one mark something paid, skip an occurrence, file a
+  transaction or set a balance.
 - No assistant tool can pay anything or move money.
 
 [docs/mcp.md](docs/mcp.md) has the details.
 
 ## Your data
 
-- Everything is in one file on your Mac, `~/Library/Application Support/Finances/finances.json`, with the
-  previous version kept beside it as `finances.backup.json`. Settings › Your data shows it in Finder and saves a
-  copy.
+- Your finances are in one file on your Mac, `~/Library/Application Support/Finances/finances.json`, with the
+  previous version kept beside it as `finances.backup.json`. The PDFs and photos of the bills and pay statements
+  you've added are kept beside it too, in a `Documents` folder.
+- Settings › Your data shows the file in Finder and saves a copy of it. That copy, like Profile › Export a Copy,
+  is the data file alone, without those documents. To back up everything or move to another Mac, copy the whole
+  folder the file is in.
 - Financy doesn't connect to a bank. You download statements and import them.
 - The one exception is Wealthsimple, if you choose to sign in under Settings: Financy then reads your account
   values, holdings and activity, read-only. It uses the same private interface Wealthsimple's website does, which isn't an
