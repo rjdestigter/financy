@@ -158,7 +158,10 @@ struct ConnectChecks {
         let c = try AssistantConnect.connect(at: config, connector: connector, today: today)
         expect(try Data(contentsOf: config) == c.text && AssistantConnect.standing(at: config, connector: connector) == .connected(name: "financy"))
         expect(try String(contentsOf: copy, encoding: .utf8) == pretty, "the copy is the file as it was")
-        expect((try files.attributesOfItem(atPath: config.path)[.posixPermissions] as? NSNumber)?.intValue == 0o600, "who can read it stays as it was")
+        func mode(_ url: URL) -> Int? { (try? files.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber)?.intValue }
+        expect(mode(config) == 0o600, "who can read it stays as it was")
+        expect(mode(copy) == 0o600, "and the copy, which holds the same keys, can be read by no one else: \(String(mode(copy) ?? 0, radix: 8))")
+        expect(try files.contentsOfDirectory(atPath: folder.path).sorted() == ["config.before-financy-2026-12-07.json", "config.json"], "nothing else is left in the folder")
         do { _ = try AssistantConnect.connect(at: config, connector: connector, today: today); expect(false, "connected twice") } catch {}
         // Changed again the same day, the copy is still the first one.
         try Data("{\"mcpServers\":{}}".utf8).write(to: config)
@@ -168,5 +171,62 @@ struct ConnectChecks {
         try Data("{ oops".utf8).write(to: config)
         do { _ = try AssistantConnect.connect(at: config, connector: connector, today: today); expect(false, "changed a file it couldn't read") } catch {}
         expect(try String(contentsOf: config, encoding: .utf8) == "{ oops")
+    }
+
+    /// The settings file is someone else's, and they can save it at any moment: between what was shown and the
+    /// click, or while the change is being written. Their save is never lost, and only the change that was shown
+    /// is made.
+    func changedUnderneath() throws {
+        let files = FileManager.default, today = Day(2026, 12, 7)
+        let folder = files.temporaryDirectory.appendingPathComponent("financy-connect-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: folder) }
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let config = folder.appendingPathComponent("config.json")
+        func write(_ s: String) throws { try Data(s.utf8).write(to: config) }
+        func read() -> String { (try? String(contentsOf: config, encoding: .utf8)) ?? "" }
+        func listing() -> [String] { ((try? files.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
+        let namesake = "{\n  \"mcpServers\": {\n    \"financy\": { \"command\": \"/usr/local/bin/something-else\" }\n  }\n}\n"
+
+        // What's shown carries the name the entry will really have.
+        try write(namesake)
+        expect(AssistantConnect.plan(at: config, connector: connector)?.name == "financy-2")
+        try write(pretty)
+        guard let shown = AssistantConnect.plan(at: config, connector: connector) else { return expect(false, "nothing to show") }
+        expect(shown.name == "financy" && shown.replaces == nil)
+
+        // Saved by someone else after it was shown, so that the change would be another one: refused, untouched.
+        try write(namesake)
+        do { _ = try AssistantConnect.connect(at: config, connector: connector, today: today, expecting: shown); expect(false, "made a change that wasn't the one shown") }
+        catch { expect(error.localizedDescription.contains("has changed since this was shown"), error.localizedDescription) }
+        expect(read() == namesake && listing() == ["config.json"], "nothing written, nothing left behind")
+
+        // Saved with something that doesn't bear on the change: it goes ahead, and their save is in the result.
+        let edited = pretty.replacingOccurrences(of: "\"dark\"", with: "\"light\"")
+        try write(edited)
+        try AssistantConnect.connect(at: config, connector: connector, today: today, expecting: shown)
+        expect(read().contains("\"theme\": \"light\"") && AssistantConnect.standing(at: config, connector: connector) == .connected(name: "financy"))
+        expect(try String(contentsOf: AssistantConnect.backup(of: config, on: today), encoding: .utf8) == edited, "the copy is what was there at the click")
+
+        // Saved at the last moment, while the new file was being written: worked out again from their save.
+        try files.removeItem(at: AssistantConnect.backup(of: config, on: today))
+        try write(pretty)
+        let theirs = pretty.replacingOccurrences(of: "\"weather\"", with: "\"tides\"")
+        var saves = 0
+        try AssistantConnect.connect(at: config, connector: connector, today: today, expecting: shown) {
+            saves += 1
+            if saves == 1 { try? write(theirs) }
+        }
+        expect(saves == 2 && read().contains("\"tides\"") && !read().contains("\"weather\""), "their save isn't overwritten")
+        expect(AssistantConnect.standing(at: config, connector: connector) == .connected(name: "financy"))
+        expect(try String(contentsOf: AssistantConnect.backup(of: config, on: today), encoding: .utf8) == theirs)
+
+        // And when it never holds still, nothing is changed.
+        try write(pretty)
+        saves = 0
+        do {
+            _ = try AssistantConnect.connect(at: config, connector: connector, today: today) { saves += 1; try? write(pretty + String(repeating: "\n", count: saves)) }
+            expect(false, "changed a file that kept changing")
+        } catch { expect(error.localizedDescription.contains("kept changing"), error.localizedDescription) }
+        expect(saves == 3 && read() == pretty + "\n\n\n" && listing() == ["config.before-financy-2026-12-07.json", "config.json"], "theirs stands, and no half-written file is left: \(listing())")
     }
 }

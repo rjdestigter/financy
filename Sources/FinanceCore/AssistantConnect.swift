@@ -121,24 +121,64 @@ public enum AssistantConnect {
             .appendingPathComponent("\(url.deletingPathExtension().lastPathComponent).before-financy-\(day).\(url.pathExtension.isEmpty ? "json" : url.pathExtension)")
     }
 
+    /// The change a click would make in the file at `url`, for showing first. Nil when there's none to make.
+    public static func plan(at url: URL, connector: String) -> Change? {
+        switch standing(at: url, connector: connector) {
+        case .noApp, .connected, .unreadable: return nil
+        case .noFile, .absent, .elsewhere: return try? change(try? Data(contentsOf: url), connector: connector)
+        }
+    }
+
     /// Makes the change in the file at `url`, keeping a copy of the file as it was beside it. The folder has to
     /// be there already: Financy doesn't make another app's folder.
+    ///
+    /// The file is someone else's, and they may save it at any moment. So the new file is written beside the old
+    /// one and only takes its place if the old one still reads as it did when the change was worked out; if it
+    /// doesn't, the change is worked out again from what's there now. Both the new file and the copy can be read
+    /// only by whoever could read the old one, from the moment they exist: a settings file can hold other
+    /// servers' keys.
+    /// - Parameters:
+    ///   - shown: the change the person was shown and agreed to. If the file has changed so that the change
+    ///     would now be a different one (another name, another entry), it's refused instead of made.
+    ///   - beforeReplacing: for checks, to stand in for someone else saving the file at the last moment.
     @discardableResult
-    public static func connect(at url: URL, connector: String, today: Day) throws -> Change {
+    public static func connect(at url: URL, connector: String, today: Day, expecting shown: Change? = nil,
+                               beforeReplacing: (() -> Void)? = nil) throws -> Change {
         let files = FileManager.default
         if case .noApp = standing(at: url, connector: connector) { throw Refused(message: "The app's folder isn't there.") }
-        let existed = files.fileExists(atPath: url.path)
-        let before = existed ? try Data(contentsOf: url) : nil
-        let change = try change(before, connector: connector)
-        if existed {
-            // The first copy of the day is the one from before Financy touched it.
-            let copy = backup(of: url, on: today)
-            if !files.fileExists(atPath: copy.path) { try before?.write(to: copy, options: .atomic) }
+        func contents() throws -> Data? { files.fileExists(atPath: url.path) ? try Data(contentsOf: url) : nil }
+        for _ in 0..<3 {
+            let before = try contents()
+            let change = try change(before, connector: connector)
+            if let shown, shown.name != change.name || shown.replaces != change.replaces || shown.command != change.command {
+                throw Refused(message: "The settings file has changed since this was shown, so the change would be a different one. Look at what it would be now.")
+            }
+            // A new file is the person's alone. One that was there keeps who could read it.
+            let permissions = (before == nil ? nil : (try? files.attributesOfItem(atPath: url.path))?[.posixPermissions] as? NSNumber) ?? 0o600
+            func write(_ data: Data, to place: URL) throws {
+                // Made with nobody else able to read it, then opened up as far as the old file was.
+                guard files.createFile(atPath: place.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+                    throw Refused(message: "\(place.lastPathComponent) couldn't be written.")
+                }
+                try files.setAttributes([.posixPermissions: permissions], ofItemAtPath: place.path)
+            }
+            let fresh = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).financy-\(UUID().uuidString)")
+            try write(change.text, to: fresh)
+            beforeReplacing?()
+            do {
+                // Saved by someone else meanwhile: start again from what they saved.
+                guard try contents() == before else { try? files.removeItem(at: fresh); continue }
+                // The first copy of the day is the one from before Financy touched it.
+                let copy = backup(of: url, on: today)
+                if let before, !files.fileExists(atPath: copy.path) { try write(before, to: copy) }
+                guard rename(fresh.path, url.path) == 0 else { throw Refused(message: "\(url.lastPathComponent) couldn't be replaced.") }
+            } catch {
+                try? files.removeItem(at: fresh)
+                throw error
+            }
+            return change
         }
-        let permissions = (try? files.attributesOfItem(atPath: url.path))?[.posixPermissions]
-        try change.text.write(to: url, options: .atomic)
-        if let permissions { try? files.setAttributes([.posixPermissions: permissions], ofItemAtPath: url.path) }
-        return change
+        throw Refused(message: "The settings file kept changing while Financy was reading it. Quit the app it belongs to and try again.")
     }
 
     // MARK: The text

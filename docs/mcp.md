@@ -134,7 +134,14 @@ first-run setup. The sheet has three parts.
     ends). No other character in the file changes, and that's checked before anything is written: read back,
     the file has to hold exactly what it held plus the entry, or it's left alone.
   - A copy of the file as it was is kept beside it, as `claude_desktop_config.before-financy-<date>.json`. A
-    second change on the same day keeps the first copy.
+    second change on the same day keeps the first copy. The copy and the new file can be read only by whoever
+    could read the old one, from the moment they exist: a settings file can hold other servers' keys.
+  - The file is Claude's, and Claude or an editor can save it at any moment. The new file is written beside the
+    old one and takes its place only if the old one still reads as it did; otherwise the change is worked out
+    again from what was saved. If the file has changed since the sheet showed it so that the change would be a
+    different one (another name, another entry), nothing is written and the sheet shows the new one first. The
+    sheet shows the entry under the name it will really get, `financy-2` when another server is already called
+    `financy`.
   - An entry that starts Financy from somewhere else (an older copy, or the app under its old name, Finances) is
     pointed at this copy: its command changes, and its name and anything else it carries stay.
   - When an entry already starts this copy, the sheet says so and offers nothing to click.

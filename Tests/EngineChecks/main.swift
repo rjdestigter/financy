@@ -188,6 +188,7 @@ run("ConnectChecks.pointsAnOlderEntryHere") { try ConnectChecks().pointsAnOlderE
 run("ConnectChecks.leavesWhatItCantRead") { ConnectChecks().leavesWhatItCantRead() }
 run("ConnectChecks.writtenOut") { try ConnectChecks().writtenOut() }
 run("ConnectChecks.onDisk") { try ConnectChecks().onDisk() }
+run("ConnectChecks.changedUnderneath") { try ConnectChecks().changedUnderneath() }
 run("ReadStatementChecks.addsUp") { try ReadStatementChecks().addsUp() }
 run("ReadStatementChecks.refusedWhenItDoesntAddUp") { try ReadStatementChecks().refusedWhenItDoesntAddUp() }
 run("ReadStatementChecks.makesTheAccount") { try ReadStatementChecks().makesTheAccount() }
