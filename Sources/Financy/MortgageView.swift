@@ -230,6 +230,12 @@ struct MortgageChart: View {
 
     struct Pt: Identifiable { var id: String; var date: Date; var value: Double; var series: String }
 
+    // How a line is drawn, worked out here: inside the chart, older compilers give up on working out the types.
+    func colour(_ series: String) -> Color { series == "Statements" ? Palette.ink : Palette.faint }
+    func stroke(_ series: String) -> StrokeStyle {
+        series == "Statements" ? StrokeStyle(lineWidth: 2) : StrokeStyle(lineWidth: 1.5, dash: [3, 3])
+    }
+
     var body: some View {
         var pts: [Pt] = []
         let actual = store.data.transactions.filter { $0.accountID == accountID && $0.bankBalance != nil }.sorted { $0.date < $1.date }
@@ -249,8 +255,8 @@ struct MortgageChart: View {
             }
             ForEach(pts) { pt in
                 LineMark(x: .value("Date", pt.date), y: .value("Balance", pt.value), series: .value("Series", pt.series))
-                    .foregroundStyle(pt.series == "Statements" ? Palette.ink : Palette.faint)
-                    .lineStyle(pt.series == "Statements" ? StrokeStyle(lineWidth: 2) : StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                    .foregroundStyle(colour(pt.series))
+                    .lineStyle(stroke(pt.series))
             }
             RuleMark(x: .value("Today", store.today.date)).foregroundStyle(Palette.faint.opacity(0.6))
                 .annotation(position: .top, spacing: 4) { Text("Today").font(Typo.micro).foregroundStyle(Palette.mute) }

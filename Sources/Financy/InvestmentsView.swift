@@ -292,16 +292,23 @@ struct InvestmentsView: View {
 
     // MARK: Holdings
 
+    /// What the holdings are made of, the largest first. In steps and out of the view: as one expression there,
+    /// older compilers give up on working out its types.
+    func holdingsMix(_ held: [(kind: String, value: Cents)], cash: Cents, managed: Cents) -> [(key: String, value: Cents)] {
+        var byKind: [String: Cents] = [:]
+        for h in held { byKind[h.kind, default: 0] += h.value }
+        if cash > 0 { byKind["Cash and savings", default: 0] += cash }
+        if managed > 0 { byKind["Managed portfolios", default: 0] += managed }
+        return byKind.sorted { $0.value > $1.value }
+    }
+
     @ViewBuilder func holdingsSection(_ link: WealthsimpleLink) -> some View {
         let rows = store.data.combinedHoldings()
         let managed = store.data.managedPortfolios(today: store.today)
         let managedTotal = managed.reduce(0) { $0 + ($1.account.value ?? 0) }
         let cash = store.data.uninvestedCash(today: store.today)
         let total = rows.reduce(0) { $0 + $1.holding.value } + cash + managedTotal
-        let mix = Dictionary(grouping: rows, by: { $0.holding.kind }).mapValues { $0.reduce(0) { $0 + $1.holding.value } }
-            .merging(cash > 0 ? ["Cash and savings": cash] : [:]) { $0 + $1 }
-            .merging(managedTotal > 0 ? ["Managed portfolios": managedTotal] : [:]) { $0 + $1 }
-            .sorted { $0.value > $1.value }
+        let mix = holdingsMix(rows.map { ($0.holding.kind, $0.holding.value) }, cash: cash, managed: managedTotal)
         PageSection(title: "Holdings",
                     subtitle: link.holdingsAsOf.map { "As of the sync " + RelativeDateTimeFormatter().localizedString(for: $0, relativeTo: Date()) + ", added up across accounts." }
                         ?? "These come in with the next sync.") {
