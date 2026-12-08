@@ -327,8 +327,10 @@ struct PayView: View {
                 Text("RRSP room for \(ry): \(Money.format(room, decimals: false)) from your notice of assessment; \(Money.format(left, decimals: false)) left after these contributions.")
                     .font(Typo.secondary).foregroundStyle(left < 0 ? Palette.warn : Palette.mute).padding(.top, 8)
             }
-            Text("Federal and Alberta tax with the basic personal amounts, CPP, EI and Canada employment credits. Other credits (donations, medical, tuition) aren't counted, so a real return may come out a little better. \(Disclaimer.short)")
+            Text("Federal and Alberta tax with the basic personal amounts, CPP, EI and Canada employment credits. Other credits (donations, medical, tuition) aren't counted, so a real return may come out a little better.")
                 .font(Typo.secondary).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+            // In the darker of the two greys: this one is a caution, and has to be readable.
+            Text(Disclaimer.short).font(Typo.secondary).foregroundStyle(Palette.mute).padding(.top, 4)
         }
     }
 }
