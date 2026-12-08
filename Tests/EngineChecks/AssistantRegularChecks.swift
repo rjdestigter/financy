@@ -111,6 +111,52 @@ struct AssistantRegularChecks {
         catch { expect(error.localizedDescription.contains("none is sure"), error.localizedDescription) }
     }
 
+    /// One payee that is two subscriptions is told apart inside the app by amount. What an assistant is given to
+    /// name each by says nothing of the amount with reading off, and still picks the right one.
+    func idsSayNothing() throws {
+        var book = RegularItemChecks.Book()
+        book.monthly(book.visa, "CLOUD DRIVE", -3.99, day: 9, months: 5...11)
+        book.monthly(book.visa, "CLOUD DRIVE", -14.99, day: 21, months: 5...11)
+        var d = book.data
+        expect(RegularItems.find(in: d).map(\.id).filter { $0.hasSuffix("|-399") || $0.hasSuffix("|-1499") }.count == 2, "the finder tells them apart by amount")
+        let (items, _, r) = try find(&d)
+        let ids = items.compactMap { $0["id"] as? String }
+        expect(items.count == 2 && Set(ids).count == 2, "\(ids)")
+        expect(ids.allSatisfy { $0.hasPrefix("r-") && $0.count > 2 && $0.dropFirst(2).allSatisfy(\.isHexDigit) }, "\(ids)")
+        // The rest of the answer, with those taken out, has no amount in it either, and no account's own id.
+        var rest = r.text
+        for id in ids { rest = rest.replacingOccurrences(of: id, with: "") }
+        expect(!["399", "3.99", "1499", "14.99", "|"].contains { rest.contains($0) } && !r.text.contains(book.visa.id.uuidString), rest)
+
+        // Both have one name, so only the id says which.
+        do { _ = try schedule(&d, ["items": ["Cloud Drive"]]); expect(false, "took a name two have") }
+        catch { expect(error.localizedDescription.contains("More than one item found is called"), error.localizedDescription) }
+        guard let later = items.first(where: { ($0["howOften"] as? String ?? "").contains("21st") })?["id"] as? String,
+              let other = ids.first(where: { $0 != later }) else { return expect(false, "\(items)") }
+        _ = try schedule(&d, ["items": [later]])
+        expect(d.rules.count == 1 && d.rules.first?.amount == .fixed(1_499) && d.transactions.filter { $0.ruleID != nil }.count == 7, "\(d.rules.map(\.amount))")
+        expect(try find(&d).items.compactMap { $0["id"] as? String } == [other], "the one left is still called what it was")
+    }
+
+    /// Two subscriptions alike in every way: once one is scheduled, asking for it again doesn't schedule the other.
+    func oneOfTwoAlike() throws {
+        var book = RegularItemChecks.Book()
+        for _ in 1...2 { book.monthly(book.visa, "CLOUD DRIVE", -9.99, day: 9, months: 5...11) }
+        var d = book.data
+        let ids = try find(&d).items.compactMap { $0["id"] as? String }
+        guard ids.count == 2, ids[0] != ids[1] else { return expect(false, "\(ids)") }
+        _ = try schedule(&d, ["items": [ids[0]]])
+        expect(d.rules.count == 1 && d.transactions.filter { $0.ruleID != nil }.count == 7)
+        expect(try find(&d).items.compactMap { $0["id"] as? String } == [ids[1]], "the other keeps its own id")
+        let once = encoded(d)
+        do { _ = try schedule(&d, ["items": [ids[0]]]); expect(false, "the same id scheduled the other one") }
+        catch { expect(error.localizedDescription.contains("Not among what find_regular_items finds now") && error.localizedDescription.contains("Nothing was scheduled"), error.localizedDescription) }
+        expect(encoded(d) == once)
+        _ = try schedule(&d, ["items": [ids[1]]])
+        let none = try find(&d).items
+        expect(d.rules.count == 2 && d.transactions.filter { $0.ruleID != nil }.count == 14 && none.isEmpty)
+    }
+
     /// What it won't do, and what the setup status says about it.
     func refusalsAndStatus() throws {
         var d = household().data

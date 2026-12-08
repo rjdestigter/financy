@@ -81,7 +81,10 @@ turn the Financy connector off and on in it.
   regular transfers), from the same finder as the first-run setup's "What repeats" step (`RegularItems.find`).
   For each: a name, whether it's income, a bill or payment, or a transfer, the account, how often, how many times
   it was seen and when last, and whether that's enough to be sure (three times or more). It changes nothing.
-  **It gives payees' names and how often, with neither switch on; amounts only when reading is on.**
+  **It gives payees' names and how often, with neither switch on; amounts only when reading is on.** The `id`
+  it gives each is made from the oldest transaction the item was found in (`AppData.foundID`), not the finder's
+  own id, which can carry an amount: nothing can be read from it, and an item keeps it when another like it is
+  scheduled.
 - `schedule_regular_items`: makes found items into scheduled items: the ones named (by the id
   `find_regular_items` gave, or a name only one of them has), or every sure one with `everySureOne`. Each is tied
   to the transactions it was found in, so they aren't expected again (`AppData.schedule`). Once scheduled an item

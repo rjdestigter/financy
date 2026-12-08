@@ -15,13 +15,25 @@ extension AppData {
         }
     }
 
+    /// What an assistant is given to name a found item by, and gives back to have it scheduled. It's worked out
+    /// from the oldest transaction the item was found in, so nothing about the payee, the account or the amount
+    /// can be read from it (the finder's own id carries an amount when one payee is two subscriptions), and it
+    /// stays with those transactions: when one of two items alike is scheduled, the other keeps its own.
+    static func foundID(_ item: RegularItem) -> String {
+        let from = item.transactionIDs.first?.uuidString ?? item.id
+        // FNV-1a, 64 bits, as the tool list's fingerprint is: enough to tell found items apart.
+        var h: UInt64 = 0xcbf2_9ce4_8422_2325
+        for b in from.utf8 { h = (h ^ UInt64(b)) &* 0x0000_0100_0000_01b3 }
+        return "r-" + String(h, radix: 16)
+    }
+
     /// What repeats in the transactions and isn't scheduled yet, as an assistant is shown it: names, how often
     /// and how sure. The amounts are the person's money, and are given only when they've turned reading on.
     func assistantFindRegularItems() -> AssistantResult {
         let found = RegularItems.find(in: self)
         let reads = settings.claudeReads == true
         let items = found.map { item -> [String: Any] in
-            var o: [String: Any] = ["id": item.id, "name": item.name, "kind": AppData.kindWord(item.direction),
+            var o: [String: Any] = ["id": AppData.foundID(item), "name": item.name, "kind": AppData.kindWord(item.direction),
                                     "account": account(item.accountID)?.name ?? "", "howOften": item.schedule.recurrence.label,
                                     "timesSeen": item.timesSeen, "lastSeen": item.lastSeen.description, "sure": item.isSure,
                                     "amountVaries": item.varies]
@@ -62,7 +74,7 @@ extension AppData {
         for want in wanted {
             let key = Catalog.key(want)
             let named = found.filter { Catalog.key($0.name) == key }
-            if let item = found.first(where: { $0.id == want }) ?? (named.count == 1 ? named.first : nil) {
+            if let item = found.first(where: { AppData.foundID($0) == want }) ?? (named.count == 1 ? named.first : nil) {
                 if !picked.contains(where: { $0.id == item.id }) { picked.append(item) }
             } else if named.count > 1 {
                 unclear.append(want)
