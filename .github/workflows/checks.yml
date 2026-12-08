@@ -20,14 +20,12 @@ concurrency:
 
 jobs:
   checks:
-    name: Build and check (${{ matrix.runner }})
-    runs-on: ${{ matrix.runner }}
+    name: Build and check
+    # GitHub's current Mac, with full Xcode 26: an older compiler than the Command Line Tools the app is developed
+    # with, so this also shows it builds for someone who has Xcode. (GitHub's xcode-27 runners match the
+    # development toolchain, but a job waiting for one was dropped the second time it was tried.)
+    runs-on: macos-26
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        # macos-26 is GitHub's current Mac, with full Xcode. xcode-27 has the toolchain the app is developed with.
-        runner: [macos-26, xcode-27]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
