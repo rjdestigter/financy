@@ -106,6 +106,8 @@ run("SetupChecks.ownLayoutOrNone") { SetupChecks().ownLayoutOrNone() }
 run("SetupChecks.namedAccountsKeepTheirChanges") { SetupChecks().namedAccountsKeepTheirChanges() }
 run("SetupChecks.balanceFromAnyFile") { SetupChecks().balanceFromAnyFile() }
 run("SetupChecks.foundThenWorkedOutAgain") { SetupChecks().foundThenWorkedOutAgain() }
+run("SetupChecks.ticksFollowTheirItems") { SetupChecks().ticksFollowTheirItems() }
+run("SetupChecks.newFindingsWaitToBeSeen") { SetupChecks().newFindingsWaitToBeSeen() }
 run("SetupChecks.changedInPlace") { SetupChecks().changedInPlace() }
 run("SetupChecks.starterInUse") { SetupChecks().starterInUse() }
 run("SetupChecks.forecastAsTheAccountSeesIt") { SetupChecks().forecastAsTheAccountSeesIt() }
@@ -181,6 +183,9 @@ run("SetupStatusChecks.wholeHousehold") { SetupStatusChecks().wholeHousehold() }
 run("SetupStatusChecks.statementsBehind") { SetupStatusChecks().statementsBehind() }
 run("SetupStatusChecks.noAmounts") { try SetupStatusChecks().noAmounts() }
 run("SetupStatusChecks.listed") { SetupStatusChecks().listed() }
+run("SetupChecklistChecks.nothingYet") { SetupChecklistChecks().nothingYet() }
+run("SetupChecklistChecks.fillsInAsItGoes") { try SetupChecklistChecks().fillsInAsItGoes() }
+run("SetupChecklistChecks.everythingThere") { SetupChecklistChecks().everythingThere() }
 run("AssistantRegularChecks.findsWithoutAmounts") { try AssistantRegularChecks().findsWithoutAmounts() }
 run("AssistantRegularChecks.schedulesWhatIsKept") { try AssistantRegularChecks().schedulesWhatIsKept() }
 run("AssistantRegularChecks.everySureOne") { try AssistantRegularChecks().everySureOne() }

@@ -105,6 +105,9 @@ Only the Command Line Tools are needed, not Xcode.
     file, and neither it nor a later download of the same account adds a transaction twice.
   - `AssistantRegular`: `find_regular_items` and `schedule_regular_items`, the setup's "What repeats" step for an
     assistant: what repeats in the statements, then the ones the person keeps made into scheduled items.
+  - `SetupChecklist`: what the first-run setup lists when an assistant is doing the setup (`SetupAssistant` is its
+    screen): each part of the household as done, waiting for the person's OK, or not there yet, in words for the
+    person. `SetupStatus` covers the same ground in words for the assistant.
   - `AssistantConnect`: adds the entry that starts financy-mcp to an AI app's settings file (Claude's desktop app),
     in the file's own layout and changing nothing else, after the app has shown it. `ConnectView` is its sheet.
   - `AssistantSocket`: the local socket (finances.sock beside the data file) the app listens on for financy-mcp.
@@ -176,7 +179,12 @@ contributions count money in from outside your TFSAs.
 - A data file that doesn't exist yet opens on the first-run setup: where you live, statements dropped in to make
   the accounts, the pay and bills found repeating in them, and the first six weeks' forecast. Nothing is kept until
   "Open Financy". In a test copy, `--env FINANCES_SETUP=skip` goes straight to the app, `--env FINANCES_SETUP=accounts`
-  (or `regular`, `forecast`, `sharper`) opens on that step, and `FINANCES_IMPORT` files are dropped into the setup.
+  (or `regular`, `forecast`, `sharper`, `assistant`) opens on that step, and `FINANCES_IMPORT` files are dropped into
+  the setup.
+- "Set up with my AI assistant" on the welcome screen is the other way in: connect an assistant, hand it the
+  statements and PDFs, and a list fills in as it works. What an assistant adds is kept straight away, with Undo,
+  and the setup's steps follow the data as it changes (`SetupModel.watch`), so "What repeats" shows only what
+  isn't scheduled yet and "Open Financy" schedules nothing twice.
 
 - In this SDK, SwiftUI's `@State` is a macro, and the Command Line Tools don't include its plugin.
   `scripts/unmacro_state.py` rewrites `@State var x = v` into a plain `State<T>` property.

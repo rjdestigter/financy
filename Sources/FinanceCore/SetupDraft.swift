@@ -276,21 +276,75 @@ public struct SetupDraft: Sendable {
         let open = Set(data.transactions.filter { $0.ruleID == nil }.map(\.id))
         if items.contains(where: { !open.isSuperset(of: $0.transactionIDs) }) {
             var now = RegularItems.find(in: data)
-            items = items.compactMap { item in
-                let mine = Set(item.transactionIDs)
-                let at: Int?
-                if mine.isDisjoint(with: here) {
-                    at = now.firstIndex { $0.id == item.id }
-                } else {
-                    func shared(_ i: Int) -> Int { now[i].transactionIDs.filter(mine.contains).count }
-                    at = now.indices.filter { shared($0) > 0 }.max { shared($0) < shared($1) }
-                }
-                return at.map { now.remove(at: $0) }
-            }
+            items = items.compactMap { take($0, from: &now, here: here) }
         }
         for item in items { data.schedule(item) }
         data.settings.setupPending = nil
         return data
+    }
+
+    /// The item among `now` that an item found earlier has become, taken out of `now` so it's matched once: the
+    /// one it shares most transactions with when its own are still here, the one with its id when they were made
+    /// afresh. An id alone isn't enough while the transactions are the same ones: of two subscriptions alike,
+    /// the one left when the other is scheduled gets the other's id.
+    static func take(_ item: RegularItem, from now: inout [RegularItem], here: Set<UUID>) -> RegularItem? {
+        let mine = Set(item.transactionIDs)
+        let at: Int?
+        if mine.isDisjoint(with: here) {
+            at = now.firstIndex { $0.id == item.id }
+        } else {
+            func shared(_ i: Int) -> Int { now[i].transactionIDs.filter(mine.contains).count }
+            at = now.indices.filter { shared($0) > 0 }.max { shared($0) < shared($1) }
+        }
+        return at.map { now.remove(at: $0) }
+    }
+
+    /// What the person has done about what repeats: the items they've been shown on "What repeats", and the ones
+    /// they ticked or unticked themselves. Both go by item id, for the items as they were last found.
+    public struct Review: Sendable, Equatable {
+        public var chosen: [String: Bool] = [:]
+        public var seen: Set<String> = []
+        public init() {}
+
+        /// Ticked: as the person left it, or for one they haven't touched, when it's been seen often enough to be sure.
+        public func isOn(_ item: RegularItem) -> Bool { chosen[item.id] ?? item.isSure }
+
+        /// Found, and never shown to the person. A sure one is ticked without their doing anything, so the setup
+        /// isn't finished while there are any: nothing is scheduled that they haven't had in front of them.
+        public func unseen(among found: [RegularItem]) -> [RegularItem] { found.filter { !seen.contains($0.id) } }
+
+        /// These are on screen in front of the person.
+        public mutating func see(_ found: [RegularItem]) { seen.formUnion(found.map(\.id)) }
+
+        public mutating func toggle(_ item: RegularItem) {
+            chosen[item.id] = !isOn(item)
+            seen.insert(item.id)
+        }
+
+        /// The same for what's found now, in `data`: each tick and each look follows its item (`choices`), and an
+        /// item that's new is one they haven't seen.
+        public func carried(from old: [RegularItem], to new: [RegularItem], in data: AppData) -> Review {
+            var next = Review()
+            next.chosen = SetupDraft.choices(chosen, from: old, to: new, in: data)
+            let looked = Dictionary(seen.map { ($0, true) }, uniquingKeysWith: { a, _ in a })
+            next.seen = Set(SetupDraft.choices(looked, from: old, to: new, in: data).keys)
+            return next
+        }
+    }
+
+    /// What the person ticked or unticked themselves (by item id), carried from one finding of what repeats to
+    /// the next, in `data`. Each choice follows its item's transactions, so it stays with the item it was made
+    /// for; a choice for an item that's no longer found is dropped rather than left for another to inherit.
+    public static func choices(_ chosen: [String: Bool], from old: [RegularItem], to new: [RegularItem], in data: AppData) -> [String: Bool] {
+        guard !chosen.isEmpty else { return [:] }
+        let here = Set(data.transactions.map(\.id))
+        var now = new
+        var carried: [String: Bool] = [:]
+        for item in old {
+            guard let on = chosen[item.id], let match = take(item, from: &now, here: here) else { continue }
+            carried[match.id] = on
+        }
+        return carried
     }
 
     /// The balance the forecast starts from was typed in, not read from a statement.

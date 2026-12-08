@@ -25,6 +25,7 @@ struct SetupView: View {
                         case .regular: SetupRegular(model: model)
                         case .forecast: SetupForecast(model: model)
                         case .sharper: SetupSharper(model: model)
+                        case .assistant: SetupAssistant(model: model)
                         }
                     }
                     .frame(maxWidth: 780, alignment: .leading)
@@ -46,23 +47,41 @@ struct SetupView: View {
     /// Back on the left, the way on at the right, in the same place on every step.
     var footer: some View {
         HStack(spacing: 12) {
-            SetupButton(title: "Back") {
-                if model.demo { model.demo = false; model.step = .welcome }
-                else if let before = SetupModel.Step(rawValue: model.step.rawValue - 1) { model.step = before }
-            }
+            SetupButton(title: "Back") { model.back() }
             Spacer()
             switch model.step {
             case .welcome:
                 EmptyView()
             case .province:
-                SetupButton(title: "Continue", primary: true) { model.step = .accounts }
+                // Sent here by the assistant's list for a look, that's where the way on leads back to.
+                SetupButton(title: model.viaAssistant ? "Done" : "Continue", primary: true) { model.step = model.viaAssistant ? .assistant : .accounts }
             case .accounts:
-                SetupButton(title: model.accounts.isEmpty ? "Skip for now" : "Continue", primary: !model.accounts.isEmpty) { model.step = .regular }
+                SetupButton(title: model.accountCount == 0 ? "Skip for now" : "Continue", primary: model.accountCount > 0) { model.step = .regular }
             case .regular:
                 SetupButton(title: "Show my forecast", primary: true) { model.step = .forecast }
             case .forecast, .sharper:
-                SetupButton(title: model.demo ? "Open the demo" : "Open Financy", primary: true) { model.finish() }
-                    .disabled(model.finding)
+                if model.needsReview, !model.finding {
+                    // Something was found since the person looked at what repeats (an assistant added a statement),
+                    // or they went past that step: it's seen before it's scheduled.
+                    SetupButton(title: "Check what repeats", primary: true) { model.step = .regular }
+                } else {
+                    SetupButton(title: model.demo ? "Open the demo" : "Open Financy", primary: true) { model.finish() }
+                        .disabled(model.finding)
+                }
+            case .assistant:
+                let list = model.checklist
+                if list?.hasAccounts != true {
+                    SetupButton(title: "Use the wizard instead") { model.viaAssistant = false; model.step = .province }
+                } else if list?.regularLooking == true {
+                    // Which way on isn't known until the statements have been looked through: straight to the
+                    // forecast would schedule what's found without the person having seen it.
+                    SetupButton(title: "Reading your statements…", primary: true) {}.disabled(true)
+                } else if list?.regularWaiting == true {
+                    // What repeats is ticked by the person, not taken as found: that step comes before the forecast.
+                    SetupButton(title: "Check what repeats", primary: true) { model.step = .regular }
+                } else {
+                    SetupButton(title: "Show my forecast", primary: true) { model.step = .forecast }
+                }
             }
         }
         .padding(.horizontal, 48).padding(.vertical, 20)
@@ -181,7 +200,7 @@ struct SetupRail: View {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(steps, id: \.0) { step, label, sub in
                     SetupRailRow(number: step.rawValue, label: label, sub: sub,
-                                 current: model.step == step, done: model.step > step && !model.demo) {
+                                 current: model.step == step, done: model.step > step && model.step != .assistant && !model.demo) {
                         model.demo = false
                         model.step = step
                     }
@@ -190,7 +209,9 @@ struct SetupRail: View {
             Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: "lock").font(.system(size: 13)).accessibilityHidden(true)
-                Text("Everything stays on this Mac. No sign-up, and nothing is uploaded.").fixedSize(horizontal: false, vertical: true)
+                Text(model.step == .assistant
+                     ? "Financy sends nothing anywhere. What you hand your assistant goes to its provider."
+                     : "Everything stays on this Mac. No sign-up, and nothing is uploaded.").fixedSize(horizontal: false, vertical: true)
             }
             .font(SetupType.detail).foregroundStyle(Palette.mute)
         }
@@ -258,15 +279,20 @@ struct SetupWelcome: View {
                           text: "Drop in your statements and Financy does the rest. Four short steps, and nothing leaves this Mac.",
                           go: "Start", accent: true) {
                     model.demo = false
+                    model.viaAssistant = false
                     model.step = .province
                 }
                 SetupDoor(systemImage: "sparkles", title: "Set up with my AI assistant",
                           text: "Hand it your statements and PDFs. It fills Financy in, and you check the result here.",
-                          go: "Not ready yet: coming in a later version", action: nil)
+                          go: "Connect") {
+                    model.demo = false
+                    model.step = .assistant
+                }
                 SetupDoor(systemImage: "eye", title: "Look around first",
                           text: "Open a made-up household with everything filled in. Nothing to enter.",
                           go: "Open the demo") {
                     model.demo = true
+                    model.viaAssistant = false
                     model.step = .forecast
                 }
             }
