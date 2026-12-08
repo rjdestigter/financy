@@ -181,6 +181,13 @@ run("SetupStatusChecks.wholeHousehold") { SetupStatusChecks().wholeHousehold() }
 run("SetupStatusChecks.statementsBehind") { SetupStatusChecks().statementsBehind() }
 run("SetupStatusChecks.noAmounts") { try SetupStatusChecks().noAmounts() }
 run("SetupStatusChecks.listed") { SetupStatusChecks().listed() }
+run("ConnectChecks.makesTheFile") { try ConnectChecks().makesTheFile() }
+run("ConnectChecks.addsToTheList") { try ConnectChecks().addsToTheList() }
+run("ConnectChecks.keepsTheLayout") { try ConnectChecks().keepsTheLayout() }
+run("ConnectChecks.pointsAnOlderEntryHere") { try ConnectChecks().pointsAnOlderEntryHere() }
+run("ConnectChecks.leavesWhatItCantRead") { ConnectChecks().leavesWhatItCantRead() }
+run("ConnectChecks.writtenOut") { try ConnectChecks().writtenOut() }
+run("ConnectChecks.onDisk") { try ConnectChecks().onDisk() }
 run("ReadStatementChecks.addsUp") { try ReadStatementChecks().addsUp() }
 run("ReadStatementChecks.refusedWhenItDoesntAddUp") { try ReadStatementChecks().refusedWhenItDoesntAddUp() }
 run("ReadStatementChecks.makesTheAccount") { try ReadStatementChecks().makesTheAccount() }
