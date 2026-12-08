@@ -151,6 +151,8 @@ struct RetirementPlanScreen: View {
             PageSection(title: "What this is based on",
                         subtitle: "Everything the forecast uses, where it comes from, and where to change it") {
                 RetirementSources(forecast: f, plan: planBinding)
+                Text(Disclaimer.estimate).font(Typo.secondary).foregroundStyle(Palette.faint).lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             PageSection(title: "Your plan") {
