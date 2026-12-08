@@ -9,6 +9,8 @@ import FinanceCore
 final class SetupModel {
     enum Step: Int, CaseIterable, Comparable {
         case welcome, province, accounts, regular, forecast, sharper
+        /// The other way in: an assistant does the setup, and this lists what it's done. Not one of the numbered steps.
+        case assistant
         static func < (a: Step, b: Step) -> Bool { a.rawValue < b.rawValue }
         /// What a test copy calls it in FINANCES_SETUP.
         init?(name: String) {
@@ -17,7 +19,18 @@ final class SetupModel {
         }
     }
 
-    var step: Step = .welcome
+    var step: Step = .welcome {
+        didSet {
+            // Having been to "Where you live" is what confirms the province.
+            if oldValue == .province, step != .province { provinceConfirmed = true }
+            // What repeats is in front of the person on that step, once it's been found.
+            if step == .regular || oldValue == .regular, !finding { review.see(found) }
+            if step == .assistant { viaAssistant = true }
+        }
+    }
+    /// "Set up with my AI assistant" was chosen: the steps it sends the person to for a look lead back to it.
+    var viaAssistant = false
+    private(set) var provinceConfirmed = false
     /// "Look around first" was chosen: the last screen says goodbye to the demo instead of showing a forecast.
     var demo = false
     private(set) var draft = SetupDraft()
@@ -27,7 +40,8 @@ final class SetupModel {
     private(set) var finding = false
     private(set) var forecast: FirstForecast?
     /// The regular items the person ticked or unticked themselves. The rest go by `RegularItem.isSure`.
-    private var chosen: [String: Bool] = [:]
+    /// It also says which of them they've been shown: one found since they looked isn't scheduled unseen.
+    private var review = SetupDraft.Review()
 
     @ObservationIgnored private weak var store: Store?
     /// The account a new profile starts with. It's left out while statements make the real ones, and kept if
@@ -44,6 +58,43 @@ final class SetupModel {
         starter = Set(store.data.accounts.map(\.id).filter { store.data.isUntouched($0) })
         if let name = store.setupLaunch.step, let step = Step(name: name) { self.step = step }
         if !store.setupLaunch.files.isEmpty { add(store.setupLaunch.files) }
+        // Something may be here already: an assistant got to work before the setup was opened.
+        else if !base(store).accounts.isEmpty { rebuild() }
+        watch()
+    }
+
+    /// An assistant, or the inbox, changes the data while the setup is on screen. What's been worked out here is
+    /// worked out again on the data as it is now, so every step shows what's really there.
+    private func watch() {
+        guard let store, store.settingUp else { return }
+        withObservationTracking { _ = store.data } onChange: { [weak self] in
+            // Told as the change is about to happen: a moment later it has.
+            Task { @MainActor in
+                self?.sync()
+                self?.watch()
+            }
+        }
+    }
+
+    private func sync() {
+        guard let store, store.settingUp, builtOn != store.revision else { return }
+        rebuild()
+    }
+
+    /// Where Back leads from the step that's on screen.
+    func back() {
+        if demo { demo = false; step = .welcome }
+        else if step == .assistant { viaAssistant = false; step = .welcome }
+        else if viaAssistant, [.province, .accounts, .regular].contains(step) { step = .assistant }
+        else if let before = Step(rawValue: step.rawValue - 1) { step = before }
+    }
+
+    // MARK: With an assistant
+
+    /// What an assistant has filled in so far, and what's waiting for the person.
+    var checklist: SetupChecklist? {
+        guard let store else { return nil }
+        return store.data.setupChecklist(today: store.today, found: finding ? nil : found.count, provinceConfirmed: provinceConfirmed)
     }
 
     // MARK: Where you live
@@ -63,6 +114,19 @@ final class SetupModel {
     // MARK: Your accounts
 
     var accounts: [SetupDraft.Made] { built?.accounts ?? [] }
+    /// Accounts that were here before any statement was dropped into this setup: an assistant made them from the
+    /// statements it read, or the inbox did.
+    var alreadyHere: [Account] {
+        guard let built else { return [] }
+        let made = Set(built.accounts.map(\.id))
+        return built.data.accounts.filter { !made.contains($0.id) }
+    }
+    /// Every account there'll be: the ones made here and the ones already there.
+    var accountCount: Int { built?.data.accounts.count ?? 0 }
+    func accountName(_ id: UUID) -> String? { built?.data.account(id)?.name }
+    var hasTransactions: Bool { !(built?.data.transactions.isEmpty ?? true) }
+    /// Regular items scheduled already, before any is ticked here.
+    var alreadyScheduled: Int { built?.data.rules.count ?? 0 }
     var files: [SetupDraft.File] { built?.files ?? [] }
     func edit(_ account: SetupDraft.Made) -> SetupDraft.Edit { draft.edits[account.key] ?? SetupDraft.Edit() }
     func balanceWasTyped(_ account: SetupDraft.Made) -> Bool { draft.balanceWasTyped(account) }
@@ -142,11 +206,15 @@ final class SetupModel {
 
     // MARK: What repeats
 
-    func isOn(_ item: RegularItem) -> Bool { chosen[item.id] ?? item.isSure }
+    func isOn(_ item: RegularItem) -> Bool { review.isOn(item) }
     var kept: [RegularItem] { found.filter(isOn) }
+    /// Found and not yet shown on "What repeats": an assistant added a statement after the person had been there,
+    /// or they went past the step. The setup doesn't finish until they've looked.
+    var unseen: [RegularItem] { demo ? [] : review.unseen(among: found) }
+    var needsReview: Bool { !unseen.isEmpty }
 
     func toggle(_ item: RegularItem) {
-        chosen[item.id] = !isOn(item)
+        review.toggle(item)
         refreshForecast()
     }
 
@@ -190,7 +258,10 @@ final class SetupModel {
             let items = RegularItems.find(in: data)
             await MainActor.run {
                 guard self.generation == mine else { return }
+                // A tick follows its item, not its id: an id can pass to another item when the data changes.
+                self.review = self.review.carried(from: self.found, to: items, in: data)
                 self.found = items
+                if self.step == .regular { self.review.see(items) }
                 self.finding = false
                 self.refreshForecast()
             }
@@ -220,6 +291,8 @@ final class SetupModel {
     func finish(opening screen: Screen = .overview) {
         guard let store, !finding else { return }
         if demo { openDemo(); return }
+        // Nothing found is scheduled before the person has seen it.
+        if needsReview { step = .regular; return }
         forecastTask?.cancel()
         // What's on screen is what's kept. Only when something else has changed the data since (an assistant, the
         // inbox, a new day) is it worked out once more on the data as it is now; `finish` then looks the kept

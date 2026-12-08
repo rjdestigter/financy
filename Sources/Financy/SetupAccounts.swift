@@ -43,6 +43,12 @@ struct SetupAccounts: View {
             ForEach(model.files.filter { $0.apart != nil }) { file in
                 whichAccount(file)
             }
+            if !model.alreadyHere.isEmpty {
+                SetupNote(tone: .plain, systemImage: "checkmark.circle") {
+                    Text("Already in Financy: \(model.alreadyHere.map(\.name).joined(separator: ", ")). \(model.alreadyHere.count == 1 ? "It was" : "They were") made from statements read outside this step, by your assistant or the inbox. Rename or remove \(model.alreadyHere.count == 1 ? "it" : "them") after setup, on Accounts.")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             byHand
         }
         .onDrop(of: [.fileURL], isTargeted: targetedState.projectedValue) { providers in
