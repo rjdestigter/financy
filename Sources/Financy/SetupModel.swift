@@ -23,6 +23,8 @@ final class SetupModel {
         didSet {
             // Having been to "Where you live" is what confirms the province.
             if oldValue == .province, step != .province { provinceConfirmed = true }
+            // What repeats is in front of the person on that step, once it's been found.
+            if step == .regular || oldValue == .regular, !finding { review.see(found) }
             if step == .assistant { viaAssistant = true }
         }
     }
@@ -38,7 +40,8 @@ final class SetupModel {
     private(set) var finding = false
     private(set) var forecast: FirstForecast?
     /// The regular items the person ticked or unticked themselves. The rest go by `RegularItem.isSure`.
-    private var chosen: [String: Bool] = [:]
+    /// It also says which of them they've been shown: one found since they looked isn't scheduled unseen.
+    private var review = SetupDraft.Review()
 
     @ObservationIgnored private weak var store: Store?
     /// The account a new profile starts with. It's left out while statements make the real ones, and kept if
@@ -203,11 +206,15 @@ final class SetupModel {
 
     // MARK: What repeats
 
-    func isOn(_ item: RegularItem) -> Bool { chosen[item.id] ?? item.isSure }
+    func isOn(_ item: RegularItem) -> Bool { review.isOn(item) }
     var kept: [RegularItem] { found.filter(isOn) }
+    /// Found and not yet shown on "What repeats": an assistant added a statement after the person had been there,
+    /// or they went past the step. The setup doesn't finish until they've looked.
+    var unseen: [RegularItem] { demo ? [] : review.unseen(among: found) }
+    var needsReview: Bool { !unseen.isEmpty }
 
     func toggle(_ item: RegularItem) {
-        chosen[item.id] = !isOn(item)
+        review.toggle(item)
         refreshForecast()
     }
 
@@ -252,8 +259,9 @@ final class SetupModel {
             await MainActor.run {
                 guard self.generation == mine else { return }
                 // A tick follows its item, not its id: an id can pass to another item when the data changes.
-                self.chosen = SetupDraft.choices(self.chosen, from: self.found, to: items, in: data)
+                self.review = self.review.carried(from: self.found, to: items, in: data)
                 self.found = items
+                if self.step == .regular { self.review.see(items) }
                 self.finding = false
                 self.refreshForecast()
             }
@@ -283,6 +291,8 @@ final class SetupModel {
     func finish(opening screen: Screen = .overview) {
         guard let store, !finding else { return }
         if demo { openDemo(); return }
+        // Nothing found is scheduled before the person has seen it.
+        if needsReview { step = .regular; return }
         forecastTask?.cancel()
         // What's on screen is what's kept. Only when something else has changed the data since (an assistant, the
         // inbox, a new day) is it worked out once more on the data as it is now; `finish` then looks the kept

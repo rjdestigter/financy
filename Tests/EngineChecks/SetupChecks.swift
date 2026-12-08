@@ -391,6 +391,52 @@ struct SetupChecks {
         expect(SetupDraft.choices([one.id: !one.isSure], from: first, to: found, in: again.data) == [one.id: !one.isSure] && found.contains { $0.id == one.id })
     }
 
+    /// What repeats is ticked by the person on the step that shows it. Something found after they looked (an
+    /// assistant added a statement) is new to them, though it would be ticked: it waits to be seen.
+    func newFindingsWaitToBeSeen() {
+        var book = RegularItemChecks.Book()
+        book.monthly(book.chequing, "RENT PAYMENT MAPLE COURT", -1_500.00, day: 1, months: 6...12)
+        let old = RegularItems.find(in: book.data)
+        var review = SetupDraft.Review()
+        guard old.count == 1 else { return expect(false, "\(old.map(\.name))") }
+        expect(review.unseen(among: old).count == 1 && review.isOn(old[0]), "found, sure, and not yet looked at")
+        review.see(old)
+        review.toggle(old[0])
+        expect(review.unseen(among: old).isEmpty && !review.isOn(old[0]))
+
+        // Another statement comes in: pay, which is sure and so ticked without anyone ticking it.
+        book.monthly(book.chequing, "PAYROLL HARBOUR DESIGN", 2_100.00, day: 15, months: 6...11)
+        let new = RegularItems.find(in: book.data)
+        let next = review.carried(from: old, to: new, in: book.data)
+        let unseen = next.unseen(among: new)
+        expect(new.count == 2 && unseen.count == 1 && unseen.first?.name.lowercased().hasPrefix("payroll") == true, "\(unseen.map(\.name))")
+        expect(unseen.first.map { $0.isSure && next.isOn($0) } == true, "it would be kept, which is why it has to be seen")
+        // What they'd looked at and unticked stays that way.
+        expect(new.first { $0.name.lowercased().hasPrefix("rent") }.map { !next.isOn($0) && !unseen.contains($0) } == true)
+        // Ticking or unticking one is having seen it; looking at the list is having seen them all.
+        var touched = next
+        if let pay = unseen.first { touched.toggle(pay) }
+        expect(touched.unseen(among: new).isEmpty)
+        var looked = next
+        looked.see(new)
+        expect(looked.unseen(among: new).isEmpty && looked.chosen == next.chosen)
+
+        // A look follows its item like a tick does: of two alike, the one left is still one they've seen.
+        var twins = RegularItemChecks.Book()
+        for _ in 1...2 { twins.monthly(twins.visa, "CLOUD DRIVE", -9.99, day: 9, months: 5...11) }
+        var d = twins.data
+        let both = RegularItems.find(in: d)
+        guard both.count == 2 else { return expect(false, "\(both.count)") }
+        var seen = SetupDraft.Review()
+        seen.see([both[1]])
+        d.schedule(both[0])
+        let left = RegularItems.find(in: d)
+        expect(seen.carried(from: both, to: left, in: d).unseen(among: left).isEmpty)
+        var other = SetupDraft.Review()
+        other.see([both[0]])
+        expect(other.carried(from: both, to: left, in: d).unseen(among: left).count == 1, "seeing the one that's gone isn't seeing the one that's left")
+    }
+
     /// A new name or a typed balance is taken into what's been worked out, and comes to what working it all
     /// out again would.
     func changedInPlace() {

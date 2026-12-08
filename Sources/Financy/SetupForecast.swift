@@ -131,6 +131,12 @@ struct SetupForecast: View {
             } else if let forecast = model.forecast {
                 SetupHeading(eyebrow: "Step 4 of 4", title: "You're set. Here are your next six weeks.",
                              lead: "\(plural(model.accountCount, "account", "accounts")) and \(plural(model.kept.count + model.alreadyScheduled, "regular item", "regular items")), forecast day by day for \(model.province.nameInASentence).")
+                if model.needsReview {
+                    SetupNote(tone: .warn, systemImage: "exclamationmark.triangle") {
+                        Text("\(plural(model.unseen.count, "regular item was", "regular items were")) found that you haven't looked at yet. This forecast counts the ones that look sure. Check what repeats before opening Financy, so nothing is scheduled that you haven't seen.")
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 card(forecast)
                 if !forecast.unpaidCards.isEmpty { unpaid(forecast.unpaidCards) }
             } else {
@@ -367,7 +373,7 @@ struct SetupSharper: View {
                         }
                         if let link = extra.link, let screen = extra.screen {
                             LinkButton(title: link, systemImage: "arrow.right") { model.finish(opening: screen) }
-                                .disabled(model.finding)
+                                .disabled(model.finding || model.needsReview)
                                 .padding(.top, 2)
                         }
                     }

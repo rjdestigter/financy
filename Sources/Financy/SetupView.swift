@@ -60,8 +60,14 @@ struct SetupView: View {
             case .regular:
                 SetupButton(title: "Show my forecast", primary: true) { model.step = .forecast }
             case .forecast, .sharper:
-                SetupButton(title: model.demo ? "Open the demo" : "Open Financy", primary: true) { model.finish() }
-                    .disabled(model.finding)
+                if model.needsReview, !model.finding {
+                    // Something was found since the person looked at what repeats (an assistant added a statement),
+                    // or they went past that step: it's seen before it's scheduled.
+                    SetupButton(title: "Check what repeats", primary: true) { model.step = .regular }
+                } else {
+                    SetupButton(title: model.demo ? "Open the demo" : "Open Financy", primary: true) { model.finish() }
+                        .disabled(model.finding)
+                }
             case .assistant:
                 let list = model.checklist
                 if list?.hasAccounts != true {

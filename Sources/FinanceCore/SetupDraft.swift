@@ -299,6 +299,39 @@ public struct SetupDraft: Sendable {
         return at.map { now.remove(at: $0) }
     }
 
+    /// What the person has done about what repeats: the items they've been shown on "What repeats", and the ones
+    /// they ticked or unticked themselves. Both go by item id, for the items as they were last found.
+    public struct Review: Sendable, Equatable {
+        public var chosen: [String: Bool] = [:]
+        public var seen: Set<String> = []
+        public init() {}
+
+        /// Ticked: as the person left it, or for one they haven't touched, when it's been seen often enough to be sure.
+        public func isOn(_ item: RegularItem) -> Bool { chosen[item.id] ?? item.isSure }
+
+        /// Found, and never shown to the person. A sure one is ticked without their doing anything, so the setup
+        /// isn't finished while there are any: nothing is scheduled that they haven't had in front of them.
+        public func unseen(among found: [RegularItem]) -> [RegularItem] { found.filter { !seen.contains($0.id) } }
+
+        /// These are on screen in front of the person.
+        public mutating func see(_ found: [RegularItem]) { seen.formUnion(found.map(\.id)) }
+
+        public mutating func toggle(_ item: RegularItem) {
+            chosen[item.id] = !isOn(item)
+            seen.insert(item.id)
+        }
+
+        /// The same for what's found now, in `data`: each tick and each look follows its item (`choices`), and an
+        /// item that's new is one they haven't seen.
+        public func carried(from old: [RegularItem], to new: [RegularItem], in data: AppData) -> Review {
+            var next = Review()
+            next.chosen = SetupDraft.choices(chosen, from: old, to: new, in: data)
+            let looked = Dictionary(seen.map { ($0, true) }, uniquingKeysWith: { a, _ in a })
+            next.seen = Set(SetupDraft.choices(looked, from: old, to: new, in: data).keys)
+            return next
+        }
+    }
+
     /// What the person ticked or unticked themselves (by item id), carried from one finding of what repeats to
     /// the next, in `data`. Each choice follows its item's transactions, so it stays with the item it was made
     /// for; a choice for an item that's no longer found is dropped rather than left for another to inherit.
