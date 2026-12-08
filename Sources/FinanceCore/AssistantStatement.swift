@@ -159,8 +159,12 @@ extension AppData {
     public mutating func addStatement(_ s: ReadStatement, source: String, today: Day) throws -> StatementFiled {
         var made = false
         let account: Account
+        // An account nothing has used yet (the one a new profile starts with) has no balance of its own: its zero,
+        // dated the day the profile was made, isn't a newer balance than the statement's.
+        var blank = false
         if let found = try existingAccount(for: s) {
             account = found
+            blank = found.balanceSetAt == nil && isUntouched(found.id)
         } else {
             // Later statements and downloads find it by the end of its number.
             let new = Account(name: s.accountName, kind: s.kind, balance: s.closing, balanceDate: s.to, importKey: s.lastDigits)
@@ -200,7 +204,7 @@ extension AppData {
         }
         // The closing balance is the account's, unless the app already has a newer one.
         var balanceSet = made
-        if !made, let i = accounts.firstIndex(where: { $0.id == account.id }), s.to >= accounts[i].balanceDate {
+        if !made, let i = accounts.firstIndex(where: { $0.id == account.id }), blank || s.to >= accounts[i].balanceDate {
             if accounts[i].balance != s.closing || accounts[i].balanceDate != s.to {
                 accounts[i].balance = s.closing
                 accounts[i].balanceDate = s.to
