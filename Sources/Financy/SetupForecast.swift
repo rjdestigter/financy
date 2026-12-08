@@ -337,8 +337,7 @@ struct SetupSharper: View {
                     AssistantConnection().padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                SetupButton(title: "Open assistant settings") { model.finish(opening: .settings) }
-                    .disabled(model.finding)
+                ConnectButton(inSetup: true)
             }
             .padding(20)
             .background(RoundedRectangle(cornerRadius: 12).fill(Palette.side))

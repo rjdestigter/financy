@@ -68,12 +68,13 @@ extension AppData {
         // Where they live. A new profile starts on the province its Mac's time zone suggests, and the first step
         // of the setup is where that's confirmed.
         let home = settings.home, open = settings.setupPending == true
-        let assumed = open || settings.province == nil
+        // A file from before the app asked has no province written in it: it was made when the app knew only
+        // Alberta, and that's what it is. Only the setup's own guess waits to be confirmed.
+        let assumed = open
         var lives = assumed ? "\(home.name), which is the app's guess until the person confirms it." : "\(home.name)."
         if let notice = home.rulesNotice { lives += " " + notice }
         parts.append(.init(id: "province", title: "Province", state: assumed ? .partly : .done, needed: true, summary: lives,
-                           how: !assumed ? nil : open ? "The person confirms or changes it on the first step of the setup that's on screen. No tool sets it."
-                                                      : "The person picks it in the app, under Settings → Province. No tool sets it."))
+                           how: !assumed ? nil : "The person confirms or changes it on the first step of the setup that's on screen. No tool sets it."))
 
         // Accounts.
         let own = accountsInUse

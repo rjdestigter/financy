@@ -122,6 +122,11 @@ struct SetupStatusChecks {
         expect(s.isUsable && !s.setupOpen)
         for p in s.parts { expect(p.state == .done && p.how == nil, "\(p.id): \(p.summary)") }
         expect(s.remaining.isEmpty)
+        // A file from before the province was a setting has none written in it, and is Alberta's.
+        var old = d
+        old.settings.province = nil
+        let lives = old.setupStatus(today: today).part("province")
+        expect(lives?.state == .done && lives?.summary.hasPrefix("Alberta.") == true && lives?.how == nil, lives?.summary ?? "")
     }
 
     /// Statements that have gone stale, or an account that has none, are said so.

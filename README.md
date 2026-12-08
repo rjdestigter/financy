@@ -103,6 +103,8 @@ Only the Command Line Tools are needed, not Xcode.
   - `AssistantStatement`: `add_statement`, a bank or card statement an assistant read from a PDF. Refused unless the
     opening balance plus its rows equals the closing balance; then it goes through `Importer.apply` like a dropped
     file, and neither it nor a later download of the same account adds a transaction twice.
+  - `AssistantConnect`: adds the entry that starts financy-mcp to an AI app's settings file (Claude's desktop app),
+    in the file's own layout and changing nothing else, after the app has shown it. `ConnectView` is its sheet.
   - `AssistantSocket`: the local socket (finances.sock beside the data file) the app listens on for financy-mcp.
     `AssistantRelay` is what goes over it: the app's tool list (with a fingerprint, so the connector can tell
     the AI app when it changes) and tool calls, each carrying the relay version and the AI app's name.

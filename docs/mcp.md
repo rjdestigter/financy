@@ -123,7 +123,38 @@ still up and nothing else has changed the data, Undo takes back all of them, and
 
 ## Connecting it
 
-With the app in `/Applications` (`scripts/build-app.sh --install`):
+In the app: **Settings → AI assistants → Connect an Assistant…**, or the same button on the last step of the
+first-run setup. The sheet has three parts.
+
+- **Claude's desktop app**, with one click. The sheet shows the entry it will add to Claude's settings file
+  (`~/Library/Application Support/Claude/claude_desktop_config.json`) and the file's path, and nothing is written
+  until you click **Add to Claude's Settings**. Then quit Claude and open it again. What the click does
+  (`AssistantConnect` in `Sources/FinanceCore/AssistantConnect.swift`):
+  - The entry goes in at the head of the file's `mcpServers` list, in the file's own layout (its indent and line
+    ends). No other character in the file changes, and that's checked before anything is written: read back,
+    the file has to hold exactly what it held plus the entry, or it's left alone.
+  - A copy of the file as it was is kept beside it, as `claude_desktop_config.before-financy-<date>.json`. A
+    second change on the same day keeps the first copy. The copy and the new file can be read only by whoever
+    could read the old one, from the moment they exist: a settings file can hold other servers' keys.
+  - The file is Claude's, and Claude or an editor can save it at any moment. The new file is written beside the
+    old one and takes its place only if the old one still reads as it did; otherwise the change is worked out
+    again from what was saved. If the file has changed since the sheet showed it so that the change would be a
+    different one (another name, another entry), nothing is written and the sheet shows the new one first. The
+    sheet shows the entry under the name it will really get, `financy-2` when another server is already called
+    `financy`.
+  - An entry that starts Financy from somewhere else (an older copy, or the app under its old name, Finances) is
+    pointed at this copy: its command changes, and its name and anything else it carries stay.
+  - When an entry already starts this copy, the sheet says so and offers nothing to click.
+  - A file that isn't sound JSON (a stray comma, a comment) is left alone, and the sheet gives the entry to add
+    by hand. If Claude's folder isn't on the Mac, nothing is made there.
+  - An app run from its disk image, or from where macOS first opens a download, is somewhere an assistant
+    couldn't find it later, so the sheet asks you to move it to Applications first.
+- **Claude Code**: the `claude mcp add` line for this copy, with a Copy button.
+- **Another assistant**: the connector's path, with a Copy button.
+
+The line at the foot of the sheet says when an assistant is connected (see above).
+
+By hand, with the app in `/Applications` (`scripts/build-app.sh --install`):
 
 Claude desktop app: Settings → Developer → Edit Config, then add to `claude_desktop_config.json`:
 
@@ -147,7 +178,8 @@ as above from their own config file. An assistant that only runs in a browser, o
 the internet, can't use it: the server has to be started on this Mac.
 
 Set `FINANCES_DATA` (and `FINANCES_TODAY`) in the server's environment to work on a test copy; the server opens a
-separate copy of the app on that file.
+separate copy of the app on that file. A test copy never changes Claude's real settings file: its Connect button
+works only on the file named in `FINANCES_CLAUDE_CONFIG`, and says so when that isn't set.
 
 ## Trying it by hand
 
