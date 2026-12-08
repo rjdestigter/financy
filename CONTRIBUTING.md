@@ -1,0 +1,156 @@
+# Contributing to Financy
+
+Bug reports and changes are welcome. This covers how to build the app, how to check a change, the rules for
+what goes in the repository, and the yearly job of updating the tax tables.
+[docs/how-it-works.md](docs/how-it-works.md) describes the code itself.
+
+No licence has been chosen for the project yet. For anything larger than a small fix, open an issue first so the
+approach can be agreed before you spend time on it.
+
+## Reporting a bug
+
+Say what you did, what you expected and what happened, with your province and the version (Settings › About
+Financy).
+
+**Don't attach your data file or a real statement.** They hold your finances. Describe the problem with made-up
+figures instead, or reproduce it in the demo household (Profile › New Demo Profile), which is the same for
+everyone on a given day.
+
+## Build and run
+
+You need macOS 15 or later and Apple's Command Line Tools (`xcode-select --install`). Xcode works too but isn't
+needed.
+
+```bash
+scripts/build-app.sh --open      # builds build/Financy.app and opens it
+scripts/build-app.sh --install   # …or copies it to /Applications (where an AI app starts the connector from) and opens it
+scripts/make-dmg.sh              # builds build/Financy-<version>.dmg for Apple silicon and Intel, for a release
+```
+
+Two things follow from building without Xcode:
+
+- SwiftUI's `@State` is a macro, and the Command Line Tools don't include its plugin. Views here declare state as
+  a plain `State<T>` property instead. `scripts/unmacro_state.py` rewrites `@State var x = v` into that form: run
+  it on a new view file before building.
+- Swift Testing's macros are missing too, so the checks are an ordinary program (below).
+
+## Trying a change without touching your own data
+
+Run a copy of the app on another data file and date:
+
+```bash
+open -n build/Financy.app --env FINANCES_DATA=/tmp/test.json --env FINANCES_TODAY=2026-12-07
+```
+
+- A data file that doesn't exist yet opens on the first-run setup. `--env FINANCES_SETUP=skip` goes straight to
+  the app; `accounts`, `regular`, `forecast`, `sharper` or `assistant` opens on that step.
+- `--env FINANCES_SCREEN=cashFlow` opens on a screen, and `--env FINANCES_IMPORT=/path/a.ofx:/path/b.csv` imports
+  files at launch.
+- `FINANCES_WRITE_DEMO=/tmp/test.json swift run EngineChecks` writes the made-up demo household to a data file.
+  Add `FINANCES_PROVINCE=QC` (any two-letter code) to have that household live somewhere else.
+
+## The checks
+
+The checks are a program, `Tests/EngineChecks`, that exits with an error when any of them fails.
+
+```bash
+swift run -c release EngineChecks       # all of them, about two minutes
+CHECKS=Setup swift run EngineChecks     # only the ones with that in their name
+swift run EngineChecks report           # prints the demo's projection, low point and payoff
+swift run EngineChecks retirement       # prints the demo's retirement numbers
+```
+
+Run all of them with `-c release` before you commit: without it they take about ten minutes.
+
+To add one, write a method on one of the check types (or a new file beside them), state what must hold with
+`expect(…)`, and add a `run("Name.method") { … }` line to `Tests/EngineChecks/main.swift`. A check can use only
+`FinanceCore`'s public API, on a made-up household: `Tests/EngineChecks/Sample.swift`, the demo
+(`Demo.make(today:)`), or data built in the check.
+
+GitHub runs two jobs on every pull request and on `main` (`.github/workflows/checks.yml`):
+
+- **Checks**: everything built in release mode with the toolchain the app is developed with, then the checks.
+- **Builds with Xcode 26**: `scripts/build-app.sh` with the previous Xcode. Its compiler gives up on long chained
+  expressions the newer one gets through ("unable to type-check this expression in reasonable time"). When it
+  does, split the expression into steps with the types written out.
+
+A job that shows as cancelled with no steps never got a machine from GitHub. Re-run it; there's nothing to fix.
+
+## Rules for what goes in
+
+- **Made-up data only.** Nothing in the repository may come from anyone's real finances: no real balances, pay,
+  mortgage or pension figures, birth dates, employers, payees, or account and card numbers. That holds for code,
+  checks, documents, screenshots, commit messages and pull requests. When a bug shows up on a real data file,
+  reproduce it with made-up values before writing its check. Banks' file formats and the public tax rules are
+  fine.
+- **One change per commit, and one subject per pull request.** Branch from `main`. Say in the commit message what
+  changed and why, in plain words.
+- **Financy never moves money.** It forecasts and records. No screen, and no tool an AI assistant can call, may
+  pay anything or make a transfer at a bank.
+- **An assistant sees only what it's been allowed to.** Tools that add what the person hands over answer without
+  balances or amounts from the rest of the data, unless the person has turned on Settings › AI assistants › "see
+  balances, transactions and the budget". A new tool follows the same rule.
+- **A new screen starts as a design**, agreed before the code. Screens are built only from the colours, type
+  sizes, spacing and shared pieces in `Sources/Financy/DesignSystem.swift`.
+- **Plain words in the app.** Say what something is the way you'd say it to someone at the kitchen table:
+  "Scheduled", not "recurring rules".
+- **Say what's an estimate.** A new figure that rests on tax rules or assumptions says so on screen, the way the
+  Pay and Plan screens do (`Disclaimer` in `FinanceCore`).
+
+## Updating the tax tables each year
+
+Pay, income tax and the retirement plan use figures the government changes every January, and sometimes in July.
+They're in Swift for now, for the federal rules and Alberta. Until a year's figures are added, the app carries
+the newest ones forward and says so on the Pay screen.
+
+### 1. Payroll: `PayrollTables` in `Sources/FinanceCore/Payroll.swift`
+
+The source is the CRA's *Payroll Deductions Formulas* (T4127) for the new year, published each December. Add a
+`static let y<year> = PayrollTables(…)` beside the others:
+
+| Field | What it is |
+|---|---|
+| `fedThresholds`, `fedRates`, `fedK` | The federal brackets: where each starts (A), its rate (R) and its constant (K) |
+| `abThresholds`, `abRates`, `abK` | Alberta's brackets: thresholds, rates (V) and constants (KP) |
+| `bpafMax`, `bpafMin` | The federal basic personal amount, before and after it's reduced for high incomes |
+| `bpaAB` | Alberta's basic personal amount |
+| `cea` | The Canada employment amount |
+| `ympe`, `yampe`, `cppExemption` | CPP's yearly maximum pensionable earnings, the second ceiling for CPP2, and the basic exemption |
+| `cppRate`, `cppBaseRate`, `cppMax`, `cppBaseMax` | The CPP rate and the most an employee pays in the year, in total and for the base part alone |
+| `cpp2Rate`, `cpp2Max` | The same for the second contribution |
+| `eiRate`, `eiMax` | The EI premium rate and the most an employee pays |
+| `abSupplementalFrom` | Alberta's supplemental credit for its lowest bracket starts above this much in credits |
+
+Then make `PayrollTables.year(_:)` return the new tables for that year and carry them forward for later ones.
+
+### 2. Retirement: `Sources/FinanceCore/Retirement.swift`
+
+- `RetirementRules`: the federal and Alberta age amounts with their income thresholds, and the pension income
+  amounts, from the same year's tax forms. `RetirementRules.tax` and the CPP estimate name the year whose payroll
+  tables they use (`PayrollTables.year(2026)`): move both to the new year.
+- `RetirementAssumptions`: the defaults for the most CPP pays at 65, full OAS, and where the OAS clawback starts,
+  from canada.ca. A plan whose owner has changed these on the Plan screen keeps its own figures; every other plan
+  picks up the new defaults.
+
+### 3. Check it
+
+- Compare a few salaries against the CRA's Payroll Deductions Online Calculator for the new year (Alberta, the
+  same pay frequency), before and after CPP and EI reach their maximums, and add a check with those made-up
+  salaries next to `PayrollTests.matchesTheStatements`.
+- Run all the checks. Ones that name a year's figures will tell you what else moved.
+
+### Holidays
+
+Holidays are worked out by rule (`Sources/FinanceCore/Holidays.swift`), so nothing changes from year to year.
+When a province adds, drops or moves a holiday, change its entry there and the dates in `ProvinceChecks`.
+
+### What's planned
+
+Every other province's tax rules, and moving all of these figures out of Swift into one data file per year, so
+a new year becomes a change to data that can be reviewed line by line.
+
+## Sending a change
+
+Open a pull request against `main` that says what changed, why, and how you checked it. Both GitHub jobs need to
+pass. If the change shows on screen, say which screens you looked at; a screenshot helps, taken from the demo
+household, never from your own data.
