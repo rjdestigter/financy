@@ -118,7 +118,7 @@ extension AppData {
         if !regular.isEmpty, bills.isEmpty { repeats += " No bill or payment is scheduled." }
         if !spent.isEmpty { repeats += " Not counted, being one-time or past their last date: \(list(spent.map(\.name)))." }
         parts.append(.init(id: "regularItems", title: "Regular income and bills", state: regularState, needed: true, summary: repeats,
-                           how: regularState == .done ? nil : "The first-run setup finds them in the statements; otherwise the person adds each on the app's Scheduled screen. set_up_biller adds a utility bill and add_pay_statement links pay to its income; no tool adds any other regular item yet."))
+                           how: regularState == .done ? nil : "find_regular_items lists what repeats in the statements, and schedule_regular_items schedules the ones the person keeps (the first-run setup's “What repeats” step does the same on screen). set_up_biller adds a utility bill and add_pay_statement links pay to its income. Anything the statements don't show, the person adds on the app's Scheduled screen."))
 
         // Pay.
         let jobs = ([payroll].compactMap { $0 } + (otherJobs ?? []))
@@ -189,6 +189,9 @@ extension AppData {
         var notes = ["Names, counts and dates only: no balance or amount is in this, whether or not reading is turned on."]
         if status.setupOpen {
             notes.append("The first-run setup is on screen in the app. What the person does there (statements dropped in, regular items ticked) isn't in this status until they press Open Financy. Anything added with these tools is kept either way.")
+        }
+        if !transactions.isEmpty {
+            notes.append("find_regular_items says whether anything else repeats in the statements that isn't scheduled yet.")
         }
         if !status.isUsable {
             notes.append("The parts marked needed come first: the forecast is made from them. Each is something the person does in the app; say what to do and wait for them.")

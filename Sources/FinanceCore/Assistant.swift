@@ -67,7 +67,9 @@ public enum AssistantTools {
     PDF or a photo of a paper one): every row as printed, with the opening and closing balance. It's refused \
     unless the rows carry the opening balance to the closing one to the cent, so don't round, guess or leave a \
     row out; if it's refused, read the statement again. A file from the bank's website (CSV, OFX or QFX) is \
-    better dropped on the app by the user.
+    better dropped on the app by the user. Once statements are in, find_regular_items lists what repeats in them \
+    (pay, rent, bills, subscriptions) that isn't scheduled yet: show the user the list, and schedule the ones they \
+    keep with schedule_regular_items. That's what gives a new household its forecast.
     """
 
     nonisolated(unsafe) static let day: [String: Any] = ["type": "string", "description": "yyyy-mm-dd"]
@@ -202,6 +204,8 @@ public enum AssistantTools {
             payTool,
             taxTool,
             statementTool,
+            regularTools[0],
+            regularTools[1],
             ["name": "list_receipts",
              "description": "Receipts in the app: those waiting for their statement, and the latest ones matched to a transaction.",
              "inputSchema": ["type": "object", "properties": [String: Any]()],
@@ -213,7 +217,7 @@ public enum AssistantTools {
         ] + readingTools + actionTools
     }
 
-    public static let readOnly: Set<String> = reading.union(["get_finance_context", "get_setup_status", "list_receipts"])
+    public static let readOnly: Set<String> = reading.union(["get_finance_context", "get_setup_status", "list_receipts", "find_regular_items"])
 
     /// A short fingerprint of the tool list and instructions: it changes when they do.
     public static var fingerprint: String { fingerprint(tools: list, instructions: instructions) }
@@ -278,6 +282,8 @@ extension AppData {
         case "add_pay_statement": return try assistantAddPayStatement(args, documents: documents)
         case "set_tax_details": return try assistantSetTaxDetails(args)
         case "add_statement": return try assistantAddStatement(args, today: today, client: client)
+        case "find_regular_items": return assistantFindRegularItems()
+        case "schedule_regular_items": return try assistantScheduleRegularItems(args)
         case "list_receipts": return AssistantResult(text: assistantReceipts())
         case "remove_receipt": return try assistantRemoveReceipt(args)
         default: throw AssistantError("There's no tool called \(name).")
