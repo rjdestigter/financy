@@ -163,14 +163,43 @@ struct MortgageSetUpChecks {
         let read = try AppData.readMortgage(weekly, today: today)
         expect(read.howOften == "weekly on Fridays" && read.schedule.recurrence.perYear == 52, read.howOften)
 
-        // The account already shows a newer balance than the statement's: that one is what's owed.
-        var f = household().data
-        var held = Account(name: "Mortgage", kind: .mortgage, balance: -23_950_000, balanceDate: Day(2026, 12, 1))
+    }
+
+    /// The mortgage's account already shows a newer balance than the statement's: that one is what's owed. It's
+    /// dated from a payment day like any other, held to the same guard, and not shown to an assistant that
+    /// can't read balances.
+    func keepsANewerBalance() throws {
+        var base = household().data
+        var held = Account(name: "Mortgage", kind: .mortgage, balance: -23_950_000, balanceDate: Day(2026, 12, 5))
         held.balanceSetAt = Date()
-        f.accounts.append(held)
+        base.accounts.append(held)
+
+        var f = base
         let kept = try setUp(&f, statement)
-        expect(f.mortgage?.balance == 23_950_000 && f.mortgage?.balanceDate == Day(2026, 12, 1) && f.account(held.id)?.balance == -23_950_000)
-        expect(kept.text.contains("already showed a newer balance"), kept.text)
+        guard let m = f.mortgage else { return expect(false, "no mortgage") }
+        expect(m.balance == 23_950_000 && f.account(held.id)?.balance == -23_950_000 && f.account(held.id)?.balanceDate == Day(2026, 12, 5), "the account keeps its balance and its day")
+        // Interest runs from the 1st's payment, not from the 5th: January's has a full month in it.
+        expect(m.balanceDate == Day(2026, 12, 1), "\(m.balanceDate)")
+        let january = MortgageEngine.project(m, calendar: BusinessCalendar(years: 2026...2060, settings: f.settings)).rows.first { $0.kind == .regular }
+        expect(january?.date == Day(2027, 1, 1) && (85_000...95_000).contains(january?.interest ?? 0), "\(String(describing: january))")
+
+        // Reading is off: the balance the app had, and what's worked out from it, stay out of the answer.
+        expect(kept.text.contains("already showed a newer balance than the statement's, as of Dec 5, 2026") && kept.text.contains(AssistantTools.readingSwitch), kept.text)
+        expect(!kept.text.contains("239,500") && !kept.text.contains("owed as of") && !kept.text.contains("paid off in") && !kept.text.contains("interest and"), kept.text)
+        expect(kept.text.contains("4.5% fixed") && kept.text.contains("$1,650.00"), "what the assistant sent is still said back")
+        expect(kept.banner?.contains("$239,500.00 owed") == true, "the app's own banner, on the person's screen, says it")
+        // With reading on, it's shown like any other.
+        var g = base
+        g.settings.claudeReads = true
+        let read = try setUp(&g, statement)
+        expect(read.text.contains("$239,500.00 owed as of Dec 1, 2026") && read.text.contains("paid off in") && read.text.contains("interest and"), read.text)
+
+        // A newer balance the payment wouldn't cover the interest on is refused, without saying what it is.
+        var big = household().data
+        big.accounts.append(Account(name: "Mortgage", kind: .mortgage, balance: -40_000_000, balanceDate: Day(2026, 12, 5)))
+        let no = refused(big, statement)
+        expect(no.contains("already shows a newer balance") && no.contains("doesn't cover its interest") && no.contains("Nothing was set up") && !no.contains("400,000"), no)
+        expect(big.mortgage == nil && big.rules.isEmpty)
     }
 
     /// What was misread is refused and changes nothing, and so is a mortgage with no account to be paid from.

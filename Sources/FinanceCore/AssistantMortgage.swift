@@ -290,26 +290,33 @@ extension AppData {
         let existing = try mortgageAccount(r.name)
         let schedule = r.schedule
 
-        // Interest is counted from a payment day: the balance is held as of the last one up to the statement's date.
-        let calendar = BusinessCalendar(years: (schedule.start.year - 1)...(r.asOf.year + 1), settings: settings)
-        var owed = r.balance
-        var asOf = schedule.occurrences(from: schedule.start, through: r.asOf, calendar: calendar).last?.actual ?? r.asOf
-
-        // Its account.
+        // A newer balance on its account, from the bank's own file or the person, is what's owed now. It's held to
+        // the same thing the statement's was, before anything is changed: the payment has to cover its interest.
+        var owed = r.balance, known = r.asOf
         var keptNewer = false
+        if let found = existing, found.balanceDate > r.asOf, found.balance < 0, !isUntouched(found.id) {
+            owed = -found.balance
+            known = found.balanceDate
+            keptNewer = true
+            var kept = r
+            kept.balance = owed
+            guard r.payment - r.taxPortion > kept.interestPerPayment else {
+                throw AssistantError("\(found.name) already shows a newer balance than the statement's, as of \(found.balanceDate.medium), and that's what the app would go by. At that balance the payment doesn't cover its interest, so nothing would ever be paid off. The person checks that account's balance in the app, or hands over a newer statement. Nothing was set up.")
+            }
+        }
+        // Interest is counted from a payment day: the balance is held as of the last one up to the day it's known for.
+        let calendar = BusinessCalendar(years: (schedule.start.year - 1)...(known.year + 1), settings: settings)
+        let asOf = schedule.occurrences(from: schedule.start, through: known, calendar: calendar).last?.actual ?? known
+
+        // Its account. One that keeps its newer balance keeps the day it was given for, too.
         let held: Account
         if var found = existing {
-            if found.balanceDate > r.asOf, found.balance < 0, !isUntouched(found.id) {
-                // A newer balance, from the bank's own file or the person: that's what's owed now.
-                owed = -found.balance
-                asOf = found.balanceDate
-                keptNewer = true
-            } else {
+            if !keptNewer {
                 found.balance = -owed
                 found.balanceDate = asOf
                 found.balanceSetAt = Date()
+                if let i = accounts.firstIndex(where: { $0.id == found.id }) { accounts[i] = found }
             }
-            if let i = accounts.firstIndex(where: { $0.id == found.id }) { accounts[i] = found }
             held = found
         } else {
             held = Account(name: r.name ?? "Mortgage", kind: .mortgage, balance: -owed, balanceDate: asOf)
@@ -349,10 +356,13 @@ extension AppData {
         self = trial
         let m = s.config
 
+        // A balance the app already had isn't the assistant's to see unless reading is on, and nor is what's worked
+        // out from it. One the assistant sent is its own.
+        let shown = !s.keptNewerBalance || settings.claudeReads == true
         let percent = String(format: "%g", (r.annualRate * 10_000).rounded() / 100)
-        var text = "Set up the mortgage: \(Money.format(m.balance)) owed as of \(m.balanceDate.medium), at \(percent)% \(r.variable ? "variable (compounded monthly)" : "fixed (compounded twice a year)"), with a payment of \(Money.format(r.payment))\(r.taxPortion > 0 ? " (\(Money.format(r.taxPortion)) of it property tax)" : ""), \(r.howOften), from \(s.payFrom.name)."
+        var text = "Set up the mortgage: \(shown ? "\(Money.format(m.balance)) owed as of \(m.balanceDate.medium), " : "")at \(percent)% \(r.variable ? "variable (compounded monthly)" : "fixed (compounded twice a year)"), with a payment of \(Money.format(r.payment))\(r.taxPortion > 0 ? " (\(Money.format(r.taxPortion)) of it property tax)" : ""), \(r.howOften), from \(s.payFrom.name)."
         if s.keptNewerBalance {
-            text += " \(s.account.name) already showed a newer balance than the statement's, and that one was kept."
+            text += " \(s.account.name) already showed a newer balance than the statement's, as of \(s.account.balanceDate.medium), and that one was kept: what's owed isn't the statement's figure."
         } else if m.balanceDate != r.asOf {
             text += " The balance is held as of the last payment before the statement's date, since interest is counted from a payment day."
         }
@@ -361,12 +371,14 @@ extension AppData {
         let through = max(today, m.balanceDate)
         let calendar = BusinessCalendar(years: (m.balanceDate.year - 1)...(through.year + 31), settings: settings)
         let plan = MortgageEngine.project(m, calendar: calendar)
-        if let end = plan.payoffDate {
+        if !shown {
+            text += "\nWhat's owed, the month it's paid off and how a payment splits aren't given here: reading is turned off (\"\(AssistantTools.readingSwitch)\" in the app's Settings → \(AssistantTools.settingsSection)). The person sees them on the Mortgage screen."
+        } else if let end = plan.payoffDate {
             text += "\nAt that payment and rate it's paid off in \(Day.monthNames[end.month - 1]) \(end.year). Hold that against the time left on the statement, if it shows one."
         } else {
             text += "\nAt that payment and rate it isn't paid off within 30 years. If the statement says otherwise, check the payment, the rate and how often it's paid."
         }
-        if let next = plan.rows.first(where: { $0.kind == .regular && $0.date >= today }) ?? plan.rows.first(where: { $0.kind == .regular }) {
+        if shown, let next = plan.rows.first(where: { $0.kind == .regular && $0.date >= today }) ?? plan.rows.first(where: { $0.kind == .regular }) {
             text += " The payment on \(next.date.medium) works out to \(Money.format(next.interest)) interest and \(Money.format(next.principal)) principal\(next.tax > 0 ? ", with \(Money.format(next.tax)) property tax" : "")."
         }
 
@@ -385,6 +397,7 @@ extension AppData {
         text += "\nThe person can change any of it on the app's Mortgage screen, and plan extra payments there."
         if !missing.isEmpty { text += " Not given, and theirs to fill in there: \(missing.joined(separator: "; "))." }
 
+        // The banner is the app's own line, on the person's screen: it isn't part of the answer.
         var banner = "set up your mortgage from its statement: \(Money.format(m.balance)) owed, \(Money.format(r.payment)) \(r.howOften) from \(s.payFrom.name)"
         if !s.replaced.isEmpty { banner += ", in place of the scheduled \(s.replaced.joined(separator: ", "))" }
         return AssistantResult(text: text, banner: banner + ".")

@@ -190,6 +190,7 @@ run("SetupChecklistChecks.everythingThere") { SetupChecklistChecks().everythingT
 run("MortgageSetUpChecks.fromItsStatement") { try MortgageSetUpChecks().fromItsStatement() }
 run("MortgageSetUpChecks.replacesItsScheduledPayment") { try MortgageSetUpChecks().replacesItsScheduledPayment() }
 run("MortgageSetUpChecks.otherShapes") { try MortgageSetUpChecks().otherShapes() }
+run("MortgageSetUpChecks.keepsANewerBalance") { try MortgageSetUpChecks().keepsANewerBalance() }
 run("MortgageSetUpChecks.refusals") { try MortgageSetUpChecks().refusals() }
 run("AssistantRegularChecks.findsWithoutAmounts") { try AssistantRegularChecks().findsWithoutAmounts() }
 run("AssistantRegularChecks.schedulesWhatIsKept") { try AssistantRegularChecks().schedulesWhatIsKept() }

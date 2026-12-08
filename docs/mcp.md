@@ -269,7 +269,12 @@ Mortgage screen changes a mortgage that's there, and has nothing yet for startin
   has to add up to the cent: a mortgage statement has no such sum on it.
 - **The balance's date.** Interest is counted from a payment day (`MortgageConfig.balanceDate`), so a balance as
   of the 30th is held as of the last payment up to then. That's right as long as nothing else was paid in
-  between. When the mortgage's account already shows a newer balance than the statement's, the newer one is kept.
+  between.
+- **A newer balance in the app.** When the mortgage's account already shows a newer balance than the
+  statement's, the newer one is what's owed. It's dated from a payment day the same way, and held to the same
+  guard before anything is changed. It's a balance the app had, not one the assistant sent, so with reading
+  off the answer leaves out what's owed, the payoff month and the payment's split, and says the person sees
+  them on the Mortgage screen. The app's own banner still shows it to you.
 - **Its accounts.** The mortgage's own account is the mortgage account with that name, or the only one, and is
   made when there's none. The payment comes out of the bank account named, or the only chequing account;
   with two and none named it asks. During the first-run setup the empty account a new profile starts with
@@ -286,7 +291,8 @@ Mortgage screen changes a mortgage that's there, and has nothing yet for startin
 - **Undo.** The banner's Undo takes back all of it: the mortgage, its account if one was made, the scheduled
   item it replaced, and the ties.
 - It isn't behind either switch. It adds what you handed over; what it says back is worked out from those
-  figures, plus the names of the accounts and of any scheduled item it replaced.
+  figures, plus the names of the accounts and of any scheduled item it replaced. The one balance of the app's
+  own it can meet, a newer one on the mortgage's account, is said back only when reading is on.
 
 ## Pay statements
 
