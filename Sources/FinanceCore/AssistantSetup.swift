@@ -80,7 +80,7 @@ extension AppData {
         parts.append(.init(id: "accounts", title: "Accounts", state: own.isEmpty ? .notYet : .done, needed: true,
                            summary: own.isEmpty ? "None yet, apart from the empty one a new profile starts with."
                                                 : "\(count(own.count, "account")): \(list(own.map { "\($0.name) (\($0.kind.label.lowercased()))" })).",
-                           how: own.isEmpty ? "The person drops a statement from their bank's website (CSV, OFX or QFX) on the app, which makes the account and fills it in, or adds one by hand there. No tool makes an account yet." : nil))
+                           how: own.isEmpty ? "The person drops a statement from their bank's website (CSV, OFX or QFX) on the app, which makes the account and fills it in, or adds one by hand there. For a statement they have only as a PDF or on paper, add_statement makes the account from it." : nil))
 
         // Statements: what the bank says happened, which everything else is found in.
         let imported = transactions.filter { $0.importHash != nil }
@@ -101,7 +101,7 @@ extension AppData {
         }
         let statementsState: SetupStatus.State = imported.isEmpty ? .notYet : (!behind.isEmpty || !without.isEmpty ? .partly : .done)
         parts.append(.init(id: "statements", title: "Bank statements", state: statementsState, needed: true, summary: statements,
-                           how: statementsState == .done ? nil : "The person downloads each account's transactions from their bank's website as CSV, OFX or QFX (a few months is enough) and drops the files on the app window. A bank statement as a PDF can't be read yet."))
+                           how: statementsState == .done ? nil : "The person downloads each account's transactions from their bank's website as CSV, OFX or QFX (a few months is enough) and drops the files on the app window. For a statement they have only as a PDF or on paper, read it and use add_statement."))
 
         // What repeats, and still will.
         let regular = rulesStillRepeating(today: today)

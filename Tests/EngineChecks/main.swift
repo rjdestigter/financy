@@ -181,6 +181,12 @@ run("SetupStatusChecks.wholeHousehold") { SetupStatusChecks().wholeHousehold() }
 run("SetupStatusChecks.statementsBehind") { SetupStatusChecks().statementsBehind() }
 run("SetupStatusChecks.noAmounts") { try SetupStatusChecks().noAmounts() }
 run("SetupStatusChecks.listed") { SetupStatusChecks().listed() }
+run("ReadStatementChecks.addsUp") { try ReadStatementChecks().addsUp() }
+run("ReadStatementChecks.refusedWhenItDoesntAddUp") { try ReadStatementChecks().refusedWhenItDoesntAddUp() }
+run("ReadStatementChecks.makesTheAccount") { try ReadStatementChecks().makesTheAccount() }
+run("ReadStatementChecks.notTwice") { try ReadStatementChecks().notTwice() }
+run("ReadStatementChecks.findsTheAccount") { try ReadStatementChecks().findsTheAccount() }
+run("ReadStatementChecks.newerBalanceStays") { try ReadStatementChecks().newerBalanceStays() }
 run("ReadChecks.offByDefault") { try ReadChecks().offByDefault() }
 run("ReadChecks.balances") { try ReadChecks().balances() }
 run("ReadChecks.calendar") { try ReadChecks().calendar() }

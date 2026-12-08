@@ -167,6 +167,10 @@ public enum Importer {
         var unknown = Set<String>()
         let existing = Set(data.transactions.compactMap(\.importHash))
         var seenInFile: [String: Int] = [:]
+        // What an assistant read off a statement for these accounts (`add_statement`). A file's row for the same
+        // day and amount is the same transaction in the bank's own words, and isn't added beside it.
+        var read: [String: Int] = [:], seenPairs: [String: Int] = [:]
+        for t in data.transactions where wasRead(t) { read[pair(t.accountID, t.date, t.amount), default: 0] += 1 }
         let oldest = min(today.year - 3, rows.map(\.date.year).min() ?? today.year)
         let cal = BusinessCalendar(years: (oldest - 1)...(max(today.year, rows.map(\.date.year).max() ?? today.year) + 1), settings: data.settings)
         var touched = Set<UUID>()
@@ -183,6 +187,12 @@ public enum Importer {
             // A file's ids can repeat from one bank or account to the next, so they count only within the account.
             let hash = row.externalID.map { row.accountID == nil ? "ext|\(acct.id)|\($0)" : "ext|\($0)" } ?? "\(base)|\(n)"
             if existing.contains(hash) { record.duplicates += 1; continue }
+            if !read.isEmpty, row.externalID?.hasPrefix(readMark) != true {
+                let key = pair(acct.id, row.date, row.amount)
+                let nth = seenPairs[key, default: 0]
+                seenPairs[key] = nth + 1
+                if nth < read[key, default: 0] { record.duplicates += 1; continue }
+            }
 
             var t = Transaction(accountID: acct.id, date: row.date, payee: row.description, amount: row.amount,
                                 bankBalance: row.balance, importHash: hash)
