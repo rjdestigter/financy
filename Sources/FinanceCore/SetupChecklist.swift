@@ -26,6 +26,8 @@ public struct SetupChecklist: Sendable, Equatable {
     public var hasAccounts: Bool
     /// What repeats in the statements and isn't scheduled: the person ticks which to keep.
     public var regularWaiting: Bool
+    /// The statements are still being looked through, so whether anything waits isn't known yet.
+    public var regularLooking: Bool
 
     public func row(_ id: String) -> Row? { rows.first { $0.id == id } }
 }
@@ -71,16 +73,17 @@ extension AppData {
         if waiting, let found {
             repeats = "\(found) found repeating in your statements" + (regular.isEmpty ? "." : ", besides \(scheduled) already scheduled.")
                 + " Tick the ones to keep."
+        } else if found == nil, !transactions.isEmpty {
+            repeats = "Looking through your statements…" + (regular.isEmpty ? "" : " \(scheduled) scheduled so far.")
         } else if !regular.isEmpty {
             repeats = "\(scheduled) scheduled."
-        } else if found == nil, !transactions.isEmpty {
-            repeats = "Looking through your statements…"
         } else {
             repeats = transactions.isEmpty ? "Nothing yet. Financy finds them in your statements."
                                            : "Nothing repeats in your statements yet. It takes a few months of them."
         }
         rows.append(.init(id: "regularItems", title: "Regular pay and bills", detail: repeats,
-                          mark: waiting ? .needsYou : regular.isEmpty ? .notYet : .done, review: waiting ? .regular : nil))
+                          mark: waiting ? .needsYou : regular.isEmpty || (found == nil && !transactions.isEmpty) ? .notYet : .done,
+                          review: waiting ? .regular : nil))
 
         // Pay.
         let jobs = [payroll].compactMap { $0 } + (otherJobs ?? [])
@@ -106,6 +109,7 @@ extension AppData {
 
         return SetupChecklist(rows: rows,
                               isWaiting: own.isEmpty && rules.isEmpty && slips == 0 && mortgage == nil,
-                              hasAccounts: !own.isEmpty, regularWaiting: waiting)
+                              hasAccounts: !own.isEmpty, regularWaiting: waiting,
+                              regularLooking: found == nil && !transactions.isEmpty)
     }
 }

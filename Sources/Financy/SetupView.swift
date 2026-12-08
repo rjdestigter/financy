@@ -66,6 +66,10 @@ struct SetupView: View {
                 let list = model.checklist
                 if list?.hasAccounts != true {
                     SetupButton(title: "Use the wizard instead") { model.viaAssistant = false; model.step = .province }
+                } else if list?.regularLooking == true {
+                    // Which way on isn't known until the statements have been looked through: straight to the
+                    // forecast would schedule what's found without the person having seen it.
+                    SetupButton(title: "Reading your statements…", primary: true) {}.disabled(true)
                 } else if list?.regularWaiting == true {
                     // What repeats is ticked by the person, not taken as found: that step comes before the forecast.
                     SetupButton(title: "Check what repeats", primary: true) { model.step = .regular }

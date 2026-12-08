@@ -39,7 +39,7 @@ struct SetupChecklistChecks {
         d.settings.setupPending = true
         let found = { (d: AppData) in RegularItems.find(in: d).count }
         var list = d.setupChecklist(today: today, found: found(d), provinceConfirmed: false)
-        expect(!list.isWaiting && list.hasAccounts && list.regularWaiting)
+        expect(!list.isWaiting && list.hasAccounts && list.regularWaiting && !list.regularLooking)
         let accounts = list.row("accounts")
         expect(accounts?.mark == .done && accounts?.review == nil, "\(String(describing: accounts?.mark))")
         expect(accounts?.detail.hasPrefix("3 accounts: Everyday Chequing, Rewards Visa, Rainy Day Savings.") == true
@@ -51,9 +51,18 @@ struct SetupChecklistChecks {
         let looking = d.setupChecklist(today: today, found: nil, provinceConfirmed: false)
         expect(looking.row("regularItems")?.mark == .notYet && looking.row("regularItems")?.review == nil && !looking.regularWaiting
                && looking.row("regularItems")?.detail.hasPrefix("Looking through") == true, looking.row("regularItems")?.detail ?? "")
+        // The way on to the forecast waits for the answer: what's found has to be seen before it's scheduled.
+        expect(looking.regularLooking)
+        var empty = Seed.blank(today: today)
+        empty.awaitSetup(timeZone: "Nowhere/Unknown")
+        expect(!empty.setupChecklist(today: today, found: nil, provinceConfirmed: false).regularLooking, "nothing to look through")
 
         // The assistant schedules the sure ones: the one seen twice still waits for the person.
         try schedule(&d, ["everySureOne": true])
+        // Looked through again after that, it isn't called done until it's known nothing more is found.
+        let again = d.setupChecklist(today: today, found: nil, provinceConfirmed: false)
+        expect(again.regularLooking && again.row("regularItems")?.mark == .notYet
+               && again.row("regularItems")?.detail == "Looking through your statements… 1 income, 3 bills and payments scheduled so far.", again.row("regularItems")?.detail ?? "")
         list = d.setupChecklist(today: today, found: found(d), provinceConfirmed: false)
         regular = list.row("regularItems")
         expect(regular?.mark == .needsYou && regular?.detail == "1 found repeating in your statements, besides 1 income, 3 bills and payments already scheduled. Tick the ones to keep.", regular?.detail ?? "")
