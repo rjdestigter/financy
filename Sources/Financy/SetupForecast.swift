@@ -211,9 +211,11 @@ struct SetupForecast: View {
         let account = forecast.account
         let made = model.accounts.first { $0.id == account.id }
         if startMissing(account) { return "The file has no balance: go back to Your accounts and type it in" }
-        // One that wasn't made here was there already, from a statement an assistant read.
         if let made, made.files.isEmpty || model.balanceWasTyped(made) { return "As you typed it in" }
         let dated = "\(Day.monthNames[account.balanceDate.month - 1]) \(account.balanceDate.day)"
+        // One that wasn't made here was there already. A statement an assistant read may have given its balance,
+        // or it may be the account a new profile starts with, put to use: where the figure came from isn't known.
+        guard made != nil else { return forecast.movedSince ? "Its balance of \(dated), and what's come since" : "Its balance as of \(dated)" }
         return forecast.movedSince ? "Your statement's balance of \(dated), and what's come since" : "As of your last statement, \(dated)"
     }
 
