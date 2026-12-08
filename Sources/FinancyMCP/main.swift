@@ -110,13 +110,13 @@ func noticed(_ fingerprint: String?) {
 }
 
 /// Checks the app's list now and then while the AI app is idle, so a change is announced before it next uses it.
+/// Each check sets up the next one. It used to be an endless loop on its own thread, which the optimiser in
+/// Swift 6.3 (Xcode 26) never finished compiling in a release build.
 func watch() {
     guard watchInterval > 0 else { return }
-    Thread.detachNewThread {
-        while true {
-            Thread.sleep(forTimeInterval: watchInterval)
-            if let c = appCatalogue() { noticed(c.fingerprint) }
-        }
+    DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + watchInterval) {
+        if let c = appCatalogue() { noticed(c.fingerprint) }
+        watch()
     }
 }
 
