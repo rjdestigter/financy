@@ -74,8 +74,11 @@ struct SettingsView: View {
                 assistants
             }
             .id("assistants")
-            SettingsSection(title: "Your data", detail: "Stored only on this Mac. Bank statements you import yourself; only Wealthsimple is read directly, when you've signed in.", last: true) {
+            SettingsSection(title: "Your data", detail: "Stored only on this Mac. Bank statements you import yourself; only Wealthsimple is read directly, when you've signed in.") {
                 dataSection
+            }
+            SettingsSection(title: "About Financy", detail: "What its figures are, and aren't.", last: true) {
+                about
             }
         }
         .onAppear { scrollToCategories(proxy); scrollToAssistants(proxy) }
@@ -248,11 +251,34 @@ struct SettingsView: View {
         }
     }
 
+    @ViewBuilder var about: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let version = AboutFinancy.version {
+                Text("Version \(version)").font(Typo.bodyMedium).foregroundStyle(Palette.ink)
+            }
+            Text(Disclaimer.estimate).font(Typo.body).foregroundStyle(Palette.mute).lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        }
+    }
+
     func saveCopy() {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "Financy backup \(Day.today()).json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try DataFile(url: url).save(store.data) } catch { store.message = "Couldn't save the copy: \(error.localizedDescription)" }
+    }
+}
+
+/// The app's version, and its About window with the notice about its figures in it.
+enum AboutFinancy {
+    /// Nil when run as a bare executable, outside the app bundle.
+    static var version: String? { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String }
+
+    @MainActor static func show() {
+        let notice = NSAttributedString(string: Disclaimer.estimate, attributes: [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+            .foregroundColor: NSColor.secondaryLabelColor])
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: notice])
     }
 }
 

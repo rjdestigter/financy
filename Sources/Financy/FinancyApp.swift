@@ -18,6 +18,9 @@ struct FinancyApp: App {
         .defaultSize(width: 1360, height: 900)
         .windowToolbarStyle(.unified)
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About Financy") { AboutFinancy.show() }
+            }
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { store.open(.settings) }.keyboardShortcut(",", modifiers: [.command])
                     .disabled(store.settingUp)

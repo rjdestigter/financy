@@ -329,6 +329,8 @@ struct PayView: View {
             }
             Text("Federal and Alberta tax with the basic personal amounts, CPP, EI and Canada employment credits. Other credits (donations, medical, tuition) aren't counted, so a real return may come out a little better.")
                 .font(Typo.secondary).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+            // In the darker of the two greys: this one is a caution, and has to be readable.
+            Text(Disclaimer.short).font(Typo.secondary).foregroundStyle(Palette.mute).padding(.top, 4)
         }
     }
 }
