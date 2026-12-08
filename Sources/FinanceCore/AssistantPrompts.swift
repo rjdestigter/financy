@@ -21,14 +21,15 @@ extension AssistantTools {
     public static let prompts: [AssistantPrompt] = [
         AssistantPrompt(
             name: "set_up_financy", title: "Set up Financy",
-            description: "Sets Financy up from the documents you attach: bank and card statements, pay statements and utility bills.",
+            description: "Sets Financy up from the documents you attach: bank and card statements, pay statements, utility bills and a mortgage statement.",
             text: """
-            Help me set up Financy. I'm attaching what I have: bank and card statements, pay statements and utility bills.
+            Help me set up Financy. I'm attaching what I have: bank and card statements, pay statements, utility bills and, if I have one, my mortgage statement.
 
             Start with get_setup_status and work down what's missing, the parts a forecast needs first:
             - Add each bank or card statement with add_statement, every row as printed.
             - Once the statements are in, call find_regular_items, show me what repeats and ask which to keep. Schedule only the ones I say, with schedule_regular_items.
             - Add each pay statement with add_pay_statement, and set up each utility bill with set_up_biller.
+            - Set up my mortgage from its statement with set_up_mortgage, after the bank account it's paid from is in. Tell me the month it says it's paid off, so I can hold it against the statement.
             - Where something has to be done in the app itself, tell me what to do and wait for me.
 
             Don't guess a figure you can't read: ask me. When you're done, call get_setup_status again and tell me what's set up and what's left.

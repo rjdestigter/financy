@@ -105,6 +105,9 @@ Only the Command Line Tools are needed, not Xcode.
     file, and neither it nor a later download of the same account adds a transaction twice.
   - `AssistantRegular`: `find_regular_items` and `schedule_regular_items`, the setup's "What repeats" step for an
     assistant: what repeats in the statements, then the ones the person keeps made into scheduled items.
+  - `AssistantMortgage`: `set_up_mortgage`, the mortgage from its statement: what's owed, the rate, the payment
+    and when it's made. Refused when the payment wouldn't cover its own interest. It replaces a scheduled item
+    that was the same payment and ties the payments already in the statements to the mortgage.
   - `SetupChecklist`: what the first-run setup lists when an assistant is doing the setup (`SetupAssistant` is its
     screen): each part of the household as done, waiting for the person's OK, or not there yet, in words for the
     person. `SetupStatus` covers the same ground in words for the assistant.

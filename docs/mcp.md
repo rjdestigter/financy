@@ -92,6 +92,9 @@ turn the Financy connector off and on in it.
   how much. It isn't behind either switch, like `set_up_biller`; the banner's Undo takes it back, and each item
   can be changed or removed on the Scheduled screen. The assistant is told to show you the list and schedule
   only what you keep (`Sources/FinanceCore/AssistantRegular.swift`).
+- `set_up_mortgage`: the mortgage, from its statement: what's owed and as of when, the rate, the regular payment
+  and when it's made. Refused when the payment wouldn't cover its own interest. See "A mortgage from its
+  statement" below.
 
 ### Reading (off until you turn it on)
 
@@ -142,8 +145,8 @@ The server also offers prompts (MCP `prompts/list` and `prompts/get`): things to
 remember a sentence. An AI app that supports them lists them where it lists what its connectors offer. Picking
 one puts its text in the conversation as your own request, and you attach the documents it's about.
 
-- **Set up Financy** (`set_up_financy`): works down `get_setup_status` with the statements, pay statements and
-  bills you attach, and asks which regular items to keep before scheduling any.
+- **Set up Financy** (`set_up_financy`): works down `get_setup_status` with the statements, pay statements,
+  bills and mortgage statement you attach, and asks which regular items to keep before scheduling any.
 - **What's left to set up?** (`whats_left`): what's there and what's missing, with no amounts.
 - **Add a bank or card statement**, **Add a pay statement**, **Add a bill**, **Add a receipt**: one document each.
 
@@ -247,6 +250,43 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_recei
   the balance.
 - It isn't behind either switch below. Like a receipt or a bill, it adds what you handed over and shows nothing
   back but counts.
+
+## A mortgage from its statement
+
+`set_up_mortgage` makes the mortgage the Mortgage screen shows, from what an assistant read off the lender's
+yearly statement, a renewal letter or the mortgage's page on the bank's website. `ReadMortgage` and
+`AppData.setUpMortgage` in `Sources/FinanceCore/AssistantMortgage.swift`. It is the only way to make one: the
+Mortgage screen changes a mortgage that's there, and has nothing yet for starting one by hand.
+
+- **What it takes.** What's owed and the day that's as of, the yearly rate in percent, fixed or variable, the
+  regular payment (the whole amount leaving the bank account) and the part of it that's property tax, how often
+  it's paid (monthly, twice a month, every two weeks, weekly) and the date of one payment. Optional: the account
+  it's paid from, how the payment reads on that account's statement, the original amount, the term and its dates.
+- **The guard.** A payment that doesn't cover its own interest at that rate and balance is refused, changing
+  nothing: a figure was misread, or the payment is made more often than was said. A rate under 0.25% or over 25%
+  is refused too (0.0429 sent for 4.29%). The answer then gives the month it's paid off and the next payment's
+  interest and principal, to hold against the statement. That's a weaker guard than a bank statement's, which
+  has to add up to the cent: a mortgage statement has no such sum on it.
+- **The balance's date.** Interest is counted from a payment day (`MortgageConfig.balanceDate`), so a balance as
+  of the 30th is held as of the last payment up to then. That's right as long as nothing else was paid in
+  between. When the mortgage's account already shows a newer balance than the statement's, the newer one is kept.
+- **Its accounts.** The mortgage's own account is the mortgage account with that name, or the only one, and is
+  made when there's none. The payment comes out of the bank account named, or the only chequing account;
+  with two and none named it asks. During the first-run setup the empty account a new profile starts with
+  doesn't count: the bank account's statement goes in first.
+- **Not counted twice.** A scheduled item for the same amount, as often, from the same account is the mortgage
+  payment found in the statements earlier: it's removed, and the mortgage's own payment takes its place
+  (the answer and the banner name it). When the item and the tool both say how the payment reads on the
+  statement, the wording has to agree, so rent of the same amount stays. Payments already in the statements for exactly that amount, near a day
+  one was due, are tied to the mortgage and split into interest, principal and property tax, so
+  `find_regular_items` no longer offers them. Without the payment's wording to go by, only one within three
+  days of its date is taken.
+- **One mortgage.** The app holds one. With one set up already the tool says so and changes nothing. A car loan
+  or line of credit is an account like any other: `add_statement`, and its payment is found with the rest.
+- **Undo.** The banner's Undo takes back all of it: the mortgage, its account if one was made, the scheduled
+  item it replaced, and the ties.
+- It isn't behind either switch. It adds what you handed over; what it says back is worked out from those
+  figures, plus the names of the accounts and of any scheduled item it replaced.
 
 ## Pay statements
 

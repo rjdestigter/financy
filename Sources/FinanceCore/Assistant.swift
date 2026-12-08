@@ -69,7 +69,9 @@ public enum AssistantTools {
     row out; if it's refused, read the statement again. A file from the bank's website (CSV, OFX or QFX) is \
     better dropped on the app by the user. Once statements are in, find_regular_items lists what repeats in them \
     (pay, rent, bills, subscriptions) that isn't scheduled yet: show the user the list, and schedule the ones they \
-    keep with schedule_regular_items. That's what gives a new household its forecast.
+    keep with schedule_regular_items. That's what gives a new household its forecast. set_up_mortgage takes a \
+    mortgage's terms off its statement (what's owed, the rate, the payment and when it's made); it's refused when \
+    the payment wouldn't cover its own interest, which means something was misread.
     """
 
     nonisolated(unsafe) static let day: [String: Any] = ["type": "string", "description": "yyyy-mm-dd"]
@@ -206,6 +208,7 @@ public enum AssistantTools {
             statementTool,
             regularTools[0],
             regularTools[1],
+            mortgageTool,
             ["name": "list_receipts",
              "description": "Receipts in the app: those waiting for their statement, and the latest ones matched to a transaction.",
              "inputSchema": ["type": "object", "properties": [String: Any]()],
@@ -285,6 +288,7 @@ extension AppData {
         case "add_statement": return try assistantAddStatement(args, today: today, client: client)
         case "find_regular_items": return assistantFindRegularItems()
         case "schedule_regular_items": return try assistantScheduleRegularItems(args)
+        case "set_up_mortgage": return try assistantSetUpMortgage(args, today: today)
         case "list_receipts": return AssistantResult(text: assistantReceipts())
         case "remove_receipt": return try assistantRemoveReceipt(args)
         default: throw AssistantError("There's no tool called \(name).")

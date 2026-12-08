@@ -101,10 +101,12 @@ extension AppData {
                                                   : "\(list(billers.map(\.name))): set up from \(billers.count == 1 ? "its bill" : "their bills").",
                           mark: billers.isEmpty ? .notYet : .done))
 
-        // A mortgage: by hand for now.
-        rows.append(.init(id: "mortgage", title: "Mortgage or loan",
-                          detail: mortgage != nil ? "A mortgage is set up."
-                                                  : "An assistant can't add this yet. Add it by hand after setup, on the Mortgage screen.",
+        // A mortgage, from its statement.
+        rows.append(.init(id: "mortgage", title: "Mortgage",
+                          detail: mortgage.map { m in
+                              "Set up from its statement" + (account(m.payFromAccountID).map { ", paid from \($0.name)." } ?? ".")
+                                  + " Its terms are on the Mortgage screen."
+                          } ?? "None yet. Your mortgage statement gives what's owed, the rate and the payment. Skip it if you don't have one.",
                           mark: mortgage != nil ? .done : .notYet))
 
         return SetupChecklist(rows: rows,

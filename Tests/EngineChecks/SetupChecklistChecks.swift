@@ -72,7 +72,7 @@ struct SetupChecklistChecks {
         expect(regular?.mark == .done && regular?.review == nil && !list.regularWaiting && regular?.detail == "1 income, 4 bills and payments scheduled.", regular?.detail ?? "")
         // Nothing an assistant can't add is called done.
         expect(list.row("pay")?.mark == .notYet && list.row("bills")?.mark == .notYet && list.row("mortgage")?.mark == .notYet)
-        expect(list.row("mortgage")?.detail.contains("by hand") == true)
+        expect(list.row("mortgage")?.detail.contains("mortgage statement") == true)
     }
 
     /// A household with everything in it: every row is done and none asks for anything.

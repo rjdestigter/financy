@@ -31,12 +31,14 @@ struct MortgageView: View {
                 }
                 .background(Palette.bg)
             } else {
-                EmptyState(title: "No mortgage set up", message: "Add a mortgage account in Settings to see its schedule here.",
+                EmptyState(title: "No mortgage set up", message: "An AI assistant connected to Financy can set it up from your mortgage statement. Connect one in Settings, under AI assistants.",
                            systemImage: "house")
             }
         }
         .navigationTitle("Mortgage")
-        .navigationSubtitle(store.data.mortgage.map { "\($0.termName), renews \($0.renewalDate?.medium ?? "—")" } ?? "")
+        .navigationSubtitle(store.data.mortgage.map { m in
+            [m.termName.isEmpty ? nil : m.termName, m.renewalDate.map { "renews \($0.medium)" }].compactMap { $0 }.joined(separator: ", ")
+        } ?? "")
     }
 
     var m: MortgageConfig { store.data.mortgage! }
