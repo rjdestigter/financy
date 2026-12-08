@@ -76,6 +76,64 @@ struct PayProvinceChecks {
         expect(back.payroll?.statements.first?.items.contains { $0.kind == .qpip } == true, "kept in the file")
     }
 
+    /// QPIP goes by the newest statement of all, not the last mid-month or month-end one: once the year's maximum
+    /// is reached it's off every pay until January, when it starts again.
+    func qpipStopsAtItsMaximum() throws {
+        var d = household(.quebec, employer: "Atelier Nord")
+        var mid = quebecStatement
+        mid["payDate"] = "2026-11-13"
+        _ = try d.runAssistantTool("add_pay_statement", mid, today: today, documents: nil)
+        func ahead(_ d: AppData) -> [PayStatement] {
+            d.pays(of: d.jobs[0], through: Day(2027, 1, 31)).values.filter { !$0.isStatement && $0.pay.payDate > Day(2026, 11, 13) }
+                .map(\.pay).sorted { $0.payDate < $1.payDate }
+        }
+        expect(ahead(d).filter { $0.payDate.year == 2026 }.allSatisfy { $0.total(.qpip) == 1_482 }, "carried while it's still coming off")
+
+        // The month-end statement has reached the maximum: no QPIP line, and that much more deposited.
+        var end = quebecStatement
+        end["net"] = 2035.70
+        end["items"] = (end["items"] as? [[String: Any]] ?? []).filter { $0["kind"] as? String != "qpip" }
+        _ = try d.runAssistantTool("add_pay_statement", end, today: today, documents: nil)
+        let pays = ahead(d).filter { $0.payDate > payDate }
+        let december = pays.filter { $0.payDate.year == 2026 }, january = pays.filter { $0.payDate.year == 2027 }
+        expect(december.count == 2 && december.allSatisfy { $0.total(.qpip) == 0 }, "none on either December pay: \(december.map { $0.total(.qpip) })")
+        expect(january.count == 2 && january.allSatisfy { $0.total(.qpip) == 1_482 && $0.items.contains { $0.name == "RQAP" } },
+               "back in January: \(january.map { $0.total(.qpip) })")
+        expect(pays.allSatisfy { $0.computedNet == $0.net })
+    }
+
+    /// An employer's match on a statement in French is still the employer's RRSP: learned as a rate, counted with
+    /// the RRSP that comes off taxable income, and insurable.
+    func employerMatchInFrench() throws {
+        let match = PayItem(name: "Cotisation REER employeur", kind: .benefit, amount: 9_000)
+        expect(match.isEmployerRRSP && match.isInsurable, "REER is RRSP")
+        expect(!PayItem(name: "Assurance vie", kind: .benefit, amount: 1_000).isEmployerRRSP)
+        expect(!PayItem(name: "Career development", kind: .benefit, amount: 1_000).isEmployerRRSP, "REER inside another word doesn't count")
+        expect(PayItem(name: "REER-employeur", kind: .benefit, amount: 1_000).isEmployerRRSP && PayItem(name: "Er Rrsp", kind: .benefit, amount: 1_000).isEmployerRRSP)
+        expect(!PayItem(name: "REER", kind: .rrsp, amount: 9_000).isEmployerRRSP, "your own contribution isn't the employer's")
+
+        var d = household(.quebec, employer: "Atelier Nord")
+        var s = quebecStatement
+        s["items"] = (s["items"] as? [[String: Any]] ?? []) + [["name": "Cotisation REER employeur", "kind": "benefit", "amount": 90.00]]
+        _ = try d.runAssistantTool("add_pay_statement", s, today: today, documents: nil)
+        expect(abs((d.payroll?.employerRRSPRate ?? 0) - 0.03) < 0.000_001, "3% of 3,000: \(d.payroll?.employerRRSPRate ?? 0)")
+        let next = d.pays(of: d.jobs[0], through: payDate.adding(days: 20)).values.first { !$0.isStatement && $0.pay.payDate > payDate }?.pay
+        expect(next?.items.first { $0.kind == .benefit }?.name == "Cotisation REER employeur" && next?.total(.benefit) == 9_000, "the match is on the next pay")
+        // Outside Quebec, where EI is compared, the match counts as insurable there too.
+        var on = household(.ontario, employer: "Harbour Design")
+        let c = PayrollEngine.statutory(gross: 300_000, benefits: 9_000, insurable: 9_000, rrsp: 9_000, ytd: PayYearToDate(), periods: 24,
+                                        tables: .year(payDate.year))
+        func dollars(_ cents: Cents) -> Double { Double(cents) / 100 }
+        let args: [String: Any] = ["employer": "Harbour Design", "payDate": payDate.description, "net": dollars(300_000 - c.tax - c.cpp - c.ei),
+                                   "items": [["name": "Salaire", "kind": "earning", "amount": 3000.00],
+                                             ["name": "Impôt", "kind": "incomeTax", "amount": dollars(c.tax)],
+                                             ["name": "RPC", "kind": "cpp", "amount": dollars(c.cpp)],
+                                             ["name": "AE", "kind": "ei", "amount": dollars(c.ei)],
+                                             ["name": "Cotisation REER employeur", "kind": "benefit", "amount": 90.00]]]
+        let r = try on.runAssistantTool("add_pay_statement", args, today: today, documents: nil)
+        expect(r.text.contains("agrees with its CPP and EI to the cent"), r.text)
+    }
+
     /// Outside Alberta and Quebec, CPP and EI are compared and income tax isn't: the calculator has Alberta's.
     func otherProvinces() throws {
         var d = household(.ontario, employer: "Harbour Design")
