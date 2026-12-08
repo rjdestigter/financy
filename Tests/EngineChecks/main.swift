@@ -168,6 +168,7 @@ run("SnapshotChecks.pastBalances") { SnapshotChecks().pastBalances() }
 run("SnapshotChecks.totals") { SnapshotChecks().totals() }
 run("SnapshotChecks.weekStarts") { SnapshotChecks().weekStarts() }
 run("RelayChecks.toolList") { RelayChecks().toolList() }
+run("RelayChecks.prompts") { RelayChecks().prompts() }
 run("RelayChecks.versions") { try RelayChecks().versions() }
 run("RelayChecks.socketRoundTrip") { try RelayChecks().socketRoundTrip() }
 run("RelayChecks.inbox") { try RelayChecks().inbox() }
