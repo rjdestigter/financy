@@ -195,6 +195,20 @@ struct ReadStatementChecks {
         expect(d.accounts[0].balance == 90_000 && d.accounts[0].balanceDate == Day(2026, 12, 5) && d.transactions.count == 5)
         expect(r.text.contains("balance was left as it is: the app has a newer one, as of Dec 5, 2026"), r.text)
         expect(ProjectionEngine.currentBalance(d.accounts[0], d.transactions, today: today) == 90_000, "rows from before the balance don't move it")
+
+        // The account a new profile starts with holds nothing, as of the day it was made. That isn't a newer
+        // balance: the first statement for it gives it one.
+        var new = Seed.blank(today: today)
+        expect(new.accounts.count == 1 && new.accounts[0].balance == 0 && new.accounts[0].balanceDate > Day(2026, 11, 30))
+        let first = try add(&new, chequing)
+        expect(new.accounts.count == 1 && new.accounts[0].balance == 168_138 && new.accounts[0].balanceDate == Day(2026, 11, 30), "\(new.accounts[0].balance) as of \(new.accounts[0].balanceDate)")
+        expect(first.text.contains("Chequing now shows the statement's closing balance, as of Nov 30, 2026"), first.text)
+        expect(ProjectionEngine.currentBalance(new.accounts[0], new.transactions, today: today) == 168_138)
+        // Once it has one, an older statement goes in behind it like any other.
+        let older: [String: Any] = ["account": ["name": "Chequing", "kind": "chequing"], "from": "2026-10-01", "to": "2026-10-31",
+                                    "openingBalance": 1250.00, "closingBalance": 1200.00, "rows": [row("2026-10-09", "PHARMACY", -50.00)]]
+        _ = try add(&new, older)
+        expect(new.accounts[0].balance == 168_138 && new.accounts[0].balanceDate == Day(2026, 11, 30) && new.transactions.count == 6)
     }
 
     /// The end of a number is its end, not four digits somewhere inside a longer one. And a name two accounts

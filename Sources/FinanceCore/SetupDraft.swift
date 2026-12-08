@@ -265,13 +265,28 @@ public struct SetupDraft: Sendable {
     public static func finish(_ built: Built, keeping items: [RegularItem], starter: [Account]) -> AppData {
         var data = built.data
         if data.accounts.isEmpty { data.accounts = starter }
-        // Items found in an earlier working-out of the same statements point at that one's transactions. They're
-        // looked up again here, so what's scheduled is tied to the transactions that are kept.
+        // An item is kept as it was found, and the data may have moved on since. Items found in an earlier
+        // working-out of the same statements point at that one's transactions; and while the setup was on screen
+        // something else (an assistant) may have scheduled one already, which ties its transactions to that.
+        // When any isn't as it was found, each is looked up among what's found now: by the transactions it
+        // shares when its own are still here, by its id when they were made afresh. One that's no longer found
+        // is left out, so what's scheduled is tied to the transactions that are kept and nothing is scheduled twice.
         var items = items
         let here = Set(data.transactions.map(\.id))
-        if items.contains(where: { item in item.transactionIDs.contains { !here.contains($0) } }) {
-            let again = Dictionary(RegularItems.find(in: data).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            items = items.compactMap { again[$0.id] }
+        let open = Set(data.transactions.filter { $0.ruleID == nil }.map(\.id))
+        if items.contains(where: { !open.isSuperset(of: $0.transactionIDs) }) {
+            var now = RegularItems.find(in: data)
+            items = items.compactMap { item in
+                let mine = Set(item.transactionIDs)
+                let at: Int?
+                if mine.isDisjoint(with: here) {
+                    at = now.firstIndex { $0.id == item.id }
+                } else {
+                    func shared(_ i: Int) -> Int { now[i].transactionIDs.filter(mine.contains).count }
+                    at = now.indices.filter { shared($0) > 0 }.max { shared($0) < shared($1) }
+                }
+                return at.map { now.remove(at: $0) }
+            }
         }
         for item in items { data.schedule(item) }
         data.settings.setupPending = nil

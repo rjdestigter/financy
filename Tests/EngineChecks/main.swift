@@ -181,6 +181,13 @@ run("SetupStatusChecks.wholeHousehold") { SetupStatusChecks().wholeHousehold() }
 run("SetupStatusChecks.statementsBehind") { SetupStatusChecks().statementsBehind() }
 run("SetupStatusChecks.noAmounts") { try SetupStatusChecks().noAmounts() }
 run("SetupStatusChecks.listed") { SetupStatusChecks().listed() }
+run("AssistantRegularChecks.findsWithoutAmounts") { try AssistantRegularChecks().findsWithoutAmounts() }
+run("AssistantRegularChecks.schedulesWhatIsKept") { try AssistantRegularChecks().schedulesWhatIsKept() }
+run("AssistantRegularChecks.everySureOne") { try AssistantRegularChecks().everySureOne() }
+run("AssistantRegularChecks.refusalsAndStatus") { try AssistantRegularChecks().refusalsAndStatus() }
+run("AssistantRegularChecks.idsSayNothing") { try AssistantRegularChecks().idsSayNothing() }
+run("AssistantRegularChecks.oneOfTwoAlike") { try AssistantRegularChecks().oneOfTwoAlike() }
+run("AssistantRegularChecks.keptInTheSetupToo") { try AssistantRegularChecks().keptInTheSetupToo() }
 run("ConnectChecks.makesTheFile") { try ConnectChecks().makesTheFile() }
 run("ConnectChecks.addsToTheList") { try ConnectChecks().addsToTheList() }
 run("ConnectChecks.keepsTheLayout") { try ConnectChecks().keepsTheLayout() }

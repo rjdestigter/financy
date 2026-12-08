@@ -77,6 +77,21 @@ turn the Financy connector off and on in it.
   the whole statement is refused and nothing is added; the refusal says by how much it's out. A statement that
   adds up goes in the way a dropped file does (`Importer.apply`): filed by your payee rules, matched to scheduled
   items, listed on the Import screen as "read by" the assistant. See "Statements an assistant read" below.
+- `find_regular_items`: what repeats in the transactions and isn't scheduled yet (pay, rent, subscriptions, bills,
+  regular transfers), from the same finder as the first-run setup's "What repeats" step (`RegularItems.find`).
+  For each: a name, whether it's income, a bill or payment, or a transfer, the account, how often, how many times
+  it was seen and when last, and whether that's enough to be sure (three times or more). It changes nothing.
+  **It gives payees' names and how often, with neither switch on; amounts only when reading is on.** The `id`
+  it gives each is made from the oldest transaction the item was found in (`AppData.foundID`), not the finder's
+  own id, which can carry an amount: nothing can be read from it, and an item keeps it when another like it is
+  scheduled.
+- `schedule_regular_items`: makes found items into scheduled items: the ones named (by the id
+  `find_regular_items` gave, or a name only one of them has), or every sure one with `everySureOne`. Each is tied
+  to the transactions it was found in, so they aren't expected again (`AppData.schedule`). Once scheduled an item
+  is no longer found, so it can't be scheduled twice. The answer names what was scheduled and how often, never
+  how much. It isn't behind either switch, like `set_up_biller`; the banner's Undo takes it back, and each item
+  can be changed or removed on the Scheduled screen. The assistant is told to show you the list and schedule
+  only what you keep (`Sources/FinanceCore/AssistantRegular.swift`).
 
 ### Reading (off until you turn it on)
 
@@ -198,7 +213,8 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_recei
   with the statement's closing balance; the answer says so, and names the accounts that were there in case it
   should have been one of them. Only the last four digits are kept, whatever was sent.
 - **The balance.** The closing balance becomes the account's balance as of the statement's last day, unless the
-  app already has a balance from a later day, which is left alone. A card's or loan's balances are sent as what's
+  app already has a balance from a later day, which is left alone. The account a new profile starts with, while
+  nothing has used it, has no balance of its own: the first statement for it gives it one. A card's or loan's balances are sent as what's
   owed, the way the statement prints them.
 - **Nothing twice.** A row is the same transaction as one already in the account when the date and amount are
   the same; the description isn't compared, because a PDF and a download word it differently. Two alike on a day
