@@ -1,6 +1,6 @@
 name: Checks
 
-# Builds the app, the connector and the checks, then runs the checks, on every pull request and on main.
+# On every pull request and on main: runs the checks, and builds the app with last year's Xcode as well.
 # The checks are a program (Tests/EngineChecks) that exits with an error when any of them fails.
 
 on:
@@ -20,11 +20,10 @@ concurrency:
 
 jobs:
   checks:
-    name: Build and check
-    # GitHub's current Mac, with full Xcode 26: an older compiler than the Command Line Tools the app is developed
-    # with, so this also shows it builds for someone who has Xcode. (GitHub's xcode-27 runners match the
-    # development toolchain, but a job waiting for one was dropped the second time it was tried.)
-    runs-on: macos-26
+    name: Checks
+    # The toolchain the app is developed with (Swift 6.4). With Xcode 26's compiler the checks program didn't
+    # finish compiling in 24 minutes, so they aren't run there.
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,3 +45,22 @@ jobs:
           grep -E "✘|failed|passed" checks.txt || true
           echo "$(grep -c '^✔' checks.txt) checks passed, $(grep -c '^✘' checks.txt) failed" >> "$GITHUB_STEP_SUMMARY"
           exit "${status:-0}"
+
+  older-xcode:
+    name: Builds with Xcode 26
+    # GitHub's current Mac, with full Xcode 26 (Swift 6.3): the app and its connector, as scripts/build-app.sh
+    # makes them. Its compiler gives up on expressions the newer one gets through, which is what this catches.
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          swift --version
+
+      - name: Build the app
+        run: scripts/build-app.sh
