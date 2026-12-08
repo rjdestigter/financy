@@ -136,6 +136,23 @@ it. When what's meant isn't clear
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
 still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many.
 
+## Ready-made prompts
+
+The server also offers prompts (MCP `prompts/list` and `prompts/get`): things to ask for by name, so nobody has to
+remember a sentence. An AI app that supports them lists them where it lists what its connectors offer. Picking
+one puts its text in the conversation as your own request, and you attach the documents it's about.
+
+- **Set up Financy** (`set_up_financy`): works down `get_setup_status` with the statements, pay statements and
+  bills you attach, and asks which regular items to keep before scheduling any.
+- **What's left to set up?** (`whats_left`): what's there and what's missing, with no amounts.
+- **Add a bank or card statement**, **Add a pay statement**, **Add a bill**, **Add a receipt**: one document each.
+
+They come from the running app with the tool list (`AssistantTools.prompts` in
+`Sources/FinanceCore/AssistantPrompts.swift`) and are part of the same fingerprint, so a server an AI app
+started before an update offers the new ones and says when they change. Each says what to do and in what order,
+and leaves how to the tools' own descriptions: a prompt names only tools that exist, which a check holds it to.
+None takes arguments, and none turns on reading or changes: those stay the switches in Settings.
+
 ## Connecting it
 
 In the app: **Settings → AI assistants → Connect an Assistant…**, or the same button on the last step of the

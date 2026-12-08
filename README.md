@@ -105,6 +105,8 @@ Only the Command Line Tools are needed, not Xcode.
     file, and neither it nor a later download of the same account adds a transaction twice.
   - `AssistantRegular`: `find_regular_items` and `schedule_regular_items`, the setup's "What repeats" step for an
     assistant: what repeats in the statements, then the ones the person keeps made into scheduled items.
+  - `AssistantPrompts`: the ready-made prompts the connector offers by name ("Set up Financy", "Add a pay
+    statement"): what to ask an assistant for, in step with the tools they name.
   - `AssistantConnect`: adds the entry that starts financy-mcp to an AI app's settings file (Claude's desktop app),
     in the file's own layout and changing nothing else, after the app has shown it. `ConnectView` is its sheet.
   - `AssistantSocket`: the local socket (finances.sock beside the data file) the app listens on for financy-mcp.
