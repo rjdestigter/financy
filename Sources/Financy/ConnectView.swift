@@ -56,6 +56,9 @@ struct ConnectSheet: View {
     var close: () -> Void
     private let standingState = State<AssistantConnect.Standing?>(initialValue: nil)
     private var standing: AssistantConnect.Standing? { get { standingState.wrappedValue } nonmutating set { standingState.wrappedValue = newValue } }
+    /// The change a click would make, as it's shown.
+    private let planState = State<AssistantConnect.Change?>(initialValue: nil)
+    private var plan: AssistantConnect.Change? { get { planState.wrappedValue } nonmutating set { planState.wrappedValue = newValue } }
     /// What the click just did.
     private let doneState = State<String?>(initialValue: nil)
     private var done: String? { get { doneState.wrappedValue } nonmutating set { doneState.wrappedValue = newValue } }
@@ -136,7 +139,8 @@ struct ConnectSheet: View {
                 note("Claude’s desktop app doesn’t look to be on this Mac. Once it’s installed and has been opened once, come back here.")
             case .noFile, .absent:
                 note("Financy will add this to Claude’s settings file and change nothing else in it:")
-                CodeBlock(text: AssistantConnect.snippet(command: connector))
+                // Under the name it will really have: another server may already be called financy.
+                CodeBlock(text: AssistantConnect.snippet(name: plan?.name ?? AssistantConnect.name, command: connector))
                 note(config.path + (standing == .absent ? "\nA copy of the file as it is now is kept beside it." : ""))
                 Button("Add to Claude’s Settings") { connect(config) }.buttonStyle(.borderedProminent)
             case let .elsewhere(name, command):
@@ -163,11 +167,13 @@ struct ConnectSheet: View {
 
     func look() {
         standing = ConnectTarget.claudeConfig.map { AssistantConnect.standing(at: $0, connector: connector) }
+        plan = ConnectTarget.claudeConfig.flatMap { AssistantConnect.plan(at: $0, connector: connector) }
     }
 
     func connect(_ config: URL) {
         do {
-            let change = try AssistantConnect.connect(at: config, connector: connector, today: Store.currentDay())
+            // Only the change that was shown is made: if the file has moved on, it's shown again first.
+            let change = try AssistantConnect.connect(at: config, connector: connector, today: Store.currentDay(), expecting: plan)
             problem = nil
             done = change.replaces == nil ? "Added to Claude’s settings." : "Claude’s settings now start this copy."
         } catch {
