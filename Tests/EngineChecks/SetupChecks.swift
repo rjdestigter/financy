@@ -352,6 +352,45 @@ struct SetupChecks {
         expect(data.transactions.filter { $0.ruleID != nil }.count == kept.reduce(0) { $0 + $1.timesSeen })
     }
 
+    /// What the person ticked or unticked stays with the item it was for when what repeats is found again. Of
+    /// two subscriptions alike, the one left when an assistant schedules the other takes the other's id: a tick
+    /// that went by id would pass to the wrong one.
+    func ticksFollowTheirItems() {
+        var book = RegularItemChecks.Book()
+        for _ in 1...2 { book.monthly(book.visa, "CLOUD DRIVE", -9.99, day: 9, months: 5...11) }
+        book.monthly(book.chequing, "RENT PAYMENT MAPLE COURT", -1_500.00, day: 1, months: 6...12)
+        var d = book.data
+        let old = RegularItems.find(in: d)
+        let twins = old.filter { $0.name.lowercased().hasPrefix("cloud") }
+        guard twins.count == 2, let rent = old.first(where: { $0.name.lowercased().hasPrefix("rent") }) else { return expect(false, "\(old.map(\.name))") }
+        // The second of the two and the rent are unticked; then the first is scheduled from outside.
+        let chosen = [twins[1].id: false, rent.id: false]
+        d.schedule(twins[0])
+        let new = RegularItems.find(in: d)
+        guard new.count == 2, let left = new.first(where: { $0.name.lowercased().hasPrefix("cloud") }) else { return expect(false, "\(new.map(\.name))") }
+        expect(left.id == twins[0].id && Set(left.transactionIDs) == Set(twins[1].transactionIDs), "the one left has the other's id and its own transactions")
+        let carried = SetupDraft.choices(chosen, from: old, to: new, in: d)
+        expect(carried == [left.id: false, rent.id: false], "\(carried)")
+        // So nothing more is scheduled when the setup finishes, though both are seen often enough to be sure.
+        var draft = SetupDraft()
+        let kept = new.filter { carried[$0.id] ?? $0.isSure }
+        expect(kept.isEmpty && SetupDraft.finish(draft.build(on: d, today: today), keeping: kept, starter: []).rules.count == 1)
+        // A choice made for the one that's scheduled now goes with it: the one left doesn't inherit it.
+        expect(SetupDraft.choices([twins[0].id: false], from: old, to: new, in: d).isEmpty)
+        expect(SetupDraft.choices([twins[0].id: true, rent.id: true], from: old, to: new, in: d) == [rent.id: true])
+        expect(SetupDraft.choices([:], from: old, to: new, in: d).isEmpty)
+
+        // When the statements are worked out again their transactions are made afresh, and the id is what's left to go by.
+        var fresh = SetupDraft()
+        fresh.drops = [SetupDraft.Drop(fileName: "chequing.qfx", text: chequing())]
+        let first = RegularItems.find(in: fresh.build(on: base(), today: today).data)
+        let again = fresh.build(on: base(), today: today)
+        let found = RegularItems.find(in: again.data)
+        guard let one = first.first else { return expect(false, "nothing found") }
+        expect(Set(first.flatMap(\.transactionIDs)).isDisjoint(with: again.data.transactions.map(\.id)))
+        expect(SetupDraft.choices([one.id: !one.isSure], from: first, to: found, in: again.data) == [one.id: !one.isSure] && found.contains { $0.id == one.id })
+    }
+
     /// A new name or a typed balance is taken into what's been worked out, and comes to what working it all
     /// out again would.
     func changedInPlace() {

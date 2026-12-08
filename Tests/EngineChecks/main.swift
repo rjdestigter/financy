@@ -106,6 +106,7 @@ run("SetupChecks.ownLayoutOrNone") { SetupChecks().ownLayoutOrNone() }
 run("SetupChecks.namedAccountsKeepTheirChanges") { SetupChecks().namedAccountsKeepTheirChanges() }
 run("SetupChecks.balanceFromAnyFile") { SetupChecks().balanceFromAnyFile() }
 run("SetupChecks.foundThenWorkedOutAgain") { SetupChecks().foundThenWorkedOutAgain() }
+run("SetupChecks.ticksFollowTheirItems") { SetupChecks().ticksFollowTheirItems() }
 run("SetupChecks.changedInPlace") { SetupChecks().changedInPlace() }
 run("SetupChecks.starterInUse") { SetupChecks().starterInUse() }
 run("SetupChecks.forecastAsTheAccountSeesIt") { SetupChecks().forecastAsTheAccountSeesIt() }

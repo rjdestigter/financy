@@ -251,6 +251,8 @@ final class SetupModel {
             let items = RegularItems.find(in: data)
             await MainActor.run {
                 guard self.generation == mine else { return }
+                // A tick follows its item, not its id: an id can pass to another item when the data changes.
+                self.chosen = SetupDraft.choices(self.chosen, from: self.found, to: items, in: data)
                 self.found = items
                 self.finding = false
                 self.refreshForecast()
