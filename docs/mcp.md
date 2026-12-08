@@ -70,6 +70,13 @@ turn the Financy connector off and on in it.
   charged (per unit, per day, both, the same each bill, or tax), and its first bill, from which the rates are
   worked out.
 - `list_receipts` and `remove_receipt`.
+- `add_statement`: a bank or credit card statement the assistant read, usually a PDF: the account (its name,
+  whether it's chequing, savings, a credit card or a loan, and the last four digits of its number), the dates it
+  covers, the opening and closing balance, and every row with its date, description and amount (money in above
+  zero, money out below). **The opening balance plus the rows has to equal the closing balance to the cent**, or
+  the whole statement is refused and nothing is added; the refusal says by how much it's out. A statement that
+  adds up goes in the way a dropped file does (`Importer.apply`): filed by your payee rules, matched to scheduled
+  items, listed on the Import screen as "read by" the assistant. See "Statements an assistant read" below.
 
 ### Reading (off until you turn it on)
 
@@ -147,6 +154,30 @@ separate copy of the app on that file.
 ```bash
 echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_receipts","arguments":{}}}' | /Applications/Financy.app/Contents/MacOS/financy-mcp
 ```
+
+## Statements an assistant read
+
+`add_statement` is for the statements a bank only gives as a PDF or on paper. `ReadStatement` and
+`AppData.addStatement` in `Sources/FinanceCore/AssistantStatement.swift`.
+
+- **Which account.** The one with that name in the app, else the only account of that kind whose name or
+  statement key ends in those four digits. Two that fit is a refusal that names them. None is a new account, made
+  with the statement's closing balance; the answer says so, and names the accounts that were there in case it
+  should have been one of them. Only the last four digits are kept, whatever was sent.
+- **The balance.** The closing balance becomes the account's balance as of the statement's last day, unless the
+  app already has a balance from a later day, which is left alone. A card's or loan's balances are sent as what's
+  owed, the way the statement prints them.
+- **Nothing twice.** A row is the same transaction as one already in the account when the date and amount are
+  the same; the description isn't compared, because a PDF and a download word it differently. Two alike on a day
+  count as two. So the same statement sent again adds nothing, one that overlaps the last adds only what's new,
+  and it works in both directions: the bank's file dropped in after a statement was read skips the rows the
+  assistant already added. The limit: a bank that dates a purchase one way on the PDF (the day you bought) and
+  another in its download (the day it posted) will show that purchase twice. Delete the extra one, and
+  use one source for that account from then on.
+- **Undo.** The banner's Undo takes back the whole statement: its transactions, the account if one was made, and
+  the balance.
+- It isn't behind either switch below. Like a receipt or a bill, it adds what you handed over and shows nothing
+  back but counts.
 
 ## Pay statements
 
