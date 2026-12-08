@@ -8,7 +8,11 @@ import Foundation
 public enum PayItemKind: String, Codable, CaseIterable, Sendable {
     /// Pay: regular, sabbatical, overtime, a bonus paid in cash.
     case earning
+    /// Income tax withheld. Most statements have one line for federal and provincial together; a Quebec statement
+    /// has two, each an item of this kind. `cpp` and `cpp2` are QPP and its second contribution there.
     case incomeTax, cpp, cpp2, ei
+    /// Quebec's parental insurance (QPIP, RQAP in French), taken off beside a lower EI premium. Quebec statements only.
+    case qpip
     /// Your contribution to a group RRSP, taken off the pay.
     case rrsp
     /// Anything else taken off: benefit premiums, long-term disability, co-pays.
@@ -23,6 +27,7 @@ public enum PayItemKind: String, Codable, CaseIterable, Sendable {
         case .cpp: "CPP"
         case .cpp2: "CPP2"
         case .ei: "EI"
+        case .qpip: "QPIP"
         case .rrsp: "RRSP"
         case .deduction: "Deduction"
         case .benefit: "Taxable benefit"
@@ -30,14 +35,15 @@ public enum PayItemKind: String, Codable, CaseIterable, Sendable {
     }
     /// Taken off the pay.
     public var isDeduction: Bool { self != .earning && self != .benefit }
-    public var isStatutory: Bool { [.incomeTax, .cpp, .cpp2, .ei].contains(self) }
+    public var isStatutory: Bool { [.incomeTax, .cpp, .cpp2, .ei, .qpip].contains(self) }
     /// The category it's filed under.
     public var role: CategoryRole? {
         switch self {
         case .earning: .salary
         case .incomeTax: .incomeTax
         case .cpp, .cpp2: .cpp
-        case .ei: .ei
+        // Filed with EI, which it takes the place of for parental leave.
+        case .ei, .qpip: .ei
         case .rrsp: .rrspContribution
         case .deduction: .payrollBenefits
         case .benefit: nil
@@ -62,11 +68,16 @@ public struct PayItem: Codable, Hashable, Sendable, Identifiable {
     /// Insurance premiums and wellness or spending accounts don't.
     public var isInsurable: Bool {
         guard kind == .benefit else { return kind == .earning }
-        let k = Catalog.key(name)
-        return k.contains("rrsp") || k.contains("bonus")
+        return namesRRSP || Catalog.key(name).contains("bonus")
     }
     /// The employer's RRSP contribution: a taxable benefit that also counts as your own RRSP contribution.
-    public var isEmployerRRSP: Bool { kind == .benefit && Catalog.key(name).contains("rrsp") }
+    public var isEmployerRRSP: Bool { kind == .benefit && namesRRSP }
+    /// Named for an RRSP, or a REER as a statement in French has it ("Cotisation REER employeur"). REER as a word
+    /// of its own: "Career" has it inside.
+    var namesRRSP: Bool {
+        let k = Catalog.key(name)
+        return k.contains("rrsp") || k.split(separator: " ").contains("reer")
+    }
 }
 
 /// One pay, from a statement or worked out ahead.
@@ -317,6 +328,19 @@ public enum PayrollEngine {
         return same.isEmpty ? p.statements.sorted { $0.payDate > $1.payDate } : same
     }
 
+    /// QPIP on a pay ahead. It isn't worked out yet, so it's what the newest statement of all had: unlike a benefit
+    /// premium it's on every pay, and it stops for the rest of the year once the year's maximum is reached, so a
+    /// newer statement without it means none until January. A pay in a later year has it again, at what it last was.
+    static func qpip(_ p: PayrollProfile, payDate: Day) -> [PayItem] {
+        let newest = p.statements.sorted { $0.payDate > $1.payDate }
+        func premiums(_ s: PayStatement) -> [PayItem] {
+            s.items.filter { $0.kind == .qpip && $0.amount > 0 }.map { PayItem(name: $0.name, kind: .qpip, amount: $0.amount) }
+        }
+        guard let last = newest.first else { return [] }
+        if payDate.year <= last.payDate.year { return premiums(last) }
+        return newest.lazy.map(premiums).first { !$0.isEmpty } ?? []
+    }
+
     /// A future pay: gross from the salary, RRSP at its rates, deductions and benefits as on the last pays of the
     /// same kind (a benefit counts only if it was on the last two), and statutory deductions worked out.
     public static func forecast(_ p: PayrollProfile, payDate: Day, ytd: PayYearToDate, startsOn: Day? = nil) -> PayStatement {
@@ -335,6 +359,7 @@ public enum PayrollEngine {
                 if again { items.append(PayItem(name: i.name, kind: .benefit, amount: i.amount)) }
             }
         }
+        items += qpip(p, payDate: payDate)
         let match = c(d(gross) * p.employerRRSPRate)
         if match > 0 {
             items.append(PayItem(name: recent.first?.items.first(where: \.isEmployerRRSP)?.name ?? "Employer RRSP", kind: .benefit, amount: match))
@@ -349,7 +374,7 @@ public enum PayrollEngine {
         where amount > 0 {
             items.append(PayItem(name: name(k, fallback), kind: k, amount: amount))
         }
-        let order: [PayItemKind] = [.earning, .incomeTax, .cpp, .cpp2, .ei, .rrsp, .deduction, .benefit]
+        let order: [PayItemKind] = [.earning, .incomeTax, .cpp, .cpp2, .ei, .qpip, .rrsp, .deduction, .benefit]
         items.sort { order.firstIndex(of: $0.kind)! < order.firstIndex(of: $1.kind)! }
         var out = PayStatement(payDate: payDate, items: items, net: 0)
         out.net = out.computedNet

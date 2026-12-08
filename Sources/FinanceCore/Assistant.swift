@@ -182,7 +182,7 @@ public enum AssistantTools {
     public static var list: [[String: Any]] {
         [
             ["name": "get_finance_context",
-             "description": "What the Financy app knows that a receipt or bill should use: today's date, categories, catalogue items (names, units, how they're written on receipts), billers with their bill templates (meters and lines) and last bill, accounts by name and kind, and receipts waiting for their statement. No balances or transactions. Call this before the other tools.",
+             "description": "What the Financy app knows that a receipt, bill or pay statement should use: today's date, the province the household is in (and whether pay and tax are worked out with its own rules yet), categories, catalogue items (names, units, how they're written on receipts), billers with their bill templates (meters and lines) and last bill, accounts by name and kind, and receipts waiting for their statement. No balances or transactions. Call this before the other tools.",
              "inputSchema": ["type": "object", "properties": [String: Any]()],
              "annotations": ["readOnlyHint": true]],
             setupTool,
@@ -316,8 +316,11 @@ extension AppData {
         let waiting: [[String: Any]] = waitingReceipts.map {
             ["store": $0.receipt.store, "date": $0.receipt.date.description, "total": AppData.dollars($0.receipt.totalCents)]
         }
+        var province: [String: Any] = ["name": settings.home.name, "code": settings.home.rawValue, "payAndTaxRulesBuilt": settings.home.rulesBuilt]
+        if let notice = settings.home.rulesNotice { province["note"] = notice }
         return AppData.json([
             "today": today.description,
+            "province": province,
             "categories": cats,
             "items": items,
             "billers": billers,

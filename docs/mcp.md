@@ -54,7 +54,8 @@ turn the Financy connector off and on in it.
 
 ## Tools
 
-- `get_finance_context`: today's date, categories, catalogue items, billers with their meters, template lines and
+- `get_finance_context`: today's date, the province (and whether pay and tax are worked out with its own rules
+  yet), categories, catalogue items, billers with their meters, template lines and
   rates, account names and kinds, and receipts waiting for their statement.
 - `get_setup_status`: what's set up and what's missing, for an assistant helping someone get started: the
   province, accounts, bank statements and regular items (the four a forecast is made from), then pay statements,
@@ -149,9 +150,13 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_recei
 
 ## Pay statements
 
-- `add_pay_statement`: one pay statement (employer, pay date, every item with its kind and amount, net pay, and the
-  PDF). Earnings less deductions must equal the net pay. The first one links the pay to the recurring income item whose
+- `add_pay_statement`: one pay statement from any province or territory, in English or French (employer, pay date,
+  every item with its kind and amount, net pay, and the PDF). Earnings less deductions must equal the net pay.
+  A Quebec statement's lines each have a kind: its two income taxes (federal and Quebec's) are both `incomeTax`,
+  QPP is `cpp`, and QPIP is `qpip`, which is filed with EI and carried into the pays ahead at what it was. The first one links the pay to the recurring income item whose
   name is in the employer's (or the one named in `deposit`). The answer says whether the pay calculator agrees with the
-  statement and what the next pay should be.
+  statement and what the next pay should be. The calculator has Alberta's rules only (`Province.payChecks`):
+  elsewhere the answer compares CPP and EI but not income tax, on a Quebec statement it compares nothing, and
+  either way it says so instead of calling the statement's figures wrong.
 - `set_tax_details`: other income for the year, RRSP contributions outside payroll and the RRSP limit, for the Pay
   screen's year-end estimate.
