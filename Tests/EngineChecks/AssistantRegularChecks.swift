@@ -157,6 +157,36 @@ struct AssistantRegularChecks {
         expect(d.rules.count == 2 && d.transactions.filter { $0.ruleID != nil }.count == 14 && none.isEmpty)
     }
 
+    /// The first-run setup has items ticked, an assistant schedules some of the same ones, and the person presses
+    /// Open Financy: each is scheduled once. The transactions are the same ones throughout.
+    func keptInTheSetupToo() throws {
+        var d = household().data
+        d.settings.setupPending = true
+        let kept = RegularItems.find(in: d).filter(\.isSure)
+        expect(kept.count == 4)
+        _ = try schedule(&d, ["items": ["streambox", "rent payment maple court"]])
+        expect(d.rules.count == 2)
+        var draft = SetupDraft()
+        let built = draft.build(on: d, today: today)
+        expect(built.data.transactions.map(\.id) == d.transactions.map(\.id) && built.data.rules.count == 2, "nothing is made afresh")
+        let done = SetupDraft.finish(built, keeping: kept, starter: [])
+        expect(done.rules.count == 4 && Set(done.rules.map(\.name)).count == 4 && done.settings.setupPending == nil, "\(done.rules.map(\.name))")
+        expect(done.rules.allSatisfy { rule in done.transactions.contains { $0.ruleID == rule.id } }, "none is left with nothing tied to it")
+        expect(done.transactions.filter { $0.ruleID != nil }.count == kept.reduce(0) { $0 + $1.timesSeen })
+        expect(RegularItems.find(in: done).count == 1, "only the one seen twice is left")
+
+        // The same with two alike, both ticked, one of them scheduled by the assistant.
+        var book = RegularItemChecks.Book()
+        for _ in 1...2 { book.monthly(book.visa, "CLOUD DRIVE", -9.99, day: 9, months: 5...11) }
+        var two = book.data
+        let both = RegularItems.find(in: two)
+        guard let first = try find(&two).items.first?["id"] as? String, both.count == 2 else { return expect(false, "\(both.count)") }
+        _ = try schedule(&two, ["items": [first]])
+        var again = SetupDraft()
+        let twins = SetupDraft.finish(again.build(on: two, today: today), keeping: both, starter: [])
+        expect(twins.rules.count == 2 && twins.transactions.filter { $0.ruleID != nil }.count == 14, "\(twins.rules.count)")
+    }
+
     /// What it won't do, and what the setup status says about it.
     func refusalsAndStatus() throws {
         var d = household().data

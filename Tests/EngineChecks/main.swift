@@ -187,6 +187,7 @@ run("AssistantRegularChecks.everySureOne") { try AssistantRegularChecks().everyS
 run("AssistantRegularChecks.refusalsAndStatus") { try AssistantRegularChecks().refusalsAndStatus() }
 run("AssistantRegularChecks.idsSayNothing") { try AssistantRegularChecks().idsSayNothing() }
 run("AssistantRegularChecks.oneOfTwoAlike") { try AssistantRegularChecks().oneOfTwoAlike() }
+run("AssistantRegularChecks.keptInTheSetupToo") { try AssistantRegularChecks().keptInTheSetupToo() }
 run("ConnectChecks.makesTheFile") { try ConnectChecks().makesTheFile() }
 run("ConnectChecks.addsToTheList") { try ConnectChecks().addsToTheList() }
 run("ConnectChecks.keepsTheLayout") { try ConnectChecks().keepsTheLayout() }
