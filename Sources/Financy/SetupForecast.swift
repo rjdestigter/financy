@@ -14,17 +14,20 @@ struct SetupRegular: View {
             if model.finding {
                 SetupWorking()
             } else if !model.found.isEmpty {
-                let several = model.accounts.count > 1
+                let several = model.accountCount > 1
                 VStack(spacing: 0) {
                     ForEach(model.found) { item in
                         SetupRegularRow(item: item, on: model.isOn(item),
-                                        account: several ? model.accounts.first { $0.id == item.accountID }?.name : nil) { model.toggle(item) }
+                                        account: several ? model.accountName(item.accountID) : nil) { model.toggle(item) }
                         Hairline()
                     }
                 }
-                Text("\(model.kept.count) of \(model.found.count) will be scheduled. Anything missing can be added later on Scheduled.")
+                Text("\(model.kept.count) of \(model.found.count) will be scheduled\(model.alreadyScheduled > 0 ? ", besides the \(model.alreadyScheduled) scheduled already" : ""). Anything missing can be added later on Scheduled.")
                     .font(SetupType.small).foregroundStyle(Palette.mute)
-            } else if model.accounts.contains(where: { $0.transactions > 0 }) {
+            } else if model.alreadyScheduled > 0 {
+                box("Nothing more to tick",
+                    "\(plural(model.alreadyScheduled, "regular item is", "regular items are")) scheduled already, and nothing else repeats in your statements. Change or remove any of them later on Scheduled.")
+            } else if model.hasTransactions {
                 box("Nothing repeats yet",
                     "Financy looks for the same payee at a steady rhythm, at least twice. With a few more months of statements it finds more: go back and drop them in, or add your pay and bills yourself later on Scheduled.")
             } else {
@@ -119,7 +122,7 @@ struct SetupForecast: View {
             if model.demo {
                 SetupHeading(title: "The demo household is ready.",
                              lead: "Every figure in it is made up. It opens as a profile of its own, so nothing you do there touches your own money. When you want to start for real, choose your own profile from the Profile menu, and this setup will be waiting.")
-            } else if model.accounts.isEmpty {
+            } else if model.accountCount == 0 {
                 SetupHeading(eyebrow: "Step 4 of 4", title: "You're in. The forecast starts with your first statement.",
                              lead: "Drop a statement on the Financy window any time, or use Import in the sidebar. Your accounts and balances fill in from it.")
             } else if model.finding {
@@ -127,7 +130,7 @@ struct SetupForecast: View {
                 SetupWorking()
             } else if let forecast = model.forecast {
                 SetupHeading(eyebrow: "Step 4 of 4", title: "You're set. Here are your next six weeks.",
-                             lead: "\(plural(model.accounts.count, "account", "accounts")) and \(plural(model.kept.count, "regular item", "regular items")), forecast day by day for \(model.province.nameInASentence).")
+                             lead: "\(plural(model.accountCount, "account", "accounts")) and \(plural(model.kept.count + model.alreadyScheduled, "regular item", "regular items")), forecast day by day for \(model.province.nameInASentence).")
                 card(forecast)
                 if !forecast.unpaidCards.isEmpty { unpaid(forecast.unpaidCards) }
             } else {
@@ -206,9 +209,10 @@ struct SetupForecast: View {
     /// Where today's figure comes from: the balance it starts at, and whether anything has been added since.
     func startNote(_ forecast: FirstForecast) -> String {
         let account = forecast.account
-        guard let made = model.accounts.first(where: { $0.id == account.id }) else { return "" }
+        let made = model.accounts.first { $0.id == account.id }
         if startMissing(account) { return "The file has no balance: go back to Your accounts and type it in" }
-        if made.files.isEmpty || model.balanceWasTyped(made) { return "As you typed it in" }
+        // One that wasn't made here was there already, from a statement an assistant read.
+        if let made, made.files.isEmpty || model.balanceWasTyped(made) { return "As you typed it in" }
         let dated = "\(Day.monthNames[account.balanceDate.month - 1]) \(account.balanceDate.day)"
         return forecast.movedSince ? "Your statement's balance of \(dated), and what's come since" : "As of your last statement, \(dated)"
     }
