@@ -100,6 +100,9 @@ Only the Command Line Tools are needed, not Xcode.
   - `AssistantAct`: the chores an assistant can do (mark as paid, skip, file under a category, set a balance), each
     through `Manual`, the same code as the app's own buttons. Off until you turn on Settings → AI assistants
     (`Settings.claudeActs`).
+  - `AssistantStatement`: `add_statement`, a bank or card statement an assistant read from a PDF. Refused unless the
+    opening balance plus its rows equals the closing balance; then it goes through `Importer.apply` like a dropped
+    file, and neither it nor a later download of the same account adds a transaction twice.
   - `AssistantSocket`: the local socket (finances.sock beside the data file) the app listens on for financy-mcp.
     `AssistantRelay` is what goes over it: the app's tool list (with a fingerprint, so the connector can tell
     the AI app when it changes) and tool calls, each carrying the relay version and the AI app's name.
@@ -174,7 +177,8 @@ contributions count money in from outside your TFSAs.
 - In this SDK, SwiftUI's `@State` is a macro, and the Command Line Tools don't include its plugin.
   `scripts/unmacro_state.py` rewrites `@State var x = v` into a plain `State<T>` property.
   Run it on any new view file before building.
-- Not built yet: importing card PDF statements, reports, pension projection, and a "Found in your
+- Not built yet: reading PDF statements in the app itself (an AI assistant can read one and add it with
+  `add_statement`, `docs/mcp.md`), reports, pension projection, and a "Found in your
   statements" section for spotting recurring items automatically. Bills are read from their PDFs by an AI assistant through
   the MCP server, not by the app itself.
 - One rule for what a payment will be (`RecurringRule.expectedPayment`): the forecast, statement matching and the

@@ -63,7 +63,11 @@ public enum AssistantTools {
     switch in the same place and say so when it's off. Use them only for a change the user asked for, and say \
     what the answer says happened. No tool here can move money. When the user wants help setting Financy up, or \
     asks what's left to do, call get_setup_status: it says what's there and what's missing without showing any \
-    amounts, and how each missing part gets added.
+    amounts, and how each missing part gets added. add_statement takes a bank or card statement you've read (a \
+    PDF or a photo of a paper one): every row as printed, with the opening and closing balance. It's refused \
+    unless the rows carry the opening balance to the closing one to the cent, so don't round, guess or leave a \
+    row out; if it's refused, read the statement again. A file from the bank's website (CSV, OFX or QFX) is \
+    better dropped on the app by the user.
     """
 
     nonisolated(unsafe) static let day: [String: Any] = ["type": "string", "description": "yyyy-mm-dd"]
@@ -197,6 +201,7 @@ public enum AssistantTools {
              "inputSchema": setUpSchema],
             payTool,
             taxTool,
+            statementTool,
             ["name": "list_receipts",
              "description": "Receipts in the app: those waiting for their statement, and the latest ones matched to a transaction.",
              "inputSchema": ["type": "object", "properties": [String: Any]()],
@@ -272,6 +277,7 @@ extension AppData {
         case "set_up_biller": return try assistantSetUpBiller(args, today: today, documents: documents)
         case "add_pay_statement": return try assistantAddPayStatement(args, documents: documents)
         case "set_tax_details": return try assistantSetTaxDetails(args)
+        case "add_statement": return try assistantAddStatement(args, today: today, client: client)
         case "list_receipts": return AssistantResult(text: assistantReceipts())
         case "remove_receipt": return try assistantRemoveReceipt(args)
         default: throw AssistantError("There's no tool called \(name).")
