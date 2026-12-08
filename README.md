@@ -15,12 +15,15 @@ says so on those screens when you live somewhere else. Quebec's own tax return, 
 scripts/build-app.sh --open      # builds build/Financy.app and opens it
 scripts/build-app.sh --install   # …or copies it to /Applications (the MCP server runs from there) and opens it
 scripts/make-dmg.sh              # builds build/Financy-<version>.dmg for Apple silicon and Intel, for a GitHub release
-swift run EngineChecks           # checks the engine, on a made-up household
-CHECKS=Setup swift run EngineChecks   # only the checks with that in their name
+swift run -c release EngineChecks      # checks the engine, on a made-up household (about two minutes)
+CHECKS=Setup swift run EngineChecks    # only the checks with that in their name
 swift run EngineChecks report    # prints the projection, low point and payoff
 ```
 
 Only the Command Line Tools are needed, not Xcode.
+
+Run all the checks with `-c release` before a commit: without it they take about ten minutes. GitHub runs them
+too, on every pull request and on `main` (`.github/workflows/checks.yml`).
 
 ## Layout
 
