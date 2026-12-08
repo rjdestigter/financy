@@ -108,6 +108,8 @@ Only the Command Line Tools are needed, not Xcode.
   - `SetupChecklist`: what the first-run setup lists when an assistant is doing the setup (`SetupAssistant` is its
     screen): each part of the household as done, waiting for the person's OK, or not there yet, in words for the
     person. `SetupStatus` covers the same ground in words for the assistant.
+  - `AssistantPrompts`: the ready-made prompts the connector offers by name ("Set up Financy", "Add a pay
+    statement"): what to ask an assistant for, in step with the tools they name.
   - `AssistantConnect`: adds the entry that starts financy-mcp to an AI app's settings file (Claude's desktop app),
     in the file's own layout and changing nothing else, after the app has shown it. `ConnectView` is its sheet.
   - `AssistantSocket`: the local socket (finances.sock beside the data file) the app listens on for financy-mcp.

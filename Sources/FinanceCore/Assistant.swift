@@ -219,11 +219,12 @@ public enum AssistantTools {
 
     public static let readOnly: Set<String> = reading.union(["get_finance_context", "get_setup_status", "list_receipts", "find_regular_items"])
 
-    /// A short fingerprint of the tool list and instructions: it changes when they do.
-    public static var fingerprint: String { fingerprint(tools: list, instructions: instructions) }
+    /// A short fingerprint of the tool list, instructions and ready-made prompts: it changes when they do.
+    public static var fingerprint: String { fingerprint(tools: list, instructions: instructions, prompts: promptList) }
 
-    public static func fingerprint(tools: [[String: Any]], instructions: String) -> String {
-        let obj: [String: Any] = ["tools": tools, "instructions": instructions]
+    public static func fingerprint(tools: [[String: Any]], instructions: String, prompts: [[String: Any]] = []) -> String {
+        var obj: [String: Any] = ["tools": tools, "instructions": instructions]
+        if !prompts.isEmpty { obj["prompts"] = prompts }
         let data = (try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys])) ?? Data()
         // FNV-1a, 64 bits: enough to notice a change, not a security measure.
         var h: UInt64 = 0xcbf2_9ce4_8422_2325

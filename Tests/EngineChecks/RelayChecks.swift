@@ -27,6 +27,47 @@ struct RelayChecks {
         expect(AssistantRelay.Catalogue(answer: Data(#"{"ok":false,"text":"The request couldn't be read."}"#.utf8)) == nil)
     }
 
+    /// The ready-made prompts come from the app with the tool list, name only tools that are there, and are
+    /// given to an AI app the way MCP asks for them.
+    func prompts() {
+        let all = AssistantTools.prompts
+        let tools = Set(AssistantTools.list.compactMap { $0["name"] as? String })
+        expect(all.count >= 4 && Set(all.map(\.name)).count == all.count && Set(all.map(\.title)).count == all.count)
+        for prompt in all {
+            expect(prompt.name.allSatisfy { $0.isLowercase || $0 == "_" } && !prompt.title.isEmpty && !prompt.description.isEmpty, prompt.name)
+            // Anything written like a tool's name is one.
+            let named = prompt.text.split(whereSeparator: { !($0.isLetter || $0 == "_") }).map(String.init).filter { $0.contains("_") }
+            expect(!named.isEmpty && named.allSatisfy(tools.contains), "\(prompt.name) names \(named.filter { !tools.contains($0) })")
+        }
+        expect(all.first?.name == "set_up_financy" && all.first?.text.contains("get_setup_status") == true && all.first?.text.contains("schedule_regular_items") == true)
+
+        // They're part of what the fingerprint stands for.
+        let a = AssistantTools.fingerprint
+        expect(AssistantTools.fingerprint(tools: AssistantTools.list, instructions: AssistantTools.instructions, prompts: AssistantTools.promptList) == a)
+        expect(AssistantTools.fingerprint(tools: AssistantTools.list, instructions: AssistantTools.instructions, prompts: Array(AssistantTools.promptList.dropLast())) != a, "a prompt less changes it")
+        expect(AssistantTools.fingerprint(tools: AssistantTools.list, instructions: AssistantTools.instructions) != a, "none at all changes it")
+
+        guard let c = AssistantRelay.Catalogue(answer: AssistantRelay.listAnswer()) else { return expect(false, "list answer reads") }
+        expect(c.prompts.count == all.count && AssistantRelay.Catalogue.builtIn.prompts.count == all.count)
+        // prompts/list: what each is, not what it says.
+        let listed = c.promptsListResult["prompts"] as? [[String: Any]] ?? []
+        expect(listed.compactMap { $0["name"] as? String } == all.map(\.name) && listed.compactMap { $0["title"] as? String } == all.map(\.title), "\(listed.count) listed")
+        expect(listed.allSatisfy { $0["description"] is String && $0["text"] == nil && $0["arguments"] == nil })
+        // prompts/get: its text, as the person's own message.
+        let got = c.promptResult(named: "whats_left")
+        let messages = got?["messages"] as? [[String: Any]] ?? []
+        let content = messages.first?["content"] as? [String: Any]
+        expect(messages.count == 1 && messages.first?["role"] as? String == "user" && content?["type"] as? String == "text"
+               && (content?["text"] as? String)?.contains("get_setup_status") == true && got?["description"] is String, "\(got ?? [:])")
+        expect(c.promptResult(named: "no_such_prompt") == nil && c.promptResult(named: "") == nil)
+
+        // An app from before there were prompts sends none with its list: the connector gives its own.
+        let before = Data(#"{"ok":true,"relay":2,"tools":[],"instructions":"x","fingerprint":"abc"}"#.utf8)
+        expect(AssistantRelay.Catalogue(answer: before)?.prompts.count == all.count)
+        let none = Data(#"{"ok":true,"relay":2,"tools":[],"instructions":"x","prompts":[],"fingerprint":"abc"}"#.utf8)
+        expect(AssistantRelay.Catalogue(answer: none)?.prompts.isEmpty == true && (AssistantRelay.Catalogue(answer: none)?.promptsListResult["prompts"] as? [Any])?.isEmpty == true)
+    }
+
     /// A tool call from today's connector runs plainly; one from a connector started before relay 2 runs with a
     /// note to restart the AI app; one older than the app serves is refused.
     func versions() throws {

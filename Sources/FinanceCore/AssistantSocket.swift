@@ -8,7 +8,7 @@ import Darwin
 //   → {"relay": 2, "tool": "add_receipt", "arguments": {…}, "client": "claude-ai"}
 //   ← {"ok": true, "text": "…", "fingerprint": "…"}
 //   → {"relay": 2, "list": true}
-//   ← {"ok": true, "relay": 2, "tools": […], "instructions": "…", "fingerprint": "…"}
+//   ← {"ok": true, "relay": 2, "tools": […], "instructions": "…", "prompts": […], "fingerprint": "…"}
 
 /// The requests and answers that go over the socket. The app owns the tool list: the connector asks it for the
 /// list, so a connector an AI app started before an app update still offers the new tools, and every answer
@@ -43,21 +43,26 @@ public enum AssistantRelay {
     public struct Catalogue: @unchecked Sendable {
         public var tools: [[String: Any]]
         public var instructions: String
+        /// The ready-made prompts (`AssistantTools.promptList`): each a name, title, description and text.
+        public var prompts: [[String: Any]]
         public var fingerprint: String
 
-        public init(tools: [[String: Any]], instructions: String, fingerprint: String) {
-            self.tools = tools; self.instructions = instructions; self.fingerprint = fingerprint
+        public init(tools: [[String: Any]], instructions: String, prompts: [[String: Any]] = [], fingerprint: String) {
+            self.tools = tools; self.instructions = instructions; self.prompts = prompts; self.fingerprint = fingerprint
         }
 
         /// The one built into this binary, used when the app isn't running.
         public static var builtIn: Catalogue {
-            Catalogue(tools: AssistantTools.list, instructions: AssistantTools.instructions, fingerprint: AssistantTools.fingerprint)
+            Catalogue(tools: AssistantTools.list, instructions: AssistantTools.instructions, prompts: AssistantTools.promptList,
+                      fingerprint: AssistantTools.fingerprint)
         }
 
         public init?(answer raw: Data) {
             guard let obj = try? JSONSerialization.jsonObject(with: raw) as? [String: Any], obj["ok"] as? Bool == true,
                   let tools = obj["tools"] as? [[String: Any]], let fp = obj["fingerprint"] as? String else { return nil }
-            self.init(tools: tools, instructions: obj["instructions"] as? String ?? AssistantTools.instructions, fingerprint: fp)
+            // An app from before there were prompts sends none: it has the tools they name, so this binary's are given.
+            self.init(tools: tools, instructions: obj["instructions"] as? String ?? AssistantTools.instructions,
+                      prompts: obj["prompts"] as? [[String: Any]] ?? AssistantTools.promptList, fingerprint: fp)
         }
     }
 
@@ -98,7 +103,8 @@ public enum AssistantRelay {
 
     public static func listAnswer() -> Data {
         let obj: [String: Any] = ["ok": true, "relay": version, "tools": AssistantTools.list,
-                                  "instructions": AssistantTools.instructions, "fingerprint": AssistantTools.fingerprint]
+                                  "instructions": AssistantTools.instructions, "prompts": AssistantTools.promptList,
+                                  "fingerprint": AssistantTools.fingerprint]
         return (try? JSONSerialization.data(withJSONObject: obj)) ?? Data("{}".utf8)
     }
 }

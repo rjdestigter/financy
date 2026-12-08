@@ -2,7 +2,8 @@ import Foundation
 import FinanceCore
 
 // financy-mcp: the MCP server (stdio, JSON-RPC 2.0, one message per line) that lets an AI assistant work in the
-// Financy app: Claude, or any other app that speaks MCP. It only relays (`AssistantRelay`): the tool list and instructions come from the running app, and each tool
+// Financy app: Claude, or any other app that speaks MCP. It only relays (`AssistantRelay`): the tool list, the
+// instructions and the ready-made prompts come from the running app, and each tool
 // call goes to the app over its local socket (AssistantSocket), whose answer comes back. If the app isn't running,
 // the list built into this binary is offered, and a tool call opens the app in the background first.
 //
@@ -104,6 +105,8 @@ func noticed(_ fingerprint: String?) {
     guard let fingerprint, listState.shouldAnnounce(fingerprint) else { return }
     log("the app's tools changed; telling \(listState.client ?? "the AI app")")
     send(["jsonrpc": "2.0", "method": "notifications/tools/list_changed"])
+    // The prompts are in the same fingerprint, so they may be what changed.
+    send(["jsonrpc": "2.0", "method": "notifications/prompts/list_changed"])
 }
 
 /// Checks the app's list now and then while the AI app is idle, so a change is announced before it next uses it.
@@ -156,7 +159,7 @@ func handle(_ msg: [String: Any]) {
         listState.client = AssistantClient.given(params["clientInfo"] as? [String: Any])
         if let c = listState.client { log("connected to \(c)") }
         result = ["protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
-                  "capabilities": ["tools": ["listChanged": true]],
+                  "capabilities": ["tools": ["listChanged": true], "prompts": ["listChanged": true]],
                   "serverInfo": ["name": "financy", "version": "relay-\(AssistantRelay.version)"],
                   "instructions": catalogue().instructions]
     case "ping": result = [:]
@@ -169,6 +172,14 @@ func handle(_ msg: [String: Any]) {
             result = call(name, params["arguments"] as? [String: Any] ?? [:])
         } else {
             error = ["code": -32602, "message": "tools/call needs a name"]
+        }
+    case "prompts/list":
+        result = catalogue().promptsListResult
+    case "prompts/get":
+        if let name = params["name"] as? String, let prompt = catalogue().promptResult(named: name) {
+            result = prompt
+        } else {
+            error = ["code": -32602, "message": "No prompt called \(params["name"] as? String ?? "that")"]
         }
     default: error = ["code": -32601, "message": "Unknown method \(method)"]
     }
