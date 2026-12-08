@@ -120,10 +120,14 @@ struct Hero: View {
         let items = store.projection.items(for: account.id)
         let window = items.filter { $0.date > low.day.adding(days: -8) && $0.date <= low.day && $0.amount <= -20_000 }
         // Same payee twice (two card payments, say) reads better as one total.
-        let byName = Dictionary(grouping: window, by: \.name)
-            .map { (name: $0.key, total: -$0.value.reduce(0) { $0 + $1.amount }, items: $0.value.sorted { $0.date < $1.date }) }
-            .sorted { $0.total > $1.total }.prefix(3)
-            .sorted { $0.items[0].date < $1.items[0].date }
+        // In steps, with its type written out: as one expression it's by far the slowest in the app to compile.
+        var groups: [(name: String, total: Cents, items: [ProjectedItem])] = []
+        for (name, group) in Dictionary(grouping: window, by: \.name) {
+            let total: Cents = -group.reduce(0) { $0 + $1.amount }
+            groups.append((name: name, total: total, items: group.sorted { $0.date < $1.date }))
+        }
+        let largest = groups.sorted { $0.total > $1.total }.prefix(3)
+        let byName = largest.sorted { $0.items[0].date < $1.items[0].date }
         if !byName.isEmpty {
             let list = byName.map { g in
                 g.items.count == 1 ? "\(g.name) \(Money.format(g.total, decimals: false)) on \(g.items[0].date.short)"

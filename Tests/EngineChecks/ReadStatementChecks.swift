@@ -109,8 +109,12 @@ struct ReadStatementChecks {
         guard d.accounts.count == 2, let visa = d.accounts.last else { return expect(false, "an account is made") }
         expect(visa.name == "Visa ••1234" && visa.kind == .creditCard && visa.importKey == "1234", "\(visa.name) \(visa.importKey ?? "-")")
         expect(visa.balance == -45_050 && visa.balanceDate == Day(2026, 11, 20), "what's owed is below zero: \(visa.balance)")
+        // The ids the app makes up and the times it stamps are different every run and can hold any digits, so
+        // they're taken out first: what's left is what was written down.
         let text = String(decoding: encoded(d), as: UTF8.self)
-        expect(!text.contains("4520") && !text.contains("5678"), "the rest of the number is nowhere in the file")
+            .replacingOccurrences(of: "[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "[0-9]+\\.[0-9]+", with: "", options: .regularExpression)
+        expect(text.contains("1234") && !text.contains("4520") && !text.contains("5678"), "the rest of the number is nowhere in the file")
         expect(r.text.contains("Made the account Visa ••1234 (credit card)") && r.text.contains("last four digits"), r.text)
         expect(r.banner?.contains("and made the account") == true)
         // A purchase dated before the statement began is still on it.

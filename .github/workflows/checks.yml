@@ -1,0 +1,65 @@
+name: Checks
+
+# On every pull request and on main: runs the checks, and builds the app with last year's Xcode as well.
+# The checks are a program (Tests/EngineChecks) that exits with an error when any of them fails.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request replaces the run in progress.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Checks
+    # The toolchain the app is developed with (Swift 6.4).
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          swift --version
+
+      # A release build: the checks take seconds with it and minutes without.
+      - name: Build the app, the connector and the checks
+        run: swift build -c release
+
+      - name: Run the checks
+        run: |
+          "$(swift build -c release --show-bin-path)/EngineChecks" > checks.txt || status=$?
+          grep -E "✘|failed|passed" checks.txt || true
+          echo "$(grep -c '^✔' checks.txt) checks passed, $(grep -c '^✘' checks.txt) failed" >> "$GITHUB_STEP_SUMMARY"
+          exit "${status:-0}"
+
+  older-xcode:
+    name: Builds with Xcode 26
+    # GitHub's current Mac, with full Xcode 26 (Swift 6.3): the app and its connector, as scripts/build-app.sh
+    # makes them. Its compiler gives up on long expressions the newer one gets through, and its optimiser has
+    # hung on code the newer one compiles, which is what this catches.
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          swift --version
+
+      - name: Build the app
+        run: scripts/build-app.sh

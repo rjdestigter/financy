@@ -292,16 +292,30 @@ struct InvestmentsView: View {
 
     // MARK: Holdings
 
+    /// What the holdings are made of, the largest first. In steps and out of the view: as one expression there,
+    /// older compilers give up on working out its types.
+    func holdingsMix(_ held: [(kind: String, value: Cents)], cash: Cents, managed: Cents) -> [(key: String, value: Cents)] {
+        var byKind: [String: Cents] = [:]
+        for h in held { byKind[h.kind, default: 0] += h.value }
+        if cash > 0 { byKind["Cash and savings", default: 0] += cash }
+        if managed > 0 { byKind["Managed portfolios", default: 0] += managed }
+        return byKind.sorted { $0.value > $1.value }
+    }
+
+    /// Each part of the mix a little fainter than the one before.
+    func mixShade(_ i: Int) -> Color { Palette.acc.opacity(max(0.2, 1 - Double(i) * 0.22)) }
+    /// A part's share of the bar's width, less the gap after it.
+    func mixWidth(_ value: Cents, of total: Cents, in full: CGFloat) -> CGFloat {
+        max(2, full * CGFloat(value) / CGFloat(total) - 2)
+    }
+
     @ViewBuilder func holdingsSection(_ link: WealthsimpleLink) -> some View {
         let rows = store.data.combinedHoldings()
         let managed = store.data.managedPortfolios(today: store.today)
         let managedTotal = managed.reduce(0) { $0 + ($1.account.value ?? 0) }
         let cash = store.data.uninvestedCash(today: store.today)
         let total = rows.reduce(0) { $0 + $1.holding.value } + cash + managedTotal
-        let mix = Dictionary(grouping: rows, by: { $0.holding.kind }).mapValues { $0.reduce(0) { $0 + $1.holding.value } }
-            .merging(cash > 0 ? ["Cash and savings": cash] : [:]) { $0 + $1 }
-            .merging(managedTotal > 0 ? ["Managed portfolios": managedTotal] : [:]) { $0 + $1 }
-            .sorted { $0.value > $1.value }
+        let mix = holdingsMix(rows.map { ($0.holding.kind, $0.holding.value) }, cash: cash, managed: managedTotal)
         PageSection(title: "Holdings",
                     subtitle: link.holdingsAsOf.map { "As of the sync " + RelativeDateTimeFormatter().localizedString(for: $0, relativeTo: Date()) + ", added up across accounts." }
                         ?? "These come in with the next sync.") {
@@ -310,8 +324,8 @@ struct InvestmentsView: View {
                     GeometryReader { g in
                         HStack(spacing: 2) {
                             ForEach(Array(mix.enumerated()), id: \.offset) { i, m in
-                                Rectangle().fill(Palette.acc.opacity(max(0.2, 1 - Double(i) * 0.22)))
-                                    .frame(width: max(2, g.size.width * Double(m.value) / Double(total) - 2))
+                                Rectangle().fill(mixShade(i))
+                                    .frame(width: mixWidth(m.value, of: total, in: g.size.width))
                             }
                         }
                         .clipShape(RoundedRectangle(cornerRadius: 4))
@@ -320,7 +334,7 @@ struct InvestmentsView: View {
                     HStack(spacing: 16) {
                         ForEach(Array(mix.enumerated()), id: \.offset) { i, m in
                             HStack(spacing: 6) {
-                                RoundedRectangle(cornerRadius: 2).fill(Palette.acc.opacity(max(0.2, 1 - Double(i) * 0.22))).frame(width: 10, height: 10)
+                                RoundedRectangle(cornerRadius: 2).fill(mixShade(i)).frame(width: 10, height: 10)
                                 Text("\(m.key) \(pct(Double(m.value) / Double(total)))").font(Typo.secondary).foregroundStyle(Palette.mute)
                             }
                         }

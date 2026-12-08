@@ -156,7 +156,12 @@ extension AppData {
                 guard months[i].low < 0 else { i += 1; continue }
                 var j = i, deep = i
                 while j < months.count && months[j].low < 0 { if months[j].low < months[deep].low { deep = j }; j += 1 }
-                let need = (i...deep).map { -months[$0].low / Double($0 - i + 1) }.max() ?? 0
+                // The most a month needs when the shortfall up to it is spread evenly from the first short month.
+                var need = 0.0
+                for k in i...deep {
+                    let spread: Double = -months[k].low / Double(k - i + 1)
+                    need = max(need, spread)
+                }
                 if -months[deep].low >= 10_000 {
                     out.append(PlanGap(kind: .short, accountID: a.id, name: a.name, from: max(months[i].first, today),
                                        to: months[deep].first.adding(months: 1).adding(days: -1),

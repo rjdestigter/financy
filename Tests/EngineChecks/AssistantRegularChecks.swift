@@ -49,7 +49,9 @@ struct AssistantRegularChecks {
                && rent?["sure"] as? Bool == true && rent?["lastSeen"] as? String == "2026-12-01", "\(rent ?? [:])")
         expect(item(items, "city")?["amountVaries"] as? Bool == true && item(items, "streambox")?["account"] as? String == "Rewards Visa")
         expect(item(items, "dance")?["sure"] as? Bool == false && item(items, "dance")?["timesSeen"] as? Int == 2, "twice isn't sure")
-        expect(items.allSatisfy { $0["amount"] == nil } && !r.text.contains("1500") && !r.text.contains("15.99") && !r.text.contains("2100"), "no amounts with reading off")
+        // The ids are made from ids the app makes up, which differ every run and can hold any digits: they're taken out first.
+        let said = r.text.replacingOccurrences(of: "r-[0-9a-f]+", with: "", options: .regularExpression)
+        expect(items.allSatisfy { $0["amount"] == nil } && !said.contains("1500") && !said.contains("15.99") && !said.contains("2100"), "no amounts with reading off")
         expect(notes.contains { $0.contains("Amounts are left out") && $0.contains(AssistantTools.readingSwitch) } && r.looked == nil, "\(notes)")
 
         d.settings.claudeReads = true
