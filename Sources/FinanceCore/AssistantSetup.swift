@@ -146,7 +146,7 @@ extension AppData {
         parts.append(.init(id: "mortgage", title: "Mortgage or loan", state: mortgage != nil ? .done : .notYet, needed: false,
                            summary: mortgage != nil ? "A mortgage is set up."
                                                     : "None is set up" + (debts.isEmpty ? "." : ", though there's an account for one: \(list(debts.map(\.name)))."),
-                           how: mortgage != nil ? nil : "By hand on the app's Mortgage screen, from the mortgage statement: balance, rate, payment and how often. Nothing to do for someone without one. No tool does this yet."))
+                           how: mortgage != nil ? nil : "set_up_mortgage, from the mortgage statement the person hands over: what's owed, the rate, the payment and when it's made. Nothing to do for someone without one. A car loan or line of credit is an account like any other: add_statement, and find_regular_items finds its payment."))
 
         // Budget.
         let budgeted = categories.filter { !$0.isArchived && $0.monthlyBudget > 0 }.count

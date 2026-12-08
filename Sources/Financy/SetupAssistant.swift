@@ -61,7 +61,7 @@ struct SetupAssistant: View {
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             .background(RoundedRectangle(cornerRadius: 8).fill(Palette.soft))
-            Text("Anything works: bank and card statements, pay statements and utility bills, as PDFs or downloads. Your files go to your AI provider when you hand them over. Financy itself sends nothing, and the assistant can’t read your balances back out of Financy unless you turn that on in Settings.")
+            Text("Anything works: bank and card statements, pay statements, utility bills and a mortgage statement, as PDFs or downloads. Your files go to your AI provider when you hand them over. Financy itself sends nothing, and the assistant can’t read your balances back out of Financy unless you turn that on in Settings.")
                 .font(SetupType.small).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 20).padding(.vertical, 18)

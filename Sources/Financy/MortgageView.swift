@@ -31,12 +31,14 @@ struct MortgageView: View {
                 }
                 .background(Palette.bg)
             } else {
-                EmptyState(title: "No mortgage set up", message: "Add a mortgage account in Settings to see its schedule here.",
+                EmptyState(title: "No mortgage set up", message: "An AI assistant connected to Financy can set it up from your mortgage statement. Connect one in Settings, under AI assistants.",
                            systemImage: "house")
             }
         }
         .navigationTitle("Mortgage")
-        .navigationSubtitle(store.data.mortgage.map { "\($0.termName), renews \($0.renewalDate?.medium ?? "—")" } ?? "")
+        .navigationSubtitle(store.data.mortgage.map { m in
+            [m.termName.isEmpty ? nil : m.termName, m.renewalDate.map { "renews \($0.medium)" }].compactMap { $0 }.joined(separator: ", ")
+        } ?? "")
     }
 
     var m: MortgageConfig { store.data.mortgage! }
@@ -204,7 +206,7 @@ struct PrepaymentMeter: View {
             .frame(height: 6)
             if limit == nil {
                 HStack(spacing: 10) {
-                    Text("Closed mortgages usually cap extra payments at 20% of the original amount a year, and in 2025 you prepaid exactly that. Add your real limit from the agreement to check against it.")
+                    Text("Closed mortgages usually cap extra payments at 20% of the original amount a year. Add your real limit from the agreement to check against it.")
                         .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     Button("Use \(Money.format(twenty, decimals: false))") { store.data.mortgage!.prepaymentLimitPerYear = twenty }
