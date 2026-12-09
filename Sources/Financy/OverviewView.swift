@@ -181,12 +181,18 @@ struct Hero: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let neg = p.firstDay(account.id, below: 0), neg.day > store.today {
+                    // Extra mortgage payments are the plan's to change, so they're named when there are any.
+                    let extras = !(store.data.mortgage?.extras.isEmpty ?? true)
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(Palette.warn)
-                        Text("Goes below $0 on \(neg.day.medium) if everything goes as planned, including the extra mortgage payments.")
+                        Text("Goes below $0 on \(neg.day.medium) if everything goes as planned\(extras ? ", including the extra mortgage payments" : "").")
                             .font(Typo.body).foregroundStyle(Palette.ink)
                             .fixedSize(horizontal: false, vertical: true)
-                        LinkButton(title: "Review extra payments") { store.open(.mortgage) }
+                        if extras {
+                            LinkButton(title: "Review extra payments") { store.open(.mortgage) }
+                        } else {
+                            LinkButton(title: "Open Cash flow") { store.open(.cashFlow, account: account.id) }
+                        }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     .background(RoundedRectangle(cornerRadius: 8).fill(Palette.warnSoft))
