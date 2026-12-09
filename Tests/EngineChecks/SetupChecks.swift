@@ -265,6 +265,30 @@ struct SetupChecks {
         draft.drops.removeAll { $0.fileName == "chequing.qfx" }
         let alone = draft.build(on: base(), today: today)
         expect(alone.data.accounts.allSatisfy { $0.cardHabit == nil && $0.paidFrom == nil })
+        likelyDay()
+    }
+
+    /// The day a card is paid goes by its payments, not by refunds or cash back that come in as often or later.
+    func likelyDay() {
+        var data = base()
+        let bank = Account(name: "Chequing", kind: .chequing, balance: 0, balanceDate: today)
+        let card = Account(name: "Card", kind: .creditCard, balance: 0, balanceDate: today)
+        data.accounts = [bank, card]
+        for month in 9...11 {
+            data.transactions.append(Transaction(accountID: card.id, date: Day(2026, month, 20), payee: "PAYMENT - THANK YOU", amount: 30_000))
+            data.transactions.append(Transaction(accountID: card.id, date: Day(2026, month, 25), payee: "HARDWARE STORE REFUND", amount: 2_000))
+        }
+        expect(SetupDraft.CardPayment.likely(for: card.id, in: data) == .inFull(day: 20), "a refund's day isn't the due day")
+        // A payment the card's statement doesn't name, seen leaving the bank account.
+        data.transactions.removeAll { $0.payee.hasPrefix("PAYMENT") }
+        for month in 9...11 {
+            data.transactions.append(Transaction(accountID: card.id, date: Day(2026, month, 8), payee: "ONLINE TRANSFER 4471", amount: 25_000))
+            data.transactions.append(Transaction(accountID: bank.id, date: Day(2026, month, 7), payee: "CARD 5560", amount: -25_000))
+        }
+        expect(SetupDraft.CardPayment.likely(for: card.id, in: data) == .inFull(day: 8), "matched to the bank account")
+        // Only refunds: the 15th.
+        data.transactions.removeAll { $0.amount == 25_000 || $0.amount == -25_000 }
+        expect(SetupDraft.CardPayment.likely(for: card.id, in: data) == .inFull(day: 15))
     }
 
     /// After the setup, Overview lists what's left, picked from what the statements showed, with what's done first.

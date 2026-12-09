@@ -43,9 +43,17 @@ public struct SetupDraft: Sendable {
         case leftOut
 
         /// Paid in full on the day of the month it's been paid on most, going by the payments into it its
-        /// statements show. Without any, the 15th.
+        /// statements show. Without any, the 15th. A payment is money in that left a bank account of the
+        /// household, or that the card's statement calls a payment: refunds and cash back aren't.
         public static func likely(for card: UUID, in data: AppData) -> CardPayment {
-            let paid = data.transactions.filter { $0.accountID == card && $0.amount > 0 }
+            let sides = RegularItems.otherSides(data.transactions)
+            let cash = Set(data.accounts.filter(\.kind.isCash).map(\.id))
+            let paid = data.transactions.filter { t in
+                guard t.accountID == card, t.amount > 0 else { return false }
+                if let other = sides[t.id], cash.contains(other) { return true }
+                let words = "\(t.payee) \(t.memo)".lowercased()
+                return ["payment", "paiement", "pymt"].contains { words.contains($0) }
+            }
             let days = Dictionary(grouping: paid, by: \.date.day)
             let day = days.max { a, b in
                 (a.value.count, a.value.map(\.date).max() ?? a.value[0].date) < (b.value.count, b.value.map(\.date).max() ?? b.value[0].date)
