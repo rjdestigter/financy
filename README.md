@@ -96,6 +96,8 @@ a mortgage statement or a photo of a receipt, and add it for you. Each thing it 
 - **Let assistants see balances, transactions and the budget** adds exactly those to what an assistant can ask
   for. **Let assistants make changes you ask for** lets one mark something paid, skip an occurrence, file a
   transaction or set a balance.
+- When an assistant asks for something a switch that's off would allow, Financy asks you in its own window
+  whether to turn that switch on. Nothing is shown or changed until you choose **Turn On**.
 - No assistant tool can pay anything or move money.
 
 [docs/mcp.md](docs/mcp.md) has the details.
