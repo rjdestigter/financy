@@ -233,9 +233,9 @@ struct SetupChecks {
 
     // MARK: What the review of the first-run setup found
 
-    /// CIBC downloads with no account in them: two accounts' files stay two accounts, and the same account's
+    /// Downloads with no headings and no account in them: two accounts' files stay two accounts, and the same account's
     /// next download joins it, with or without an empty account column.
-    func cibcWithoutAnAccount() {
+    func headerlessWithoutAnAccount() {
         let chequing = "2026-12-04,COFFEE SHOP,4.50,\n2026-12-01,PAYROLL NORTHWIND,,2480.12\n2026-11-28,RENT MAPLE COURT,1650.00,\n"
         let savings = "2026-12-03,INTEREST PAID,,3.10\n2026-11-30,TRANSFER IN,,200.00\n"
         var draft = SetupDraft()

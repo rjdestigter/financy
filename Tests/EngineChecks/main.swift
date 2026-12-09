@@ -58,7 +58,7 @@ run("ScheduleTests.weeklyFromAnchor") { ScheduleTests().weeklyFromAnchor() }
 run("MortgageTests.balancesAfterExtraPayments") { MortgageTests().balancesAfterExtraPayments() }
 run("MortgageTests.dailyRate") { MortgageTests().dailyRate() }
 run("MortgageTests.extrasPayOffEarlier") { MortgageTests().extrasPayOffEarlier() }
-run("ImportTests.parsesServus") { try ImportTests().parsesServus() }
+run("ImportTests.parsesAccountColumnCSV") { try ImportTests().parsesAccountColumnCSV() }
 run("ImportTests.importMatchesAndDedupes") { try ImportTests().importMatchesAndDedupes() }
 run("ImportTests.csvQuotes") { ImportTests().csvQuotes() }
 run("StatementChecks.readsTheTaggedForm") { try StatementChecks().readsTheTaggedForm() }
@@ -100,7 +100,7 @@ run("SetupChecks.filesThatNameNoAccount") { SetupChecks().filesThatNameNoAccount
 run("SetupChecks.accountsByHand") { SetupChecks().accountsByHand() }
 run("SetupChecks.balanceTypedIn") { SetupChecks().balanceTypedIn() }
 run("SetupChecks.throughToTheForecast") { SetupChecks().throughToTheForecast() }
-run("SetupChecks.cibcWithoutAnAccount") { SetupChecks().cibcWithoutAnAccount() }
+run("SetupChecks.headerlessWithoutAnAccount") { SetupChecks().headerlessWithoutAnAccount() }
 run("SetupChecks.eitherFileFirst") { SetupChecks().eitherFileFirst() }
 run("SetupChecks.ownLayoutOrNone") { SetupChecks().ownLayoutOrNone() }
 run("SetupChecks.namedAccountsKeepTheirChanges") { SetupChecks().namedAccountsKeepTheirChanges() }

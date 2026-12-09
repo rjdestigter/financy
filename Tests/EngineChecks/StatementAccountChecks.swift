@@ -110,7 +110,7 @@ struct StatementAccountChecks {
             ("Prêt auto 55", .loan), ("Marge de crédit 9", .loan), ("Line of Credit", .loan), ("Carte de crédit", .creditCard),
             ("Hypothèque 1", .mortgage), ("Mortgage 000-1", .mortgage),
             // What doesn't say: a bare number, a bank's name, a word that only contains one of the others.
-            ("01234-5551234", nil), ("CIBC", nil), ("", nil), ("Sloan 123", nil), ("Client card 5560", nil),
+            ("01234-5551234", nil), ("Maple Bank", nil), ("", nil), ("Sloan 123", nil), ("Client card 5560", nil),
         ]
         for (text, kind) in expected {
             expect(StatementAccounts.kind(of: text) == kind, "\(text): \(StatementAccounts.kind(of: text)?.label ?? "none")")
@@ -264,9 +264,9 @@ struct StatementAccountChecks {
 
     /// Formats the app already reads come through as they are, and what isn't a statement is still refused.
     func whatIsLeftAlone() throws {
-        let servus = try BankFormats.readOrGuess(ImportTests().servusCSV)
-        expect(servus.format == "Servus CSV" && servus.layout == nil)
-        let found = StatementAccounts.unknown(in: servus.rows, accounts: [], today: today)
+        let headed = try BankFormats.readOrGuess(ImportTests().accountColumnCSV)
+        expect(headed.format == "Bank CSV" && headed.layout == nil)
+        let found = StatementAccounts.unknown(in: headed.rows, accounts: [], today: today)
         expect(found.count == 1 && found.first?.kind == .chequing && found.first?.name == "Chequing ••5678", "\(found.map(\.name))")
         expect(found.first?.importKey == "Chequing Plan - 0 - 12345678-cheq-0")
 
