@@ -108,6 +108,20 @@ struct TakeHomePayChecks {
         late.rules.append(income("Payroll Northwind", 500_000, .monthly(.day(15)), into: late.accounts[0].id))
         let old = RetirementPlan(birth: Day(1960, 1, 1), retireAge: 65)
         expect(late.endTakeHomePay(before: 65, plan: old, today: today).isEmpty && late.rules.last?.schedule.end == .never, "a stop age already behind you ends nothing")
+
+        // A stop age that comes tomorrow: today is the last day of work, so the pay ends today.
+        var tomorrow = late
+        let turning = RetirementPlan(birth: Day(1961, 12, 8), retireAge: 65)
+        expect(tomorrow.endTakeHomePay(before: 65, plan: turning, today: today) == ["Payroll Northwind"] && tomorrow.rules.last?.schedule.end == .on(today),
+               "a birthday tomorrow ends the pay today")
+
+        // Pay you've said runs for life isn't ended by starting another plan.
+        var kept = household().data
+        var keptPay = income("Payroll Northwind", 500_000, .monthly(.day(15)), into: kept.accounts[0].id)
+        keptPay.runsForLife = true
+        kept.rules.append(keptPay)
+        let again = RetirementPlan(birth: Day(1970, 1, 1), retireAge: 60)
+        expect(kept.endTakeHomePay(before: 60, plan: again, today: today).isEmpty && kept.rules.last?.schedule.end == .never, "kept for life stays for life")
     }
 
     /// Take-home pay has its tax off already: no tax figure, no bill. Other income is taxed on top of it.

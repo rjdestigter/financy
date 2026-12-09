@@ -31,14 +31,16 @@ extension AppData {
     /// The scheduled items that are take-home pay with no job behind them.
     public var takeHomePayIDs: Set<UUID> { Set(rules.filter(isTakeHomePay).map(\.id)) }
 
-    /// Ends take-home pay that has no end date the day before your birthday at the age you stop working. Jobs have
-    /// their own last day; this is for pay that's only a deposit. The names of what it ended come back.
+    /// Ends take-home pay that has no end date the day before your birthday at the age you stop working, which can be
+    /// today. Jobs have their own last day; this is for pay that's only a deposit. Pay you've said runs for life is
+    /// left as it is. The names of what it ended come back.
     @discardableResult
     public mutating func endTakeHomePay(before age: Int, plan: RetirementPlan, today: Day) -> [String] {
         let day = plan.lastDay(before: age)
-        guard day > today else { return [] }
+        guard day >= today else { return [] }
         var ended: [String] = []
-        for i in rules.indices where rules[i].isActive && rules[i].schedule.end == .never && isTakeHomePay(rules[i]) {
+        for i in rules.indices where rules[i].isActive && rules[i].schedule.end == .never && rules[i].runsForLife != true
+            && isTakeHomePay(rules[i]) {
             switch rules[i].schedule.recurrence {
             case .once, .dates: continue
             default: break

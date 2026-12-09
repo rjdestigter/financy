@@ -209,7 +209,7 @@ struct NoEndSheet: View {
                             }
                             HStack(spacing: 8) {
                                 Button("For Life") { change(r, "how long \(r.name) lasts") { d, i in d.rules[i].runsForLife = true } }
-                                if income, lastDay > today {
+                                if income, lastDay >= today {
                                     Button("Until I Stop Working") {
                                         change(r, "when \(r.name) ends") { d, i in d.rules[i].schedule.end = .on(lastDay) }
                                     }
@@ -221,7 +221,7 @@ struct NoEndSheet: View {
                                 }
                                 Text("or ends on").font(Typo.secondary).foregroundStyle(Palette.mute)
                                 DayPicker(title: "Ends on", day: Binding(
-                                    get: { income && lastDay > today ? lastDay : data.jobsEnd(today: today)?.adding(days: -1) ?? today.adding(months: 120) },
+                                    get: { income && lastDay >= today ? lastDay : data.jobsEnd(today: today)?.adding(days: -1) ?? today.adding(months: 120) },
                                     set: { day in change(r, "when \(r.name) ends") { d, i in d.rules[i].schedule.end = .on(day) } }))
                                 Spacer(minLength: 0)
                             }
