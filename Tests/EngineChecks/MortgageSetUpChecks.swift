@@ -83,7 +83,7 @@ struct MortgageSetUpChecks {
 
         // Where it stands, for the person and for an assistant.
         expect(d.setupStatus(today: today).part("mortgage")?.state == .done)
-        let row2 = d.setupChecklist(today: today, found: 0, provinceConfirmed: true).row("mortgage")
+        let row2 = d.setupChecklist(today: today, found: 0).row("mortgage")
         expect(row2?.mark == .done && row2?.detail.contains("paid from Everyday Chequing") == true, row2?.detail ?? "")
         expect(AssistantTools.list.contains { $0["name"] as? String == "set_up_mortgage" } && !AssistantTools.actions.contains("set_up_mortgage")
                && !AssistantTools.readOnly.contains("set_up_mortgage") && AssistantTools.instructions.contains("set_up_mortgage"))
@@ -245,7 +245,7 @@ struct MortgageSetUpChecks {
         expect(none.contains("no bank account") && none.contains("add_statement"), none)
         let status = new.setupStatus(today: today).part("mortgage")
         expect(status?.state == .notYet && status?.how?.contains("set_up_mortgage") == true)
-        let row = new.setupChecklist(today: today, found: nil, provinceConfirmed: false).row("mortgage")
+        let row = new.setupChecklist(today: today, found: nil).row("mortgage")
         expect(row?.mark == .notYet && row?.detail.contains("mortgage statement") == true, row?.detail ?? "")
     }
 }

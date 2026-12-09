@@ -9,7 +9,7 @@ struct SetupRegular: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            SetupHeading(eyebrow: "Step 3 of 4", title: "These look regular. Keep the ones that are.",
+            SetupHeading(eyebrow: "Step 2 of 3", title: "These look regular. Keep the ones that are.",
                          lead: "Financy found them repeating in your statements. Ticked ones go on your calendar, so the forecast knows they're coming.")
             if model.finding {
                 SetupWorking()
@@ -123,14 +123,13 @@ struct SetupForecast: View {
                 SetupHeading(title: "The demo household is ready.",
                              lead: "Every figure in it is made up. It opens as a profile of its own, so nothing you do there touches your own money. When you want to start for real, choose your own profile from the Profile menu, and this setup will be waiting.")
             } else if model.accountCount == 0 {
-                SetupHeading(eyebrow: "Step 4 of 4", title: "You're in. The forecast starts with your first statement.",
+                SetupHeading(eyebrow: "Step 3 of 3", title: "You're in. The forecast starts with your first statement.",
                              lead: "Drop a statement on the Financy window any time, or use Import in the sidebar. Your accounts and balances fill in from it.")
-            } else if model.finding {
-                SetupHeading(eyebrow: "Step 4 of 4", title: "You're set. Here are your next six weeks.")
+            } else if model.finding, model.forecast == nil {
+                SetupHeading(eyebrow: "Step 3 of 3", title: "You're set. Here are your next six weeks.")
                 SetupWorking()
             } else if let forecast = model.forecast {
-                SetupHeading(eyebrow: "Step 4 of 4", title: "You're set. Here are your next six weeks.",
-                             lead: "\(plural(model.accountCount, "account", "accounts")) and \(plural(model.kept.count + model.alreadyScheduled, "regular item", "regular items")), forecast day by day for \(model.province.nameInASentence).")
+                SetupHeading(eyebrow: "Step 3 of 3", title: "You're set. Here are your next six weeks.")
                 if model.needsReview {
                     SetupNote(tone: .warn, systemImage: "exclamationmark.triangle") {
                         Text("\(plural(model.unseen.count, "regular item was", "regular items were")) found that you haven't looked at yet. This forecast counts the ones that look sure. Check what repeats before opening Financy, so nothing is scheduled that you haven't seen.")
@@ -142,8 +141,9 @@ struct SetupForecast: View {
                 // Cards made outside this setup (by an assistant) aren't asked about here.
                 let unasked = forecast.unpaidCards.filter { name in !model.cards.contains { $0.name == name } }
                 if !unasked.isEmpty { unpaid(unasked) }
+                holidays
             } else {
-                SetupHeading(eyebrow: "Step 4 of 4", title: "You're set.",
+                SetupHeading(eyebrow: "Step 3 of 3", title: "You're set.",
                              lead: "There's no bank account here yet, so there's no day-by-day forecast to show. Add a chequing statement any time: drop it on the Financy window, or use Import in the sidebar.")
             }
             if !model.demo { sharper }
@@ -228,6 +228,24 @@ struct SetupForecast: View {
         // or it may be the account a new profile starts with, put to use: where the figure came from isn't known.
         guard made != nil else { return forecast.movedSince ? "Its balance of \(dated), and what's come since" : "Its balance as of \(dated)" }
         return forecast.movedSince ? "Your statement's balance of \(dated), and what's come since" : "As of your last statement, \(dated)"
+    }
+
+    /// Where they live decides which days are holidays, and so when pay and payments move. It isn't asked: it
+    /// starts from the Mac's time zone, and is said here, where a change shows in the forecast above.
+    var holidays: some View {
+        HStack(spacing: 6) {
+            Text("Holidays and pay dates follow \(model.province.nameInASentence).").foregroundStyle(Palette.mute)
+            Menu {
+                ForEach(Province.allCases) { province in
+                    Button(province.name) { model.province = province }
+                }
+            } label: {
+                Text("Change").font(SetupType.bodySemibold).foregroundStyle(Palette.acc)
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Change the province, now \(model.province.name)")
+        }
+        .font(SetupType.small)
     }
 
     func unpaid(_ cards: [String]) -> some View {

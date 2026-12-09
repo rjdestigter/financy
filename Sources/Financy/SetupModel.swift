@@ -8,7 +8,7 @@ import FinanceCore
 @MainActor @Observable
 final class SetupModel {
     enum Step: Int, CaseIterable, Comparable {
-        case welcome, province, accounts, regular, forecast, sharper
+        case welcome, accounts, regular, forecast, sharper
         /// The other way in: an assistant does the setup, and this lists what it's done. Not one of the numbered steps.
         case assistant
         static func < (a: Step, b: Step) -> Bool { a.rawValue < b.rawValue }
@@ -21,8 +21,6 @@ final class SetupModel {
 
     var step: Step = .welcome {
         didSet {
-            // Having been to "Where you live" is what confirms the province.
-            if oldValue == .province, step != .province { provinceConfirmed = true }
             // What repeats is in front of the person on that step, once it's been found.
             if step == .regular || oldValue == .regular, !finding { review.see(found) }
             if step == .assistant { viaAssistant = true }
@@ -30,7 +28,6 @@ final class SetupModel {
     }
     /// "Set up with my AI assistant" was chosen: the steps it sends the person to for a look lead back to it.
     var viaAssistant = false
-    private(set) var provinceConfirmed = false
     /// "Look around first" was chosen: the last screen says goodbye to the demo instead of showing a forecast.
     var demo = false
     private(set) var draft = SetupDraft()
@@ -85,7 +82,7 @@ final class SetupModel {
     func back() {
         if demo { demo = false; step = .welcome }
         else if step == .assistant { viaAssistant = false; step = .welcome }
-        else if viaAssistant, [.province, .accounts, .regular].contains(step) { step = .assistant }
+        else if viaAssistant, [.accounts, .regular].contains(step) { step = .assistant }
         else if let before = Step(rawValue: step.rawValue - 1) { step = before }
     }
 
@@ -94,11 +91,12 @@ final class SetupModel {
     /// What an assistant has filled in so far, and what's waiting for the person.
     var checklist: SetupChecklist? {
         guard let store else { return nil }
-        return store.data.setupChecklist(today: store.today, found: finding ? nil : found.count, provinceConfirmed: provinceConfirmed)
+        return store.data.setupChecklist(today: store.today, found: finding ? nil : found.count)
     }
 
     // MARK: Where you live
 
+    /// Started from the Mac's time zone when the profile was made, and shown with the forecast to be changed.
     var province: Province {
         get { store?.data.settings.home ?? .alberta }
         set {
@@ -107,9 +105,6 @@ final class SetupModel {
             if built != nil { rebuild() }
         }
     }
-
-    /// The Mac's time zone says which province this is, so the one that's picked started as a guess.
-    let guessed = Province.guess(timeZone: TimeZone.current.identifier) != nil
 
     // MARK: Your accounts
 

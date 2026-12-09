@@ -81,7 +81,6 @@ struct SetupAssistant: View {
                 ForEach(list.rows) { row in
                     SetupCheckRow(row: row) { review in
                         switch review {
-                        case .province: model.step = .province
                         case .regular: model.step = .regular
                         }
                     }

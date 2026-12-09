@@ -20,7 +20,6 @@ struct SetupView: View {
                     Group {
                         switch model.step {
                         case .welcome: SetupWelcome(model: model)
-                        case .province: SetupProvince(model: model)
                         case .accounts: SetupAccounts(model: model)
                         case .regular: SetupRegular(model: model)
                         case .forecast: SetupForecast(model: model)
@@ -52,9 +51,6 @@ struct SetupView: View {
             switch model.step {
             case .welcome:
                 EmptyView()
-            case .province:
-                // Sent here by the assistant's list for a look, that's where the way on leads back to.
-                SetupButton(title: model.viaAssistant ? "Done" : "Continue", primary: true) { model.step = model.viaAssistant ? .assistant : .accounts }
             case .accounts:
                 SetupButton(title: model.accountCount == 0 ? "Skip for now" : "Continue", primary: model.accountCount > 0) { model.step = .regular }
             case .regular:
@@ -71,7 +67,7 @@ struct SetupView: View {
             case .assistant:
                 let list = model.checklist
                 if list?.hasAccounts != true {
-                    SetupButton(title: "Use the wizard instead") { model.viaAssistant = false; model.step = .province }
+                    SetupButton(title: "Use the wizard instead") { model.viaAssistant = false; model.step = .accounts }
                 } else if list?.regularLooking == true {
                     // Which way on isn't known until the statements have been looked through: straight to the
                     // forecast would schedule what's found without the person having seen it.
@@ -106,7 +102,7 @@ enum SetupType {
     static let detail = Font.system(size: 12)
 }
 
-/// "Step 2 of 4", the question, and a sentence under it.
+/// "Step 1 of 3", the question, and a sentence under it.
 struct SetupHeading: View {
     var eyebrow: String? = nil
     var title: String
@@ -178,7 +174,7 @@ func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 
 struct SetupRail: View {
     var model: SetupModel
     private let steps: [(SetupModel.Step, String, String?)] = [
-        (.province, "Where you live", nil), (.accounts, "Your accounts", nil), (.regular, "What repeats", nil),
+        (.accounts, "Your accounts", nil), (.regular, "What repeats", nil),
         (.forecast, "Your forecast", nil), (.sharper, "Make it sharper", "Optional")
     ]
 
@@ -280,7 +276,7 @@ struct SetupWelcome: View {
                           go: "Start", accent: true) {
                     model.demo = false
                     model.viaAssistant = false
-                    model.step = .province
+                    model.step = .accounts
                 }
                 SetupDoor(systemImage: "sparkles", title: "Set up with my AI assistant",
                           text: "Hand it your statements and PDFs. It fills Financy in, and you check the result here.",
@@ -338,63 +334,5 @@ struct SetupDoor: View {
         .buttonStyle(.plain)
         .disabled(!open)
         .onHover { hovering = $0 }
-    }
-}
-
-// MARK: - Where you live
-
-struct SetupProvince: View {
-    var model: SetupModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            SetupHeading(eyebrow: "Step 1 of 4", title: "Where do you live?",
-                         lead: "It decides which days are holidays, and so when your pay and payments move. "
-                            + (model.guessed ? "We guessed from your Mac's time zone; change it if we're wrong." : "Pick yours."))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 8)], alignment: .leading, spacing: 8) {
-                ForEach(Province.allCases) { province in
-                    SetupChoice(title: province.name, selected: model.province == province) { model.province = province }
-                }
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Province or territory")
-            SetupNote(tone: model.province.rulesBuilt ? .accent : .warn) {
-                Text(note).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    var note: String {
-        switch model.province {
-        case .alberta:
-            "Holidays, pay and tax all follow Alberta."
-        case .quebec:
-            "Holidays and pay dates follow Quebec. Pay and tax are worked out with Alberta's rules for now: Quebec's own return, QPP and QPIP aren't built yet, and Financy says so wherever it matters."
-        default:
-            "Holidays and pay dates follow \(model.province.nameInASentence). Pay and tax are worked out with Alberta's rules for now, and Financy says so wherever it matters."
-        }
-    }
-}
-
-/// One of a set of choices, as a button that stays pressed.
-struct SetupChoice: View {
-    var title: String
-    var selected: Bool
-    var action: () -> Void
-    private let hoveringState = State<Bool>(initialValue: false)
-    private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
-
-    var body: some View {
-        Button(action: action) {
-            Text(title).font(SetupType.bodySemibold).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.85)
-                .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Palette.accSoft : hovering ? Palette.hover : .clear))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Palette.acc : Palette.field, lineWidth: 1))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

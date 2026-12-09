@@ -15,7 +15,7 @@ struct SetupAccounts: View {
     var body: some View {
         let accounts = model.accounts
         VStack(alignment: .leading, spacing: 22) {
-            SetupHeading(eyebrow: "Step 2 of 4", title: "Drop in a statement from each account",
+            SetupHeading(eyebrow: "Step 1 of 3", title: "Drop in a statement from each account",
                          lead: "Download the last few months from your bank's website, then drag the files here. Financy makes the accounts, fills in the balances and reads every transaction.")
             dropZone(first: accounts.isEmpty)
             ForEach(model.files.filter { $0.problem != nil && $0.apart == nil }) { file in
