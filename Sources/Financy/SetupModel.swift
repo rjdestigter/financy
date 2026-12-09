@@ -28,8 +28,6 @@ final class SetupModel {
     }
     /// "Set up with my AI assistant" was chosen: the steps it sends the person to for a look lead back to it.
     var viaAssistant = false
-    /// "Look around first" was chosen: the last screen says goodbye to the demo instead of showing a forecast.
-    var demo = false
     private(set) var draft = SetupDraft()
     private(set) var built: SetupDraft.Built?
     /// What repeats in the statements, and whether that's still being worked out.
@@ -80,8 +78,7 @@ final class SetupModel {
 
     /// Where Back leads from the step that's on screen.
     func back() {
-        if demo { demo = false; step = .welcome }
-        else if step == .assistant { viaAssistant = false; step = .welcome }
+        if step == .assistant { viaAssistant = false; step = .welcome }
         else if viaAssistant, [.accounts, .regular].contains(step) { step = .assistant }
         else if let before = Step(rawValue: step.rawValue - 1) { step = before }
     }
@@ -226,7 +223,7 @@ final class SetupModel {
     var kept: [RegularItem] { found.filter(isOn) }
     /// Found and not yet shown on "What repeats": an assistant added a statement after the person had been there,
     /// or they went past the step. The setup doesn't finish until they've looked.
-    var unseen: [RegularItem] { demo ? [] : review.unseen(among: found) }
+    var unseen: [RegularItem] { review.unseen(among: found) }
     var needsReview: Bool { !unseen.isEmpty }
 
     func toggle(_ item: RegularItem) {
@@ -306,7 +303,6 @@ final class SetupModel {
     /// Keeps what was set up and opens the app on a screen.
     func finish(opening screen: Screen = .overview) {
         guard let store, !finding else { return }
-        if demo { openDemo(); return }
         // Nothing found is scheduled before the person has seen it.
         if needsReview { step = .regular; return }
         forecastTask?.cancel()
@@ -325,8 +321,9 @@ final class SetupModel {
         if screen == .settings { store.focusAssistants = true }
     }
 
-    /// The made-up household: its own profile, or in a test copy, which has no profiles, this file.
-    private func openDemo() {
+    /// "Try a sample household": the made-up household opens straight away, as a profile of its own (in a test
+    /// copy, which has no profiles, in this file). This setup waits in the person's own profile.
+    func openDemo() {
         guard let store else { return }
         if store.profile == nil {
             store.data = Demo.make(today: store.today)

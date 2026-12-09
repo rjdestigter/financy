@@ -61,7 +61,7 @@ struct SetupView: View {
                     // or they went past that step: it's seen before it's scheduled.
                     SetupButton(title: "Check what repeats", primary: true) { model.step = .regular }
                 } else {
-                    SetupButton(title: model.demo ? "Open the demo" : "Open Financy", primary: true) { model.finish() }
+                    SetupButton(title: "Open Financy", primary: true) { model.finish() }
                         .disabled(model.finding)
                 }
             case .assistant:
@@ -196,8 +196,7 @@ struct SetupRail: View {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(steps, id: \.0) { step, label, sub in
                     SetupRailRow(number: step.rawValue, label: label, sub: sub,
-                                 current: model.step == step, done: model.step > step && model.step != .assistant && !model.demo) {
-                        model.demo = false
+                                 current: model.step == step, done: model.step > step && model.step != .assistant) {
                         model.step = step
                     }
                 }
@@ -260,79 +259,45 @@ struct SetupRailRow: View {
 
 // MARK: - Welcome
 
+/// The way in is the drop zone itself: the files dropped here open "Your accounts" with them read. The sample
+/// household and the assistant are there for whoever wants them, as links.
 struct SetupWelcome: View {
     var model: SetupModel
+    private let targetedState = State<Bool>(initialValue: false)
+    private var targeted: Bool { targetedState.wrappedValue }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Your money, day by day.").font(SetupType.welcome).accessibilityAddTraits(.isHeader)
-                Text("Financy turns your bank statements into a day-by-day forecast: what's coming in, what's going out, and what each account will hold. You won't type a single balance.")
-                    .font(SetupType.lead).foregroundStyle(Palette.mute).frame(maxWidth: 540, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("See your next six weeks.").font(SetupType.welcome).accessibilityAddTraits(.isHeader)
+                Text("Drop in downloads from your bank. Everything stays on this Mac.")
+                    .font(SetupType.lead).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
             }
-            HStack(alignment: .top, spacing: 16) {
-                SetupDoor(systemImage: "tray.and.arrow.down", title: "Set up my own money",
-                          text: "Drop in your statements and Financy does the rest. Four short steps, and nothing leaves this Mac.",
-                          go: "Start", accent: true) {
-                    model.demo = false
+            SetupDropZone(title: "Drop your bank downloads here", detail: "or click to choose them", large: true, targeted: targeted) { start($0) }
+            Text("Use your bank's website, not its phone app. Download 6 months from each account, as QFX or OFX if it's offered (it may say Quicken or Money), or else CSV.")
+                .font(SetupType.small).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 24) {
+                LinkButton(title: "Try a sample household", systemImage: "eye") { model.openDemo() }
+                LinkButton(title: "Let an AI assistant set it up", systemImage: "sparkles") {
+                    model.step = .assistant
+                }
+                Spacer(minLength: 0)
+                LinkButton(title: "No downloads? Start without", systemImage: "arrow.right") {
                     model.viaAssistant = false
                     model.step = .accounts
                 }
-                SetupDoor(systemImage: "sparkles", title: "Set up with my AI assistant",
-                          text: "Hand it your statements and PDFs. It fills Financy in, and you check the result here.",
-                          go: "Connect") {
-                    model.demo = false
-                    model.step = .assistant
-                }
-                SetupDoor(systemImage: "eye", title: "Look around first",
-                          text: "Open a made-up household with everything filled in. Nothing to enter.",
-                          go: "Open the demo") {
-                    model.demo = true
-                    model.viaAssistant = false
-                    model.step = .forecast
-                }
             }
-            Text("Coming from a spreadsheet? Start with your own: the statements already hold everything the spreadsheet did.")
-                .foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+        }
+        .onDrop(of: [.fileURL], isTargeted: targetedState.projectedValue) { providers in
+            loadURLs(providers) { start($0) }
+            return true
         }
     }
-}
 
-/// One of the ways in on the welcome screen. Without an action it's shown but can't be taken yet.
-struct SetupDoor: View {
-    var systemImage: String
-    var title: String
-    var text: String
-    var go: String
-    var accent = false
-    var action: (() -> Void)?
-    private let hoveringState = State<Bool>(initialValue: false)
-    private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
-
-    var body: some View {
-        let open = action != nil
-        Button { action?() } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                Image(systemName: systemImage).font(.system(size: 22, weight: .medium))
-                    .foregroundStyle(accent || !open ? Palette.acc : Palette.mute).frame(height: 28)
-                    .accessibilityHidden(true)
-                Text(title).font(SetupType.card).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
-                Text(text).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Text(go).font(open ? SetupType.bodySemibold : SetupType.small)
-                    .foregroundStyle(!open ? Palette.faint : accent ? Palette.acc : Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .multilineTextAlignment(.leading)
-            .padding(22)
-            .frame(maxWidth: .infinity, minHeight: 200, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 12).fill(accent ? Palette.accSoft : hovering && open ? Palette.hover : Palette.side))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(accent ? Palette.acc : Palette.field, lineWidth: accent && hovering ? 2 : 1))
-            .opacity(open ? 1 : 0.7)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!open)
-        .onHover { hovering = $0 }
+    func start(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        model.viaAssistant = false
+        model.add(urls)
+        model.step = .accounts
     }
 }

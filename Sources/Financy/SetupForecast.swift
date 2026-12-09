@@ -119,10 +119,7 @@ struct SetupForecast: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            if model.demo {
-                SetupHeading(title: "The demo household is ready.",
-                             lead: "Every figure in it is made up. It opens as a profile of its own, so nothing you do there touches your own money. When you want to start for real, choose your own profile from the Profile menu, and this setup will be waiting.")
-            } else if model.accountCount == 0 {
+            if model.accountCount == 0 {
                 SetupHeading(eyebrow: "Step 3 of 3", title: "You're in. The forecast starts with your first statement.",
                              lead: "Drop a statement on the Financy window any time, or use Import in the sidebar. Your accounts and balances fill in from it.")
             } else if model.finding, model.forecast == nil {
@@ -146,7 +143,7 @@ struct SetupForecast: View {
                 SetupHeading(eyebrow: "Step 3 of 3", title: "You're set.",
                              lead: "There's no bank account here yet, so there's no day-by-day forecast to show. Add a chequing statement any time: drop it on the Financy window, or use Import in the sidebar.")
             }
-            if !model.demo { sharper }
+            sharper
         }
     }
 

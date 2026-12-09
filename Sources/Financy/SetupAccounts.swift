@@ -17,7 +17,9 @@ struct SetupAccounts: View {
         VStack(alignment: .leading, spacing: 22) {
             SetupHeading(eyebrow: "Step 1 of 3", title: "Drop in a statement from each account",
                          lead: "Download the last few months from your bank's website, then drag the files here. Financy makes the accounts, fills in the balances and reads every transaction.")
-            dropZone(first: accounts.isEmpty)
+            SetupDropZone(title: accounts.isEmpty ? "Drag your downloads here" : "Drag in another",
+                          detail: "or click to choose them. CSV, OFX or QFX from any Canadian bank or credit union.",
+                          large: false, highlighted: accounts.isEmpty, targeted: targeted) { model.add($0) }
             ForEach(model.files.filter { $0.problem != nil && $0.apart == nil }) { file in
                 SetupNote(tone: .warn, systemImage: "exclamationmark.triangle") {
                     HStack(alignment: .top, spacing: 12) {
@@ -63,35 +65,7 @@ struct SetupAccounts: View {
         return "\(plural(read, "account", "accounts")) made from your statements" + (typed > 0 ? ", \(typed) added by hand" : "")
     }
 
-    func dropZone(first: Bool) -> some View {
-        Button(action: choose) {
-            VStack(spacing: 8) {
-                Image(systemName: "arrow.up.doc").font(.system(size: 26, weight: .regular)).foregroundStyle(Palette.acc)
-                    .accessibilityHidden(true)
-                Text(first ? "Drag statements here" : "Drag in another").font(SetupType.heading)
-                Text("or click to choose files. CSV, OFX or QFX from any Canadian bank or credit union.")
-                    .foregroundStyle(Palette.mute).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 20).padding(.vertical, 26)
-            .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 12).fill(targeted ? Palette.accSoft : Palette.side))
-            .overlay(RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(first || targeted ? Palette.acc : Palette.field, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .animation(.easeOut(duration: 0.12), value: targeted)
-    }
 
-    func choose() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = false
-        panel.message = "Choose the statements you downloaded from your bank: CSV, OFX or QFX files."
-        panel.prompt = "Read"
-        guard panel.runModal() == .OK else { return }
-        model.add(panel.urls)
-    }
 
     /// A file that names no account and is laid out like one already read: more of that account, or another one
     /// at the same bank. Financy takes its best guess, and this is where it's put right.
@@ -128,6 +102,46 @@ struct SetupAccounts: View {
                 .font(SetupType.small).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
                 .environment(\.openURL, OpenURLAction { _ in adding = true; return .handled })
         }
+    }
+}
+
+/// Where downloads are dropped, or clicked to choose them.
+struct SetupDropZone: View {
+    var title: String
+    var detail: String
+    /// The welcome screen's: the one thing on it to do.
+    var large: Bool
+    var highlighted = true
+    var targeted: Bool
+    var add: ([URL]) -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            VStack(spacing: large ? 10 : 8) {
+                Image(systemName: "arrow.up.doc").font(.system(size: large ? 34 : 26, weight: .regular)).foregroundStyle(Palette.acc)
+                    .accessibilityHidden(true)
+                Text(title).font(large ? SetupType.card : SetupType.heading)
+                Text(detail).foregroundStyle(Palette.mute).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 20).padding(.vertical, large ? 56 : 26)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: 12).fill(targeted || large ? Palette.accSoft : Palette.side))
+            .overlay(RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(highlighted || targeted ? Palette.acc : Palette.field, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .animation(.easeOut(duration: 0.12), value: targeted)
+    }
+
+    func choose() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.message = "Choose the files you downloaded from your bank: CSV, OFX or QFX."
+        panel.prompt = "Read"
+        guard panel.runModal() == .OK else { return }
+        add(panel.urls)
     }
 }
 
