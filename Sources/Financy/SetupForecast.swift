@@ -344,7 +344,7 @@ struct SetupSharper: View {
                 Image(systemName: "doc.text.magnifyingglass").font(.system(size: 24)).foregroundStyle(Palette.acc).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Got PDFs? Let an AI assistant read them.").font(SetupType.heading)
-                    Text("Connect Claude, or any assistant that supports MCP, and hand it your pay statements, utility bills and receipts. It can only add what you give it. Seeing your money, or changing anything else, stays off until you turn it on in Settings.")
+                    Text("Connect Claude, or any assistant that supports MCP, and hand it your pay statements, utility bills and receipts. It can only add what you give it. Seeing your money, or changing anything else, stays off until you turn it on below.")
                         .foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
                     AssistantConnection().padding(.top, 4)
                 }
@@ -352,6 +352,10 @@ struct SetupSharper: View {
                 ConnectButton(inSetup: true)
             }
             .padding(20)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Palette.side))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.field, lineWidth: 1))
+            AssistantAllowances(title: AssistantTools.allowHeading, wizardDraft: true)
+                .padding(20)
             .background(RoundedRectangle(cornerRadius: 12).fill(Palette.side))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.field, lineWidth: 1))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {

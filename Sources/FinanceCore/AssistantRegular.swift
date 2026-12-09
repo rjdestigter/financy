@@ -49,7 +49,7 @@ extension AppData {
         } else {
             notes.append("Show the person this list and ask which to keep; schedule_regular_items adds the ones they say. `sure` is seen three times or more. One that isn't sure was seen twice, and may be chance: ask before keeping it.")
             notes.append(reads ? "Amounts are in dollars, positive. When `amountVaries`, it's an estimate from the recent ones."
-                               : "Amounts are left out: reading is turned off (\"\(AssistantTools.readingSwitch)\" in the app's Settings → \(AssistantTools.settingsSection)). The app works them out itself when an item is scheduled, and the person sees them on its Scheduled screen.")
+                               : "Amounts are left out: reading is turned off (\"\(AssistantTools.readingSwitch)\", \(AssistantTools.whereSwitches(settings))). The app works them out itself when an item is scheduled, and the person sees them on its Scheduled screen.")
             if settings.setupPending == true {
                 notes.append("The first-run setup is on screen in the app, and its “What repeats” step does this too. Either way works; what's scheduled here is kept when the person presses Open Financy.")
             }

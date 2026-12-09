@@ -123,6 +123,10 @@ always listed, but each is refused, changing nothing, until you turn on **Settin
 make changes you ask for** (`Settings.claudeActs`). The two switches are separate: either can be on without the other.
 Adding receipts, bills and pay statements needs neither.
 
+While the first-run setup is on screen, Settings can't be reached, so the setup offers the same two switches under
+"What your assistant may do", on its assistant screen and on "Make it sharper". Both still start off. A refusal during
+setup points there instead of to Settings.
+
 They work with reading on or off: you name the thing ("I paid Telus"), and the answer says only what happened to
 it. When what's meant isn't clear
 (two items match, two transactions that day), nothing changes and the answer says what to add.

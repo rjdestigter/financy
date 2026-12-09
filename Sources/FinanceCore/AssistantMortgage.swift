@@ -372,7 +372,7 @@ extension AppData {
         let calendar = BusinessCalendar(years: (m.balanceDate.year - 1)...(through.year + 31), settings: settings)
         let plan = MortgageEngine.project(m, calendar: calendar)
         if !shown {
-            text += "\nWhat's owed, the month it's paid off and how a payment splits aren't given here: reading is turned off (\"\(AssistantTools.readingSwitch)\" in the app's Settings → \(AssistantTools.settingsSection)). The person sees them on the Mortgage screen."
+            text += "\nWhat's owed, the month it's paid off and how a payment splits aren't given here: reading is turned off (\"\(AssistantTools.readingSwitch)\", \(AssistantTools.whereSwitches(settings))). The person sees them on the Mortgage screen."
         } else if let end = plan.payoffDate {
             text += "\nAt that payment and rate it's paid off in \(Day.monthNames[end.month - 1]) \(end.year). Hold that against the time left on the statement, if it shows one."
         } else {
