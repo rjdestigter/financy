@@ -381,9 +381,9 @@ struct CSVChecks {
         var (data, _, _) = household()
         data.accounts[0].csvMapping = read(chequingNoHeader).mapping
         data.accounts[1].csvMapping = read(purchasesPositive).mapping
-        expect(try BankFormats.read(ImportTests().servusCSV, accounts: data.accounts).format == "Servus CSV")
-        let cibc = "2026-12-04,COFFEE SHOP,4.50,,4500********5560\n2026-12-01,PAYMENT THANK YOU,,500.00,4500********5560\n"
-        expect(try BankFormats.read(cibc, accounts: data.accounts).format == "CIBC CSV")
+        expect(try BankFormats.read(ImportTests().accountColumnCSV, accounts: data.accounts).format == "Bank CSV")
+        let headerless = "2026-12-04,COFFEE SHOP,4.50,,4500********5560\n2026-12-01,PAYMENT THANK YOU,,500.00,4500********5560\n"
+        expect(try BankFormats.read(headerless, accounts: data.accounts).format == "Bank CSV without headings")
         expect(try BankFormats.read(StatementChecks().chequingQFX, accounts: data.accounts).format == "QFX")
 
         let saved = try JSONDecoder().decode([Account].self, from: JSONEncoder().encode(data.accounts))

@@ -90,15 +90,15 @@ public enum BankFormats {
         guard let first = table.first else { throw ImportError.empty }
         let header = first.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
         if header.contains("fullaccount") && header.contains("debitamount") {
-            return ("Servus CSV", try servus(table))
+            return ("Bank CSV", try withAccountColumn(table))
         }
-        // A layout someone confirmed for one of their accounts comes before the CIBC reader, which takes any file
+        // A layout someone confirmed for one of their accounts comes before the reader for files with no headings, which takes any file
         // that starts with a date.
         if let rows = try saved(text, accounts) { return ("CSV", rows) }
         if first.count >= 4, Day(iso: first[0]) != nil {
-            return (cibcFormat, cibc(table))
+            return (headerlessFormat, headerless(table))
         }
-        throw ImportError.unrecognized("Supported now: OFX or QFX from any bank (often called a Money, Quicken or Quickbooks download), Servus CSV and CIBC “Download Transactions” CSV.")
+        throw ImportError.unrecognized("Supported now: OFX or QFX from any bank (often called a Money, Quicken or Quickbooks download), and CSV downloads.")
     }
 
     /// The file's rows, read with a layout saved on one of the accounts, when one fits. A layout with a column
@@ -119,7 +119,7 @@ public enum BankFormats {
     }
 
     /// "FullAccount",Date,"Description","ChequeNumber","DebitAmount","CreditAmount","Balance"
-    static func servus(_ table: [[String]]) throws -> [ParsedRow] {
+    static func withAccountColumn(_ table: [[String]]) throws -> [ParsedRow] {
         let h = table[0].map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
         func col(_ n: String) -> Int? { h.firstIndex(of: n) }
         guard let ia = col("fullaccount"), let id = col("date"), let ides = col("description"),
@@ -138,16 +138,16 @@ public enum BankFormats {
         return out
     }
 
-    static let cibcFormat = "CIBC CSV"
-    /// What the CIBC reader calls the account of a file with no account column: a chequing or savings download.
-    static let cibcUnnamed = "CIBC"
+    static let headerlessFormat = "Bank CSV without headings"
+    /// What the reader for files with no headings calls the account of a file with no account column: a chequing or savings download.
+    static let headerlessUnnamed = "Bank download"
 
-    /// CIBC: 2026-12-04,COFFEE SHOP,12.00,,4000********1234  (debit = charge, credit = payment)
-    static func cibc(_ table: [[String]]) -> [ParsedRow] {
+    /// No headings: 2026-12-04,COFFEE SHOP,12.00,,4000********1234  (debit = charge, credit = payment)
+    static func headerless(_ table: [[String]]) -> [ParsedRow] {
         table.enumerated().compactMap { i, r in
             guard r.count >= 4, let d = Day(iso: r[0]) else { return nil }
             let debit = Money.parse(r[2]) ?? 0, credit = Money.parse(r[3]) ?? 0
-            return ParsedRow(accountText: r.count > 4 ? r[4] : cibcUnnamed, date: d,
+            return ParsedRow(accountText: r.count > 4 ? r[4] : headerlessUnnamed, date: d,
                              description: r[1].split(whereSeparator: \.isWhitespace).joined(separator: " "),
                              amount: credit - debit, balance: nil, index: i)
         }

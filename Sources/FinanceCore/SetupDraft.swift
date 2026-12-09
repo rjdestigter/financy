@@ -100,8 +100,8 @@ public struct SetupDraft: Sendable {
     public mutating func build(on base: AppData, today: Day) -> Built {
         var data = base
         var made: [Made] = [], files: [File] = []
-        // Accounts made from CIBC downloads that name no account, and accounts a statement has given a balance for.
-        var unnamedCIBC = Set<UUID>(), given = Set<UUID>()
+        // Accounts made from downloads with no headings that name no account, and accounts a statement has given a balance for.
+        var unnamedHeaderless = Set<UUID>(), given = Set<UUID>()
         func count(_ data: AppData) -> [UUID: Int] { Dictionary(grouping: data.transactions, by: \.accountID).mapValues(\.count) }
 
         for drop in drops {
@@ -123,15 +123,15 @@ public struct SetupDraft: Sendable {
                 var read: StatementRead?
                 do { read = try BankFormats.readOrGuess(text, accounts: data.accounts) } catch ImportError.severalAccounts where !fits.isEmpty {}
                 let byKeptLayout = read.map { r in r.layout == nil && fits.contains { $0.account.id == r.rows.first?.accountID } } ?? true
-                // A CIBC download with no account in it, or an empty one, is the same question: left to the
+                // A download with no headings and no account in it, or an empty one, is the same question: left to the
                 // reader's stand-in name, two accounts' files would run together as one.
                 var bare: [ParsedRow]?
-                if let r = read, r.format == BankFormats.cibcFormat, !r.rows.isEmpty, r.rows.allSatisfy({ row in
-                    row.accountID == nil && (row.accountText == BankFormats.cibcUnnamed || row.accountText.trimmingCharacters(in: .whitespaces).isEmpty)
+                if let r = read, r.format == BankFormats.headerlessFormat, !r.rows.isEmpty, r.rows.allSatisfy({ row in
+                    row.accountID == nil && (row.accountText == BankFormats.headerlessUnnamed || row.accountText.trimmingCharacters(in: .whitespaces).isEmpty)
                 }) {
                     let plain = r.rows.map { var row = $0; row.accountText = ""; return row }
                     bare = plain
-                    fits = data.accounts.filter { unnamedCIBC.contains($0.id) }.map { account in
+                    fits = data.accounts.filter { unnamedHeaderless.contains($0.id) }.map { account in
                         (account, plain.map { var row = $0; row.accountID = account.id; return row })
                     }
                 }
@@ -197,7 +197,7 @@ public struct SetupDraft: Sendable {
                     let account = data.addAccount(for: statement, name: edit?.name.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 },
                                                   kind: edit?.kind, layout: layout, today: today, id: id)
                     rows = StatementAccounts.assign(rows, of: statement, to: account)
-                    if bare != nil { unnamedCIBC.insert(id) }
+                    if bare != nil { unnamedHeaderless.insert(id) }
                     made.append(Made(id: id, key: key, name: account.name, kind: account.kind, kindKnown: statement.kind != nil || edit?.kind != nil,
                                      balance: 0, hasBalance: false, transactions: 0, from: nil, to: nil, files: []))
                 }

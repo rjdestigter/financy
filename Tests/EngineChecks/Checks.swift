@@ -116,7 +116,7 @@ struct MortgageTests {
 }
 
 struct ImportTests {
-    let servusCSV = """
+    let accountColumnCSV = """
     "FullAccount",Date,"Description","ChequeNumber","DebitAmount","CreditAmount","Balance"
     "Chequing Plan - 0 - 12345678-cheq-0",12/05/2026 00:00:00,"Online Banking - Bill Payment - VISA 4000********3333","","$45.00","$0.00","$1,850.00"
     "Chequing Plan - 0 - 12345678-cheq-0",12/04/2026 00:00:00,"Interac e-Transfer In - SAMPLE SENDER","","$0.00","$1,000.00","$5,000.00"
@@ -126,9 +126,9 @@ struct ImportTests {
     "Chequing Plan - 0 - 12345678-cheq-0",11/09/2026 00:00:00,"AFT Pre-Authorized Debit LIFEGUARD INS | 000000000001","","$90.00","$0.00","$900.00"
     """
 
-    func parsesServus() throws {
-        let (fmt, rows) = try BankFormats.read(servusCSV)
-        expect(fmt == "Servus CSV")
+    func parsesAccountColumnCSV() throws {
+        let (fmt, rows) = try BankFormats.read(accountColumnCSV)
+        expect(fmt == "Bank CSV")
         expect(rows.count == 6)
         expect(rows[0].amount == -4500 && rows[0].balance == 185_000)
         expect(rows[1].amount == 100_000)
@@ -136,7 +136,7 @@ struct ImportTests {
 
     func importMatchesAndDedupes() throws {
         var data = Sample.make()
-        let rows = try BankFormats.read(servusCSV).rows
+        let rows = try BankFormats.read(accountColumnCSV).rows
         let first = Importer.apply(rows, fileName: "a.csv", to: &data, today: Day(2026, 12, 5))
         expect(first.record.added == 6)
         let again = Importer.apply(rows, fileName: "a.csv", to: &data, today: Day(2026, 12, 5))
@@ -168,7 +168,7 @@ struct ProjectionTests {
         expect(p.daily[chequing.id]?.first?.balance == 185_000)
         // Dec 15 salary arrives.
         expect(p.items.contains { $0.name == "Acme Robotics" && $0.date == Day(2026, 12, 15) && $0.amount == 436_169 })
-        // Cards are paid from Servus.
+        // Cards are paid from chequing.
         expect(p.items.contains { $0.name == "Everyday Mastercard payment" && $0.accountID == chequing.id })
         let low = p.lowPoint(chequing.id, within: 45, alert: chequing.lowBalanceAlert)
         expect(low != nil)
@@ -272,7 +272,7 @@ struct ManualTests {
         var (d, chequing, _) = setup()
         Manual.record(.init(kind: .spending, accountID: chequing.id, amount: 4_500, date: Day(2026, 12, 4), payee: "Visa",
                             memo: "paid it"), in: &d)
-        let (_, rows) = try BankFormats.read(ImportTests().servusCSV)
+        let (_, rows) = try BankFormats.read(ImportTests().accountColumnCSV)
         let out = Importer.apply(rows, fileName: "bank.csv", to: &d, today: today)
         expect(out.record.replacedManual == 1)
         expect(!d.transactions.contains { $0.isManual })
@@ -533,7 +533,7 @@ struct SplitTests {
         var (d, chequing, _) = ManualTests().setup()
         Manual.record(.init(kind: .spending, accountID: chequing.id, amount: 4_500, date: Day(2026, 12, 4), payee: "Visa",
                             lines: [LineItem(name: "Part", amount: 1_000)]), in: &d)
-        let (_, rows) = try BankFormats.read(ImportTests().servusCSV)
+        let (_, rows) = try BankFormats.read(ImportTests().accountColumnCSV)
         _ = Importer.apply(rows, fileName: "bank.csv", to: &d, today: Day(2026, 12, 5))
         let t = d.transactions.first { $0.amount == -4_500 }
         expect(t?.isManual == false && t?.lines?.first?.name == "Part")
