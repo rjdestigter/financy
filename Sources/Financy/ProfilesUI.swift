@@ -11,6 +11,10 @@ enum ProfileActions {
 
     static func open(_ id: String, from store: Store) {
         guard id != store.profile?.id else { return }
+        // From one's own profile to a demo, by whichever way: "Set up my own" on the demo leads back here.
+        if let here = store.profile, !here.demo, profiles.load().profiles.first(where: { $0.id == id })?.demo == true {
+            UserDefaults.standard.set(here.id, forKey: returnKey)
+        }
         store.saveNow()
         do { try profiles.setCurrent(id) } catch { store.message = "Couldn't switch profiles: \(error.localizedDescription)"; return }
         relaunch()
@@ -26,7 +30,6 @@ enum ProfileActions {
 
     /// The demo profile, made if there isn't one yet. For "Try a sample household" in the setup.
     static func openDemo(from store: Store) {
-        UserDefaults.standard.set(store.profile?.id, forKey: returnKey)
         if let existing = profiles.load().profiles.first(where: \.demo) { open(existing.id, from: store); return }
         create(Demo.profileName, data: Demo.make(today: store.today), demo: true, from: store)
     }
