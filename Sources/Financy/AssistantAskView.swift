@@ -12,8 +12,8 @@ struct AssistantAsks: View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             VStack(spacing: 0) {
                 let asks = store.assistantAsking.pending(at: context.date, store.data.settings)
-                ForEach(asks) { ask in
-                    AssistantAskBanner(ask: ask, detail: ask.detail(store.data.settings), shown: asks.count) {
+                ForEach(Array(asks.enumerated()), id: \.element.id) { position, ask in
+                    AssistantAskBanner(ask: ask, detail: ask.detail(store.data.settings), position: position) {
                         store.answer(ask, allow: $0)
                     }
                 }
@@ -26,8 +26,9 @@ struct AssistantAsks: View {
 struct AssistantAskBanner: View {
     var ask: AssistantAsk
     var detail: String
-    /// How many questions are showing. When one is answered the others move, so they wait again too.
-    var shown: Int
+    /// Where it is among the questions showing, top first. When one above it goes, this one moves up under the
+    /// pointer, so it waits again too.
+    var position: Int
     var answer: (_ allow: Bool) -> Void
     /// Turn On waits a moment after the question appears or moves, so a click meant for what was there before (a
     /// double click on the question above it) can't turn the switch on.
@@ -52,9 +53,10 @@ struct AssistantAskBanner: View {
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(RoundedRectangle(cornerRadius: 8).fill(Palette.accSoft))
         .padding(.horizontal, Metrics.pagePadding - 8).padding(.top, 8)
-        .task(id: [ask.date.timeIntervalSinceReferenceDate, Double(shown)]) {
+        .task(id: [ask.date.timeIntervalSinceReferenceDate, Double(position)]) {
             armed = false
-            try? await Task.sleep(for: .seconds(1))
+            // A wait cut short (the question changed or moved again) leaves Turn On to the wait that replaced it.
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
             armed = true
         }
     }

@@ -65,7 +65,11 @@ struct AskChecks {
         expect(p.count == 1 && p.first?.tool == "get_budget" && p.first?.who == "Claude", "the newer call for the same switch: \(p)")
         expect(a.refused("mark_paid", needing: .acting, by: nil, at: start + 7) == .asking)
         p = a.pending(at: start + 8, off)
-        expect(p.map(\.which) == [.reading, .acting], "one for each switch, oldest first: \(p.map(\.which))")
+        expect(p.map(\.which) == [.reading, .acting], "one for each switch, in the order first asked: \(p.map(\.which))")
+        // A newer call for the top one replaces it where it is, so the other question doesn't move under the pointer.
+        expect(a.refused("get_calendar", needing: .reading, by: "Claude", at: start + 9) == .asking)
+        p = a.pending(at: start + 9, off)
+        expect(p.map(\.which) == [.reading, .acting] && p.first?.tool == "get_calendar", "replaced in place: \(p.map(\.tool))")
 
         // Turned on: that one goes, and the other stays.
         a.answer(.reading, allow: true, at: start + 10)

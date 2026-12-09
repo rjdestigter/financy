@@ -122,15 +122,16 @@ public struct AssistantAsking: Sendable, Equatable {
     }
 
     /// An assistant's call was refused because `which` is off: ask, unless the person said Not now to it lately.
-    /// A newer call for the same switch takes the place of the one being asked about.
+    /// A newer call for the same switch takes the place of the one being asked about, where it is, so the other
+    /// question doesn't move.
     public mutating func refused(_ tool: String, needing which: AssistantSwitch, by who: String?, at now: Date) -> Outcome {
         if let no = declined[which], now.timeIntervalSince(no) < Self.quiet { return .declinedLately }
-        asks.removeAll { $0.which == which }
-        asks.append(AssistantAsk(which: which, who: who, tool: tool, date: now))
+        let ask = AssistantAsk(which: which, who: who, tool: tool, date: now)
+        if let i = asks.firstIndex(where: { $0.which == which }) { asks[i] = ask } else { asks.append(ask) }
         return .asking
     }
 
-    /// The questions to show now, oldest first: not lapsed, and about a switch that's still off.
+    /// The questions to show now, in the order first asked: not lapsed, and about a switch that's still off.
     public func pending(at now: Date, _ settings: Settings) -> [AssistantAsk] {
         asks.filter { now.timeIntervalSince($0.date) < Self.lapse && !settings.allows($0.which) }
     }

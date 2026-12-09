@@ -154,13 +154,13 @@ asking, so the assistant can tell you and try again once you've answered.
 - **The question is the app's.** Only a click in Financy's own window answers it, and Turn On sets the same switch
   as Settings, for every assistant, which the question says. What it says the assistant wanted comes from the tool
   alone: nothing the assistant sent with the call is shown.
-- **Once for each switch.** A newer call for the same switch takes the place of the one being asked about, so
-  there are two questions at most. One that isn't answered goes after 15 minutes, and one about a switch turned on
+- **Once for each switch.** A newer call for the same switch takes the place of the one being asked about, where
+  it is, so there are two questions at most and the other one doesn't move. One that isn't answered goes after 15 minutes, and one about a switch turned on
   some other way (Settings, the setup) goes at once.
 - **Not Now** isn't asked again for an hour. A call refused in that time says you chose Not Now, and where the
   switch is.
-- **Turn On** waits a second after the question appears before it can be clicked, so a click meant for what was
-  there before can't turn the switch on. Once clicked, the banner says it's on, with Undo, which turns it off again.
+- **Turn On** waits a second after the question appears or moves (when one above it is answered) before it can be
+  clicked, so a click meant for what was there before can't turn the switch on. Once clicked, the banner says it's on, with Undo, which turns it off again.
 - When Financy isn't the app in front, its Dock icon bounces once.
 
 ## Ready-made prompts
