@@ -158,16 +158,18 @@ struct SetupForecast: View {
                         "It holds at \(Money.format(low)). Go back a step to tick what repeats, or add your pay and bills later on Scheduled.")
             }
             if lowToday {
-                return ("checkmark.circle", Palette.acc, "Tightest day: today",
+                return ("checkmark.circle", Palette.acc, "Lowest balance: today",
                         "\(name) is at its lowest today, \(Money.format(low)), and stays above that for the next six weeks.")
             }
-            var text = low < 0 ? "\(name) goes \(Money.format(-low)) below zero" : "\(name) dips to \(Money.format(low))"
+            var text = low < 0 ? "\(name) is \(Money.format(-low)) below zero" : "\(name) is at \(Money.format(low))"
             if let relief = forecast.relief {
-                text += forecast.tightest.day.days(until: relief) == 1 ? ", the day before money comes in." : ", until money comes in on \(relief.spelledOut)."
+                text += forecast.tightest.day.days(until: relief) == 1 ? ", the day before money comes in." : ", before money comes in on \(relief.spelledOut)."
             } else {
                 text += "."
             }
-            return ("exclamationmark.triangle", Palette.warn, "Tightest day: \(forecast.tightest.day.spelledOut)", text)
+            // Said as a fact; only a balance below zero is marked as a warning.
+            return low < 0 ? ("exclamationmark.triangle", Palette.warn, "Lowest balance: \(forecast.tightest.day.spelledOut)", text)
+                           : ("calendar", Palette.acc, "Lowest balance: \(forecast.tightest.day.spelledOut)", text)
         }()
         return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
