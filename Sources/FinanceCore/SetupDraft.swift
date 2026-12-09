@@ -25,8 +25,41 @@ public struct SetupDraft: Sendable {
         public var kind: AccountKind?
         /// What's in it today, or what's owed as a positive amount, for an account whose file gives no balance.
         public var balance: Cents?
-        public init(name: String? = nil, kind: AccountKind? = nil, balance: Cents? = nil) {
-            self.name = name; self.kind = kind; self.balance = balance
+        /// For a card: how it's paid, and from which account. Nil is the likely answer (`CardPayment.likely`).
+        public var payment: CardPayment?
+        public var paidFrom: UUID?
+        public init(name: String? = nil, kind: AccountKind? = nil, balance: Cents? = nil, payment: CardPayment? = nil, paidFrom: UUID? = nil) {
+            self.name = name; self.kind = kind; self.balance = balance; self.payment = payment; self.paidFrom = paidFrom
+        }
+    }
+
+    /// How a card is paid, as the setup asks it. It decides when the card's spending leaves the bank account.
+    public enum CardPayment: Hashable, Sendable {
+        /// What it owes is paid in full each month, on this day.
+        case inFull(day: Int)
+        /// Each purchase is paid off a few days after it's made.
+        case asYouGo
+        /// Some other way, or not known yet: the card's payments are left out of the forecast.
+        case leftOut
+
+        /// Paid in full on the day of the month it's been paid on most, going by the payments into it its
+        /// statements show. Without any, the 15th.
+        public static func likely(for card: UUID, in data: AppData) -> CardPayment {
+            let paid = data.transactions.filter { $0.accountID == card && $0.amount > 0 }
+            let days = Dictionary(grouping: paid, by: \.date.day)
+            let day = days.max { a, b in
+                (a.value.count, a.value.map(\.date).max() ?? a.value[0].date) < (b.value.count, b.value.map(\.date).max() ?? b.value[0].date)
+            }?.key
+            return .inFull(day: day ?? 15)
+        }
+
+        /// The habit it stands for. A statement closes about three weeks before it's paid.
+        public var habit: CardHabit? {
+            switch self {
+            case .inFull(let day): .statementInFull(statementDay: (day + 30 - 22) % 30 + 1, dueDay: day)
+            case .asYouGo: .payAsYouGo(lagDays: 2)
+            case .leftOut: nil
+            }
         }
     }
 
@@ -70,6 +103,9 @@ public struct SetupDraft: Sendable {
         public var to: Day?
         /// The files it was read from. Empty for one added by hand.
         public var files: [String]
+        /// For a card: how it's paid, and from which account, as the person said or as is likely.
+        public var payment: CardPayment? = nil
+        public var paidFrom: UUID? = nil
     }
 
     /// What became of one dropped file.
@@ -257,6 +293,8 @@ public struct SetupDraft: Sendable {
             made[i].from = days[made[i].id]?.min()
             made[i].to = days[made[i].id]?.max()
         }
+
+        for i in made.indices { Self.pay(&made[i], in: &data, as: edits[made[i].key]) }
         return Built(data: data, accounts: made, files: files)
     }
 
@@ -345,6 +383,31 @@ public struct SetupDraft: Sendable {
             carried[match.id] = on
         }
         return carried
+    }
+
+    /// A card is paid from the everyday account, in full each month, unless the person said otherwise.
+    static func pay(_ made: inout Made, in data: inout AppData, as edit: Edit?) {
+        guard made.kind == .creditCard, let a = data.accounts.firstIndex(where: { $0.id == made.id }) else {
+            made.payment = nil
+            made.paidFrom = nil
+            return
+        }
+        let payment = edit?.payment ?? CardPayment.likely(for: made.id, in: data)
+        let from = edit?.paidFrom.flatMap { id in data.account(id).flatMap { $0.kind.isCash ? id : nil } } ?? FirstForecast.everyday(in: data)?.id
+        made.payment = payment
+        made.paidFrom = from
+        data.accounts[a].cardHabit = from == nil ? nil : payment.habit
+        data.accounts[a].paidFrom = from == nil || payment.habit == nil ? nil : from
+    }
+
+    /// Takes how a card is paid into what's already been worked out. Nothing else changes, so nothing is read again.
+    public mutating func pay(_ account: Made, _ payment: CardPayment, from: UUID?, in built: inout Built) {
+        var edit = edits[account.key] ?? Edit()
+        edit.payment = payment
+        edit.paidFrom = from
+        edits[account.key] = edit
+        guard let m = built.accounts.firstIndex(where: { $0.id == account.id }) else { return }
+        Self.pay(&built.accounts[m], in: &built.data, as: edit)
     }
 
     /// The balance the forecast starts from was typed in, not read from a statement.

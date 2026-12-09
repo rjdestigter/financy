@@ -138,7 +138,10 @@ struct SetupForecast: View {
                     }
                 }
                 card(forecast)
-                if !forecast.unpaidCards.isEmpty { unpaid(forecast.unpaidCards) }
+                ForEach(model.cards) { SetupCardQuestion(model: model, card: $0) }
+                // Cards made outside this setup (by an assistant) aren't asked about here.
+                let unasked = forecast.unpaidCards.filter { name in !model.cards.contains { $0.name == name } }
+                if !unasked.isEmpty { unpaid(unasked) }
             } else {
                 SetupHeading(eyebrow: "Step 4 of 4", title: "You're set.",
                              lead: "There's no bank account here yet, so there's no day-by-day forecast to show. Add a chequing statement any time: drop it on the Financy window, or use Import in the sidebar.")
@@ -248,6 +251,100 @@ struct SetupForecast: View {
         }
         .padding(.horizontal, 16).padding(.vertical, 14)
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line, lineWidth: 1))
+    }
+}
+
+/// How a card is paid, with the likely answer picked, so its payments are in the forecast from the start.
+struct SetupCardQuestion: View {
+    var model: SetupModel
+    var card: SetupDraft.Made
+
+    var body: some View {
+        let payment = card.payment ?? .leftOut
+        let payers = model.payers
+        let from = payers.first { $0.id == card.paidFrom }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("How do you pay \(card.name)?").font(SetupType.heading).padding(.bottom, 4)
+            if case .inFull(let day) = payment {
+                SetupRadio(title: "In full each month", selected: true) {}
+                    .overlay(alignment: .trailing) { dayMenu(day).padding(.trailing, 12) }
+            } else {
+                SetupRadio(title: "In full each month", selected: false) { model.pay(card, .inFull(day: model.likelyDay(card)), from: card.paidFrom) }
+            }
+            SetupRadio(title: "Each purchase, a few days after", selected: payment == .asYouGo) { model.pay(card, .asYouGo, from: card.paidFrom) }
+            SetupRadio(title: "Another way, or not sure yet", selected: payment == .leftOut) { model.pay(card, .leftOut, from: card.paidFrom) }
+            if payment == .leftOut {
+                Text("Its payments are left out of this forecast. Set them on the card in Settings when you know.")
+                    .font(SetupType.small).foregroundStyle(Palette.warn).fixedSize(horizontal: false, vertical: true)
+            } else if payers.count > 1 {
+                HStack(spacing: 8) {
+                    Text("Paid from").foregroundStyle(Palette.mute)
+                    Menu {
+                        ForEach(payers) { account in Button(account.name) { model.pay(card, payment, from: account.id) } }
+                    } label: { menuLabel(from?.name ?? "Choose an account") }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                    .accessibilityLabel("Paid from \(from?.name ?? "no account")")
+                }
+                .padding(.top, 2)
+            } else if let from {
+                Text("Paid from \(from.name).").font(SetupType.small).foregroundStyle(Palette.mute)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Palette.side))
+        .accessibilityElement(children: .contain)
+    }
+
+    func dayMenu(_ day: Int) -> some View {
+        Menu {
+            ForEach(1...31, id: \.self) { d in Button("On the \(Ordinal.of(d))") { model.pay(card, .inFull(day: d), from: card.paidFrom) } }
+        } label: { menuLabel("On the \(Ordinal.of(day))") }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .help("The day of the month you pay it")
+        .accessibilityLabel("Paid on the \(Ordinal.of(day)) of the month")
+    }
+
+    func menuLabel(_ text: String) -> some View {
+        HStack(spacing: 4) {
+            Text(text)
+            Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+        }
+        .font(SetupType.small).foregroundStyle(Palette.ink)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(Capsule().fill(Palette.soft))
+        .contentShape(Capsule())
+    }
+}
+
+/// One answer of a few, as a row with a round mark.
+struct SetupRadio: View {
+    var title: String
+    var selected: Bool
+    var action: () -> Void
+    private let hoveringState = State<Bool>(initialValue: false)
+    private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle().strokeBorder(selected ? Palette.acc : Palette.field, lineWidth: 1.5)
+                    if selected { Circle().fill(Palette.acc).padding(4) }
+                }
+                .frame(width: 16, height: 16)
+                Text(title).font(SetupType.bodySemibold).foregroundStyle(selected ? Palette.ink : Palette.mute)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Palette.accSoft : hovering ? Palette.hover : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Palette.acc : Palette.line, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }
 

@@ -204,6 +204,27 @@ final class SetupModel {
         rebuild()
     }
 
+    // MARK: How cards are paid
+
+    /// The cards made here: each is asked how it's paid, with the likely answer picked.
+    var cards: [SetupDraft.Made] { accounts.filter { $0.kind == .creditCard } }
+    /// The bank accounts a card can be paid from.
+    var payers: [Account] { built?.data.accounts.filter(\.kind.isCash) ?? [] }
+
+    /// The day a card is likely paid in full on, going by its statements.
+    func likelyDay(_ card: SetupDraft.Made) -> Int {
+        guard let data = built?.data, case .inFull(let day) = SetupDraft.CardPayment.likely(for: card.id, in: data) else { return 15 }
+        return day
+    }
+
+    /// Nothing is read again: only when the card's spending leaves the bank changes, and so the forecast.
+    func pay(_ card: SetupDraft.Made, _ payment: SetupDraft.CardPayment, from: UUID?) {
+        guard var result = built else { return }
+        draft.pay(card, payment, from: from, in: &result)
+        built = result
+        refreshForecast()
+    }
+
     // MARK: What repeats
 
     func isOn(_ item: RegularItem) -> Bool { review.isOn(item) }
