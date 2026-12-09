@@ -354,7 +354,7 @@ struct SetupSharper: View {
             .padding(20)
             .background(RoundedRectangle(cornerRadius: 12).fill(Palette.side))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.field, lineWidth: 1))
-            AssistantAllowances(title: AssistantTools.allowHeading)
+            AssistantAllowances(title: AssistantTools.allowHeading, wizardDraft: true)
                 .padding(20)
             .background(RoundedRectangle(cornerRadius: 12).fill(Palette.side))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.field, lineWidth: 1))
