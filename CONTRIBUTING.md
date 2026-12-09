@@ -76,6 +76,13 @@ GitHub runs two jobs on every pull request and on `main` (`.github/workflows/che
 
 A job that shows as cancelled with no steps never got a machine from GitHub. Re-run it; there's nothing to fix.
 
+## The feature tour
+
+`site/` is the feature tour published at <https://rjdestigter.github.io/financy/>: one page, `index.html`, and its
+screens in `site/img`. The Pages workflow publishes it whenever it changes on `main`. Take new screens from the
+demo household (Profile › New Demo Profile, or **Look around first** on the welcome screen), in a test copy as
+described above, at the window's default size; save them as JPEGs about 1600 pixels wide.
+
 ## Rules for what goes in
 
 - **Made-up data only.** Nothing in the repository may come from anyone's real finances: no real balances, pay,
