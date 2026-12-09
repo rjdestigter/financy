@@ -267,6 +267,11 @@ today's dollars at the plan's inflation:
 
 - **Jobs and other income** run until their own end dates. A job's pay counts as work at its gross. Its own tax
   came off each pay, so in the April settlement it only sets the bracket the rest falls in.
+- **Pay that's only a deposit** (found in a statement, with no job on the Pay screen) is take-home, so it's treated
+  the same way: no tax is shown or billed for it, and it only sets the bracket. An income item counts as pay when
+  it's filed under Salary, comes weekly, every few weeks or twice a month, or its name says pay, payroll, salary or
+  wages (`AppData.isTakeHomePay`). Starting a plan ends such pay with no end date the day before the birthday you
+  stop working at; any other income with no end date is flagged on Plan, to be ended or kept for life.
 - **CPP, OAS and pensions** are paid by age.
 - **Tax**: an RRSP withdrawal is sized so that what you need arrives after the bank's withholding (10, 20 or 30%), a
   quarter of a withdrawal from investments outside a plan is taxed (for the growth in them), and a TFSA or bank

@@ -77,6 +77,8 @@ struct RetirementSetup: View {
                     if d.payrollRule != nil, d.lastDayOfWork == nil, plan.birthday(plan.retireAge) > store.today {
                         d.setLastDayOfWork(plan.lastDay(before: plan.retireAge))
                     }
+                    // So does pay that's only a deposit from your statements, with no job behind it.
+                    d.endTakeHomePay(before: plan.retireAge, plan: plan, today: store.today)
                     d.makeRetirementAutomatic(today: store.today)
                     d.makeOneForecast(today: store.today)
                     d.makeMovesScheduled(today: store.today)
