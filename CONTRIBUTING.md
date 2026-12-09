@@ -4,8 +4,8 @@ Bug reports and changes are welcome. This covers how to build the app, how to ch
 what goes in the repository, and the yearly job of updating the tax tables.
 [docs/how-it-works.md](docs/how-it-works.md) describes the code itself.
 
-No licence has been chosen for the project yet. For anything larger than a small fix, open an issue first so the
-approach can be agreed before you spend time on it.
+Financy is released under the [MIT licence](LICENCE), and a change you send is accepted under the same licence.
+For anything larger than a small fix, open an issue first so the approach can be agreed before you spend time on it.
 
 ## Reporting a bug
 

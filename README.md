@@ -122,4 +122,4 @@ for what goes in the repository, and how the yearly tax tables are updated.
 
 ## Licence
 
-No licence has been chosen yet.
+Financy is released under the [MIT licence](LICENCE).
