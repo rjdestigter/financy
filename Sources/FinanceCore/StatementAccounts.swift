@@ -110,6 +110,39 @@ public extension AppData {
         return account
     }
 
+    /// For a household no bank download has come into yet (it started without any, or with accounts typed in),
+    /// an account for each of these rows' accounts that the app doesn't have, so importing them adds them: the
+    /// one empty account of its kind when there is exactly one (the Chequing a new file starts with), else a new
+    /// one. Statements that name no account are left alone, as are households that have imported before: they
+    /// tie a new statement to its account in Settings. Returns the rows, and the accounts made and filled.
+    mutating func makeFirstAccounts(for rows: [ParsedRow], today: Day) -> (rows: [ParsedRow], made: [String], filled: [String]) {
+        guard !accounts.contains(where: { !($0.importKey ?? "").isEmpty }) else { return (rows, [], []) }
+        var rows = rows, made: [String] = [], filled: [String] = []
+        for statement in StatementAccounts.unknown(in: rows, accounts: accounts, today: today) where statement.importKey != nil {
+            let kind = statement.kind ?? .chequing
+            let empty = accounts.indices.filter { i in
+                accounts[i].kind == kind && (accounts[i].importKey ?? "").isEmpty
+                    && !transactions.contains { $0.accountID == accounts[i].id }
+            }
+            let account: Account
+            if empty.count == 1 {
+                let i = empty[0]
+                attach(statement, to: accounts[i].id)
+                if let balance = statement.balance {
+                    accounts[i].balance = balance
+                    accounts[i].balanceDate = min(statement.balanceDate ?? statement.to, today)
+                }
+                account = accounts[i]
+                filled.append(account.name)
+            } else {
+                account = addAccount(for: statement, today: today)
+                made.append(account.name)
+            }
+            rows = StatementAccounts.assign(rows, of: statement, to: account)
+        }
+        return (rows, made, filled)
+    }
+
     /// Ties a statement to an account that's already there, so its rows and the next statement's find it. What
     /// the account answered to before is replaced: a card that was reissued has a new number. False when there
     /// is no such account.

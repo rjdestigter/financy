@@ -266,6 +266,30 @@ struct SetupChecks {
         let alone = draft.build(on: base(), today: today)
         expect(alone.data.accounts.allSatisfy { $0.cardHabit == nil && $0.paidFrom == nil })
         likelyDay()
+        firstDownloadLater()
+    }
+
+    /// A household that started without downloads: its first one fills the Chequing it started with, and makes
+    /// the card's account, so importing it adds every row. Once one has come in, a statement for an account
+    /// that isn't there is left for Settings, as before.
+    func firstDownloadLater() {
+        var data = Seed.blank(today: today)
+        let start = data.accounts[0]
+        let first = try! BankFormats.read(chequing(), accounts: data.accounts).rows
+        let made = data.makeFirstAccounts(for: first, today: today)
+        expect(made.filled == ["Chequing"] && made.made.isEmpty && data.accounts.count == 1)
+        let outcome = Importer.apply(made.rows, fileName: "chequing.qfx", to: &data, today: today)
+        expect(outcome.unknownAccounts.isEmpty && outcome.record.added == first.count, "every row added")
+        expect(data.accounts[0].id == start.id && data.accounts[0].importKey != nil && data.accounts[0].balance != 0)
+        let card = try! BankFormats.read(StatementChecks().cardOFX, accounts: data.accounts).rows
+        let later = data.makeFirstAccounts(for: card, today: today)
+        expect(later.made.isEmpty && later.filled.isEmpty && data.accounts.count == 1, "not once one has come in")
+
+        var both = Seed.blank(today: today)
+        let rows = first + (try! BankFormats.read(StatementChecks().cardOFX, accounts: both.accounts).rows)
+        let together = both.makeFirstAccounts(for: rows, today: today)
+        expect(together.filled == ["Chequing"] && together.made.count == 1 && both.accounts.map(\.kind) == [.chequing, .creditCard])
+        expect(Importer.apply(together.rows, fileName: "both", to: &both, today: today).unknownAccounts.isEmpty)
     }
 
     /// The day a card is paid goes by its payments, not by refunds or cash back that come in as often or later.
