@@ -82,6 +82,9 @@ Paths are from the repository's top folder.
   - `AssistantAct`: the chores an assistant can do (mark as paid, skip, file under a category, set a balance), each
     through `Manual`, the same code as the app's own buttons. Off until you turn on Settings → AI assistants
     (`Settings.claudeActs`).
+  - `AssistantAsk`: which switch a refused tool needed, and the app's question about it (`AssistantAsking`): the
+    person is asked in Financy's window whether to turn it on, once for each switch, and not again for an hour after
+    Not Now.
   - `AssistantStatement`: `add_statement`, a bank or card statement an assistant read from a PDF. Refused unless the
     opening balance plus its rows equals the closing balance; then it goes through `Importer.apply` like a dropped
     file, and neither it nor a later download of the same account adds a transaction twice.

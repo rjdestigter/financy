@@ -58,6 +58,7 @@ struct RootView: View {
                 .navigationSplitViewColumnWidth(min: 230, ideal: 250, max: 320)
         } detail: {
             VStack(spacing: 0) {
+                AssistantAsks()
                 if let m = store.message { Banner(text: m, undo: store.undoAction) { store.message = nil } }
                 Group {
                     switch store.screen {

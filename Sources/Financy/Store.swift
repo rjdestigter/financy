@@ -8,7 +8,11 @@ import FinanceCore
 @MainActor @Observable
 final class Store {
     var data: AppData {
-        didSet { edits += 1; recompute(); scheduleSave() }
+        didSet {
+            edits += 1; recompute(); scheduleSave()
+            // A switch turned on some other way answers the app's question about it.
+            if let settled = assistantAsking.settled(data.settings) { assistantAsking = settled }
+        }
     }
     /// Counts every change to the data, to tell whether anything else changed it between two of an assistant's.
     @ObservationIgnored private var edits = 0
@@ -33,6 +37,8 @@ final class Store {
     var lastAssistantRead: (who: String?, what: String, date: Date)?
     /// Which assistants' connectors have reached the app lately (`AssistantPresence`).
     var assistantPresence = AssistantPresence()
+    /// What the app is asking the person after an assistant was refused for want of a switch (`AssistantAsking`).
+    var assistantAsking = AssistantAsking()
     /// Wealthsimple sign-in and sync.
     @ObservationIgnored let wealthsimple: WealthsimpleModel
     /// The profile that's open; a test copy (FINANCES_DATA) has none.
@@ -572,8 +578,25 @@ final class Store {
                 }
             }
             return AssistantRelay.answer(true, r.text, relay: relay)
+        } catch let off as AssistantSwitchOff {
+            // Refused as ever, and the person is asked here whether to turn the switch on, unless they said Not now
+            // lately. A Dock bounce says so when Financy is behind the assistant's window.
+            let outcome = assistantAsking.refused(tool, needing: off.which, by: who, at: Date())
+            if outcome == .asking, !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+            return AssistantRelay.answer(false, "\(off.message) \(outcome.note)", relay: relay)
         } catch {
             return AssistantRelay.answer(false, error.localizedDescription, relay: relay)
+        }
+    }
+
+    /// The person's answer to the app's question about a switch: Turn On, with Undo, or Not now.
+    func answer(_ ask: AssistantAsk, allow: Bool) {
+        assistantAsking.answer(ask.which, allow: allow, at: Date())
+        guard allow else { return }
+        data.settings.allow(ask.which, true)
+        notify("Turned on “\(ask.which.name)”. Let \(ask.who ?? "your assistant") know, and it can try again.") { [weak self] in
+            self?.data.settings.allow(ask.which, false)
+            self?.message = nil
         }
     }
 
