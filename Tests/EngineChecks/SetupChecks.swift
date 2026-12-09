@@ -267,6 +267,32 @@ struct SetupChecks {
         expect(alone.data.accounts.allSatisfy { $0.cardHabit == nil && $0.paidFrom == nil })
     }
 
+    /// After the setup, Overview lists what's left, picked from what the statements showed, with what's done first.
+    func nextSteps() {
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "chequing.qfx", text: chequing()), SetupDraft.Drop(fileName: "visa.ofx", text: StatementChecks().cardOFX)]
+        let built = draft.build(on: base(), today: today)
+        expect(built.data.settings.nextSteps == nil, "not before the setup is done")
+        var data = SetupDraft.finish(built, keeping: RegularItems.find(in: built.data), starter: [])
+        expect(data.settings.nextSteps == true)
+
+        let next = data.nextSteps(assistantConnected: false)
+        // Pay was found, so a pay statement; hydro, so a bill. No mortgage payment, so no mortgage. The card's
+        // download covers two weeks.
+        expect(next.steps.map(\.kind) == [.statements, .regular, .olderDownload, .pay, .bill, .budget, .assistant], "\(next.steps.map(\.kind))")
+        expect(next.done == 2 && !next.allDone && next.steps[0].detail == "2 accounts" && next.steps[1].detail == "4 items")
+        expect(next.steps[2].title == "Add an older download of Credit card ••5560" && next.steps[2].account == built.accounts[1].id)
+
+        // Done as each is done, and moved up with the others.
+        data.categories[0].monthlyBudget = 50_000
+        let more = data.nextSteps(assistantConnected: true)
+        expect(more.done == 4 && more.steps.prefix(4).map(\.kind) == [.statements, .regular, .budget, .assistant], "\(more.steps.map(\.kind))")
+
+        // Nothing in yet: the first two wait, and nothing else is guessed at.
+        let empty = base().nextSteps(assistantConnected: false)
+        expect(empty.steps.map(\.kind) == [.statements, .regular, .budget, .assistant] && empty.done == 0, "\(empty.steps.map(\.kind))")
+    }
+
     // MARK: What the review of the first-run setup found
 
     /// Downloads with no headings and no account in them: two accounts' files stay two accounts, and the same account's

@@ -100,19 +100,13 @@ struct SetupAssistant: View {
 /// off, and only the person turns them on.
 struct AssistantAllowances: View {
     var title: String
-    /// On "Make it sharper", what the wizard's steps made isn't saved until Open Financy, and an assistant reads
-    /// only what's saved, so it can't see that forecast yet.
-    var wizardDraft = false
     @Environment(Store.self) private var store
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(SetupType.heading)
             allowance(AssistantTools.readingSwitch,
-                      adds: (wizardDraft
-                             ? "Once you press Open Financy, it can check your forecast with you and tell you the amounts it finds. Until then it sees only what's saved, not what these steps made. "
-                             : "It can check your forecast with you and tell you the amounts it finds. ")
-                          + "What it sees becomes part of your conversation, so it goes to your AI provider.",
+                      adds: "It can check your forecast with you and tell you the amounts it finds. What it sees becomes part of your conversation, so it goes to your AI provider.",
                       isOn: Binding(get: { store.data.settings.claudeReads == true },
                                     set: { store.data.settings.claudeReads = $0 ? true : nil }))
             allowance(AssistantTools.actingSwitch,

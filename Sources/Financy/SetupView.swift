@@ -23,7 +23,6 @@ struct SetupView: View {
                         case .accounts: SetupAccounts(model: model)
                         case .regular: SetupRegular(model: model)
                         case .forecast: SetupForecast(model: model)
-                        case .sharper: SetupSharper(model: model)
                         case .assistant: SetupAssistant(model: model)
                         }
                     }
@@ -55,7 +54,7 @@ struct SetupView: View {
                 SetupButton(title: model.accountCount == 0 ? "Skip for now" : "Continue", primary: model.accountCount > 0) { model.step = .regular }
             case .regular:
                 SetupButton(title: "Show my forecast", primary: true) { model.step = .forecast }
-            case .forecast, .sharper:
+            case .forecast:
                 if model.needsReview, !model.finding {
                     // Something was found since the person looked at what repeats (an assistant added a statement),
                     // or they went past that step: it's seen before it's scheduled.
@@ -174,8 +173,7 @@ func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 
 struct SetupRail: View {
     var model: SetupModel
     private let steps: [(SetupModel.Step, String, String?)] = [
-        (.accounts, "Your accounts", nil), (.regular, "What repeats", nil),
-        (.forecast, "Your forecast", nil), (.sharper, "Make it sharper", "Optional")
+        (.accounts, "Your accounts", nil), (.regular, "What repeats", nil), (.forecast, "Your forecast", nil)
     ]
 
     var body: some View {

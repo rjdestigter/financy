@@ -101,6 +101,7 @@ run("SetupChecks.accountsByHand") { SetupChecks().accountsByHand() }
 run("SetupChecks.balanceTypedIn") { SetupChecks().balanceTypedIn() }
 run("SetupChecks.throughToTheForecast") { SetupChecks().throughToTheForecast() }
 run("SetupChecks.cardsAsked") { SetupChecks().cardsAsked() }
+run("SetupChecks.nextSteps") { SetupChecks().nextSteps() }
 run("SetupChecks.headerlessWithoutAnAccount") { SetupChecks().headerlessWithoutAnAccount() }
 run("SetupChecks.eitherFileFirst") { SetupChecks().eitherFileFirst() }
 run("SetupChecks.ownLayoutOrNone") { SetupChecks().ownLayoutOrNone() }

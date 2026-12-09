@@ -8,7 +8,7 @@ import FinanceCore
 @MainActor @Observable
 final class SetupModel {
     enum Step: Int, CaseIterable, Comparable {
-        case welcome, accounts, regular, forecast, sharper
+        case welcome, accounts, regular, forecast
         /// The other way in: an assistant does the setup, and this lists what it's done. Not one of the numbered steps.
         case assistant
         static func < (a: Step, b: Step) -> Bool { a.rawValue < b.rawValue }

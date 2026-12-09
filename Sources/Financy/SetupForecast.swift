@@ -143,7 +143,6 @@ struct SetupForecast: View {
                 SetupHeading(eyebrow: "Step 3 of 3", title: "You're set.",
                              lead: "There's no bank account here yet, so there's no day-by-day forecast to show. Add a chequing statement any time: drop it on the Financy window, or use Import in the sidebar.")
             }
-            sharper
         }
     }
 
@@ -252,20 +251,6 @@ struct SetupForecast: View {
             Text("\(names) \(one ? "owes" : "owe") money, and Financy doesn't know yet how you pay \(one ? "it" : "them"), so card payments aren't in this forecast. Once you're in, say how under the card in Settings.")
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    var sharper: some View {
-        HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Want it sharper?").font(.system(size: 14, weight: .bold))
-                Text("Pay statements, utility bills, a mortgage and more can be added any time. An AI assistant can read the PDFs for you.")
-                    .foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            SetupButton(title: "See what you can add") { model.step = .sharper }
-        }
-        .padding(.horizontal, 16).padding(.vertical, 14)
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line, lineWidth: 1))
     }
 }
 
@@ -410,96 +395,4 @@ struct SetupForecastChart: View {
     }
 
     func short(_ day: Day) -> String { "\(Day.monthNames[day.month - 1]) \(day.day)" }
-}
-
-// MARK: - Make it sharper
-
-/// Optional: what else can be added, and where. Each link finishes the setup and opens that screen.
-struct SetupSharper: View {
-    var model: SetupModel
-
-    struct Extra: Identifiable {
-        var title: String
-        var adds: String
-        var tag: String
-        /// What to say to an assistant, for the ones that come in as PDFs.
-        var say: String? = nil
-        /// Where it's set up by hand.
-        var link: String? = nil
-        var screen: Screen? = nil
-        var id: String { title }
-    }
-
-    var extras: [Extra] {
-        let alberta = model.province.rulesBuilt ? "" : " Worked out with Alberta's rules for now."
-        return [
-            Extra(title: "Pay statements", adds: "Exact take-home, tax, CPP and EI for every pay ahead, with raises and payroll RRSP." + alberta,
-                  tag: "Through an assistant", say: "“Add these pay statements to Financy.”"),
-            Extra(title: "Utility bills", adds: "Each bill broken into its lines, and the next one estimated from your usage.",
-                  tag: "Through an assistant", say: "“Add this bill to Financy.”"),
-            Extra(title: "Receipts", adds: "What you bought, item by item, filed under the right categories.",
-                  tag: "Through an assistant", say: "“Add this receipt to Financy.”"),
-            Extra(title: "Mortgage or loan", adds: "Each payment split into interest and principal, with your payoff date and what extra payments save.",
-                  tag: "By hand, two minutes", link: "Add a mortgage or loan", screen: .mortgage),
-            Extra(title: "Budget", adds: "File your transactions into categories, then set a monthly amount for the ones you care about.",
-                  tag: "By hand", link: "Open the budget", screen: .budget),
-            Extra(title: "Investments", adds: "Balances and activity for your TFSA, RRSP and other accounts, typed in or read from Wealthsimple.",
-                  tag: "By hand or linked", link: "Add investments", screen: .investments),
-            Extra(title: "Retirement plan", adds: "Whether your money lasts, counting every account, your pensions, CPP and OAS.",
-                  tag: "By hand, five minutes", link: "Plan your retirement", screen: .retirement)
-        ]
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            SetupHeading(eyebrow: "Optional", title: "Make it sharper, when you like",
-                         lead: "Your forecast already works. Each of these adds detail to it, and none of them is needed today. Following a link here finishes the setup and opens that screen.")
-            HStack(alignment: .center, spacing: 16) {
-                Image(systemName: "doc.text.magnifyingglass").font(.system(size: 24)).foregroundStyle(Palette.acc).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Got PDFs? Let an AI assistant read them.").font(SetupType.heading)
-                    Text("Connect Claude, or any assistant that supports MCP, and hand it your pay statements, utility bills and receipts. It can only add what you give it. Seeing your money, or changing anything else, stays off until you turn it on below.")
-                        .foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-                    AssistantConnection().padding(.top, 4)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                ConnectButton(inSetup: true)
-            }
-            .padding(20)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Palette.side))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.field, lineWidth: 1))
-            AssistantAllowances(title: AssistantTools.allowHeading, wizardDraft: true)
-                .padding(20)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Palette.side))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.field, lineWidth: 1))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
-                ForEach(extras) { extra in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(extra.title).font(.system(size: 15, weight: .bold))
-                            Spacer(minLength: 8)
-                            Tag(text: extra.tag)
-                        }
-                        Text(extra.adds).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        if let say = extra.say {
-                            Text("Hand it the PDFs and say: \(Text(say).fontWeight(.semibold).foregroundColor(Palette.ink))")
-                                .font(SetupType.small).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-                                .padding(.horizontal, 10).padding(.vertical, 8)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(Palette.soft))
-                        }
-                        if let link = extra.link, let screen = extra.screen {
-                            LinkButton(title: link, systemImage: "arrow.right") { model.finish(opening: screen) }
-                                .disabled(model.finding || model.needsReview)
-                                .padding(.top, 2)
-                        }
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line, lineWidth: 1))
-                }
-            }
-        }
-    }
 }

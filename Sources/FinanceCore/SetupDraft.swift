@@ -318,6 +318,7 @@ public struct SetupDraft: Sendable {
         }
         for item in items { data.schedule(item) }
         data.settings.setupPending = nil
+        data.settings.nextSteps = true
         return data
     }
 
