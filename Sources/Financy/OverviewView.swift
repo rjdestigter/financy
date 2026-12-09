@@ -60,7 +60,7 @@ struct Hero: View {
         let low = p.lowPoint(account.id, within: days, alert: account.lowBalanceAlert)
         HStack(alignment: .top, spacing: 40) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("\(account.name), lowest point in the next \(days) days")
+                Text("\(account.name), lowest balance in the next \(days) days")
                     .font(Typo.secondary).foregroundStyle(Palette.mute)
                 if let low {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -107,7 +107,7 @@ struct Hero: View {
         store.projection.items(for: account.id).first { $0.amount > 0 && !$0.isTransfer }
     }
 
-    /// "$500 above your $300 alert. It dips after Mastercard $350 on Fri Dec 11 and insurance $140 on
+    /// "$500 above your $300 alert. It reaches that after Mastercard $350 on Fri Dec 11 and insurance $140 on
     /// Mon Dec 14, before your pay on Tue Dec 15."
     func explanation(_ low: LowPoint) -> String {
         var s: [String] = []
@@ -133,7 +133,7 @@ struct Hero: View {
                 g.items.count == 1 ? "\(g.name) \(Money.format(g.total, decimals: false)) on \(g.items[0].date.short)"
                                    : "\(count(g.items.count)) \(g.name)s totalling \(Money.format(g.total, decimals: false))"
             }
-            var line = "It dips after " + ListFormatter.localizedString(byJoining: list)
+            var line = "It reaches that after " + ListFormatter.localizedString(byJoining: list)
             if let pay = items.first(where: { $0.amount > 0 && !$0.isTransfer && $0.date > low.day }) {
                 line += ", before \(pay.name) pays on \(pay.date.short)"
             }

@@ -270,8 +270,8 @@ struct SetupWelcome: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("See the tight days coming.").font(SetupType.welcome).accessibilityAddTraits(.isHeader)
-                Text("Financy turns your bank statements into a day-by-day forecast: what's coming in, what's going out, and when it gets tight. You won't type a single balance.")
+                Text("Your money, day by day.").font(SetupType.welcome).accessibilityAddTraits(.isHeader)
+                Text("Financy turns your bank statements into a day-by-day forecast: what's coming in, what's going out, and what each account will hold. You won't type a single balance.")
                     .font(SetupType.lead).foregroundStyle(Palette.mute).frame(maxWidth: 540, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             }
             HStack(alignment: .top, spacing: 16) {
