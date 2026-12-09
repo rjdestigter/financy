@@ -15,8 +15,8 @@ struct SetupAccounts: View {
     var body: some View {
         let accounts = model.accounts
         VStack(alignment: .leading, spacing: 22) {
-            SetupHeading(eyebrow: "Step 1 of 3", title: "Drop in a statement from each account",
-                         lead: "Download the last few months from your bank's website, then drag the files here. Financy makes the accounts, fills in the balances and reads every transaction.")
+            SetupHeading(eyebrow: "Step 1 of 3", title: "Add 6 months from each account",
+                         lead: "Each download from your bank becomes its account, with its balance. Three months is the least that shows monthly bills.")
             SetupDropZone(title: accounts.isEmpty ? "Drag your downloads here" : "Drag in another",
                           detail: "or click to choose them. CSV, OFX or QFX from any Canadian bank or credit union.",
                           large: false, highlighted: accounts.isEmpty, targeted: targeted) { model.add($0) }
@@ -201,6 +201,9 @@ struct SetupAccountRow: View {
                 }
                 Text(detail(byHand: byHand)).font(SetupType.detail).foregroundStyle(Palette.mute)
                     .fixedSize(horizontal: false, vertical: true)
+                if let short = short(byHand: byHand) {
+                    Text(short).font(SetupType.detail).foregroundStyle(Palette.warn).fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 12)
             amount(byHand: byHand)
@@ -240,19 +243,34 @@ struct SetupAccountRow: View {
         .accessibilityLabel("Kind of account: \(account.kind.label)")
     }
 
+    /// How long its files cover, the days, and the files: "6 months, Jun 1 to Dec 4, from chequing.qfx".
     func detail(byHand: Bool) -> String {
         if byHand { return "Added by hand" }
-        var parts = [plural(account.transactions, "transaction", "transactions")]
+        var text = ""
         if let from = account.from, let to = account.to {
             let years = from.year != to.year
             func say(_ d: Day) -> String { years ? d.medium : "\(Day.monthNames[d.month - 1]) \(d.day)" }
-            parts.append(from == to ? say(from) : "\(say(from)) to \(say(to))")
+            text = from == to ? say(from) : "\(Self.span(from, to)), \(say(from)) to \(say(to))"
+        } else {
+            text = "No transactions"
         }
-        var text = parts.joined(separator: ", ") + ", from \(account.files.joined(separator: " and "))"
-        if !account.kindKnown {
-            text += ". The file doesn't say what kind of account this is: check that \(account.kind.label.lowercased()) is right."
-        }
+        text += ", from \(account.files.joined(separator: " and "))"
+        if !account.kindKnown { text += ". Check the kind: the file doesn't say." }
         return text
+    }
+
+    /// Under three months, a monthly bill hasn't been seen often enough to be found.
+    func short(byHand: Bool) -> String? {
+        guard !byHand, let from = account.from, let to = account.to, from.days(until: to) < 88 else { return nil }
+        return "Add an older download too, so monthly bills can be found."
+    }
+
+    /// "6 months", "2½ months", "3 weeks".
+    static func span(_ from: Day, _ to: Day) -> String {
+        let days = from.days(until: to) + 1
+        if days < 45 { return plural(max(1, Int((Double(days) / 7).rounded())), "week", "weeks") }
+        let halves = Int((Double(days) / 30.44 * 2).rounded())
+        return halves % 2 == 0 ? plural(halves / 2, "month", "months") : "\(halves / 2)½ months"
     }
 
     @ViewBuilder func amount(byHand: Bool) -> some View {
