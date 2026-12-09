@@ -76,12 +76,25 @@ GitHub runs two jobs on every pull request and on `main` (`.github/workflows/che
 
 A job that shows as cancelled with no steps never got a machine from GitHub. Re-run it; there's nothing to fix.
 
-## The feature tour
+## The guide
 
-`site/` is the feature tour published at <https://rjdestigter.github.io/financy/>: one page, `index.html`, and its
-screens in `site/img`. The Pages workflow publishes it whenever it changes on `main`. Take new screens from the
-demo household (Profile › New Demo Profile, or **Look around first** on the welcome screen), in a test copy as
-described above, at the window's default size; save them as JPEGs about 1600 pixels wide.
+`site/` is Financy's guide, published at <https://rjdestigter.github.io/financy/>. It's an
+[Astro Starlight](https://starlight.astro.build) site: each page is a Markdown file in `site/src/content/docs`, the
+sidebar is set in `site/astro.config.mjs`, and the screens are in `site/src/assets/screens`. The Pages workflow
+builds it on every pull request that touches it, and publishes it when it changes on `main`.
+
+To see it while you write, you need Node 24:
+
+```bash
+cd site
+npm ci --ignore-scripts
+npm run dev
+```
+
+Then open the address it prints (it ends in `/financy/`). Take new screens from the demo household (Profile › New
+Demo Profile, or **Look around first** on the welcome screen), in a test copy as described above, at the window's
+default size; save them as JPEGs about 1600 pixels wide. The developer documents stay in `docs/`; the guide links to
+them on GitHub.
 
 ## Rules for what goes in
 
