@@ -191,8 +191,12 @@ struct Hero: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let neg = p.firstDay(account.id, below: 0), neg.day > store.today {
-                    // Extra mortgage payments are the plan's to change, so they're named when there are any.
-                    let extras = !(store.data.mortgage?.extras.isEmpty ?? true)
+                    // Extra mortgage payments are the plan's to change, so they're named when some come out of
+                    // this account before then.
+                    let extras = p.items.contains { item in
+                        guard case .mortgageExtra = item.source else { return false }
+                        return item.accountID == account.id && item.date >= store.today && item.date <= neg.day
+                    }
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(Palette.warn)
                         Text("Goes below $0 on \(neg.day.medium) if everything goes as planned\(extras ? ", including the extra mortgage payments" : "").")
