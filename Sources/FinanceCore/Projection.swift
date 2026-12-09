@@ -418,14 +418,18 @@ public enum ProjectionEngine {
         }
 
         // Income from work and other recurring items counts toward each retired year's tax as well. Pay from a job is
-        // taken as settled at source, so it only sets the bracket the rest falls in; anything else is taxed in full
-        // from the year you retire, and only sets the bracket before then.
+        // taken as settled at source, so it only sets the bracket the rest falls in, and so is take-home pay that's
+        // only a deposit with no job behind it; anything else is taxed in full from the year you retire, and only
+        // sets the bracket before then.
         if let plan = r.plan {
             let pots = automatic ? Set(data.retirementAccounts(plan).map(\.id)) : Set(r.order), jobRules = data.jobRuleIDs
+            let takeHome = data.takeHomePayIDs
             for it in items where it.amount > 0 && !it.isTransfer && !pots.contains(it.accountID) && !it.id.hasPrefix("payrollRRSP|") {
                 guard case .rule(let id) = it.source else { continue }
                 if jobRules.contains(id), let lines = it.lines, !lines.isEmpty {
                     r.jobPay[it.date.year, default: 0] += lines.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount }
+                } else if takeHome.contains(id) {
+                    r.jobPay[it.date.year, default: 0] += it.amount
                 } else {
                     r.otherIncome[it.date.year, default: 0] += it.amount
                 }

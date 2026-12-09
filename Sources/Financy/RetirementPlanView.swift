@@ -1188,7 +1188,9 @@ struct PlanYearTable: View {
                 .frame(height: Metrics.compactRow)
                 Hairline()
             }
-            Text("Comes in is before tax: pay, pensions, CPP and OAS. Tax is the year's, on all of it and on what's taken from an RRSP or investments. All your money is at the start of the year.")
+            Text("Comes in is before tax: pay, pensions, CPP and OAS. Tax is the year's, on all of it and on what's taken from an RRSP or investments. "
+                 + (store.data.takeHomePayIDs.isEmpty ? "" : "Pay that's only a deposit, with no job on the Pay screen, is take-home: its tax is off already, so none is shown for it. ")
+                 + "All your money is at the start of the year.")
                 .font(Typo.secondary).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
         }

@@ -271,6 +271,9 @@ run("OneForecastChecks.rulesFromToday") { OneForecastChecks().rulesFromToday() }
 run("OneForecastChecks.timeline") { OneForecastChecks().timeline() }
 run("OneForecastChecks.pensionsAndHelpers") { OneForecastChecks().pensionsAndHelpers() }
 run("OneForecastChecks.demo") { OneForecastChecks().demo() }
+run("TakeHomePayChecks.recognising") { TakeHomePayChecks().recognising() }
+run("TakeHomePayChecks.taxedAlready") { TakeHomePayChecks().taxedAlready() }
+run("TakeHomePayChecks.billedOnTop") { TakeHomePayChecks().billedOnTop() }
 run("ScheduledMovesChecks.converting") { try ScheduledMovesChecks().converting() }
 run("ScheduledMovesChecks.gapsAndFixes") { ScheduledMovesChecks().gapsAndFixes() }
 run("ScheduledMovesChecks.asNeeded") { ScheduledMovesChecks().asNeeded() }

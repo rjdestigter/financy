@@ -822,6 +822,9 @@ extension AppData {
         let last = max(age, plan.lifeExpectancy)
         var years: [RetirementYear] = (age...last).map { RetirementYear(age: $0, year: plan.birthday($0).year) }
         var taxable = [Double](repeating: 0, count: years.count), pensionIncome = taxable
+        // Take-home pay with no job behind it: its tax is off already, so it only sets the bracket the rest falls in.
+        var settledPay = taxable
+        let takeHomeRules = takeHomePayIDs
         let pensionTaxed = Dictionary(plan.pensions.map { ($0.name, $0.taxable) }, uniquingKeysWith: { a, _ in a })
         let byID = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var held: [String: Cents] = [:]
@@ -886,7 +889,7 @@ extension AppData {
                 }
                 let g = deflate(gross, on: it.date)
                 years[i].work += g
-                taxable[i] += Double(g)
+                if takeHomeRules.contains(id) { settledPay[i] += Double(g) } else { taxable[i] += Double(g) }
             default:
                 break
             }
@@ -928,10 +931,12 @@ extension AppData {
             let d = i == 0 ? today : plan.birthday(years[i].age)
             years[i].balance = deflate(Cents(saved(d).rounded()), on: d)
             years[i].cash = deflate(Cents(cash(d).rounded()), on: d)
-            let t = taxable[i] / 100
+            let settled = settledPay[i] / 100, t = taxable[i] / 100 + settled
             // OAS paid back above the threshold, at most all of it.
             let clawback = min(Double(years[i].oas) / 100, max(0, t - Double(rules.oasClawbackFrom) / 100) * 0.15)
-            years[i].tax = Money.cents(RetirementRules.tax(taxable: t, pensionIncome: pensionIncome[i] / 100, age: years[i].age) + clawback)
+            var tax = RetirementRules.tax(taxable: t, pensionIncome: pensionIncome[i] / 100, age: years[i].age) + clawback
+            if settled > 0 { tax = max(0, tax - RetirementRules.tax(taxable: settled, pensionIncome: 0, age: years[i].age)) }
+            years[i].tax = Money.cents(tax)
         }
 
         // A steady amount from savings on the day you retire to the age you plan to, at their own rates above inflation.
