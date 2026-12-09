@@ -37,6 +37,10 @@ final class Store {
     @ObservationIgnored let wealthsimple: WealthsimpleModel
     /// The profile that's open; a test copy (FINANCES_DATA) has none.
     @ObservationIgnored let profile: Profile?
+    /// A test copy showing the made-up household, which it opens in place of its own file.
+    var sampleInTestCopy = false
+    /// The made-up household is on screen: it says so on every screen.
+    var showingSample: Bool { profile?.demo == true || sampleInTestCopy }
 
     // Navigation, shared so any screen can send you somewhere specific.
     var screen: Screen = .overview

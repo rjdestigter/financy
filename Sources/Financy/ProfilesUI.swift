@@ -24,10 +24,30 @@ enum ProfileActions {
         create(name, data: data, demo: false, from: store)
     }
 
-    /// The demo profile, made if there isn't one yet. For "Look around first" in the setup.
+    /// The demo profile, made if there isn't one yet. For "Try a sample household" in the setup.
     static func openDemo(from store: Store) {
+        UserDefaults.standard.set(store.profile?.id, forKey: returnKey)
         if let existing = profiles.load().profiles.first(where: \.demo) { open(existing.id, from: store); return }
         create(Demo.profileName, data: Demo.make(today: store.today), demo: true, from: store)
+    }
+
+    /// Where "Set up my own" on the demo leads: the profile the demo was opened from, where the setup waits.
+    private static let returnKey = "demoOpenedFrom"
+
+    /// From the demo, the person's own profile: the one it was opened from, failing that the first one. A test
+    /// copy, which has no profiles, starts the setup again on an empty file instead.
+    static func openOwn(from store: Store) {
+        guard store.profile != nil else {
+            var data = Seed.blank(today: store.today)
+            data.awaitSetup(timeZone: TimeZone.current.identifier)
+            store.sampleInTestCopy = false
+            store.data = data
+            return
+        }
+        let list = profiles.load().profiles
+        let back = UserDefaults.standard.string(forKey: returnKey)
+        guard let own = list.first(where: { $0.id == back && !$0.demo }) ?? list.first(where: { !$0.demo }) else { return }
+        open(own.id, from: store)
     }
 
     static func newDemo(from store: Store) {

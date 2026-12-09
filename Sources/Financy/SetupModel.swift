@@ -326,6 +326,7 @@ final class SetupModel {
     func openDemo() {
         guard let store else { return }
         if store.profile == nil {
+            store.sampleInTestCopy = true
             store.data = Demo.make(today: store.today)
             store.open(.overview)
         } else {
