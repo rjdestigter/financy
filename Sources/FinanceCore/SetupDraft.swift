@@ -144,7 +144,7 @@ public struct SetupDraft: Sendable {
             var file = File(id: drop.id, fileName: drop.fileName, problem: nil, added: 0, duplicates: 0, accounts: [], apart: nil, alongside: nil)
             defer { files.append(file) }
             guard let text = drop.text else {
-                file.problem = "This isn't a file Financy can read here. Statements come as CSV, OFX or QFX downloads from your bank; PDFs come in through an AI assistant."
+                file.problem = "Financy reads QFX, OFX and CSV downloads. A PDF needs an AI assistant to read it."
                 continue
             }
             do {
@@ -452,7 +452,7 @@ public struct SetupDraft: Sendable {
     static func problem(for error: Error) -> String {
         switch error {
         case ImportError.unrecognized:
-            "Financy couldn't make sense of this file. Statements come as CSV, OFX or QFX downloads from your bank's website."
+            "Financy couldn't read this file. Try your bank's QFX or OFX download."
         case ImportError.empty:
             "There are no transactions in this file."
         case ImportError.severalAccounts(let names):

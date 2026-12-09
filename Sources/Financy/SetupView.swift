@@ -204,7 +204,7 @@ struct SetupRail: View {
                 Image(systemName: "lock").font(.system(size: 13)).accessibilityHidden(true)
                 Text(model.step == .assistant
                      ? "Financy sends nothing anywhere. What you hand your assistant goes to its provider."
-                     : "Everything stays on this Mac. No sign-up, and nothing is uploaded.").fixedSize(horizontal: false, vertical: true)
+                     : "Nothing leaves this Mac. No sign-up.").fixedSize(horizontal: false, vertical: true)
             }
             .font(SetupType.detail).foregroundStyle(Palette.mute)
         }
@@ -272,7 +272,7 @@ struct SetupWelcome: View {
                     .font(SetupType.lead).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
             }
             SetupDropZone(title: "Drop your bank downloads here", detail: "or click to choose them", large: true, targeted: targeted) { start($0) }
-            Text("Use your bank's website, not its phone app. Download 6 months from each account, as QFX or OFX if it's offered (it may say Quicken or Money), or else CSV.")
+            Text("From your bank's website, not its phone app: 6 months of each account, as QFX or OFX (it may say Quicken or Money), or else CSV.")
                 .font(SetupType.small).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 24) {
                 LinkButton(title: "Try a sample household", systemImage: "eye") { model.openDemo() }

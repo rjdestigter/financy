@@ -16,9 +16,9 @@ struct SetupAccounts: View {
         let accounts = model.accounts
         VStack(alignment: .leading, spacing: 22) {
             SetupHeading(eyebrow: "Step 1 of 3", title: "Add 6 months from each account",
-                         lead: "Each download from your bank becomes its account, with its balance. Three months is the least that shows monthly bills.")
+                         lead: "Each download becomes its account. Three months is the least that shows monthly bills.")
             SetupDropZone(title: accounts.isEmpty ? "Drag your downloads here" : "Drag in another",
-                          detail: "or click to choose them. CSV, OFX or QFX from any Canadian bank or credit union.",
+                          detail: "or click to choose them: QFX, OFX or CSV",
                           large: false, highlighted: accounts.isEmpty, targeted: targeted) { model.add($0) }
             ForEach(model.files.filter { $0.problem != nil && $0.apart == nil }) { file in
                 SetupNote(tone: .warn, systemImage: "exclamationmark.triangle") {
@@ -47,7 +47,7 @@ struct SetupAccounts: View {
             }
             if !model.alreadyHere.isEmpty {
                 SetupNote(tone: .plain, systemImage: "checkmark.circle") {
-                    Text("Already in Financy: \(model.alreadyHere.map(\.name).joined(separator: ", ")). \(model.alreadyHere.count == 1 ? "It was" : "They were") made from statements read outside this step, by your assistant or the inbox. Rename or remove \(model.alreadyHere.count == 1 ? "it" : "them") after setup, on Accounts.")
+                    Text("Also in Financy, added by your assistant or the inbox: \(model.alreadyHere.map(\.name).joined(separator: ", ")).")
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -75,7 +75,7 @@ struct SetupAccounts: View {
         let name = other.map { account in account.files.first.map { "\(account.name) (\($0))" } ?? account.name } ?? "another account"
         return SetupNote(tone: file.problem == nil ? .plain : .warn, systemImage: file.problem == nil ? "questionmark.circle" : "exclamationmark.triangle") {
             VStack(alignment: .leading, spacing: 8) {
-                Text("\(Text(file.fileName).font(SetupType.bodySemibold)) doesn't say which account it's from. It's laid out like \(name), so it may be more of that one.")
+                Text("\(Text(file.fileName).font(SetupType.bodySemibold)) names no account. It's laid out like \(name): is it more of that one?")
                     .fixedSize(horizontal: false, vertical: true)
                 // Taken as its own account, it couldn't be read for certain. It can still be more of the other.
                 if let problem = file.problem {
@@ -98,7 +98,7 @@ struct SetupAccounts: View {
                 adding = false
             }
         } else {
-            Text("No statement for an account? [Add it by hand](financy:by-hand) with a name and a balance. Pay statements, bills and receipts as PDFs come in through an AI assistant, which you can connect at the end.")
+            Text("No download for an account? [Add it by hand](financy:by-hand).")
                 .font(SetupType.small).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
                 .environment(\.openURL, OpenURLAction { _ in adding = true; return .handled })
         }

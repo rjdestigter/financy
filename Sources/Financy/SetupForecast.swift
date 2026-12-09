@@ -10,7 +10,7 @@ struct SetupRegular: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             SetupHeading(eyebrow: "Step 2 of 3", title: "These look regular. Keep the ones that are.",
-                         lead: "Financy found them repeating in your statements. Ticked ones go on your calendar, so the forecast knows they're coming.")
+                         lead: "Untick anything that isn't.")
             if model.finding {
                 SetupWorking()
             } else if !model.found.isEmpty {
@@ -22,17 +22,17 @@ struct SetupRegular: View {
                         Hairline()
                     }
                 }
-                Text("\(model.kept.count) of \(model.found.count) will be scheduled\(model.alreadyScheduled > 0 ? ", besides the \(model.alreadyScheduled) scheduled already" : ""). Anything missing can be added later on Scheduled.")
+                Text("\(model.kept.count) of \(model.found.count) will be scheduled\(model.alreadyScheduled > 0 ? ", besides the \(model.alreadyScheduled) scheduled already" : ""). Add anything missing later on Scheduled.")
                     .font(SetupType.small).foregroundStyle(Palette.mute)
             } else if model.alreadyScheduled > 0 {
                 box("Nothing more to tick",
-                    "\(plural(model.alreadyScheduled, "regular item is", "regular items are")) scheduled already, and nothing else repeats in your statements. Change or remove any of them later on Scheduled.")
+                    "\(plural(model.alreadyScheduled, "regular item is", "regular items are")) scheduled already. Nothing else repeats in your downloads.")
             } else if model.hasTransactions {
                 box("Nothing repeats yet",
-                    "Financy looks for the same payee at a steady rhythm, at least twice. With a few more months of statements it finds more: go back and drop them in, or add your pay and bills yourself later on Scheduled.")
+                    "Older downloads find more. Go back and add them, or add your pay and bills later on Scheduled.")
             } else {
                 box("Nothing to find yet",
-                    "Regular pay and bills are read from your statements. Go back and drop one in, or carry on and add them yourself later on Scheduled.")
+                    "Pay and bills are found in your downloads. Go back and add one, or add them later on Scheduled.")
             }
         }
     }
@@ -120,8 +120,8 @@ struct SetupForecast: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             if model.accountCount == 0 {
-                SetupHeading(eyebrow: "Step 3 of 3", title: "You're in. The forecast starts with your first statement.",
-                             lead: "Drop a statement on the Financy window any time, or use Import in the sidebar. Your accounts and balances fill in from it.")
+                SetupHeading(eyebrow: "Step 3 of 3", title: "You're in. The forecast starts with your first download.",
+                             lead: "Drop one on the Financy window any time.")
             } else if model.finding, model.forecast == nil {
                 SetupHeading(eyebrow: "Step 3 of 3", title: "You're set. Here are your next six weeks.")
                 SetupWorking()
@@ -129,7 +129,7 @@ struct SetupForecast: View {
                 SetupHeading(eyebrow: "Step 3 of 3", title: "You're set. Here are your next six weeks.")
                 if model.needsReview {
                     SetupNote(tone: .warn, systemImage: "exclamationmark.triangle") {
-                        Text("\(plural(model.unseen.count, "regular item was", "regular items were")) found that you haven't looked at yet. This forecast counts the ones that look sure. Check what repeats before opening Financy, so nothing is scheduled that you haven't seen.")
+                        Text("\(plural(model.unseen.count, "regular item was", "regular items were")) found since you looked. Check them before opening Financy.")
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -141,7 +141,7 @@ struct SetupForecast: View {
                 holidays
             } else {
                 SetupHeading(eyebrow: "Step 3 of 3", title: "You're set.",
-                             lead: "There's no bank account here yet, so there's no day-by-day forecast to show. Add a chequing statement any time: drop it on the Financy window, or use Import in the sidebar.")
+                             lead: "With no bank account yet, there's no forecast to show. Drop a chequing download on the Financy window any time.")
             }
         }
     }
@@ -154,7 +154,7 @@ struct SetupForecast: View {
         let (icon, tint, title, text): (String, Color, String, String) = {
             if forecast.isFlat {
                 return ("info.circle", Palette.mute, "Nothing is scheduled on \(name) yet",
-                        "It holds at \(Money.format(low)). Go back a step to tick what repeats, or add your pay and bills later on Scheduled.")
+                        "It holds at \(Money.format(low)). Tick what repeats, or add pay and bills later on Scheduled.")
             }
             if lowToday {
                 return ("checkmark.circle", Palette.acc, "Lowest balance: today",
@@ -217,7 +217,7 @@ struct SetupForecast: View {
     func startNote(_ forecast: FirstForecast) -> String {
         let account = forecast.account
         let made = model.accounts.first { $0.id == account.id }
-        if startMissing(account) { return "The file has no balance: go back to Your accounts and type it in" }
+        if startMissing(account) { return "Not in the file: type it in on Your accounts" }
         if let made, made.files.isEmpty || model.balanceWasTyped(made) { return "As you typed it in" }
         let dated = "\(Day.monthNames[account.balanceDate.month - 1]) \(account.balanceDate.day)"
         // One that wasn't made here was there already. A statement an assistant read may have given its balance,
@@ -246,9 +246,8 @@ struct SetupForecast: View {
 
     func unpaid(_ cards: [String]) -> some View {
         let names = cards.count > 2 ? "\(cards.count) cards" : cards.joined(separator: " and ")
-        let one = cards.count == 1
         return SetupNote(tone: .plain) {
-            Text("\(names) \(one ? "owes" : "owe") money, and Financy doesn't know yet how you pay \(one ? "it" : "them"), so card payments aren't in this forecast. Once you're in, say how under the card in Settings.")
+            Text("Payments to \(names) aren't in this forecast. Say how you pay \(cards.count == 1 ? "it" : "them") under the card in Settings.")
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -274,7 +273,7 @@ struct SetupCardQuestion: View {
             SetupRadio(title: "Each purchase, a few days after", selected: payment == .asYouGo) { model.pay(card, .asYouGo, from: card.paidFrom) }
             SetupRadio(title: "Another way, or not sure yet", selected: payment == .leftOut) { model.pay(card, .leftOut, from: card.paidFrom) }
             if payment == .leftOut {
-                Text("Its payments are left out of this forecast. Set them on the card in Settings when you know.")
+                Text("Left out of this forecast. Set it on the card in Settings when you know.")
                     .font(SetupType.small).foregroundStyle(Palette.warn).fixedSize(horizontal: false, vertical: true)
             } else if payers.count > 1 {
                 HStack(spacing: 8) {

@@ -73,7 +73,7 @@ struct ConnectSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Connect an AI assistant").font(Typo.heroAside).foregroundStyle(Palette.ink)
-                Text("An assistant reaches Financy through a small program inside the app, which it starts on this Mac. Financy sends nothing anywhere itself. What you hand an assistant goes to its provider.")
+                Text("Your assistant starts a small program inside Financy, on this Mac. Financy sends nothing anywhere. What you hand your assistant goes to its provider.")
                     .font(Typo.body).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
             }
             .padding(20)
