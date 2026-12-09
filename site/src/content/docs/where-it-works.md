@@ -1,0 +1,20 @@
+---
+title: Where it works
+description: What Financy covers in each province and territory, and what isn't built yet.
+---
+
+Pick your province or territory when you set up, or later in Settings.
+
+| Part | Covered |
+| --- | --- |
+| Accounts, statements, scheduled items, budget, bills, cash flow | Every province and territory |
+| Holidays, and the dates pay and payments move to | Every province and territory |
+| Pay, income tax and tax in retirement | Alberta's rules only, for now. The app says so on those screens when you live somewhere else. |
+| Quebec's own tax return, QPP and QPIP | Not built |
+
+## Not built yet
+
+- A spouse's income and taxes
+- RRIF minimum withdrawals
+- Pension income splitting
+- TFSA and RRSP contribution room

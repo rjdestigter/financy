@@ -1,10 +1,13 @@
 name: Pages
 
-# Publishes the site folder (the feature tour) to GitHub Pages whenever it changes on main.
+# Builds the guide in site/ (an Astro Starlight site) and publishes it to GitHub Pages whenever it changes on
+# main. On a pull request that touches it, the site is only built, so a broken page shows before merging.
 
 on:
   push:
     branches: [main]
+    paths: [site/**, .github/workflows/pages.yml]
+  pull_request:
     paths: [site/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
@@ -13,27 +16,45 @@ permissions:
 
 # One deployment at a time; a newer push waits rather than cancelling one already going out.
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Package the site
+    name: Build the site
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site
     steps:
+      # The whole history: each page's "Last updated" date comes from the last commit that changed it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          path: site
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      # Exactly the locked versions, with no install scripts: none of the packages needs one.
+      - name: Install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build
+        run: npm run build
+
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site/dist
 
   deploy:
     name: Deploy
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 5
