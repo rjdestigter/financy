@@ -6,6 +6,8 @@ you, and whether your money lasts through retirement.
 
 Your data stays on your Mac. Financy doesn't connect to your bank, and it never moves money: it only forecasts.
 
+[Take the tour](https://rjdestigter.github.io/financy/): every screen, with a made-up household.
+
 ## An estimate, not advice
 
 Financy's forecasts, tax figures and retirement plan are estimates, worked out from what you've entered and
