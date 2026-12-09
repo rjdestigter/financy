@@ -7,6 +7,11 @@ struct OverviewView: View {
     private let rangeState = State<Int>(initialValue: 90)
     private var range: Int { get { rangeState.wrappedValue } nonmutating set { rangeState.wrappedValue = newValue } }
 
+    var noChequing: some View {
+        EmptyState(title: "Add a chequing account", message: "Overview follows your main chequing account.",
+                   systemImage: "building.columns", actionTitle: "Open Settings") { store.open(.settings) }
+    }
+
     var body: some View {
         Group {
             if let acct = store.mainAccount {
@@ -32,9 +37,14 @@ struct OverviewView: View {
                         .frame(width: 300)
                     }
                 }
+            } else if store.data.settings.nextSteps == true, !store.showingSample {
+                // A setup can end with only savings or a card: what's left to do still shows.
+                Page {
+                    NextStepsCard()
+                    noChequing.padding(.top, 24)
+                }
             } else {
-                EmptyState(title: "Add a chequing account", message: "Overview follows your main chequing account.",
-                           systemImage: "building.columns", actionTitle: "Open Settings") { store.open(.settings) }
+                noChequing
             }
         }
         .navigationTitle("Overview")
