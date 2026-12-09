@@ -2,7 +2,7 @@ import SwiftUI
 import FinanceCore
 
 // Parts of the Retirement screen for one forecast: the side panel for an age you pick, the notices at the top, and
-// the sheet for expenses with no end date.
+// the sheet for expenses and income with no end date.
 
 /// Beside the chart and timeline: every account at an age, that year's money, and the rules in brief.
 struct PlanRail: View {
@@ -141,18 +141,23 @@ extension RecurringRule {
     }
 }
 
-/// Expenses with no end date run for life. Says so, and opens the sheet to settle each one.
+/// Expenses with no end date run for life, and so does income with none and no job behind it. Says so, and opens
+/// the sheet to settle each one.
 struct NoEndNotice: View {
     @Environment(Store.self) private var store
     var rules: [RecurringRule]
     var plan: RetirementPlan
+    var income = false
     var review: () -> Void
 
     var body: some View {
         let total = rules.reduce(0) { $0 + $1.monthlyNow(today: store.today) }
+        let one = rules.count == 1
+        let what = income ? "\(rules.count) income item\(one ? " has" : "s have") no end date, so \(one ? "it's" : "they're") paid"
+            : "\(rules.count) expense\(one ? " has" : "s have") no end date, so \(one ? "it runs" : "they run")"
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.warn)
-            Text("\(rules.count) expense\(rules.count == 1 ? " has" : "s have") no end date, so \(rules.count == 1 ? "it runs" : "they run") for life in this forecast: about \(Money.format(total, decimals: false)) a month until \(plan.lifeExpectancy).")
+            Text("\(what) for life in this forecast: about \(Money.format(total, decimals: false)) a month until \(plan.lifeExpectancy).")
                 .font(Typo.body).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button("Review Them", action: review)
@@ -162,23 +167,31 @@ struct NoEndNotice: View {
     }
 }
 
-/// One decision for each expense with no end date. Each answer is saved on the recurring item itself.
+/// One decision for each expense with no end date, or each income item with none. Each answer is saved on the
+/// recurring item itself.
 struct NoEndSheet: View {
     @Environment(Store.self) private var store
     var plan: RetirementPlan
+    var income = false
     var close: () -> Void
 
     var body: some View {
         let data = store.data
         let today = store.today
         let live = data.resolvedRetirement ?? plan
-        let rules = data.openEndedExpenses(live).sorted { $0.monthlyNow(today: today) > $1.monthlyNow(today: today) }
+        let rules = (income ? data.openEndedIncome(live, today: today) : data.openEndedExpenses(live))
+            .sorted { $0.monthlyNow(today: today) > $1.monthlyNow(today: today) }
         let years = max(0, live.lifeExpectancy + 1 - live.age(on: today))
+        let noun = income ? "income item" : "expense"
+        // The last day of work: the day your last job ends, or the day before your birthday at the age you stop.
+        let lastDay = data.jobsEnd(today: today)?.adding(days: -1) ?? live.lastDay(before: live.retireAge)
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(rules.isEmpty ? "Every expense has an answer" : "\(rules.count) expense\(rules.count == 1 ? " has" : "s have") no end date")
+                Text(rules.isEmpty ? "Every \(noun) has an answer" : "\(rules.count) \(noun)\(rules.count == 1 ? " has" : "s have") no end date")
                     .font(Typo.heroAside).foregroundStyle(Palette.ink)
-                Text("Nothing is replaced when your jobs end, so each of these runs until \(live.lifeExpectancy) unless you say otherwise. Ends are dates; your age is shown beside them.")
+                Text(income
+                     ? "Only a job on the Pay screen stops by itself when you stop working, so each of these is paid until \(live.lifeExpectancy) unless you say otherwise. Ends are dates; your age is shown beside them."
+                     : "Nothing is replaced when your jobs end, so each of these runs until \(live.lifeExpectancy) unless you say otherwise. Ends are dates; your age is shown beside them.")
                     .font(Typo.body).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
             }
             .padding(20)
@@ -196,14 +209,19 @@ struct NoEndSheet: View {
                             }
                             HStack(spacing: 8) {
                                 Button("For Life") { change(r, "how long \(r.name) lasts") { d, i in d.rules[i].runsForLife = true } }
-                                if live.homeSale != nil {
+                                if income, lastDay > today {
+                                    Button("Until I Stop Working") {
+                                        change(r, "when \(r.name) ends") { d, i in d.rules[i].schedule.end = .on(lastDay) }
+                                    }
+                                }
+                                if !income, live.homeSale != nil {
                                     Button("Until the Home Is Sold") {
                                         change(r, "when \(r.name) ends") { d, _ in d.retirement?.homeSale?.stops.append(r.id) }
                                     }
                                 }
                                 Text("or ends on").font(Typo.secondary).foregroundStyle(Palette.mute)
                                 DayPicker(title: "Ends on", day: Binding(
-                                    get: { data.jobsEnd(today: today)?.adding(days: -1) ?? today.adding(months: 120) },
+                                    get: { income && lastDay > today ? lastDay : data.jobsEnd(today: today)?.adding(days: -1) ?? today.adding(months: 120) },
                                     set: { day in change(r, "when \(r.name) ends") { d, i in d.rules[i].schedule.end = .on(day) } }))
                                 Spacer(minLength: 0)
                             }

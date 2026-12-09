@@ -31,4 +31,18 @@ extension AppData {
     /// The scheduled items that are take-home pay with no job behind them.
     public var takeHomePayIDs: Set<UUID> { Set(rules.filter(isTakeHomePay).map(\.id)) }
 
+    /// Income with no end date and no job behind it, largest first: in one forecast it's paid for the rest of the
+    /// plan. A job with no last day has its own notice, and money going into a registered account is saving.
+    public func openEndedIncome(_ plan: RetirementPlan, today: Day) -> [RecurringRule] {
+        let jobs = jobRuleIDs
+        return rules.filter { r in
+            guard r.isActive, r.direction == .income, r.schedule.end == .never, r.runsForLife != true, !jobs.contains(r.id),
+                  account(r.accountID)?.registration == nil else { return false }
+            switch r.schedule.recurrence {
+            case .once, .dates: return false
+            default: return true
+            }
+        }
+        .sorted { $0.amount.amount(on: today) * Cents($0.schedule.recurrence.perYear ?? 12) > $1.amount.amount(on: today) * Cents($1.schedule.recurrence.perYear ?? 12) }
+    }
 }

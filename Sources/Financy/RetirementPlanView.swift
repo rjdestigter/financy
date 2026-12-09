@@ -32,6 +32,8 @@ struct RetirementPlanScreen: View {
     private var range: Int { get { rangeState.wrappedValue } nonmutating set { rangeState.wrappedValue = newValue } }
     private let reviewingState = State<Bool>(initialValue: false)
     private var reviewing: Bool { get { reviewingState.wrappedValue } nonmutating set { reviewingState.wrappedValue = newValue } }
+    private let reviewingIncomeState = State<Bool>(initialValue: false)
+    private var reviewingIncome: Bool { get { reviewingIncomeState.wrappedValue } nonmutating set { reviewingIncomeState.wrappedValue = newValue } }
 
     /// The plan for the sections further down. A change through it is something you're trying, like any other here.
     var planBinding: Binding<RetirementPlan> {
@@ -61,6 +63,7 @@ struct RetirementPlanScreen: View {
         let jobs = data.jobRuleIDs
         let openJobs = bars.filter { b in b.to == nil && b.endAges != nil && (b.ruleID.map(jobs.contains) ?? false) }
         let noEnd = data.openEndedExpenses(plan)
+        let noEndIncome = data.openEndedIncome(plan, today: today)
         let scheduled = plan.moves?.scheduled == true
         let now = plan.age(on: today)
         let age = min(max(pickedAge ?? jobsEnd.map { plan.age(on: $0) } ?? now + 1, now), max(plan.lifeExpectancy, now))
@@ -78,6 +81,7 @@ struct RetirementPlanScreen: View {
                     let everydayID = data.everydayAccount(plan)?.id
                     GapsNotice(plan: plan, gaps: data.planGaps(plan, today: today, projection: p).filter { $0.accountID != everydayID })
                 }
+                if !noEndIncome.isEmpty { NoEndNotice(rules: noEndIncome, plan: plan, income: true, review: { reviewingIncome = true }) }
                 if !noEnd.isEmpty { NoEndNotice(rules: noEnd, plan: plan, review: { reviewing = true }) }
             }
 
@@ -173,6 +177,9 @@ struct RetirementPlanScreen: View {
         }
         .sheet(isPresented: reviewingState.projectedValue) {
             NoEndSheet(plan: plan, close: { reviewing = false })
+        }
+        .sheet(isPresented: reviewingIncomeState.projectedValue) {
+            NoEndSheet(plan: plan, income: true, close: { reviewingIncome = false })
         }
         .navigationTitle("Plan")
         .navigationSubtitle(jobsEnd.map { "Your last job ends \($0.adding(days: -1).medium), at \(plan.age(on: $0))" } ?? "")
