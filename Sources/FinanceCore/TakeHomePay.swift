@@ -31,6 +31,24 @@ extension AppData {
     /// The scheduled items that are take-home pay with no job behind them.
     public var takeHomePayIDs: Set<UUID> { Set(rules.filter(isTakeHomePay).map(\.id)) }
 
+    /// Ends take-home pay that has no end date the day before your birthday at the age you stop working. Jobs have
+    /// their own last day; this is for pay that's only a deposit. The names of what it ended come back.
+    @discardableResult
+    public mutating func endTakeHomePay(before age: Int, plan: RetirementPlan, today: Day) -> [String] {
+        let day = plan.lastDay(before: age)
+        guard day > today else { return [] }
+        var ended: [String] = []
+        for i in rules.indices where rules[i].isActive && rules[i].schedule.end == .never && isTakeHomePay(rules[i]) {
+            switch rules[i].schedule.recurrence {
+            case .once, .dates: continue
+            default: break
+            }
+            rules[i].schedule.end = .on(day)
+            ended.append(rules[i].name)
+        }
+        return ended
+    }
+
     /// Income with no end date and no job behind it, largest first: in one forecast it's paid for the rest of the
     /// plan. A job with no last day has its own notice, and money going into a registered account is saving.
     public func openEndedIncome(_ plan: RetirementPlan, today: Day) -> [RecurringRule] {

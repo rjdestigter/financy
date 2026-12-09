@@ -22,14 +22,16 @@ struct TakeHomePayChecks {
                       accountID: account, categoryID: category)
     }
 
-    /// What the "Start My Plan" button does.
-    func start(_ d: inout AppData) {
+    /// What the "Start My Plan" button does, apart from ending the pay, so each check can do that or leave it.
+    func start(_ d: inout AppData, endPay: Bool) -> [String] {
         var plan = RetirementPlan(birth: Day(1970, 1, 1), retireAge: 60, lifeExpectancy: 90, cppAt65: 0, cppStartAge: 70, oasStartAge: 70, yearsInCanada: 0)
         plan.inflation = 0
         d.retirement = plan
+        let ended = endPay ? d.endTakeHomePay(before: plan.retireAge, plan: plan, today: today) : []
         d.makeRetirementAutomatic(today: today)
         d.makeOneForecast(today: today)
         d.makeMovesScheduled(today: today)
+        return ended
     }
 
     func run(_ d: AppData) -> (plan: RetirementPlan, p: Projection, f: RetirementForecast) {
@@ -71,6 +73,43 @@ struct TakeHomePayChecks {
         }
     }
 
+    /// Starting a plan ends pay when work stops, and leaves other income for you to decide.
+    func endsWithWork() {
+        var (d, chq, savings) = household()
+        let pay = income("Payroll Northwind", 500_000, .monthly(.day(15)), into: chq)
+        let interest = income("Interest Paid", 2_100, .monthly(.day(28)), into: savings)
+        var contract = income("Weekly contract", 40_000, .weekly(weeks: 1, anchor: today.adding(days: 4)), into: chq)
+        contract.schedule.end = .on(Day(2027, 6, 30))
+        d.rules += [pay, interest, contract]
+        d.rules.append(RecurringRule(name: "Rent", direction: .expense, amount: .fixed(165_000), schedule: Schedule(.monthly(.day(1)), start: today), accountID: chq))
+
+        // Left alone, the deposit is paid for life: what a new household got before.
+        var forLife = d
+        _ = start(&forLife, endPay: false)
+        let before = run(forLife)
+        expect(before.p.items.contains { $0.name == pay.name && $0.date > Day(2050, 1, 1) }, "with no end date, pay runs for life")
+        expect(forLife.openEndedIncome(before.plan, today: today).map(\.name) == [pay.name, interest.name], "both are flagged, the larger first")
+
+        let ended = start(&d, endPay: true)
+        expect(ended == [pay.name], "only the pay with no end date is ended, got \(ended)")
+        let r = run(d)
+        expect(d.rules.first { $0.id == pay.id }?.schedule.end == .on(Day(2029, 12, 31)), "the day before the 60th birthday")
+        expect(d.rules.first { $0.id == contract.id }?.schedule.end == .on(Day(2027, 6, 30)), "an end date of its own is kept")
+        expect(d.rules.first { $0.id == interest.id }?.schedule.end == .never, "interest isn't ended")
+        let last = r.p.items.filter { $0.name == pay.name }.map(\.date).max()
+        expect(last == Day(2029, 12, 14) || last == Day(2029, 12, 15), "the last pay is December 2029, got \(String(describing: last))")
+        expect(r.f.years.first { $0.age == 61 }?.work == 2_100 * 12, "at 61 only the interest comes in")
+        expect(d.openEndedIncome(r.plan, today: today).map(\.name) == [interest.name], "interest is still to decide")
+        if let i = d.rules.firstIndex(where: { $0.id == interest.id }) { d.rules[i].runsForLife = true }
+        expect(d.openEndedIncome(r.plan, today: today).isEmpty, "answered 'for life', it isn't flagged again")
+
+        // Nothing to end once that birthday has passed.
+        var late = household().data
+        late.rules.append(income("Payroll Northwind", 500_000, .monthly(.day(15)), into: late.accounts[0].id))
+        let old = RetirementPlan(birth: Day(1960, 1, 1), retireAge: 65)
+        expect(late.endTakeHomePay(before: 65, plan: old, today: today).isEmpty && late.rules.last?.schedule.end == .never, "a stop age already behind you ends nothing")
+    }
+
     /// Take-home pay has its tax off already: no tax figure, no bill. Other income is taxed on top of it.
     func taxedAlready() {
         var (d, chq, _) = household()
@@ -82,14 +121,14 @@ struct TakeHomePayChecks {
         both.rules.append(tenant)
 
         // Pay alone, kept for life so it's there on both sides of the day work stops.
-        start(&d)
+        _ = start(&d, endPay: false)
         let r = run(d)
         expect(r.f.years.allSatisfy { $0.tax == 0 }, "no year shows tax on take-home pay, got \(r.f.years.filter { $0.tax != 0 }.map { "\($0.age): \($0.tax)" })")
         expect(r.f.years.first { $0.age == 58 }?.work == 6_000_000 && r.f.years.first { $0.age == 66 }?.work == 6_000_000, "the pay still comes in")
         expect(!r.p.items.contains { $0.id.hasPrefix("retire|tax|") }, "and the forecast bills nothing for it")
 
         // With a tenant's rent as well: that's taxed, in the bracket above the pay.
-        start(&both)
+        _ = start(&both, endPay: false)
         let b = run(both)
         let owed = Money.cents(RetirementRules.tax(taxable: 72_000, pensionIncome: 0, age: 66) - RetirementRules.tax(taxable: 60_000, pensionIncome: 0, age: 66))
         let shown = b.f.years.first { $0.age == 66 }?.tax ?? 0
