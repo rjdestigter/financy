@@ -23,8 +23,19 @@ extension AssistantTools {
     /// Where the two switches are, as the refusals and the app's Settings name it.
     public static let settingsSection = "AI assistants"
     public static let readingSwitch = "Let assistants see balances, transactions and the budget"
-    static let readingOff = "Reading is turned off, so nothing was shown. To allow it, the user turns on \"\(readingSwitch)\" in the Financy app, under Settings → \(settingsSection)."
-    static let needsSwitch = "Works only when the user has turned on \"\(readingSwitch)\" in the app's Settings; otherwise it says so."
+    /// Where the first-run setup offers the same two switches, on its assistant screen and in "Make it sharper".
+    public static let allowHeading = "What your assistant may do"
+    /// Where the person finds the switches now: on the setup's screens while it's open (Settings can't be reached
+    /// until it's finished), otherwise in Settings.
+    static func whereSwitches(_ settings: Settings) -> String {
+        settings.setupPending == true
+            ? "on Financy's setup screen, under “\(allowHeading)” (the setup is still open, so Settings can't be reached yet)"
+            : "in the Financy app, under Settings → \(settingsSection)"
+    }
+    static func readingOff(_ settings: Settings) -> String {
+        "Reading is turned off, so nothing was shown. To allow it, the user turns on \"\(readingSwitch)\" \(whereSwitches(settings))."
+    }
+    static let needsSwitch = "Works only when the user has turned on \"\(readingSwitch)\" in the app; otherwise it says so, and where the switch is."
 
     /// The most days get_calendar gives at once.
     public static let calendarDays = 93
@@ -55,7 +66,7 @@ extension AppData {
     static let weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
     func requireReading() throws {
-        guard settings.claudeReads == true else { throw AssistantError(AssistantTools.readingOff) }
+        guard settings.claudeReads == true else { throw AssistantError(AssistantTools.readingOff(settings)) }
     }
 
     /// The forecasts worked out here, for when the app doesn't hand over its own.

@@ -154,7 +154,7 @@ extension AppData {
         var budget = budgeted == 0 ? "No category has a monthly amount." : "\(count(budgeted, "category has", "categories have")) a monthly amount."
         if !transactions.isEmpty { budget += " \(unfiled) of \(count(transactions.count, "transaction")) \(unfiled == 1 ? "has" : "have") no category." }
         parts.append(.init(id: "budget", title: "Budget", state: budgeted > 0 ? .done : .notYet, needed: false, summary: budget,
-                           how: budgeted > 0 ? nil : "By hand on the app's Budget screen. When the person has turned on \"\(AssistantTools.actingSwitch)\" in Settings, categorize_transaction files a transaction they name."))
+                           how: budgeted > 0 ? nil : "By hand on the app's Budget screen. When the person has turned on \"\(AssistantTools.actingSwitch)\" (\(AssistantTools.whereSwitches(settings))), categorize_transaction files a transaction they name."))
 
         // Investments.
         let invested = own.filter { $0.kind == .investment }

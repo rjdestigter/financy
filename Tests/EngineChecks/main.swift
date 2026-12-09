@@ -218,6 +218,7 @@ run("ReadStatementChecks.typedInEntryIsInTheBalance") { try ReadStatementChecks(
 run("ReadStatementChecks.deletedOneComesBack") { try ReadStatementChecks().deletedOneComesBack() }
 run("ReadStatementChecks.fileStillBringsItsBalance") { try ReadStatementChecks().fileStillBringsItsBalance() }
 run("ReadChecks.offByDefault") { try ReadChecks().offByDefault() }
+run("ReadChecks.offDuringSetup") { try ReadChecks().offDuringSetup() }
 run("ReadChecks.balances") { try ReadChecks().balances() }
 run("ReadChecks.calendar") { try ReadChecks().calendar() }
 run("ReadChecks.budget") { try ReadChecks().budget() }

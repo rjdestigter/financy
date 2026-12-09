@@ -8,8 +8,10 @@ import Foundation
 
 extension AssistantTools {
     public static let actingSwitch = "Let assistants make changes you ask for"
-    static let actingOff = "Making changes is turned off, so nothing was changed. To allow it, the user turns on \"\(actingSwitch)\" in the Financy app, under Settings → \(settingsSection)."
-    static let undoAndSwitch = "The user can undo it from the app's banner. Works only when the user has turned on \"\(actingSwitch)\" in the app's Settings; otherwise it says so and changes nothing."
+    static func actingOff(_ settings: Settings) -> String {
+        "Making changes is turned off, so nothing was changed. To allow it, the user turns on \"\(actingSwitch)\" \(whereSwitches(settings))."
+    }
+    static let undoAndSwitch = "The user can undo it from the app's banner. Works only when the user has turned on \"\(actingSwitch)\" in the app; otherwise it says so, and where the switch is, and changes nothing."
 
     static let byIDOrName = "Pick it out with `id` (from get_calendar), or with `name` and, when it isn't the next one, `due`."
 
@@ -54,7 +56,7 @@ extension AssistantTools {
 
 extension AppData {
     func requireActing() throws {
-        guard settings.claudeActs == true else { throw AssistantError(AssistantTools.actingOff) }
+        guard settings.claudeActs == true else { throw AssistantError(AssistantTools.actingOff(settings)) }
     }
 
     // MARK: Finding what's meant
