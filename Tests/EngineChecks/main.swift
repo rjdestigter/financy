@@ -171,6 +171,7 @@ run("SnapshotChecks.balancesAddUp") { SnapshotChecks().balancesAddUp() }
 run("SnapshotChecks.pastBalances") { SnapshotChecks().pastBalances() }
 run("SnapshotChecks.totals") { SnapshotChecks().totals() }
 run("SnapshotChecks.weekStarts") { SnapshotChecks().weekStarts() }
+run("SnapshotChecks.months") { SnapshotChecks().months() }
 run("RelayChecks.toolList") { RelayChecks().toolList() }
 run("RelayChecks.prompts") { RelayChecks().prompts() }
 run("RelayChecks.versions") { try RelayChecks().versions() }

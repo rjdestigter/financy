@@ -378,7 +378,7 @@ struct BalanceChart: View {
                         // Click a point to see that day.
                         guard let frame = proxy.plotFrame,
                               let at = proxy.value(atX: loc.x - geo[frame].origin.x, as: Date.self) else { return }
-                        store.openDay(Day.today(at), week: false)
+                        store.openDay(Day.today(at), span: .day)
                     }
                     .help("Click to see that day")
                     .onContinuousHover { phase in
@@ -473,7 +473,7 @@ struct ComingUp: View {
         let days = Dictionary(grouping: items, by: \.date).sorted { $0.key < $1.key }
         PageSection(title: "Coming up", subtitle: "The next two weeks, across all accounts") {
             HStack(spacing: 14) {
-                LinkButton(title: "This week") { store.openDay(store.today, week: true) }
+                LinkButton(title: "This week") { store.openDay(store.today, span: .week) }
                     .help("See this week day by day, with every account's balance")
                 LinkButton(title: "Open cash flow") { store.open(.cashFlow) }
             }
@@ -483,7 +483,7 @@ struct ComingUp: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(days.enumerated()), id: \.element.key) { i, entry in
-                    DayLink(day: entry.key, today: store.today) { store.openDay(entry.key, week: false) }
+                    DayLink(day: entry.key, today: store.today) { store.openDay(entry.key, span: .day) }
                         .padding(.top, i == 0 ? 2 : 18).padding(.bottom, 4)
                     ForEach(Array(entry.value.enumerated()), id: \.element.id) { j, it in
                         ItemRow(item: it, showAccount: it.accountID != mainAccount).separated(j > 0)
