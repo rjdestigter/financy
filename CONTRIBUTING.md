@@ -48,6 +48,9 @@ open -n build/Financy.app --env FINANCES_DATA=/tmp/test.json --env FINANCES_TODA
   files at launch.
 - `FINANCES_WRITE_DEMO=/tmp/test.json swift run EngineChecks` writes the made-up demo household to a data file.
   Add `FINANCES_PROVINCE=QC` (any two-letter code) to have that household live somewhere else.
+- `FINANCES_WRITE_STATE=playToShort` with it writes one of the named states in
+  [docs/app-states.md](docs/app-states.md) instead. Each state lists what its screens must show, to check a
+  change, or another version of the app, against. `swift run EngineChecks states` lists them.
 - `scripts/demo-mcp.py` calls the assistant tools on a test copy holding the demo household, the way an AI app
   would, after `scripts/build-app.sh`. It works only on a data file in a temporary folder, so it can't reach a
   real profile:

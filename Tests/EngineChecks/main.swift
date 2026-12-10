@@ -16,26 +16,36 @@ func run(_ name: String, _ body: () throws -> Void) {
     print(failures == before ? "✔ \(name)" : "✘ \(name)")
 }
 // For a test copy of the app: FINANCES_WRITE_DEMO=<path> writes the made-up demo household there and stops.
+// FINANCES_WRITE_STATE=<state> writes one of the documented states instead (docs/app-states.md).
 if let path = ProcessInfo.processInfo.environment["FINANCES_WRITE_DEMO"] {
-    let day = ProcessInfo.processInfo.environment["FINANCES_TODAY"].flatMap { Day(iso: $0) } ?? Day.today()
-    // FINANCES_OLD_PLAN: with the plan as it was before one forecast, to see it converted when the app opens it.
-    var demo = Demo.make(today: day, oneForecast: ProcessInfo.processInfo.environment["FINANCES_OLD_PLAN"] == nil)
-    // FINANCES_PLAY_TO_SHORT: with the plan played up to its first question about coming up short, to see that card.
-    if ProcessInfo.processInfo.environment["FINANCES_PLAY_TO_SHORT"] != nil {
-        demo.makeMovesScheduled(today: day)
-        demo.startPlayOver()
-        for _ in 0..<20 {
-            guard let p = demo.playProjection(today: day), let q = demo.nextPlayQuestion(today: day, projection: p), q.kind != .short,
-                  let a = q.accounts.first.flatMap({ demo.account($0) }) else { break }
-            demo.answerPlay(q, with: a, today: day)
-        }
+    let env = ProcessInfo.processInfo.environment
+    // A named state is written for its own day, the one its facts are for; the demo on its own is for today.
+    let day = env["FINANCES_TODAY"].flatMap { Day(iso: $0) } ?? (env["FINANCES_WRITE_STATE"] != nil ? AppStates.today : Day.today())
+    // FINANCES_OLD_PLAN and FINANCES_PLAY_TO_SHORT are the older names for the oldPlan and playToShort states.
+    let id = env["FINANCES_WRITE_STATE"] ?? (env["FINANCES_OLD_PLAN"] != nil ? "oldPlan" : env["FINANCES_PLAY_TO_SHORT"] != nil ? "playToShort" : "demo")
+    guard let state = AppStates.state(id) else {
+        print("No state called \(id). There's \(AppStates.all.map(\.id).joined(separator: ", ")).")
+        exit(1)
+    }
+    guard var data = state.make(day) else {
+        // Nothing is deleted here: the path might be someone's real file.
+        let there = FileManager.default.fileExists(atPath: path)
+        print(there ? "The \(id) state has no data file, and there's one at \(path). Open the app on a path with no file."
+                    : "The \(id) state has no data file: open the app with FINANCES_DATA=\(path) as it is, with nothing there")
+        exit(there ? 1 : 0)
     }
     // FINANCES_PROVINCE: living somewhere else, by its two-letter code (ON, QC), to see that province's screens.
-    if let p = ProcessInfo.processInfo.environment["FINANCES_PROVINCE"].flatMap(Province.init(rawValue:)) { demo.settings.home = p }
-    try DataFile(url: URL(fileURLWithPath: path)).save(demo)
-    print("Wrote the demo household to \(path)")
+    if let p = env["FINANCES_PROVINCE"].flatMap(Province.init(rawValue:)) { data.settings.home = p }
+    try DataFile(url: URL(fileURLWithPath: path)).save(data)
+    print("Wrote the \(id) state to \(path)")
     exit(0)
 }
+// `swift run EngineChecks states` prints the documented states, with their launch settings and facts, as JSON.
+if CommandLine.arguments.contains("states") { statesReport(); exit(0) }
+run("AppStateChecks.namesAreKnown") { AppStateChecks().namesAreKnown() }
+run("AppStateChecks.everyStateHolds") { try AppStateChecks().everyStateHolds() }
+run("AppStateChecks.eachIsWhatItSays") { AppStateChecks().eachIsWhatItSays() }
+run("AppStateChecks.documented") { try AppStateChecks().documented() }
 run("DayTests.weekdays") { DayTests().weekdays() }
 run("DayTests.roundTrip") { DayTests().roundTrip() }
 run("DayTests.addMonthsClamps") { DayTests().addMonthsClamps() }
