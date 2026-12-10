@@ -140,4 +140,29 @@ struct InvestmentReportTests {
         expect(h.symbol == "VTI" && h.value == 500_000 && h.quantity == 10.5 && h.kind == "Funds (ETFs)", "\(h)")
         expect(h.bookValue == 410_959, "\(String(describing: h.bookValue))")
     }
+
+    /// An account emptied into another stops counting in the history chart, so the money isn't counted twice.
+    func emptiedAccountLeavesHistory() {
+        var d = AppData(accounts: [], categories: [])
+        func a(_ id: String, _ value: Cents) -> WSAccount { WSAccount(id: id, name: id, type: "SELF_DIRECTED_NON_REGISTERED", value: value) }
+        func p(_ day: Day, _ value: Cents, _ put: Cents) -> WSHistoryPoint { WSHistoryPoint(date: day, value: value, netDeposits: put) }
+        // First sync: $10,000 in each.
+        d.applyWealthsimple(accounts: [a("old", 1_000_000), a("new", 1_000_000)], activities: [], from: Day(2026, 1, 1), today: Day(2026, 11, 6),
+                            history: [WSHistory(accountID: "old", points: [p(Day(2026, 11, 6), 1_000_000, 1_000_000)]),
+                                      WSHistory(accountID: "new", points: [p(Day(2026, 11, 6), 1_000_000, 1_000_000)])])
+        // Then everything in "old" moves to "new", and the sync brings no more history for "old".
+        let history = [WSHistory(accountID: "new", points: [p(Day(2026, 12, 4), 2_000_000, 2_000_000)])]
+        d.applyWealthsimple(accounts: [a("old", 0), a("new", 2_000_000)], activities: [], from: Day(2026, 1, 1), today: Day(2026, 12, 5), history: history)
+        let now = d.investmentPerformance(today: Day(2026, 12, 5)).first
+        expect(now?.value == 2_000_000, "worth now \(String(describing: now?.value))")
+        let last = d.investmentHistory().last
+        expect(last?.value == 2_000_000 && last?.netDeposits == 2_000_000, "chart ends at \(String(describing: last))")
+        // The weeks before it was emptied keep its value.
+        expect(d.investmentHistory().first?.value == 2_000_000, "\(d.investmentHistory())")
+        // Later syncs still leave it out.
+        d.applyWealthsimple(accounts: [a("new", 2_050_000)], activities: [], from: Day(2026, 1, 1), today: Day(2026, 12, 12),
+                            history: [WSHistory(accountID: "new", points: [p(Day(2026, 12, 11), 2_050_000, 2_000_000)])])
+        let later = d.investmentHistory().last
+        expect(later?.value == 2_050_000 && later?.netDeposits == 2_000_000, "\(String(describing: later))")
+    }
 }
