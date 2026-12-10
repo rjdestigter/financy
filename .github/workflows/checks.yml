@@ -45,6 +45,35 @@ jobs:
           echo "$(grep -c '^✔' checks.txt) checks passed, $(grep -c '^✘' checks.txt) failed" >> "$GITHUB_STEP_SUMMARY"
           exit "${status:-0}"
 
+  linux:
+    name: Checks on Linux
+    # The engine (FinanceCore) and its checks, built off the Mac with the same Swift as the Checks job, in the
+    # official Swift image: proof the engine can run as a helper program for a version of the app on Windows or
+    # Linux. Only the checks are built: the app (SwiftUI and AppKit) and the connector are Mac-only.
+    runs-on: ubuntu-24.04
+    container: swift:6.4.3-noble@sha256:2bc2056cd84d930f86b8a292858f7696b0e469e95d06cd74f4a542666dd32222
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: |
+          cat /etc/os-release | head -2
+          swift --version
+
+      - name: Build the checks
+        run: swift build -c release --product EngineChecks
+
+      - name: Run the checks
+        shell: bash
+        run: |
+          "$(swift build -c release --show-bin-path)/EngineChecks" > checks.txt || status=$?
+          grep -E "✘|failed|passed" checks.txt || true
+          echo "Linux: $(grep -c '^✔' checks.txt) checks passed, $(grep -c '^✘' checks.txt) failed" >> "$GITHUB_STEP_SUMMARY"
+          exit "${status:-0}"
+
   older-xcode:
     name: Builds with Xcode 26
     # GitHub's current Mac, with full Xcode 26 (Swift 6.3): the app and its connector, as scripts/build-app.sh
