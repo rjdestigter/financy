@@ -242,22 +242,28 @@ extension BudgetEngine {
 }
 
 extension AppData {
-    /// Plans `amount` less day to day for `month` only, taken from each plan in proportion to what it has left.
+    /// Plans `amount` less day to day for `month` only, taken from each plan in proportion to what can come off it.
     /// Returns each plan's name and what came off it.
     @discardableResult
     public mutating func planLess(_ amount: Cents, in month: Day, envelopes: [BudgetEnvelope]) -> [(name: String, cut: Cents)] {
-        let open = envelopes.filter { $0.left > 0 && $0.planned > 0 }
-        let total = open.reduce(0) { $0 + $1.left }
+        // What can come off a plan: what it has left, but only out of the plan you set. What covering moved in stays
+        // on top, as it does when you set a plan, so it can't come off.
+        let open: [(id: UUID, c: Category, room: Cents)] = envelopes.compactMap { e in
+            guard e.left > 0, e.planned > 0, let c = category(e.id) else { return nil }
+            let room = min(e.left, basePlan(c, in: month))
+            return room > 0 ? (e.id, c, room) : nil
+        }
+        let total = open.reduce(0) { $0 + $1.room }
         guard amount > 0, total > 0 else { return [] }
         var out: [(name: String, cut: Cents)] = []
         var given: Cents = 0
-        for (i, e) in open.enumerated() {
+        for (i, (id, c, room)) in open.enumerated() {
             // Whole dollars, the last one taking what's left so the cuts add up.
             // Never more than is still to come off, so the cuts never add up to more than was asked.
-            var cut = i == open.count - 1 ? amount - given : (amount * e.left / total + 99) / 100 * 100
-            cut = min(max(cut, 0), e.left, amount - given)
-            guard cut > 0, let c = category(e.id) else { continue }
-            setPlan(e.id, to: planned(c, in: month) - cut, month: month, onlyThisMonth: true)
+            var cut = i == open.count - 1 ? amount - given : (amount * room / total + 99) / 100 * 100
+            cut = min(max(cut, 0), room, amount - given)
+            guard cut > 0 else { continue }
+            setPlan(id, to: planned(c, in: month) - cut, month: month, onlyThisMonth: true)
             given += cut
             out.append((c.name, cut))
         }
