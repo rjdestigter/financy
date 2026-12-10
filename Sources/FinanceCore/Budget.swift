@@ -92,7 +92,6 @@ public struct BudgetMonth: Sendable {
     public var budgeted: Cents { groups.reduce(0) { $0 + $1.planned } }
     public var spent: Cents { groups.reduce(0) { $0 + $1.spent } }
     public var scheduled: Cents { groups.reduce(0) { $0 + $1.scheduled } }
-    public var leftToAssign: Cents { income - budgeted }
 
     /// Every category, depth first.
     public var allNodes: [BudgetNode] { groups.flatMap(\.flattened) }
