@@ -230,7 +230,9 @@ struct RecurringView: View {
     }
 
     func perMonth(_ r: RecurringRule) -> Cents {
-        let a = store.data.netPay(ofRule: r, from: store.today) ?? r.typicalPayment(from: store.today)
+        // Pay worked out on Pay: the deposit its row shows, the one the forecast has next.
+        let from: Day = store.projection.next(ofRule: r.id)?.nominal ?? store.today
+        let a: Cents = store.data.netPay(ofRule: r, from: from) ?? r.typicalPayment(from: store.today)
         switch r.schedule.recurrence {
         case .weekly(let w, _): return a * 52 / max(w, 1) / 12
         case .monthly: return a
