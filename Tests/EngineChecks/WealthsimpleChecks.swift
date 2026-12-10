@@ -164,5 +164,23 @@ struct InvestmentReportTests {
                             history: [WSHistory(accountID: "new", points: [p(Day(2026, 12, 11), 2_050_000, 2_000_000)])])
         let later = d.investmentHistory().last
         expect(later?.value == 2_050_000 && later?.netDeposits == 2_000_000, "\(String(describing: later))")
+
+        // An account whose balance didn't come through isn't taken to be empty.
+        var u = AppData(accounts: [], categories: [])
+        u.applyWealthsimple(accounts: [a("x", 500_000), a("y", 500_000)], activities: [], from: Day(2026, 1, 1), today: Day(2026, 11, 6),
+                            history: [WSHistory(accountID: "x", points: [p(Day(2026, 11, 6), 500_000, 500_000)]),
+                                      WSHistory(accountID: "y", points: [p(Day(2026, 11, 6), 500_000, 500_000)])])
+        u.applyWealthsimple(accounts: [WSAccount(id: "x", name: "x", type: "SELF_DIRECTED_NON_REGISTERED"), a("y", 510_000)],
+                            activities: [], from: Day(2026, 1, 1), today: Day(2026, 12, 5),
+                            history: [WSHistory(accountID: "y", points: [p(Day(2026, 12, 4), 510_000, 500_000)])])
+        expect(u.investmentHistory().last?.value == 1_010_000, "\(String(describing: u.investmentHistory().last))")
+
+        // The only account emptied: there's no later point from another, so it ends at 0 after its last one.
+        var o = AppData(accounts: [], categories: [])
+        o.applyWealthsimple(accounts: [a("solo", 700_000)], activities: [], from: Day(2026, 1, 1), today: Day(2026, 11, 6),
+                            history: [WSHistory(accountID: "solo", points: [p(Day(2026, 11, 6), 700_000, 700_000)])])
+        o.applyWealthsimple(accounts: [a("solo", 0)], activities: [], from: Day(2026, 1, 1), today: Day(2026, 12, 5), history: [])
+        let end = o.investmentHistory().last
+        expect(end?.value == 0 && end.map { $0.date > Day(2026, 11, 6) } == true, "\(String(describing: end))")
     }
 }
