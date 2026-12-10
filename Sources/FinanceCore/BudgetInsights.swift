@@ -78,6 +78,20 @@ public struct BudgetSuggestion: Identifiable, Sendable {
     public var id: UUID { category.id }
 }
 
+/// A bill paid for more than the schedule had it at.
+public struct BillOverrun: Identifiable, Sendable {
+    public var ruleID: UUID
+    public var name: String
+    /// The scheduled date of the payment it made.
+    public var due: Day
+    /// Positive: what left the account.
+    public var paid: Cents
+    /// What the schedule had it at: the bill template's estimate, or the item's amount.
+    public var expected: Cents
+    public var over: Cents { paid - expected }
+    public var id: String { "\(ruleID)|\(due)" }
+}
+
 /// Spending this month with no category, and the category its payee went under last time.
 public struct UnfiledSpending: Identifiable, Sendable {
     public var transaction: Transaction
@@ -271,6 +285,46 @@ extension BudgetEngine {
             data.categories[i].monthlyBudget = cushion
             data.categories[i].budgetKind = .dayToDay
         }
+    }
+
+    /// Bills paid this month for more than they were scheduled for, most over first. A bill with a template is held
+    /// to its estimate as it stood before that bill came in, not to the bill itself. One paid for less, one with
+    /// nothing scheduled, or a difference under a dollar isn't listed. With `categories`, only bills filed under one
+    /// of them.
+    public static func billsOver(_ data: AppData, month: Day, categories: Set<UUID>? = nil) -> [BillOverrun] {
+        let first = month.firstOfMonth, last = month.lastOfMonth
+        let mortgageAccounts = Set(data.accounts.filter { $0.kind == .mortgage }.map(\.id))
+        let savings = data.savingsRules
+        var paid: [String: (rule: RecurringRule, due: Day, paid: Cents)] = [:]
+        for t in data.transactions where t.date >= first && t.date <= last && !mortgageAccounts.contains(t.accountID) {
+            // Only a payment that fulfilled a bill on the schedule, for a set amount: not an estimate of spending,
+            // a card's whole balance, or one paid as needed.
+            guard let r = data.rule(t.ruleID), let due = t.fulfills, r.direction == .expense, !r.isEstimate,
+                  r.asNeeded != true, r.wholeBalance != true, savings[r.id] == nil else { continue }
+            if let categories {
+                let filed = t.allocations.contains { $0.categoryID.map(categories.contains) ?? false }
+                guard filed || r.categoryID.map(categories.contains) == true else { continue }
+            }
+            let key = "\(r.id)|\(due)"
+            paid[key, default: (r, due, 0)].paid += -t.amount
+        }
+        let cal = BusinessCalendar(years: (first.year - 2)...(last.year + 1), settings: data.settings)
+        func scheduled(_ r: RecurringRule, _ due: Day) -> Cents {
+            var before = r
+            // A template that follows the bills has learned from this one too: fitted again to the bills before it,
+            // it says what was expected.
+            if r.amountFromBills, r.bill?.followsBills == true, let paidBill = r.billsByPayment(calendar: cal)[due] {
+                before.bills = (r.bills ?? []).filter { $0.date < paidBill.date }
+                if !(before.bills ?? []).isEmpty, let t = before.fittedBill(calendar: cal) { before.bill = t }
+            }
+            return before.expectedPayment(on: due, received: [:], inflation: data.inflationRate).amount
+        }
+        return paid.values.compactMap { p -> BillOverrun? in
+            let expected = scheduled(p.rule, p.due)
+            guard expected > 0, p.paid - expected >= 100 else { return nil }
+            return BillOverrun(ruleID: p.rule.id, name: p.rule.name, due: p.due, paid: p.paid, expected: expected)
+        }
+        .sorted { ($0.over, $1.name) > ($1.over, $0.name) }
     }
 
     /// Spending this month that has no category, newest first, with the category its payee went under last time.

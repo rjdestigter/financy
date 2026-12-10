@@ -206,6 +206,7 @@ run("SetupStatusChecks.wholeHousehold") { SetupStatusChecks().wholeHousehold() }
 run("SetupStatusChecks.statementsBehind") { SetupStatusChecks().statementsBehind() }
 run("SetupStatusChecks.noAmounts") { try SetupStatusChecks().noAmounts() }
 run("SetupStatusChecks.listed") { SetupStatusChecks().listed() }
+run("SetupStatusChecks.budgetPlanned") { SetupStatusChecks().budgetPlanned() }
 run("SetupChecklistChecks.nothingYet") { SetupChecklistChecks().nothingYet() }
 run("SetupChecklistChecks.fillsInAsItGoes") { try SetupChecklistChecks().fillsInAsItGoes() }
 run("SetupChecklistChecks.everythingThere") { SetupChecklistChecks().everythingThere() }
@@ -331,6 +332,7 @@ run("BudgetPlanChecks.potFunding") { BudgetPlanChecks().potFunding() }
 run("BudgetPlanChecks.mergingKeepsTheBook") { BudgetPlanChecks().mergingKeepsTheBook() }
 run("BudgetPlanChecks.buildingABudget") { BudgetPlanChecks().buildingABudget() }
 run("BudgetPlanChecks.partlyFiled") { BudgetPlanChecks().partlyFiled() }
+run("BudgetPlanChecks.billsOver") { BudgetPlanChecks().billsOver() }
 run("BudgetForecastChecks.followsThePlan") { BudgetForecastChecks().followsThePlan() }
 run("BudgetForecastChecks.atYourPace") { BudgetForecastChecks().atYourPace() }
 run("BudgetForecastChecks.cashCheck") { BudgetForecastChecks().cashCheck() }
