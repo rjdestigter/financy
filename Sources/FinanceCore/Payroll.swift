@@ -379,7 +379,9 @@ public struct PayYearToDate: Hashable, Sendable {
 }
 
 public enum PayrollEngine {
-    public static func c(_ d: Double) -> Cents { Cents((d * 100).rounded()) }
+    /// Dollars to cents, half a cent up. Rounded to a thousandth of a cent first, so binary fractions don't turn a
+    /// half cent into just under one (1.63% of $1,250 is $20.375, not $20.374999…).
+    public static func c(_ d: Double) -> Cents { Cents(((d * 100 * 1_000).rounded() / 1_000).rounded()) }
     public static func d(_ c: Cents) -> Double { Double(c) / 100 }
 
     /// Income tax, CPP, CPP2 and EI on one pay, the way payroll works them out (T4127 option 1).
