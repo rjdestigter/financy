@@ -1127,7 +1127,7 @@ struct PayrollTests {
 
     /// Tax, CPP and EI (2026, Alberta) before and after the yearly maximums.
     func matchesTheStatements() {
-        let t = PayrollTables.year(2026)
+        let t = PayrollTables.year(2026, .alberta)
         var ytd = PayYearToDate()
         // Feb 13: mid-month, CPP and EI still coming off.
         ytd.cpp = 72_000; ytd.ei = 20_000; ytd.pensionable = 1_236_000

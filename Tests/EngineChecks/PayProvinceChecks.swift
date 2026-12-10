@@ -34,7 +34,7 @@ struct PayProvinceChecks {
     /// One line of tax, with CPP and EI as the calculator makes them for a first pay of the year.
     func statement(employer: String, taxOff: Cents = 5_000, eiOff: Cents = 0) -> [String: Any] {
         let c = PayrollEngine.statutory(gross: 300_000, benefits: 0, insurable: 0, rrsp: 0, ytd: PayYearToDate(), periods: 24,
-                                        tables: .year(payDate.year))
+                                        tables: .year(payDate.year, .alberta))
         let tax = c.tax + taxOff, ei = c.ei + eiOff
         func dollars(_ cents: Cents) -> Double { Double(cents) / 100 }
         return ["employer": employer, "payDate": payDate.description, "net": dollars(300_000 - tax - c.cpp - ei),
@@ -122,7 +122,7 @@ struct PayProvinceChecks {
         // Outside Quebec, where EI is compared, the match counts as insurable there too.
         var on = household(.ontario, employer: "Harbour Design")
         let c = PayrollEngine.statutory(gross: 300_000, benefits: 9_000, insurable: 9_000, rrsp: 9_000, ytd: PayYearToDate(), periods: 24,
-                                        tables: .year(payDate.year))
+                                        tables: .year(payDate.year, .alberta))
         func dollars(_ cents: Cents) -> Double { Double(cents) / 100 }
         let args: [String: Any] = ["employer": "Harbour Design", "payDate": payDate.description, "net": dollars(300_000 - c.tax - c.cpp - c.ei),
                                    "items": [["name": "Salaire", "kind": "earning", "amount": 3000.00],

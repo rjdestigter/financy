@@ -150,7 +150,7 @@ extension AppData {
         let benefits = s.items.filter { $0.kind == .benefit }
         let rrsp = s.total(.rrsp) + benefits.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
         let c = PayrollEngine.statutory(gross: s.gross, benefits: s.benefits, insurable: benefits.filter(\.isInsurable).reduce(0) { $0 + $1.amount },
-                                        rrsp: rrsp, ytd: ytd, periods: p.periodsPerYear, tables: .year(s.payDate.year))
+                                        rrsp: rrsp, ytd: ytd, periods: p.periodsPerYear, tables: .year(s.payDate.year, settings.home))
         return [(.incomeTax, s.total(.incomeTax), c.tax), (.cpp, s.total(.cpp), c.cpp), (.cpp2, s.total(.cpp2), c.cpp2), (.ei, s.total(.ei), c.ei)]
     }
 

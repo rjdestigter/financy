@@ -275,7 +275,7 @@ struct PayView: View {
             ("Enhanced CPP and CPP2", -e.cppDeduction, "Deducted from income"),
             ("Taxable income", e.taxable, nil),
             ("Federal tax", e.federal, nil),
-            ("Alberta tax", e.alberta, nil),
+            ("\(e.province.name) tax", e.provincial, nil),
             ("Tax for the year", e.payable, nil),
             ("Taken off your pay", e.withheld, nil)
         ]
