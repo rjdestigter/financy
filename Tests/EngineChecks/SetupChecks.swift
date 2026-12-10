@@ -217,18 +217,128 @@ struct SetupChecks {
         expect(forecast.tightest.balance == forecast.days.map(\.balance).min() && forecast.tightest.day == forecast.days.first { $0.balance == forecast.tightest.balance }?.day)
         // Lowest once hydro is paid, and it stays there until pay lands.
         expect(forecast.tightest.day == Day(2026, 12, 12) && forecast.relief == Day(2026, 12, 18), "tightest on \(forecast.tightest.day)")
-        // The card owes money and nothing says how it's paid.
-        expect(forecast.unpaidCards == ["Credit card ••5560"])
+        // The card is taken as paid in full from chequing, on the day its statement shows it was paid: the 20th,
+        // a Sunday, so the Friday before, the day pay lands.
+        expect(forecast.unpaidCards.isEmpty, "\(forecast.unpaidCards)")
+        expect(data.accounts[1].cardHabit == .statementInFull(statementDay: 29, dueDay: 20) && data.accounts[1].paidFrom == built.accounts[0].id)
+        let day: (Day) -> Cents = { d in forecast.days.first { $0.day == d }?.balance ?? 0 }
+        expect(day(Day(2026, 12, 18)) - day(Day(2026, 12, 17)) == 248_012 - 128_644, "\(day(Day(2026, 12, 18)) - day(Day(2026, 12, 17)))")
 
-        // Nothing kept: the line is flat, and it says so. Nothing made: the profile keeps its starting account.
-        let bare = SetupDraft.finish(built, keeping: [], starter: starter)
-        expect(FirstForecast.make(bare, today: today)?.isFlat == true && FirstForecast.make(bare, today: today)?.nextPay == nil)
+        // Nothing kept: only the card's payment moves the line; with that left out too, it's flat, and it says so.
+        // Nothing made: the profile keeps its starting account.
+        var bare = SetupDraft.finish(built, keeping: [], starter: starter)
+        expect(FirstForecast.make(bare, today: today)?.isFlat == false && FirstForecast.make(bare, today: today)?.nextPay == nil)
+        bare.accounts[1].cardHabit = nil
+        expect(FirstForecast.make(bare, today: today)?.isFlat == true)
         var empty = SetupDraft()
         let nothing = SetupDraft.finish(empty.build(on: base(), today: today), keeping: [], starter: starter)
         expect(nothing.accounts.map(\.name) == ["Chequing"] && nothing.settings.setupPending == nil)
         var none = nothing
         none.accounts = []
         expect(FirstForecast.make(none, today: today) == nil)
+    }
+
+    /// Each card is asked how it's paid, with the likely answer picked: in full from the everyday account. The
+    /// answer is kept through every rebuild, and "not sure" leaves the card's payments out, as before.
+    func cardsAsked() {
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "chequing.qfx", text: chequing()), SetupDraft.Drop(fileName: "visa.ofx", text: StatementChecks().cardOFX)]
+        draft.byHand = [SetupDraft.ByHand(name: "Store card", kind: .creditCard, amount: 45_000)]
+        var built = draft.build(on: base(), today: today)
+        let chequing = built.accounts[0], card = built.accounts[1], store = built.accounts[2]
+        expect(chequing.payment == nil && card.payment == .inFull(day: 20) && card.paidFrom == chequing.id)
+        // No payment into it to go by: the 15th.
+        expect(store.payment == .inFull(day: 15) && built.data.account(store.id)?.cardHabit == .statementInFull(statementDay: 24, dueDay: 15))
+
+        draft.pay(card, .leftOut, from: card.paidFrom, in: &built)
+        expect(built.accounts[1].payment == .leftOut && built.data.account(card.id)?.cardHabit == nil && built.data.account(card.id)?.paidFrom == nil)
+        expect(FirstForecast.make(built.data, today: today)?.unpaidCards == ["Credit card ••5560"])
+        let again = draft.build(on: base(), today: today)
+        expect(again.accounts[1].payment == .leftOut, "kept through a rebuild")
+
+        draft.pay(card, .asYouGo, from: card.paidFrom, in: &built)
+        expect(built.data.account(card.id)?.cardHabit == .payAsYouGo(lagDays: 2) && built.data.account(card.id)?.paidFrom == chequing.id)
+        // Paid from an account that's since been taken out: the everyday account again.
+        draft.edits[card.key]?.paidFrom = UUID()
+        expect(draft.build(on: base(), today: today).data.account(card.id)?.paidFrom == chequing.id)
+        // A card with no bank account to be paid from isn't paid at all.
+        draft.drops.removeAll { $0.fileName == "chequing.qfx" }
+        let alone = draft.build(on: base(), today: today)
+        expect(alone.data.accounts.allSatisfy { $0.cardHabit == nil && $0.paidFrom == nil })
+        likelyDay()
+        firstDownloadLater()
+    }
+
+    /// A household that started without downloads: its first one fills the Chequing it started with, and makes
+    /// the card's account, so importing it adds every row. Once one has come in, a statement for an account
+    /// that isn't there is left for Settings, as before.
+    func firstDownloadLater() {
+        var data = Seed.blank(today: today)
+        let start = data.accounts[0]
+        let first = try! BankFormats.read(chequing(), accounts: data.accounts).rows
+        let made = data.makeFirstAccounts(for: first, today: today)
+        expect(made.filled == ["Chequing"] && made.made.isEmpty && data.accounts.count == 1)
+        let outcome = Importer.apply(made.rows, fileName: "chequing.qfx", to: &data, today: today)
+        expect(outcome.unknownAccounts.isEmpty && outcome.record.added == first.count, "every row added")
+        expect(data.accounts[0].id == start.id && data.accounts[0].importKey != nil && data.accounts[0].balance != 0)
+        let card = try! BankFormats.read(StatementChecks().cardOFX, accounts: data.accounts).rows
+        let later = data.makeFirstAccounts(for: card, today: today)
+        expect(later.made.isEmpty && later.filled.isEmpty && data.accounts.count == 1, "not once one has come in")
+
+        var both = Seed.blank(today: today)
+        let rows = first + (try! BankFormats.read(StatementChecks().cardOFX, accounts: both.accounts).rows)
+        let together = both.makeFirstAccounts(for: rows, today: today)
+        expect(together.filled == ["Chequing"] && together.made.count == 1 && both.accounts.map(\.kind) == [.chequing, .creditCard])
+        expect(Importer.apply(together.rows, fileName: "both", to: &both, today: today).unknownAccounts.isEmpty)
+    }
+
+    /// The day a card is paid goes by its payments, not by refunds or cash back that come in as often or later.
+    func likelyDay() {
+        var data = base()
+        let bank = Account(name: "Chequing", kind: .chequing, balance: 0, balanceDate: today)
+        let card = Account(name: "Card", kind: .creditCard, balance: 0, balanceDate: today)
+        data.accounts = [bank, card]
+        for month in 9...11 {
+            data.transactions.append(Transaction(accountID: card.id, date: Day(2026, month, 20), payee: "PAYMENT - THANK YOU", amount: 30_000))
+            data.transactions.append(Transaction(accountID: card.id, date: Day(2026, month, 25), payee: "HARDWARE STORE REFUND", amount: 2_000))
+        }
+        expect(SetupDraft.CardPayment.likely(for: card.id, in: data) == .inFull(day: 20), "a refund's day isn't the due day")
+        // A payment the card's statement doesn't name, seen leaving the bank account.
+        data.transactions.removeAll { $0.payee.hasPrefix("PAYMENT") }
+        for month in 9...11 {
+            data.transactions.append(Transaction(accountID: card.id, date: Day(2026, month, 8), payee: "ONLINE TRANSFER 4471", amount: 25_000))
+            data.transactions.append(Transaction(accountID: bank.id, date: Day(2026, month, 7), payee: "CARD 5560", amount: -25_000))
+        }
+        expect(SetupDraft.CardPayment.likely(for: card.id, in: data) == .inFull(day: 8), "matched to the bank account")
+        // Only refunds: the 15th.
+        data.transactions.removeAll { $0.amount == 25_000 || $0.amount == -25_000 }
+        expect(SetupDraft.CardPayment.likely(for: card.id, in: data) == .inFull(day: 15))
+    }
+
+    /// After the setup, Overview lists what's left, picked from what the statements showed, with what's done first.
+    func nextSteps() {
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "chequing.qfx", text: chequing()), SetupDraft.Drop(fileName: "visa.ofx", text: StatementChecks().cardOFX)]
+        let built = draft.build(on: base(), today: today)
+        expect(built.data.settings.nextSteps == nil, "not before the setup is done")
+        var data = SetupDraft.finish(built, keeping: RegularItems.find(in: built.data), starter: [])
+        expect(data.settings.nextSteps == true)
+
+        let next = data.nextSteps(assistantConnected: false)
+        // Pay was found, so a pay statement; hydro, so a bill. No mortgage payment, so no mortgage. The card's
+        // download covers two weeks.
+        expect(next.steps.map(\.kind) == [.statements, .regular, .olderDownload, .pay, .bill, .budget, .assistant], "\(next.steps.map(\.kind))")
+        expect(next.done == 2 && !next.allDone && next.steps[0].detail == "2 accounts" && next.steps[1].detail == "4 items")
+        expect(next.steps[2].title == "Add an older download of Credit card ••5560" && next.steps[2].account == built.accounts[1].id)
+
+        // Done as each is done, and moved up with the others.
+        data.categories[0].monthlyBudget = 50_000
+        let more = data.nextSteps(assistantConnected: true)
+        expect(more.done == 4 && more.steps.prefix(4).map(\.kind) == [.statements, .regular, .budget, .assistant], "\(more.steps.map(\.kind))")
+
+        // Nothing in yet: the first two wait, and nothing else is guessed at.
+        let empty = base().nextSteps(assistantConnected: false)
+        expect(empty.steps.map(\.kind) == [.statements, .regular, .budget, .assistant] && empty.done == 0, "\(empty.steps.map(\.kind))")
     }
 
     // MARK: What the review of the first-run setup found

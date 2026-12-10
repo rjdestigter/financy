@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Install Financy, then set it up from your bank statements in four steps.
+description: Install Financy, then set it up from your bank downloads in three steps.
 ---
 
 ## Install
@@ -16,53 +16,55 @@ A release can be some way behind the code. To build the newest version yourself,
 [Build and run](https://github.com/rjdestigter/financy/blob/main/CONTRIBUTING.md#build-and-run) in the
 contributing guide.
 
-## Choose how to start
+## Drop in your bank downloads
 
-![The welcome screen with three choices: set up my own money, set up with my AI assistant, and look around first](../../assets/screens/welcome.jpg)
+![The welcome screen: one place to drop bank downloads, with links to a sample household and to an AI assistant](../../assets/screens/welcome.jpg)
 
-The first time it opens, Financy offers three ways in:
+The first time it opens, Financy asks for one thing: the downloads from your bank. On your bank's website (not its
+phone app), download the last 6 months of each account. Pick QFX or OFX if it's offered, often called Quicken or
+Money; otherwise CSV. Drop the files on the window, or click to choose them.
 
-- **Set up my own money**: drop in your statements and go through four short steps.
-- **Set up with my AI assistant**: hand an assistant your statements and PDFs, then check what it filled in. See
-  [AI assistants](../ai-assistants/).
-- **Look around first**: open a made-up household with a couple of years of activity. You can come back to it any
-  time with **Profile › New Demo Profile**.
+Not ready to use your own? **Try a sample household** opens a made-up one, with a couple of years of activity and a
+banner on every screen. **Set up my own** on that banner brings you back. **Let an AI assistant set it up** is the
+other way in: see [AI assistants](../ai-assistants/).
 
 Nothing is kept until you choose **Open Financy** at the end of setup.
 
-## 1. Where you live
+## 1. Your accounts
 
-![Setup step 1: the provinces and territories](../../assets/screens/setup-province.jpg)
+![Setup step 1: three downloads added, making a chequing account, a credit card and a savings account](../../assets/screens/setup-accounts.jpg)
 
-Your province or territory sets the holidays, and the days pay and payments move to when one lands on a weekend or
-holiday. You can change it later in Settings. See [Where it works](../where-it-works/) for what each province
-covers.
+Each download makes its account, with its balance and every transaction, and says how many months it covers. Three
+months is the least that shows monthly bills, so an account with less asks for an older download. No bank login is
+needed, and the files stay on your Mac.
 
-## 2. Your accounts
+## 2. What repeats
 
-![Setup step 2: three statements added, making a chequing account, a credit card and a savings account](../../assets/screens/setup-accounts.jpg)
-
-Download a few months of statements from each account on your bank's website, and drop the files in. Financy reads
-OFX and QFX files (often called Money, Quicken or QuickBooks downloads) and CSV files. Each statement makes its
-account, with its balance and every transaction. No bank login is needed, and the files stay on your Mac.
-
-## 3. What repeats
-
-![Setup step 3: regular items found in the statements, each with a tick box](../../assets/screens/setup-regular.jpg)
+![Setup step 2: regular items found in the downloads, each with a tick box](../../assets/screens/setup-regular.jpg)
 
 Financy lists what repeats in those transactions: pay, rent, utilities, subscriptions and transfers, with how often
-each comes and its usual amount. The ones you keep ticked go on your schedule. Anything missing can be added later
-under Scheduled.
+each comes and its usual amount. Untick anything that isn't regular. Anything missing can be added later under
+Scheduled.
 
-## 4. Your forecast
+## 3. Your forecast
 
-![Setup step 4: a six-week chart of the chequing balance with the next pay and bills](../../assets/screens/setup-forecast.jpg)
+![Setup step 3: the chequing balance over six weeks, its lowest day, and the question of how the card is paid](../../assets/screens/setup-forecast.jpg)
 
-The next six weeks, day by day: your next pay, the bills due before it, and each account's lowest balance.
+The next six weeks, day by day, and the day your chequing account is lowest. Each credit card asks how you pay it,
+with the likely answer picked: in full each month from chequing, on the day your statements show. Change it and the
+forecast redraws.
+
+Your province or territory sets the holidays, and so the days pay and payments move to. It's shown under the
+forecast with **Change** beside it, and it's in Settings later. See [Where it works](../where-it-works/) for what
+each province covers.
+
 Choose **Open Financy** to keep everything and open the app.
 
-## Make it sharper
+## Next steps
 
-An optional last step. Pay statements, utility bills, a mortgage and receipts can't be read from bank statements, so
-they're added later: by hand, by dropping in a file, or through an [AI assistant](../ai-assistants/) that reads the
-PDFs for you.
+![Overview after setup: the lowest balance, and a Next steps card with three of seven steps done](../../assets/screens/next-steps.jpg)
+
+Overview then lists what's left, picked from what your downloads showed: a pay statement when pay was found, a
+utility bill when one was, an older download for an account with too little history, a budget, and an
+[AI assistant](../ai-assistants/) to read PDFs. Each step opens the screen where it's done. The list stays until
+it's done, or until you hide it.

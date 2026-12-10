@@ -33,13 +33,18 @@ public struct FirstForecast: Sendable {
     /// Cards that owe money and have no way of being paid set up: their payments aren't in this.
     public var unpaidCards: [String]
 
-    /// Nil when there's no bank account to forecast.
-    public static func make(_ data: AppData, today: Day, days span: Int = 42) -> FirstForecast? {
+    /// The account money comes and goes through: the chequing account with the most going through it, failing
+    /// that, any bank account.
+    public static func everyday(in data: AppData) -> Account? {
         let cash = data.accounts.filter(\.kind.isCash)
         let used = Dictionary(grouping: data.transactions, by: \.accountID).mapValues(\.count)
-        // The chequing account with the most going through it; failing that, any bank account.
-        guard let account = cash.filter({ $0.kind == .chequing }).max(by: { used[$0.id, default: 0] < used[$1.id, default: 0] })
-                ?? cash.max(by: { used[$0.id, default: 0] < used[$1.id, default: 0] }) else { return nil }
+        return cash.filter({ $0.kind == .chequing }).max(by: { used[$0.id, default: 0] < used[$1.id, default: 0] })
+            ?? cash.max(by: { used[$0.id, default: 0] < used[$1.id, default: 0] })
+    }
+
+    /// Nil when there's no bank account to forecast.
+    public static func make(_ data: AppData, today: Day, days span: Int = 42) -> FirstForecast? {
+        guard let account = everyday(in: data) else { return nil }
         let projection = ProjectionEngine.project(data, today: today, months: max(2, span / 30 + 1))
         let points = Array((projection.daily[account.id] ?? []).prefix(span + 1))
         guard let first = points.first else { return nil }

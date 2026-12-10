@@ -15,9 +15,11 @@ struct SetupAccounts: View {
     var body: some View {
         let accounts = model.accounts
         VStack(alignment: .leading, spacing: 22) {
-            SetupHeading(eyebrow: "Step 2 of 4", title: "Drop in a statement from each account",
-                         lead: "Download the last few months from your bank's website, then drag the files here. Financy makes the accounts, fills in the balances and reads every transaction.")
-            dropZone(first: accounts.isEmpty)
+            SetupHeading(eyebrow: "Step 1 of 3", title: "Add 6 months from each account",
+                         lead: "Each download becomes its account. Three months is the least that shows monthly bills.")
+            SetupDropZone(title: accounts.isEmpty ? "Drag your downloads here" : "Drag in another",
+                          detail: "or click to choose them: QFX, OFX or CSV",
+                          large: false, highlighted: accounts.isEmpty, targeted: targeted) { model.add($0) }
             ForEach(model.files.filter { $0.problem != nil && $0.apart == nil }) { file in
                 SetupNote(tone: .warn, systemImage: "exclamationmark.triangle") {
                     HStack(alignment: .top, spacing: 12) {
@@ -45,7 +47,7 @@ struct SetupAccounts: View {
             }
             if !model.alreadyHere.isEmpty {
                 SetupNote(tone: .plain, systemImage: "checkmark.circle") {
-                    Text("Already in Financy: \(model.alreadyHere.map(\.name).joined(separator: ", ")). \(model.alreadyHere.count == 1 ? "It was" : "They were") made from statements read outside this step, by your assistant or the inbox. Rename or remove \(model.alreadyHere.count == 1 ? "it" : "them") after setup, on Accounts.")
+                    Text("Also in Financy, added by your assistant or the inbox: \(model.alreadyHere.map(\.name).joined(separator: ", ")).")
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -63,35 +65,7 @@ struct SetupAccounts: View {
         return "\(plural(read, "account", "accounts")) made from your statements" + (typed > 0 ? ", \(typed) added by hand" : "")
     }
 
-    func dropZone(first: Bool) -> some View {
-        Button(action: choose) {
-            VStack(spacing: 8) {
-                Image(systemName: "arrow.up.doc").font(.system(size: 26, weight: .regular)).foregroundStyle(Palette.acc)
-                    .accessibilityHidden(true)
-                Text(first ? "Drag statements here" : "Drag in another").font(SetupType.heading)
-                Text("or click to choose files. CSV, OFX or QFX from any Canadian bank or credit union.")
-                    .foregroundStyle(Palette.mute).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 20).padding(.vertical, 26)
-            .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 12).fill(targeted ? Palette.accSoft : Palette.side))
-            .overlay(RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(first || targeted ? Palette.acc : Palette.field, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .animation(.easeOut(duration: 0.12), value: targeted)
-    }
 
-    func choose() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = false
-        panel.message = "Choose the statements you downloaded from your bank: CSV, OFX or QFX files."
-        panel.prompt = "Read"
-        guard panel.runModal() == .OK else { return }
-        model.add(panel.urls)
-    }
 
     /// A file that names no account and is laid out like one already read: more of that account, or another one
     /// at the same bank. Financy takes its best guess, and this is where it's put right.
@@ -101,7 +75,7 @@ struct SetupAccounts: View {
         let name = other.map { account in account.files.first.map { "\(account.name) (\($0))" } ?? account.name } ?? "another account"
         return SetupNote(tone: file.problem == nil ? .plain : .warn, systemImage: file.problem == nil ? "questionmark.circle" : "exclamationmark.triangle") {
             VStack(alignment: .leading, spacing: 8) {
-                Text("\(Text(file.fileName).font(SetupType.bodySemibold)) doesn't say which account it's from. It's laid out like \(name), so it may be more of that one.")
+                Text("\(Text(file.fileName).font(SetupType.bodySemibold)) names no account. It's laid out like \(name): is it more of that one?")
                     .fixedSize(horizontal: false, vertical: true)
                 // Taken as its own account, it couldn't be read for certain. It can still be more of the other.
                 if let problem = file.problem {
@@ -124,10 +98,50 @@ struct SetupAccounts: View {
                 adding = false
             }
         } else {
-            Text("No statement for an account? [Add it by hand](financy:by-hand) with a name and a balance. Pay statements, bills and receipts as PDFs come in through an AI assistant, which you can connect at the end.")
+            Text("No download for an account? [Add it by hand](financy:by-hand).")
                 .font(SetupType.small).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
                 .environment(\.openURL, OpenURLAction { _ in adding = true; return .handled })
         }
+    }
+}
+
+/// Where downloads are dropped, or clicked to choose them.
+struct SetupDropZone: View {
+    var title: String
+    var detail: String
+    /// The welcome screen's: the one thing on it to do.
+    var large: Bool
+    var highlighted = true
+    var targeted: Bool
+    var add: ([URL]) -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            VStack(spacing: large ? 10 : 8) {
+                Image(systemName: "arrow.up.doc").font(.system(size: large ? 34 : 26, weight: .regular)).foregroundStyle(Palette.acc)
+                    .accessibilityHidden(true)
+                Text(title).font(large ? SetupType.card : SetupType.heading)
+                Text(detail).foregroundStyle(Palette.mute).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 20).padding(.vertical, large ? 56 : 26)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: 12).fill(targeted || large ? Palette.accSoft : Palette.side))
+            .overlay(RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(highlighted || targeted ? Palette.acc : Palette.field, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .animation(.easeOut(duration: 0.12), value: targeted)
+    }
+
+    func choose() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.message = "Choose the files you downloaded from your bank: CSV, OFX or QFX."
+        panel.prompt = "Read"
+        guard panel.runModal() == .OK else { return }
+        add(panel.urls)
     }
 }
 
@@ -187,6 +201,9 @@ struct SetupAccountRow: View {
                 }
                 Text(detail(byHand: byHand)).font(SetupType.detail).foregroundStyle(Palette.mute)
                     .fixedSize(horizontal: false, vertical: true)
+                if let short = short(byHand: byHand) {
+                    Text(short).font(SetupType.detail).foregroundStyle(Palette.warn).fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 12)
             amount(byHand: byHand)
@@ -226,19 +243,34 @@ struct SetupAccountRow: View {
         .accessibilityLabel("Kind of account: \(account.kind.label)")
     }
 
+    /// How long its files cover, the days, and the files: "6 months, Jun 1 to Dec 4, from chequing.qfx".
     func detail(byHand: Bool) -> String {
         if byHand { return "Added by hand" }
-        var parts = [plural(account.transactions, "transaction", "transactions")]
+        var text = ""
         if let from = account.from, let to = account.to {
             let years = from.year != to.year
             func say(_ d: Day) -> String { years ? d.medium : "\(Day.monthNames[d.month - 1]) \(d.day)" }
-            parts.append(from == to ? say(from) : "\(say(from)) to \(say(to))")
+            text = from == to ? say(from) : "\(Self.span(from, to)), \(say(from)) to \(say(to))"
+        } else {
+            text = "No transactions"
         }
-        var text = parts.joined(separator: ", ") + ", from \(account.files.joined(separator: " and "))"
-        if !account.kindKnown {
-            text += ". The file doesn't say what kind of account this is: check that \(account.kind.label.lowercased()) is right."
-        }
+        text += ", from \(account.files.joined(separator: " and "))"
+        if !account.kindKnown { text += ". Check the kind: the file doesn't say." }
         return text
+    }
+
+    /// Under three months, a monthly bill hasn't been seen often enough to be found.
+    func short(byHand: Bool) -> String? {
+        guard !byHand, let from = account.from, let to = account.to, from.days(until: to) < 88 else { return nil }
+        return "Add an older download too, so monthly bills can be found."
+    }
+
+    /// "6 months", "2½ months", "3 weeks".
+    static func span(_ from: Day, _ to: Day) -> String {
+        let days = from.days(until: to) + 1
+        if days < 45 { return plural(max(1, Int((Double(days) / 7).rounded())), "week", "weeks") }
+        let halves = Int((Double(days) / 30.44 * 2).rounded())
+        return halves % 2 == 0 ? plural(halves / 2, "month", "months") : "\(halves / 2)½ months"
     }
 
     @ViewBuilder func amount(byHand: Bool) -> some View {

@@ -36,7 +36,7 @@ struct SetupAssistant: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(line != nil ? "1. Connected" : "1. Connect your assistant").font(SetupType.heading)
                     Text(line.map { "\($0) Go to your assistant for the next step." }
-                         ?? "One click adds Financy to Claude’s desktop app, and there’s a line to copy for any other assistant that supports MCP. Financy shows you what it will change first.")
+                         ?? "One click adds Financy to Claude’s desktop app. Any other assistant that supports MCP gets a line to copy.")
                         .foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -64,7 +64,7 @@ struct SetupAssistant: View {
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             .background(RoundedRectangle(cornerRadius: 8).fill(Palette.soft))
-            Text("Anything works: bank and card statements, pay statements, utility bills and a mortgage statement, as PDFs or downloads. Your files go to your AI provider when you hand them over. Financy itself sends nothing, and the assistant can’t read your balances back out of Financy unless you turn that on above.")
+            Text("Statements, pay statements, bills, a mortgage statement: PDFs or downloads. Your files go to your AI provider when you hand them over. Financy itself sends nothing.")
                 .font(SetupType.small).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 20).padding(.vertical, 18)
@@ -81,14 +81,13 @@ struct SetupAssistant: View {
                 ForEach(list.rows) { row in
                     SetupCheckRow(row: row) { review in
                         switch review {
-                        case .province: model.step = .province
                         case .regular: model.step = .regular
                         }
                     }
                     Hairline()
                 }
             } else {
-                Text("Nothing yet. This list fills in as your assistant works, and you can leave this window open while it does.")
+                Text("Nothing yet. This fills in as your assistant works.")
                     .foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 16)
             }
@@ -101,26 +100,20 @@ struct SetupAssistant: View {
 /// off, and only the person turns them on.
 struct AssistantAllowances: View {
     var title: String
-    /// On "Make it sharper", what the wizard's steps made isn't saved until Open Financy, and an assistant reads
-    /// only what's saved, so it can't see that forecast yet.
-    var wizardDraft = false
     @Environment(Store.self) private var store
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(SetupType.heading)
             allowance(AssistantTools.readingSwitch,
-                      adds: (wizardDraft
-                             ? "Once you press Open Financy, it can check your forecast with you and tell you the amounts it finds. Until then it sees only what's saved, not what these steps made. "
-                             : "It can check your forecast with you and tell you the amounts it finds. ")
-                          + "What it sees becomes part of your conversation, so it goes to your AI provider.",
+                      adds: "It can talk through your forecast with you. What it reads goes to your AI provider.",
                       isOn: Binding(get: { store.data.settings.claudeReads == true },
                                     set: { store.data.settings.claudeReads = $0 ? true : nil }))
             allowance(AssistantTools.actingSwitch,
-                      adds: "It can file your transactions under categories for the budget, and correct a balance, when you ask. Each change has Undo, and nothing is paid or moved at your bank.",
+                      adds: "It can file transactions under categories and correct a balance when you ask, each with Undo. Nothing moves at your bank.",
                       isOn: Binding(get: { store.data.settings.claudeActs == true },
                                     set: { store.data.settings.claudeActs = $0 ? true : nil }))
-            Text("Both stay off unless you turn them on. Without them it can still add what you hand it. You can change them later in Settings → \(AssistantTools.settingsSection).")
+            Text("Both start off. Without them it can still add what you hand it. Change them later in Settings → \(AssistantTools.settingsSection).")
                 .font(SetupType.small).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
         }
     }

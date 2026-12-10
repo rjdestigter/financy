@@ -37,6 +37,10 @@ final class Store {
     @ObservationIgnored let wealthsimple: WealthsimpleModel
     /// The profile that's open; a test copy (FINANCES_DATA) has none.
     @ObservationIgnored let profile: Profile?
+    /// A test copy showing the made-up household, which it opens in place of its own file.
+    var sampleInTestCopy = false
+    /// The made-up household is on screen: it says so on every screen.
+    var showingSample: Bool { profile?.demo == true || sampleInTestCopy }
 
     // Navigation, shared so any screen can send you somewhere specific.
     var screen: Screen = .overview
@@ -459,13 +463,16 @@ final class Store {
             guard let text = BankFormats.text(from: raw) else {
                 throw ImportError.unrecognized("It isn't a text file.")
             }
-            let (format, rows) = try BankFormats.read(text, accounts: data.accounts)
-            guard !rows.isEmpty else { throw ImportError.empty }
+            let (format, read) = try BankFormats.read(text, accounts: data.accounts)
+            guard !read.isEmpty else { throw ImportError.empty }
             var copy = data
+            let (rows, made, filled) = copy.makeFirstAccounts(for: read, today: today)
             let outcome = Importer.apply(rows, fileName: url.lastPathComponent, to: &copy, today: today)
             data = copy
             lastImport = outcome
             var s = "\(url.lastPathComponent) (\(format)): \(outcome.record.added) added"
+            if !filled.isEmpty { s += " to \(filled.joined(separator: " and "))" }
+            if !made.isEmpty { s += ", in the new account\(made.count == 1 ? "" : "s") \(made.joined(separator: " and "))" }
             if outcome.record.duplicates > 0 { s += ", \(outcome.record.duplicates) already here" }
             if outcome.record.matched > 0 { s += ", \(outcome.record.matched) matched scheduled items" }
             if outcome.record.needsReview > 0 { s += ", \(outcome.record.needsReview) need a look" }
