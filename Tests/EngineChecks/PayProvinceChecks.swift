@@ -100,6 +100,9 @@ struct PayProvinceChecks {
         expect(january.count == 2 && january.allSatisfy { $0.total(.qpip) == 1_482 && $0.items.contains { $0.name == "RQAP" } },
                "back in January: \(january.map { $0.total(.qpip) })")
         expect(pays.allSatisfy { $0.computedNet == $0.net })
+        // Pays earlier in the year, before the maximum, have it as the statements from then did.
+        let earlier = d.pays(of: d.jobs[0], through: payDate).values.filter { !$0.isStatement && $0.pay.payDate < Day(2026, 11, 13) }
+        expect(!earlier.isEmpty && earlier.allSatisfy { $0.pay.total(.qpip) == 1_482 }, "earlier pays: \(Set(earlier.map { $0.pay.total(.qpip) }))")
     }
 
     /// An employer's match on a statement in French is still the employer's RRSP: learned as a rate, counted with
