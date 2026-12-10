@@ -533,7 +533,8 @@ public enum PayrollEngine {
                 used.insert(s.id)
                 ytd.add(s)
                 out[o.nominal] = (s, true)
-            } else if o.actual > (p.statements.map(\.payDate).max() ?? Day(firstYear, 1, 1)) {
+            } else {
+                // Before the newest statement too: a pay whose statement isn't in still counts for the year.
                 let f = forecast(p, payDate: o.actual, ytd: ytd, startsOn: schedule.start, province: province)
                 ytd.add(f)
                 out[o.nominal] = (f, false)
