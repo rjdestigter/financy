@@ -31,6 +31,18 @@ Paths are from the repository's top folder.
     A category bills are filed under (Enmax › Electricity, say) is planned from the bills paid that month instead:
     the bill once it's in, otherwise the estimate (`AppData.billPlan`).
     Mortgage › Interest, Principal and Property tax are planned the same way, from each month's payment (`AppData.mortgagePlan`).
+    Each category sits in one of three sections (`BudgetKind`, worked out by `AppData.budgetKind` unless you move it):
+    bills and fixed costs (planned from bills, the mortgage, your pay, or regular scheduled payments that make up most
+    of its budget), set aside (irregular categories), or day to day. Scheduled transfers from chequing into savings
+    or investments are set aside too, whatever they're filed under. What's coming in, less fixed costs and what's set
+    aside, is yours to spend (`BudgetMonth.yoursToSpend`); what's left of it after day-to-day spending, including
+    spending with no category yet, is the Budget screen's big number.
+  - `BudgetBook` and `BudgetInsights`: covering overspending and closing a month move money between plans, months and
+    pots as adjustments that add up to nothing (`AppData.cover`, `AppData.closeMonth`). A pot's balance is everything
+    set aside in an irregular category since it started, less what's been spent from it, and it says when it won't
+    reach its next scheduled payment. `BudgetEngine.pace` compares day-to-day spending with an even pace through the
+    month, `history` and `suggestions` plan from past months, and `unfiled` offers last time's category for a payee.
+    A plan for one month only is kept in `Category.monthPlans`.
   - `MortgageSplitter`: each regular mortgage payment, once it's recorded (marked paid, recorded automatically or imported),
     is split into Interest, Principal and Property tax lines (`AppData.splitMortgagePayments`). The split comes from
     the bank's own numbers when the mortgage statement shows the balance before and after the payment. Otherwise
