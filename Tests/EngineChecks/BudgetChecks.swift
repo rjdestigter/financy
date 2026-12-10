@@ -333,3 +333,54 @@ struct BudgetPlanChecks {
     }
 }
 
+
+extension BudgetPlanChecks {
+    /// A bill paid this month for more than it was scheduled for is pointed out; less, or nothing scheduled, isn't.
+    func billsOver() {
+        var h = household()
+        expect(BudgetEngine.billsOver(h.data, month: today).isEmpty, "everything was paid as scheduled")
+        func paid(_ payee: String, _ amount: Cents) {
+            if let i = h.data.transactions.firstIndex(where: { $0.payee == payee && $0.date.month == 12 }) {
+                h.data.transactions[i].amount = amount
+            }
+        }
+        paid("Phone", -9_200)
+        // Paid for less, and paid 50 cents over: neither is a real difference.
+        paid("Pottery class", -4_550)
+        var over = BudgetEngine.billsOver(h.data, month: today)
+        expect(over.count == 1 && over.first?.name == "Phone" && over.first?.over == 1_200 && over.first?.expected == 8_000,
+               "\(over.map { "\($0.name) \($0.over)" })")
+        paid("Pottery class", -4_000)
+        expect(BudgetEngine.billsOver(h.data, month: today).map(\.name) == ["Phone"], "paid for less says nothing")
+        // A payment with nothing scheduled says nothing, and neither does one with no item behind it.
+        let parking = RecurringRule(name: "Parking", direction: .expense, amount: .fixed(0),
+                                    schedule: Schedule(.monthly(.day(6)), start: Day(2026, 9, 1)), accountID: h.chequing,
+                                    categoryID: h.phone)
+        h.data.rules.append(parking)
+        h.data.transactions.append(Transaction(accountID: h.chequing, date: Day(2026, 12, 6), payee: "Parking", amount: -2_000,
+                                               categoryID: h.phone, ruleID: parking.id, fulfills: Day(2026, 12, 6)))
+        h.data.transactions.append(Transaction(accountID: h.chequing, date: Day(2026, 12, 6), payee: "Phone shop", amount: -5_000,
+                                               categoryID: h.phone))
+        expect(BudgetEngine.billsOver(h.data, month: today).map(\.name) == ["Phone"])
+        // Only the categories asked about, and only this month.
+        expect(BudgetEngine.billsOver(h.data, month: today, categories: [h.hobbies]).isEmpty)
+        expect(BudgetEngine.billsOver(h.data, month: today, categories: [h.phone]).count == 1)
+        expect(BudgetEngine.billsOver(h.data, month: Day(2026, 11, 1)).isEmpty)
+
+        // A bill with a template is held to its estimate, not to the bill that came in.
+        guard let r = h.data.rules.firstIndex(where: { $0.name == "Phone" }) else { return expect(false, "no phone") }
+        let plan = BillLine(name: "Plan", basis: .fixed, fixed: 7_500)
+        h.data.rules[r].bill = BillTemplate(lines: [plan])
+        h.data.rules[r].bills = [Bill(date: Day(2026, 12, 1), lines: [LineItem(name: "Plan", amount: 9_200, billLineID: plan.id)])]
+        over = BudgetEngine.billsOver(h.data, month: today)
+        expect(over.first?.expected == 7_500 && over.first?.over == 1_700, "\(over.map { "\($0.expected) \($0.over)" })")
+        // Once the template has learned from that bill, it's still held to what the bills before it gave.
+        h.data.rules[r].bills?.insert(Bill(date: Day(2026, 11, 1), lines: [LineItem(name: "Plan", amount: 7_000, billLineID: plan.id)]), at: 0)
+        h.data.rules[r].bill?.lines[0].fixed = 9_200
+        over = BudgetEngine.billsOver(h.data, month: today)
+        expect(over.first?.expected == 7_000 && over.first?.over == 2_200, "\(over.map { "\($0.expected) \($0.over)" })")
+        // The Budget screen's bills are fixed: Phone is one of them.
+        let fixed = Set(month(h).allNodes.filter { $0.kind == .fixed }.map(\.id))
+        expect(fixed.contains(h.phone))
+    }
+}

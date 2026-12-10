@@ -456,6 +456,7 @@ struct BudgetView: View {
         let next = bills.filter { !$0.paid && $0.amount > 0 }.prefix(2)
         let nextText = next.map { "\($0.name) \(dollars($0.amount)) \(relativeDayInline($0.date, today: store.today))" }
             .joined(separator: " · ")
+        let over = BudgetEngine.billsOver(store.data, month: b.month, categories: ids)
         return Card(spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Bills and fixed").font(Typo.bodySemibold)
@@ -470,6 +471,18 @@ struct BudgetView: View {
                     .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("All paid for \(b.month.monthName).").font(Typo.secondary).foregroundStyle(Palette.mute)
+            }
+            if !over.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(over.prefix(3)) { o in
+                        Tag(text: "\(o.name) came in \(dollars(o.over)) over its estimate", tone: .warn)
+                            .help("Paid \(dollars(o.paid)) on the bill due \(monthDay(o.due)), scheduled at \(dollars(o.expected))")
+                    }
+                    if over.count > 3 {
+                        Text("\(over.count - 3) more came in over their estimates").font(Typo.secondary).foregroundStyle(Palette.warn)
+                    }
+                }
+                .padding(.top, 6)
             }
             if billsOpen {
                 VStack(spacing: 0) {

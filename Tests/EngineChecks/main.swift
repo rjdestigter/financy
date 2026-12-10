@@ -322,6 +322,7 @@ run("BudgetPlanChecks.potFunding") { BudgetPlanChecks().potFunding() }
 run("BudgetPlanChecks.mergingKeepsTheBook") { BudgetPlanChecks().mergingKeepsTheBook() }
 run("BudgetPlanChecks.buildingABudget") { BudgetPlanChecks().buildingABudget() }
 run("BudgetPlanChecks.partlyFiled") { BudgetPlanChecks().partlyFiled() }
+run("BudgetPlanChecks.billsOver") { BudgetPlanChecks().billsOver() }
 run("BudgetForecastChecks.followsThePlan") { BudgetForecastChecks().followsThePlan() }
 run("BudgetForecastChecks.atYourPace") { BudgetForecastChecks().atYourPace() }
 run("BudgetForecastChecks.cashCheck") { BudgetForecastChecks().cashCheck() }

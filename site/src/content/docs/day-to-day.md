@@ -61,7 +61,8 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
 One number to work from: what's yours to spend this month, and how much of it is left.
 
 - What's coming in, less bills and fixed costs and what's set aside, is yours to spend. Bills plan themselves from
-  your schedule, so only day-to-day spending needs a plan.
+  your schedule, so only day-to-day spending needs a plan. A bill paid for more than it was scheduled for says so,
+  such as "Phone came in $12 over its estimate".
 - A chart and a sentence say whether spending is on pace, and about how much a week gets you to the end of the month.
 - Each day-to-day category has a bar, with a tick where you'd be on pace today. Click a planned amount to change it,
   with what you spent in past months to go by.
