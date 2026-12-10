@@ -464,16 +464,17 @@ public enum PayrollEngine {
         return same.isEmpty ? p.statements.sorted { $0.payDate > $1.payDate } : same
     }
 
-    /// QPIP on a pay ahead. It isn't worked out yet, so it's what the newest statement of all had: unlike a benefit
-    /// premium it's on every pay, and it stops for the rest of the year once the year's maximum is reached, so a
-    /// newer statement without it means none until January. A pay in a later year has it again, at what it last was.
+    /// QPIP on a pay with no statement. It isn't worked out yet, so it's what the newest statement up to that pay in
+    /// its year had: unlike a benefit premium it's on every pay, and it stops for the rest of the year once the year's
+    /// maximum is reached, so a newer statement without it means none until January. A pay before any statement of
+    /// its year, or in a later year, has it at what it last was.
     static func qpip(_ p: PayrollProfile, payDate: Day) -> [PayItem] {
         let newest = p.statements.sorted { $0.payDate > $1.payDate }
         func premiums(_ s: PayStatement) -> [PayItem] {
             s.items.filter { $0.kind == .qpip && $0.amount > 0 }.map { PayItem(name: $0.name, kind: .qpip, amount: $0.amount) }
         }
-        guard let last = newest.first else { return [] }
-        if payDate.year <= last.payDate.year { return premiums(last) }
+        // The newest statement of the pay's year up to that pay; before any, what the job last took.
+        if let last = newest.first(where: { $0.payDate.year == payDate.year && $0.payDate <= payDate }) { return premiums(last) }
         return newest.lazy.map(premiums).first { !$0.isEmpty } ?? []
     }
 
