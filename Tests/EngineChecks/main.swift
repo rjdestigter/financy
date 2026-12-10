@@ -372,6 +372,7 @@ run("BudgetForecastChecks.lastDayOfMonth") { BudgetForecastChecks().lastDayOfMon
 run("DayToDayChecks.onlySpendingInEffectToday") { DayToDayChecks().onlySpendingInEffectToday() }
 run("DayToDayChecks.endsOnItsLastPaymentDay") { DayToDayChecks().endsOnItsLastPaymentDay() }
 run("DayToDayChecks.demoIsItsWeeklyEstimate") { DayToDayChecks().demoIsItsWeeklyEstimate() }
+run("DayToDayChecks.scheduledTotalsLeaveOutEnded") { DayToDayChecks().scheduledTotalsLeaveOutEnded() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }
