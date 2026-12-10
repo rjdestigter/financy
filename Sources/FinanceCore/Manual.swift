@@ -132,8 +132,10 @@ public enum Manual {
     /// Scheduled items that can be marked as having happened: everything but interest and growth, which arrive
     /// with the statement.
     public static func canConfirm(_ it: ProjectedItem) -> Bool {
-        if case .interest = it.source { return false }
-        return true
+        switch it.source {
+        case .interest, .budget: return false // the budget's spending happens as you spend, not in one go
+        default: return true
+        }
     }
 
     /// "paid", "received" or "done", for buttons and messages about marking a scheduled item.
@@ -151,7 +153,7 @@ public enum Manual {
         case .rule(let id): .init(key: id, nominal: it.nominal)
         case .mortgageExtra(let id): .init(key: id, nominal: it.nominal)
         case .mortgagePayment: data.mortgage.map { .init(key: $0.paymentRuleID, nominal: it.nominal) }
-        case .cardPayment, .interest, .retirement: nil // worked out from the balance or the plan, not a schedule
+        case .cardPayment, .interest, .retirement, .budget: nil // worked out from the balance or the plan, not a schedule
         }
         let kind: Kind = it.toAccountID != nil ? .transfer : it.amount > 0 ? .income : .spending
         return Entry(kind: kind, accountID: it.accountID, toAccountID: it.toAccountID, amount: abs(it.amount),

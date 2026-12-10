@@ -353,8 +353,11 @@ struct RuleRow: View {
                         MoneyText(cents: rule.direction == .income ? typical : -typical, sign: true,
                                   muted: !rule.isActive)
                     }
-                    Text(rule.isActive ? next.map { relativeDay($0, today: store.today) } ?? "—" : "Paused")
+                    // A spending estimate your budget stands in for isn't forecast.
+                    let budgeted = store.projection.budgetSpending?.replaced.contains(rule.id) == true
+                    Text(budgeted ? "Your budget plans this" : rule.isActive ? next.map { relativeDay($0, today: store.today) } ?? "—" : "Paused")
                         .font(Typo.label).foregroundStyle(Palette.faint)
+                        .help(budgeted ? "Cash flow spends your Budget's day-to-day plan instead of this estimate" : "")
                 }
             }
             .rowChrome(selected: selected, minHeight: 50)
