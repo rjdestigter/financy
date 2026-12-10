@@ -616,6 +616,12 @@ public enum ProjectionEngine {
         func credit(_ k: Int, _ i: Int, _ amount: Cents, after current: Int) {
             if k > current { delta[k][i] += amount } else { bal[k] += amount }
         }
+        /// A transfer with no set amount, worked out on the day it's due.
+        func transfer(_ n: Need, _ nominal: Day, on d: Day, from: Int, to: Int, _ amount: Cents, _ detail: String) -> ProjectedItem {
+            ProjectedItem(id: "\(n.rule.id)|\(nominal)", date: d, nominal: nominal, name: n.rule.name, detail: detail,
+                          accountID: list[from].id, amount: -amount, toAccountID: list[to].id, categoryID: n.rule.categoryID,
+                          source: .rule(n.rule.id), isEstimate: true, isTransfer: true, isLate: false, movedReason: nil)
+        }
 
         setMaximums(today)
         for i in 0...nDays {
@@ -758,6 +764,12 @@ public enum ProjectionEngine {
                 let gross = list[n.to].kind.isCash ? min(bal[n.from], r.room(a, d.year) ?? bal[n.from]) : bal[n.from]
                 guard gross > 0 else { continue }
                 let whole = gross == bal[n.from]
+                let what = whole ? "Everything in \(a.name)" : "What's left of \(a.name)'s yearly maximum"
+                // Skipped: listed with what it would move, and the money stays where it is.
+                if skipKeys.contains(id) {
+                    skippedItems.append(transfer(n, nominal, on: d, from: n.from, to: n.to, gross, what))
+                    continue
+                }
                 var held: Cents = 0
                 if list[n.to].kind.isCash { held = r.income(gross, from: a, on: d, plan: plan) }
                 bal[n.from] -= gross
@@ -767,11 +779,8 @@ public enum ProjectionEngine {
                     accrued[n.to] += accrued[n.from]
                     accrued[n.from] = 0
                 }
-                made.append(ProjectedItem(id: id, date: d, nominal: nominal, name: n.rule.name,
-                                          detail: (whole ? "Everything in \(a.name)" : "What's left of \(a.name)'s yearly maximum")
-                                              + (held > 0 ? " · \(Money.format(gross)) less tax held back" : ""),
-                                          accountID: a.id, amount: -(gross - held), toAccountID: list[n.to].id, categoryID: n.rule.categoryID,
-                                          source: .rule(n.rule.id), isEstimate: true, isTransfer: true, isLate: false, movedReason: nil))
+                made.append(transfer(n, nominal, on: d, from: n.from, to: n.to, gross - held,
+                                     what + (held > 0 ? " · \(Money.format(gross)) less tax held back" : "")))
                 if held > 0 {
                     made.append(ProjectedItem(id: "retire|held|\(id)", date: d, nominal: nominal, name: "Tax held back",
                                               detail: "On \(n.rule.name)", accountID: a.id, amount: -held, toAccountID: nil,
@@ -795,13 +804,16 @@ public enum ProjectionEngine {
                         let a = list[n.from]
                         let gross = min(bal[n.from], r.grossFor(net: want, from: a, year: d.year), r.room(a, d.year) ?? bal[n.from])
                         guard gross > 0 else { continue }
+                        let what = "As needed: tops up \(list[c].name)"
+                        if skipKeys.contains(id) {
+                            skippedItems.append(transfer(n, nominal, on: d, from: n.from, to: c, gross, what))
+                            continue
+                        }
                         let held = r.income(gross, from: a, on: d, plan: plan)
                         bal[n.from] -= gross
                         bal[c] += gross - held
-                        made.append(ProjectedItem(id: id, date: d, nominal: nominal, name: n.rule.name,
-                                                  detail: "As needed: tops up \(list[c].name)" + (held > 0 ? " · \(Money.format(gross)) less tax held back" : ""),
-                                                  accountID: a.id, amount: -(gross - held), toAccountID: list[c].id, categoryID: n.rule.categoryID,
-                                                  source: .rule(n.rule.id), isEstimate: true, isTransfer: true, isLate: false, movedReason: nil))
+                        made.append(transfer(n, nominal, on: d, from: n.from, to: c, gross - held,
+                                             what + (held > 0 ? " · \(Money.format(gross)) less tax held back" : "")))
                         if held > 0 {
                             made.append(ProjectedItem(id: "retire|held|\(id)", date: d, nominal: nominal, name: "Tax held back",
                                                       detail: "On \(n.rule.name)", accountID: a.id, amount: -held, toAccountID: nil,
@@ -811,12 +823,12 @@ public enum ProjectionEngine {
                     } else {
                         let extra = low - cushion
                         guard extra >= 100 else { continue }
+                        let item = transfer(n, nominal, on: d, from: c, to: n.to, extra,
+                                            "As needed: what's above the comfortable amount in \(list[c].name)")
+                        if skipKeys.contains(id) { skippedItems.append(item); continue }
                         bal[c] -= extra
                         bal[n.to] += extra
-                        made.append(ProjectedItem(id: id, date: d, nominal: nominal, name: n.rule.name,
-                                                  detail: "As needed: what's above the comfortable amount in \(list[c].name)",
-                                                  accountID: list[c].id, amount: -extra, toAccountID: list[n.to].id, categoryID: n.rule.categoryID,
-                                                  source: .rule(n.rule.id), isEstimate: true, isTransfer: true, isLate: false, movedReason: nil))
+                        made.append(item)
                     }
                 }
             }
