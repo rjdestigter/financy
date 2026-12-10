@@ -240,4 +240,48 @@ struct ScheduledMovesChecks {
         expect(abs(together - now) < 50_000, "nothing lost to tax between two RRSPs: \(together) vs \(now)")
         expect(!p.items.contains { $0.id.hasPrefix("retire|held|") && $0.date == day }, "no tax held back")
     }
+
+    /// Skipping a transfer of everything in an account leaves the money where it is, lists it as skipped with what it
+    /// would have moved, and restoring it moves the money again.
+    func skippedWholeBalance() {
+        let a = Account(name: "Old savings", kind: .savings, balance: 500_000, balanceDate: today)
+        let b = Account(name: "New savings", kind: .savings, balance: 0, balanceDate: today)
+        var d = AppData()
+        d.accounts = [a, b]
+        let day = Day(2027, 1, 15)
+        let r = d.lumpTransfer(from: a, to: b, on: day, amount: nil, today: today)
+        d.rules = [r]
+        let before = ProjectionEngine.project(d, today: today, months: 3)
+        expect(before.balance(a.id, on: day) == 0 && before.balance(b.id, on: day) == 500_000, "it moves when not skipped")
+        Manual.skip(rule: r.id, nominal: day, in: &d)
+        let p = ProjectionEngine.project(d, today: today, months: 3)
+        expect(p.balance(a.id, on: day) == 500_000 && p.balance(b.id, on: day) == 0,
+               "skipped, but balances are \(p.balance(a.id, on: day) ?? -1) and \(p.balance(b.id, on: day) ?? -1)")
+        expect(!p.items.contains { $0.source == .rule(r.id) }, "skipped, but still in items")
+        let s = p.skipped.first { $0.id == "\(r.id)|\(day)" }
+        expect(s?.amount == -500_000 && s?.toAccountID == b.id, "listed as skipped, with what it would move: \(String(describing: s?.amount))")
+        Manual.unskip(rule: r.id, nominal: day, in: &d)
+        expect(ProjectionEngine.project(d, today: today, months: 3).balance(a.id, on: day) == 0, "restored, it moves again")
+    }
+
+    /// The same for a transfer made as needed.
+    func skippedAsNeeded() {
+        var d = Demo.make(today: today)
+        d.makeMovesScheduled(today: today)
+        let ids = Set(d.rules.filter { $0.asNeeded == true }.map(\.id))
+        let before = ProjectionEngine.project(d, today: today, months: 240)
+        guard let it = before.items.first(where: { if case .rule(let id) = $0.source { return ids.contains(id) && $0.isTransfer }; return false }),
+              case .rule(let rule) = it.source else { expect(false, "an as-needed transfer happens"); return }
+        Manual.skip(rule: rule, nominal: it.nominal, in: &d)
+        let p = ProjectionEngine.project(d, today: today, months: 240)
+        expect(!p.items.contains { $0.id == it.id }, "skipped \(it.name) on \(it.nominal), still moves")
+        expect(p.skipped.first { $0.id == it.id }?.amount == it.amount, "listed as skipped, with what it would move")
+        for acct in [it.accountID, it.toAccountID!] {
+            let was = before.balance(acct, on: it.date.adding(days: -1)), now = p.balance(acct, on: it.date.adding(days: -1))
+            expect(was == now, "the day before is the same")
+        }
+        expect(p.balance(it.accountID, on: it.date) != before.balance(it.accountID, on: it.date), "the money stays where it was")
+        Manual.unskip(rule: rule, nominal: it.nominal, in: &d)
+        expect(ProjectionEngine.project(d, today: today, months: 240).items.contains { $0.id == it.id }, "restored, it moves again")
+    }
 }

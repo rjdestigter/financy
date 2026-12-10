@@ -339,6 +339,8 @@ run("ScheduledMovesChecks.asNeeded") { ScheduledMovesChecks().asNeeded() }
 run("ScheduledMovesChecks.playing") { ScheduledMovesChecks().playing() }
 run("ScheduledMovesChecks.wholeBalance") { ScheduledMovesChecks().wholeBalance() }
 run("ScheduledMovesChecks.workingYearTax") { ScheduledMovesChecks().workingYearTax() }
+run("ScheduledMovesChecks.skippedWholeBalance") { ScheduledMovesChecks().skippedWholeBalance() }
+run("ScheduledMovesChecks.skippedAsNeeded") { ScheduledMovesChecks().skippedAsNeeded() }
 run("BudgetPlanChecks.addsUp") { BudgetPlanChecks().addsUp() }
 run("BudgetPlanChecks.pace") { BudgetPlanChecks().pace() }
 run("BudgetPlanChecks.covering") { BudgetPlanChecks().covering() }
