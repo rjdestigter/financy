@@ -114,7 +114,8 @@ struct AutoPlanChecks {
         expect(first(savings) == Day(2030, 2, 1), "savings first, the month after the plan takes over: \(String(describing: first(savings)))")
         guard let fromRRSP = first(rrsp) else { expect(false, "the RRSP is reached"); return }
         expect(fromRRSP > Day(2032, 1, 1), "after savings: \(fromRRSP)")
-        expect(draws.filter { $0.accountID == rrsp }.allSatisfy { p.balance(savings, on: $0.date) == 0 }, "only when savings is empty")
+        expect(draws.filter { $0.accountID == rrsp && !$0.id.hasSuffix("|minimum") }.allSatisfy { p.balance(savings, on: $0.date) == 0 },
+               "only when savings is empty, but for the yearly minimum from 72")
         expect(first(tfsa) == nil && p.balance(tfsa, on: p.through) == 3_000_000, "the TFSA is left for last, and isn't needed")
         let held = p.items.filter { $0.id.hasPrefix("retire|held|") }
         expect(!held.isEmpty && held.allSatisfy { $0.accountID == rrsp && $0.amount < 0 }, "tax held back on RRSP withdrawals only")
@@ -182,8 +183,8 @@ struct AutoPlanChecks {
         (_, p, f) = run(d)
         let draws = p.items.filter { $0.id.hasPrefix("retire|draw|") }
         expect(draws.first?.accountID == tfsa, "the TFSA first")
-        expect(!draws.contains { $0.accountID == rrsp }, "the RRSP is never touched")
-        expect(p.balance(rrsp, on: p.through) == 70_000_000)
+        expect(!draws.contains { $0.accountID == rrsp && !$0.id.hasSuffix("|minimum") }, "the RRSP is only drawn on for its minimum from 72")
+        expect(p.balance(rrsp, on: Day(2041, 12, 31)) == 70_000_000 && p.balance(rrsp, on: p.through)! < 70_000_000)
         expect(f.runsOut != nil, "and without it the money runs out")
     }
 
@@ -202,10 +203,12 @@ struct AutoPlanChecks {
             let (id, _, _, p, f) = with(reg, monthly: 500_000)
             let draws = p.items.filter { $0.id.hasPrefix("retire|draw|") && $0.accountID == id }
             let held = p.items.filter { $0.id.hasPrefix("retire|held|") && $0.accountID == id }
-            expect(!draws.isEmpty && held.count == draws.count, "\(reg.label): drawn on, with tax held back each time")
+            // A RRIF's and LIF's minimum has none held back, and comes out from next year.
+            let each = [.rrif, .lif].contains(reg) ? held.count < draws.count : held.count == draws.count
+            expect(!draws.isEmpty && !held.isEmpty && each, "\(reg.label): drawn on, with tax held back on what's above any minimum")
             tax66[reg] = f.years.first { $0.age == 66 }?.tax
         }
-        expect((tax66[.rrsp] ?? 0) > 0 && tax66[.rrif] == tax66[.rrsp] && tax66[.lif] == tax66[.rrsp], "the same income and pension credit: \(tax66)")
+        expect((tax66[.rrsp] ?? 0) > 0 && tax66[.lif] == tax66[.rrif], "the same income and pension credit: \(tax66)")
         expect((tax66[.fhsa] ?? 0) > (tax66[.rrsp] ?? 0), "an FHSA's withdrawals aren't pension income: \(tax66)")
 
         let (lira, tfsa, plan, p, _) = with(.lira)
@@ -222,6 +225,47 @@ struct AutoPlanChecks {
                      "SELF_DIRECTED_SPOUSAL_RRSP": .rrsp, "MANAGED_TFSA": .tfsa]
         for (type, reg) in types { expect(WSAccount(id: type, name: type, type: type).registration == reg, type) }
         expect(WSAccount(id: "n", name: "n", type: "SELF_DIRECTED_NON_REGISTERED").registration == nil)
+    }
+
+    /// Each year a minimum comes out of a RRIF or LIF (from next year) and an RRSP (from the year you turn 72): what's
+    /// in it on January 1 times the CRA's factor for your age then, a twelfth a month on the plan's day, with no tax
+    /// held back. Savings here are big enough that nothing else ever takes from the RRSP.
+    func rrifMinimums() {
+        let f = RetirementRules.rrifFactor
+        expect(f(65) == 1.0 / 25 && f(70) == 0.05 && f(71) == 0.0528 && f(80) == 0.0682 && f(94) == 0.1879 && f(95) == 0.20 && f(101) == 0.20)
+        func with(_ reg: Registration) -> (rrsp: UUID, p: Projection, f: RetirementForecast) {
+            var (d, _, savings, rrsp, _) = household()
+            d.accounts[d.accounts.firstIndex { $0.id == savings }!].balance = 1_000_000_000
+            d.accounts[d.accounts.firstIndex { $0.id == rrsp }!].registration = reg
+            let (_, p, f) = run(d)
+            return (rrsp, p, f)
+        }
+        func minimums(_ p: Projection, _ id: UUID) -> [ProjectedItem] { p.items.filter { $0.id.hasPrefix("retire|draw|\(id)") } }
+        func year(_ items: [ProjectedItem], _ y: Int) -> Cents { items.filter { $0.date.year == y }.reduce(0) { $0 - $1.amount } }
+
+        // An RRSP becomes a RRIF by the end of the year you turn 71 (2041 here): the first minimum is in 2042, at 72.
+        let (rrsp, p, fc) = with(.rrsp)
+        let taken = minimums(p, rrsp)
+        expect(taken.first?.date == Day(2042, 1, 1) && taken.allSatisfy { $0.id.hasSuffix("|minimum") && $0.date.day == 1 },
+               "monthly from the year you turn 72: \(String(describing: taken.first?.date))")
+        expect(taken.first?.amount == -315_000 && year(taken, 2042) == 3_780_000, "5.40% of $700,000 a year: \(year(taken, 2042))")
+        expect(year(taken, 2043) == Cents((Double(70_000_000 - 3_780_000) * 0.0553).rounded()), "then 5.53% of what's left")
+        expect((2042..<p.through.year).allSatisfy { y in taken.filter { $0.date.year == y }.count == 12 }, "every month")
+        expect(!p.items.contains { $0.id.hasPrefix("retire|held|") }, "no tax held back on a minimum")
+        let at72 = fc.years.first { $0.age == 72 }!
+        expect(at72.taken[rrsp] == 3_780_000 && at72.tax > 0, "it's income that year: \(String(describing: at72.taken[rrsp])) \(at72.tax)")
+        expect(fc.years.first { $0.age == 71 }!.taken[rrsp] == nil && fc.years.first { $0.age == 71 }!.tax == 0, "nothing the year before")
+
+        // A RRIF or LIF has one from next year, whatever your age: 1/33 of it at 57.
+        for reg in [Registration.rrif, .lif] {
+            let (id, p, _) = with(reg)
+            let taken = minimums(p, id)
+            expect(taken.first?.date == Day(2027, 1, 1) && year(taken, 2027) == 2_121_212, "\(reg.label): \(year(taken, 2027))")
+        }
+        for reg in [Registration.tfsa, .fhsa, .lira] {
+            let (id, p, _) = with(reg)
+            expect(minimums(p, id).isEmpty, "\(reg.label): no minimum")
+        }
     }
 
     /// The smallest RRSP withdrawal that leaves an amount after the bank's held back its tax.

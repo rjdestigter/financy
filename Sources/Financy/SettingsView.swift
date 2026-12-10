@@ -393,7 +393,7 @@ struct AccountsEditor: View {
                                     }
                                 }
                                 if a.kind.earns {
-                                    Field(label: "Registration", hint: "How the retirement plan taxes what comes out: all of it from an RRSP, RRIF, LIF or FHSA, none from a TFSA. Nothing comes out of a LIRA until it's a LIF. Contribution room isn't worked out.") {
+                                    Field(label: "Registration", hint: "How the retirement plan taxes what comes out: all of it from an RRSP, RRIF, LIF or FHSA, none from a TFSA. Nothing comes out of a LIRA until it's a LIF. A RRIF's or LIF's yearly minimum comes out from next year, and an RRSP's from the year you turn 72. Contribution room isn't worked out.") {
                                         Picker("Registration", selection: b.registration) {
                                             Text("Not registered").tag(Registration?.none)
                                             ForEach(Registration.allCases, id: \.self) { Text("\($0.label): \($0.meaning)").tag(Optional($0)) }

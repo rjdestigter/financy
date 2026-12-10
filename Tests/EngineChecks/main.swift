@@ -291,6 +291,7 @@ run("AutoPlanChecks.takesOver") { AutoPlanChecks().takesOver() }
 run("AutoPlanChecks.runsOut") { AutoPlanChecks().runsOut() }
 run("AutoPlanChecks.coversAndOrder") { AutoPlanChecks().coversAndOrder() }
 run("AutoPlanChecks.registeredAccounts") { AutoPlanChecks().registeredAccounts() }
+run("AutoPlanChecks.rrifMinimums") { AutoPlanChecks().rrifMinimums() }
 run("AutoPlanChecks.grossUp") { AutoPlanChecks().grossUp() }
 run("AutoPlanChecks.timeline") { AutoPlanChecks().timeline() }
 run("AutoPlanChecks.helpers") { AutoPlanChecks().helpers() }

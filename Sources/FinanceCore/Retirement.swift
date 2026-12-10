@@ -114,6 +114,17 @@ public struct RetirementPlan: Codable, Hashable, Sendable {
     /// The plan moves money by itself, from a spending figure, instead of withdrawals you schedule.
     public var isAutomatic: Bool { moves != nil }
 
+    /// The first year a minimum has to come out of an account: a RRIF's or LIF's from next year (this year's may
+    /// have been taken already), and an RRSP's the year you turn 72, as it has to become a RRIF by the end of the year
+    /// you turn 71. Nil for the rest: a TFSA, FHSA or LIRA, or an account outside a plan.
+    public func firstMinimumYear(_ r: Registration?, today: Day) -> Int? {
+        switch r {
+        case .rrif?, .lif?: today.year + 1
+        case .rrsp?: max(birth.year + 72, today.year + 1)
+        default: nil
+        }
+    }
+
     /// The spending phases in order: the one from the day the plan takes over first, then by age.
     public var phases: [SpendingPhase] {
         (spending ?? []).sorted { ($0.fromAge ?? Int.min) < ($1.fromAge ?? Int.min) }
@@ -294,6 +305,15 @@ public struct RetirementAssumptions: Codable, Hashable, Sendable {
 
 /// Government rules the forecast follows. The amounts come from `RetirementAssumptions`; the rules themselves are law.
 public enum RetirementRules {
+    /// The share of a RRIF's (or LIF's) value at the start of a year that has to come out that year, by age then:
+    /// 1 / (90 − age) to 70, then the CRA's prescribed factors ("All other RRIFs", Chart – Prescribed factors).
+    public static func rrifFactor(age: Int) -> Double {
+        if age <= 70 { return 1 / Double(90 - age) }
+        let from71: [Double] = [0.0528, 0.0540, 0.0553, 0.0567, 0.0582, 0.0598, 0.0617, 0.0636, 0.0658, 0.0682, 0.0708, 0.0738,
+                                0.0771, 0.0808, 0.0851, 0.0899, 0.0955, 0.1021, 0.1099, 0.1192, 0.1306, 0.1449, 0.1634, 0.1879]
+        return age >= 95 ? 0.20 : from71[age - 71]
+    }
+
     /// CPP a year from `start` (60 to 70), given what it'd be at 65: 0.6% less a month before 65, 0.7% more after.
     public static func cpp(at65: Double, start: Int) -> Double {
         let months = Double((min(max(start, 60), 70) - 65) * 12)

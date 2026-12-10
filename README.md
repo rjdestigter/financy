@@ -45,8 +45,7 @@ Pick your province or territory when you set up, or later in Settings.
 | Tax in retirement | Every province and territory but Quebec, with each one's age and pension income amounts |
 | Quebec's own tax return, QPP and QPIP | Not built |
 
-Also not built: a spouse's income and taxes, RRIF minimums, pension income splitting, and TFSA or RRSP
-contribution room.
+Also not built: a spouse's income and taxes, pension income splitting, and TFSA or RRSP contribution room.
 
 ## Get it
 

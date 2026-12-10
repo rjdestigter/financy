@@ -554,6 +554,15 @@ public enum ProjectionEngine {
         // With nothing moved by rule, the money's gone on a day everything you could spend adds up to less than zero.
         let spendable = scheduled ? list.indices.filter { [.chequing, .savings, .cash, .investment, .creditCard].contains(list[$0].kind) } : []
 
+        // Accounts a yearly minimum comes out of, from the first year it does. It's paid monthly, as most RRIFs pay
+        // it, on the plan's day for moving money or paying withdrawals: by each month, that month's twelfth of the
+        // year's minimum has come out, counting what the plan took itself, so the year's is out by December. It lands
+        // where withdrawals do, like other income.
+        let minimums: [(k: Int, from: Int)] = plan.map { plan in
+            list.indices.compactMap { k in plan.firstMinimumYear(list[k].registration, today: today).map { (k, $0) } }
+        } ?? []
+        let minimumDay = min(max(automatic ? (plan?.moves?.day ?? 1) : d.day, 1), 28)
+
         /// Money put into an account today by something worked out on the day.
         func credit(_ k: Int, _ i: Int, _ amount: Cents, after current: Int) {
             if k > current { delta[k][i] += amount } else { bal[k] += amount }
@@ -567,6 +576,13 @@ public enum ProjectionEngine {
                 made.append(it)
                 let j = today.days(until: it.date)
                 if j <= nDays { delta[k][j] += it.amount }
+            }
+            // Each year's minimum, from what's in the account as it starts.
+            if d.month == 1 && d.day == 1, let plan {
+                let factor = RetirementRules.rrifFactor(age: plan.age(on: d))
+                for m in minimums where d.year >= m.from {
+                    r.minimum[list[m.k].id, default: [:]][d.year] = Cents((Double(max(bal[m.k], 0)) * factor).rounded())
+                }
             }
             // What's scheduled, account by account.
             for k in list.indices {
@@ -718,6 +734,21 @@ public enum ProjectionEngine {
                     }
                 }
             }
+            // What's needed for the year's minimum to be on track, after the plan's own withdrawals today.
+            if d.day == minimumDay, intoSlot != nil {
+                for m in minimums where bal[m.k] > 0 {
+                    let a = list[m.k]
+                    let year = r.minimum[a.id]?[d.year] ?? 0
+                    let due = d.month == 12 ? year : Cents((Double(year) * Double(d.month) / 12).rounded())
+                    let gross = min(due - (r.drawn[a.id]?[d.year] ?? 0), bal[m.k])
+                    guard gross > 0 else { continue }
+                    bal[m.k] -= gross
+                    for it in r.withdraw(gross, from: a, on: d, data: data, minimum: true) {
+                        made.append(it)
+                        if let to = it.toAccountID, let t = slot[to] { bal[t] -= it.amount }
+                    }
+                }
+            }
             if scheduled, spendable.reduce(0, { $0 + bal[$1] }) < 0 { shortDays.append(d) }
             // Interest, and the day's closing balances.
             let monthEnd = d.day == Day.daysIn(d.year, d.month)
@@ -817,6 +848,9 @@ struct RetirementForecastState {
     var otherIncome: [Int: Cents] = [:]
     /// Pay from a job, before anything's taken off it. Its own tax is taken off each pay.
     var jobPay: [Int: Cents] = [:]
+    /// What has to come out of each RRIF (and LIF, and RRSP from 72) in a year, and what's been taken out so far.
+    var minimum: [UUID: [Int: Cents]] = [:]
+    var drawn: [UUID: [Int: Cents]] = [:]
 
     init() {}
     init(plan: RetirementPlan, into: UUID, order: [UUID], withhold: Bool, drawDetail: String? = nil) {
@@ -840,21 +874,27 @@ struct RetirementForecastState {
         }
         taxable[y, default: 0] += gross
         if a.registration?.isPensionIncome == true, plan.map({ $0.age(on: d) >= 65 }) == true { pensionIncome[y, default: 0] += gross }
-        let held = withhold ? RetirementDrawdown.withholding(gross) : 0
+        // Nothing's held back on what's still owing of the year's minimum.
+        let owing = max(0, (minimum[a.id]?[y] ?? 0) - (drawn[a.id]?[y] ?? 0))
+        drawn[a.id, default: [:]][y, default: 0] += gross
+        let held = withhold ? RetirementDrawdown.withholding(gross - min(gross, owing)) : 0
         withheld[y, default: 0] += held
         return held
     }
 
     /// A withdrawal from an account: what reaches the cash account, and the tax held back from an RRSP.
-    mutating func withdraw(_ gross: Cents, from a: Account, on d: Day, data: AppData) -> [ProjectedItem] {
+    /// `minimum`: part of a year's minimum, which the plan didn't ask for.
+    mutating func withdraw(_ gross: Cents, from a: Account, on d: Day, data: AppData, minimum: Bool = false) -> [ProjectedItem] {
         guard let into, gross > 0 else { return [] }
         let held = income(gross, from: a, on: d, plan: plan)
-        var out = [ProjectedItem(id: "retire|draw|\(a.id)|\(d)", date: d, nominal: d, name: "\(a.name) withdrawal",
-                                 detail: drawDetail + (held > 0 ? " · \(Money.format(gross)) less tax held back" : ""),
+        let tag = minimum ? "|minimum" : ""
+        let detail = minimum ? "Part of the year's minimum, from your retirement plan" : drawDetail
+        var out = [ProjectedItem(id: "retire|draw|\(a.id)|\(d)\(tag)", date: d, nominal: d, name: "\(a.name) withdrawal",
+                                 detail: detail + (held > 0 ? " · \(Money.format(gross)) less tax held back" : ""),
                                  accountID: a.id, amount: -(gross - held), toAccountID: into, categoryID: nil, source: .retirement,
                                  isEstimate: true, isTransfer: true, isLate: false, movedReason: nil)]
         if held > 0 {
-            out.append(ProjectedItem(id: "retire|held|\(a.id)|\(d)", date: d, nominal: d, name: "Tax held back",
+            out.append(ProjectedItem(id: "retire|held|\(a.id)|\(d)\(tag)", date: d, nominal: d, name: "Tax held back",
                                      detail: "On the \(a.name) withdrawal", accountID: a.id, amount: -held, toAccountID: nil,
                                      categoryID: data.categoryID(role: .incomeTax), source: .retirement, isEstimate: true,
                                      isTransfer: false, isLate: false, movedReason: nil))

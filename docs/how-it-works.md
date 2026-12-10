@@ -266,6 +266,13 @@ schedule withdrawals.
   once it's been moved to one. All of a withdrawal from an RRSP, RRIF, LIF or FHSA is income, with tax held back by
   the bank; from 65, one from an RRSP, RRIF or LIF counts as pension income too.
   Another bank account that would be overdrawn is covered from the everyday account.
+- **A RRIF's yearly minimum** (`RetirementRules.rrifFactor`, `RetirementPlan.firstMinimumYear`) comes out whether the
+  plan needs it or not: what's in the account on January 1 times the CRA's prescribed factor for your age then
+  (1 ÷ (90 − age) to 70; 5.28% at 71 rising to 20% from 95). It applies to a RRIF or LIF from next year, and to an
+  RRSP from the year you turn 72, since it has to become a RRIF by the end of the year you turn 71. It's paid a
+  twelfth a month on the plan's day, counting what the plan took from the account itself, into the account
+  withdrawals go to. Nothing is held back on it, only on what's taken above it. Leaving an account unticked doesn't
+  stop its minimum.
 - **One thing can go wrong**: every account together can't cover what you spend. That's the only warning, with the
   age. An account running empty isn't one; the next takes over.
 
@@ -307,8 +314,7 @@ today's dollars at the plan's inflation:
 
 "What this does, year by year" shows what follows from the timeline and the rules: what you spend, what comes in, tax,
 what's taken from savings and from which accounts, and all your money. Not modelled: a spouse's CPP, OAS or
-pension unless you add it as income, RRIF minimums from 72, pension income splitting, and TFSA or RRSP contribution
-room.
+pension unless you add it as income, pension income splitting, and TFSA or RRSP contribution room.
 
 A plan from before this, with withdrawal periods you scheduled (`RetirementPlan.drawdown`), becomes an automatic one
 when the app opens it (`makeRetirementAutomatic`): the periods stay in the data file, unused, and the screen says so

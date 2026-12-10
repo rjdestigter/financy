@@ -40,7 +40,8 @@ extension AppData {
         struct Pair: Hashable { var from: UUID; var to: UUID }
         var byYear: [Pair: [Int: Double]] = [:]
         for it in p.items where it.date >= today && it.isTransfer {
-            guard case .retirement = it.source, let to = it.toAccountID else { continue }
+            // A RRIF's yearly minimum isn't one of the plan's moves: the forecast takes it either way.
+            guard case .retirement = it.source, let to = it.toAccountID, !it.id.hasSuffix("|minimum") else { continue }
             var gross = -it.amount
             if it.id.hasPrefix("retire|draw|") { gross += held[String(it.id.dropFirst("retire|draw|".count))] ?? 0 }
             else if !it.id.hasPrefix("retire|away|") && !it.id.hasPrefix("retire|cover|") { continue }
