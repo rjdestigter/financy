@@ -27,10 +27,11 @@ struct ProvinceChecks {
         expect(Province.allCases.count == 13)
         expect(Set(Province.allCases.map(\.rawValue)).count == 13 && Set(Province.allCases.map(\.name)).count == 13)
         expect(Province.allCases.filter(\.isTerritory).count == 3)
-        expect(Province.allCases.filter { !$0.rulesBuilt } == [.quebec] && Province.allCases.filter(\.planRulesBuilt) == [.alberta])
+        expect(Province.allCases.filter { !$0.rulesBuilt } == [.quebec] && Province.allCases.filter { !$0.planRulesBuilt } == [.quebec])
         expect(Province.alberta.rulesNotice == nil && Province.alberta.planNotice == nil && Province.alberta.notices == nil)
         expect(Province.allCases.filter { $0 != .quebec }.allSatisfy { $0.rulesNotice == nil }, "pay and tax are their own")
-        expect(Province.allCases.filter { $0 != .alberta }.allSatisfy { $0.planNotice?.contains("retirement plan") == true && $0.notices != nil })
+        expect(Province.allCases.filter { $0 != .quebec }.allSatisfy { $0.planNotice == nil && $0.notices == nil }, "retirement is their own too")
+        expect(Province.quebec.planNotice?.contains("retirement plan") == true && Province.quebec.notices?.contains("retirement plan") == true)
         expect(Province.quebec.rulesNotice?.contains("Alberta's rules") == true && Province.quebec.rulesNotice?.contains("QPP") == true,
                "Quebec's notice names what's missing")
         expect(Settings().home == .alberta && Seed.blank(today: Day(2027, 1, 4)).settings.province == .alberta)

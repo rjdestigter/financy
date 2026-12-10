@@ -164,6 +164,12 @@ Each province and territory but Quebec has a `ProvincialTables` in `provinces`:
 | `surtax`, `healthPremium` | Ontario's surtax steps (V1) and health premium (V2) |
 | `reduction` | British Columbia's or Ontario's tax reduction (S): the amount, and for British Columbia the income range |
 
+`seniors` holds what people 65 or older and pensioners claim on a return, which payroll leaves to the TD1 forms:
+for the federal government and each province and territory, a `SeniorAmounts` with the age amount (`age`), the net
+income it's cut by 15% above (`ageFrom`), and the pension income amount (`pension`); Saskatchewan's senior
+supplementary amount goes in `supplementary`. Take them from the year's TD1 forms (TD1, TD1AB, TD1BC and so on),
+which come out in December; until then, index last year's by each province's own factor and say so beside them.
+
 A change announced during the year is usually withheld at a prorated rate from the first pay in July (the CRA's
 July edition of T4127). The year's own figures go in `provinces`, for the tax on the whole year; what employers
 withheld with goes in `withheld`, one entry per part of the year (see `TaxTables2026.swift`).
@@ -172,12 +178,19 @@ Then make `PayrollTables.year(_:_:)` return the new tables for that year and car
 
 ### 2. Retirement: `Sources/FinanceCore/Retirement.swift`
 
-- `RetirementRules`: the federal and Alberta age amounts with their income thresholds, and the pension income
-  amounts, from the same year's tax forms. `RetirementRules.tax` and the CPP estimate name the year whose payroll
-  tables they use (`PayrollTables.year(2026, .alberta)`): move both to the new year.
+- The retirement plan works in today's dollars, so its tax and the CPP estimate use the current year's tables
+  (`PayrollTables.year(today.year, …)`). Nothing to change there; a year with no tables yet uses the newest.
 - `RetirementAssumptions`: the defaults for the most CPP pays at 65, full OAS, and where the OAS clawback starts,
   from canada.ca. A plan whose owner has changed these on the Plan screen keeps its own figures; every other plan
   picks up the new defaults.
+- `RetirementRules.rrifFactor`: the CRA's prescribed RRIF factors ("Chart – Prescribed factors"). They rarely
+  change. `RetirementRules.lifMaximumFactor` uses 6%, the floor in most provinces' LIF formula; if long-term
+  Government of Canada bond rates rise above 6%, it needs that year's rate.
+- `SeniorsSupplements`: GIS and the provincial supplements. GIS's base and top-up come from the published
+  maximums and income limits on canada.ca's "Old Age Security payment amounts"; Ontario's GAINS rate tables list GIS
+  by income too, and `SeniorsChecks.formulas` checks against rows of them, so update those rows with the figures.
+  The Alberta Seniors Benefit changes each July 1 (alberta.ca), GAINS each July (ontario.ca), and Saskatchewan's
+  Seniors Income Plan when its page says so (saskatchewan.ca).
 
 ### 3. Check it
 

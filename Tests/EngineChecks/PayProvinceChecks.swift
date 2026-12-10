@@ -184,8 +184,10 @@ struct PayProvinceChecks {
         var d = household(.manitoba, employer: "Harbour Design")
         var province = object(try d.runAssistantTool("get_finance_context", [:], today: today, documents: nil).text)["province"] as? [String: Any]
         expect(province?["name"] as? String == "Manitoba" && province?["code"] as? String == "MB" && province?["payAndTaxRulesBuilt"] as? Bool == true
-               && province?["retirementPlanRulesBuilt"] as? Bool == false, "\(province ?? [:])")
-        expect((province?["note"] as? String)?.contains("retirement plan") == true)
+               && province?["retirementPlanRulesBuilt"] as? Bool == true && province?["note"] == nil, "\(province ?? [:])")
+        d.settings.home = .quebec
+        province = object(try d.runAssistantTool("get_finance_context", [:], today: today, documents: nil).text)["province"] as? [String: Any]
+        expect(province?["retirementPlanRulesBuilt"] as? Bool == false && (province?["note"] as? String)?.contains("retirement plan") == true)
         d.settings.home = .alberta
         province = object(try d.runAssistantTool("get_finance_context", [:], today: today, documents: nil).text)["province"] as? [String: Any]
         expect(province?["name"] as? String == "Alberta" && province?["payAndTaxRulesBuilt"] as? Bool == true

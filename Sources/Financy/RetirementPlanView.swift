@@ -150,6 +150,10 @@ struct RetirementPlanScreen: View {
                 GovernmentPensions(plan: planBinding, forecast: f)
             }
 
+            PageSection(title: "Your partner") {
+                PartnerEditor(plan: planBinding)
+            }
+
             PlanDataChecks(forecast: f)
 
             PageSection(title: "What this is based on",
@@ -833,6 +837,7 @@ struct BarEditor: View {
         case .cpp: return "0.6% less for each month before 65, 0.7% more for each month after. " + (bar.note ?? "")
         case .oas: return "0.6% more for each month after 65, and 10% more from 75."
         case .pension: return "Change the amount under Your plan, further down."
+        case .partner: return "Set under Your partner, further down."
         case .phase: return "Change the amount, or add and remove phases, under What you want to live on."
         case .homeSale: return (bar.note.map { $0 + ". " } ?? "") + "The rest is under Selling your home."
         case .workingSpending: return (bar.note.map { $0 + ". " } ?? "") + "They carry on until you stop working; change them in Scheduled."
@@ -1184,7 +1189,7 @@ struct PlanYearTable: View {
                 HStack(spacing: 14) {
                     Text("\(y.age)").font(Typo.bodySemibold).frame(width: 44, alignment: .leading)
                     Text(Money.format(y.spending, decimals: false)).frame(width: 100, alignment: .trailing)
-                    Text(Money.format(y.work + y.cpp + y.oas + y.pensions, decimals: false)).frame(width: 100, alignment: .trailing)
+                    Text(Money.format(y.work + y.cpp + y.oas + y.pensions + y.supplements, decimals: false)).frame(width: 100, alignment: .trailing)
                     Text(y.tax > 0 ? Money.format(y.tax, decimals: false) : "—").frame(width: 90, alignment: .trailing)
                     Text(y.savings > 0 ? Money.format(y.savings, decimals: false) : "—").font(Typo.bodySemibold).frame(width: 110, alignment: .trailing)
                     Text(taken(y, names)).foregroundStyle(f.runsOutAt.map { y.age == $0 || (y.age > $0 && y.money <= 0) } ?? false ? Palette.warn : Palette.mute)
@@ -1195,7 +1200,7 @@ struct PlanYearTable: View {
                 .frame(height: Metrics.compactRow)
                 Hairline()
             }
-            Text("Comes in is before tax: pay, pensions, CPP and OAS. Tax is the year's, on all of it and on what's taken from an RRSP or investments. "
+            Text("Comes in is before tax: pay, pensions, CPP and OAS, and GIS and the province's seniors' benefit where they're paid (not taxed). Tax is the year's, on the rest and on what's taken from an RRSP or investments. "
                  + (store.data.takeHomePayIDs.isEmpty ? "" : "Pay that's only a deposit, with no job on the Pay screen, is take-home: its tax is off already, so none is shown for it. ")
                  + "All your money is at the start of the year.")
                 .font(Typo.secondary).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)

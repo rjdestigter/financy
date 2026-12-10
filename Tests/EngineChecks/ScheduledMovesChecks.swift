@@ -20,8 +20,8 @@ struct ScheduledMovesChecks {
         expect(d.movesAreScheduled && !notes.isEmpty && d.rules.count > n, "transfers were added: \(d.rules.count - n)")
         expect(d.makeMovesScheduled(today: today).isEmpty, "nothing the second time")
         let (after, p) = forecast(d)
-        expect(!p.items.contains { $0.id.hasPrefix("retire|away|") || $0.id.hasPrefix("retire|draw|") || $0.id.hasPrefix("retire|cover|") },
-               "nothing moves by rule")
+        expect(!p.items.contains { $0.id.hasPrefix("retire|away|") || $0.id.hasPrefix("retire|draw|") && !$0.id.hasSuffix("|minimum") || $0.id.hasPrefix("retire|cover|") },
+               "nothing moves by rule but a RRIF's yearly minimum")
         let a = before.years.last!.money, b = after.years.last!.money
         expect(abs(Double(a - b)) < Double(max(a, 1)) * 0.1, "about the same money left at the end: \(a) and \(b)")
         expect(after.runsOutAt == nil, "still lasts")

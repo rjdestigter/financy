@@ -267,10 +267,29 @@ schedule withdrawals.
   today's dollars, split into phases by age. It starts at what your recurring expenses with no end date come to now.
 - **How money moves** (`RetirementPlan.moves`, `AutoMoves`) is three rules, set once: keep a cushion in your everyday
   account; once a month anything above it goes to an account you choose (a savings account or investments outside a
-  plan; a TFSA or RRSP isn't offered because contribution room isn't tracked); and when the everyday account runs
-  short, take from your other accounts in an order, each used up before the next. The usual order is other chequing,
-  savings, investments outside a plan, RRSPs, then TFSAs; you can reorder them or untick one to leave it alone.
+  plan; a registered account isn't offered because contribution room isn't tracked); and when the everyday account
+  runs short, take from your other accounts in an order, each used up before the next. The usual order is other
+  chequing, savings, investments outside a plan, RRSPs (and RRIFs, LIFs and FHSAs), then TFSAs; you can reorder them
+  or untick one to leave it alone. A LIRA is locked in, so nothing's taken from it; change it to a LIF in Settings
+  once it's been moved to one. All of a withdrawal from an RRSP, RRIF, LIF or FHSA is income, with tax held back by
+  the bank; from 65, one from an RRSP, RRIF or LIF counts as pension income too.
   Another bank account that would be overdrawn is covered from the everyday account.
+- **A RRIF's yearly minimum** (`RetirementRules.rrifFactor`, `RetirementPlan.firstMinimumYear`) comes out whether the
+  plan needs it or not: what's in the account on January 1 times the CRA's prescribed factor for your age then
+  (1 ÷ (90 − age) to 70; 5.28% at 71 rising to 20% from 95). It applies to a RRIF or LIF from next year, and to an
+  RRSP from the year you turn 72, since it has to become a RRIF by the end of the year you turn 71. It's paid a
+  twelfth a month on the plan's day, counting what the plan took from the account itself, into the account
+  withdrawals go to. Nothing is held back on it, only on what's taken above it, so a withdrawal for spending is only
+  grossed up for tax past what the minimum still owes. Your own scheduled withdrawals are counted on their own day,
+  once that year's minimum is known. Leaving an account unticked doesn't stop its minimum.
+- **A LIF's yearly maximum** (`RetirementRules.lifMaximumFactor`): no more than what's in it on January 1 (today, for
+  this year) times what a payment for each year to 90 would be at 6%, all of it from 89, comes out in a year, by any
+  route: the plan's own withdrawals, as-needed and whole-balance transfers to a bank account, and your own scheduled
+  ones, which are cut to it. That's the formula most provinces and the federal rules use while long-term rates are
+  below 6%. Not worked out: the greater maximum some allow when last year's returns were higher, and the first
+  year's cut to the months left.
+- **Short** means the everyday account (or, with nothing moved by rule, everything that can be spent, a LIRA left
+  out) ends a day below zero, after the day's minimum and GIS are in.
 - **One thing can go wrong**: every account together can't cover what you spend. That's the only warning, with the
   age. An account running empty isn't one; the next takes over.
 
@@ -299,6 +318,23 @@ today's dollars at the plan's inflation:
   wages (`AppData.isTakeHomePay`). Starting a plan ends such pay with no end date the day before the birthday you
   stop working at; any other income with no end date is flagged on Plan, to be ended or kept for life.
 - **CPP, OAS and pensions** are paid by age.
+- **A partner** (`RetirementPlan.partner`, `Partner`): a spouse or common-law partner with their own birth date, CPP
+  at 65 from their statement (none if it's left empty), CPP and OAS start ages, years in Canada and pensions, each
+  paid by their own age. Accounts (`Account.owner`) and income items (`RecurringRule.owner`) say whose they are: what
+  comes out of them goes on that person's return, half on each for a joint account outside a plan, and an RRSP's
+  yearly minimum follows its owner's age. Each year is two returns, each with its own credits and OAS clawback
+  (`RetirementRules.householdTax`). A registered account is one person's, so a joint mark left on one counts as
+  yours (`Account.holder`). Pension income (a workplace pension at any age, but not other income entered beside it,
+  such as rent or a part-time job: `RetirementIncome.pension`; RRSP, RRIF and LIF withdrawals from 65) can be split, up to half of either's moving to the other's return, and the forecast moves as much as
+  lowers the two together (`RetirementPlan.splitPension`, on unless it's turned off). The plan still runs to your
+  age, and the spending is the household's.
+- **GIS and the province's seniors' benefit** (`SeniorsSupplements`) are paid monthly with OAS, to whoever gets
+  OAS, by the year before's income: income for tax less OAS, and less part of any pay (a couple's together). The
+  first year, whose year before isn't in the forecast, goes by its own scheduled income. GIS follows the Old Age
+  Security Act's base and top-up, at the October to December 2026 rates, for a single person, a couple both getting
+  OAS, and one whose partner doesn't. The province's own: the Alberta Seniors Benefit, Ontario's GAINS and
+  Saskatchewan's Seniors Income Plan. None of them is taxed. Not built: other provinces' and territories' benefits,
+  and the Allowance for a partner aged 60 to 64.
 - **Tax**: an RRSP withdrawal is sized so that what you need arrives after the bank's withholding (10, 20 or 30%), a
   quarter of a withdrawal from investments outside a plan is taxed (for the growth in them), and a TFSA or bank
   account isn't. Each year's tax counts all of it (pay, other income, withdrawals, CPP, OAS, pensions), with the age
@@ -311,9 +347,8 @@ today's dollars at the plan's inflation:
   earns its own rate in every scenario.
 
 "What this does, year by year" shows what follows from the timeline and the rules: what you spend, what comes in, tax,
-what's taken from savings and from which accounts, and all your money. Not modelled: a spouse's CPP, OAS or
-pension unless you add it as income, RRIF minimums from 72, pension income splitting, and TFSA or RRSP contribution
-room.
+what's taken from savings and from which accounts, and all your money: yours and your partner's together. Not
+modelled: TFSA or RRSP contribution room.
 
 A plan from before this, with withdrawal periods you scheduled (`RetirementPlan.drawdown`), becomes an automatic one
 when the app opens it (`makeRetirementAutomatic`): the periods stay in the data file, unused, and the screen says so
@@ -321,7 +356,7 @@ once.
 
 "What this is based on" lists every input, where it comes from and where to change it. The government amounts and
 rules of thumb (CPP maximum, OAS, clawback threshold, CPP-estimate assumptions) can be changed there; tax brackets and
-credits are the built-in 2026 tables. `swift run EngineChecks retirement` prints the demo's numbers, and
+credits are the built-in tables for this year and your province. `swift run EngineChecks retirement` prints the demo's numbers, and
 `swift run EngineChecks audit <data file>` what the engine sees in a real file.
 `FINANCES_WRITE_DEMO=<path> swift run EngineChecks` writes the made-up demo household to a data file, for a test copy.
 Add `FINANCES_PROVINCE=QC` (any two-letter code) to have that household live in another province.

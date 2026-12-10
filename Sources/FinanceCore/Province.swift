@@ -1,8 +1,7 @@
 import Foundation
 
-/// The province or territory a household lives in. It decides which days are holidays (`Holidays`) and whose
-/// income tax comes off pay (`rulesBuilt`). The retirement plan still uses Alberta's rules for everyone
-/// (`planRulesBuilt`).
+/// The province or territory a household lives in. It decides which days are holidays (`Holidays`), and whose
+/// income tax comes off pay and is worked out in retirement (`rulesBuilt`).
 public enum Province: String, Codable, CaseIterable, Hashable, Sendable, Identifiable {
     case alberta = "AB", britishColumbia = "BC", manitoba = "MB", newBrunswick = "NB"
     case newfoundlandAndLabrador = "NL", northwestTerritories = "NT", novaScotia = "NS", nunavut = "NU"
@@ -39,9 +38,9 @@ public enum Province: String, Codable, CaseIterable, Hashable, Sendable, Identif
     /// Quebec's, which gets Alberta's figures and is told so (`rulesNotice`).
     public var rulesBuilt: Bool { self != .quebec }
 
-    /// Tax in retirement is worked out with this province's own rates and credits. Only Alberta's so far; the
-    /// others are told so on the plan (`planNotice`).
-    public var planRulesBuilt: Bool { self == .alberta }
+    /// Tax in retirement is worked out with this province's own rates and credits: everywhere but Quebec, which is
+    /// told so on the plan (`planNotice`).
+    public var planRulesBuilt: Bool { rulesBuilt }
 
     /// What the pay calculator can be held against on a pay statement from here. Income tax only where the
     /// province's own rules are built; CPP and EI everywhere but Quebec, which has QPP, QPIP and its own EI rate.
@@ -58,10 +57,8 @@ public enum Province: String, Codable, CaseIterable, Hashable, Sendable, Identif
 
     /// What to say on the retirement plan when its tax isn't worked out with the province's own rules.
     public var planNotice: String? {
-        if planRulesBuilt { return nil }
-        return self == .quebec
-            ? "The retirement plan works out tax with Alberta's rules for now. Quebec's own tax return and QPP aren't built into it yet, so its tax figures will differ."
-            : "The retirement plan works out tax with Alberta's rates and credits for now. \(name)'s own aren't built into it yet, so its tax figures will differ."
+        planRulesBuilt ? nil
+            : "The retirement plan works out tax with Alberta's rules for now. Quebec's own tax return and QPP aren't built into it yet, so its tax figures will differ."
     }
 
     /// What the provincial tax counts beyond brackets and the basic, CPP and EI credits, as it follows "credits".

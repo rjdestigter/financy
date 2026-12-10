@@ -160,4 +160,38 @@ struct ProvincialTaxChecks {
         // Between $142,250 and $142,520 a year, where the top bracket started before July.
         check(.princeEdwardIsland, mar, 599_179, fed: 98_415, prov: 78_041, cpp: 34_783, ei: 9_767)
     }
+
+    /// Tax in retirement: the age amount from 65, cut above an income, and the pension income amount, in each
+    /// province's own rules. Figures worked out by hand from the 2026 TD1 forms and T4127.
+    func seniorsCredits() {
+        for y in [2026, 2027] {
+            let t = PayrollTables.year(y, .alberta)
+            expect(Set(t.seniors.provinces.keys) == Set(t.provinces.keys), "\(y): every province's seniors' amounts")
+        }
+        let ab = PayrollTables.year(2026, .alberta).seniors.provinces[.alberta]!
+        expect(ab.claim(income: 40_000, pensionIncome: 5_000, age: 66) == 6_345 + 1_753, "the full age and pension amounts")
+        expect(abs(ab.claim(income: 60_000, pensionIncome: 5_000, age: 66) - (6_345 - 0.15 * 12_766 + 1_753)) < 0.001, "the age amount cut")
+        expect(ab.claim(income: 40_000, pensionIncome: 500, age: 64) == 500, "before 65 only the pension amount, up to the pension")
+        let sk = PayrollTables.year(2026, .saskatchewan).seniors.provinces[.saskatchewan]!
+        expect(sk.claim(income: 200_000, pensionIncome: 0, age: 65) == 2_569 && sk.claim(income: 20_000, pensionIncome: 0, age: 64) == 0,
+               "Saskatchewan's senior supplementary amount whatever the income, from 65")
+
+        func tax(_ p: Province, _ income: Double, pension: Double, age: Int) -> Double {
+            PayrollTables.year(2026, p).returnTax(taxable: income, pensionIncome: pension, age: age)
+        }
+        // Ontario, 70, $40,000 with $10,000 of it a pension. Federal: 14% of $40,000 less 14% of $16,452 + $9,208 +
+        // $2,000 = $1,727.60. Ontario: 5.05% of $40,000 less 5.05% of $12,989 + $6,342 + $1,796 = $953.0865, no
+        // surtax, the health premium of $450, and no reduction at that tax.
+        expect(abs(tax(.ontario, 40_000, pension: 10_000, age: 70) - (1_727.60 + 953.0865 + 450)) < 0.001, "Ontario: \(tax(.ontario, 40_000, pension: 10_000, age: 70))")
+        // Alberta, 70, $45,000 with a pension: $2,427.60 federal; 8% of $45,000 less 8% of $22,769 + $6,345 + $1,753.
+        expect(abs(tax(.alberta, 45_000, pension: 10_000, age: 70) - (2_427.60 + 1_130.64)) < 0.001, "Alberta: \(tax(.alberta, 45_000, pension: 10_000, age: 70))")
+        // Saskatchewan, 66, $50,000 and no pension: the federal age amount cut to $8,672.80; Saskatchewan's to
+        // $4,990.05, and the supplementary $2,569 on top.
+        let fed = 7_000 - 0.14 * (16_452 + 8_672.80), skTax = 5_250 - 0.105 * (20_381 + 4_990.05 + 2_569)
+        expect(abs(tax(.saskatchewan, 50_000, pension: 0, age: 66) - (fed + skTax)) < 0.001, "Saskatchewan: \(tax(.saskatchewan, 50_000, pension: 0, age: 66))")
+        // At 64 the same income pays more; Quebec is worked out as Alberta.
+        expect(tax(.saskatchewan, 50_000, pension: 0, age: 64) > tax(.saskatchewan, 50_000, pension: 0, age: 66))
+        expect(tax(.quebec, 45_000, pension: 10_000, age: 70) == tax(.alberta, 45_000, pension: 10_000, age: 70))
+        expect(tax(.nunavut, 0, pension: 0, age: 70) == 0 && tax(.ontario, 15_000, pension: 0, age: 70) == 0, "nothing on a low income")
+    }
 }
