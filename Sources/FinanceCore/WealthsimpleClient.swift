@@ -130,7 +130,13 @@ public actor WealthsimpleClient {
         let config = URLSessionConfiguration.ephemeral
         config.httpAdditionalHeaders = ["User-Agent": Self.userAgent, "Accept-Language": "en-CA,en;q=0.9"]
         config.timeoutIntervalForRequest = 30
+        #if canImport(Darwin)
         cookies = config.httpCookieStorage ?? HTTPCookieStorage()
+        #else
+        // swift-corelibs-foundation has no public initialiser; it gives an ephemeral configuration its own cookie
+        // storage in memory, so the fallback isn't reached.
+        cookies = config.httpCookieStorage ?? .shared
+        #endif
         http = URLSession(configuration: config)
         self.onSessionChange = onSessionChange
     }
