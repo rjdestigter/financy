@@ -277,6 +277,7 @@ run("PayrollTests.matchesTheStatements") { PayrollTests().matchesTheStatements()
 run("PayrollTests.filesAndForecasts") { try PayrollTests().filesAndForecasts() }
 run("PayrollTests.earlierPaysAreForecast") { try PayrollTests().earlierPaysAreForecast() }
 run("PayrollTests.oneJobRefundsNoCPPOrEI") { try PayrollTests().oneJobRefundsNoCPPOrEI() }
+run("PayrollTests.statementsBetweenPayDaysCount") { try PayrollTests().statementsBetweenPayDaysCount() }
 run("PayrollTests.roundsHalfCentsUp") { PayrollTests().roundsHalfCentsUp() }
 run("PayrollTests.refusesAStatementThatDoesntAddUp") { PayrollTests().refusesAStatementThatDoesntAddUp() }
 run("WealthsimpleTests.readsAccountsAndActivity") { WealthsimpleTests().readsAccountsAndActivity() }
