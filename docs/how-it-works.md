@@ -203,8 +203,8 @@ contributions count money in from outside your TFSAs.
   `scripts/unmacro_state.py` rewrites `@State var x = v` into a plain `State<T>` property.
   Run it on any new view file before building.
 - Not built yet: reading PDF statements in the app itself (an AI assistant can read one and add it with
-  `add_statement`, `docs/mcp.md`), reports, pension projection, and a "Found in your
-  statements" section for spotting recurring items automatically. Bills are read from their PDFs by an AI assistant through
+  `add_statement`, `docs/mcp.md`), reports, and spotting new recurring items after the setup (the setup finds them,
+  and so can an assistant, with `find_regular_items`). Bills are read from their PDFs by an AI assistant through
   the MCP server, not by the app itself.
 - One rule for what a payment will be (`RecurringRule.expectedPayment`): the forecast, statement matching and the
   Recurring screen all use it, so a bill's payment is the bill, else its estimate, everywhere.
