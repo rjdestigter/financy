@@ -566,6 +566,9 @@ public struct RecurringRule: Identifiable, Codable, Hashable, Sendable {
     public var asNeeded: Bool? = nil
     /// A transfer of everything that's in the account on its date, whatever that comes to (for merging two accounts).
     public var wholeBalance: Bool? = nil
+    /// An answer from playing the plan: the as-needed transfers it took over from, with the end each had before, so
+    /// changing the answer gives them back (`AppData.replay(from:)`).
+    public var tookOver: [TakenOver]? = nil
     public var recordsAutomatically: Bool { autoRecordFrom != nil }
     /// How the bill is worked out, for a utility bill (`Bills.swift`).
     public var bill: BillTemplate? = nil
@@ -592,6 +595,13 @@ public struct RecurringRule: Identifiable, Codable, Hashable, Sendable {
         let a = amount.amount(on: day)
         return direction == .income ? a : -a
     }
+}
+
+/// A transfer an answer took over from, and the end it had before.
+public struct TakenOver: Codable, Hashable, Sendable {
+    public var id: UUID
+    public var end: EndRule
+    public init(id: UUID, end: EndRule) { self.id = id; self.end = end }
 }
 
 // MARK: - Import rules
