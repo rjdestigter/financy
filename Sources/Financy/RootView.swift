@@ -59,6 +59,7 @@ struct RootView: View {
         } detail: {
             VStack(spacing: 0) {
                 if store.showingSample { SampleBanner() }
+                AssistantAsks()
                 if let m = store.message { Banner(text: m, undo: store.undoAction) { store.message = nil } }
                 Group {
                     switch store.screen {

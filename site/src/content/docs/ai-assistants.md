@@ -34,6 +34,11 @@ matched. They don't carry your balances or your list of transactions.
 **Let assistants make changes you ask for.** Lets an assistant mark something paid, skip an occurrence, file a
 transaction or set a balance. Each change has Undo.
 
+You don't have to find the switches first. When an assistant asks for something a switch that's off would allow,
+Financy asks you at the top of its window: **Turn On**, or **Not Now**. Nothing is shown or changed until you
+choose Turn On, and it turns the switch on for every assistant you connect. Not Now keeps Financy from asking
+about that switch again for an hour.
+
 No assistant tool can pay anything or move money.
 
 ## What leaves your Mac

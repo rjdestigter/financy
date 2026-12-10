@@ -11,7 +11,7 @@ extension AssistantTools {
     static func actingOff(_ settings: Settings) -> String {
         "Making changes is turned off, so nothing was changed. To allow it, the user turns on \"\(actingSwitch)\" \(whereSwitches(settings))."
     }
-    static let undoAndSwitch = "The user can undo it from the app's banner. Works only when the user has turned on \"\(actingSwitch)\" in the app; otherwise it says so, and where the switch is, and changes nothing."
+    static let undoAndSwitch = "The user can undo it from the app's banner. Works only when the user has turned on \"\(actingSwitch)\" in the app; otherwise it changes nothing, says so and where the switch is, and Financy asks the user in its own window whether to turn it on."
 
     static let byIDOrName = "Pick it out with `id` (from get_calendar), or with `name` and, when it isn't the next one, `due`."
 
@@ -56,7 +56,7 @@ extension AssistantTools {
 
 extension AppData {
     func requireActing() throws {
-        guard settings.claudeActs == true else { throw AssistantError(AssistantTools.actingOff(settings)) }
+        guard settings.allows(.acting) else { throw AssistantSwitchOff(which: .acting, message: AssistantTools.actingOff(settings)) }
     }
 
     // MARK: Finding what's meant
