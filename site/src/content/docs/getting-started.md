@@ -48,7 +48,7 @@ Scheduled.
 
 ## 3. Your forecast
 
-![Setup step 3: the chequing balance over six weeks, its lowest day, and the question of how the card is paid](../../assets/screens/setup-forecast.jpg)
+![Setup step 3: the chequing balance over six weeks, its lowest day, how the card is paid, and Build my budget](../../assets/screens/setup-forecast.jpg)
 
 The next six weeks, day by day, and the day your chequing account is lowest. Each credit card asks how you pay it,
 with the likely answer picked: in full each month from chequing, on the day your statements show. Change it and the
