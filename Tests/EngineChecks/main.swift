@@ -292,18 +292,18 @@ run("RateScenarioTests.forecastFollowsTheScenario") { RateScenarioTests().foreca
 run("RetirementTests.governmentPensions") { RetirementTests().governmentPensions() }
 run("RetirementTests.demoPlan") { RetirementTests().demoPlan() }
 run("RetirementTests.followsRecurringItems") { RetirementTests().followsRecurringItems() }
-run("RetirementTests.drawdownInTheForecast") { RetirementTests().drawdownInTheForecast() }
-run("RetirementTests.jobsAndPeriodsStandAlone") { RetirementTests().jobsAndPeriodsStandAlone() }
+run("OldPlanChecks.drawdownInTheForecast") { OldPlanChecks().drawdownInTheForecast() }
+run("OldPlanChecks.jobsAndPeriodsStandAlone") { OldPlanChecks().jobsAndPeriodsStandAlone() }
 run("RetirementTests.payrollRRSPFromPay") { RetirementTests().payrollRRSPFromPay() }
 run("RetirementTests.skippedPayAddsNoRRSP") { RetirementTests().skippedPayAddsNoRRSP() }
 run("RetirementTests.yearlyRaises") { RetirementTests().yearlyRaises() }
 run("RetirementTests.homeSale") { RetirementTests().homeSale() }
 run("RetirementTests.partlyIndexedPension") { RetirementTests().partlyIndexedPension() }
 run("RetirementTests.savesAndLoads") { try RetirementTests().savesAndLoads() }
-run("AutoPlanChecks.switching") { try AutoPlanChecks().switching() }
-run("AutoPlanChecks.takesOver") { AutoPlanChecks().takesOver() }
+run("OldPlanChecks.switching") { try OldPlanChecks().switching() }
+run("OldPlanChecks.takesOver") { OldPlanChecks().takesOver() }
 run("AutoPlanChecks.runsOut") { AutoPlanChecks().runsOut() }
-run("AutoPlanChecks.coversAndOrder") { AutoPlanChecks().coversAndOrder() }
+run("OldPlanChecks.coversAndOrder") { OldPlanChecks().coversAndOrder() }
 run("AutoPlanChecks.registeredAccounts") { AutoPlanChecks().registeredAccounts() }
 run("AutoPlanChecks.rrifMinimums") { AutoPlanChecks().rrifMinimums() }
 run("CoupleChecks.twoReturns") { CoupleChecks().twoReturns() }
@@ -324,10 +324,10 @@ run("RetirementLimitsChecks.shortDays") { RetirementLimitsChecks().shortDays() }
 run("AutoPlanChecks.grossUp") { AutoPlanChecks().grossUp() }
 run("AutoPlanChecks.timeline") { AutoPlanChecks().timeline() }
 run("AutoPlanChecks.helpers") { AutoPlanChecks().helpers() }
-run("AutoPlanChecks.savingStops") { AutoPlanChecks().savingStops() }
+run("OldPlanChecks.savingStops") { OldPlanChecks().savingStops() }
 run("AutoPlanChecks.demoPlan") { AutoPlanChecks().demoPlan() }
-run("OneForecastChecks.converting") { try OneForecastChecks().converting() }
-run("OneForecastChecks.rulesFromToday") { OneForecastChecks().rulesFromToday() }
+run("OldPlanChecks.toOneForecast") { try OldPlanChecks().toOneForecast() }
+run("OldPlanChecks.rulesFromToday") { OldPlanChecks().rulesFromToday() }
 run("OneForecastChecks.timeline") { OneForecastChecks().timeline() }
 run("OneForecastChecks.pensionsAndHelpers") { OneForecastChecks().pensionsAndHelpers() }
 run("OneForecastChecks.demo") { OneForecastChecks().demo() }
@@ -338,7 +338,7 @@ run("TakeHomePayChecks.billedOnTop") { TakeHomePayChecks().billedOnTop() }
 run("PlanStartChecks.startsWithAFewTransfers") { PlanStartChecks().startsWithAFewTransfers() }
 run("PlanStartChecks.endsWork") { PlanStartChecks().endsWork() }
 run("PlanStartChecks.startingOver") { PlanStartChecks().startingOver() }
-run("ScheduledMovesChecks.converting") { try ScheduledMovesChecks().converting() }
+run("OldPlanChecks.toScheduledMoves") { try OldPlanChecks().toScheduledMoves() }
 run("ScheduledMovesChecks.gapsAndFixes") { ScheduledMovesChecks().gapsAndFixes() }
 run("ScheduledMovesChecks.asNeeded") { ScheduledMovesChecks().asNeeded() }
 run("ScheduledMovesChecks.playing") { ScheduledMovesChecks().playing() }

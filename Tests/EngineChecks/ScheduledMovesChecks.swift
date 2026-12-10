@@ -11,32 +11,6 @@ struct ScheduledMovesChecks {
         return (d.retirementForecast(plan, today: today, projection: p, scenario: .expected), p)
     }
 
-    /// The demo household's rules become transfers, and the forecast stays close.
-    func converting() throws {
-        var d = Demo.make(today: today)
-        let (before, _) = forecast(d)
-        let n = d.rules.count
-        let notes = d.makeMovesScheduled(today: today)
-        expect(d.movesAreScheduled && !notes.isEmpty && d.rules.count > n, "transfers were added: \(d.rules.count - n)")
-        expect(d.makeMovesScheduled(today: today).isEmpty, "nothing the second time")
-        let (after, p) = forecast(d)
-        expect(!p.items.contains { $0.id.hasPrefix("retire|away|") || $0.id.hasPrefix("retire|draw|") && !$0.id.hasSuffix("|minimum") || $0.id.hasPrefix("retire|cover|") },
-               "nothing moves by rule but a RRIF's yearly minimum")
-        let a = before.years.last!.money, b = after.years.last!.money
-        expect(abs(Double(a - b)) < Double(max(a, 1)) * 0.1, "about the same money left at the end: \(a) and \(b)")
-        expect(after.runsOutAt == nil, "still lasts")
-        let plan = d.resolvedRetirement!
-        let gaps = d.planGaps(plan, today: today, projection: p)
-        expect(!gaps.contains { $0.kind == .short }, "nothing is left short: \(gaps.map(\.id))")
-        if ProcessInfo.processInfo.environment["FINANCES_VERBOSE"] != nil {
-            for r in d.rules.suffix(d.rules.count - n) { print("  ", r.name, r.amount, r.schedule.start, r.schedule.end) }
-            for g in gaps { print("  gap", g.kind, g.name, g.from, g.to, g.monthly, g.most) }
-            print("  end money", a, b)
-        }
-        let back = try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d))
-        expect(back.retirement == d.retirement && back.rules == d.rules, "saved and loaded")
-    }
-
     /// With no transfers at all, the everyday account goes short and a drafted transfer covers it.
     func gapsAndFixes() {
         var d = Demo.make(today: today)

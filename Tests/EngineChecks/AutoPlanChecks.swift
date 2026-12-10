@@ -1,15 +1,6 @@
 import Foundation
 import FinanceCore
 
-/// The demo with the plan it had before automatic ones: withdrawals by period, nothing moved by itself. The checks
-/// for that way of working (still how a plan without `moves` is forecast) start from it.
-func legacyDemo(today: Day) -> AppData {
-    var d = Demo.make(today: today, oneForecast: false)
-    d.retirement?.moves = nil
-    d.retirement?.spending = nil
-    return d
-}
-
 /// An automatic retirement plan: one spending figure in phases, and money moved by three rules.
 struct AutoPlanChecks {
     let today = Day(2026, 12, 5)
@@ -51,90 +42,6 @@ struct AutoPlanChecks {
         return (plan, p, d.retirementForecast(plan, today: today, projection: p, scenario: s))
     }
 
-    /// A plan with withdrawals you scheduled becomes an automatic one, starting from what you have.
-    func switching() throws {
-        var d = legacyDemo(today: today)
-        let old = d.resolvedRetirement!
-        expect(!old.isAutomatic && old.retireDay == Day(2049, 5, 1), "the old plan retires from its first withdrawal")
-        expect(d.makeRetirementAutomatic(today: today), "switched")
-        let plan = d.resolvedRetirement!
-        expect(plan.isAutomatic && plan.switchedToAutomatic == true, "automatic, and to be told")
-        expect(plan.retireDay == Day(2049, 5, 1) && plan.retireAge == 62, "takes over the day after the last day of work: \(plan.retireDay)")
-        let now = d.spendingNow(plan, today: today)
-        expect(plan.phases.count == 1 && plan.phases[0].fromAge == nil, "one phase to start")
-        expect(abs(plan.phases[0].monthly - now) <= 2_500 && plan.phases[0].monthly % 5_000 == 0, "at what recurring expenses come to now, to $50: \(plan.phases[0].monthly) vs \(now)")
-        expect(now > 250_000 && now < 400_000, "the demo's open-ended expenses: \(now)")
-        expect((plan.moves?.cushion ?? 0) >= 200_000 && d.extraAccount(plan)?.name == "High-Interest Savings", "a cushion, and extra into savings")
-        expect(d.everydayAccount(plan)?.name == "Everyday Chequing")
-        expect(plan.drawdown?.periods?.count == 2, "the old withdrawals are kept, unused")
-        expect(!d.makeRetirementAutomatic(today: today), "nothing to do the second time")
-        // In the file and back.
-        let back = try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d))
-        expect(back.retirement == d.retirement, "saved and loaded")
-        // The demo itself comes automatic, with two phases.
-        let demo = Demo.make(today: today, oneForecast: false).resolvedRetirement!
-        expect(demo.isAutomatic && demo.phases.map(\.name) == ["Active years", "Later years"] && demo.switchedToAutomatic == nil)
-    }
-
-    /// From the day the plan takes over: open-ended expenses become the spending figure, saving transfers stop, things
-    /// with their own dates carry on, and the everyday account is kept at its cushion from the other accounts in order.
-    func takesOver() {
-        let (d, chq, savings, rrsp, tfsa) = household()
-        let (plan, p, f) = run(d)
-        let takeover = Day(2030, 1, 1)
-        expect(plan.takeover(today: today) == takeover && p.takeover == takeover && f.takeover == takeover, "takes over at 60")
-        func items(_ name: String) -> [ProjectedItem] { p.items.filter { $0.name == name } }
-        expect(items("Groceries").contains { $0.date < takeover } && !items("Groceries").contains { $0.date >= takeover }, "groceries are in the figure from then")
-        expect(!items("Save").contains { $0.date >= takeover }, "the plan does the saving from then")
-        expect(items("Car lease").last?.date == Day(2032, 12, 10), "a dated expense carries on: \(String(describing: items("Car lease").last?.date))")
-        expect(items("Gym").first?.date == Day(2031, 1, 10) && items("Gym").last!.date > Day(2059, 1, 1), "one that starts after carries on")
-        expect(items("Salary").last?.date == Day(2029, 12, 10))
-        let living = items("Living costs")
-        expect(living.first?.date == takeover && living.first?.amount == -200_000, "what you live on, from the first day: \(String(describing: living.first))")
-        expect(living.first { $0.date == Day(2040, 1, 1) }?.amount == -150_000, "the later phase from 70")
-        expect(living.allSatisfy { $0.accountID == chq && $0.date.day == 1 }, "paid from the everyday account on the 1st")
-        expect(d.rulesInSpendingFigure(plan, today: today).map(\.name) == ["Groceries"] && d.spendingNow(plan, today: today) == 100_000)
-
-        // The cushion holds from the first move on, and nothing's ever overdrawn.
-        let from = today.days(until: takeover)
-        let low = p.daily[chq]!.dropFirst(from).map(\.balance).min()!
-        expect(low >= 300_000 && low < 300_100, "the lowest the everyday account gets is the cushion: \(low)")
-        expect(p.shortfalls.isEmpty && f.runsOut == nil, "the money lasts")
-        expect(f.accountsEmpty == nil && f.cashBelowZero == nil && f.buildUp == nil, "one thing can go wrong, and it hasn't")
-
-        // What's above the cushion goes to savings on the first move.
-        let away = p.items.filter { $0.id.hasPrefix("retire|away|") }
-        expect(away.first?.date == takeover && away.first?.toAccountID == savings && (away.first?.amount ?? 0) < 0, "extra put away: \(String(describing: away.first))")
-
-        // Taken from in order: savings whenever there's any, then the RRSP (with tax held back). The TFSA, last, is
-        // never needed here.
-        let draws = p.items.filter { $0.id.hasPrefix("retire|draw|") }
-        func first(_ id: UUID) -> Day? { draws.first { $0.accountID == id }?.date }
-        expect(draws.allSatisfy { $0.toAccountID == chq && $0.isTransfer }, "into the everyday account")
-        expect(first(savings) == Day(2030, 2, 1), "savings first, the month after the plan takes over: \(String(describing: first(savings)))")
-        guard let fromRRSP = first(rrsp) else { expect(false, "the RRSP is reached"); return }
-        expect(fromRRSP > Day(2032, 1, 1), "after savings: \(fromRRSP)")
-        expect(draws.filter { $0.accountID == rrsp && !$0.id.hasSuffix("|minimum") }.allSatisfy { p.balance(savings, on: $0.date) == 0 },
-               "only when savings is empty, but for the yearly minimum from 72")
-        expect(first(tfsa) == nil && p.balance(tfsa, on: p.through) == 3_000_000, "the TFSA is left for last, and isn't needed")
-        let held = p.items.filter { $0.id.hasPrefix("retire|held|") }
-        expect(!held.isEmpty && held.allSatisfy { $0.accountID == rrsp && $0.amount < 0 }, "tax held back on RRSP withdrawals only")
-        if let one = draws.first(where: { $0.accountID == rrsp && $0.date > fromRRSP }), let h = held.first(where: { $0.date == one.date }) {
-            let gross = -one.amount - h.amount
-            expect(-h.amount == RetirementDrawdown.withholding(gross), "held back by the bank's rates: \(gross) \(h.amount)")
-        } else { expect(false, "an RRSP withdrawal with its tax") }
-        expect(p.items.contains { $0.id.hasPrefix("retire|tax|") }, "and the year's tax settled in April")
-
-        // The years read the same story.
-        func year(_ a: Int) -> RetirementYear { f.years.first { $0.age == a }! }
-        expect(year(62).spending == 200_000 * 12 + 30_000 * 12 + 5_000 * 12, "62: living, the lease and the gym: \(year(62).spending)")
-        expect(year(72).spending == 150_000 * 12 + 5_000 * 12, "72: \(year(72).spending)")
-        expect(year(58).spending == 100_000 * 12 + 30_000 * 12, "58: groceries and the lease: \(year(58).spending)")
-        expect(year(61).taken.keys.contains(savings) && year(61).savings > 0 && year(61).work == 0)
-        expect(year(60).putAway > 0 && year(61).putAway == 0, "put away once")
-        expect(f.years.allSatisfy { $0.planned == 0 }, "no planned withdrawals to be short of")
-    }
-
     /// Spend too much and there's one failure: the everyday account overdrawn with nothing left anywhere.
     func runsOut() {
         var (d, chq, savings, rrsp, tfsa) = household(monthly: 900_000)
@@ -154,38 +61,6 @@ struct AutoPlanChecks {
         d.retirement?.pensions = [RetirementIncome(name: "Inheritance, paid over time", annual: 300_000_000, fromAge: 85, taxable: false)]
         let g = run(d).f
         expect(g.runsOutAt == at && (g.backAt == 85 || g.backAt == 86), "back at 85: \(String(describing: g.backAt))")
-    }
-
-    /// Another bank account that would be overdrawn is covered from the everyday account; an account you've said to
-    /// leave alone is never taken from; a changed order is followed.
-    func coversAndOrder() {
-        var (d, chq, savings, rrsp, tfsa) = household()
-        var joint = Account(name: "Joint", kind: .chequing, balance: 2_500_000, balanceDate: today)
-        joint.interestRate = 0
-        d.accounts.append(joint)
-        d.rules.append(RecurringRule(name: "Cottage fees", direction: .expense, amount: .fixed(50_000),
-                                     schedule: Schedule(.monthly(.day(15)), start: today, end: .on(Day(2035, 12, 31))), accountID: joint.id))
-        var (_, p, f) = run(d)
-        let takeover = Day(2030, 1, 1)
-        let from = today.days(until: takeover)
-        expect(p.daily[joint.id]!.dropFirst(from).allSatisfy { $0.balance >= 0 }, "never overdrawn once the plan's in charge")
-        let covers = p.items.filter { $0.id.hasPrefix("retire|cover|") }
-        expect(covers.allSatisfy { $0.accountID == chq && $0.toAccountID == joint.id && $0.amount < 0 && $0.amount >= -50_000 && $0.date >= takeover },
-               "covered from the everyday account, a fee at a time: \(covers.first.map { "\($0.amount)" } ?? "none")")
-        expect(covers.filter { $0.amount == -50_000 }.count > 50 && covers.last?.date == Day(2035, 12, 15), "until the fees end: \(covers.count)")
-        expect(f.runsOut == nil)
-        expect(d.moveSources(d.resolvedRetirement!).map(\.name) == ["Joint", "Savings", "RRSP", "TFSA"], "the usual order")
-
-        // TFSA first, and leave the RRSP alone.
-        d.retirement?.moves?.order = [tfsa, savings]
-        d.retirement?.moves?.skip = [rrsp]
-        expect(d.moveSources(d.resolvedRetirement!).map(\.name) == ["TFSA", "Savings", "Joint"], "your order, the rest after, without the one left alone")
-        (_, p, f) = run(d)
-        let draws = p.items.filter { $0.id.hasPrefix("retire|draw|") }
-        expect(draws.first?.accountID == tfsa, "the TFSA first")
-        expect(!draws.contains { $0.accountID == rrsp && !$0.id.hasSuffix("|minimum") }, "the RRSP is only drawn on for its minimum from 72")
-        expect(p.balance(rrsp, on: Day(2041, 12, 31)) == 70_000_000 && p.balance(rrsp, on: p.through)! < 70_000_000)
-        expect(f.runsOut != nil, "and without it the money runs out")
     }
 
     /// A RRIF, LIF or FHSA is drawn on like an RRSP: tax held back, and all of it income (pension income from 65 for a
@@ -365,32 +240,6 @@ struct AutoPlanChecks {
         demo.moveTimeline(.rule(job), .end, toAge: age - 1, today: today)
         expect(demo.moneyLasts(today: today, scenario: .expected) == false, "and not a year sooner")
         expect(Seed.blank(today: today).earliestStop(today: today, scenario: .expected) == nil)
-    }
-
-    /// Contributions that land straight in an RRSP stop when the plan takes over, like other saving; other income into
-    /// a savings account carries on. And a year shows money put away or taken from the same account, not both.
-    func savingStops() {
-        var h = household()
-        let always = Schedule(.monthly(.day(10)), start: today, end: .never)
-        h.data.rules.append(RecurringRule(name: "RRSP match", direction: .income, amount: .fixed(40_000), schedule: always, accountID: h.rrsp))
-        h.data.rules.append(RecurringRule(name: "Basement rent", direction: .income, amount: .fixed(50_000), schedule: always, accountID: h.savings))
-        let d = h.data
-        let (plan, p, f) = run(d)
-        let takeover = Day(2030, 1, 1)
-        func rule(_ name: String) -> RecurringRule { d.rules.first { $0.name == name }! }
-        expect(d.endsAtTakeover(rule("RRSP match"), plan: plan, takeover: takeover), "a contribution is saving")
-        expect(!d.endsAtTakeover(rule("Basement rent"), plan: plan, takeover: takeover) && !d.endsAtTakeover(rule("Salary"), plan: plan, takeover: takeover))
-        expect(p.items.contains { $0.name == "RRSP match" && $0.date < takeover } && !p.items.contains { $0.name == "RRSP match" && $0.date >= takeover },
-               "contributions stop at takeover")
-        expect(p.items.contains { $0.name == "Basement rent" && $0.date > Day(2040, 1, 1) }, "other income carries on")
-        let bars = d.retirementTimeline(plan, today: today, forecast: f, projection: p)
-        let match = bars.first { $0.name == "RRSP match" }
-        expect(match?.to == Day(2029, 12, 31) && match?.endAges == nil && match?.startAges == nil, "its bar ends with work and can't be dragged")
-        expect(bars.first { $0.name == "Basement rent" }?.to == nil)
-        expect(f.years.allSatisfy { ($0.taken[h.savings] ?? 0) == 0 || $0.putAway == 0 }, "a year puts away or takes from savings, not both")
-        expect(f.years.allSatisfy { $0.savings >= 0 && $0.putAway >= 0 })
-        expect(Money.compact(573_014_600) == "$5.73M" && Money.compact(750_000_000) == "$7.5M" && Money.compact(100_000_000) == "$1M"
-               && Money.compact(99_990_000) == "$999.9k" && Money.compact(-126_720_000) == "−$1.27M", "millions read as millions")
     }
 
     /// The demo's automatic plan, as the app shows it.

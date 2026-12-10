@@ -7,55 +7,6 @@ struct OneForecastChecks {
     let today = Day(2026, 12, 5)
     let base = AutoPlanChecks()
 
-    /// An older automatic plan becomes one forecast, with what it did by itself written onto the items.
-    func converting() throws {
-        var d = base.household(monthly: 200_000).data
-        let was = d.resolvedRetirement!.takeover(today: today)!
-        expect(was == Day(2030, 1, 1))
-        let notes = d.makeOneForecast(today: today)
-        let plan = d.resolvedRetirement!
-        expect(plan.oneForecast == true && plan.spending == nil && plan.takeover(today: today) == today, "rules from today")
-        // Saving with no end date stopped when the job did: now it says so itself.
-        expect(d.rules.first { $0.name == "Save" }?.schedule.end == .on(Day(2029, 12, 31)), "the transfer ends the day before")
-        // Expenses are left alone; the figure above them becomes an expense. $2,000 against $1,000 of groceries.
-        expect(d.rules.first { $0.name == "Groceries" }?.schedule.end == .never)
-        let extra = d.rules.filter { $0.name.hasPrefix("Extra spending") }
-        expect(extra.count == 2, "one for each phase above what's spent now: \(extra.map(\.name))")
-        expect(extra.first?.amount == .fixed(100_000) && extra.first?.schedule.start == Day(2030, 1, 1)
-               && extra.first?.schedule.end == .on(Day(2039, 12, 31)), "the first phase's difference, for its years")
-        expect(extra.last?.amount == .fixed(50_000) && extra.last?.schedule.start == Day(2040, 1, 1) && extra.last?.schedule.end == .never)
-        expect(notes.count == 3 && plan.oneForecastNotes == notes, "said once: \(notes)")
-        expect(d.makeOneForecast(today: today).isEmpty, "nothing the second time")
-        let back = try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d))
-        expect(back.retirement == d.retirement && back.rules == d.rules, "saved and loaded")
-    }
-
-    /// Nothing is replaced, and the rules run while you're working.
-    func rulesFromToday() {
-        var (d, chq, savings, rrsp, _) = base.household(monthly: 200_000)
-        d.makeOneForecast(today: today)
-        d.payroll = PayrollProfile(employer: "Work", ruleID: d.rules.first { $0.name == "Salary" }!.id)
-        let (plan, p, f) = base.run(d)
-        expect(!p.items.contains { $0.name == "Living costs" }, "no figure in place of your expenses")
-        expect(p.items.contains { $0.name == "Groceries" && $0.date > Day(2045, 1, 1) }, "an expense with no end date runs for life")
-        // Salary $3,000, groceries $1,000, lease $300, saving $200: about $1,500 a month above the cushion while working.
-        let away = p.items.filter { $0.id.hasPrefix("retire|away|") && $0.date < Day(2029, 12, 1) }
-        expect(away.count > 30 && away.allSatisfy { $0.toAccountID == savings }, "extra is put away from the start: \(away.count)")
-        expect(p.daily[chq]!.dropFirst(40).allSatisfy { $0.balance >= 0 }, "the everyday account is never short")
-        // Once pay stops, savings top it up; the RRSP after.
-        let draws = p.items.filter { $0.id.hasPrefix("retire|draw|") }
-        expect(draws.first.map { $0.date >= Day(2030, 1, 1) && $0.accountID == savings } == true, "savings first: \(String(describing: draws.first?.date))")
-        expect(draws.contains { $0.accountID == rrsp }, "then the RRSP")
-        expect(f.runsOut == nil || f.runsOutAt! > 80, "lasts a long while: \(String(describing: f.runsOutAt))")
-        expect(d.lastDayOfWork == Day(2029, 12, 31) && plan.retireDay == Day(2030, 1, 1), "your jobs end when the last one does")
-        // Something big while still working comes out of savings, not out of thin air.
-        var big = d
-        big.rules.append(RecurringRule(name: "Roof", direction: .expense, amount: .fixed(2_000_000), schedule: Schedule(.once(Day(2027, 6, 15)), start: today), accountID: chq))
-        let pb = base.run(big).p
-        expect(pb.shortfalls.isEmpty && pb.items.contains { $0.id.hasPrefix("retire|draw|") && $0.date <= Day(2027, 6, 15) && $0.accountID == savings },
-               "the roof is covered from savings while working")
-    }
-
     /// The timeline shows the same items as Recurring, by their own dates.
     func timeline() {
         var (d, chq, _, _, _) = base.household(monthly: 100_000)
