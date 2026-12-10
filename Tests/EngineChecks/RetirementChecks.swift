@@ -1,6 +1,9 @@
 import Foundation
 import FinanceCore
 
+/// Alberta's tax tables for 2026, which these checks' figures were worked out with.
+private let ab = PayrollTables.year(2026, .alberta)
+
 struct RetirementTests {
     /// CPP and OAS follow the start-age rules.
     func governmentPensions() {
@@ -10,8 +13,11 @@ struct RetirementTests {
         expect(abs(RetirementRules.oas(age: 65, start: 65, years: 40, full: 9_150) - 9_150) < 0.01)
         expect(abs(RetirementRules.oas(age: 70, start: 70, years: 40, full: 9_150) - 9_150 * 1.36) < 0.01, "OAS at 70 is 36% more")
         expect(abs(RetirementRules.oas(age: 75, start: 65, years: 20, full: 9_150) - 9_150 * 0.5 * 1.1) < 0.01, "half for 20 years, 10% more at 75")
-        expect(RetirementRules.tax(taxable: 15_000, pensionIncome: 0, age: 66) == 0, "low income in retirement pays no tax")
-        expect(RetirementRules.tax(taxable: 60_000, pensionIncome: 2_000, age: 66) < RetirementRules.tax(taxable: 60_000, pensionIncome: 0, age: 60))
+        expect(RetirementRules.tax(taxable: 15_000, pensionIncome: 0, age: 66, in: ab) == 0, "low income in retirement pays no tax")
+        // The CPP estimate measures pay against the year's YMPE: this year's, or the newest built after that.
+        func ympe(_ y: Int) -> Double { RetirementRules.cppEstimate(grossYearly: 50_000, stopWorking: 65, start: 65, year: y, rules: RetirementAssumptions()).ympe }
+        expect(ympe(2026) == PayrollTables.year(2026, .alberta).ympe && ympe(2027) == 76_700 && ympe(2031) == 76_700, "\(ympe(2026)) \(ympe(2027))")
+        expect(RetirementRules.tax(taxable: 60_000, pensionIncome: 2_000, age: 66, in: ab) < RetirementRules.tax(taxable: 60_000, pensionIncome: 0, age: 60, in: ab))
     }
 
     /// The demo's plan: savings grow, last to the end and not past it, and more saving or better returns help.
@@ -203,6 +209,24 @@ struct RetirementTests {
         // Turned off, they're gone.
         d.payroll!.rrspAccountID = nil
         expect(!ProjectionEngine.project(d, today: today, months: 12).items.contains { $0.id.hasPrefix("payrollRRSP|") })
+    }
+
+    /// Skipping a pay skips the RRSP contribution that comes off it too, and restoring the pay brings it back.
+    func skippedPayAddsNoRRSP() {
+        let today = Day(2026, 12, 5)
+        var d = Demo.make(today: today)
+        let before = ProjectionEngine.project(d, today: today, months: 3)
+        guard let c = before.items.first(where: { $0.id.hasPrefix("payrollRRSP") && $0.date > today }),
+              case .rule(let rule) = c.source else { expect(false, "the demo has a payroll RRSP"); return }
+        Manual.skip(rule: rule, nominal: c.nominal, in: &d)
+        let p = ProjectionEngine.project(d, today: today, months: 3)
+        expect(p.skipped.contains { $0.id == "\(rule)|\(c.nominal)" }, "the pay is skipped")
+        let left = p.items.filter { $0.source == .rule(rule) && $0.nominal == c.nominal }
+        expect(left.isEmpty, "skipped pay on \(c.nominal) still adds: \(left.map { "\($0.name) \($0.amount)" })")
+        expect(p.balance(c.accountID, on: c.date) == before.balance(c.accountID, on: c.date).map { $0 - c.amount },
+               "the RRSP is \(Money.format(c.amount)) lower that day")
+        Manual.unskip(rule: rule, nominal: c.nominal, in: &d)
+        expect(ProjectionEngine.project(d, today: today, months: 3).items.contains { $0.id == c.id }, "restored, it's back")
     }
 
     /// Raises: forecast pays grow each January after the last statement.

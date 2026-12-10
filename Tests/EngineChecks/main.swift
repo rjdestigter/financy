@@ -184,6 +184,7 @@ run("ProvincialTaxChecks.withheldMidYear") { ProvincialTaxChecks().withheldMidYe
 run("ProvincialTaxChecks.quebecGetsAlbertas") { ProvincialTaxChecks().quebecGetsAlbertas() }
 run("ProvincialTaxChecks.payFollowsTheProvince") { ProvincialTaxChecks().payFollowsTheProvince() }
 run("ProvincialTaxChecks.matchesTheCRACalculator") { ProvincialTaxChecks().matchesTheCRACalculator() }
+run("ProvincialTaxChecks.seniorsCredits") { ProvincialTaxChecks().seniorsCredits() }
 run("JobChecks.everydayAccountsCount") { JobChecks().everydayAccountsCount() }
 run("JobChecks.futureJobStartsAtItsGross") { JobChecks().futureJobStartsAtItsGross() }
 run("JobChecks.scheduledPayShowsItsNetPay") { JobChecks().scheduledPayShowsItsNetPay() }
@@ -293,6 +294,7 @@ run("RetirementTests.followsRecurringItems") { RetirementTests().followsRecurrin
 run("RetirementTests.drawdownInTheForecast") { RetirementTests().drawdownInTheForecast() }
 run("RetirementTests.jobsAndPeriodsStandAlone") { RetirementTests().jobsAndPeriodsStandAlone() }
 run("RetirementTests.payrollRRSPFromPay") { RetirementTests().payrollRRSPFromPay() }
+run("RetirementTests.skippedPayAddsNoRRSP") { RetirementTests().skippedPayAddsNoRRSP() }
 run("RetirementTests.yearlyRaises") { RetirementTests().yearlyRaises() }
 run("RetirementTests.homeSale") { RetirementTests().homeSale() }
 run("RetirementTests.partlyIndexedPension") { RetirementTests().partlyIndexedPension() }
@@ -301,6 +303,22 @@ run("AutoPlanChecks.switching") { try AutoPlanChecks().switching() }
 run("AutoPlanChecks.takesOver") { AutoPlanChecks().takesOver() }
 run("AutoPlanChecks.runsOut") { AutoPlanChecks().runsOut() }
 run("AutoPlanChecks.coversAndOrder") { AutoPlanChecks().coversAndOrder() }
+run("AutoPlanChecks.registeredAccounts") { AutoPlanChecks().registeredAccounts() }
+run("AutoPlanChecks.rrifMinimums") { AutoPlanChecks().rrifMinimums() }
+run("CoupleChecks.twoReturns") { CoupleChecks().twoReturns() }
+run("CoupleChecks.pensionSplitting") { CoupleChecks().pensionSplitting() }
+run("CoupleChecks.owners") { CoupleChecks().owners() }
+run("SeniorsChecks.formulas") { SeniorsChecks().formulas() }
+run("SeniorsChecks.inTheForecast") { SeniorsChecks().inTheForecast() }
+run("SeniorsChecks.yearAfter") { SeniorsChecks().yearAfter() }
+run("CoupleChecks.pensionKinds") { CoupleChecks().pensionKinds() }
+run("CoupleChecks.jointRegistered") { CoupleChecks().jointRegistered() }
+run("CoupleChecks.partnerTurns65") { CoupleChecks().partnerTurns65() }
+run("RetirementLimitsChecks.lifMaximum") { RetirementLimitsChecks().lifMaximum() }
+run("RetirementLimitsChecks.lockedIn") { RetirementLimitsChecks().lockedIn() }
+run("RetirementLimitsChecks.ownWithdrawals") { RetirementLimitsChecks().ownWithdrawals() }
+run("RetirementLimitsChecks.grossUpPastMinimum") { RetirementLimitsChecks().grossUpPastMinimum() }
+run("RetirementLimitsChecks.shortDays") { RetirementLimitsChecks().shortDays() }
 run("AutoPlanChecks.grossUp") { AutoPlanChecks().grossUp() }
 run("AutoPlanChecks.timeline") { AutoPlanChecks().timeline() }
 run("AutoPlanChecks.helpers") { AutoPlanChecks().helpers() }
@@ -321,6 +339,8 @@ run("ScheduledMovesChecks.asNeeded") { ScheduledMovesChecks().asNeeded() }
 run("ScheduledMovesChecks.playing") { ScheduledMovesChecks().playing() }
 run("ScheduledMovesChecks.wholeBalance") { ScheduledMovesChecks().wholeBalance() }
 run("ScheduledMovesChecks.workingYearTax") { ScheduledMovesChecks().workingYearTax() }
+run("ScheduledMovesChecks.skippedWholeBalance") { ScheduledMovesChecks().skippedWholeBalance() }
+run("ScheduledMovesChecks.skippedAsNeeded") { ScheduledMovesChecks().skippedAsNeeded() }
 run("BudgetPlanChecks.addsUp") { BudgetPlanChecks().addsUp() }
 run("BudgetPlanChecks.pace") { BudgetPlanChecks().pace() }
 run("BudgetPlanChecks.covering") { BudgetPlanChecks().covering() }

@@ -66,7 +66,7 @@ struct PlanRail: View {
             if let y = year {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("The year you're \(age)").font(Typo.bodySemibold).foregroundStyle(Palette.ink).padding(.bottom, 6)
-                    line("Coming in", y.work + y.cpp + y.oas + y.pensions)
+                    line("Coming in", y.work + y.cpp + y.oas + y.pensions + y.supplements)
                     line("Going out", y.spending)
                     line("Tax", y.tax)
                     if y.savings > 0 { line("Taken from other accounts", y.savings) }

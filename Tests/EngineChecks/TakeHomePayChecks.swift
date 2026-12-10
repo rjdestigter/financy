@@ -1,6 +1,9 @@
 import Foundation
 import FinanceCore
 
+/// Alberta's tax tables for 2026, which these checks' figures were worked out with.
+private let ab = PayrollTables.year(2026, .alberta)
+
 /// Pay that's only a deposit found in a statement, with no job behind it on the Pay screen: what first-run setup
 /// leaves a new household with. Made-up figures throughout.
 struct TakeHomePayChecks {
@@ -144,7 +147,7 @@ struct TakeHomePayChecks {
         // With a tenant's rent as well: that's taxed, in the bracket above the pay.
         _ = start(&both, endPay: false)
         let b = run(both)
-        let owed = Money.cents(RetirementRules.tax(taxable: 72_000, pensionIncome: 0, age: 66) - RetirementRules.tax(taxable: 60_000, pensionIncome: 0, age: 66))
+        let owed = Money.cents(RetirementRules.tax(taxable: 72_000, pensionIncome: 0, age: 66, in: ab) - RetirementRules.tax(taxable: 60_000, pensionIncome: 0, age: 66, in: ab))
         let shown = b.f.years.first { $0.age == 66 }?.tax ?? 0
         expect(owed > 0 && abs(shown - owed) <= 1, "at 66 the year's tax is the rent's, on top of the pay: \(shown) against \(owed)")
     }
@@ -164,11 +167,11 @@ struct TakeHomePayChecks {
         let oas = r.p.items.filter { $0.id.hasPrefix("retire|OAS|") && $0.date.year == 2036 }.reduce(0) { $0 + $1.amount }
         expect(oas > 500_000, "a year of OAS, got \(oas)")
         let held = r.p.items.filter { $0.id.hasPrefix("retire|held|") && $0.date.year == 2036 }.reduce(0) { $0 - $1.amount }
-        let owed = Money.cents(RetirementRules.tax(taxable: 60_000 + Double(oas) / 100, pensionIncome: 0, age: 66)
-                               - RetirementRules.tax(taxable: 60_000, pensionIncome: 0, age: 66)) - held
+        let owed = Money.cents(RetirementRules.tax(taxable: 60_000 + Double(oas) / 100, pensionIncome: 0, age: 66, in: ab)
+                               - RetirementRules.tax(taxable: 60_000, pensionIncome: 0, age: 66, in: ab)) - held
         let bill = r.p.items.first { $0.id == "retire|tax|2036" }
         expect(owed > 0 && bill.map { abs(-$0.amount - owed) <= 2 } ?? false, "billed for 2036: \(String(describing: bill?.amount)) against \(owed)")
-        let whole = Money.cents(RetirementRules.tax(taxable: 60_000 + Double(oas) / 100, pensionIncome: 0, age: 66))
+        let whole = Money.cents(RetirementRules.tax(taxable: 60_000 + Double(oas) / 100, pensionIncome: 0, age: 66, in: ab))
         expect(bill.map { -$0.amount < whole / 2 } ?? false, "well under the tax on the pay and the OAS together (\(whole))")
         expect(!r.p.items.contains { $0.id == "retire|tax|2028" }, "nothing is billed for a year before work stops")
     }

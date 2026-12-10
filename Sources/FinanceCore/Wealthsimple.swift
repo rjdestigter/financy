@@ -29,11 +29,14 @@ public struct WSAccount: Codable, Hashable, Sendable, Identifiable {
     public var isOpen: Bool { status.lowercased() == "open" }
     public var isRRSP: Bool { type.contains("RRSP") }
     public var isGroup: Bool { type.contains("GROUP") || id.hasPrefix("group-") }
-    /// Interest and dividends here are taxed: not an RRSP, TFSA, FHSA, RRIF, LIRA or RESP.
+    /// Interest and dividends here are taxed: not an RRSP, TFSA, FHSA, RRIF, LIRA, LIF or RESP.
     public var isTaxable: Bool {
-        !["RRSP", "TFSA", "FHSA", "RRIF", "LIRA", "RESP", "CREDIT_CARD", "LINE_OF_CREDIT"].contains { type.contains($0) }
+        !["RRSP", "TFSA", "FHSA", "RRIF", "LIRA", "LIF", "RESP", "CREDIT_CARD", "LINE_OF_CREDIT"].contains { type.contains($0) }
     }
-    public var registration: Registration? { type.contains("TFSA") ? .tfsa : isRRSP ? .rrsp : nil }
+    public var registration: Registration? {
+        let kinds: [(String, Registration)] = [("TFSA", .tfsa), ("RRSP", .rrsp), ("RRIF", .rrif), ("FHSA", .fhsa), ("LIRA", .lira), ("LIF", .lif)]
+        return kinds.first { type.contains($0.0) }?.1
+    }
 
     public static let typeNames: [String: String] = [
         "SELF_DIRECTED_RRSP": "RRSP: self-directed", "MANAGED_RRSP": "RRSP: managed",

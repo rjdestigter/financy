@@ -45,6 +45,7 @@ extension PayrollTables {
                 thresholds: [0, 58_523, 117_045, 181_440, 500_000], rates: [0.064, 0.09, 0.109, 0.128, 0.15],
                 k: [0, 1_522, 3_745, 7_193, 18_193], basic: .federal, employmentAmount: 1_501),
         ],
+        seniors: seniors2026,
         withheld: [
             // Before July: British Columbia's lowest rate of 5.06% and reduction of $575, Newfoundland and Labrador's
             // basic amount of $11,188, and no 20% bracket in Prince Edward Island, whose top bracket started at
@@ -72,6 +73,24 @@ extension PayrollTables {
                 .newfoundlandAndLabrador: nl2026.with { $0.basic = .fixed(15_000) },
                 .princeEdwardIsland: pe2026.with { $0.rates[5] = 0.21; $0.k[5] = 10_464 },
             ]),
+        ])
+
+    /// From the 2026 TD1 forms: the age amount and the income it's cut above, and the pension income amount.
+    private static let seniors2026 = SeniorTables(
+        federal: SeniorAmounts(age: 9_208, ageFrom: 46_432, pension: 2_000),
+        provinces: [
+            .alberta: SeniorAmounts(age: 6_345, ageFrom: 47_234, pension: 1_753),
+            .britishColumbia: SeniorAmounts(age: 5_927, ageFrom: 44_119, pension: 1_000),
+            .manitoba: SeniorAmounts(age: 3_728, ageFrom: 27_749, pension: 1_000),
+            .newBrunswick: SeniorAmounts(age: 6_158, ageFrom: 45_844, pension: 1_000),
+            .newfoundlandAndLabrador: SeniorAmounts(age: 7_142, ageFrom: 39_138, pension: 1_000),
+            .novaScotia: SeniorAmounts(age: 5_826, ageFrom: 30_828, pension: 1_173),
+            .northwestTerritories: SeniorAmounts(age: 8_902, ageFrom: 46_432, pension: 1_000),
+            .nunavut: SeniorAmounts(age: 12_550, ageFrom: 46_432, pension: 2_000),
+            .ontario: SeniorAmounts(age: 6_342, ageFrom: 47_210, pension: 1_796),
+            .princeEdwardIsland: SeniorAmounts(age: 6_510, ageFrom: 36_600, pension: 1_000),
+            .saskatchewan: SeniorAmounts(age: 5_901, ageFrom: 43_927, pension: 1_000, supplementary: 2_569),
+            .yukon: SeniorAmounts(age: 9_208, ageFrom: 46_432, pension: 2_000),
         ])
 
     private static let bc2026 = ProvincialTables(

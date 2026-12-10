@@ -42,11 +42,13 @@ Pick your province or territory when you set up, or later in Settings.
 | Accounts, statements, scheduled items, budget, bills, cash flow | Every province and territory |
 | Holidays, and the dates pay and payments move to | Every province and territory |
 | Pay and income tax | Every province and territory but Quebec |
-| Tax in retirement | Alberta's rules only, for now. The Plan screen says so when you live somewhere else |
+| Tax in retirement | Every province and territory but Quebec, with each one's age and pension income amounts |
+| GIS | Everywhere |
+| The province's own benefit for seniors with low income | Alberta, Ontario and Saskatchewan |
 | Quebec's own tax return, QPP and QPIP | Not built |
 
-Also not built: a spouse's income and taxes, RRIF minimums, pension income splitting, and TFSA or RRSP
-contribution room.
+A partner can be added to the retirement plan, with their own CPP, OAS, pensions and tax return, and pension income
+split between you. Not built: TFSA or RRSP contribution room.
 
 ## Get it
 

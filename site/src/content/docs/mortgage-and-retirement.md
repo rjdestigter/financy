@@ -35,7 +35,12 @@ What each account is worth, set against what you've put in, over one year, three
 
 One forecast of all your money through retirement, in today's dollars, across every account.
 
-- CPP, OAS, pensions, tax and a home sale included.
+- CPP, OAS, pensions, tax and a home sale included, and GIS for modest incomes, with Alberta's, Ontario's or
+  Saskatchewan's own benefit for seniors.
+- RRSPs, RRIFs, LIFs and FHSAs taxed as they come out, with each year's RRIF minimum from 72 and no more out of a
+  LIF than its yearly maximum. A LIRA is left alone until it's a LIF.
+- A partner with their own CPP, OAS, pensions and tax return. Mark which accounts and income are theirs, and pension
+  income is split between you when it lowers your tax.
 - Conservative, expected and optimistic returns side by side.
 - **Find the Most I Can Spend**, or **Find the Earliest My Jobs Can End**.
 - **Play your plan** runs forward year by year. Where money has to move, it stops and you choose where it goes.

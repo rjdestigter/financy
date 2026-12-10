@@ -80,22 +80,37 @@ To add one, write a method on one of the check types (or a new file beside them)
 `FinanceCore`'s public API, on a made-up household: `Tests/EngineChecks/Sample.swift`, the demo
 (`Demo.make(today:)`), or data built in the check.
 
-GitHub runs three jobs (`.github/workflows/checks.yml`):
+### Before each push
 
-- **Checks**, on every pull request and on `main`: everything built in release mode with the toolchain the app is
-  developed with, then the checks.
-- **Builds with Xcode 26**, on `main` only: `scripts/build-app.sh` with the previous Xcode. Its compiler gives up on
-  long chained expressions the newer one gets through ("unable to type-check this expression in reasonable time").
-  When it does, split the expression into steps with the types written out. To try it on a branch before merging,
-  start the workflow by hand from the Actions tab (Run workflow) on that branch.
-- **Checks on Linux**, on every pull request and on `main`: `FinanceCore` and the checks, built and run in the
-  official Swift image of the same version. It keeps the engine able to run off the Mac, as a helper program for a
-  version of the app on Windows or Linux. Only the engine and the checks are built there: the app (SwiftUI and
-  AppKit) and the connector are Mac-only. Off the Mac the engine keeps the Wealthsimple sign-in in memory instead of
-  the Keychain, deletes a removed profile's folder instead of moving it to the Trash, and uses Glibc for the
-  assistant socket. Anything Apple-only in `FinanceCore` (Security, Darwin, CoreFoundation, `FileManager.trashItem`)
-  goes behind `#if canImport(…)`, with the Mac's behaviour kept as it is. To try a change on Linux before pushing:
-  `docker run --rm -v "$PWD":/src -w /src swift:6.4-noble swift run -c release EngineChecks`.
+Turn on the pre-push hook once per clone (it covers every worktree):
+
+```bash
+git config core.hooksPath scripts/git-hooks
+```
+
+From then on `git push` builds what you're pushing in release mode, runs all the checks, and stops the push if the
+build or a check fails, listing what failed. It checks the commits being pushed, not uncommitted edits. A push that
+changes nothing the checks read (`Sources`, `Tests`, `Package.swift`, `docs/app-states.md` and
+`docs/example-receipt.json`) goes straight through. So does a commit whose files passed before. Otherwise expect
+one to three minutes. Skip the hook for one push with `git push --no-verify`.
+
+### On GitHub
+
+GitHub runs three jobs (`.github/workflows/checks.yml`) on `main`, and on any branch when you start the workflow by
+hand from the Actions tab (Run workflow). Neither runs on pull requests: GitHub's Macs are often all busy, and the
+jobs were cancelled before they started about one run in five. The hook above does what the first one does.
+
+- **Checks**: everything built in release mode with the toolchain the app is developed with, then the checks.
+- **Builds with Xcode 26**: `scripts/build-app.sh` with the previous Xcode. Its compiler gives up on long chained
+  expressions the newer one gets through ("unable to type-check this expression in reasonable time"). When it
+  does, split the expression into steps with the types written out.
+- **Checks on Linux**: `FinanceCore` and the checks, built and run in the official Swift image of the same version.
+  It keeps the engine able to run off the Mac, as a helper program for a version of the app on Windows or Linux.
+  Only the engine and the checks are built there: the app (SwiftUI and AppKit) and the connector are Mac-only. Off
+  the Mac the engine keeps the Wealthsimple sign-in in memory instead of the Keychain, deletes a removed profile's
+  folder instead of moving it to the Trash, and uses Glibc for the assistant socket. Anything Apple-only in
+  `FinanceCore` (Security, Darwin, `FileManager.trashItem`) goes behind `#if canImport(…)`, with the Mac's
+  behaviour kept as it is.
 
 A job that shows as cancelled with no steps never got a machine from GitHub. Re-run it; there's nothing to fix.
 
@@ -172,6 +187,12 @@ Each province and territory but Quebec has a `ProvincialTables` in `provinces`:
 | `surtax`, `healthPremium` | Ontario's surtax steps (V1) and health premium (V2) |
 | `reduction` | British Columbia's or Ontario's tax reduction (S): the amount, and for British Columbia the income range |
 
+`seniors` holds what people 65 or older and pensioners claim on a return, which payroll leaves to the TD1 forms:
+for the federal government and each province and territory, a `SeniorAmounts` with the age amount (`age`), the net
+income it's cut by 15% above (`ageFrom`), and the pension income amount (`pension`); Saskatchewan's senior
+supplementary amount goes in `supplementary`. Take them from the year's TD1 forms (TD1, TD1AB, TD1BC and so on),
+which come out in December; until then, index last year's by each province's own factor and say so beside them.
+
 A change announced during the year is usually withheld at a prorated rate from the first pay in July (the CRA's
 July edition of T4127). The year's own figures go in `provinces`, for the tax on the whole year; what employers
 withheld with goes in `withheld`, one entry per part of the year (see `TaxTables2026.swift`).
@@ -180,12 +201,19 @@ Then make `PayrollTables.year(_:_:)` return the new tables for that year and car
 
 ### 2. Retirement: `Sources/FinanceCore/Retirement.swift`
 
-- `RetirementRules`: the federal and Alberta age amounts with their income thresholds, and the pension income
-  amounts, from the same year's tax forms. `RetirementRules.tax` and the CPP estimate name the year whose payroll
-  tables they use (`PayrollTables.year(2026, .alberta)`): move both to the new year.
+- The retirement plan works in today's dollars, so its tax and the CPP estimate use the current year's tables
+  (`PayrollTables.year(today.year, …)`). Nothing to change there; a year with no tables yet uses the newest.
 - `RetirementAssumptions`: the defaults for the most CPP pays at 65, full OAS, and where the OAS clawback starts,
   from canada.ca. A plan whose owner has changed these on the Plan screen keeps its own figures; every other plan
   picks up the new defaults.
+- `RetirementRules.rrifFactor`: the CRA's prescribed RRIF factors ("Chart – Prescribed factors"). They rarely
+  change. `RetirementRules.lifMaximumFactor` uses 6%, the floor in most provinces' LIF formula; if long-term
+  Government of Canada bond rates rise above 6%, it needs that year's rate.
+- `SeniorsSupplements`: GIS and the provincial supplements. GIS's base and top-up come from the published
+  maximums and income limits on canada.ca's "Old Age Security payment amounts"; Ontario's GAINS rate tables list GIS
+  by income too, and `SeniorsChecks.formulas` checks against rows of them, so update those rows with the figures.
+  The Alberta Seniors Benefit changes each July 1 (alberta.ca), GAINS each July (ontario.ca), and Saskatchewan's
+  Seniors Income Plan when its page says so (saskatchewan.ca).
 
 ### 3. Check it
 
@@ -208,6 +236,6 @@ a new year becomes a change to data that can be reviewed line by line.
 
 ## Sending a change
 
-Open a pull request against `main` that says what changed, why, and how you checked it. The Checks job needs to
-pass. If the change shows on screen, say which screens you looked at; a screenshot helps, taken from the demo
-household, never from your own data.
+Open a pull request against `main` that says what changed, why, and how you checked it. Say that the checks
+passed (the pre-push hook runs them). If the change shows on screen, say which screens you looked at; a screenshot
+helps, taken from the demo household, never from your own data.

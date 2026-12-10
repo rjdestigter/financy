@@ -51,5 +51,28 @@ extension PayrollTables {
             .yukon: ProvincialTables(
                 thresholds: [0, 60_044, 120_088, 186_157, 500_000], rates: [0.064, 0.09, 0.109, 0.128, 0.15],
                 k: [0, 1_561, 3_843, 7_380, 18_380], basic: .federal, employmentAmount: 1_540),
+        ],
+        seniors: seniors2027)
+
+    /// The federal amounts are the CRA's for 2027. The 2027 TD1 forms with the provinces' and territories' aren't out
+    /// yet, so theirs are 2026's indexed by each one's own 2027 factor (its brackets in T4127), to the dollar:
+    /// 2% in Alberta, 2.1% in Ontario, 2.6% in New Brunswick, Saskatchewan and the territories, 3.3% in Newfoundland
+    /// and Labrador, 3.5% in Nova Scotia, and none in British Columbia, Manitoba and Prince Edward Island. Pension
+    /// income amounts are only indexed in Alberta and Ontario. Replace these with the TD1 forms' once published.
+    private static let seniors2027 = SeniorTables(
+        federal: SeniorAmounts(age: 9_448, ageFrom: 47_639, pension: 2_000),
+        provinces: [
+            .alberta: SeniorAmounts(age: 6_472, ageFrom: 48_179, pension: 1_788),
+            .britishColumbia: SeniorAmounts(age: 5_927, ageFrom: 44_119, pension: 1_000),
+            .manitoba: SeniorAmounts(age: 3_728, ageFrom: 27_749, pension: 1_000),
+            .newBrunswick: SeniorAmounts(age: 6_318, ageFrom: 47_036, pension: 1_000),
+            .newfoundlandAndLabrador: SeniorAmounts(age: 7_378, ageFrom: 40_429, pension: 1_000),
+            .novaScotia: SeniorAmounts(age: 6_030, ageFrom: 31_907, pension: 1_173),
+            .northwestTerritories: SeniorAmounts(age: 9_133, ageFrom: 47_639, pension: 1_000),
+            .nunavut: SeniorAmounts(age: 12_876, ageFrom: 47_639, pension: 2_000),
+            .ontario: SeniorAmounts(age: 6_475, ageFrom: 48_202, pension: 1_834),
+            .princeEdwardIsland: SeniorAmounts(age: 6_510, ageFrom: 36_600, pension: 1_000),
+            .saskatchewan: SeniorAmounts(age: 6_054, ageFrom: 45_069, pension: 1_000, supplementary: 2_636),
+            .yukon: SeniorAmounts(age: 9_448, ageFrom: 47_639, pension: 2_000),
         ])
 }
