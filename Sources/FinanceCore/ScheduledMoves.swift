@@ -90,8 +90,9 @@ extension AppData {
         rules += made
         retirement?.moves?.scheduled = true
         // Even monthly amounts can't follow every lumpy month, so a few stretches come out short. They're tidied the
-        // way the rules would have: a transfer out of an account that's run dry stops there, and the everyday account
-        // is covered from the next account that has the money.
+        // way the rules would have: a transfer out of an account that's run dry stops there, starting again once
+        // there's money in it (a home sale's, say), and the everyday account is covered from the next account that
+        // has the money.
         let before = Set(rules.map(\.id)).subtracting(made.map(\.id))
         for _ in 0..<40 {
             guard let now = resolvedRetirement else { break }
@@ -112,6 +113,13 @@ extension AppData {
                 var changed = false
                 for i in rules.indices.reversed() where !before.contains(rules[i].id) && rules[i].accountID == g.accountID {
                     guard case .on(let e) = rules[i].schedule.end, e >= g.from else { continue }
+                    // Short only for a while: the rest of it starts again once the stretch is over.
+                    if e > g.to {
+                        var rest = rules[i]
+                        rest.id = UUID()
+                        rest.schedule.start = max(g.to.adding(days: 1), rest.schedule.start)
+                        rules.append(rest)
+                    }
                     if cut < rules[i].schedule.start { rules.remove(at: i) } else { rules[i].schedule.end = .on(cut) }
                     changed = true
                 }
