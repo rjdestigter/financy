@@ -70,12 +70,14 @@ To add one, write a method on one of the check types (or a new file beside them)
 `FinanceCore`'s public API, on a made-up household: `Tests/EngineChecks/Sample.swift`, the demo
 (`Demo.make(today:)`), or data built in the check.
 
-GitHub runs two jobs on every pull request and on `main` (`.github/workflows/checks.yml`):
+GitHub runs two jobs (`.github/workflows/checks.yml`):
 
-- **Checks**: everything built in release mode with the toolchain the app is developed with, then the checks.
-- **Builds with Xcode 26**: `scripts/build-app.sh` with the previous Xcode. Its compiler gives up on long chained
-  expressions the newer one gets through ("unable to type-check this expression in reasonable time"). When it
-  does, split the expression into steps with the types written out.
+- **Checks**, on every pull request and on `main`: everything built in release mode with the toolchain the app is
+  developed with, then the checks.
+- **Builds with Xcode 26**, on `main` only: `scripts/build-app.sh` with the previous Xcode. Its compiler gives up on
+  long chained expressions the newer one gets through ("unable to type-check this expression in reasonable time").
+  When it does, split the expression into steps with the types written out. To try it on a branch before merging,
+  start the workflow by hand from the Actions tab (Run workflow) on that branch.
 
 A job that shows as cancelled with no steps never got a machine from GitHub. Re-run it; there's nothing to fix.
 
@@ -188,6 +190,6 @@ a new year becomes a change to data that can be reviewed line by line.
 
 ## Sending a change
 
-Open a pull request against `main` that says what changed, why, and how you checked it. Both GitHub jobs need to
+Open a pull request against `main` that says what changed, why, and how you checked it. The Checks job needs to
 pass. If the change shows on screen, say which screens you looked at; a screenshot helps, taken from the demo
 household, never from your own data.
