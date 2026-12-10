@@ -108,7 +108,9 @@ struct DayView: View {
     func step(_ n: Int) {
         // By month, keep the day of the month so switching back to Day lands somewhere sensible.
         let to = span == .month ? day.adding(months: n) : day.adding(days: n * (span == .week ? 7 : 1))
-        store.openDay(min(to, store.forecastEnd))
+        // Only going forward stops at the forecast's end. The last month's grid has days past it, and going back
+        // from one of those should still move one step.
+        store.openDay(n > 0 ? min(to, store.forecastEnd) : to)
     }
 
     var title: String {
