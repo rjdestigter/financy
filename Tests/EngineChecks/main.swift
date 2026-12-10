@@ -272,6 +272,7 @@ run("MortgageSplitTests.addsTheCategories") { MortgageSplitTests().addsTheCatego
 run("MortgageSplitTests.futurePaymentsFollowTheSchedule") { MortgageSplitTests().futurePaymentsFollowTheSchedule() }
 run("MortgageSplitTests.pastPaymentsWorkBackFromTheBalance") { MortgageSplitTests().pastPaymentsWorkBackFromTheBalance() }
 run("MortgageSplitTests.usesTheBanksNumbers") { MortgageSplitTests().usesTheBanksNumbers() }
+run("MortgageSplitTests.skipsAGapInTheStatement") { MortgageSplitTests().skipsAGapInTheStatement() }
 run("MortgageSplitTests.markingAPaymentSplitsIt") { MortgageSplitTests().markingAPaymentSplitsIt() }
 run("PayrollTests.matchesTheStatements") { PayrollTests().matchesTheStatements() }
 run("PayrollTests.filesAndForecasts") { try PayrollTests().filesAndForecasts() }
