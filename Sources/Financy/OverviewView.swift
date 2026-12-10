@@ -7,11 +7,17 @@ struct OverviewView: View {
     private let rangeState = State<Int>(initialValue: 90)
     private var range: Int { get { rangeState.wrappedValue } nonmutating set { rangeState.wrappedValue = newValue } }
 
+    var noChequing: some View {
+        EmptyState(title: "Add a chequing account", message: "Overview follows your main chequing account.",
+                   systemImage: "building.columns", actionTitle: "Open Settings") { store.open(.settings) }
+    }
+
     var body: some View {
         Group {
             if let acct = store.mainAccount {
                 Page {
                     Hero(account: acct)
+                    NextStepsCard()
                     DueToday(mainAccount: acct.id)
                     PageSection(title: "\(acct.name) balance", subtitle: "From your statements up to today, then projected") {
                         Picker("Range", selection: rangeState.projectedValue) {
@@ -31,9 +37,14 @@ struct OverviewView: View {
                         .frame(width: 300)
                     }
                 }
+            } else if store.data.settings.nextSteps == true, !store.showingSample {
+                // A setup can end with only savings or a card: what's left to do still shows.
+                Page {
+                    NextStepsCard()
+                    noChequing.padding(.top, 24)
+                }
             } else {
-                EmptyState(title: "Add a chequing account", message: "Overview follows your main chequing account.",
-                           systemImage: "building.columns", actionTitle: "Open Settings") { store.open(.settings) }
+                noChequing
             }
         }
         .navigationTitle("Overview")
@@ -44,6 +55,109 @@ struct OverviewView: View {
                     .help("Import statements (⌘I)")
             }
         }
+    }
+}
+
+// MARK: - Next steps
+
+/// What's left once the setup is done, picked from what the statements showed. It stays until it's all done or
+/// hidden, so nothing offered at the end of the setup is lost by leaving it.
+struct NextStepsCard: View {
+    @Environment(Store.self) private var store
+    private let connectingState = State<Bool>(initialValue: false)
+    private var connecting: Bool { get { connectingState.wrappedValue } nonmutating set { connectingState.wrappedValue = newValue } }
+
+    var body: some View {
+        let next = store.data.nextSteps(assistantConnected: assistantConnected)
+        if store.data.settings.nextSteps == true, !store.showingSample, !next.allDone {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Next steps").font(Typo.section)
+                    Text("\(next.done) of \(next.steps.count) done").font(Typo.secondary).foregroundStyle(Palette.mute)
+                    Spacer()
+                    LinkButton(title: "Hide") { hide() }
+                }
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Palette.soft)
+                        Capsule().fill(Palette.acc).frame(width: g.size.width * CGFloat(next.done) / CGFloat(max(next.steps.count, 1)))
+                    }
+                }
+                .frame(height: 4)
+                .accessibilityHidden(true)
+                VStack(spacing: 0) {
+                    ForEach(next.steps) { step in
+                        row(step)
+                        if step.id != next.steps.last?.id { Hairline() }
+                    }
+                }
+            }
+            .padding(.horizontal, 18).padding(.vertical, 16)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Palette.side))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line, lineWidth: 1))
+            .sheet(isPresented: connectingState.projectedValue) { ConnectSheet(close: { connecting = false }) }
+        }
+    }
+
+    func row(_ step: NextSteps.Step) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                if step.done {
+                    Circle().fill(Palette.accSoft)
+                    Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.acc)
+                } else {
+                    Circle().strokeBorder(Palette.field, lineWidth: 1.5)
+                }
+            }
+            .frame(width: 18, height: 18)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(step.title).font(Typo.bodyMedium).foregroundStyle(step.done ? Palette.mute : Palette.ink)
+                Text(step.detail).font(Typo.secondary).foregroundStyle(Palette.faint)
+            }
+            Spacer(minLength: 12)
+            if !step.done { LinkButton(title: action(step.kind)) { act(step.kind) } }
+        }
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(step.title)\(step.done ? ", done" : "")")
+    }
+
+    func action(_ kind: NextSteps.Kind) -> String {
+        switch kind {
+        case .statements, .olderDownload: "Import"
+        case .regular: "Open Scheduled"
+        case .pay: "Open Pay"
+        case .bill: "Open Bills"
+        case .mortgage: "Set it up"
+        case .budget: "Open Budget"
+        case .assistant: "Connect"
+        }
+    }
+
+    func act(_ kind: NextSteps.Kind) {
+        switch kind {
+        case .statements, .olderDownload: store.showImporter = true
+        case .regular: store.open(.recurring)
+        case .pay: store.open(.pay)
+        case .bill: store.open(.bills)
+        case .mortgage: store.open(.mortgage)
+        case .budget: store.open(.budget)
+        case .assistant: connecting = true
+        }
+    }
+
+    /// One has talked to the app lately, or Claude's settings start this copy's connector.
+    var assistantConnected: Bool {
+        if store.assistantPresence.isConnected(at: .now) { return true }
+        guard let config = ConnectTarget.claudeConfig,
+              case .connected = AssistantConnect.standing(at: config, connector: ConnectTarget.connector) else { return false }
+        return true
+    }
+
+    func hide() {
+        store.data.settings.nextSteps = false
+        store.notify("Next steps hidden.", undo: { store.data.settings.nextSteps = true })
     }
 }
 
@@ -77,12 +191,22 @@ struct Hero: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let neg = p.firstDay(account.id, below: 0), neg.day > store.today {
+                    // Extra mortgage payments are the plan's to change, so they're named when some come out of
+                    // this account before then.
+                    let extras = p.items.contains { item in
+                        guard case .mortgageExtra = item.source else { return false }
+                        return item.accountID == account.id && item.date >= store.today && item.date <= neg.day
+                    }
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(Palette.warn)
-                        Text("Goes below $0 on \(neg.day.medium) if everything goes as planned, including the extra mortgage payments.")
+                        Text("Goes below $0 on \(neg.day.medium) if everything goes as planned\(extras ? ", including the extra mortgage payments" : "").")
                             .font(Typo.body).foregroundStyle(Palette.ink)
                             .fixedSize(horizontal: false, vertical: true)
-                        LinkButton(title: "Review extra payments") { store.open(.mortgage) }
+                        if extras {
+                            LinkButton(title: "Review extra payments") { store.open(.mortgage) }
+                        } else {
+                            LinkButton(title: "Open Cash flow") { store.open(.cashFlow, account: account.id) }
+                        }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     .background(RoundedRectangle(cornerRadius: 8).fill(Palette.warnSoft))

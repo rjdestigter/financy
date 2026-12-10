@@ -21,11 +21,9 @@ struct SetupView: View {
                     Group {
                         switch model.step {
                         case .welcome: SetupWelcome(model: model)
-                        case .province: SetupProvince(model: model)
                         case .accounts: SetupAccounts(model: model)
                         case .regular: SetupRegular(model: model)
                         case .forecast: SetupForecast(model: model)
-                        case .sharper: SetupSharper(model: model)
                         case .assistant: SetupAssistant(model: model)
                         }
                     }
@@ -53,26 +51,23 @@ struct SetupView: View {
             switch model.step {
             case .welcome:
                 EmptyView()
-            case .province:
-                // Sent here by the assistant's list for a look, that's where the way on leads back to.
-                SetupButton(title: model.viaAssistant ? "Done" : "Continue", primary: true) { model.step = model.viaAssistant ? .assistant : .accounts }
             case .accounts:
                 SetupButton(title: model.accountCount == 0 ? "Skip for now" : "Continue", primary: model.accountCount > 0) { model.step = .regular }
             case .regular:
                 SetupButton(title: "Show my forecast", primary: true) { model.step = .forecast }
-            case .forecast, .sharper:
+            case .forecast:
                 if model.needsReview, !model.finding {
                     // Something was found since the person looked at what repeats (an assistant added a statement),
                     // or they went past that step: it's seen before it's scheduled.
                     SetupButton(title: "Check what repeats", primary: true) { model.step = .regular }
                 } else {
-                    SetupButton(title: model.demo ? "Open the demo" : "Open Financy", primary: true) { model.finish() }
+                    SetupButton(title: "Open Financy", primary: true) { model.finish() }
                         .disabled(model.finding)
                 }
             case .assistant:
                 let list = model.checklist
                 if list?.hasAccounts != true {
-                    SetupButton(title: "Use the wizard instead") { model.viaAssistant = false; model.step = .province }
+                    SetupButton(title: "Use the wizard instead") { model.viaAssistant = false; model.step = .accounts }
                 } else if list?.regularLooking == true {
                     // Which way on isn't known until the statements have been looked through: straight to the
                     // forecast would schedule what's found without the person having seen it.
@@ -107,7 +102,7 @@ enum SetupType {
     static let detail = Font.system(size: 12)
 }
 
-/// "Step 2 of 4", the question, and a sentence under it.
+/// "Step 1 of 3", the question, and a sentence under it.
 struct SetupHeading: View {
     var eyebrow: String? = nil
     var title: String
@@ -179,8 +174,7 @@ func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 
 struct SetupRail: View {
     var model: SetupModel
     private let steps: [(SetupModel.Step, String, String?)] = [
-        (.province, "Where you live", nil), (.accounts, "Your accounts", nil), (.regular, "What repeats", nil),
-        (.forecast, "Your forecast", nil), (.sharper, "Make it sharper", "Optional")
+        (.accounts, "Your accounts", nil), (.regular, "What repeats", nil), (.forecast, "Your forecast", nil)
     ]
 
     var body: some View {
@@ -201,8 +195,7 @@ struct SetupRail: View {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(steps, id: \.0) { step, label, sub in
                     SetupRailRow(number: step.rawValue, label: label, sub: sub,
-                                 current: model.step == step, done: model.step > step && model.step != .assistant && !model.demo) {
-                        model.demo = false
+                                 current: model.step == step, done: model.step > step && model.step != .assistant) {
                         model.step = step
                     }
                 }
@@ -212,7 +205,7 @@ struct SetupRail: View {
                 Image(systemName: "lock").font(.system(size: 13)).accessibilityHidden(true)
                 Text(model.step == .assistant
                      ? "Financy sends nothing anywhere. What you hand your assistant goes to its provider."
-                     : "Everything stays on this Mac. No sign-up, and nothing is uploaded.").fixedSize(horizontal: false, vertical: true)
+                     : "Nothing leaves this Mac. No sign-up.").fixedSize(horizontal: false, vertical: true)
             }
             .font(SetupType.detail).foregroundStyle(Palette.mute)
         }
@@ -265,137 +258,45 @@ struct SetupRailRow: View {
 
 // MARK: - Welcome
 
+/// The way in is the drop zone itself: the files dropped here open "Your accounts" with them read. The sample
+/// household and the assistant are there for whoever wants them, as links.
 struct SetupWelcome: View {
     var model: SetupModel
+    private let targetedState = State<Bool>(initialValue: false)
+    private var targeted: Bool { targetedState.wrappedValue }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Your money, day by day.").font(SetupType.welcome).accessibilityAddTraits(.isHeader)
-                Text("Financy turns your bank statements into a day-by-day forecast: what's coming in, what's going out, and what each account will hold. You won't type a single balance.")
-                    .font(SetupType.lead).foregroundStyle(Palette.mute).frame(maxWidth: 540, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("See your next six weeks.").font(SetupType.welcome).accessibilityAddTraits(.isHeader)
+                Text("Drop in downloads from your bank. Everything stays on this Mac.")
+                    .font(SetupType.lead).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
             }
-            HStack(alignment: .top, spacing: 16) {
-                SetupDoor(systemImage: "tray.and.arrow.down", title: "Set up my own money",
-                          text: "Drop in your statements and Financy does the rest. Four short steps, and nothing leaves this Mac.",
-                          go: "Start", accent: true) {
-                    model.demo = false
-                    model.viaAssistant = false
-                    model.step = .province
-                }
-                SetupDoor(systemImage: "sparkles", title: "Set up with my AI assistant",
-                          text: "Hand it your statements and PDFs. It fills Financy in, and you check the result here.",
-                          go: "Connect") {
-                    model.demo = false
+            SetupDropZone(title: "Drop your bank downloads here", detail: "or click to choose them", large: true, targeted: targeted) { start($0) }
+            Text("From your bank's website, not its phone app: 6 months of each account, as QFX or OFX (it may say Quicken or Money), or else CSV.")
+                .font(SetupType.small).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 24) {
+                LinkButton(title: "Try a sample household", systemImage: "eye") { model.openDemo() }
+                LinkButton(title: "Let an AI assistant set it up", systemImage: "sparkles") {
                     model.step = .assistant
                 }
-                SetupDoor(systemImage: "eye", title: "Look around first",
-                          text: "Open a made-up household with everything filled in. Nothing to enter.",
-                          go: "Open the demo") {
-                    model.demo = true
+                Spacer(minLength: 0)
+                LinkButton(title: "No downloads? Start without", systemImage: "arrow.right") {
                     model.viaAssistant = false
-                    model.step = .forecast
+                    model.step = .accounts
                 }
             }
-            Text("Coming from a spreadsheet? Start with your own: the statements already hold everything the spreadsheet did.")
-                .foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
         }
-    }
-}
-
-/// One of the ways in on the welcome screen. Without an action it's shown but can't be taken yet.
-struct SetupDoor: View {
-    var systemImage: String
-    var title: String
-    var text: String
-    var go: String
-    var accent = false
-    var action: (() -> Void)?
-    private let hoveringState = State<Bool>(initialValue: false)
-    private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
-
-    var body: some View {
-        let open = action != nil
-        Button { action?() } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                Image(systemName: systemImage).font(.system(size: 22, weight: .medium))
-                    .foregroundStyle(accent || !open ? Palette.acc : Palette.mute).frame(height: 28)
-                    .accessibilityHidden(true)
-                Text(title).font(SetupType.card).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
-                Text(text).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Text(go).font(open ? SetupType.bodySemibold : SetupType.small)
-                    .foregroundStyle(!open ? Palette.faint : accent ? Palette.acc : Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .multilineTextAlignment(.leading)
-            .padding(22)
-            .frame(maxWidth: .infinity, minHeight: 200, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 12).fill(accent ? Palette.accSoft : hovering && open ? Palette.hover : Palette.side))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(accent ? Palette.acc : Palette.field, lineWidth: accent && hovering ? 2 : 1))
-            .opacity(open ? 1 : 0.7)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!open)
-        .onHover { hovering = $0 }
-    }
-}
-
-// MARK: - Where you live
-
-struct SetupProvince: View {
-    var model: SetupModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            SetupHeading(eyebrow: "Step 1 of 4", title: "Where do you live?",
-                         lead: "It decides which days are holidays, and so when your pay and payments move. "
-                            + (model.guessed ? "We guessed from your Mac's time zone; change it if we're wrong." : "Pick yours."))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 8)], alignment: .leading, spacing: 8) {
-                ForEach(Province.allCases) { province in
-                    SetupChoice(title: province.name, selected: model.province == province) { model.province = province }
-                }
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Province or territory")
-            SetupNote(tone: model.province.rulesBuilt ? .accent : .warn) {
-                Text(note).fixedSize(horizontal: false, vertical: true)
-            }
+        .onDrop(of: [.fileURL], isTargeted: targetedState.projectedValue) { providers in
+            loadURLs(providers) { start($0) }
+            return true
         }
     }
 
-    var note: String {
-        switch model.province {
-        case .alberta:
-            "Holidays, pay and tax all follow Alberta."
-        case .quebec:
-            "Holidays and pay dates follow Quebec. Pay and tax are worked out with Alberta's rules for now: Quebec's own return, QPP and QPIP aren't built yet, and Financy says so wherever it matters."
-        default:
-            "Holidays and pay dates follow \(model.province.nameInASentence). Pay and tax are worked out with Alberta's rules for now, and Financy says so wherever it matters."
-        }
-    }
-}
-
-/// One of a set of choices, as a button that stays pressed.
-struct SetupChoice: View {
-    var title: String
-    var selected: Bool
-    var action: () -> Void
-    private let hoveringState = State<Bool>(initialValue: false)
-    private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
-
-    var body: some View {
-        Button(action: action) {
-            Text(title).font(SetupType.bodySemibold).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.85)
-                .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Palette.accSoft : hovering ? Palette.hover : .clear))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Palette.acc : Palette.field, lineWidth: 1))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .accessibilityAddTraits(selected ? .isSelected : [])
+    func start(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        model.viaAssistant = false
+        model.add(urls)
+        model.step = .accounts
     }
 }

@@ -4,7 +4,7 @@ description: Connect Claude or another MCP assistant to add the documents you ha
 ---
 
 Financy can work with an AI assistant you already use: Claude, or any other app that supports MCP. This is
-optional. Choose **Set up with my AI assistant** on the welcome screen, or **Settings › AI assistants** later.
+optional. Choose **Let an AI assistant set it up** on the welcome screen, or **Settings › AI assistants** later.
 
 ![The assistant setup screen: connect, choose what it may do, and hand it your files](../../assets/screens/setup-assistant.jpg)
 

@@ -58,6 +58,7 @@ struct RootView: View {
                 .navigationSplitViewColumnWidth(min: 230, ideal: 250, max: 320)
         } detail: {
             VStack(spacing: 0) {
+                if store.showingSample { SampleBanner() }
                 AssistantAsks()
                 if let m = store.message { Banner(text: m, undo: store.undoAction) { store.message = nil } }
                 Group {
@@ -122,6 +123,25 @@ struct Banner: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(RoundedRectangle(cornerRadius: 8).fill(Palette.accSoft))
+        .padding(.horizontal, Metrics.pagePadding - 8).padding(.top, 8)
+    }
+}
+
+/// On every screen of the made-up household: none of it is the person's, and their own is a click away.
+struct SampleBanner: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "eye").foregroundStyle(Palette.acc).font(.system(size: 13, weight: .medium)).accessibilityHidden(true)
+            Text("Sample household. Nothing here is yours.").font(Typo.bodyMedium).foregroundStyle(Palette.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Set up my own") { ProfileActions.openOwn(from: store) }
+                .buttonStyle(.borderedProminent).controlSize(.regular)
+        }
+        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Palette.accSoft))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.acc.opacity(0.5), lineWidth: 1))
         .padding(.horizontal, Metrics.pagePadding - 8).padding(.top, 8)
     }
 }

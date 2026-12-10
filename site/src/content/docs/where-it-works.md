@@ -3,7 +3,7 @@ title: Where it works
 description: What Financy covers in each province and territory, and what isn't built yet.
 ---
 
-Pick your province or territory when you set up, or later in Settings.
+Your province or territory is shown under your first forecast, where you can change it, and in Settings later.
 
 | Part | Covered |
 | --- | --- |

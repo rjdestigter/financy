@@ -594,6 +594,9 @@ public struct Settings: Codable, Hashable, Sendable {
     /// A profile that's just been made and hasn't been through the first-run setup yet. Nil once it has, and in
     /// every file from before the setup existed.
     public var setupPending: Bool? = nil
+    /// Overview lists what's left to do (`NextSteps`): true from the end of the first-run setup until it's hidden
+    /// or done, nil in every file from before the setup had it.
+    public var nextSteps: Bool? = nil
 
     /// The province or territory the household lives in.
     public var home: Province {
