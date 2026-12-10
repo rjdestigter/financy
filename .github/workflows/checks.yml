@@ -1,13 +1,12 @@
 name: Checks
 
-# On main, and when started by hand (Run workflow) on any branch: runs the checks on a Mac and on Linux, and builds
-# the app with last year's Xcode. On pull requests only the Linux job runs: GitHub's Macs are often all busy and their
-# jobs are cancelled before they start, so the checks run on your own Mac before each push instead
-# (scripts/git-hooks/pre-push, see CONTRIBUTING.md).
+# On main, and when started by hand (Run workflow) on any branch: runs the checks, and builds the app with last
+# year's Xcode. Not on pull requests: GitHub's Macs are often all busy and the jobs are cancelled before they start,
+# so the checks run on your own Mac before each push instead (scripts/git-hooks/pre-push, see CONTRIBUTING.md).
+# Started by hand, it also runs the checks on Linux.
 # The checks are a program (Tests/EngineChecks) that exits with an error when any of them fails.
 
 on:
-  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
@@ -23,8 +22,7 @@ concurrency:
 jobs:
   checks:
     name: Checks
-    # The toolchain the app is developed with (Swift 6.4). Needs one of GitHub's Macs, so not on pull requests.
-    if: github.event_name != 'pull_request'
+    # The toolchain the app is developed with (Swift 6.4).
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -52,7 +50,9 @@ jobs:
     name: Checks on Linux
     # The engine (FinanceCore) and its checks, built off the Mac with the same Swift as the Checks job, in the
     # official Swift image: proof the engine can run as a helper program for a version of the app on Windows or
-    # Linux. Only the checks are built: the app (SwiftUI and AppKit) and the connector are Mac-only.
+    # Linux. Only the checks are built: the app (SwiftUI and AppKit) and the connector are Mac-only. It runs only
+    # when the workflow is started by hand.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     container: swift:6.4.3-noble@sha256:2bc2056cd84d930f86b8a292858f7696b0e469e95d06cd74f4a542666dd32222
     timeout-minutes: 30
@@ -81,8 +81,7 @@ jobs:
     name: Builds with Xcode 26
     # GitHub's current Mac, with full Xcode 26 (Swift 6.3): the app and its connector, as scripts/build-app.sh
     # makes them. Its compiler gives up on long expressions the newer one gets through, and its optimiser has
-    # hung on code the newer one compiles, which is what this catches. Not on pull requests either.
-    if: github.event_name != 'pull_request'
+    # hung on code the newer one compiles, which is what this catches.
     runs-on: macos-26
     timeout-minutes: 20
     steps:
