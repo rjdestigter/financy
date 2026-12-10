@@ -22,7 +22,10 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "build", "Financy.app")
 MCP = os.path.join(APP, "Contents", "MacOS", "financy-mcp")
-TEMP_ROOTS = [os.path.realpath(tempfile.gettempdir()), "/private/tmp", "/private/var/folders"]
+TEMP = os.path.realpath(tempfile.gettempdir())
+PREFIX = "financy-demo-"
+# Written by `new` beside the data file, holding that file's path: only a folder with it is ever used or removed.
+MARKER = ".made-by-demo-mcp"
 
 
 def fail(message):
@@ -31,11 +34,19 @@ def fail(message):
 
 
 def checked(path):
-    """The data file's real path, refused unless it's in a temporary folder and a demo file this script made."""
+    """The data file's real path, refused unless it's exactly a demo file `new` made: finances.json, alone in a
+    financy-demo-* folder directly in the temporary folder, with the marker naming that same file."""
     real = os.path.realpath(path)
-    if not any(real.startswith(root + os.sep) for root in TEMP_ROOTS):
-        fail("refusing %s: the data file has to be in a temporary folder" % real)
-    if not os.path.exists(os.path.join(os.path.dirname(real), "today.txt")):
+    folder = os.path.dirname(real)
+    if os.path.basename(real) != "finances.json" or os.path.dirname(folder) != TEMP \
+            or not os.path.basename(folder).startswith(PREFIX):
+        fail("refusing %s: it isn't a demo file from `demo-mcp.py new` (%s/%s*/finances.json)" % (real, TEMP, PREFIX))
+    try:
+        with open(os.path.join(folder, MARKER)) as f:
+            marked = f.read().strip()
+    except OSError:
+        marked = None
+    if marked != real:
         fail("refusing %s: it wasn't made by `demo-mcp.py new`" % real)
     return real
 
@@ -51,7 +62,7 @@ def new(args):
         today = args[1]
     if today is None:
         today = subprocess.check_output(["date", "+%Y-%m-%d"], text=True).strip()
-    folder = tempfile.mkdtemp(prefix="financy-demo-")
+    folder = os.path.realpath(tempfile.mkdtemp(prefix=PREFIX, dir=TEMP))
     data = os.path.join(folder, "finances.json")
     env = dict(os.environ, FINANCES_WRITE_DEMO=data, FINANCES_TODAY=today)
     subprocess.run(["swift", "run", "-c", "release", "EngineChecks"], cwd=ROOT, env=env, check=True,
@@ -64,6 +75,8 @@ def new(args):
         json.dump(demo, f, indent=1, sort_keys=True)
     with open(os.path.join(folder, "today.txt"), "w") as f:
         f.write(today + "\n")
+    with open(os.path.join(folder, MARKER), "w") as f:
+        f.write(data + "\n")
     print(data)
 
 
@@ -129,14 +142,29 @@ def quit_copy(args):
     if not args:
         fail("usage: demo-mcp.py quit <data-file>")
     data = checked(args[0])
-    # The test copy is this build's app with FINANCES_DATA set to this file; ps shows its environment.
-    listing = subprocess.run(["ps", "-xEww", "-o", "pid=,command="], capture_output=True, text=True).stdout
+    for pid in test_copies(data):
+        subprocess.run(["kill", pid])
+    shutil.rmtree(os.path.dirname(data), ignore_errors=True)
+
+
+def test_copies(data):
+    """The process ids of this build's app running with FINANCES_DATA set to exactly this file."""
     app_exe = os.path.join(APP, "Contents", "MacOS", "Financy")
+    # ps -E puts the environment after the arguments, each variable a word of its own; the app takes no arguments.
+    # A demo file's path has no spaces (it's in the temporary folder), so a whole word is the whole value.
+    listing = subprocess.run(["ps", "-xEww", "-o", "pid=,command="], capture_output=True, text=True).stdout
+    found = []
     for line in listing.splitlines():
         pid, _, command = line.strip().partition(" ")
-        if command.startswith(app_exe) and ("FINANCES_DATA=" + data) in command:
-            subprocess.run(["kill", pid])
-    shutil.rmtree(os.path.dirname(data), ignore_errors=True)
+        if command != app_exe and not command.startswith(app_exe + " "):
+            continue
+        if "FINANCES_DATA=" + data not in command[len(app_exe):].split(" "):
+            continue
+        # The executable itself, not only what the command line says it is.
+        exe = subprocess.run(["ps", "-o", "comm=", "-p", pid], capture_output=True, text=True).stdout.strip()
+        if exe == app_exe:
+            found.append(pid)
+    return found
 
 
 commands = {"new": new, "call": call, "tools": tools, "quit": quit_copy}
