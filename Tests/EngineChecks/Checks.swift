@@ -1192,6 +1192,25 @@ struct PayrollTests {
         expect(est.paysCounted == 2 && est.paysForecast > 0 && est.withheld > 0, "\(est)")
     }
 
+    /// Pays earlier in the year that have no statement are forecast, so the year-end estimate counts them. Made-up job:
+    /// $3,000 twice a month since January 2026, with only the October 30 statement filed.
+    func earlierPaysAreForecast() throws {
+        var d = Sample.make()
+        let i = d.rules.firstIndex { $0.direction == .income }!
+        d.rules[i].schedule = Schedule(.twiceMonthly(.day(15), .lastBusinessDay), shift: .before, calendar: .payroll, start: Day(2026, 1, 1))
+        let s = PayStatement(payDate: Day(2026, 10, 30),
+                             items: [PayItem(name: "Regular", kind: .earning, amount: 300_000, yearToDate: 6_000_000),
+                                     PayItem(name: "Income tax", kind: .incomeTax, amount: 60_000)],
+                             net: 240_000)
+        try d.filePayStatement(s, employer: "Maple Widgets", deposit: d.rules[i].name)
+        let e = d.taxEstimate(year: 2026)!
+        expect(e.paysCounted == 1 && e.paysForecast == 23, "\(e.paysCounted) statement + \(e.paysForecast) forecast pays")
+        expect(e.employment == 7_200_000, "employment \(Money.format(e.employment))")
+        // The pays before the statement are in the year's pays, as forecasts.
+        let jan = d.pays(through: Day(2026, 12, 31)).values.filter { $0.pay.payDate.year == 2026 && $0.pay.payDate.month == 1 }
+        expect(jan.count == 2 && jan.allSatisfy { !$0.isStatement && $0.pay.gross == 300_000 }, "\(jan.map(\.pay.payDate))")
+    }
+
     /// A statement whose lines don't add up to its net pay is refused.
     /// An exact half cent rounds up, though binary fractions hold it as just under; just under a half rounds down.
     func roundsHalfCentsUp() {
