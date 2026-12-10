@@ -211,7 +211,10 @@ struct BudgetForecastChecks {
             guard let c = BudgetEngine.cashCheck(d, projection: p, account: d.accounts[i], through: today.lastOfMonth, today: today),
                   case .tooMuch(let trim) = c.status else { continue }
             offers += 1
-            let came = d.planLess(trim, in: today, envelopes: envelopes).reduce(0) { $0 + $1.cut }
+            func total() -> Cents { [h.groceries, h.fun, h.hobbies].reduce(0) { $0 + d.planned(d.category($1)!, in: today) } }
+            let before = total()
+            d.planLess(trim, in: today, envelopes: envelopes)
+            let came = before - total()
             expect(came == trim, "offered \(trim), but \(came) came off")
         }
         expect(offers > 0, "a trim is offered")
