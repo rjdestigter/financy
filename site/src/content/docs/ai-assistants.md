@@ -18,6 +18,8 @@ An assistant can read what Financy can't read on its own, and add it for you:
 - mortgage statements
 - photos of receipts
 
+It can also add an account you have no statement for yet, such as a card you only know from its payments.
+
 Each thing it adds shows in the app with **Undo**. A statement read from a PDF is refused unless its rows carry the
 opening balance to the closing one to the cent.
 

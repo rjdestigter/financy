@@ -232,8 +232,8 @@ When a province adds, drops or moves a holiday, change its entry there and the d
 
 ### What's planned
 
-Every other province's tax rules, and moving all of these figures out of Swift into one data file per year, so
-a new year becomes a change to data that can be reviewed line by line.
+Quebec's tax rules, and moving all of these figures out of Swift into one data file per year, so a new year
+becomes a change to data that can be reviewed line by line.
 
 ## Sending a change
 

@@ -165,7 +165,11 @@ struct CashFlowView: View {
                         note: end.medium)
             }
             .help("Transfers between your own accounts aren't counted in Coming in and Going out.")
-            if acct.kind == .chequing || acct.kind == .creditCard { spendingNote }
+            // Held to a least width: while the window is being measured, the note's wrapping text would otherwise be
+            // offered almost none, and ask for a height that pushes the page and the sidebar off the screen.
+            if acct.kind == .chequing || acct.kind == .creditCard {
+                spendingNote.frame(minWidth: 520, maxWidth: .infinity, alignment: .leading)
+            }
         }
         .padding(.horizontal, Metrics.pagePadding)
         .padding(.top, 18).padding(.bottom, 22)

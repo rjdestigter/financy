@@ -283,6 +283,7 @@ run("WealthsimpleTests.managedAccountsAndGroupContributions") { WealthsimpleTest
 run("InvestmentReportTests.periodReturns") { InvestmentReportTests().periodReturns() }
 run("InvestmentReportTests.tfsaContributions") { InvestmentReportTests().tfsaContributions() }
 run("InvestmentReportTests.readsHoldings") { InvestmentReportTests().readsHoldings() }
+run("InvestmentReportTests.emptiedAccountLeavesHistory") { InvestmentReportTests().emptiedAccountLeavesHistory() }
 run("ProfileTests.listCreateSwitchRemove") { ProfileTests().listCreateSwitchRemove() }
 run("ProfileTests.nothingOfYours") { ProfileTests().nothingOfYours() }
 run("ProfileTests.demoIsRealistic") { ProfileTests().demoIsRealistic() }
@@ -311,6 +312,7 @@ run("CoupleChecks.owners") { CoupleChecks().owners() }
 run("SeniorsChecks.formulas") { SeniorsChecks().formulas() }
 run("SeniorsChecks.inTheForecast") { SeniorsChecks().inTheForecast() }
 run("SeniorsChecks.yearAfter") { SeniorsChecks().yearAfter() }
+run("SeniorsChecks.anyHorizon") { SeniorsChecks().anyHorizon() }
 run("CoupleChecks.pensionKinds") { CoupleChecks().pensionKinds() }
 run("CoupleChecks.jointRegistered") { CoupleChecks().jointRegistered() }
 run("CoupleChecks.partnerTurns65") { CoupleChecks().partnerTurns65() }
@@ -341,6 +343,8 @@ run("ScheduledMovesChecks.wholeBalance") { ScheduledMovesChecks().wholeBalance()
 run("ScheduledMovesChecks.workingYearTax") { ScheduledMovesChecks().workingYearTax() }
 run("ScheduledMovesChecks.skippedWholeBalance") { ScheduledMovesChecks().skippedWholeBalance() }
 run("ScheduledMovesChecks.skippedAsNeeded") { ScheduledMovesChecks().skippedAsNeeded() }
+run("ScheduledMovesChecks.topUpSeesTaxHeldBack") { ScheduledMovesChecks().topUpSeesTaxHeldBack() }
+run("ScheduledMovesChecks.topUpUsesTheMinimum") { ScheduledMovesChecks().topUpUsesTheMinimum() }
 run("BudgetPlanChecks.addsUp") { BudgetPlanChecks().addsUp() }
 run("BudgetPlanChecks.pace") { BudgetPlanChecks().pace() }
 run("BudgetPlanChecks.covering") { BudgetPlanChecks().covering() }
