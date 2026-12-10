@@ -148,11 +148,13 @@ public struct RetirementPlan: Codable, Hashable, Sendable {
         }
     }
 
-    /// What an item paid to your partner is called: "Sam's CPP".
-    public func partnerItem(_ name: String) -> String {
+    /// Your partner's name, or "Your partner" when it's not filled in.
+    public var partnerName: String {
         let n = partner?.name.trimmingCharacters(in: .whitespaces) ?? ""
-        return n.isEmpty ? "Your partner's \(name)" : "\(n)'s \(name)"
+        return n.isEmpty ? "Your partner" : n
     }
+    /// What an item paid to your partner is called: "Sam's CPP".
+    public func partnerItem(_ name: String) -> String { "\(partnerName)'s \(name)" }
 
     /// Your partner as a plan of their own, for their CPP, OAS and pensions: their birth date and government
     /// pensions, with the plan's inflation and built-in figures.

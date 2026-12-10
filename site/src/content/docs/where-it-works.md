@@ -14,6 +14,4 @@ Your province or territory is shown under your first forecast, where you can cha
 
 ## Not built yet
 
-- A spouse's income and taxes
-- Pension income splitting
 - TFSA and RRSP contribution room

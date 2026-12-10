@@ -109,6 +109,14 @@ struct CoupleChecks {
         let rrif = c.p.items.filter { $0.id.hasPrefix("retire|draw|\(ids[0])") && $0.date.year == 2027 }.reduce(0) { $0 - $1.amount }
         expect(rrif == Cents((40_000_000 / 21.0).rounded()), "Alex's RRIF at 69: \(rrif)")
         expect(!c.p.items.contains { $0.id.hasPrefix("retire|held|") }, "nothing held back on a minimum")
+
+        // On the timeline, Sam's own bars, set where Sam's details are rather than dragged.
+        let bars = both.retirementTimeline(both.resolvedRetirement!, today: today, forecast: c.f, projection: c.p)
+        let theirs = bars.filter { if case .partner = $0.kind { true } else { false } }
+        expect(theirs.map(\.name).sorted() == ["Sam's CPP", "Sam's OAS"], "Sam's bars: \(theirs.map(\.name))")
+        expect(theirs.first { $0.name == "Sam's CPP" }?.from == Day(2031, 1, 1) && theirs.allSatisfy { $0.startAges == nil && $0.endAges == nil },
+               "from Sam's 70th birthday, and fixed")
+        expect(bars.contains { $0.name == "Alex's pension" } && bars.filter { $0.kind == .cpp || $0.kind == .oas }.count == 2, "Alex's own as before")
     }
 
     /// From 65, pension income can be split: up to half of either's moved to the other, as far as it lowers the tax.

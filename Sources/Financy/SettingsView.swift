@@ -400,6 +400,17 @@ struct AccountsEditor: View {
                                         }
                                         .menuField()
                                     }
+                                    // Whose return what comes out goes on, once the plan has a partner.
+                                    if let plan = store.data.retirement, plan.partner != nil, a.taxedShare > 0 {
+                                        Field(label: "Whose", hint: "Whose tax return what comes out of it goes on in the retirement plan. A registered account is one person's; a joint one outside a plan is split in half.") {
+                                            Picker("Whose", selection: b.owner) {
+                                                Text("Yours").tag(Owner?.none)
+                                                Text(plan.partnerName + "'s").tag(Optional(Owner.partner))
+                                                if a.registration == nil { Text("Joint, half each").tag(Optional(Owner.joint)) }
+                                            }
+                                            .menuField()
+                                        }
+                                    }
                                     let rate = a.interestRate ?? 0
                                     let invested = a.kind == .investment
                                     let perMonth = invested ? pow(1 + rate, 1.0 / 12) - 1 : rate / 12

@@ -301,6 +301,15 @@ today's dollars at the plan's inflation:
   wages (`AppData.isTakeHomePay`). Starting a plan ends such pay with no end date the day before the birthday you
   stop working at; any other income with no end date is flagged on Plan, to be ended or kept for life.
 - **CPP, OAS and pensions** are paid by age.
+- **A partner** (`RetirementPlan.partner`, `Partner`): a spouse or common-law partner with their own birth date, CPP
+  at 65 from their statement (none if it's left empty), CPP and OAS start ages, years in Canada and pensions, each
+  paid by their own age. Accounts (`Account.owner`) and income items (`RecurringRule.owner`) say whose they are: what
+  comes out of them goes on that person's return, half on each for a joint account outside a plan, and an RRSP's
+  yearly minimum follows its owner's age. Each year is two returns, each with its own credits and OAS clawback
+  (`RetirementRules.householdTax`). Pension income (a workplace pension at any age; RRSP, RRIF and LIF withdrawals
+  from 65) can be split, up to half of either's moving to the other's return, and the forecast moves as much as
+  lowers the two together (`RetirementPlan.splitPension`, on unless it's turned off). The plan still runs to your
+  age, and the spending is the household's.
 - **Tax**: an RRSP withdrawal is sized so that what you need arrives after the bank's withholding (10, 20 or 30%), a
   quarter of a withdrawal from investments outside a plan is taxed (for the growth in them), and a TFSA or bank
   account isn't. Each year's tax counts all of it (pay, other income, withdrawals, CPP, OAS, pensions), with the age
@@ -313,8 +322,8 @@ today's dollars at the plan's inflation:
   earns its own rate in every scenario.
 
 "What this does, year by year" shows what follows from the timeline and the rules: what you spend, what comes in, tax,
-what's taken from savings and from which accounts, and all your money. Not modelled: a spouse's CPP, OAS or
-pension unless you add it as income, pension income splitting, and TFSA or RRSP contribution room.
+what's taken from savings and from which accounts, and all your money: yours and your partner's together. Not
+modelled: TFSA or RRSP contribution room.
 
 A plan from before this, with withdrawal periods you scheduled (`RetirementPlan.drawdown`), becomes an automatic one
 when the app opens it (`makeRetirementAutomatic`): the periods stay in the data file, unused, and the screen says so
@@ -322,7 +331,7 @@ once.
 
 "What this is based on" lists every input, where it comes from and where to change it. The government amounts and
 rules of thumb (CPP maximum, OAS, clawback threshold, CPP-estimate assumptions) can be changed there; tax brackets and
-credits are the built-in 2026 tables. `swift run EngineChecks retirement` prints the demo's numbers, and
+credits are the built-in tables for this year and your province. `swift run EngineChecks retirement` prints the demo's numbers, and
 `swift run EngineChecks audit <data file>` what the engine sees in a real file.
 `FINANCES_WRITE_DEMO=<path> swift run EngineChecks` writes the made-up demo household to a data file, for a test copy.
 Add `FINANCES_PROVINCE=QC` (any two-letter code) to have that household live in another province.

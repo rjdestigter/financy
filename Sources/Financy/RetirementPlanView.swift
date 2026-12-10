@@ -150,6 +150,10 @@ struct RetirementPlanScreen: View {
                 GovernmentPensions(plan: planBinding, forecast: f)
             }
 
+            PageSection(title: "Your partner") {
+                PartnerEditor(plan: planBinding)
+            }
+
             PlanDataChecks(forecast: f)
 
             PageSection(title: "What this is based on",
@@ -833,6 +837,7 @@ struct BarEditor: View {
         case .cpp: return "0.6% less for each month before 65, 0.7% more for each month after. " + (bar.note ?? "")
         case .oas: return "0.6% more for each month after 65, and 10% more from 75."
         case .pension: return "Change the amount under Your plan, further down."
+        case .partner: return "Set under Your partner, further down."
         case .phase: return "Change the amount, or add and remove phases, under What you want to live on."
         case .homeSale: return (bar.note.map { $0 + ". " } ?? "") + "The rest is under Selling your home."
         case .workingSpending: return (bar.note.map { $0 + ". " } ?? "") + "They carry on until you stop working; change them in Scheduled."

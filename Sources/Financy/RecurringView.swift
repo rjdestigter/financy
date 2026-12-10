@@ -221,6 +221,19 @@ struct RecurringView: View {
                 out.append(PlanItem(name: pen.name, detail: "Monthly from \(plan.birthday(max(pen.fromAge, plan.retireAge)).monthYear), at \(pen.fromAge)", amount: pen.annual / 12, screen: .retirement))
             }
         }
+        if let pb = data.partnerBenefits(plan, today: store.today), let p = plan.partner {
+            let pp = pb.plan, name = plan.partnerName
+            if (p.cppAt65 ?? 0) > 0 {
+                out.append(PlanItem(name: plan.partnerItem("CPP"), detail: "Monthly from \(pp.birthday(p.cppStartAge).monthYear), at \(name)'s \(p.cppStartAge), today's dollars",
+                                    amount: Money.cents(pb.cpp(p.cppStartAge) / 12), screen: .retirement))
+            }
+            out.append(PlanItem(name: plan.partnerItem("OAS"), detail: "Monthly from \(pp.birthday(p.oasStartAge).monthYear), at \(name)'s \(p.oasStartAge), today's dollars",
+                                amount: Money.cents(pb.oas(min(max(p.oasStartAge, 65), 70)) / 12), screen: .retirement))
+            for pen in p.pensions {
+                out.append(PlanItem(name: plan.partnerItem(pen.name), detail: "Monthly from \(pp.birthday(pen.fromAge).monthYear), at \(name)'s \(pen.fromAge)",
+                                    amount: pen.annual / 12, screen: .retirement))
+            }
+        }
         if let hs = plan.homeSale, let home = data.account(hs.homeAccountID) {
             out.append(PlanItem(name: "Sell \(home.name)", detail: "Once, \(plan.saleDay(hs).medium), at \(plan.age(on: plan.saleDay(hs)))", amount: nil, screen: .retirement))
             if hs.rentMonthly > 0 {
@@ -466,6 +479,16 @@ struct RuleEditor: View {
                                     ForEach(store.data.accounts) { Text($0.name).tag($0.id) }
                                 }
                                 .menuField()
+                            }
+                            if r.direction == .income, let plan = store.data.retirement, plan.partner != nil {
+                                Field(label: "Whose income", hint: "Whose tax return it goes on in the retirement plan") {
+                                    Picker("Whose income", selection: rule.owner) {
+                                        Text("Yours").tag(Owner?.none)
+                                        Text(plan.partnerName + "'s").tag(Optional(Owner.partner))
+                                        Text("Joint, half each").tag(Optional(Owner.joint))
+                                    }
+                                    .menuField()
+                                }
                             }
                             if r.direction == .transfer {
                                 Field(label: "To") {
