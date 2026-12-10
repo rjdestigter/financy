@@ -322,6 +322,7 @@ run("BudgetPlanChecks.mergingKeepsTheBook") { BudgetPlanChecks().mergingKeepsThe
 run("BudgetPlanChecks.buildingABudget") { BudgetPlanChecks().buildingABudget() }
 run("BudgetPlanChecks.partlyFiled") { BudgetPlanChecks().partlyFiled() }
 run("DayToDayChecks.onlySpendingInEffectToday") { DayToDayChecks().onlySpendingInEffectToday() }
+run("DayToDayChecks.endsOnItsLastPaymentDay") { DayToDayChecks().endsOnItsLastPaymentDay() }
 run("DayToDayChecks.demoIsItsWeeklyEstimate") { DayToDayChecks().demoIsItsWeeklyEstimate() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
