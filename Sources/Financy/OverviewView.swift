@@ -684,18 +684,7 @@ struct AtAGlance: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    var dayToDayPerMonth: Cents {
-        store.data.rules.filter { $0.isEstimate && $0.isActive }.reduce(0) { sum, r in
-            let perYear: Int
-            switch r.schedule.recurrence {
-            case .weekly(let w, _): perYear = 52 / max(w, 1)
-            case .monthly: perYear = 12
-            case .twiceMonthly: perYear = 24
-            default: perYear = 1
-            }
-            return sum + r.amount.typical * perYear / 12
-        }
-    }
+    var dayToDayPerMonth: Cents { store.data.dayToDayPerMonth(today: store.today) }
 }
 
 struct GlanceRow: View {
