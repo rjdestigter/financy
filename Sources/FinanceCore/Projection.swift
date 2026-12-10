@@ -215,10 +215,12 @@ public enum ProjectionEngine {
                 var e = r.expectedPayment(on: o.nominal, received: received, inflation: inflation)
                 if isPay, let p = pays[o.nominal] {
                     e = ExpectedPayment(amount: p.pay.net, lines: data.payLines(p.pay))
-                    // What comes off the pay into the group RRSP (yours and your employer's) lands there the same day.
+                    // What comes off the pay into the group RRSP (yours and your employer's) lands there the same day,
+                    // unless the pay is skipped.
                     let into = p.pay.total(.rrsp) + p.pay.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
+                    let payKey = "\(r.id)|\(o.nominal)"
                     if let a = payrollRRSP, into > 0, o.actual > a.balanceDate, o.actual >= today,
-                       !fulfilled.contains("\(r.id)|\(o.nominal)") {
+                       !fulfilled.contains(payKey), !skipKeys.contains(payKey) {
                         items.append(ProjectedItem(id: "\(rrspID)|\(o.nominal)", date: o.actual, nominal: o.nominal,
                                                    name: "Payroll RRSP contribution", detail: "Yours and your employer's, from each pay",
                                                    accountID: a.id, amount: into, toAccountID: nil,
