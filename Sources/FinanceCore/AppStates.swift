@@ -125,14 +125,15 @@ public enum AppStates {
         _ = Manual.autoRecord(in: &data, projection: ProjectionEngine.project(data, today: today), today: today)
     }
 
-    /// The facts every state with data shares, written as the screens write them: each account's balance today
-    /// (Cash flow, with that account picked), the main chequing account's low point ahead (Overview), and when the
-    /// mortgage is paid off.
+    /// The facts every state with data shares, written as the screens write them: each cash account's and card's
+    /// balance today (Cash flow, with that account picked), the main chequing account's low point ahead (Overview),
+    /// and when the mortgage is paid off.
     static func facts(_ data: AppData, today: Day) -> [AppState.Fact] {
         let p = ProjectionEngine.project(data, today: today)
         func now(_ a: Account) -> Cents { p.daily[a.id]?.first?.balance ?? ProjectionEngine.currentBalance(a, data.transactions, today: today) }
         var out: [AppState.Fact] = []
-        for a in data.accounts where a.includeInCash {
+        // Every cash account and card, whether or not it counts toward cash on hand: Cash flow lists them all.
+        for a in data.accounts where a.kind.isCash || a.kind == .creditCard {
             out.append(.init(screen: "cashFlow", label: "\(a.name), Today", value: Money.format(now(a))))
         }
         // Overview follows the first chequing account.
