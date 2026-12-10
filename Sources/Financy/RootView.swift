@@ -83,7 +83,10 @@ struct RootView: View {
             .background(Palette.bg.ignoresSafeArea())
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
-        .navigationSubtitle(store.profile.map { $0.isDefault ? "" : $0.name } ?? "Test copy")
+        // A copy run on its own data file says so under each title, unless FINANCES_SUBTITLE says otherwise (empty
+        // for none, as in a demo recording).
+        .navigationSubtitle(store.profile.map { $0.isDefault ? "" : $0.name }
+                            ?? ProcessInfo.processInfo.environment["FINANCES_SUBTITLE"] ?? "Test copy")
         .tint(Palette.acc)
         .fileImporter(isPresented: $store.showImporter, allowedContentTypes: [.commaSeparatedText, .plainText, .json, .data],
                       allowsMultipleSelection: true) { result in

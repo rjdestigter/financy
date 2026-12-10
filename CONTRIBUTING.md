@@ -46,6 +46,8 @@ open -n build/Financy.app --env FINANCES_DATA=/tmp/test.json --env FINANCES_TODA
   the app; `accounts`, `regular`, `forecast`, `sharper` or `assistant` opens on that step.
 - `--env FINANCES_SCREEN=cashFlow` opens on a screen, and `--env FINANCES_IMPORT=/path/a.ofx:/path/b.csv` imports
   files at launch.
+- A copy on its own data file shows "Test copy" under each screen's title. `--env FINANCES_SUBTITLE=` leaves that
+  off, for a screen recording; any other text shows instead.
 - `FINANCES_WRITE_DEMO=/tmp/test.json swift run EngineChecks` writes the made-up demo household to a data file.
   Add `FINANCES_PROVINCE=QC` (any two-letter code) to have that household live somewhere else.
 
