@@ -82,4 +82,47 @@ struct DayToDayChecks {
         let got = d.dayToDayPerMonth(today: today)
         expect(got == c(520) * 52 / 12, "the demo shows \(Money.format(got)) a month")
     }
+
+    /// Scheduled's "In each month" and "Out each month" leave out jobs and items that have ended (issue #55), and
+    /// still count ones that start later.
+    func scheduledTotalsLeaveOutEnded() {
+        let today = Day(2026, 12, 10)
+        func totals(_ d: AppData) -> (income: Cents, out: Cents) {
+            d.scheduledPerMonth(ProjectionEngine.project(d, today: today, months: 2), today: today)
+        }
+        let demo = Demo.make(today: today)
+        guard let pay = demo.payrollRule, let i = demo.rules.firstIndex(where: { $0.id == pay.id }) else {
+            expect(false, "the demo should have a job"); return
+        }
+
+        // A job that ended in June counts the same as one turned off.
+        var ended = demo, off = demo
+        ended.rules[i].schedule.end = .on(Day(2026, 6, 30))
+        off.rules[i].isActive = false
+        expect(totals(off).income < totals(demo).income, "turning the job off should take its pay out, or this checks nothing")
+        expect(totals(ended).income == totals(off).income,
+               "ended job: \(Money.format(totals(ended).income)) vs \(Money.format(totals(off).income))")
+
+        // Items that have ended, by date or after a number of payments, add nothing in or out.
+        let base = totals(demo)
+        var d = demo
+        let past = Day(2025, 1, 1)
+        d.rules += [
+            RecurringRule(name: "Old side contract", direction: .income, amount: .fixed(c(1_000)),
+                          schedule: Schedule(.monthly(.day(1)), start: past, end: .on(Day(2025, 12, 31))), accountID: pay.accountID),
+            RecurringRule(name: "Old gym", direction: .expense, amount: .fixed(c(45)),
+                          schedule: Schedule(.monthly(.day(5)), start: past, end: .on(Day(2026, 3, 31))), accountID: pay.accountID),
+            RecurringRule(name: "Paid-off loan", direction: .expense, amount: .fixed(c(250)),
+                          schedule: Schedule(.monthly(.day(20)), start: past, end: .after(count: 12)), accountID: pay.accountID),
+        ]
+        let got = totals(d)
+        expect(got.income == base.income, "ended income: \(Money.format(got.income)) vs \(Money.format(base.income))")
+        expect(got.out == base.out, "ended expenses: \(Money.format(got.out)) vs \(Money.format(base.out))")
+
+        // One that starts next month still counts, as before.
+        var later = demo
+        later.rules.append(RecurringRule(name: "New lease", direction: .expense, amount: .fixed(c(300)),
+                                         schedule: Schedule(.monthly(.day(1)), start: Day(2027, 1, 1)), accountID: pay.accountID))
+        expect(totals(later).out == base.out + c(300), "an item that starts later: \(Money.format(totals(later).out))")
+    }
 }
