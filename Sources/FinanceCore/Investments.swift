@@ -193,8 +193,19 @@ extension AppData {
     public func linkedName(_ w: WSAccount) -> String { accounts.first { $0.wealthsimpleID == w.id }?.name ?? w.name }
 
     /// The value of everything over time, against what was put in.
+    /// An account now worth nothing (emptied, or closed and gone from the sync) has no history after that, since the
+    /// sync asks only for accounts worth something: it ends at 0 on the latest date, so it isn't carried forward.
     public func investmentHistory() -> [WSHistoryPoint] {
-        InvestmentMath.combine((wealthsimple?.history ?? []).map(\.points))
+        guard let link = wealthsimple else { return [] }
+        let accounts = Dictionary(link.accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let all = link.history ?? []
+        guard let end = all.flatMap({ $0.points.map(\.date) }).max() else { return [] }
+        return InvestmentMath.combine(all.map { h in
+            let a = accounts[h.accountID]
+            guard (a?.value ?? 0) == 0, let last = h.points.max(by: { $0.date < $1.date }), last.date < end,
+                  last.value != 0 else { return h.points }
+            return h.points + [WSHistoryPoint(date: end, value: 0, netDeposits: a?.netDeposits ?? 0)]
+        })
     }
 
     /// Dividends, interest, fees and foreign tax in linked Wealthsimple accounts, from the synced activity.
