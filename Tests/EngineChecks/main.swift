@@ -293,6 +293,7 @@ run("RetirementTests.followsRecurringItems") { RetirementTests().followsRecurrin
 run("RetirementTests.drawdownInTheForecast") { RetirementTests().drawdownInTheForecast() }
 run("RetirementTests.jobsAndPeriodsStandAlone") { RetirementTests().jobsAndPeriodsStandAlone() }
 run("RetirementTests.payrollRRSPFromPay") { RetirementTests().payrollRRSPFromPay() }
+run("RetirementTests.skippedPayAddsNoRRSP") { RetirementTests().skippedPayAddsNoRRSP() }
 run("RetirementTests.yearlyRaises") { RetirementTests().yearlyRaises() }
 run("RetirementTests.homeSale") { RetirementTests().homeSale() }
 run("RetirementTests.partlyIndexedPension") { RetirementTests().partlyIndexedPension() }

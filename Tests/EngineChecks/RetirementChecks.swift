@@ -205,6 +205,24 @@ struct RetirementTests {
         expect(!ProjectionEngine.project(d, today: today, months: 12).items.contains { $0.id.hasPrefix("payrollRRSP|") })
     }
 
+    /// Skipping a pay skips the RRSP contribution that comes off it too, and restoring the pay brings it back.
+    func skippedPayAddsNoRRSP() {
+        let today = Day(2026, 12, 5)
+        var d = Demo.make(today: today)
+        let before = ProjectionEngine.project(d, today: today, months: 3)
+        guard let c = before.items.first(where: { $0.id.hasPrefix("payrollRRSP") && $0.date > today }),
+              case .rule(let rule) = c.source else { expect(false, "the demo has a payroll RRSP"); return }
+        Manual.skip(rule: rule, nominal: c.nominal, in: &d)
+        let p = ProjectionEngine.project(d, today: today, months: 3)
+        expect(p.skipped.contains { $0.id == "\(rule)|\(c.nominal)" }, "the pay is skipped")
+        let left = p.items.filter { $0.source == .rule(rule) && $0.nominal == c.nominal }
+        expect(left.isEmpty, "skipped pay on \(c.nominal) still adds: \(left.map { "\($0.name) \($0.amount)" })")
+        expect(p.balance(c.accountID, on: c.date) == before.balance(c.accountID, on: c.date).map { $0 - c.amount },
+               "the RRSP is \(Money.format(c.amount)) lower that day")
+        Manual.unskip(rule: rule, nominal: c.nominal, in: &d)
+        expect(ProjectionEngine.project(d, today: today, months: 3).items.contains { $0.id == c.id }, "restored, it's back")
+    }
+
     /// Raises: forecast pays grow each January after the last statement.
     func yearlyRaises() {
         let today = Day(2026, 12, 5)
