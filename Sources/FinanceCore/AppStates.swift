@@ -127,7 +127,7 @@ public enum AppStates {
 
     /// The facts every state with data shares, written as the screens write them: each cash account's and card's
     /// balance today (Cash flow, with that account picked), the main chequing account's low point ahead (Overview),
-    /// and when the mortgage is paid off.
+    /// and when the mortgage is paid off. Money and month names follow the Mac's language, as on screen.
     static func facts(_ data: AppData, today: Day) -> [AppState.Fact] {
         let p = ProjectionEngine.project(data, today: today)
         func now(_ a: Account) -> Cents { p.daily[a.id]?.first?.balance ?? ProjectionEngine.currentBalance(a, data.transactions, today: today) }
@@ -144,11 +144,8 @@ public enum AppStates {
                              value: "\(Money.format(low.balance, decimals: false)) \(low.day == today ? "today" : "on \(low.day.short)")"))
         }
         if let payoff = p.mortgage?.payoffDate {
-            out.append(.init(screen: "mortgage", label: "Paid off, at the current plan", value: "\(monthNames[payoff.month - 1]) \(payoff.year)"))
+            out.append(.init(screen: "mortgage", label: "Paid off, at the current plan", value: payoff.monthNameYear))
         }
         return out
     }
-
-    static let monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
-                             "October", "November", "December"]
 }

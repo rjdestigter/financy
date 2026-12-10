@@ -46,7 +46,8 @@ Every state is on 2026-12-07 (`AppStates.today`), so its facts don't move from o
    ```
 
 4. Go to each fact's screen and check that the value is shown next to its label, written the same way: money as
-   `$3,184.52` or `−$1,286.44` (the minus is U+2212), and dates as the app writes them. A label that starts with an
+   `$3,184.52` or `−$1,286.44` (the minus is U+2212), and dates as the app writes them. Money and month names
+   follow the Mac's language, as on screen, so list the states on the Mac you check on. A label that starts with an
    account's name (`Rewards Visa, Today`) is on that account: pick it in the screen's account picker. A fact that
    isn't on screen, or shows a different value, is a difference to report. Say which state, screen and fact it was.
 
