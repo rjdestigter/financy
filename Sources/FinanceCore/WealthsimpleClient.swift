@@ -1,5 +1,10 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+#if canImport(Security)
 import Security
+#endif
 
 // Talks to Wealthsimple the way its own web app does, ported from ws-api (github.com/gboudreau/ws-api-python).
 // Read-only: the session is asked for the "invest.read trade.read tax.read" scope, and only two read queries are sent.
@@ -36,8 +41,10 @@ public enum WealthsimpleError: LocalizedError, Equatable {
     }
 }
 
-/// The Keychain item holding the session.
+/// The Keychain item holding the session. Off the Mac (the engine's checks on Linux), where there's no Keychain, it's
+/// kept in memory instead and gone when the program ends.
 public enum WealthsimpleKeychain {
+#if canImport(Security)
     static let service = "local.finances.app.wealthsimple"
 
     /// One item per profile (`ProfileStore.keychainAccount`), so a demo never sees your sign-in.
@@ -68,6 +75,28 @@ public enum WealthsimpleKeychain {
     }
 
     public static func delete(account: String) { SecItemDelete(query(account) as CFDictionary) }
+#else
+    private static let memory = Memory()
+
+    private final class Memory: @unchecked Sendable {
+        let lock = NSLock()
+        var sessions: [String: Data] = [:]
+    }
+
+    public static func load(account: String) -> WealthsimpleSession? {
+        let data = memory.lock.withLock { memory.sessions[account] }
+        return data.flatMap { try? JSONDecoder().decode(WealthsimpleSession.self, from: $0) }
+    }
+
+    @discardableResult
+    public static func save(_ s: WealthsimpleSession, account: String) -> Bool {
+        guard let data = try? JSONEncoder().encode(s) else { return false }
+        memory.lock.withLock { memory.sessions[account] = data }
+        return true
+    }
+
+    public static func delete(account: String) { _ = memory.lock.withLock { memory.sessions.removeValue(forKey: account) } }
+#endif
 }
 
 /// Raw JSON from the API.
