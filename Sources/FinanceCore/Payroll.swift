@@ -604,6 +604,17 @@ extension AppData {
         return PayrollEngine.pays(p, schedule: r.schedule, through: through, calendar: cal, province: settings.home)
     }
 
+    /// For an item that deposits a job's pay, the net pay of its first deposit scheduled on or after `day` (the
+    /// statement's once it's in, the pay calculator's until then): what the forecast puts into the account it's paid
+    /// into. After the job's last pay, that last one. Nil for an item that isn't a job's pay, or a job with no gross
+    /// or statements to work it out from.
+    public func netPay(ofRule r: RecurringRule, from day: Day) -> Cents? {
+        guard let job = job(forRule: r.id) else { return nil }
+        let pays = pays(of: job, through: max(day, r.schedule.start).adding(months: 13))
+        let next = pays.filter { $0.key >= day }.min { $0.key < $1.key } ?? pays.max { $0.key < $1.key }
+        return next?.value.pay.net
+    }
+
     /// A pay as lines on its deposit: pay under Salary, and each deduction under its category (negative).
     public func payLines(_ s: PayStatement) -> [LineItem] {
         s.items.filter { $0.kind != .benefit && $0.amount != 0 }.map { i in

@@ -70,6 +70,11 @@ public struct Projection: Sendable {
     /// How day-to-day spending is forecast when it follows your budget. Nil: it follows your spending estimates.
     public var budgetSpending: BudgetSpending? = nil
 
+    /// A recurring item's next payment: its own, not the payroll RRSP contribution that comes off a pay the same day.
+    public func next(ofRule id: UUID) -> ProjectedItem? {
+        items.first { $0.source == .rule(id) && !$0.id.hasPrefix("payrollRRSP") }
+    }
+
     /// The same forecast, ending sooner.
     func cut(to end: Day) -> Projection {
         guard end < through else { return self }
