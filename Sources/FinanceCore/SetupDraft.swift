@@ -481,6 +481,14 @@ public extension AppData {
         return text.components(separatedBy: id.uuidString).count == 2
     }
 
+    /// The empty account a new profile starts with, while nothing uses it: untouched, and not made empty on
+    /// purpose (an assistant's `add_account`, or a balance of zero set). The first-run setup replaces it with the
+    /// accounts the person's statements make.
+    func isUnusedStarter(_ id: UUID) -> Bool {
+        guard let a = account(id), a.waitingForBalance != true, a.balanceSetAt == nil else { return false }
+        return isUntouched(id)
+    }
+
     /// Marks a profile that's just been made as waiting for the first-run setup, and starts it on the province
     /// its Mac's time zone suggests.
     mutating func awaitSetup(timeZone identifier: String) {

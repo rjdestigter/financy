@@ -41,14 +41,12 @@ public struct SetupStatus: Sendable, Equatable {
 
 extension AppData {
     /// The accounts that are someone's own. While the first-run setup is open that leaves out the empty one a new
-    /// profile starts with, which the setup replaces with the accounts their statements make. One made empty on
-    /// purpose (`add_account`, or a balance of zero set) is theirs. Once it's finished every account is theirs, an
-    /// empty one they've added and named included.
+    /// profile starts with (`isUnusedStarter`), which the setup replaces with the accounts their statements make.
+    /// Once it's finished every account is theirs, an empty one they've added and named included.
     var accountsInUse: [Account] {
         guard settings.setupPending == true else { return accounts }
         let used = Set(transactions.map(\.accountID))
-        return accounts.filter { used.contains($0.id) || $0.balance != 0 || $0.balanceSetAt != nil || $0.waitingForBalance == true
-            || !isUntouched($0.id) }
+        return accounts.filter { used.contains($0.id) || !isUnusedStarter($0.id) }
     }
 
     /// The scheduled items that still repeat: switched on, on a repeating schedule, with a date still to come. A

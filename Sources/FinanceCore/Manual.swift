@@ -97,6 +97,8 @@ public enum Manual {
         data.accounts[i].balance = balance
         data.accounts[i].balanceDate = today
         data.accounts[i].balanceSetAt = now
+        // A balance set by hand is the account's own: a download from before it doesn't replace it.
+        data.accounts[i].waitingForBalance = nil
         if data.mortgage?.accountID == account {
             data.mortgage!.balance = -balance
             data.mortgage!.balanceDate = today

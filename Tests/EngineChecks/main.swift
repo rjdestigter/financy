@@ -224,6 +224,8 @@ run("AddAccountChecks.notTwice") { try AddAccountChecks().notTwice() }
 run("AddAccountChecks.refusals") { AddAccountChecks().refusals() }
 run("AddAccountChecks.laterStatementLandsInIt") { try AddAccountChecks().laterStatementLandsInIt() }
 run("AddAccountChecks.droppedFileLandsInIt") { try AddAccountChecks().droppedFileLandsInIt() }
+run("AddAccountChecks.setLaterStays") { try AddAccountChecks().setLaterStays() }
+run("AddAccountChecks.notTheStarter") { try AddAccountChecks().notTheStarter() }
 run("AddAccountChecks.noRows") { AddAccountChecks().noRows() }
 run("AddAccountChecks.inTheSetupStatus") { try AddAccountChecks().inTheSetupStatus() }
 run("AddAccountChecks.listed") { AddAccountChecks().listed() }

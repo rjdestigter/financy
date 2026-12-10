@@ -234,7 +234,10 @@ extension AppData {
         let stored = debt ? -value : value
         let old = f.near.daily[a.id]?.first?.balance ?? ProjectionEngine.currentBalance(a, transactions, today: today)
         func shown(_ c: Cents) -> String { debt ? "\(Money.format(-c)) owed" : Money.format(c) }
-        guard stored != old else { return AssistantResult(text: "\(a.name) already shows \(shown(stored)). Nothing changed.") }
+        // An account waiting for its first balance shows zero without holding it: zero, said, is a balance.
+        guard stored != old || a.waitingForBalance == true else {
+            return AssistantResult(text: "\(a.name) already shows \(shown(stored)). Nothing changed.")
+        }
         Manual.setBalance(a.id, to: stored, today: today, in: &self)
         var text = "\(a.name) now shows \(shown(stored)), as of today (\(today.medium))."
         // What it was is a balance the assistant hasn't been shown unless reading is on.

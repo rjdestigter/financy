@@ -84,7 +84,9 @@ turn the Financy connector off and on in it.
   changes. More than four digits is refused, so a whole card number is never kept. With a balance it's the
   account's own, as Update balance sets one (a card's or loan's is what's owed). With none, it shows zero and waits
   (`Account.waitingForBalance`): its first statement, or the first balance a dropped download gives, is its
-  balance, whatever day that's as of. Later statements and downloads find it by its name or last four digits, like
+  balance, whatever day that's as of. A balance set before then, with Update balance or `set_balance` (zero
+  included), ends the wait, and the first-run setup never takes it for the empty account a new profile starts
+  with. Later statements and downloads find it by its name or last four digits, like
   an account `add_statement` made. It isn't behind either switch, like `add_statement`: it adds something new and
   changes nothing that's there, and the banner's Undo takes it back. `get_setup_status` points to it while there
   are no accounts, and `add_statement` with no rows points to it when the account isn't in the app yet

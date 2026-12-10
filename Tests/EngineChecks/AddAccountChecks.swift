@@ -158,6 +158,38 @@ struct AddAccountChecks {
         expect(d.account(id)?.balance == -48_000 && d.account(id)?.balanceDate == Day(2026, 11, 25), "the newer balance stays")
     }
 
+    /// A balance set later, with set_balance or by hand, ends the wait: a download from before it doesn't replace
+    /// it, and zero, said outright, is recorded rather than taken for the zero it showed.
+    func setLaterStays() throws {
+        let older = [ParsedRow(accountText: "VISA 4520********4321", date: Day(2026, 11, 25), description: "CAFE", amount: -650, balance: -48_000, index: 0)]
+        var d = household()
+        d.settings.claudeActs = true
+        _ = try make(&d, card)
+        let id = d.accounts[1].id
+        let r = try d.runAssistantTool("set_balance", ["account": "Visa ••4321", "balance": 0], today: today, documents: nil, client: "Claude")
+        expect(r.banner != nil && d.account(id)?.waitingForBalance == nil && d.account(id)?.balanceSetAt != nil, r.text)
+        _ = Importer.apply(older, fileName: "visa.csv", to: &d, today: today)
+        expect(d.account(id)?.balance == 0 && d.account(id)?.balanceDate == today, "the balance set stays: \(d.account(id)?.balance ?? 0)")
+
+        var h = household()
+        _ = try make(&h, card)
+        Manual.setBalance(h.accounts[1].id, to: -12_000, today: today, in: &h)
+        expect(h.accounts[1].waitingForBalance == nil)
+        _ = Importer.apply(older, fileName: "visa.csv", to: &h, today: today)
+        expect(h.accounts[1].balance == -12_000 && h.accounts[1].balanceDate == today, "\(h.accounts[1].balance)")
+    }
+
+    /// The setup's starting account is the empty one a new profile starts with, not one made empty on purpose, so
+    /// finishing a setup that was reopened doesn't take an assistant's account for it and drop it.
+    func notTheStarter() throws {
+        var d = Seed.blank(today: today)
+        d.settings.setupPending = true
+        _ = try make(&d, card)
+        _ = try make(&d, ["name": "Store card", "kind": "creditCard", "balance": 0])
+        expect(d.isUnusedStarter(d.accounts[0].id), "the one a new profile starts with")
+        expect(!d.isUnusedStarter(d.accounts[1].id) && !d.isUnusedStarter(d.accounts[2].id), "neither made on purpose")
+    }
+
     /// A statement with no rows says what to use instead: add_account when the account isn't there yet, and
     /// set_balance when it is.
     func noRows() {
