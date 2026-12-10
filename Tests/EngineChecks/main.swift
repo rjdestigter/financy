@@ -283,6 +283,7 @@ run("WealthsimpleTests.managedAccountsAndGroupContributions") { WealthsimpleTest
 run("InvestmentReportTests.periodReturns") { InvestmentReportTests().periodReturns() }
 run("InvestmentReportTests.tfsaContributions") { InvestmentReportTests().tfsaContributions() }
 run("InvestmentReportTests.readsHoldings") { InvestmentReportTests().readsHoldings() }
+run("InvestmentReportTests.emptiedAccountLeavesHistory") { InvestmentReportTests().emptiedAccountLeavesHistory() }
 run("ProfileTests.listCreateSwitchRemove") { ProfileTests().listCreateSwitchRemove() }
 run("ProfileTests.nothingOfYours") { ProfileTests().nothingOfYours() }
 run("ProfileTests.demoIsRealistic") { ProfileTests().demoIsRealistic() }
