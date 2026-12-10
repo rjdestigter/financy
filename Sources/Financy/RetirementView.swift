@@ -266,7 +266,8 @@ struct RetirementSources: View {
                 ForEach(plan.pensions) { pen in
                     line(pen.name, "\(Money.format(pen.annual, decimals: false)) a year from \(pen.fromAge)"
                          + (pen.indexation >= 1 ? ", rising with inflation" : pen.indexation > 0 ? ", rising by \(Int((pen.indexation * 100).rounded()))% of inflation" : ", not indexed")
-                         + (pen.taxable ? ", taxed" : ", not taxed") + (pen.source.map { ". \($0)" } ?? ""))
+                         + (pen.taxable ? (pen.isPension ? ", taxed as a pension" : ", taxed, not a pension") : ", not taxed")
+                         + (pen.source.map { ". \($0)" } ?? ""))
                 }
             }
             group("Built into the app", link: nil) {
@@ -430,6 +431,9 @@ struct PensionRows: View {
                     .menuField(width: 160)
                     .help("How much it rises with inflation, before and after it starts. Some public-sector plans add 60% of inflation; many private plans add none.")
                     Toggle("Taxed", isOn: $pen.taxable).toggleStyle(.checkbox)
+                    Toggle("Pension", isOn: Binding(get: { pen.isPension }, set: { pen.pension = $0 })).toggleStyle(.checkbox)
+                        .disabled(!pen.taxable)
+                        .help("A workplace pension or an annuity: it gets the pension income amount, and from 65 up to half of it can go on a partner's return. Untick it for rent, a part-time job or other income.")
                     Spacer()
                     Button { pensions.removeAll { $0.id == pen.id } } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(.plain).foregroundStyle(Palette.mute).help("Remove")

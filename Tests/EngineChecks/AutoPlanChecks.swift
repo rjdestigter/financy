@@ -208,7 +208,14 @@ struct AutoPlanChecks {
             expect(!draws.isEmpty && !held.isEmpty && each, "\(reg.label): drawn on, with tax held back on what's above any minimum")
             tax66[reg] = f.years.first { $0.age == 66 }?.tax
         }
-        expect((tax66[.rrsp] ?? 0) > 0 && tax66[.lif] == tax66[.rrif], "the same income and pension credit: \(tax66)")
+        expect((tax66[.rrsp] ?? 0) > 0, "tax at 66: \(tax66)")
+        // With more in it, so a LIF's yearly maximum doesn't hold it back: the same income and pension credit as a RRIF.
+        let taxes = [Registration.rrif, .lif].map { reg -> [Cents] in
+            var (d, _, _, rrsp, _) = household(monthly: 350_000, rrsp: 150_000_000)
+            d.accounts[d.accounts.firstIndex { $0.id == rrsp }!].registration = reg
+            return run(d).f.years.map(\.tax)
+        }
+        expect(taxes[0].contains { $0 > 0 } && taxes[0] == taxes[1], "a LIF's withdrawals are pension income like a RRIF's")
         expect((tax66[.fhsa] ?? 0) > (tax66[.rrsp] ?? 0), "an FHSA's withdrawals aren't pension income: \(tax66)")
 
         let (lira, tfsa, plan, p, _) = with(.lira)

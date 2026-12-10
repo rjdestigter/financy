@@ -99,4 +99,20 @@ struct SeniorsChecks {
         expect(!yp.items.contains { $0.id.hasPrefix("retire|Supplement|") && $0.date < Day(2030, 6, 1) }, "no ASB while one isn't a senior")
         expect(yp.items.contains { $0.id == "retire|GIS|partner|2030-06-27" }, "Kim's from the month Kim turns 65")
     }
+
+    /// After the first year, GIS goes by the year before as the forecast has it: a RRIF's minimum that year counts.
+    func yearAfter() {
+        var pat = couple.sam
+        pat.name = "Pat"; pat.rent = 10_000; pat.cpp = 0; pat.registration = .rrif
+        var (q, ids) = couple.household(pat, nil)
+        q.settings.province = .ontario
+        let p = couple.run(q).p
+        func paid(_ y: Int, _ m: Int) -> Cents? { p.items.first { $0.id == "retire|GIS|\(Day(y, m, 27))" }?.amount }
+        let minimum = p.items.filter { $0.id.hasPrefix("retire|draw|\(ids[0])") && $0.date.year == 2027 }.reduce(0) { $0 - $1.amount }
+        expect(minimum == Cents((10_000_000 / 24.0).rounded()), "Pat's RRIF minimum at 66: \(minimum)")
+        let first = SeniorsSupplements.gis(income: 1_200, .single)
+        let second = SeniorsSupplements.gis(income: 1_200 + Double(minimum) / 100, .single)
+        expect(paid(2027, 3) == Cents((first * 100).rounded()), "2027 by the rent alone: \(String(describing: paid(2027, 3)))")
+        expect(paid(2028, 3) == Cents((second * 100).rounded()) && second < first, "2028 by 2027's, with the minimum: \(String(describing: paid(2028, 3)))")
+    }
 }

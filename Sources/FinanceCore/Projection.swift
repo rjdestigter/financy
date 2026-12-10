@@ -393,7 +393,7 @@ public enum ProjectionEngine {
                     pay(who, "OAS", "Old Age Security, from your retirement plan", { benefits.oas($0) }, 27, true, pension: false, oas: true)
                     for pen in benefits.plan.pensions {
                         pay(who, pen.name, "Pension, from your retirement plan",
-                            { a in benefits.pensions(a).first { $0.income.id == pen.id }?.amount ?? 0 }, 25, pen.taxable, pension: pen.taxable)
+                            { a in benefits.pensions(a).first { $0.income.id == pen.id }?.amount ?? 0 }, 25, pen.taxable, pension: pen.isPension)
                     }
                 }
                 let drawDay = Day(m.year, m.month, min(d.day, Day.daysIn(m.year, m.month)))
@@ -466,28 +466,16 @@ public enum ProjectionEngine {
 
         // 3e. With nothing moved by rule, your own transfers out of investments are the withdrawals: tax is held back
         //     from an RRSP's (or RRIF's, LIF's or FHSA's), and they count toward the year's income the way the plan's
-        //     own withdrawals did.
-        if scheduled, let plan {
+        //     own withdrawals did. That's worked out on each one's day, once the year's minimum is known.
+        var ownDraws: [Int: [Int]] = [:]
+        if scheduled, plan != nil {
             let byID = Dictionary(data.accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            var heldBack: [ProjectedItem] = []
             for i in items.indices {
                 let it = items[i]
                 guard it.isTransfer, it.amount < 0, case .rule = it.source, let from = byID[it.accountID], from.kind == .investment,
                       let to = it.toAccountID.flatMap({ byID[$0] }), to.kind.isCash else { continue }
-                let gross = -it.amount
-                let held = r.income(gross, from: from, on: it.date, plan: plan)
-                if held > 0 {
-                    items[i].amount = -(gross - held)
-                    items[i].detail = (it.detail.isEmpty ? "" : it.detail + " · ") + "\(Money.format(gross)) less tax held back"
-                    heldBack.append(ProjectedItem(id: "retire|held|\(it.id)", date: it.date, nominal: it.nominal, name: "Tax held back",
-                                                  detail: "On \(it.name)", accountID: from.id, amount: -held, toAccountID: nil,
-                                                  categoryID: data.categoryID(role: .incomeTax), source: .retirement, isEstimate: true,
-                                                  isTransfer: false, isLate: false, movedReason: nil))
-                }
-            }
-            if !heldBack.isEmpty {
-                items += heldBack
-                items.sort { ($0.date, $0.amount > 0 ? 0 : 1, $0.name) < ($1.date, $1.amount > 0 ? 0 : 1, $1.name) }
+                let day = today.days(until: it.date)
+                if day >= 0 && day <= nDays { ownDraws[day, default: []].append(i) }
             }
         }
 
@@ -563,15 +551,26 @@ public enum ProjectionEngine {
             if !days.isEmpty { wholes.append(Need(rule: rule, from: f, to: t, days: days)) }
         }
         // With nothing moved by rule, the money's gone on a day everything you could spend adds up to less than zero.
-        let spendable = scheduled ? list.indices.filter { [.chequing, .savings, .cash, .investment, .creditCard].contains(list[$0].kind) } : []
+        let spendable = scheduled ? list.indices.filter {
+            [.chequing, .savings, .cash, .investment, .creditCard].contains(list[$0].kind) && list[$0].registration?.isLockedIn != true
+        } : []
 
         // Accounts a yearly minimum comes out of, from the first year it does. It's paid monthly, as most RRIFs pay
         // it, on the plan's day for moving money or paying withdrawals: by each month, that month's twelfth of the
         // year's minimum has come out, counting what the plan took itself, so the year's is out by December. It lands
         // where withdrawals do, like other income.
         let minimums: [(k: Int, from: Int)] = plan.map { plan in
-            list.indices.compactMap { k in plan.firstMinimumYear(list[k].registration, owner: list[k].owner, today: today).map { (k, $0) } }
+            list.indices.compactMap { k in plan.firstMinimumYear(list[k].registration, owner: list[k].holder, today: today).map { (k, $0) } }
         } ?? []
+        // A LIF's yearly maximum, from what's in it as each year starts (this year's from today).
+        let maximums: [Int] = plan == nil ? [] : list.indices.filter { list[$0].registration?.hasMaximum == true }
+        func setMaximums(_ d: Day) {
+            guard let plan else { return }
+            for k in maximums {
+                let factor = RetirementRules.lifMaximumFactor(age: plan.age(of: list[k].holder, on: d))
+                r.maximum[list[k].id, default: [:]][d.year] = Cents((Double(max(bal[k], 0)) * factor).rounded())
+            }
+        }
         let minimumDay = min(max(automatic ? (plan?.moves?.day ?? 1) : d.day, 1), 28)
 
         // GIS and the province's supplement, paid with OAS to whoever gets it, by the year before's income. That's only
@@ -586,6 +585,7 @@ public enum ProjectionEngine {
             if k > current { delta[k][i] += amount } else { bal[k] += amount }
         }
 
+        setMaximums(today)
         for i in 0...nDays {
             let d = today.adding(days: i)
             // Last year's tax, less what was held back, is known once the year's over; it's settled on April 30.
@@ -598,8 +598,37 @@ public enum ProjectionEngine {
             // Each year's minimum, from what's in the account as it starts, by its owner's age then.
             if d.month == 1 && d.day == 1, let plan {
                 for m in minimums where d.year >= m.from {
-                    let factor = RetirementRules.rrifFactor(age: plan.age(of: list[m.k].owner, on: d))
+                    let factor = RetirementRules.rrifFactor(age: plan.age(of: list[m.k].holder, on: d))
                     r.minimum[list[m.k].id, default: [:]][d.year] = Cents((Double(max(bal[m.k], 0)) * factor).rounded())
+                }
+                setMaximums(d)
+            }
+            // Your own withdrawals today: tax held back on what's beyond the year's minimum, and no more out of a LIF
+            // than its yearly maximum lets out.
+            if let plan, let own = ownDraws[i] {
+                for j in own {
+                    let it = items[j]
+                    guard let k = slot[it.accountID], let t = it.toAccountID.flatMap({ slot[$0] }) else { continue }
+                    let from = list[k]
+                    var gross = -it.amount
+                    var detail = it.detail
+                    if let room = r.room(from, d.year), gross > room {
+                        delta[k][i] += gross - room
+                        delta[t][i] -= gross - room
+                        detail = (detail.isEmpty ? "" : detail + " · ") + "Cut to what's left of the LIF's yearly maximum"
+                        gross = room
+                    }
+                    let held = r.income(gross, from: from, on: d, plan: plan)
+                    if held > 0 {
+                        delta[t][i] -= held
+                        detail = (detail.isEmpty ? "" : detail + " · ") + "\(Money.format(gross)) less tax held back"
+                        made.append(ProjectedItem(id: "retire|held|\(it.id)", date: it.date, nominal: it.nominal, name: "Tax held back",
+                                                  detail: "On \(it.name)", accountID: from.id, amount: -held, toAccountID: nil,
+                                                  categoryID: data.categoryID(role: .incomeTax), source: .retirement, isEstimate: true,
+                                                  isTransfer: false, isLate: false, movedReason: nil))
+                    }
+                    items[j].amount = -(gross - held)
+                    items[j].detail = detail
                 }
             }
             // What's scheduled, account by account.
@@ -628,8 +657,7 @@ public enum ProjectionEngine {
                         if let t = saleSlot { credit(t, i, proceeds, after: k) }
                     }
                 }
-                if draws[k], let want = r.need[i], want > 0, bal[k] > 0 {
-                    let take = min(want, bal[k])
+                if draws[k], let want = r.need[i], want > 0, bal[k] > 0, case let take = min(want, bal[k], r.room(a, d.year) ?? want), take > 0 {
                     bal[k] -= take
                     r.need[i] = want - take
                     for it in r.withdraw(take, from: a, on: d, data: data) {
@@ -669,7 +697,8 @@ public enum ProjectionEngine {
                     var left = want
                     for s in auto.sources where left > 0 && bal[s] > 0 {
                         let a = list[s]
-                        let gross = min(bal[s], a.taxedWithdrawals ? RetirementDrawdown.grossFor(net: left) : left)
+                        let gross = min(bal[s], r.grossFor(net: left, from: a, year: d.year), r.room(a, d.year) ?? bal[s])
+                        guard gross > 0 else { continue }
                         let its = r.withdraw(gross, from: a, on: d, data: data)
                         let got = -(its.first?.amount ?? 0)
                         bal[s] -= gross
@@ -686,23 +715,28 @@ public enum ProjectionEngine {
                                               accountID: cash.id, amount: -amount, toAccountID: list[e].id, categoryID: nil,
                                               source: .retirement, isEstimate: true, isTransfer: true, isLate: false, movedReason: nil))
                 }
-                // Still overdrawn: there's nothing left anywhere to take from.
-                if bal[c] < 0 { shortDays.append(d) }
             }
             // Whole-balance transfers: everything in the account goes. Out of an RRSP into a bank account it's a
             // withdrawal, with tax held back; into another investment it isn't.
             for n in wholes {
                 guard let nominal = n.days[i], bal[n.from] > 0 else { continue }
-                let a = list[n.from], gross = bal[n.from], id = "\(n.rule.id)|\(nominal)"
+                let a = list[n.from], id = "\(n.rule.id)|\(nominal)"
+                // Out of a LIF into a bank account, only as much as its yearly maximum lets out.
+                let gross = list[n.to].kind.isCash ? min(bal[n.from], r.room(a, d.year) ?? bal[n.from]) : bal[n.from]
+                guard gross > 0 else { continue }
+                let whole = gross == bal[n.from]
                 var held: Cents = 0
                 if list[n.to].kind.isCash { held = r.income(gross, from: a, on: d, plan: plan) }
                 bal[n.from] -= gross
                 bal[n.to] += gross - held
                 // The month's growth so far goes with it, so nothing is left behind to be paid in at month end.
-                accrued[n.to] += accrued[n.from]
-                accrued[n.from] = 0
+                if whole {
+                    accrued[n.to] += accrued[n.from]
+                    accrued[n.from] = 0
+                }
                 made.append(ProjectedItem(id: id, date: d, nominal: nominal, name: n.rule.name,
-                                          detail: "Everything in \(a.name)" + (held > 0 ? " · \(Money.format(gross)) less tax held back" : ""),
+                                          detail: (whole ? "Everything in \(a.name)" : "What's left of \(a.name)'s yearly maximum")
+                                              + (held > 0 ? " · \(Money.format(gross)) less tax held back" : ""),
                                           accountID: a.id, amount: -(gross - held), toAccountID: list[n.to].id, categoryID: n.rule.categoryID,
                                           source: .rule(n.rule.id), isEstimate: true, isTransfer: true, isLate: false, movedReason: nil))
                 if held > 0 {
@@ -726,7 +760,8 @@ public enum ProjectionEngine {
                         let want = cushion - low
                         guard want >= 100, bal[n.from] > 0 else { continue }
                         let a = list[n.from]
-                        let gross = min(bal[n.from], a.taxedWithdrawals ? RetirementDrawdown.grossFor(net: want) : want)
+                        let gross = min(bal[n.from], r.grossFor(net: want, from: a, year: d.year), r.room(a, d.year) ?? bal[n.from])
+                        guard gross > 0 else { continue }
                         let held = r.income(gross, from: a, on: d, plan: plan)
                         bal[n.from] -= gross
                         bal[c] += gross - held
@@ -755,9 +790,10 @@ public enum ProjectionEngine {
             if d.day == 27, let plan, let c = intoSlot, !seniors.isEmpty {
                 let gets = seniors.map { $0.oas($0.plan.age(on: d)) > 0 }
                 if gets.contains(true) {
-                    let year = d.year - 1 > today.year ? d.year - 1 : today.year + 1
-                    let test = year == today.year + 1 ? firstTest : (tests[year] ?? r.testIncome(year: year, today: today))
-                    tests[year] = test
+                    // The year before, once it's all in the forecast; until then, next year's as scheduled.
+                    let year = d.year - 1
+                    let test = year <= today.year ? firstTest : (tests[year] ?? r.testIncome(year: year, today: today))
+                    if year > today.year { tests[year] = test }
                     let people = test.prefix(seniors.count)
                     let income = max(0, people.reduce(0) { $0 + $1.net - SeniorsSupplements.payExempt($1.pay) })
                     let alberta = max(0, people.reduce(0) { $0 + $1.net - min($1.pay, 3_600) })
@@ -795,6 +831,9 @@ public enum ProjectionEngine {
                 }
             }
             if scheduled, spendable.reduce(0, { $0 + bal[$1] }) < 0 { shortDays.append(d) }
+            // An automatic plan's everyday account still overdrawn once the day's money is in (a minimum, GIS):
+            // there's nothing left anywhere to take from.
+            if let auto, i >= auto.start, bal[auto.cash] < 0 { shortDays.append(d) }
             // Interest, and the day's closing balances.
             let monthEnd = d.day == Day.daysIn(d.year, d.month)
             for k in list.indices {
@@ -903,6 +942,21 @@ struct RetirementForecastState {
     /// What has to come out of each RRIF (and LIF, and RRSP from 72) in a year, and what's been taken out so far.
     var minimum: [UUID: [Int: Cents]] = [:]
     var drawn: [UUID: [Int: Cents]] = [:]
+    /// The most that can come out of each LIF in a year.
+    var maximum: [UUID: [Int: Cents]] = [:]
+
+    /// What can still come out of `a` this year: what's left of a LIF's yearly maximum. Nil: no limit.
+    func room(_ a: Account, _ year: Int) -> Cents? {
+        guard let most = maximum[a.id]?[year] else { return nil }
+        return max(0, most - (drawn[a.id]?[year] ?? 0))
+    }
+
+    /// What to take out of `a` for `net` to reach the bank: nothing's held back on what's still owing of the year's
+    /// minimum, and tax is on the rest.
+    func grossFor(net: Cents, from a: Account, year: Int) -> Cents {
+        guard a.taxedWithdrawals, withhold else { return net }
+        return RetirementDrawdown.grossFor(net: net, untaxed: (minimum[a.id]?[year] ?? 0) - (drawn[a.id]?[year] ?? 0))
+    }
 
     init() {}
     init(plan: RetirementPlan, into: UUID, order: [UUID], withhold: Bool, drawDetail: String? = nil) {
@@ -937,13 +991,13 @@ struct RetirementForecastState {
     /// It goes on its owner's return, half on each for a joint account.
     mutating func income(_ gross: Cents, from a: Account, on d: Day, plan: RetirementPlan?) -> Cents {
         let y = d.year
-        let owners = plan?.returns(a.owner) ?? [(0, 1)]
+        let owners = plan?.returns(a.holder) ?? [(0, 1)]
         func part(_ c: Cents, _ share: Double) -> Cents { share == 1 ? c : Cents((Double(c) * share).rounded()) }
         guard a.taxedWithdrawals else {
             if a.taxedShare > 0 { for (who, share) in owners { add(who, y, taxed: true) { $0.taxable += part(gross / 4, share) } } }
             return 0
         }
-        let pension = a.registration?.isPensionIncome == true && plan.map({ $0.age(of: a.owner, on: d) >= 65 }) == true
+        let pension = a.registration?.isPensionIncome == true && plan.map({ $0.age(of: a.holder, on: d) >= 65 }) == true
         for (who, share) in owners {
             add(who, y, taxed: true) { $0.taxable += part(gross, share); if pension { $0.pension += part(gross, share) } }
         }

@@ -28,6 +28,9 @@ public struct RetirementIncome: Codable, Hashable, Sendable, Identifiable {
     /// Keeps up with inflation. When it doesn't, it buys a little less each year.
     public var indexed: Bool
     public var taxable: Bool
+    /// A pension (or annuity): it counts for the pension income amount, and can be split with a partner. Nil: a
+    /// pension when it's taxed. False for rent, a part-time job and other income.
+    public var pension: Bool? = nil
     /// The share of inflation it rises by, from today (a deferred pension too): 0.6 for a plan that adds 60% of Alberta inflation.
     /// Nil: all of it when `indexed`, none when not.
     public var indexShare: Double? = nil
@@ -35,6 +38,8 @@ public struct RetirementIncome: Codable, Hashable, Sendable, Identifiable {
     public var source: String? = nil
 
     public var indexation: Double { indexShare ?? (indexed ? 1 : 0) }
+    /// Counts as pension income on the return: the pension income amount, and splitting with a partner.
+    public var isPension: Bool { taxable && pension != false }
 
     public init(id: UUID = UUID(), name: String, annual: Cents, fromAge: Int, toAge: Int? = nil, indexed: Bool = true, taxable: Bool = true,
                 indexShare: Double? = nil, source: String? = nil) {
@@ -429,6 +434,12 @@ public struct RetirementDrawdown: Codable, Hashable, Sendable {
         }
         return Cents((Double(net) / 0.7).rounded(.up))
     }
+
+    /// The same when the first `untaxed` of it has nothing held back: what's still owing of a RRIF's yearly minimum.
+    public static func grossFor(net: Cents, untaxed: Cents) -> Cents {
+        let free = max(0, untaxed)
+        return net <= free ? max(0, net) : free + grossFor(net: net - free)
+    }
 }
 
 /// The figures the forecast takes as given. Each can be changed on the Retirement screen; the defaults are for 2026.
@@ -504,6 +515,17 @@ public enum RetirementRules {
         let from71: [Double] = [0.0528, 0.0540, 0.0553, 0.0567, 0.0582, 0.0598, 0.0617, 0.0636, 0.0658, 0.0682, 0.0708, 0.0738,
                                 0.0771, 0.0808, 0.0851, 0.0899, 0.0955, 0.1021, 0.1099, 0.1192, 0.1306, 0.1449, 0.1634, 0.1879]
         return age >= 95 ? 0.20 : from71[age - 71]
+    }
+
+    /// The most of a LIF's value at the start of a year that can come out that year, by age then: what a payment
+    /// for each year to 90 would be at 6%, the formula most provinces and the federal rules use while long-term
+    /// rates are below 6%, and all of it from 90. Some let more out when last year's returns were higher, and the
+    /// first year's is cut to the months left; neither is worked out.
+    public static func lifMaximumFactor(age: Int) -> Double {
+        let n = 90 - age
+        guard n > 1 else { return 1 }
+        let v = 1 / 1.06
+        return (1 - v) / (1 - pow(v, Double(n)))
     }
 
     /// CPP a year from `start` (60 to 70), given what it'd be at 65: 0.6% less a month before 65, 0.7% more after.
@@ -1034,9 +1056,9 @@ extension AppData {
         // Take-home pay with no job behind it: its tax is off already, so it only sets the bracket the rest falls in.
         var settledPay = taxable
         let takeHomeRules = takeHomePayIDs
-        var pensionTaxed = Dictionary(plan.pensions.map { ($0.name, $0.taxable) }, uniquingKeysWith: { a, _ in a })
+        var pensionTaxed = Dictionary(plan.pensions.map { ($0.name, (taxed: $0.taxable, pension: $0.isPension)) }, uniquingKeysWith: { a, _ in a })
         for pen in plan.partner?.pensions ?? [] where pensionTaxed[plan.partnerItem(pen.name)] == nil {
-            pensionTaxed[plan.partnerItem(pen.name)] = pen.taxable
+            pensionTaxed[plan.partnerItem(pen.name)] = (pen.taxable, pen.isPension)
         }
         let ruleOwners = Dictionary(self.rules.map { ($0.id, $0.owner) }, uniquingKeysWith: { a, _ in a })
         let byID = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -1050,8 +1072,8 @@ extension AppData {
             let real = deflate(it.amount, on: it.date)
             // Income taken out of an account goes on its owner's return.
             func fromAccount(_ gross: Cents, _ from: Account?, share taxed: Double) {
-                let pension = from?.registration?.isPensionIncome == true && plan.age(of: from?.owner, on: it.date) >= 65
-                for (who, share) in plan.returns(from?.owner) {
+                let pension = from?.registration?.isPensionIncome == true && plan.age(of: from?.holder, on: it.date) >= 65
+                for (who, share) in plan.returns(from?.holder) {
                     taxable[i][who] += Double(gross) * taxed * share
                     if pension { pensionIncome[i][who] += Double(gross) * share }
                 }
@@ -1082,9 +1104,10 @@ extension AppData {
                     sold = it
                 } else if it.id.hasPrefix("retire|HomeSale|") {
                     proceeds = it
-                } else if let taxed = pensionTaxed[it.name], it.amount > 0 {
+                } else if let kind = pensionTaxed[it.name], it.amount > 0 {
                     years[i].pensions += real
-                    if taxed { taxable[i][who] += Double(real); pensionIncome[i][who] += Double(real) }
+                    if kind.taxed { taxable[i][who] += Double(real) }
+                    if kind.pension { pensionIncome[i][who] += Double(real) }
                 }
             case .mortgagePayment, .mortgageExtra:
                 years[i].spending -= real
@@ -1161,7 +1184,7 @@ extension AppData {
                 let settled = settledPay[i][who] / 100
                 return RetirementRules.ReturnYear(income: taxable[i][who] / 100 + settled, pension: pensionIncome[i][who] / 100,
                                                   oas: oasBy[i][who] / 100, settled: settled,
-                                                  age: who == 0 ? years[i].age : plan.partner!.age(on: plan.birthday(years[i].age)))
+                                                  age: who == 0 ? years[i].age : plan.partner!.age(on: Day(years[i].year, 12, 31)))
             }
             let tax = RetirementRules.householdTax(people, split: plan.splitPension != false,
                                                    clawbackFrom: Double(rules.oasClawbackFrom) / 100, in: taxTables).tax

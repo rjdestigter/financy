@@ -297,6 +297,15 @@ run("CoupleChecks.pensionSplitting") { CoupleChecks().pensionSplitting() }
 run("CoupleChecks.owners") { CoupleChecks().owners() }
 run("SeniorsChecks.formulas") { SeniorsChecks().formulas() }
 run("SeniorsChecks.inTheForecast") { SeniorsChecks().inTheForecast() }
+run("SeniorsChecks.yearAfter") { SeniorsChecks().yearAfter() }
+run("CoupleChecks.pensionKinds") { CoupleChecks().pensionKinds() }
+run("CoupleChecks.jointRegistered") { CoupleChecks().jointRegistered() }
+run("CoupleChecks.partnerTurns65") { CoupleChecks().partnerTurns65() }
+run("RetirementLimitsChecks.lifMaximum") { RetirementLimitsChecks().lifMaximum() }
+run("RetirementLimitsChecks.lockedIn") { RetirementLimitsChecks().lockedIn() }
+run("RetirementLimitsChecks.ownWithdrawals") { RetirementLimitsChecks().ownWithdrawals() }
+run("RetirementLimitsChecks.grossUpPastMinimum") { RetirementLimitsChecks().grossUpPastMinimum() }
+run("RetirementLimitsChecks.shortDays") { RetirementLimitsChecks().shortDays() }
 run("AutoPlanChecks.grossUp") { AutoPlanChecks().grossUp() }
 run("AutoPlanChecks.timeline") { AutoPlanChecks().timeline() }
 run("AutoPlanChecks.helpers") { AutoPlanChecks().helpers() }

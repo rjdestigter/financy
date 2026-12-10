@@ -393,8 +393,12 @@ struct AccountsEditor: View {
                                     }
                                 }
                                 if a.kind.earns {
-                                    Field(label: "Registration", hint: "How the retirement plan taxes what comes out: all of it from an RRSP, RRIF, LIF or FHSA, none from a TFSA. Nothing comes out of a LIRA until it's a LIF. A RRIF's or LIF's yearly minimum comes out from next year, and an RRSP's from the year you turn 72. Contribution room isn't worked out.") {
-                                        Picker("Registration", selection: b.registration) {
+                                    Field(label: "Registration", hint: "How the retirement plan taxes what comes out: all of it from an RRSP, RRIF, LIF or FHSA, none from a TFSA. Nothing comes out of a LIRA until it's a LIF. A RRIF's or LIF's yearly minimum comes out from next year, and an RRSP's from the year you turn 72; no more than a LIF's yearly maximum does. Contribution room isn't worked out.") {
+                                        // A registered account is one person's, so a joint mark doesn't stay on one.
+                                        Picker("Registration", selection: Binding(get: { a.registration }, set: {
+                                            b.wrappedValue.registration = $0
+                                            if $0 != nil && b.wrappedValue.owner == .joint { b.wrappedValue.owner = nil }
+                                        })) {
                                             Text("Not registered").tag(Registration?.none)
                                             ForEach(Registration.allCases, id: \.self) { Text("\($0.label): \($0.meaning)").tag(Optional($0)) }
                                         }
@@ -403,7 +407,7 @@ struct AccountsEditor: View {
                                     // Whose return what comes out goes on, once the plan has a partner.
                                     if let plan = store.data.retirement, plan.partner != nil, a.taxedShare > 0 {
                                         Field(label: "Whose", hint: "Whose tax return what comes out of it goes on in the retirement plan. A registered account is one person's; a joint one outside a plan is split in half.") {
-                                            Picker("Whose", selection: b.owner) {
+                                            Picker("Whose", selection: Binding(get: { a.holder == .you ? nil : a.holder }, set: { b.wrappedValue.owner = $0 })) {
                                                 Text("Yours").tag(Owner?.none)
                                                 Text(plan.partnerName + "'s").tag(Optional(Owner.partner))
                                                 if a.registration == nil { Text("Joint, half each").tag(Optional(Owner.joint)) }

@@ -159,4 +159,49 @@ struct CoupleChecks {
                "an RRSP's minimum by its owner's age")
         expect(plan.partnerItem("CPP") == "Your partner's CPP", "a partner with no name")
     }
+
+    /// Only a pension is split and gets the pension income amount: not rent or a part-time job entered beside it.
+    func pensionKinds() {
+        expect(RetirementIncome(name: "P", annual: 1, fromAge: 65).isPension, "a pension when it's taxed")
+        expect(!RetirementIncome(name: "R", annual: 1, fromAge: 65, taxable: false).isPension, "not when it isn't")
+        var a = alex, b = sam
+        // Nothing in either one's registered account, so the income below is all that could be split.
+        a.saved = 0; b.saved = 0
+        func owed(_ pension: Bool?, split: Bool) -> Cents {
+            var (d, _) = household(a, b, split: split)
+            d.retirement?.pensions[0].pension = pension
+            let o = owing(run(d).p)
+            return (2027...2040).reduce(0) { $0 + (o[$1] ?? 0) }
+        }
+        let rent = (apart: owed(false, split: false), split: owed(false, split: true))
+        let pension = (apart: owed(nil, split: false), split: owed(nil, split: true))
+        expect(rent.apart == rent.split, "income that isn't a pension isn't split: \(rent)")
+        expect(pension.split < pension.apart - 1_000_00, "a pension is: \(pension)")
+        expect(rent.apart > pension.apart, "and only a pension gets the pension income amount: \(rent.apart) \(pension.apart)")
+    }
+
+    /// A registered account is one person's: a joint mark left on one counts as yours.
+    func jointRegistered() {
+        var a = Account(name: "RRIF", kind: .investment, balance: 0, balanceDate: today)
+        a.owner = .joint
+        expect(a.holder == .joint, "outside a plan, half each")
+        a.registration = .rrif
+        expect(a.holder == .you, "inside one, yours")
+        var (d, ids) = household(alex, sam)
+        let mine = owing(run(d).p)
+        d.accounts[d.accounts.firstIndex { $0.id == ids[0] }!].owner = .joint
+        expect(owing(run(d).p) == mine, "Alex's RRIF marked joint is still Alex's")
+    }
+
+    /// The year's table takes your partner's age at the end of the year, as the April 30 bill does: Sam turning 65
+    /// in June gets the age amount that year in both.
+    func partnerTurns65() {
+        var b = sam
+        b.birth = Day(1962, 6, 15)
+        let c = run(household(alex, b).data)
+        let bill = owing(c.p), table = tableTax(c.f)
+        for y in 2027...2030 {
+            expect(abs((bill[y] ?? 0) - (table[y] ?? 0)) <= 2, "\(y): \(bill[y] ?? 0) billed, \(table[y] ?? 0) in the table")
+        }
+    }
 }

@@ -169,7 +169,8 @@ Then make `PayrollTables.year(_:_:)` return the new tables for that year and car
   from canada.ca. A plan whose owner has changed these on the Plan screen keeps its own figures; every other plan
   picks up the new defaults.
 - `RetirementRules.rrifFactor`: the CRA's prescribed RRIF factors ("Chart – Prescribed factors"). They rarely
-  change.
+  change. `RetirementRules.lifMaximumFactor` uses 6%, the floor in most provinces' LIF formula; if long-term
+  Government of Canada bond rates rise above 6%, it needs that year's rate.
 - `SeniorsSupplements`: GIS and the provincial supplements. GIS's base and top-up come from the published
   maximums and income limits on canada.ca's "Old Age Security payment amounts"; Ontario's GAINS rate tables list GIS
   by income too, and `SeniorsChecks.formulas` checks against rows of them, so update those rows with the figures.

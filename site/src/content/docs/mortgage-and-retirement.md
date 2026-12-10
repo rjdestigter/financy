@@ -37,8 +37,8 @@ One forecast of all your money through retirement, in today's dollars, across ev
 
 - CPP, OAS, pensions, tax and a home sale included, and GIS for modest incomes, with Alberta's, Ontario's or
   Saskatchewan's own benefit for seniors.
-- RRSPs, RRIFs, LIFs and FHSAs taxed as they come out, with each year's RRIF minimum from 72. A LIRA is left
-  alone until it's a LIF.
+- RRSPs, RRIFs, LIFs and FHSAs taxed as they come out, with each year's RRIF minimum from 72 and no more out of a
+  LIF than its yearly maximum. A LIRA is left alone until it's a LIF.
 - A partner with their own CPP, OAS, pensions and tax return. Mark which accounts and income are theirs, and pension
   income is split between you when it lowers your tax.
 - Conservative, expected and optimistic returns side by side.

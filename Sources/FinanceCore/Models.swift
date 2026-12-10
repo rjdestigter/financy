@@ -100,6 +100,9 @@ public enum Registration: String, Codable, CaseIterable, Sendable {
     /// Locked in until it's moved to a LIF: the forecast takes nothing out of it.
     public var isLockedIn: Bool { self == .lira }
 
+    /// At most a yearly maximum can come out: a LIF's.
+    public var hasMaximum: Bool { self == .lif }
+
     /// Withdrawals count as pension income from 65, for the pension income amount: a RRIF's and a LIF's, and an
     /// RRSP's as they would once it's a RRIF.
     public var isPensionIncome: Bool { [.rrsp, .rrif, .lif].contains(self) }
@@ -153,6 +156,9 @@ public struct Account: Identifiable, Codable, Hashable, Sendable {
     /// Whose it is, once the retirement plan has a partner: what comes out goes on their return. A registered account
     /// is one person's; a joint one outside a plan is split in half. Nil is yours.
     public var owner: Owner? = nil
+    /// Whose return what comes out goes on: `owner`, except that a registered account is one person's, so a joint
+    /// mark left on one counts as yours.
+    public var holder: Owner? { registration != nil && owner == .joint ? .you : owner }
     /// The Wealthsimple account this one is kept up to date from.
     public var wealthsimpleID: String? = nil
     /// Yearly rates for the conservative and optimistic forecasts; nil works them out from `interestRate`.

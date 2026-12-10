@@ -271,8 +271,17 @@ schedule withdrawals.
   (1 ÷ (90 − age) to 70; 5.28% at 71 rising to 20% from 95). It applies to a RRIF or LIF from next year, and to an
   RRSP from the year you turn 72, since it has to become a RRIF by the end of the year you turn 71. It's paid a
   twelfth a month on the plan's day, counting what the plan took from the account itself, into the account
-  withdrawals go to. Nothing is held back on it, only on what's taken above it. Leaving an account unticked doesn't
-  stop its minimum.
+  withdrawals go to. Nothing is held back on it, only on what's taken above it, so a withdrawal for spending is only
+  grossed up for tax past what the minimum still owes. Your own scheduled withdrawals are counted on their own day,
+  once that year's minimum is known. Leaving an account unticked doesn't stop its minimum.
+- **A LIF's yearly maximum** (`RetirementRules.lifMaximumFactor`): no more than what's in it on January 1 (today, for
+  this year) times what a payment for each year to 90 would be at 6%, all of it from 89, comes out in a year, by any
+  route: the plan's own withdrawals, as-needed and whole-balance transfers to a bank account, and your own scheduled
+  ones, which are cut to it. That's the formula most provinces and the federal rules use while long-term rates are
+  below 6%. Not worked out: the greater maximum some allow when last year's returns were higher, and the first
+  year's cut to the months left.
+- **Short** means the everyday account (or, with nothing moved by rule, everything that can be spent, a LIRA left
+  out) ends a day below zero, after the day's minimum and GIS are in.
 - **One thing can go wrong**: every account together can't cover what you spend. That's the only warning, with the
   age. An account running empty isn't one; the next takes over.
 
@@ -306,8 +315,9 @@ today's dollars at the plan's inflation:
   paid by their own age. Accounts (`Account.owner`) and income items (`RecurringRule.owner`) say whose they are: what
   comes out of them goes on that person's return, half on each for a joint account outside a plan, and an RRSP's
   yearly minimum follows its owner's age. Each year is two returns, each with its own credits and OAS clawback
-  (`RetirementRules.householdTax`). Pension income (a workplace pension at any age; RRSP, RRIF and LIF withdrawals
-  from 65) can be split, up to half of either's moving to the other's return, and the forecast moves as much as
+  (`RetirementRules.householdTax`). A registered account is one person's, so a joint mark left on one counts as
+  yours (`Account.holder`). Pension income (a workplace pension at any age, but not other income entered beside it,
+  such as rent or a part-time job: `RetirementIncome.pension`; RRSP, RRIF and LIF withdrawals from 65) can be split, up to half of either's moving to the other's return, and the forecast moves as much as
   lowers the two together (`RetirementPlan.splitPension`, on unless it's turned off). The plan still runs to your
   age, and the spending is the household's.
 - **GIS and the province's seniors' benefit** (`SeniorsSupplements`) are paid monthly with OAS, to whoever gets
