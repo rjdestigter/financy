@@ -518,30 +518,35 @@ public enum PayrollEngine {
         return out
     }
 
-    /// Every pay from the first statement's year through `through`: the statement where there is one, otherwise the
-    /// forecast, keyed by the pay's scheduled date.
+    /// Every pay from the first statement's year through `through`. `scheduled` has one for each pay day, keyed by its
+    /// scheduled date: the statement where there is one, otherwise the forecast. `between` has the statements that
+    /// aren't any pay day's: a bonus or back pay paid on a day of its own.
     public static func pays(_ p: PayrollProfile, schedule: Schedule, through: Day, calendar cal: BusinessCalendar,
-                            province: Province) -> [Day: (pay: PayStatement, isStatement: Bool)] {
-        guard !p.statements.isEmpty || !p.salary.isEmpty else { return [:] }
+                            province: Province) -> (scheduled: [Day: (pay: PayStatement, isStatement: Bool)], between: [PayStatement]) {
+        guard !p.statements.isEmpty || !p.salary.isEmpty else { return ([:], []) }
         // A job without statements is worked out from its salary, from the year the item starts.
         let firstYear = p.statements.map(\.payDate.year).min() ?? schedule.start.year
-        var out: [Day: (PayStatement, Bool)] = [:]
-        var ytd = PayYearToDate(), year = firstYear
+        // Which statement is which pay day's comes first, so the ones left over are known.
+        var days: [(date: Day, nominal: Day?, statement: PayStatement?)] = []
         var used = Set<UUID>()
         for o in schedule.occurrences(from: Day(firstYear, 1, 1), through: through, calendar: cal) {
-            if o.actual.year != year { year = o.actual.year; ytd = PayYearToDate() }
-            if let s = p.statement(near: o.actual), !used.contains(s.id) {
-                used.insert(s.id)
-                ytd.add(s)
-                out[o.nominal] = (s, true)
-            } else {
-                // Before the newest statement too: a pay whose statement isn't in still counts for the year.
-                let f = forecast(p, payDate: o.actual, ytd: ytd, startsOn: schedule.start, province: province)
-                ytd.add(f)
-                out[o.nominal] = (f, false)
-            }
+            let s = p.statement(near: o.actual).flatMap { used.insert($0.id).inserted ? $0 : nil }
+            days.append((s?.payDate ?? o.actual, o.nominal, s))
         }
-        return out
+        let between = p.statements.filter { !used.contains($0.id) && $0.payDate <= through }
+        days += between.map { ($0.payDate, nil, $0) }
+        // Then in date order, so each pay's CPP and EI follow from everything paid before it that year.
+        days.sort { $0.date < $1.date }
+        var out: [Day: (pay: PayStatement, isStatement: Bool)] = [:]
+        var ytd = PayYearToDate(), year = firstYear
+        for d in days {
+            if d.date.year != year { year = d.date.year; ytd = PayYearToDate() }
+            // Before the newest statement too: a pay whose statement isn't in still counts for the year.
+            let pay = d.statement ?? forecast(p, payDate: d.date, ytd: ytd, startsOn: schedule.start, province: province)
+            ytd.add(pay)
+            if let nominal = d.nominal { out[nominal] = (pay, d.statement != nil) }
+        }
+        return (out, between)
     }
 }
 
@@ -630,14 +635,26 @@ extension AppData {
         }
     }
 
-    /// Every pay of your main job, statement or forecast, keyed by scheduled date.
+    /// Your main job's pay for each scheduled pay day, statement or forecast, keyed by scheduled date.
     public func pays(through: Day) -> [Day: (pay: PayStatement, isStatement: Bool)] {
         payroll.map { pays(of: $0, through: through) } ?? [:]
     }
 
-    /// Every pay of a job, statement or forecast, keyed by scheduled date.
+    /// A job's pay for each scheduled pay day, statement or forecast, keyed by scheduled date. A statement between pay
+    /// days isn't here: `allPays` has those too.
     public func pays(of p: PayrollProfile, through: Day) -> [Day: (pay: PayStatement, isStatement: Bool)] {
-        guard let r = rule(p.ruleID) else { return [:] }
+        payrollPays(p, through: through).scheduled
+    }
+
+    /// Everything a job pays: each scheduled pay, and the statements between pay days (a bonus on its own, back pay).
+    /// For adding up what was earned and taken off.
+    public func allPays(of p: PayrollProfile, through: Day) -> [(pay: PayStatement, isStatement: Bool)] {
+        let all = payrollPays(p, through: through)
+        return Array(all.scheduled.values) + all.between.map { ($0, true) }
+    }
+
+    private func payrollPays(_ p: PayrollProfile, through: Day) -> (scheduled: [Day: (pay: PayStatement, isStatement: Bool)], between: [PayStatement]) {
+        guard let r = rule(p.ruleID) else { return ([:], []) }
         let first = p.statements.map(\.payDate.year).min() ?? r.schedule.start.year
         // Down to `through` too: matching activity from years before the first statement asks about pays back then.
         let cal = BusinessCalendar(years: (min(first, through.year) - 1)...(through.year + 1), settings: settings)
@@ -707,7 +724,7 @@ extension AppData {
     public func payrollPlan(from first: Day, through last: Day) -> [UUID: Cents] {
         var out: [UUID: Cents] = [:]
         for j in jobs {
-            for (_, v) in pays(of: j, through: last.adding(days: 7)) where v.pay.payDate >= first && v.pay.payDate <= last {
+            for v in allPays(of: j, through: last.adding(days: 7)) where v.pay.payDate >= first && v.pay.payDate <= last {
                 for l in payLines(v.pay) where l.amount < 0 {
                     if let c = l.categoryID { out[c, default: 0] += -l.amount }
                 }
@@ -726,7 +743,7 @@ extension AppData {
         var paying = 0
         var cpp: Cents = 0, cpp2: Cents = 0, ei: Cents = 0
         for j in jobs {
-            let these = pays(of: j, through: Day(year, 12, 31)).values.filter { $0.pay.payDate.year == year }
+            let these = allPays(of: j, through: Day(year, 12, 31)).filter { $0.pay.payDate.year == year }
             if !these.isEmpty { paying += 1 }
             all += these
             // One employer stops at the maximums. Pays worked out before a statement can add up to more than its
