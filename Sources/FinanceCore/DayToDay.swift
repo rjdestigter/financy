@@ -34,4 +34,26 @@ extension AppData {
         rules.filter { $0.isEstimate && $0.direction == .expense && $0.runs(on: today, settings: settings) }
             .reduce(0) { $0 + ($1.perMonth(on: today) ?? 0) }
     }
+
+    /// About how much comes in and goes out a month by scheduled items, for Scheduled's "In each month" and "Out
+    /// each month" (without the mortgage): items that are on and haven't ended by `today`. Pay worked out on Pay
+    /// counts the deposit the forecast in `projection` has next.
+    public func scheduledPerMonth(_ projection: Projection, today: Day) -> (income: Cents, out: Cents) {
+        func perMonth(_ r: RecurringRule) -> Cents {
+            let from: Day = projection.next(ofRule: r.id)?.nominal ?? today
+            let a: Cents = netPay(ofRule: r, from: from) ?? r.typicalPayment(from: today)
+            switch r.schedule.recurrence {
+            case .weekly(let w, _): return a * 52 / max(w, 1) / 12
+            case .monthly: return a
+            case .twiceMonthly: return a * 2
+            case .yearly: return a / 12
+            default: return 0
+            }
+        }
+        // Items still running, or yet to start; not ones that have ended, whose last payment is behind us.
+        let counted = rules.filter { $0.runs(on: max(today, $0.schedule.start), settings: settings) }
+        let income: Cents = counted.filter { $0.direction == .income }.reduce(0) { $0 + perMonth($1) }
+        let out: Cents = counted.filter { $0.direction != .income }.reduce(0) { $0 + perMonth($1) }
+        return (income, out)
+    }
 }
