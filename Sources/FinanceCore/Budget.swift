@@ -1,5 +1,23 @@
 import Foundation
 
+/// Where a category's money sits on the Budget screen.
+public enum BudgetKind: String, Codable, CaseIterable, Sendable {
+    /// Bills, the mortgage, loan payments and what comes off your pay: planned by your schedule, nothing to decide.
+    case fixed
+    /// Spending you decide day by day: groceries, takeout, fun.
+    case dayToDay
+    /// Costs that come once or twice a year, saved for a little each month.
+    case setAside
+
+    public var label: String {
+        switch self {
+        case .fixed: "Bills and fixed"
+        case .dayToDay: "Day to day"
+        case .setAside: "Set aside"
+        }
+    }
+}
+
 /// One category in a month's budget, with the categories inside it.
 public struct BudgetNode: Identifiable, Hashable, Sendable {
     public var category: Category
@@ -8,10 +26,13 @@ public struct BudgetNode: Identifiable, Hashable, Sendable {
     public var ownSpent: Cents
     /// Still scheduled this month for this category itself.
     public var ownScheduled: Cents
-    /// Planned for this category itself: its bills this month when bills are filed under it, otherwise its budget.
+    /// Planned for this category itself: its bills this month when bills are filed under it, its scheduled payments
+    /// when it's fixed and they come to more than its budget, otherwise its budget.
     public var ownPlanned: Cents
     /// Planned from its bills (received, or estimated), or from the mortgage schedule, rather than a budget you set.
     public var auto: AutoPlan?
+    /// Where this category's own money shows on the Budget screen.
+    public var kind: BudgetKind = .dayToDay
     public var fromBills: Bool { auto == .bills }
 
     public enum AutoPlan: Sendable { case bills, mortgage, payroll }
@@ -25,6 +46,47 @@ public struct BudgetNode: Identifiable, Hashable, Sendable {
     public var hasActivity: Bool { planned != 0 || spent != 0 || scheduled != 0 }
     /// Budget, spending or scheduled items on the category itself, apart from what's inside it.
     public var hasOwnActivity: Bool { ownPlanned != 0 || ownSpent != 0 || ownScheduled != 0 }
+
+    /// Only the parts of this branch of one kind: its own figures count when it's that kind, and the categories inside
+    /// it that are (or hold some that are) stay. Nil when nothing in the branch is that kind.
+    public func only(_ k: BudgetKind) -> BudgetNode? {
+        var n = self
+        n.children = children.compactMap { $0.only(k) }
+        if kind != k { n.ownSpent = 0; n.ownScheduled = 0; n.ownPlanned = 0 }
+        // A category of this kind stays even with nothing in it yet, so it can be planned; one with categories inside
+        // it stays only for what's in it, unless something is filed under it directly.
+        let keepsItself = kind == k && (hasOwnActivity || children.isEmpty)
+        return keepsItself || !n.children.isEmpty ? n : nil
+    }
+
+    /// This category and everything inside it, depth first.
+    public var flattened: [BudgetNode] { [self] + children.flatMap(\.flattened) }
+}
+
+/// A day-to-day plan and the spending it covers: a category with a plan of its own, and the day-to-day categories
+/// inside it that have none, which share it.
+public struct BudgetEnvelope: Identifiable, Hashable, Sendable {
+    public var node: BudgetNode
+    public var planned: Cents
+    public var spent: Cents
+    public var scheduled: Cents
+    /// The category and those sharing its plan.
+    public var categories: [UUID]
+    public var id: UUID { node.id }
+    public var left: Cents { planned - spent - scheduled }
+    /// How many categories inside it share its plan.
+    public var sharing: Int { categories.count - 1 }
+}
+
+/// Money a scheduled transfer moves into savings or an investment account this month.
+public struct SavingsLine: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var date: Day
+    public var amount: Cents
+    /// Already moved (recorded), rather than still to come.
+    public var done: Bool
+    public var toAccountID: UUID?
 }
 
 public struct BudgetMonth: Sendable {
@@ -34,12 +96,67 @@ public struct BudgetMonth: Sendable {
     public var incomeReceived: Cents
     public var incomeExpected: Cents
     public var uncategorizedSpent: Cents
+    /// Scheduled transfers into savings and investments, done and still to come.
+    public var savings: [SavingsLine] = []
+    /// Money carried into this month (or out of it) by covering overspending and closing months.
+    public var carried: Cents = 0
+    /// Day-to-day spending (including what has no category yet) on each day of the month, 1 through its last.
+    public var spentByDay: [Cents] = []
 
     public var income: Cents { incomeReceived + incomeExpected }
     public var budgeted: Cents { groups.reduce(0) { $0 + $1.planned } }
     public var spent: Cents { groups.reduce(0) { $0 + $1.spent } }
     public var scheduled: Cents { groups.reduce(0) { $0 + $1.scheduled } }
-    public var leftToAssign: Cents { income - budgeted }
+
+    /// Every category, depth first.
+    public var allNodes: [BudgetNode] { groups.flatMap(\.flattened) }
+    /// The branches holding categories of one kind, with only that kind's figures.
+    public func groups(_ k: BudgetKind) -> [BudgetNode] { groups.compactMap { $0.only(k) } }
+    private func own(_ k: BudgetKind) -> [BudgetNode] { allNodes.filter { $0.kind == k } }
+
+    public var savingsTotal: Cents { savings.reduce(0) { $0 + $1.amount } }
+    /// Bills and fixed costs: each at its plan, or at what it comes to once that's more.
+    public var fixed: Cents { own(.fixed).reduce(0) { $0 + max($1.ownPlanned, $1.ownSpent + $1.ownScheduled) } }
+    public var fixedPaid: Cents { own(.fixed).reduce(0) { $0 + $1.ownSpent } }
+    /// Put away for costs that come once or twice a year.
+    public var forLater: Cents { own(.setAside).reduce(0) { $0 + $1.ownPlanned } }
+    public var setAside: Cents { savingsTotal + forLater }
+    /// What's left for day-to-day spending once everything else is taken care of.
+    public var yoursToSpend: Cents { income - fixed - setAside + carried }
+    public var dayToDayPlanned: Cents { own(.dayToDay).reduce(0) { $0 + $1.ownPlanned } }
+    /// Spent day to day, counting spending that has no category yet.
+    public var dayToDaySpent: Cents { own(.dayToDay).reduce(0) { $0 + $1.ownSpent } + uncategorizedSpent }
+    public var dayToDayScheduled: Cents { own(.dayToDay).reduce(0) { $0 + $1.ownScheduled } }
+    /// Yours to spend, less what's spent and still scheduled day to day.
+    public var left: Cents { yoursToSpend - dayToDaySpent - dayToDayScheduled }
+    /// Yours to spend that no day-to-day category is planned for yet (negative: the plans come to more).
+    public var unplanned: Cents { yoursToSpend - dayToDayPlanned }
+    public var daysInMonth: Int { Day.daysIn(month.year, month.month) }
+
+    /// Day-to-day plans, in category order. A day-to-day category with no plan of its own shares the plan of the
+    /// nearest day-to-day category above it that has one, so a group planned as a whole is judged as a whole.
+    public var envelopes: [BudgetEnvelope] {
+        var out: [BudgetEnvelope] = []
+        func walk(_ n: BudgetNode, holder: Int?) {
+            var h: Int? = nil
+            if n.kind == .dayToDay {
+                if let holder, n.ownPlanned == 0 {
+                    out[holder].spent += n.ownSpent
+                    out[holder].scheduled += n.ownScheduled
+                    out[holder].categories.append(n.id)
+                    h = holder
+                } else {
+                    out.append(BudgetEnvelope(node: n, planned: n.ownPlanned, spent: n.ownSpent, scheduled: n.ownScheduled,
+                                              categories: [n.id]))
+                    h = out.count - 1
+                }
+            }
+            for c in n.children { walk(c, holder: h) }
+        }
+        for g in groups { walk(g, holder: nil) }
+        // A heading with nothing of its own and nothing sharing it isn't a plan.
+        return out.filter { $0.planned != 0 || $0.spent != 0 || $0.scheduled != 0 || $0.node.children.isEmpty }
+    }
 }
 
 /// Something that counts toward a category in a month: a transaction, one line of a split one, or a scheduled item.
@@ -63,8 +180,11 @@ public enum BudgetEngine {
         let first = month.firstOfMonth, last = month.lastOfMonth
         var out: [BudgetEntry] = []
         let mortgageAccounts = Set(data.accounts.filter { $0.kind == .mortgage }.map(\.id))
-        // The mortgage account's side of a payment isn't counted: the payment is, where the money left.
-        for t in data.transactions where t.date >= first && t.date <= last && !mortgageAccounts.contains(t.accountID) {
+        let savings = data.savingsRules
+        // The mortgage account's side of a payment isn't counted: the payment is, where the money left. Nor is money
+        // moved into savings, which is set aside.
+        for t in data.transactions where t.date >= first && t.date <= last && !mortgageAccounts.contains(t.accountID)
+            && t.ruleID.map({ savings[$0] == nil }) ?? true {
             for (i, a) in t.allocations.enumerated() {
                 guard let c = a.categoryID, categories.contains(c), a.amount != 0 else { continue }
                 out.append(BudgetEntry(id: "\(t.id)|\(i)", date: t.date, payee: t.payee,
@@ -76,6 +196,7 @@ public enum BudgetEngine {
         out.sort { $0.date > $1.date }
         var scheduled: [BudgetEntry] = []
         for it in p.items where it.date >= max(first, p.today) && it.date <= last {
+            if case .rule(let r) = it.source, savings[r] != nil { continue }
             for (i, a) in it.allocations.enumerated() {
                 guard let c = a.categoryID, categories.contains(c), a.amount != 0 else { continue }
                 scheduled.append(BudgetEntry(id: "\(it.id)|\(i)", date: it.date, payee: it.name,
@@ -92,22 +213,53 @@ public enum BudgetEngine {
         var incomeIn = 0, incomeExp = 0, uncategorized = 0
         let incomeCats = Set(data.categories.filter(\.isIncome).map(\.id))
         let mortgageAccounts = Set(data.accounts.filter { $0.kind == .mortgage }.map(\.id))
+        let savingsRules = data.savingsRules
+        let regularRules = data.regularRuleIDs
+        // What the schedule's regular payments come to under each category this month, done and to come.
+        var fromSchedule: [UUID: Cents] = [:]
+        // Each day's spending by category (nil: no category yet), for the day-to-day running total.
+        var byDay: [(day: Int, category: UUID?, amount: Cents)] = []
+        var savings: [SavingsLine] = []
         for t in data.transactions where t.date >= first && t.date <= last && !mortgageAccounts.contains(t.accountID) {
+            // Money moved into savings by a scheduled transfer is set aside, not income or spending.
+            if let r = t.ruleID, let rule = savingsRules[r] {
+                if t.accountID == rule.accountID && t.amount < 0 {
+                    savings.append(SavingsLine(id: t.id.uuidString, name: rule.name, date: t.date, amount: -t.amount,
+                                               done: true, toAccountID: rule.toAccountID))
+                }
+                continue
+            }
             // A split transaction counts each line under its own category.
             for a in t.allocations {
                 guard let c = a.categoryID else {
-                    if !t.isTransfer && a.amount < 0 { uncategorized += -a.amount }
+                    if !t.isTransfer && a.amount < 0 {
+                        uncategorized += -a.amount
+                        byDay.append((t.date.day, nil, -a.amount))
+                    }
                     continue
                 }
-                if incomeCats.contains(c) { incomeIn += a.amount } else { spent[c, default: 0] += -a.amount }
+                if incomeCats.contains(c) { incomeIn += a.amount; continue }
+                spent[c, default: 0] += -a.amount
+                byDay.append((t.date.day, c, -a.amount))
+                if let r = t.ruleID, regularRules.contains(r) { fromSchedule[c, default: 0] += -a.amount }
             }
         }
         for it in p.items where it.date >= max(first, p.today) && it.date <= last {
+            if case .rule(let r) = it.source, let rule = savingsRules[r] {
+                if it.accountID == rule.accountID {
+                    savings.append(SavingsLine(id: it.id, name: rule.name, date: it.date, amount: abs(it.amount), done: false,
+                                               toAccountID: rule.toAccountID))
+                }
+                continue
+            }
             for a in it.allocations {
                 guard let c = a.categoryID else { continue }
-                if incomeCats.contains(c) { incomeExp += a.amount } else { sched[c, default: 0] += -a.amount }
+                if incomeCats.contains(c) { incomeExp += a.amount; continue }
+                sched[c, default: 0] += -a.amount
+                if case .rule(let r) = it.source, regularRules.contains(r) { fromSchedule[c, default: 0] += -a.amount }
             }
         }
+        savings.sort { $0.date < $1.date }
         // Categories bills are filed under are planned from the bills paid this month, not a budget.
         let billCats = data.billCategories
         let billPlan = data.billPlan(from: first, through: last)
@@ -117,27 +269,101 @@ public enum BudgetEngine {
         // And what comes off your pay, from your pay statements and the pay calculator.
         let payCats = data.payrollCategories
         let payPlan = payCats.isEmpty ? [:] : data.payrollPlan(from: first, through: last)
+        let regularMonthly = data.regularMonthly(around: first)
         // Archived categories drop out unless something this month is still filed under them.
         func node(_ c: Category) -> BudgetNode? {
             let auto: BudgetNode.AutoPlan? = payCats.contains(c.id) ? .payroll : mortgageCats.contains(c.id) ? .mortgage
                 : billCats.contains(c.id) ? .bills : nil
-            let planned = switch auto {
+            let kind = data.budgetKind(c, auto: auto != nil, regularMonthly: regularMonthly[c.id] ?? 0)
+            let own = data.planned(c, in: first)
+            let planned: Cents = switch auto {
             case .payroll: payPlan[c.id] ?? 0
             case .mortgage: mortgagePlan[c.id] ?? 0
             case .bills: billPlan[c.id] ?? 0
-            case nil: c.monthlyBudget
+            case nil: kind == .fixed ? max(own, fromSchedule[c.id] ?? 0) : own
             }
             let n = BudgetNode(category: c, children: data.children(of: c.id).compactMap(node),
                                ownSpent: spent[c.id] ?? 0, ownScheduled: sched[c.id] ?? 0,
-                               ownPlanned: planned, auto: auto)
+                               ownPlanned: planned, auto: auto, kind: kind)
             return c.isArchived && !n.hasActivity ? nil : n
         }
         let groups = data.topCategories.filter { !$0.isIncome }.compactMap(node)
-        return BudgetMonth(month: first, groups: groups, incomeReceived: incomeIn, incomeExpected: incomeExp,
-                           uncategorizedSpent: uncategorized)
+        var b = BudgetMonth(month: first, groups: groups, incomeReceived: incomeIn, incomeExpected: incomeExp,
+                            uncategorizedSpent: uncategorized, savings: savings, carried: data.carried(into: first))
+        let dayToDay = Set(b.allNodes.filter { $0.kind == .dayToDay }.map(\.id))
+        var days = [Cents](repeating: 0, count: b.daysInMonth)
+        for e in byDay where e.category.map(dayToDay.contains) ?? true { days[e.day - 1] += e.amount }
+        b.spentByDay = days
+        return b
     }
 }
 
+extension AppData {
+    /// Scheduled transfers from a cash account into savings or an investment account, by id.
+    var savingsRules: [UUID: RecurringRule] {
+        var out: [UUID: RecurringRule] = [:]
+        for r in rules where r.direction == .transfer {
+            guard let to = account(r.toAccountID), to.kind == .savings || to.kind == .investment,
+                  let from = account(r.accountID), from.kind == .chequing || from.kind == .cash else { continue }
+            out[r.id] = r
+        }
+        return out
+    }
+
+    /// Payments the schedule makes at least monthly, for a known amount: what makes a category fixed.
+    var regularRuleIDs: Set<UUID> {
+        Set(rules.filter { r in
+            r.isActive && !r.isEstimate && r.direction != .income && (r.schedule.recurrence.perYear ?? 0) >= 12
+        }.map(\.id))
+    }
+
+    /// What those regular payments come to in a typical month, by category, at the amounts of this month.
+    func regularMonthly(around month: Day) -> [UUID: Cents] {
+        let ids = regularRuleIDs
+        var out: [UUID: Cents] = [:]
+        let mid = month.firstOfMonth.adding(days: 14)
+        for r in rules where ids.contains(r.id) {
+            guard let c = r.categoryID, savingsRules[r.id] == nil else { continue }
+            let perYear = r.schedule.recurrence.perYear ?? 12
+            out[c, default: 0] += r.amount.amount(on: mid) * perYear / 12
+        }
+        return out
+    }
+
+    /// Where a category shows on the Budget screen: where you put it, otherwise set aside when it's irregular, fixed
+    /// when it's planned from bills, the mortgage or your pay, or when regular scheduled payments make up most of its
+    /// budget, and day to day otherwise.
+    public func budgetKind(_ c: Category, auto: Bool, regularMonthly scheduled: Cents) -> BudgetKind {
+        if let k = c.budgetKind { return k }
+        if c.isIrregular { return .setAside }
+        if auto { return .fixed }
+        if scheduled > 0 && (c.monthlyBudget == 0 || scheduled * 4 >= c.monthlyBudget * 3) { return .fixed }
+        return .dayToDay
+    }
+
+    /// "2026-12", the key for a month's own plan.
+    public static func monthKey(_ d: Day) -> String { String(format: "%04d-%02d", d.year, d.month) }
+
+    /// A category's own plan for a month: that month's plan if it has one, otherwise its monthly budget, plus what
+    /// covering overspending moved into or out of it.
+    public func planned(_ c: Category, in month: Day) -> Cents {
+        basePlan(c, in: month) + (budgetBook?.total(.plan(c.id), in: month) ?? 0)
+    }
+
+    /// The plan you set for a month, before covering: its own plan, otherwise the plan in place then.
+    public func basePlan(_ c: Category, in month: Day) -> Cents {
+        let key = AppData.monthKey(month)
+        if let v = c.monthPlans?[key] { return v }
+        if let since = c.planSince, key < since, let h = c.planHistory, !h.isEmpty {
+            let keys = h.keys.sorted()
+            return h[keys.last { $0 <= key } ?? keys[0]] ?? c.monthlyBudget
+        }
+        return c.monthlyBudget
+    }
+
+    /// Money moved into a month's day-to-day spending from another month, or out of it.
+    public func carried(into month: Day) -> Cents { budgetBook?.total(.room, in: month) ?? 0 }
+}
 extension AppData {
     /// Where bills are filed: each template line's category, or its recurring item's for a line without one.
     public var billCategories: Set<UUID> {

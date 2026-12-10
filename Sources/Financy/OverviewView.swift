@@ -713,14 +713,25 @@ struct BudgetGlance: View {
 
     var body: some View {
         let b = BudgetEngine.month(store.data, projection: store.projection, month: store.today)
-        let groups = b.groups.filter { !$0.category.isIrregular && $0.planned > 0 }
+        let pace = BudgetEngine.pace(b, today: store.today)
+        let fraction = Double(pace.dayOfMonth) / Double(b.daysInMonth)
+        // Day-to-day spending only: bills and set-asides plan themselves.
+        let groups = b.groups(.dayToDay).filter { $0.planned > 0 }
             .map { (name: $0.category.name, color: $0.category.colorKey, planned: $0.planned, spent: $0.spent, sched: $0.scheduled) }
             .sorted { $0.planned > $1.planned }
         PageSection(title: "\(store.today.monthName) budget") {
             LinkButton(title: "Open") { store.open(.budget) }
         } content: {
             VStack(alignment: .leading, spacing: 14) {
-                ForEach(groups.prefix(7), id: \.name) { g in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(Money.format(abs(b.left), decimals: false)).font(Typo.stat).monospacedDigit()
+                            .foregroundStyle(b.left >= 0 ? Palette.ink : Palette.warn)
+                        Text(b.left >= 0 ? "left to spend" : "over").font(Typo.secondary).foregroundStyle(Palette.mute)
+                    }
+                    Text(paceNote(pace)).font(Typo.secondary).foregroundStyle(Palette.mute)
+                }
+                ForEach(groups.prefix(6), id: \.name) { g in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(g.name).font(Typo.body).foregroundStyle(Palette.ink)
@@ -729,11 +740,22 @@ struct BudgetGlance: View {
                              + Text(" of \(Money.format(g.planned, decimals: false))").foregroundColor(Palette.faint))
                                 .font(Typo.secondary).monospacedDigit()
                         }
-                        ProgressBar(spent: g.spent, scheduled: g.sched, planned: g.planned, color: Palette.group(g.color), height: 5)
+                        ProgressBar(spent: g.spent, scheduled: g.sched, planned: g.planned, color: Palette.group(g.color), height: 5,
+                                    tick: fraction)
                     }
                 }
-                Text("Solid is spent, light is still scheduled this month.").font(Typo.label).foregroundStyle(Palette.faint)
+                Text("Day to day. The tick is where you'd be on pace today.").font(Typo.label).foregroundStyle(Palette.faint)
             }
+        }
+    }
+
+    func paceNote(_ p: BudgetPace) -> String {
+        switch p.status {
+        case .over: "More is spent and scheduled than you have this month."
+        case .fast(_, let mostly): "A bit ahead of pace\(mostly.map { ", mostly in \($0)" } ?? "")."
+        case .slow, .onPace: "About \(Money.format(p.perWeek, decimals: false)) a week to the end of the month."
+        case .nothingToSpend: "Bills and set-asides take everything coming in."
+        case .ahead, .finished: ""
         }
     }
 }

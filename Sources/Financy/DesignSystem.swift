@@ -91,6 +91,8 @@ extension Store {
 enum Typo {
     /// The one big number on a page.
     static let hero = Font.system(size: 30, weight: .bold)
+    /// The one number a screen is built around, such as what's yours to spend on Budget.
+    static let display = Font.system(size: 40, weight: .bold)
     /// Words next to the big number.
     static let heroAside = Font.system(size: 17, weight: .semibold)
     /// Section titles.
@@ -567,13 +569,15 @@ struct EmptyState: View {
     }
 }
 
-/// Progress against a plan: solid is spent, lighter is still scheduled, orange once over.
+/// Progress against a plan: solid is spent, lighter is still scheduled, orange once over. A tick, when given, marks
+/// where spending would be on pace today, as a fraction of the plan.
 struct ProgressBar: View {
     var spent: Cents
     var scheduled: Cents
     var planned: Cents
     var color: Color = Palette.ink
     var height: CGFloat = 6
+    var tick: Double? = nil
 
     var body: some View {
         GeometryReader { g in
@@ -592,9 +596,113 @@ struct ProgressBar: View {
                     // Where the plan ends.
                     Rectangle().fill(Palette.bg).frame(width: 2).offset(x: w * CGFloat(planned) / CGFloat(total) - 1)
                 }
+                if let tick, planned > 0 {
+                    let x = w * CGFloat(Double(planned) * min(max(tick, 0), 1)) / CGFloat(total)
+                    RoundedRectangle(cornerRadius: 1).fill(Palette.ink.opacity(0.5)).frame(width: 2, height: height + 8)
+                        .offset(x: x - 1)
+                }
             }
         }
         .frame(height: height)
+    }
+}
+
+/// A box around a group of related things, beside the main content.
+struct Card<Content: View>: View {
+    /// Filled instead of outlined, for something that needs doing.
+    var fill: Color? = nil
+    var spacing: CGFloat = 8
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing) { content }
+            .padding(.horizontal, 16).padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(fill ?? Color.clear))
+            .overlay { if fill == nil { RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line) } }
+    }
+}
+
+/// Spending through a month, against an even pace up to the plan: dashed grey is the even pace, the solid line is
+/// what's been spent, and a dashed line in the accent colour runs from today to the plan at the month's end.
+struct PaceChart: View {
+    /// The running total at the end of each day so far.
+    var cumulative: [Cents]
+    var days: Int
+    var plan: Cents
+    /// Day of the month today is, when the month is under way.
+    var today: Int?
+    var color: Color = Palette.acc
+    var spentLabel: String
+    var paceLabel: String?
+    var planLabel: String
+    var startLabel: String
+    var endLabel: String
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            let left: CGFloat = 2, right = w - 6, top: CGFloat = 22, bottom = h - 24
+            let peak = max(plan, cumulative.max() ?? 0, 1)
+            let x = { (day: Int) -> CGFloat in left + (right - left) * CGFloat(day) / CGFloat(max(days, 1)) }
+            let y = { (v: Cents) -> CGFloat in bottom - (bottom - top) * CGFloat(max(v, 0)) / CGFloat(peak) }
+            let last = cumulative.count
+            let end = CGPoint(x: x(last), y: y(cumulative.last ?? 0))
+            let planPoint = CGPoint(x: x(days), y: y(plan))
+            // Labels sit to the right of today until it's late in the month.
+            let labelsLeft = CGFloat(last) / CGFloat(max(days, 1)) > 0.7
+            ZStack(alignment: .topLeading) {
+                Path { p in p.move(to: CGPoint(x: left, y: bottom)); p.addLine(to: CGPoint(x: right, y: bottom)) }
+                    .stroke(Palette.line)
+                if plan > 0 {
+                    Path { p in p.move(to: CGPoint(x: left, y: bottom)); p.addLine(to: planPoint) }
+                        .stroke(Palette.faint, style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+                }
+                if let today {
+                    Path { p in p.move(to: CGPoint(x: x(today), y: top - 10)); p.addLine(to: CGPoint(x: x(today), y: bottom)) }
+                        .stroke(Palette.ink.opacity(0.18))
+                    if plan > 0 && last < days {
+                        Path { p in p.move(to: end); p.addLine(to: planPoint) }
+                            .stroke(Palette.acc.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                    }
+                }
+                if last > 0 {
+                    Path { p in
+                        p.move(to: CGPoint(x: left, y: bottom))
+                        for (i, v) in cumulative.enumerated() { p.addLine(to: CGPoint(x: x(i + 1), y: y(v))) }
+                    }
+                    .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                    if let today, plan > 0 {
+                        let paceY = y(plan * today / max(days, 1))
+                        Circle().fill(Palette.bg).overlay(Circle().stroke(Palette.faint, lineWidth: 1.5))
+                            .frame(width: 6, height: 6).position(x: x(today), y: paceY)
+                    }
+                    Circle().fill(color).frame(width: 9, height: 9).position(end)
+                }
+                if plan > 0 { Circle().fill(Palette.acc).frame(width: 7, height: 7).position(planPoint) }
+
+                Text(planLabel).font(Typo.secondary).foregroundStyle(Palette.acc).monospacedDigit()
+                    .frame(width: 200, alignment: .trailing).position(x: right - 100, y: 6)
+                if last > 0 {
+                    VStack(alignment: labelsLeft ? .trailing : .leading, spacing: 4) {
+                        Text(spentLabel).font(Typo.secondaryMedium).foregroundStyle(color)
+                        if let paceLabel { Text(paceLabel).font(Typo.secondary).foregroundStyle(Palette.mute) }
+                    }
+                    .monospacedDigit()
+                    .frame(width: 150, alignment: labelsLeft ? .trailing : .leading)
+                    .position(x: labelsLeft ? end.x - 85 : end.x + 85, y: min(max(end.y + 8, top + 34), bottom - 18))
+                }
+                Text(startLabel).font(Typo.secondary).foregroundStyle(Palette.mute)
+                    .frame(width: 80, alignment: .leading).position(x: left + 40, y: h - 8)
+                if let today, today > 3 && today < days - 3 {
+                    Text("Today").font(Typo.secondary).foregroundStyle(Palette.ink).position(x: x(today), y: h - 8)
+                }
+                Text(endLabel).font(Typo.secondary).foregroundStyle(Palette.mute)
+                    .frame(width: 80, alignment: .trailing).position(x: right - 40, y: h - 8)
+            }
+        }
+        .frame(height: 150)
+        .accessibilityElement()
+        .accessibilityLabel("\(spentLabel)\(paceLabel.map { ", \($0)" } ?? ""), \(planLabel)")
     }
 }
 

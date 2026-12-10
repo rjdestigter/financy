@@ -22,7 +22,7 @@ and the CRA's figures, or with a professional, before you act on it.
   has, files transactions by payee, and matches them to what was scheduled.
 - **Scheduled items**: pay, bills, transfers and one-time items. Dates move off weekends and your province's
   holidays the way banks and payroll move them.
-- **Budget**: planned, spent and still to come for each category, month by month.
+- **Budget**: what's yours to spend once bills and savings are taken care of, how it's pacing, and pots for the costs that come once or twice a year.
 - **Bills**: utility bills line by line, with an estimate of the next one from your own usage and prices.
 - **Pay**: each pay statement, forecast pays with CPP, EI and income tax worked out the CRA's way, and the year's
   tax against what's been withheld.

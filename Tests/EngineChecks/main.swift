@@ -299,9 +299,22 @@ run("ScheduledMovesChecks.asNeeded") { ScheduledMovesChecks().asNeeded() }
 run("ScheduledMovesChecks.playing") { ScheduledMovesChecks().playing() }
 run("ScheduledMovesChecks.wholeBalance") { ScheduledMovesChecks().wholeBalance() }
 run("ScheduledMovesChecks.workingYearTax") { ScheduledMovesChecks().workingYearTax() }
+run("BudgetPlanChecks.addsUp") { BudgetPlanChecks().addsUp() }
+run("BudgetPlanChecks.pace") { BudgetPlanChecks().pace() }
+run("BudgetPlanChecks.covering") { BudgetPlanChecks().covering() }
+run("BudgetPlanChecks.closing") { BudgetPlanChecks().closing() }
+run("BudgetPlanChecks.pots") { BudgetPlanChecks().pots() }
+run("BudgetPlanChecks.planning") { BudgetPlanChecks().planning() }
+run("BudgetPlanChecks.fromHistory") { BudgetPlanChecks().fromHistory() }
+run("BudgetPlanChecks.datedPlans") { BudgetPlanChecks().datedPlans() }
+run("BudgetPlanChecks.potFunding") { BudgetPlanChecks().potFunding() }
+run("BudgetPlanChecks.mergingKeepsTheBook") { BudgetPlanChecks().mergingKeepsTheBook() }
+run("BudgetPlanChecks.buildingABudget") { BudgetPlanChecks().buildingABudget() }
+run("BudgetPlanChecks.partlyFiled") { BudgetPlanChecks().partlyFiled() }
 run("DayToDayChecks.onlySpendingInEffectToday") { DayToDayChecks().onlySpendingInEffectToday() }
 run("DayToDayChecks.demoIsItsWeeklyEstimate") { DayToDayChecks().demoIsItsWeeklyEstimate() }
 if CommandLine.arguments.contains("report") { report() }
+if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }
 if CommandLine.arguments.contains("demo") { demoReport() }
 if CommandLine.arguments.contains("demo-bills") { demoBillReport() }

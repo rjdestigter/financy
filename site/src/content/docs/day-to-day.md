@@ -55,10 +55,17 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
 
 ## Budget
 
-![The Budget screen: categories with planned, spent and scheduled amounts](../../assets/screens/budget.jpg)
+![The Budget screen: what's left to spend, how it's pacing, and day-to-day categories beside bills and money set aside](../../assets/screens/budget.jpg)
 
-Planned, spent and still to come for each category, month by month.
+One number to work from: what's yours to spend this month, and how much of it is left.
 
-- The month's income, and what's left to assign.
-- Categories and subcategories, each with its own bar.
-- Step back and forward through the months.
+- What's coming in, less bills and fixed costs and what's set aside, is yours to spend. Bills plan themselves from
+  your schedule, so only day-to-day spending needs a plan.
+- A chart and a sentence say whether spending is on pace, and about how much a week gets you to the end of the month.
+- Each day-to-day category has a bar, with a tick where you'd be on pace today. Click a planned amount to change it,
+  with what you spent in past months to go by.
+- When a category goes over, cover it from one with room, or from next month.
+- Money set aside for costs that come once or twice a year builds up in pots, which say when they'll fall short.
+- Spending with no category yet is counted, with last time's category offered.
+- Close a month to choose where what was left goes, or switch to until payday.
+- New to budgeting? Build a budget from what you spent in the last three months.

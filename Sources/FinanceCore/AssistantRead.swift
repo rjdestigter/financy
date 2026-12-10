@@ -55,7 +55,7 @@ extension AssistantTools {
                             "through": ["type": "string", "description": "yyyy-mm-dd, the last day. The same day as `from` when left out."]]],
          "annotations": ["readOnlyHint": true]],
         ["name": "get_budget",
-         "description": "A month's budget as the app's Budget screen shows it: income received and still expected, and for each category what's budgeted, spent so far, still to come this month (scheduled bills and payments) and left. \(needsSwitch)",
+         "description": "A month's budget as the app's Budget screen shows it: what's coming in, less bills and fixed costs and what's set aside (savings transfers and pots for irregular costs), is yours to spend day to day; how much of that is left, how spending is pacing, and for each category what's planned, spent so far, still to come this month (scheduled bills and payments) and left. \(needsSwitch)",
          "inputSchema": ["type": "object",
                          "properties": ["month": ["type": "string", "description": "yyyy-mm. This month when left out."]]],
          "annotations": ["readOnlyHint": true]]
@@ -223,11 +223,16 @@ extension AppData {
             }
             month = Day(parts[0], parts[1], 1)
         }
-        let b = BudgetEngine.month(self, projection: f.covering(month.lastOfMonth), month: month)
+        let p = f.covering(month.lastOfMonth)
+        let b = BudgetEngine.month(self, projection: p, month: month)
+        func section(_ k: BudgetKind) -> String {
+            switch k { case .fixed: "billsAndFixed"; case .dayToDay: "dayToDay"; case .setAside: "setAside" }
+        }
         func node(_ n: BudgetNode) -> [String: Any]? {
             guard n.hasActivity else { return nil }
             var o: [String: Any] = ["category": n.category.name, "budgeted": AppData.dollars(n.planned), "spent": AppData.dollars(n.spent),
-                                    "stillToCome": AppData.dollars(n.scheduled), "left": AppData.dollars(n.left)]
+                                    "stillToCome": AppData.dollars(n.scheduled), "left": AppData.dollars(n.left),
+                                    "section": section(n.kind)]
             switch n.auto {
             case .bills?: o["budgetedFrom"] = "the bills due this month"
             case .mortgage?: o["budgetedFrom"] = "the mortgage schedule"
@@ -239,16 +244,55 @@ extension AppData {
             return o
         }
         let name = "\(Day.monthNames[month.month - 1]) \(month.year)"
+        let pots: [[String: Any]] = BudgetEngine.pots(self, projection: p, month: min(month, today.firstOfMonth)).map { pot in
+            var o: [String: Any] = ["category": pot.path, "monthly": AppData.dollars(pot.monthly), "balance": AppData.dollars(pot.balance)]
+            if let t = pot.target, let due = pot.due {
+                o["next"] = ["amount": AppData.dollars(t), "due": due.description, "short": AppData.dollars(pot.short)] as [String: Any]
+                if let m = pot.neededMonthly { o["monthlyToCoverIt"] = AppData.dollars(m) }
+            }
+            return o
+        }
         var out: [String: Any] = [
             "month": String(format: "%04d-%02d", month.year, month.month), "today": today.description,
             "income": ["received": AppData.dollars(b.incomeReceived), "stillExpected": AppData.dollars(b.incomeExpected),
                        "total": AppData.dollars(b.income)] as [String: Any],
+            "billsAndFixed": ["total": AppData.dollars(b.fixed), "paid": AppData.dollars(b.fixedPaid)] as [String: Any],
+            "setAside": ["total": AppData.dollars(b.setAside), "forLater": AppData.dollars(b.forLater),
+                         "savings": b.savings.map { ["name": $0.name, "date": $0.date.description, "amount": AppData.dollars($0.amount),
+                                                     "moved": $0.done] as [String: Any] },
+                         "pots": pots] as [String: Any],
+            "yoursToSpend": AppData.dollars(b.yoursToSpend),
+            "dayToDay": ["planned": AppData.dollars(b.dayToDayPlanned), "spent": AppData.dollars(b.dayToDaySpent),
+                         "stillToCome": AppData.dollars(b.dayToDayScheduled), "left": AppData.dollars(b.left),
+                         "notPlannedYet": AppData.dollars(b.unplanned)] as [String: Any],
             "budgeted": AppData.dollars(b.budgeted), "spent": AppData.dollars(b.spent), "stillToCome": AppData.dollars(b.scheduled),
-            "leftToAssign": AppData.dollars(b.leftToAssign),
             "categories": b.groups.compactMap(node)
         ]
+        if b.carried != 0 { out["fromOtherMonths"] = AppData.dollars(b.carried) }
         if b.uncategorizedSpent != 0 { out["spentWithNoCategory"] = AppData.dollars(b.uncategorizedSpent) }
-        out["notes"] = ["`left` is budgeted less spent less still to come. `leftToAssign` is income less everything budgeted."]
+        if let c = budgetBook?.closing(month) {
+            out["closed"] = ["leftover": AppData.dollars(c.leftover), "wentTo": c.destination] as [String: Any]
+        }
+        let pace = BudgetEngine.pace(b, today: today)
+        switch pace.status {
+        case .over(let by): out["pace"] = ["status": "over", "by": AppData.dollars(by)] as [String: Any]
+        case .fast(let by, let mostly):
+            var o: [String: Any] = ["status": "aheadOfPace", "by": AppData.dollars(by)]
+            if let mostly { o["mostlyIn"] = mostly }
+            out["pace"] = o
+        case .slow(let by): out["pace"] = ["status": "underPace", "by": AppData.dollars(by)] as [String: Any]
+        case .onPace: out["pace"] = ["status": "onPace"]
+        case .nothingToSpend: out["pace"] = ["status": "nothingToSpend"]
+        case .ahead, .finished: break
+        }
+        if case .finished = pace.status {} else if month <= today {
+            out["pace"] = (out["pace"] as? [String: Any] ?? [:]).merging(
+                ["spentByTodayOnPace": AppData.dollars(pace.expectedByToday), "perWeekToEndOfMonth": AppData.dollars(pace.perWeek),
+                 "daysLeft": pace.daysLeft]) { a, _ in a }
+        }
+        out["notes"] = ["`yoursToSpend` is income less bills and fixed costs less what's set aside, plus what came from other months. `dayToDay.left` is that less day-to-day spending (including spending with no category yet) and what's still scheduled.",
+                        "Each category's `section` says where the Budget screen shows it. A category's `left` is what's budgeted less spent less still to come.",
+                        "Pots hold money set aside for irregular costs: `balance` is what's in one now, and `next` is the next scheduled payment from it."]
         return AssistantResult(text: AppData.json(out), looked: "the budget for \(name)")
     }
 }

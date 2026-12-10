@@ -167,7 +167,12 @@ struct ReadChecks {
         let o = object(r.text)
         expect(o["month"] as? String == "2026-12" && r.looked == "the budget for Dec 2026", r.looked ?? "")
         expect(cents(o["budgeted"]) == b.budgeted && cents(o["spent"]) == b.spent && cents(o["stillToCome"]) == b.scheduled, "totals")
-        expect(cents(o["leftToAssign"]) == b.leftToAssign)
+        expect(cents(o["yoursToSpend"]) == b.yoursToSpend, "yours to spend")
+        let day = o["dayToDay"] as? [String: Any]
+        expect(cents(day?["left"]) == b.left && cents(day?["planned"]) == b.dayToDayPlanned, "day to day")
+        let aside = o["setAside"] as? [String: Any]
+        expect(cents(aside?["total"]) == b.setAside && (aside?["savings"] as? [[String: Any]])?.count == b.savings.count, "set aside")
+        expect(cents((o["billsAndFixed"] as? [String: Any])?["total"]) == b.fixed, "fixed")
         let income = o["income"] as? [String: Any]
         expect(cents(income?["received"]) == b.incomeReceived && cents(income?["stillExpected"]) == b.incomeExpected)
         let groups = o["categories"] as? [[String: Any]] ?? []
