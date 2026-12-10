@@ -1,0 +1,135 @@
+import Foundation
+
+/// Overspending you covered and months you closed on the Budget screen. Each is a set of adjustments that add up to
+/// nothing: money moves between categories and months, it isn't made up.
+public struct BudgetBook: Codable, Hashable, Sendable {
+    public var adjustments: [BudgetAdjustment] = []
+    /// First days of the months whose leftover (or overspending) you've decided what to do with.
+    public var closed: [Day] = []
+
+    public init(adjustments: [BudgetAdjustment] = [], closed: [Day] = []) {
+        self.adjustments = adjustments; self.closed = closed
+    }
+
+    public func total(_ target: BudgetAdjustment.Target, in month: Day) -> Cents {
+        let m = month.firstOfMonth
+        return adjustments.reduce(0) { $0 + ($1.target == target && $1.month == m ? $1.amount : 0) }
+    }
+}
+
+public struct BudgetAdjustment: Codable, Hashable, Sendable, Identifiable {
+    public enum Target: Codable, Hashable, Sendable {
+        /// A category's plan for the month.
+        case plan(UUID)
+        /// The month's day-to-day money as a whole (yours to spend).
+        case room
+        /// A pot's balance, as if that much more had been set aside that month.
+        case pot(UUID)
+    }
+    public var id: UUID
+    /// The adjustments made together, by one cover or one month's close.
+    public var action: UUID
+    public var month: Day
+    public var target: Target
+    public var amount: Cents
+
+    public init(action: UUID, month: Day, target: Target, amount: Cents) {
+        id = UUID(); self.action = action; self.month = month.firstOfMonth; self.target = target; self.amount = amount
+    }
+}
+
+/// Where the money comes from to cover a category that's gone over.
+public enum CoverSource: Hashable, Sendable {
+    /// Another category with room left this month.
+    case category(UUID)
+    /// The same category's plan next month.
+    case nextMonth
+}
+
+/// Where a month's leftover goes when you close it, or what covers its overspending.
+public enum CloseDestination: Hashable, Sendable {
+    /// Into a pot (leftover only).
+    case pot(UUID)
+    /// Into, or out of, a category's plan next month.
+    case category(UUID)
+    /// Into, or out of, next month's day-to-day money.
+    case nextMonth
+}
+
+extension AppData {
+    public func isClosed(_ month: Day) -> Bool { budgetBook?.closed.contains(month.firstOfMonth) ?? false }
+
+    private mutating func record(_ adjustments: [BudgetAdjustment], closing: Day? = nil) {
+        var book = budgetBook ?? BudgetBook()
+        book.adjustments += adjustments
+        if let closing, !book.closed.contains(closing.firstOfMonth) { book.closed.append(closing.firstOfMonth) }
+        budgetBook = book
+    }
+
+    /// Moves `amount` into `category`'s plan for `month`, from another category's plan that month or from the same
+    /// category next month (which takes the money from next month's day-to-day as well).
+    public mutating func cover(_ category: UUID, amount: Cents, in month: Day, from source: CoverSource) {
+        guard amount > 0 else { return }
+        let a = UUID(), m = month.firstOfMonth, next = m.adding(months: 1)
+        switch source {
+        case .category(let other):
+            record([BudgetAdjustment(action: a, month: m, target: .plan(category), amount: amount),
+                    BudgetAdjustment(action: a, month: m, target: .plan(other), amount: -amount)])
+        case .nextMonth:
+            record([BudgetAdjustment(action: a, month: m, target: .plan(category), amount: amount),
+                    BudgetAdjustment(action: a, month: m, target: .room, amount: amount),
+                    BudgetAdjustment(action: a, month: next, target: .plan(category), amount: -amount),
+                    BudgetAdjustment(action: a, month: next, target: .room, amount: -amount)])
+        }
+    }
+
+    /// Closes a month: its leftover (positive) or overspending (negative) leaves it, so it ends on plan, and goes to
+    /// a pot, a category's plan next month, or next month's day-to-day money.
+    public mutating func closeMonth(_ month: Day, leftover: Cents, to destination: CloseDestination) {
+        let a = UUID(), m = month.firstOfMonth, next = m.adding(months: 1)
+        guard leftover != 0 else { record([], closing: m); return }
+        var adj = [BudgetAdjustment(action: a, month: m, target: .room, amount: -leftover)]
+        switch destination {
+        case .pot(let c):
+            adj.append(BudgetAdjustment(action: a, month: m, target: .pot(c), amount: leftover))
+        case .category(let c):
+            adj.append(BudgetAdjustment(action: a, month: next, target: .room, amount: leftover))
+            adj.append(BudgetAdjustment(action: a, month: next, target: .plan(c), amount: leftover))
+        case .nextMonth:
+            adj.append(BudgetAdjustment(action: a, month: next, target: .room, amount: leftover))
+        }
+        record(adj, closing: m)
+    }
+
+    /// Sets a category's plan: from `month` on (its monthly budget), or for that month only.
+    public mutating func setPlan(_ category: UUID, to amount: Cents, month: Day, onlyThisMonth: Bool) {
+        guard let i = categories.firstIndex(where: { $0.id == category }) else { return }
+        let key = AppData.monthKey(month)
+        // What covering moved in or out stays on top of the plan you set.
+        let moved = budgetBook?.total(.plan(category), in: month) ?? 0
+        let base = max(amount - moved, 0)
+        if onlyThisMonth {
+            var plans = categories[i].monthPlans ?? [:]
+            plans[key] = base
+            categories[i].monthPlans = plans
+        } else {
+            categories[i].monthlyBudget = base
+            // A month planned on its own keeps its plan; this month follows the new one.
+            categories[i].monthPlans?[key] = nil
+            if categories[i].monthPlans?.isEmpty == true { categories[i].monthPlans = nil }
+        }
+    }
+
+    /// Moves a category to another part of the Budget screen, or back to where the app would put it (`nil`).
+    public mutating func setBudgetKind(_ category: UUID, _ kind: BudgetKind?) {
+        guard let i = categories.firstIndex(where: { $0.id == category }) else { return }
+        categories[i].budgetKind = kind
+    }
+
+    /// Files a transaction under a category from the Budget screen.
+    public mutating func file(_ transaction: UUID, under category: UUID) {
+        guard let i = transactions.firstIndex(where: { $0.id == transaction }) else { return }
+        transactions[i].categoryID = category
+        transactions[i].needsReview = false
+    }
+}

@@ -1,0 +1,269 @@
+import Foundation
+
+/// How day-to-day spending is going against the month, for the sentence at the top of the Budget screen.
+public struct BudgetPace: Sendable {
+    public enum Status: Equatable, Sendable {
+        /// A month still to come.
+        case ahead
+        /// A month that's over: what was left (negative: overspent).
+        case finished(left: Cents)
+        /// More spent and scheduled than there is.
+        case over(by: Cents)
+        /// Spending faster than the month is going, mostly in this category.
+        case fast(by: Cents, mostly: String?)
+        /// Spending more slowly than the month is going.
+        case slow(by: Cents)
+        case onPace
+        /// Nothing to spend this month: bills and set-asides take everything coming in.
+        case nothingToSpend
+    }
+    public var status: Status
+    /// Where day-to-day spending would be by the end of today if it went evenly through the month.
+    public var expectedByToday: Cents
+    /// Days left in the month, today included.
+    public var daysLeft: Int
+    /// What's left, a week at a time, to the end of the month.
+    public var perWeek: Cents
+    /// Day of the month today is (0 before the month, its length after it).
+    public var dayOfMonth: Int
+}
+
+/// Money set aside for a cost that comes once or twice a year, and how it's doing.
+public struct BudgetPot: Identifiable, Sendable {
+    public var category: Category
+    public var path: String
+    /// Set aside each month.
+    public var monthly: Cents
+    /// In the pot now: everything set aside since it started, less what's been spent from it.
+    public var balance: Cents
+    public var spentThisMonth: Cents
+    /// The next time the schedule pays out of it, and how much, within the coming year.
+    public var target: Cents?
+    public var due: Day?
+    /// Short of the target by its date, at the monthly amount (0 when on track).
+    public var short: Cents
+    /// What a month would cover the target in time.
+    public var neededMonthly: Cents?
+    public var id: UUID { category.id }
+    public var onTrack: Bool { target != nil && short == 0 }
+}
+
+/// A category's spending in past months, to plan from.
+public struct SpendingHistory: Sendable {
+    /// Full months before the one being planned, oldest first, from when there's data.
+    public var months: [(month: Day, spent: Cents)]
+    public var lastThreeAverage: Cents? {
+        let last = months.suffix(3)
+        return last.isEmpty ? nil : last.reduce(0) { $0 + $1.spent } / last.count
+    }
+    public var median: Cents? {
+        let s = months.map(\.spent).sorted()
+        guard !s.isEmpty else { return nil }
+        return s.count % 2 == 1 ? s[s.count / 2] : (s[s.count / 2 - 1] + s[s.count / 2]) / 2
+    }
+    /// The same month a year before.
+    public func sameMonthLastYear(as month: Day) -> Cents? {
+        let target = month.firstOfMonth.adding(months: -12)
+        return months.first { $0.month == target }?.spent
+    }
+}
+
+/// A day-to-day amount offered when a budget is built from what you spend.
+public struct BudgetSuggestion: Identifiable, Sendable {
+    public var category: Category
+    /// The middle month of the last three, rounded up to ten dollars.
+    public var typical: Cents
+    /// The day-to-day categories it plans for: itself and those inside it.
+    public var covers: Set<UUID>
+    public var id: UUID { category.id }
+}
+
+/// Spending this month with no category, and the category its payee went under last time.
+public struct UnfiledSpending: Identifiable, Sendable {
+    public var transaction: Transaction
+    public var suggestion: UUID?
+    public var id: UUID { transaction.id }
+}
+
+extension BudgetEngine {
+    public static func pace(_ b: BudgetMonth, today: Day) -> BudgetPace {
+        let days = b.daysInMonth
+        let dayOfMonth = today < b.month ? 0 : today > b.month.lastOfMonth ? days : today.day
+        let daysLeft = days - max(dayOfMonth, 1) + 1
+        let left = b.left
+        let perWeek = dayOfMonth >= days && today > b.month.lastOfMonth ? 0 : max(left, 0) * 7 / max(daysLeft, 1)
+        let room = b.yoursToSpend
+        let expected = room > 0 ? room * dayOfMonth / days : 0
+        let status: BudgetPace.Status
+        if today > b.month.lastOfMonth {
+            status = .finished(left: left)
+        } else if room <= 0 && b.dayToDaySpent == 0 {
+            status = .nothingToSpend
+        } else if left < 0 {
+            status = .over(by: -left)
+        } else if dayOfMonth == 0 {
+            status = .ahead
+        } else {
+            let spent = b.dayToDaySpent
+            // Within 3% of the month's money (and at least $25) counts as on pace.
+            let slack = max(room * 3 / 100, 2_500)
+            if spent > expected + slack {
+                // The category furthest past where it would be on pace.
+                let fraction = Double(dayOfMonth) / Double(days)
+                let worst = b.allNodes.filter { $0.kind == .dayToDay }
+                    .map { (name: $0.category.name, past: $0.ownSpent - Int(Double($0.ownPlanned) * fraction)) }
+                    .max { $0.past < $1.past }
+                status = .fast(by: spent - expected, mostly: (worst?.past ?? 0) > 0 ? worst?.name : nil)
+            } else if spent < expected - slack {
+                status = .slow(by: expected - spent)
+            } else {
+                status = .onPace
+            }
+        }
+        return BudgetPace(status: status, expectedByToday: expected, daysLeft: daysLeft, perWeek: perWeek, dayOfMonth: dayOfMonth)
+    }
+
+    /// The next pay after today (income from the schedule), within the month.
+    public static func nextPayday(_ data: AppData, projection p: Projection, month: Day) -> Day? {
+        let income = Set(data.categories.filter(\.isIncome).map(\.id))
+        return p.items.first { it in
+            it.date > p.today && it.date <= month.lastOfMonth && it.amount >= 10_000 && !it.isTransfer
+                && it.categoryID.map(income.contains) == true
+        }?.date
+    }
+
+    /// Money set aside in each irregular category, as of the end of `month` (today, for this month).
+    public static func pots(_ data: AppData, projection p: Projection, month: Day) -> [BudgetPot] {
+        let m = month.firstOfMonth
+        let mortgageAccounts = Set(data.accounts.filter { $0.kind == .mortgage }.map(\.id))
+        let potCats = data.categories.filter { c in
+            !c.isIncome && data.budgetKind(c, auto: false, regularMonthly: 0) == .setAside
+                && (!c.isArchived || c.monthlyBudget != 0)
+        }
+        let ids = Set(potCats.map(\.id))
+        guard !ids.isEmpty else { return [] }
+        // Spending under each pot, by month.
+        var spent: [UUID: [Day: Cents]] = [:]
+        var firstMonth: Day?
+        for t in data.transactions where !mortgageAccounts.contains(t.accountID) {
+            let tm = t.date.firstOfMonth
+            if firstMonth.map({ tm < $0 }) ?? true { firstMonth = tm }
+            guard t.date.firstOfMonth <= m else { continue }
+            for a in t.allocations {
+                guard let c = a.categoryID, ids.contains(c) else { continue }
+                spent[c, default: [:]][tm, default: 0] += -a.amount
+            }
+        }
+        var out: [BudgetPot] = []
+        for c in potCats {
+            // Only a category that's planned or spent from holds a pot: a heading with categories inside it doesn't.
+            let own = spent[c.id] ?? [:]
+            guard c.monthlyBudget != 0 || !own.isEmpty || c.potOpening != nil else { continue }
+            let start = c.potStart?.firstOfMonth ?? firstMonth ?? m
+            var balance = c.potOpening ?? 0
+            var cur = start
+            while cur <= m {
+                balance += data.planned(c, in: cur) + (data.budgetBook?.total(.pot(c.id), in: cur) ?? 0) - (own[cur] ?? 0)
+                cur = cur.adding(months: 1)
+            }
+            // The next payment the schedule makes from it.
+            let next = p.items.first { it in
+                it.date > p.today && !it.isTransfer && it.amount < 0
+                    && it.allocations.contains { $0.categoryID == c.id }
+            }
+            var target: Cents?, due: Day?, short: Cents = 0, needed: Cents?
+            if let next {
+                let amount = -next.allocations.filter { $0.categoryID == c.id }.reduce(0) { $0 + $1.amount }
+                target = amount; due = next.date
+                // Months still to set aside before it's due, counting the month it's due in.
+                let months = max(monthsBetween(m, next.date.firstOfMonth), 0)
+                let byThen = balance + c.monthlyBudget * months
+                short = max(amount - byThen, 0)
+                if short > 0 && months > 0 { needed = (amount - balance + months - 1) / months }
+            }
+            out.append(BudgetPot(category: c, path: data.path(of: c.id), monthly: data.planned(c, in: m), balance: balance,
+                                 spentThisMonth: own[m] ?? 0, target: target, due: due, short: short, neededMonthly: needed))
+        }
+        return out
+    }
+
+    /// What was spent under these categories in each full month before `month`, back as far as there's data.
+    public static func history(_ data: AppData, categories: Set<UUID>, before month: Day, months n: Int = 12) -> SpendingHistory {
+        let m = month.firstOfMonth
+        let from = m.adding(months: -n)
+        let mortgageAccounts = Set(data.accounts.filter { $0.kind == .mortgage }.map(\.id))
+        var firstMonth: Day?
+        var byMonth: [Day: Cents] = [:]
+        for t in data.transactions where !mortgageAccounts.contains(t.accountID) {
+            let tm = t.date.firstOfMonth
+            if firstMonth.map({ tm < $0 }) ?? true { firstMonth = tm }
+            guard tm >= from && tm < m else { continue }
+            for a in t.allocations {
+                guard let c = a.categoryID, categories.contains(c) else { continue }
+                byMonth[tm, default: 0] += -a.amount
+            }
+        }
+        guard let firstMonth else { return SpendingHistory(months: []) }
+        var out: [(month: Day, spent: Cents)] = []
+        var cur = max(from, firstMonth)
+        while cur < m { out.append((cur, byMonth[cur] ?? 0)); cur = cur.adding(months: 1) }
+        return SpendingHistory(months: out)
+    }
+
+    /// A starting plan for each day-to-day category without one: the middle of its last three months.
+    /// Categories with others inside them are planned as one, with everything inside counted.
+    public static func suggestions(_ data: AppData, projection p: Projection, month: Day) -> [BudgetSuggestion] {
+        let b = BudgetEngine.month(data, projection: p, month: month)
+        return b.groups(.dayToDay).map { g in
+            let ids = Set(g.flattened.filter { $0.kind == .dayToDay }.map(\.id) + [g.id])
+            let h = history(data, categories: ids, before: month, months: 3)
+            let s = h.months.map(\.spent).sorted()
+            let mid = s.isEmpty ? 0 : s[s.count / 2]
+            return BudgetSuggestion(category: g.category, typical: max(0, (mid + 999) / 1_000 * 1_000), covers: ids)
+        }
+    }
+
+    /// Plans day-to-day spending from what was spent: each suggestion goes on its category, and anything inside it
+    /// is planned as part of it. A cushion for surprises is added as a category of its own when asked for.
+    public static func apply(_ plans: [(suggestion: BudgetSuggestion, amount: Cents)], cushion: Cents, to data: inout AppData) {
+        for (s, amount) in plans {
+            for id in s.covers {
+                guard let i = data.categories.firstIndex(where: { $0.id == id }) else { continue }
+                data.categories[i].monthlyBudget = id == s.id ? max(amount, 0) : 0
+                // Kept where they are: a category planned as part of another stays day to day without a plan of its own.
+                if id != s.id { data.categories[i].budgetKind = .dayToDay }
+            }
+        }
+        if cushion > 0 {
+            if let i = data.categories.firstIndex(where: { $0.name == "Cushion" && $0.parentID == nil }) {
+                data.categories[i].monthlyBudget = cushion
+            } else if let id = data.addCategory(name: "Cushion", under: nil),
+                      let i = data.categories.firstIndex(where: { $0.id == id }) {
+                data.categories[i].monthlyBudget = cushion
+                data.categories[i].budgetKind = .dayToDay
+            }
+        }
+    }
+
+    /// Spending this month that has no category, newest first, with the category its payee went under last time.
+    public static func unfiled(_ data: AppData, month: Day) -> [UnfiledSpending] {
+        let first = month.firstOfMonth, last = month.lastOfMonth
+        let mortgageAccounts = Set(data.accounts.filter { $0.kind == .mortgage }.map(\.id))
+        func key(_ s: String) -> String { s.lowercased().trimmingCharacters(in: .whitespaces) }
+        var lastFiled: [String: (day: Day, category: UUID)] = [:]
+        for t in data.transactions where !t.isTransfer {
+            guard let c = t.categoryID, data.category(c)?.isArchived != true else { continue }
+            let k = key(t.payee)
+            if lastFiled[k].map({ $0.day <= t.date }) ?? true { lastFiled[k] = (t.date, c) }
+        }
+        return data.transactions.filter { t in
+            t.date >= first && t.date <= last && !t.isTransfer && !t.isFiled && t.amount < 0
+                && !mortgageAccounts.contains(t.accountID)
+        }
+        .sorted { $0.date > $1.date }
+        .map { UnfiledSpending(transaction: $0, suggestion: lastFiled[key($0.payee)]?.category) }
+    }
+}
+
+/// Whole months from one month to another.
+func monthsBetween(_ a: Day, _ b: Day) -> Int { (b.year - a.year) * 12 + (b.month - a.month) }

@@ -262,6 +262,14 @@ public struct Category: Identifiable, Codable, Hashable, Sendable {
     public var archived: Bool? = nil
     /// What the app itself files under this category, so renaming it doesn't break anything.
     public var role: CategoryRole? = nil
+    /// Where the Budget shows it, when you've moved it: otherwise worked out (`AppData.budgetKind`).
+    public var budgetKind: BudgetKind? = nil
+    /// A different plan for one month, keyed "2026-12", in place of `monthlyBudget`.
+    public var monthPlans: [String: Cents]? = nil
+    /// For money set aside: the month its pot starts counting from, and what was in it then. With none, the pot counts
+    /// from the first month there are transactions, starting empty.
+    public var potStart: Day? = nil
+    public var potOpening: Cents? = nil
 
     public var isArchived: Bool { archived == true }
 
