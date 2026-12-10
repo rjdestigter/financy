@@ -1,0 +1,15 @@
+# Financy
+
+Budgeting, forecasting and retirement planning for one household, on its own Mac.
+
+## Language
+
+### Plan
+
+**Comfortable amount**:
+What you want kept in the everyday account, in today's dollars. An **as-needed transfer** tops the account up to it, or takes away what's above it.
+_Avoid_: Cushion (that's a budget category), buffer
+
+**As-needed transfer**:
+A scheduled transfer into or out of the everyday account with no set amount: on each date it moves whatever keeps the account at its **comfortable amount** for the month ahead.
+_Avoid_: Automatic transfer, money rule

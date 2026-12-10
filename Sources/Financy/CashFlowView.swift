@@ -119,22 +119,18 @@ struct CashFlowView: View {
         let low = p.lowPoint(acct.id, within: p.today.days(until: end), alert: acct.lowBalanceAlert)
 
         VStack(alignment: .leading, spacing: 22) {
-            HStack(spacing: 12) {
-                Picker("Account", selection: Binding(get: { acct.id }, set: { store.cashFlowAccount = $0 })) {
-                    ForEach(store.data.accounts.filter { $0.kind != .mortgage }) { a in Text(a.name).tag(a.id) }
+            // One row when there's room. In a narrow window the last two go on a second line, rather than taking
+            // the whole shortfall and losing their words.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    accountAndRange(acct)
+                    Spacer()
+                    ledgerOptions
                 }
-                .menuField(width: 200)
-                Picker("Show", selection: horizonState.projectedValue) {
-                    Text("30 days").tag(30); Text("60 days").tag(60); Text("90 days").tag(90); Text("1 year").tag(365)
-                    Text("5 years").tag(1825); Text("10 years").tag(3650); Text("20 years").tag(7300)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) { accountAndRange(acct) }
+                    HStack(spacing: 12) { ledgerOptions }
                 }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                Spacer()
-                LinkButton(title: allOpen == true ? "Collapse all" : "Expand all") {
-                    withAnimation(.easeOut(duration: 0.15)) { allOpen = allOpen == true ? false : true; monthOpen = [:] }
-                }
-                .help(allOpen == true ? "Collapse every month to its totals" : "Show every transaction in every month")
-                Toggle("Show transfers", isOn: showTransfersState.projectedValue).toggleStyle(.checkbox).font(Typo.body)
             }
             .controlSize(.large)
 
@@ -175,6 +171,28 @@ struct CashFlowView: View {
         .padding(.top, 18).padding(.bottom, 22)
         .frame(maxWidth: Metrics.maxContent, alignment: .leading)
         .frame(maxWidth: .infinity)
+    }
+
+    /// Which account, and how far ahead.
+    @ViewBuilder func accountAndRange(_ acct: Account) -> some View {
+        Picker("Account", selection: Binding(get: { acct.id }, set: { store.cashFlowAccount = $0 })) {
+            ForEach(store.data.accounts.filter { $0.kind != .mortgage }) { a in Text(a.name).tag(a.id) }
+        }
+        .menuField(width: 200)
+        Picker("Show", selection: horizonState.projectedValue) {
+            Text("30 days").tag(30); Text("60 days").tag(60); Text("90 days").tag(90); Text("1 year").tag(365)
+            Text("5 years").tag(1825); Text("10 years").tag(3650); Text("20 years").tag(7300)
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
+    }
+
+    /// What the ledger below shows: every month opened or closed, and transfers.
+    @ViewBuilder var ledgerOptions: some View {
+        LinkButton(title: allOpen == true ? "Collapse all" : "Expand all") {
+            withAnimation(.easeOut(duration: 0.15)) { allOpen = allOpen == true ? false : true; monthOpen = [:] }
+        }
+        .help(allOpen == true ? "Collapse every month to its totals" : "Show every transaction in every month")
+        Toggle("Show transfers", isOn: showTransfersState.projectedValue).toggleStyle(.checkbox).font(Typo.body)
     }
 
     /// Where the forecast's day-to-day spending comes from: your budget's plan, or your spending estimate.

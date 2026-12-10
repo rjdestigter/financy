@@ -244,7 +244,11 @@ so old files convert and its checks still run with `Demo.make(today:, oneForecas
   forecast is literal from then on. A transfer out of an RRSP has tax held back in the forecast; the money has run out
   on a day everything spendable adds up to less than zero. `planGaps` flags accounts that go short and cash piling up
   in the everyday account (above twice `cushion` plus $10,000), and `draftTransfer` makes the transfer that fixes one.
-  The older rule mode still runs when the flag is unset, for its checks.
+  The older rule mode still runs when the flag is unset, to convert a plan and for its checks.
+- **Starting a plan** (`startPlan` in `PlanStart.swift`, the "Start My Plan" button) ends work the day before the
+  birthday you stop at and sets up a few as-needed transfers (`suggestTransfers`): what's above the comfortable amount
+  goes to savings, and the everyday account is topped up from one account at a time. **Start over** (`clearPlan`)
+  clears the plan with every transfer the app made and any as-needed one, which would move nothing without a plan.
 - The Recurring screen is called **Scheduled** in the app (the code still says recurring). One-time items
   (`Recurrence.once`) get their own group, and the + menu adds repeating or one-time items and transfers.
 - The screen is `RetirementPlanView` (chart and timeline, with `PlanRail` beside them) and `OneForecastView.swift`.

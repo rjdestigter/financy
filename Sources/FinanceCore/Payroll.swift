@@ -464,16 +464,17 @@ public enum PayrollEngine {
         return same.isEmpty ? p.statements.sorted { $0.payDate > $1.payDate } : same
     }
 
-    /// QPIP on a pay ahead. It isn't worked out yet, so it's what the newest statement of all had: unlike a benefit
-    /// premium it's on every pay, and it stops for the rest of the year once the year's maximum is reached, so a
-    /// newer statement without it means none until January. A pay in a later year has it again, at what it last was.
+    /// QPIP on a pay with no statement. It isn't worked out yet, so it's what the newest statement up to that pay in
+    /// its year had: unlike a benefit premium it's on every pay, and it stops for the rest of the year once the year's
+    /// maximum is reached, so a newer statement without it means none until January. A pay before any statement of
+    /// its year, or in a later year, has it at what it last was.
     static func qpip(_ p: PayrollProfile, payDate: Day) -> [PayItem] {
         let newest = p.statements.sorted { $0.payDate > $1.payDate }
         func premiums(_ s: PayStatement) -> [PayItem] {
             s.items.filter { $0.kind == .qpip && $0.amount > 0 }.map { PayItem(name: $0.name, kind: .qpip, amount: $0.amount) }
         }
-        guard let last = newest.first else { return [] }
-        if payDate.year <= last.payDate.year { return premiums(last) }
+        // The newest statement of the pay's year up to that pay; before any, what the job last took.
+        if let last = newest.first(where: { $0.payDate.year == payDate.year && $0.payDate <= payDate }) { return premiums(last) }
         return newest.lazy.map(premiums).first { !$0.isEmpty } ?? []
     }
 
@@ -533,7 +534,8 @@ public enum PayrollEngine {
                 used.insert(s.id)
                 ytd.add(s)
                 out[o.nominal] = (s, true)
-            } else if o.actual > (p.statements.map(\.payDate).max() ?? Day(firstYear, 1, 1)) {
+            } else {
+                // Before the newest statement too: a pay whose statement isn't in still counts for the year.
                 let f = forecast(p, payDate: o.actual, ytd: ytd, startsOn: schedule.start, province: province)
                 ytd.add(f)
                 out[o.nominal] = (f, false)
@@ -719,21 +721,26 @@ extension AppData {
     /// Every job counts: each employer takes CPP and EI to the maximum on its own, so with two, what's over comes back.
     public func taxEstimate(year: Int) -> TaxYearEstimate? {
         guard let p = payroll else { return nil }
+        let t = PayrollTables.year(year, settings.home)
         var all: [(pay: PayStatement, isStatement: Bool)] = []
         var paying = 0
+        var cpp: Cents = 0, cpp2: Cents = 0, ei: Cents = 0
         for j in jobs {
             let these = pays(of: j, through: Day(year, 12, 31)).values.filter { $0.pay.payDate.year == year }
             if !these.isEmpty { paying += 1 }
             all += these
+            // One employer stops at the maximums. Pays worked out before a statement can add up to more than its
+            // year-to-date says, and that isn't paid.
+            cpp += min(these.reduce(0) { $0 + $1.pay.total(.cpp) }, PayrollEngine.c(t.cppMax))
+            cpp2 += min(these.reduce(0) { $0 + $1.pay.total(.cpp2) }, PayrollEngine.c(t.cpp2Max))
+            ei += min(these.reduce(0) { $0 + $1.pay.total(.ei) }, PayrollEngine.c(t.eiMax))
         }
         guard !all.isEmpty else { return nil }
-        let t = PayrollTables.year(year, settings.home)
-        var employment: Cents = 0, rrsp: Cents = 0, withheld: Cents = 0, cpp: Cents = 0, cpp2: Cents = 0, ei: Cents = 0
+        var employment: Cents = 0, rrsp: Cents = 0, withheld: Cents = 0
         for (s, _) in all {
             employment += s.gross + s.benefits
             rrsp += s.total(.rrsp) + s.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
             withheld += s.total(.incomeTax)
-            cpp += s.total(.cpp); cpp2 += s.total(.cpp2); ei += s.total(.ei)
         }
         // Past the maximums with two employers: the credits stop there and the rest is refunded.
         let paidCPP = cpp, paidCPP2 = cpp2, paidEI = ei
