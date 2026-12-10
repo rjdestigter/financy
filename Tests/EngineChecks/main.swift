@@ -219,6 +219,16 @@ run("ReadStatementChecks.whichAccountExactly") { try ReadStatementChecks().which
 run("ReadStatementChecks.typedInEntryIsInTheBalance") { try ReadStatementChecks().typedInEntryIsInTheBalance() }
 run("ReadStatementChecks.deletedOneComesBack") { try ReadStatementChecks().deletedOneComesBack() }
 run("ReadStatementChecks.fileStillBringsItsBalance") { try ReadStatementChecks().fileStillBringsItsBalance() }
+run("AddAccountChecks.makesAnEmptyAccount") { try AddAccountChecks().makesAnEmptyAccount() }
+run("AddAccountChecks.notTwice") { try AddAccountChecks().notTwice() }
+run("AddAccountChecks.refusals") { AddAccountChecks().refusals() }
+run("AddAccountChecks.laterStatementLandsInIt") { try AddAccountChecks().laterStatementLandsInIt() }
+run("AddAccountChecks.droppedFileLandsInIt") { try AddAccountChecks().droppedFileLandsInIt() }
+run("AddAccountChecks.setLaterStays") { try AddAccountChecks().setLaterStays() }
+run("AddAccountChecks.notTheStarter") { try AddAccountChecks().notTheStarter() }
+run("AddAccountChecks.noRows") { AddAccountChecks().noRows() }
+run("AddAccountChecks.inTheSetupStatus") { try AddAccountChecks().inTheSetupStatus() }
+run("AddAccountChecks.listed") { AddAccountChecks().listed() }
 run("ReadChecks.offByDefault") { try ReadChecks().offByDefault() }
 run("ReadChecks.offDuringSetup") { try ReadChecks().offDuringSetup() }
 run("ReadChecks.balances") { try ReadChecks().balances() }

@@ -50,7 +50,8 @@ final class SetupModel {
     func start(_ store: Store) {
         guard self.store == nil else { return }
         self.store = store
-        starter = Set(store.data.accounts.map(\.id).filter { store.data.isUntouched($0) })
+        // An empty account made on purpose (an assistant's add_account) isn't one, even if setup is reopened.
+        starter = Set(store.data.accounts.map(\.id).filter { store.data.isUnusedStarter($0) })
         if let name = store.setupLaunch.step, let step = Step(name: name) { self.step = step }
         if !store.setupLaunch.files.isEmpty { add(store.setupLaunch.files) }
         // Something may be here already: an assistant got to work before the setup was opened.
@@ -236,7 +237,7 @@ final class SetupModel {
     /// The starting account, while nothing uses it. The assistant and the inbox keep working during setup, and
     /// one of them may have hung a bill on it: then it stays.
     private func unusedStarter(_ store: Store) -> [Account] {
-        store.data.accounts.filter { starter.contains($0.id) && store.data.isUntouched($0.id) }
+        store.data.accounts.filter { starter.contains($0.id) && store.data.isUnusedStarter($0.id) }
     }
 
     /// A new profile's own data, without the account it starts with.

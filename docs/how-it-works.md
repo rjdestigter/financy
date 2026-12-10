@@ -88,6 +88,8 @@ Paths are from the repository's top folder.
   - `AssistantStatement`: `add_statement`, a bank or card statement an assistant read from a PDF. Refused unless the
     opening balance plus its rows equals the closing balance; then it goes through `Importer.apply` like a dropped
     file, and neither it nor a later download of the same account adds a transaction twice.
+  - `AssistantAccount`: `add_account`, an empty account for one with no statement to hand. Without a balance it
+    waits for its first statement or download to give it one (`Account.waitingForBalance`).
   - `AssistantRegular`: `find_regular_items` and `schedule_regular_items`, the setup's "What repeats" step for an
     assistant: what repeats in the statements, then the ones the person keeps made into scheduled items.
   - `AssistantMortgage`: `set_up_mortgage`, the mortgage from its statement: what's owed, the rate, the payment
