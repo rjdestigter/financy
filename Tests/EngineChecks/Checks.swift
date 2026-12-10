@@ -1070,6 +1070,38 @@ struct MortgageSplitTests {
         expect(x.interest == 160_000 - 25_000 - 80_000 && x.tax == 25_000 && x.principal == 80_000, "\(x)")
     }
 
+    /// A gap in the mortgage statement: the drop in balance across it covers more than one payment, so it can't say
+    /// what the next payment's interest was. The split falls back to working it out instead.
+    func skipsAGapInTheStatement() {
+        let m = Sample.make().mortgage!
+        let cal = BusinessCalendar(years: 2025...2028)
+        // Each $1,600.00 payment is $250.00 tax, $550.00 interest, $800.00 principal.
+        func row(_ month: Int, _ owed: Cents) -> Transaction {
+            Transaction(accountID: m.accountID, date: Day(2026, month, 1), payee: "Payment", amount: 160_000, bankBalance: -owed)
+        }
+        let all = [row(9, 15_160_000), row(10, 15_080_000), row(11, 15_000_000)]
+        let full = MortgageSplitter(m, transactions: all, calendar: cal).split(nominal: Day(2026, 11, 1), amount: 160_000)
+        expect(full.interest == 55_000 && full.principal == 80_000, "all rows: \(full)")
+        // The same statement without October.
+        let gap = [all[0], all[2]]
+        let s = MortgageSplitter(m, transactions: gap, calendar: cal).split(nominal: Day(2026, 11, 1), amount: 160_000)
+        expect(abs(s.interest - 55_000) < 5_000 && s.tax == 25_000 && s.total == 160_000, "October missing: \(s)")
+        expect(MortgageEngine.bankInterest(transactions: gap, config: m)[Day(2026, 11, 1)] == nil, "no bank figure across the gap")
+        // Paid a day early and a day late on either side of the gap still counts as one payment apart.
+        let shifted = [Transaction(accountID: m.accountID, date: Day(2026, 9, 30), payee: "Payment", amount: 160_000, bankBalance: -15_080_000),
+                       Transaction(accountID: m.accountID, date: Day(2026, 11, 2), payee: "Payment", amount: 160_000, bankBalance: -15_000_000)]
+        expect(MortgageEngine.bankInterest(transactions: shifted, config: m)[Day(2026, 11, 2)] == 55_000, "one payment apart")
+        // An extra payment the day before October's payment, which is missing: still a gap.
+        let extra = Transaction(accountID: m.accountID, date: Day(2026, 9, 30), payee: "Principal payment", amount: 50_000,
+                                bankBalance: -15_030_000)
+        expect(MortgageEngine.bankInterest(transactions: [all[0], extra, all[2]], config: m)[Day(2026, 11, 1)] == nil,
+               "gap after an extra payment")
+        // Balances from before the schedule starts can't show whether a payment is missing.
+        var late = m
+        late.paymentSchedule.start = Day(2026, 11, 1)
+        expect(MortgageEngine.bankInterest(transactions: gap, config: late)[Day(2026, 11, 1)] == nil, "before the schedule")
+    }
+
     /// Marking the payment as paid records it split by category; the budget counts it once, in those categories.
     func markingAPaymentSplitsIt() {
         var d = Sample.make()
