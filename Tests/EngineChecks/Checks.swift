@@ -1070,6 +1070,38 @@ struct MortgageSplitTests {
         expect(x.interest == 160_000 - 25_000 - 80_000 && x.tax == 25_000 && x.principal == 80_000, "\(x)")
     }
 
+    /// A gap in the mortgage statement: the drop in balance across it covers more than one payment, so it can't say
+    /// what the next payment's interest was. The split falls back to working it out instead.
+    func skipsAGapInTheStatement() {
+        let m = Sample.make().mortgage!
+        let cal = BusinessCalendar(years: 2025...2028)
+        // Each $1,600.00 payment is $250.00 tax, $550.00 interest, $800.00 principal.
+        func row(_ month: Int, _ owed: Cents) -> Transaction {
+            Transaction(accountID: m.accountID, date: Day(2026, month, 1), payee: "Payment", amount: 160_000, bankBalance: -owed)
+        }
+        let all = [row(9, 15_160_000), row(10, 15_080_000), row(11, 15_000_000)]
+        let full = MortgageSplitter(m, transactions: all, calendar: cal).split(nominal: Day(2026, 11, 1), amount: 160_000)
+        expect(full.interest == 55_000 && full.principal == 80_000, "all rows: \(full)")
+        // The same statement without October.
+        let gap = [all[0], all[2]]
+        let s = MortgageSplitter(m, transactions: gap, calendar: cal).split(nominal: Day(2026, 11, 1), amount: 160_000)
+        expect(abs(s.interest - 55_000) < 5_000 && s.tax == 25_000 && s.total == 160_000, "October missing: \(s)")
+        expect(MortgageEngine.bankInterest(transactions: gap, config: m)[Day(2026, 11, 1)] == nil, "no bank figure across the gap")
+        // Paid a day early and a day late on either side of the gap still counts as one payment apart.
+        let shifted = [Transaction(accountID: m.accountID, date: Day(2026, 9, 30), payee: "Payment", amount: 160_000, bankBalance: -15_080_000),
+                       Transaction(accountID: m.accountID, date: Day(2026, 11, 2), payee: "Payment", amount: 160_000, bankBalance: -15_000_000)]
+        expect(MortgageEngine.bankInterest(transactions: shifted, config: m)[Day(2026, 11, 2)] == 55_000, "one payment apart")
+        // An extra payment the day before October's payment, which is missing: still a gap.
+        let extra = Transaction(accountID: m.accountID, date: Day(2026, 9, 30), payee: "Principal payment", amount: 50_000,
+                                bankBalance: -15_030_000)
+        expect(MortgageEngine.bankInterest(transactions: [all[0], extra, all[2]], config: m)[Day(2026, 11, 1)] == nil,
+               "gap after an extra payment")
+        // Balances from before the schedule starts can't show whether a payment is missing.
+        var late = m
+        late.paymentSchedule.start = Day(2026, 11, 1)
+        expect(MortgageEngine.bankInterest(transactions: gap, config: late)[Day(2026, 11, 1)] == nil, "before the schedule")
+    }
+
     /// Marking the payment as paid records it split by category; the budget counts it once, in those categories.
     func markingAPaymentSplitsIt() {
         var d = Sample.make()
@@ -1190,6 +1222,44 @@ struct PayrollTests {
         // The year-end estimate counts the statements and the forecast pays.
         let est = d.taxEstimate(year: 2026)!
         expect(est.paysCounted == 2 && est.paysForecast > 0 && est.withheld > 0, "\(est)")
+    }
+
+    /// Pays earlier in the year that have no statement are forecast, so the year-end estimate counts them. Made-up job:
+    /// $3,000 twice a month since January 2026, with only the October 30 statement filed.
+    func earlierPaysAreForecast() throws {
+        var d = Sample.make()
+        let i = d.rules.firstIndex { $0.direction == .income }!
+        d.rules[i].schedule = Schedule(.twiceMonthly(.day(15), .lastBusinessDay), shift: .before, calendar: .payroll, start: Day(2026, 1, 1))
+        let s = PayStatement(payDate: Day(2026, 10, 30),
+                             items: [PayItem(name: "Regular", kind: .earning, amount: 300_000, yearToDate: 6_000_000),
+                                     PayItem(name: "Income tax", kind: .incomeTax, amount: 60_000)],
+                             net: 240_000)
+        try d.filePayStatement(s, employer: "Maple Widgets", deposit: d.rules[i].name)
+        let e = d.taxEstimate(year: 2026)!
+        expect(e.paysCounted == 1 && e.paysForecast == 23, "\(e.paysCounted) statement + \(e.paysForecast) forecast pays")
+        expect(e.employment == 7_200_000, "employment \(Money.format(e.employment))")
+        // The pays before the statement are in the year's pays, as forecasts.
+        let jan = d.pays(through: Day(2026, 12, 31)).values.filter { $0.pay.payDate.year == 2026 && $0.pay.payDate.month == 1 }
+        expect(jan.count == 2 && jan.allSatisfy { !$0.isStatement && $0.pay.gross == 300_000 }, "\(jan.map(\.pay.payDate))")
+    }
+
+    /// One employer takes CPP and EI only to the year's maximums, so with one job nothing comes back, even when the
+    /// pays worked out before a statement took more than its year-to-date says.
+    func oneJobRefundsNoCPPOrEI() throws {
+        var d = Sample.make()
+        let i = d.rules.firstIndex { $0.direction == .income }!
+        d.rules[i].schedule = Schedule(.twiceMonthly(.day(15), .lastBusinessDay), shift: .before, calendar: .payroll, start: Day(2026, 1, 1))
+        // Made-up: $6,000 a pay now, but the year so far has less CPP and EI than that would have taken.
+        var s = statement(Day(2026, 10, 30), monthEnd: true, tax: 140_000, cpp: 20_000, ei: 5_000, net: 0)
+        for k in s.items.indices where s.items[k].kind == .cpp { s.items[k].yearToDate = 200_000 }
+        for k in s.items.indices where s.items[k].kind == .ei { s.items[k].yearToDate = 60_000 }
+        for k in s.items.indices where s.items[k].kind == .cpp2 { s.items[k].amount = 0; s.items[k].yearToDate = 0 }
+        s.net = s.computedNet
+        try d.filePayStatement(s, employer: "Maple Widgets", deposit: d.rules[i].name)
+        let e = d.taxEstimate(year: 2026)!
+        let t = PayrollTables.year(2026, d.settings.home)
+        expect(e.overpaid == 0, "refunded \(Money.format(e.overpaid)) with one job")
+        expect(e.cpp <= PayrollEngine.c(t.cppMax) && e.ei <= PayrollEngine.c(t.eiMax), "CPP \(Money.format(e.cpp)), EI \(Money.format(e.ei))")
     }
 
     /// A statement whose lines don't add up to its net pay is refused.

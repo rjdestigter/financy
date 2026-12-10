@@ -272,9 +272,12 @@ run("MortgageSplitTests.addsTheCategories") { MortgageSplitTests().addsTheCatego
 run("MortgageSplitTests.futurePaymentsFollowTheSchedule") { MortgageSplitTests().futurePaymentsFollowTheSchedule() }
 run("MortgageSplitTests.pastPaymentsWorkBackFromTheBalance") { MortgageSplitTests().pastPaymentsWorkBackFromTheBalance() }
 run("MortgageSplitTests.usesTheBanksNumbers") { MortgageSplitTests().usesTheBanksNumbers() }
+run("MortgageSplitTests.skipsAGapInTheStatement") { MortgageSplitTests().skipsAGapInTheStatement() }
 run("MortgageSplitTests.markingAPaymentSplitsIt") { MortgageSplitTests().markingAPaymentSplitsIt() }
 run("PayrollTests.matchesTheStatements") { PayrollTests().matchesTheStatements() }
 run("PayrollTests.filesAndForecasts") { try PayrollTests().filesAndForecasts() }
+run("PayrollTests.earlierPaysAreForecast") { try PayrollTests().earlierPaysAreForecast() }
+run("PayrollTests.oneJobRefundsNoCPPOrEI") { try PayrollTests().oneJobRefundsNoCPPOrEI() }
 run("PayrollTests.roundsHalfCentsUp") { PayrollTests().roundsHalfCentsUp() }
 run("PayrollTests.refusesAStatementThatDoesntAddUp") { PayrollTests().refusesAStatementThatDoesntAddUp() }
 run("WealthsimpleTests.readsAccountsAndActivity") { WealthsimpleTests().readsAccountsAndActivity() }
