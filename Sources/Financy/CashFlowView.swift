@@ -376,7 +376,7 @@ struct TodayMarker: View {
     var day: Day
     var body: some View {
         HStack(spacing: 10) {
-            Button { store.openDay(day, week: false) } label: {
+            Button { store.openDay(day, span: .day) } label: {
                 Text("Today · \(day.short)").font(Typo.label.weight(.semibold)).foregroundStyle(Palette.acc).fixedSize()
             }
             .buttonStyle(.plain)

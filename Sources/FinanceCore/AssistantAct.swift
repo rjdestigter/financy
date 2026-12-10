@@ -11,7 +11,7 @@ extension AssistantTools {
     static func actingOff(_ settings: Settings) -> String {
         "Making changes is turned off, so nothing was changed. To allow it, the user turns on \"\(actingSwitch)\" \(whereSwitches(settings))."
     }
-    static let undoAndSwitch = "The user can undo it from the app's banner. Works only when the user has turned on \"\(actingSwitch)\" in the app; otherwise it says so, and where the switch is, and changes nothing."
+    static let undoAndSwitch = "The user can undo it from the app's banner. Works only when the user has turned on \"\(actingSwitch)\" in the app; otherwise it changes nothing, says so and where the switch is, and Financy asks the user in its own window whether to turn it on."
 
     static let byIDOrName = "Pick it out with `id` (from get_calendar), or with `name` and, when it isn't the next one, `due`."
 
@@ -56,7 +56,7 @@ extension AssistantTools {
 
 extension AppData {
     func requireActing() throws {
-        guard settings.claudeActs == true else { throw AssistantError(AssistantTools.actingOff(settings)) }
+        guard settings.allows(.acting) else { throw AssistantSwitchOff(which: .acting, message: AssistantTools.actingOff(settings)) }
     }
 
     // MARK: Finding what's meant
@@ -234,7 +234,10 @@ extension AppData {
         let stored = debt ? -value : value
         let old = f.near.daily[a.id]?.first?.balance ?? ProjectionEngine.currentBalance(a, transactions, today: today)
         func shown(_ c: Cents) -> String { debt ? "\(Money.format(-c)) owed" : Money.format(c) }
-        guard stored != old else { return AssistantResult(text: "\(a.name) already shows \(shown(stored)). Nothing changed.") }
+        // An account waiting for its first balance shows zero without holding it: zero, said, is a balance.
+        guard stored != old || a.waitingForBalance == true else {
+            return AssistantResult(text: "\(a.name) already shows \(shown(stored)). Nothing changed.")
+        }
         Manual.setBalance(a.id, to: stored, today: today, in: &self)
         var text = "\(a.name) now shows \(shown(stored)), as of today (\(today.medium))."
         // What it was is a balance the assistant hasn't been shown unless reading is on.

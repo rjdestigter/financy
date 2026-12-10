@@ -16,7 +16,7 @@ Paths are from the repository's top folder.
     Savings earn interest, investments their expected return, and assets (a home, a car) change by their
     expected yearly rate, which can be negative. Mortgage payments stop at payoff (the property
     tax carries on) and loan payments stop once the loan is repaid, so the Plan screen and the 5, 10 and 20 year ranges in Cash flow stay sensible.
-  - `Snapshot` (`SnapshotEngine`, `PeriodSnapshot`): a day or a week at a glance, for the Calendar screen. Every
+  - `Snapshot` (`SnapshotEngine`, `PeriodSnapshot`): a day, week or month at a glance, for the Calendar screen. Every
     account's balance at the start and end: days before today are worked back from the last known balance through the
     recorded transactions (unknown before an account's history starts; approximate for investments and assets, whose
     value also moves on its own; the mortgage follows its schedule). Today and later come from the forecast (the
@@ -94,9 +94,14 @@ Paths are from the repository's top folder.
   - `AssistantAct`: the chores an assistant can do (mark as paid, skip, file under a category, set a balance), each
     through `Manual`, the same code as the app's own buttons. Off until you turn on Settings → AI assistants
     (`Settings.claudeActs`).
+  - `AssistantAsk`: which switch a refused tool needed, and the app's question about it (`AssistantAsking`): the
+    person is asked in Financy's window whether to turn it on, once for each switch, and not again for an hour after
+    Not Now.
   - `AssistantStatement`: `add_statement`, a bank or card statement an assistant read from a PDF. Refused unless the
     opening balance plus its rows equals the closing balance; then it goes through `Importer.apply` like a dropped
     file, and neither it nor a later download of the same account adds a transaction twice.
+  - `AssistantAccount`: `add_account`, an empty account for one with no statement to hand. Without a balance it
+    waits for its first statement or download to give it one (`Account.waitingForBalance`).
   - `AssistantRegular`: `find_regular_items` and `schedule_regular_items`, the setup's "What repeats" step for an
     assistant: what repeats in the statements, then the ones the person keeps made into scheduled items.
   - `AssistantMortgage`: `set_up_mortgage`, the mortgage from its statement: what's owed, the rate, the payment
@@ -175,12 +180,13 @@ contributions count money in from outside your TFSAs.
   (add `--env FINANCES_SCREEN=cashFlow --env FINANCES_ACCOUNT=EQ` to open on a screen and account, and
   `--env FINANCES_IMPORT=/path/a.json:/path/b.csv` to import files at launch)
 
-- A data file that doesn't exist yet opens on the first-run setup: where you live, statements dropped in to make
-  the accounts, the pay and bills found repeating in them, and the first six weeks' forecast. Nothing is kept until
-  "Open Financy". In a test copy, `--env FINANCES_SETUP=skip` goes straight to the app, `--env FINANCES_SETUP=accounts`
-  (or `regular`, `forecast`, `sharper`, `assistant`) opens on that step, and `FINANCES_IMPORT` files are dropped into
-  the setup.
-- "Set up with my AI assistant" on the welcome screen is the other way in: connect an assistant, hand it the
+- A data file that doesn't exist yet opens on the first-run setup: the welcome screen is a drop zone for bank
+  downloads, then the accounts they make, the pay and bills found repeating in them, and the first six weeks'
+  forecast, where each card is asked how it's paid (`SetupDraft.CardPayment`) and the province can be changed.
+  Nothing is kept until "Open Financy", which also starts Overview's Next steps (`NextSteps`). In a test copy,
+  `--env FINANCES_SETUP=skip` goes straight to the app, `--env FINANCES_SETUP=accounts` (or `regular`, `forecast`,
+  `assistant`) opens on that step, and `FINANCES_IMPORT` files are dropped into the setup.
+- "Let an AI assistant set it up" on the welcome screen is the other way in: connect an assistant, hand it the
   statements and PDFs, and a list fills in as it works. What an assistant adds is kept straight away, with Undo,
   and the setup's steps follow the data as it changes (`SetupModel.watch`), so "What repeats" shows only what
   isn't scheduled yet and "Open Financy" schedules nothing twice.

@@ -92,7 +92,7 @@ npm run dev
 ```
 
 Then open the address it prints (it ends in `/financy/`). Take new screens from the demo household (Profile › New
-Demo Profile, or **Look around first** on the welcome screen), in a test copy as described above, at the window's
+Demo Profile, or **Try a sample household** on the welcome screen), in a test copy as described above, at the window's
 default size; save them as JPEGs about 1600 pixels wide. The developer documents stay in `docs/`; the guide links to
 them on GitHub.
 

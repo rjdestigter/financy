@@ -32,12 +32,15 @@ Every transaction and scheduled item in date order, with each account's running 
 
 ![The Calendar screen: a week of days and the selected day's balances](../../assets/screens/calendar.jpg)
 
-A day or a week at a time. Each day shows its money in and out, and the cash on hand at the end of it. Pick a day
-to see:
+A day, a week or a month at a time. Each day shows its money in and out, and the cash on hand at the end of it.
+Pick a day to see:
 
 - its items, gone through or still expected;
 - every account's balance at the end of the day, and the change on it;
 - your net worth that day.
+
+**Week** and **Month** show the same for the whole stretch: its items day by day, the balances at the end of it, and
+the change over it. In **Month**, the days are laid out as a calendar, with paydays marked.
 
 ## Scheduled
 

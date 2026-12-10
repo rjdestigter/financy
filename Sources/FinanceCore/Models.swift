@@ -126,6 +126,10 @@ public struct Account: Identifiable, Codable, Hashable, Sendable {
     /// Yearly rates for the conservative and optimistic forecasts; nil works them out from `interestRate`.
     public var interestRateLow: Double? = nil
     public var interestRateHigh: Double? = nil
+    /// Made with no balance of its own (an assistant's `add_account`, for an account with no statement to hand): it
+    /// shows zero until its first statement or download gives it one, whatever day that's as of. Nil once it has
+    /// one, and for every other account.
+    public var waitingForBalance: Bool? = nil
 
     public init(id: UUID = UUID(), name: String, kind: AccountKind, balance: Cents, balanceDate: Day,
                 lowBalanceAlert: Cents? = nil, cardHabit: CardHabit? = nil, paidFrom: UUID? = nil,
@@ -606,6 +610,9 @@ public struct Settings: Codable, Hashable, Sendable {
     /// A profile that's just been made and hasn't been through the first-run setup yet. Nil once it has, and in
     /// every file from before the setup existed.
     public var setupPending: Bool? = nil
+    /// Overview lists what's left to do (`NextSteps`): true from the end of the first-run setup until it's hidden
+    /// or done, nil in every file from before the setup had it.
+    public var nextSteps: Bool? = nil
 
     /// The province or territory the household lives in.
     public var home: Province {

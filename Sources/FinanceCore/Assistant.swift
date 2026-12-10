@@ -55,23 +55,24 @@ public enum AssistantTools {
     These tools work in the user's Financy app, a personal budgeting app on this Mac. Call get_finance_context first \
     and use its category paths, catalogue item names, and billers' template line names, so lines file and link \
     correctly. Copy amounts exactly as printed, in dollars: a receipt's lines plus taxes, and a bill's lines, must \
-    add up to the total to the cent, or it's refused. Each tool's answer says what the app did. The app opens in \
-    the background if it isn't running. get_balances, get_calendar and get_budget show the user's own money and \
-    work only when they've turned that on in the app (Settings → AI assistants); if one says reading is off, tell them \
-    where the switch is. Those three change nothing. mark_paid, skip_occurrence, categorize_transaction and \
-    set_balance each make one change in the app, which the user can undo from its banner. They have their own \
-    switch in the same place and say so when it's off. Use them only for a change the user asked for, and say \
-    what the answer says happened. No tool here can move money. When the user wants help setting Financy up, or \
+    add up to the total to the cent, or it's refused. Each tool's answer says what the app did. The app opens in the \
+    background if it isn't running. get_balances, get_calendar and get_budget show the user's own money and work \
+    only when they've turned that on in the app (Settings → AI assistants). Those three change nothing. mark_paid, \
+    skip_occurrence, categorize_transaction and set_balance each make one change in the app, which the user can undo \
+    from its banner. They have their own switch in the same place. Use them only for a change the user asked for, \
+    and say what the answer says happened. When a tool is refused because its switch is off, the answer says where \
+    the switch is and whether Financy is asking the user about it in its own window: tell them, and try again only \
+    once they say they've turned it on. No tool here can move money. When the user wants help setting Financy up, or \
     asks what's left to do, call get_setup_status: it says what's there and what's missing without showing any \
-    amounts, and how each missing part gets added. add_statement takes a bank or card statement you've read (a \
-    PDF or a photo of a paper one): every row as printed, with the opening and closing balance. It's refused \
-    unless the rows carry the opening balance to the closing one to the cent, so don't round, guess or leave a \
-    row out; if it's refused, read the statement again. A file from the bank's website (CSV, OFX or QFX) is \
-    better dropped on the app by the user. Once statements are in, find_regular_items lists what repeats in them \
-    (pay, rent, bills, subscriptions) that isn't scheduled yet: show the user the list, and schedule the ones they \
-    keep with schedule_regular_items. That's what gives a new household its forecast. set_up_mortgage takes a \
-    mortgage's terms off its statement (what's owed, the rate, the payment and when it's made); it's refused when \
-    the payment wouldn't cover its own interest, which means something was misread.
+    amounts, and how each missing part gets added. add_statement takes a bank or card statement you've read (a PDF \
+    or a photo of a paper one): every row as printed, with the opening and closing balance. It's refused unless the \
+    rows carry the opening balance to the closing one to the cent, so don't round, guess or leave a row out; if it's \
+    refused, read the statement again. A file from the bank's website (CSV, OFX or QFX) is better dropped on the app \
+    by the user. Once statements are in, find_regular_items lists what repeats in them (pay, rent, bills, \
+    subscriptions) that isn't scheduled yet: show the user the list, and schedule the ones they keep with \
+    schedule_regular_items. That's what gives a new household its forecast. set_up_mortgage takes a mortgage's terms \
+    off its statement (what's owed, the rate, the payment and when it's made); it's refused when the payment \
+    wouldn't cover its own interest, which means something was misread.
     """
 
     nonisolated(unsafe) static let day: [String: Any] = ["type": "string", "description": "yyyy-mm-dd"]
@@ -206,6 +207,7 @@ public enum AssistantTools {
             payTool,
             taxTool,
             statementTool,
+            accountTool,
             regularTools[0],
             regularTools[1],
             mortgageTool,
@@ -286,6 +288,7 @@ extension AppData {
         case "add_pay_statement": return try assistantAddPayStatement(args, documents: documents)
         case "set_tax_details": return try assistantSetTaxDetails(args)
         case "add_statement": return try assistantAddStatement(args, today: today, client: client)
+        case "add_account": return try assistantAddAccount(args, today: today)
         case "find_regular_items": return assistantFindRegularItems()
         case "schedule_regular_items": return try assistantScheduleRegularItems(args)
         case "set_up_mortgage": return try assistantSetUpMortgage(args, today: today)

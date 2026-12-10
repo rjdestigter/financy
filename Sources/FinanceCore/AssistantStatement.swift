@@ -124,31 +124,39 @@ extension AppData {
     /// The account in the app a statement is for: the one with that name, or else the only one of its kind ending
     /// in its digits. Nil when it's new.
     func existingAccount(for s: ReadStatement) throws -> Account? {
-        let key = Catalog.key(s.accountName)
+        try existingAccount(named: s.accountName, kind: s.kind, lastDigits: s.lastDigits)
+    }
+
+    /// The account in the app with that name, or else the only one of that kind ending in those digits: how a
+    /// statement or `add_account` finds one that's there. `nameField` and `digitsField` are what the tool's
+    /// arguments call them, for its refusals. Nil when there's none.
+    func existingAccount(named name: String, kind: AccountKind, lastDigits: String?, nameField: String = "account.name",
+                         digitsField: String = "account.lastDigits") throws -> Account? {
+        let key = Catalog.key(name)
         let named = accounts.filter { Catalog.key($0.name) == key }
-        let digits = s.lastDigits.flatMap { $0.count == 4 ? $0 : nil }
+        let digits = lastDigits.flatMap { $0.count == 4 ? $0 : nil }
         func ends(_ a: Account, in digits: String) -> Bool { AppData.ending(a.importKey) == digits || AppData.ending(a.name) == digits }
         if let found = named.first, named.count == 1 {
-            guard found.kind == s.kind else {
-                throw AssistantError("\(found.name) is \(found.kind.label.lowercased()) in the app, not \(s.kind.label.lowercased()). Give the kind it has, or another name if this is a different account. Nothing was added.")
+            guard found.kind == kind else {
+                throw AssistantError("\(found.name) is \(found.kind.label.lowercased()) in the app, not \(kind.label.lowercased()). Give the kind it has, or another name if this is a different account. Nothing was added.")
             }
             return found
         }
         // Several go by that name: its kind, then the end of its number, has to settle which. A new account
         // under a name that's taken twice already would only make a third.
         if named.count > 1 {
-            var fit = named.filter { $0.kind == s.kind }
+            var fit = named.filter { $0.kind == kind }
             if fit.count > 1, let digits { fit = fit.filter { ends($0, in: digits) } }
             if fit.count == 1 { return fit[0] }
             let called = "\(named.count) accounts are called \(named[0].name) in the app"
             throw AssistantError(digits == nil
-                ? "\(called). Say which with the last four digits of its number in `account.lastDigits`, or the person can rename one. Nothing was added."
-                : "\(called), and \(s.kind.label.lowercased()) with a number ending in \(digits ?? "") doesn't pick out one of them. The person can rename one, or give a new account another name. Nothing was added.")
+                ? "\(called). Say which with the last four digits of its number in `\(digitsField)`, or the person can rename one. Nothing was added."
+                : "\(called), and \(kind.label.lowercased()) with a number ending in \(digits ?? "") doesn't pick out one of them. The person can rename one, or give a new account another name. Nothing was added.")
         }
         guard let digits else { return nil }
-        let near = accounts.filter { $0.kind == s.kind && ends($0, in: digits) }
+        let near = accounts.filter { $0.kind == kind && ends($0, in: digits) }
         if near.count > 1 {
-            throw AssistantError("More than one \(s.kind.label.lowercased()) account ends in \(digits): \(near.map(\.name).joined(separator: ", ")). Say which by its name in `account.name`. Nothing was added.")
+            throw AssistantError("More than one \(kind.label.lowercased()) account ends in \(digits): \(near.map(\.name).joined(separator: ", ")). Say which by its name in `\(nameField)`. Nothing was added.")
         }
         return near.first
     }
@@ -164,7 +172,7 @@ extension AppData {
         var blank = false
         if let found = try existingAccount(for: s) {
             account = found
-            blank = found.balanceSetAt == nil && isUntouched(found.id)
+            blank = found.balanceSetAt == nil && (found.waitingForBalance == true || isUntouched(found.id))
         } else {
             // Later statements and downloads find it by the end of its number.
             let new = Account(name: s.accountName, kind: s.kind, balance: s.closing, balanceDate: s.to, importKey: s.lastDigits)
@@ -210,6 +218,7 @@ extension AppData {
                 accounts[i].balanceDate = s.to
                 accounts[i].balanceSetAt = Date()
             }
+            accounts[i].waitingForBalance = nil
             balanceSet = true
         }
         // An entry typed in after the balance was set counts on top of it, and the statement's copy of one keeps
@@ -224,6 +233,7 @@ extension AppData {
     }
 
     mutating func assistantAddStatement(_ args: [String: Any], today: Day, client: String?) throws -> AssistantResult {
+        try noRows(args)
         let s = try AppData.readStatement(args, today: today)
         let others = accounts.filter { $0.kind == s.kind }.map(\.name)
         let named = (args["source"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
@@ -257,6 +267,21 @@ extension AppData {
         }
         let changed = f.made || f.added > 0 || was?.balance != f.account.balance || was?.balanceDate != f.account.balanceDate
         return AssistantResult(text: text, banner: changed ? "added a statement for \(f.account.name), \(span): \(count(f.added, "transaction", "transactions"))\(f.made ? ", and made the account" : "")." : nil)
+    }
+}
+
+extension AppData {
+    /// A statement with no rows is refused, saying what to use instead: set_balance for an account that's there,
+    /// add_account for one that isn't yet.
+    func noRows(_ args: [String: Any]) throws {
+        guard (args["rows"] as? [Any])?.isEmpty != false else { return }
+        let account = args["account"] as? [String: Any]
+        let name = (account?["name"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+        let kind = (account?["kind"] as? String).flatMap(AccountKind.init(rawValue:))
+        let digits = ((account?["lastDigits"] as? String) ?? (account?["lastDigits"] as? NSNumber)?.stringValue).map { String($0.filter(\.isNumber).suffix(4)) }
+        let there = name.isEmpty ? nil : kind.flatMap { try? existingAccount(named: name, kind: $0, lastDigits: digits) }
+        throw AssistantError(there.map { "It has no transactions. To set what \($0.name) holds, use set_balance. Nothing was added." }
+            ?? "It has no transactions, and the app has no such account yet. To make the account without any, use add_account, with the statement's closing balance and last day as its balance. Nothing was added.")
     }
 }
 

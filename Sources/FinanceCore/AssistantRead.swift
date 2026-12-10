@@ -35,7 +35,7 @@ extension AssistantTools {
     static func readingOff(_ settings: Settings) -> String {
         "Reading is turned off, so nothing was shown. To allow it, the user turns on \"\(readingSwitch)\" \(whereSwitches(settings))."
     }
-    static let needsSwitch = "Works only when the user has turned on \"\(readingSwitch)\" in the app; otherwise it says so, and where the switch is."
+    static let needsSwitch = "Works only when the user has turned on \"\(readingSwitch)\" in the app; otherwise it says so, and where the switch is, and Financy asks the user in its own window whether to turn it on."
 
     /// The most days get_calendar gives at once.
     public static let calendarDays = 93
@@ -66,7 +66,7 @@ extension AppData {
     static let weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
     func requireReading() throws {
-        guard settings.claudeReads == true else { throw AssistantError(AssistantTools.readingOff(settings)) }
+        guard settings.allows(.reading) else { throw AssistantSwitchOff(which: .reading, message: AssistantTools.readingOff(settings)) }
     }
 
     /// The forecasts worked out here, for when the app doesn't hand over its own.

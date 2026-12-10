@@ -11,6 +11,10 @@ enum ProfileActions {
 
     static func open(_ id: String, from store: Store) {
         guard id != store.profile?.id else { return }
+        // From one's own profile to a demo, by whichever way: "Set up my own" on the demo leads back here.
+        if let here = store.profile, !here.demo, profiles.load().profiles.first(where: { $0.id == id })?.demo == true {
+            UserDefaults.standard.set(here.id, forKey: returnKey)
+        }
         store.saveNow()
         do { try profiles.setCurrent(id) } catch { store.message = "Couldn't switch profiles: \(error.localizedDescription)"; return }
         relaunch()
@@ -24,10 +28,29 @@ enum ProfileActions {
         create(name, data: data, demo: false, from: store)
     }
 
-    /// The demo profile, made if there isn't one yet. For "Look around first" in the setup.
+    /// The demo profile, made if there isn't one yet. For "Try a sample household" in the setup.
     static func openDemo(from store: Store) {
         if let existing = profiles.load().profiles.first(where: \.demo) { open(existing.id, from: store); return }
         create(Demo.profileName, data: Demo.make(today: store.today), demo: true, from: store)
+    }
+
+    /// Where "Set up my own" on the demo leads: the profile the demo was opened from, where the setup waits.
+    private static let returnKey = "demoOpenedFrom"
+
+    /// From the demo, the person's own profile: the one it was opened from, failing that the first one. A test
+    /// copy, which has no profiles, starts the setup again on an empty file instead.
+    static func openOwn(from store: Store) {
+        guard store.profile != nil else {
+            var data = Seed.blank(today: store.today)
+            data.awaitSetup(timeZone: TimeZone.current.identifier)
+            store.sampleInTestCopy = false
+            store.data = data
+            return
+        }
+        let list = profiles.load().profiles
+        let back = UserDefaults.standard.string(forKey: returnKey)
+        guard let own = list.first(where: { $0.id == back && !$0.demo }) ?? list.first(where: { !$0.demo }) else { return }
+        open(own.id, from: store)
     }
 
     static func newDemo(from store: Store) {

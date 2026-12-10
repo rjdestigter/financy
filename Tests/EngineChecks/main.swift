@@ -100,6 +100,8 @@ run("SetupChecks.filesThatNameNoAccount") { SetupChecks().filesThatNameNoAccount
 run("SetupChecks.accountsByHand") { SetupChecks().accountsByHand() }
 run("SetupChecks.balanceTypedIn") { SetupChecks().balanceTypedIn() }
 run("SetupChecks.throughToTheForecast") { SetupChecks().throughToTheForecast() }
+run("SetupChecks.cardsAsked") { SetupChecks().cardsAsked() }
+run("SetupChecks.nextSteps") { SetupChecks().nextSteps() }
 run("SetupChecks.headerlessWithoutAnAccount") { SetupChecks().headerlessWithoutAnAccount() }
 run("SetupChecks.eitherFileFirst") { SetupChecks().eitherFileFirst() }
 run("SetupChecks.ownLayoutOrNone") { SetupChecks().ownLayoutOrNone() }
@@ -169,6 +171,7 @@ run("SnapshotChecks.balancesAddUp") { SnapshotChecks().balancesAddUp() }
 run("SnapshotChecks.pastBalances") { SnapshotChecks().pastBalances() }
 run("SnapshotChecks.totals") { SnapshotChecks().totals() }
 run("SnapshotChecks.weekStarts") { SnapshotChecks().weekStarts() }
+run("SnapshotChecks.months") { SnapshotChecks().months() }
 run("RelayChecks.toolList") { RelayChecks().toolList() }
 run("RelayChecks.prompts") { RelayChecks().prompts() }
 run("RelayChecks.versions") { try RelayChecks().versions() }
@@ -217,6 +220,16 @@ run("ReadStatementChecks.whichAccountExactly") { try ReadStatementChecks().which
 run("ReadStatementChecks.typedInEntryIsInTheBalance") { try ReadStatementChecks().typedInEntryIsInTheBalance() }
 run("ReadStatementChecks.deletedOneComesBack") { try ReadStatementChecks().deletedOneComesBack() }
 run("ReadStatementChecks.fileStillBringsItsBalance") { try ReadStatementChecks().fileStillBringsItsBalance() }
+run("AddAccountChecks.makesAnEmptyAccount") { try AddAccountChecks().makesAnEmptyAccount() }
+run("AddAccountChecks.notTwice") { try AddAccountChecks().notTwice() }
+run("AddAccountChecks.refusals") { AddAccountChecks().refusals() }
+run("AddAccountChecks.laterStatementLandsInIt") { try AddAccountChecks().laterStatementLandsInIt() }
+run("AddAccountChecks.droppedFileLandsInIt") { try AddAccountChecks().droppedFileLandsInIt() }
+run("AddAccountChecks.setLaterStays") { try AddAccountChecks().setLaterStays() }
+run("AddAccountChecks.notTheStarter") { try AddAccountChecks().notTheStarter() }
+run("AddAccountChecks.noRows") { AddAccountChecks().noRows() }
+run("AddAccountChecks.inTheSetupStatus") { try AddAccountChecks().inTheSetupStatus() }
+run("AddAccountChecks.listed") { AddAccountChecks().listed() }
 run("ReadChecks.offByDefault") { try ReadChecks().offByDefault() }
 run("ReadChecks.offDuringSetup") { try ReadChecks().offDuringSetup() }
 run("ReadChecks.balances") { try ReadChecks().balances() }
@@ -229,6 +242,10 @@ run("ActChecks.skip") { try ActChecks().skip() }
 run("ActChecks.categorize") { try ActChecks().categorize() }
 run("ActChecks.setBalance") { try ActChecks().setBalance() }
 run("ActChecks.listed") { ActChecks().listed() }
+run("AskChecks.switches") { AskChecks().switches() }
+run("AskChecks.refusalSaysWhich") { AskChecks().refusalSaysWhich() }
+run("AskChecks.asking") { AskChecks().asking() }
+run("AskChecks.wording") { AskChecks().wording() }
 run("MortgageSplitTests.addsTheCategories") { MortgageSplitTests().addsTheCategories() }
 run("MortgageSplitTests.futurePaymentsFollowTheSchedule") { MortgageSplitTests().futurePaymentsFollowTheSchedule() }
 run("MortgageSplitTests.pastPaymentsWorkBackFromTheBalance") { MortgageSplitTests().pastPaymentsWorkBackFromTheBalance() }
@@ -294,6 +311,8 @@ run("BudgetPlanChecks.potFunding") { BudgetPlanChecks().potFunding() }
 run("BudgetPlanChecks.mergingKeepsTheBook") { BudgetPlanChecks().mergingKeepsTheBook() }
 run("BudgetPlanChecks.buildingABudget") { BudgetPlanChecks().buildingABudget() }
 run("BudgetPlanChecks.partlyFiled") { BudgetPlanChecks().partlyFiled() }
+run("DayToDayChecks.onlySpendingInEffectToday") { DayToDayChecks().onlySpendingInEffectToday() }
+run("DayToDayChecks.demoIsItsWeeklyEstimate") { DayToDayChecks().demoIsItsWeeklyEstimate() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }

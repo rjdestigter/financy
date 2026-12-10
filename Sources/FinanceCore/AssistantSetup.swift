@@ -41,12 +41,12 @@ public struct SetupStatus: Sendable, Equatable {
 
 extension AppData {
     /// The accounts that are someone's own. While the first-run setup is open that leaves out the empty one a new
-    /// profile starts with, which the setup replaces with the accounts their statements make. Once it's finished
-    /// every account is theirs, an empty one they've added and named included.
+    /// profile starts with (`isUnusedStarter`), which the setup replaces with the accounts their statements make.
+    /// Once it's finished every account is theirs, an empty one they've added and named included.
     var accountsInUse: [Account] {
         guard settings.setupPending == true else { return accounts }
         let used = Set(transactions.map(\.accountID))
-        return accounts.filter { used.contains($0.id) || $0.balance != 0 || !isUntouched($0.id) }
+        return accounts.filter { used.contains($0.id) || !isUnusedStarter($0.id) }
     }
 
     /// The scheduled items that still repeat: switched on, on a repeating schedule, with a date still to come. A
@@ -65,8 +65,8 @@ extension AppData {
         func list(_ names: [String]) -> String { names.joined(separator: ", ") }
         var parts: [SetupStatus.Part] = []
 
-        // Where they live. A new profile starts on the province its Mac's time zone suggests, and the first step
-        // of the setup is where that's confirmed.
+        // Where they live. A new profile starts on the province its Mac's time zone suggests, and the setup shows it
+        // with the forecast, where it can be changed.
         let home = settings.home, open = settings.setupPending == true
         // A file from before the app asked has no province written in it: it was made when the app knew only
         // Alberta, and that's what it is. Only the setup's own guess waits to be confirmed.
@@ -74,14 +74,14 @@ extension AppData {
         var lives = assumed ? "\(home.name), which is the app's guess until the person confirms it." : "\(home.name)."
         if let notice = home.rulesNotice { lives += " " + notice }
         parts.append(.init(id: "province", title: "Province", state: assumed ? .partly : .done, needed: true, summary: lives,
-                           how: !assumed ? nil : "The person confirms or changes it on the first step of the setup that's on screen. No tool sets it."))
+                           how: !assumed ? nil : "The setup that's on screen shows it with the forecast, where the person can change it. No tool sets it."))
 
         // Accounts.
         let own = accountsInUse
         parts.append(.init(id: "accounts", title: "Accounts", state: own.isEmpty ? .notYet : .done, needed: true,
                            summary: own.isEmpty ? "None yet, apart from the empty one a new profile starts with."
                                                 : "\(count(own.count, "account")): \(list(own.map { "\($0.name) (\($0.kind.label.lowercased()))" })).",
-                           how: own.isEmpty ? "The person drops a statement from their bank's website (CSV, OFX or QFX) on the app, which makes the account and fills it in, or adds one by hand there. For a statement they have only as a PDF or on paper, add_statement makes the account from it." : nil))
+                           how: own.isEmpty ? "The person drops a statement from their bank's website (CSV, OFX or QFX) on the app, which makes the account and fills it in, or adds one by hand there. For a statement they have only as a PDF or on paper, add_statement makes the account from it. For an account with no statement to hand (a card seen only as its payments from chequing), add_account makes it empty, and its statements go in later." : nil))
 
         // Statements: what the bank says happened, which everything else is found in.
         let imported = transactions.filter { $0.importHash != nil }
