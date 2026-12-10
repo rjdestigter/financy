@@ -23,7 +23,7 @@ struct RetirementTests {
     /// The demo's plan: savings grow, last to the end and not past it, and more saving or better returns help.
     func demoPlan() {
         let today = Day(2026, 12, 5)
-        var d = legacyDemo(today: today)
+        var d = appDemo(today: today)
         d.retirement?.homeSale = nil   // checked on its own below
         guard let plan = d.resolvedRetirement else { expect(false, "demo has a plan"); return }
         func forecast(_ s: RateScenario) -> RetirementForecast {
@@ -32,7 +32,7 @@ struct RetirementTests {
         }
         let f = forecast(.expected)
         expect(f.currentAge == 39, "age \(f.currentAge)")
-        expect(plan.retireDay == Day(2049, 5, 1) && plan.retireAge == 62, "retired from the first withdrawal: \(plan.retireDay)")
+        expect(plan.retireDay == Day(2049, 5, 1) && plan.retireAge == 62, "retired the day after the last job ends: \(plan.retireDay)")
         expect(f.pots.count == 3, "pots \(f.pots.map(\.name))")
         expect(f.payrollGaps.isEmpty, "the demo puts its payroll contributions in")
         expect(f.flows.contains { $0.name == "TFSA contribution" } && f.flows.contains { $0.name == "Payroll RRSP contribution" }, "flows \(f.flows.map(\.name))")
@@ -40,15 +40,22 @@ struct RetirementTests {
         expect(f.pots.allSatisfy { $0.nominalAtRetirement >= $0.atRetirement }, "today's dollars are less than scheduled ones")
         expect(f.years.first?.age == 39 && f.years.last?.age == 92)
         func year(_ a: Int) -> RetirementYear { f.years.first { $0.age == a }! }
-        // Withdrawals by period, in today's dollars: $2,600 a month from 62, $2,000 from 65.
-        expect(abs(year(63).savings - 2_600 * 12 * 100) < 2_600 * 12, "63: \(year(63).savings)")
-        expect(abs(year(66).savings - 2_000 * 12 * 100) < 2_000 * 12, "66: \(year(66).savings)")
+        // Savings make up what's spent past what comes in, so less is taken once CPP and OAS are in.
+        expect(year(63).savings > 0 && year(68).savings < year(63).savings, "63: \(year(63).savings), 68: \(year(68).savings)")
+        for a in [63, 66, 68] {
+            let y = year(a), short = y.spending + y.tax - y.cpp - y.oas - y.pensions - y.work
+            expect(abs(y.savings - short) < y.spending / 10, "\(a): \(y.savings) taken for \(short)")
+        }
         expect(year(50).work > 0 && year(63).work == 0, "work until 62: \(year(50).work), \(year(63).work)")
         expect(year(64).cpp == 0 && year(66).cpp > 0, "CPP from 65")
         expect(year(66).oas == 0 && year(68).oas > 0, "OAS from 67")
         let pen = year(63).pensions, later = year(80).pensions
         expect(pen < Money.cents(6_480) && pen > Money.cents(3_500) && later < pen, "an unindexed pension buys less over time, from now: \(pen)")
-        expect(f.retired.allSatisfy { $0.tax >= 0 } && year(63).tax > 0)
+        // A savings account's withdrawals aren't income; the RRSPs', once it's their turn, are.
+        let rrsps = Set(d.accounts.filter { $0.registration == .rrsp }.map(\.id))
+        func fromRRSPs(_ y: RetirementYear) -> Cents { y.taken.filter { rrsps.contains($0.key) }.reduce(0) { $0 + $1.value } }
+        expect(f.retired.allSatisfy { $0.tax >= 0 } && fromRRSPs(year(63)) == 0 && year(63).tax == 0, "63: \(year(63).tax) on \(fromRRSPs(year(63)))")
+        expect(fromRRSPs(year(75)) > 0 && year(75).tax > 0, "75: \(year(75).tax) on \(fromRRSPs(year(75)))")
         expect(f.steadyMonthly > 100_000, "steady \(f.steadyMonthly)")
         let low = forecast(.conservative), high = forecast(.optimistic)
         expect(low.atRetirement < f.atRetirement && f.atRetirement < high.atRetirement)
@@ -98,7 +105,7 @@ struct RetirementTests {
     /// Each pay puts its RRSP contributions (yours and your employer's) into the chosen account, and stops with the job.
     func payrollRRSPFromPay() {
         let today = Day(2026, 12, 5)
-        var d = legacyDemo(today: today)
+        var d = appDemo(today: today)
         let acct = d.payroll!.rrspAccountID!
         d.setLastDayOfWork(Day(2028, 4, 30))
         let stop = Day(2028, 5, 1)
@@ -123,7 +130,7 @@ struct RetirementTests {
     /// Skipping a pay skips the RRSP contribution that comes off it too, and restoring the pay brings it back.
     func skippedPayAddsNoRRSP() {
         let today = Day(2026, 12, 5)
-        var d = Demo.make(today: today)
+        var d = appDemo(today: today)
         let before = ProjectionEngine.project(d, today: today, months: 3)
         guard let c = before.items.first(where: { $0.id.hasPrefix("payrollRRSP") && $0.date > today }),
               case .rule(let rule) = c.source else { expect(false, "the demo has a payroll RRSP"); return }
@@ -141,7 +148,7 @@ struct RetirementTests {
     /// Raises: forecast pays grow each January after the last statement.
     func yearlyRaises() {
         let today = Day(2026, 12, 5)
-        var d = legacyDemo(today: today)
+        var d = appDemo(today: today)
         d.payroll!.yearlyRaise = 0.03
         let pays = d.pays(through: Day(2029, 1, 31)).values.filter { !$0.isStatement }.map(\.pay).sorted { $0.payDate < $1.payDate }
         let dec = pays.last { $0.payDate.year == 2026 }!.gross, jan27 = pays.first { $0.payDate.year == 2027 }!.gross
@@ -157,8 +164,8 @@ struct RetirementTests {
     /// starts, and the chosen items stop.
     func homeSale() {
         let today = Day(2026, 12, 5)
-        var d = legacyDemo(today: today)
-        d.retirement!.homeSale!.age = 42   // 2029-04-14, with the mortgage still owing
+        var d = appDemo(today: today)
+        d.moveTimeline(.homeSale, .start, toAge: 42, today: today)   // 2029-04-14, with the mortgage still owing
         let hs = d.retirement!.homeSale!
         let saleDay = Day(2029, 4, 14)
         let p = ProjectionEngine.project(d, today: today, months: 36)
@@ -175,7 +182,7 @@ struct RetirementTests {
         let rent = p.items.filter { $0.name == "Rent" }
         expect(rent.first?.date == Day(2029, 5, 1) && rent.allSatisfy { $0.amount < -380_000 }, "rent from May, inflated: \(String(describing: rent.first?.amount))")
         // The retirement forecast adds the proceeds at the sale age, and charges rent after.
-        d.retirement!.homeSale!.age = 82
+        d.moveTimeline(.homeSale, .start, toAge: 82, today: today)
         let plan = d.resolvedRetirement!
         let f = d.retirementForecast(plan, today: today, projection: ProjectionEngine.project(d, today: today, months: d.retirementProjectionMonths(plan, today: today)), scenario: .expected)
         var none = d

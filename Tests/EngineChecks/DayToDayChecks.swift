@@ -69,13 +69,9 @@ struct DayToDayChecks {
     /// The demo's only day-to-day estimate is $520 a week; its retirement plan's extra spending starts years from now.
     func demoIsItsWeeklyEstimate() {
         let today = Day(2026, 12, 9)
-        // As the app has it once it's opened the file: the same steps its store runs on loading.
-        var d = Demo.make(today: today)
+        // As the app has it once it's opened the file.
+        var d = appDemo(today: today)
         d.refreshBillEstimates()
-        d.migrateRetirementPlan()
-        d.makeRetirementAutomatic(today: today)
-        d.makeOneForecast(today: today)
-        d.makeMovesScheduled(today: today)
         if d.version < AppData.currentVersion { d.migrate() }
         expect(d.rules.contains { $0.isEstimate && $0.direction == .expense && $0.schedule.start > today },
                "the demo should still have estimates that start later, or this checks nothing")

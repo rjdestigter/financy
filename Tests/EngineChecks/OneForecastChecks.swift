@@ -1,8 +1,7 @@
 import Foundation
 import FinanceCore
 
-/// One forecast: nothing is replaced when you stop working. Every recurring item runs by its own dates, and the money
-/// rules apply from today.
+/// One forecast: nothing is replaced when you stop working. Every recurring item runs by its own dates.
 struct OneForecastChecks {
     let today = Day(2026, 12, 5)
     let base = AutoPlanChecks()
@@ -18,7 +17,8 @@ struct OneForecastChecks {
         var hs = HomeSale(homeAccountID: house.id, age: 75, stops: d.rules.filter { ["Cleaning", "Power"].contains($0.name) }.map(\.id))
         hs.date = Day(2044, 6, 15)
         d.retirement?.homeSale = hs
-        d.makeOneForecast(today: today)
+        // With no end date, it runs for the rest of the plan.
+        d.rules[d.rules.firstIndex { $0.name == "Groceries" }!].schedule.end = .never
         let (plan, p, f) = base.run(d)
         expect(plan.saleDay(plan.homeSale!) == Day(2044, 6, 15) && f.homeSale?.date == Day(2044, 6, 15), "sold on its date, not a birthday")
         let bars = d.retirementTimeline(plan, today: today, forecast: f, projection: p)
@@ -27,9 +27,8 @@ struct OneForecastChecks {
         expect(bar("Power")?.to == Day(2044, 6, 14) && bar("Power")?.endAges == nil && bar("Power")?.note == "Until the home's sold")
         expect(bar("Groceries")?.noEnd == true && bar("Power")?.noEnd == false && bar("Car lease")?.noEnd == false)
         expect(d.openEndedExpenses(plan).map(\.name).sorted() == ["Groceries", "Gym"], "\(d.openEndedExpenses(plan).map(\.name))")
-        expect(bar("Save")?.section == .between && bar("Salary")?.section == .comingIn && bar("Salary")?.isMainJob == false)
-        expect(bars.contains { $0.section == .rules && $0.name == "Puts extra into Savings" && $0.startAges == nil && $0.endAges == nil })
-        expect(bars.contains { $0.section == .rules && $0.name.hasPrefix("Takes from ") }, "\(bars.filter { $0.section == .rules }.map(\.name))")
+        expect(bar("Salary")?.section == .comingIn && bar("Salary")?.isMainJob == false)
+        expect(!bars.contains { $0.section == .between || $0.section == .rules }, "transfers are drawn on the account lanes: \(bars.filter { $0.section == .between || $0.section == .rules }.map(\.name))")
         expect(!bars.contains { $0.kind == .workingSpending } && !bars.contains { if case .phase = $0.kind { true } else { false } })
         // Saying it's for life settles it.
         let i = d.rules.firstIndex { $0.name == "Groceries" }!
@@ -40,7 +39,6 @@ struct OneForecastChecks {
     /// CPP from the statement's three figures, and the two helpers.
     func pensionsAndHelpers() {
         var (d, chq, _, _, _) = base.household(monthly: 100_000)
-        d.makeOneForecast(today: today)
         // Two jobs, neither the main one: your jobs end when the later one does.
         let side = RecurringRule(name: "Side job", direction: .income, amount: .fixed(50_000),
                                  schedule: Schedule(.monthly(.day(20)), start: today, end: .on(Day(2028, 6, 30))), accountID: chq)
@@ -78,16 +76,18 @@ struct OneForecastChecks {
 
     /// The demo household comes as one forecast.
     func demo() {
-        let d = Demo.make(today: today)
+        let d = appDemo(today: today)
         let (plan, p, f) = base.run(d)
         expect(plan.oneForecast == true && plan.oneForecastNotes == nil && plan.spending == nil)
         expect(f.runsOut == nil && f.leftAtEnd > 0, "lasts with expected returns: \(f.leftAtEnd)")
         expect(p.items.contains { $0.name == "Day-to-day spending" && $0.date >= Day(2060, 1, 1) }, "expenses carry on")
-        expect(p.items.contains { $0.id.hasPrefix("retire|away|") && $0.date < Day(2030, 1, 1) }, "extra is put away while working")
+        let asNeeded = Set(d.rules.filter { $0.asNeeded == true }.map(\.id))
+        func moved(_ it: ProjectedItem) -> Bool { if case .rule(let id) = it.source { asNeeded.contains(id) } else { false } }
+        expect(p.items.contains { moved($0) && $0.date < Day(2030, 1, 1) }, "extra is put away while working")
         // A shorter forecast shows the same moves as the long one.
         let short = ProjectionEngine.project(d, today: today, months: 12)
         let end = today.adding(months: 10)
-        func moves(_ x: Projection) -> [String] { x.items.filter { $0.source == .retirement && $0.date <= end }.map { "\($0.id) \($0.amount)" } }
+        func moves(_ x: Projection) -> [String] { x.items.filter { ($0.source == .retirement || moved($0)) && $0.date <= end }.map { "\($0.id) \($0.amount)" } }
         expect(moves(short) == moves(p) && !moves(short).isEmpty, "the calendar and Retirement agree")
     }
 }
