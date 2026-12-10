@@ -105,6 +105,12 @@ public enum Registration: String, Codable, CaseIterable, Sendable {
     public var isPensionIncome: Bool { [.rrsp, .rrif, .lif].contains(self) }
 }
 
+/// Whose an account or an income is, for whose tax return what comes out of it goes on, once the retirement plan has
+/// a partner. Nil is yours.
+public enum Owner: String, Codable, CaseIterable, Sendable {
+    case you, partner, joint
+}
+
 /// How a credit card gets paid, which decides when card spending leaves the bank account.
 public enum CardHabit: Codable, Hashable, Sendable {
     /// Each charge is paid off a few days later.
@@ -142,8 +148,11 @@ public struct Account: Identifiable, Codable, Hashable, Sendable {
     public var includeInCash: Bool
     /// Annual interest rate as a fraction (0.0275 = 2.75%). Worked out on each day's balance, paid monthly.
     public var interestRate: Double?
-    /// TFSA or RRSP; nil for a regular account. A label only: the forecast doesn't model tax.
+    /// TFSA, RRSP and the rest; nil for a regular account. Sets how the retirement plan taxes what comes out.
     public var registration: Registration?
+    /// Whose it is, once the retirement plan has a partner: what comes out goes on their return. A registered account
+    /// is one person's; a joint one outside a plan is split in half. Nil is yours.
+    public var owner: Owner? = nil
     /// The Wealthsimple account this one is kept up to date from.
     public var wealthsimpleID: String? = nil
     /// Yearly rates for the conservative and optimistic forecasts; nil works them out from `interestRate`.
@@ -558,6 +567,8 @@ public struct RecurringRule: Identifiable, Codable, Hashable, Sendable {
     public var bills: [Bill]? = nil
     /// Grows the amount each year (with inflation, say), so a forecast years out isn't stuck at today's prices.
     public var rises: AmountRise? = nil
+    /// Whose income it is, once the retirement plan has a partner, for whose return it goes on. Nil is yours.
+    public var owner: Owner? = nil
     /// Has a breakdown with at least one line.
     public var hasBill: Bool { !(bill?.lines ?? []).isEmpty }
 

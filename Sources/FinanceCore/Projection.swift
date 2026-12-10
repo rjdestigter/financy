@@ -367,29 +367,34 @@ public enum ProjectionEngine {
                 r = RetirementForecastState(plan: plan, into: into.id, order: data.drawdownOrder(plan, d).map(\.id), withhold: d.withholdTax)
             }
             let periods = d.schedule
-            let benefits = data.retirementBenefits(plan, today: today)
+            // Yours, then your partner's, each paid by their own age and on their own return.
+            let everyone = [data.retirementBenefits(plan, today: today)] + (data.partnerBenefits(plan, today: today).map { [$0] } ?? [])
             let otherIncome = data.categories.first { $0.isIncome && $0.name == "Other income" }?.id
             var m = today.firstOfMonth
             while m <= through {
-                // Paid by your age on the day it's paid.
-                func pay(_ name: String, _ detail: String, _ amountAt: (Int) -> Double, _ day: Int, _ taxable: Bool, pension: Bool) {
+                // Paid by their age on the day it's paid.
+                func pay(_ who: Int, _ name: String, _ detail: String, _ amountAt: (Int) -> Double, _ day: Int, _ taxable: Bool,
+                         pension: Bool, oas: Bool = false) {
                     let date = Day(m.year, m.month, min(day, Day.daysIn(m.year, m.month)))
                     guard date >= today, date <= through else { return }
-                    let yearly = amountAt(plan.age(on: date))
+                    let yearly = amountAt(everyone[who].plan.age(on: date))
                     guard yearly > 0 else { return }
                     let amount = Cents((yearly * 100 / 12 * r.inflated(date, today)).rounded())
-                    items.append(ProjectedItem(id: "retire|\(name)|\(date)", date: date, nominal: date, name: name, detail: detail,
+                    items.append(ProjectedItem(id: "retire|\(name)|\(who == 1 ? "partner|" : "")\(date)", date: date, nominal: date,
+                                               name: who == 1 ? plan.partnerItem(name) : name, detail: detail,
                                                accountID: into.id, amount: amount, toAccountID: nil, categoryID: otherIncome,
                                                source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
-                    if taxable { r.taxable[date.year, default: 0] += amount }
-                    if pension { r.pensionIncome[date.year, default: 0] += amount }
-                    if name == "OAS" { r.oas[date.year, default: 0] += amount }
+                    if taxable { r.add(who, date.year, taxed: true) { $0.taxable += amount } }
+                    if pension { r.add(who, date.year) { $0.pension += amount } }
+                    if oas { r.add(who, date.year) { $0.oas += amount } }
                 }
-                pay("CPP", "Canada Pension Plan, from your retirement plan", { benefits.cpp($0) }, 27, true, pension: false)
-                pay("OAS", "Old Age Security, from your retirement plan", { benefits.oas($0) }, 27, true, pension: false)
-                for pen in plan.pensions {
-                    pay(pen.name, "Pension, from your retirement plan", { a in benefits.pensions(a).first { $0.income.id == pen.id }?.amount ?? 0 },
-                        25, pen.taxable, pension: pen.taxable)
+                for (who, benefits) in everyone.enumerated() {
+                    pay(who, "CPP", "Canada Pension Plan, from your retirement plan", { benefits.cpp($0) }, 27, true, pension: false)
+                    pay(who, "OAS", "Old Age Security, from your retirement plan", { benefits.oas($0) }, 27, true, pension: false, oas: true)
+                    for pen in benefits.plan.pensions {
+                        pay(who, pen.name, "Pension, from your retirement plan",
+                            { a in benefits.pensions(a).first { $0.income.id == pen.id }?.amount ?? 0 }, 25, pen.taxable, pension: pen.taxable)
+                    }
                 }
                 let drawDay = Day(m.year, m.month, min(d.day, Day.daysIn(m.year, m.month)))
                 if !automatic, drawDay >= today && drawDay <= through, let period = periods.last(where: { $0.from <= drawDay }), period.monthly > 0 {
@@ -424,14 +429,20 @@ public enum ProjectionEngine {
         if let plan = r.plan {
             let pots = automatic ? Set(data.retirementAccounts(plan).map(\.id)) : Set(r.order), jobRules = data.jobRuleIDs
             let takeHome = data.takeHomePayIDs
+            let owners = Dictionary(data.rules.map { ($0.id, $0.owner) }, uniquingKeysWith: { a, _ in a })
             for it in items where it.amount > 0 && !it.isTransfer && !pots.contains(it.accountID) && !it.id.hasPrefix("payrollRRSP|") {
                 guard case .rule(let id) = it.source else { continue }
-                if jobRules.contains(id), let lines = it.lines, !lines.isEmpty {
-                    r.jobPay[it.date.year, default: 0] += lines.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount }
-                } else if takeHome.contains(id) {
-                    r.jobPay[it.date.year, default: 0] += it.amount
-                } else {
-                    r.otherIncome[it.date.year, default: 0] += it.amount
+                let y = it.date.year
+                for (who, share) in plan.returns(owners[id] ?? nil) {
+                    func part(_ c: Cents) -> Cents { share == 1 ? c : Cents((Double(c) * share).rounded()) }
+                    if jobRules.contains(id), let lines = it.lines, !lines.isEmpty {
+                        let gross = part(lines.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount })
+                        r.add(who, y) { $0.pay += gross }
+                    } else if takeHome.contains(id) {
+                        r.add(who, y) { $0.pay += part(it.amount) }
+                    } else {
+                        r.add(who, y) { $0.other += part(it.amount) }
+                    }
                 }
             }
         }
@@ -559,7 +570,7 @@ public enum ProjectionEngine {
         // year's minimum has come out, counting what the plan took itself, so the year's is out by December. It lands
         // where withdrawals do, like other income.
         let minimums: [(k: Int, from: Int)] = plan.map { plan in
-            list.indices.compactMap { k in plan.firstMinimumYear(list[k].registration, today: today).map { (k, $0) } }
+            list.indices.compactMap { k in plan.firstMinimumYear(list[k].registration, owner: list[k].owner, today: today).map { (k, $0) } }
         } ?? []
         let minimumDay = min(max(automatic ? (plan?.moves?.day ?? 1) : d.day, 1), 28)
 
@@ -577,10 +588,10 @@ public enum ProjectionEngine {
                 let j = today.days(until: it.date)
                 if j <= nDays { delta[k][j] += it.amount }
             }
-            // Each year's minimum, from what's in the account as it starts.
+            // Each year's minimum, from what's in the account as it starts, by its owner's age then.
             if d.month == 1 && d.day == 1, let plan {
-                let factor = RetirementRules.rrifFactor(age: plan.age(on: d))
                 for m in minimums where d.year >= m.from {
+                    let factor = RetirementRules.rrifFactor(age: plan.age(of: list[m.k].owner, on: d))
                     r.minimum[list[m.k].id, default: [:]][d.year] = Cents((Double(max(bal[m.k], 0)) * factor).rounded())
                 }
             }
@@ -840,14 +851,21 @@ struct RetirementForecastState {
     var drawDetail = "Retirement income, from your retirement plan"
     /// Gross still to draw, by day index.
     var need: [Int: Cents] = [:]
-    var taxable: [Int: Cents] = [:]
-    var pensionIncome: [Int: Cents] = [:]
-    var oas: [Int: Cents] = [:]
+    /// A year's income on one person's return.
+    struct Income {
+        var taxable: Cents = 0
+        var pension: Cents = 0
+        var oas: Cents = 0
+        /// Other income that nothing's taken off.
+        var other: Cents = 0
+        /// Pay from a job, before anything's taken off it. Its own tax is taken off each pay.
+        var pay: Cents = 0
+    }
+    /// Each year's income: yours, then your partner's.
+    var income: [Int: [Income]] = [:]
+    /// Years with retirement income to settle: from the plan's pensions or what's taken out of savings.
+    var taxedYears: Set<Int> = []
     var withheld: [Int: Cents] = [:]
-    /// Other income by year that nothing's taken off, for the years settled.
-    var otherIncome: [Int: Cents] = [:]
-    /// Pay from a job, before anything's taken off it. Its own tax is taken off each pay.
-    var jobPay: [Int: Cents] = [:]
     /// What has to come out of each RRIF (and LIF, and RRSP from 72) in a year, and what's been taken out so far.
     var minimum: [UUID: [Int: Cents]] = [:]
     var drawn: [UUID: [Int: Cents]] = [:]
@@ -858,6 +876,13 @@ struct RetirementForecastState {
         if let drawDetail { self.drawDetail = drawDetail }
     }
 
+    mutating func add(_ who: Int, _ year: Int, taxed: Bool = false, _ change: (inout Income) -> Void) {
+        var row = income[year] ?? [Income(), Income()]
+        change(&row[who])
+        income[year] = row
+        if taxed { taxedYears.insert(year) }
+    }
+
     /// Today's dollars to dollars on a day.
     func inflated(_ d: Day, _ today: Day) -> Double {
         pow(1 + (plan?.inflation ?? 0), max(0, Double(today.days(until: d)) / 365.25))
@@ -866,14 +891,19 @@ struct RetirementForecastState {
     /// Counts taking `gross` out of `a` into a bank account on `d` toward the year's income, and gives the tax the bank
     /// holds back from it. From an RRSP, RRIF, LIF or FHSA it's all income (pension income from 65 for the first
     /// three), with tax held back; from investments outside a plan, a quarter of it, for the growth in them.
+    /// It goes on its owner's return, half on each for a joint account.
     mutating func income(_ gross: Cents, from a: Account, on d: Day, plan: RetirementPlan?) -> Cents {
         let y = d.year
+        let owners = plan?.returns(a.owner) ?? [(0, 1)]
+        func part(_ c: Cents, _ share: Double) -> Cents { share == 1 ? c : Cents((Double(c) * share).rounded()) }
         guard a.taxedWithdrawals else {
-            if a.taxedShare > 0 { taxable[y, default: 0] += gross / 4 }
+            if a.taxedShare > 0 { for (who, share) in owners { add(who, y, taxed: true) { $0.taxable += part(gross / 4, share) } } }
             return 0
         }
-        taxable[y, default: 0] += gross
-        if a.registration?.isPensionIncome == true, plan.map({ $0.age(on: d) >= 65 }) == true { pensionIncome[y, default: 0] += gross }
+        let pension = a.registration?.isPensionIncome == true && plan.map({ $0.age(of: a.owner, on: d) >= 65 }) == true
+        for (who, share) in owners {
+            add(who, y, taxed: true) { $0.taxable += part(gross, share); if pension { $0.pension += part(gross, share) } }
+        }
         // Nothing's held back on what's still owing of the year's minimum.
         let owing = max(0, (minimum[a.id]?[y] ?? 0) - (drawn[a.id]?[y] ?? 0))
         drawn[a.id, default: [:]][y, default: 0] += gross
@@ -905,25 +935,29 @@ struct RetirementForecastState {
     /// A retired year's tax, less what was held back, paid (or refunded) on April 30 of the next year. Nil when the
     /// year had no retirement income, or there's nothing to settle.
     func settleTax(year: Int, data: AppData, today: Day, through: Day) -> ProjectedItem? {
-        guard let plan, let into, taxable[year] != nil else { return nil }
+        guard let plan, let into, taxedYears.contains(year) else { return nil }
         let rules = plan.rules
         do {
             let due = Day(year + 1, 4, 30)
             guard due <= through, due >= today else { return nil }
             // Work in today's dollars, as the brackets are, then back.
             let f = inflated(Day(year, 7, 1), today)
-            let pay = Double(jobPay[year] ?? 0) / 100 / f, other = Double(otherIncome[year] ?? 0) / 100 / f
-            let income = Double(taxable[year] ?? 0) / 100 / f + other + pay
-            let age = plan.age(on: Day(year, 12, 31))
+            let end = Day(year, 12, 31)
+            let rows = income[year] ?? [Income(), Income()]
+            // Each person's own return. What's owed is what the rest adds on top of the pay. The pay's own tax came off
+            // each pay, and any gap between that and this estimate isn't the withdrawal's doing, so it isn't billed
+            // here. In a year before you retire the same goes for other income: the forecast takes it as it's entered
+            // in every such year, so taking something out of an RRSP doesn't bring a bill for it.
+            let people = (plan.partner == nil ? [0] : [0, 1]).map { who -> RetirementRules.ReturnYear in
+                let row = rows[who]
+                let pay = Double(row.pay) / 100 / f, other = Double(row.other) / 100 / f
+                return RetirementRules.ReturnYear(income: Double(row.taxable) / 100 / f + other + pay, pension: Double(row.pension) / 100 / f,
+                                                  oas: Double(row.oas) / 100 / f, settled: pay + (end < plan.retireDay ? other : 0),
+                                                  age: who == 0 ? plan.age(on: end) : plan.partner!.age(on: end))
+            }
             let tables = PayrollTables.year(today.year, data.settings.home)
-            var tax = RetirementRules.tax(taxable: income, pensionIncome: Double(pensionIncome[year] ?? 0) / 100 / f, age: age, in: tables)
-            tax += min(Double(oas[year] ?? 0) / 100 / f, max(0, income - Double(rules.oasClawbackFrom) / 100) * 0.15)
-            // What's owed is what the rest adds on top of the pay. The pay's own tax came off each pay, and any gap
-            // between that and this estimate isn't the withdrawal's doing, so it isn't billed here. In a year before
-            // you retire the same goes for your other income: the forecast takes it as it's entered in every such
-            // year, so taking something out of an RRSP doesn't bring a bill for it.
-            let settled = pay + (Day(year, 12, 31) < plan.retireDay ? other : 0)
-            if settled > 0 { tax -= RetirementRules.tax(taxable: settled, pensionIncome: 0, age: age, in: tables) }
+            let tax = RetirementRules.householdTax(people, split: plan.splitPension != false,
+                                                   clawbackFrom: Double(rules.oasClawbackFrom) / 100, in: tables).tax
             let owing = Cents((tax * 100 * f).rounded()) - (withheld[year] ?? 0)
             guard abs(owing) >= 100 else { return nil }
             return ProjectedItem(id: "retire|tax|\(year)", date: due, nominal: due,

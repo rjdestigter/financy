@@ -89,6 +89,11 @@ public struct RetirementPlan: Codable, Hashable, Sendable {
     /// Canada Account). With `cppAt65`, other starting ages fall between them.
     public var cppMonthlyAt60: Cents? = nil
     public var cppMonthlyAt70: Cents? = nil
+    /// A spouse or common-law partner, taxed on their own return.
+    public var partner: Partner? = nil
+    /// Pension income split between you and your partner, as much as lowers your tax together (up to half of either's
+    /// eligible pension income). Nil: on.
+    public var splitPension: Bool? = nil
 
     public init(birth: Day, retireAge: Int = 65, lifeExpectancy: Int = 90, goal: Cents? = nil, cppAt65: Cents? = nil,
                 cppStartAge: Int = 65, oasStartAge: Int = 65, yearsInCanada: Int = 40, pensions: [RetirementIncome] = [],
@@ -115,14 +120,49 @@ public struct RetirementPlan: Codable, Hashable, Sendable {
     public var isAutomatic: Bool { moves != nil }
 
     /// The first year a minimum has to come out of an account: a RRIF's or LIF's from next year (this year's may
-    /// have been taken already), and an RRSP's the year you turn 72, as it has to become a RRIF by the end of the year
-    /// you turn 71. Nil for the rest: a TFSA, FHSA or LIRA, or an account outside a plan.
-    public func firstMinimumYear(_ r: Registration?, today: Day) -> Int? {
+    /// have been taken already), and an RRSP's the year its owner turns 72, as it has to become a RRIF by the end of
+    /// the year they turn 71. Nil for the rest: a TFSA, FHSA or LIRA, or an account outside a plan.
+    public func firstMinimumYear(_ r: Registration?, owner: Owner? = nil, today: Day) -> Int? {
         switch r {
         case .rrif?, .lif?: today.year + 1
-        case .rrsp?: max(birth.year + 72, today.year + 1)
+        case .rrsp?: max(birthOf(owner).year + 72, today.year + 1)
         default: nil
         }
+    }
+
+    /// Whose it is, as the plan has it: your partner's only when there is one; a joint account is yours on your own.
+    public func whose(_ owner: Owner?) -> Owner {
+        guard partner != nil, let owner else { return .you }
+        return owner
+    }
+    /// The birth date of an account's or income's owner (yours for a joint one).
+    public func birthOf(_ owner: Owner?) -> Day { whose(owner) == .partner ? partner!.birth : birth }
+    /// The age of an account's or income's owner on a day (yours for a joint one).
+    public func age(of owner: Owner?, on d: Day) -> Int { whose(owner) == .partner ? partner!.age(on: d) : age(on: d) }
+    /// Whose return income from it goes on, and how much of it: yours is 0, your partner's 1. A joint one is half each.
+    public func returns(_ owner: Owner?) -> [(who: Int, share: Double)] {
+        switch whose(owner) {
+        case .you: [(0, 1)]
+        case .partner: [(1, 1)]
+        case .joint: [(0, 0.5), (1, 0.5)]
+        }
+    }
+
+    /// What an item paid to your partner is called: "Sam's CPP".
+    public func partnerItem(_ name: String) -> String {
+        let n = partner?.name.trimmingCharacters(in: .whitespaces) ?? ""
+        return n.isEmpty ? "Your partner's \(name)" : "\(n)'s \(name)"
+    }
+
+    /// Your partner as a plan of their own, for their CPP, OAS and pensions: their birth date and government
+    /// pensions, with the plan's inflation and built-in figures.
+    public var partnerPlan: RetirementPlan? {
+        guard let p = partner else { return nil }
+        var q = RetirementPlan(birth: p.birth, retireAge: retireAge, lifeExpectancy: lifeExpectancy, cppAt65: p.cppAt65 ?? 0,
+                               cppStartAge: p.cppStartAge, oasStartAge: p.oasStartAge, yearsInCanada: p.yearsInCanada,
+                               pensions: p.pensions, inflation: inflation, retirementReturn: retirementReturn)
+        q.assumptions = assumptions
+        return q
     }
 
     /// The spending phases in order: the one from the day the plan takes over first, then by age.
@@ -139,6 +179,30 @@ public struct RetirementPlan: Codable, Hashable, Sendable {
     public var rules: RetirementAssumptions {
         get { assumptions ?? RetirementAssumptions() }
         set { assumptions = newValue == RetirementAssumptions() ? nil : newValue }
+    }
+}
+
+/// A spouse or common-law partner in the retirement plan. Their CPP, OAS and pensions are paid by their age and taxed
+/// on their own return, along with what comes out of accounts marked theirs and income items marked theirs.
+public struct Partner: Codable, Hashable, Sendable {
+    public var name: String
+    public var birth: Day
+    /// CPP a year if started at 65, in today's dollars, from their Service Canada statement. Nil: none.
+    public var cppAt65: Cents?
+    public var cppStartAge: Int
+    public var oasStartAge: Int
+    /// Years in Canada after 18, for OAS (40 for the full amount).
+    public var yearsInCanada: Int
+    public var pensions: [RetirementIncome]
+
+    public init(name: String, birth: Day, cppAt65: Cents? = nil, cppStartAge: Int = 65, oasStartAge: Int = 65,
+                yearsInCanada: Int = 40, pensions: [RetirementIncome] = []) {
+        self.name = name; self.birth = birth; self.cppAt65 = cppAt65; self.cppStartAge = cppStartAge
+        self.oasStartAge = oasStartAge; self.yearsInCanada = yearsInCanada; self.pensions = pensions
+    }
+
+    public func age(on d: Day) -> Int {
+        d.year - birth.year - ((d.month, d.day) < (birth.month, birth.day) ? 1 : 0)
     }
 }
 
@@ -305,6 +369,50 @@ public struct RetirementAssumptions: Codable, Hashable, Sendable {
 
 /// Government rules the forecast follows. The amounts come from `RetirementAssumptions`; the rules themselves are law.
 public enum RetirementRules {
+    /// One person's year on their own return, in today's dollars.
+    public struct ReturnYear: Hashable, Sendable {
+        /// Everything taxed, pay included.
+        public var income: Double
+        /// Pension income: for the pension income amount, and what can be split with a partner.
+        public var pension: Double
+        /// OAS paid, for the clawback.
+        public var oas: Double
+        /// Pay whose tax came off each pay: it sets the bracket the rest falls in, and isn't billed again.
+        public var settled: Double
+        public var age: Int
+        public init(income: Double, pension: Double = 0, oas: Double = 0, settled: Double = 0, age: Int) {
+            self.income = income; self.pension = pension; self.oas = oas; self.settled = settled; self.age = age
+        }
+    }
+
+    /// A year's tax beyond what came off pay: each person's own return with their OAS clawback, added up. With two
+    /// people and `split`, pension income moves from one return to the other, up to half of either's, as far as
+    /// lowers the total. `moved` is how much went from the first to the second (negative: the other way).
+    public static func householdTax(_ people: [ReturnYear], split: Bool, clawbackFrom: Double,
+                                    in t: PayrollTables) -> (tax: Double, moved: Double) {
+        func one(_ p: ReturnYear) -> Double {
+            var owed = tax(taxable: p.income, pensionIncome: p.pension, age: p.age, in: t)
+                + min(p.oas, max(0, p.income - clawbackFrom) * 0.15)
+            if p.settled > 0 { owed -= tax(taxable: p.settled, pensionIncome: 0, age: p.age, in: t) }
+            return owed
+        }
+        let alone = people.reduce(0) { $0 + one($1) }
+        guard split, people.count == 2, people[0].pension > 0 || people[1].pension > 0 else { return (alone, 0) }
+        func total(_ s: Double) -> Double {
+            var a = people[0], b = people[1]
+            a.income -= s; a.pension -= s; b.income += s; b.pension += s
+            return one(a) + one(b)
+        }
+        // Tax is piecewise straight in what's moved, so a fine sweep and a finer one around the best finds its low.
+        let lo = -people[1].pension / 2, hi = people[0].pension / 2, step = (hi - lo) / 100
+        var best = (tax: alone, moved: 0.0)
+        func look(_ s: Double) { let v = total(s); if v < best.tax - 0.005 { best = (v, s) } }
+        for k in 0...100 { look(lo + step * Double(k)) }
+        let around = best.moved
+        for k in -20...20 { look(min(hi, max(lo, around + step * Double(k) / 20))) }
+        return best
+    }
+
     /// The share of a RRIF's (or LIF's) value at the start of a year that has to come out that year, by age then:
     /// 1 / (90 − age) to 70, then the CRA's prescribed factors ("All other RRIFs", Chart – Prescribed factors).
     public static func rrifFactor(age: Int) -> Double {
@@ -659,6 +767,12 @@ extension AppData {
         }
     }
 
+    /// Your partner's CPP, OAS and pensions, from what's typed in for them. Nil without a partner.
+    public func partnerBenefits(_ plan: RetirementPlan, today: Day) -> RetirementBenefits? {
+        guard let q = plan.partnerPlan else { return nil }
+        return RetirementBenefits(cppAt65: Double(q.cppAt65 ?? 0) / 100, estimate: nil, plan: q, today: today)
+    }
+
     public func retirementBenefits(_ plan: RetirementPlan, today: Day) -> RetirementBenefits {
         let estimate = plan.cppAt65 == nil
             ? RetirementRules.cppEstimate(grossYearly: Double(yearlyGross ?? 0) / 100,
@@ -829,11 +943,16 @@ extension AppData {
         // Each year from the forecast's items, by your age on the day.
         let last = max(age, plan.lifeExpectancy)
         var years: [RetirementYear] = (age...last).map { RetirementYear(age: $0, year: plan.birthday($0).year) }
-        var taxable = [Double](repeating: 0, count: years.count), pensionIncome = taxable
+        // On each person's own return: yours, then your partner's.
+        var taxable = [[Double]](repeating: [0, 0], count: years.count), pensionIncome = taxable, oasBy = taxable
         // Take-home pay with no job behind it: its tax is off already, so it only sets the bracket the rest falls in.
         var settledPay = taxable
         let takeHomeRules = takeHomePayIDs
-        let pensionTaxed = Dictionary(plan.pensions.map { ($0.name, $0.taxable) }, uniquingKeysWith: { a, _ in a })
+        var pensionTaxed = Dictionary(plan.pensions.map { ($0.name, $0.taxable) }, uniquingKeysWith: { a, _ in a })
+        for pen in plan.partner?.pensions ?? [] where pensionTaxed[plan.partnerItem(pen.name)] == nil {
+            pensionTaxed[plan.partnerItem(pen.name)] = pen.taxable
+        }
+        let ruleOwners = Dictionary(self.rules.map { ($0.id, $0.owner) }, uniquingKeysWith: { a, _ in a })
         let byID = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var held: [String: Cents] = [:]
         for it in p.items where it.id.hasPrefix("retire|held|") { held[String(it.id.dropFirst("retire|held|".count))] = -it.amount }
@@ -843,6 +962,15 @@ extension AppData {
             let i = plan.age(on: it.date) - age
             guard i >= 0, i < years.count else { continue }
             let real = deflate(it.amount, on: it.date)
+            // Income taken out of an account goes on its owner's return.
+            func fromAccount(_ gross: Cents, _ from: Account?, share taxed: Double) {
+                let pension = from?.registration?.isPensionIncome == true && plan.age(of: from?.owner, on: it.date) >= 65
+                for (who, share) in plan.returns(from?.owner) {
+                    taxable[i][who] += Double(gross) * taxed * share
+                    if pension { pensionIncome[i][who] += Double(gross) * share }
+                }
+            }
+            let who = it.id.contains("|partner|") ? 1 : 0
             switch it.source {
             case .retirement:
                 if it.id.hasPrefix("retire|draw|") {
@@ -850,12 +978,11 @@ extension AppData {
                     years[i].savings += gross
                     years[i].taken[it.accountID, default: 0] += gross
                     let from = byID[it.accountID]
-                    taxable[i] += Double(gross) * (from?.taxedShare ?? 0.25)
-                    if from?.registration?.isPensionIncome == true && plan.age(on: it.date) >= 65 { pensionIncome[i] += Double(gross) }
+                    fromAccount(gross, from, share: from?.taxedShare ?? 0.25)
                 } else if it.id.hasPrefix("retire|CPP|") {
-                    years[i].cpp += real; taxable[i] += Double(real)
+                    years[i].cpp += real; taxable[i][who] += Double(real)
                 } else if it.id.hasPrefix("retire|OAS|") {
-                    years[i].oas += real; taxable[i] += Double(real)
+                    years[i].oas += real; taxable[i][who] += Double(real); oasBy[i][who] += Double(real)
                 } else if it.id.hasPrefix("retire|Rent|") {
                     years[i].rent -= real
                     years[i].spending -= real
@@ -869,7 +996,7 @@ extension AppData {
                     proceeds = it
                 } else if let taxed = pensionTaxed[it.name], it.amount > 0 {
                     years[i].pensions += real
-                    if taxed { taxable[i] += Double(real); pensionIncome[i] += Double(real) }
+                    if taxed { taxable[i][who] += Double(real); pensionIncome[i][who] += Double(real) }
                 }
             case .mortgagePayment, .mortgageExtra:
                 years[i].spending -= real
@@ -882,8 +1009,7 @@ extension AppData {
                         years[i].savings += gross
                         years[i].taken[it.accountID, default: 0] += gross
                         let from = byID[it.accountID]
-                        taxable[i] += Double(gross) * (from?.kind == .investment ? (from?.taxedShare ?? 0) : 0)
-                        if from?.registration?.isPensionIncome == true && plan.age(on: it.date) >= 65 { pensionIncome[i] += Double(gross) }
+                        fromAccount(gross, from, share: from?.kind == .investment ? (from?.taxedShare ?? 0) : 0)
                     } else if toSaved && !fromSaved && byID[it.accountID]?.kind.isCash == true {
                         years[i].putAway -= real
                     }
@@ -897,7 +1023,9 @@ extension AppData {
                 }
                 let g = deflate(gross, on: it.date)
                 years[i].work += g
-                if takeHomeRules.contains(id) { settledPay[i] += Double(g) } else { taxable[i] += Double(g) }
+                for (who, share) in plan.returns(ruleOwners[id] ?? nil) {
+                    if takeHomeRules.contains(id) { settledPay[i][who] += Double(g) * share } else { taxable[i][who] += Double(g) * share }
+                }
             default:
                 break
             }
@@ -939,12 +1067,17 @@ extension AppData {
             let d = i == 0 ? today : plan.birthday(years[i].age)
             years[i].balance = deflate(Cents(saved(d).rounded()), on: d)
             years[i].cash = deflate(Cents(cash(d).rounded()), on: d)
-            let settled = settledPay[i] / 100, t = taxable[i] / 100 + settled
-            // OAS paid back above the threshold, at most all of it.
-            let clawback = min(Double(years[i].oas) / 100, max(0, t - Double(rules.oasClawbackFrom) / 100) * 0.15)
-            var tax = RetirementRules.tax(taxable: t, pensionIncome: pensionIncome[i] / 100, age: years[i].age, in: taxTables) + clawback
-            if settled > 0 { tax = max(0, tax - RetirementRules.tax(taxable: settled, pensionIncome: 0, age: years[i].age, in: taxTables)) }
-            years[i].tax = Money.cents(tax)
+            // Each person's own return, with OAS paid back above the threshold (at most all of it), less what came off
+            // pay already.
+            let people = (plan.partner == nil ? [0] : [0, 1]).map { who -> RetirementRules.ReturnYear in
+                let settled = settledPay[i][who] / 100
+                return RetirementRules.ReturnYear(income: taxable[i][who] / 100 + settled, pension: pensionIncome[i][who] / 100,
+                                                  oas: oasBy[i][who] / 100, settled: settled,
+                                                  age: who == 0 ? years[i].age : plan.partner!.age(on: plan.birthday(years[i].age)))
+            }
+            let tax = RetirementRules.householdTax(people, split: plan.splitPension != false,
+                                                   clawbackFrom: Double(rules.oasClawbackFrom) / 100, in: taxTables).tax
+            years[i].tax = Money.cents(max(0, tax))
         }
 
         // A steady amount from savings on the day you retire to the age you plan to, at their own rates above inflation.
