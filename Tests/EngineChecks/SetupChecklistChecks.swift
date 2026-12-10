@@ -26,10 +26,10 @@ struct SetupChecklistChecks {
         // The account a new profile starts with isn't theirs until something uses it.
         expect(list.row("accounts")?.detail.hasPrefix("None yet") == true, list.row("accounts")?.detail ?? "")
 
-        // A province whose own rules aren't built says so.
+        // A province whose retirement plan rules aren't built says so.
         d.settings.home = .ontario
         let ontario = d.setupChecklist(today: today, found: 0).row("province")?.detail ?? ""
-        expect(ontario.hasPrefix("Ontario.") && ontario.contains("Alberta's rules"), ontario)
+        expect(ontario.hasPrefix("Ontario.") && ontario.contains("retirement plan") && !ontario.contains("Pay and tax"), ontario)
     }
 
     /// Statements are in: the accounts are there, and what repeats waits to be ticked until it's all scheduled.

@@ -165,6 +165,14 @@ run("PayProvinceChecks.employerMatchInFrench") { try PayProvinceChecks().employe
 run("PayProvinceChecks.otherProvinces") { try PayProvinceChecks().otherProvinces() }
 run("PayProvinceChecks.worksInQuebec") { try PayProvinceChecks().worksInQuebec() }
 run("PayProvinceChecks.provinceInContext") { try PayProvinceChecks().provinceInContext() }
+run("PayProvinceChecks.taxEstimateByProvince") { try PayProvinceChecks().taxEstimateByProvince() }
+run("ProvincialTaxChecks.tablesHoldTogether") { ProvincialTaxChecks().tablesHoldTogether() }
+run("ProvincialTaxChecks.ontario") { ProvincialTaxChecks().ontario() }
+run("ProvincialTaxChecks.britishColumbia") { ProvincialTaxChecks().britishColumbia() }
+run("ProvincialTaxChecks.basicAmounts") { ProvincialTaxChecks().basicAmounts() }
+run("ProvincialTaxChecks.withheldMidYear") { ProvincialTaxChecks().withheldMidYear() }
+run("ProvincialTaxChecks.quebecGetsAlbertas") { ProvincialTaxChecks().quebecGetsAlbertas() }
+run("ProvincialTaxChecks.payFollowsTheProvince") { ProvincialTaxChecks().payFollowsTheProvince() }
 run("JobChecks.everydayAccountsCount") { JobChecks().everydayAccountsCount() }
 run("JobChecks.futureJobStartsAtItsGross") { JobChecks().futureJobStartsAtItsGross() }
 run("SnapshotChecks.balancesAddUp") { SnapshotChecks().balancesAddUp() }

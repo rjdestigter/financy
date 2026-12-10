@@ -120,43 +120,57 @@ them on GitHub.
 ## Updating the tax tables each year
 
 Pay, income tax and the retirement plan use figures the government changes every January, and sometimes in July.
-They're in Swift for now, for the federal rules and Alberta. Until a year's figures are added, the app carries
-the newest ones forward and says so on the Pay screen.
+They're in Swift, one file per year: `Sources/FinanceCore/TaxTables<year>.swift`. Until a year's figures are added,
+the app carries the newest ones forward and says so on the Pay screen.
 
-### 1. Payroll: `PayrollTables` in `Sources/FinanceCore/Payroll.swift`
+### 1. Payroll: `TaxTables<year>.swift`
 
-The source is the CRA's *Payroll Deductions Formulas* (T4127) for the new year, published each December. Add a
-`static let y<year> = PayrollTables(…)` beside the others:
+The source is the CRA's *Payroll Deductions Formulas* (T4127) for the new year, published each December. Copy the
+newest year's file, rename `y<year>`, and change the figures. Federal tax, CPP and EI are `PayrollTables` fields:
 
 | Field | What it is |
 |---|---|
-| `fedThresholds`, `fedRates`, `fedK` | The federal brackets: where each starts (A), its rate (R) and its constant (K) |
-| `abThresholds`, `abRates`, `abK` | Alberta's brackets: thresholds, rates (V) and constants (KP) |
+| `fedThresholds`, `fedRates`, `fedK` | The federal brackets: where each starts (A), its rate (R) and its constant (K), table 8.1 |
 | `bpafMax`, `bpafMin` | The federal basic personal amount, before and after it's reduced for high incomes |
-| `bpaAB` | Alberta's basic personal amount |
 | `cea` | The Canada employment amount |
 | `ympe`, `yampe`, `cppExemption` | CPP's yearly maximum pensionable earnings, the second ceiling for CPP2, and the basic exemption |
 | `cppRate`, `cppBaseRate`, `cppMax`, `cppBaseMax` | The CPP rate and the most an employee pays in the year, in total and for the base part alone |
 | `cpp2Rate`, `cpp2Max` | The same for the second contribution |
 | `eiRate`, `eiMax` | The EI premium rate and the most an employee pays |
-| `abSupplementalFrom` | Alberta's supplemental credit for its lowest bracket starts above this much in credits |
 
-Then make `PayrollTables.year(_:)` return the new tables for that year and carry them forward for later ones.
+Each province and territory but Quebec has a `ProvincialTables` in `provinces`:
+
+| Field | What it is |
+|---|---|
+| `thresholds`, `rates`, `k` | Its brackets: thresholds (A), rates (V) and constants (KP), table 8.1 |
+| `basic` | Its basic personal amount, table 8.2: `.fixed`, Manitoba's `.phasedOut` (BPAMB), or Yukon's `.federal` (BPAYT) |
+| `supplementalFrom` | Alberta's supplemental credit (K5P) starts above this much in credits |
+| `employmentAmount` | Yukon's Canada employment amount (K4P) |
+| `surtax`, `healthPremium` | Ontario's surtax steps (V1) and health premium (V2) |
+| `reduction` | British Columbia's or Ontario's tax reduction (S): the amount, and for British Columbia the income range |
+
+A change announced during the year is usually withheld at a prorated rate from the first pay in July (the CRA's
+July edition of T4127). The year's own figures go in `provinces`, for the tax on the whole year; what employers
+withheld with goes in `withheld`, one entry per part of the year (see `TaxTables2026.swift`).
+
+Then make `PayrollTables.year(_:_:)` return the new tables for that year and carry them forward for later ones.
 
 ### 2. Retirement: `Sources/FinanceCore/Retirement.swift`
 
 - `RetirementRules`: the federal and Alberta age amounts with their income thresholds, and the pension income
   amounts, from the same year's tax forms. `RetirementRules.tax` and the CPP estimate name the year whose payroll
-  tables they use (`PayrollTables.year(2026)`): move both to the new year.
+  tables they use (`PayrollTables.year(2026, .alberta)`): move both to the new year.
 - `RetirementAssumptions`: the defaults for the most CPP pays at 65, full OAS, and where the OAS clawback starts,
   from canada.ca. A plan whose owner has changed these on the Plan screen keeps its own figures; every other plan
   picks up the new defaults.
 
 ### 3. Check it
 
-- Compare a few salaries against the CRA's Payroll Deductions Online Calculator for the new year (Alberta, the
-  same pay frequency), before and after CPP and EI reach their maximums, and add a check with those made-up
+- Compare a few salaries against the CRA's Payroll Deductions Online Calculator for the new year (a few provinces,
+  the same pay frequency), before and after CPP and EI reach their maximums, and add a check with those made-up
   salaries next to `PayrollTests.matchesTheStatements`.
+- `ProvincialTaxChecks.tablesHoldTogether` checks every bracket's constant against its rates and thresholds, which
+  catches most figures typed wrong.
 - Run all the checks. Ones that name a year's figures will tell you what else moved.
 
 ### Holidays

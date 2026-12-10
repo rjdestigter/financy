@@ -45,7 +45,7 @@ struct SettingsView: View {
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
             SettingsSection(title: "Province",
-                            detail: "Where you live. It decides which days are holidays, and so when your pay and payments move. Pay, tax and the retirement plan use Alberta's rules for now, whichever you pick.") {
+                            detail: "Where you live. It decides which days are holidays, and so when your pay and payments move, and the provincial tax on your pay. The retirement plan uses Alberta's tax rules for now, whichever you pick.") {
                 province
             }
             SettingsSection(title: "Accounts",
@@ -144,7 +144,7 @@ struct SettingsView: View {
                 ForEach(Province.allCases) { Text($0.name).tag($0) }
             }
             .menuField(width: 280)
-            if let notice = store.data.settings.home.rulesNotice {
+            if let notice = store.data.settings.home.notices {
                 Text(notice).font(Typo.secondary).foregroundStyle(Palette.warn)
                     .fixedSize(horizontal: false, vertical: true)
             }

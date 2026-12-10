@@ -205,22 +205,41 @@ public struct PayrollTables: Sendable {
     public var eiRate: Double, eiMax: Double
     /// Each province's and territory's income tax for the year. Quebec isn't here: Revenu Québec has its own.
     public var provinces: [Province: ProvincialTables]
+    /// Where a province withheld with other figures for part of the year, each from its day: a change announced
+    /// mid-year is withheld at a prorated rate from the first pay in July, so the year's tax comes out right.
+    public var withheld: [Withholding] = []
     /// Where the household lives: whose tax `annualTax` works out.
     public var province: Province = .alberta
     /// True when the year's tables aren't published yet and last year's are used.
     public var isCarriedForward = false
 
     public var fedLowest: Double { fedRates[0] }
+    /// Whose provincial tax `provincial` is: the household's, or Alberta's where its own isn't built.
+    public var taxedBy: Province { province.rulesBuilt && provinces[province] != nil ? province : .alberta }
     /// The tax of where the household lives. Where its own rules aren't built (`Province.rulesBuilt`), Alberta's.
     public var provincial: ProvincialTables {
-        (province.rulesBuilt ? provinces[province] : nil) ?? provinces[.alberta]!
+        provinces[taxedBy]!
     }
 
-    /// The tables for a year, for a household in `province`; a later year uses the newest published ones.
+    public struct Withholding: Sendable {
+        public var from: Day
+        public var provinces: [Province: ProvincialTables]
+    }
+
+    /// The tables for a year's tax, for a household in `province`; a later year uses the newest published ones.
     public static func year(_ y: Int, _ province: Province) -> PayrollTables {
         var t = y <= 2026 ? y2026 : y2027
         t.province = province
         t.isCarriedForward = y > 2027
+        return t
+    }
+
+    /// The tables an employer withholds with on a pay date: the year's, with any part-year figures in force then.
+    public static func withholding(on payDate: Day, _ province: Province) -> PayrollTables {
+        var t = year(payDate.year, province)
+        if !t.isCarriedForward, let w = t.withheld.last(where: { $0.from <= payDate }) {
+            t.provinces.merge(w.provinces) { $1 }
+        }
         return t
     }
 
@@ -258,7 +277,8 @@ public struct PayrollTables: Sendable {
         let v2 = p.healthPremium ? ProvincialTables.ontarioHealthPremium(a) : 0
         var s = 0.0
         switch p.reduction {
-        case .britishColumbia(let amount, let from, let rate)?: s = min(t4, max(0, amount - max(0, a - from) * rate))
+        case .britishColumbia(let amount, let from, let to, let rate)?:
+            s = a > to ? 0 : min(t4, max(0, amount - max(0, a - from) * rate))
         case .ontario(let amount)?: s = max(0, min(t4 + v1, 2 * amount - (t4 + v1)))
         case nil: break
         }
@@ -285,6 +305,13 @@ public struct ProvincialTables: Sendable {
 
     public var lowest: Double { rates[0] }
 
+    /// These tables with a change: for figures that differ for part of a year (`PayrollTables.withheld`).
+    func with(_ change: (inout ProvincialTables) -> Void) -> ProvincialTables {
+        var t = self
+        change(&t)
+        return t
+    }
+
     public enum BasicAmount: Sendable {
         case fixed(Double)
         /// Manitoba's: the full amount up to `from` of income, falling evenly to nothing at `to`.
@@ -298,8 +325,8 @@ public struct ProvincialTables: Sendable {
     }
 
     public enum Reduction: Sendable {
-        /// British Columbia's: up to `amount`, less `rate` of income above `from`.
-        case britishColumbia(amount: Double, from: Double, rate: Double)
+        /// British Columbia's: up to `amount`, less `rate` of income above `from`, and none above `to`.
+        case britishColumbia(amount: Double, from: Double, to: Double, rate: Double)
         /// Ontario's: twice `amount` less the basic tax and surtax, and no more than them.
         case ontario(amount: Double)
     }
@@ -427,7 +454,7 @@ public enum PayrollEngine {
         let benefits = items.filter { $0.kind == .benefit }
         let s = statutory(gross: gross, benefits: benefits.reduce(0) { $0 + $1.amount },
                           insurable: benefits.filter(\.isInsurable).reduce(0) { $0 + $1.amount },
-                          rrsp: rrsp + match, ytd: ytd, periods: p.periodsPerYear, tables: .year(payDate.year, province))
+                          rrsp: rrsp + match, ytd: ytd, periods: p.periodsPerYear, tables: .withholding(on: payDate, province))
         let names = recent.first?.items ?? []
         func name(_ k: PayItemKind, _ fallback: String) -> String { names.first { $0.kind == k }?.name ?? fallback }
         for (k, amount, fallback) in [(PayItemKind.incomeTax, s.tax, "Income tax"), (.cpp, s.cpp, "CPP"), (.cpp2, s.cpp2, "CPP2"), (.ei, s.ei, "EI")]
@@ -661,7 +688,7 @@ extension AppData {
         let (fed, prov) = t.annualTax(taxable: PayrollEngine.d(taxable), cppBase: cppBase, ei: PayrollEngine.d(ei),
                                     employment: PayrollEngine.d(employment))
         return TaxYearEstimate(year: year, employment: employment, otherIncome: p.otherIncome, rrspDeduction: rrsp,
-                               cppDeduction: enhanced, taxable: taxable, federal: PayrollEngine.c(fed), provincial: PayrollEngine.c(prov), province: settings.home,
+                               cppDeduction: enhanced, taxable: taxable, federal: PayrollEngine.c(fed), provincial: PayrollEngine.c(prov), province: t.taxedBy,
                                withheld: withheld, cpp: cpp, cpp2: cpp2, ei: ei,
                                paysCounted: all.filter(\.isStatement).count, paysForecast: all.filter { !$0.isStatement }.count,
                                tablesCarriedForward: t.isCarriedForward,

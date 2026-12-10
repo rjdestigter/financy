@@ -41,7 +41,8 @@ Pick your province or territory when you set up, or later in Settings.
 |---|---|
 | Accounts, statements, scheduled items, budget, bills, cash flow | Every province and territory |
 | Holidays, and the dates pay and payments move to | Every province and territory |
-| Pay, income tax and tax in retirement | Alberta's rules only, for now. The app says so on those screens when you live somewhere else |
+| Pay and income tax | Every province and territory but Quebec |
+| Tax in retirement | Alberta's rules only, for now. The Plan screen says so when you live somewhere else |
 | Quebec's own tax return, QPP and QPIP | Not built |
 
 Also not built: a spouse's income and taxes, RRIF minimums, pension income splitting, and TFSA or RRSP

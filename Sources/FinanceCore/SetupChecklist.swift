@@ -44,7 +44,7 @@ extension AppData {
         // Where they live: no tool sets it. It's shown with the forecast, where it can be changed.
         let home = settings.home
         rows.append(.init(id: "province", title: "Province",
-                          detail: "\(home.name)." + (home.rulesNotice.map { " " + $0 } ?? ""), mark: .done, review: nil))
+                          detail: "\(home.name)." + (home.notices.map { " " + $0 } ?? ""), mark: .done, review: nil))
 
         // Accounts, and the statements they were read from.
         let own = accountsInUse
