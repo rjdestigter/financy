@@ -12,7 +12,7 @@ struct ProfileTests {
     func listCreateSwitchRemove() {
         let store = ProfileStore(root: root())
         expect(store.current.isDefault && store.dataURL("default") == store.root.appendingPathComponent("finances.json"))
-        let demo = try! store.create(name: "Demo", data: Demo.make(today: Day(2026, 12, 5), oneForecast: false), isDemo: true)
+        let demo = try! store.create(name: "Demo", data: Demo.make(today: Day(2026, 12, 5)), isDemo: true)
         let other = try! store.create(name: "Demo", data: Seed.blank(today: Day(2026, 12, 5)))
         let odd = try! store.create(name: "  Mom & Dad's / Budget ", data: Seed.blank(today: Day(2026, 12, 5)))
         expect(demo.id == "demo" && other.id == "demo-2" && odd.id == "mom-dad-s-budget" && odd.name == "Mom & Dad's / Budget", "\(demo.id) \(other.id) \(odd.id)")
@@ -31,7 +31,7 @@ struct ProfileTests {
     /// The demo and a new profile hold nothing from your data.
     func nothingOfYours() {
         let enc = JSONEncoder()
-        for data in [Demo.make(today: Day(2026, 12, 5), oneForecast: false), Seed.blank(today: Day(2026, 12, 5))] {
+        for data in [Demo.make(today: Day(2026, 12, 5)), Seed.blank(today: Day(2026, 12, 5))] {
             let text = String(decoding: try! enc.encode(data), as: UTF8.self).lowercased()
             for word in ["acme robotics", "prairie mutual", "lifeguard", "north gas", "cableco", "metro mobile", "iron gym"] {
                 expect(!text.contains(word), "found \(word)")
@@ -42,8 +42,8 @@ struct ProfileTests {
     /// The demo looks lived in: filed history, pay statements, a split mortgage, investments, and a forecast.
     func demoIsRealistic() {
         let today = Day(2026, 12, 5)
-        let d = Demo.make(today: today, oneForecast: false)
-        let again = Demo.make(today: today, oneForecast: false)
+        let d = Demo.make(today: today)
+        let again = Demo.make(today: today)
         expect(d.transactions.count == again.transactions.count && d.transactions.map(\.amount) == again.transactions.map(\.amount), "repeatable")
         expect(d.transactions.count > 1_500, "\(d.transactions.count) transactions")
         expect(d.transactions.allSatisfy { $0.date < today && $0.isFiled }, "unfiled: \(d.transactions.filter { !$0.isFiled }.prefix(3).map(\.payee))")
@@ -84,7 +84,7 @@ struct ProfileTests {
 
 /// `swift run EngineChecks demo`: what the demo profile holds.
 func demoReport() {
-    let d = Demo.make(today: Day(2026, 12, 5), oneForecast: false)
+    let d = Demo.make(today: Day(2026, 12, 5))
     print("perf", d.investmentPerformance(today: Day(2026, 12, 5)).map { "\($0.name) \($0.value)" })
     print("holdings", d.combinedHoldings().count, "managed", d.managedPortfolios(today: Day(2026, 12, 5)).count)
     print("div", d.investmentIncome(year: 2026).dividends, "room", d.contributionRoom(year: 2026))
@@ -98,7 +98,7 @@ func demoReport() {
 /// `swift run EngineChecks demo-bills`: what the bill screens will say about the demo.
 func demoBillReport() {
     let today = Day(2026, 12, 5)
-    let d = Demo.make(today: today, oneForecast: false)
+    let d = Demo.make(today: today)
     print("unlinked", d.unlinkedLines().map { "\($0.name) \($0.count)" })
     for r in d.rules where r.hasBill { print(r.name, r.rateChanges().map { "\($0.line) \($0.date) \($0.from) → \($0.to) /\($0.per)" }) }
 }
@@ -126,7 +126,7 @@ struct RateScenarioTests {
     /// The forecast grows less with conservative rates and more with optimistic ones; the setting picks the default.
     func forecastFollowsTheScenario() {
         let today = Day(2026, 12, 5)
-        var d = Demo.make(today: today, oneForecast: false)
+        var d = Demo.make(today: today)
         func worth(_ p: Projection) -> Cents {
             d.accounts.filter { $0.kind.isValuedByHand || $0.kind.earns }.reduce(0) { $0 + (p.balance($1.id, on: p.through) ?? 0) }
         }

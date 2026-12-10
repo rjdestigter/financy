@@ -14,7 +14,7 @@ struct ReadChecks {
     }
 
     func allowed() -> AppData {
-        var d = Demo.make(today: today, oneForecast: false)
+        var d = Demo.make(today: today)
         d.settings.claudeReads = true
         return d
     }
@@ -22,7 +22,7 @@ struct ReadChecks {
     /// While the first-run setup is on screen, Settings can't be reached, so a refusal points to the setup's own
     /// switches instead; once setup is finished, it points to Settings again.
     func offDuringSetup() throws {
-        var d = Demo.make(today: today, oneForecast: false)
+        var d = Demo.make(today: today)
         d.settings.setupPending = true
         // No monthly amounts yet, so setup status gives the budget's hint.
         for i in d.categories.indices { d.categories[i].monthlyBudget = 0 }
@@ -50,7 +50,7 @@ struct ReadChecks {
 
     /// Off until it's turned on: each reading tool is refused with where the switch is, and the rest still work.
     func offByDefault() throws {
-        var d = Demo.make(today: today, oneForecast: false)
+        var d = Demo.make(today: today)
         expect(d.settings.claudeReads == nil, "off in new data")
         expect(AssistantTools.reading.isSubset(of: AssistantTools.readOnly))
         let listed = Set(AssistantTools.list.compactMap { $0["name"] as? String })

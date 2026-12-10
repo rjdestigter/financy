@@ -171,7 +171,7 @@ struct RelayChecks {
         let receipt: [String: Any] = ["store": "Corner Store", "date": "2026-12-04", "total": 4.2,
                                       "lines": [["text": "MILK 2L", "name": "Milk", "amount": 4.2]]]
         for (who, label) in [("Goose" as String?, "From Goose"), (nil, "From an assistant")] {
-            var d = Demo.make(today: today, oneForecast: false)
+            var d = Demo.make(today: today)
             let added = try d.runAssistantTool("add_receipt", receipt, today: today, documents: nil, client: who)
             expect(added.banner?.hasPrefix("added a receipt from Corner Store") == true, added.banner ?? "")
             let names = (d.receipts ?? []).map(\.fileName)
