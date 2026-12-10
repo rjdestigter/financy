@@ -80,14 +80,30 @@ To add one, write a method on one of the check types (or a new file beside them)
 `FinanceCore`'s public API, on a made-up household: `Tests/EngineChecks/Sample.swift`, the demo
 (`Demo.make(today:)`), or data built in the check.
 
-GitHub runs two jobs (`.github/workflows/checks.yml`):
+### Before each push
 
-- **Checks**, on every pull request and on `main`: everything built in release mode with the toolchain the app is
-  developed with, then the checks.
-- **Builds with Xcode 26**, on `main` only: `scripts/build-app.sh` with the previous Xcode. Its compiler gives up on
-  long chained expressions the newer one gets through ("unable to type-check this expression in reasonable time").
-  When it does, split the expression into steps with the types written out. To try it on a branch before merging,
-  start the workflow by hand from the Actions tab (Run workflow) on that branch.
+Turn on the pre-push hook once per clone (it covers every worktree):
+
+```bash
+git config core.hooksPath scripts/git-hooks
+```
+
+From then on `git push` builds what you're pushing in release mode, runs all the checks, and stops the push if the
+build or a check fails, listing what failed. It checks the commits being pushed, not uncommitted edits. A push that
+changes nothing the checks read (`Sources`, `Tests`, `Package.swift`, `docs/app-states.md` and
+`docs/example-receipt.json`) goes straight through. So does a commit whose files passed before. Otherwise expect
+one to three minutes. Skip the hook for one push with `git push --no-verify`.
+
+### On GitHub
+
+GitHub runs two jobs (`.github/workflows/checks.yml`) on `main`, and on any branch when you start the workflow by
+hand from the Actions tab (Run workflow). Neither runs on pull requests: GitHub's Macs are often all busy, and the
+jobs were cancelled before they started about one run in five. The hook above does what the first one does.
+
+- **Checks**: everything built in release mode with the toolchain the app is developed with, then the checks.
+- **Builds with Xcode 26**: `scripts/build-app.sh` with the previous Xcode. Its compiler gives up on long chained
+  expressions the newer one gets through ("unable to type-check this expression in reasonable time"). When it
+  does, split the expression into steps with the types written out.
 
 A job that shows as cancelled with no steps never got a machine from GitHub. Re-run it; there's nothing to fix.
 
@@ -213,6 +229,6 @@ a new year becomes a change to data that can be reviewed line by line.
 
 ## Sending a change
 
-Open a pull request against `main` that says what changed, why, and how you checked it. The Checks job needs to
-pass. If the change shows on screen, say which screens you looked at; a screenshot helps, taken from the demo
-household, never from your own data.
+Open a pull request against `main` that says what changed, why, and how you checked it. Say that the checks
+passed (the pre-push hook runs them). If the change shows on screen, say which screens you looked at; a screenshot
+helps, taken from the demo household, never from your own data.

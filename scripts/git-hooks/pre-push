@@ -1,0 +1,94 @@
+#!/bin/zsh
+# Runs the checks on what's being pushed, and stops the push if the build or any check fails.
+# Turn it on once per clone: git config core.hooksPath scripts/git-hooks
+# Skip it for one push: git push --no-verify
+#
+# It checks the commit being pushed, not uncommitted edits. When you push what's checked out and nothing it reads
+# (Sources, Tests, Package.swift and two files under docs, listed in paths below) is uncommitted, it builds right
+# here, reusing your .build. Otherwise it builds a copy of the commit in .git/pre-push-checks, shared by every
+# worktree of the clone, where git rewrites only the files that differ from the last one, so that build is
+# incremental too. A push that changes none of those isn't checked, nor is a tree that passed before.
+set -euo pipefail
+
+zero=0000000000000000000000000000000000000000
+# What the build and the checks read: the checks also open two files under docs.
+paths=(Sources Tests Package.swift Package.resolved docs/app-states.md docs/example-receipt.json)
+dir="$(git rev-parse --path-format=absolute --git-common-dir)/pre-push-checks"
+mkdir -p "$dir"
+touch "$dir/passed"
+
+# The commits to check: one per pushed branch or tag, leaving out deletions and ones with nothing to build.
+typeset -a shas
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [[ "$local_sha" == "$zero" ]] && continue
+  if [[ "$remote_sha" != "$zero" ]] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    base="$remote_sha"
+  else
+    base="$(git merge-base origin/main "$local_sha" 2>/dev/null || true)"
+  fi
+  if [[ -n "$base" ]] && git diff --quiet "$base" "$local_sha" -- $paths; then
+    continue
+  fi
+  grep -qx "$(git rev-parse "$local_sha^{tree}")" "$dir/passed" && continue
+  (( ${shas[(Ie)$local_sha]} )) || shas+=("$local_sha")
+done
+(( ${#shas} )) || exit 0
+
+logs="$(git rev-parse --path-format=absolute --git-dir)"
+top="$(git rev-parse --show-toplevel)"
+
+# The shared copy is used by one push at a time. The lock is the system's: it ends when this push's process does,
+# however it ends, so there's never a stale one to clear.
+zmodload zsh/system
+locked=""
+lock_copy() {
+  [[ -n "$locked" ]] && return
+  touch "$dir/copy.lock"
+  if ! zsystem flock -t 0 "$dir/copy.lock" 2>/dev/null; then
+    echo "Waiting for another push's checks to finish…"
+    zsystem flock "$dir/copy.lock"
+  fi
+  locked=1
+}
+
+for sha in $shas; do
+  short="$(git rev-parse --short "$sha")"
+  if [[ "$sha" == "$(git rev-parse HEAD)" ]] && git diff --quiet HEAD -- $paths &&
+     [[ -z "$(git ls-files --others --exclude-standard -- $paths)" ]]; then
+    src="$top"
+    scratch="$top/.build"
+  else
+    lock_copy
+    # Make the copy match the commit, rewriting only the files that changed since the last check.
+    mkdir -p "$dir/src"
+    GIT_INDEX_FILE="$dir/index" git --work-tree="$dir/src" read-tree --reset -u "$sha"
+    src="$dir/src"
+    scratch="$dir/build"
+  fi
+
+  echo "Building $short in release mode…"
+  start=$SECONDS
+  if ! swift build -c release --package-path "$src" --scratch-path "$scratch" > "$logs/pre-push-build.log" 2>&1; then
+    grep -E "error:" "$logs/pre-push-build.log" | head -20 || tail -20 "$logs/pre-push-build.log"
+    echo "✘ $short doesn't build, so it wasn't pushed. The whole log: $logs/pre-push-build.log"
+    echo "  To push anyway: git push --no-verify"
+    exit 1
+  fi
+
+  echo "Running the checks…"
+  bin="$(swift build -c release --package-path "$src" --scratch-path "$scratch" --show-bin-path)"
+  rc=0
+  # All of them, on the real dates: CHECKS picks out some, FINANCES_WRITE_DEMO writes a file and runs none, and
+  # FINANCES_TODAY moves the day they're worked out for.
+  (cd "$src" && unset CHECKS ${(k)parameters[(I)FINANCES_*]} && "$bin/EngineChecks") > "$logs/pre-push-checks.txt" 2>&1 || rc=$?
+  passed=$(grep -c '^✔' "$logs/pre-push-checks.txt" || true)
+  failed=$(grep -c '^✘' "$logs/pre-push-checks.txt" || true)
+  if (( rc != 0 )); then
+    grep -E "^ *✘" "$logs/pre-push-checks.txt" | head -30 || tail -20 "$logs/pre-push-checks.txt"
+    echo "✘ $short: $failed of $((passed + failed)) checks failed, so it wasn't pushed. All of them: $logs/pre-push-checks.txt"
+    echo "  To push anyway: git push --no-verify"
+    exit 1
+  fi
+  git rev-parse "$sha^{tree}" >> "$dir/passed"
+  echo "✔ $short: all $passed checks passed ($((SECONDS - start)) s)."
+done
