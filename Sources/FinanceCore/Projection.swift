@@ -202,13 +202,24 @@ public enum ProjectionEngine {
             replaced = Set(data.rules.filter { data.endsAtTakeover($0, plan: plan, takeover: takeover) }.map(\.id))
         }
         // Selling the home: the day, and what stops then.
-        let sale: (date: Day, sale: HomeSale)? = plan.flatMap { pl in
+        let planned: (date: Day, sale: HomeSale)? = plan.flatMap { pl in
             pl.homeSale.flatMap { hs in
                 let d = pl.saleDay(hs)
-                return d > today && d <= through && accounts[hs.homeAccountID] != nil ? (d, hs) : nil
+                return d > today && accounts[hs.homeAccountID] != nil ? (d, hs) : nil
             }
         }
-        let saleStops = Set(sale?.sale.stops ?? [])
+        let sale = planned.flatMap { $0.date <= through ? $0 : nil }
+        let saleStops = Set(planned?.sale.stops ?? [])
+
+        // With nothing moved by rule, your own transfers out of investments into a bank account are the withdrawals.
+        let scheduled = plan?.moves?.scheduled == true
+        func isOwnDraw(from: UUID, to: UUID?) -> Bool {
+            scheduled && accounts[from]?.kind == .investment && to.flatMap { accounts[$0] }?.kind.isCash == true
+        }
+        // What they take out of each account in each year: it counts toward that year's minimum whenever it falls, so
+        // it's counted to the end of the forecast's last year, past where the forecast itself ends.
+        var ownByYear: [UUID: [Int: Cents]] = [:]
+        let lastYearEnd = Day(through.year, 12, 31)
 
         // 1. Recurring rules. Pay deposits follow the pay calculator; items set to rise grow each year.
         let inflation = data.inflationRate
@@ -221,8 +232,9 @@ public enum ProjectionEngine {
             let rrspID = r.id == data.payroll?.ruleID ? "payrollRRSP" : "payrollRRSP|\(r.id)"
             // A utility bill: the bill's own amount once it's arrived, otherwise the template's estimate.
             let received = r.amountFromBills ? r.billsByPayment(calendar: cal) : [:]
-            for o in r.schedule.occurrences(from: lookBack, through: through, calendar: cal) {
-                if let sale, saleStops.contains(r.id), o.actual >= sale.date { continue }
+            let ownDraw = r.direction == .transfer && isOwnDraw(from: r.accountID, to: r.toAccountID)
+            for o in r.schedule.occurrences(from: lookBack, through: ownDraw ? lastYearEnd : through, calendar: cal) {
+                if let planned, saleStops.contains(r.id), o.actual >= planned.date { continue }
                 if let takeover, o.actual >= takeover, replaced.contains(r.id) { continue }
                 var e = r.expectedPayment(on: o.nominal, received: received, inflation: inflation)
                 if isPay, let p = pays[o.nominal] {
@@ -243,6 +255,13 @@ public enum ProjectionEngine {
                 }
                 let amt = e.amount, lines = e.lines, billID = e.billID
                 guard amt != 0 else { continue }
+                if o.actual > through {
+                    // Past the end: only counted toward the year's minimum.
+                    if amt > 0, !skipKeys.contains("\(r.id)|\(o.nominal)") {
+                        ownByYear[r.accountID, default: [:]][o.actual.year, default: 0] += amt
+                    }
+                    continue
+                }
                 switch r.direction {
                 case .income:
                     add(.rule(r.id), key: r.id, o: o, name: r.name, detail: r.detail, account: r.accountID, amount: amt,
@@ -397,7 +416,6 @@ public enum ProjectionEngine {
         var r = RetirementForecastState()
         let d = plan?.drawdown ?? RetirementDrawdown(periods: [])
         let automatic = plan?.isAutomatic ?? false
-        let scheduled = plan?.moves?.scheduled == true
         if let plan, let into = automatic ? data.everydayAccount(plan) : data.drawdownAccount(d) {
             if automatic {
                 r = RetirementForecastState(plan: plan, into: into.id, order: data.moveSources(plan).map(\.id), withhold: true,
@@ -503,22 +521,19 @@ public enum ProjectionEngine {
             items.sort { ($0.date, $0.amount > 0 ? 0 : 1, $0.name) < ($1.date, $1.amount > 0 ? 0 : 1, $1.name) }
         }
 
-        // 3e. With nothing moved by rule, your own transfers out of investments are the withdrawals: tax is held back
+        // 3e. With nothing moved by rule, your own withdrawals (`isOwnDraw`) in the forecast: tax is held back
         //     from an RRSP's (or RRIF's, LIF's or FHSA's), and they count toward the year's income the way the plan's
         //     own withdrawals did. That's worked out on each one's day, once the year's minimum is known.
         var ownDraws: [Int: [Int]] = [:]
-        // What they take out of each account in each year: it counts toward that year's minimum whenever it falls.
-        var ownByYear: [UUID: [Int: Cents]] = [:], ownSoFar: [UUID: [Int: Cents]] = [:]
-        if scheduled, plan != nil {
-            let byID = Dictionary(data.accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var ownSoFar: [UUID: [Int: Cents]] = [:]
+        if scheduled {
             for i in items.indices {
                 let it = items[i]
-                guard it.isTransfer, it.amount < 0, case .rule = it.source, let from = byID[it.accountID], from.kind == .investment,
-                      let to = it.toAccountID.flatMap({ byID[$0] }), to.kind.isCash else { continue }
+                guard it.isTransfer, it.amount < 0, case .rule = it.source, isOwnDraw(from: it.accountID, to: it.toAccountID) else { continue }
                 let day = today.days(until: it.date)
                 if day >= 0 && day <= nDays {
                     ownDraws[day, default: []].append(i)
-                    ownByYear[from.id, default: [:]][it.date.year, default: 0] -= it.amount
+                    ownByYear[it.accountID, default: [:]][it.date.year, default: 0] -= it.amount
                 }
             }
         }
