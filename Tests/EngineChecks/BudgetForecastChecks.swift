@@ -180,5 +180,19 @@ struct BudgetForecastChecks {
         let cuts = h.data.planLess(1_000, in: today, envelopes: b.envelopes)
         expect(cuts.reduce(0) { $0 + $1.cut } == 1_000, "\(cuts)")
     }
+
+    /// On the month's last day, with the balance dated that day, what's left of this month's plans is still forecast,
+    /// the day after.
+    func lastDayOfMonth() {
+        let last = Day(2026, 12, 31)
+        var (h, _) = household()
+        for i in h.data.accounts.indices { h.data.accounts[i].balanceDate = last }
+        let p = ProjectionEngine.project(h.data, today: last)
+        let left = p.budgetSpending?.leftThisMonth ?? -1
+        let thisMonth = p.items.filter { $0.source == .budget && $0.nominal <= last }
+        let spent = thisMonth.reduce(0) { $0 - $1.amount }
+        expect(left > 0 && spent == left, "\(left) left of December's plans, \(spent) of it forecast")
+        expect(thisMonth.allSatisfy { $0.date == last.adding(days: 1) }, "\(thisMonth.map(\.date))")
+    }
 }
 
