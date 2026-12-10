@@ -98,12 +98,20 @@ one to three minutes. Skip the hook for one push with `git push --no-verify`.
 
 GitHub runs two jobs (`.github/workflows/checks.yml`) on `main`, and on any branch when you start the workflow by
 hand from the Actions tab (Run workflow). Neither runs on pull requests: GitHub's Macs are often all busy, and the
-jobs were cancelled before they started about one run in five. The hook above does what the first one does.
+jobs were cancelled before they started about one run in five. The hook above does what the first one does. A third
+job, for Linux, runs only when you start the workflow by hand.
 
 - **Checks**: everything built in release mode with the toolchain the app is developed with, then the checks.
 - **Builds with Xcode 26**: `scripts/build-app.sh` with the previous Xcode. Its compiler gives up on long chained
   expressions the newer one gets through ("unable to type-check this expression in reasonable time"). When it
   does, split the expression into steps with the types written out.
+- **Checks on Linux**, by hand only: `FinanceCore` and the checks, built and run in the official Swift image of the
+  same version. It shows whether the engine is still able to run off the Mac, as a helper program for a version of the app on Windows or Linux.
+  Only the engine and the checks are built there: the app (SwiftUI and AppKit) and the connector are Mac-only. Off
+  the Mac the engine keeps the Wealthsimple sign-in in memory instead of the Keychain, deletes a removed profile's
+  folder instead of moving it to the Trash, and uses Glibc for the assistant socket. Anything Apple-only in
+  `FinanceCore` (Security, Darwin, `FileManager.trashItem`) goes behind `#if canImport(…)`, with the Mac's
+  behaviour kept as it is.
 
 A job that shows as cancelled with no steps never got a machine from GitHub. Re-run it; there's nothing to fix.
 

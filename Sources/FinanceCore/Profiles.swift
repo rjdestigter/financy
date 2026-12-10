@@ -99,7 +99,8 @@ public struct ProfileStore: Sendable {
         try save(list)
     }
 
-    /// Takes a profile off the list and moves its folder to the Trash. Your own profile can't be removed.
+    /// Takes a profile off the list and moves its folder to the Trash. Your own profile can't be removed. Off the Mac
+    /// Foundation has no Trash, so the folder is deleted: an interface there should offer its own Trash first.
     public func remove(_ id: String) throws {
         guard id != Profile.defaultID else { return }
         var list = load()
@@ -107,7 +108,12 @@ public struct ProfileStore: Sendable {
         if list.current == id { list.current = Profile.defaultID }
         try save(list)
         let dir = folder(id)
-        if FileManager.default.fileExists(atPath: dir.path) { try FileManager.default.trashItem(at: dir, resultingItemURL: nil) }
+        guard FileManager.default.fileExists(atPath: dir.path) else { return }
+        #if canImport(Darwin)
+        try FileManager.default.trashItem(at: dir, resultingItemURL: nil)
+        #else
+        try FileManager.default.removeItem(at: dir)
+        #endif
     }
 }
 
