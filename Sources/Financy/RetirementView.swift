@@ -57,7 +57,7 @@ struct RetirementSetup: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Plan your retirement").font(Typo.hero).foregroundStyle(Palette.ink)
                 Text("Say what you want to live on, and see whether your money lasts, counting every account. "
-                     + "It starts from your accounts, your scheduled items and your pay. Every item runs by its own dates. Money moves between accounts only by transfers you schedule, and the plan flags where one is missing.")
+                     + "It starts from your accounts, your scheduled items and your pay. Every item runs by its own dates. Money moves between accounts only by scheduled transfers. Your plan starts with a few, and flags where one is missing.")
                     .font(Typo.body).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 560, alignment: .leading)
             }
@@ -72,17 +72,7 @@ struct RetirementSetup: View {
                 Button("Start My Plan") {
                     let plan = RetirementPlan(birth: birthState.wrappedValue, retireAge: retireState.wrappedValue)
                     var d = store.data
-                    d.retirement = plan
-                    // Your main job ends the day before that birthday, unless it has a last day already.
-                    if d.payrollRule != nil, d.lastDayOfWork == nil, plan.birthday(plan.retireAge) > store.today {
-                        d.setLastDayOfWork(plan.lastDay(before: plan.retireAge))
-                    }
-                    // So does pay that's only a deposit from your statements, with no job behind it.
-                    d.endTakeHomePay(before: plan.retireAge, plan: plan, today: store.today)
-                    d.makeRetirementAutomatic(today: store.today)
-                    d.makeOneForecast(today: store.today)
-                    d.makeMovesScheduled(today: store.today)
-                    d.retirement?.oneForecastNotes = nil
+                    d.startPlan(plan, today: store.today)
                     store.data = d
                 }
                 .buttonStyle(.borderedProminent)
