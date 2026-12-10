@@ -863,7 +863,7 @@ extension AppData {
                     years[i].pensions += real
                     if taxed { taxable[i] += Double(real); pensionIncome[i] += Double(real) }
                 }
-            case .mortgagePayment, .mortgageExtra:
+            case .mortgagePayment, .mortgageExtra, .budget:
                 years[i].spending -= real
             case .rule(let id):
                 // Your own transfers between everyday money and savings, when nothing's moved by rule.

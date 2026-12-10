@@ -197,6 +197,7 @@ public enum BudgetEngine {
         var scheduled: [BudgetEntry] = []
         for it in p.items where it.date >= max(first, p.today) && it.date <= last {
             if case .rule(let r) = it.source, savings[r] != nil { continue }
+            if case .budget = it.source { continue }
             for (i, a) in it.allocations.enumerated() {
                 guard let c = a.categoryID, categories.contains(c), a.amount != 0 else { continue }
                 scheduled.append(BudgetEntry(id: "\(it.id)|\(i)", date: it.date, payee: it.name,
@@ -245,6 +246,8 @@ public enum BudgetEngine {
             }
         }
         for it in p.items where it.date >= max(first, p.today) && it.date <= last {
+            // The forecast's spending from your plan isn't something scheduled against it.
+            if case .budget = it.source { continue }
             if case .rule(let r) = it.source, let rule = savingsRules[r] {
                 if it.accountID == rule.accountID {
                     savings.append(SavingsLine(id: it.id, name: rule.name, date: it.date, amount: abs(it.amount), done: false,

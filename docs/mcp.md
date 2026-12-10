@@ -127,7 +127,8 @@ usually off your Mac. They change nothing. Settings shows which assistant last l
 - `get_budget`: a month (`month`, yyyy-mm) as the Budget screen shows it: what's coming in, bills and fixed costs,
   what's set aside (savings transfers and pots for irregular costs), what's yours to spend day to day and how much of
   it is left, how spending is pacing, and what's budgeted, spent, still to come and left for each category, with the
-  section the screen shows it in.
+  section the screen shows it in. It also says whether the cash flow forecast spends the budget's plan or the
+  spending estimate.
 
 They answer from the app's own forecast (`AssistantForecast`), so the figures are the ones on screen. Each
 movement in `get_calendar` has an `id`, which the tools below take.

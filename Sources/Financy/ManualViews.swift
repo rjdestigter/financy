@@ -427,8 +427,8 @@ struct ScheduledActions: View {
     var body: some View {
         if skipped {
             Button("Don't skip") { store.skip(item, false) }
-        } else if case .interest = item.source {
-            // Interest arrives with the statement; nothing to mark.
+        } else if !store.canConfirm(item) {
+            // Interest arrives with the statement, and the budget's spending happens as you spend: nothing to mark.
         } else {
             let verb = store.confirmVerb(item)
             Button("Mark as \(verb)") { store.confirm([item]) }
@@ -444,6 +444,7 @@ struct ScheduledActions: View {
         case .mortgagePayment, .mortgageExtra: Button("Open Mortgage") { store.open(.mortgage) }
         case .interest(let a): Button("Change interest rate…") { store.openAccountSettings(a) }
         case .retirement: Button("Open Plan") { store.open(.retirement) }
+        case .budget: Button("Open Budget") { store.open(.budget) }
         }
         if store.screen != .day {
             Button("Show \(relativeDay(item.date, today: store.today)) in Calendar") { store.openDay(item.date) }

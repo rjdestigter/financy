@@ -8,6 +8,8 @@ struct JobChecks {
     /// A rising item grows each January 1 in the forecast; a fixed one doesn't; a bill that's arrived keeps its amount.
     func risingAmounts() {
         var d = legacyDemo(today: today)
+        // The spending estimate is forecast only while there's no day-to-day budget: the budget stands in for it.
+        for i in d.categories.indices { d.categories[i].monthlyBudget = 0; d.categories[i].monthPlans = nil }
         let spend = d.rules.first { $0.name == "Day-to-day spending" }!
         let netflix = d.rules.first { $0.name == "Netflix" }!
         expect(spend.rises != nil && netflix.rises == nil, "demo: spending rises, Netflix doesn't")

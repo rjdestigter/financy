@@ -628,6 +628,7 @@ struct ItemRow: View {
         case .mortgagePayment, .mortgageExtra: "Open Mortgage"
         case .interest: "Change the interest rate in Settings"
         case .retirement: "Open your retirement plan"
+        case .budget: "Planned on the Budget"
         }
     }
 
@@ -638,6 +639,7 @@ struct ItemRow: View {
         case .mortgagePayment, .mortgageExtra: store.open(.mortgage)
         case .interest(let a): store.openAccountSettings(a)
         case .retirement: store.open(.retirement)
+        case .budget: store.open(.budget)
         }
     }
 }
@@ -663,8 +665,13 @@ struct AtAGlance: View {
                 }
                 GlanceRow(label: "Credit cards owed", value: Money.format(store.cardsOwed, decimals: false),
                           note: "Paid from \(store.mainAccount?.name ?? "chequing")").separated(true)
-                GlanceRow(label: "Day-to-day spending", value: "≈ \(Money.format(dayToDayPerMonth, decimals: false))/mo",
-                          note: "Your estimate").separated(true)
+                if let s = store.projection.budgetSpending {
+                    GlanceRow(label: "Day-to-day spending", value: "\(Money.format(s.plannedThisMonth, decimals: false))/mo",
+                              note: "Your budget's plan", action: { store.open(.budget) }).separated(true)
+                } else {
+                    GlanceRow(label: "Day-to-day spending", value: "≈ \(Money.format(dayToDayPerMonth, decimals: false))/mo",
+                              note: "Your estimate").separated(true)
+                }
                 if let pay = m?.payoffDate {
                     let early = base?.payoffDate.map { monthsBetween(pay, $0) } ?? 0
                     GlanceRow(label: "Mortgage-free", value: pay.monthYear, note: early > 0 ? "\(yearsMonths(early)) early" : nil,

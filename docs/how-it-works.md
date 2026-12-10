@@ -43,6 +43,14 @@ Paths are from the repository's top folder.
     reach its next scheduled payment. `BudgetEngine.pace` compares day-to-day spending with an even pace through the
     month, `history` and `suggestions` plan from past months, and `unfiled` offers last time's category for a payee.
     A plan for one month only is kept in `Category.monthPlans`.
+  - `BudgetForecast`: once this month has day-to-day plans, the forecast spends them in place of the spending
+    estimates on Scheduled (`Projection.budgetSpending` says which estimates it stands in for). It spends what each
+    plan has left this month, then each later month's plan less what's scheduled in its categories, a week at a time
+    and dated the first day of each week, from the account the estimate used (otherwise chequing). When the Budget
+    says you're ahead of pace, the rest of this month is spent at your pace instead, if that's more. Plans a year out
+    and more rise with inflation. `BudgetEngine.cashCheck` compares chequing's lowest point with its low-balance alert
+    and works out how much less to plan this month to stay above it, and `planEffect` shows what a plan you're typing
+    does to the lowest point.
   - `MortgageSplitter`: each regular mortgage payment, once it's recorded (marked paid, recorded automatically or imported),
     is split into Interest, Principal and Property tax lines (`AppData.splitMortgagePayments`). The split comes from
     the bank's own numbers when the mortgage statement shows the balance before and after the payment. Otherwise
