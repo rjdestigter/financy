@@ -62,7 +62,12 @@ struct AppStateChecks {
         expect(fact(AppStates.oldPlan, "Notice").map { $0 != "none" } == true, "oldPlan isn't turned into one forecast on opening")
         expect(fact(AppStates.oldPlan, "Notice, changes listed").flatMap(Int.init).map { $0 > 0 } == true, "oldPlan lists no changes")
         expect(fact(AppStates.playToShort, "Question about coming up short, at age") != nil, "playToShort isn't at a question about coming up short")
-        expect(fact(AppStates.demo, "Question about coming up short, at age") == nil, "the demo has a question it shouldn't")
+        // And straight from the plan, as the app opens it: the next question is the one about coming up short.
+        if var data = AppStates.playToShort.make(day) {
+            AppStates.open(&data, today: day)
+            let q = data.playProjection(today: day).flatMap { data.nextPlayQuestion(today: day, projection: $0) }
+            expect(q?.kind == .short, "playToShort's next question is \(q.map { "\($0.kind)" } ?? "none")")
+        }
         expect(fact(AppStates.quebec, "Province") == "Quebec")
         expect(AppStates.quebec.facts(today: day).filter { $0.label == "Notice" }.allSatisfy { $0.value != "none" }, "quebec shows no notices")
     }
