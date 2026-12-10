@@ -1,11 +1,11 @@
 name: Checks
 
-# On every pull request and on main: runs the checks. On main, and when started by hand, it also builds the app with
-# last year's Xcode.
+# On main, and when started by hand (Run workflow) on any branch: runs the checks, and builds the app with last
+# year's Xcode. Not on pull requests: GitHub's Macs are often all busy and the jobs are cancelled before they start,
+# so the checks run on your own Mac before each push instead (scripts/git-hooks/pre-push, see CONTRIBUTING.md).
 # The checks are a program (Tests/EngineChecks) that exits with an error when any of them fails.
 
 on:
-  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
@@ -49,10 +49,7 @@ jobs:
     name: Builds with Xcode 26
     # GitHub's current Mac, with full Xcode 26 (Swift 6.3): the app and its connector, as scripts/build-app.sh
     # makes them. Its compiler gives up on long expressions the newer one gets through, and its optimiser has
-    # hung on code the newer one compiles, which is what this catches. Not on pull requests: GitHub often has no Mac
-    # free for a second job, and the run is cancelled before it starts. Start it by hand (Run workflow) on a branch to
-    # try it there.
-    if: github.event_name != 'pull_request'
+    # hung on code the newer one compiles, which is what this catches.
     runs-on: macos-26
     timeout-minutes: 20
     steps:
