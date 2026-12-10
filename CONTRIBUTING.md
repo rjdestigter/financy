@@ -97,8 +97,9 @@ one to three minutes. Skip the hook for one push with `git push --no-verify`.
 ### On GitHub
 
 GitHub runs three jobs (`.github/workflows/checks.yml`) on `main`, and on any branch when you start the workflow by
-hand from the Actions tab (Run workflow). Neither runs on pull requests: GitHub's Macs are often all busy, and the
-jobs were cancelled before they started about one run in five. The hook above does what the first one does.
+hand from the Actions tab (Run workflow). On pull requests only the Linux one runs: GitHub's Macs are often all
+busy, and the other two were cancelled before they started about one run in five. The hook above does what the first
+one does.
 
 - **Checks**: everything built in release mode with the toolchain the app is developed with, then the checks.
 - **Builds with Xcode 26**: `scripts/build-app.sh` with the previous Xcode. Its compiler gives up on long chained
