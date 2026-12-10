@@ -1211,6 +1211,25 @@ struct PayrollTests {
         expect(jan.count == 2 && jan.allSatisfy { !$0.isStatement && $0.pay.gross == 300_000 }, "\(jan.map(\.pay.payDate))")
     }
 
+    /// One employer takes CPP and EI only to the year's maximums, so with one job nothing comes back, even when the
+    /// pays worked out before a statement took more than its year-to-date says.
+    func oneJobRefundsNoCPPOrEI() throws {
+        var d = Sample.make()
+        let i = d.rules.firstIndex { $0.direction == .income }!
+        d.rules[i].schedule = Schedule(.twiceMonthly(.day(15), .lastBusinessDay), shift: .before, calendar: .payroll, start: Day(2026, 1, 1))
+        // Made-up: $6,000 a pay now, but the year so far has less CPP and EI than that would have taken.
+        var s = statement(Day(2026, 10, 30), monthEnd: true, tax: 140_000, cpp: 20_000, ei: 5_000, net: 0)
+        for k in s.items.indices where s.items[k].kind == .cpp { s.items[k].yearToDate = 200_000 }
+        for k in s.items.indices where s.items[k].kind == .ei { s.items[k].yearToDate = 60_000 }
+        for k in s.items.indices where s.items[k].kind == .cpp2 { s.items[k].amount = 0; s.items[k].yearToDate = 0 }
+        s.net = s.computedNet
+        try d.filePayStatement(s, employer: "Maple Widgets", deposit: d.rules[i].name)
+        let e = d.taxEstimate(year: 2026)!
+        let t = PayrollTables.year(2026, d.settings.home)
+        expect(e.overpaid == 0, "refunded \(Money.format(e.overpaid)) with one job")
+        expect(e.cpp <= PayrollEngine.c(t.cppMax) && e.ei <= PayrollEngine.c(t.eiMax), "CPP \(Money.format(e.cpp)), EI \(Money.format(e.ei))")
+    }
+
     /// A statement whose lines don't add up to its net pay is refused.
     /// An exact half cent rounds up, though binary fractions hold it as just under; just under a half rounds down.
     func roundsHalfCentsUp() {

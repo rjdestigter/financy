@@ -721,21 +721,26 @@ extension AppData {
     /// Every job counts: each employer takes CPP and EI to the maximum on its own, so with two, what's over comes back.
     public func taxEstimate(year: Int) -> TaxYearEstimate? {
         guard let p = payroll else { return nil }
+        let t = PayrollTables.year(year, settings.home)
         var all: [(pay: PayStatement, isStatement: Bool)] = []
         var paying = 0
+        var cpp: Cents = 0, cpp2: Cents = 0, ei: Cents = 0
         for j in jobs {
             let these = pays(of: j, through: Day(year, 12, 31)).values.filter { $0.pay.payDate.year == year }
             if !these.isEmpty { paying += 1 }
             all += these
+            // One employer stops at the maximums. Pays worked out before a statement can add up to more than its
+            // year-to-date says, and that isn't paid.
+            cpp += min(these.reduce(0) { $0 + $1.pay.total(.cpp) }, PayrollEngine.c(t.cppMax))
+            cpp2 += min(these.reduce(0) { $0 + $1.pay.total(.cpp2) }, PayrollEngine.c(t.cpp2Max))
+            ei += min(these.reduce(0) { $0 + $1.pay.total(.ei) }, PayrollEngine.c(t.eiMax))
         }
         guard !all.isEmpty else { return nil }
-        let t = PayrollTables.year(year, settings.home)
-        var employment: Cents = 0, rrsp: Cents = 0, withheld: Cents = 0, cpp: Cents = 0, cpp2: Cents = 0, ei: Cents = 0
+        var employment: Cents = 0, rrsp: Cents = 0, withheld: Cents = 0
         for (s, _) in all {
             employment += s.gross + s.benefits
             rrsp += s.total(.rrsp) + s.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
             withheld += s.total(.incomeTax)
-            cpp += s.total(.cpp); cpp2 += s.total(.cpp2); ei += s.total(.ei)
         }
         // Past the maximums with two employers: the credits stop there and the rest is refunded.
         let paidCPP = cpp, paidCPP2 = cpp2, paidEI = ei
