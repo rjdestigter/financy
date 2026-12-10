@@ -275,6 +275,8 @@ run("MortgageSplitTests.usesTheBanksNumbers") { MortgageSplitTests().usesTheBank
 run("MortgageSplitTests.markingAPaymentSplitsIt") { MortgageSplitTests().markingAPaymentSplitsIt() }
 run("PayrollTests.matchesTheStatements") { PayrollTests().matchesTheStatements() }
 run("PayrollTests.filesAndForecasts") { try PayrollTests().filesAndForecasts() }
+run("PayrollTests.earlierPaysAreForecast") { try PayrollTests().earlierPaysAreForecast() }
+run("PayrollTests.oneJobRefundsNoCPPOrEI") { try PayrollTests().oneJobRefundsNoCPPOrEI() }
 run("PayrollTests.roundsHalfCentsUp") { PayrollTests().roundsHalfCentsUp() }
 run("PayrollTests.refusesAStatementThatDoesntAddUp") { PayrollTests().refusesAStatementThatDoesntAddUp() }
 run("WealthsimpleTests.readsAccountsAndActivity") { WealthsimpleTests().readsAccountsAndActivity() }
@@ -335,6 +337,9 @@ run("TakeHomePayChecks.recognising") { TakeHomePayChecks().recognising() }
 run("TakeHomePayChecks.endsWithWork") { TakeHomePayChecks().endsWithWork() }
 run("TakeHomePayChecks.taxedAlready") { TakeHomePayChecks().taxedAlready() }
 run("TakeHomePayChecks.billedOnTop") { TakeHomePayChecks().billedOnTop() }
+run("PlanStartChecks.startsWithAFewTransfers") { PlanStartChecks().startsWithAFewTransfers() }
+run("PlanStartChecks.endsWork") { PlanStartChecks().endsWork() }
+run("PlanStartChecks.startingOver") { PlanStartChecks().startingOver() }
 run("ScheduledMovesChecks.converting") { try ScheduledMovesChecks().converting() }
 run("ScheduledMovesChecks.gapsAndFixes") { ScheduledMovesChecks().gapsAndFixes() }
 run("ScheduledMovesChecks.asNeeded") { ScheduledMovesChecks().asNeeded() }
