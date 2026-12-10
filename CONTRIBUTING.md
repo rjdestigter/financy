@@ -163,9 +163,8 @@ Then make `PayrollTables.year(_:_:)` return the new tables for that year and car
 
 ### 2. Retirement: `Sources/FinanceCore/Retirement.swift`
 
-- The retirement plan's tax (`AppData.retirementForecast`, and `settleTax` in `Projection.swift`) and the CPP
-  estimate (`RetirementRules.cppEstimate`) name the year whose tables they use (`PayrollTables.year(2026, …)`):
-  move them to the new year.
+- The retirement plan works in today's dollars, so its tax and the CPP estimate use the current year's tables
+  (`PayrollTables.year(today.year, …)`). Nothing to change there; a year with no tables yet uses the newest.
 - `RetirementAssumptions`: the defaults for the most CPP pays at 65, full OAS, and where the OAS clawback starts,
   from canada.ca. A plan whose owner has changed these on the Plan screen keeps its own figures; every other plan
   picks up the new defaults.

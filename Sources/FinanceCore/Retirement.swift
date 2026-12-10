@@ -321,10 +321,11 @@ public enum RetirementRules {
         public var at65: Double
     }
 
-    /// CPP at 65 worked out from pay: the share of the maximum your career pay reaches (up to the YMPE), for the share of
-    /// 39 years (47 less the 17% of low years dropped) you'll have paid in by the time you stop working or start CPP.
-    public static func cppEstimate(grossYearly: Double, stopWorking: Int, start: Int, rules a: RetirementAssumptions) -> CPPEstimate {
-        let ympe = PayrollTables.year(2026, .alberta).ympe
+    /// CPP at 65 worked out from pay: the share of the maximum your career pay reaches (up to `year`'s YMPE), for the
+    /// share of 39 years (47 less the 17% of low years dropped) you'll have paid in by the time you stop working or
+    /// start CPP.
+    public static func cppEstimate(grossYearly: Double, stopWorking: Int, start: Int, year: Int, rules a: RetirementAssumptions) -> CPPEstimate {
+        let ympe = PayrollTables.year(year, .alberta).ympe
         let share = min(grossYearly * a.careerPayShare / ympe, 1)
         let years = max(0, min(stopWorking, start, 65) - a.careerStartAge)
         let at65 = Double(a.cppMaxAt65) / 100 * share * min(Double(years) / 39, 1)
@@ -642,7 +643,7 @@ extension AppData {
         let estimate = plan.cppAt65 == nil
             ? RetirementRules.cppEstimate(grossYearly: Double(yearlyGross ?? 0) / 100,
                                           stopWorking: lastDayOfWork.map { plan.age(on: $0) } ?? plan.retireAge,
-                                          start: plan.cppStartAge, rules: plan.rules)
+                                          start: plan.cppStartAge, year: today.year, rules: plan.rules)
             : nil
         return RetirementBenefits(cppAt65: plan.cppAt65.map { Double($0) / 100 } ?? estimate!.at65, estimate: estimate, plan: plan, today: today)
     }
@@ -728,7 +729,8 @@ extension AppData {
     /// show for those dates, in today's dollars.
     public func retirementForecast(_ plan: RetirementPlan, today: Day, projection p: Projection, scenario: RateScenario) -> RetirementForecast {
         let rules = plan.rules
-        let taxTables = PayrollTables.year(2026, settings.home)
+        // Today's dollars, so this year's brackets and amounts.
+        let taxTables = PayrollTables.year(today.year, settings.home)
         let infl = plan.inflation
         func factor(_ d: Day) -> Double { pow(1 + infl, max(0, Double(today.days(until: d)) / 365.25)) }
         /// Today's dollars on a day: what inflation will have done by then.

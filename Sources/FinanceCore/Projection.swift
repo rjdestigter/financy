@@ -886,7 +886,7 @@ struct RetirementForecastState {
             let pay = Double(jobPay[year] ?? 0) / 100 / f, other = Double(otherIncome[year] ?? 0) / 100 / f
             let income = Double(taxable[year] ?? 0) / 100 / f + other + pay
             let age = plan.age(on: Day(year, 12, 31))
-            let tables = PayrollTables.year(2026, data.settings.home)
+            let tables = PayrollTables.year(today.year, data.settings.home)
             var tax = RetirementRules.tax(taxable: income, pensionIncome: Double(pensionIncome[year] ?? 0) / 100 / f, age: age, in: tables)
             tax += min(Double(oas[year] ?? 0) / 100 / f, max(0, income - Double(rules.oasClawbackFrom) / 100) * 0.15)
             // What's owed is what the rest adds on top of the pay. The pay's own tax came off each pay, and any gap

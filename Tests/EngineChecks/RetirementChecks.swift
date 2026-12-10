@@ -14,6 +14,9 @@ struct RetirementTests {
         expect(abs(RetirementRules.oas(age: 70, start: 70, years: 40, full: 9_150) - 9_150 * 1.36) < 0.01, "OAS at 70 is 36% more")
         expect(abs(RetirementRules.oas(age: 75, start: 65, years: 20, full: 9_150) - 9_150 * 0.5 * 1.1) < 0.01, "half for 20 years, 10% more at 75")
         expect(RetirementRules.tax(taxable: 15_000, pensionIncome: 0, age: 66, in: ab) == 0, "low income in retirement pays no tax")
+        // The CPP estimate measures pay against the year's YMPE: this year's, or the newest built after that.
+        func ympe(_ y: Int) -> Double { RetirementRules.cppEstimate(grossYearly: 50_000, stopWorking: 65, start: 65, year: y, rules: RetirementAssumptions()).ympe }
+        expect(ympe(2026) == PayrollTables.year(2026, .alberta).ympe && ympe(2027) == 76_700 && ympe(2031) == 76_700, "\(ympe(2026)) \(ympe(2027))")
         expect(RetirementRules.tax(taxable: 60_000, pensionIncome: 2_000, age: 66, in: ab) < RetirementRules.tax(taxable: 60_000, pensionIncome: 0, age: 60, in: ab))
     }
 
