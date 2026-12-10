@@ -9,8 +9,8 @@ struct SetupRegular: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            SetupHeading(eyebrow: "Step 3 of 4", title: "These look regular. Keep the ones that are.",
-                         lead: "Financy found them repeating in your statements. Ticked ones go on your calendar, so the forecast knows they're coming.")
+            SetupHeading(eyebrow: "Step 2 of 3", title: "These look regular. Keep the ones that are.",
+                         lead: "Untick anything that isn't.")
             if model.finding {
                 SetupWorking()
             } else if !model.found.isEmpty {
@@ -22,17 +22,17 @@ struct SetupRegular: View {
                         Hairline()
                     }
                 }
-                Text("\(model.kept.count) of \(model.found.count) will be scheduled\(model.alreadyScheduled > 0 ? ", besides the \(model.alreadyScheduled) scheduled already" : ""). Anything missing can be added later on Scheduled.")
+                Text("\(model.kept.count) of \(model.found.count) will be scheduled\(model.alreadyScheduled > 0 ? ", besides the \(model.alreadyScheduled) scheduled already" : ""). Add anything missing later on Scheduled.")
                     .font(SetupType.small).foregroundStyle(Palette.mute)
             } else if model.alreadyScheduled > 0 {
                 box("Nothing more to tick",
-                    "\(plural(model.alreadyScheduled, "regular item is", "regular items are")) scheduled already, and nothing else repeats in your statements. Change or remove any of them later on Scheduled.")
+                    "\(plural(model.alreadyScheduled, "regular item is", "regular items are")) scheduled already. Nothing else repeats in your downloads.")
             } else if model.hasTransactions {
                 box("Nothing repeats yet",
-                    "Financy looks for the same payee at a steady rhythm, at least twice. With a few more months of statements it finds more: go back and drop them in, or add your pay and bills yourself later on Scheduled.")
+                    "Older downloads find more. Go back and add them, or add your pay and bills later on Scheduled.")
             } else {
                 box("Nothing to find yet",
-                    "Regular pay and bills are read from your statements. Go back and drop one in, or carry on and add them yourself later on Scheduled.")
+                    "Pay and bills are found in your downloads. Go back and add one, or add them later on Scheduled.")
             }
         }
     }
@@ -119,31 +119,30 @@ struct SetupForecast: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            if model.demo {
-                SetupHeading(title: "The demo household is ready.",
-                             lead: "Every figure in it is made up. It opens as a profile of its own, so nothing you do there touches your own money. When you want to start for real, choose your own profile from the Profile menu, and this setup will be waiting.")
-            } else if model.accountCount == 0 {
-                SetupHeading(eyebrow: "Step 4 of 4", title: "You're in. The forecast starts with your first statement.",
-                             lead: "Drop a statement on the Financy window any time, or use Import in the sidebar. Your accounts and balances fill in from it.")
-            } else if model.finding {
-                SetupHeading(eyebrow: "Step 4 of 4", title: "You're set. Here are your next six weeks.")
+            if model.accountCount == 0 {
+                SetupHeading(eyebrow: "Step 3 of 3", title: "You're in. The forecast starts with your first download.",
+                             lead: "Drop one on the Financy window any time.")
+            } else if model.finding, model.forecast == nil {
+                SetupHeading(eyebrow: "Step 3 of 3", title: "You're set. Here are your next six weeks.")
                 SetupWorking()
             } else if let forecast = model.forecast {
-                SetupHeading(eyebrow: "Step 4 of 4", title: "You're set. Here are your next six weeks.",
-                             lead: "\(plural(model.accountCount, "account", "accounts")) and \(plural(model.kept.count + model.alreadyScheduled, "regular item", "regular items")), forecast day by day for \(model.province.nameInASentence).")
+                SetupHeading(eyebrow: "Step 3 of 3", title: "You're set. Here are your next six weeks.")
                 if model.needsReview {
                     SetupNote(tone: .warn, systemImage: "exclamationmark.triangle") {
-                        Text("\(plural(model.unseen.count, "regular item was", "regular items were")) found that you haven't looked at yet. This forecast counts the ones that look sure. Check what repeats before opening Financy, so nothing is scheduled that you haven't seen.")
+                        Text("\(plural(model.unseen.count, "regular item was", "regular items were")) found since you looked. Check them before opening Financy.")
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 card(forecast)
-                if !forecast.unpaidCards.isEmpty { unpaid(forecast.unpaidCards) }
+                ForEach(model.cards) { SetupCardQuestion(model: model, card: $0) }
+                // Cards made outside this setup (by an assistant) aren't asked about here.
+                let unasked = forecast.unpaidCards.filter { name in !model.cards.contains { $0.name == name } }
+                if !unasked.isEmpty { unpaid(unasked) }
+                holidays
             } else {
-                SetupHeading(eyebrow: "Step 4 of 4", title: "You're set.",
-                             lead: "There's no bank account here yet, so there's no day-by-day forecast to show. Add a chequing statement any time: drop it on the Financy window, or use Import in the sidebar.")
+                SetupHeading(eyebrow: "Step 3 of 3", title: "You're set.",
+                             lead: "With no bank account yet, there's no forecast to show. Drop a chequing download on the Financy window any time.")
             }
-            if !model.demo { sharper }
         }
     }
 
@@ -155,7 +154,7 @@ struct SetupForecast: View {
         let (icon, tint, title, text): (String, Color, String, String) = {
             if forecast.isFlat {
                 return ("info.circle", Palette.mute, "Nothing is scheduled on \(name) yet",
-                        "It holds at \(Money.format(low)). Go back a step to tick what repeats, or add your pay and bills later on Scheduled.")
+                        "It holds at \(Money.format(low)). Tick what repeats, or add pay and bills later on Scheduled.")
             }
             if lowToday {
                 return ("checkmark.circle", Palette.acc, "Lowest balance: today",
@@ -218,7 +217,7 @@ struct SetupForecast: View {
     func startNote(_ forecast: FirstForecast) -> String {
         let account = forecast.account
         let made = model.accounts.first { $0.id == account.id }
-        if startMissing(account) { return "The file has no balance: go back to Your accounts and type it in" }
+        if startMissing(account) { return "Not in the file: type it in on Your accounts" }
         if let made, made.files.isEmpty || model.balanceWasTyped(made) { return "As you typed it in" }
         let dated = "\(Day.monthNames[account.balanceDate.month - 1]) \(account.balanceDate.day)"
         // One that wasn't made here was there already. A statement an assistant read may have given its balance,
@@ -227,27 +226,124 @@ struct SetupForecast: View {
         return forecast.movedSince ? "Your statement's balance of \(dated), and what's come since" : "As of your last statement, \(dated)"
     }
 
+    /// Where they live decides which days are holidays, and so when pay and payments move. It isn't asked: it
+    /// starts from the Mac's time zone, and is said here, where a change shows in the forecast above.
+    var holidays: some View {
+        HStack(spacing: 6) {
+            Text("Holidays and pay dates follow \(model.province.nameInASentence).").foregroundStyle(Palette.mute)
+            Menu {
+                ForEach(Province.allCases) { province in
+                    Button(province.name) { model.province = province }
+                }
+            } label: {
+                Text("Change").font(SetupType.bodySemibold).foregroundStyle(Palette.acc)
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Change the province, now \(model.province.name)")
+        }
+        .font(SetupType.small)
+    }
+
     func unpaid(_ cards: [String]) -> some View {
         let names = cards.count > 2 ? "\(cards.count) cards" : cards.joined(separator: " and ")
-        let one = cards.count == 1
         return SetupNote(tone: .plain) {
-            Text("\(names) \(one ? "owes" : "owe") money, and Financy doesn't know yet how you pay \(one ? "it" : "them"), so card payments aren't in this forecast. Once you're in, say how under the card in Settings.")
+            Text("Payments to \(names) aren't in this forecast. Say how you pay \(cards.count == 1 ? "it" : "them") under the card in Settings.")
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
+}
 
-    var sharper: some View {
-        HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Want it sharper?").font(.system(size: 14, weight: .bold))
-                Text("Pay statements, utility bills, a mortgage and more can be added any time. An AI assistant can read the PDFs for you.")
-                    .foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+/// How a card is paid, with the likely answer picked, so its payments are in the forecast from the start.
+struct SetupCardQuestion: View {
+    var model: SetupModel
+    var card: SetupDraft.Made
+
+    var body: some View {
+        let payment = card.payment ?? .leftOut
+        let payers = model.payers
+        let from = payers.first { $0.id == card.paidFrom }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("How do you pay \(card.name)?").font(SetupType.heading).padding(.bottom, 4)
+            if case .inFull(let day) = payment {
+                SetupRadio(title: "In full each month", selected: true) {}
+                    .overlay(alignment: .trailing) { dayMenu(day).padding(.trailing, 12) }
+            } else {
+                SetupRadio(title: "In full each month", selected: false) { model.pay(card, .inFull(day: model.likelyDay(card)), from: card.paidFrom) }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            SetupButton(title: "See what you can add") { model.step = .sharper }
+            SetupRadio(title: "Each purchase, a few days after", selected: payment == .asYouGo) { model.pay(card, .asYouGo, from: card.paidFrom) }
+            SetupRadio(title: "Another way, or not sure yet", selected: payment == .leftOut) { model.pay(card, .leftOut, from: card.paidFrom) }
+            if payment == .leftOut {
+                Text("Left out of this forecast. Set it on the card in Settings when you know.")
+                    .font(SetupType.small).foregroundStyle(Palette.warn).fixedSize(horizontal: false, vertical: true)
+            } else if payers.count > 1 {
+                HStack(spacing: 8) {
+                    Text("Paid from").foregroundStyle(Palette.mute)
+                    Menu {
+                        ForEach(payers) { account in Button(account.name) { model.pay(card, payment, from: account.id) } }
+                    } label: { menuLabel(from?.name ?? "Choose an account") }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                    .accessibilityLabel("Paid from \(from?.name ?? "no account")")
+                }
+                .padding(.top, 2)
+            } else if let from {
+                Text("Paid from \(from.name).").font(SetupType.small).foregroundStyle(Palette.mute)
+            }
         }
-        .padding(.horizontal, 16).padding(.vertical, 14)
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line, lineWidth: 1))
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Palette.side))
+        .accessibilityElement(children: .contain)
+    }
+
+    func dayMenu(_ day: Int) -> some View {
+        Menu {
+            ForEach(1...31, id: \.self) { d in Button("On the \(Ordinal.of(d))") { model.pay(card, .inFull(day: d), from: card.paidFrom) } }
+        } label: { menuLabel("On the \(Ordinal.of(day))") }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .help("The day of the month you pay it")
+        .accessibilityLabel("Paid on the \(Ordinal.of(day)) of the month")
+    }
+
+    func menuLabel(_ text: String) -> some View {
+        HStack(spacing: 4) {
+            Text(text)
+            Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+        }
+        .font(SetupType.small).foregroundStyle(Palette.ink)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(Capsule().fill(Palette.soft))
+        .contentShape(Capsule())
+    }
+}
+
+/// One answer of a few, as a row with a round mark.
+struct SetupRadio: View {
+    var title: String
+    var selected: Bool
+    var action: () -> Void
+    private let hoveringState = State<Bool>(initialValue: false)
+    private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle().strokeBorder(selected ? Palette.acc : Palette.field, lineWidth: 1.5)
+                    if selected { Circle().fill(Palette.acc).padding(4) }
+                }
+                .frame(width: 16, height: 16)
+                Text(title).font(SetupType.bodySemibold).foregroundStyle(selected ? Palette.ink : Palette.mute)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Palette.accSoft : hovering ? Palette.hover : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Palette.acc : Palette.line, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
@@ -298,96 +394,4 @@ struct SetupForecastChart: View {
     }
 
     func short(_ day: Day) -> String { "\(Day.monthNames[day.month - 1]) \(day.day)" }
-}
-
-// MARK: - Make it sharper
-
-/// Optional: what else can be added, and where. Each link finishes the setup and opens that screen.
-struct SetupSharper: View {
-    var model: SetupModel
-
-    struct Extra: Identifiable {
-        var title: String
-        var adds: String
-        var tag: String
-        /// What to say to an assistant, for the ones that come in as PDFs.
-        var say: String? = nil
-        /// Where it's set up by hand.
-        var link: String? = nil
-        var screen: Screen? = nil
-        var id: String { title }
-    }
-
-    var extras: [Extra] {
-        let alberta = model.province.rulesBuilt ? "" : " Worked out with Alberta's rules for now."
-        return [
-            Extra(title: "Pay statements", adds: "Exact take-home, tax, CPP and EI for every pay ahead, with raises and payroll RRSP." + alberta,
-                  tag: "Through an assistant", say: "“Add these pay statements to Financy.”"),
-            Extra(title: "Utility bills", adds: "Each bill broken into its lines, and the next one estimated from your usage.",
-                  tag: "Through an assistant", say: "“Add this bill to Financy.”"),
-            Extra(title: "Receipts", adds: "What you bought, item by item, filed under the right categories.",
-                  tag: "Through an assistant", say: "“Add this receipt to Financy.”"),
-            Extra(title: "Mortgage or loan", adds: "Each payment split into interest and principal, with your payoff date and what extra payments save.",
-                  tag: "By hand, two minutes", link: "Add a mortgage or loan", screen: .mortgage),
-            Extra(title: "Budget", adds: "File your transactions into categories, then set a monthly amount for the ones you care about.",
-                  tag: "By hand", link: "Open the budget", screen: .budget),
-            Extra(title: "Investments", adds: "Balances and activity for your TFSA, RRSP and other accounts, typed in or read from Wealthsimple.",
-                  tag: "By hand or linked", link: "Add investments", screen: .investments),
-            Extra(title: "Retirement plan", adds: "Whether your money lasts, counting every account, your pensions, CPP and OAS.",
-                  tag: "By hand, five minutes", link: "Plan your retirement", screen: .retirement)
-        ]
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            SetupHeading(eyebrow: "Optional", title: "Make it sharper, when you like",
-                         lead: "Your forecast already works. Each of these adds detail to it, and none of them is needed today. Following a link here finishes the setup and opens that screen.")
-            HStack(alignment: .center, spacing: 16) {
-                Image(systemName: "doc.text.magnifyingglass").font(.system(size: 24)).foregroundStyle(Palette.acc).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Got PDFs? Let an AI assistant read them.").font(SetupType.heading)
-                    Text("Connect Claude, or any assistant that supports MCP, and hand it your pay statements, utility bills and receipts. It can only add what you give it. Seeing your money, or changing anything else, stays off until you turn it on below.")
-                        .foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-                    AssistantConnection().padding(.top, 4)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                ConnectButton(inSetup: true)
-            }
-            .padding(20)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Palette.side))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.field, lineWidth: 1))
-            AssistantAllowances(title: AssistantTools.allowHeading, wizardDraft: true)
-                .padding(20)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Palette.side))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.field, lineWidth: 1))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
-                ForEach(extras) { extra in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(extra.title).font(.system(size: 15, weight: .bold))
-                            Spacer(minLength: 8)
-                            Tag(text: extra.tag)
-                        }
-                        Text(extra.adds).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        if let say = extra.say {
-                            Text("Hand it the PDFs and say: \(Text(say).fontWeight(.semibold).foregroundColor(Palette.ink))")
-                                .font(SetupType.small).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-                                .padding(.horizontal, 10).padding(.vertical, 8)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(Palette.soft))
-                        }
-                        if let link = extra.link, let screen = extra.screen {
-                            LinkButton(title: link, systemImage: "arrow.right") { model.finish(opening: screen) }
-                                .disabled(model.finding || model.needsReview)
-                                .padding(.top, 2)
-                        }
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line, lineWidth: 1))
-                }
-            }
-        }
-    }
 }

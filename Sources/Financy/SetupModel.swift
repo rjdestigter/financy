@@ -8,7 +8,7 @@ import FinanceCore
 @MainActor @Observable
 final class SetupModel {
     enum Step: Int, CaseIterable, Comparable {
-        case welcome, province, accounts, regular, forecast, sharper
+        case welcome, accounts, regular, forecast
         /// The other way in: an assistant does the setup, and this lists what it's done. Not one of the numbered steps.
         case assistant
         static func < (a: Step, b: Step) -> Bool { a.rawValue < b.rawValue }
@@ -21,8 +21,6 @@ final class SetupModel {
 
     var step: Step = .welcome {
         didSet {
-            // Having been to "Where you live" is what confirms the province.
-            if oldValue == .province, step != .province { provinceConfirmed = true }
             // What repeats is in front of the person on that step, once it's been found.
             if step == .regular || oldValue == .regular, !finding { review.see(found) }
             if step == .assistant { viaAssistant = true }
@@ -30,9 +28,6 @@ final class SetupModel {
     }
     /// "Set up with my AI assistant" was chosen: the steps it sends the person to for a look lead back to it.
     var viaAssistant = false
-    private(set) var provinceConfirmed = false
-    /// "Look around first" was chosen: the last screen says goodbye to the demo instead of showing a forecast.
-    var demo = false
     private(set) var draft = SetupDraft()
     private(set) var built: SetupDraft.Built?
     /// What repeats in the statements, and whether that's still being worked out.
@@ -83,9 +78,8 @@ final class SetupModel {
 
     /// Where Back leads from the step that's on screen.
     func back() {
-        if demo { demo = false; step = .welcome }
-        else if step == .assistant { viaAssistant = false; step = .welcome }
-        else if viaAssistant, [.province, .accounts, .regular].contains(step) { step = .assistant }
+        if step == .assistant { viaAssistant = false; step = .welcome }
+        else if viaAssistant, [.accounts, .regular].contains(step) { step = .assistant }
         else if let before = Step(rawValue: step.rawValue - 1) { step = before }
     }
 
@@ -94,11 +88,12 @@ final class SetupModel {
     /// What an assistant has filled in so far, and what's waiting for the person.
     var checklist: SetupChecklist? {
         guard let store else { return nil }
-        return store.data.setupChecklist(today: store.today, found: finding ? nil : found.count, provinceConfirmed: provinceConfirmed)
+        return store.data.setupChecklist(today: store.today, found: finding ? nil : found.count)
     }
 
     // MARK: Where you live
 
+    /// Started from the Mac's time zone when the profile was made, and shown with the forecast to be changed.
     var province: Province {
         get { store?.data.settings.home ?? .alberta }
         set {
@@ -107,9 +102,6 @@ final class SetupModel {
             if built != nil { rebuild() }
         }
     }
-
-    /// The Mac's time zone says which province this is, so the one that's picked started as a guess.
-    let guessed = Province.guess(timeZone: TimeZone.current.identifier) != nil
 
     // MARK: Your accounts
 
@@ -204,13 +196,34 @@ final class SetupModel {
         rebuild()
     }
 
+    // MARK: How cards are paid
+
+    /// The cards made here: each is asked how it's paid, with the likely answer picked.
+    var cards: [SetupDraft.Made] { accounts.filter { $0.kind == .creditCard } }
+    /// The bank accounts a card can be paid from.
+    var payers: [Account] { built?.data.accounts.filter(\.kind.isCash) ?? [] }
+
+    /// The day a card is likely paid in full on, going by its statements.
+    func likelyDay(_ card: SetupDraft.Made) -> Int {
+        guard let data = built?.data, case .inFull(let day) = SetupDraft.CardPayment.likely(for: card.id, in: data) else { return 15 }
+        return day
+    }
+
+    /// Nothing is read again: only when the card's spending leaves the bank changes, and so the forecast.
+    func pay(_ card: SetupDraft.Made, _ payment: SetupDraft.CardPayment, from: UUID?) {
+        guard var result = built else { return }
+        draft.pay(card, payment, from: from, in: &result)
+        built = result
+        refreshForecast()
+    }
+
     // MARK: What repeats
 
     func isOn(_ item: RegularItem) -> Bool { review.isOn(item) }
     var kept: [RegularItem] { found.filter(isOn) }
     /// Found and not yet shown on "What repeats": an assistant added a statement after the person had been there,
     /// or they went past the step. The setup doesn't finish until they've looked.
-    var unseen: [RegularItem] { demo ? [] : review.unseen(among: found) }
+    var unseen: [RegularItem] { review.unseen(among: found) }
     var needsReview: Bool { !unseen.isEmpty }
 
     func toggle(_ item: RegularItem) {
@@ -290,7 +303,6 @@ final class SetupModel {
     /// Keeps what was set up and opens the app on a screen.
     func finish(opening screen: Screen = .overview) {
         guard let store, !finding else { return }
-        if demo { openDemo(); return }
         // Nothing found is scheduled before the person has seen it.
         if needsReview { step = .regular; return }
         forecastTask?.cancel()
@@ -309,10 +321,12 @@ final class SetupModel {
         if screen == .settings { store.focusAssistants = true }
     }
 
-    /// The made-up household: its own profile, or in a test copy, which has no profiles, this file.
-    private func openDemo() {
+    /// "Try a sample household": the made-up household opens straight away, as a profile of its own (in a test
+    /// copy, which has no profiles, in this file). This setup waits in the person's own profile.
+    func openDemo() {
         guard let store else { return }
         if store.profile == nil {
+            store.sampleInTestCopy = true
             store.data = Demo.make(today: store.today)
             store.open(.overview)
         } else {

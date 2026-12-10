@@ -69,20 +69,21 @@ That builds the app, copies it to Applications and opens it.
 
 The first time it opens, Financy walks you through setting up:
 
-1. Say where you live.
-2. Drop in statements downloaded from your bank. Each one makes its account, with its balance and transactions.
-3. Keep the pay and bills it found repeating in them.
-4. See your first six weeks' forecast.
+1. Drop in 6 months of downloads from your bank. Each one makes its account, with its balance and transactions.
+2. Keep the pay and bills it found repeating in them.
+3. See your first six weeks' forecast, and say how each credit card is paid.
 
 Nothing is kept until you choose **Open Financy** at the end.
 
-Or choose **Look around first** to open a made-up household with a couple of years of activity. You can come back
-to it any time with Profile › New Demo Profile.
+Overview then lists the next steps, picked from what your downloads showed.
+
+Or choose **Try a sample household** to open a made-up one with a couple of years of activity. You can come back to
+it any time with Profile › New Demo Profile.
 
 ## Using an AI assistant
 
 Financy can work with an AI assistant you already use: Claude, or any other app that supports MCP. This is
-optional. Choose **Set up with my AI assistant** on the welcome screen, or Settings › AI assistants later.
+optional. Choose **Let an AI assistant set it up** on the welcome screen, or Settings › AI assistants later.
 
 An assistant can read what Financy can't read on its own, such as a PDF statement, a pay statement, a utility bill,
 a mortgage statement or a photo of a receipt, and add it for you. Each thing it adds shows in the app with Undo.
@@ -96,6 +97,8 @@ a mortgage statement or a photo of a receipt, and add it for you. Each thing it 
 - **Let assistants see balances, transactions and the budget** adds exactly those to what an assistant can ask
   for. **Let assistants make changes you ask for** lets one mark something paid, skip an occurrence, file a
   transaction or set a balance.
+- When an assistant asks for something a switch that's off would allow, Financy asks you in its own window
+  whether to turn that switch on. Nothing is shown or changed until you choose **Turn On**.
 - No assistant tool can pay anything or move money.
 
 [docs/mcp.md](docs/mcp.md) has the details.

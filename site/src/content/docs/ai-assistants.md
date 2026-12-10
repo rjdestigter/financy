@@ -4,7 +4,7 @@ description: Connect Claude or another MCP assistant to add the documents you ha
 ---
 
 Financy can work with an AI assistant you already use: Claude, or any other app that supports MCP. This is
-optional. Choose **Set up with my AI assistant** on the welcome screen, or **Settings › AI assistants** later.
+optional. Choose **Let an AI assistant set it up** on the welcome screen, or **Settings › AI assistants** later.
 
 ![The assistant setup screen: connect, choose what it may do, and hand it your files](../../assets/screens/setup-assistant.jpg)
 
@@ -33,6 +33,11 @@ matched. They don't carry your balances or your list of transactions.
 
 **Let assistants make changes you ask for.** Lets an assistant mark something paid, skip an occurrence, file a
 transaction or set a balance. Each change has Undo.
+
+You don't have to find the switches first. When an assistant asks for something a switch that's off would allow,
+Financy asks you at the top of its window: **Turn On**, or **Not Now**. Nothing is shown or changed until you
+choose Turn On, and it turns the switch on for every assistant you connect. Not Now keeps Financy from asking
+about that switch again for an hour.
 
 No assistant tool can pay anything or move money.
 

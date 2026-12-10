@@ -100,6 +100,8 @@ run("SetupChecks.filesThatNameNoAccount") { SetupChecks().filesThatNameNoAccount
 run("SetupChecks.accountsByHand") { SetupChecks().accountsByHand() }
 run("SetupChecks.balanceTypedIn") { SetupChecks().balanceTypedIn() }
 run("SetupChecks.throughToTheForecast") { SetupChecks().throughToTheForecast() }
+run("SetupChecks.cardsAsked") { SetupChecks().cardsAsked() }
+run("SetupChecks.nextSteps") { SetupChecks().nextSteps() }
 run("SetupChecks.headerlessWithoutAnAccount") { SetupChecks().headerlessWithoutAnAccount() }
 run("SetupChecks.eitherFileFirst") { SetupChecks().eitherFileFirst() }
 run("SetupChecks.ownLayoutOrNone") { SetupChecks().ownLayoutOrNone() }
@@ -237,6 +239,10 @@ run("ActChecks.skip") { try ActChecks().skip() }
 run("ActChecks.categorize") { try ActChecks().categorize() }
 run("ActChecks.setBalance") { try ActChecks().setBalance() }
 run("ActChecks.listed") { ActChecks().listed() }
+run("AskChecks.switches") { AskChecks().switches() }
+run("AskChecks.refusalSaysWhich") { AskChecks().refusalSaysWhich() }
+run("AskChecks.asking") { AskChecks().asking() }
+run("AskChecks.wording") { AskChecks().wording() }
 run("MortgageSplitTests.addsTheCategories") { MortgageSplitTests().addsTheCategories() }
 run("MortgageSplitTests.futurePaymentsFollowTheSchedule") { MortgageSplitTests().futurePaymentsFollowTheSchedule() }
 run("MortgageSplitTests.pastPaymentsWorkBackFromTheBalance") { MortgageSplitTests().pastPaymentsWorkBackFromTheBalance() }
