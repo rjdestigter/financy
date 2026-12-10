@@ -886,14 +886,15 @@ struct RetirementForecastState {
             let pay = Double(jobPay[year] ?? 0) / 100 / f, other = Double(otherIncome[year] ?? 0) / 100 / f
             let income = Double(taxable[year] ?? 0) / 100 / f + other + pay
             let age = plan.age(on: Day(year, 12, 31))
-            var tax = RetirementRules.tax(taxable: income, pensionIncome: Double(pensionIncome[year] ?? 0) / 100 / f, age: age)
+            let tables = PayrollTables.year(2026, data.settings.home)
+            var tax = RetirementRules.tax(taxable: income, pensionIncome: Double(pensionIncome[year] ?? 0) / 100 / f, age: age, in: tables)
             tax += min(Double(oas[year] ?? 0) / 100 / f, max(0, income - Double(rules.oasClawbackFrom) / 100) * 0.15)
             // What's owed is what the rest adds on top of the pay. The pay's own tax came off each pay, and any gap
             // between that and this estimate isn't the withdrawal's doing, so it isn't billed here. In a year before
             // you retire the same goes for your other income: the forecast takes it as it's entered in every such
             // year, so taking something out of an RRSP doesn't bring a bill for it.
             let settled = pay + (Day(year, 12, 31) < plan.retireDay ? other : 0)
-            if settled > 0 { tax -= RetirementRules.tax(taxable: settled, pensionIncome: 0, age: age) }
+            if settled > 0 { tax -= RetirementRules.tax(taxable: settled, pensionIncome: 0, age: age, in: tables) }
             let owing = Cents((tax * 100 * f).rounded()) - (withheld[year] ?? 0)
             guard abs(owing) >= 100 else { return nil }
             return ProjectedItem(id: "retire|tax|\(year)", date: due, nominal: due,

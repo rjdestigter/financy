@@ -33,8 +33,8 @@ struct SetupStatusChecks {
         d.settings.setupPending = nil
         let picked = d.setupStatus(today: today).part("province")
         expect(picked?.state == .done && picked?.summary.hasPrefix("Ontario.") == true && picked?.how == nil, picked?.summary ?? "")
-        // The retirement plan's tax isn't Ontario's own yet, and it says so.
-        expect(picked?.summary.contains("Alberta") == true, picked?.summary ?? "")
+        // Ontario's own rules are built, for pay and for the retirement plan: nothing to warn about.
+        expect(picked?.summary.contains("Alberta") == false, picked?.summary ?? "")
     }
 
     /// Someone who typed everything in has a forecast too, with statements still to come.

@@ -149,6 +149,12 @@ Each province and territory but Quebec has a `ProvincialTables` in `provinces`:
 | `surtax`, `healthPremium` | Ontario's surtax steps (V1) and health premium (V2) |
 | `reduction` | British Columbia's or Ontario's tax reduction (S): the amount, and for British Columbia the income range |
 
+`seniors` holds what people 65 or older and pensioners claim on a return, which payroll leaves to the TD1 forms:
+for the federal government and each province and territory, a `SeniorAmounts` with the age amount (`age`), the net
+income it's cut by 15% above (`ageFrom`), and the pension income amount (`pension`); Saskatchewan's senior
+supplementary amount goes in `supplementary`. Take them from the year's TD1 forms (TD1, TD1AB, TD1BC and so on),
+which come out in December; until then, index last year's by each province's own factor and say so beside them.
+
 A change announced during the year is usually withheld at a prorated rate from the first pay in July (the CRA's
 July edition of T4127). The year's own figures go in `provinces`, for the tax on the whole year; what employers
 withheld with goes in `withheld`, one entry per part of the year (see `TaxTables2026.swift`).
@@ -157,9 +163,9 @@ Then make `PayrollTables.year(_:_:)` return the new tables for that year and car
 
 ### 2. Retirement: `Sources/FinanceCore/Retirement.swift`
 
-- `RetirementRules`: the federal and Alberta age amounts with their income thresholds, and the pension income
-  amounts, from the same year's tax forms. `RetirementRules.tax` and the CPP estimate name the year whose payroll
-  tables they use (`PayrollTables.year(2026, .alberta)`): move both to the new year.
+- The retirement plan's tax (`AppData.retirementForecast`, and `settleTax` in `Projection.swift`) and the CPP
+  estimate (`RetirementRules.cppEstimate`) name the year whose tables they use (`PayrollTables.year(2026, …)`):
+  move them to the new year.
 - `RetirementAssumptions`: the defaults for the most CPP pays at 65, full OAS, and where the OAS clawback starts,
   from canada.ca. A plan whose owner has changed these on the Plan screen keeps its own figures; every other plan
   picks up the new defaults.

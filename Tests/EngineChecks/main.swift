@@ -174,6 +174,7 @@ run("ProvincialTaxChecks.withheldMidYear") { ProvincialTaxChecks().withheldMidYe
 run("ProvincialTaxChecks.quebecGetsAlbertas") { ProvincialTaxChecks().quebecGetsAlbertas() }
 run("ProvincialTaxChecks.payFollowsTheProvince") { ProvincialTaxChecks().payFollowsTheProvince() }
 run("ProvincialTaxChecks.matchesTheCRACalculator") { ProvincialTaxChecks().matchesTheCRACalculator() }
+run("ProvincialTaxChecks.seniorsCredits") { ProvincialTaxChecks().seniorsCredits() }
 run("JobChecks.everydayAccountsCount") { JobChecks().everydayAccountsCount() }
 run("JobChecks.futureJobStartsAtItsGross") { JobChecks().futureJobStartsAtItsGross() }
 run("SnapshotChecks.balancesAddUp") { SnapshotChecks().balancesAddUp() }

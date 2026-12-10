@@ -210,6 +210,8 @@ public struct PayrollTables: Sendable {
     public var eiRate: Double, eiMax: Double
     /// Each province's and territory's income tax for the year. Quebec isn't here: Revenu Québec has its own.
     public var provinces: [Province: ProvincialTables]
+    /// The amounts people 65 or older and pensioners claim, which payroll leaves to the TD1 forms but a return counts.
+    public var seniors: SeniorTables
     /// Where a province withheld with other figures for part of the year, each from its day: a change announced
     /// mid-year is withheld at a prorated rate from the first pay in July, so the year's tax comes out right.
     public var withheld: [Withholding] = []
@@ -261,19 +263,34 @@ public struct PayrollTables: Sendable {
     }
 
     /// Federal and provincial tax on a year's taxable income, with the credits for CPP (base part) and EI.
-    public func annualTax(taxable a: Double, cppBase: Double, ei: Double, employment: Double) -> (federal: Double, provincial: Double) {
-        let k1 = fedLowest * bpaf(income: a)
+    /// `claims`: amounts claimed beside the basic personal amount (the age and pension income amounts, say), which
+    /// T4127 counts in the claim amount on the TD1 forms (TC and TCP).
+    public func annualTax(taxable a: Double, cppBase: Double, ei: Double, employment: Double,
+                          claims: (federal: Double, provincial: Double) = (0, 0)) -> (federal: Double, provincial: Double) {
+        let k1 = fedLowest * (bpaf(income: a) + claims.federal)
         let k2 = fedLowest * (min(cppBase, cppBaseMax) + min(ei, eiMax))
         let k4 = min(fedLowest * max(employment, 0), fedLowest * cea)
         let fed = max(0, Self.bracket(a, fedThresholds, fedRates, fedK) - k1 - k2 - k4)
-        return (fed, provincialTax(taxable: a, cppBase: cppBase, ei: ei, employment: employment))
+        return (fed, provincialTax(taxable: a, cppBase: cppBase, ei: ei, employment: employment, claim: claims.provincial))
+    }
+
+    /// Tax on a year's income as the return works it out for someone without pay from a job (in retirement, say): the
+    /// brackets less the basic personal amount and, from 65, the age amount, and the pension income amount on what
+    /// qualifies. In the province's own rules, so Ontario's surtax and reduction, British Columbia's reduction and
+    /// Alberta's supplemental credit all count; Quebec gets Alberta's (`taxedBy`).
+    public func returnTax(taxable: Double, pensionIncome: Double, age: Int) -> Double {
+        guard taxable > 0 else { return 0 }
+        let fed = seniors.federal.claim(income: taxable, pensionIncome: pensionIncome, age: age)
+        let prov = seniors.provinces[taxedBy]!.claim(income: taxable, pensionIncome: pensionIncome, age: age)
+        let t = annualTax(taxable: taxable, cppBase: 0, ei: 0, employment: 0, claims: (fed, prov))
+        return t.federal + t.provincial
     }
 
     /// The province's or territory's tax (T4127 steps 4 and 5): its brackets less its credits for the basic personal
     /// amount, CPP and EI, and the rules only some have.
-    func provincialTax(taxable a: Double, cppBase: Double, ei: Double, employment: Double) -> Double {
+    func provincialTax(taxable a: Double, cppBase: Double, ei: Double, employment: Double, claim: Double = 0) -> Double {
         let p = provincial, low = p.lowest
-        let k1p = low * p.basicAmount(income: a, federal: bpaf(income: a))
+        let k1p = low * (p.basicAmount(income: a, federal: bpaf(income: a)) + claim)
         let k2p = low * (min(cppBase, cppBaseMax) + min(ei, eiMax))
         let k4p = p.employmentAmount.map { min(low * max(employment, 0), low * $0) } ?? 0
         let k5p = p.supplementalFrom.map { max(0, (k1p + k2p - $0) * 0.25) } ?? 0
@@ -289,6 +306,27 @@ public struct PayrollTables: Sendable {
         }
         return max(0, t4 + v1 + v2 - s)
     }
+}
+
+/// What people 65 or older and pensioners claim on a return, from the TD1 forms: the age amount, less 15% of net
+/// income above `ageFrom`; Saskatchewan's senior supplementary amount; and the pension income amount, up to the
+/// pension income that qualifies (from a pension plan, or an RRSP or RRIF from 65; not CPP or OAS).
+public struct SeniorAmounts: Sendable, Equatable {
+    public var age: Double, ageFrom: Double, pension: Double
+    /// Saskatchewan's, for everyone 65 or older whatever their income.
+    public var supplementary: Double = 0
+
+    /// What's claimed at a net income, with that much pension income, at an age on December 31.
+    public func claim(income: Double, pensionIncome: Double, age years: Int) -> Double {
+        let old = years >= 65 ? max(0, age - 0.15 * max(0, income - ageFrom)) + supplementary : 0
+        return old + min(max(pensionIncome, 0), pension)
+    }
+}
+
+/// A year's amounts for people 65 or older and pensioners: the federal ones, and each province's and territory's.
+public struct SeniorTables: Sendable {
+    public var federal: SeniorAmounts
+    public var provinces: [Province: SeniorAmounts]
 }
 
 /// A province's or territory's income tax for a year: its brackets (T4127 table 8.1), its basic personal amount

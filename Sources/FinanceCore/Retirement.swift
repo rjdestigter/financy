@@ -12,8 +12,9 @@ import Foundation
 // - Everything comes from the one forecast, run to the end of the plan: each job and other income as its recurring item
 //   says (with its own end date), savings growing at each account's rate in the chosen scenario, the withdrawals your
 //   plan schedules, CPP, OAS, pensions, and selling the home. The Retirement screen reads its years from it.
-// - Tax: federal and Alberta brackets, with the age amount and pension income credit. TFSA withdrawals aren't taxed;
-//   a quarter of withdrawals from non-registered accounts is counted, for the growth in them.
+// - Tax: federal and the province's own brackets, with the age amount and pension income credit (and the rules only
+//   some provinces have; Quebec gets Alberta's). TFSA withdrawals aren't taxed; a quarter of withdrawals from
+//   non-registered accounts is counted, for the growth in them.
 
 /// A workplace pension that pays a set amount (defined benefit), or any other income in retirement.
 public struct RetirementIncome: Codable, Hashable, Sendable, Identifiable {
@@ -293,12 +294,6 @@ public struct RetirementAssumptions: Codable, Hashable, Sendable {
 
 /// Government rules the forecast follows. The amounts come from `RetirementAssumptions`; the rules themselves are law.
 public enum RetirementRules {
-    /// Federal and Alberta age amounts, reduced by 15% of income above their thresholds (2026).
-    public static let fedAgeAmount: Double = 9_208, fedAgeFrom: Double = 46_432
-    public static let abAgeAmount: Double = 6_345, abAgeFrom: Double = 47_234
-    /// Federal and Alberta pension income amounts.
-    public static let fedPensionAmount: Double = 2_000, abPensionAmount: Double = 1_642
-
     /// CPP a year from `start` (60 to 70), given what it'd be at 65: 0.6% less a month before 65, 0.7% more after.
     public static func cpp(at65: Double, start: Int) -> Double {
         let months = Double((min(max(start, 60), 70) - 65) * 12)
@@ -336,20 +331,10 @@ public enum RetirementRules {
         return CPPEstimate(grossYearly: grossYearly, ympe: ympe, earningsShare: share, years: min(years, 39), at65: at65)
     }
 
-    /// Federal and Alberta tax on income in retirement, with the age amount and the pension income credit.
-    public static func tax(taxable: Double, pensionIncome: Double, age: Int) -> Double {
-        guard taxable > 0 else { return 0 }
-        let t = PayrollTables.year(2026, .alberta), abLowest = t.provincial.lowest
-        let base = t.annualTax(taxable: taxable, cppBase: 0, ei: 0, employment: 0)
-        var credits = 0.0
-        if age >= 65 {
-            credits += t.fedLowest * max(0, fedAgeAmount - 0.15 * max(0, taxable - fedAgeFrom))
-            credits += abLowest * max(0, abAgeAmount - 0.15 * max(0, taxable - abAgeFrom))
-        }
-        if pensionIncome > 0 {
-            credits += t.fedLowest * min(pensionIncome, fedPensionAmount) + abLowest * min(pensionIncome, abPensionAmount)
-        }
-        return max(0, base.federal + base.provincial - credits)
+    /// Federal and provincial tax on income in retirement, with the age amount and the pension income credit, in the
+    /// tables' province (`PayrollTables.returnTax`).
+    public static func tax(taxable: Double, pensionIncome: Double, age: Int, in t: PayrollTables) -> Double {
+        t.returnTax(taxable: taxable, pensionIncome: pensionIncome, age: age)
     }
 }
 
@@ -743,6 +728,7 @@ extension AppData {
     /// show for those dates, in today's dollars.
     public func retirementForecast(_ plan: RetirementPlan, today: Day, projection p: Projection, scenario: RateScenario) -> RetirementForecast {
         let rules = plan.rules
+        let taxTables = PayrollTables.year(2026, settings.home)
         let infl = plan.inflation
         func factor(_ d: Day) -> Double { pow(1 + infl, max(0, Double(today.days(until: d)) / 365.25)) }
         /// Today's dollars on a day: what inflation will have done by then.
@@ -934,8 +920,8 @@ extension AppData {
             let settled = settledPay[i] / 100, t = taxable[i] / 100 + settled
             // OAS paid back above the threshold, at most all of it.
             let clawback = min(Double(years[i].oas) / 100, max(0, t - Double(rules.oasClawbackFrom) / 100) * 0.15)
-            var tax = RetirementRules.tax(taxable: t, pensionIncome: pensionIncome[i] / 100, age: years[i].age) + clawback
-            if settled > 0 { tax = max(0, tax - RetirementRules.tax(taxable: settled, pensionIncome: 0, age: years[i].age)) }
+            var tax = RetirementRules.tax(taxable: t, pensionIncome: pensionIncome[i] / 100, age: years[i].age, in: taxTables) + clawback
+            if settled > 0 { tax = max(0, tax - RetirementRules.tax(taxable: settled, pensionIncome: 0, age: years[i].age, in: taxTables)) }
             years[i].tax = Money.cents(tax)
         }
 
