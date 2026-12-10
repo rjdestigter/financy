@@ -51,6 +51,16 @@ open -n build/Financy.app --env FINANCES_DATA=/tmp/test.json --env FINANCES_TODA
 - `FINANCES_WRITE_STATE=playToShort` with it writes one of the named states in
   [docs/app-states.md](docs/app-states.md) instead. Each state lists what its screens must show, to check a
   change, or another version of the app, against. `swift run EngineChecks states` lists them.
+- `scripts/demo-mcp.py` calls the assistant tools on a test copy holding the demo household, the way an AI app
+  would, after `scripts/build-app.sh`. It works only on a data file in a temporary folder, so it can't reach a
+  real profile:
+
+```bash
+DATA=$(scripts/demo-mcp.py new --today 2026-12-07)   # demo file with the assistant allowed to read and change
+scripts/demo-mcp.py call "$DATA" get_balances        # opens a test copy on it in the background
+scripts/demo-mcp.py call "$DATA" get_calendar '{"from": "2026-12-07", "through": "2026-12-14"}'
+scripts/demo-mcp.py quit "$DATA"                     # quits the test copy and removes the folder
+```
 
 ## The checks
 
