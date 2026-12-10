@@ -115,4 +115,21 @@ struct SeniorsChecks {
         expect(paid(2027, 3) == Cents((first * 100).rounded()), "2027 by the rent alone: \(String(describing: paid(2027, 3)))")
         expect(paid(2028, 3) == Cents((second * 100).rounded()) && second < first, "2028 by 2027's, with the minimum: \(String(describing: paid(2028, 3)))")
     }
+
+    /// The first year's GIS goes by all of next year's scheduled income, however far ahead the forecast runs: a
+    /// 12-month forecast doesn't reach the end of next year.
+    func anyHorizon() {
+        var pat = couple.sam
+        pat.name = "Pat"; pat.rent = 0; pat.cpp = 0; pat.saved = 0; pat.pension = 3_000_000
+        var (d, _) = couple.household(pat, nil)
+        d.settings.province = .ontario
+        for today in [Day(2027, 1, 5), Day(2027, 3, 5), Day(2027, 6, 5)] {
+            for i in d.accounts.indices { d.accounts[i].balanceDate = today }
+            let usual = ProjectionEngine.project(d, today: today)
+            let long = ProjectionEngine.project(d, today: today, months: 120)
+            let on = Day(today.year, today.month, 27)
+            func gis(_ p: Projection) -> Cents { p.items.first { $0.id == "retire|GIS|\(on)" }?.amount ?? 0 }
+            expect(gis(usual) == 0 && gis(long) == 0, "GIS on \(on): \(gis(usual)) over 12 months, \(gis(long)) over 120")
+        }
+    }
 }
