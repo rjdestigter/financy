@@ -223,18 +223,19 @@ extension BudgetEngine {
             need = max(need, ((floor - pt.balance) * left + gain - 1) / gain)
         }
         // In whole $10s, which is how you'd plan it. Then tried on a copy: planning less can leave your pace to count
-        // instead, and only a trim that really keeps the account above its floor is offered.
+        // instead, and only a trim that really keeps the account above its floor is offered: what came off the copy,
+        // which is less than was tried when money moved in by covering makes up the rest.
         let b = month(data, projection: p, month: today)
-        func fits(_ trim: Cents) -> (ok: Bool, atPace: Bool) {
+        func fits(_ trim: Cents) -> (ok: Bool, atPace: Bool, cut: Cents) {
             var d = data
-            d.planLess(trim, in: today, envelopes: b.envelopes)
+            let cut = d.planLess(trim, in: today, envelopes: b.envelopes).reduce(0) { $0 + $1.cut }
             let q = ProjectionEngine.project(d, today: today, months: months)
             let ok = q.daily[a.id].map { $0.prefix(pts.count).allSatisfy { $0.balance >= floor } } ?? false
-            return (ok, (q.budgetSpending?.paceExtra ?? 0) > 0)
+            return (ok, (q.budgetSpending?.paceExtra ?? 0) > 0, cut)
         }
         for trim in [min((need + 999) / 1_000 * 1_000, left), left] {
             let t = fits(trim)
-            if t.ok { return check(.tooMuch(trim: trim)) }
+            if t.ok { return check(.tooMuch(trim: t.cut)) }
             if t.atPace { return check(.atPace) }
         }
         return check(.notFromSpending)

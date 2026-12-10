@@ -196,6 +196,27 @@ struct BudgetForecastChecks {
         expect(h.data.planned(h.data.category(h.fun)!, in: today) >= 30_000, "Fun keeps what covering moved in")
     }
 
+    /// The trim on offer is what comes off, also when covered money leaves less to take than the plans have left.
+    func cashCheckAfterCovering() {
+        var (h, _) = household()
+        h.data.cover(h.fun, amount: 30_000, in: today, from: .category(h.groceries))
+        let i = h.data.accounts.firstIndex { $0.id == h.chequing }!
+        let p = ProjectionEngine.project(h.data, today: today)
+        let envelopes = BudgetEngine.month(h.data, projection: p, month: today).envelopes
+        guard let low = p.lowest(h.chequing, from: today, through: today.lastOfMonth)?.balance else { expect(false); return }
+        var offers = 0
+        for above in stride(from: Cents(18_000), through: 19_000, by: 50) {
+            var d = h.data
+            d.accounts[i].lowBalanceAlert = low + above
+            guard let c = BudgetEngine.cashCheck(d, projection: p, account: d.accounts[i], through: today.lastOfMonth, today: today),
+                  case .tooMuch(let trim) = c.status else { continue }
+            offers += 1
+            let came = d.planLess(trim, in: today, envelopes: envelopes).reduce(0) { $0 + $1.cut }
+            expect(came == trim, "offered \(trim), but \(came) came off")
+        }
+        expect(offers > 0, "a trim is offered")
+    }
+
     /// On the month's last day, with the balance dated that day, what's left of this month's plans is still forecast,
     /// the day after.
     func lastDayOfMonth() {
