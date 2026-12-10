@@ -27,6 +27,8 @@ Every transaction and scheduled item in date order, with each account's running 
 - Look ahead anywhere from 30 days to 20 years.
 - Totals for today, coming in, going out, and the lowest point in the range.
 - One account or all of them, with transfers shown or hidden.
+- On a chequing account or card, a line says where the forecast's day-to-day spending comes from: your budget's
+  plan, or your spending estimate.
 
 ## Calendar
 
@@ -52,6 +54,7 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
   before or after, as you choose.
 - Spending estimates, such as groceries, are kept apart from fixed bills. Once you plan day-to-day spending on the
   Budget, the forecast spends your plan instead.
+- Pay worked out on the Pay screen shows what its next deposit will be.
 - Monthly totals in and out.
 
 ## Budget
