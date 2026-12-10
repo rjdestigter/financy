@@ -103,8 +103,9 @@ struct RecurringView: View {
         let p = store.projection
         let groups = groups
         let mortgagePayment = store.data.mortgage?.currentPayment?.amount ?? 0
-        let monthlyOut = store.data.rules.filter { $0.isActive && $0.direction != .income }.reduce(0) { $0 + perMonth($1) } + mortgagePayment
-        let monthlyIn = store.data.rules.filter { $0.isActive && $0.direction == .income }.reduce(0) { $0 + perMonth($1) }
+        let monthly = store.data.scheduledPerMonth(p, today: store.today)
+        let monthlyOut = monthly.out + mortgagePayment
+        let monthlyIn = monthly.income
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -240,19 +241,6 @@ struct RecurringView: View {
             }
         }
         return out
-    }
-
-    func perMonth(_ r: RecurringRule) -> Cents {
-        // Pay worked out on Pay: the deposit its row shows, the one the forecast has next.
-        let from: Day = store.projection.next(ofRule: r.id)?.nominal ?? store.today
-        let a: Cents = store.data.netPay(ofRule: r, from: from) ?? r.typicalPayment(from: store.today)
-        switch r.schedule.recurrence {
-        case .weekly(let w, _): return a * 52 / max(w, 1) / 12
-        case .monthly: return a
-        case .twiceMonthly: return a * 2
-        case .yearly: return a / 12
-        default: return 0
-        }
     }
 
     func addRule(once: Bool = false, transfer: Bool = false) {
