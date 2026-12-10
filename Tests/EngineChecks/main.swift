@@ -342,6 +342,7 @@ run("ScheduledMovesChecks.workingYearTax") { ScheduledMovesChecks().workingYearT
 run("ScheduledMovesChecks.skippedWholeBalance") { ScheduledMovesChecks().skippedWholeBalance() }
 run("ScheduledMovesChecks.skippedAsNeeded") { ScheduledMovesChecks().skippedAsNeeded() }
 run("ScheduledMovesChecks.topUpSeesTaxHeldBack") { ScheduledMovesChecks().topUpSeesTaxHeldBack() }
+run("ScheduledMovesChecks.topUpUsesTheMinimum") { ScheduledMovesChecks().topUpUsesTheMinimum() }
 run("BudgetPlanChecks.addsUp") { BudgetPlanChecks().addsUp() }
 run("BudgetPlanChecks.pace") { BudgetPlanChecks().pace() }
 run("BudgetPlanChecks.covering") { BudgetPlanChecks().covering() }
