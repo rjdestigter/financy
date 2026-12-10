@@ -78,8 +78,31 @@ public enum AccountKind: String, Codable, CaseIterable, Sendable {
 
 /// Tax registration of a savings or investment account.
 public enum Registration: String, Codable, CaseIterable, Sendable {
-    case tfsa, rrsp
-    public var label: String { self == .tfsa ? "TFSA" : "RRSP" }
+    case tfsa, rrsp, rrif, fhsa, lira, lif
+    public var label: String { rawValue.uppercased() }
+
+    /// What it is, in a few words.
+    public var meaning: String {
+        switch self {
+        case .tfsa: "Tax-Free Savings Account"
+        case .rrsp: "Registered Retirement Savings Plan"
+        case .rrif: "Registered Retirement Income Fund"
+        case .fhsa: "First Home Savings Account"
+        case .lira: "Locked-In Retirement Account"
+        case .lif: "Life Income Fund"
+        }
+    }
+
+    /// Withdrawals are income, all of them, and the bank holds back tax from them: everything but a TFSA. (An FHSA's
+    /// are tax-free when they buy a first home; the forecast doesn't know when that is, so it counts them as income.)
+    public var taxedWithdrawals: Bool { self != .tfsa }
+
+    /// Locked in until it's moved to a LIF: the forecast takes nothing out of it.
+    public var isLockedIn: Bool { self == .lira }
+
+    /// Withdrawals count as pension income from 65, for the pension income amount: a RRIF's and a LIF's, and an
+    /// RRSP's as they would once it's a RRIF.
+    public var isPensionIncome: Bool { [.rrsp, .rrif, .lif].contains(self) }
 }
 
 /// How a credit card gets paid, which decides when card spending leaves the bank account.

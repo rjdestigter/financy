@@ -13,11 +13,15 @@ import Foundation
 // sold carry on as scheduled.
 
 extension Account {
-    /// How much of a withdrawal is taxed: all of one from an RRSP, a quarter of one from investments outside a plan
-    /// (for the growth in them), none from a TFSA or a bank account.
+    /// How much of a withdrawal is taxed: all of one from an RRSP, RRIF, LIF or FHSA, a quarter of one from
+    /// investments outside a plan (for the growth in them), none from a TFSA or a bank account.
     public var taxedShare: Double {
-        registration == .rrsp ? 1 : registration == .tfsa ? 0 : kind == .investment ? 0.25 : 0
+        if let registration { return registration.taxedWithdrawals ? 1 : 0 }
+        return kind == .investment ? 0.25 : 0
     }
+
+    /// Withdrawals are all income, with tax held back: an RRSP, RRIF, LIF or FHSA.
+    public var taxedWithdrawals: Bool { registration?.taxedWithdrawals == true }
 }
 
 extension RetirementPlan {
@@ -50,9 +54,9 @@ extension AppData {
     /// Every account an automatic plan could take from: your other bank accounts and your investments.
     public func moveCandidates(_ plan: RetirementPlan) -> [Account] {
         let everyday = everydayAccount(plan)?.id
-        let all = accounts.filter { [.chequing, .savings, .investment].contains($0.kind) && $0.id != everyday }
+        let all = accounts.filter { [.chequing, .savings, .investment].contains($0.kind) && $0.id != everyday && $0.registration?.isLockedIn != true }
         func rank(_ a: Account) -> Int {
-            a.registration == .tfsa ? 4 : a.registration == .rrsp ? 3 : a.kind == .investment ? 2 : a.kind == .savings ? 1 : 0
+            a.registration == .tfsa ? 4 : a.taxedWithdrawals ? 3 : a.kind == .investment ? 2 : a.kind == .savings ? 1 : 0
         }
         let usual = all.sorted { (rank($0), -$0.balance, $0.name) < (rank($1), -$1.balance, $1.name) }
         guard let order = plan.moves?.order else { return usual }

@@ -393,10 +393,10 @@ struct AccountsEditor: View {
                                     }
                                 }
                                 if a.kind.earns {
-                                    Field(label: "Registration", hint: "TFSA or RRSP. A label for now; tax and contribution room aren't worked out.") {
+                                    Field(label: "Registration", hint: "How the retirement plan taxes what comes out: all of it from an RRSP, RRIF, LIF or FHSA, none from a TFSA. Nothing comes out of a LIRA until it's a LIF. Contribution room isn't worked out.") {
                                         Picker("Registration", selection: b.registration) {
                                             Text("Not registered").tag(Registration?.none)
-                                            ForEach(Registration.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
+                                            ForEach(Registration.allCases, id: \.self) { Text("\($0.label): \($0.meaning)").tag(Optional($0)) }
                                         }
                                         .menuField()
                                     }

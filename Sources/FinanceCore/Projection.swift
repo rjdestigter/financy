@@ -454,7 +454,8 @@ public enum ProjectionEngine {
         }
 
         // 3e. With nothing moved by rule, your own transfers out of investments are the withdrawals: tax is held back
-        //     from an RRSP's, and they count toward the year's income the way the plan's own withdrawals did.
+        //     from an RRSP's (or RRIF's, LIF's or FHSA's), and they count toward the year's income the way the plan's
+        //     own withdrawals did.
         if scheduled, let plan {
             let byID = Dictionary(data.accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             var heldBack: [ProjectedItem] = []
@@ -462,21 +463,15 @@ public enum ProjectionEngine {
                 let it = items[i]
                 guard it.isTransfer, it.amount < 0, case .rule = it.source, let from = byID[it.accountID], from.kind == .investment,
                       let to = it.toAccountID.flatMap({ byID[$0] }), to.kind.isCash else { continue }
-                let gross = -it.amount, y = it.date.year
-                if from.registration == .rrsp {
-                    r.taxable[y, default: 0] += gross
-                    if plan.age(on: it.date) >= 65 { r.pensionIncome[y, default: 0] += gross }
-                    let held = r.withhold ? RetirementDrawdown.withholding(gross) : 0
-                    guard held > 0 else { continue }
-                    r.withheld[y, default: 0] += held
+                let gross = -it.amount
+                let held = r.income(gross, from: from, on: it.date, plan: plan)
+                if held > 0 {
                     items[i].amount = -(gross - held)
                     items[i].detail = (it.detail.isEmpty ? "" : it.detail + " · ") + "\(Money.format(gross)) less tax held back"
                     heldBack.append(ProjectedItem(id: "retire|held|\(it.id)", date: it.date, nominal: it.nominal, name: "Tax held back",
                                                   detail: "On \(it.name)", accountID: from.id, amount: -held, toAccountID: nil,
                                                   categoryID: data.categoryID(role: .incomeTax), source: .retirement, isEstimate: true,
                                                   isTransfer: false, isLate: false, movedReason: nil))
-                } else if from.taxedShare > 0 {
-                    r.taxable[y, default: 0] += gross / 4
                 }
             }
             if !heldBack.isEmpty {
@@ -640,7 +635,7 @@ public enum ProjectionEngine {
                     var left = want
                     for s in auto.sources where left > 0 && bal[s] > 0 {
                         let a = list[s]
-                        let gross = min(bal[s], a.registration == .rrsp ? RetirementDrawdown.grossFor(net: left) : left)
+                        let gross = min(bal[s], a.taxedWithdrawals ? RetirementDrawdown.grossFor(net: left) : left)
                         let its = r.withdraw(gross, from: a, on: d, data: data)
                         let got = -(its.first?.amount ?? 0)
                         bal[s] -= gross
@@ -666,16 +661,7 @@ public enum ProjectionEngine {
                 guard let nominal = n.days[i], bal[n.from] > 0 else { continue }
                 let a = list[n.from], gross = bal[n.from], id = "\(n.rule.id)|\(nominal)"
                 var held: Cents = 0
-                if list[n.to].kind.isCash {
-                    if a.registration == .rrsp {
-                        r.taxable[d.year, default: 0] += gross
-                        if plan.map({ $0.age(on: d) >= 65 }) == true { r.pensionIncome[d.year, default: 0] += gross }
-                        held = r.withhold ? RetirementDrawdown.withholding(gross) : 0
-                        r.withheld[d.year, default: 0] += held
-                    } else if a.kind == .investment && a.taxedShare > 0 {
-                        r.taxable[d.year, default: 0] += gross / 4
-                    }
-                }
+                if list[n.to].kind.isCash { held = r.income(gross, from: a, on: d, plan: plan) }
                 bal[n.from] -= gross
                 bal[n.to] += gross - held
                 // The month's growth so far goes with it, so nothing is left behind to be paid in at month end.
@@ -705,17 +691,9 @@ public enum ProjectionEngine {
                     if n.to == c {
                         let want = cushion - low
                         guard want >= 100, bal[n.from] > 0 else { continue }
-                        let a = list[n.from], rrsp = a.registration == .rrsp
-                        let gross = min(bal[n.from], rrsp ? RetirementDrawdown.grossFor(net: want) : want)
-                        var held: Cents = 0
-                        if rrsp {
-                            r.taxable[d.year, default: 0] += gross
-                            if plan.map({ $0.age(on: d) >= 65 }) == true { r.pensionIncome[d.year, default: 0] += gross }
-                            held = r.withhold ? RetirementDrawdown.withholding(gross) : 0
-                            r.withheld[d.year, default: 0] += held
-                        } else if a.kind == .investment && a.taxedShare > 0 {
-                            r.taxable[d.year, default: 0] += gross / 4
-                        }
+                        let a = list[n.from]
+                        let gross = min(bal[n.from], a.taxedWithdrawals ? RetirementDrawdown.grossFor(net: want) : want)
+                        let held = r.income(gross, from: a, on: d, plan: plan)
                         bal[n.from] -= gross
                         bal[c] += gross - held
                         made.append(ProjectedItem(id: id, date: d, nominal: nominal, name: n.rule.name,
@@ -851,15 +829,26 @@ struct RetirementForecastState {
         pow(1 + (plan?.inflation ?? 0), max(0, Double(today.days(until: d)) / 365.25))
     }
 
+    /// Counts taking `gross` out of `a` into a bank account on `d` toward the year's income, and gives the tax the bank
+    /// holds back from it. From an RRSP, RRIF, LIF or FHSA it's all income (pension income from 65 for the first
+    /// three), with tax held back; from investments outside a plan, a quarter of it, for the growth in them.
+    mutating func income(_ gross: Cents, from a: Account, on d: Day, plan: RetirementPlan?) -> Cents {
+        let y = d.year
+        guard a.taxedWithdrawals else {
+            if a.taxedShare > 0 { taxable[y, default: 0] += gross / 4 }
+            return 0
+        }
+        taxable[y, default: 0] += gross
+        if a.registration?.isPensionIncome == true, plan.map({ $0.age(on: d) >= 65 }) == true { pensionIncome[y, default: 0] += gross }
+        let held = withhold ? RetirementDrawdown.withholding(gross) : 0
+        withheld[y, default: 0] += held
+        return held
+    }
+
     /// A withdrawal from an account: what reaches the cash account, and the tax held back from an RRSP.
     mutating func withdraw(_ gross: Cents, from a: Account, on d: Day, data: AppData) -> [ProjectedItem] {
         guard let into, gross > 0 else { return [] }
-        let rrsp = a.registration == .rrsp
-        let held = rrsp && withhold ? RetirementDrawdown.withholding(gross) : 0
-        // RRSP withdrawals are income; a quarter of one from investments outside a plan, for the growth in them.
-        if rrsp { taxable[d.year, default: 0] += gross; if plan.map({ $0.age(on: d) >= 65 }) == true { pensionIncome[d.year, default: 0] += gross } }
-        else if a.taxedShare > 0 { taxable[d.year, default: 0] += gross / 4 }
-        withheld[d.year, default: 0] += held
+        let held = income(gross, from: a, on: d, plan: plan)
         var out = [ProjectedItem(id: "retire|draw|\(a.id)|\(d)", date: d, nominal: d, name: "\(a.name) withdrawal",
                                  detail: drawDetail + (held > 0 ? " · \(Money.format(gross)) less tax held back" : ""),
                                  accountID: a.id, amount: -(gross - held), toAccountID: into, categoryID: nil, source: .retirement,

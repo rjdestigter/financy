@@ -207,7 +207,7 @@ extension AppData {
     /// everyday account into `other`. From an RRSP it's more than the gap, for the tax held back.
     public func draftTransfer(for gap: PlanGap, other: Account, today: Day) -> RecurringRule {
         let short = gap.kind == .short
-        let amount = short && other.registration == .rrsp ? Cents((Double(RetirementDrawdown.grossFor(net: gap.monthly)) / 5_000).rounded(.up)) * 5_000 : gap.monthly
+        let amount = short && other.taxedWithdrawals ? Cents((Double(RetirementDrawdown.grossFor(net: gap.monthly)) / 5_000).rounded(.up)) * 5_000 : gap.monthly
         let from = short ? other.id : gap.accountID, to = short ? gap.accountID : other.id
         let start = short ? gap.from : max(gap.from, today)
         var r = RecurringRule(name: "\(account(from)?.name ?? "Account") to \(account(to)?.name ?? "account")",

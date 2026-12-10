@@ -259,9 +259,12 @@ schedule withdrawals.
   today's dollars, split into phases by age. It starts at what your recurring expenses with no end date come to now.
 - **How money moves** (`RetirementPlan.moves`, `AutoMoves`) is three rules, set once: keep a cushion in your everyday
   account; once a month anything above it goes to an account you choose (a savings account or investments outside a
-  plan; a TFSA or RRSP isn't offered because contribution room isn't tracked); and when the everyday account runs
-  short, take from your other accounts in an order, each used up before the next. The usual order is other chequing,
-  savings, investments outside a plan, RRSPs, then TFSAs; you can reorder them or untick one to leave it alone.
+  plan; a registered account isn't offered because contribution room isn't tracked); and when the everyday account
+  runs short, take from your other accounts in an order, each used up before the next. The usual order is other
+  chequing, savings, investments outside a plan, RRSPs (and RRIFs, LIFs and FHSAs), then TFSAs; you can reorder them
+  or untick one to leave it alone. A LIRA is locked in, so nothing's taken from it; change it to a LIF in Settings
+  once it's been moved to one. All of a withdrawal from an RRSP, RRIF, LIF or FHSA is income, with tax held back by
+  the bank; from 65, one from an RRSP, RRIF or LIF counts as pension income too.
   Another bank account that would be overdrawn is covered from the everyday account.
 - **One thing can go wrong**: every account together can't cover what you spend. That's the only warning, with the
   age. An account running empty isn't one; the next takes over.

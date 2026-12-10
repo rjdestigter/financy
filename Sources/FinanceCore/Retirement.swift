@@ -378,7 +378,7 @@ public struct RetirementPot: Hashable, Sendable, Identifiable {
     public var nominalAtRetirement: Cents
     public var atRetirement: Cents
     /// How much of a withdrawal is taxed.
-    public var taxedShare: Double { registration == .tfsa ? 0 : registration == .rrsp ? 1 : 0.25 }
+    public var taxedShare: Double { registration.map { $0.taxedWithdrawals ? 1 : 0 } ?? 0.25 }
 }
 
 /// A group RRSP fed through payroll with nothing scheduled to go into it, so the forecast would miss the contributions.
@@ -653,11 +653,11 @@ extension AppData {
         // What the home sells for is savings too, once it's in an account other than the one withdrawals are paid into.
         var all = retirementAccounts(plan)
         if let a = homeSaleAccount(plan), !all.contains(where: { $0.id == a.id }) { all.append(a) }
-        let pots = all.filter { $0.id != drawdownAccount(d)?.id }
+        let pots = all.filter { $0.id != drawdownAccount(d)?.id && $0.registration?.isLockedIn != true }
         if let order = d.order {
             return order.compactMap { id in pots.first { $0.id == id } } + pots.filter { !order.contains($0.id) }
         }
-        func rank(_ a: Account) -> Int { a.registration == nil ? 0 : a.registration == .rrsp ? 1 : 2 }
+        func rank(_ a: Account) -> Int { a.registration == nil ? 0 : a.taxedWithdrawals ? 1 : 2 }
         return pots.sorted { (rank($0), -$0.balance) < (rank($1), -$1.balance) }
     }
 
@@ -831,7 +831,7 @@ extension AppData {
                     years[i].taken[it.accountID, default: 0] += gross
                     let from = byID[it.accountID]
                     taxable[i] += Double(gross) * (from?.taxedShare ?? 0.25)
-                    if from?.registration == .rrsp && plan.age(on: it.date) >= 65 { pensionIncome[i] += Double(gross) }
+                    if from?.registration?.isPensionIncome == true && plan.age(on: it.date) >= 65 { pensionIncome[i] += Double(gross) }
                 } else if it.id.hasPrefix("retire|CPP|") {
                     years[i].cpp += real; taxable[i] += Double(real)
                 } else if it.id.hasPrefix("retire|OAS|") {
@@ -863,7 +863,7 @@ extension AppData {
                         years[i].taken[it.accountID, default: 0] += gross
                         let from = byID[it.accountID]
                         taxable[i] += Double(gross) * (from?.kind == .investment ? (from?.taxedShare ?? 0) : 0)
-                        if from?.registration == .rrsp && plan.age(on: it.date) >= 65 { pensionIncome[i] += Double(gross) }
+                        if from?.registration?.isPensionIncome == true && plan.age(on: it.date) >= 65 { pensionIncome[i] += Double(gross) }
                     } else if toSaved && !fromSaved && byID[it.accountID]?.kind.isCash == true {
                         years[i].putAway -= real
                     }

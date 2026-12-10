@@ -187,6 +187,43 @@ struct AutoPlanChecks {
         expect(f.runsOut != nil, "and without it the money runs out")
     }
 
+    /// A RRIF, LIF or FHSA is drawn on like an RRSP: tax held back, and all of it income (pension income from 65 for a
+    /// RRIF or LIF, not an FHSA). A LIRA is locked in, so it's left alone.
+    func registeredAccounts() {
+        func with(_ reg: Registration, monthly: Cents = 200_000) -> (rrsp: UUID, tfsa: UUID, plan: RetirementPlan, p: Projection, f: RetirementForecast) {
+            var (d, _, _, rrsp, tfsa) = household(monthly: monthly)
+            d.accounts[d.accounts.firstIndex { $0.id == rrsp }!].registration = reg
+            let (plan, p, f) = run(d)
+            return (rrsp, tfsa, plan, p, f)
+        }
+        var tax66: [Registration: Cents] = [:]
+        for reg in [Registration.rrsp, .rrif, .lif, .fhsa] {
+            // $5,000 a month, so there's tax to compare at 66.
+            let (id, _, _, p, f) = with(reg, monthly: 500_000)
+            let draws = p.items.filter { $0.id.hasPrefix("retire|draw|") && $0.accountID == id }
+            let held = p.items.filter { $0.id.hasPrefix("retire|held|") && $0.accountID == id }
+            expect(!draws.isEmpty && held.count == draws.count, "\(reg.label): drawn on, with tax held back each time")
+            tax66[reg] = f.years.first { $0.age == 66 }?.tax
+        }
+        expect((tax66[.rrsp] ?? 0) > 0 && tax66[.rrif] == tax66[.rrsp] && tax66[.lif] == tax66[.rrsp], "the same income and pension credit: \(tax66)")
+        expect((tax66[.fhsa] ?? 0) > (tax66[.rrsp] ?? 0), "an FHSA's withdrawals aren't pension income: \(tax66)")
+
+        let (lira, tfsa, plan, p, _) = with(.lira)
+        expect(!p.items.contains { $0.id.hasPrefix("retire|draw|") && $0.accountID == lira } && p.balance(lira, on: p.through) == 70_000_000,
+               "nothing comes out of a LIRA")
+        expect(p.items.contains { $0.id.hasPrefix("retire|draw|") && $0.accountID == tfsa }, "the TFSA is reached instead")
+        var d = household().data
+        d.accounts[d.accounts.firstIndex { $0.name == "RRSP" }!].registration = .lira
+        expect(!d.moveCandidates(plan).contains { $0.registration == .lira }, "not one to take from")
+
+        expect(Registration.allCases.filter(\.taxedWithdrawals) == [.rrsp, .rrif, .fhsa, .lira, .lif])
+        expect(Registration.allCases.filter(\.isPensionIncome) == [.rrsp, .rrif, .lif] && Registration.allCases.filter(\.isLockedIn) == [.lira])
+        let types = ["SELF_DIRECTED_RRIF": Registration.rrif, "MANAGED_LIRA": .lira, "SELF_DIRECTED_LIF": .lif, "MANAGED_FHSA": .fhsa,
+                     "SELF_DIRECTED_SPOUSAL_RRSP": .rrsp, "MANAGED_TFSA": .tfsa]
+        for (type, reg) in types { expect(WSAccount(id: type, name: type, type: type).registration == reg, type) }
+        expect(WSAccount(id: "n", name: "n", type: "SELF_DIRECTED_NON_REGISTERED").registration == nil)
+    }
+
     /// The smallest RRSP withdrawal that leaves an amount after the bank's held back its tax.
     func grossUp() {
         for net in [1, 100, 12_345, 449_999, 450_000, 450_001, 1_000_000, 1_200_000, 1_200_001, 5_000_000] {
