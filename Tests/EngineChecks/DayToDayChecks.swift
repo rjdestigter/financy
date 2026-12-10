@@ -44,6 +44,28 @@ struct DayToDayChecks {
         expect(d.dayToDayPerMonth(today: today) == want, "got \(d.dayToDayPerMonth(today: today)), want \(want)")
     }
 
+    /// One that ends after a number of payments runs through the day the last is actually made.
+    func endsOnItsLastPaymentDay() {
+        let id = Sample.make().accounts[0].id
+        func estimate(_ s: Schedule) -> RecurringRule {
+            RecurringRule(name: "Estimate", direction: .expense, amount: .fixed(c(100)), schedule: s, accountID: id, isEstimate: true)
+        }
+        // Due Saturday November 7, made the Monday after.
+        let moved = estimate(Schedule(.monthly(.day(7)), shift: .after, start: Day(2026, 11, 1), end: .after(count: 1)))
+        expect(moved.runs(on: Day(2026, 11, 8)) && moved.runs(on: Day(2026, 11, 9)), "still to be paid on the 9th")
+        expect(!moved.runs(on: Day(2026, 11, 10)), "paid on the 9th")
+        // The last business day of December, with December 31 a day off in this household: paid December 30.
+        let last = estimate(Schedule(.monthly(.lastBusinessDay), start: Day(2026, 12, 1), end: .after(count: 1)))
+        var settings = Settings(); settings.extraDaysOff = [Day(2026, 12, 31)]
+        expect(last.runs(on: Day(2026, 12, 30), settings: settings), "paid on the 30th")
+        expect(!last.runs(on: Day(2026, 12, 31), settings: settings), "the household's day off moves it to the 30th")
+        expect(last.runs(on: Day(2026, 12, 31)), "without that day off it's paid on the 31st")
+        var d = Sample.make(); d.settings = settings
+        let base = d.dayToDayPerMonth(today: Day(2026, 12, 31))
+        d.rules.append(last)
+        expect(d.dayToDayPerMonth(today: Day(2026, 12, 31)) == base, "the figure uses the household's days off")
+    }
+
     /// The demo's only day-to-day estimate is $520 a week; its retirement plan's extra spending starts years from now.
     func demoIsItsWeeklyEstimate() {
         let today = Day(2026, 12, 9)
