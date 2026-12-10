@@ -119,4 +119,45 @@ struct ProvincialTaxChecks {
         expect(all.min { $0.value < $1.value }?.key == .nunavut, "\(all)")
         expect(all.max { $0.value < $1.value }?.key == .novaScotia, "\(all)")
     }
+
+    /// Pays checked against the CRA's Payroll Deductions Online Calculator (PDOC, version of December 3, 2026):
+    /// made-up salaries paid twice a month, the first pay of the year, claim code 1. Federal and provincial tax, CPP
+    /// and EI each matched to the cent; CPP2 is nothing on all of them.
+    func matchesTheCRACalculator() {
+        func check(_ p: Province, _ day: Day, _ gross: Cents, fed: Cents, prov: Cents, cpp: Cents, ei: Cents, within: Cents = 0) {
+            let r = PayrollEngine.statutory(gross: gross, benefits: 0, insurable: 0, rrsp: 0, ytd: PayYearToDate(), periods: 24,
+                                            tables: .withholding(on: day, p))
+            expect(abs(r.tax - (fed + prov)) <= within && r.cpp == cpp && r.cpp2 == 0 && r.ei == ei,
+                   "\(p.rawValue) \(day) \(Money.format(gross)): tax \(r.tax) for \(fed + prov), CPP \(r.cpp) for \(cpp), EI \(r.ei) for \(ei)")
+        }
+        // January 15, 2027, at $1,250, $3,000 and $9,000 a pay. Federal tax, CPP and EI are the same everywhere.
+        let pays: [Cents] = [125_000, 300_000, 900_000]
+        let fed: [Cents] = [5_580, 31_333, 178_273], cpp: [Cents] = [6_349, 16_411, 50_911], ei: [Cents] = [2_050, 4_920, 14_760]
+        let provincial: [Province: [Cents]] = [
+            .alberta: [1_586, 15_301, 80_382], .britishColumbia: [1_189, 14_358, 90_001], .manitoba: [5_492, 24_978, 123_168],
+            .newBrunswick: [5_470, 24_089, 118_220], .newfoundlandAndLabrador: [4_527, 24_715, 121_438],
+            .novaScotia: [5_726, 30_561, 140_885], .northwestTerritories: [2_289, 13_762, 83_413], .nunavut: [1_302, 9_544, 62_255],
+            .ontario: [4_348, 16_570, 111_775], .princeEdwardIsland: [5_140, 27_445, 135_189], .saskatchewan: [2_876, 21_182, 99_836],
+            .yukon: [2_551, 14_150, 77_324],
+        ]
+        expect(Set(provincial.keys) == Set(Province.allCases.filter(\.rulesBuilt)), "every province and territory with its own tax")
+        for (p, figures) in provincial {
+            for i in pays.indices { check(p, Day(2027, 1, 15), pays[i], fed: fed[i], prov: figures[i], cpp: cpp[i], ei: ei[i]) }
+        }
+        // 2026, before and after July's changes in British Columbia, Newfoundland and Labrador and Prince Edward Island.
+        let dec = Day(2026, 12, 15), mar = Day(2026, 3, 13)
+        check(.britishColumbia, dec, 300_000, fed: 31_959, prov: 15_069, cpp: 16_982, ei: 4_890)
+        check(.newfoundlandAndLabrador, dec, 300_000, fed: 31_959, prov: 25_217, cpp: 16_982, ei: 4_890)
+        check(.princeEdwardIsland, dec, 300_000, fed: 31_959, prov: 27_406, cpp: 16_982, ei: 4_890)
+        check(.ontario, dec, 300_000, fed: 31_959, prov: 16_798, cpp: 16_982, ei: 4_890)
+        // A cent apart: the calculator rounds the pay's total tax where the app rounds each part, which matches
+        // more statements (`PayrollEngine.statutory`).
+        check(.princeEdwardIsland, dec, 900_000, fed: 180_296, prov: 135_766, cpp: 52_682, ei: 14_670, within: 1)
+        check(.britishColumbia, dec, 125_000, fed: 5_822, prov: 1_029, cpp: 6_570, ei: 2_038)
+        check(.britishColumbia, mar, 125_000, fed: 5_822, prov: 1_325, cpp: 6_570, ei: 2_038)
+        check(.newfoundlandAndLabrador, mar, 300_000, fed: 31_959, prov: 26_598, cpp: 16_982, ei: 4_890)
+        check(.princeEdwardIsland, mar, 900_000, fed: 180_296, prov: 134_626, cpp: 52_682, ei: 14_670)
+        // Between $142,250 and $142,520 a year, where the top bracket started before July.
+        check(.princeEdwardIsland, mar, 599_179, fed: 98_415, prov: 78_041, cpp: 34_783, ei: 9_767)
+    }
 }

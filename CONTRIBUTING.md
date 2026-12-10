@@ -166,9 +166,9 @@ Then make `PayrollTables.year(_:_:)` return the new tables for that year and car
 
 ### 3. Check it
 
-- Compare a few salaries against the CRA's Payroll Deductions Online Calculator for the new year (a few provinces,
-  the same pay frequency), before and after CPP and EI reach their maximums, and add a check with those made-up
-  salaries next to `PayrollTests.matchesTheStatements`.
+- Compare salaries against the CRA's Payroll Deductions Online Calculator for the new year: three made-up ones
+  in every province and territory, as in `ProvincialTaxChecks.matchesTheCRACalculator`, and a few after CPP and EI
+  reach their maximums. Put the new year's figures in that check.
 - `ProvincialTaxChecks.tablesHoldTogether` checks every bracket's constant against its rates and thresholds, which
   catches most figures typed wrong.
 - Run all the checks. Ones that name a year's figures will tell you what else moved.
