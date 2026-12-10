@@ -206,7 +206,7 @@ public enum AssistantConnect {
 
     /// Whether two values read from JSON hold the same: each written out again with its keys in order. Both sides
     /// come from the same text, so their numbers are written alike. (NSDictionary's isEqual would do on the Mac,
-    /// but Linux's Foundation doesn't count a dictionary it read equal to one made in Swift.)
+    /// but with Linux's Foundation it called some files different that hold the same.)
     static func sameJSON(_ a: Any, _ b: Any) -> Bool {
         let options: JSONSerialization.WritingOptions = [.sortedKeys, .fragmentsAllowed]
         guard let x = try? JSONSerialization.data(withJSONObject: a, options: options),
