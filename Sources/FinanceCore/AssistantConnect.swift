@@ -198,11 +198,20 @@ public enum AssistantConnect {
         entry["command"] = change.command
         servers[change.name] = entry
         expected["mcpServers"] = servers
-        guard let now = try? JSONSerialization.jsonObject(with: change.text) as? [String: Any],
-              NSDictionary(dictionary: now).isEqual(to: expected) else {
+        guard let now = try? JSONSerialization.jsonObject(with: change.text) as? [String: Any], sameJSON(now, expected) else {
             throw Refused(message: "The change couldn't be made without disturbing the rest of the file.")
         }
         return change
+    }
+
+    /// Whether two values read from JSON hold the same: each written out again with its keys in order. Both sides
+    /// come from the same text, so their numbers are written alike. (NSDictionary's isEqual would do on the Mac,
+    /// but with Linux's Foundation it called some files different that hold the same.)
+    static func sameJSON(_ a: Any, _ b: Any) -> Bool {
+        let options: JSONSerialization.WritingOptions = [.sortedKeys, .fragmentsAllowed]
+        guard let x = try? JSONSerialization.data(withJSONObject: a, options: options),
+              let y = try? JSONSerialization.data(withJSONObject: b, options: options) else { return false }
+        return x == y
     }
 
     /// A value in a settings file's text, with where it is.

@@ -1,6 +1,8 @@
 import Foundation
 #if canImport(Darwin)
 import Darwin
+#elseif canImport(Glibc)
+import Glibc
 #endif
 
 // The local connection between financy-mcp and the running app: a Unix domain socket beside the data file
@@ -203,15 +205,44 @@ public enum AssistantSocket {
         return addr
     }
 
+    /// A stream socket (Glibc spells SOCK_STREAM as an enum).
+    static func makeSocket() -> Int32 {
+        #if canImport(Darwin)
+        socket(AF_UNIX, SOCK_STREAM, 0)
+        #else
+        socket(AF_UNIX, Int32(SOCK_STREAM.rawValue), 0)
+        #endif
+    }
+
+    /// The user on the other end of a connection; nil when it can't be told.
+    static func peerUser(_ fd: Int32) -> uid_t? {
+        #if canImport(Darwin)
+        var peer: uid_t = 0, group: gid_t = 0
+        return getpeereid(fd, &peer, &group) == 0 ? peer : nil
+        #else
+        // Linux has no getpeereid: SO_PEERCRED gives a struct ucred, which is pid, uid and gid, 32 bits each.
+        var cred: (pid: Int32, uid: uid_t, gid: gid_t) = (0, 0, 0)
+        var size = socklen_t(MemoryLayout.size(ofValue: cred))
+        guard getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &size) == 0, Int(size) == MemoryLayout.size(ofValue: cred) else { return nil }
+        return cred.uid
+        #endif
+    }
+
     // MARK: Client (financy-mcp)
 
     /// Connects to the app; nil when it isn't listening.
     public static func connect(_ path: String) -> Int32? {
         guard var addr = address(path) else { return nil }
-        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        let fd = makeSocket()
         guard fd >= 0 else { return nil }
         let ok = withUnsafePointer(to: &addr) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { p in
+                #if canImport(Darwin)
+                Darwin.connect(fd, p, socklen_t(MemoryLayout<sockaddr_un>.size))
+                #else
+                Glibc.connect(fd, p, socklen_t(MemoryLayout<sockaddr_un>.size))
+                #endif
+            }
         }
         if ok != 0 { close(fd); return nil }
         return fd
@@ -268,7 +299,7 @@ public enum AssistantSocket {
     public static func listen(_ path: String, handle: @escaping @Sendable (Data) -> Data) throws -> Int32 {
         guard var addr = address(path) else { throw AssistantError("The socket path is too long: \(path)") }
         unlink(path)
-        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        let fd = makeSocket()
         guard fd >= 0 else { throw AssistantError("Couldn't make a socket (\(errno)).") }
         let old = umask(0o077)
         let bound = withUnsafePointer(to: &addr) {
@@ -277,15 +308,19 @@ public enum AssistantSocket {
         umask(old)
         guard bound == 0 else { close(fd); throw AssistantError("Couldn't open \(path) (\(errno)).") }
         chmod(path, 0o600)
-        guard Darwin.listen(fd, 8) == 0 else { close(fd); throw AssistantError("Couldn't listen on \(path) (\(errno)).") }
+        #if canImport(Darwin)
+        let listening = Darwin.listen(fd, 8)
+        #else
+        let listening = Glibc.listen(fd, 8)
+        #endif
+        guard listening == 0 else { close(fd); throw AssistantError("Couldn't listen on \(path) (\(errno)).") }
         let uid = getuid()
         Thread.detachNewThread {
             while true {
                 let c = accept(fd, nil, nil)
                 if c < 0 { if errno == EINTR { continue }; return }
                 // Only this user's processes.
-                var peer: uid_t = 0, group: gid_t = 0
-                if getpeereid(c, &peer, &group) != 0 || peer != uid { close(c); continue }
+                if peerUser(c) != uid { close(c); continue }
                 Thread.detachNewThread {
                     var buf = Data()
                     while let line = readLine(c, buffer: &buf) {
