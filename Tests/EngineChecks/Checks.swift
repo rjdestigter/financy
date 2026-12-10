@@ -1193,6 +1193,19 @@ struct PayrollTests {
     }
 
     /// A statement whose lines don't add up to its net pay is refused.
+    /// An exact half cent rounds up, though binary fractions hold it as just under; just under a half rounds down.
+    func roundsHalfCentsUp() {
+        let t = PayrollTables.withholding(on: Day(2026, 3, 13), .alberta)
+        func ei(_ gross: Cents) -> Cents {
+            PayrollEngine.statutory(gross: gross, benefits: 0, insurable: 0, rrsp: 0, ytd: PayYearToDate(), periods: 24, tables: t).ei
+        }
+        expect(ei(125_000) == 2_038, "1.63% of $1,250 is $20.375: \(ei(125_000))")
+        expect(ei(100_092) == 1_631, "1.63% of $1,000.92 is $16.314996: \(ei(100_092))")
+        expect(PayrollEngine.c(0.0163 * 1_250) == 2_038 && PayrollEngine.c(-0.0163 * 1_250) == -2_038)
+        expect(PayrollEngine.c(16.314996) == 1_631 && PayrollEngine.c(-16.314996) == -1_631 && PayrollEngine.c(0.004999) == 0)
+        expect(PayrollEngine.c(1_234_567.885) == 123_456_789 && PayrollEngine.c(1_234_567.884) == 123_456_788)
+    }
+
     func refusesAStatementThatDoesntAddUp() {
         var args: [String: Any] = ["employer": "Acme Robotics", "payDate": "2026-10-30", "net": 4000.01,
                                    "items": [["name": "Regular", "kind": "earning", "amount": 6000.00],
