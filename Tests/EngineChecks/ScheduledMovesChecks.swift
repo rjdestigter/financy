@@ -196,6 +196,17 @@ struct ScheduledMovesChecks {
         let again = d.nextPlayQuestion(today: today, projection: d.playProjection(today: today)!)
         expect(again == q, "the same question again: asked \(q.kind) \(q.date), now \(String(describing: again?.kind)) \(String(describing: again?.date))")
 
+        // An answer that does away with a later one: the sweep the later one had cut off gets its own end back.
+        var g = d
+        if g.answerPlay(q, with: to, today: today) != nil {
+            var earlier = q
+            earlier.date = q.date.adding(months: -12)
+            if let r = g.answerPlay(earlier, with: to, today: today) {
+                g.replay(from: r)
+                expect(g.rules == d.rules, "no end is left from an answer that's gone: \(g.rules.filter { $0.asNeeded == true }.map { "\($0.name) \($0.schedule.start) \($0.schedule.end)" })")
+            } else { expect(false, "the earlier question is answered") }
+        }
+
         // Each answer while playing the demo through, changed straight after it's given.
         var e = Demo.make(today: today)
         e.makeMovesScheduled(today: today)

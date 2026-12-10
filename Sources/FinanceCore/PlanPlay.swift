@@ -135,7 +135,7 @@ extension AppData {
         /// Each end it changes is kept on the answer, so changing the answer can put it back.
         var tookOver: [TakenOver] = []
         func handOver(_ taken: (RecurringRule) -> Bool) {
-            rules.removeAll { $0.asNeeded == true && taken($0) && $0.schedule.start > q.date }
+            takeAway(Set(rules.filter { $0.asNeeded == true && taken($0) && $0.schedule.start > q.date }.map(\.id)))
             for i in rules.indices where rules[i].asNeeded == true && taken(rules[i]) {
                 if case .on(let e) = rules[i].schedule.end, e < q.date { continue }
                 let same = rules[i].schedule.start == q.date
@@ -223,7 +223,7 @@ extension AppData {
     }
 
     /// Takes away one played transfer and every app-made one that starts after it, so its question comes up again.
-    /// The transfers they took over from get back the ends they had, newest answer first.
+    /// The transfers they took over from get back the ends they had.
     public mutating func replay(from rule: RecurringRule) {
         let start = rule.schedule.start
         let at = rules.firstIndex { $0.id == rule.id } ?? rules.endIndex
@@ -233,13 +233,15 @@ extension AppData {
             i == at || (isAppMadeTransfer(rules[i]) && !kept.contains(rules[i].id)
                         && (rules[i].schedule.start > start || (rules[i].schedule.start == start && i > at)))
         }
-        let goneIDs = Set(gone.map { rules[$0].id })
-        for i in gone.reversed() {
-            for t in rules[i].tookOver ?? [] {
-                if let j = rules.firstIndex(where: { $0.id == t.id }), !goneIDs.contains(t.id) { rules[j].schedule.end = t.end }
-            }
+        takeAway(Set(gone.map { rules[$0].id }))
+    }
+
+    /// Removes transfers, and gives the ones they took over from back the ends they had, newest answer first.
+    private mutating func takeAway(_ gone: Set<UUID>) {
+        for t in rules.filter({ gone.contains($0.id) }).reversed().flatMap({ $0.tookOver ?? [] }) {
+            if let i = rules.firstIndex(where: { $0.id == t.id }) { rules[i].schedule.end = t.end }
         }
-        rules.removeAll { goneIDs.contains($0.id) }
+        rules.removeAll { gone.contains($0.id) }
     }
 
     /// A one-time transfer between two accounts: a set amount in today's dollars, or everything that's in the account.
