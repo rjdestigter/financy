@@ -468,6 +468,8 @@ public enum ProjectionEngine {
         //     from an RRSP's (or RRIF's, LIF's or FHSA's), and they count toward the year's income the way the plan's
         //     own withdrawals did. That's worked out on each one's day, once the year's minimum is known.
         var ownDraws: [Int: [Int]] = [:]
+        // What they take out of each account in each year: it counts toward that year's minimum whenever it falls.
+        var ownByYear: [UUID: [Int: Cents]] = [:], ownSoFar: [UUID: [Int: Cents]] = [:]
         if scheduled, plan != nil {
             let byID = Dictionary(data.accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             for i in items.indices {
@@ -475,7 +477,10 @@ public enum ProjectionEngine {
                 guard it.isTransfer, it.amount < 0, case .rule = it.source, let from = byID[it.accountID], from.kind == .investment,
                       let to = it.toAccountID.flatMap({ byID[$0] }), to.kind.isCash else { continue }
                 let day = today.days(until: it.date)
-                if day >= 0 && day <= nDays { ownDraws[day, default: []].append(i) }
+                if day >= 0 && day <= nDays {
+                    ownDraws[day, default: []].append(i)
+                    ownByYear[from.id, default: [:]][it.date.year, default: 0] -= it.amount
+                }
             }
         }
 
@@ -619,6 +624,7 @@ public enum ProjectionEngine {
                         gross = room
                     }
                     let held = r.income(gross, from: from, on: d, plan: plan)
+                    ownSoFar[from.id, default: [:]][d.year, default: 0] += gross
                     if held > 0 {
                         delta[t][i] -= held
                         detail = (detail.isEmpty ? "" : detail + " · ") + "\(Money.format(gross)) less tax held back"
@@ -815,13 +821,17 @@ public enum ProjectionEngine {
                     }
                 }
             }
-            // What's needed for the year's minimum to be on track, after the plan's own withdrawals today.
+            // What's needed for the year's minimum to be on track, after the plan's own withdrawals today. What you've
+            // scheduled out of the account this year counts toward it whenever it falls, so only the rest is spread
+            // over the months.
             if d.day == minimumDay, intoSlot != nil {
                 for m in minimums where bal[m.k] > 0 {
                     let a = list[m.k]
-                    let year = r.minimum[a.id]?[d.year] ?? 0
+                    let own = ownByYear[a.id]?[d.year] ?? 0
+                    let year = max(0, (r.minimum[a.id]?[d.year] ?? 0) - own)
                     let due = d.month == 12 ? year : Cents((Double(year) * Double(d.month) / 12).rounded())
-                    let gross = min(due - (r.drawn[a.id]?[d.year] ?? 0), bal[m.k])
+                    let byPlan = (r.drawn[a.id]?[d.year] ?? 0) - (ownSoFar[a.id]?[d.year] ?? 0)
+                    let gross = min(due - byPlan, bal[m.k])
                     guard gross > 0 else { continue }
                     bal[m.k] -= gross
                     for it in r.withdraw(gross, from: a, on: d, data: data, minimum: true) {

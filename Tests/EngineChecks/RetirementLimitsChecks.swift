@@ -52,15 +52,18 @@ struct RetirementLimitsChecks {
         expect(first < Day(2032, 1, 1), "once the rest is gone, not years later: \(first)")
     }
 
-    /// With nothing moved by rule, your own withdrawals from a RRIF are worked out on their own day: nothing's held
-    /// back on what the year's minimum still owes, and one late in the year doesn't stop the minimum coming out
-    /// month by month before it.
+    /// With nothing moved by rule, your own withdrawals from a RRIF count toward the year's minimum whenever they
+    /// fall: the plan spreads only the rest over the months, and nothing's held back on what the minimum still owes.
     func ownWithdrawals() {
-        func with(_ on: Day) -> (rrif: UUID, rule: UUID, p: Projection) {
+        let minimum = Cents((70_000_000.0 / 33).rounded())
+        func minimumMonths(_ p: Projection, _ id: UUID) -> Set<Int> {
+            Set(p.items.filter { $0.id.hasPrefix("retire|draw|\(id)") && $0.id.hasSuffix("|minimum") && $0.date.year == 2027 }.map(\.date.month))
+        }
+        func with(_ on: Day, _ amount: Cents = 1_000_000) -> (rrif: UUID, rule: UUID, p: Projection) {
             var (d, chq, _, rrsp, _) = auto.household()
             d.accounts[d.accounts.firstIndex { $0.id == rrsp }!].registration = .rrif
             d.retirement?.moves?.scheduled = true
-            let rule = RecurringRule(name: "From the RRIF", direction: .transfer, amount: .fixed(1_000_000),
+            let rule = RecurringRule(name: "From the RRIF", direction: .transfer, amount: .fixed(amount),
                                      schedule: Schedule(.monthly(.day(on.day)), start: on, end: .on(on)), accountID: rrsp, toAccountID: chq)
             d.rules.append(rule)
             let (_, p, _) = auto.run(d)
@@ -71,12 +74,19 @@ struct RetirementLimitsChecks {
         let own = early.items.filter { $0.source == .rule(rule) }
         expect(own.count == 1 && own[0].amount == -1_000_000, "all of it reaches the bank: \(own.map(\.amount))")
         expect(!early.items.contains { $0.id.hasPrefix("retire|held|") && $0.date.year == 2027 }, "nothing held back in 2027")
-        expect(outflow(early, rrif, 2027) + 1_000_000 == Cents((70_000_000.0 / 33).rounded()), "with it, the year's minimum in all: \(outflow(early, rrif, 2027))")
-        // In December, the minimum's come out each month before it.
+        expect(outflow(early, rrif, 2027) + 1_000_000 == minimum, "with it, the year's minimum in all: \(outflow(early, rrif, 2027))")
+        expect(minimumMonths(early, rrif) == Set(1...12), "the rest of it spread over the year")
+        // In December: the rest of the minimum still comes out month by month before it, and none of it is taxed.
         let (other, _, late) = with(Day(2027, 12, 10))
-        let months = Set(late.items.filter { $0.id.hasPrefix("retire|draw|\(other)") && $0.id.hasSuffix("|minimum") && $0.date.year == 2027 }.map(\.date.month))
-        expect(months == Set(1...12), "a minimum each month before it: \(months.sorted())")
-        expect(late.items.contains { $0.id.hasPrefix("retire|held|") && $0.date == Day(2027, 12, 10) }, "tax held back on it, past the minimum")
+        expect(minimumMonths(late, other) == Set(1...12), "a minimum each month before it: \(minimumMonths(late, other).sorted())")
+        expect(outflow(late, other, 2027) + 1_000_000 == minimum, "and no more than the minimum in all: \(outflow(late, other, 2027))")
+        expect(!late.items.contains { $0.id.hasPrefix("retire|held|") && $0.date.year == 2027 }, "nothing held back on it either")
+        // More than the minimum in December covers the year by itself: nothing more comes out, and tax is held back on
+        // what's past the minimum.
+        let (big, bigRule, more) = with(Day(2027, 12, 10), 3_000_000)
+        expect(minimumMonths(more, big).isEmpty && outflow(more, big, 2027) == RetirementDrawdown.withholding(3_000_000 - minimum),
+               "covered by it, held back past the minimum: \(outflow(more, big, 2027))")
+        expect(more.items.contains { $0.source == .rule(bigRule) && $0.amount == -(3_000_000 - RetirementDrawdown.withholding(3_000_000 - minimum)) })
     }
 
     /// Taking money out for spending: what's still owing of the year's minimum has nothing held back, so only the
