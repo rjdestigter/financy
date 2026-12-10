@@ -173,6 +173,45 @@ struct ScheduledMovesChecks {
         expect(!e.rules.contains { e.isAppMadeTransfer($0) }, "replaying from the first clears the rest")
     }
 
+    /// Changing an answer puts the transfers back as they were before it, so the same question comes up again: the
+    /// earlier transfer it took over from runs on, not cut off at the day before.
+    func changingAnAnswer() {
+        var d = Demo.make(today: today)
+        d.makeMovesScheduled(today: today)
+        d.startPlayOver()
+        d.answerRestOfPlay(today: today)
+        let main = d.everydayAccount(d.resolvedRetirement!)!
+        let at = today.adding(months: 60)
+        d.rules.append(RecurringRule(name: "Windfall", direction: .income, amount: .fixed(30_000_000),
+                                     schedule: Schedule(.once(Day(at.year, at.month, 15)), start: Day(at.year, at.month, 15)), accountID: main.id))
+        guard let q = d.nextPlayQuestion(today: today, projection: d.playProjection(today: today)!),
+              let to = q.accounts.compactMap({ d.account($0) }).last else { expect(false, "the windfall is asked about"); return }
+        let before = d.rules
+        guard let made = d.answerPlay(q, with: to, today: today) else { expect(false, "the windfall is answered"); return }
+        expect(d.rules.contains { $0.id != made.id && $0.asNeeded == true && $0.schedule.end != .never && $0.accountID == main.id },
+               "the answer takes over from the sweep before it")
+        d.replay(from: made)
+        // The answers after it go too: the plan plays on from there.
+        expect(d.rules == before.filter { !d.isAppMadeTransfer($0) || $0.schedule.start <= q.date }, "the transfers are as they were: \(d.rules.filter { $0.asNeeded == true }.map { "\($0.name) \($0.schedule.start) \($0.schedule.end)" })")
+        let again = d.nextPlayQuestion(today: today, projection: d.playProjection(today: today)!)
+        expect(again == q, "the same question again: asked \(q.kind) \(q.date), now \(String(describing: again?.kind)) \(String(describing: again?.date))")
+
+        // Each answer while playing the demo through, changed straight after it's given.
+        var e = Demo.make(today: today)
+        e.makeMovesScheduled(today: today)
+        e.startPlayOver()
+        for _ in 0..<30 {
+            guard let q = e.nextPlayQuestion(today: today, projection: e.playProjection(today: today)!),
+                  let a = q.accounts.compactMap({ e.account($0) }).last else { break }
+            var f = e
+            if let r = f.answerPlay(q, with: a, today: today) {
+                f.replay(from: r)
+                expect(f.rules == e.rules, "changing the \(q.kind) answer on \(q.date) puts the transfers back")
+            }
+            guard e.answerPlay(q, with: a, today: today) != nil else { break }
+        }
+    }
+
     /// Taking from an RRSP in a year you're still working: April bills only the tax the withdrawal adds. The pay's
     /// own tax came off each pay, and none of it is billed again.
     func workingYearTax() {
