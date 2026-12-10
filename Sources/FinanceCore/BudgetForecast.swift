@@ -141,9 +141,10 @@ extension ProjectionEngine {
                         return upTo - given[i]
                     }
                     // An account's balance as of a day doesn't include what's still to be spent that day or after: a
-                    // week that starts by then is counted the day after.
+                    // week that starts by then is counted the day after. On the month's last day that's tomorrow, in the
+                    // next month.
                     let day = max(spanStart, account.balanceDate.adding(days: 1))
-                    if shares.contains(where: { $0 > 0 }) && day <= end && day <= cutoff {
+                    if shares.contains(where: { $0 > 0 }) && day <= max(end, today.adding(days: 1)) && day <= cutoff {
                         out.append(item(day, week: spanStart, shares: shares, plans: monthPlans, account: accountID,
                                         thisMonth: m == month))
                     }
