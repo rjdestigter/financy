@@ -66,6 +66,11 @@ public struct Projection: Sendable {
     /// The day an automatic retirement plan takes over, when there is one.
     public var takeover: Day? = nil
 
+    /// A recurring item's next payment: its own, not the payroll RRSP contribution that comes off a pay the same day.
+    public func next(ofRule id: UUID) -> ProjectedItem? {
+        items.first { $0.source == .rule(id) && !$0.id.hasPrefix("payrollRRSP") }
+    }
+
     /// The same forecast, ending sooner.
     func cut(to end: Day) -> Projection {
         guard end < through else { return self }

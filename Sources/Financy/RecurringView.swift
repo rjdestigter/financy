@@ -118,8 +118,7 @@ struct RecurringView: View {
                             GroupLabel(text: title, trailing: "\(rules.count)")
                                 .padding(.top, 22).padding(.bottom, 6)
                             ForEach(Array(rules.enumerated()), id: \.element.id) { i, r in
-                                let next = p.items.first { if case .rule(let id) = $0.source { id == r.id } else { false } }
-                                RuleRow(rule: r, summary: summary(r), next: next?.date, selected: picked.count > 1 ? picked.contains(r.id) : selection == r.id) { pick(r.id) }
+                                RuleRow(rule: r, summary: summary(r), next: p.next(ofRule: r.id), selected: picked.count > 1 ? picked.contains(r.id) : selection == r.id) { pick(r.id) }
                                     .separated(i > 0 && selection != r.id && selection != rules[i - 1].id)
                                     .id(r.id)
                             }
@@ -231,7 +230,7 @@ struct RecurringView: View {
     }
 
     func perMonth(_ r: RecurringRule) -> Cents {
-        let a = r.typicalPayment(from: store.today)
+        let a = store.data.netPay(ofRule: r, from: store.today) ?? r.typicalPayment(from: store.today)
         switch r.schedule.recurrence {
         case .weekly(let w, _): return a * 52 / max(w, 1) / 12
         case .monthly: return a
@@ -329,7 +328,8 @@ struct RuleRow: View {
     @Environment(Store.self) private var store
     var rule: RecurringRule
     var summary: String
-    var next: Day?
+    /// Its next payment in the forecast.
+    var next: ProjectedItem?
     var selected: Bool
     var action: () -> Void
 
@@ -344,7 +344,8 @@ struct RuleRow: View {
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 2) {
-                    let typical = rule.typicalPayment(from: store.today)
+                    // Pay worked out on Pay: the net pay of the deposit the forecast has next.
+                    let typical = store.data.netPay(ofRule: rule, from: next?.nominal ?? store.today) ?? rule.typicalPayment(from: store.today)
                     if rule.wholeBalance == true {
                         Text("Everything in it").font(Typo.bodyMedium).foregroundStyle(Palette.mute)
                     } else if rule.asNeeded == true {
@@ -353,7 +354,7 @@ struct RuleRow: View {
                         MoneyText(cents: rule.direction == .income ? typical : -typical, sign: true,
                                   muted: !rule.isActive)
                     }
-                    Text(rule.isActive ? next.map { relativeDay($0, today: store.today) } ?? "—" : "Paused")
+                    Text(rule.isActive ? next.map { relativeDay($0.date, today: store.today) } ?? "—" : "Paused")
                         .font(Typo.label).foregroundStyle(Palette.faint)
                 }
             }
@@ -636,7 +637,7 @@ struct RuleEditor: View {
 
     @ViewBuilder func header(_ rule: Binding<RecurringRule>) -> some View {
         let r = rule.wrappedValue
-        let next = store.projection.items.first { if case .rule(let id) = $0.source { id == ruleID } else { false } }
+        let next = store.projection.next(ofRule: ruleID)
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 TextField("Name", text: rule.name)

@@ -176,6 +176,7 @@ run("ProvincialTaxChecks.payFollowsTheProvince") { ProvincialTaxChecks().payFoll
 run("ProvincialTaxChecks.matchesTheCRACalculator") { ProvincialTaxChecks().matchesTheCRACalculator() }
 run("JobChecks.everydayAccountsCount") { JobChecks().everydayAccountsCount() }
 run("JobChecks.futureJobStartsAtItsGross") { JobChecks().futureJobStartsAtItsGross() }
+run("JobChecks.scheduledPayShowsItsNetPay") { JobChecks().scheduledPayShowsItsNetPay() }
 run("SnapshotChecks.balancesAddUp") { SnapshotChecks().balancesAddUp() }
 run("SnapshotChecks.pastBalances") { SnapshotChecks().pastBalances() }
 run("SnapshotChecks.totals") { SnapshotChecks().totals() }
