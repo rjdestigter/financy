@@ -16,13 +16,14 @@ and the CRA's figures, or with a professional, before you act on it.
 
 ## What it does
 
-- **Cash flow**: every account's balance forecast day by day, from your scheduled bills, pay and transfers, with a
-  warning when an account is heading below the level you set.
+- **Cash flow**: every account's balance forecast day by day, from your scheduled bills, pay and transfers and
+  your budget, with a warning when an account is heading below the level you set.
 - **Statements**: import the files your bank offers for download (OFX, QFX or CSV). Financy skips what it already
   has, files transactions by payee, and matches them to what was scheduled.
 - **Scheduled items**: pay, bills, transfers and one-time items. Dates move off weekends and your province's
   holidays the way banks and payroll move them.
-- **Budget**: what's yours to spend once bills and savings are taken care of, how it's pacing, and pots for the costs that come once or twice a year.
+- **Budget**: what's yours to spend once bills and savings are taken care of, how it's pacing, and pots for the
+  costs that come once or twice a year. The forecast spends your plan, so changing it moves your balances.
 - **Bills**: utility bills line by line, with an estimate of the next one from your own usage and prices.
 - **Pay**: each pay statement, forecast pays with CPP, EI and income tax worked out the CRA's way, and the year's
   tax against what's been withheld.
@@ -30,7 +31,8 @@ and the CRA's figures, or with a professional, before you act on it.
   payments would save.
 - **Investments**: what each account is worth, and returns and holdings for Wealthsimple accounts once you sign
   in.
-- **Plan**: one forecast of all your money through retirement, with CPP, OAS, pensions, tax and a home sale.
+- **Plan**: one forecast of all your money through retirement, for you or you and a partner, with CPP, OAS, GIS,
+  pensions, tax and a home sale.
 - **Receipts and items**: what you buy, with a price history for each item.
 
 ## Where it works
