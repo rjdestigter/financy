@@ -35,7 +35,8 @@ What each account is worth, set against what you've put in, over one year, three
 
 One forecast of all your money through retirement, in today's dollars, across every account.
 
-- CPP, OAS, pensions, tax and a home sale included.
+- CPP, OAS, pensions, tax and a home sale included, and GIS for modest incomes, with Alberta's, Ontario's or
+  Saskatchewan's own benefit for seniors.
 - RRSPs, RRIFs, LIFs and FHSAs taxed as they come out, with each year's RRIF minimum from 72. A LIRA is left
   alone until it's a LIF.
 - A partner with their own CPP, OAS, pensions and tax return. Mark which accounts and income are theirs, and pension

@@ -1189,7 +1189,7 @@ struct PlanYearTable: View {
                 HStack(spacing: 14) {
                     Text("\(y.age)").font(Typo.bodySemibold).frame(width: 44, alignment: .leading)
                     Text(Money.format(y.spending, decimals: false)).frame(width: 100, alignment: .trailing)
-                    Text(Money.format(y.work + y.cpp + y.oas + y.pensions, decimals: false)).frame(width: 100, alignment: .trailing)
+                    Text(Money.format(y.work + y.cpp + y.oas + y.pensions + y.supplements, decimals: false)).frame(width: 100, alignment: .trailing)
                     Text(y.tax > 0 ? Money.format(y.tax, decimals: false) : "—").frame(width: 90, alignment: .trailing)
                     Text(y.savings > 0 ? Money.format(y.savings, decimals: false) : "—").font(Typo.bodySemibold).frame(width: 110, alignment: .trailing)
                     Text(taken(y, names)).foregroundStyle(f.runsOutAt.map { y.age == $0 || (y.age > $0 && y.money <= 0) } ?? false ? Palette.warn : Palette.mute)
@@ -1200,7 +1200,7 @@ struct PlanYearTable: View {
                 .frame(height: Metrics.compactRow)
                 Hairline()
             }
-            Text("Comes in is before tax: pay, pensions, CPP and OAS. Tax is the year's, on all of it and on what's taken from an RRSP or investments. "
+            Text("Comes in is before tax: pay, pensions, CPP and OAS, and GIS and the province's seniors' benefit where they're paid (not taxed). Tax is the year's, on the rest and on what's taken from an RRSP or investments. "
                  + (store.data.takeHomePayIDs.isEmpty ? "" : "Pay that's only a deposit, with no job on the Pay screen, is take-home: its tax is off already, so none is shown for it. ")
                  + "All your money is at the start of the year.")
                 .font(Typo.secondary).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)

@@ -168,6 +168,13 @@ Then make `PayrollTables.year(_:_:)` return the new tables for that year and car
 - `RetirementAssumptions`: the defaults for the most CPP pays at 65, full OAS, and where the OAS clawback starts,
   from canada.ca. A plan whose owner has changed these on the Plan screen keeps its own figures; every other plan
   picks up the new defaults.
+- `RetirementRules.rrifFactor`: the CRA's prescribed RRIF factors ("Chart – Prescribed factors"). They rarely
+  change.
+- `SeniorsSupplements`: GIS and the provincial supplements. GIS's base and top-up come from the published
+  maximums and income limits on canada.ca's "Old Age Security payment amounts"; Ontario's GAINS rate tables list GIS
+  by income too, and `SeniorsChecks.formulas` checks against rows of them, so update those rows with the figures.
+  The Alberta Seniors Benefit changes each July 1 (alberta.ca), GAINS each July (ontario.ca), and Saskatchewan's
+  Seniors Income Plan when its page says so (saskatchewan.ca).
 
 ### 3. Check it
 

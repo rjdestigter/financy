@@ -310,6 +310,13 @@ today's dollars at the plan's inflation:
   from 65) can be split, up to half of either's moving to the other's return, and the forecast moves as much as
   lowers the two together (`RetirementPlan.splitPension`, on unless it's turned off). The plan still runs to your
   age, and the spending is the household's.
+- **GIS and the province's seniors' benefit** (`SeniorsSupplements`) are paid monthly with OAS, to whoever gets
+  OAS, by the year before's income: income for tax less OAS, and less part of any pay (a couple's together). The
+  first year, whose year before isn't in the forecast, goes by its own scheduled income. GIS follows the Old Age
+  Security Act's base and top-up, at the October to December 2026 rates, for a single person, a couple both getting
+  OAS, and one whose partner doesn't. The province's own: the Alberta Seniors Benefit, Ontario's GAINS and
+  Saskatchewan's Seniors Income Plan. None of them is taxed. Not built: other provinces' and territories' benefits,
+  and the Allowance for a partner aged 60 to 64.
 - **Tax**: an RRSP withdrawal is sized so that what you need arrives after the bank's withholding (10, 20 or 30%), a
   quarter of a withdrawal from investments outside a plan is taxed (for the growth in them), and a TFSA or bank
   account isn't. Each year's tax counts all of it (pay, other income, withdrawals, CPP, OAS, pensions), with the age

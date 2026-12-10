@@ -295,6 +295,8 @@ run("AutoPlanChecks.rrifMinimums") { AutoPlanChecks().rrifMinimums() }
 run("CoupleChecks.twoReturns") { CoupleChecks().twoReturns() }
 run("CoupleChecks.pensionSplitting") { CoupleChecks().pensionSplitting() }
 run("CoupleChecks.owners") { CoupleChecks().owners() }
+run("SeniorsChecks.formulas") { SeniorsChecks().formulas() }
+run("SeniorsChecks.inTheForecast") { SeniorsChecks().inTheForecast() }
 run("AutoPlanChecks.grossUp") { AutoPlanChecks().grossUp() }
 run("AutoPlanChecks.timeline") { AutoPlanChecks().timeline() }
 run("AutoPlanChecks.helpers") { AutoPlanChecks().helpers() }

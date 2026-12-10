@@ -43,6 +43,8 @@ Pick your province or territory when you set up, or later in Settings.
 | Holidays, and the dates pay and payments move to | Every province and territory |
 | Pay and income tax | Every province and territory but Quebec |
 | Tax in retirement | Every province and territory but Quebec, with each one's age and pension income amounts |
+| GIS | Everywhere |
+| The province's own benefit for seniors with low income | Alberta, Ontario and Saskatchewan |
 | Quebec's own tax return, QPP and QPIP | Not built |
 
 A partner can be added to the retirement plan, with their own CPP, OAS, pensions and tax return, and pension income

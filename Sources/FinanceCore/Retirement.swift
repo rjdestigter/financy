@@ -208,6 +208,88 @@ public struct Partner: Codable, Hashable, Sendable {
     }
 }
 
+/// Who in a household gets OAS, which sets how GIS and the provincial supplements are worked out.
+public enum Pensioners: Sendable {
+    /// No partner.
+    case single
+    /// A couple, both getting OAS.
+    case both
+    /// A couple, only this one getting OAS.
+    case one
+}
+
+/// GIS and the main provincial supplements for seniors with low income, a month for each person who gets them, in
+/// today's dollars. None of them is taxed. Each goes by the year before's income: income for tax less OAS (a
+/// couple's together), less part of any pay.
+public enum SeniorsSupplements {
+    /// GIS for October to December 2026, in the Old Age Security Act's two parts (s. 12 and 12.1): a base, less half
+    /// the "monthly base income", and a top-up, less a quarter of it above $2,000 a year (a couple's: $4,000). Fitted
+    /// to the published maximums ($1,138.90 single, $685.56 each for a couple) and checked against Ontario's GAINS
+    /// rate tables, which list GIS by income.
+    static let gisBase = (single: 962.49, couple: 635.57)
+    static let gisTopUp = (single: 176.41, couple: 49.99)
+    /// The full OAS a month at 65 to 74 (October to December 2026): half of it comes off a couple's monthly base
+    /// income when only one gets OAS.
+    static let oasFull = 762.50
+
+    /// The Act's "monthly base income": a single person's income a month; half a couple's; and with a partner who
+    /// doesn't get OAS, half the couple's less half the full OAS.
+    public static func baseIncome(_ income: Double, _ who: Pensioners) -> Double {
+        switch who {
+        case .single: max(0, income) / 12
+        case .both: max(0, income) / 24
+        case .one: max(0, max(0, income) / 24 - oasFull / 2)
+        }
+    }
+
+    /// GIS a month, by last year's income for GIS (a couple's together).
+    public static func gis(income: Double, _ who: Pensioners) -> Double {
+        let base = who == .both ? gisBase.couple : gisBase.single, topUp = who == .both ? gisTopUp.couple : gisTopUp.single
+        let from = who == .single ? 2_000.0 : 4_000.0, share = who == .single ? 12.0 : 24.0
+        return max(0, base - baseIncome(income, who) / 2) + max(0, topUp - max(0, income - from) / share / 4)
+    }
+
+    /// Income for GIS from one person's pay: the first $5,000 and half the next $10,000 don't count.
+    public static func payExempt(_ pay: Double) -> Double {
+        min(5_000, max(0, pay)) + min(5_000, max(0, pay - 5_000) / 2)
+    }
+
+    /// The province's own supplement a month, where it's built: its name and amount. `income` is the income for GIS;
+    /// `albertaIncome` is Alberta's, where only up to $3,600 of pay doesn't count.
+    /// - Alberta Seniors Benefit (rates from July 1, 2026): for anyone getting OAS, $3,946 a year single less 17.14% of
+    ///   income, or $5,918 for a couple both getting OAS less 17.17% of theirs, at home or renting. A senior whose
+    ///   partner isn't 65 yet has rates of their own that aren't published, so it's left out.
+    /// - Ontario GAINS (July 2026 to June 2027): with GIS, $92 less a quarter of the monthly base income.
+    /// - Saskatchewan Seniors Income Plan (rates from July 1, 2023, income levels October 1, 2026): with GIS, $360 single,
+    ///   $325 each for a couple both on OAS and $360 with a partner who isn't, down in a straight line to nothing at
+    ///   $4,560, $7,440 and $11,808 a year. Only the ends are published.
+    public static func provincial(_ p: Province, income: Double, albertaIncome: Double, _ who: Pensioners,
+                                  gis: Double) -> (name: String, monthly: Double)? {
+        switch p {
+        case .alberta:
+            let yearly: Double? = switch who {
+            case .single: 3_946 - 0.1714 * max(0, albertaIncome)
+            case .both: (5_918 - 0.1717 * max(0, albertaIncome)) / 2
+            case .one: nil
+            }
+            return yearly.map { ("Alberta Seniors Benefit", max(0, $0) / 12) }
+        case .ontario:
+            guard gis > 0 else { return nil }
+            return ("Ontario GAINS", max(0, 92 - baseIncome(income, who) / 4))
+        case .saskatchewan:
+            guard gis > 0 else { return nil }
+            let (most, zero): (Double, Double) = switch who {
+            case .single: (360, 4_560)
+            case .both: (325, 7_440)
+            case .one: (360, 11_808)
+            }
+            return ("Saskatchewan Seniors Income Plan", most * max(0, 1 - max(0, income) / zero))
+        default:
+            return nil
+        }
+    }
+}
+
 /// One stretch of what you want to live on: an amount a month after tax, in today's dollars, from an age.
 public struct SpendingPhase: Codable, Hashable, Sendable, Identifiable {
     public var id: UUID
@@ -530,6 +612,8 @@ public struct RetirementYear: Hashable, Sendable, Identifiable {
     public var cpp: Cents = 0
     public var oas: Cents = 0
     public var pensions: Cents = 0
+    /// GIS and the province's supplement for seniors: not taxed.
+    public var supplements: Cents = 0
     /// Withdrawals from savings, before tax.
     public var savings: Cents = 0
     /// What your withdrawal periods asked for that year, before tax; more than `savings` once savings run out.
@@ -553,7 +637,7 @@ public struct RetirementYear: Hashable, Sendable, Identifiable {
     /// What it put away above the cushion.
     public var putAway: Cents = 0
     public var id: Int { age }
-    public var total: Cents { work + cpp + oas + pensions + savings }
+    public var total: Cents { work + cpp + oas + pensions + supplements + savings }
     public var afterTax: Cents { total - tax }
 }
 
@@ -992,6 +1076,8 @@ extension AppData {
                     years[i].spending -= real
                 } else if it.id.hasPrefix("retire|away|") {
                     years[i].putAway -= real
+                } else if it.id.hasPrefix("retire|GIS|") || it.id.hasPrefix("retire|Supplement|") {
+                    years[i].supplements += real
                 } else if it.id.hasPrefix("retire|HomeSold|") {
                     sold = it
                 } else if it.id.hasPrefix("retire|HomeSale|") {

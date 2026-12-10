@@ -274,6 +274,10 @@ struct RetirementSources: View {
                      + (plan.partner == nil ? "" : " You and \(plan.partnerName) each have your own return, with pension income split between you when it lowers your tax together."))
                 line("CPP rules", "0.6% less for each month started before 65 (from 60), 0.7% more for each month after (to 70); 39 of 47 contributory years count.")
                 line("OAS rules", "A 40th of the full amount for each year in Canada after 18; 0.6% more for each month started after 65 (to 70); 10% more from 75; paid back at 15% of income over the threshold.")
+                line("GIS and seniors' benefits", "The Guaranteed Income Supplement at the October to December 2026 rates, for anyone getting OAS, by the year before's income less OAS and part of any pay (a couple's together). "
+                     + (["AB": "the Alberta Seniors Benefit", "ON": "Ontario's GAINS", "SK": "Saskatchewan's Seniors Income Plan"][data.settings.home.rawValue].map { "Also \($0), by the same income. " }
+                        ?? "\(data.settings.home.name)'s own benefit for seniors isn't built in yet. ")
+                     + "None of it is taxed. The Allowance, for a partner aged 60 to 64, isn't included.")
                 line("One forecast", "Every year on this screen is read from the same forecast as Cash flow and the calendar, run to \(plan.lifeExpectancy): your income items until their end dates, what you live on and the money the plan moves, CPP, OAS and pensions by age, and selling the home. Savings grow at each account's \(f.scenario.label.lowercased()) rate the whole way. Amounts are turned into today's dollars at \(PercentField.render(plan.inflation))% inflation.")
                 line("Work income", f.workEnds.map { "Pay and other scheduled income, before tax, until each item's end date; the last ends \($0.medium)." } ?? "Pay and other scheduled income, before tax. None of it has an end date, so it carries on.")
                 line("Not included", "TFSA and RRSP contribution room, and the tax on RRSP withdrawals before 65 beyond the brackets.")

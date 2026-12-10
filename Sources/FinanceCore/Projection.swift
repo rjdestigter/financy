@@ -574,6 +574,13 @@ public enum ProjectionEngine {
         } ?? []
         let minimumDay = min(max(automatic ? (plan?.moves?.day ?? 1) : d.day, 1), 28)
 
+        // GIS and the province's supplement, paid with OAS to whoever gets it, by the year before's income. That's only
+        // known once the year's over, so the first year goes by next year's income as scheduled (pensions, CPP, pay),
+        // before anything's taken from savings.
+        let seniors: [AppData.RetirementBenefits] = plan.map { [data.retirementBenefits($0, today: today)] + (data.partnerBenefits($0, today: today).map { [$0] } ?? []) } ?? []
+        let firstTest = r.testIncome(year: today.year + 1, today: today)
+        var tests: [Int: [(net: Double, pay: Double)]] = [:]
+
         /// Money put into an account today by something worked out on the day.
         func credit(_ k: Int, _ i: Int, _ amount: Cents, after current: Int) {
             if k > current { delta[k][i] += amount } else { bal[k] += amount }
@@ -745,6 +752,33 @@ public enum ProjectionEngine {
                     }
                 }
             }
+            if d.day == 27, let plan, let c = intoSlot, !seniors.isEmpty {
+                let gets = seniors.map { $0.oas($0.plan.age(on: d)) > 0 }
+                if gets.contains(true) {
+                    let year = d.year - 1 > today.year ? d.year - 1 : today.year + 1
+                    let test = year == today.year + 1 ? firstTest : (tests[year] ?? r.testIncome(year: year, today: today))
+                    tests[year] = test
+                    let people = test.prefix(seniors.count)
+                    let income = max(0, people.reduce(0) { $0 + $1.net - SeniorsSupplements.payExempt($1.pay) })
+                    let alberta = max(0, people.reduce(0) { $0 + $1.net - min($1.pay, 3_600) })
+                    for (who, getsOAS) in gets.enumerated() where getsOAS {
+                        let h: Pensioners = seniors.count == 1 ? .single : gets.allSatisfy { $0 } ? .both : .one
+                        let gis = SeniorsSupplements.gis(income: income, h)
+                        let province = SeniorsSupplements.provincial(data.settings.home, income: income, albertaIncome: alberta, h, gis: gis)
+                        for (key, name, monthly) in [("GIS", "GIS", gis), ("Supplement", province?.name ?? "", province?.monthly ?? 0)] where monthly > 0 {
+                            let amount = Cents((monthly * 100 * r.inflated(d, today)).rounded())
+                            guard amount > 0 else { continue }
+                            bal[c] += amount
+                            made.append(ProjectedItem(id: "retire|\(key)|\(who == 1 ? "partner|" : "")\(d)", date: d, nominal: d,
+                                                      name: who == 1 ? plan.partnerItem(name) : name,
+                                                      detail: "Not taxed; by the year before's income, from your retirement plan",
+                                                      accountID: list[c].id, amount: amount, toAccountID: nil,
+                                                      categoryID: data.categories.first { $0.isIncome && $0.name == "Other income" }?.id,
+                                                      source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
+                        }
+                    }
+                }
+            }
             // What's needed for the year's minimum to be on track, after the plan's own withdrawals today.
             if d.day == minimumDay, intoSlot != nil {
                 for m in minimums where bal[m.k] > 0 {
@@ -874,6 +908,15 @@ struct RetirementForecastState {
     init(plan: RetirementPlan, into: UUID, order: [UUID], withhold: Bool, drawDetail: String? = nil) {
         self.plan = plan; self.into = into; self.order = order; self.withhold = withhold
         if let drawDetail { self.drawDetail = drawDetail }
+    }
+
+    /// A year's income for GIS and the provincial supplements, in today's dollars, for each person: income for tax
+    /// less OAS, and pay.
+    func testIncome(year: Int, today: Day) -> [(net: Double, pay: Double)] {
+        let f = inflated(Day(year, 7, 1), today)
+        return (income[year] ?? [Income(), Income()]).map { row in
+            (Double(row.taxable + row.other + row.pay - row.oas) / 100 / f, Double(row.pay) / 100 / f)
+        }
     }
 
     mutating func add(_ who: Int, _ year: Int, taxed: Bool = false, _ change: (inout Income) -> Void) {

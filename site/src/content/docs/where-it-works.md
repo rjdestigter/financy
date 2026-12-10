@@ -14,4 +14,7 @@ Your province or territory is shown under your first forecast, where you can cha
 
 ## Not built yet
 
+- Seniors' benefits from provinces and territories other than Alberta, Ontario and Saskatchewan. GIS is included
+  everywhere.
+- The Allowance, for a partner aged 60 to 64
 - TFSA and RRSP contribution room
