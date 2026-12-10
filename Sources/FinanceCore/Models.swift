@@ -266,6 +266,10 @@ public struct Category: Identifiable, Codable, Hashable, Sendable {
     public var budgetKind: BudgetKind? = nil
     /// A different plan for one month, keyed "2026-12", in place of `monthlyBudget`.
     public var monthPlans: [String: Cents]? = nil
+    /// `monthlyBudget` applies from this month ("2026-12") on; earlier months use `planHistory`. Nil: every month.
+    public var planSince: String? = nil
+    /// Plans used before `planSince`, keyed by the month each took effect ("0000-00": from the start).
+    public var planHistory: [String: Cents]? = nil
     /// For money set aside: the month its pot starts counting from, and what was in it then. With none, the pot counts
     /// from the first month there are transactions, starting empty.
     public var potStart: Day? = nil

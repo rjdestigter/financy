@@ -129,40 +129,36 @@ struct HistoryBars: View {
 /// Moves money into a category that's gone over, from one with room or from next month.
 struct CoverPopover: View {
     @Environment(Store.self) private var store
-    var node: BudgetNode
+    var envelope: BudgetEnvelope
     var budget: BudgetMonth
     var close: () -> Void
     private let choiceState = State<CoverSource?>(initialValue: nil)
     private var choice: CoverSource? { get { choiceState.wrappedValue } nonmutating set { choiceState.wrappedValue = newValue } }
 
     var body: some View {
-        let over = node.ownSpent + node.ownScheduled - node.ownPlanned
-        let options = budget.allNodes
-            .filter { $0.kind == .dayToDay && $0.id != node.id && $0.ownPlanned - $0.ownSpent - $0.ownScheduled > 0 }
-            .sorted { ($0.ownPlanned - $0.ownSpent - $0.ownScheduled) > ($1.ownPlanned - $1.ownSpent - $1.ownScheduled) }
-            .prefix(4)
+        let name = envelope.node.category.name
+        let over = -envelope.left
+        let options = budget.envelopes.filter { $0.id != envelope.id && $0.left > 0 }.sorted { $0.left > $1.left }.prefix(4)
         let next = budget.month.adding(months: 1)
-        let nextPlan = store.data.planned(node.category, in: next)
+        let nextPlan = store.data.planned(envelope.node.category, in: next)
         let picked = choice ?? options.first.map { .category($0.id) } ?? .nextMonth
         let amount: Cents = {
-            if case .category(let id) = picked, let o = budget.allNodes.first(where: { $0.id == id }) {
-                return min(over, o.ownPlanned - o.ownSpent - o.ownScheduled)
-            }
+            if case .category(let id) = picked, let o = budget.envelopes.first(where: { $0.id == id }) { return min(over, o.left) }
             return over
         }()
         VStack(alignment: .leading, spacing: 8) {
-            Text("\(node.category.name) is \(dollars(over)) over. Cover it from…").font(Typo.bodySemibold)
+            Text("\(name) is \(dollars(over)) over. Cover it from…").font(Typo.bodySemibold)
             Text("Only categories with room are listed. Nothing new is made up: the money moves.")
                 .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
             ForEach(Array(options), id: \.id) { o in
-                option(o.category.name, "\(dollars(o.ownPlanned - o.ownSpent - o.ownScheduled)) left", .category(o.id), picked)
+                option(o.node.category.name, "\(dollars(o.left)) left", .category(o.id), picked)
             }
-            option("\(next.monthName)'s \(node.category.name)", "\(dollars(nextPlan)) planned", .nextMonth, picked)
+            option("\(next.monthName)'s \(name)", "\(dollars(nextPlan)) planned", .nextMonth, picked)
             HStack(spacing: 8) {
                 Button("Cover \(dollars(amount))") {
-                    let name = optionName(picked, next: next)
-                    store.change("Covered \(dollars(amount)) of \(node.category.name) from \(name).") {
-                        $0.cover(node.id, amount: amount, in: budget.month, from: picked)
+                    let from = optionName(picked, next: next)
+                    store.change("Covered \(dollars(amount)) of \(name) from \(from).") {
+                        $0.cover(envelope.id, amount: amount, in: budget.month, from: picked)
                     }
                     close()
                 }
@@ -223,8 +219,8 @@ struct CloseMonthSheet: View {
         let nb = BudgetEngine.month(store.data, projection: store.projection, month: next)
         let options = choices(left: left, next: next, nb: nb)
         let picked = choice ?? options.first?.destination
-        let diffs = b.allNodes.filter { $0.kind == .dayToDay }
-            .map { (name: $0.category.name, diff: $0.ownPlanned - $0.ownSpent) }
+        let diffs = b.envelopes
+            .map { (name: $0.node.category.name, diff: $0.planned - $0.spent) }
             .filter { abs($0.diff) >= 2_500 }
             .sorted { abs($0.diff) > abs($1.diff) }
             .prefix(3)
@@ -336,11 +332,14 @@ struct BuildBudgetSheet: View {
 
     var body: some View {
         let b = BudgetEngine.month(store.data, projection: store.projection, month: month)
+        // An existing Cushion is its own row below, not a suggestion.
+        let existing = store.data.categories.first { $0.name == "Cushion" && $0.parentID == nil }
         let suggestions = BudgetEngine.suggestions(store.data, projection: store.projection, month: month)
+            .filter { $0.id != existing?.id }
         let typical = suggestions.reduce(0) { $0 + $1.typical }
         let defaultCushion = max(0, min(b.yoursToSpend - typical, typical / 10)) / 1_000 * 1_000
         let current = plans ?? Dictionary(uniqueKeysWithValues: suggestions.map { ($0.id, $0.typical) })
-        let cushionNow = cushion ?? (store.data.categories.contains { $0.name == "Cushion" } ? 0 : defaultCushion)
+        let cushionNow = cushion ?? existing.map { store.data.basePlan($0, in: month) } ?? defaultCushion
         let total = current.values.reduce(0, +) + cushionNow
         let fixedCount = b.allNodes.filter { $0.kind == .fixed && $0.hasOwnActivity }.count
         let from = month.adding(months: -3), to = month.adding(months: -1)
@@ -433,7 +432,7 @@ struct BuildBudgetSheet: View {
                         let chosen = suggestions.map { ($0, current[$0.id] ?? 0) }
                         let c = cushionNow
                         store.change("Planned \(dollars(total)) a month for day to day.") {
-                            BudgetEngine.apply(chosen, cushion: c, to: &$0)
+                            BudgetEngine.apply(chosen, cushion: c, from: month, to: &$0)
                         }
                         dismiss()
                     }

@@ -289,6 +289,11 @@ run("BudgetPlanChecks.closing") { BudgetPlanChecks().closing() }
 run("BudgetPlanChecks.pots") { BudgetPlanChecks().pots() }
 run("BudgetPlanChecks.planning") { BudgetPlanChecks().planning() }
 run("BudgetPlanChecks.fromHistory") { BudgetPlanChecks().fromHistory() }
+run("BudgetPlanChecks.datedPlans") { BudgetPlanChecks().datedPlans() }
+run("BudgetPlanChecks.potFunding") { BudgetPlanChecks().potFunding() }
+run("BudgetPlanChecks.mergingKeepsTheBook") { BudgetPlanChecks().mergingKeepsTheBook() }
+run("BudgetPlanChecks.buildingABudget") { BudgetPlanChecks().buildingABudget() }
+run("BudgetPlanChecks.partlyFiled") { BudgetPlanChecks().partlyFiled() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }

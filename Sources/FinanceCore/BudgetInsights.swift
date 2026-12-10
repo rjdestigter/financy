@@ -81,6 +81,8 @@ public struct BudgetSuggestion: Identifiable, Sendable {
 /// Spending this month with no category, and the category its payee went under last time.
 public struct UnfiledSpending: Identifiable, Sendable {
     public var transaction: Transaction
+    /// The part with no category (all of it, unless it's split and some lines are filed).
+    public var amount: Cents
     public var suggestion: UUID?
     public var id: UUID { transaction.id }
 }
@@ -110,8 +112,8 @@ extension BudgetEngine {
             if spent > expected + slack {
                 // The category furthest past where it would be on pace.
                 let fraction = Double(dayOfMonth) / Double(days)
-                let worst = b.allNodes.filter { $0.kind == .dayToDay }
-                    .map { (name: $0.category.name, past: $0.ownSpent - Int(Double($0.ownPlanned) * fraction)) }
+                let worst = b.envelopes
+                    .map { (name: $0.node.category.name, past: $0.spent - Int(Double($0.planned) * fraction)) }
                     .max { $0.past < $1.past }
                 status = .fast(by: spent - expected, mostly: (worst?.past ?? 0) > 0 ? worst?.name : nil)
             } else if spent < expected - slack {
@@ -146,13 +148,15 @@ extension BudgetEngine {
         }
         let ids = Set(potCats.map(\.id))
         guard !ids.isEmpty else { return [] }
+        let savings = data.savingsRules
         // Spending under each pot, by month.
         var spent: [UUID: [Day: Cents]] = [:]
         var firstMonth: Day?
         for t in data.transactions where !mortgageAccounts.contains(t.accountID) {
             let tm = t.date.firstOfMonth
             if firstMonth.map({ tm < $0 }) ?? true { firstMonth = tm }
-            guard t.date.firstOfMonth <= m else { continue }
+            // Money moved into savings is set aside, not spent from a pot.
+            guard t.date.firstOfMonth <= m, t.ruleID.map({ savings[$0] == nil }) ?? true else { continue }
             for a in t.allocations {
                 guard let c = a.categoryID, ids.contains(c) else { continue }
                 spent[c, default: [:]][tm, default: 0] += -a.amount
@@ -162,7 +166,10 @@ extension BudgetEngine {
         for c in potCats {
             // Only a category that's planned or spent from holds a pot: a heading with categories inside it doesn't.
             let own = spent[c.id] ?? [:]
-            guard c.monthlyBudget != 0 || !own.isEmpty || c.potOpening != nil else { continue }
+            let funded = c.monthlyBudget != 0 || c.potOpening != nil
+                || (c.monthPlans ?? [:]).values.contains { $0 != 0 } || (c.planHistory ?? [:]).values.contains { $0 != 0 }
+                || data.budgetMentions(c.id)
+            guard funded || !own.isEmpty else { continue }
             let start = c.potStart?.firstOfMonth ?? firstMonth ?? m
             var balance = c.potOpening ?? 0
             var cur = start
@@ -181,7 +188,8 @@ extension BudgetEngine {
                 target = amount; due = next.date
                 // Months still to set aside before it's due, counting the month it's due in.
                 let months = max(monthsBetween(m, next.date.firstOfMonth), 0)
-                let byThen = balance + c.monthlyBudget * months
+                let toCome = months == 0 ? 0 : (1...months).reduce(0) { $0 + data.planned(c, in: m.adding(months: $1)) }
+                let byThen = balance + toCome
                 short = max(amount - byThen, 0)
                 if short > 0 && months > 0 { needed = (amount - balance + months - 1) / months }
             }
@@ -198,10 +206,11 @@ extension BudgetEngine {
         let mortgageAccounts = Set(data.accounts.filter { $0.kind == .mortgage }.map(\.id))
         var firstMonth: Day?
         var byMonth: [Day: Cents] = [:]
+        let savings = data.savingsRules
         for t in data.transactions where !mortgageAccounts.contains(t.accountID) {
             let tm = t.date.firstOfMonth
             if firstMonth.map({ tm < $0 }) ?? true { firstMonth = tm }
-            guard tm >= from && tm < m else { continue }
+            guard tm >= from && tm < m, t.ruleID.map({ savings[$0] == nil }) ?? true else { continue }
             for a in t.allocations {
                 guard let c = a.categoryID, categories.contains(c) else { continue }
                 byMonth[tm, default: 0] += -a.amount
@@ -218,34 +227,49 @@ extension BudgetEngine {
     /// Categories with others inside them are planned as one, with everything inside counted.
     public static func suggestions(_ data: AppData, projection p: Projection, month: Day) -> [BudgetSuggestion] {
         let b = BudgetEngine.month(data, projection: p, month: month)
-        return b.groups(.dayToDay).map { g in
-            let ids = Set(g.flattened.filter { $0.kind == .dayToDay }.map(\.id) + [g.id])
-            let h = history(data, categories: ids, before: month, months: 3)
-            let s = h.months.map(\.spent).sorted()
-            let mid = s.isEmpty ? 0 : s[s.count / 2]
-            return BudgetSuggestion(category: g.category, typical: max(0, (mid + 999) / 1_000 * 1_000), covers: ids)
+        // Each day-to-day category with no day-to-day category above it, with the day-to-day ones below it that are
+        // reached without passing through bills or set-asides.
+        func reach(_ n: BudgetNode) -> [UUID] { [n.id] + n.children.filter { $0.kind == .dayToDay }.flatMap(reach) }
+        var out: [BudgetSuggestion] = []
+        func walk(_ n: BudgetNode, underDayToDay: Bool) {
+            if n.kind == .dayToDay && !underDayToDay {
+                let ids = Set(reach(n))
+                let h = history(data, categories: ids, before: month, months: 3)
+                let s = h.months.map(\.spent).sorted()
+                let mid = s.isEmpty ? 0 : s[s.count / 2]
+                out.append(BudgetSuggestion(category: n.category, typical: max(0, (mid + 999) / 1_000 * 1_000), covers: ids))
+            }
+            for c in n.children { walk(c, underDayToDay: n.kind == .dayToDay) }
         }
+        for g in b.groups { walk(g, underDayToDay: false) }
+        return out
     }
 
     /// Plans day-to-day spending from what was spent: each suggestion goes on its category, and anything inside it
     /// is planned as part of it. A cushion for surprises is added as a category of its own when asked for.
-    public static func apply(_ plans: [(suggestion: BudgetSuggestion, amount: Cents)], cushion: Cents, to data: inout AppData) {
+    /// Plans start in `month`; earlier months keep theirs, and later months planned on their own follow these.
+    public static func apply(_ plans: [(suggestion: BudgetSuggestion, amount: Cents)], cushion: Cents, from month: Day,
+                             to data: inout AppData) {
+        let key = AppData.monthKey(month)
+        func plan(_ id: UUID, _ amount: Cents) {
+            data.setBasePlan(id, to: max(amount, 0), month: month, onlyThisMonth: false)
+            guard let i = data.categories.firstIndex(where: { $0.id == id }) else { return }
+            let earlier = (data.categories[i].monthPlans ?? [:]).filter { $0.key < key }
+            data.categories[i].monthPlans = earlier.isEmpty ? nil : earlier
+        }
         for (s, amount) in plans {
             for id in s.covers {
-                guard let i = data.categories.firstIndex(where: { $0.id == id }) else { continue }
-                data.categories[i].monthlyBudget = id == s.id ? max(amount, 0) : 0
-                // Kept where they are: a category planned as part of another stays day to day without a plan of its own.
-                if id != s.id { data.categories[i].budgetKind = .dayToDay }
+                plan(id, id == s.id ? amount : 0)
+                // Kept where they are: a category planned as part of another stays day to day, sharing its plan.
+                if id != s.id, let i = data.categories.firstIndex(where: { $0.id == id }) { data.categories[i].budgetKind = .dayToDay }
             }
         }
-        if cushion > 0 {
-            if let i = data.categories.firstIndex(where: { $0.name == "Cushion" && $0.parentID == nil }) {
-                data.categories[i].monthlyBudget = cushion
-            } else if let id = data.addCategory(name: "Cushion", under: nil),
-                      let i = data.categories.firstIndex(where: { $0.id == id }) {
-                data.categories[i].monthlyBudget = cushion
-                data.categories[i].budgetKind = .dayToDay
-            }
+        if let c = data.categories.first(where: { $0.name == "Cushion" && $0.parentID == nil }) {
+            plan(c.id, cushion)
+        } else if cushion > 0, let id = data.addCategory(name: "Cushion", under: nil),
+                  let i = data.categories.firstIndex(where: { $0.id == id }) {
+            data.categories[i].monthlyBudget = cushion
+            data.categories[i].budgetKind = .dayToDay
         }
     }
 
@@ -260,12 +284,16 @@ extension BudgetEngine {
             let k = key(t.payee)
             if lastFiled[k].map({ $0.day <= t.date }) ?? true { lastFiled[k] = (t.date, c) }
         }
+        let savings = data.savingsRules
         return data.transactions.filter { t in
-            t.date >= first && t.date <= last && !t.isTransfer && !t.isFiled && t.amount < 0
-                && !mortgageAccounts.contains(t.accountID)
+            t.date >= first && t.date <= last && !t.isTransfer && !t.isFiled && !mortgageAccounts.contains(t.accountID)
+                && t.ruleID.map({ savings[$0] == nil }) ?? true
         }
         .sorted { $0.date > $1.date }
-        .map { UnfiledSpending(transaction: $0, suggestion: lastFiled[key($0.payee)]?.category) }
+        .compactMap { t in
+            let open = t.allocations.reduce(0) { $0 + ($1.categoryID == nil && $1.amount < 0 ? -$1.amount : 0) }
+            return open > 0 ? UnfiledSpending(transaction: t, amount: open, suggestion: lastFiled[key(t.payee)]?.category) : nil
+        }
     }
 }
 

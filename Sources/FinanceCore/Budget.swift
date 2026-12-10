@@ -63,6 +63,21 @@ public struct BudgetNode: Identifiable, Hashable, Sendable {
     public var flattened: [BudgetNode] { [self] + children.flatMap(\.flattened) }
 }
 
+/// A day-to-day plan and the spending it covers: a category with a plan of its own, and the day-to-day categories
+/// inside it that have none, which share it.
+public struct BudgetEnvelope: Identifiable, Hashable, Sendable {
+    public var node: BudgetNode
+    public var planned: Cents
+    public var spent: Cents
+    public var scheduled: Cents
+    /// The category and those sharing its plan.
+    public var categories: [UUID]
+    public var id: UUID { node.id }
+    public var left: Cents { planned - spent - scheduled }
+    /// How many categories inside it share its plan.
+    public var sharing: Int { categories.count - 1 }
+}
+
 /// Money a scheduled transfer moves into savings or an investment account this month.
 public struct SavingsLine: Identifiable, Hashable, Sendable {
     public var id: String
@@ -117,6 +132,31 @@ public struct BudgetMonth: Sendable {
     /// Yours to spend that no day-to-day category is planned for yet (negative: the plans come to more).
     public var unplanned: Cents { yoursToSpend - dayToDayPlanned }
     public var daysInMonth: Int { Day.daysIn(month.year, month.month) }
+
+    /// Day-to-day plans, in category order. A day-to-day category with no plan of its own shares the plan of the
+    /// nearest day-to-day category above it that has one, so a group planned as a whole is judged as a whole.
+    public var envelopes: [BudgetEnvelope] {
+        var out: [BudgetEnvelope] = []
+        func walk(_ n: BudgetNode, holder: Int?) {
+            var h: Int? = nil
+            if n.kind == .dayToDay {
+                if let holder, n.ownPlanned == 0 {
+                    out[holder].spent += n.ownSpent
+                    out[holder].scheduled += n.ownScheduled
+                    out[holder].categories.append(n.id)
+                    h = holder
+                } else {
+                    out.append(BudgetEnvelope(node: n, planned: n.ownPlanned, spent: n.ownSpent, scheduled: n.ownScheduled,
+                                              categories: [n.id]))
+                    h = out.count - 1
+                }
+            }
+            for c in n.children { walk(c, holder: h) }
+        }
+        for g in groups { walk(g, holder: nil) }
+        // A heading with nothing of its own and nothing sharing it isn't a plan.
+        return out.filter { $0.planned != 0 || $0.spent != 0 || $0.scheduled != 0 || $0.node.children.isEmpty }
+    }
 }
 
 /// Something that counts toward a category in a month: a transaction, one line of a split one, or a scheduled item.
@@ -140,8 +180,11 @@ public enum BudgetEngine {
         let first = month.firstOfMonth, last = month.lastOfMonth
         var out: [BudgetEntry] = []
         let mortgageAccounts = Set(data.accounts.filter { $0.kind == .mortgage }.map(\.id))
-        // The mortgage account's side of a payment isn't counted: the payment is, where the money left.
-        for t in data.transactions where t.date >= first && t.date <= last && !mortgageAccounts.contains(t.accountID) {
+        let savings = data.savingsRules
+        // The mortgage account's side of a payment isn't counted: the payment is, where the money left. Nor is money
+        // moved into savings, which is set aside.
+        for t in data.transactions where t.date >= first && t.date <= last && !mortgageAccounts.contains(t.accountID)
+            && t.ruleID.map({ savings[$0] == nil }) ?? true {
             for (i, a) in t.allocations.enumerated() {
                 guard let c = a.categoryID, categories.contains(c), a.amount != 0 else { continue }
                 out.append(BudgetEntry(id: "\(t.id)|\(i)", date: t.date, payee: t.payee,
@@ -153,6 +196,7 @@ public enum BudgetEngine {
         out.sort { $0.date > $1.date }
         var scheduled: [BudgetEntry] = []
         for it in p.items where it.date >= max(first, p.today) && it.date <= last {
+            if case .rule(let r) = it.source, savings[r] != nil { continue }
             for (i, a) in it.allocations.enumerated() {
                 guard let c = a.categoryID, categories.contains(c), a.amount != 0 else { continue }
                 scheduled.append(BudgetEntry(id: "\(it.id)|\(i)", date: it.date, payee: it.name,
@@ -303,8 +347,18 @@ extension AppData {
     /// A category's own plan for a month: that month's plan if it has one, otherwise its monthly budget, plus what
     /// covering overspending moved into or out of it.
     public func planned(_ c: Category, in month: Day) -> Cents {
-        let base = c.monthPlans?[AppData.monthKey(month)] ?? c.monthlyBudget
-        return base + (budgetBook?.total(.plan(c.id), in: month) ?? 0)
+        basePlan(c, in: month) + (budgetBook?.total(.plan(c.id), in: month) ?? 0)
+    }
+
+    /// The plan you set for a month, before covering: its own plan, otherwise the plan in place then.
+    public func basePlan(_ c: Category, in month: Day) -> Cents {
+        let key = AppData.monthKey(month)
+        if let v = c.monthPlans?[key] { return v }
+        if let since = c.planSince, key < since, let h = c.planHistory, !h.isEmpty {
+            let keys = h.keys.sorted()
+            return h[keys.last { $0 <= key } ?? keys[0]] ?? c.monthlyBudget
+        }
+        return c.monthlyBudget
     }
 
     /// Money moved into a month's day-to-day spending from another month, or out of it.

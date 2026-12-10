@@ -114,23 +114,57 @@ extension AppData {
         record(adj, closing: closing)
     }
 
-    /// Sets a category's plan: from `month` on (its monthly budget), or for that month only.
+    /// Sets a category's plan: from `month` on (its monthly budget), or for that month only. Months before it keep
+    /// the plan they had.
     public mutating func setPlan(_ category: UUID, to amount: Cents, month: Day, onlyThisMonth: Bool) {
-        guard let i = categories.firstIndex(where: { $0.id == category }) else { return }
-        let key = AppData.monthKey(month)
         // What covering moved in or out stays on top of the plan you set.
         let moved = budgetBook?.total(.plan(category), in: month) ?? 0
-        let base = max(amount - moved, 0)
+        setBasePlan(category, to: max(amount - moved, 0), month: month, onlyThisMonth: onlyThisMonth)
+    }
+
+    /// Sets the plan you set for a category, before covering.
+    public mutating func setBasePlan(_ category: UUID, to base: Cents, month: Day, onlyThisMonth: Bool) {
+        guard let i = categories.firstIndex(where: { $0.id == category }) else { return }
+        let key = AppData.monthKey(month)
+        var c = categories[i]
         if onlyThisMonth {
-            var plans = categories[i].monthPlans ?? [:]
+            var plans = c.monthPlans ?? [:]
             plans[key] = base
-            categories[i].monthPlans = plans
+            c.monthPlans = plans
         } else {
-            categories[i].monthlyBudget = base
+            // The plan in place before this month is kept for the months before it.
+            var history = (c.planHistory ?? [:]).filter { $0.key < key }
+            if let since = c.planSince {
+                if since < key { history[since] = c.monthlyBudget }
+            } else if c.monthlyBudget != base {
+                history["0000-00"] = c.monthlyBudget
+            }
+            c.planHistory = history.isEmpty ? nil : history
+            c.planSince = history.isEmpty ? nil : key
+            c.monthlyBudget = base
             // A month planned on its own keeps its plan; this month follows the new one.
-            categories[i].monthPlans?[key] = nil
-            if categories[i].monthPlans?.isEmpty == true { categories[i].monthPlans = nil }
+            c.monthPlans?[key] = nil
+            if c.monthPlans?.isEmpty == true { c.monthPlans = nil }
         }
+        categories[i] = c
+    }
+
+    /// Whether covering or closing a month refers to this category, so it can't be deleted.
+    public func budgetMentions(_ category: UUID) -> Bool {
+        budgetBook?.adjustments.contains { $0.target == .plan(category) || $0.target == .pot(category) } ?? false
+    }
+
+    /// After merging categories: what covering and closing moved to or from `from` now belongs to `into`.
+    mutating func moveBudgetBook(from: UUID, into: UUID) {
+        guard var book = budgetBook else { return }
+        for i in book.adjustments.indices {
+            switch book.adjustments[i].target {
+            case .plan(from): book.adjustments[i].target = .plan(into)
+            case .pot(from): book.adjustments[i].target = .pot(into)
+            default: break
+            }
+        }
+        budgetBook = book
     }
 
     /// Moves a category to another part of the Budget screen, or back to where the app would put it (`nil`).

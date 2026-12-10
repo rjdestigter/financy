@@ -206,12 +206,116 @@ struct BudgetPlanChecks {
         let s = BudgetEngine.suggestions(h.data, projection: p, month: today)
         let food = s.first { $0.category.name == "Food" }
         expect(food?.typical == 58_000 && food?.covers.contains(h.groceries) == true, "\(String(describing: food?.typical))")
-        BudgetEngine.apply(s.map { ($0, $0.typical) }, cushion: 15_000, to: &h.data)
+        BudgetEngine.apply(s.map { ($0, $0.typical) }, cushion: 15_000, from: today, to: &h.data)
         expect(h.data.category(h.groceries)?.monthlyBudget == 0 && h.data.categories.first { $0.name == "Food" }?.monthlyBudget == 58_000)
         expect(h.data.categories.first { $0.name == "Cushion" }?.monthlyBudget == 15_000)
         let unfiled = BudgetEngine.unfiled(h.data, month: today)
         expect(unfiled.count == 1 && unfiled[0].suggestion == h.groceries, "\(unfiled.map(\.suggestion))")
         h.data.file(unfiled[0].transaction.id, under: h.groceries)
         expect(BudgetEngine.unfiled(h.data, month: today).isEmpty)
+    }
+
+    /// Changing a plan from a month on leaves the months before it as they were.
+    func datedPlans() {
+        var h = household()
+        let nov = Day(2026, 11, 1), jan = Day(2027, 1, 1)
+        h.data.setPlan(h.insurance, to: 30_000, month: today, onlyThisMonth: false)
+        let c = h.data.category(h.insurance)!
+        expect(h.data.planned(c, in: nov) == 10_000 && h.data.planned(c, in: today) == 30_000 && h.data.planned(c, in: jan) == 30_000)
+        let p = ProjectionEngine.project(h.data, today: today)
+        let pot = BudgetEngine.pots(h.data, projection: p, month: today).first { $0.id == h.insurance }!
+        expect(pot.balance == 3 * 10_000 + 30_000, "\(pot.balance)")
+        // A second change keeps both earlier plans.
+        h.data.setPlan(h.insurance, to: 5_000, month: jan, onlyThisMonth: false)
+        let c2 = h.data.category(h.insurance)!
+        expect(h.data.planned(c2, in: nov) == 10_000 && h.data.planned(c2, in: today) == 30_000 && h.data.planned(c2, in: jan) == 5_000)
+        // Going back to an earlier month replaces what came after it.
+        h.data.setPlan(h.insurance, to: 20_000, month: nov, onlyThisMonth: false)
+        let c3 = h.data.category(h.insurance)!
+        expect(h.data.planned(c3, in: Day(2026, 10, 1)) == 10_000 && h.data.planned(c3, in: today) == 20_000
+               && h.data.planned(c3, in: jan) == 20_000)
+    }
+
+    /// Pots count only what's spent from them, are listed whenever they're funded, and count each month's plan.
+    func potFunding() {
+        var h = household()
+        let jan = Day(2027, 1, 1)
+        // A transfer into savings filed under the pot isn't spending from it.
+        if let i = h.data.rules.firstIndex(where: { $0.name == "To savings" }) {
+            h.data.rules[i].categoryID = h.insurance
+            h.data.transactions.append(Transaction(accountID: h.chequing, date: Day(2026, 11, 21), payee: "To savings",
+                                                   amount: -50_000, categoryID: h.insurance, ruleID: h.data.rules[i].id,
+                                                   fulfills: Day(2026, 11, 21)))
+        }
+        var p = ProjectionEngine.project(h.data, today: today)
+        var pot = BudgetEngine.pots(h.data, projection: p, month: today).first { $0.id == h.insurance }!
+        expect(pot.balance == 40_000, "savings aren't spent from the pot: \(pot.balance)")
+        expect(BudgetEngine.history(h.data, categories: [h.insurance], before: today).months.allSatisfy { $0.spent == 0 })
+        expect(BudgetEngine.entries(h.data, projection: p, month: Day(2026, 11, 1), categories: [h.insurance]).isEmpty)
+        // A one-month plan in January counts toward what's due in March.
+        h.data.setPlan(h.insurance, to: 70_000, month: jan, onlyThisMonth: true)
+        p = ProjectionEngine.project(h.data, today: today)
+        pot = BudgetEngine.pots(h.data, projection: p, month: today).first { $0.id == h.insurance }!
+        expect(pot.short == 0, "\(pot.short)")
+        // A pot funded only by one month's plan is still listed.
+        let gifts = h.data.addCategory(name: "Gifts", under: nil)!
+        h.data.setKind(gifts, .irregular)
+        h.data.setPlan(gifts, to: 5_000, month: today, onlyThisMonth: true)
+        expect(BudgetEngine.pots(h.data, projection: p, month: today).contains { $0.id == gifts && $0.balance == 5_000 })
+    }
+
+    /// Merging a category carries what was covered or closed into it; deleting one it refers to isn't allowed.
+    func mergingKeepsTheBook() {
+        var h = household()
+        let nov = Day(2026, 11, 1)
+        let other = h.data.addCategory(name: "Home insurance", under: nil)!
+        h.data.setKind(other, .irregular)
+        h.data.closeMonth(nov, leftover: 10_000, to: .pot(h.insurance), label: "Car insurance")
+        expect(!h.data.canDeleteCategory(h.insurance) || h.data.usage(of: h.insurance).total > 0)
+        let p = ProjectionEngine.project(h.data, today: today)
+        let before = BudgetEngine.pots(h.data, projection: p, month: today).first { $0.id == h.insurance }!.balance
+        h.data.mergeCategory(h.insurance, into: other)
+        let after = BudgetEngine.pots(h.data, projection: ProjectionEngine.project(h.data, today: today), month: today)
+            .first { $0.id == other }
+        expect(after?.balance == before, "\(String(describing: after?.balance)) \(before)")
+        let fresh = h.data.addCategory(name: "Boat", under: nil)!
+        h.data.cover(h.fun, amount: 1_000, in: today, from: .category(fresh))
+        expect(!h.data.canDeleteCategory(fresh), "a category money moved from can't be deleted")
+    }
+
+    /// Building a budget plans from the chosen month on, plans groups as one, and never plans bills.
+    func buildingABudget() {
+        var h = household()
+        let nov = Day(2026, 11, 1), jan = Day(2027, 1, 1)
+        h.data.setPlan(h.groceries, to: 70_000, month: jan, onlyThisMonth: true)
+        let p = ProjectionEngine.project(h.data, today: today)
+        let s = BudgetEngine.suggestions(h.data, projection: p, month: today)
+        BudgetEngine.apply(s.map { ($0, $0.typical) }, cushion: 0, from: today, to: &h.data)
+        let g = h.data.category(h.groceries)!
+        expect(h.data.planned(g, in: nov) == 60_000 && h.data.planned(g, in: today) == 0 && h.data.planned(g, in: jan) == 0,
+               "earlier months keep their plan; later one-month plans give way")
+        // Groceries shares Food's plan.
+        let b = month(h)
+        let food = b.envelopes.first { $0.node.category.name == "Food" }
+        expect(food?.planned == 58_000 && food?.spent == 15_000 && food?.categories.contains(h.groceries) == true,
+               "\(String(describing: food?.spent))")
+        expect(!b.envelopes.contains { $0.id == h.groceries })
+        // A day-to-day category inside a fixed one is suggested on its own, not through its parent.
+        var h2 = household()
+        let food2 = h2.data.categories.first { $0.name == "Food" }!.id
+        h2.data.setBudgetKind(food2, .fixed)
+        let s2 = BudgetEngine.suggestions(h2.data, projection: ProjectionEngine.project(h2.data, today: today), month: today)
+        expect(s2.contains { $0.id == h2.groceries } && !s2.contains { $0.id == food2 }, "\(s2.map(\.category.name))")
+    }
+
+    /// Only the part of a split transaction with no category needs one.
+    func partlyFiled() {
+        var h = household()
+        var t = Transaction(accountID: h.chequing, date: Day(2026, 12, 8), payee: "Hardware store", amount: -10_000)
+        t.lines = [LineItem(name: "Paint", amount: 8_000, categoryID: h.hobbies)]
+        h.data.transactions.append(t)
+        let u = BudgetEngine.unfiled(h.data, month: today).first { $0.transaction.id == t.id }
+        expect(u?.amount == 2_000, "\(String(describing: u?.amount))")
+        expect(month(h).uncategorizedSpent == 3_000 + 2_000)
     }
 }

@@ -251,8 +251,7 @@ struct BudgetView: View {
     // MARK: Day to day
 
     func dayToDay(_ b: BudgetMonth, _ pace: BudgetPace) -> some View {
-        let rows = b.groups(.dayToDay).flatMap { g in g.flattened.map { (node: $0, group: g.category) } }
-            .filter { $0.node.kind == .dayToDay && ($0.node.hasOwnActivity || $0.node.children.isEmpty) }
+        let rows = b.envelopes
         let current = monthOffset == 0
         let fraction: Double? = current ? Double(pace.dayOfMonth) / Double(b.daysInMonth) : nil
         let canCover = store.today <= b.month.lastOfMonth
@@ -280,11 +279,11 @@ struct BudgetView: View {
                 }
                 .padding(.bottom, 8)
                 .overlay(alignment: .bottom) { Hairline() }
-                ForEach(Array(rows.enumerated()), id: \.element.node.id) { i, r in
+                ForEach(Array(rows.enumerated()), id: \.element.id) { i, e in
                     VStack(spacing: 0) {
-                        dayRow(r.node, group: r.group, b: b, tick: fraction, canCover: canCover)
-                        if expanded.contains(r.node.id) {
-                            BudgetEntriesList(month: b.month, categories: [r.node.id], trailingInset: 0)
+                        dayRow(e, b: b, tick: fraction, canCover: canCover)
+                        if expanded.contains(e.id) {
+                            BudgetEntriesList(month: b.month, categories: Set(e.categories), trailingInset: 0)
                         }
                     }
                     .separated(i > 0)
@@ -332,16 +331,21 @@ struct BudgetView: View {
         }
     }
 
-    func dayRow(_ n: BudgetNode, group: FinanceCore.Category, b: BudgetMonth, tick: Double?, canCover: Bool) -> some View {
+    /// One day-to-day plan: a category, with any inside it that share its plan.
+    func dayRow(_ e: BudgetEnvelope, b: BudgetMonth, tick: Double?, canCover: Bool) -> some View {
+        let n = e.node
         let c = n.category
-        let color = Palette.group(group.colorKey)
-        let left = n.ownPlanned - n.ownSpent - n.ownScheduled
+        var top = c
+        while let p = top.parentID.flatMap({ store.data.category($0) }) { top = p }
+        let color = Palette.group(top.colorKey)
+        let left = e.left
         let parent = c.parentID.flatMap { store.data.category($0)?.name }
         var detail: [String] = []
         if let parent { detail.append(parent) }
-        if n.ownSpent == 0 && n.ownScheduled == 0 { detail.append(c.name == "Cushion" ? "For what you didn't see coming" : "Nothing yet") }
-        if n.ownSpent != 0 { detail.append("\(dollars(n.ownSpent)) spent") }
-        if n.ownScheduled != 0 { detail.append("\(dollars(n.ownScheduled)) to come") }
+        if e.sharing > 0 { detail.append("\(e.sharing) inside") }
+        if e.spent == 0 && e.scheduled == 0 { detail.append(c.name == "Cushion" ? "For what you didn't see coming" : "Nothing yet") }
+        if e.spent != 0 { detail.append("\(dollars(e.spent)) spent") }
+        if e.scheduled != 0 { detail.append("\(dollars(e.scheduled)) to come") }
         let open = expanded.contains(n.id)
         return HStack(spacing: 16) {
             Button { toggle(n.id) } label: {
@@ -363,7 +367,7 @@ struct BudgetView: View {
             .buttonStyle(.plain)
             .help(open ? "Hide what's behind \(c.name)" : "Show what's behind \(c.name) this month")
 
-            ProgressBar(spent: n.ownSpent, scheduled: n.ownScheduled, planned: n.ownPlanned, color: color, height: 6, tick: tick)
+            ProgressBar(spent: e.spent, scheduled: e.scheduled, planned: e.planned, color: color, height: 6, tick: tick)
                 .frame(width: 180)
 
             PlanButton(amount: n.ownPlanned) { planFor = n.id }
@@ -384,7 +388,7 @@ struct BudgetView: View {
             }
             .frame(width: 110, alignment: .trailing)
             .popover(isPresented: popover(coverForState, n.id), arrowEdge: .bottom) {
-                CoverPopover(node: n, budget: b) { coverFor = nil }
+                CoverPopover(envelope: e, budget: b) { coverFor = nil }
             }
         }
         .frame(minHeight: 50)
@@ -438,6 +442,22 @@ struct BudgetView: View {
                 }
                 .padding(.top, 8)
                 .overlay(alignment: .top) { Hairline().padding(.top, 8) }
+            }
+            let moved = b.allNodes.filter { $0.kind == .fixed && $0.category.budgetKind == .fixed }
+            if !moved.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(moved) { n in
+                        HStack(spacing: 6) {
+                            Text("\(n.category.name): moved here by you").font(Typo.secondary).foregroundStyle(Palette.mute)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            LinkButton(title: "Move back") {
+                                store.change("\(n.category.name) is back where Financy puts it.") { $0.setBudgetKind(n.id, nil) }
+                            }
+                        }
+                    }
+                }
+                .padding(.top, 8)
             }
             if !bills.isEmpty {
                 LinkButton(title: billsOpen ? "Hide them" : "Show all \(bills.count)") {
@@ -523,14 +543,14 @@ struct BudgetView: View {
         .help("Change what's set aside for \(pot.category.name) each month")
         .overlay(alignment: .bottom) { Hairline() }
         .popover(isPresented: popover(planForState, pot.id), arrowEdge: .leading) {
-            PlanEditor(category: pot.category, month: month, current: pot.monthly) { planFor = nil }
+            PlanEditor(category: pot.category, month: month, current: store.data.planned(pot.category, in: month)) { planFor = nil }
         }
     }
 
     @ViewBuilder var unfiledCard: some View {
         let items = BudgetEngine.unfiled(store.data, month: month)
         if !items.isEmpty {
-            let total = items.reduce(0) { $0 - $1.transaction.amount }
+            let total = items.reduce(0) { $0 + $1.amount }
             Card(fill: Palette.warnSoft, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(items.count) \(items.count == 1 ? "needs" : "need") a category").font(Typo.bodySemibold)
@@ -541,7 +561,7 @@ struct BudgetView: View {
                     let t = u.transaction
                     let guess = u.suggestion.flatMap { store.data.category($0) }
                     HStack(spacing: 8) {
-                        Text("\(t.payee) \(Money.format(-t.amount))\(guess.map { " · \($0.name)?" } ?? "")")
+                        Text("\(t.payee) \(Money.format(u.amount))\(guess.map { " · \($0.name)?" } ?? "")")
                             .font(Typo.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                         if let guess {
                             Button("Yes") {
@@ -628,7 +648,8 @@ struct BudgetBills: Identifiable {
         var order: [String] = []
         var byKey: [String: BudgetBills] = [:]
         for e in entries {
-            let key = String(e.id.split(separator: "|").first ?? "")
+            // An entry's id is its transaction's or scheduled item's, then "|" and the line.
+            let key = e.id.split(separator: "|", omittingEmptySubsequences: false).dropLast().joined(separator: "|")
             if byKey[key] == nil {
                 order.append(key)
                 // What comes off a pay is named for the pay, not as if the employer were billing you.
