@@ -129,6 +129,11 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
     /// Your employer's match, as a share of gross pay.
     public var employerRRSPRate: Double
     public var statements: [PayStatement]
+    /// Where this job's tax is withheld: Quebec for a Quebec employer, whose statements have QPIP, wherever you
+    /// live; otherwise where you live.
+    public func employment(_ home: Province) -> Province {
+        statements.contains { $0.items.contains { $0.kind == .qpip } } ? .quebec : home
+    }
     /// For the year-end estimate: income outside this job (interest, say) and RRSP contributions you make yourself.
     public var otherIncome: Cents
     public var extraRRSP: Cents
@@ -456,7 +461,7 @@ public enum PayrollEngine {
         let benefits = items.filter { $0.kind == .benefit }
         let s = statutory(gross: gross, benefits: benefits.reduce(0) { $0 + $1.amount },
                           insurable: benefits.filter(\.isInsurable).reduce(0) { $0 + $1.amount },
-                          rrsp: rrsp + match, ytd: ytd, periods: p.periodsPerYear, tables: .withholding(on: payDate, province))
+                          rrsp: rrsp + match, ytd: ytd, periods: p.periodsPerYear, tables: .withholding(on: payDate, p.employment(province)))
         let names = recent.first?.items ?? []
         func name(_ k: PayItemKind, _ fallback: String) -> String { names.first { $0.kind == k }?.name ?? fallback }
         for (k, amount, fallback) in [(PayItemKind.incomeTax, s.tax, "Income tax"), (.cpp, s.cpp, "CPP"), (.cpp2, s.cpp2, "CPP2"), (.ei, s.ei, "EI")]

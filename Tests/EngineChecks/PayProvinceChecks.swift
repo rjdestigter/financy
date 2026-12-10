@@ -168,6 +168,15 @@ struct PayProvinceChecks {
         expect(d.payChecks(for: d.payroll!.statements[0]).isEmpty)
         expect(r.text.contains("wasn't compared") && !r.text.contains("differs"), r.text)
         expect(r.text.contains("Quebec's own aren't built yet"), "the next pay's warning is about Quebec, not Ontario: \(r.text)")
+        // And the pays ahead are withheld as a Quebec employer would, which is Alberta's rules for now, not Ontario's.
+        let job = d.payroll!, day = Day(2027, 1, 15)
+        func tax(_ p: PayrollProfile, _ home: Province) -> Cents {
+            PayrollEngine.forecast(p, payDate: day, ytd: PayYearToDate(), province: home).total(.incomeTax)
+        }
+        expect(job.employment(.ontario) == .quebec && tax(job, .ontario) == tax(job, .alberta), "\(tax(job, .ontario)) for \(tax(job, .alberta))")
+        var ontarian = job
+        ontarian.statements = job.statements.map { var s = $0; s.items.removeAll { $0.kind == .qpip }; return s }
+        expect(ontarian.employment(.ontario) == .ontario && tax(ontarian, .ontario) != tax(ontarian, .alberta), "an Ontario employer's pay")
     }
 
     /// The assistant is told which province it is, and nothing in the pay tool assumes Alberta.
