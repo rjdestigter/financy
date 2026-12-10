@@ -1,7 +1,13 @@
 import SwiftUI
 import FinanceCore
 
-/// A day or a week at a glance: what happened (or is expected), where every balance ends up, and where the money went.
+/// How much time Calendar shows at once.
+enum CalendarSpan: String, CaseIterable {
+    case day, week, month
+    var label: String { rawValue.capitalized }
+}
+
+/// A day, a week or a month at a glance: what happened (or is expected), where every balance ends up, and where the money went.
 struct DayView: View {
     @Environment(Store.self) private var store
     private let showTransfersState = State<Bool>(initialValue: true)
@@ -10,18 +16,42 @@ struct DayView: View {
     private var picking: Bool { get { pickingState.wrappedValue } nonmutating set { pickingState.wrappedValue = newValue } }
 
     var day: Day { store.snapshotDay ?? store.today }
-    var isWeek: Bool { store.snapshotWeek }
+    var span: CalendarSpan { store.snapshotSpan }
     var weekStart: Day { day.startOfWeek(firstWeekday: store.firstWeekday) }
-    var start: Day { isWeek ? weekStart : day }
-    var end: Day { isWeek ? weekStart.adding(days: 6) : day }
+    var start: Day {
+        switch span {
+        case .day: day
+        case .week: weekStart
+        case .month: day.firstOfMonth
+        }
+    }
+    var end: Day {
+        switch span {
+        case .day: day
+        case .week: weekStart.adding(days: 6)
+        case .month: day.lastOfMonth
+        }
+    }
+    /// The first day of the day, week or month `n` along from this one.
+    func start(moved n: Int) -> Day {
+        switch span {
+        case .day: start.adding(days: n)
+        case .week: start.adding(days: 7 * n)
+        case .month: start.adding(months: n)
+        }
+    }
 
     var body: some View {
         let s = store.snapshot(from: start, through: end)
-        // The strip of days always shows the week the day is in.
-        let week = isWeek ? s : store.snapshot(from: weekStart, through: weekStart.adding(days: 6))
         Page(spacing: 28) {
             header(s)
-            WeekStrip(days: week.days, selected: isWeek ? nil : day, today: store.today) { store.openDay($0, week: false) }
+            if span == .month {
+                MonthGrid(days: s.days, firstWeekday: store.firstWeekday, today: store.today) { store.openDay($0, span: .day) }
+            } else {
+                // The strip of days always shows the week the day is in.
+                let week = span == .week ? s : store.snapshot(from: weekStart, through: weekStart.adding(days: 6))
+                WeekStrip(days: week.days, selected: span == .week ? nil : day, today: store.today) { store.openDay($0, span: .day) }
+            }
             if !s.lows.isEmpty { lowNotice(s) }
             if s.beyondForecast {
                 Notice(text: "The forecast goes as far as \(store.forecastEnd.medium), so there are no balances past that.", warn: false)
@@ -30,14 +60,14 @@ struct DayView: View {
             HStack(alignment: .top, spacing: 48) {
                 movements(s).frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .leading, spacing: Metrics.sectionGap) {
-                    SnapshotBalances(snapshot: s, isWeek: isWeek)
+                    SnapshotBalances(snapshot: s, span: span)
                     if !s.spending.isEmpty { SnapshotSpending(spending: s.spending) }
                 }
                 .frame(width: 320)
             }
         }
         .navigationTitle("Calendar")
-        .navigationSubtitle(isWeek ? "Week of \(start.medium)" : day.medium)
+        .navigationSubtitle(span == .month ? start.monthNameYear : span == .week ? "Week of \(start.medium)" : day.medium)
     }
 
     // MARK: Header
@@ -49,23 +79,23 @@ struct DayView: View {
                 Text(when(s)).font(Typo.secondary).foregroundStyle(Palette.mute)
             }
             Spacer(minLength: 16)
-            Picker("Show", selection: Binding(get: { isWeek }, set: { store.snapshotWeek = $0 })) {
-                Text("Day").tag(false); Text("Week").tag(true)
+            Picker("Show", selection: Binding(get: { span }, set: { store.snapshotSpan = $0 })) {
+                ForEach(CalendarSpan.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
-            .help("Show one day, or the whole week it's in")
+            .help("Show one day, or the whole week or month it's in")
             HStack(spacing: 6) {
                 Button { step(-1) } label: { Image(systemName: "chevron.left").frame(width: 14) }
                     .keyboardShortcut("[", modifiers: .command)
-                    .help(isWeek ? "Previous week (⌘[)" : "Previous day (⌘[)")
+                    .help("Previous \(span.rawValue) (⌘[)")
                 Button("Today") { store.openDay(store.today) }
                     .keyboardShortcut("t", modifiers: .command)
-                    .disabled(store.today >= start && store.today <= end && (isWeek || day == store.today))
+                    .disabled(store.today >= start && store.today <= end && (span != .day || day == store.today))
                     .help("Go to today (⌘T)")
                 Button { step(1) } label: { Image(systemName: "chevron.right").frame(width: 14) }
                     .keyboardShortcut("]", modifiers: .command)
-                    .disabled(start.adding(days: isWeek ? 7 : 1) > store.forecastEnd)
-                    .help(isWeek ? "Next week (⌘])" : "Next day (⌘])")
+                    .disabled(start(moved: 1) > store.forecastEnd)
+                    .help("Next \(span.rawValue) (⌘])")
             }
             Button { picking = true } label: { Image(systemName: "calendar") }
                 .help("Pick a date")
@@ -76,12 +106,15 @@ struct DayView: View {
     }
 
     func step(_ n: Int) {
-        store.openDay(day.adding(days: n * (isWeek ? 7 : 1)))
+        // By month, keep the day of the month so switching back to Day lands somewhere sensible.
+        let to = span == .month ? day.adding(months: n) : day.adding(days: n * (span == .week ? 7 : 1))
+        store.openDay(min(to, store.forecastEnd))
     }
 
     var title: String {
         let thisYear = day.year == store.today.year
-        if isWeek {
+        if span == .month { return start.monthNameYear }
+        if span == .week {
             let a = start.date.formatted(.dateTime.month(.abbreviated).day())
             let b = end.month == start.month ? end.date.formatted(.dateTime.day()) : end.date.formatted(.dateTime.month(.abbreviated).day())
             return "\(a) – \(b)" + (thisYear && end.year == store.today.year ? "" : ", \(end.year)")
@@ -93,7 +126,14 @@ struct DayView: View {
     /// "Today", "3 days ago · from your statements", "In 2 weeks · forecast".
     func when(_ s: PeriodSnapshot) -> String {
         let t = store.today
-        if isWeek {
+        if span == .month {
+            if s.containsToday { return "This month · what's happened so far, then what's expected" }
+            let m = abs(monthsBetween(store.today, start))
+            let away = m < 24 ? "\(m) months" : "\(m / 12) years"
+            let n = m == 1 ? (s.isPast ? "Last month" : "Next month") : s.isPast ? "\(away) ago" : "In \(away)"
+            return n + (s.isPast ? " · from your statements" : " · forecast")
+        }
+        if span == .week {
             if s.containsToday { return "This week · what's happened so far, then what's expected" }
             let w = abs(weekStart.days(until: t.startOfWeek(firstWeekday: store.firstWeekday))) / 7
             let n = w == 1 ? (s.isPast ? "Last week" : "Next week") : s.isPast ? "\(distance(w * 7)) ago" : "In \(distance(w * 7))"
@@ -125,7 +165,7 @@ struct DayView: View {
         let openings = s.balances.map(\.opening)
         StatStrip {
             if let c = s.cashClosing {
-                KeyStat(label: isWeek ? "Cash at end of week" : "Cash at end of day", value: Money.format(c, decimals: false),
+                KeyStat(label: "Cash at end of \(span.rawValue)", value: Money.format(c, decimals: false),
                         note: s.cashOpening.map { changeNote(c - $0) },
                         valueColor: c < 0 ? Palette.warn : Palette.ink)
             }
@@ -142,7 +182,7 @@ struct DayView: View {
     }
 
     func changeNote(_ c: Cents) -> String {
-        c == 0 ? "No change" : "\(Money.format(c, sign: true, decimals: false)) \(isWeek ? "over the week" : "on the day")"
+        c == 0 ? "No change" : "\(Money.format(c, sign: true, decimals: false)) \(span == .day ? "on the day" : "over the \(span.rawValue)")"
     }
 
     @ViewBuilder func lowNotice(_ s: PeriodSnapshot) -> some View {
@@ -159,18 +199,19 @@ struct DayView: View {
     @ViewBuilder func movements(_ s: PeriodSnapshot) -> some View {
         let shown = s.entries.filter { showTransfers || !$0.isTransfer }
         let hidden = s.entries.count - shown.count
-        let title = s.containsToday ? (isWeek ? "This week" : "Today") : s.isPast ? "What happened" : "What's expected"
+        let current = span == .day ? "Today" : "This \(span.rawValue)"
+        let title = s.containsToday ? current : s.isPast ? "What happened" : "What's expected"
         PageSection(title: title, subtitle: subtitle(shown, hidden: hidden)) {
             Toggle("Show transfers", isOn: showTransfersState.projectedValue).toggleStyle(.checkbox).font(Typo.body)
                 .help("Moves between your own accounts, such as card payments")
         } content: {
             if shown.isEmpty {
                 Text(emptyText(s)).font(Typo.body).foregroundStyle(Palette.mute).padding(.vertical, 6)
-            } else if isWeek {
+            } else if span != .day {
                 let byDay = Dictionary(grouping: shown, by: \.date)
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(byDay.keys.sorted().enumerated()), id: \.element) { i, d in
-                        DayHeader(day: d, today: store.today, summary: s.days.first { $0.day == d }) { store.openDay(d, week: false) }
+                        DayHeader(day: d, today: store.today, summary: s.days.first { $0.day == d }) { store.openDay(d, span: .day) }
                             .padding(.top, i == 0 ? 0 : 16)
                         rows(byDay[d] ?? [])
                     }
@@ -209,10 +250,14 @@ struct DayView: View {
     }
 
     func emptyText(_ s: PeriodSnapshot) -> String {
-        let span = isWeek ? "this week" : relativeDayInline(day, today: store.today)
-        if s.isPast { return "Nothing in your statements \(span)." }
-        if s.isFuture { return "Nothing expected \(span)." }
-        return "Nothing has gone through or is expected \(span)."
+        let when = switch span {
+        case .day: relativeDayInline(day, today: store.today)
+        case .week: "this week"
+        case .month: "in \(start.monthName)"
+        }
+        if s.isPast { return "Nothing in your statements \(when)." }
+        if s.isFuture { return "Nothing expected \(when)." }
+        return "Nothing has gone through or is expected \(when)."
     }
 }
 
@@ -333,11 +378,40 @@ struct WeekStrip: View {
     }
 }
 
+/// A month laid out in weeks. Click a day to see it.
+struct MonthGrid: View {
+    var days: [PeriodSnapshot.DaySummary]
+    /// 1 for Monday through 7 for Sunday.
+    var firstWeekday: Int
+    var today: Day
+    var pick: (Day) -> Void
+
+    var body: some View {
+        // Empty squares before the 1st, so it falls under its weekday.
+        let blanks = days.first.map { ($0.day.weekday - firstWeekday + 7) % 7 } ?? 0
+        let weekdays = (0..<7).map { Day.weekdayNames[(firstWeekday - 1 + $0) % 7] }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
+            ForEach(weekdays, id: \.self) { name in
+                Text(name).font(Typo.label).foregroundStyle(Palette.faint)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 10)
+            }
+            // Negative ids, so they can't be mistaken for anything else in the grid.
+            ForEach(-blanks..<0, id: \.self) { _ in Color.clear.frame(height: 1) }
+            ForEach(days) { d in
+                DayTile(summary: d, selected: false, wholeWeek: false, today: today, compact: true) { pick(d.day) }
+            }
+        }
+    }
+}
+
 struct DayTile: View {
     var summary: PeriodSnapshot.DaySummary
     var selected: Bool
     var wholeWeek: Bool
     var today: Day
+    /// In the month grid, where the column says the weekday.
+    var compact = false
     var pick: () -> Void
     private let hoveringState = State<Bool>(initialValue: false)
     private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
@@ -347,18 +421,26 @@ struct DayTile: View {
         let isToday = d == today
         let future = d > today
         Button(action: pick) {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: compact ? 3 : 5) {
                 HStack(spacing: 4) {
-                    Text(isToday ? "Today" : d.date.formatted(.dateTime.weekday(.abbreviated)))
-                        .font(Typo.label).foregroundStyle(isToday ? Palette.acc : Palette.mute)
+                    if compact {
+                        Text(d.date.formatted(.dateTime.day())).font(Typo.bodySemibold).monospacedDigit()
+                            .foregroundStyle(isToday ? Palette.acc : Palette.ink)
+                        if isToday { Text("Today").font(Typo.micro).foregroundStyle(Palette.acc) }
+                    } else {
+                        Text(isToday ? "Today" : d.date.formatted(.dateTime.weekday(.abbreviated)))
+                            .font(Typo.label).foregroundStyle(isToday ? Palette.acc : Palette.mute)
+                    }
                     Spacer(minLength: 0)
                     if summary.hasPay {
                         Image(systemName: "dollarsign.circle.fill").font(.system(size: 11)).foregroundStyle(Palette.acc).help("Payday")
                     }
                 }
-                Text(d.date.formatted(.dateTime.day()))
-                    .font(.system(size: 20, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(isToday ? Palette.acc : Palette.ink)
+                if !compact {
+                    Text(d.date.formatted(.dateTime.day()))
+                        .font(.system(size: 20, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(isToday ? Palette.acc : Palette.ink)
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     if summary.moneyIn > 0 {
                         Text("+" + Money.compact(summary.moneyIn)).foregroundStyle(Palette.acc)
@@ -366,7 +448,8 @@ struct DayTile: View {
                     if summary.moneyOut > 0 {
                         Text("−" + Money.compact(summary.moneyOut)).foregroundStyle(Palette.ink)
                     }
-                    if summary.moneyIn == 0 && summary.moneyOut == 0 {
+                    // A month of "Quiet" is just noise, so only the week says it.
+                    if summary.moneyIn == 0 && summary.moneyOut == 0 && (summary.count > 0 || !compact) {
                         Text(summary.count > 0 ? "Transfers" : "Quiet").foregroundStyle(Palette.faint)
                     }
                 }
@@ -378,8 +461,8 @@ struct DayTile: View {
                         .help(summary.low ? "An account ends the day below its alert" : "Cash on hand at the end of the day")
                 }
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, minHeight: 116, alignment: .topLeading)
+            .padding(compact ? 8 : 10)
+            .frame(maxWidth: .infinity, minHeight: compact ? 82 : 116, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: 8)
                 .fill(selected && !wholeWeek ? Palette.accSoft : hovering ? Palette.hover : Palette.bg))
             .overlay(RoundedRectangle(cornerRadius: 8)
@@ -514,7 +597,7 @@ struct SnapshotRow: View {
 struct SnapshotBalances: View {
     @Environment(Store.self) private var store
     var snapshot: PeriodSnapshot
-    var isWeek: Bool
+    var span: CalendarSpan
 
     var body: some View {
         let groups: [(String, [Account], Bool)] = [
@@ -525,8 +608,8 @@ struct SnapshotBalances: View {
             ("Loans owed", store.data.accounts.filter { $0.kind == .mortgage || $0.kind == .loan }, true)
         ]
         PageSection(title: "Balances",
-                    subtitle: isWeek ? "At the end of \(snapshot.end.short), and the change over the week"
-                                     : "At the end of the day, and the change on it") {
+                    subtitle: span == .day ? "At the end of the day, and the change on it"
+                                           : "At the end of \(snapshot.end.short), and the change over the \(span.rawValue)") {
             VStack(alignment: .leading, spacing: 18) {
                 ForEach(groups, id: \.0) { title, accounts, owed in
                     if !accounts.isEmpty {

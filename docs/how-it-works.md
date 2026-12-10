@@ -16,7 +16,7 @@ Paths are from the repository's top folder.
     Savings earn interest, investments their expected return, and assets (a home, a car) change by their
     expected yearly rate, which can be negative. Mortgage payments stop at payoff (the property
     tax carries on) and loan payments stop once the loan is repaid, so the Plan screen and the 5, 10 and 20 year ranges in Cash flow stay sensible.
-  - `Snapshot` (`SnapshotEngine`, `PeriodSnapshot`): a day or a week at a glance, for the Calendar screen. Every
+  - `Snapshot` (`SnapshotEngine`, `PeriodSnapshot`): a day, week or month at a glance, for the Calendar screen. Every
     account's balance at the start and end: days before today are worked back from the last known balance through the
     recorded transactions (unknown before an account's history starts; approximate for investments and assets, whose
     value also moves on its own; the mortgage follows its schedule). Today and later come from the forecast (the

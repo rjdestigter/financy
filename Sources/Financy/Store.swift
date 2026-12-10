@@ -64,21 +64,21 @@ final class Store {
     /// Scroll Settings to Categories, and open this one if set.
     var focusCategories = false
     var focusCategory: UUID?
-    /// The day Calendar shows (today when nil), and whether it shows that day's whole week.
+    /// The day Calendar shows (today when nil), and whether it shows that day, its week or its month.
     var snapshotDay: Day?
-    var snapshotWeek = false
+    var snapshotSpan = CalendarSpan.day
 
-    /// Opens Calendar on a day, as a day or as its week.
-    func openDay(_ d: Day, week: Bool? = nil) {
+    /// Opens Calendar on a day: by itself, or in its week or month.
+    func openDay(_ d: Day, span: CalendarSpan? = nil) {
         snapshotDay = d
-        if let week { snapshotWeek = week }
+        if let span { snapshotSpan = span }
         screen = .day
     }
 
     /// The first day of the week on this Mac, 1 for Monday through 7 for Sunday.
     var firstWeekday: Int { let f = Calendar.current.firstWeekday; return f == 1 ? 7 : f - 1 }
 
-    /// A day or a week at a glance. The regular forecast covers the next year; past that the long one is used.
+    /// A day, week or month at a glance. The regular forecast covers the next year; past that the long one is used.
     func snapshot(from start: Day, through end: Day) -> PeriodSnapshot {
         SnapshotEngine.snapshot(data, end <= projection.through ? projection : longRange, from: start, through: end)
     }

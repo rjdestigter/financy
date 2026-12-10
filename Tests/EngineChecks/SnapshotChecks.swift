@@ -102,6 +102,21 @@ struct SnapshotChecks {
         expect(far.beyondForecast && far.balance(chequing.id)?.closing == nil, "beyond the forecast")
     }
 
+    /// A past month, this one and a later one: every day is there, the days add up to the month's totals, and
+    /// the month ends on its last day's cash.
+    func months() {
+        let d = Demo.make(today: today, oneForecast: false)
+        let p = ProjectionEngine.project(d, today: today)
+        for first in [Day(2026, 11, 1), Day(2026, 12, 1), Day(2027, 2, 1)] {
+            let s = SnapshotEngine.snapshot(d, p, from: first, through: first.lastOfMonth)
+            expect(s.days.map(\.day) == (0..<Day.daysIn(first.year, first.month)).map { first.adding(days: $0) },
+                   "every day of \(first)")
+            expect(s.days.reduce(0) { $0 + $1.moneyIn } == s.moneyIn, "money in \(first)")
+            expect(s.days.reduce(0) { $0 + $1.moneyOut } == s.moneyOut, "money out \(first)")
+            expect(s.cashClosing != nil && s.days.last?.cash == s.cashClosing, "cash at the end of \(first)")
+        }
+    }
+
     /// Weeks start on the day your Mac's calendar says.
     func weekStarts() {
         expect(today.startOfWeek(firstWeekday: 7) == Day(2026, 11, 29), "Sunday")
