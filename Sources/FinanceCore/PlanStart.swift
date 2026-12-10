@@ -1,6 +1,6 @@
 import Foundation
 
-// Starting a retirement plan.
+// Starting a retirement plan, and clearing it to start over.
 
 extension AppData {
     /// Starts a plan from what's already here: "Start My Plan". Work ends the day before the birthday you stop at, and
@@ -20,5 +20,12 @@ extension AppData {
         retirement?.oneForecastNotes = nil
         retirement?.moves?.scheduled = true
         suggestTransfers(today: today)
+    }
+
+    /// Clears the plan, and the transfers the app made for it: "Start over". Any as-needed transfer goes, as only a
+    /// plan's forecast works out what one moves. Fixed transfers you set up yourself stay.
+    public mutating func clearPlan() {
+        startPlayOver()
+        retirement = nil
     }
 }

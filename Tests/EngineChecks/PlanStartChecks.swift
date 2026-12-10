@@ -1,7 +1,7 @@
 import Foundation
 import FinanceCore
 
-/// Starting a plan on the Plan screen.
+/// Starting a plan on the Plan screen, and clearing it to start over.
 struct PlanStartChecks {
     let today = Day(2026, 12, 5)
     let plan = RetirementPlan(birth: Day(1987, 4, 20), retireAge: 62)
@@ -48,5 +48,28 @@ struct PlanStartChecks {
         own.setLastDayOfWork(Day(2040, 6, 30))
         own.startPlan(plan, today: today)
         expect(own.payrollRule?.schedule.end == .on(Day(2040, 6, 30)), "its own last day is kept")
+    }
+
+    /// Clearing the plan takes the app's transfers with it, so starting again doesn't add them a second time. Your own
+    /// transfers stay, but for one you've marked as needed: with no plan it would move nothing.
+    func startingOver() {
+        var d = noPlan()
+        let chequing = d.accounts.first { $0.kind == .chequing }!, savings = d.accounts.first { $0.kind == .savings }!
+        let mine = RecurringRule(name: "Rainy day", direction: .transfer, amount: .fixed(5_000),
+                                 schedule: Schedule(.monthly(.day(3)), start: today), accountID: chequing.id, toAccountID: savings.id)
+        d.rules.append(mine)
+        d.startPlan(plan, today: today)
+        let first = d
+        var marked = mine
+        marked.id = UUID(); marked.name = "Marked as needed"; marked.asNeeded = true
+        d.rules.append(marked)
+        d.clearPlan()
+        expect(d.retirement == nil, "no plan")
+        expect(!d.rules.contains { $0.asNeeded == true || d.isAppMadeTransfer($0) }, "none of its transfers: \(d.rules.filter { $0.asNeeded == true }.map(\.name))")
+        expect(d.rules.contains { $0.id == mine.id }, "your own fixed transfer stays")
+        d.startPlan(plan, today: today)
+        expect(d.rules.count == first.rules.count, "as many items as the first time: \(first.rules.count), now \(d.rules.count)")
+        let a = forecast(first).f.years.map(\.money), b = forecast(d).f.years.map(\.money)
+        expect(a == b, "and the same forecast")
     }
 }

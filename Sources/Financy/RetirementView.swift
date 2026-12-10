@@ -392,9 +392,14 @@ struct PlanSettings: View {
                 PensionRows(pensions: $plan.pensions)
             }
 
-            HStack {
-                LinkButton(title: "Start over") { store.data.retirement = nil }
-                Text("Clears this plan; your accounts aren't changed.").font(Typo.secondary).foregroundStyle(Palette.faint)
+            HStack(alignment: .firstTextBaseline) {
+                LinkButton(title: "Start over") {
+                    var d = store.data
+                    d.clearPlan()
+                    store.data = d
+                }
+                Text("Clears this plan, the transfers the app made for it, and any transfer marked as needed. Your accounts and your other transfers stay.")
+                    .font(Typo.secondary).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
