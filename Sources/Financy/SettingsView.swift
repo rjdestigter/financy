@@ -45,7 +45,7 @@ struct SettingsView: View {
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
             SettingsSection(title: "Province",
-                            detail: "Where you live. It decides which days are holidays, and so when your pay and payments move, and the provincial tax on your pay. The retirement plan uses Alberta's tax rules for now, whichever you pick.") {
+                            detail: "Where you live. It decides which days are holidays, and so when your pay and payments move, the provincial tax on your pay and in the retirement plan, and the province's benefit for seniors where it's built. Quebec's tax isn't built yet.") {
                 province
             }
             SettingsSection(title: "Accounts",
