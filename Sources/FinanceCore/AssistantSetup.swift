@@ -60,6 +60,23 @@ extension AppData {
         }
     }
 
+    /// How many categories have a plan this month, by where the Budget screen shows them: day to day, or set aside.
+    /// Categories planned from bills, the mortgage or pay aren't counted: nobody plans those.
+    public func budgetPlanned(today: Day) -> (dayToDay: Int, setAside: Int) {
+        let month = today.firstOfMonth
+        let auto = billCategories.union(mortgageCategories).union(payrollCategories)
+        let regular = regularMonthly(around: month)
+        var dayToDay = 0, setAside = 0
+        for c in categories where !c.isArchived && !c.isIncome && !auto.contains(c.id) && basePlan(c, in: month) > 0 {
+            switch budgetKind(c, auto: false, regularMonthly: regular[c.id] ?? 0) {
+            case .dayToDay: dayToDay += 1
+            case .setAside: setAside += 1
+            case .fixed: break
+            }
+        }
+        return (dayToDay, setAside)
+    }
+
     public func setupStatus(today: Day) -> SetupStatus {
         func count(_ n: Int, _ one: String, _ many: String? = nil) -> String { "\(n) \(n == 1 ? one : many ?? one + "s")" }
         func list(_ names: [String]) -> String { names.joined(separator: ", ") }
@@ -148,13 +165,19 @@ extension AppData {
                                                     : "None is set up" + (debts.isEmpty ? "." : ", though there's an account for one: \(list(debts.map(\.name)))."),
                            how: mortgage != nil ? nil : "set_up_mortgage, from the mortgage statement the person hands over: what's owed, the rate, the payment and when it's made. Nothing to do for someone without one. A car loan or line of credit is an account like any other: add_statement, and find_regular_items finds its payment."))
 
-        // Budget.
-        let budgeted = categories.filter { !$0.isArchived && $0.monthlyBudget > 0 }.count
+        // Budget: whether day-to-day spending has a plan this month. Bills and fixed costs plan themselves from the
+        // schedule, so they don't count.
+        let planned = budgetPlanned(today: today)
         let unfiled = transactions.filter { !$0.isTransfer && $0.categoryID == nil }.count
-        var budget = budgeted == 0 ? "No category has a monthly amount." : "\(count(budgeted, "category has", "categories have")) a monthly amount."
+        var budget = planned.dayToDay == 0 ? "Nothing is planned for day-to-day spending yet."
+            : "Day-to-day spending is planned in \(count(planned.dayToDay, "category", "categories"))."
+        if planned.setAside > 0 { budget += " \(count(planned.setAside, "category has", "categories have")) money set aside each month." }
         if !transactions.isEmpty { budget += " \(unfiled) of \(count(transactions.count, "transaction")) \(unfiled == 1 ? "has" : "have") no category." }
-        parts.append(.init(id: "budget", title: "Budget", state: budgeted > 0 ? .done : .notYet, needed: false, summary: budget,
-                           how: budgeted > 0 ? nil : "By hand on the app's Budget screen. When the person has turned on \"\(AssistantTools.actingSwitch)\" (\(AssistantTools.whereSwitches(settings))), categorize_transaction files a transaction they name."))
+        let fromStatements = imported.isEmpty ? ""
+            : regular.isEmpty ? "Once the regular items are scheduled, Build my budget plans it from the last three months of statements. "
+            : "Build my budget plans it from the last three months of statements: the first-run setup offers it on its last step, and the app's Budget screen has it as “Build from what you spend”. The person checks the amounts and keeps them; no tool does this. "
+        parts.append(.init(id: "budget", title: "Budget", state: planned.dayToDay > 0 ? .done : .notYet, needed: false, summary: budget,
+                           how: planned.dayToDay > 0 ? nil : fromStatements + (fromStatements.isEmpty ? "By hand" : "Or by hand") + " on the app's Budget screen. When the person has turned on \"\(AssistantTools.actingSwitch)\" (\(AssistantTools.whereSwitches(settings))), categorize_transaction files a transaction they name, so it counts toward the plan."))
 
         // Investments.
         let invested = own.filter { $0.kind == .investment }

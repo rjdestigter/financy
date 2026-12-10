@@ -89,6 +89,13 @@ struct BudgetView: View {
                 Button("This month") { monthOffset = 0 }.disabled(monthOffset == 0)
             }
         }
+        .onAppear {
+            // The first-run setup was left with Build my budget.
+            guard store.buildBudget else { return }
+            store.buildBudget = false
+            monthOffset = 0
+            sheet = .build(store.today.firstOfMonth)
+        }
         .sheet(item: sheetState.projectedValue) { s in
             switch s {
             case .close(let d): CloseMonthSheet(month: d)
@@ -131,8 +138,8 @@ struct BudgetView: View {
                     }
                     .padding(.top, 6)
                 }
-            } else if monthOffset == 0, let low = lowPointLine(b) {
-                HeroLine(text: low.text, color: low.warn ? Palette.warn : Palette.field).padding(.top, 6)
+            } else if monthOffset == 0 {
+                cashLine(b, through: b.month.lastOfMonth).padding(.top, 6)
             }
         }
     }
@@ -154,6 +161,7 @@ struct BudgetView: View {
             HeroLine(text: "Your \(dollars(pay.amount)) pay lands \(relativeDayInline(pay.day, today: today)). "
                      + "\(b.month.monthName)'s plan picks up from there.", color: Palette.field)
                 .padding(.top, 6)
+            cashLine(b, through: min(pay.day, b.month.lastOfMonth)).padding(.top, 6)
         }
     }
 
@@ -194,13 +202,50 @@ struct BudgetView: View {
         }
     }
 
-    /// The main chequing account's lowest point this month, from the forecast.
-    func lowPointLine(_ b: BudgetMonth) -> (text: String, warn: Bool)? {
-        guard let a = store.mainAccount else { return nil }
-        let days = store.today.days(until: b.month.lastOfMonth)
-        guard days > 0, let low = store.projection.lowPoint(a.id, within: days, alert: a.lowBalanceAlert) else { return nil }
-        let warn = low.balance < (a.lowBalanceAlert ?? 0)
-        return ("On the forecast, \(a.name)'s lowest point this month is \(dollars(low.balance)) \(relativeDayInline(low.day, today: store.today)).", warn)
+    /// Whether the plan fits the main chequing account's money through `end`: its lowest point on the forecast,
+    /// against its low-balance alert, and what fixes it when it doesn't.
+    @ViewBuilder func cashLine(_ b: BudgetMonth, through end: Day) -> some View {
+        if let a = store.mainAccount,
+           let c = BudgetEngine.cashCheck(store.data, projection: store.projection, account: a, through: end, today: store.today) {
+            let when = relativeDayInline(c.low.day, today: store.today)
+            let low = "\(dollars(c.low.balance)) \(when)"
+            let under = c.isAlert ? "under your \(dollars(c.floor)) alert" : "below zero"
+            let span = end < b.month.lastOfMonth ? "before payday" : "this month"
+            switch c.status {
+            case .fits:
+                HeroLine(text: c.isAlert ? "Your plan fits: \(a.name)'s lowest point \(span) is \(low), above your \(dollars(c.floor)) alert."
+                         : "Your plan fits: \(a.name)'s lowest point \(span) is \(low).", color: Palette.field)
+            case .tooMuch(let trim):
+                VStack(alignment: .leading, spacing: 4) {
+                    HeroLine(text: "Your plan is \(dollars(trim)) too much for \(a.name): it would drop to \(low), \(under).",
+                             color: Palette.warn)
+                    LinkButton(title: "Plan \(dollars(trim)) less for \(b.month.monthName)") { planLess(trim, b) }
+                        .padding(.leading, 16)
+                }
+            case .atPace:
+                HeroLine(text: "At the pace you're spending, \(a.name) would drop to \(low), \(under).", color: Palette.warn)
+            case .notFromSpending:
+                VStack(alignment: .leading, spacing: 4) {
+                    HeroLine(text: "\(a.name) drops to \(low), \(under), even with nothing more spent day to day.", color: Palette.warn)
+                    LinkButton(title: "See why in Cash flow") { store.open(.cashFlow, account: a.id) }.padding(.leading, 16)
+                }
+            case .noPlan:
+                HeroLine(text: "On the forecast, which spends your spending estimate until you plan day to day here, "
+                         + "\(a.name)'s lowest point \(span) is \(low).",
+                         color: c.low.balance < c.floor ? Palette.warn : Palette.field)
+            }
+        }
+    }
+
+    /// Takes `amount` off this month's day-to-day plans, from each in proportion to what it has left.
+    func planLess(_ amount: Cents, _ b: BudgetMonth) {
+        var preview = store.data
+        let cuts = preview.planLess(amount, in: b.month, envelopes: b.envelopes)
+        guard !cuts.isEmpty else { return }
+        let list = cuts.prefix(3).map { "\($0.name) \(dollars($0.cut))" }.joined(separator: ", ") + (cuts.count > 3 ? " and others" : "")
+        store.change("Planned \(dollars(amount)) less for \(b.month.monthName): \(list).") {
+            $0.planLess(amount, in: b.month, envelopes: b.envelopes)
+        }
     }
 
     func chart(_ b: BudgetMonth, _ pace: BudgetPace) -> some View {
@@ -411,6 +456,7 @@ struct BudgetView: View {
         let next = bills.filter { !$0.paid && $0.amount > 0 }.prefix(2)
         let nextText = next.map { "\($0.name) \(dollars($0.amount)) \(relativeDayInline($0.date, today: store.today))" }
             .joined(separator: " · ")
+        let over = BudgetEngine.billsOver(store.data, month: b.month, categories: ids)
         return Card(spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Bills and fixed").font(Typo.bodySemibold)
@@ -425,6 +471,18 @@ struct BudgetView: View {
                     .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("All paid for \(b.month.monthName).").font(Typo.secondary).foregroundStyle(Palette.mute)
+            }
+            if !over.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(over.prefix(3)) { o in
+                        Tag(text: "\(o.name) came in \(dollars(o.over)) over its estimate", tone: .warn)
+                            .help("Paid \(dollars(o.paid)) on the bill due \(monthDay(o.due)), scheduled at \(dollars(o.expected))")
+                    }
+                    if over.count > 3 {
+                        Text("\(over.count - 3) more came in over their estimates").font(Typo.secondary).foregroundStyle(Palette.warn)
+                    }
+                }
+                .padding(.top, 6)
             }
             if billsOpen {
                 VStack(spacing: 0) {

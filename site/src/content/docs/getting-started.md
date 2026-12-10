@@ -58,7 +58,9 @@ Your province or territory sets the holidays, and so the days pay and payments m
 forecast with **Change** beside it, and it's in Settings later. See [Where it works](../where-it-works/) for what
 each province covers.
 
-Choose **Open Financy** to keep everything and open the app.
+Choose **Open Financy** to keep everything and open the app. With a few months of downloads and something
+scheduled, there's also **Build my budget**: it keeps everything too, and opens the Budget with a plan for day-to-day
+spending suggested from your last three months, for you to check.
 
 ## Next steps
 

@@ -8,6 +8,8 @@ struct JobChecks {
     /// A rising item grows each January 1 in the forecast; a fixed one doesn't; a bill that's arrived keeps its amount.
     func risingAmounts() {
         var d = legacyDemo(today: today)
+        // The spending estimate is forecast only while there's no day-to-day budget: the budget stands in for it.
+        for i in d.categories.indices { d.categories[i].monthlyBudget = 0; d.categories[i].monthPlans = nil }
         let spend = d.rules.first { $0.name == "Day-to-day spending" }!
         let netflix = d.rules.first { $0.name == "Netflix" }!
         expect(spend.rises != nil && netflix.rises == nil, "demo: spending rises, Netflix doesn't")
@@ -191,5 +193,32 @@ struct JobChecks {
         expect(d.payroll?.employer == "Corner Bakery" && d.payroll?.otherIncome == 12_345 && d.jobs.count == 2, "promoted")
         let back = try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d))
         expect(back.otherJobs?.first?.employer == "Lakeside Tutoring", "round trip")
+    }
+
+    /// Pay worked out on Pay shows its net pay on Scheduled: the deposit the forecast has next, into the account it's
+    /// paid into, not the payroll RRSP contribution that comes off the same pay, nor the item's own amount of 0.
+    func scheduledPayShowsItsNetPay() {
+        let day = Day(2026, 12, 10)
+        var d = Demo.make(today: day)
+        guard let r = d.payrollRule, let job = d.job(forRule: r.id) else { expect(false, "demo pay"); return }
+        expect(r.typicalPayment(from: day) == 0, "its own amount: \(r.typicalPayment(from: day))")
+        let p = ProjectionEngine.project(d, today: day, months: 2)
+        guard let next = p.next(ofRule: r.id) else { expect(false, "a next deposit"); return }
+        expect(next.nominal == Day(2026, 12, 15) && next.accountID == r.accountID,
+               "next: \(next.nominal) into \(d.account(next.accountID)?.name ?? "?")")
+        expect(p.items.contains { $0.source == .rule(r.id) && $0.date == next.date && $0.accountID == job.rrspAccountID },
+               "the RRSP contribution the same day is there too")
+        let net = d.netPay(ofRule: r, from: next.nominal)
+        expect(net != nil && net! > 0 && net == next.amount, "shown \(String(describing: net)), forecast \(next.amount)")
+        expect(net == d.pays(of: job, through: Day(2026, 12, 31))[next.nominal]?.pay.net, "the pay calculator's net")
+        expect(d.netPay(ofRule: r, from: day) == net, "from today: the same deposit")
+        // After the last pay, that one.
+        let i = d.rules.firstIndex { $0.id == r.id }!
+        d.rules[i].schedule.end = .on(Day(2026, 12, 31))
+        let last = d.pays(of: job, through: Day(2027, 12, 31)).max { $0.key < $1.key }
+        expect(last?.key.year == 2026 && d.netPay(ofRule: d.rules[i], from: Day(2027, 3, 1)) == last?.value.pay.net, "the last pay")
+        // An item with an amount of its own isn't pay.
+        let netflix = d.rules.first { $0.name == "Netflix" }!
+        expect(d.netPay(ofRule: netflix, from: day) == nil, "Netflix isn't pay")
     }
 }

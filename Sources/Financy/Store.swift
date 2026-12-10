@@ -61,6 +61,8 @@ final class Store {
     var focusAccount: UUID?
     /// Scroll Settings to the AI assistants section.
     var focusAssistants = false
+    /// Open Build my budget when the Budget screen next shows: the first-run setup was left that way.
+    var buildBudget = false
     /// Scroll Settings to Categories, and open this one if set.
     var focusCategories = false
     var focusCategory: UUID?
@@ -157,23 +159,9 @@ final class Store {
                 loaded.awaitSetup(timeZone: TimeZone.current.identifier)
             }
         }
-        // Bill estimates follow the bills received (they're worked out again here in case the rules changed).
-        loaded.refreshBillEstimates()
-        // Older files are brought up to date; the original is kept as the backup on the next save.
-        // Retirement plans from before withdrawal periods (cheap, and does nothing once done).
-        let before = loaded.retirement
-        loaded.migrateRetirementPlan()
-        // Plans with withdrawals you scheduled become automatic ones: a spending figure, and money moved by rules.
-        loaded.makeRetirementAutomatic(today: today)
-        // And automatic plans become one forecast: nothing replaced when you stop working, rules from today.
-        loaded.makeOneForecast(today: today)
-        loaded.makeMovesScheduled(today: today)
-        if loaded.retirement != before, file.exists { try? file.save(loaded) }
-        if loaded.version < AppData.currentVersion {
-            loaded.migrate()
-            // Save straight away, so anything the migration created keeps the same id next time.
-            if file.exists { try? file.save(loaded) }
-        }
+        // Bill estimates are worked out again and an older file is brought up to date. It's saved straight away,
+        // so anything the migration created keeps the same id next time; the original is kept as the backup.
+        if loaded.bringUpToDate(today: today), file.exists { try? file.save(loaded) }
         self.data = loaded
         self.projection = ProjectionEngine.project(loaded, today: today)
         self.message = note

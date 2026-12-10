@@ -580,6 +580,7 @@ struct SnapshotRow: View {
         case .mortgagePayment, .mortgageExtra: return "Open Mortgage"
         case .interest: return "Show this account in Cash flow"
         case .retirement: return "Open your retirement plan"
+        case .budget: return "Planned on the Budget"
         }
     }
 
@@ -594,6 +595,7 @@ struct SnapshotRow: View {
         case .mortgagePayment, .mortgageExtra: store.open(.mortgage)
         case .interest(let a): store.open(.cashFlow, account: a)
         case .retirement: store.open(.retirement)
+        case .budget: store.open(.budget)
         }
     }
 }

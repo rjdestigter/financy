@@ -232,6 +232,16 @@ final class SetupModel {
         refreshForecast()
     }
 
+    // MARK: A budget
+
+    /// Build my budget has something to go on: the statements have spending in the months before this one, and
+    /// there'll be regular items scheduled, so bills plan themselves and only day to day is left to check.
+    var canBuildBudget: Bool {
+        guard let store, let data = built?.data, kept.count + alreadyScheduled > 0 else { return false }
+        let from = store.today.firstOfMonth.adding(months: -3), to = store.today.firstOfMonth
+        return data.transactions.contains { $0.date >= from && $0.date < to && $0.amount < 0 && !$0.isTransfer }
+    }
+
     // MARK: Working it out
 
     /// The starting account, while nothing uses it. The assistant and the inbox keep working during setup, and
@@ -301,8 +311,9 @@ final class SetupModel {
 
     // MARK: Leaving
 
-    /// Keeps what was set up and opens the app on a screen.
-    func finish(opening screen: Screen = .overview) {
+    /// Keeps what was set up and opens the app on a screen; with `buildBudget`, on the Budget screen with Build my
+    /// budget open over it.
+    func finish(opening screen: Screen = .overview, buildBudget: Bool = false) {
         guard let store, !finding else { return }
         // Nothing found is scheduled before the person has seen it.
         if needsReview { step = .regular; return }
@@ -318,7 +329,8 @@ final class SetupModel {
         // Its words stay; setting them again drops the Undo.
         if let text = store.message { store.message = text }
         store.data = data
-        store.open(screen)
+        store.buildBudget = buildBudget
+        store.open(buildBudget ? .budget : screen)
         if screen == .settings { store.focusAssistants = true }
     }
 

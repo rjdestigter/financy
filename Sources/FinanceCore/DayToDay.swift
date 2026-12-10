@@ -1,16 +1,18 @@
 import Foundation
 
 extension RecurringRule {
-    /// Still running on `day`: started by then and not ended before it.
-    public func runs(on day: Day) -> Bool {
+    /// Still running on `day`: started by then and not ended before it. One that ends after a number of payments
+    /// runs through the day its last payment is made, after any move off a weekend or a day off in `settings`.
+    public func runs(on day: Day, settings: Settings = Settings()) -> Bool {
         guard isActive, schedule.start <= day else { return false }
         switch schedule.end {
         case .never: return true
         case .on(let e): return e >= day
         case .after(let n):
-            // Weekly and monthly-on-a-date schedules don't need the holiday calendar to count their dates.
-            let cal = BusinessCalendar(years: schedule.start.year...day.year)
-            return schedule.nominalDates(through: day.adding(days: -1), calendar: cal).count < n
+            let cal = BusinessCalendar(years: (schedule.start.year - 1)...(day.year + 1), settings: settings)
+            // Payments already made before `day`, by the date each is actually made; a move can take one back a few days.
+            let made = schedule.occurrences(from: schedule.start.adding(days: -14), through: day.adding(days: -1), calendar: cal)
+            return made.count < n
         }
     }
 
@@ -29,7 +31,7 @@ extension AppData {
     /// Your estimate of day-to-day spending, a month: the repeating spending estimates in effect `today`. Leaves out
     /// transfers and income, one-off estimates, and ones that start later (the retirement plan's extra spending, say).
     public func dayToDayPerMonth(today: Day) -> Cents {
-        rules.filter { $0.isEstimate && $0.direction == .expense && $0.runs(on: today) }
+        rules.filter { $0.isEstimate && $0.direction == .expense && $0.runs(on: today, settings: settings) }
             .reduce(0) { $0 + ($1.perMonth(on: today) ?? 0) }
     }
 }

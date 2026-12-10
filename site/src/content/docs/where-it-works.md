@@ -9,7 +9,10 @@ Your province or territory is shown under your first forecast, where you can cha
 | --- | --- |
 | Accounts, statements, scheduled items, budget, bills, cash flow | Every province and territory |
 | Holidays, and the dates pay and payments move to | Every province and territory |
-| Pay, income tax and tax in retirement | Every province and territory but Quebec, which gets Alberta's rules for now. The app says so on those screens. |
+| Pay and income tax | Every province and territory but Quebec, where Alberta's rules are used for now. The app says so. |
+| Tax in retirement | Every province and territory but Quebec, with each one's age and pension income amounts. In Quebec, Alberta's rules are used for now, and the Plan screen names them. |
+| GIS | Every province and territory |
+| The province's own benefit for seniors with low income | Alberta, Ontario and Saskatchewan |
 | Quebec's own tax return, QPP and QPIP | Not built |
 
 ## Not built yet

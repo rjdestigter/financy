@@ -50,7 +50,8 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
 
 - Dates move off weekends and your province's holidays the way banks and payroll move them: to the business day
   before or after, as you choose.
-- Spending estimates, such as groceries, are kept apart from fixed bills.
+- Spending estimates, such as groceries, are kept apart from fixed bills. Once you plan day-to-day spending on the
+  Budget, the forecast spends your plan instead.
 - Monthly totals in and out.
 
 ## Budget
@@ -60,7 +61,8 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
 One number to work from: what's yours to spend this month, and how much of it is left.
 
 - What's coming in, less bills and fixed costs and what's set aside, is yours to spend. Bills plan themselves from
-  your schedule, so only day-to-day spending needs a plan.
+  your schedule, so only day-to-day spending needs a plan. A bill paid for more than it was scheduled for says so,
+  such as "Phone came in $12 over its estimate".
 - A chart and a sentence say whether spending is on pace, and about how much a week gets you to the end of the month.
 - Each day-to-day category has a bar, with a tick where you'd be on pace today. Click a planned amount to change it,
   with what you spent in past months to go by.
@@ -68,4 +70,8 @@ One number to work from: what's yours to spend this month, and how much of it is
 - Money set aside for costs that come once or twice a year builds up in pots, which say when they'll fall short.
 - Spending with no category yet is counted, with last time's category offered.
 - Close a month to choose where what was left goes, or switch to until payday.
+- Cash flow and the Calendar spend your plan, so changing a plan moves your forecast balance. While you type a plan,
+  you see what it does to your chequing account's lowest point. If the plan would take the account under its
+  low-balance alert, the Budget says by how much, and one click plans that much less for the month. When you're
+  spending faster than planned, the forecast spends at your pace instead, so it never looks better than you're doing.
 - New to budgeting? Build a budget from what you spent in the last three months.

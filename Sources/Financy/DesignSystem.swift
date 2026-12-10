@@ -722,13 +722,6 @@ func relativeDay(_ d: Day, today: Day) -> String {
     }
 }
 
-extension Day {
-    /// "December"
-    var monthName: String { date.formatted(.dateTime.month(.wide)) }
-    /// "December 2026"
-    var monthNameYear: String { date.formatted(.dateTime.month(.wide).year()) }
-}
-
 func monthsBetween(_ a: Day, _ b: Day) -> Int { (b.year - a.year) * 12 + (b.month - a.month) }
 func yearsMonths(_ m: Int) -> String {
     let y = m / 12, mo = m % 12

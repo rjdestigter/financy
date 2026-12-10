@@ -59,7 +59,8 @@ turn the Financy connector off and on in it.
   rates, account names and kinds, and receipts waiting for their statement.
 - `get_setup_status`: what's set up and what's missing, for an assistant helping someone get started: the
   province, accounts, bank statements and regular items (the four a forecast is made from), then pay statements,
-  utility bills, a mortgage, the budget, investments and the retirement plan. Each part says where it stands and
+  utility bills, a mortgage, the budget (whether day-to-day spending has a plan yet, and that Build my budget makes
+  one from the statements), investments and the retirement plan. Each part says where it stands and
   how what's missing gets added: a tool, or something you do in the app. It gives names, counts and dates only,
   never a balance or an amount, so it needs neither switch below (`SetupStatus` in
   `Sources/FinanceCore/AssistantSetup.swift`).
@@ -127,7 +128,8 @@ usually off your Mac. They change nothing. Settings shows which assistant last l
 - `get_budget`: a month (`month`, yyyy-mm) as the Budget screen shows it: what's coming in, bills and fixed costs,
   what's set aside (savings transfers and pots for irregular costs), what's yours to spend day to day and how much of
   it is left, how spending is pacing, and what's budgeted, spent, still to come and left for each category, with the
-  section the screen shows it in.
+  section the screen shows it in. It also says whether the cash flow forecast spends the budget's plan or the
+  spending estimate.
 
 They answer from the app's own forecast (`AssistantForecast`), so the figures are the ones on screen. Each
 movement in `get_calendar` has an `id`, which the tools below take.

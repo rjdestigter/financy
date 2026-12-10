@@ -27,8 +27,8 @@ Each pay statement, and the pays still to come.
 - Your job's last day, yearly raises, and RRSP contributions taken from pay.
 
 :::note
-Pay and income tax follow your province's or territory's own rules. Quebec's aren't built yet, so it gets
-Alberta's, and the Pay screen says so. See [Where it works](../where-it-works/).
+Pay and income tax follow your own province's or territory's rules, except Quebec's, which aren't built yet. The
+Pay screen uses Alberta's there, and says so. See [Where it works](../where-it-works/).
 :::
 
 ## Items

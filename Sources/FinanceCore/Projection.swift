@@ -11,6 +11,8 @@ public struct ProjectedItem: Identifiable, Hashable, Sendable {
         case interest(UUID)
         /// Retirement income from the plan on the Retirement screen: withdrawals, tax, CPP, OAS and pensions.
         case retirement
+        /// Day-to-day spending from your budget's plan, spread over each week.
+        case budget
     }
     public var id: String
     public var date: Day
@@ -65,6 +67,13 @@ public struct Projection: Sendable {
     public var shortfalls: [Day] = []
     /// The day an automatic retirement plan takes over, when there is one.
     public var takeover: Day? = nil
+    /// How day-to-day spending is forecast when it follows your budget. Nil: it follows your spending estimates.
+    public var budgetSpending: BudgetSpending? = nil
+
+    /// A recurring item's next payment: its own, not the payroll RRSP contribution that comes off a pay the same day.
+    public func next(ofRule id: UUID) -> ProjectedItem? {
+        items.first { $0.source == .rule(id) && !$0.id.hasPrefix("payrollRRSP") }
+    }
 
     /// The same forecast, ending sooner.
     func cut(to end: Day) -> Projection {
@@ -128,14 +137,17 @@ public enum ProjectionEngine {
     public static let extraLookAheadDays = 3653
 
     /// `scenario` picks the rates for interest and growth; without one, the one chosen in settings.
-    public static func project(_ data: AppData, today: Day, months: Int? = nil, scenario: RateScenario? = nil) -> Projection {
+    /// `withoutThisMonthsPlan`: as if nothing more were spent day to day this month, to see what the plan does.
+    public static func project(_ data: AppData, today: Day, months: Int? = nil, scenario: RateScenario? = nil,
+                               withoutThisMonthsPlan: Bool = false) -> Projection {
         let scenario = scenario ?? data.settings.rateScenario ?? .expected
         let through = today.adding(months: months ?? data.settings.projectionMonths)
         let plan = data.resolvedRetirement
-        return run(data, today: today, through: through, scenario: scenario, plan: plan)
+        return run(data, today: today, through: through, scenario: scenario, plan: plan, trim: withoutThisMonthsPlan)
     }
 
-    private static func run(_ data: AppData, today: Day, through: Day, scenario: RateScenario, plan: RetirementPlan?) -> Projection {
+    private static func run(_ data: AppData, today: Day, through: Day, scenario: RateScenario, plan: RetirementPlan?,
+                            trim: Bool = false) -> Projection {
         let cal = BusinessCalendar(years: (today.year - 1)...(through.year + 31), settings: data.settings)
         let accounts = Dictionary(uniqueKeysWithValues: data.accounts.map { ($0.id, $0) })
         var items: [ProjectedItem] = []
@@ -281,6 +293,19 @@ public enum ProjectionEngine {
                         category: data.categoryID(role: .extraMortgage), estimate: false, transfer: true)
                 }
             }
+        }
+
+        // 2b. Day-to-day spending: your budget's plan once you've made one, in place of the spending estimates. It stops
+        //     when an automatic retirement plan takes over, like other open-ended spending.
+        let stopsAt = plan?.oneForecast == true ? nil : takeover
+        let budget = budgetSpending(data, today: today, through: through, items: items, accounts: accounts,
+                                    stopsAt: stopsAt, inflation: inflation, trim: trim)
+        if let budget {
+            let gone = Set(budget.summary.replaced)
+            func replaced(_ it: ProjectedItem) -> Bool { if case .rule(let r) = it.source { gone.contains(r) } else { false } }
+            items.removeAll(where: replaced)
+            skippedItems.removeAll(where: replaced)
+            items += budget.items
         }
 
         // Today's balances: the last known balance plus what's happened since.
@@ -884,6 +909,7 @@ public enum ProjectionEngine {
         // Withdrawals the plan wanted that savings couldn't cover.
         out.shortfalls = automatic ? shortDays : r.need.filter { $0.value > 0 }.keys.sorted().map { today.adding(days: $0) }
         out.takeover = takeover
+        out.budgetSpending = budget?.summary
         return out
     }
 

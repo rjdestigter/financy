@@ -128,4 +128,8 @@ public extension Day {
     var medium: String { "\(Day.monthNames[month - 1]) \(day), \(year)" }
     /// "Feb 2028"
     var monthYear: String { "\(Day.monthNames[month - 1]) \(year)" }
+    /// "December", in the Mac's language.
+    var monthName: String { date.formatted(.dateTime.month(.wide)) }
+    /// "December 2026", in the Mac's language.
+    var monthNameYear: String { date.formatted(.dateTime.month(.wide).year()) }
 }
