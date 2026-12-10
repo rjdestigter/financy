@@ -70,6 +70,19 @@ To add one, write a method on one of the check types (or a new file beside them)
 `FinanceCore`'s public API, on a made-up household: `Tests/EngineChecks/Sample.swift`, the demo
 (`Demo.make(today:)`), or data built in the check.
 
+### Before each push
+
+Turn on the pre-push hook once per clone (it covers every worktree):
+
+```bash
+git config core.hooksPath scripts/git-hooks
+```
+
+From then on `git push` builds what you're pushing in release mode, runs all the checks, and stops the push if the
+build or a check fails, listing what failed. It checks the commits being pushed, not uncommitted edits. A push that
+changes nothing under `Sources`, `Tests` or `Package.swift` goes straight through. So does a commit whose files
+passed before. Otherwise expect one to three minutes. Skip the hook for one push with `git push --no-verify`.
+
 GitHub runs two jobs (`.github/workflows/checks.yml`):
 
 - **Checks**, on every pull request and on `main`: everything built in release mode with the toolchain the app is
