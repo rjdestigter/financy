@@ -404,8 +404,9 @@ Each answer becomes one as-needed transfer (`RecurringRule.asNeeded`). An accoun
 emptied isn't offered as an answer from that day on. A new top-up takes over from the one before it, which ends the day before. Questions are worked out
 from the forecast every time, earliest first, so an answer can't open a gap before it. Pointing at an answer
 draws the years that follow on the river. "Answer the Rest for Me" answers what's left by a plain rule (when
-short, the account with the most in it). "Change" on a transfer takes it and the later app-made ones away, so
-its question comes up again. "Start Over" takes away every transfer the app made. Every change is a trial with
+short, the account with the most in it). "Change" on a transfer takes it and the later app-made ones away, and
+gives the transfers they took over from back the ends they had (`RecurringRule.tookOver`), so its question comes
+up again. "Start Over" takes away every transfer the app made. Every change is a trial with
 Put It Back, which restores every scheduled item as it was.
 
 An as-needed transfer into the everyday account tops it up each month to the comfortable amount for the month
