@@ -29,6 +29,7 @@ struct PlanEditor: View {
                     .frame(width: 130)
                 Text("a month").font(Typo.secondary).foregroundStyle(Palette.mute)
             }
+            if !isPot { effect }
             if h.months.contains(where: { $0.spent != 0 }) {
                 VStack(alignment: .leading, spacing: 6) {
                     GroupLabel(text: "What you spent")
@@ -63,7 +64,9 @@ struct PlanEditor: View {
                 Button("Save") {
                     let a = amount, only = onlyThisMonth
                     let scope = only ? "for \(month.monthName)" : "a month from \(month.monthName)"
-                    store.change("Planned \(dollars(a)) for \(category.name) \(scope).") {
+                    var after = store.data
+                    after.setPlan(category.id, to: a, month: month, onlyThisMonth: only)
+                    store.change("Planned \(dollars(a)) for \(category.name) \(scope).\(forecastSwitchNote(store, after: after))") {
                         $0.setPlan(category.id, to: a, month: month, onlyThisMonth: only)
                     }
                     close()
@@ -73,6 +76,20 @@ struct PlanEditor: View {
         }
         .padding(16)
         .frame(width: 340)
+    }
+
+    /// What the plan you're typing does to your chequing account's lowest point that month.
+    @ViewBuilder var effect: some View {
+        if amount != current, let a = store.mainAccount,
+           let e = BudgetEngine.planEffect(store.data, projection: store.projection, category: category.id, amount: amount,
+                                           month: month, onlyThisMonth: onlyThisMonth, account: a.id, today: store.today) {
+            let under = e.lowAfter.balance < (a.lowBalanceAlert ?? 0)
+            Text(e.lowMoves ? "\(a.name)'s lowest point by \(monthDay(e.endAfter.day)): \(dollars(e.lowBefore.balance)) → \(dollars(e.lowAfter.balance)), \(monthDay(e.lowAfter.day))"
+                 : "\(a.name) on \(monthDay(e.endAfter.day)): \(dollars(e.endBefore.balance)) → \(dollars(e.endAfter.balance)). Its lowest point stays \(dollars(e.lowAfter.balance)), \(monthDay(e.lowAfter.day)).")
+                .font(Typo.secondary).monospacedDigit()
+                .foregroundStyle(under ? Palette.warn : Palette.mute)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     @ViewBuilder func suggestion(_ label: String, _ value: Cents?) -> some View {
@@ -431,7 +448,9 @@ struct BuildBudgetSheet: View {
                     Button("Use this budget") {
                         let chosen = suggestions.map { ($0, current[$0.id] ?? 0) }
                         let c = cushionNow
-                        store.change("Planned \(dollars(total)) a month for day to day.") {
+                        var after = store.data
+                        BudgetEngine.apply(chosen, cushion: c, from: month, to: &after)
+                        store.change("Planned \(dollars(total)) a month for day to day.\(forecastSwitchNote(store, after: after))") {
                             BudgetEngine.apply(chosen, cushion: c, from: month, to: &$0)
                         }
                         dismiss()
@@ -445,4 +464,15 @@ struct BuildBudgetSheet: View {
         .frame(width: 640, height: 640)
         .background(Palette.bg)
     }
+}
+
+/// " Cash flow now follows your budget…" when a change makes the forecast spend your plan instead of your spending
+/// estimate, for the change's message; otherwise nothing.
+@MainActor func forecastSwitchNote(_ store: Store, after: AppData) -> String {
+    guard store.projection.budgetSpending == nil else { return "" }
+    let b = BudgetEngine.month(after, projection: store.projection, month: store.today)
+    guard b.dayToDayPlanned > 0 else { return "" }
+    let estimate = after.dayToDayPerMonth(today: store.today)
+    return estimate > 0 ? " Cash flow now spends your budget's plan instead of your \(dollars(estimate))-a-month spending estimate."
+        : " Cash flow now spends your budget's plan."
 }

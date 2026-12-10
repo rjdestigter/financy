@@ -444,6 +444,7 @@ struct ScheduledActions: View {
         case .mortgagePayment, .mortgageExtra: Button("Open Mortgage") { store.open(.mortgage) }
         case .interest(let a): Button("Change interest rate…") { store.openAccountSettings(a) }
         case .retirement: Button("Open Plan") { store.open(.retirement) }
+        case .budget: Button("Open Budget") { store.open(.budget) }
         }
         if store.screen != .day {
             Button("Show \(relativeDay(item.date, today: store.today)) in Calendar") { store.openDay(item.date) }

@@ -321,6 +321,10 @@ run("BudgetPlanChecks.potFunding") { BudgetPlanChecks().potFunding() }
 run("BudgetPlanChecks.mergingKeepsTheBook") { BudgetPlanChecks().mergingKeepsTheBook() }
 run("BudgetPlanChecks.buildingABudget") { BudgetPlanChecks().buildingABudget() }
 run("BudgetPlanChecks.partlyFiled") { BudgetPlanChecks().partlyFiled() }
+run("BudgetForecastChecks.followsThePlan") { BudgetForecastChecks().followsThePlan() }
+run("BudgetForecastChecks.atYourPace") { BudgetForecastChecks().atYourPace() }
+run("BudgetForecastChecks.cashCheck") { BudgetForecastChecks().cashCheck() }
+run("BudgetForecastChecks.planEffect") { BudgetForecastChecks().planEffect() }
 run("DayToDayChecks.onlySpendingInEffectToday") { DayToDayChecks().onlySpendingInEffectToday() }
 run("DayToDayChecks.endsOnItsLastPaymentDay") { DayToDayChecks().endsOnItsLastPaymentDay() }
 run("DayToDayChecks.demoIsItsWeeklyEstimate") { DayToDayChecks().demoIsItsWeeklyEstimate() }

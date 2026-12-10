@@ -30,6 +30,19 @@ func budgetReport() {
     print("\nSuggestions")
     for s in BudgetEngine.suggestions(data, projection: p, month: today) { print("  \(s.category.name): \(d(s.typical))") }
     print("\nUnfiled", BudgetEngine.unfiled(data, month: today).count)
+    if let s = p.budgetSpending {
+        print("\nForecast follows the budget: planned \(d(s.plannedThisMonth)), left \(d(s.leftThisMonth)), at pace +\(d(s.paceExtra)), "
+              + "in place of \(d(s.estimatePerMonth))/mo of estimates, from \(data.account(s.accountID)?.name ?? "?")")
+        for it in p.items where it.source == .budget && it.date <= today.adding(months: 2) {
+            print("  \(it.date.short) \(d(-it.amount)): " + (it.lines ?? []).map { "\($0.name) \(d($0.amount))" }.joined(separator: ", "))
+        }
+        if let a = data.accounts.first(where: { $0.kind == .chequing }) {
+            let c = BudgetEngine.cashCheck(data, projection: p, account: a, through: today.lastOfMonth, today: today)
+            print("Cash check", a.name, String(describing: c))
+        }
+    } else {
+        print("\nForecast uses the spending estimates")
+    }
 }
 
 /// The Budget screen's sums, on a small made-up household on Wed Dec 9 2026.
@@ -319,3 +332,4 @@ struct BudgetPlanChecks {
         expect(month(h).uncategorizedSpent == 3_000 + 2_000)
     }
 }
+
