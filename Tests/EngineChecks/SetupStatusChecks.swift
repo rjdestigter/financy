@@ -171,10 +171,13 @@ struct SetupStatusChecks {
 
         // Every number in it is a count of transactions.
         var numbers: [(String, NSNumber)] = []
+        // JSONSerialization gives true and false as NSNumbers too, with the type of a C char or bool, which tells
+        // them apart on the Mac and on Linux (CFBooleanGetTypeID is the Mac's alone).
+        func isBool(_ n: NSNumber) -> Bool { ["c", "B"].contains(String(cString: n.objCType)) }
         func walk(_ v: Any, _ key: String) {
             if let dict = v as? [String: Any] { for (k, x) in dict { walk(x, k) } }
             else if let list = v as? [Any] { for x in list { walk(x, key) } }
-            else if let n = v as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() { numbers.append((key, n)) }
+            else if let n = v as? NSNumber, !isBool(n) { numbers.append((key, n)) }
         }
         walk(o, "")
         expect(!numbers.isEmpty && numbers.allSatisfy { $0.0 == "transactions" }, "\(numbers.map(\.0))")
