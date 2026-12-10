@@ -21,6 +21,14 @@ public struct BudgetSpending: Hashable, Sendable {
     public var paceExtra: Cents
 }
 
+/// A day-to-day plan for the forecast: the category it's set on, those sharing it, and what's to be spent.
+struct Plan {
+    var id: UUID
+    var name: String
+    var categories: [UUID]
+    var amount: Cents
+}
+
 extension ProjectionEngine {
     /// Spending at your pace counts once a week of the month has gone by; before that it says too little.
     static let paceAfterDays = 7
@@ -42,26 +50,50 @@ extension ProjectionEngine {
         let rest = items.filter { !isEstimate($0) }
         let b = BudgetEngine.month(data, projection: Projection(today: today, through: through, items: rest, daily: [:]),
                                    month: month)
-        guard b.dayToDayPlanned > 0 else { return nil }
+        // A plan you've set to nothing for this month (planning less, say) still counts: the budget stays in charge.
+        let key = AppData.monthKey(month)
+        let setHere = b.allNodes.contains { $0.kind == .dayToDay && $0.category.monthPlans?[key] != nil }
+        guard b.dayToDayPlanned > 0 || setHere else { return nil }
         let dayToDay = Set(b.allNodes.filter { $0.kind == .dayToDay }.map(\.id))
         let replaced = estimates.filter { $0.categoryID.map(dayToDay.contains) ?? true }
         let largest = replaced.max { ($0.perMonth(on: today) ?? 0) < ($1.perMonth(on: today) ?? 0) }
         guard let accountID = largest?.accountID ?? data.accounts.first(where: { $0.kind == .chequing })?.id,
               let account = accounts[accountID] else { return nil }
 
-        let envelopes = b.envelopes.filter { $0.planned > 0 }
-        var envelopeOf: [UUID: Int] = [:]
-        for (i, e) in envelopes.enumerated() { for c in e.categories { envelopeOf[c] = i } }
-        // Day-to-day spending already scheduled in later months, by envelope (classes, a membership).
-        var scheduled: [Day: [Int: Cents]] = [:]
+        // Day-to-day spending already scheduled in later months (classes, a membership), by month and category.
+        var scheduled: [Day: [UUID: Cents]] = [:]
         for it in rest where it.date > month.lastOfMonth {
             for a in it.allocations {
-                guard let c = a.categoryID, let i = envelopeOf[c] else { continue }
-                scheduled[it.date.firstOfMonth, default: [:]][i, default: 0] += -a.amount
+                guard let c = a.categoryID, dayToDay.contains(c) else { continue }
+                scheduled[it.date.firstOfMonth, default: [:]][c, default: 0] += -a.amount
             }
         }
+        // This month's plans, with what each has left.
+        let envelopes = b.envelopes.filter { $0.planned > 0 }
+        let thisMonth = envelopes.map { Plan(id: $0.id, name: $0.node.category.name, categories: $0.categories, amount: max($0.left, 0)) }
+        // A later month's plans, worked out for that month the way the Budget does: a day-to-day category with no plan
+        // of its own that month shares the one above it.
+        func plans(in m: Day) -> [Plan] {
+            var out: [Plan] = []
+            func walk(_ n: BudgetNode, holder: Int?) {
+                var h: Int? = nil
+                if n.kind == .dayToDay {
+                    let own = data.planned(n.category, in: m)
+                    if let holder, own == 0 {
+                        out[holder].categories.append(n.id)
+                        h = holder
+                    } else {
+                        out.append(Plan(id: n.id, name: n.category.name, categories: [n.id], amount: own))
+                        h = out.count - 1
+                    }
+                }
+                for c in n.children { walk(c, holder: h) }
+            }
+            for g in b.groups { walk(g, holder: nil) }
+            return out.filter { $0.amount > 0 }
+        }
 
-        var leftNow = envelopes.map { max($0.left, 0) }
+        var leftNow = thisMonth
         var extra: Cents = 0
         // When the Budget says you're ahead of pace (or over), the rest of the month is spent at your pace so far,
         // if that's more than the plans have left.
@@ -70,48 +102,53 @@ extension ProjectionEngine {
         let elapsed = pace.dayOfMonth, remaining = b.daysInMonth - elapsed
         if fast && elapsed >= paceAfterDays && remaining > 0 {
             let atPace = b.dayToDaySpent * Cents(remaining) / Cents(elapsed)
-            extra = max(atPace - leftNow.reduce(0, +) - b.dayToDayScheduled, 0)
+            extra = max(atPace - leftNow.reduce(0) { $0 + $1.amount } - b.dayToDayScheduled, 0)
         }
         let summary = BudgetSpending(accountID: accountID, replaced: replaced.map(\.id),
                                      estimatePerMonth: replaced.reduce(0) { $0 + ($1.perMonth(on: today) ?? 0) },
-                                     plannedThisMonth: b.dayToDayPlanned, leftThisMonth: leftNow.reduce(0, +), paceExtra: extra)
-        if trim { leftNow = leftNow.map { _ in 0 }; extra = 0 }
+                                     plannedThisMonth: b.dayToDayPlanned, leftThisMonth: leftNow.reduce(0) { $0 + $1.amount },
+                                     paceExtra: extra)
+        if trim { leftNow = []; extra = 0 }
 
         // Plans a year out and more rise with inflation, so a long forecast isn't stuck at today's prices.
         func rise(_ m: Day) -> Double { pow(1 + inflation, Double(monthsBetween(month, m) / 12)) }
         var out: [ProjectedItem] = []
+        // The forecast's last day, or the day before an automatic retirement plan takes over. A month is spread over all
+        // its days either way, and the weeks after the cutoff are left off.
+        let cutoff = min(through, stopsAt.map { $0.adding(days: -1) } ?? through)
         var m = month
-        while m <= through {
-            let end = min(m.lastOfMonth, through, stopsAt.map { $0.adding(days: -1) } ?? m.lastOfMonth)
-            let start = m == month ? today : m
-            guard start <= end else { break }
-            let lefts: [Cents] = m == month ? leftNow : envelopes.indices.map { i in
-                let plan = Cents((Double(data.planned(envelopes[i].node.category, in: m)) * rise(m)).rounded())
-                return max(plan - (scheduled[m]?[i] ?? 0), 0)
+        while m <= cutoff {
+            let start = m == month ? today : m, end = m.lastOfMonth
+            let monthPlans: [Plan] = m == month ? leftNow : plans(in: m).map { p in
+                let planned = Cents((Double(p.amount) * rise(m)).rounded())
+                let booked = p.categories.reduce(0) { $0 + (scheduled[m]?[$1] ?? 0) }
+                return Plan(id: p.id, name: p.name, categories: p.categories, amount: max(planned - booked, 0))
             }
             let more = m == month ? extra : 0
             // Each plan (and what your pace adds) spread over the weeks on its own, so each adds up to the cent.
-            let parts = lefts + [more]
-            guard parts.contains(where: { $0 > 0 }) else { m = m.adding(months: 1); continue }
-            let days = start.days(until: end) + 1
-            var spanStart = start
-            var given = parts.map { _ in Cents(0) }
-            while spanStart <= end {
-                let spanEnd = min(spanStart.adding(days: 6), end)
-                let covered = start.days(until: spanEnd) + 1
-                // Each week's share, dated the first day of the week: spending is counted before it happens, not after.
-                let shares = parts.indices.map { i in
-                    let upTo = spanEnd == end ? parts[i] : parts[i] * Cents(covered) / Cents(days)
-                    defer { given[i] = upTo }
-                    return upTo - given[i]
+            let parts = monthPlans.map(\.amount) + [more]
+            if parts.contains(where: { $0 > 0 }) {
+                let days = start.days(until: end) + 1
+                var spanStart = start
+                var given = parts.map { _ in Cents(0) }
+                while spanStart <= end {
+                    let spanEnd = min(spanStart.adding(days: 6), end)
+                    let covered = start.days(until: spanEnd) + 1
+                    // Each week's share, dated the first day of the week: spending is counted before it happens.
+                    let shares = parts.indices.map { i in
+                        let upTo = spanEnd == end ? parts[i] : parts[i] * Cents(covered) / Cents(days)
+                        defer { given[i] = upTo }
+                        return upTo - given[i]
+                    }
+                    // An account's balance as of a day doesn't include what's still to be spent that day or after: a
+                    // week that starts by then is counted the day after.
+                    let day = max(spanStart, account.balanceDate.adding(days: 1))
+                    if shares.contains(where: { $0 > 0 }) && day <= end && day <= cutoff {
+                        out.append(item(day, week: spanStart, shares: shares, plans: monthPlans, account: accountID,
+                                        thisMonth: m == month))
+                    }
+                    spanStart = spanEnd.adding(days: 1)
                 }
-                // An account's balance as of a day doesn't include what's still to be spent that day or after: a week
-                // that starts by then is counted the day after.
-                let day = max(spanStart, account.balanceDate.adding(days: 1))
-                if shares.contains(where: { $0 > 0 }) && day <= end {
-                    out.append(item(day, week: spanStart, shares: shares, envelopes: envelopes, account: accountID, thisMonth: m == month))
-                }
-                spanStart = spanEnd.adding(days: 1)
             }
             m = m.adding(months: 1)
         }
@@ -119,11 +156,11 @@ extension ProjectionEngine {
     }
 
     /// One week's spending, a line for each plan, and a last one for what your pace adds.
-    private static func item(_ day: Day, week: Day, shares: [Cents], envelopes: [BudgetEnvelope], account: UUID,
+    private static func item(_ day: Day, week: Day, shares: [Cents], plans: [Plan], account: UUID,
                              thisMonth: Bool) -> ProjectedItem {
         var lines: [LineItem] = []
-        for (i, e) in envelopes.enumerated() where shares[i] > 0 {
-            lines.append(LineItem(name: e.node.category.name, amount: shares[i], categoryID: e.id))
+        for (i, p) in plans.enumerated() where shares[i] > 0 {
+            lines.append(LineItem(name: p.name, amount: shares[i], categoryID: p.id))
         }
         if let more = shares.last, more > 0 { lines.append(LineItem(name: "More, at the pace you're spending", amount: more)) }
         let amount = shares.reduce(0, +)
@@ -169,24 +206,37 @@ extension BudgetEngine {
         func check(_ s: CashCheck.Status) -> CashCheck { CashCheck(status: s, low: low, floor: floor, isAlert: a.lowBalanceAlert != nil) }
         guard low.balance < floor else { return check(.fits) }
         guard let s = p.budgetSpending else { return check(.noPlan) }
+        // The same forecast with nothing more spent day to day this month. If that goes under too, bills do it.
+        let months = max(monthsBetween(today.firstOfMonth, end.firstOfMonth) + 1, 1)
+        let without = ProjectionEngine.project(data, today: today, months: months, withoutThisMonthsPlan: true)
+        guard let free = without.daily[a.id], free.count >= pts.count,
+              free.prefix(pts.count).allSatisfy({ $0.balance >= floor }) else { return check(.notFromSpending) }
         if s.paceExtra > 0 { return check(.atPace) }
         let left = s.leftThisMonth
         guard left > 0 else { return check(.notFromSpending) }
-        // The same forecast with nothing more spent day to day this month. Planning less takes the balance on each day
-        // part of the way there, in proportion, so the trim is what lifts the worst day to the floor.
-        let months = max(monthsBetween(today.firstOfMonth, end.firstOfMonth) + 1, 1)
-        let without = ProjectionEngine.project(data, today: today, months: months, withoutThisMonthsPlan: true)
-        guard let free = without.daily[a.id] else { return check(.notFromSpending) }
+        // Planning less takes the balance on each day part of the way to that, in proportion, so the trim is what lifts
+        // the worst day to the floor.
         var need: Cents = 0
-        for (i, pt) in pts.enumerated() where pt.balance < floor && i < free.count {
+        for (i, pt) in pts.enumerated() where pt.balance < floor {
             let gain = free[i].balance - pt.balance
-            guard gain > 0 else { return check(.notFromSpending) }
-            let x = ((floor - pt.balance) * left + gain - 1) / gain
-            guard x <= left else { return check(.notFromSpending) }
-            need = max(need, x)
+            need = max(need, ((floor - pt.balance) * left + gain - 1) / gain)
         }
-        // In whole $10s, which is how you'd plan it.
-        return check(.tooMuch(trim: min((need + 999) / 1_000 * 1_000, left)))
+        // In whole $10s, which is how you'd plan it. Then tried on a copy: planning less can leave your pace to count
+        // instead, and only a trim that really keeps the account above its floor is offered.
+        let b = month(data, projection: p, month: today)
+        func fits(_ trim: Cents) -> (ok: Bool, atPace: Bool) {
+            var d = data
+            d.planLess(trim, in: today, envelopes: b.envelopes)
+            let q = ProjectionEngine.project(d, today: today, months: months)
+            let ok = q.daily[a.id].map { $0.prefix(pts.count).allSatisfy { $0.balance >= floor } } ?? false
+            return (ok, (q.budgetSpending?.paceExtra ?? 0) > 0)
+        }
+        for trim in [min((need + 999) / 1_000 * 1_000, left), left] {
+            let t = fits(trim)
+            if t.ok { return check(.tooMuch(trim: trim)) }
+            if t.atPace { return check(.atPace) }
+        }
+        return check(.notFromSpending)
     }
 }
 
@@ -202,8 +252,9 @@ extension AppData {
         var given: Cents = 0
         for (i, e) in open.enumerated() {
             // Whole dollars, the last one taking what's left so the cuts add up.
+            // Never more than is still to come off, so the cuts never add up to more than was asked.
             var cut = i == open.count - 1 ? amount - given : (amount * e.left / total + 99) / 100 * 100
-            cut = min(max(cut, 0), e.left)
+            cut = min(max(cut, 0), e.left, amount - given)
             guard cut > 0, let c = category(e.id) else { continue }
             setPlan(e.id, to: planned(c, in: month) - cut, month: month, onlyThisMonth: true)
             given += cut

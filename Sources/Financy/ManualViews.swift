@@ -427,8 +427,8 @@ struct ScheduledActions: View {
     var body: some View {
         if skipped {
             Button("Don't skip") { store.skip(item, false) }
-        } else if case .interest = item.source {
-            // Interest arrives with the statement; nothing to mark.
+        } else if !store.canConfirm(item) {
+            // Interest arrives with the statement, and the budget's spending happens as you spend: nothing to mark.
         } else {
             let verb = store.confirmVerb(item)
             Button("Mark as \(verb)") { store.confirm([item]) }

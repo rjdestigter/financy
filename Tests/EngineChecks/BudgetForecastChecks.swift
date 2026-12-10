@@ -115,4 +115,70 @@ struct BudgetForecastChecks {
         expect(BudgetEngine.planEffect(h.data, projection: p, category: h.groceries, amount: 60_000, month: today,
                                        onlyThisMonth: false, account: h.chequing, today: today) == nil, "no change, nothing to say")
     }
+
+    /// Plans set to nothing for this month keep the budget in charge; later months use their own plans.
+    func eachMonthsOwnPlans() {
+        var (h, estimate) = household()
+        let jan = Day(2027, 1, 1)
+        for c in [h.groceries, h.fun, h.hobbies] { h.data.setPlan(c, to: 0, month: today, onlyThisMonth: true) }
+        let gifts = h.data.addCategory(name: "Gifts", under: nil)!
+        h.data.setPlan(gifts, to: 7_000, month: jan, onlyThisMonth: true)
+        let p = ProjectionEngine.project(h.data, today: today)
+        expect(p.budgetSpending != nil && !p.items.contains { $0.source == .rule(estimate) }, "the estimate doesn't come back")
+        expect(spending(p, in: today) == 0, "\(spending(p, in: today))")
+        // January: Fun's plan resumes, and Gifts, planned only for January, counts.
+        expect(spending(p, in: jan) == 110_000 - 4_500 + 7_000, "\(spending(p, in: jan))")
+        expect(p.items.contains { $0.source == .budget && ($0.lines ?? []).contains { $0.categoryID == gifts } })
+    }
+
+    /// A shorter forecast cuts the weeks off; it doesn't squeeze the month into them.
+    func shortForecast() {
+        let (h, _) = household()
+        let long = ProjectionEngine.project(h.data, today: today)
+        let short = ProjectionEngine.project(h.data, today: today, months: 1)
+        let early = long.items.filter { $0.source == .budget && $0.date <= short.through }
+        let cut = short.items.filter { $0.source == .budget }
+        expect(early.map(\.amount) == cut.map(\.amount) && !cut.isEmpty, "\(early.map(\.amount)) vs \(cut.map(\.amount))")
+    }
+
+    /// Bills that take the account under are bills, even when you're also spending fast; a trim on offer always works.
+    func cashCheckCauses() {
+        var (h, _) = household()
+        h.data.transactions.append(Transaction(accountID: h.chequing, date: Day(2026, 12, 8), payee: "Corner Market",
+                                               amount: -60_000, categoryID: h.groceries))
+        let i = h.data.accounts.firstIndex { $0.id == h.chequing }!
+        h.data.accounts[i].lowBalanceAlert = 250_000
+        let bills = BudgetEngine.cashCheck(h.data, projection: ProjectionEngine.project(h.data, today: today),
+                                           account: h.data.accounts[i], through: today.lastOfMonth, today: today)
+        expect(bills?.status == .notFromSpending, "\(String(describing: bills))")
+        // Spending fast, with plans bigger than your pace: planning less can bring your pace in, so a trim is only
+        // offered when it really keeps the account above its alert.
+        h.data.setPlan(h.groceries, to: 300_000, month: today, onlyThisMonth: true)
+        for alert in [Cents(60_000), 100_000, 140_000, 180_000] {
+            var d = h.data
+            d.accounts[i].lowBalanceAlert = alert
+            let p = ProjectionEngine.project(d, today: today)
+            guard let c = BudgetEngine.cashCheck(d, projection: p, account: d.accounts[i], through: today.lastOfMonth, today: today)
+            else { expect(false); continue }
+            if case .tooMuch(let trim) = c.status {
+                d.planLess(trim, in: today, envelopes: BudgetEngine.month(d, projection: p, month: today).envelopes)
+                let after = BudgetEngine.cashCheck(d, projection: ProjectionEngine.project(d, today: today), account: d.accounts[i],
+                                                   through: today.lastOfMonth, today: today)
+                expect(after?.status == .fits, "alert \(alert): \(trim) leaves \(String(describing: after))")
+            }
+        }
+    }
+
+    /// Planning less never takes off more than asked, however the plans' room is spread.
+    func planLessAddsUp() {
+        var (h, _) = household()
+        // Left: Groceries $950, Fun $49, Hobbies $1.
+        h.data.setPlan(h.groceries, to: 110_000, month: today, onlyThisMonth: true)
+        h.data.setPlan(h.fun, to: 4_900, month: today, onlyThisMonth: true)
+        h.data.setPlan(h.hobbies, to: 4_600, month: today, onlyThisMonth: true)
+        let b = BudgetEngine.month(h.data, projection: ProjectionEngine.project(h.data, today: today), month: today)
+        let cuts = h.data.planLess(1_000, in: today, envelopes: b.envelopes)
+        expect(cuts.reduce(0) { $0 + $1.cut } == 1_000, "\(cuts)")
+    }
 }
+
