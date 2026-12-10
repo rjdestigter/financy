@@ -336,8 +336,9 @@ extension AppData {
         let waiting: [[String: Any]] = waitingReceipts.map {
             ["store": $0.receipt.store, "date": $0.receipt.date.description, "total": AppData.dollars($0.receipt.totalCents)]
         }
-        var province: [String: Any] = ["name": settings.home.name, "code": settings.home.rawValue, "payAndTaxRulesBuilt": settings.home.rulesBuilt]
-        if let notice = settings.home.rulesNotice { province["note"] = notice }
+        var province: [String: Any] = ["name": settings.home.name, "code": settings.home.rawValue, "payAndTaxRulesBuilt": settings.home.rulesBuilt,
+                                     "retirementPlanRulesBuilt": settings.home.planRulesBuilt]
+        if let notice = settings.home.notices { province["note"] = notice }
         return AppData.json([
             "today": today.description,
             "province": province,

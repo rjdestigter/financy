@@ -129,6 +129,11 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
     /// Your employer's match, as a share of gross pay.
     public var employerRRSPRate: Double
     public var statements: [PayStatement]
+    /// Where this job's tax is withheld: Quebec for a Quebec employer, whose statements have QPIP, wherever you
+    /// live; otherwise where you live.
+    public func employment(_ home: Province) -> Province {
+        statements.contains { $0.items.contains { $0.kind == .qpip } } ? .quebec : home
+    }
     /// For the year-end estimate: income outside this job (interest, say) and RRSP contributions you make yourself.
     public var otherIncome: Cents
     public var extraRRSP: Cents
@@ -192,54 +197,54 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
 
 // MARK: - Tables
 
-/// One year's payroll tables (T4127, Alberta).
+/// One year's payroll tables (T4127): federal tax, CPP and EI, and the tax of each province and territory that has
+/// its own built. The figures are in a file per year (`TaxTables2026.swift`, ...), so a new year is new data.
 public struct PayrollTables: Sendable {
     public var year: Int
     public var fedThresholds: [Double], fedRates: [Double], fedK: [Double]
-    public var abThresholds: [Double], abRates: [Double], abK: [Double]
     public var bpafMax: Double, bpafMin: Double
-    public var bpaAB: Double
     public var cea: Double
     public var ympe: Double, yampe: Double, cppExemption: Double
     public var cppRate: Double, cppBaseRate: Double, cppMax: Double, cppBaseMax: Double
     public var cpp2Rate: Double, cpp2Max: Double
     public var eiRate: Double, eiMax: Double
-    /// Alberta's supplemental credit for its 8% bracket starts above this much in credits.
-    public var abSupplementalFrom: Double
+    /// Each province's and territory's income tax for the year. Quebec isn't here: Revenu Québec has its own.
+    public var provinces: [Province: ProvincialTables]
+    /// Where a province withheld with other figures for part of the year, each from its day: a change announced
+    /// mid-year is withheld at a prorated rate from the first pay in July, so the year's tax comes out right.
+    public var withheld: [Withholding] = []
+    /// Where the household lives: whose tax `annualTax` works out.
+    public var province: Province = .alberta
     /// True when the year's tables aren't published yet and last year's are used.
     public var isCarriedForward = false
 
     public var fedLowest: Double { fedRates[0] }
-    public var abLowest: Double { abRates[0] }
+    /// Whose provincial tax `provincial` is: the household's, or Alberta's where its own isn't built.
+    public var taxedBy: Province { province.rulesBuilt && provinces[province] != nil ? province : .alberta }
+    /// The tax of where the household lives. Where its own rules aren't built (`Province.rulesBuilt`), Alberta's.
+    public var provincial: ProvincialTables {
+        provinces[taxedBy]!
+    }
 
-    static let y2026 = PayrollTables(
-        year: 2026,
-        fedThresholds: [0, 58_523, 117_045, 181_440, 258_482], fedRates: [0.14, 0.205, 0.26, 0.29, 0.33],
-        fedK: [0, 3_804, 10_241, 15_685, 26_024],
-        abThresholds: [0, 61_200, 154_259, 185_111, 246_813, 370_220], abRates: [0.08, 0.10, 0.12, 0.13, 0.14, 0.15],
-        abK: [0, 1_224, 4_309, 6_160, 8_628, 12_331],
-        bpafMax: 16_452, bpafMin: 14_829, bpaAB: 22_769, cea: 1_501,
-        ympe: 74_600, yampe: 85_000, cppExemption: 3_500,
-        cppRate: 0.0595, cppBaseRate: 0.0495, cppMax: 4_230.45, cppBaseMax: 3_519.45, cpp2Rate: 0.04, cpp2Max: 416,
-        eiRate: 0.0163, eiMax: 1_123.07, abSupplementalFrom: 0.08 * 61_200)
+    public struct Withholding: Sendable {
+        public var from: Day
+        public var provinces: [Province: ProvincialTables]
+    }
 
-    static let y2027 = PayrollTables(
-        year: 2027,
-        fedThresholds: [0, 60_044, 120_088, 186_157, 265_203], fedRates: [0.14, 0.205, 0.26, 0.29, 0.33],
-        fedK: [0, 3_903, 10_508, 16_092, 26_701],
-        abThresholds: [0, 62_424, 157_344, 188_813, 251_750, 377_625], abRates: [0.08, 0.10, 0.12, 0.13, 0.14, 0.15],
-        abK: [0, 1_248, 4_395, 6_283, 8_801, 12_577],
-        bpafMax: 16_879, bpafMin: 15_214, bpaAB: 23_225, cea: 1_540,
-        ympe: 76_700, yampe: 87_400, cppExemption: 3_500,
-        cppRate: 0.0575, cppBaseRate: 0.0475, cppMax: 4_209, cppBaseMax: 3_477, cpp2Rate: 0.04, cpp2Max: 428,
-        eiRate: 0.0164, eiMax: 1_161.12, abSupplementalFrom: 4_993.92)
+    /// The tables for a year's tax, for a household in `province`; a later year uses the newest published ones.
+    public static func year(_ y: Int, _ province: Province) -> PayrollTables {
+        var t = y <= 2026 ? y2026 : y2027
+        t.province = province
+        t.isCarriedForward = y > 2027
+        return t
+    }
 
-    /// The tables for a year; a later year uses the newest published ones.
-    public static func year(_ y: Int) -> PayrollTables {
-        if y <= 2026 { return y2026 }
-        if y == 2027 { return y2027 }
-        var t = y2027
-        t.isCarriedForward = true
+    /// The tables an employer withholds with on a pay date: the year's, with any part-year figures in force then.
+    public static func withholding(on payDate: Day, _ province: Province) -> PayrollTables {
+        var t = year(payDate.year, province)
+        if !t.isCarriedForward, let w = t.withheld.last(where: { $0.from <= payDate }) {
+            t.provinces.merge(w.provinces) { $1 }
+        }
         return t
     }
 
@@ -255,17 +260,104 @@ public struct PayrollTables: Sendable {
         return bpafMax - (bpafMax - bpafMin) * min(1, (income - lo) / (hi - lo))
     }
 
-    /// Federal and Alberta tax on a year's taxable income, with the credits for CPP (base part) and EI.
-    public func annualTax(taxable a: Double, cppBase: Double, ei: Double, employment: Double) -> (federal: Double, alberta: Double) {
+    /// Federal and provincial tax on a year's taxable income, with the credits for CPP (base part) and EI.
+    public func annualTax(taxable a: Double, cppBase: Double, ei: Double, employment: Double) -> (federal: Double, provincial: Double) {
         let k1 = fedLowest * bpaf(income: a)
         let k2 = fedLowest * (min(cppBase, cppBaseMax) + min(ei, eiMax))
         let k4 = min(fedLowest * max(employment, 0), fedLowest * cea)
         let fed = max(0, Self.bracket(a, fedThresholds, fedRates, fedK) - k1 - k2 - k4)
-        let k1p = abLowest * bpaAB
-        let k2p = abLowest * (min(cppBase, cppBaseMax) + min(ei, eiMax))
-        let k5p = max(0, (k1p + k2p - abSupplementalFrom) * 0.25)
-        let ab = max(0, Self.bracket(a, abThresholds, abRates, abK) - k1p - k2p - k5p)
-        return (fed, ab)
+        return (fed, provincialTax(taxable: a, cppBase: cppBase, ei: ei, employment: employment))
+    }
+
+    /// The province's or territory's tax (T4127 steps 4 and 5): its brackets less its credits for the basic personal
+    /// amount, CPP and EI, and the rules only some have.
+    func provincialTax(taxable a: Double, cppBase: Double, ei: Double, employment: Double) -> Double {
+        let p = provincial, low = p.lowest
+        let k1p = low * p.basicAmount(income: a, federal: bpaf(income: a))
+        let k2p = low * (min(cppBase, cppBaseMax) + min(ei, eiMax))
+        let k4p = p.employmentAmount.map { min(low * max(employment, 0), low * $0) } ?? 0
+        let k5p = p.supplementalFrom.map { max(0, (k1p + k2p - $0) * 0.25) } ?? 0
+        let t4 = max(0, Self.bracket(a, p.thresholds, p.rates, p.k) - k1p - k2p - k4p - k5p)
+        let v1 = p.surtax.reduce(0) { $0 + $1.rate * max(0, t4 - $1.over) }
+        let v2 = p.healthPremium ? ProvincialTables.ontarioHealthPremium(a) : 0
+        var s = 0.0
+        switch p.reduction {
+        case .britishColumbia(let amount, let from, let to, let rate)?:
+            s = a > to ? 0 : min(t4, max(0, amount - max(0, a - from) * rate))
+        case .ontario(let amount)?: s = max(0, min(t4 + v1, 2 * amount - (t4 + v1)))
+        case nil: break
+        }
+        return max(0, t4 + v1 + v2 - s)
+    }
+}
+
+/// A province's or territory's income tax for a year: its brackets (T4127 table 8.1), its basic personal amount
+/// (table 8.2), and the rules only some have (step 5). Credits are at its lowest rate.
+public struct ProvincialTables: Sendable {
+    public var thresholds: [Double], rates: [Double], k: [Double]
+    /// The basic personal amount, which is what's claimed when the provincial TD1 isn't filled in.
+    public var basic: BasicAmount
+    /// Alberta's supplemental credit (K5P): a quarter of the basic, CPP and EI credits above this much.
+    public var supplementalFrom: Double? = nil
+    /// Yukon's credit for the Canada employment amount (K4P).
+    public var employmentAmount: Double? = nil
+    /// Ontario's surtax (V1): a rate on basic provincial tax above each amount.
+    public var surtax: [Surtax] = []
+    /// Ontario's health premium (V2), on taxable income.
+    public var healthPremium = false
+    /// A tax reduction for lower incomes (S).
+    public var reduction: Reduction? = nil
+
+    public var lowest: Double { rates[0] }
+
+    /// These tables with a change: for figures that differ for part of a year (`PayrollTables.withheld`).
+    func with(_ change: (inout ProvincialTables) -> Void) -> ProvincialTables {
+        var t = self
+        change(&t)
+        return t
+    }
+
+    public enum BasicAmount: Sendable {
+        case fixed(Double)
+        /// Manitoba's: the full amount up to `from` of income, falling evenly to nothing at `to`.
+        case phasedOut(Double, from: Double, to: Double)
+        /// Yukon's: the same as the federal one at that income.
+        case federal
+    }
+
+    public struct Surtax: Sendable {
+        public var over: Double, rate: Double
+    }
+
+    public enum Reduction: Sendable {
+        /// British Columbia's: up to `amount`, less `rate` of income above `from`, and none above `to`.
+        case britishColumbia(amount: Double, from: Double, to: Double, rate: Double)
+        /// Ontario's: twice `amount` less the basic tax and surtax, and no more than them.
+        case ontario(amount: Double)
+    }
+
+    /// The basic personal amount at this income, given the federal one there.
+    public func basicAmount(income a: Double, federal: Double) -> Double {
+        switch basic {
+        case .fixed(let amount): return amount
+        case .federal: return federal
+        case .phasedOut(let full, let from, let to):
+            guard a > from else { return full }
+            guard a < to else { return 0 }
+            return ((full - (a - from) * (full / (to - from))) * 100).rounded() / 100
+        }
+    }
+
+    /// The Ontario Health Premium on a year's taxable income.
+    static func ontarioHealthPremium(_ a: Double) -> Double {
+        switch a {
+        case ...20_000: 0
+        case ...36_000: min(300, 0.06 * (a - 20_000))
+        case ...48_000: min(450, 300 + 0.06 * (a - 36_000))
+        case ...72_000: min(600, 450 + 0.25 * (a - 48_000))
+        case ...200_000: min(750, 600 + 0.25 * (a - 72_000))
+        default: min(900, 750 + 0.25 * (a - 200_000))
+        }
     }
 }
 
@@ -292,7 +384,13 @@ public struct PayYearToDate: Hashable, Sendable {
 }
 
 public enum PayrollEngine {
-    public static func c(_ d: Double) -> Cents { Cents((d * 100).rounded()) }
+    /// Dollars to cents, half a cent up. Nudged by far less than any real fraction of a cent first, only enough
+    /// that a binary fraction doesn't turn a half cent into just under one: 1.63% of $1,250 is $20.375, held as
+    /// $20.374999…, while 1.63% of $1,000.92 is $16.314996 and still rounds down.
+    public static func c(_ d: Double) -> Cents {
+        let x = d * 100, nudge = max(1e-9, x.magnitude * 1e-12)
+        return Cents((x < 0 ? x - nudge : x + nudge).rounded())
+    }
     public static func d(_ c: Cents) -> Double { Double(c) / 100 }
 
     /// Income tax, CPP, CPP2 and EI on one pay, the way payroll works them out (T4127 option 1).
@@ -315,11 +413,11 @@ public enum PayrollEngine {
         // Credits for CPP and EI count the year's whole contribution, so they hold once the maximum is reached.
         let cppBase = min(max(p * cppC, d(ytd.cpp) + cppC) * (t.cppBaseRate / t.cppRate), t.cppBaseMax)
         let eiYear = min(max(p * eiC, d(ytd.ei) + eiC), t.eiMax)
-        let (fed, ab) = t.annualTax(taxable: a, cppBase: cppBase, ei: eiYear, employment: a)
+        let (fed, prov) = t.annualTax(taxable: a, cppBase: cppBase, ei: eiYear, employment: a)
         // Each year's tax is cut to the cent, then each part spread over the year's pays: this matches the statements
         // more often than rounding the total (16 of the 20 in 2026 to the cent, the rest within a cent).
-        let fedYear = (fed * 100).rounded(.down) / 100, abYear = (ab * 100).rounded(.down) / 100
-        return (c(fedYear / p) + c(abYear / p), c(cppC), c(cpp2C), c(eiC))
+        let fedYear = (fed * 100).rounded(.down) / 100, provYear = (prov * 100).rounded(.down) / 100
+        return (c(fedYear / p) + c(provYear / p), c(cppC), c(cpp2C), c(eiC))
     }
 
     /// The newest statement of the same kind (mid-month or month-end), as the pattern for a future pay.
@@ -343,7 +441,7 @@ public enum PayrollEngine {
 
     /// A future pay: gross from the salary, RRSP at its rates, deductions and benefits as on the last pays of the
     /// same kind (a benefit counts only if it was on the last two), and statutory deductions worked out.
-    public static func forecast(_ p: PayrollProfile, payDate: Day, ytd: PayYearToDate, startsOn: Day? = nil) -> PayStatement {
+    public static func forecast(_ p: PayrollProfile, payDate: Day, ytd: PayYearToDate, startsOn: Day? = nil, province: Province) -> PayStatement {
         let gross = p.forecastGross(on: payDate, startsOn: startsOn)
         let recent = pattern(p, monthEnd: payDate.day > 20)
         var items: [PayItem] = [PayItem(name: recent.first?.items.first { $0.kind == .earning }?.name ?? "Regular",
@@ -367,7 +465,7 @@ public enum PayrollEngine {
         let benefits = items.filter { $0.kind == .benefit }
         let s = statutory(gross: gross, benefits: benefits.reduce(0) { $0 + $1.amount },
                           insurable: benefits.filter(\.isInsurable).reduce(0) { $0 + $1.amount },
-                          rrsp: rrsp + match, ytd: ytd, periods: p.periodsPerYear, tables: .year(payDate.year))
+                          rrsp: rrsp + match, ytd: ytd, periods: p.periodsPerYear, tables: .withholding(on: payDate, p.employment(province)))
         let names = recent.first?.items ?? []
         func name(_ k: PayItemKind, _ fallback: String) -> String { names.first { $0.kind == k }?.name ?? fallback }
         for (k, amount, fallback) in [(PayItemKind.incomeTax, s.tax, "Income tax"), (.cpp, s.cpp, "CPP"), (.cpp2, s.cpp2, "CPP2"), (.ei, s.ei, "EI")]
@@ -383,7 +481,8 @@ public enum PayrollEngine {
 
     /// Every pay from the first statement's year through `through`: the statement where there is one, otherwise the
     /// forecast, keyed by the pay's scheduled date.
-    public static func pays(_ p: PayrollProfile, schedule: Schedule, through: Day, calendar cal: BusinessCalendar) -> [Day: (pay: PayStatement, isStatement: Bool)] {
+    public static func pays(_ p: PayrollProfile, schedule: Schedule, through: Day, calendar cal: BusinessCalendar,
+                            province: Province) -> [Day: (pay: PayStatement, isStatement: Bool)] {
         guard !p.statements.isEmpty || !p.salary.isEmpty else { return [:] }
         // A job without statements is worked out from its salary, from the year the item starts.
         let firstYear = p.statements.map(\.payDate.year).min() ?? schedule.start.year
@@ -397,7 +496,7 @@ public enum PayrollEngine {
                 ytd.add(s)
                 out[o.nominal] = (s, true)
             } else if o.actual > (p.statements.map(\.payDate).max() ?? Day(firstYear, 1, 1)) {
-                let f = forecast(p, payDate: o.actual, ytd: ytd, startsOn: schedule.start)
+                let f = forecast(p, payDate: o.actual, ytd: ytd, startsOn: schedule.start, province: province)
                 ytd.add(f)
                 out[o.nominal] = (f, false)
             }
@@ -417,7 +516,9 @@ public struct TaxYearEstimate: Hashable, Sendable {
     public var cppDeduction: Cents
     public var taxable: Cents
     public var federal: Cents
-    public var alberta: Cents
+    /// Tax to the province or territory, `province`.
+    public var provincial: Cents
+    public var province: Province
     public var withheld: Cents
     public var cpp: Cents, cpp2: Cents, ei: Cents
     public var paysCounted: Int, paysForecast: Int
@@ -429,7 +530,7 @@ public struct TaxYearEstimate: Hashable, Sendable {
     public var overpaid: Cents = 0
     /// How many jobs paid in the year.
     public var jobs: Int = 1
-    public var payable: Cents { federal + alberta }
+    public var payable: Cents { federal + provincial }
     /// Positive: a refund.
     public var refund: Cents { withheld + overpaid - payable }
 }
@@ -500,7 +601,7 @@ extension AppData {
         let first = p.statements.map(\.payDate.year).min() ?? r.schedule.start.year
         // Down to `through` too: matching activity from years before the first statement asks about pays back then.
         let cal = BusinessCalendar(years: (min(first, through.year) - 1)...(through.year + 1), settings: settings)
-        return PayrollEngine.pays(p, schedule: r.schedule, through: through, calendar: cal)
+        return PayrollEngine.pays(p, schedule: r.schedule, through: through, calendar: cal, province: settings.home)
     }
 
     /// A pay as lines on its deposit: pay under Salary, and each deduction under its category (negative).
@@ -577,7 +678,7 @@ extension AppData {
             all += these
         }
         guard !all.isEmpty else { return nil }
-        let t = PayrollTables.year(year)
+        let t = PayrollTables.year(year, settings.home)
         var employment: Cents = 0, rrsp: Cents = 0, withheld: Cents = 0, cpp: Cents = 0, cpp2: Cents = 0, ei: Cents = 0
         for (s, _) in all {
             employment += s.gross + s.benefits
@@ -595,10 +696,10 @@ extension AppData {
         let enhanced = PayrollEngine.c(PayrollEngine.d(cpp) * ((t.cppRate - t.cppBaseRate) / t.cppRate)) + cpp2
         let taxable = max(0, employment + other - rrsp - enhanced)
         let cppBase = PayrollEngine.d(cpp) * (t.cppBaseRate / t.cppRate)
-        let (fed, ab) = t.annualTax(taxable: PayrollEngine.d(taxable), cppBase: cppBase, ei: PayrollEngine.d(ei),
+        let (fed, prov) = t.annualTax(taxable: PayrollEngine.d(taxable), cppBase: cppBase, ei: PayrollEngine.d(ei),
                                     employment: PayrollEngine.d(employment))
         return TaxYearEstimate(year: year, employment: employment, otherIncome: p.otherIncome, rrspDeduction: rrsp,
-                               cppDeduction: enhanced, taxable: taxable, federal: PayrollEngine.c(fed), alberta: PayrollEngine.c(ab),
+                               cppDeduction: enhanced, taxable: taxable, federal: PayrollEngine.c(fed), provincial: PayrollEngine.c(prov), province: t.taxedBy,
                                withheld: withheld, cpp: cpp, cpp2: cpp2, ei: ei,
                                paysCounted: all.filter(\.isStatement).count, paysForecast: all.filter { !$0.isStatement }.count,
                                tablesCarriedForward: t.isCarriedForward,

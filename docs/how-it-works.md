@@ -52,8 +52,8 @@ Paths are from the repository's top folder.
   - `Payroll` (pay statements): each statement is kept on its job (`AppData.payroll` for the main one,
     `AppData.otherJobs` for the rest; `AppData.jobs` is all of them) with its PDF, and its deposit is split
     into gross pay (Salary) and what came off it (Payroll deductions › Income tax, CPP, EI, RRSP, Benefit premiums).
-    `PayrollEngine` works out future pays the CRA way (T4127 option 1, Alberta) with each year's tables
-    (`PayrollTables`: 2026 and 2027): CPP, CPP2 and EI until their yearly maximums, then income tax with credits that
+    `PayrollEngine` works out future pays the CRA way (T4127 option 1, for the household's province) with
+    each year's tables (`PayrollTables`, 2026 and 2027, with each province's in `ProvincialTables`): CPP, CPP2 and EI until their yearly maximums, then income tax with credits that
     hold once they're reached. The employer's RRSP match is a taxable benefit and an RRSP contribution, so it comes off
     taxable income. A statement's year-to-date figures set where the year stands. Checked against the 20 statements
     of 2026: tax, CPP, CPP2 and EI to the cent on 16, within a cent on the rest. The pay deposit's recurring item

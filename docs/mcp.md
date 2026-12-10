@@ -341,8 +341,8 @@ Mortgage screen changes a mortgage that's there, and has nothing yet for startin
   A Quebec statement's lines each have a kind: its two income taxes (federal and Quebec's) are both `incomeTax`,
   QPP is `cpp`, and QPIP is `qpip`, which is filed with EI and carried into the pays ahead at what it was. The first one links the pay to the recurring income item whose
   name is in the employer's (or the one named in `deposit`). The answer says whether the pay calculator agrees with the
-  statement and what the next pay should be. The calculator has Alberta's rules only (`Province.payChecks`):
-  elsewhere the answer compares CPP and EI but not income tax, on a Quebec statement it compares nothing, and
-  either way it says so instead of calling the statement's figures wrong.
+  statement and what the next pay should be. The calculator has every province's and territory's tax but
+  Quebec's (`Province.payChecks`): on a Quebec statement it compares nothing, and says so instead of calling the
+  statement's figures wrong.
 - `set_tax_details`: other income for the year, RRSP contributions outside payroll and the RRSP limit, for the Pay
   screen's year-end estimate.

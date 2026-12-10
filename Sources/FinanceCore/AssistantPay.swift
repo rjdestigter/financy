@@ -150,7 +150,7 @@ extension AppData {
         let benefits = s.items.filter { $0.kind == .benefit }
         let rrsp = s.total(.rrsp) + benefits.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
         let c = PayrollEngine.statutory(gross: s.gross, benefits: s.benefits, insurable: benefits.filter(\.isInsurable).reduce(0) { $0 + $1.amount },
-                                        rrsp: rrsp, ytd: ytd, periods: p.periodsPerYear, tables: .year(s.payDate.year))
+                                        rrsp: rrsp, ytd: ytd, periods: p.periodsPerYear, tables: .withholding(on: s.payDate, settings.home))
         return [(.incomeTax, s.total(.incomeTax), c.tax), (.cpp, s.total(.cpp), c.cpp), (.cpp2, s.total(.cpp2), c.cpp2), (.ei, s.total(.ei), c.ei)]
     }
 
@@ -172,7 +172,7 @@ extension AppData {
         var line = differs.isEmpty ? "The pay calculator agrees with its \(names) to the cent."
             : "The pay calculator differs: " + differs.map { "\($0.item.label) \(Money.format($0.statement)) on the statement, \(Money.format($0.calculator)) calculated" }.joined(separator: "; ") + "."
         if !kinds.contains(.incomeTax) {
-            line += " Income tax wasn't compared: the calculator uses Alberta's rules for now, and the rates and credits in \(home.nameInASentence) differ."
+            line += " Income tax wasn't compared: the calculator doesn't have the rates and credits in \(home.nameInASentence) yet."
         }
         return line
     }

@@ -353,11 +353,14 @@ struct Notice: View {
     }
 }
 
-/// On the screens that work out pay and tax: says Alberta's rules are used when you live somewhere else.
+/// On the screens that work out pay and tax, and on the retirement plan (`plan`): says Alberta's rules are used
+/// where the province's own aren't built yet.
 struct ProvinceRulesNotice: View {
     @Environment(Store.self) private var store
+    var plan = false
     var body: some View {
-        if let text = store.data.settings.home.rulesNotice {
+        let home = store.data.settings.home
+        if let text = plan ? home.planNotice : home.rulesNotice {
             Notice(text: text, warn: true, action: ("Settings", { store.screen = .settings }))
         }
     }

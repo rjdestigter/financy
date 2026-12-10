@@ -108,7 +108,7 @@ struct JobChecks {
         expect(both.refund < one.refund, "owing more with two: \(one.refund) → \(both.refund)")
         // Both max out CPP and EI: the extra comes back.
         expect(both.overpaid > 0, "CPP and EI over the maximum with the main job maxing out: \(both.overpaid)")
-        expect(both.cpp <= PayrollEngine.c(PayrollTables.year(2027).cppMax), "CPP credit capped")
+        expect(both.cpp <= PayrollEngine.c(PayrollTables.year(2027, .alberta).cppMax), "CPP credit capped")
         // Budget plans both jobs' deductions.
         let plan = d.payrollPlan(from: Day(2027, 1, 1), through: Day(2027, 1, 31))
         let planOne = alone.payrollPlan(from: Day(2027, 1, 1), through: Day(2027, 1, 31))

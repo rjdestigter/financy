@@ -72,7 +72,7 @@ extension AppData {
         // Alberta, and that's what it is. Only the setup's own guess waits to be confirmed.
         let assumed = open
         var lives = assumed ? "\(home.name), which is the app's guess until the person confirms it." : "\(home.name)."
-        if let notice = home.rulesNotice { lives += " " + notice }
+        if let notice = home.notices { lives += " " + notice }
         parts.append(.init(id: "province", title: "Province", state: assumed ? .partly : .done, needed: true, summary: lives,
                            how: !assumed ? nil : "The setup that's on screen shows it with the forecast, where the person can change it. No tool sets it."))
 

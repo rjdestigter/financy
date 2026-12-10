@@ -329,7 +329,7 @@ public enum RetirementRules {
     /// CPP at 65 worked out from pay: the share of the maximum your career pay reaches (up to the YMPE), for the share of
     /// 39 years (47 less the 17% of low years dropped) you'll have paid in by the time you stop working or start CPP.
     public static func cppEstimate(grossYearly: Double, stopWorking: Int, start: Int, rules a: RetirementAssumptions) -> CPPEstimate {
-        let ympe = PayrollTables.year(2026).ympe
+        let ympe = PayrollTables.year(2026, .alberta).ympe
         let share = min(grossYearly * a.careerPayShare / ympe, 1)
         let years = max(0, min(stopWorking, start, 65) - a.careerStartAge)
         let at65 = Double(a.cppMaxAt65) / 100 * share * min(Double(years) / 39, 1)
@@ -339,17 +339,17 @@ public enum RetirementRules {
     /// Federal and Alberta tax on income in retirement, with the age amount and the pension income credit.
     public static func tax(taxable: Double, pensionIncome: Double, age: Int) -> Double {
         guard taxable > 0 else { return 0 }
-        let t = PayrollTables.year(2026)
+        let t = PayrollTables.year(2026, .alberta), abLowest = t.provincial.lowest
         let base = t.annualTax(taxable: taxable, cppBase: 0, ei: 0, employment: 0)
         var credits = 0.0
         if age >= 65 {
             credits += t.fedLowest * max(0, fedAgeAmount - 0.15 * max(0, taxable - fedAgeFrom))
-            credits += t.abLowest * max(0, abAgeAmount - 0.15 * max(0, taxable - abAgeFrom))
+            credits += abLowest * max(0, abAgeAmount - 0.15 * max(0, taxable - abAgeFrom))
         }
         if pensionIncome > 0 {
-            credits += t.fedLowest * min(pensionIncome, fedPensionAmount) + t.abLowest * min(pensionIncome, abPensionAmount)
+            credits += t.fedLowest * min(pensionIncome, fedPensionAmount) + abLowest * min(pensionIncome, abPensionAmount)
         }
-        return max(0, base.federal + base.alberta - credits)
+        return max(0, base.federal + base.provincial - credits)
     }
 }
 
