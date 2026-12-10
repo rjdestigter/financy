@@ -80,7 +80,7 @@ To add one, write a method on one of the check types (or a new file beside them)
 `FinanceCore`'s public API, on a made-up household: `Tests/EngineChecks/Sample.swift`, the demo
 (`Demo.make(today:)`), or data built in the check.
 
-GitHub runs two jobs (`.github/workflows/checks.yml`):
+GitHub runs three jobs (`.github/workflows/checks.yml`):
 
 - **Checks**, on every pull request and on `main`: everything built in release mode with the toolchain the app is
   developed with, then the checks.
@@ -88,6 +88,14 @@ GitHub runs two jobs (`.github/workflows/checks.yml`):
   long chained expressions the newer one gets through ("unable to type-check this expression in reasonable time").
   When it does, split the expression into steps with the types written out. To try it on a branch before merging,
   start the workflow by hand from the Actions tab (Run workflow) on that branch.
+- **Checks on Linux**, on every pull request and on `main`: `FinanceCore` and the checks, built and run in the
+  official Swift image of the same version. It keeps the engine able to run off the Mac, as a helper program for a
+  version of the app on Windows or Linux. Only the engine and the checks are built there: the app (SwiftUI and
+  AppKit) and the connector are Mac-only. Off the Mac the engine keeps the Wealthsimple sign-in in memory instead of
+  the Keychain, deletes a removed profile's folder instead of moving it to the Trash, and uses Glibc for the
+  assistant socket. Anything Apple-only in `FinanceCore` (Security, Darwin, CoreFoundation, `FileManager.trashItem`)
+  goes behind `#if canImport(…)`, with the Mac's behaviour kept as it is. To try a change on Linux before pushing:
+  `docker run --rm -v "$PWD":/src -w /src swift:6.4-noble swift run -c release EngineChecks`.
 
 A job that shows as cancelled with no steps never got a machine from GitHub. Re-run it; there's nothing to fix.
 
