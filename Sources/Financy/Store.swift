@@ -61,6 +61,8 @@ final class Store {
     var focusAccount: UUID?
     /// Scroll Settings to the AI assistants section.
     var focusAssistants = false
+    /// Open Build my budget when the Budget screen next shows: the first-run setup was left that way.
+    var buildBudget = false
     /// Scroll Settings to Categories, and open this one if set.
     var focusCategories = false
     var focusCategory: UUID?

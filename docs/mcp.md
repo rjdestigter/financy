@@ -59,7 +59,8 @@ turn the Financy connector off and on in it.
   rates, account names and kinds, and receipts waiting for their statement.
 - `get_setup_status`: what's set up and what's missing, for an assistant helping someone get started: the
   province, accounts, bank statements and regular items (the four a forecast is made from), then pay statements,
-  utility bills, a mortgage, the budget, investments and the retirement plan. Each part says where it stands and
+  utility bills, a mortgage, the budget (whether day-to-day spending has a plan yet, and that Build my budget makes
+  one from the statements), investments and the retirement plan. Each part says where it stands and
   how what's missing gets added: a tool, or something you do in the app. It gives names, counts and dates only,
   never a balance or an amount, so it needs neither switch below (`SetupStatus` in
   `Sources/FinanceCore/AssistantSetup.swift`).

@@ -138,6 +138,7 @@ struct SetupForecast: View {
                 // Cards made outside this setup (by an assistant) aren't asked about here.
                 let unasked = forecast.unpaidCards.filter { name in !model.cards.contains { $0.name == name } }
                 if !unasked.isEmpty { unpaid(unasked) }
+                if model.canBuildBudget { budget }
                 holidays
             } else {
                 SetupHeading(eyebrow: "Step 3 of 3", title: "You're set.",
@@ -194,6 +195,23 @@ struct SetupForecast: View {
             }
         }
         .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Palette.side))
+    }
+
+    /// Build my budget, offered once there's spending to plan from and bills to plan themselves.
+    var budget: some View {
+        HStack(alignment: .center, spacing: 18) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Next: a budget from what you spend").font(SetupType.heading)
+                Text("Your bills plan themselves from what's scheduled. Financy suggests the rest from your last three months, so you only check a few amounts.")
+                    .foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            SetupButton(title: "Build my budget") { model.finish(buildBudget: true) }
+                .disabled(model.finding)
+        }
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12).fill(Palette.side))
     }

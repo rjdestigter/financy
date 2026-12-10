@@ -89,6 +89,13 @@ struct BudgetView: View {
                 Button("This month") { monthOffset = 0 }.disabled(monthOffset == 0)
             }
         }
+        .onAppear {
+            // The first-run setup was left with Build my budget.
+            guard store.buildBudget else { return }
+            store.buildBudget = false
+            monthOffset = 0
+            sheet = .build(store.today.firstOfMonth)
+        }
         .sheet(item: sheetState.projectedValue) { s in
             switch s {
             case .close(let d): CloseMonthSheet(month: d)

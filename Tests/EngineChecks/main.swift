@@ -196,6 +196,7 @@ run("SetupStatusChecks.wholeHousehold") { SetupStatusChecks().wholeHousehold() }
 run("SetupStatusChecks.statementsBehind") { SetupStatusChecks().statementsBehind() }
 run("SetupStatusChecks.noAmounts") { try SetupStatusChecks().noAmounts() }
 run("SetupStatusChecks.listed") { SetupStatusChecks().listed() }
+run("SetupStatusChecks.budgetPlanned") { SetupStatusChecks().budgetPlanned() }
 run("SetupChecklistChecks.nothingYet") { SetupChecklistChecks().nothingYet() }
 run("SetupChecklistChecks.fillsInAsItGoes") { try SetupChecklistChecks().fillsInAsItGoes() }
 run("SetupChecklistChecks.everythingThere") { SetupChecklistChecks().everythingThere() }
