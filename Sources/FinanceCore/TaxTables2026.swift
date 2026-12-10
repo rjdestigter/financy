@@ -47,7 +47,9 @@ extension PayrollTables {
         ],
         withheld: [
             // Before July: British Columbia's lowest rate of 5.06% and reduction of $575, Newfoundland and Labrador's
-            // basic amount of $11,188, and no 20% bracket in Prince Edward Island.
+            // basic amount of $11,188, and no 20% bracket in Prince Edward Island, whose top bracket started at
+            // $142,250 as the January edition first had it (corrected to $142,520 in May; the CRA's calculator
+            // still withholds with $142,250 for pay before July).
             .init(from: Day(2026, 1, 1), provinces: [
                 .britishColumbia: bc2026.with {
                     $0.rates[0] = 0.0506
@@ -57,6 +59,7 @@ extension PayrollTables {
                 .newfoundlandAndLabrador: nl2026.with { $0.basic = .fixed(11_188) },
                 .princeEdwardIsland: pe2026.with {
                     $0.thresholds.removeLast(); $0.rates.removeLast(); $0.k.removeLast()
+                    $0.thresholds[4] = 142_250; $0.k[4] = 6_460
                 },
             ]),
             // From the first pay in July: the year's new figures, prorated to make up for the first six months.
