@@ -181,6 +181,21 @@ struct BudgetForecastChecks {
         expect(cuts.reduce(0) { $0 + $1.cut } == 1_000, "\(cuts)")
     }
 
+    /// Planning less on a plan that was topped up by covering takes off what it says it does: only the plan you set
+    /// can come off, not what covering moved in.
+    func planLessAfterCovering() {
+        var h = base.household()
+        // Fun: $200 of its own, plus $300 moved over from Groceries.
+        h.data.cover(h.fun, amount: 30_000, in: today, from: .category(h.groceries))
+        let b = BudgetEngine.month(h.data, projection: ProjectionEngine.project(h.data, today: today), month: today)
+        func total() -> Cents { [h.groceries, h.fun, h.hobbies].reduce(0) { $0 + h.data.planned(h.data.category($1)!, in: today) } }
+        let before = total()
+        let cuts = h.data.planLess(60_000, in: today, envelopes: b.envelopes)
+        let said = cuts.reduce(0) { $0 + $1.cut }
+        expect(said == 60_000 && before - total() == said, "said \(said) came off \(cuts), but the plans dropped \(before - total())")
+        expect(h.data.planned(h.data.category(h.fun)!, in: today) >= 30_000, "Fun keeps what covering moved in")
+    }
+
     /// On the month's last day, with the balance dated that day, what's left of this month's plans is still forecast,
     /// the day after.
     func lastDayOfMonth() {
