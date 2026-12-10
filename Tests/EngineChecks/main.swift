@@ -19,7 +19,8 @@ func run(_ name: String, _ body: () throws -> Void) {
 // FINANCES_WRITE_STATE=<state> writes one of the documented states instead (docs/app-states.md).
 if let path = ProcessInfo.processInfo.environment["FINANCES_WRITE_DEMO"] {
     let env = ProcessInfo.processInfo.environment
-    let day = env["FINANCES_TODAY"].flatMap { Day(iso: $0) } ?? Day.today()
+    // A named state is written for its own day, the one its facts are for; the demo on its own is for today.
+    let day = env["FINANCES_TODAY"].flatMap { Day(iso: $0) } ?? (env["FINANCES_WRITE_STATE"] != nil ? AppStates.today : Day.today())
     // FINANCES_OLD_PLAN and FINANCES_PLAY_TO_SHORT are the older names for the oldPlan and playToShort states.
     let id = env["FINANCES_WRITE_STATE"] ?? (env["FINANCES_OLD_PLAN"] != nil ? "oldPlan" : env["FINANCES_PLAY_TO_SHORT"] != nil ? "playToShort" : "demo")
     guard let state = AppStates.state(id) else {
