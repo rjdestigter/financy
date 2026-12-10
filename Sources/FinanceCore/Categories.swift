@@ -138,9 +138,21 @@ extension AppData {
         for i in rules.indices where rules[i].categoryID == from { rules[i].categoryID = into }
         for i in payeeRules.indices where payeeRules[i].categoryID == from { payeeRules[i].categoryID = into }
         if let j = categories.firstIndex(where: { $0.id == into }) {
+            // Months planned on their own add up too, each on top of the other's plan for that month.
+            let dst = categories[j]
+            let keys = Set((src.monthPlans ?? [:]).keys).union((dst.monthPlans ?? [:]).keys)
+            var plans: [String: Cents] = [:]
+            for k in keys {
+                let parts = k.split(separator: "-").compactMap { Int($0) }
+                guard parts.count == 2 else { continue }
+                let m = Day(parts[0], parts[1], 1)
+                plans[k] = basePlan(src, in: m) + basePlan(dst, in: m)
+            }
             categories[j].monthlyBudget += src.monthlyBudget
+            categories[j].monthPlans = plans.isEmpty ? nil : plans
             if categories[j].role == nil { categories[j].role = src.role }
         }
+        moveBudgetBook(from: from, into: into)
         for child in children(of: from) {
             let target = canMove(child.id, under: into) ? into : category(into)?.parentID
             if let k = categories.firstIndex(where: { $0.id == child.id }) { categories[k].parentID = target }
@@ -151,7 +163,7 @@ extension AppData {
 
     /// Only for a category nothing is filed under and with nothing inside it.
     public func canDeleteCategory(_ id: UUID) -> Bool {
-        usage(of: id).total == 0 && children(of: id).isEmpty && category(id)?.role == nil
+        usage(of: id).total == 0 && children(of: id).isEmpty && category(id)?.role == nil && !budgetMentions(id)
     }
 
     public mutating func deleteCategory(_ id: UUID) {

@@ -25,8 +25,49 @@ public struct SetupDraft: Sendable {
         public var kind: AccountKind?
         /// What's in it today, or what's owed as a positive amount, for an account whose file gives no balance.
         public var balance: Cents?
-        public init(name: String? = nil, kind: AccountKind? = nil, balance: Cents? = nil) {
-            self.name = name; self.kind = kind; self.balance = balance
+        /// For a card: how it's paid, and from which account. Nil is the likely answer (`CardPayment.likely`).
+        public var payment: CardPayment?
+        public var paidFrom: UUID?
+        public init(name: String? = nil, kind: AccountKind? = nil, balance: Cents? = nil, payment: CardPayment? = nil, paidFrom: UUID? = nil) {
+            self.name = name; self.kind = kind; self.balance = balance; self.payment = payment; self.paidFrom = paidFrom
+        }
+    }
+
+    /// How a card is paid, as the setup asks it. It decides when the card's spending leaves the bank account.
+    public enum CardPayment: Hashable, Sendable {
+        /// What it owes is paid in full each month, on this day.
+        case inFull(day: Int)
+        /// Each purchase is paid off a few days after it's made.
+        case asYouGo
+        /// Some other way, or not known yet: the card's payments are left out of the forecast.
+        case leftOut
+
+        /// Paid in full on the day of the month it's been paid on most, going by the payments into it its
+        /// statements show. Without any, the 15th. A payment is money in that left a bank account of the
+        /// household, or that the card's statement calls a payment: refunds and cash back aren't.
+        public static func likely(for card: UUID, in data: AppData) -> CardPayment {
+            let sides = RegularItems.otherSides(data.transactions)
+            let cash = Set(data.accounts.filter(\.kind.isCash).map(\.id))
+            let paid = data.transactions.filter { t in
+                guard t.accountID == card, t.amount > 0 else { return false }
+                if let other = sides[t.id], cash.contains(other) { return true }
+                let words = "\(t.payee) \(t.memo)".lowercased()
+                return ["payment", "paiement", "pymt"].contains { words.contains($0) }
+            }
+            let days = Dictionary(grouping: paid, by: \.date.day)
+            let day = days.max { a, b in
+                (a.value.count, a.value.map(\.date).max() ?? a.value[0].date) < (b.value.count, b.value.map(\.date).max() ?? b.value[0].date)
+            }?.key
+            return .inFull(day: day ?? 15)
+        }
+
+        /// The habit it stands for. A statement closes about three weeks before it's paid.
+        public var habit: CardHabit? {
+            switch self {
+            case .inFull(let day): .statementInFull(statementDay: (day + 30 - 22) % 30 + 1, dueDay: day)
+            case .asYouGo: .payAsYouGo(lagDays: 2)
+            case .leftOut: nil
+            }
         }
     }
 
@@ -70,6 +111,9 @@ public struct SetupDraft: Sendable {
         public var to: Day?
         /// The files it was read from. Empty for one added by hand.
         public var files: [String]
+        /// For a card: how it's paid, and from which account, as the person said or as is likely.
+        public var payment: CardPayment? = nil
+        public var paidFrom: UUID? = nil
     }
 
     /// What became of one dropped file.
@@ -100,15 +144,15 @@ public struct SetupDraft: Sendable {
     public mutating func build(on base: AppData, today: Day) -> Built {
         var data = base
         var made: [Made] = [], files: [File] = []
-        // Accounts made from CIBC downloads that name no account, and accounts a statement has given a balance for.
-        var unnamedCIBC = Set<UUID>(), given = Set<UUID>()
+        // Accounts made from downloads with no headings that name no account, and accounts a statement has given a balance for.
+        var unnamedHeaderless = Set<UUID>(), given = Set<UUID>()
         func count(_ data: AppData) -> [UUID: Int] { Dictionary(grouping: data.transactions, by: \.accountID).mapValues(\.count) }
 
         for drop in drops {
             var file = File(id: drop.id, fileName: drop.fileName, problem: nil, added: 0, duplicates: 0, accounts: [], apart: nil, alongside: nil)
             defer { files.append(file) }
             guard let text = drop.text else {
-                file.problem = "This isn't a file Financy can read here. Statements come as CSV, OFX or QFX downloads from your bank; PDFs come in through an AI assistant."
+                file.problem = "Financy reads QFX, OFX and CSV downloads. A PDF needs an AI assistant to read it."
                 continue
             }
             do {
@@ -123,15 +167,15 @@ public struct SetupDraft: Sendable {
                 var read: StatementRead?
                 do { read = try BankFormats.readOrGuess(text, accounts: data.accounts) } catch ImportError.severalAccounts where !fits.isEmpty {}
                 let byKeptLayout = read.map { r in r.layout == nil && fits.contains { $0.account.id == r.rows.first?.accountID } } ?? true
-                // A CIBC download with no account in it, or an empty one, is the same question: left to the
+                // A download with no headings and no account in it, or an empty one, is the same question: left to the
                 // reader's stand-in name, two accounts' files would run together as one.
                 var bare: [ParsedRow]?
-                if let r = read, r.format == BankFormats.cibcFormat, !r.rows.isEmpty, r.rows.allSatisfy({ row in
-                    row.accountID == nil && (row.accountText == BankFormats.cibcUnnamed || row.accountText.trimmingCharacters(in: .whitespaces).isEmpty)
+                if let r = read, r.format == BankFormats.headerlessFormat, !r.rows.isEmpty, r.rows.allSatisfy({ row in
+                    row.accountID == nil && (row.accountText == BankFormats.headerlessUnnamed || row.accountText.trimmingCharacters(in: .whitespaces).isEmpty)
                 }) {
                     let plain = r.rows.map { var row = $0; row.accountText = ""; return row }
                     bare = plain
-                    fits = data.accounts.filter { unnamedCIBC.contains($0.id) }.map { account in
+                    fits = data.accounts.filter { unnamedHeaderless.contains($0.id) }.map { account in
                         (account, plain.map { var row = $0; row.accountID = account.id; return row })
                     }
                 }
@@ -197,7 +241,7 @@ public struct SetupDraft: Sendable {
                     let account = data.addAccount(for: statement, name: edit?.name.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 },
                                                   kind: edit?.kind, layout: layout, today: today, id: id)
                     rows = StatementAccounts.assign(rows, of: statement, to: account)
-                    if bare != nil { unnamedCIBC.insert(id) }
+                    if bare != nil { unnamedHeaderless.insert(id) }
                     made.append(Made(id: id, key: key, name: account.name, kind: account.kind, kindKnown: statement.kind != nil || edit?.kind != nil,
                                      balance: 0, hasBalance: false, transactions: 0, from: nil, to: nil, files: []))
                 }
@@ -257,6 +301,8 @@ public struct SetupDraft: Sendable {
             made[i].from = days[made[i].id]?.min()
             made[i].to = days[made[i].id]?.max()
         }
+
+        for i in made.indices { Self.pay(&made[i], in: &data, as: edits[made[i].key]) }
         return Built(data: data, accounts: made, files: files)
     }
 
@@ -280,6 +326,7 @@ public struct SetupDraft: Sendable {
         }
         for item in items { data.schedule(item) }
         data.settings.setupPending = nil
+        data.settings.nextSteps = true
         return data
     }
 
@@ -347,6 +394,31 @@ public struct SetupDraft: Sendable {
         return carried
     }
 
+    /// A card is paid from the everyday account, in full each month, unless the person said otherwise.
+    static func pay(_ made: inout Made, in data: inout AppData, as edit: Edit?) {
+        guard made.kind == .creditCard, let a = data.accounts.firstIndex(where: { $0.id == made.id }) else {
+            made.payment = nil
+            made.paidFrom = nil
+            return
+        }
+        let payment = edit?.payment ?? CardPayment.likely(for: made.id, in: data)
+        let from = edit?.paidFrom.flatMap { id in data.account(id).flatMap { $0.kind.isCash ? id : nil } } ?? FirstForecast.everyday(in: data)?.id
+        made.payment = payment
+        made.paidFrom = from
+        data.accounts[a].cardHabit = from == nil ? nil : payment.habit
+        data.accounts[a].paidFrom = from == nil || payment.habit == nil ? nil : from
+    }
+
+    /// Takes how a card is paid into what's already been worked out. Nothing else changes, so nothing is read again.
+    public mutating func pay(_ account: Made, _ payment: CardPayment, from: UUID?, in built: inout Built) {
+        var edit = edits[account.key] ?? Edit()
+        edit.payment = payment
+        edit.paidFrom = from
+        edits[account.key] = edit
+        guard let m = built.accounts.firstIndex(where: { $0.id == account.id }) else { return }
+        Self.pay(&built.accounts[m], in: &built.data, as: edit)
+    }
+
     /// The balance the forecast starts from was typed in, not read from a statement.
     public func balanceWasTyped(_ account: Made) -> Bool { !account.hasBalance && edits[account.key]?.balance != nil }
 
@@ -388,7 +460,7 @@ public struct SetupDraft: Sendable {
     static func problem(for error: Error) -> String {
         switch error {
         case ImportError.unrecognized:
-            "Financy couldn't make sense of this file. Statements come as CSV, OFX or QFX downloads from your bank's website."
+            "Financy couldn't read this file. Try your bank's QFX or OFX download."
         case ImportError.empty:
             "There are no transactions in this file."
         case ImportError.severalAccounts(let names):
@@ -407,6 +479,14 @@ public extension AppData {
               let text = String(data: json, encoding: .utf8) else { return false }
         // Once, as the account's own id.
         return text.components(separatedBy: id.uuidString).count == 2
+    }
+
+    /// The empty account a new profile starts with, while nothing uses it: untouched, and not made empty on
+    /// purpose (an assistant's `add_account`, or a balance of zero set). The first-run setup replaces it with the
+    /// accounts the person's statements make.
+    func isUnusedStarter(_ id: UUID) -> Bool {
+        guard let a = account(id), a.waitingForBalance != true, a.balanceSetAt == nil else { return false }
+        return isUntouched(id)
     }
 
     /// Marks a profile that's just been made as waiting for the first-run setup, and starts it on the province

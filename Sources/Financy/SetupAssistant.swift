@@ -18,6 +18,9 @@ struct SetupAssistant: View {
             SetupHeading(eyebrow: "With your assistant", title: "Let your assistant do the setup",
                          lead: "It reads what you hand it and fills Financy in. You check the result here.")
             connect
+            AssistantAllowances(title: "2. \(AssistantTools.allowHeading)")
+                .padding(.horizontal, 20).padding(.vertical, 18)
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.line, lineWidth: 1))
             hand
             check
         }
@@ -33,7 +36,7 @@ struct SetupAssistant: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(line != nil ? "1. Connected" : "1. Connect your assistant").font(SetupType.heading)
                     Text(line.map { "\($0) Go to your assistant for the next step." }
-                         ?? "One click adds Financy to Claude’s desktop app, and there’s a line to copy for any other assistant that supports MCP. Financy shows you what it will change first.")
+                         ?? "One click adds Financy to Claude’s desktop app. Any other assistant that supports MCP gets a line to copy.")
                         .foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -49,7 +52,7 @@ struct SetupAssistant: View {
 
     var hand: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("2. Hand it your files and say this").font(SetupType.heading)
+            Text("3. Hand it your files and say this").font(SetupType.heading)
             HStack(alignment: .center, spacing: 12) {
                 Text("“\(Self.prompt)”").font(SetupType.bodySemibold).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
@@ -61,7 +64,7 @@ struct SetupAssistant: View {
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             .background(RoundedRectangle(cornerRadius: 8).fill(Palette.soft))
-            Text("Anything works: bank and card statements, pay statements, utility bills and a mortgage statement, as PDFs or downloads. Your files go to your AI provider when you hand them over. Financy itself sends nothing, and the assistant can’t read your balances back out of Financy unless you turn that on in Settings.")
+            Text("Statements, pay statements, bills, a mortgage statement: PDFs or downloads. Your files go to your AI provider when you hand them over. Financy itself sends nothing.")
                 .font(SetupType.small).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 20).padding(.vertical, 18)
@@ -72,23 +75,57 @@ struct SetupAssistant: View {
 
     var check: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("3. Check what it did").font(SetupType.label).foregroundStyle(Palette.faint).padding(.bottom, 8)
+            Text("4. Check what it did").font(SetupType.label).foregroundStyle(Palette.faint).padding(.bottom, 8)
             Hairline()
             if let list = model.checklist, !list.isWaiting {
                 ForEach(list.rows) { row in
                     SetupCheckRow(row: row) { review in
                         switch review {
-                        case .province: model.step = .province
                         case .regular: model.step = .regular
                         }
                     }
                     Hairline()
                 }
             } else {
-                Text("Nothing yet. This list fills in as your assistant works, and you can leave this window open while it does.")
+                Text("Nothing yet. This fills in as your assistant works.")
                     .foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 16)
             }
+        }
+    }
+}
+
+/// The two assistant switches, where the first-run setup offers them: the same settings as Settings → AI
+/// assistants (which can't be reached while setup is on screen), each said as what it adds to setup. Both start
+/// off, and only the person turns them on.
+struct AssistantAllowances: View {
+    var title: String
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(SetupType.heading)
+            allowance(AssistantTools.readingSwitch,
+                      adds: "It can talk through your forecast with you. What it reads goes to your AI provider.",
+                      isOn: Binding(get: { store.data.settings.claudeReads == true },
+                                    set: { store.data.settings.claudeReads = $0 ? true : nil }))
+            allowance(AssistantTools.actingSwitch,
+                      adds: "It can file transactions under categories and correct a balance when you ask, each with Undo. Nothing moves at your bank.",
+                      isOn: Binding(get: { store.data.settings.claudeActs == true },
+                                    set: { store.data.settings.claudeActs = $0 ? true : nil }))
+            Text("Both start off. Without them it can still add what you hand it. Change them later in Settings → \(AssistantTools.settingsSection).")
+                .font(SetupType.small).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    func allowance(_ name: String, adds: String, isOn: Binding<Bool>) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name).font(SetupType.bodySemibold)
+                Text(adds).font(SetupType.small).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Toggle(name, isOn: isOn).toggleStyle(.switch).labelsHidden()
         }
     }
 }

@@ -8,7 +8,11 @@ import FinanceCore
 @MainActor @Observable
 final class Store {
     var data: AppData {
-        didSet { edits += 1; recompute(); scheduleSave() }
+        didSet {
+            edits += 1; recompute(); scheduleSave()
+            // A switch turned on some other way answers the app's question about it.
+            if let settled = assistantAsking.settled(data.settings) { assistantAsking = settled }
+        }
     }
     /// Counts every change to the data, to tell whether anything else changed it between two of an assistant's.
     @ObservationIgnored private var edits = 0
@@ -33,10 +37,16 @@ final class Store {
     var lastAssistantRead: (who: String?, what: String, date: Date)?
     /// Which assistants' connectors have reached the app lately (`AssistantPresence`).
     var assistantPresence = AssistantPresence()
+    /// What the app is asking the person after an assistant was refused for want of a switch (`AssistantAsking`).
+    var assistantAsking = AssistantAsking()
     /// Wealthsimple sign-in and sync.
     @ObservationIgnored let wealthsimple: WealthsimpleModel
     /// The profile that's open; a test copy (FINANCES_DATA) has none.
     @ObservationIgnored let profile: Profile?
+    /// A test copy showing the made-up household, which it opens in place of its own file.
+    var sampleInTestCopy = false
+    /// The made-up household is on screen: it says so on every screen.
+    var showingSample: Bool { profile?.demo == true || sampleInTestCopy }
 
     // Navigation, shared so any screen can send you somewhere specific.
     var screen: Screen = .overview
@@ -51,24 +61,26 @@ final class Store {
     var focusAccount: UUID?
     /// Scroll Settings to the AI assistants section.
     var focusAssistants = false
+    /// Open Build my budget when the Budget screen next shows: the first-run setup was left that way.
+    var buildBudget = false
     /// Scroll Settings to Categories, and open this one if set.
     var focusCategories = false
     var focusCategory: UUID?
-    /// The day Calendar shows (today when nil), and whether it shows that day's whole week.
+    /// The day Calendar shows (today when nil), and whether it shows that day, its week or its month.
     var snapshotDay: Day?
-    var snapshotWeek = false
+    var snapshotSpan = CalendarSpan.day
 
-    /// Opens Calendar on a day, as a day or as its week.
-    func openDay(_ d: Day, week: Bool? = nil) {
+    /// Opens Calendar on a day: by itself, or in its week or month.
+    func openDay(_ d: Day, span: CalendarSpan? = nil) {
         snapshotDay = d
-        if let week { snapshotWeek = week }
+        if let span { snapshotSpan = span }
         screen = .day
     }
 
     /// The first day of the week on this Mac, 1 for Monday through 7 for Sunday.
     var firstWeekday: Int { let f = Calendar.current.firstWeekday; return f == 1 ? 7 : f - 1 }
 
-    /// A day or a week at a glance. The regular forecast covers the next year; past that the long one is used.
+    /// A day, week or month at a glance. The regular forecast covers the next year; past that the long one is used.
     func snapshot(from start: Day, through end: Day) -> PeriodSnapshot {
         SnapshotEngine.snapshot(data, end <= projection.through ? projection : longRange, from: start, through: end)
     }
@@ -147,23 +159,9 @@ final class Store {
                 loaded.awaitSetup(timeZone: TimeZone.current.identifier)
             }
         }
-        // Bill estimates follow the bills received (they're worked out again here in case the rules changed).
-        loaded.refreshBillEstimates()
-        // Older files are brought up to date; the original is kept as the backup on the next save.
-        // Retirement plans from before withdrawal periods (cheap, and does nothing once done).
-        let before = loaded.retirement
-        loaded.migrateRetirementPlan()
-        // Plans with withdrawals you scheduled become automatic ones: a spending figure, and money moved by rules.
-        loaded.makeRetirementAutomatic(today: today)
-        // And automatic plans become one forecast: nothing replaced when you stop working, rules from today.
-        loaded.makeOneForecast(today: today)
-        loaded.makeMovesScheduled(today: today)
-        if loaded.retirement != before, file.exists { try? file.save(loaded) }
-        if loaded.version < AppData.currentVersion {
-            loaded.migrate()
-            // Save straight away, so anything the migration created keeps the same id next time.
-            if file.exists { try? file.save(loaded) }
-        }
+        // Bill estimates are worked out again and an older file is brought up to date. It's saved straight away,
+        // so anything the migration created keeps the same id next time; the original is kept as the backup.
+        if loaded.bringUpToDate(today: today), file.exists { try? file.save(loaded) }
         self.data = loaded
         self.projection = ProjectionEngine.project(loaded, today: today)
         self.message = note
@@ -459,13 +457,16 @@ final class Store {
             guard let text = BankFormats.text(from: raw) else {
                 throw ImportError.unrecognized("It isn't a text file.")
             }
-            let (format, rows) = try BankFormats.read(text, accounts: data.accounts)
-            guard !rows.isEmpty else { throw ImportError.empty }
+            let (format, read) = try BankFormats.read(text, accounts: data.accounts)
+            guard !read.isEmpty else { throw ImportError.empty }
             var copy = data
+            let (rows, made, filled) = copy.makeFirstAccounts(for: read, today: today)
             let outcome = Importer.apply(rows, fileName: url.lastPathComponent, to: &copy, today: today)
             data = copy
             lastImport = outcome
             var s = "\(url.lastPathComponent) (\(format)): \(outcome.record.added) added"
+            if !filled.isEmpty { s += " to \(filled.joined(separator: " and "))" }
+            if !made.isEmpty { s += ", in the new account\(made.count == 1 ? "" : "s") \(made.joined(separator: " and "))" }
             if outcome.record.duplicates > 0 { s += ", \(outcome.record.duplicates) already here" }
             if outcome.record.matched > 0 { s += ", \(outcome.record.matched) matched scheduled items" }
             if outcome.record.needsReview > 0 { s += ", \(outcome.record.needsReview) need a look" }
@@ -572,8 +573,25 @@ final class Store {
                 }
             }
             return AssistantRelay.answer(true, r.text, relay: relay)
+        } catch let off as AssistantSwitchOff {
+            // Refused as ever, and the person is asked here whether to turn the switch on, unless they said Not now
+            // lately. A Dock bounce says so when Financy is behind the assistant's window.
+            let outcome = assistantAsking.refused(tool, needing: off.which, by: who, at: Date())
+            if outcome == .asking, !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+            return AssistantRelay.answer(false, "\(off.message) \(outcome.note)", relay: relay)
         } catch {
             return AssistantRelay.answer(false, error.localizedDescription, relay: relay)
+        }
+    }
+
+    /// The person's answer to the app's question about a switch: Turn On, with Undo, or Not now.
+    func answer(_ ask: AssistantAsk, allow: Bool) {
+        assistantAsking.answer(ask.which, allow: allow, at: Date())
+        guard allow else { return }
+        data.settings.allow(ask.which, true)
+        notify("Turned on “\(ask.which.name)”. Let \(ask.who ?? "your assistant") know, and it can try again.") { [weak self] in
+            self?.data.settings.allow(ask.which, false)
+            self?.message = nil
         }
     }
 

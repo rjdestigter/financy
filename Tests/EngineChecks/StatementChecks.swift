@@ -217,7 +217,7 @@ struct StatementChecks {
         expect(OFX.day("2026130112") == nil && OFX.day("20260230") == nil && OFX.day("20261204120000[-5:EST]") == Day(2026, 12, 4))
         expect(OFX.amount("12,34") == 1_234 && OFX.amount("+1,234.56") == 123_456 && OFX.amount("-0.5") == -50 && OFX.amount("n/a") == nil)
         // The CSV formats are still told apart from OFX.
-        expect(try BankFormats.read(ImportTests().servusCSV).format == "Servus CSV")
+        expect(try BankFormats.read(ImportTests().accountColumnCSV).format == "Bank CSV")
     }
 
     /// Exports saved the way older Windows software does (accents and curly quotes in Windows-1252), or with a
@@ -236,9 +236,9 @@ struct StatementChecks {
         expect(try descriptions(french.data(using: .utf16)!).last == "CAFÉ L’ÉTOILE", "UTF-16 with its mark")
 
         // A mark in front of a CSV must not hide its first column's name.
-        let marked = Data([0xEF, 0xBB, 0xBF]) + Data(ImportTests().servusCSV.utf8)
+        let marked = Data([0xEF, 0xBB, 0xBF]) + Data(ImportTests().accountColumnCSV.utf8)
         let text = BankFormats.text(from: marked) ?? ""
-        expect(try BankFormats.read(text).format == "Servus CSV" && text.first == "\"", "the mark is gone")
+        expect(try BankFormats.read(text).format == "Bank CSV" && text.first == "\"", "the mark is gone")
         expect(try BankFormats.read(text).rows.count == 6)
     }
 }

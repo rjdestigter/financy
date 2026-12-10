@@ -78,8 +78,40 @@ public enum AccountKind: String, Codable, CaseIterable, Sendable {
 
 /// Tax registration of a savings or investment account.
 public enum Registration: String, Codable, CaseIterable, Sendable {
-    case tfsa, rrsp
-    public var label: String { self == .tfsa ? "TFSA" : "RRSP" }
+    case tfsa, rrsp, rrif, fhsa, lira, lif
+    public var label: String { rawValue.uppercased() }
+
+    /// What it is, in a few words.
+    public var meaning: String {
+        switch self {
+        case .tfsa: "Tax-Free Savings Account"
+        case .rrsp: "Registered Retirement Savings Plan"
+        case .rrif: "Registered Retirement Income Fund"
+        case .fhsa: "First Home Savings Account"
+        case .lira: "Locked-In Retirement Account"
+        case .lif: "Life Income Fund"
+        }
+    }
+
+    /// Withdrawals are income, all of them, and the bank holds back tax from them: everything but a TFSA. (An FHSA's
+    /// are tax-free when they buy a first home; the forecast doesn't know when that is, so it counts them as income.)
+    public var taxedWithdrawals: Bool { self != .tfsa }
+
+    /// Locked in until it's moved to a LIF: the forecast takes nothing out of it.
+    public var isLockedIn: Bool { self == .lira }
+
+    /// At most a yearly maximum can come out: a LIF's.
+    public var hasMaximum: Bool { self == .lif }
+
+    /// Withdrawals count as pension income from 65, for the pension income amount: a RRIF's and a LIF's, and an
+    /// RRSP's as they would once it's a RRIF.
+    public var isPensionIncome: Bool { [.rrsp, .rrif, .lif].contains(self) }
+}
+
+/// Whose an account or an income is, for whose tax return what comes out of it goes on, once the retirement plan has
+/// a partner. Nil is yours.
+public enum Owner: String, Codable, CaseIterable, Sendable {
+    case you, partner, joint
 }
 
 /// How a credit card gets paid, which decides when card spending leaves the bank account.
@@ -119,13 +151,23 @@ public struct Account: Identifiable, Codable, Hashable, Sendable {
     public var includeInCash: Bool
     /// Annual interest rate as a fraction (0.0275 = 2.75%). Worked out on each day's balance, paid monthly.
     public var interestRate: Double?
-    /// TFSA or RRSP; nil for a regular account. A label only: the forecast doesn't model tax.
+    /// TFSA, RRSP and the rest; nil for a regular account. Sets how the retirement plan taxes what comes out.
     public var registration: Registration?
+    /// Whose it is, once the retirement plan has a partner: what comes out goes on their return. A registered account
+    /// is one person's; a joint one outside a plan is split in half. Nil is yours.
+    public var owner: Owner? = nil
+    /// Whose return what comes out goes on: `owner`, except that a registered account is one person's, so a joint
+    /// mark left on one counts as yours.
+    public var holder: Owner? { registration != nil && owner == .joint ? .you : owner }
     /// The Wealthsimple account this one is kept up to date from.
     public var wealthsimpleID: String? = nil
     /// Yearly rates for the conservative and optimistic forecasts; nil works them out from `interestRate`.
     public var interestRateLow: Double? = nil
     public var interestRateHigh: Double? = nil
+    /// Made with no balance of its own (an assistant's `add_account`, for an account with no statement to hand): it
+    /// shows zero until its first statement or download gives it one, whatever day that's as of. Nil once it has
+    /// one, and for every other account.
+    public var waitingForBalance: Bool? = nil
 
     public init(id: UUID = UUID(), name: String, kind: AccountKind, balance: Cents, balanceDate: Day,
                 lowBalanceAlert: Cents? = nil, cardHabit: CardHabit? = nil, paidFrom: UUID? = nil,
@@ -262,6 +304,18 @@ public struct Category: Identifiable, Codable, Hashable, Sendable {
     public var archived: Bool? = nil
     /// What the app itself files under this category, so renaming it doesn't break anything.
     public var role: CategoryRole? = nil
+    /// Where the Budget shows it, when you've moved it: otherwise worked out (`AppData.budgetKind`).
+    public var budgetKind: BudgetKind? = nil
+    /// A different plan for one month, keyed "2026-12", in place of `monthlyBudget`.
+    public var monthPlans: [String: Cents]? = nil
+    /// `monthlyBudget` applies from this month ("2026-12") on; earlier months use `planHistory`. Nil: every month.
+    public var planSince: String? = nil
+    /// Plans used before `planSince`, keyed by the month each took effect ("0000-00": from the start).
+    public var planHistory: [String: Cents]? = nil
+    /// For money set aside: the month its pot starts counting from, and what was in it then. With none, the pot counts
+    /// from the first month there are transactions, starting empty.
+    public var potStart: Day? = nil
+    public var potOpening: Cents? = nil
 
     public var isArchived: Bool { archived == true }
 
@@ -519,6 +573,8 @@ public struct RecurringRule: Identifiable, Codable, Hashable, Sendable {
     public var bills: [Bill]? = nil
     /// Grows the amount each year (with inflation, say), so a forecast years out isn't stuck at today's prices.
     public var rises: AmountRise? = nil
+    /// Whose income it is, once the retirement plan has a partner, for whose return it goes on. Nil is yours.
+    public var owner: Owner? = nil
     /// Has a breakdown with at least one line.
     public var hasBill: Bool { !(bill?.lines ?? []).isEmpty }
 
@@ -594,6 +650,9 @@ public struct Settings: Codable, Hashable, Sendable {
     /// A profile that's just been made and hasn't been through the first-run setup yet. Nil once it has, and in
     /// every file from before the setup existed.
     public var setupPending: Bool? = nil
+    /// Overview lists what's left to do (`NextSteps`): true from the end of the first-run setup until it's hidden
+    /// or done, nil in every file from before the setup had it.
+    public var nextSteps: Bool? = nil
 
     /// The province or territory the household lives in.
     public var home: Province {

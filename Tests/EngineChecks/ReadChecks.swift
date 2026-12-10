@@ -19,6 +19,35 @@ struct ReadChecks {
         return d
     }
 
+    /// While the first-run setup is on screen, Settings can't be reached, so a refusal points to the setup's own
+    /// switches instead; once setup is finished, it points to Settings again.
+    func offDuringSetup() throws {
+        var d = Demo.make(today: today, oneForecast: false)
+        d.settings.setupPending = true
+        // No monthly amounts yet, so setup status gives the budget's hint.
+        for i in d.categories.indices { d.categories[i].monthlyBudget = 0 }
+        for (tool, args, name) in [("get_balances", [String: Any](), AssistantTools.readingSwitch),
+                                   ("set_balance", ["account": d.accounts[0].name, "balance": 1] as [String: Any], AssistantTools.actingSwitch)] {
+            do {
+                _ = try d.runAssistantTool(tool, args, today: today, documents: nil)
+                expect(false, "\(tool) answered with its switch off")
+            } catch {
+                let m = error.localizedDescription
+                expect(m.contains("turned off") && m.contains(name) && m.contains("setup screen") && m.contains(AssistantTools.allowHeading)
+                       && !m.contains("Settings → AI assistants") && !m.contains("Claude"), "\(tool): \(m)")
+            }
+        }
+        let status = object(try d.runAssistantTool("get_setup_status", [:], today: today, documents: nil).text)
+        let budget = (status["parts"] as? [[String: Any]])?.first { $0["part"] as? String == "budget" }
+        let how = budget?["how"] as? String ?? ""
+        expect(how.contains(AssistantTools.actingSwitch) && how.contains(AssistantTools.allowHeading), "budget hint during setup: \(how)")
+        d.settings.setupPending = nil
+        do { _ = try d.runAssistantTool("get_balances", [:], today: today, documents: nil); expect(false, "answered") } catch {
+            let m = error.localizedDescription
+            expect(m.contains("Settings → AI assistants") && !m.contains(AssistantTools.allowHeading), m)
+        }
+    }
+
     /// Off until it's turned on: each reading tool is refused with where the switch is, and the rest still work.
     func offByDefault() throws {
         var d = Demo.make(today: today, oneForecast: false)
@@ -138,7 +167,12 @@ struct ReadChecks {
         let o = object(r.text)
         expect(o["month"] as? String == "2026-12" && r.looked == "the budget for Dec 2026", r.looked ?? "")
         expect(cents(o["budgeted"]) == b.budgeted && cents(o["spent"]) == b.spent && cents(o["stillToCome"]) == b.scheduled, "totals")
-        expect(cents(o["leftToAssign"]) == b.leftToAssign)
+        expect(cents(o["yoursToSpend"]) == b.yoursToSpend, "yours to spend")
+        let day = o["dayToDay"] as? [String: Any]
+        expect(cents(day?["left"]) == b.left && cents(day?["planned"]) == b.dayToDayPlanned, "day to day")
+        let aside = o["setAside"] as? [String: Any]
+        expect(cents(aside?["total"]) == b.setAside && (aside?["savings"] as? [[String: Any]])?.count == b.savings.count, "set aside")
+        expect(cents((o["billsAndFixed"] as? [String: Any])?["total"]) == b.fixed, "fixed")
         let income = o["income"] as? [String: Any]
         expect(cents(income?["received"]) == b.incomeReceived && cents(income?["stillExpected"]) == b.incomeExpected)
         let groups = o["categories"] as? [[String: Any]] ?? []

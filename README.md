@@ -6,6 +6,8 @@ you, and whether your money lasts through retirement.
 
 Your data stays on your Mac. Financy doesn't connect to your bank, and it never moves money: it only forecasts.
 
+[Take the tour](https://rjdestigter.github.io/financy/): every screen, with a made-up household.
+
 ## An estimate, not advice
 
 Financy's forecasts, tax figures and retirement plan are estimates, worked out from what you've entered and
@@ -14,13 +16,14 @@ and the CRA's figures, or with a professional, before you act on it.
 
 ## What it does
 
-- **Cash flow**: every account's balance forecast day by day, from your scheduled bills, pay and transfers, with a
-  warning when an account is heading below the level you set.
+- **Cash flow**: every account's balance forecast day by day, from your scheduled bills, pay and transfers and
+  your budget, with a warning when an account is heading below the level you set.
 - **Statements**: import the files your bank offers for download (OFX, QFX or CSV). Financy skips what it already
   has, files transactions by payee, and matches them to what was scheduled.
 - **Scheduled items**: pay, bills, transfers and one-time items. Dates move off weekends and your province's
   holidays the way banks and payroll move them.
-- **Budget**: planned, spent and still to come for each category, month by month.
+- **Budget**: what's yours to spend once bills and savings are taken care of, how it's pacing, and pots for the
+  costs that come once or twice a year. The forecast spends your plan, so changing it moves your balances.
 - **Bills**: utility bills line by line, with an estimate of the next one from your own usage and prices.
 - **Pay**: each pay statement, forecast pays with CPP, EI and income tax worked out the CRA's way, and the year's
   tax against what's been withheld.
@@ -28,7 +31,8 @@ and the CRA's figures, or with a professional, before you act on it.
   payments would save.
 - **Investments**: what each account is worth, and returns and holdings for Wealthsimple accounts once you sign
   in.
-- **Plan**: one forecast of all your money through retirement, with CPP, OAS, pensions, tax and a home sale.
+- **Plan**: one forecast of all your money through retirement, for you or you and a partner, with CPP, OAS, GIS,
+  pensions, tax and a home sale.
 - **Receipts and items**: what you buy, with a price history for each item.
 
 ## Where it works
@@ -39,11 +43,14 @@ Pick your province or territory when you set up, or later in Settings.
 |---|---|
 | Accounts, statements, scheduled items, budget, bills, cash flow | Every province and territory |
 | Holidays, and the dates pay and payments move to | Every province and territory |
-| Pay, income tax and tax in retirement | Alberta's rules only, for now. The app says so on those screens when you live somewhere else |
+| Pay and income tax | Every province and territory but Quebec |
+| Tax in retirement | Every province and territory but Quebec, with each one's age and pension income amounts |
+| GIS | Everywhere |
+| The province's own benefit for seniors with low income | Alberta, Ontario and Saskatchewan |
 | Quebec's own tax return, QPP and QPIP | Not built |
 
-Also not built: a spouse's income and taxes, RRIF minimums, pension income splitting, and TFSA or RRSP
-contribution room.
+A partner can be added to the retirement plan, with their own CPP, OAS, pensions and tax return, and pension income
+split between you. Not built: TFSA or RRSP contribution room.
 
 ## Get it
 
@@ -67,20 +74,21 @@ That builds the app, copies it to Applications and opens it.
 
 The first time it opens, Financy walks you through setting up:
 
-1. Say where you live.
-2. Drop in statements downloaded from your bank. Each one makes its account, with its balance and transactions.
-3. Keep the pay and bills it found repeating in them.
-4. See your first six weeks' forecast.
+1. Drop in 6 months of downloads from your bank. Each one makes its account, with its balance and transactions.
+2. Keep the pay and bills it found repeating in them.
+3. See your first six weeks' forecast, and say how each credit card is paid.
 
 Nothing is kept until you choose **Open Financy** at the end.
 
-Or choose **Look around first** to open a made-up household with a couple of years of activity. You can come back
-to it any time with Profile › New Demo Profile.
+Overview then lists the next steps, picked from what your downloads showed.
+
+Or choose **Try a sample household** to open a made-up one with a couple of years of activity. You can come back to
+it any time with Profile › New Demo Profile.
 
 ## Using an AI assistant
 
 Financy can work with an AI assistant you already use: Claude, or any other app that supports MCP. This is
-optional. Choose **Set up with my AI assistant** on the welcome screen, or Settings › AI assistants later.
+optional. Choose **Let an AI assistant set it up** on the welcome screen, or Settings › AI assistants later.
 
 An assistant can read what Financy can't read on its own, such as a PDF statement, a pay statement, a utility bill,
 a mortgage statement or a photo of a receipt, and add it for you. Each thing it adds shows in the app with Undo.
@@ -94,6 +102,8 @@ a mortgage statement or a photo of a receipt, and add it for you. Each thing it 
 - **Let assistants see balances, transactions and the budget** adds exactly those to what an assistant can ask
   for. **Let assistants make changes you ask for** lets one mark something paid, skip an occurrence, file a
   transaction or set a balance.
+- When an assistant asks for something a switch that's off would allow, Financy asks you in its own window
+  whether to turn that switch on. Nothing is shown or changed until you choose **Turn On**.
 - No assistant tool can pay anything or move money.
 
 [docs/mcp.md](docs/mcp.md) has the details.
@@ -120,4 +130,4 @@ for what goes in the repository, and how the yearly tax tables are updated.
 
 ## Licence
 
-No licence has been chosen yet.
+Financy is released under the [MIT licence](LICENCE).

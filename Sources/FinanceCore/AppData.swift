@@ -27,6 +27,8 @@ public struct AppData: Codable, Sendable {
     public var wealthsimple: WealthsimpleLink? = nil
     /// Your retirement plan: when you'd stop, CPP and OAS, pensions and the income you'd like.
     public var retirement: RetirementPlan? = nil
+    /// Overspending you covered and months you closed on the Budget screen.
+    public var budgetBook: BudgetBook? = nil
 
     public init(accounts: [Account] = [], transactions: [Transaction] = [], categories: [Category] = [],
                 rules: [RecurringRule] = [], payeeRules: [PayeeRule] = [], mortgage: MortgageConfig? = nil,

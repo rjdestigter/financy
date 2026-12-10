@@ -222,7 +222,9 @@ struct CategoryDetail: View {
                     }
                     .disabled(!d.canDeleteCategory(id))
                     .help(d.canDeleteCategory(id) ? "" : c.role != nil ? "The app files items under this one; you can rename it instead"
-                          : !inside.isEmpty ? "Move or merge the categories inside it first" : "Something is filed under it: merge or archive it instead")
+                          : !inside.isEmpty ? "Move or merge the categories inside it first"
+                          : d.budgetMentions(id) ? "Money was moved to or from it on the Budget: merge or archive it instead"
+                          : "Something is filed under it: merge or archive it instead")
                 }
             }
             .padding(18)

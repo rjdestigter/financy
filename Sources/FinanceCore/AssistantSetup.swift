@@ -41,12 +41,12 @@ public struct SetupStatus: Sendable, Equatable {
 
 extension AppData {
     /// The accounts that are someone's own. While the first-run setup is open that leaves out the empty one a new
-    /// profile starts with, which the setup replaces with the accounts their statements make. Once it's finished
-    /// every account is theirs, an empty one they've added and named included.
+    /// profile starts with (`isUnusedStarter`), which the setup replaces with the accounts their statements make.
+    /// Once it's finished every account is theirs, an empty one they've added and named included.
     var accountsInUse: [Account] {
         guard settings.setupPending == true else { return accounts }
         let used = Set(transactions.map(\.accountID))
-        return accounts.filter { used.contains($0.id) || $0.balance != 0 || !isUntouched($0.id) }
+        return accounts.filter { used.contains($0.id) || !isUnusedStarter($0.id) }
     }
 
     /// The scheduled items that still repeat: switched on, on a repeating schedule, with a date still to come. A
@@ -60,28 +60,45 @@ extension AppData {
         }
     }
 
+    /// How many categories have a plan this month, by where the Budget screen shows them: day to day, or set aside.
+    /// Categories planned from bills, the mortgage or pay aren't counted: nobody plans those.
+    public func budgetPlanned(today: Day) -> (dayToDay: Int, setAside: Int) {
+        let month = today.firstOfMonth
+        let auto = billCategories.union(mortgageCategories).union(payrollCategories)
+        let regular = regularMonthly(around: month)
+        var dayToDay = 0, setAside = 0
+        for c in categories where !c.isArchived && !c.isIncome && !auto.contains(c.id) && basePlan(c, in: month) > 0 {
+            switch budgetKind(c, auto: false, regularMonthly: regular[c.id] ?? 0) {
+            case .dayToDay: dayToDay += 1
+            case .setAside: setAside += 1
+            case .fixed: break
+            }
+        }
+        return (dayToDay, setAside)
+    }
+
     public func setupStatus(today: Day) -> SetupStatus {
         func count(_ n: Int, _ one: String, _ many: String? = nil) -> String { "\(n) \(n == 1 ? one : many ?? one + "s")" }
         func list(_ names: [String]) -> String { names.joined(separator: ", ") }
         var parts: [SetupStatus.Part] = []
 
-        // Where they live. A new profile starts on the province its Mac's time zone suggests, and the first step
-        // of the setup is where that's confirmed.
+        // Where they live. A new profile starts on the province its Mac's time zone suggests, and the setup shows it
+        // with the forecast, where it can be changed.
         let home = settings.home, open = settings.setupPending == true
         // A file from before the app asked has no province written in it: it was made when the app knew only
         // Alberta, and that's what it is. Only the setup's own guess waits to be confirmed.
         let assumed = open
         var lives = assumed ? "\(home.name), which is the app's guess until the person confirms it." : "\(home.name)."
-        if let notice = home.rulesNotice { lives += " " + notice }
+        if let notice = home.notices { lives += " " + notice }
         parts.append(.init(id: "province", title: "Province", state: assumed ? .partly : .done, needed: true, summary: lives,
-                           how: !assumed ? nil : "The person confirms or changes it on the first step of the setup that's on screen. No tool sets it."))
+                           how: !assumed ? nil : "The setup that's on screen shows it with the forecast, where the person can change it. No tool sets it."))
 
         // Accounts.
         let own = accountsInUse
         parts.append(.init(id: "accounts", title: "Accounts", state: own.isEmpty ? .notYet : .done, needed: true,
                            summary: own.isEmpty ? "None yet, apart from the empty one a new profile starts with."
                                                 : "\(count(own.count, "account")): \(list(own.map { "\($0.name) (\($0.kind.label.lowercased()))" })).",
-                           how: own.isEmpty ? "The person drops a statement from their bank's website (CSV, OFX or QFX) on the app, which makes the account and fills it in, or adds one by hand there. For a statement they have only as a PDF or on paper, add_statement makes the account from it." : nil))
+                           how: own.isEmpty ? "The person drops a statement from their bank's website (CSV, OFX or QFX) on the app, which makes the account and fills it in, or adds one by hand there. For a statement they have only as a PDF or on paper, add_statement makes the account from it. For an account with no statement to hand (a card seen only as its payments from chequing), add_account makes it empty, and its statements go in later." : nil))
 
         // Statements: what the bank says happened, which everything else is found in.
         let imported = transactions.filter { $0.importHash != nil }
@@ -148,13 +165,19 @@ extension AppData {
                                                     : "None is set up" + (debts.isEmpty ? "." : ", though there's an account for one: \(list(debts.map(\.name)))."),
                            how: mortgage != nil ? nil : "set_up_mortgage, from the mortgage statement the person hands over: what's owed, the rate, the payment and when it's made. Nothing to do for someone without one. A car loan or line of credit is an account like any other: add_statement, and find_regular_items finds its payment."))
 
-        // Budget.
-        let budgeted = categories.filter { !$0.isArchived && $0.monthlyBudget > 0 }.count
+        // Budget: whether day-to-day spending has a plan this month. Bills and fixed costs plan themselves from the
+        // schedule, so they don't count.
+        let planned = budgetPlanned(today: today)
         let unfiled = transactions.filter { !$0.isTransfer && $0.categoryID == nil }.count
-        var budget = budgeted == 0 ? "No category has a monthly amount." : "\(count(budgeted, "category has", "categories have")) a monthly amount."
+        var budget = planned.dayToDay == 0 ? "Nothing is planned for day-to-day spending yet."
+            : "Day-to-day spending is planned in \(count(planned.dayToDay, "category", "categories"))."
+        if planned.setAside > 0 { budget += " \(count(planned.setAside, "category has", "categories have")) money set aside each month." }
         if !transactions.isEmpty { budget += " \(unfiled) of \(count(transactions.count, "transaction")) \(unfiled == 1 ? "has" : "have") no category." }
-        parts.append(.init(id: "budget", title: "Budget", state: budgeted > 0 ? .done : .notYet, needed: false, summary: budget,
-                           how: budgeted > 0 ? nil : "By hand on the app's Budget screen. When the person has turned on \"\(AssistantTools.actingSwitch)\" in Settings, categorize_transaction files a transaction they name."))
+        let fromStatements = imported.isEmpty ? ""
+            : regular.isEmpty ? "Once the regular items are scheduled, Build my budget plans it from the last three months of statements. "
+            : "Build my budget plans it from the last three months of statements: the first-run setup offers it on its last step, and the app's Budget screen has it as “Build from what you spend”. The person checks the amounts and keeps them; no tool does this. "
+        parts.append(.init(id: "budget", title: "Budget", state: planned.dayToDay > 0 ? .done : .notYet, needed: false, summary: budget,
+                           how: planned.dayToDay > 0 ? nil : fromStatements + (fromStatements.isEmpty ? "By hand" : "Or by hand") + " on the app's Budget screen. When the person has turned on \"\(AssistantTools.actingSwitch)\" (\(AssistantTools.whereSwitches(settings))), categorize_transaction files a transaction they name, so it counts toward the plan."))
 
         // Investments.
         let invested = own.filter { $0.kind == .investment }

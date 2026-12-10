@@ -1,6 +1,6 @@
 import Foundation
 
-/// A day or a week at a glance: every account's balance going in and coming out, each money movement
+/// A day, week or month at a glance: every account's balance going in and coming out, each money movement
 /// (what happened for days gone by, what's expected for days ahead), and the totals.
 public struct PeriodSnapshot: Sendable {
     public struct Balance: Identifiable, Sendable {

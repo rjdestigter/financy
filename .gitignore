@@ -2,3 +2,8 @@
 build/
 *.app
 .DS_Store
+
+# The guide's site: installed packages and the built pages.
+site/node_modules/
+site/dist/
+site/.astro/

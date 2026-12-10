@@ -103,8 +103,9 @@ struct RecurringView: View {
         let p = store.projection
         let groups = groups
         let mortgagePayment = store.data.mortgage?.currentPayment?.amount ?? 0
-        let monthlyOut = store.data.rules.filter { $0.isActive && $0.direction != .income }.reduce(0) { $0 + perMonth($1) } + mortgagePayment
-        let monthlyIn = store.data.rules.filter { $0.isActive && $0.direction == .income }.reduce(0) { $0 + perMonth($1) }
+        let monthly = store.data.scheduledPerMonth(p, today: store.today)
+        let monthlyOut = monthly.out + mortgagePayment
+        let monthlyIn = monthly.income
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -118,8 +119,7 @@ struct RecurringView: View {
                             GroupLabel(text: title, trailing: "\(rules.count)")
                                 .padding(.top, 22).padding(.bottom, 6)
                             ForEach(Array(rules.enumerated()), id: \.element.id) { i, r in
-                                let next = p.items.first { if case .rule(let id) = $0.source { id == r.id } else { false } }
-                                RuleRow(rule: r, summary: summary(r), next: next?.date, selected: picked.count > 1 ? picked.contains(r.id) : selection == r.id) { pick(r.id) }
+                                RuleRow(rule: r, summary: summary(r), next: p.next(ofRule: r.id), selected: picked.count > 1 ? picked.contains(r.id) : selection == r.id) { pick(r.id) }
                                     .separated(i > 0 && selection != r.id && selection != rules[i - 1].id)
                                     .id(r.id)
                             }
@@ -221,6 +221,19 @@ struct RecurringView: View {
                 out.append(PlanItem(name: pen.name, detail: "Monthly from \(plan.birthday(max(pen.fromAge, plan.retireAge)).monthYear), at \(pen.fromAge)", amount: pen.annual / 12, screen: .retirement))
             }
         }
+        if let pb = data.partnerBenefits(plan, today: store.today), let p = plan.partner {
+            let pp = pb.plan, name = plan.partnerName
+            if (p.cppAt65 ?? 0) > 0 {
+                out.append(PlanItem(name: plan.partnerItem("CPP"), detail: "Monthly from \(pp.birthday(p.cppStartAge).monthYear), at \(name)'s \(p.cppStartAge), today's dollars",
+                                    amount: Money.cents(pb.cpp(p.cppStartAge) / 12), screen: .retirement))
+            }
+            out.append(PlanItem(name: plan.partnerItem("OAS"), detail: "Monthly from \(pp.birthday(p.oasStartAge).monthYear), at \(name)'s \(p.oasStartAge), today's dollars",
+                                amount: Money.cents(pb.oas(min(max(p.oasStartAge, 65), 70)) / 12), screen: .retirement))
+            for pen in p.pensions {
+                out.append(PlanItem(name: plan.partnerItem(pen.name), detail: "Monthly from \(pp.birthday(pen.fromAge).monthYear), at \(name)'s \(pen.fromAge)",
+                                    amount: pen.annual / 12, screen: .retirement))
+            }
+        }
         if let hs = plan.homeSale, let home = data.account(hs.homeAccountID) {
             out.append(PlanItem(name: "Sell \(home.name)", detail: "Once, \(plan.saleDay(hs).medium), at \(plan.age(on: plan.saleDay(hs)))", amount: nil, screen: .retirement))
             if hs.rentMonthly > 0 {
@@ -228,17 +241,6 @@ struct RecurringView: View {
             }
         }
         return out
-    }
-
-    func perMonth(_ r: RecurringRule) -> Cents {
-        let a = r.typicalPayment(from: store.today)
-        switch r.schedule.recurrence {
-        case .weekly(let w, _): return a * 52 / max(w, 1) / 12
-        case .monthly: return a
-        case .twiceMonthly: return a * 2
-        case .yearly: return a / 12
-        default: return 0
-        }
     }
 
     func addRule(once: Bool = false, transfer: Bool = false) {
@@ -329,7 +331,8 @@ struct RuleRow: View {
     @Environment(Store.self) private var store
     var rule: RecurringRule
     var summary: String
-    var next: Day?
+    /// Its next payment in the forecast.
+    var next: ProjectedItem?
     var selected: Bool
     var action: () -> Void
 
@@ -344,7 +347,8 @@ struct RuleRow: View {
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 2) {
-                    let typical = rule.typicalPayment(from: store.today)
+                    // Pay worked out on Pay: the net pay of the deposit the forecast has next.
+                    let typical = store.data.netPay(ofRule: rule, from: next?.nominal ?? store.today) ?? rule.typicalPayment(from: store.today)
                     if rule.wholeBalance == true {
                         Text("Everything in it").font(Typo.bodyMedium).foregroundStyle(Palette.mute)
                     } else if rule.asNeeded == true {
@@ -353,8 +357,11 @@ struct RuleRow: View {
                         MoneyText(cents: rule.direction == .income ? typical : -typical, sign: true,
                                   muted: !rule.isActive)
                     }
-                    Text(rule.isActive ? next.map { relativeDay($0, today: store.today) } ?? "—" : "Paused")
+                    // A spending estimate your budget stands in for isn't forecast.
+                    let budgeted = store.projection.budgetSpending?.replaced.contains(rule.id) == true
+                    Text(budgeted ? "Your budget plans this" : rule.isActive ? next.map { relativeDay($0.date, today: store.today) } ?? "—" : "Paused")
                         .font(Typo.label).foregroundStyle(Palette.faint)
+                        .help(budgeted ? "Cash flow spends your Budget's day-to-day plan instead of this estimate" : "")
                 }
             }
             .rowChrome(selected: selected, minHeight: 50)
@@ -466,6 +473,16 @@ struct RuleEditor: View {
                                     ForEach(store.data.accounts) { Text($0.name).tag($0.id) }
                                 }
                                 .menuField()
+                            }
+                            if r.direction == .income, let plan = store.data.retirement, plan.partner != nil {
+                                Field(label: "Whose income", hint: "Whose tax return it goes on in the retirement plan") {
+                                    Picker("Whose income", selection: rule.owner) {
+                                        Text("Yours").tag(Owner?.none)
+                                        Text(plan.partnerName + "'s").tag(Optional(Owner.partner))
+                                        Text("Joint, half each").tag(Optional(Owner.joint))
+                                    }
+                                    .menuField()
+                                }
                             }
                             if r.direction == .transfer {
                                 Field(label: "To") {
@@ -636,7 +653,7 @@ struct RuleEditor: View {
 
     @ViewBuilder func header(_ rule: Binding<RecurringRule>) -> some View {
         let r = rule.wrappedValue
-        let next = store.projection.items.first { if case .rule(let id) = $0.source { id == ruleID } else { false } }
+        let next = store.projection.next(ofRule: ruleID)
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 TextField("Name", text: rule.name)

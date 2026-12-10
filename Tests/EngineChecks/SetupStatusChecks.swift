@@ -33,8 +33,8 @@ struct SetupStatusChecks {
         d.settings.setupPending = nil
         let picked = d.setupStatus(today: today).part("province")
         expect(picked?.state == .done && picked?.summary.hasPrefix("Ontario.") == true && picked?.how == nil, picked?.summary ?? "")
-        // Ontario's own tax rules aren't built, and it says so.
-        expect(picked?.summary.contains("Alberta") == true, picked?.summary ?? "")
+        // Ontario's own rules are built, for pay and for the retirement plan: nothing to warn about.
+        expect(picked?.summary.contains("Alberta") == false, picked?.summary ?? "")
     }
 
     /// Someone who typed everything in has a forecast too, with statements still to come.
@@ -171,10 +171,13 @@ struct SetupStatusChecks {
 
         // Every number in it is a count of transactions.
         var numbers: [(String, NSNumber)] = []
+        // JSONSerialization gives true and false as NSNumbers too, with the type of a C char or bool, which tells
+        // them apart on the Mac and on Linux (CFBooleanGetTypeID is the Mac's alone).
+        func isBool(_ n: NSNumber) -> Bool { ["c", "B"].contains(String(cString: n.objCType)) }
         func walk(_ v: Any, _ key: String) {
             if let dict = v as? [String: Any] { for (k, x) in dict { walk(x, k) } }
             else if let list = v as? [Any] { for x in list { walk(x, key) } }
-            else if let n = v as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() { numbers.append((key, n)) }
+            else if let n = v as? NSNumber, !isBool(n) { numbers.append((key, n)) }
         }
         walk(o, "")
         expect(!numbers.isEmpty && numbers.allSatisfy { $0.0 == "transactions" }, "\(numbers.map(\.0))")
@@ -212,5 +215,40 @@ struct SetupStatusChecks {
         expect(names.contains("get_setup_status") && AssistantTools.readOnly.contains("get_setup_status"))
         expect(!AssistantTools.reading.contains("get_setup_status"), "it isn't behind the reading switch")
         expect(AssistantTools.instructions.contains("get_setup_status"))
+    }
+}
+
+extension SetupStatusChecks {
+    /// Whether a budget is planned yet, with no amount: only day-to-day plans count, and Build my budget is how.
+    func budgetPlanned() {
+        let checks = BudgetPlanChecks()
+        let today = checks.today
+        var h = checks.household()
+        for i in h.data.transactions.indices { h.data.transactions[i].importHash = "made-up|\(i)" }
+        for i in h.data.categories.indices { h.data.categories[i].monthlyBudget = 0 }
+        func set(_ id: UUID, _ amount: Cents) {
+            if let i = h.data.categories.firstIndex(where: { $0.id == id }) { h.data.categories[i].monthlyBudget = amount }
+        }
+        // Money set aside, and a bill's category with an amount, aren't a plan for day to day.
+        set(h.insurance, 10_000)
+        set(h.phone, 8_000)
+        var part = h.data.setupStatus(today: today).part("budget")
+        expect(part?.state == .notYet && part?.summary.contains("Nothing is planned for day-to-day spending") == true
+               && part?.summary.contains("1 category has money set aside") == true, part?.summary ?? "")
+        expect(part?.how?.contains("Build my budget") == true && part?.how?.contains("first-run setup") == true, part?.how ?? "")
+        // Before the regular items are scheduled, that comes first.
+        var unscheduled = h.data
+        unscheduled.rules = []
+        // With no bill behind it, Phone's amount would be a plan for day to day.
+        if let i = unscheduled.categories.firstIndex(where: { $0.id == h.phone }) { unscheduled.categories[i].monthlyBudget = 0 }
+        expect(unscheduled.setupStatus(today: today).part("budget")?.how?.contains("Once the regular items are scheduled") == true)
+
+        let p = ProjectionEngine.project(h.data, today: today)
+        let s = BudgetEngine.suggestions(h.data, projection: p, month: today)
+        BudgetEngine.apply(s.map { ($0, $0.typical) }, cushion: 15_000, from: today, to: &h.data)
+        part = h.data.setupStatus(today: today).part("budget")
+        expect(part?.state == .done && part?.how == nil && part?.summary.contains("planned in 2 categories") == true,
+               part?.summary ?? "")
+        expect(!(part?.summary ?? "$").contains("$"), "no amount")
     }
 }

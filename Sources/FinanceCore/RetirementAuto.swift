@@ -13,11 +13,15 @@ import Foundation
 // sold carry on as scheduled.
 
 extension Account {
-    /// How much of a withdrawal is taxed: all of one from an RRSP, a quarter of one from investments outside a plan
-    /// (for the growth in them), none from a TFSA or a bank account.
+    /// How much of a withdrawal is taxed: all of one from an RRSP, RRIF, LIF or FHSA, a quarter of one from
+    /// investments outside a plan (for the growth in them), none from a TFSA or a bank account.
     public var taxedShare: Double {
-        registration == .rrsp ? 1 : registration == .tfsa ? 0 : kind == .investment ? 0.25 : 0
+        if let registration { return registration.taxedWithdrawals ? 1 : 0 }
+        return kind == .investment ? 0.25 : 0
     }
+
+    /// Withdrawals are all income, with tax held back: an RRSP, RRIF, LIF or FHSA.
+    public var taxedWithdrawals: Bool { registration?.taxedWithdrawals == true }
 }
 
 extension RetirementPlan {
@@ -50,9 +54,9 @@ extension AppData {
     /// Every account an automatic plan could take from: your other bank accounts and your investments.
     public func moveCandidates(_ plan: RetirementPlan) -> [Account] {
         let everyday = everydayAccount(plan)?.id
-        let all = accounts.filter { [.chequing, .savings, .investment].contains($0.kind) && $0.id != everyday }
+        let all = accounts.filter { [.chequing, .savings, .investment].contains($0.kind) && $0.id != everyday && $0.registration?.isLockedIn != true }
         func rank(_ a: Account) -> Int {
-            a.registration == .tfsa ? 4 : a.registration == .rrsp ? 3 : a.kind == .investment ? 2 : a.kind == .savings ? 1 : 0
+            a.registration == .tfsa ? 4 : a.taxedWithdrawals ? 3 : a.kind == .investment ? 2 : a.kind == .savings ? 1 : 0
         }
         let usual = all.sorted { (rank($0), -$0.balance, $0.name) < (rank($1), -$1.balance, $1.name) }
         guard let order = plan.moves?.order else { return usual }
@@ -201,6 +205,8 @@ public struct TimelineBar: Identifiable, Hashable, Sendable {
         case rule(UUID)
         case cpp, oas
         case pension(UUID)
+        /// Your partner's CPP, OAS or a pension of theirs: set under Your partner, not on the timeline.
+        case partner(String)
         /// A single day: the home's sold.
         case homeSale
         /// A phase of what you live on.
@@ -246,6 +252,7 @@ public struct TimelineBar: Identifiable, Hashable, Sendable {
         case .cpp: "cpp"
         case .oas: "oas"
         case .pension(let id): "pension|\(id)"
+        case .partner(let what): "partner|\(what)"
         case .homeSale: "sale"
         case .phase(let id): "phase|\(id)"
         case .workingSpending: "working"
@@ -355,6 +362,27 @@ extension AppData {
         income.append(TimelineBar(kind: .oas, name: "Old Age Security", income: true, row: "oas", from: max(plan.birthday(oasAge), today), to: nil,
                                   monthly: Cents((benefits.oas(max(oasAge, now)) * 100 / 12).rounded()),
                                   startAges: oasAge > now && now < 70 ? max(65, now + 1)...70 : nil, endAges: nil))
+        // Your partner's, by their age, with ages on the timeline still yours.
+        if let pb = partnerBenefits(plan, today: today), let p = plan.partner {
+            let pp = pb.plan, theirs = p.age(on: today)
+            for pen in p.pensions where pen.annual > 0 {
+                let to = pen.toAge.map { pp.lastDay(before: $0 + 1) }
+                guard to.map({ $0 >= today }) ?? true else { continue }
+                let amount = pb.pensions(max(pen.fromAge, theirs)).first { $0.income.id == pen.id }?.amount ?? Double(pen.annual) / 100
+                income.append(TimelineBar(kind: .partner("pension|\(pen.id)"), name: plan.partnerItem(pen.name), income: true,
+                                          row: "partner|pension|\(pen.id)", from: max(pp.birthday(pen.fromAge), today), to: to,
+                                          monthly: Cents((amount * 100 / 12).rounded()), startAges: nil, endAges: nil))
+            }
+            let cpp = min(max(p.cppStartAge, 60), 70), oas = min(max(p.oasStartAge, 65), 70)
+            if (p.cppAt65 ?? 0) > 0 {
+                income.append(TimelineBar(kind: .partner("cpp"), name: plan.partnerItem("CPP"), income: true, row: "partner|cpp",
+                                          from: max(pp.birthday(cpp), today), to: nil,
+                                          monthly: Cents((pb.cpp(max(cpp, theirs)) * 100 / 12).rounded()), startAges: nil, endAges: nil))
+            }
+            income.append(TimelineBar(kind: .partner("oas"), name: plan.partnerItem("OAS"), income: true, row: "partner|oas",
+                                      from: max(pp.birthday(oas), today), to: nil,
+                                      monthly: Cents((pb.oas(max(oas, theirs)) * 100 / 12).rounded()), startAges: nil, endAges: nil))
+        }
         if let sale = f.homeSale, let hs = plan.homeSale {
             income.append(TimelineBar(kind: .homeSale, name: "Home sold", income: true, row: "sale", from: sale.date, to: sale.date,
                                       monthly: sale.proceedsToday, startAges: plan.age(on: sale.date) > now ? (now + 1)...last : nil, endAges: nil,
@@ -571,7 +599,7 @@ extension AppData {
             guard edge == .start, var phases = plan.spending, let i = phases.firstIndex(where: { $0.id == id }), phases[i].fromAge != nil else { return [] }
             phases[i].fromAge = age
             plan.spending = phases
-        case .workingSpending, .mortgage, .rent, .ruleMove:
+        case .workingSpending, .mortgage, .rent, .ruleMove, .partner:
             return []
         }
         retirement = plan

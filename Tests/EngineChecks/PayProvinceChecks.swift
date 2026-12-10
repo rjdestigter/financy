@@ -31,10 +31,10 @@ struct PayProvinceChecks {
                    ["name": "Assurance collective", "kind": "deduction", "amount": 45.00]]]
     }
 
-    /// One line of tax, with CPP and EI as the calculator makes them for a first pay of the year.
-    func statement(employer: String, taxOff: Cents = 5_000, eiOff: Cents = 0) -> [String: Any] {
+    /// One line of tax, with CPP and EI as the calculator makes them for a first pay of the year in `province`.
+    func statement(employer: String, taxOff: Cents = 5_000, eiOff: Cents = 0, province: Province = .alberta) -> [String: Any] {
         let c = PayrollEngine.statutory(gross: 300_000, benefits: 0, insurable: 0, rrsp: 0, ytd: PayYearToDate(), periods: 24,
-                                        tables: .year(payDate.year))
+                                        tables: .withholding(on: payDate, province))
         let tax = c.tax + taxOff, ei = c.ei + eiOff
         func dollars(_ cents: Cents) -> Double { Double(cents) / 100 }
         return ["employer": employer, "payDate": payDate.description, "net": dollars(300_000 - tax - c.cpp - ei),
@@ -122,7 +122,7 @@ struct PayProvinceChecks {
         // Outside Quebec, where EI is compared, the match counts as insurable there too.
         var on = household(.ontario, employer: "Harbour Design")
         let c = PayrollEngine.statutory(gross: 300_000, benefits: 9_000, insurable: 9_000, rrsp: 9_000, ytd: PayYearToDate(), periods: 24,
-                                        tables: .year(payDate.year))
+                                        tables: .withholding(on: payDate, .ontario))
         func dollars(_ cents: Cents) -> Double { Double(cents) / 100 }
         let args: [String: Any] = ["employer": "Harbour Design", "payDate": payDate.description, "net": dollars(300_000 - c.tax - c.cpp - c.ei),
                                    "items": [["name": "Salaire", "kind": "earning", "amount": 3000.00],
@@ -131,26 +131,26 @@ struct PayProvinceChecks {
                                              ["name": "AE", "kind": "ei", "amount": dollars(c.ei)],
                                              ["name": "Cotisation REER employeur", "kind": "benefit", "amount": 90.00]]]
         let r = try on.runAssistantTool("add_pay_statement", args, today: today, documents: nil)
-        expect(r.text.contains("agrees with its CPP and EI to the cent"), r.text)
+        expect(r.text.contains("agrees with its income tax, CPP and EI to the cent"), r.text)
     }
 
-    /// Outside Alberta and Quebec, CPP and EI are compared and income tax isn't: the calculator has Alberta's.
+    /// Outside Quebec, income tax is held against the calculator too, with the province's own rates and credits.
     func otherProvinces() throws {
         var d = household(.ontario, employer: "Harbour Design")
-        var r = try d.runAssistantTool("add_pay_statement", statement(employer: "Harbour Design"), today: today, documents: nil)
-        expect(r.text.contains("agrees with its CPP and EI to the cent"), r.text)
-        expect(r.text.contains("Income tax wasn't compared") && r.text.contains("the rates and credits in Ontario differ"), r.text)
-        expect(!r.text.contains("differs: Income tax"), "its tax isn't called wrong")
-        expect(r.text.contains("Ontario's own tax rates and credits aren't built yet"), "the next pay comes with the warning")
-        // EI that's off is still said.
-        r = try d.runAssistantTool("add_pay_statement", statement(employer: "Harbour Design", eiOff: 3), today: today, documents: nil)
+        var r = try d.runAssistantTool("add_pay_statement", statement(employer: "Harbour Design", taxOff: 0, province: .ontario), today: today, documents: nil)
+        expect(r.text.contains("agrees with its income tax, CPP and EI to the cent") && !r.text.contains("Alberta"), r.text)
+        expect(r.text.contains("Next pay") && !r.text.contains("aren't built"), "no warning on the next pay: \(r.text)")
+        // Alberta's tax on an Ontario statement is off.
+        r = try d.runAssistantTool("add_pay_statement", statement(employer: "Harbour Design", taxOff: 0), today: today, documents: nil)
+        expect(r.text.contains("The pay calculator differs: Income tax"), r.text)
+        // EI that's off is said on its own.
+        r = try d.runAssistantTool("add_pay_statement", statement(employer: "Harbour Design", taxOff: 0, eiOff: 3, province: .ontario), today: today, documents: nil)
         expect(r.text.contains("The pay calculator differs: EI") && !r.text.contains("Income tax $") && r.text.contains("replacing the copy"), r.text)
-        expect(r.text.contains("Income tax wasn't compared"))
 
-        // In a territory the sentence still reads.
+        // In a territory too.
         var north = household(.northwestTerritories, employer: "Harbour Design")
-        r = try north.runAssistantTool("add_pay_statement", statement(employer: "Harbour Design"), today: today, documents: nil)
-        expect(r.text.contains("the rates and credits in the Northwest Territories differ"), r.text)
+        r = try north.runAssistantTool("add_pay_statement", statement(employer: "Harbour Design", taxOff: 0, province: .northwestTerritories), today: today, documents: nil)
+        expect(r.text.contains("agrees with its income tax, CPP and EI to the cent"), r.text)
 
         // Alberta is as it was: all of it compared, and no warning.
         var home = household(.alberta, employer: "Harbour Design")
@@ -158,7 +158,7 @@ struct PayProvinceChecks {
         expect(r.text.contains("agrees with its income tax, CPP and EI to the cent") && !r.text.contains("Alberta's rules"), r.text)
         r = try home.runAssistantTool("add_pay_statement", statement(employer: "Harbour Design"), today: today, documents: nil)
         expect(r.text.contains("The pay calculator differs: Income tax"), r.text)
-        expect(Province.alberta.payChecks == [.incomeTax, .cpp, .cpp2, .ei] && Province.manitoba.payChecks == [.cpp, .cpp2, .ei] && Province.quebec.payChecks.isEmpty)
+        expect(Province.alberta.payChecks == [.incomeTax, .cpp, .cpp2, .ei] && Province.manitoba.payChecks == Province.alberta.payChecks && Province.quebec.payChecks.isEmpty)
     }
 
     /// Someone who lives in Ontario and works in Quebec gets a Quebec statement: QPIP on it says so.
@@ -168,17 +168,30 @@ struct PayProvinceChecks {
         expect(d.payChecks(for: d.payroll!.statements[0]).isEmpty)
         expect(r.text.contains("wasn't compared") && !r.text.contains("differs"), r.text)
         expect(r.text.contains("Quebec's own aren't built yet"), "the next pay's warning is about Quebec, not Ontario: \(r.text)")
+        // And the pays ahead are withheld as a Quebec employer would, which is Alberta's rules for now, not Ontario's.
+        let job = d.payroll!, day = Day(2027, 1, 15)
+        func tax(_ p: PayrollProfile, _ home: Province) -> Cents {
+            PayrollEngine.forecast(p, payDate: day, ytd: PayYearToDate(), province: home).total(.incomeTax)
+        }
+        expect(job.employment(.ontario) == .quebec && tax(job, .ontario) == tax(job, .alberta), "\(tax(job, .ontario)) for \(tax(job, .alberta))")
+        var ontarian = job
+        ontarian.statements = job.statements.map { var s = $0; s.items.removeAll { $0.kind == .qpip }; return s }
+        expect(ontarian.employment(.ontario) == .ontario && tax(ontarian, .ontario) != tax(ontarian, .alberta), "an Ontario employer's pay")
     }
 
     /// The assistant is told which province it is, and nothing in the pay tool assumes Alberta.
     func provinceInContext() throws {
         var d = household(.manitoba, employer: "Harbour Design")
         var province = object(try d.runAssistantTool("get_finance_context", [:], today: today, documents: nil).text)["province"] as? [String: Any]
-        expect(province?["name"] as? String == "Manitoba" && province?["code"] as? String == "MB" && province?["payAndTaxRulesBuilt"] as? Bool == false, "\(province ?? [:])")
-        expect((province?["note"] as? String)?.contains("Alberta's rules") == true)
+        expect(province?["name"] as? String == "Manitoba" && province?["code"] as? String == "MB" && province?["payAndTaxRulesBuilt"] as? Bool == true
+               && province?["retirementPlanRulesBuilt"] as? Bool == true && province?["note"] == nil, "\(province ?? [:])")
+        d.settings.home = .quebec
+        province = object(try d.runAssistantTool("get_finance_context", [:], today: today, documents: nil).text)["province"] as? [String: Any]
+        expect(province?["retirementPlanRulesBuilt"] as? Bool == false && (province?["note"] as? String)?.contains("retirement plan") == true)
         d.settings.home = .alberta
         province = object(try d.runAssistantTool("get_finance_context", [:], today: today, documents: nil).text)["province"] as? [String: Any]
-        expect(province?["name"] as? String == "Alberta" && province?["payAndTaxRulesBuilt"] as? Bool == true && province?["note"] == nil)
+        expect(province?["name"] as? String == "Alberta" && province?["payAndTaxRulesBuilt"] as? Bool == true
+               && province?["retirementPlanRulesBuilt"] as? Bool == true && province?["note"] == nil)
 
         guard let tool = AssistantTools.list.first(where: { $0["name"] as? String == "add_pay_statement" }),
               let raw = try? JSONSerialization.data(withJSONObject: tool), let text = String(data: raw, encoding: .utf8) else { return expect(false, "the tool") }
@@ -189,5 +202,15 @@ struct PayProvinceChecks {
         bad["items"] = [["name": "Regular", "kind": "earning", "amount": 3000.00], ["name": "RQAP", "kind": "parental", "amount": 10.00]]
         do { _ = try d.runAssistantTool("add_pay_statement", bad, today: today, documents: nil); expect(false, "an unknown kind was taken") }
         catch { expect(error.localizedDescription.contains("qpip"), error.localizedDescription) }
+    }
+
+    /// The year-end estimate names whose tax it is: the household's, or Alberta's for Quebec, whose isn't built.
+    func taxEstimateByProvince() throws {
+        for (home, taxedBy) in [(Province.ontario, Province.ontario), (.yukon, .yukon), (.quebec, .alberta)] {
+            var d = household(home, employer: "Harbour Design")
+            _ = try d.runAssistantTool("add_pay_statement", statement(employer: "Harbour Design", taxOff: 0, province: home), today: today, documents: nil)
+            guard let e = d.taxEstimate(year: 2027) else { expect(false, "an estimate for \(home.name)"); continue }
+            expect(e.province == taxedBy && e.provincial > 0 && e.payable == e.federal + e.provincial, "\(home.name): \(e.province.name) \(e.provincial)")
+        }
     }
 }

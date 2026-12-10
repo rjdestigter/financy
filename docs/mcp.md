@@ -59,7 +59,8 @@ turn the Financy connector off and on in it.
   rates, account names and kinds, and receipts waiting for their statement.
 - `get_setup_status`: what's set up and what's missing, for an assistant helping someone get started: the
   province, accounts, bank statements and regular items (the four a forecast is made from), then pay statements,
-  utility bills, a mortgage, the budget, investments and the retirement plan. Each part says where it stands and
+  utility bills, a mortgage, the budget (whether day-to-day spending has a plan yet, and that Build my budget makes
+  one from the statements), investments and the retirement plan. Each part says where it stands and
   how what's missing gets added: a tool, or something you do in the app. It gives names, counts and dates only,
   never a balance or an amount, so it needs neither switch below (`SetupStatus` in
   `Sources/FinanceCore/AssistantSetup.swift`).
@@ -77,6 +78,20 @@ turn the Financy connector off and on in it.
   the whole statement is refused and nothing is added; the refusal says by how much it's out. A statement that
   adds up goes in the way a dropped file does (`Importer.apply`): filed by your payee rules, matched to scheduled
   items, listed on the Import screen as "read by" the assistant. See "Statements an assistant read" below.
+- `add_account`: one empty account, for one there's no statement to hand yet, such as a card the app knows only
+  from its payments out of chequing: its name, its kind (chequing, savings, a credit card or a loan, as
+  `add_statement` takes them), and optionally the last four digits of its number and its balance as of a day. No
+  transaction is made. An account with that name, or of that kind ending in those digits, is named back and nothing
+  changes. More than four digits is refused, so a whole card number is never kept. With a balance it's the
+  account's own, as Update balance sets one (a card's or loan's is what's owed). With none, it shows zero and waits
+  (`Account.waitingForBalance`): its first statement, or the first balance a dropped download gives, is its
+  balance, whatever day that's as of. A balance set before then, with Update balance or `set_balance` (zero
+  included), ends the wait, and the first-run setup never takes it for the empty account a new profile starts
+  with. Later statements and downloads find it by its name or last four digits, like
+  an account `add_statement` made. It isn't behind either switch, like `add_statement`: it adds something new and
+  changes nothing that's there, and the banner's Undo takes it back. `get_setup_status` points to it while there
+  are no accounts, and `add_statement` with no rows points to it when the account isn't in the app yet
+  (`Sources/FinanceCore/AssistantAccount.swift`).
 - `find_regular_items`: what repeats in the transactions and isn't scheduled yet (pay, rent, subscriptions, bills,
   regular transfers), from the same finder as the first-run setup's "What repeats" step (`RegularItems.find`).
   For each: a name, whether it's income, a bill or payment, or a transfer, the account, how often, how many times
@@ -110,8 +125,11 @@ usually off your Mac. They change nothing. Settings shows which assistant last l
   screen shows it: balances going in and coming out, everything recorded or expected, money in and out, spending by
   category, each day's cash, and days a cash account drops below its alert. Later than the usual forecast, it uses
   the 20-year one.
-- `get_budget`: a month (`month`, yyyy-mm) as the Budget screen shows it: income, and what's budgeted, spent, still
-  to come and left for each category.
+- `get_budget`: a month (`month`, yyyy-mm) as the Budget screen shows it: what's coming in, bills and fixed costs,
+  what's set aside (savings transfers and pots for irregular costs), what's yours to spend day to day and how much of
+  it is left, how spending is pacing, and what's budgeted, spent, still to come and left for each category, with the
+  section the screen shows it in. It also says whether the cash flow forecast spends the budget's plan or the
+  spending estimate.
 
 They answer from the app's own forecast (`AssistantForecast`), so the figures are the ones on screen. Each
 movement in `get_calendar` has an `id`, which the tools below take.
@@ -122,6 +140,10 @@ Four tools make one change each, the same as the app's own button (`Manual`). Li
 always listed, but each is refused, changing nothing, until you turn on **Settings → AI assistants → Let assistants
 make changes you ask for** (`Settings.claudeActs`). The two switches are separate: either can be on without the other.
 Adding receipts, bills and pay statements needs neither.
+
+While the first-run setup is on screen, Settings can't be reached, so the setup offers the same two switches under
+"What your assistant may do", on its assistant screen. Both still start off. A refusal during
+setup points there instead of to Settings.
 
 They work with reading on or off: you name the thing ("I paid Telus"), and the answer says only what happened to
 it. When what's meant isn't clear
@@ -138,6 +160,26 @@ it. When what's meant isn't clear
 
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
 still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many.
+
+### When a switch is off, the app asks
+
+A call refused for want of either switch also puts a question at the top of Financy's window, in the banner's
+place: who asked and what for ("Claude asked to see your balances"), what turning the switch on allows, and
+**Turn On** or **Not Now** (`AssistantAsking` in `Sources/FinanceCore/AssistantAsk.swift`, shown by
+`AssistantAsks`). The call itself is still refused, showing and changing nothing; its answer adds that Financy is
+asking, so the assistant can tell you and try again once you've answered.
+
+- **The question is the app's.** Only a click in Financy's own window answers it, and Turn On sets the same switch
+  as Settings, for every assistant, which the question says. What it says the assistant wanted comes from the tool
+  alone: nothing the assistant sent with the call is shown.
+- **Once for each switch.** A newer call for the same switch takes the place of the one being asked about, where
+  it is, so there are two questions at most and the other one doesn't move. One that isn't answered goes after 15 minutes, and one about a switch turned on
+  some other way (Settings, the setup) goes at once.
+- **Not Now** isn't asked again for an hour. A call refused in that time says you chose Not Now, and where the
+  switch is.
+- **Turn On** waits a second after the question appears or moves (when one above it is answered) before it can be
+  clicked, so a click meant for what was there before can't turn the switch on. Once clicked, the banner says it's on, with Undo, which turns it off again.
+- When Financy isn't the app in front, its Dock icon bounces once.
 
 ## Ready-made prompts
 
@@ -301,8 +343,8 @@ Mortgage screen changes a mortgage that's there, and has nothing yet for startin
   A Quebec statement's lines each have a kind: its two income taxes (federal and Quebec's) are both `incomeTax`,
   QPP is `cpp`, and QPIP is `qpip`, which is filed with EI and carried into the pays ahead at what it was. The first one links the pay to the recurring income item whose
   name is in the employer's (or the one named in `deposit`). The answer says whether the pay calculator agrees with the
-  statement and what the next pay should be. The calculator has Alberta's rules only (`Province.payChecks`):
-  elsewhere the answer compares CPP and EI but not income tax, on a Quebec statement it compares nothing, and
-  either way it says so instead of calling the statement's figures wrong.
+  statement and what the next pay should be. The calculator has every province's and territory's tax but
+  Quebec's (`Province.payChecks`): on a Quebec statement it compares nothing, and says so instead of calling the
+  statement's figures wrong.
 - `set_tax_details`: other income for the year, RRSP contributions outside payroll and the RRSP limit, for the Pay
   screen's year-end estimate.

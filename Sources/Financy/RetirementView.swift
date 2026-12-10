@@ -266,16 +266,22 @@ struct RetirementSources: View {
                 ForEach(plan.pensions) { pen in
                     line(pen.name, "\(Money.format(pen.annual, decimals: false)) a year from \(pen.fromAge)"
                          + (pen.indexation >= 1 ? ", rising with inflation" : pen.indexation > 0 ? ", rising by \(Int((pen.indexation * 100).rounded()))% of inflation" : ", not indexed")
-                         + (pen.taxable ? ", taxed" : ", not taxed") + (pen.source.map { ". \($0)" } ?? ""))
+                         + (pen.taxable ? (pen.isPension ? ", taxed as a pension" : ", taxed, not a pension") : ", not taxed")
+                         + (pen.source.map { ". \($0)" } ?? ""))
                 }
             }
             group("Built into the app", link: nil) {
-                line("Tax", "Federal and Alberta brackets and credits for 2026, from the payroll tables, with the age amount (65+) and the pension income credit. TFSA withdrawals aren't taxed; RRSP withdrawals are; a quarter of other withdrawals counts, for the growth in them.")
+                line("Tax", "Federal and \(PayrollTables.year(store.today.year, data.settings.home).taxedBy.name) brackets and credits for \(store.today.year), from the payroll tables, with the age amount (65+) and the pension income amount. TFSA withdrawals aren't taxed; RRSP, RRIF, LIF and FHSA withdrawals are; a quarter of other withdrawals counts, for the growth in them."
+                     + (plan.partner == nil ? "" : " You and \(plan.partnerName) each have your own return, with pension income split between you when it lowers your tax together."))
                 line("CPP rules", "0.6% less for each month started before 65 (from 60), 0.7% more for each month after (to 70); 39 of 47 contributory years count.")
                 line("OAS rules", "A 40th of the full amount for each year in Canada after 18; 0.6% more for each month started after 65 (to 70); 10% more from 75; paid back at 15% of income over the threshold.")
+                line("GIS and seniors' benefits", "The Guaranteed Income Supplement at the October to December 2026 rates, for anyone getting OAS, by the year before's income less OAS and part of any pay (a couple's together). "
+                     + (["AB": "the Alberta Seniors Benefit", "ON": "Ontario's GAINS", "SK": "Saskatchewan's Seniors Income Plan"][data.settings.home.rawValue].map { "Also \($0), by the same income. " }
+                        ?? "\(data.settings.home.name)'s own benefit for seniors isn't built in yet. ")
+                     + "None of it is taxed. The Allowance, for a partner aged 60 to 64, isn't included.")
                 line("One forecast", "Every year on this screen is read from the same forecast as Cash flow and the calendar, run to \(plan.lifeExpectancy): your income items until their end dates, what you live on and the money the plan moves, CPP, OAS and pensions by age, and selling the home. Savings grow at each account's \(f.scenario.label.lowercased()) rate the whole way. Amounts are turned into today's dollars at \(PercentField.render(plan.inflation))% inflation.")
                 line("Work income", f.workEnds.map { "Pay and other scheduled income, before tax, until each item's end date; the last ends \($0.medium)." } ?? "Pay and other scheduled income, before tax. None of it has an end date, so it carries on.")
-                line("Not included", "A spouse's income or pension, RRIF minimum withdrawals, pension income splitting, and the tax on RRSP withdrawals before 65 beyond the brackets.")
+                line("Not included", "TFSA and RRSP contribution room, and the tax on RRSP withdrawals before 65 beyond the brackets.")
             }
             AssumptionsEditor(plan: $plan)
         }
@@ -393,34 +399,115 @@ struct PlanSettings: View {
                     Text("In today's dollars, as your pension statement gives it. A defined benefit pension from work, a rental, a part-time job: anything paid a set amount each year.")
                         .font(Typo.secondary).foregroundStyle(Palette.faint)
                 }
-                ForEach($plan.pensions) { $pen in
-                    VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 12) {
-                        Input(placeholder: "Name", text: $pen.name).frame(maxWidth: 220)
-                        CentsField(title: "A year", cents: $pen.annual).frame(width: 120)
-                        Text("a year from").font(Typo.secondary).foregroundStyle(Palette.mute)
-                        AgeStepper(value: $pen.fromAge, range: 50...80)
-                        Picker("Indexing", selection: Binding(get: { pen.indexation }, set: { pen.indexShare = $0; pen.indexed = $0 >= 1 })) {
-                            Text("Fully indexed").tag(1.0)
-                            Text("60% of inflation").tag(0.6)
-                            Text("50% of inflation").tag(0.5)
-                            Text("Not indexed").tag(0.0)
-                        }
-                        .menuField(width: 160)
-                        .help("How much it rises with inflation, before and after it starts. Some public-sector plans add 60% of Alberta inflation; many private plans add none.")
-                        Toggle("Taxed", isOn: $pen.taxable).toggleStyle(.checkbox)
-                        Spacer()
-                        Button { plan.pensions.removeAll { $0.id == pen.id } } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.plain).foregroundStyle(Palette.mute).help("Remove")
-                    }
-                    if let note = pen.source { Text(note).font(Typo.label).foregroundStyle(Palette.faint) }
-                    }
-                }
+                PensionRows(pensions: $plan.pensions)
             }
 
             HStack {
                 LinkButton(title: "Start over") { store.data.retirement = nil }
                 Text("Clears this plan; your accounts aren't changed.").font(Typo.secondary).foregroundStyle(Palette.faint)
+            }
+        }
+    }
+}
+
+/// Workplace pensions and other set income, one row each: yours, or your partner's.
+struct PensionRows: View {
+    @Binding var pensions: [RetirementIncome]
+
+    var body: some View {
+        ForEach($pensions) { $pen in
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 12) {
+                    Input(placeholder: "Name", text: $pen.name).frame(maxWidth: 220)
+                    CentsField(title: "A year", cents: $pen.annual).frame(width: 120)
+                    Text("a year from").font(Typo.secondary).foregroundStyle(Palette.mute)
+                    AgeStepper(value: $pen.fromAge, range: 50...80)
+                    Picker("Indexing", selection: Binding(get: { pen.indexation }, set: { pen.indexShare = $0; pen.indexed = $0 >= 1 })) {
+                        Text("Fully indexed").tag(1.0)
+                        Text("60% of inflation").tag(0.6)
+                        Text("50% of inflation").tag(0.5)
+                        Text("Not indexed").tag(0.0)
+                    }
+                    .menuField(width: 160)
+                    .help("How much it rises with inflation, before and after it starts. Some public-sector plans add 60% of inflation; many private plans add none.")
+                    Toggle("Taxed", isOn: $pen.taxable).toggleStyle(.checkbox)
+                    Toggle("Pension", isOn: Binding(get: { pen.isPension }, set: { pen.pension = $0 })).toggleStyle(.checkbox)
+                        .disabled(!pen.taxable)
+                        .help("A workplace pension or an annuity: it gets the pension income amount, and from 65 up to half of it can go on a partner's return. Untick it for rent, a part-time job or other income.")
+                    Spacer()
+                    Button { pensions.removeAll { $0.id == pen.id } } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.plain).foregroundStyle(Palette.mute).help("Remove")
+                }
+                if let note = pen.source { Text(note).font(Typo.label).foregroundStyle(Palette.faint) }
+            }
+        }
+    }
+}
+
+// MARK: - Your partner
+
+/// A spouse or common-law partner: their CPP, OAS and pensions by their own age, on their own return.
+struct PartnerEditor: View {
+    @Environment(Store.self) private var store
+    @Binding var plan: RetirementPlan
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if let p = plan.partner {
+                let partner = Binding(get: { plan.partner ?? p }, set: { plan.partner = $0 })
+                let b = store.data.partnerBenefits(plan, today: store.today)
+                let name = plan.partnerName
+                StatStrip {
+                    KeyStat(label: "\(name)'s CPP from \(p.cppStartAge)",
+                            value: Money.format(Money.cents(b?.cppFromStart ?? 0), decimals: false) + " a year",
+                            note: p.cppAt65 == nil ? "None typed in" : "In today's dollars")
+                    KeyStat(label: "\(name)'s OAS from \(p.oasStartAge)",
+                            value: Money.format(Money.cents(b?.oas(min(max(p.oasStartAge, 65), 70)) ?? 0), decimals: false) + " a year",
+                            note: "10% more from 75")
+                }
+                FieldGrid(columns: 3) {
+                    Field(label: "Name") { Input(placeholder: "Name", text: partner.name) }
+                    Field(label: "Date of birth") { DayPicker(title: "Partner's date of birth", day: partner.birth) }
+                    Field(label: "CPP a month if started at 65", hint: "From their My Service Canada Account. Empty: none") {
+                        CentsField(title: "Partner's CPP at 65", cents: Binding(get: { (p.cppAt65 ?? 0) / 12 },
+                                                                                 set: { partner.wrappedValue.cppAt65 = $0 > 0 ? $0 * 12 : nil }))
+                    }
+                    Field(label: "Start CPP at", hint: "60 to 70") { AgeStepper(value: partner.cppStartAge, range: 60...70) }
+                    Field(label: "Start OAS at", hint: "65 to 70") { AgeStepper(value: partner.oasStartAge, range: 65...70) }
+                    Field(label: "Years in Canada after 18, by 65", hint: "Full OAS needs 40") {
+                        AgeStepper(value: partner.yearsInCanada, range: 10...47)
+                    }
+                }
+                Toggle(isOn: Binding(get: { plan.splitPension != false }, set: { plan.splitPension = $0 ? nil : false })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Split pension income when it lowers your tax").font(Typo.body)
+                        Text("Up to half of either one's workplace pension, and from 65 their RRIF withdrawals, can go on the other's return. The forecast moves as much as lowers your tax together, each year.")
+                            .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .toggleStyle(.checkbox)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        GroupLabel(text: "\(name)'s workplace pensions and other income")
+                        Spacer()
+                        LinkButton(title: "Add", systemImage: "plus") {
+                            partner.wrappedValue.pensions.append(RetirementIncome(name: "Pension", annual: 0, fromAge: 65))
+                        }
+                    }
+                    PensionRows(pensions: partner.pensions)
+                }
+                Text("Mark the accounts that are theirs in Settings, and their pay and other income in Scheduled: what comes out of them, and that income, goes on their return. The plan still runs to your age.")
+                    .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    LinkButton(title: "Remove \(name)") { plan.partner = nil; plan.splitPension = nil }
+                    Text("Accounts and income marked theirs count as yours again.").font(Typo.secondary).foregroundStyle(Palette.faint)
+                }
+            } else {
+                Text("A spouse or common-law partner: their CPP, OAS and pensions, and the accounts and income that are theirs, each taxed on their own return, with pension income split between you when it lowers your tax.")
+                    .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                LinkButton(title: "Add a partner", systemImage: "plus") {
+                    plan.partner = Partner(name: "", birth: plan.birth)
+                }
             }
         }
     }

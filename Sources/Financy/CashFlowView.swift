@@ -165,11 +165,44 @@ struct CashFlowView: View {
                         note: end.medium)
             }
             .help("Transfers between your own accounts aren't counted in Coming in and Going out.")
+            // Held to a least width: while the window is being measured, the note's wrapping text would otherwise be
+            // offered almost none, and ask for a height that pushes the page and the sidebar off the screen.
+            if acct.kind == .chequing || acct.kind == .creditCard {
+                spendingNote.frame(minWidth: 520, maxWidth: .infinity, alignment: .leading)
+            }
         }
         .padding(.horizontal, Metrics.pagePadding)
         .padding(.top, 18).padding(.bottom, 22)
         .frame(maxWidth: Metrics.maxContent, alignment: .leading)
         .frame(maxWidth: .infinity)
+    }
+
+    /// Where the forecast's day-to-day spending comes from: your budget's plan, or your spending estimate.
+    @ViewBuilder var spendingNote: some View {
+        let month = store.today.monthName
+        if let s = store.projection.budgetSpending {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    HeroLine(text: "Day-to-day spending follows your budget: the \(Money.format(s.leftThisMonth, decimals: false)) left "
+                             + "of \(month)'s \(Money.format(s.plannedThisMonth, decimals: false)) plan, then each month's plan, "
+                             + "from \(store.accountName(s.accountID)).", color: Palette.acc)
+                    LinkButton(title: "Open the Budget") { store.open(.budget) }
+                }
+                if s.paceExtra > 0 {
+                    HeroLine(text: "You're spending faster than planned, so this counts \(Money.format(s.paceExtra, decimals: false)) more "
+                             + "by \(monthDay(store.today.lastOfMonth)), at your pace so far.", color: Palette.warn)
+                }
+            }
+        } else {
+            let estimate = store.data.dayToDayPerMonth(today: store.today)
+            if estimate > 0 {
+                HStack(spacing: 8) {
+                    HeroLine(text: "Day-to-day spending is your estimate, about \(Money.format(estimate, decimals: false)) a month. "
+                             + "Plan it on the Budget and Cash flow follows your plan.", color: Palette.field)
+                    LinkButton(title: "Plan it") { store.open(.budget) }
+                }
+            }
+        }
     }
 
     // MARK: Ledger
@@ -376,7 +409,7 @@ struct TodayMarker: View {
     var day: Day
     var body: some View {
         HStack(spacing: 10) {
-            Button { store.openDay(day, week: false) } label: {
+            Button { store.openDay(day, span: .day) } label: {
                 Text("Today · \(day.short)").font(Typo.label.weight(.semibold)).foregroundStyle(Palette.acc).fixedSize()
             }
             .buttonStyle(.plain)
@@ -539,6 +572,7 @@ struct LedgerRow: View {
         case .cardPayment?: "Show this card"
         case .interest?: "Change the interest rate in Settings"
         case .retirement?: "Open your retirement plan"
+        case .budget?: "Planned on the Budget"
         default: "Open Mortgage"
         }
     }
@@ -550,6 +584,7 @@ struct LedgerRow: View {
         case .mortgagePayment?, .mortgageExtra?: store.open(.mortgage)
         case .interest(let a)?: store.openAccountSettings(a)
         case .retirement?: store.open(.retirement)
+        case .budget?: store.open(.budget)
         case nil: break
         }
     }

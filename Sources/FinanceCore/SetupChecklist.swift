@@ -8,7 +8,7 @@ public struct SetupChecklist: Sendable, Equatable {
     public enum Mark: Sendable { case done, needsYou, notYet }
 
     /// The step of the setup where the person looks at a row that's waiting for them.
-    public enum Review: Sendable { case province, regular }
+    public enum Review: Sendable { case regular }
 
     public struct Row: Identifiable, Sendable, Equatable {
         public var id: String
@@ -36,19 +36,15 @@ extension AppData {
     /// - Parameters:
     ///   - found: how many regular items the statements show that aren't scheduled; nil while that's being
     ///     worked out.
-    ///   - provinceConfirmed: the person has been to the step that asks where they live.
-    public func setupChecklist(today: Day, found: Int?, provinceConfirmed: Bool) -> SetupChecklist {
+    public func setupChecklist(today: Day, found: Int?) -> SetupChecklist {
         func count(_ n: Int, _ one: String, _ many: String? = nil) -> String { "\(n) \(n == 1 ? one : many ?? one + "s")" }
         func list(_ names: [String]) -> String { names.joined(separator: ", ") }
         var rows: [SetupChecklist.Row] = []
 
-        // Where they live: no tool sets it, so it's the app's guess until they've looked.
+        // Where they live: no tool sets it. It's shown with the forecast, where it can be changed.
         let home = settings.home
-        let guess = settings.setupPending == true && !provinceConfirmed
         rows.append(.init(id: "province", title: "Province",
-                          detail: guess ? "\(home.name) is Financy's guess. It decides which days are holidays, so have a look."
-                                        : "\(home.name)." + (home.rulesNotice.map { " " + $0 } ?? ""),
-                          mark: guess ? .needsYou : .done, review: guess ? .province : nil))
+                          detail: "\(home.name)." + (home.notices.map { " " + $0 } ?? ""), mark: .done, review: nil))
 
         // Accounts, and the statements they were read from.
         let own = accountsInUse

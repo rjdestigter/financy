@@ -7,11 +7,17 @@ struct OverviewView: View {
     private let rangeState = State<Int>(initialValue: 90)
     private var range: Int { get { rangeState.wrappedValue } nonmutating set { rangeState.wrappedValue = newValue } }
 
+    var noChequing: some View {
+        EmptyState(title: "Add a chequing account", message: "Overview follows your main chequing account.",
+                   systemImage: "building.columns", actionTitle: "Open Settings") { store.open(.settings) }
+    }
+
     var body: some View {
         Group {
             if let acct = store.mainAccount {
                 Page {
                     Hero(account: acct)
+                    NextStepsCard()
                     DueToday(mainAccount: acct.id)
                     PageSection(title: "\(acct.name) balance", subtitle: "From your statements up to today, then projected") {
                         Picker("Range", selection: rangeState.projectedValue) {
@@ -31,9 +37,14 @@ struct OverviewView: View {
                         .frame(width: 300)
                     }
                 }
+            } else if store.data.settings.nextSteps == true, !store.showingSample {
+                // A setup can end with only savings or a card: what's left to do still shows.
+                Page {
+                    NextStepsCard()
+                    noChequing.padding(.top, 24)
+                }
             } else {
-                EmptyState(title: "Add a chequing account", message: "Overview follows your main chequing account.",
-                           systemImage: "building.columns", actionTitle: "Open Settings") { store.open(.settings) }
+                noChequing
             }
         }
         .navigationTitle("Overview")
@@ -44,6 +55,109 @@ struct OverviewView: View {
                     .help("Import statements (⌘I)")
             }
         }
+    }
+}
+
+// MARK: - Next steps
+
+/// What's left once the setup is done, picked from what the statements showed. It stays until it's all done or
+/// hidden, so nothing offered at the end of the setup is lost by leaving it.
+struct NextStepsCard: View {
+    @Environment(Store.self) private var store
+    private let connectingState = State<Bool>(initialValue: false)
+    private var connecting: Bool { get { connectingState.wrappedValue } nonmutating set { connectingState.wrappedValue = newValue } }
+
+    var body: some View {
+        let next = store.data.nextSteps(assistantConnected: assistantConnected)
+        if store.data.settings.nextSteps == true, !store.showingSample, !next.allDone {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Next steps").font(Typo.section)
+                    Text("\(next.done) of \(next.steps.count) done").font(Typo.secondary).foregroundStyle(Palette.mute)
+                    Spacer()
+                    LinkButton(title: "Hide") { hide() }
+                }
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Palette.soft)
+                        Capsule().fill(Palette.acc).frame(width: g.size.width * CGFloat(next.done) / CGFloat(max(next.steps.count, 1)))
+                    }
+                }
+                .frame(height: 4)
+                .accessibilityHidden(true)
+                VStack(spacing: 0) {
+                    ForEach(next.steps) { step in
+                        row(step)
+                        if step.id != next.steps.last?.id { Hairline() }
+                    }
+                }
+            }
+            .padding(.horizontal, 18).padding(.vertical, 16)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Palette.side))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line, lineWidth: 1))
+            .sheet(isPresented: connectingState.projectedValue) { ConnectSheet(close: { connecting = false }) }
+        }
+    }
+
+    func row(_ step: NextSteps.Step) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                if step.done {
+                    Circle().fill(Palette.accSoft)
+                    Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.acc)
+                } else {
+                    Circle().strokeBorder(Palette.field, lineWidth: 1.5)
+                }
+            }
+            .frame(width: 18, height: 18)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(step.title).font(Typo.bodyMedium).foregroundStyle(step.done ? Palette.mute : Palette.ink)
+                Text(step.detail).font(Typo.secondary).foregroundStyle(Palette.faint)
+            }
+            Spacer(minLength: 12)
+            if !step.done { LinkButton(title: action(step.kind)) { act(step.kind) } }
+        }
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(step.title)\(step.done ? ", done" : "")")
+    }
+
+    func action(_ kind: NextSteps.Kind) -> String {
+        switch kind {
+        case .statements, .olderDownload: "Import"
+        case .regular: "Open Scheduled"
+        case .pay: "Open Pay"
+        case .bill: "Open Bills"
+        case .mortgage: "Set it up"
+        case .budget: "Open Budget"
+        case .assistant: "Connect"
+        }
+    }
+
+    func act(_ kind: NextSteps.Kind) {
+        switch kind {
+        case .statements, .olderDownload: store.showImporter = true
+        case .regular: store.open(.recurring)
+        case .pay: store.open(.pay)
+        case .bill: store.open(.bills)
+        case .mortgage: store.open(.mortgage)
+        case .budget: store.open(.budget)
+        case .assistant: connecting = true
+        }
+    }
+
+    /// One has talked to the app lately, or Claude's settings start this copy's connector.
+    var assistantConnected: Bool {
+        if store.assistantPresence.isConnected(at: .now) { return true }
+        guard let config = ConnectTarget.claudeConfig,
+              case .connected = AssistantConnect.standing(at: config, connector: ConnectTarget.connector) else { return false }
+        return true
+    }
+
+    func hide() {
+        store.data.settings.nextSteps = false
+        store.notify("Next steps hidden.", undo: { store.data.settings.nextSteps = true })
     }
 }
 
@@ -60,7 +174,7 @@ struct Hero: View {
         let low = p.lowPoint(account.id, within: days, alert: account.lowBalanceAlert)
         HStack(alignment: .top, spacing: 40) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("\(account.name), lowest point in the next \(days) days")
+                Text("\(account.name), lowest balance in the next \(days) days")
                     .font(Typo.secondary).foregroundStyle(Palette.mute)
                 if let low {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -77,12 +191,22 @@ struct Hero: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let neg = p.firstDay(account.id, below: 0), neg.day > store.today {
+                    // Extra mortgage payments are the plan's to change, so they're named when some come out of
+                    // this account before then.
+                    let extras = p.items.contains { item in
+                        guard case .mortgageExtra = item.source else { return false }
+                        return item.accountID == account.id && item.date >= store.today && item.date <= neg.day
+                    }
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(Palette.warn)
-                        Text("Goes below $0 on \(neg.day.medium) if everything goes as planned, including the extra mortgage payments.")
+                        Text("Goes below $0 on \(neg.day.medium) if everything goes as planned\(extras ? ", including the extra mortgage payments" : "").")
                             .font(Typo.body).foregroundStyle(Palette.ink)
                             .fixedSize(horizontal: false, vertical: true)
-                        LinkButton(title: "Review extra payments") { store.open(.mortgage) }
+                        if extras {
+                            LinkButton(title: "Review extra payments") { store.open(.mortgage) }
+                        } else {
+                            LinkButton(title: "Open Cash flow") { store.open(.cashFlow, account: account.id) }
+                        }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     .background(RoundedRectangle(cornerRadius: 8).fill(Palette.warnSoft))
@@ -107,7 +231,7 @@ struct Hero: View {
         store.projection.items(for: account.id).first { $0.amount > 0 && !$0.isTransfer }
     }
 
-    /// "$500 above your $300 alert. It dips after Mastercard $350 on Fri Dec 11 and insurance $140 on
+    /// "$500 above your $300 alert. It reaches that after Mastercard $350 on Fri Dec 11 and insurance $140 on
     /// Mon Dec 14, before your pay on Tue Dec 15."
     func explanation(_ low: LowPoint) -> String {
         var s: [String] = []
@@ -133,7 +257,7 @@ struct Hero: View {
                 g.items.count == 1 ? "\(g.name) \(Money.format(g.total, decimals: false)) on \(g.items[0].date.short)"
                                    : "\(count(g.items.count)) \(g.name)s totalling \(Money.format(g.total, decimals: false))"
             }
-            var line = "It dips after " + ListFormatter.localizedString(byJoining: list)
+            var line = "It reaches that after " + ListFormatter.localizedString(byJoining: list)
             if let pay = items.first(where: { $0.amount > 0 && !$0.isTransfer && $0.date > low.day }) {
                 line += ", before \(pay.name) pays on \(pay.date.short)"
             }
@@ -254,7 +378,7 @@ struct BalanceChart: View {
                         // Click a point to see that day.
                         guard let frame = proxy.plotFrame,
                               let at = proxy.value(atX: loc.x - geo[frame].origin.x, as: Date.self) else { return }
-                        store.openDay(Day.today(at), week: false)
+                        store.openDay(Day.today(at), span: .day)
                     }
                     .help("Click to see that day")
                     .onContinuousHover { phase in
@@ -349,7 +473,7 @@ struct ComingUp: View {
         let days = Dictionary(grouping: items, by: \.date).sorted { $0.key < $1.key }
         PageSection(title: "Coming up", subtitle: "The next two weeks, across all accounts") {
             HStack(spacing: 14) {
-                LinkButton(title: "This week") { store.openDay(store.today, week: true) }
+                LinkButton(title: "This week") { store.openDay(store.today, span: .week) }
                     .help("See this week day by day, with every account's balance")
                 LinkButton(title: "Open cash flow") { store.open(.cashFlow) }
             }
@@ -359,7 +483,7 @@ struct ComingUp: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(days.enumerated()), id: \.element.key) { i, entry in
-                    DayLink(day: entry.key, today: store.today) { store.openDay(entry.key, week: false) }
+                    DayLink(day: entry.key, today: store.today) { store.openDay(entry.key, span: .day) }
                         .padding(.top, i == 0 ? 2 : 18).padding(.bottom, 4)
                     ForEach(Array(entry.value.enumerated()), id: \.element.id) { j, it in
                         ItemRow(item: it, showAccount: it.accountID != mainAccount).separated(j > 0)
@@ -504,6 +628,7 @@ struct ItemRow: View {
         case .mortgagePayment, .mortgageExtra: "Open Mortgage"
         case .interest: "Change the interest rate in Settings"
         case .retirement: "Open your retirement plan"
+        case .budget: "Planned on the Budget"
         }
     }
 
@@ -514,6 +639,7 @@ struct ItemRow: View {
         case .mortgagePayment, .mortgageExtra: store.open(.mortgage)
         case .interest(let a): store.openAccountSettings(a)
         case .retirement: store.open(.retirement)
+        case .budget: store.open(.budget)
         }
     }
 }
@@ -539,8 +665,13 @@ struct AtAGlance: View {
                 }
                 GlanceRow(label: "Credit cards owed", value: Money.format(store.cardsOwed, decimals: false),
                           note: "Paid from \(store.mainAccount?.name ?? "chequing")").separated(true)
-                GlanceRow(label: "Day-to-day spending", value: "≈ \(Money.format(dayToDayPerMonth, decimals: false))/mo",
-                          note: "Your estimate").separated(true)
+                if let s = store.projection.budgetSpending {
+                    GlanceRow(label: "Day-to-day spending", value: "\(Money.format(s.plannedThisMonth, decimals: false))/mo",
+                              note: "Your budget's plan", action: { store.open(.budget) }).separated(true)
+                } else {
+                    GlanceRow(label: "Day-to-day spending", value: "≈ \(Money.format(dayToDayPerMonth, decimals: false))/mo",
+                              note: "Your estimate").separated(true)
+                }
                 if let pay = m?.payoffDate {
                     let early = base?.payoffDate.map { monthsBetween(pay, $0) } ?? 0
                     GlanceRow(label: "Mortgage-free", value: pay.monthYear, note: early > 0 ? "\(yearsMonths(early)) early" : nil,
@@ -560,18 +691,7 @@ struct AtAGlance: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    var dayToDayPerMonth: Cents {
-        store.data.rules.filter { $0.isEstimate && $0.isActive }.reduce(0) { sum, r in
-            let perYear: Int
-            switch r.schedule.recurrence {
-            case .weekly(let w, _): perYear = 52 / max(w, 1)
-            case .monthly: perYear = 12
-            case .twiceMonthly: perYear = 24
-            default: perYear = 1
-            }
-            return sum + r.amount.typical * perYear / 12
-        }
-    }
+    var dayToDayPerMonth: Cents { store.data.dayToDayPerMonth(today: store.today) }
 }
 
 struct GlanceRow: View {
@@ -600,14 +720,25 @@ struct BudgetGlance: View {
 
     var body: some View {
         let b = BudgetEngine.month(store.data, projection: store.projection, month: store.today)
-        let groups = b.groups.filter { !$0.category.isIrregular && $0.planned > 0 }
+        let pace = BudgetEngine.pace(b, today: store.today)
+        let fraction = Double(pace.dayOfMonth) / Double(b.daysInMonth)
+        // Day-to-day spending only: bills and set-asides plan themselves.
+        let groups = b.groups(.dayToDay).filter { $0.planned > 0 }
             .map { (name: $0.category.name, color: $0.category.colorKey, planned: $0.planned, spent: $0.spent, sched: $0.scheduled) }
             .sorted { $0.planned > $1.planned }
         PageSection(title: "\(store.today.monthName) budget") {
             LinkButton(title: "Open") { store.open(.budget) }
         } content: {
             VStack(alignment: .leading, spacing: 14) {
-                ForEach(groups.prefix(7), id: \.name) { g in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(Money.format(abs(b.left), decimals: false)).font(Typo.stat).monospacedDigit()
+                            .foregroundStyle(b.left >= 0 ? Palette.ink : Palette.warn)
+                        Text(b.left >= 0 ? "left to spend" : "over").font(Typo.secondary).foregroundStyle(Palette.mute)
+                    }
+                    Text(paceNote(pace)).font(Typo.secondary).foregroundStyle(Palette.mute)
+                }
+                ForEach(groups.prefix(6), id: \.name) { g in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(g.name).font(Typo.body).foregroundStyle(Palette.ink)
@@ -616,11 +747,22 @@ struct BudgetGlance: View {
                              + Text(" of \(Money.format(g.planned, decimals: false))").foregroundColor(Palette.faint))
                                 .font(Typo.secondary).monospacedDigit()
                         }
-                        ProgressBar(spent: g.spent, scheduled: g.sched, planned: g.planned, color: Palette.group(g.color), height: 5)
+                        ProgressBar(spent: g.spent, scheduled: g.sched, planned: g.planned, color: Palette.group(g.color), height: 5,
+                                    tick: fraction)
                     }
                 }
-                Text("Solid is spent, light is still scheduled this month.").font(Typo.label).foregroundStyle(Palette.faint)
+                Text("Day to day. The tick is where you'd be on pace today.").font(Typo.label).foregroundStyle(Palette.faint)
             }
+        }
+    }
+
+    func paceNote(_ p: BudgetPace) -> String {
+        switch p.status {
+        case .over: "More is spent and scheduled than you have this month."
+        case .fast(_, let mostly): "A bit ahead of pace\(mostly.map { ", mostly in \($0)" } ?? "")."
+        case .slow, .onPace: "About \(Money.format(p.perWeek, decimals: false)) a week to the end of the month."
+        case .nothingToSpend: "Bills and set-asides take everything coming in."
+        case .ahead, .finished: ""
         }
     }
 }

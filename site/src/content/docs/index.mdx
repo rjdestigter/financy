@@ -1,0 +1,52 @@
+---
+title: Your money, day by day
+description: A Mac app for households in Canada that turns bank statements into a day-by-day forecast of every account.
+template: splash
+editUrl: false
+lastUpdated: false
+hero:
+  title: Your money, day by day
+  tagline: A Mac app that turns your bank statements into a day-by-day forecast of every account. What's coming in, what's going out, and what each account will hold.
+  actions:
+    - text: Download for Mac
+      link: https://github.com/rjdestigter/financy/releases/latest
+      icon: external
+    - text: Read the guide
+      link: /financy/getting-started/
+      variant: minimal
+      icon: right-arrow
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import { Image } from 'astro:assets';
+import overview from '../../assets/screens/overview.jpg';
+
+<Image src={overview} alt="Financy's Overview screen: the lowest balance in the next 45 days, today's items, a balance chart and what's coming up" widths={[800, 1600]} sizes="(min-width: 1200px) 1100px, 100vw" />
+
+<CardGrid>
+	<Card title="For the Mac" icon="laptop">
+		macOS 15 or later, on Apple silicon or Intel.
+	</Card>
+	<Card title="For households in Canada" icon="star">
+		Every province and territory. Still to come: Quebec's pay and tax rules.
+	</Card>
+	<Card title="No bank login" icon="document">
+		Financy reads the statements you download from your bank's website.
+	</Card>
+	<Card title="Stays on your Mac" icon="approve-check">
+		One data file on your Mac, and no account to sign up for.
+	</Card>
+</CardGrid>
+
+## What's in the guide
+
+<CardGrid>
+	<LinkCard title="Getting started" description="Install Financy, then set it up in three steps from your bank downloads." href="/financy/getting-started/" />
+	<LinkCard title="Day to day" description="Overview, Cash flow, Calendar, Scheduled and Budget." href="/financy/day-to-day/" />
+	<LinkCard title="Bills, pay and spending" description="Utility bills line by line, pay statements, receipts and importing." href="/financy/bills-and-pay/" />
+	<LinkCard title="Mortgage, investments and retirement" description="The mortgage schedule, your investments, and one plan through retirement." href="/financy/mortgage-and-retirement/" />
+	<LinkCard title="AI assistants" description="Let Claude or another assistant add the documents you hand it." href="/financy/ai-assistants/" />
+	<LinkCard title="Your data" description="Where your finances are kept, and how to back them up." href="/financy/your-data/" />
+</CardGrid>
+
+Screens throughout the guide show Financy's made-up demo household.
