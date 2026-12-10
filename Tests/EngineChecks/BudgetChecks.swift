@@ -15,7 +15,7 @@ func budgetReport() {
     print("Spent", d(b.dayToDaySpent), "scheduled", d(b.dayToDayScheduled), "left", d(b.left))
     let pace = BudgetEngine.pace(b, today: today)
     print("Pace", pace.status, "expected", d(pace.expectedByToday), "per week", d(pace.perWeek), "days left", pace.daysLeft)
-    print("Payday", BudgetEngine.nextPayday(data, projection: p, month: today)?.short ?? "-")
+    print("Payday", BudgetEngine.nextPay(data, projection: p, month: today).map { "\($0.day.short) \(d($0.amount))" } ?? "-")
     for k in BudgetKind.allCases {
         print("\n\(k.label)")
         for n in b.groups(k).flatMap(\.flattened) where n.kind == k && n.hasOwnActivity {
@@ -159,14 +159,15 @@ struct BudgetPlanChecks {
         let left = month(h, nov).left
         let potBefore = BudgetEngine.pots(h.data, projection: ProjectionEngine.project(h.data, today: today), month: today)
             .first { $0.id == h.insurance }!.balance
-        h.data.closeMonth(nov, leftover: left, to: .pot(h.insurance))
+        h.data.closeMonth(nov, leftover: left, to: .pot(h.insurance), label: "Car insurance")
+        expect(h.data.budgetBook?.closing(nov)?.leftover == left)
         expect(h.data.isClosed(nov) && month(h, nov).left == 0, "\(month(h, nov).left)")
         let pot = BudgetEngine.pots(h.data, projection: ProjectionEngine.project(h.data, today: today), month: today)
             .first { $0.id == h.insurance }!
         expect(pot.balance == potBefore + left, "\(pot.balance)")
         // Into next month's plan for a category instead.
         var h2 = household()
-        h2.data.closeMonth(nov, leftover: 10_000, to: .category(h2.fun))
+        h2.data.closeMonth(nov, leftover: 10_000, to: .category(h2.fun), label: "December's Fun")
         expect(month(h2).allNodes.first { $0.id == h2.fun }?.ownPlanned == 30_000)
         expect(month(h2).yoursToSpend == month(household()).yoursToSpend + 10_000)
     }

@@ -4,16 +4,28 @@ import Foundation
 /// nothing: money moves between categories and months, it isn't made up.
 public struct BudgetBook: Codable, Hashable, Sendable {
     public var adjustments: [BudgetAdjustment] = []
-    /// First days of the months whose leftover (or overspending) you've decided what to do with.
-    public var closed: [Day] = []
+    /// Months whose leftover (or overspending) you've decided what to do with.
+    public var closed: [ClosedMonth] = []
 
-    public init(adjustments: [BudgetAdjustment] = [], closed: [Day] = []) {
+    public init(adjustments: [BudgetAdjustment] = [], closed: [ClosedMonth] = []) {
         self.adjustments = adjustments; self.closed = closed
     }
+
+    public func closing(_ month: Day) -> ClosedMonth? { closed.first { $0.month == month.firstOfMonth } }
 
     public func total(_ target: BudgetAdjustment.Target, in month: Day) -> Cents {
         let m = month.firstOfMonth
         return adjustments.reduce(0) { $0 + ($1.target == target && $1.month == m ? $1.amount : 0) }
+    }
+}
+
+/// A month you closed: what was left (negative: overspent) before it moved, and where it went, in words.
+public struct ClosedMonth: Codable, Hashable, Sendable {
+    public var month: Day
+    public var leftover: Cents
+    public var destination: String
+    public init(month: Day, leftover: Cents, destination: String) {
+        self.month = month.firstOfMonth; self.leftover = leftover; self.destination = destination
     }
 }
 
@@ -57,12 +69,12 @@ public enum CloseDestination: Hashable, Sendable {
 }
 
 extension AppData {
-    public func isClosed(_ month: Day) -> Bool { budgetBook?.closed.contains(month.firstOfMonth) ?? false }
+    public func isClosed(_ month: Day) -> Bool { budgetBook?.closing(month) != nil }
 
-    private mutating func record(_ adjustments: [BudgetAdjustment], closing: Day? = nil) {
+    private mutating func record(_ adjustments: [BudgetAdjustment], closing: ClosedMonth? = nil) {
         var book = budgetBook ?? BudgetBook()
         book.adjustments += adjustments
-        if let closing, !book.closed.contains(closing.firstOfMonth) { book.closed.append(closing.firstOfMonth) }
+        if let closing, book.closing(closing.month) == nil { book.closed.append(closing) }
         budgetBook = book
     }
 
@@ -84,10 +96,11 @@ extension AppData {
     }
 
     /// Closes a month: its leftover (positive) or overspending (negative) leaves it, so it ends on plan, and goes to
-    /// a pot, a category's plan next month, or next month's day-to-day money.
-    public mutating func closeMonth(_ month: Day, leftover: Cents, to destination: CloseDestination) {
+    /// a pot, a category's plan next month, or next month's day-to-day money. `label` says where, in words.
+    public mutating func closeMonth(_ month: Day, leftover: Cents, to destination: CloseDestination, label: String) {
         let a = UUID(), m = month.firstOfMonth, next = m.adding(months: 1)
-        guard leftover != 0 else { record([], closing: m); return }
+        let closing = ClosedMonth(month: m, leftover: leftover, destination: label)
+        guard leftover != 0 else { record([], closing: closing); return }
         var adj = [BudgetAdjustment(action: a, month: m, target: .room, amount: -leftover)]
         switch destination {
         case .pot(let c):
@@ -98,7 +111,7 @@ extension AppData {
         case .nextMonth:
             adj.append(BudgetAdjustment(action: a, month: next, target: .room, amount: leftover))
         }
-        record(adj, closing: m)
+        record(adj, closing: closing)
     }
 
     /// Sets a category's plan: from `month` on (its monthly budget), or for that month only.

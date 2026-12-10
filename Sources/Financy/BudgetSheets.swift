@@ -1,0 +1,449 @@
+import SwiftUI
+import FinanceCore
+
+/// Changes a category's plan, with what was spent in past months to go by.
+struct PlanEditor: View {
+    @Environment(Store.self) private var store
+    var category: FinanceCore.Category
+    var month: Day
+    var current: Cents
+    var close: () -> Void
+    private let amountState = State<Cents?>(initialValue: nil)
+    private var amount: Cents { get { amountState.wrappedValue ?? current } nonmutating set { amountState.wrappedValue = newValue } }
+    private let onlyThisMonthState = State<Bool>(initialValue: false)
+    private var onlyThisMonth: Bool { get { onlyThisMonthState.wrappedValue } nonmutating set { onlyThisMonthState.wrappedValue = newValue } }
+
+    var body: some View {
+        let ids = Set([category.id] + store.data.descendants(of: category.id).map(\.id))
+        let h = BudgetEngine.history(store.data, categories: ids, before: month)
+        let kind = store.data.budgetKind(category, auto: false, regularMonthly: 0)
+        let isPot = kind == .setAside
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(isPot ? "Set aside for \(category.name)" : "Plan for \(category.name)").font(Typo.bodySemibold)
+                Text(isPot ? "Each month, before day-to-day spending." : "For \(month.monthName) and the months after it.")
+                    .font(Typo.secondary).foregroundStyle(Palette.mute)
+            }
+            HStack(spacing: 8) {
+                CentsField(title: "Plan for \(category.name)", cents: Binding(get: { amount }, set: { amount = $0 }))
+                    .frame(width: 130)
+                Text("a month").font(Typo.secondary).foregroundStyle(Palette.mute)
+            }
+            if h.months.contains(where: { $0.spent != 0 }) {
+                VStack(alignment: .leading, spacing: 6) {
+                    GroupLabel(text: "What you spent")
+                    HistoryBars(months: h.months, plan: amount)
+                    suggestion("Last 3 months, on average", h.lastThreeAverage)
+                    suggestion("Typical month", h.median)
+                    suggestion("\(month.monthName) last year", h.sameMonthLastYear(as: month))
+                }
+            }
+            Toggle("Only for \(month.monthName)", isOn: onlyThisMonthState.projectedValue).toggleStyle(.checkbox)
+                .font(Typo.secondary)
+            HStack(spacing: 8) {
+                Menu("Show it under") {
+                    ForEach(BudgetKind.allCases, id: \.self) { k in
+                        Button(k.label) {
+                            store.change("Moved \(category.name) to \(k.label).") { $0.setBudgetKind(category.id, k) }
+                            close()
+                        }
+                        .disabled(k == kind)
+                    }
+                    if category.budgetKind != nil {
+                        Divider()
+                        Button("Where Financy puts it") {
+                            store.change("\(category.name) is back where Financy puts it.") { $0.setBudgetKind(category.id, nil) }
+                            close()
+                        }
+                    }
+                }
+                .menuStyle(.borderlessButton).fixedSize().font(Typo.secondary)
+                Spacer()
+                Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                Button("Save") {
+                    let a = amount, only = onlyThisMonth
+                    let scope = only ? "for \(month.monthName)" : "a month from \(month.monthName)"
+                    store.change("Planned \(dollars(a)) for \(category.name) \(scope).") {
+                        $0.setPlan(category.id, to: a, month: month, onlyThisMonth: only)
+                    }
+                    close()
+                }
+                .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(16)
+        .frame(width: 340)
+    }
+
+    @ViewBuilder func suggestion(_ label: String, _ value: Cents?) -> some View {
+        if let value {
+            Button { amount = max(0, (value + 999) / 1_000 * 1_000) } label: {
+                HStack {
+                    Text(label).foregroundStyle(Palette.mute)
+                    Spacer()
+                    Text(dollars(value)).monospacedDigit().foregroundStyle(Palette.ink)
+                    Text("Use").foregroundStyle(Palette.acc).fontWeight(.medium)
+                }
+                .font(Typo.secondary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Plan \(dollars(max(0, (value + 999) / 1_000 * 1_000))), rounded up to the next $10")
+        }
+    }
+}
+
+/// Small bars of past months' spending, with the plan as a line across them.
+struct HistoryBars: View {
+    var months: [(month: Day, spent: Cents)]
+    var plan: Cents
+    var body: some View {
+        let peak = max(months.map(\.spent).max() ?? 0, plan, 1)
+        let height: CGFloat = 44
+        VStack(alignment: .leading, spacing: 3) {
+            ZStack(alignment: .bottomLeading) {
+                HStack(alignment: .bottom, spacing: 3) {
+                    ForEach(months.indices, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(months[i].spent > plan && plan > 0 ? Palette.warn.opacity(0.7) : Palette.faint.opacity(0.55))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: max(2, height * CGFloat(max(months[i].spent, 0)) / CGFloat(peak)))
+                            .help("\(months[i].month.monthNameYear): \(dollars(months[i].spent))")
+                    }
+                }
+                if plan > 0 {
+                    Rectangle().fill(Palette.acc).frame(height: 1.5).offset(y: -height * CGFloat(plan) / CGFloat(peak))
+                }
+            }
+            .frame(height: height, alignment: .bottom)
+            HStack {
+                Text(monthDay(months.first?.month ?? Day.today()).components(separatedBy: " ").first ?? "")
+                Spacer()
+                Text(monthDay(months.last?.month ?? Day.today()).components(separatedBy: " ").first ?? "")
+            }
+            .font(Typo.micro).foregroundStyle(Palette.faint)
+        }
+    }
+}
+
+/// Moves money into a category that's gone over, from one with room or from next month.
+struct CoverPopover: View {
+    @Environment(Store.self) private var store
+    var node: BudgetNode
+    var budget: BudgetMonth
+    var close: () -> Void
+    private let choiceState = State<CoverSource?>(initialValue: nil)
+    private var choice: CoverSource? { get { choiceState.wrappedValue } nonmutating set { choiceState.wrappedValue = newValue } }
+
+    var body: some View {
+        let over = node.ownSpent + node.ownScheduled - node.ownPlanned
+        let options = budget.allNodes
+            .filter { $0.kind == .dayToDay && $0.id != node.id && $0.ownPlanned - $0.ownSpent - $0.ownScheduled > 0 }
+            .sorted { ($0.ownPlanned - $0.ownSpent - $0.ownScheduled) > ($1.ownPlanned - $1.ownSpent - $1.ownScheduled) }
+            .prefix(4)
+        let next = budget.month.adding(months: 1)
+        let nextPlan = store.data.planned(node.category, in: next)
+        let picked = choice ?? options.first.map { .category($0.id) } ?? .nextMonth
+        let amount: Cents = {
+            if case .category(let id) = picked, let o = budget.allNodes.first(where: { $0.id == id }) {
+                return min(over, o.ownPlanned - o.ownSpent - o.ownScheduled)
+            }
+            return over
+        }()
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(node.category.name) is \(dollars(over)) over. Cover it from…").font(Typo.bodySemibold)
+            Text("Only categories with room are listed. Nothing new is made up: the money moves.")
+                .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+            ForEach(Array(options), id: \.id) { o in
+                option(o.category.name, "\(dollars(o.ownPlanned - o.ownSpent - o.ownScheduled)) left", .category(o.id), picked)
+            }
+            option("\(next.monthName)'s \(node.category.name)", "\(dollars(nextPlan)) planned", .nextMonth, picked)
+            HStack(spacing: 8) {
+                Button("Cover \(dollars(amount))") {
+                    let name = optionName(picked, next: next)
+                    store.change("Covered \(dollars(amount)) of \(node.category.name) from \(name).") {
+                        $0.cover(node.id, amount: amount, in: budget.month, from: picked)
+                    }
+                    close()
+                }
+                .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).disabled(amount <= 0)
+                Button("Not now", action: close).keyboardShortcut(.cancelAction)
+            }
+            .padding(.top, 4)
+        }
+        .padding(16)
+        .frame(width: 340)
+    }
+
+    func optionName(_ s: CoverSource, next: Day) -> String {
+        switch s {
+        case .category(let id): store.data.category(id)?.name ?? "another category"
+        case .nextMonth: "\(next.monthName)'s plan"
+        }
+    }
+
+    func option(_ name: String, _ note: String, _ s: CoverSource, _ picked: CoverSource) -> some View {
+        let on = s == picked
+        return Button { choice = s } label: {
+            HStack {
+                Text(name).foregroundStyle(Palette.ink)
+                Spacer()
+                Text(note).foregroundStyle(Palette.mute).monospacedDigit()
+            }
+            .font(Typo.body)
+            .padding(.horizontal, 12).frame(minHeight: 40)
+            .background(RoundedRectangle(cornerRadius: 7).fill(on ? Palette.accSoft : Palette.bg))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(on ? Palette.acc : Palette.line))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// A month that's over: where what was left goes, or what covers the overspending.
+struct CloseMonthSheet: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var month: Day
+    private let choiceState = State<CloseDestination?>(initialValue: nil)
+    private var choice: CloseDestination? { get { choiceState.wrappedValue } nonmutating set { choiceState.wrappedValue = newValue } }
+
+    struct Option: Identifiable {
+        var id: String
+        var name: String
+        var note: String
+        var destination: CloseDestination
+    }
+
+    var body: some View {
+        let b = BudgetEngine.month(store.data, projection: store.projection, month: month)
+        let left = b.left
+        let next = month.adding(months: 1)
+        let nb = BudgetEngine.month(store.data, projection: store.projection, month: next)
+        let options = choices(left: left, next: next, nb: nb)
+        let picked = choice ?? options.first?.destination
+        let diffs = b.allNodes.filter { $0.kind == .dayToDay }
+            .map { (name: $0.category.name, diff: $0.ownPlanned - $0.ownSpent) }
+            .filter { abs($0.diff) >= 2_500 }
+            .sorted { abs($0.diff) > abs($1.diff) }
+            .prefix(3)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Closing \(month.monthName)").font(Typo.secondary).foregroundStyle(Palette.mute)
+                Text("\(month.monthName) is done").font(Typo.hero)
+                Text(left >= 0 ? "You finished \(dollars(left)) under plan" : "You finished \(dollars(-left)) over plan")
+                    .font(Typo.heroAside).foregroundStyle(left >= 0 ? Palette.acc : Palette.warn)
+            }
+            if !diffs.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(diffs), id: \.name) { d in
+                        HStack {
+                            Text(d.name)
+                            Spacer()
+                            Text(d.diff >= 0 ? "\(dollars(d.diff)) under" : "\(dollars(-d.diff)) over").monospacedDigit()
+                                .foregroundStyle(d.diff >= 0 ? Palette.mute : Palette.warn)
+                        }
+                        .font(Typo.body).padding(.vertical, 7)
+                        .overlay(alignment: .bottom) { Hairline() }
+                    }
+                }
+            }
+            Text(left >= 0 ? "Where should the \(dollars(left)) go?" : "What should cover the \(dollars(-left))?").font(Typo.section)
+            VStack(spacing: 8) {
+                ForEach(options) { o in
+                    let on = o.destination == picked
+                    Button { choice = o.destination } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(o.name).font(Typo.bodyMedium).foregroundStyle(Palette.ink)
+                            Text(o.note).font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(on ? Palette.accSoft : Palette.bg))
+                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(on ? Palette.acc : Palette.line))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            Text("You can undo this from the banner.").font(Typo.secondary).foregroundStyle(Palette.faint)
+            HStack {
+                Spacer()
+                Button("Not now") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Done") {
+                    guard let picked else { return }
+                    let name = options.first { $0.destination == picked }?.name ?? "next month"
+                    store.change(left >= 0 ? "Closed \(month.monthName): \(dollars(left)) went to \(name)."
+                                 : "Closed \(month.monthName): \(name) covers \(dollars(-left)).") {
+                        $0.closeMonth(month, leftover: left, to: picked, label: name)
+                    }
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).disabled(picked == nil)
+            }
+            .controlSize(.large)
+        }
+        .padding(28)
+        .frame(width: 520)
+        .background(Palette.bg)
+    }
+
+    func choices(left: Cents, next: Day, nb: BudgetMonth) -> [Option] {
+        var out: [Option] = []
+        let today = store.today.firstOfMonth
+        if left > 0 {
+            for pot in BudgetEngine.pots(store.data, projection: store.projection, month: today) {
+                var note = "\(dollars(pot.balance)) → \(dollars(pot.balance + left))"
+                if pot.short > 0, let due = pot.due {
+                    let covers = min(pot.short, left)
+                    note += covers == pot.short ? ". Covers the \(dollars(covers)) it was short for \(due.monthName)."
+                        : ". \(dollars(covers)) of the \(dollars(pot.short)) it's short for \(due.monthName)."
+                }
+                out.append(Option(id: "pot-\(pot.id)", name: pot.category.name, note: note, destination: .pot(pot.id)))
+            }
+            // Pots short of what's due come first.
+            let pots = BudgetEngine.pots(store.data, projection: store.projection, month: today)
+            let short = Set(pots.filter { $0.short > 0 }.map(\.id))
+            out.sort { a, b in
+                let sa = short.contains(where: { a.destination == .pot($0) }), sb = short.contains(where: { b.destination == .pot($0) })
+                return sa && !sb
+            }
+        }
+        if let cushion = nb.allNodes.first(where: { $0.kind == .dayToDay && $0.category.name == "Cushion" }) {
+            let after = cushion.ownPlanned + left
+            out.append(Option(id: "cushion", name: "\(next.monthName)'s Cushion",
+                              note: "\(dollars(cushion.ownPlanned)) → \(dollars(after)) for \(next.monthName)'s surprises",
+                              destination: .category(cushion.id)))
+        }
+        out.append(Option(id: "next", name: "\(next.monthName)'s day to day",
+                          note: "\(dollars(nb.yoursToSpend)) → \(dollars(nb.yoursToSpend + left)) to spend",
+                          destination: .nextMonth))
+        return out
+    }
+}
+
+/// Plans day-to-day spending from the last three months, for someone starting out.
+struct BuildBudgetSheet: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var month: Day
+    private let plansState = State<[UUID: Cents]?>(initialValue: nil)
+    private var plans: [UUID: Cents]? { get { plansState.wrappedValue } nonmutating set { plansState.wrappedValue = newValue } }
+    private let cushionState = State<Cents?>(initialValue: nil)
+    private var cushion: Cents? { get { cushionState.wrappedValue } nonmutating set { cushionState.wrappedValue = newValue } }
+
+    var body: some View {
+        let b = BudgetEngine.month(store.data, projection: store.projection, month: month)
+        let suggestions = BudgetEngine.suggestions(store.data, projection: store.projection, month: month)
+        let typical = suggestions.reduce(0) { $0 + $1.typical }
+        let defaultCushion = max(0, min(b.yoursToSpend - typical, typical / 10)) / 1_000 * 1_000
+        let current = plans ?? Dictionary(uniqueKeysWithValues: suggestions.map { ($0.id, $0.typical) })
+        let cushionNow = cushion ?? (store.data.categories.contains { $0.name == "Cushion" } ? 0 : defaultCushion)
+        let total = current.values.reduce(0, +) + cushionNow
+        let fixedCount = b.allNodes.filter { $0.kind == .fixed && $0.hasOwnActivity }.count
+        let from = month.adding(months: -3), to = month.adding(months: -1)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Build my budget").font(Typo.secondary).foregroundStyle(Palette.mute)
+                    Text("Here's a budget from what you already spend").font(Typo.hero)
+                    Text("From \(from.monthName) to \(to.monthName) in your statements. Only the day-to-day amounts need a look.")
+                        .font(Typo.body).foregroundStyle(Palette.mute)
+                }
+                StatStrip {
+                    KeyStat(label: "Coming in", value: dollars(b.income))
+                    KeyStat(label: "− Bills and fixed", value: dollars(b.fixed))
+                    KeyStat(label: "− Set aside", value: dollars(b.setAside))
+                    KeyStat(label: "= Yours to spend", value: dollars(b.yoursToSpend), valueColor: Palette.acc)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(fixedCount) bills and fixed costs, \(dollars(b.fixed)) this month").font(Typo.bodySemibold)
+                    Text("They plan themselves from your schedule, so there's nothing to set.")
+                        .font(Typo.secondary).foregroundStyle(Palette.mute)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Set aside \(dollars(b.setAside)) this month").font(Typo.bodySemibold)
+                    Text("\(dollars(b.savingsTotal)) already moves to savings. \(dollars(b.forLater)) a month goes to the costs that come once or twice a year.")
+                        .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    SectionTitle(title: "Day to day: check these", subtitle: "Suggested from your typical month")
+                        .padding(.bottom, 10)
+                    HStack(spacing: 16) {
+                        ColumnHeader(text: "Group")
+                        ColumnHeader(text: "Typical month", alignment: .trailing).frame(width: 110)
+                        ColumnHeader(text: "Plan", alignment: .trailing).frame(width: 120)
+                    }
+                    .padding(.bottom, 8).overlay(alignment: .bottom) { Hairline() }
+                    ForEach(suggestions) { s in
+                        HStack(spacing: 16) {
+                            HStack(spacing: 8) {
+                                Dot(color: Palette.group(s.category.colorKey))
+                                Text(s.category.name).font(Typo.body)
+                                if s.covers.count > 1 {
+                                    Text("\(s.covers.count - 1) inside").font(Typo.secondary).foregroundStyle(Palette.faint)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Text(dollars(s.typical)).font(Typo.body).monospacedDigit().foregroundStyle(Palette.mute)
+                                .frame(width: 110, alignment: .trailing)
+                            CentsField(title: "Plan for \(s.category.name)", cents: Binding(
+                                get: { current[s.id] ?? 0 },
+                                set: { v in var p = current; p[s.id] = v; plans = p }))
+                                .frame(width: 120)
+                        }
+                        .frame(minHeight: 40)
+                        .overlay(alignment: .bottom) { Hairline() }
+                    }
+                    HStack(spacing: 16) {
+                        HStack(spacing: 8) {
+                            Dot(color: Palette.faint)
+                            Text("Cushion").font(Typo.body)
+                            Text("for surprises").font(Typo.secondary).foregroundStyle(Palette.faint)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Text("–").font(Typo.body).foregroundStyle(Palette.faint).frame(width: 110, alignment: .trailing)
+                        CentsField(title: "Cushion", cents: Binding(get: { cushionNow }, set: { cushion = $0 }))
+                            .frame(width: 120)
+                    }
+                    .frame(minHeight: 40)
+                    HStack(spacing: 16) {
+                        Text("Day to day").font(Typo.bodySemibold).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(dollars(typical)).font(Typo.bodySemibold).monospacedDigit().frame(width: 110, alignment: .trailing)
+                        Text(dollars(total)).font(Typo.bodySemibold).monospacedDigit()
+                            .foregroundStyle(total > b.yoursToSpend ? Palette.warn : Palette.ink)
+                            .frame(width: 120, alignment: .trailing).padding(.trailing, 10)
+                    }
+                    .padding(.top, 11)
+                    .overlay(alignment: .top) { Rectangle().fill(Palette.field).frame(height: 1) }
+                    Text(total > b.yoursToSpend ? "That's \(dollars(total - b.yoursToSpend)) more than is yours to spend. Bring some plans down, or keep it and cover it as you go."
+                         : b.yoursToSpend > total ? "\(dollars(b.yoursToSpend - total)) of what's yours to spend isn't planned. It stays in what's left."
+                         : "Every dollar that's yours to spend has a plan.")
+                        .font(Typo.secondary).foregroundStyle(total > b.yoursToSpend ? Palette.warn : Palette.mute)
+                        .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+                    Text("Categories inside a group are planned as part of it. You can split a group into its categories any time.")
+                        .font(Typo.secondary).foregroundStyle(Palette.faint).padding(.top, 4)
+                }
+                HStack {
+                    Spacer()
+                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("Use this budget") {
+                        let chosen = suggestions.map { ($0, current[$0.id] ?? 0) }
+                        let c = cushionNow
+                        store.change("Planned \(dollars(total)) a month for day to day.") {
+                            BudgetEngine.apply(chosen, cushion: c, to: &$0)
+                        }
+                        dismiss()
+                    }
+                    .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).disabled(suggestions.isEmpty)
+                }
+                .controlSize(.large)
+            }
+            .padding(28)
+        }
+        .frame(width: 640, height: 640)
+        .background(Palette.bg)
+    }
+}
