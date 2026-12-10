@@ -80,8 +80,8 @@ git config core.hooksPath scripts/git-hooks
 
 From then on `git push` builds what you're pushing in release mode, runs all the checks, and stops the push if the
 build or a check fails, listing what failed. It checks the commits being pushed, not uncommitted edits. A push that
-changes nothing under `Sources`, `Tests` or `Package.swift` goes straight through. So does a commit whose files
-passed before. Otherwise expect one to three minutes. Skip the hook for one push with `git push --no-verify`.
+changes nothing the checks read (`Sources`, `Tests`, `Package.swift`, `docs/app-states.md` and
+`docs/example-receipt.json`) goes straight through. So does a commit whose files passed before. Otherwise expect one to three minutes. Skip the hook for one push with `git push --no-verify`.
 
 ### On GitHub
 
