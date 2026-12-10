@@ -284,4 +284,76 @@ struct ScheduledMovesChecks {
         Manual.unskip(rule: rule, nominal: it.nominal, in: &d)
         expect(ProjectionEngine.project(d, today: today, months: 240).items.contains { $0.id == it.id }, "restored, it moves again")
     }
+
+    /// An as-needed top-up that looks ahead to one of your own RRSP withdrawals counts only what reaches chequing,
+    /// after the tax held back, not the gross. Made-up figures: chequing $3,000 with a $3,000 comfortable amount, a
+    /// $10,000 RRSP withdrawal on the 15th (with $2,000 held back) and $10,000 of bills on the 20th.
+    func topUpSeesTaxHeldBack() {
+        var d = Seed.blank(today: today)
+        let chq = d.accounts[0].id
+        d.accounts[0].balance = 300_000
+        d.accounts[0].balanceDate = today
+        d.accounts[0].interestRate = 0
+        func add(_ name: String, _ kind: AccountKind, _ balance: Cents, _ reg: Registration? = nil) -> UUID {
+            var a = Account(name: name, kind: kind, balance: balance, balanceDate: today)
+            a.registration = reg
+            a.interestRate = 0
+            d.accounts.append(a)
+            return a.id
+        }
+        let savings = add("Savings", .savings, 5_000_000)
+        let rrsp = add("RRSP", .investment, 50_000_000, .rrsp)
+        func monthly(_ day: Int) -> Schedule { Schedule(.monthly(.day(day)), start: Day(2027, 1, 1), end: .on(Day(2027, 1, 31))) }
+        d.rules.append(RecurringRule(name: "From the RRSP", direction: .transfer, amount: .fixed(1_000_000), schedule: monthly(15),
+                                     accountID: rrsp, toAccountID: chq))
+        d.rules.append(RecurringRule(name: "Bills", direction: .expense, amount: .fixed(1_000_000), schedule: monthly(20), accountID: chq))
+        var top = RecurringRule(name: "Top up", direction: .transfer, amount: .fixed(0), schedule: monthly(4), accountID: savings, toAccountID: chq)
+        top.asNeeded = true
+        d.rules.append(top)
+        var plan = RetirementPlan(birth: Day(1970, 1, 1), retireAge: 60, lifeExpectancy: 90, cppAt65: 0, cppStartAge: 70, oasStartAge: 70,
+                                  yearsInCanada: 0)
+        plan.inflation = 0
+        plan.spending = [SpendingPhase(name: "Retired", monthly: 200_000)]
+        plan.moves = AutoMoves(cushion: 300_000, extraInto: savings)
+        plan.moves?.scheduled = true
+        d.retirement = plan
+        let p = ProjectionEngine.project(d, today: today)
+        let moved = p.items.first { $0.source == .rule(top.id) && $0.date == Day(2027, 1, 4) }.map { -$0.amount } ?? 0
+        expect(moved == 200_000, "the top-up on January 4 moves the $2,000 held back from the withdrawal: \(moved)")
+        let after = p.balance(chq, on: Day(2027, 1, 20)) ?? 0
+        expect(after >= 300_000, "chequing is left at \(after) after the bills")
+    }
+
+    /// A top-up out of a RRIF uses up what's left of its yearly minimum, so your own withdrawal from it later has tax
+    /// held back, and the top-up allows for that. Made-up figures: a $340,000 RRIF at 56 owes a $10,000 minimum in
+    /// 2027; chequing $3,000 with a $3,000 comfortable amount, a $10,000 withdrawal on the 15th and $20,000 of bills
+    /// on the 20th.
+    func topUpUsesTheMinimum() {
+        var d = Seed.blank(today: today)
+        let chq = d.accounts[0].id
+        d.accounts[0].balance = 300_000
+        d.accounts[0].balanceDate = today
+        d.accounts[0].interestRate = 0
+        var rrif = Account(name: "RRIF", kind: .investment, balance: 34_000_000, balanceDate: today)
+        rrif.registration = .rrif
+        rrif.interestRate = 0
+        d.accounts.append(rrif)
+        func monthly(_ day: Int) -> Schedule { Schedule(.monthly(.day(day)), start: Day(2027, 1, 1), end: .on(Day(2027, 1, 31))) }
+        d.rules.append(RecurringRule(name: "From the RRIF", direction: .transfer, amount: .fixed(1_000_000), schedule: monthly(15),
+                                     accountID: rrif.id, toAccountID: chq))
+        d.rules.append(RecurringRule(name: "Bills", direction: .expense, amount: .fixed(2_000_000), schedule: monthly(20), accountID: chq))
+        var top = RecurringRule(name: "Top up", direction: .transfer, amount: .fixed(0), schedule: monthly(4), accountID: rrif.id, toAccountID: chq)
+        top.asNeeded = true
+        d.rules.append(top)
+        var plan = RetirementPlan(birth: Day(1970, 1, 1), retireAge: 60, lifeExpectancy: 90, cppAt65: 0, cppStartAge: 70, oasStartAge: 70,
+                                  yearsInCanada: 0)
+        plan.inflation = 0
+        plan.spending = [SpendingPhase(name: "Retired", monthly: 200_000)]
+        plan.moves = AutoMoves(cushion: 300_000, extraInto: chq)
+        plan.moves?.scheduled = true
+        d.retirement = plan
+        let p = ProjectionEngine.project(d, today: today)
+        let after = p.balance(chq, on: Day(2027, 1, 20)) ?? 0
+        expect(after >= 300_000, "chequing is left at \(after) after the bills")
+    }
 }
