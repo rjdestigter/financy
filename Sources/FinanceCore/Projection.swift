@@ -69,6 +69,8 @@ public struct Projection: Sendable {
     public var takeover: Day? = nil
     /// How day-to-day spending is forecast when it follows your budget. Nil: it follows your spending estimates.
     public var budgetSpending: BudgetSpending? = nil
+    /// What GIS goes by in the first year: next year's scheduled income, for each person.
+    var firstTest: [(net: Double, pay: Double)] = []
 
     /// A recurring item's next payment: its own, not the payroll RRSP contribution that comes off a pay the same day.
     public func next(ofRule id: UUID) -> ProjectedItem? {
@@ -143,11 +145,21 @@ public enum ProjectionEngine {
         let scenario = scenario ?? data.settings.rateScenario ?? .expected
         let through = today.adding(months: months ?? data.settings.projectionMonths)
         let plan = data.resolvedRetirement
-        return run(data, today: today, through: through, scenario: scenario, plan: plan, trim: withoutThisMonthsPlan)
+        // The first year's GIS goes by all of next year's scheduled income. A forecast that ends before next year
+        // does is run that far first to find it, when anyone gets OAS in it.
+        let nextYearEnd = Day(today.year + 1, 12, 31)
+        let getsOAS = plan.map { p in
+            ([data.retirementBenefits(p, today: today)] + (data.partnerBenefits(p, today: today).map { [$0] } ?? []))
+                .contains { $0.oas($0.plan.age(on: through)) > 0 }
+        } ?? false
+        let firstTest = through < nextYearEnd && getsOAS
+            ? run(data, today: today, through: nextYearEnd, scenario: scenario, plan: plan).firstTest : nil
+        return run(data, today: today, through: through, scenario: scenario, plan: plan, trim: withoutThisMonthsPlan,
+                   firstTest: firstTest)
     }
 
     private static func run(_ data: AppData, today: Day, through: Day, scenario: RateScenario, plan: RetirementPlan?,
-                            trim: Bool = false) -> Projection {
+                            trim: Bool = false, firstTest given: [(net: Double, pay: Double)]? = nil) -> Projection {
         let cal = BusinessCalendar(years: (today.year - 1)...(through.year + 31), settings: data.settings)
         let accounts = Dictionary(uniqueKeysWithValues: data.accounts.map { ($0.id, $0) })
         var items: [ProjectedItem] = []
@@ -607,9 +619,9 @@ public enum ProjectionEngine {
 
         // GIS and the province's supplement, paid with OAS to whoever gets it, by the year before's income. That's only
         // known once the year's over, so the first year goes by next year's income as scheduled (pensions, CPP, pay),
-        // before anything's taken from savings.
+        // before anything's taken from savings: all of it, even when this forecast ends sooner (`given`).
         let seniors: [AppData.RetirementBenefits] = plan.map { [data.retirementBenefits($0, today: today)] + (data.partnerBenefits($0, today: today).map { [$0] } ?? []) } ?? []
-        let firstTest = r.testIncome(year: today.year + 1, today: today)
+        let firstTest = given ?? r.testIncome(year: today.year + 1, today: today)
         var tests: [Int: [(net: Double, pay: Double)]] = [:]
 
         /// Money put into an account today by something worked out on the day.
@@ -962,6 +974,7 @@ public enum ProjectionEngine {
         out.shortfalls = automatic ? shortDays : r.need.filter { $0.value > 0 }.keys.sorted().map { today.adding(days: $0) }
         out.takeover = takeover
         out.budgetSpending = budget?.summary
+        out.firstTest = firstTest
         return out
     }
 

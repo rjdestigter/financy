@@ -312,6 +312,7 @@ run("CoupleChecks.owners") { CoupleChecks().owners() }
 run("SeniorsChecks.formulas") { SeniorsChecks().formulas() }
 run("SeniorsChecks.inTheForecast") { SeniorsChecks().inTheForecast() }
 run("SeniorsChecks.yearAfter") { SeniorsChecks().yearAfter() }
+run("SeniorsChecks.anyHorizon") { SeniorsChecks().anyHorizon() }
 run("CoupleChecks.pensionKinds") { CoupleChecks().pensionKinds() }
 run("CoupleChecks.jointRegistered") { CoupleChecks().jointRegistered() }
 run("CoupleChecks.partnerTurns65") { CoupleChecks().partnerTurns65() }
