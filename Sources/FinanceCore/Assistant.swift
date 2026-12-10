@@ -206,6 +206,7 @@ public enum AssistantTools {
             payTool,
             taxTool,
             statementTool,
+            accountTool,
             regularTools[0],
             regularTools[1],
             mortgageTool,
@@ -286,6 +287,7 @@ extension AppData {
         case "add_pay_statement": return try assistantAddPayStatement(args, documents: documents)
         case "set_tax_details": return try assistantSetTaxDetails(args)
         case "add_statement": return try assistantAddStatement(args, today: today, client: client)
+        case "add_account": return try assistantAddAccount(args, today: today)
         case "find_regular_items": return assistantFindRegularItems()
         case "schedule_regular_items": return try assistantScheduleRegularItems(args)
         case "set_up_mortgage": return try assistantSetUpMortgage(args, today: today)

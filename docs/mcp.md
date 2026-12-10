@@ -77,6 +77,18 @@ turn the Financy connector off and on in it.
   the whole statement is refused and nothing is added; the refusal says by how much it's out. A statement that
   adds up goes in the way a dropped file does (`Importer.apply`): filed by your payee rules, matched to scheduled
   items, listed on the Import screen as "read by" the assistant. See "Statements an assistant read" below.
+- `add_account`: one empty account, for one there's no statement to hand yet, such as a card the app knows only
+  from its payments out of chequing: its name, its kind (chequing, savings, a credit card or a loan, as
+  `add_statement` takes them), and optionally the last four digits of its number and its balance as of a day. No
+  transaction is made. An account with that name, or of that kind ending in those digits, is named back and nothing
+  changes. More than four digits is refused, so a whole card number is never kept. With a balance it's the
+  account's own, as Update balance sets one (a card's or loan's is what's owed). With none, it shows zero and waits
+  (`Account.waitingForBalance`): its first statement, or the first balance a dropped download gives, is its
+  balance, whatever day that's as of. Later statements and downloads find it by its name or last four digits, like
+  an account `add_statement` made. It isn't behind either switch, like `add_statement`: it adds something new and
+  changes nothing that's there, and the banner's Undo takes it back. `get_setup_status` points to it while there
+  are no accounts, and `add_statement` with no rows points to it when the account isn't in the app yet
+  (`Sources/FinanceCore/AssistantAccount.swift`).
 - `find_regular_items`: what repeats in the transactions and isn't scheduled yet (pay, rent, subscriptions, bills,
   regular transfers), from the same finder as the first-run setup's "What repeats" step (`RegularItems.find`).
   For each: a name, whether it's income, a bill or payment, or a transfer, the account, how often, how many times

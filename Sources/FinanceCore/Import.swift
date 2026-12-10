@@ -265,10 +265,12 @@ public enum Importer {
             }
             guard let newest = withBal.min(by: { ($0.date, -$0.index) > ($1.date, -$1.index) }), let b = newest.balance else { continue }
             let asOf = balanceDay(of: newest, today: today)
-            if asOf >= data.accounts[idx].balanceDate {
+            // An account made with no balance (`add_account`) takes the first one a file gives, however old.
+            if asOf >= data.accounts[idx].balanceDate || data.accounts[idx].waitingForBalance == true {
                 data.accounts[idx].balance = b
                 data.accounts[idx].balanceDate = asOf
                 data.accounts[idx].balanceSetAt = Date()
+                data.accounts[idx].waitingForBalance = nil
                 if data.mortgage?.accountID == id, asOf >= data.mortgage!.balanceDate {
                     data.mortgage!.balance = -b
                     data.mortgage!.balanceDate = asOf

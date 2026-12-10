@@ -126,6 +126,10 @@ public struct Account: Identifiable, Codable, Hashable, Sendable {
     /// Yearly rates for the conservative and optimistic forecasts; nil works them out from `interestRate`.
     public var interestRateLow: Double? = nil
     public var interestRateHigh: Double? = nil
+    /// Made with no balance of its own (an assistant's `add_account`, for an account with no statement to hand): it
+    /// shows zero until its first statement or download gives it one, whatever day that's as of. Nil once it has
+    /// one, and for every other account.
+    public var waitingForBalance: Bool? = nil
 
     public init(id: UUID = UUID(), name: String, kind: AccountKind, balance: Cents, balanceDate: Day,
                 lowBalanceAlert: Cents? = nil, cardHabit: CardHabit? = nil, paidFrom: UUID? = nil,

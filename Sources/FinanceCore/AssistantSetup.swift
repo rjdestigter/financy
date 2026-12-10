@@ -41,12 +41,14 @@ public struct SetupStatus: Sendable, Equatable {
 
 extension AppData {
     /// The accounts that are someone's own. While the first-run setup is open that leaves out the empty one a new
-    /// profile starts with, which the setup replaces with the accounts their statements make. Once it's finished
-    /// every account is theirs, an empty one they've added and named included.
+    /// profile starts with, which the setup replaces with the accounts their statements make. One made empty on
+    /// purpose (`add_account`, or a balance of zero set) is theirs. Once it's finished every account is theirs, an
+    /// empty one they've added and named included.
     var accountsInUse: [Account] {
         guard settings.setupPending == true else { return accounts }
         let used = Set(transactions.map(\.accountID))
-        return accounts.filter { used.contains($0.id) || $0.balance != 0 || !isUntouched($0.id) }
+        return accounts.filter { used.contains($0.id) || $0.balance != 0 || $0.balanceSetAt != nil || $0.waitingForBalance == true
+            || !isUntouched($0.id) }
     }
 
     /// The scheduled items that still repeat: switched on, on a repeating schedule, with a date still to come. A
@@ -81,7 +83,7 @@ extension AppData {
         parts.append(.init(id: "accounts", title: "Accounts", state: own.isEmpty ? .notYet : .done, needed: true,
                            summary: own.isEmpty ? "None yet, apart from the empty one a new profile starts with."
                                                 : "\(count(own.count, "account")): \(list(own.map { "\($0.name) (\($0.kind.label.lowercased()))" })).",
-                           how: own.isEmpty ? "The person drops a statement from their bank's website (CSV, OFX or QFX) on the app, which makes the account and fills it in, or adds one by hand there. For a statement they have only as a PDF or on paper, add_statement makes the account from it." : nil))
+                           how: own.isEmpty ? "The person drops a statement from their bank's website (CSV, OFX or QFX) on the app, which makes the account and fills it in, or adds one by hand there. For a statement they have only as a PDF or on paper, add_statement makes the account from it. For an account with no statement to hand (a card seen only as its payments from chequing), add_account makes it empty, and its statements go in later." : nil))
 
         // Statements: what the bank says happened, which everything else is found in.
         let imported = transactions.filter { $0.importHash != nil }
