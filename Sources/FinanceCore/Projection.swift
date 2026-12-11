@@ -489,7 +489,9 @@ public enum ProjectionEngine {
         let saleIndex = sale.map { today.days(until: $0.date) }
         let intoSlot = r.into.flatMap { slot[$0] }
         // A bill still has to be paid when the account it's paid from can't: it comes out of the everyday account.
-        let otherwise = intoSlot ?? list.firstIndex { $0.kind == .chequing }
+        // With no account that can go below zero, it's left unpaid and the day is short.
+        let canPay = list.indices.filter { list[$0].kind.isCash && !list[$0].stopsAtZero }
+        let otherwise = canPay.first { $0 == intoSlot } ?? canPay.first { list[$0].kind == .chequing } ?? canPay.first
         let saleInto: UUID? = plan.flatMap { data.homeSaleAccount($0)?.id }
         let saleSlot = saleInto.flatMap { slot[$0] }
 
@@ -566,14 +568,14 @@ public enum ProjectionEngine {
                           accountID: a.id, amount: -taken.held, toAccountID: nil, categoryID: data.categoryID(role: .incomeTax),
                           source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil)
         }
-        /// What came of taking money out of an account: `paidOff`, it covered what was left of a loan; `elsewhere`, the
-        /// account couldn't pay a bill, so the everyday account did.
-        typealias Passed = (taken: MoneyOut.Taken, paidOff: Bool, elsewhere: Bool)
+        /// What came of taking money out of an account: `paidOff`, it covered what was left of a loan; `by`, the
+        /// account it came out of. That's the everyday account for a bill this one couldn't pay, and nil when no account could.
+        typealias Passed = (taken: MoneyOut.Taken, paidOff: Bool, by: Int?)
         /// Takes money out of an account on its day, and puts what arrives where it goes. No more goes into a loan than
         /// what's owed on it.
         func pass(_ wanted: Cents, from f: Int, to t: Int?, _ bal: inout [Cents], _ out: inout MoneyOut, year: Int, isScheduled: Bool = false) -> Passed {
             let a = list[f], b = t.map { list[$0] }, owed = b?.kind == .loan ? max(0, -bal[t!]) : nil
-            guard owed != 0 else { return (MoneyOut.Taken(gross: 0), false, false) }
+            guard owed != 0 else { return (MoneyOut.Taken(gross: 0), false, f) }
             let before = out
             var taken = out.take(wanted, from: a, to: b, holding: bal[f], year: year, isScheduled: isScheduled), paidOff = false
             if let owed, taken.net > owed {
@@ -583,7 +585,7 @@ public enum ProjectionEngine {
             }
             bal[f] -= taken.gross
             if let t { bal[t] += taken.net }
-            return (taken, paidOff, false)
+            return (taken, paidOff, f)
         }
         /// A scheduled item that leaves an investment or goes into a loan (`leaving`), on its day. Your own transfer
         /// brings what's left after tax, but a bill, a card or a mortgage has to be paid in full.
@@ -592,15 +594,17 @@ public enum ProjectionEngine {
             if it.isTransfer, case .rule = it.source { return pass(wanted, from: f, to: t, &bal, &out, year: year, isScheduled: true) }
             let before = out
             var taken = out.pay(wanted, from: list[f], to: t.map { list[$0] }, holding: bal[f], year: year, isScheduled: true)
-            let elsewhere = taken.net < wanted
-            if elsewhere {
+            let by = taken.net == wanted ? f : otherwise
+            if taken.net < wanted {
                 out = before
                 out.schedule(-wanted, from: it.accountID, year: year)
                 taken = MoneyOut.Taken(gross: 0)
             }
-            bal[elsewhere ? otherwise ?? f : f] -= elsewhere ? wanted : taken.gross
-            if let t { bal[t] += wanted }
-            return (taken, false, elsewhere)
+            if let by {
+                bal[by] -= by == f ? taken.gross : wanted
+                if let t { bal[t] += wanted }
+            }
+            return (taken, false, by)
         }
         /// Makes a transfer with no set amount, once it's known: up to `wanted`, less any tax held back. A skipped one
         /// is listed with what it would move, and the money stays where it is. Gives what left the account.
@@ -723,11 +727,13 @@ public enum ProjectionEngine {
                 }
             }
             // What's scheduled to leave an investment or go into a loan, now that it's known what's there.
+            var unpaid = false
             for j in leaving[i] ?? [] {
                 let it = items[j], a = accounts[it.accountID]!
-                let (taken, paidOff, elsewhere) = pass(it, &bal, &r.out, year: d.year)
-                if elsewhere {
-                    items[j].accountID = otherwise.map { list[$0].id } ?? a.id
+                let (taken, paidOff, by) = pass(it, &bal, &r.out, year: d.year)
+                guard let by else { gone.insert(it.id); unpaid = true; continue }
+                if list[by].id != a.id {
+                    items[j].accountID = list[by].id
                     items[j].detail = [it.detail, "\(a.name) can't pay it"].filter { !$0.isEmpty }.joined(separator: " · ")
                     continue
                 }
@@ -809,7 +815,7 @@ public enum ProjectionEngine {
                     }
                 }
             }
-            if spendable.reduce(0, { $0 + bal[$1] }) < 0 { shortDays.append(d) }
+            if unpaid || spendable.reduce(0, { $0 + bal[$1] }) < 0 { shortDays.append(d) }
             // Interest, and the day's closing balances.
             let monthEnd = d.day == Day.daysIn(d.year, d.month)
             for k in list.indices {

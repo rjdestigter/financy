@@ -178,4 +178,21 @@ struct WithdrawalChecks {
             expect(((p.balance(pot, on: january) ?? 0) < 10_000_000) == needed, "\(String(describing: amount)): \(p.balance(pot, on: january) ?? 0) in the RRSP")
         }
     }
+
+    /// With no bank account to pay it instead, a bill the investment can't pay is left unpaid and the day is short. The
+    /// money in a LIRA stays, and an investment doesn't go below zero. With only savings, they pay it.
+    func nobodyCanPay() {
+        for (registration, balance) in [(Registration.lira, 5_000_000), (nil, 100_000)] as [(Registration?, Cents)] {
+            for withSavings in [false, true] {
+                var (d, chequing, pot) = household(registration, balance, plan: false)
+                d.accounts.removeAll { $0.id == chequing }
+                let savings = withSavings ? add(to: &d, "Savings", .savings, 1_000_000) : nil
+                let bill = schedule(&d, from: pot, to: nil, 400_000)
+                let p = ProjectionEngine.project(d, today: today, months: 2)
+                expect(p.balance(pot, on: p.through) == balance, "\(p.balance(pot, on: p.through) ?? -1) left of \(balance)")
+                expect(p.shortfalls.contains(january) == !withSavings, "short: \(p.shortfalls)")
+                expect(p.items.first { $0.source == .rule(bill) }?.accountID == savings, "paid from savings, or not at all")
+            }
+        }
+    }
 }
