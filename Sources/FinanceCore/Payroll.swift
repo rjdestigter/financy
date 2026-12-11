@@ -219,6 +219,24 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
         rrspRate = Double(r.total(.rrsp)) / Double(r.regularGross)
         employerRRSPRate = Double(r.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }) / Double(r.regularGross)
     }
+
+    /// Puts right a job saved when a bonus or back pay was still taken for salary. Filing such a statement left a salary
+    /// step of its whole gross on its pay day, and the newest statement set the rates. Nothing set by hand is touched:
+    /// the gross and rates can be set only until the first statement is in.
+    mutating func takeOneTimePayOutOfSalary() {
+        let oneTime = statements.filter { $0.gross != $0.regularGross }.sorted { $0.payDate < $1.payDate }
+        guard let last = oneTime.last else { return }
+        var relearn = !statements.contains { $0.payDate > last.payDate }
+        for s in oneTime {
+            guard let i = salary.firstIndex(where: { $0.from == s.payDate && $0.gross == s.gross }) else { continue }
+            salary.remove(at: i)
+            if s.regularGross > 0, gross(on: s.payDate) != s.regularGross {
+                salary.insert(SalaryStep(from: s.payDate, gross: s.regularGross), at: i)
+            }
+            relearn = true
+        }
+        if relearn { learn() }
+    }
 }
 
 // MARK: - Tables

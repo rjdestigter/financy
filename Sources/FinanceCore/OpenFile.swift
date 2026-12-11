@@ -17,7 +17,10 @@ extension AppData {
         // And automatic plans become one forecast: nothing replaced when you stop working, rules from today.
         _ = makeOneForecast(today: today)
         _ = makeMovesScheduled(today: today)
-        var changed = retirement != before
+        // Jobs from when a bonus was taken for salary (does nothing once done).
+        let paid = jobs
+        for i in paid.indices { updateJob(i) { $0.takeOneTimePayOutOfSalary() } }
+        var changed = retirement != before || jobs != paid
         if version < AppData.currentVersion {
             migrate()
             changed = true
