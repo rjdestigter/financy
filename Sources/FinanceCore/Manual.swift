@@ -105,7 +105,37 @@ public enum Manual {
         }
     }
 
-    /// Records every occurrence that's due by today of the rules set to record themselves, as scheduled.
+    /// Records what's due of the rules set to record themselves, as if the app had been opened every day since it was
+    /// last open (`AppData.autoRecordedThrough`): each occurrence on its own day, from the data as it was that day.
+    /// Nothing from before then is gone back for: it may have been paused, deleted, or not on the schedule as it was.
+    /// A file that doesn't say when it was last open gets what's in today's forecast.
+    /// - Returns: the scheduled items that were recorded, oldest first.
+    @discardableResult
+    public static func recordDue(in data: inout AppData, today: Day, now: Date = Date()) -> [ProjectedItem] {
+        let rules = data.rules.filter(\.recordsAutomatically)
+        guard !rules.isEmpty else { return [] }
+        var days: Set<Day> = [today]
+        if let last = data.autoRecordedThrough, last < today {
+            // The next day's forecast still has late payments from the days before it. After that, only a day
+            // something's due can have anything to record.
+            let next = last.adding(days: 1)
+            let cal = BusinessCalendar(years: (last.year - 1)...(today.year + 1), settings: data.settings)
+            days.insert(next)
+            for r in rules where r.isActive {
+                days.formUnion(r.schedule.occurrences(from: next, through: today, calendar: cal).map(\.actual))
+            }
+        }
+        var done: [ProjectedItem] = []
+        for day in days.sorted() {
+            done += autoRecord(in: &data, projection: ProjectionEngine.project(data, today: day), today: day, now: now)
+        }
+        // Never back: a clock that was wrong for a while doesn't make the app look unopened since.
+        data.autoRecordedThrough = max(data.autoRecordedThrough ?? today, today)
+        return done
+    }
+
+    /// Records every occurrence in a forecast that's due by its first day, `today`, of the rules set to record
+    /// themselves, as scheduled. A forecast has only a few days' late payments: `recordDue` covers a longer time away.
     /// Each occurrence is recorded once: delete one and it isn't recorded again.
     /// - Returns: the scheduled items that were recorded.
     @discardableResult
