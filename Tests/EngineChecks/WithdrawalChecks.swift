@@ -165,4 +165,17 @@ struct WithdrawalChecks {
         }
         expect(each == [tax(2_000_000), tax(2_000_000)], "\(each)")
     }
+
+    /// Looking a month ahead sees everything in savings coming, so the RRSP isn't touched for a bill it will cover.
+    func seesWhatIsComing() {
+        for (amount, needed) in [(Amount.fixed, false), (.everything, false), (nil, true)] as [(Amount?, Bool)] {
+            var (d, chequing, pot) = household(.rrsp, 10_000_000)
+            let savings = add(to: &d, "Savings", .savings, 2_000_000)
+            _ = schedule(&d, from: pot, to: chequing, 0, .asNeeded)
+            _ = schedule(&d, from: chequing, to: nil, 1_200_000, on: Day(2027, 1, 20))
+            if let amount { _ = schedule(&d, from: savings, to: chequing, 2_000_000, amount, on: Day(2027, 1, 15)) }
+            let p = ProjectionEngine.project(d, today: today, months: 3)
+            expect(((p.balance(pot, on: january) ?? 0) < 10_000_000) == needed, "\(String(describing: amount)): \(p.balance(pot, on: january) ?? 0) in the RRSP")
+        }
+    }
 }

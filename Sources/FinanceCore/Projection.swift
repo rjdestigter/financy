@@ -654,16 +654,34 @@ public enum ProjectionEngine {
             return (costs, owed, max(0, price - costs - owed))
         }
 
-        /// The lowest `c` gets after today (day `i`) through day `end`, by what's scheduled, worked out on a copy the way
-        /// its own day will. `taking`: out of account `k` today first.
+        /// The lowest `c` gets after today (day `i`) through day `end`, with everything that will come in and go out by
+        /// then, worked out on a copy the way its own day will: what's scheduled, whole-balance transfers, each year's
+        /// minimum, GIS and a home sale. `taking`: out of account `k` today first. Other as-needed transfers aren't in it, as what
+        /// they move depends on this.
         func lowest(_ c: Int, after i: Int, through end: Int, taking: (k: Int, gross: Cents)? = nil) -> Cents {
             var bal = bal, out = r.out
             var low = bal[c]
             guard end > i else { return low }
             if let taking { bal[taking.k] -= out.take(taking.gross, from: list[taking.k], to: list[c], holding: bal[taking.k], year: today.adding(days: i).year).gross }
             for j in (i + 1)...end {
+                let d = today.adding(days: j)
+                if d.month == 1 && d.day == 1 { startYear(d, bal, &out) }
                 for k in list.indices { bal[k] += delta[k][j] }
-                for x in leaving[j] ?? [] { _ = pass(items[x], &bal, &out, year: today.adding(days: j).year) }
+                if let sale, j == saleIndex, saleSlot == c, let home = slot[sale.sale.homeAccountID] { bal[c] += homeSale(sale, at: bal[home]).proceeds }
+                for x in leaving[j] ?? [] { _ = pass(items[x], &bal, &out, year: d.year) }
+                for n in wholes where bal[n.from] > 0 {
+                    guard let nominal = n.days[j], !skipKeys.contains("\(n.rule.id)|\(nominal)") else { continue }
+                    _ = pass(bal[n.from], from: n.from, to: n.to, &bal, &out, year: d.year)
+                }
+                if intoSlot != nil {
+                    for x in supplements(on: d) { bal[c] += x.amount }
+                    if d.day == minimumDay {
+                        for m in minimums where bal[m.k] > 0 {
+                            let due = min(out.minimumDue(from: list[m.k], on: d), bal[m.k])
+                            if due > 0 { _ = pass(due, from: m.k, to: c, &bal, &out, year: d.year) }
+                        }
+                    }
+                }
                 low = min(low, bal[c])
             }
             return low
@@ -737,7 +755,33 @@ public enum ProjectionEngine {
                     accrued[n.from] = 0
                 }
             }
-            // As-needed transfers, once the day's scheduled money is in: each looks at the month ahead in the everyday
+            if let plan, let into = r.into, let c = intoSlot {
+                let supplements = supplements(on: d)
+                if !supplements.isEmpty, d.year - 1 > today.year, tests[d.year - 1] == nil { tests[d.year - 1] = r.testIncome(year: d.year - 1, today: today) }
+                for x in supplements {
+                    bal[c] += x.amount
+                    made.append(ProjectedItem(id: "retire|\(x.key)|\(x.who == 1 ? "partner|" : "")\(d)", date: d, nominal: d,
+                                              name: x.who == 1 ? plan.partnerItem(x.name) : x.name,
+                                              detail: "Not taxed; by the year before's income, from your retirement plan",
+                                              accountID: into, amount: x.amount, toAccountID: nil,
+                                              categoryID: data.categories.first { $0.isIncome && $0.name == "Other income" }?.id,
+                                              source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
+                }
+                // What's needed for the year's minimum to be on track, after today's withdrawals.
+                for m in minimums where d.day == minimumDay && bal[m.k] > 0 {
+                    let a = list[m.k], due = min(r.out.minimumDue(from: a, on: d), bal[m.k])
+                    guard due > 0 else { continue }
+                    let taken = pass(due, from: m.k, to: c, &bal, &r.out, year: d.year).taken, id = "\(a.id)|\(d)|minimum"
+                    r.count(taken, from: a, on: d, plan: plan)
+                    made.append(ProjectedItem(id: "retire|draw|\(id)", date: d, nominal: d, name: "\(a.name) withdrawal",
+                                              detail: (["Part of the year's minimum, from your retirement plan"] + [taken.note].compactMap { $0 })
+                                                  .joined(separator: " · "),
+                                              accountID: a.id, amount: -taken.net, toAccountID: into, categoryID: nil, source: .retirement,
+                                              isEstimate: true, isTransfer: true, isLate: false, movedReason: nil))
+                    if taken.held > 0 { made.append(heldBack(taken, id: id, from: a, on: d, nominal: d, name: "the \(a.name) withdrawal")) }
+                }
+            }
+            // As-needed transfers, once the day's other money is in: each looks at the month ahead in the everyday
             // account and moves what brings its lowest point to the comfortable amount, or takes what's above it.
             if let c = intoSlot {
                 for n in needs {
@@ -763,32 +807,6 @@ public enum ProjectionEngine {
                             "As needed: what's above the comfortable amount in \(list[c].name)"
                         }
                     }
-                }
-            }
-            if let plan, let into = r.into, let c = intoSlot {
-                let supplements = supplements(on: d)
-                if !supplements.isEmpty, d.year - 1 > today.year, tests[d.year - 1] == nil { tests[d.year - 1] = r.testIncome(year: d.year - 1, today: today) }
-                for x in supplements {
-                    bal[c] += x.amount
-                    made.append(ProjectedItem(id: "retire|\(x.key)|\(x.who == 1 ? "partner|" : "")\(d)", date: d, nominal: d,
-                                              name: x.who == 1 ? plan.partnerItem(x.name) : x.name,
-                                              detail: "Not taxed; by the year before's income, from your retirement plan",
-                                              accountID: into, amount: x.amount, toAccountID: nil,
-                                              categoryID: data.categories.first { $0.isIncome && $0.name == "Other income" }?.id,
-                                              source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
-                }
-                // What's needed for the year's minimum to be on track, after today's withdrawals.
-                for m in minimums where d.day == minimumDay && bal[m.k] > 0 {
-                    let a = list[m.k], due = min(r.out.minimumDue(from: a, on: d), bal[m.k])
-                    guard due > 0 else { continue }
-                    let taken = pass(due, from: m.k, to: c, &bal, &r.out, year: d.year).taken, id = "\(a.id)|\(d)|minimum"
-                    r.count(taken, from: a, on: d, plan: plan)
-                    made.append(ProjectedItem(id: "retire|draw|\(id)", date: d, nominal: d, name: "\(a.name) withdrawal",
-                                              detail: (["Part of the year's minimum, from your retirement plan"] + [taken.note].compactMap { $0 })
-                                                  .joined(separator: " · "),
-                                              accountID: a.id, amount: -taken.net, toAccountID: into, categoryID: nil, source: .retirement,
-                                              isEstimate: true, isTransfer: true, isLate: false, movedReason: nil))
-                    if taken.held > 0 { made.append(heldBack(taken, id: id, from: a, on: d, nominal: d, name: "the \(a.name) withdrawal")) }
                 }
             }
             if spendable.reduce(0, { $0 + bal[$1] }) < 0 { shortDays.append(d) }

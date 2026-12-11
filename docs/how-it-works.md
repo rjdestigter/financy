@@ -395,7 +395,9 @@ up again. "Start Over" takes away every transfer the app made. Every change is a
 Put It Back, which restores every scheduled item as it was.
 
 An as-needed transfer into the everyday account tops it up each month to the comfortable amount for the month
-ahead, while the source has money; out of it, it moves what's above that amount (`Projection.swift`).
+ahead, while the source has money; out of it, it moves what's above that amount (`Projection.swift`). The month ahead
+is worked out the way each day itself will be, so it counts everything due in or out by then, whole-balance transfers,
+a RRIF's minimum and GIS included, but not other as-needed transfers.
 
 You can also move money yourself, once: a set amount in today's dollars, or **everything in an account**
 (`RecurringRule.wholeBalance`), which moves whatever is there on the day so two accounts become one. Between two
