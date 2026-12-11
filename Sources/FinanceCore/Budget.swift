@@ -96,6 +96,8 @@ public struct BudgetMonth: Sendable {
     public var incomeReceived: Cents
     public var incomeExpected: Cents
     public var uncategorizedSpent: Cents
+    /// Payments still scheduled this month with no category: counted as day to day too, until they're filed.
+    public var uncategorizedScheduled: Cents = 0
     /// Scheduled transfers into savings and investments, done and still to come.
     public var savings: [SavingsLine] = []
     /// Money carried into this month (or out of it) by covering overspending and closing months.
@@ -128,7 +130,8 @@ public struct BudgetMonth: Sendable {
     public var dayToDayPlanned: Cents { own(.dayToDay).reduce(0) { $0 + $1.ownPlanned } }
     /// Spent day to day, counting spending that has no category yet.
     public var dayToDaySpent: Cents { own(.dayToDay).reduce(0) { $0 + $1.ownSpent } + uncategorizedSpent }
-    public var dayToDayScheduled: Cents { own(.dayToDay).reduce(0) { $0 + $1.ownScheduled } }
+    /// Still scheduled day to day, counting payments that have no category yet.
+    public var dayToDayScheduled: Cents { own(.dayToDay).reduce(0) { $0 + $1.ownScheduled } + uncategorizedScheduled }
     /// Yours to spend, less what's spent and still scheduled day to day.
     public var left: Cents { yoursToSpend - dayToDaySpent - dayToDayScheduled }
     /// Yours to spend that no day-to-day category is planned for yet (negative: the plans come to more).
@@ -234,7 +237,7 @@ public enum BudgetEngine {
     public static func month(_ data: AppData, projection p: Projection, month: Day) -> BudgetMonth {
         let first = month.firstOfMonth, last = month.lastOfMonth
         var spent: [UUID: Cents] = [:], sched: [UUID: Cents] = [:]
-        var incomeIn = 0, incomeExp = 0, uncategorized = 0
+        var incomeIn = 0, incomeExp = 0, uncategorized = 0, uncategorizedSched = 0
         let incomeCats = Set(data.categories.filter(\.isIncome).map(\.id))
         let scope = BudgetScope(data)
         let regularRules = data.regularRuleIDs
@@ -278,7 +281,11 @@ public enum BudgetEngine {
                 continue
             }
             for a in it.allocations {
-                guard let c = a.categoryID else { continue }
+                guard let c = a.categoryID else {
+                    // Like a transaction with no category, a scheduled payment with none counts as day to day.
+                    if case .rule = it.source, !it.isTransfer && a.amount < 0 { uncategorizedSched += -a.amount }
+                    continue
+                }
                 if incomeCats.contains(c) { incomeExp += a.amount; continue }
                 sched[c, default: 0] += -a.amount
                 if case .rule(let r) = it.source, regularRules.contains(r) { fromSchedule[c, default: 0] += -a.amount }
@@ -314,7 +321,8 @@ public enum BudgetEngine {
         }
         let groups = data.topCategories.filter { !$0.isIncome }.compactMap(node)
         var b = BudgetMonth(month: first, groups: groups, incomeReceived: incomeIn, incomeExpected: incomeExp,
-                            uncategorizedSpent: uncategorized, savings: savings, carried: data.carried(into: first))
+                            uncategorizedSpent: uncategorized, uncategorizedScheduled: uncategorizedSched, savings: savings,
+                            carried: data.carried(into: first))
         let dayToDay = Set(b.allNodes.filter { $0.kind == .dayToDay }.map(\.id))
         var days = [Cents](repeating: 0, count: b.daysInMonth)
         for e in byDay where e.category.map(dayToDay.contains) ?? true { days[e.day - 1] += e.amount }
