@@ -80,7 +80,8 @@ Paths are from the repository's top folder.
     the Pay screen shows its taxes from the year it starts. Statements go to the job whose employer or deposit item
     they name (`filePayStatement`).
     A split transaction counts each line (`LineItem`) under its own category; what the lines don't cover stays under
-    the transaction's category (`Transaction.allocations`). `BudgetEngine.entries` lists what's behind a budget row.
+    the transaction's category (`Transaction.allocations`). `BudgetEngine.entries` lists what's behind a budget row,
+    and `fixedPayments` puts those of the fixed categories together, one row for each payment.
   - `Bills`: utility bills. A recurring item can have a bill template: meters (kWh, GJ, m³) with typical use for
     each month, and lines worked out per unit, per day, both, the same each bill, or as a tax on the other lines,
     optionally ending on a date (a promotion). The bills you receive are kept on the item. The payment a bill is
@@ -92,8 +93,9 @@ Paths are from the repository's top folder.
     price changes, and lets you edit the template.
   - `Catalog`: the things you buy. Each item has a name, a category, a unit and the other ways it's written on
     receipts; a line on a split transaction links to an item (`LineItem.itemID`) when its name matches, ignoring
-    case and punctuation. That gives each item a purchase history and a price per unit over time. Items can be
-    merged (one product under two names) or deleted (their lines stay).
+    case and punctuation. That gives each item a purchase history and a price per unit over time. A line that brings
+    money back is a return (`Purchase.isReturn`): it isn't counted as a purchase or a price, and it comes off what
+    was spent. Items can be merged (one product under two names) or deleted (their lines stay).
   - `Receipts`: reads receipt files (`docs/receipt-format.md`, example in `docs/example-receipt.json`). A receipt's
     products join the catalogue at once (discounts and taxes don't). It's matched to the card or bank transaction
     with the same amount, from the day before to five days after; the store's name or the card's last four digits
