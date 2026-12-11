@@ -139,4 +139,15 @@ struct NotPlannedYetChecks {
         let p = ProjectionEngine.project(h.data, today: today)
         expect(forecast.spending(p, in: jan) == 65_000, "January: \(forecast.spending(p, in: jan))")
     }
+
+    /// What's not planned yet grows as the estimate is set to rise, as the estimate itself would.
+    func risesWithTheEstimate() {
+        var (h, estimate) = unplanned()
+        h.data.setPlan(h.fun, to: 2_000, month: today, onlyThisMonth: false)
+        let e = h.data.rules.firstIndex { $0.id == estimate }!
+        h.data.rules[e].rises = AmountRise(rate: 0.10, from: today)
+        let p = ProjectionEngine.project(h.data, today: today)
+        expect(p.budgetSpending?.notPlannedPerMonth == 63_000, "December is in today's dollars: \(String(describing: p.budgetSpending))")
+        expect(forecast.spending(p, in: jan) == 71_500, "January, 10% more: \(forecast.spending(p, in: jan))")
+    }
 }

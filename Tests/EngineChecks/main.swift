@@ -460,6 +460,7 @@ run("NotPlannedYetChecks.laterMonthsWithoutPlans") { NotPlannedYetChecks().later
 run("NotPlannedYetChecks.estimateLoweredOrPaused") { NotPlannedYetChecks().estimateLoweredOrPaused() }
 run("NotPlannedYetChecks.cashCheckAndPace") { NotPlannedYetChecks().cashCheckAndPace() }
 run("NotPlannedYetChecks.savingsAreNotSpending") { NotPlannedYetChecks().savingsAreNotSpending() }
+run("NotPlannedYetChecks.risesWithTheEstimate") { NotPlannedYetChecks().risesWithTheEstimate() }
 run("DataUndoChecks.onlyItsOwnChange") { DataUndoChecks().onlyItsOwnChange() }
 run("DataUndoChecks.sameValuesAgain") { DataUndoChecks().sameValuesAgain() }
 run("FieldNumberChecks.decimalComma") { FieldNumberChecks().decimalComma() }

@@ -56,11 +56,12 @@ Paths are from the repository's top folder.
     at a time and dated the first day of each week, from the account the estimate used (otherwise chequing). While a
     month's plans come to less than the estimates they replace, a month, the forecast also spends the difference, on
     its own "Not planned yet" line, less what's spent or scheduled day to day outside the plans that month, so the
-    month comes to the estimate. Lowering or pausing the estimate is how you say the plans are the whole story. A
+    month comes to the estimate (each estimate valued on the first of the month, grown as it's set to rise, and not
+    counting transfers into savings). Lowering or pausing the estimate is how you say the plans are the whole story. A
     later month with no plan of its own spends the estimates themselves, as it will once it comes and still has none;
     one planned at nothing on purpose (`Category.monthPlans`) spends nothing. When the Budget says you're ahead of
-    pace, the rest of this month is spent at your pace instead, if that's more. Plans, and what's not planned yet, a
-    year out and more rise with inflation. `BudgetEngine.cashCheck` compares chequing's lowest point with its
+    pace, the rest of this month is spent at your pace instead, if that's more. Plans a year out and more rise with
+    inflation. `BudgetEngine.cashCheck` compares chequing's lowest point with its
     low-balance alert and works out how much less to plan this month to stay above it (planning less can't take off
     what's not planned yet, so then it says that instead), and `planEffect` shows what a plan you're typing does to
     the lowest point.

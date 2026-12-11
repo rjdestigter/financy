@@ -88,9 +88,13 @@ extension ProjectionEngine {
         guard b.dayToDayPlanned > 0 || setOnPurpose(month) else { return nil }
         let dayToDay = Set(b.allNodes.filter { $0.kind == .dayToDay }.map(\.id))
         let replaced = BudgetEngine.estimatesReplaced(data, budget: b, today: today)
+        // What an estimate comes to a month on a day, grown as it's set to rise, as the forecast grows its payments.
+        func perMonth(_ r: RecurringRule, on d: Day) -> Cents {
+            Cents((Double(r.perMonth(on: d) ?? 0) * (r.rises?.factor(on: d, inflation: inflation) ?? 1)).rounded())
+        }
         // What the replaced estimates come to in a month, while they're running.
         func estimate(in m: Day) -> Cents {
-            replaced.filter { $0.runs(on: m, settings: data.settings) }.reduce(0) { $0 + ($1.perMonth(on: m) ?? 0) }
+            replaced.filter { $0.runs(on: m, settings: data.settings) }.reduce(0) { $0 + perMonth($1, on: m) }
         }
         let largest = replaced.max { ($0.perMonth(on: today) ?? 0) < ($1.perMonth(on: today) ?? 0) }
         guard let accountID = largest?.accountID ?? data.accounts.first(where: { $0.kind == .chequing })?.id,
@@ -138,7 +142,7 @@ extension ProjectionEngine {
         }
 
         var leftNow = thisMonth
-        let estimatePerMonth = replaced.reduce(0) { $0 + ($1.perMonth(on: today) ?? 0) }
+        let estimatePerMonth = replaced.reduce(0) { $0 + perMonth($1, on: today) }
         // What the plans don't cover of the estimates yet. Spending outside the plans this month, so far and still
         // scheduled, comes out of it, so the month comes to the estimate.
         let notPlanned = b.dayToDayPlanned > 0 ? max(estimatePerMonth - b.dayToDayPlanned, 0) : 0
@@ -180,16 +184,18 @@ extension ProjectionEngine {
                     m = m.adding(months: 1)
                     continue
                 }
-                var inPlans: Cents = 0
+                var inPlans: Cents = 0, risen: Cents = 0
                 monthPlans = own.map { p in
                     let planned = Cents((Double(p.amount) * rise(m)).rounded())
                     let booked = p.categories.reduce(0) { $0 + (scheduled[m]?[$1] ?? 0) }
                     inPlans += min(booked, planned)
+                    risen += planned
                     return Plan(id: p.id, name: p.name, categories: p.categories, amount: max(planned - booked, 0))
                 }
-                // What the plans don't cover of the estimates, less what's scheduled day to day outside them.
-                let short = planned > 0 ? max(estimate(in: m) - planned, 0) : 0
-                gap = max(Cents((Double(short) * rise(m)).rounded()) - max((scheduledAll[m] ?? 0) - inPlans, 0), 0)
+                // What the plans don't cover of the estimates (each grown as it's set to rise, the plans with
+                // inflation), less what's scheduled day to day outside the plans.
+                let short = planned > 0 ? max(estimate(in: m) - risen, 0) : 0
+                gap = max(short - max((scheduledAll[m] ?? 0) - inPlans, 0), 0)
             }
             let more = m == month ? extra : 0
             // Each plan, what's not planned yet and what your pace adds, spread over the weeks on its own, so each adds
