@@ -123,6 +123,12 @@ run("SetupChecks.nextSteps") { SetupChecks().nextSteps() }
 run("SetupChecks.headerlessWithoutAnAccount") { SetupChecks().headerlessWithoutAnAccount() }
 run("SetupChecks.eitherFileFirst") { SetupChecks().eitherFileFirst() }
 run("SetupChecks.ownLayoutOrNone") { SetupChecks().ownLayoutOrNone() }
+run("SetupChecks.carriesOnFromTheBalance") { SetupChecks().carriesOnFromTheBalance() }
+run("SetupChecks.whichOfTwoAccounts") { SetupChecks().whichOfTwoAccounts() }
+run("SetupChecks.layoutOfItsOwn") { SetupChecks().layoutOfItsOwn() }
+run("SetupChecks.namedByItsFile") { SetupChecks().namedByItsFile() }
+run("SetupChecks.headingsAndNothingElse") { SetupChecks().headingsAndNothingElse() }
+run("SetupChecks.headerlessAmongTheirOwn") { SetupChecks().headerlessAmongTheirOwn() }
 run("SetupChecks.namedAccountsKeepTheirChanges") { SetupChecks().namedAccountsKeepTheirChanges() }
 run("SetupChecks.balanceFromAnyFile") { SetupChecks().balanceFromAnyFile() }
 run("SetupChecks.foundThenWorkedOutAgain") { SetupChecks().foundThenWorkedOutAgain() }
