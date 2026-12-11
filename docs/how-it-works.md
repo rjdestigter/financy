@@ -287,6 +287,9 @@ forecast is literal:
 - **One thing can go wrong**: everything you can spend (a LIRA left out) adds up to less than zero at the end of a day,
   after the day's minimum and GIS are in. That's when the money runs out, and the only warning, with the age. An
   account running empty isn't one.
+- **An investment stops at zero** (and so does an RRSP kept as savings): a transfer moves what's left, later ones move
+  nothing, and the shortfall shows in the account that needed the money. A bill, card or mortgage payment it can't
+  cover in full comes out of the everyday account instead. Chequing and other savings can go below zero.
 
 A job with no last day is counted for life, which makes any plan last, so the screen says so and offers to end it.
 

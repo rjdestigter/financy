@@ -48,6 +48,37 @@ struct WithdrawalChecks {
     func held(_ p: Projection) -> Cents { -p.items.filter { $0.id.hasPrefix("retire|held|") }.reduce(0) { $0 + $1.amount } }
     func tax(_ gross: Cents) -> Cents { RetirementDrawdown.withholding(gross) }
 
+    /// $5,000 a month out of an investment holding $12,000: two full ones, the $2,000 that's left, then nothing. Taxed
+    /// on $12,000, not on every one scheduled. Savings can still go below zero, as that's how the forecast warns.
+    func stopsAtZero() {
+        for registration in [Registration.rrsp, .tfsa, nil] as [Registration?] {
+            var (d, chequing, pot) = household(registration, 1_200_000)
+            let rule = schedule(&d, from: pot, to: chequing, 500_000, monthly: true)
+            let p = ProjectionEngine.project(d, today: today, months: 12)
+            let gross = p.items.filter { $0.source == .rule(rule) }.map { -$0.amount + -(p.items.first { [id = $0.id] in $0.id == "retire|held|\(id)" }?.amount ?? 0) }
+            expect(gross == [500_000, 500_000, 200_000], "\(String(describing: registration)): \(gross)")
+            expect(p.balance(pot, on: p.through) == 0, "left at \(p.balance(pot, on: p.through) ?? -1)")
+            expect((p.balance(chequing, on: Day(2027, 4, 1)) ?? 0) == 2_200_000 - held(p), "chequing has what arrived")
+            expect(held(p) == (registration == .rrsp ? 2 * tax(500_000) + tax(200_000) : 0), "held back \(held(p))")
+        }
+        var (d, chequing, _) = household(nil, 0)
+        let savings = add(to: &d, "Savings", .savings, 100_000)
+        _ = schedule(&d, from: savings, to: chequing, 75_000, monthly: true)
+        let p = ProjectionEngine.project(d, today: today, months: 4)
+        expect((p.balance(savings, on: p.through) ?? 0) < 0, "savings is \(p.balance(savings, on: p.through) ?? 0)")
+    }
+
+    /// A bill still gets paid when the investment it's paid from can't: from the everyday account, all of it.
+    func billElsewhere() {
+        var (d, chequing, pot) = household(nil, 120_000)
+        let rule = schedule(&d, from: pot, to: nil, 100_000, monthly: true)
+        let p = ProjectionEngine.project(d, today: today, months: 4)
+        let paid = p.items.filter { $0.source == .rule(rule) }
+        expect(paid.count >= 3 && paid.allSatisfy { $0.amount == -100_000 }, "each in full: \(paid.map(\.amount))")
+        expect(paid.map(\.accountID) == [pot] + Array(repeating: chequing, count: paid.count - 1), "the first from the investment, then chequing")
+        expect(p.balance(pot, on: p.through) == 20_000, "the investment keeps what couldn't cover it")
+    }
+
     /// With no plan, the same tax is held back from a set amount as from everything in the account.
     func withoutAPlan() {
         let each = [Amount.fixed, .everything].map { amount -> Cents in

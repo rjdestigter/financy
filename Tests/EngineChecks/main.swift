@@ -328,6 +328,8 @@ run("MoneyOutChecks.minimumIsNotHeldBack") { MoneyOutChecks().minimumIsNotHeldBa
 run("MoneyOutChecks.maximumIsShared") { MoneyOutChecks().maximumIsShared() }
 run("MoneyOutChecks.minimumDue") { MoneyOutChecks().minimumDue() }
 run("MoneyOutChecks.lookingAhead") { MoneyOutChecks().lookingAhead() }
+run("WithdrawalChecks.stopsAtZero") { WithdrawalChecks().stopsAtZero() }
+run("WithdrawalChecks.billElsewhere") { WithdrawalChecks().billElsewhere() }
 run("WithdrawalChecks.withoutAPlan") { WithdrawalChecks().withoutAPlan() }
 run("RetirementLimitsChecks.lifMaximum") { RetirementLimitsChecks().lifMaximum() }
 run("RetirementLimitsChecks.lockedIn") { RetirementLimitsChecks().lockedIn() }
