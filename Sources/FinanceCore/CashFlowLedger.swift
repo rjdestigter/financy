@@ -30,18 +30,19 @@ public enum CashFlowLedger {
         public var unassigned: Cents = 0
     }
 
-    /// What a month's rows add up to, for its header.
+    /// What a month's rows add up to, for its header. A skipped row stays in the list, crossed out, but isn't money in or
+    /// out, or counted.
     public struct MonthTotals: Sendable {
-        /// Skipped rows count in these two, but not in `net` or `count`.
         public var moneyIn, moneyOut: Cents
         public var net: Cents
         public var count: Int
 
         public init(_ rows: [Row]) {
-            moneyIn = rows.filter { $0.amount > 0 && !$0.isTransfer }.reduce(0) { $0 + $1.amount }
-            moneyOut = rows.filter { $0.amount < 0 && !$0.isTransfer }.reduce(0) { $0 - $1.amount }
-            net = rows.filter { !$0.skipped }.reduce(0) { $0 + $1.amount }
-            count = rows.filter { !$0.skipped }.count
+            let counted = rows.filter { !$0.skipped }
+            moneyIn = counted.filter { $0.amount > 0 && !$0.isTransfer }.reduce(0) { $0 + $1.amount }
+            moneyOut = counted.filter { $0.amount < 0 && !$0.isTransfer }.reduce(0) { $0 - $1.amount }
+            net = counted.reduce(0) { $0 + $1.amount }
+            count = counted.count
         }
     }
 

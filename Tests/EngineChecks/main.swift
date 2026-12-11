@@ -159,6 +159,7 @@ run("CatalogTests.readsAndChecksReceipts") { try CatalogTests().readsAndChecksRe
 run("CatalogTests.matchesAndSplits") { try CatalogTests().matchesAndSplits() }
 run("CatalogTests.waitsForTheStatement") { try CatalogTests().waitsForTheStatement() }
 run("CatalogTests.linksMergesAndRecordsCash") { try CatalogTests().linksMergesAndRecordsCash() }
+run("CatalogTests.returnsAreNotPurchases") { CatalogTests().returnsAreNotPurchases() }
 run("BillFileTests.readsAndFiles") { try BillFileTests().readsAndFiles() }
 run("BillFileTests.setsUpABillerAndFilesBills") { try BillFileTests().setsUpABillerAndFilesBills() }
 run("BillFileTests.keepsTheBillsDocument") { try BillFileTests().keepsTheBillsDocument() }
@@ -329,6 +330,11 @@ run("SeniorsChecks.anyHorizon") { SeniorsChecks().anyHorizon() }
 run("CoupleChecks.pensionKinds") { CoupleChecks().pensionKinds() }
 run("CoupleChecks.jointRegistered") { CoupleChecks().jointRegistered() }
 run("CoupleChecks.partnerTurns65") { CoupleChecks().partnerTurns65() }
+run("MoneyOutChecks.taxHeldBack") { MoneyOutChecks().taxHeldBack() }
+run("MoneyOutChecks.minimumIsNotHeldBack") { MoneyOutChecks().minimumIsNotHeldBack() }
+run("MoneyOutChecks.maximumIsShared") { MoneyOutChecks().maximumIsShared() }
+run("MoneyOutChecks.minimumDue") { MoneyOutChecks().minimumDue() }
+run("MoneyOutChecks.lookingAhead") { MoneyOutChecks().lookingAhead() }
 run("RetirementLimitsChecks.lifMaximum") { RetirementLimitsChecks().lifMaximum() }
 run("RetirementLimitsChecks.lockedIn") { RetirementLimitsChecks().lockedIn() }
 run("RetirementLimitsChecks.ownWithdrawals") { RetirementLimitsChecks().ownWithdrawals() }
@@ -379,6 +385,9 @@ run("BudgetCountsChecks.savingsTransferIsSetAside") { BudgetCountsChecks().savin
 run("BudgetCountsChecks.historyStartsAtFirstTransaction") { BudgetCountsChecks().historyStartsAtFirstTransaction() }
 run("BudgetCountsChecks.potsStopAtTheMonth") { BudgetCountsChecks().potsStopAtTheMonth() }
 run("BudgetCountsChecks.entriesMatchTheRow") { BudgetCountsChecks().entriesMatchTheRow() }
+run("BudgetPaymentChecks.oneRowForEachPayment") { BudgetPaymentChecks().oneRowForEachPayment() }
+run("BudgetPaymentChecks.demoRowsAddUp") { BudgetPaymentChecks().demoRowsAddUp() }
+run("BudgetPaymentChecks.untilPayday") { BudgetPaymentChecks().untilPayday() }
 run("BudgetForecastChecks.followsThePlan") { BudgetForecastChecks().followsThePlan() }
 run("BudgetForecastChecks.atYourPace") { BudgetForecastChecks().atYourPace() }
 run("BudgetForecastChecks.cashCheck") { BudgetForecastChecks().cashCheck() }

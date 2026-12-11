@@ -34,15 +34,18 @@ public enum Catalog {
     }
 }
 
-/// One time an item was bought.
+/// One time an item was bought, or returned.
 public struct Purchase: Identifiable, Hashable, Sendable {
     public var date: Day
     public var payee: String
     public var transactionID: UUID
     public var line: LineItem
+    /// What it added to what was spent on the item: negative when money came back.
+    public var cost: Cents
+    public var isReturn: Bool { cost < 0 }
     public var id: UUID { line.id }
-    /// Per unit when the line has a quantity, otherwise the line's amount.
-    public var unitPrice: Double { line.unitPrice ?? Double(line.amount) }
+    /// Per unit when the line has a quantity, otherwise the line's amount. Positive for a return too.
+    public var unitPrice: Double { abs(line.unitPrice ?? Double(line.amount)) }
 }
 
 /// Lines on transactions that aren't linked to an item, grouped by how they're written.
@@ -54,6 +57,11 @@ public struct UnlinkedLine: Identifiable, Hashable, Sendable {
     public var last: Day
     public var categoryID: UUID?
     public var id: String { key }
+}
+
+extension Transaction {
+    /// What a line cost. Lines go the same way as their transaction, so one on a refund is money back.
+    func cost(of line: LineItem) -> Cents { amount > 0 ? -line.amount : line.amount }
 }
 
 extension AppData {
@@ -133,13 +141,18 @@ extension AppData {
         }
     }
 
-    /// Every time an item was bought, oldest first.
-    public func purchases(of id: UUID) -> [Purchase] {
+    /// Every time an item was bought or returned, oldest first.
+    public func history(of id: UUID) -> [Purchase] {
         transactions.flatMap { t in
-            (t.lines ?? []).filter { $0.itemID == id }.map { Purchase(date: t.date, payee: t.payee, transactionID: t.id, line: $0) }
+            (t.lines ?? []).filter { $0.itemID == id }.map {
+                Purchase(date: t.date, payee: t.payee, transactionID: t.id, line: $0, cost: t.cost(of: $0))
+            }
         }
         .sorted { $0.date < $1.date }
     }
+
+    /// Every time an item was bought, oldest first.
+    public func purchases(of id: UUID) -> [Purchase] { history(of: id).filter { !$0.isReturn } }
 
     /// Lines not linked to an item (bill lines aside), most recent first.
     public func unlinkedLines() -> [UnlinkedLine] {
@@ -150,10 +163,11 @@ extension AppData {
             for l in t.lines ?? [] where l.itemID == nil && l.billLineID == nil && !(l.categoryID.map(parts.contains) ?? false) {
                 let k = Catalog.key(l.name)
                 // Taxes, discounts and refunds aren't things you buy.
-                guard !k.isEmpty, l.amount > 0,
+                let cost = t.cost(of: l)
+                guard !k.isEmpty, cost > 0,
                       !Catalog.taxNames.contains(k) else { continue }
                 var g = groups[k] ?? UnlinkedLine(key: k, name: l.name, count: 0, total: 0, last: t.date, categoryID: l.categoryID ?? t.categoryID)
-                g.count += 1; g.total += l.amount
+                g.count += 1; g.total += cost
                 if t.date >= g.last { g.last = t.date; g.name = l.name }
                 groups[k] = g
             }

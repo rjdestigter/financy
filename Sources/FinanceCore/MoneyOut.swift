@@ -1,0 +1,89 @@
+import Foundation
+
+/// Money leaving an account: the rules it leaves by, and what has left each account so far.
+///
+/// Everything the forecast takes out of an account is asked for here, so a rule holds for every kind of transfer at
+/// once: a LIF's yearly maximum, a RRIF's yearly minimum, and the tax the bank holds back. Looking ahead asks a copy,
+/// so it gets the same answer the day itself will.
+public struct MoneyOut {
+    /// What was taken out of an account, and the tax held back from it.
+    public struct Taken {
+        public var gross: Cents
+        public var held: Cents = 0
+        /// What arrives.
+        public var net: Cents { gross - held }
+        /// What a transfer says when tax is held back from it.
+        public var note: String? { held > 0 ? "\(Money.format(gross)) less tax held back" : nil }
+    }
+
+    /// What has to come out of each RRIF (and LIF, and RRSP from 72) in a year.
+    private var minimum: [UUID: [Int: Cents]] = [:]
+    /// The most that can come out of each LIF in a year.
+    private var maximum: [UUID: [Int: Cents]] = [:]
+    /// What has come out so far in a year, of accounts whose withdrawals are taxed.
+    private var drawn: [UUID: [Int: Cents]] = [:]
+    /// Your own scheduled withdrawals in each year, and the part of them that has happened. They count toward that
+    /// year's minimum whenever they fall.
+    private var scheduled: [UUID: [Int: Cents]] = [:]
+    private var scheduledSoFar: [UUID: [Int: Cents]] = [:]
+
+    public init() {}
+
+    // MARK: Taking money out
+
+    /// Takes `wanted` out of `a`, or as much of it as the year's maximum still allows. Tax is held back from an RRSP,
+    /// RRIF, LIF or FHSA, on what's beyond the year's minimum. `isScheduled`: a withdrawal announced with `schedule`.
+    public mutating func take(_ wanted: Cents, from a: Account, year: Int, isScheduled: Bool = false) -> Taken {
+        let gross = min(wanted, room(a, year) ?? wanted)
+        if isScheduled { scheduledSoFar[a.id, default: [:]][year, default: 0] += gross }
+        guard a.taxedWithdrawals else { return Taken(gross: gross) }
+        let owing = stillOwing(a, year)
+        drawn[a.id, default: [:]][year, default: 0] += gross
+        return Taken(gross: gross, held: RetirementDrawdown.withholding(gross - min(gross, owing)))
+    }
+
+    /// The most that can come out of `a` with `balance` in it, for at least `net` to arrive. Less when there isn't
+    /// enough, or a LIF's yearly maximum is reached.
+    public func gross(for net: Cents, from a: Account, holding balance: Cents, year: Int) -> Cents {
+        let wanted = a.taxedWithdrawals ? RetirementDrawdown.grossFor(net: net, untaxed: stillOwing(a, year)) : net
+        return min(balance, wanted, room(a, year) ?? balance)
+    }
+
+    /// What can still come out of `a` this year: what's left of a LIF's yearly maximum. Nil: no limit.
+    private func room(_ a: Account, _ year: Int) -> Cents? {
+        maximum[a.id]?[year].map { max(0, $0 - (drawn[a.id]?[year] ?? 0)) }
+    }
+
+    /// What's still to come out of the year's minimum. Nothing's held back from that.
+    private func stillOwing(_ a: Account, _ year: Int) -> Cents {
+        max(0, (minimum[a.id]?[year] ?? 0) - (drawn[a.id]?[year] ?? 0))
+    }
+
+    // MARK: A year's minimum and maximum
+
+    /// Sets the year's minimum from what's in the account as the year starts, by its owner's age then.
+    public mutating func setMinimum(of a: Account, holding balance: Cents, on d: Day, plan: RetirementPlan) {
+        let factor = RetirementRules.rrifFactor(age: plan.age(of: a.holder, on: d))
+        minimum[a.id, default: [:]][d.year] = Cents((Double(max(balance, 0)) * factor).rounded())
+    }
+
+    /// Sets a LIF's maximum for the year from what's in it as the year starts (this year's from today).
+    public mutating func setMaximum(of a: Account, holding balance: Cents, on d: Day, plan: RetirementPlan) {
+        let factor = RetirementRules.lifMaximumFactor(age: plan.age(of: a.holder, on: d))
+        maximum[a.id, default: [:]][d.year] = Cents((Double(max(balance, 0)) * factor).rounded())
+    }
+
+    /// Announces a withdrawal of your own, so the year's minimum counts it before it happens.
+    public mutating func schedule(_ gross: Cents, from a: UUID, year: Int) {
+        scheduled[a, default: [:]][year, default: 0] += gross
+    }
+
+    /// What has to come out of `a` on `d` for the year's minimum to be on track: a twelfth of it for each month so
+    /// far, less what you've scheduled this year and what has come out besides.
+    public func minimumDue(from a: Account, on d: Day) -> Cents {
+        func this(_ x: [UUID: [Int: Cents]]) -> Cents { x[a.id]?[d.year] ?? 0 }
+        let year = max(0, this(minimum) - this(scheduled))
+        let due = d.month == 12 ? year : Cents((Double(year) * Double(d.month) / 12).rounded())
+        return due - (this(drawn) - this(scheduledSoFar))
+    }
+}

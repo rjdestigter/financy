@@ -112,10 +112,11 @@ struct LedgerChecks {
         expect(out.balance == nil && out.status == .scheduled && out.amount == -30_000 && into.amount == 30_000, "both sides")
         expect(!d.ledgerAhead(chequing, p, through: day, showTransfers: false).contains(where: \.skipped), "a hidden transfer")
         expect(!d.ledgerAhead(chequing, p, through: day.adding(days: -1), showTransfers: true).contains(where: \.skipped), "past the end")
-        // What the app does today, not what it should: a month's money out counts what you skipped, though its net and
-        // count don't (#101). Whoever fixes that changes this.
-        let month = CashFlowLedger.MonthTotals([out])
-        expect(month.moneyOut == 30_000 && month.moneyIn == 0 && month.net == 0 && month.count == 0, "\(month)")
+        // A month's totals leave them out, whichever way the money was going (#101).
+        let counted = rows.filter { !$0.skipped && $0.amount < 0 }, month = CashFlowLedger.MonthTotals(counted + [out, into])
+        let without = CashFlowLedger.MonthTotals(counted)
+        expect(!out.isTransfer && !into.isTransfer && without.moneyOut >= 50_000, "they would count if they weren't skipped")
+        expect(month.moneyIn == 0 && month.moneyOut == without.moneyOut && month.net == without.net && month.count == counted.count, "\(month)")
     }
 
     /// A bill says when it came, or what its estimate assumes for the month it's due in.
