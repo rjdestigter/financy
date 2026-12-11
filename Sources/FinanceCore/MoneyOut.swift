@@ -56,17 +56,20 @@ public struct MoneyOut {
     // MARK: Taking money out
 
     /// Takes `wanted` out of `a` for `b`, or as much of it as there is and the year's maximum still allows. Tax is held
-    /// back from a withdrawal from an RRSP, RRIF, LIF or FHSA, on what's beyond the year's minimum. `isScheduled`: one
-    /// announced with `schedule`. A bank account can go below zero, which is how a forecast says it's short.
+    /// back from a withdrawal from an RRSP, RRIF, LIF or FHSA, on what's beyond the year's minimum. `announced`: what
+    /// was counted on for it with `schedule`, which is put right here. A bank account can go below zero, which is how a forecast says it's short.
     public mutating func take(_ wanted: Cents, from a: Account, to b: Account?, holding balance: Cents, year: Int,
-                              isScheduled: Bool = false) -> Taken {
+                              announced: Cents? = nil) -> Taken {
         let way = Self.way(from: a, to: b)
         guard way != .nowhere else { return Taken(gross: 0) }
         var taken = Taken(gross: wanted, isWithdrawal: way == .withdrawal)
         if a.stopsAtZero, taken.gross > max(0, balance) { taken.gross = max(0, balance); taken.cut = .empty }
         guard way == .withdrawal else { return taken }
         if let room = room(a, year), taken.gross > room { taken.gross = room; taken.cut = .yearlyMaximum }
-        if isScheduled { scheduledSoFar[a.id, default: [:]][year, default: 0] += taken.gross }
+        if let announced {
+            schedule(taken.gross - announced, from: a.id, year: year)
+            scheduledSoFar[a.id, default: [:]][year, default: 0] += taken.gross
+        }
         guard a.taxedWithdrawals else { return taken }
         let owing = stillOwing(a, year)
         drawn[a.id, default: [:]][year, default: 0] += taken.gross
@@ -77,10 +80,10 @@ public struct MoneyOut {
     /// Takes what `net` needs to arrive, and no more: a bill, or what's left of a loan. The tax comes on top. Less
     /// arrives when there isn't enough.
     public mutating func pay(_ net: Cents, from a: Account, to b: Account? = nil, holding balance: Cents, year: Int,
-                             isScheduled: Bool = false) -> Taken {
+                             announced: Cents? = nil) -> Taken {
         let taxed = Self.way(from: a, to: b) == .withdrawal && a.taxedWithdrawals
         let wanted = taxed ? RetirementDrawdown.grossFor(net: net, untaxed: stillOwing(a, year)) : net
-        var taken = take(wanted, from: a, to: b, holding: balance, year: year, isScheduled: isScheduled)
+        var taken = take(wanted, from: a, to: b, holding: balance, year: year, announced: announced)
         // What has to be taken for a round amount can come out a few cents over.
         if taken.net > net { taken.held = taken.gross - net }
         return taken

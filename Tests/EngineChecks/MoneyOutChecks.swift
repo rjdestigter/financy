@@ -61,7 +61,7 @@ struct MoneyOutChecks {
         let rest = minimum - 120_000
         let march = Cents((Double(rest) / 4).rounded())
         expect(out.minimumDue(from: rrif, on: Day(2027, 3, 1)) == march, "a quarter of the rest by March: \(out.minimumDue(from: rrif, on: Day(2027, 3, 1)))")
-        _ = out.take(120_000, from: rrif, to: chequing, holding: 10_000_000, year: 2027, isScheduled: true)
+        _ = out.take(120_000, from: rrif, to: chequing, holding: 10_000_000, year: 2027, announced: 120_000)
         expect(out.minimumDue(from: rrif, on: Day(2027, 3, 1)) == march, "your own doesn't count twice")
         _ = out.take(march, from: rrif, to: chequing, holding: 10_000_000, year: 2027)
         expect(out.minimumDue(from: rrif, on: Day(2027, 12, 1)) == rest - march, "all of it by December")

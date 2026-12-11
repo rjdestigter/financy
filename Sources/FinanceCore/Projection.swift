@@ -208,7 +208,7 @@ public enum ProjectionEngine {
         }
         // They count toward their year's minimum whenever they fall, so also the ones in the forecast's last year that
         // come after the forecast itself ends.
-        var ownAfterEnd: [(from: UUID, year: Int, gross: Cents)] = []
+        var ownAfterEnd: [(from: UUID, to: UUID?, on: Day, gross: Cents)] = []
         let lastYearEnd = Day(through.year, 12, 31)
 
         // 1. Recurring rules. Pay deposits follow the pay calculator; items set to rise grow each year.
@@ -248,7 +248,7 @@ public enum ProjectionEngine {
                     // Past the end: only counted toward the year's minimum.
                     let id = "\(r.id)|\(o.nominal)"
                     if amt > 0, !fulfilled.contains(id), !skipKeys.contains(id) {
-                        ownAfterEnd.append((r.accountID, o.actual.year, amt))
+                        ownAfterEnd.append((r.accountID, r.direction == .transfer ? r.toAccountID : nil, o.actual, amt))
                     }
                     continue
                 }
@@ -461,17 +461,24 @@ public enum ProjectionEngine {
         // 3e. What's scheduled to leave an investment or a registered account, or go into a loan, isn't known until its
         //     day: what's there, what a LIF's yearly maximum allows, the tax held back, and what's left of the loan.
         var leaving: [Int: [Int]] = [:]
-        for x in ownAfterEnd { r.out.schedule(x.gross, from: x.from, year: x.year) }
+        // What each withdrawal of yours is counted on for, toward its year's minimum: for a loan, what will be left on it.
+        var announced: [Int: Cents] = [:]
+        var owed = Dictionary(data.accounts.filter { $0.kind == .loan }.map { ($0.id, max(0, -(start[$0.id] ?? $0.balance))) }, uniquingKeysWith: { a, _ in a })
+        func counted(_ gross: Cents, from: UUID, to: UUID?, on d: Day) -> Cents {
+            var gross = gross
+            if let to, let left = owed[to] { gross = min(gross, left); owed[to] = left - gross }
+            guard plan != nil, let a = accounts[from], a.taxedWithdrawals, MoneyOut.way(from: a, to: to.flatMap { accounts[$0] }) == .withdrawal else { return 0 }
+            r.out.schedule(gross, from: from, year: d.year)
+            return gross
+        }
         for i in items.indices {
             let it = items[i], day = today.days(until: it.date)
             guard it.amount < 0, day >= 0, day <= nDays, let from = accounts[it.accountID] else { continue }
-            let to = it.toAccountID.flatMap { accounts[$0] }
-            guard from.stopsAtZero || to?.kind == .loan else { continue }
+            guard from.stopsAtZero || it.toAccountID.flatMap({ owed[$0] }) != nil else { continue }
             leaving[day, default: []].append(i)
-            if plan != nil, from.taxedWithdrawals, MoneyOut.way(from: from, to: to) == .withdrawal {
-                r.out.schedule(-it.amount, from: from.id, year: it.date.year)
-            }
+            announced[i] = counted(-it.amount, from: from.id, to: it.toAccountID, on: it.date)
         }
+        for x in ownAfterEnd.sorted(by: { $0.on < $1.on }) { _ = counted(x.gross, from: x.from, to: x.to, on: x.on) }
 
         // 4. Daily balances, a day at a time across the accounts. Transfers credit the destination too.
         var daily: [UUID: [BalancePoint]] = [:]
@@ -573,31 +580,35 @@ public enum ProjectionEngine {
         typealias Passed = (taken: MoneyOut.Taken, paidOff: Bool, by: Int?)
         /// Takes money out of an account on its day, and puts what arrives where it goes. No more goes into a loan than
         /// what's owed on it.
-        func pass(_ wanted: Cents, from f: Int, to t: Int?, _ bal: inout [Cents], _ out: inout MoneyOut, year: Int, isScheduled: Bool = false) -> Passed {
+        func pass(_ wanted: Cents, from f: Int, to t: Int?, _ bal: inout [Cents], _ out: inout MoneyOut, year: Int, announced: Cents? = nil) -> Passed {
             let a = list[f], b = t.map { list[$0] }, owed = b?.kind == .loan ? max(0, -bal[t!]) : nil
-            guard owed != 0 else { return (MoneyOut.Taken(gross: 0), false, f) }
+            guard owed != 0 else {
+                if let announced { out.schedule(-announced, from: a.id, year: year) }
+                return (MoneyOut.Taken(gross: 0), false, f)
+            }
             let before = out
-            var taken = out.take(wanted, from: a, to: b, holding: bal[f], year: year, isScheduled: isScheduled), paidOff = false
+            var taken = out.take(wanted, from: a, to: b, holding: bal[f], year: year, announced: announced), paidOff = false
             if let owed, taken.net > owed {
                 out = before
-                taken = out.pay(owed, from: a, to: b, holding: bal[f], year: year, isScheduled: isScheduled)
+                taken = out.pay(owed, from: a, to: b, holding: bal[f], year: year, announced: announced)
                 paidOff = true
             }
             bal[f] -= taken.gross
             if let t { bal[t] += taken.net }
             return (taken, paidOff, f)
         }
-        /// A scheduled item that leaves an investment or goes into a loan (`leaving`), on its day. Your own transfer
+        /// The scheduled item `i` that leaves an investment or goes into a loan (`leaving`), on its day. Your own transfer
         /// brings what's left after tax, but a bill, a card or a mortgage has to be paid in full.
-        func pass(_ it: ProjectedItem, _ bal: inout [Cents], _ out: inout MoneyOut, year: Int) -> Passed {
+        func pass(_ i: Int, _ bal: inout [Cents], _ out: inout MoneyOut, year: Int) -> Passed {
+            let it = items[i], counted = announced[i] ?? 0
             let f = slot[it.accountID]!, t = it.toAccountID.flatMap { slot[$0] }, wanted = -it.amount
-            if it.isTransfer, case .rule = it.source { return pass(wanted, from: f, to: t, &bal, &out, year: year, isScheduled: true) }
+            if it.isTransfer, case .rule = it.source { return pass(wanted, from: f, to: t, &bal, &out, year: year, announced: counted) }
             let before = out
-            var taken = out.pay(wanted, from: list[f], to: t.map { list[$0] }, holding: bal[f], year: year, isScheduled: true)
+            var taken = out.pay(wanted, from: list[f], to: t.map { list[$0] }, holding: bal[f], year: year, announced: counted)
             let by = taken.net == wanted ? f : otherwise
             if taken.net < wanted {
                 out = before
-                out.schedule(-wanted, from: it.accountID, year: year)
+                out.schedule(-counted, from: it.accountID, year: year)
                 taken = MoneyOut.Taken(gross: 0)
             }
             if let by {
@@ -672,7 +683,7 @@ public enum ProjectionEngine {
                 if d.month == 1 && d.day == 1 { startYear(d, bal, &out) }
                 for k in list.indices { bal[k] += delta[k][j] }
                 if let sale, j == saleIndex, saleSlot == c, let home = slot[sale.sale.homeAccountID] { bal[c] += homeSale(sale, at: bal[home]).proceeds }
-                for x in leaving[j] ?? [] { _ = pass(items[x], &bal, &out, year: d.year) }
+                for x in leaving[j] ?? [] { _ = pass(x, &bal, &out, year: d.year) }
                 for n in wholes where bal[n.from] > 0 {
                     guard let nominal = n.days[j], !skipKeys.contains("\(n.rule.id)|\(nominal)") else { continue }
                     _ = pass(bal[n.from], from: n.from, to: n.to, &bal, &out, year: d.year)
@@ -730,7 +741,7 @@ public enum ProjectionEngine {
             var unpaid = false
             for j in leaving[i] ?? [] {
                 let it = items[j], a = accounts[it.accountID]!
-                let (taken, paidOff, by) = pass(it, &bal, &r.out, year: d.year)
+                let (taken, paidOff, by) = pass(j, &bal, &r.out, year: d.year)
                 guard let by else { gone.insert(it.id); unpaid = true; continue }
                 if list[by].id != a.id {
                     items[j].accountID = list[by].id

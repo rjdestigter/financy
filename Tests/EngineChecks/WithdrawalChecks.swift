@@ -195,4 +195,18 @@ struct WithdrawalChecks {
             }
         }
     }
+
+    /// Only what a loan will really take counts toward a RRIF's minimum: payments scheduled past the last one don't, so
+    /// the rest of the minimum still comes out.
+    func minimumAfterALoan() {
+        for (owing, each, paymentDay) in [(100_000, 150_000, 10), (890_000, 80_000, 28)] as [(Cents, Cents, Int)] {
+            var (d, _, pot) = household(.rrif, 30_000_000)
+            let loan = add(to: &d, "Loan", .loan, -owing)
+            _ = schedule(&d, from: pot, to: loan, each, on: Day(2027, 1, paymentDay), monthly: true)
+            let p = ProjectionEngine.project(d, today: today, months: 18)
+            let minimum = Cents((30_000_000 * RetirementRules.rrifFactor(age: 61)).rounded())
+            let out = 30_000_000 - (p.balance(pot, on: Day(2027, 12, 31)) ?? 0)
+            expect(p.balance(loan, on: p.through) == 0 && out == minimum, "\(out) came out in 2027, not \(minimum)")
+        }
+    }
 }
