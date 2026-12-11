@@ -52,29 +52,6 @@ struct CashFlowView: View {
     /// Puts the Today line a little below the top, clear of the sticky month header, with recent rows just above it.
     static let todayAnchor = UnitPoint(x: 0.5, y: 0.22)
 
-    struct Row: Identifiable {
-        var id: String
-        var date: Day
-        var name: String
-        var detail: String
-        var amount: Cents
-        var balance: Cents?
-        var glyph: StatusGlyph.Kind
-        var categoryID: UUID?
-        var isTransfer: Bool
-        var transactionID: UUID?
-        var source: ProjectedItem.Source?
-        var warnDetail = false
-        /// The scheduled item behind a future row.
-        var item: ProjectedItem? = nil
-        var skipped = false
-        var isManual = false
-        /// The parts of a split transaction.
-        var lines: [LineItem] = []
-        /// Signed like `amount`: what the lines don't cover.
-        var unassigned: Cents = 0
-    }
-
     var body: some View {
         let acct = store.data.account(store.cashFlowAccount) ?? store.mainAccount
         Group {
@@ -112,9 +89,7 @@ struct CashFlowView: View {
 
     @ViewBuilder func header(_ acct: Account) -> some View {
         let p = proj
-        let future = p.items(for: acct.id).filter { $0.date <= end }
-        let inflow = future.filter { $0.amount > 0 && !$0.isTransfer }.reduce(0) { $0 + $1.amount }
-        let outflow = future.filter { $0.amount < 0 && !$0.isTransfer }.reduce(0) { $0 - $1.amount }
+        let ahead = CashFlowLedger.AheadTotals(p, account: acct.id, through: end)
         let endBal = p.balance(acct.id, on: end) ?? 0
         let low = p.lowPoint(acct.id, within: p.today.days(until: end), alert: acct.lowBalanceAlert)
 
@@ -137,21 +112,17 @@ struct CashFlowView: View {
             StatStrip {
                 KeyStat(label: "Today", value: Money.format(store.currentBalance(acct)))
                 if acct.kind.isAsset {
-                    let change = future.filter { if case .interest = $0.source { true } else { false } }.reduce(0) { $0 + $1.amount }
-                    KeyStat(label: "Expected change in value", value: Money.format(change, sign: true, decimals: false),
-                            valueColor: change > 0 ? Palette.acc : Palette.ink)
+                    KeyStat(label: "Expected change in value", value: Money.format(ahead.growth, sign: true, decimals: false),
+                            valueColor: ahead.growth > 0 ? Palette.acc : Palette.ink)
                 } else if acct.kind == .investment {
                     // Contributions are transfers, so show them and the growth separately.
-                    let isGrowth = { (it: ProjectedItem) in if case .interest = it.source { true } else { false } }
-                    let added = future.filter { $0.amount > 0 && !isGrowth($0) }.reduce(0) { $0 + $1.amount }
-                    let growth = future.filter(isGrowth).reduce(0) { $0 + $1.amount }
-                    KeyStat(label: "Contributions", value: Money.format(added, decimals: false))
-                    KeyStat(label: "Expected growth", value: Money.format(growth, decimals: false),
+                    KeyStat(label: "Contributions", value: Money.format(ahead.contributions, decimals: false))
+                    KeyStat(label: "Expected growth", value: Money.format(ahead.growth, decimals: false),
                             note: proj.scenario == .expected ? nil : "\(proj.scenario.label) rates",
-                            valueColor: growth > 0 ? Palette.acc : Palette.ink)
+                            valueColor: ahead.growth > 0 ? Palette.acc : Palette.ink)
                 } else {
-                    KeyStat(label: "Coming in", value: Money.format(inflow, decimals: false), valueColor: inflow > 0 ? Palette.acc : Palette.ink)
-                    KeyStat(label: "Going out", value: Money.format(outflow, decimals: false))
+                    KeyStat(label: "Coming in", value: Money.format(ahead.moneyIn, decimals: false), valueColor: ahead.moneyIn > 0 ? Palette.acc : Palette.ink)
+                    KeyStat(label: "Going out", value: Money.format(ahead.moneyOut, decimals: false))
                 }
                 if let low, acct.kind == .chequing || acct.kind == .savings {
                     KeyStat(label: "Lowest", value: Money.format(low.balance, decimals: false), note: low.day.short,
@@ -227,8 +198,8 @@ struct CashFlowView: View {
 
     @ViewBuilder func ledger(_ acct: Account) -> some View {
         let p = proj
-        let past = pastRows(acct)
-        let future = futureRows(acct)
+        let past = store.data.ledgerPast(acct.id, from: historyStart(acct), through: store.projection.today, showTransfers: showTransfers)
+        let future = store.data.ledgerAhead(acct.id, p, through: end, showTransfers: showTransfers)
         // One section per month; this month holds the past rows, the Today line, then what's coming.
         let pastByMonth = Dictionary(grouping: past, by: { $0.date.firstOfMonth })
         let futureByMonth = Dictionary(grouping: future, by: { $0.date.firstOfMonth })
@@ -306,72 +277,17 @@ struct CashFlowView: View {
         }
     }
 
-    func rowsView(_ rows: [Row], _ acct: Account) -> some View {
+    func rowsView(_ rows: [CashFlowLedger.Row], _ acct: Account) -> some View {
         ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
             LedgerRow(row: r, alert: acct.lowBalanceAlert, isCash: acct.kind.isCash).separated(i > 0)
         }
-    }
-
-    func pastRows(_ acct: Account) -> [Row] {
-        let p = store.projection
-        return store.data.transactions
-            .filter { $0.accountID == acct.id && $0.date >= historyStart(acct) && $0.date <= p.today && (showTransfers || !$0.isTransfer) }
-            .sorted { $0.date < $1.date }
-            .map { t in
-                let cat = t.isTransfer ? "Transfer" : t.isSplit ? splitSummary(t) : store.data.category(t.categoryID)?.name
-                return Row(id: t.id.uuidString, date: t.date, name: t.payee,
-                           detail: [t.isManual ? "Added by you" : nil, cat ?? (t.needsReview ? "Needs a category" : nil),
-                                    t.ruleID != nil ? "Matched to a scheduled item" : nil, t.foreignAmount,
-                                    t.memo.isEmpty || !t.isManual ? nil : t.memo].compactMap { $0 }.joined(separator: " · "),
-                           amount: t.amount, balance: t.bankBalance, glyph: t.needsReview ? .review : .cleared,
-                           categoryID: t.categoryID, isTransfer: t.isTransfer, transactionID: t.id,
-                           warnDetail: t.needsReview && cat == nil, isManual: t.isManual,
-                           lines: t.lines ?? [], unassigned: t.isSplit ? t.unassigned : 0)
-            }
-    }
-
-    /// e.g. "Split 3 ways: Groceries, Household"
-    func splitSummary(_ t: FinanceCore.Transaction) -> String {
-        var names: [String] = []
-        for a in t.allocations {
-            let n = store.data.category(a.categoryID)?.name ?? "No category"
-            if !names.contains(n) { names.append(n) }
-        }
-        return "Split \((t.lines ?? []).count) ways: " + names.prefix(3).joined(separator: ", ") + (names.count > 3 ? "…" : "")
-    }
-
-    func futureRows(_ acct: Account) -> [Row] {
-        let p = proj
-        let end = self.end
-        let skipped = p.skipped
-            .filter { ($0.accountID == acct.id || $0.toAccountID == acct.id) && $0.date <= end && (showTransfers || !$0.isTransfer) }
-            .map { it in
-                Row(id: "skip|" + it.id, date: it.date, name: it.name,
-                    detail: ["Skipped", it.detail].filter { !$0.isEmpty }.joined(separator: " · "),
-                    amount: it.accountID == acct.id ? it.amount : -it.amount, balance: nil, glyph: .scheduled,
-                    categoryID: it.categoryID, isTransfer: it.isTransfer && it.categoryID == nil, transactionID: nil,
-                    source: it.source, item: it, skipped: true)
-            }
-        let scheduled = p.items(for: acct.id)
-            .filter { $0.date <= end && (showTransfers || !$0.isTransfer) }
-            .map { it in
-                Row(id: it.id, date: it.date, name: it.name,
-                    detail: [it.detail, store.billNote(it), it.isLate ? "Expected \(it.nominal.short), not in your statements yet" : nil,
-                             it.movedReason]
-                        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "),
-                    amount: it.amount, balance: p.balance(acct.id, on: it.date),
-                    glyph: it.isEstimate ? .estimate : .scheduled, categoryID: it.categoryID,
-                    isTransfer: it.isTransfer && it.categoryID == nil, transactionID: nil, source: it.source,
-                    warnDetail: it.isLate, item: it, lines: it.accountID == acct.id ? (it.lines ?? []) : [])
-            }
-        return (scheduled + skipped).sorted { ($0.date, $0.skipped ? 1 : 0) < ($1.date, $1.skipped ? 1 : 0) }
     }
 }
 
 /// Sticky month header with column titles and the month's totals.
 struct MonthHeader: View {
     var month: Day
-    var rows: [CashFlowView.Row]
+    var rows: [CashFlowLedger.Row]
     var open = true
     /// Balance at the end of the month (or of the range), shown in the Balance column.
     var closing: Cents? = nil
@@ -380,20 +296,15 @@ struct MonthHeader: View {
     private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
 
     var body: some View {
-        // A skipped row stays in the list, crossed out, but isn't money in or out.
-        let counted = rows.filter { !$0.skipped }
-        let inflow = counted.filter { $0.amount > 0 && !$0.isTransfer }.reduce(0) { $0 + $1.amount }
-        let outflow = counted.filter { $0.amount < 0 && !$0.isTransfer }.reduce(0) { $0 - $1.amount }
-        let net = counted.reduce(0) { $0 + $1.amount }
-        let count = counted.count
+        let totals = CashFlowLedger.MonthTotals(rows)
         VStack(spacing: 0) {
             Button(action: toggle) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.faint)
                         .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
                     Text(month.monthYear).font(Typo.bodySemibold).foregroundStyle(Palette.ink)
-                    Text("\(Money.format(inflow, decimals: false)) in · \(Money.format(outflow, decimals: false)) out"
-                         + (open ? "" : " · \(count) \(count == 1 ? "item" : "items")"))
+                    Text("\(Money.format(totals.moneyIn, decimals: false)) in · \(Money.format(totals.moneyOut, decimals: false)) out"
+                         + (open ? "" : " · \(totals.count) \(totals.count == 1 ? "item" : "items")"))
                         .font(Typo.label).foregroundStyle(Palette.faint).monospacedDigit()
                     Spacer()
                     if open {
@@ -401,7 +312,7 @@ struct MonthHeader: View {
                         Text("Balance").font(Typo.label).foregroundStyle(Palette.faint).frame(width: 110, alignment: .trailing)
                     } else {
                         // Collapsed: the month's net change, and where the balance ends up.
-                        MoneyText(cents: net, sign: true, weight: .regular, muted: true).frame(width: 110, alignment: .trailing)
+                        MoneyText(cents: totals.net, sign: true, weight: .regular, muted: true).frame(width: 110, alignment: .trailing)
                         Group {
                             if let closing { MoneyText(cents: closing, weight: .medium) } else { Text("") }
                         }
@@ -442,9 +353,20 @@ struct TodayMarker: View {
     }
 }
 
+extension StatusGlyph.Kind {
+    init(_ status: CashFlowLedger.Status) {
+        self = switch status {
+        case .cleared: .cleared
+        case .needsCategory: .review
+        case .scheduled: .scheduled
+        case .estimate: .estimate
+        }
+    }
+}
+
 struct LedgerRow: View {
     @Environment(Store.self) private var store
-    var row: CashFlowView.Row
+    var row: CashFlowLedger.Row
     var alert: Cents?
     /// Below zero is only a problem for cash; cards and loans are negative by nature.
     var isCash = true
@@ -497,7 +419,7 @@ struct LedgerRow: View {
 
     @ViewBuilder var mainRow: some View {
         let content = HStack(spacing: 12) {
-            StatusGlyph(kind: row.glyph).frame(width: 12)
+            StatusGlyph(kind: StatusGlyph.Kind(row.status)).frame(width: 12)
             Text(row.date.short).font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
                 .frame(width: 84, alignment: .leading)
             Dot(color: store.dotColor(category: row.categoryID, transfer: row.isTransfer), size: 7)
@@ -509,7 +431,7 @@ struct LedgerRow: View {
                 }
             }
             Spacer(minLength: 12)
-            if let id = row.transactionID, row.glyph == .review { CategoryMenu(transactionID: id) }
+            if let id = row.transactionID, row.status == .needsCategory { CategoryMenu(transactionID: id) }
             MoneyText(cents: row.amount, sign: true, weight: row.isTransfer ? .medium : .semibold, muted: row.isTransfer || row.skipped)
                 .strikethrough(row.skipped, color: Palette.faint)
                 .frame(width: 110, alignment: .trailing)
