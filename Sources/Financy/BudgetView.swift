@@ -237,7 +237,7 @@ struct BudgetView: View {
         }
     }
 
-    /// Takes `amount` off this month's day-to-day plans, from each in proportion to what it has left.
+    /// Takes `amount` off this month's day-to-day plans, from each in proportion to what can come off it.
     func planLess(_ amount: Cents, _ b: BudgetMonth) {
         var preview = store.data
         let cuts = preview.planLess(amount, in: b.month, envelopes: b.envelopes)
