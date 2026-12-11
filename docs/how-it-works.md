@@ -217,14 +217,17 @@ contributions count money in from outside your TFSAs.
 
 ## Retirement
 
-**One forecast** (`RetirementPlan.oneForecast == true`, the mode every plan is converted to on load by
-`FinanceData.makeOneForecast`; the sections below that describe a plan "taking over" are the older mode, kept only
-so old files convert and its checks still run with `Demo.make(today:, oneForecast: false)`):
+The Plan screen answers one question: does your money last, counting every account? It's read from one forecast, and the
+forecast is literal:
 
-- There is no switch date and no main job. `takeover(today:)` is today, `endsAtTakeover` is always false, and no
-  "Living costs" items are made. Every recurring rule runs by its own schedule, on Retirement as on Recurring.
-- The money rules (cushion, put extra away, take from accounts in order) apply from day 0. They only shape the
-  forecast; nothing moves real money.
+- Every scheduled item runs by its own dates, on Plan as on Scheduled. Nothing is replaced when you stop working, and
+  no job is the main one.
+- **Nothing moves by itself.** Every move between accounts is a scheduled transfer. Most are **as needed**
+  (`RecurringRule.asNeeded`): into the everyday account, one tops it up each month to the **comfortable amount**
+  (`AutoMoves.cushion`) for the month ahead; out of it, one takes what's above that. They only shape the forecast:
+  nothing moves real money.
+- `planGaps` (`ScheduledMoves.swift`) flags accounts that go short and cash piling up in the everyday account (above
+  twice the comfortable amount plus $10,000), and `draftTransfer` makes the transfer that fixes one.
 - The whole app reads one projection run to the end of the plan (`Store.longRangeMonths`), so Calendar, Cash flow,
   and Plan agree. (The old Long term screen is gone: its net worth chart and debts are on Plan, in
   `NetWorthChart.swift` and `PlanRail`; pick 5, 10 or 20 years above the chart. The sidebar calls the screen "Plan";
@@ -236,83 +239,54 @@ so old files convert and its checks still run with `Demo.make(today:, oneForecas
   interpolated by start age.
 - The helpers: `roomToSpend` (most you can spend, as an "Extra spending" rule) and `endJobs(byAge:)` (earliest your
   jobs can end).
-- Conversion ends open-ended saving transfers the day before the old takeover, turns each spending phase's amount
-  above today's recurring expenses into an "Extra spending" rule, and stores `oneForecastNotes`, shown once.
-  `FINANCES_OLD_PLAN=1` with `FINANCES_WRITE_DEMO` writes a pre-conversion demo file to test it.
-- **Nothing moves by rule** (`AutoMoves.scheduled == true`, set on load by `makeMovesScheduled` in
-  `ScheduledMoves.swift`): the money rules above are converted once into ordinary monthly transfer rules, and the
-  forecast is literal from then on. A transfer out of an RRSP has tax held back in the forecast; the money has run out
-  on a day everything spendable adds up to less than zero. `planGaps` flags accounts that go short and cash piling up
-  in the everyday account (above twice `cushion` plus $10,000), and `draftTransfer` makes the transfer that fixes one.
-  The older rule mode still runs when the flag is unset, to convert a plan and for its checks.
 - **Starting a plan** (`startPlan` in `PlanStart.swift`, the "Start My Plan" button) ends work the day before the
-  birthday you stop at and sets up a few as-needed transfers (`suggestTransfers`): what's above the comfortable amount
+  birthday you stop at, and saving with no end date with it. It sets the comfortable amount to about two months of what
+  you spend now, and sets up a few as-needed transfers (`suggestTransfers`): what's above the comfortable amount
   goes to savings, and the everyday account is topped up from one account at a time. **Start over** (`clearPlan`)
   clears the plan with every transfer the app made and any as-needed one, which would move nothing without a plan.
+- **A plan from before 0.1** gets what it's missing when the app opens it (`completePlan`): the comfortable amount and
+  the home sale's date. Its scheduled items are left as they are, and no transfers are added. `oneForecast` and
+  `AutoMoves.scheduled` are always written as true: without them, version 0.4 would convert a newer file.
 - The Recurring screen is called **Scheduled** in the app (the code still says recurring). One-time items
   (`Recurrence.once`) get their own group, and the + menu adds repeating or one-time items and transfers.
 - The screen is `RetirementPlanView` (chart and timeline, with `PlanRail` beside them) and `OneForecastView.swift`.
-
-The Retirement screen answers one question: does your money last, counting every account? You say what you want to
-live on. From the day you stop working, the plan pays it and moves money between your accounts by itself; you don't
-schedule withdrawals.
 
 - **The answer** is at the top: "Your money lasts past 92" with what's left, or "Your money runs out at 81", and the
   same for the other two sets of returns. **Find the Most I Can Spend** and **Find the Earliest I Can Stop Work** work
   an answer out and set it for you to try.
 - **Your timeline** has every income and expense as a bar across your ages: jobs, other income, workplace pensions,
-  CPP (60 to 70), OAS (65 to 70), the home sale, the phases of what you live on, and expenses with dates of their own
-  (the mortgage, loans, anything with an end date). Drag the end of a bar (it snaps to whole ages), or pick a bar and
-  use its steppers or exact date.
+  CPP (60 to 70), OAS (65 to 70), the home sale, and expenses, the mortgage and loans. Transfers are on the river in
+  Play your plan instead. Drag the end of a bar (it snaps to whole ages), or pick a bar and use its steppers or exact
+  date.
 - **Trying a change**: a change here is saved straight away, and a bar at the bottom of the window shows before and
-  after with **Keep It** and **Put It Back** (which restores the plan and the dates of your recurring items). Moving
-  your main job's last day also moves items that ended that day or started the day after, and says which.
-- **What you want to live on** (`RetirementPlan.spending`, `SpendingPhase`) is one figure a month, after tax, in
-  today's dollars, split into phases by age. It starts at what your recurring expenses with no end date come to now.
-- **How money moves** (`RetirementPlan.moves`, `AutoMoves`) is three rules, set once: keep a cushion in your everyday
-  account; once a month anything above it goes to an account you choose (a savings account or investments outside a
-  plan; a registered account isn't offered because contribution room isn't tracked); and when the everyday account
-  runs short, take from your other accounts in an order, each used up before the next. The usual order is other
-  chequing, savings, investments outside a plan, RRSPs (and RRIFs, LIFs and FHSAs), then TFSAs; you can reorder them
-  or untick one to leave it alone. A LIRA is locked in, so nothing's taken from it; change it to a LIF in Settings
-  once it's been moved to one. All of a withdrawal from an RRSP, RRIF, LIF or FHSA is income, with tax held back by
-  the bank; from 65, one from an RRSP, RRIF or LIF counts as pension income too.
-  Another bank account that would be overdrawn is covered from the everyday account.
-- **A RRIF's yearly minimum** (`RetirementRules.rrifFactor`, `RetirementPlan.firstMinimumYear`) comes out whether the
-  plan needs it or not: what's in the account on January 1 times the CRA's prescribed factor for your age then
+  after with **Keep It** and **Put It Back** (which restores the plan and your recurring items as they were).
+- **The accounts money can come from** (`moveCandidates`), in the order the app suggests them: other chequing, savings,
+  investments outside a plan, RRSPs (and RRIFs, LIFs and FHSAs), then TFSAs. A LIRA is locked in, so it isn't
+  suggested; change it to a LIF in Settings once it's been moved to one. All of a withdrawal from an RRSP, RRIF, LIF or
+  FHSA is income, with tax held back by the bank; from 65, one from an RRSP, RRIF or LIF counts as pension income too.
+  Extra goes to a savings account or investments outside a plan; a registered account isn't suggested because
+  contribution room isn't tracked.
+- **A RRIF's yearly minimum** (`RetirementRules.rrifFactor`, `RetirementPlan.firstMinimumYear`) comes out whether you
+  need it or not: what's in the account on January 1 times the CRA's prescribed factor for your age then
   (1 ÷ (90 − age) to 70; 5.28% at 71 rising to 20% from 95). It applies to a RRIF or LIF from next year, and to an
   RRSP from the year you turn 72, since it has to become a RRIF by the end of the year you turn 71. It's paid a
-  twelfth a month on the plan's day, counting what the plan took from the account itself, into the account
-  withdrawals go to. Nothing is held back on it, only on what's taken above it, so a withdrawal for spending is only
-  grossed up for tax past what the minimum still owes. Your own scheduled withdrawals are counted on their own day,
-  once that year's minimum is known. Leaving an account unticked doesn't stop its minimum.
+  twelfth a month on the plan's day (`AutoMoves.day`), counting your own transfers out of the account, into the
+  everyday account. Nothing is held back on it, only on what's taken above it, so an as-needed transfer is only
+  grossed up for tax past what the minimum still owes. Fixed transfers are counted on their own day, once that year's
+  minimum is known.
 - **A LIF's yearly maximum** (`RetirementRules.lifMaximumFactor`): no more than what's in it on January 1 (today, for
   this year) times what a payment for each year to 90 would be at 6%, all of it from 89, comes out in a year, by any
-  route: the plan's own withdrawals, as-needed and whole-balance transfers to a bank account, and your own scheduled
-  ones, which are cut to it. That's the formula most provinces and the federal rules use while long-term rates are
-  below 6%. Not worked out: the greater maximum some allow when last year's returns were higher, and the first
-  year's cut to the months left.
-- **Short** means the everyday account (or, with nothing moved by rule, everything that can be spent, a LIRA left
-  out) ends a day below zero, after the day's minimum and GIS are in.
-- **One thing can go wrong**: every account together can't cover what you spend. That's the only warning, with the
-  age. An account running empty isn't one; the next takes over.
+  route: as-needed, whole-balance and fixed transfers to a bank account, which are cut to it. That's the formula most
+  provinces and the federal rules use while long-term rates are below 6%. Not worked out: the greater maximum some
+  allow when last year's returns were higher, and the first year's cut to the months left.
+- **One thing can go wrong**: everything you can spend (a LIRA left out) adds up to less than zero at the end of a day,
+  after the day's minimum and GIS are in. That's when the money runs out, and the only warning, with the age. An
+  account running empty isn't one.
 
-The plan **takes over** (`RetirementPlan.takeover`) the day after your main job's last day, or on a birthday set under
-Your plan when there's no last day. From that day:
+A job with no last day is counted for life, which makes any plan last, so the screen says so and offers to end it.
 
-- recurring expenses with no end date stop and the spending figure takes their place (a monthly "Living costs" item
-  from the everyday account, rising with inflation);
-- recurring transfers into or out of savings and investment accounts with no end date stop, and so does money with no
-  end date that lands straight in an RRSP or TFSA (a contribution), because the plan moves money itself;
-- anything with an end date, one-off items, the mortgage, loans, what stops when your home's sold, and income carry on
-  as scheduled.
-
-A job with no last day is counted for life, which makes any plan last, so the screen says so and offers to end it at
-the age the plan takes over.
-
-There's one engine (`RetirementAuto.swift`, and the day-by-day balance pass in `Projection.swift`). Every year on the
-screen is read from the same forecast as Cash flow and Long term, run on to the age you plan to, and turned into
-today's dollars at the plan's inflation:
+There's one engine, the day-by-day balance pass in `Projection.swift`. Every year on the screen is read from the same
+forecast as Cash flow, run on to the age you plan to, and turned into today's dollars at the plan's inflation:
 
 - **Jobs and other income** run until their own end dates. A job's pay counts as work at its gross. Its own tax
   came off each pay, so in the April settlement it only sets the bracket the rest falls in.
@@ -350,13 +324,9 @@ today's dollars at the plan's inflation:
   change only investment returns and what your home is worth (`AccountKind.hasScenarioRates`); a savings account
   earns its own rate in every scenario.
 
-"What this does, year by year" shows what follows from the timeline and the rules: what you spend, what comes in, tax,
+"What this does, year by year" shows what follows from the timeline and your transfers: what you spend, what comes in, tax,
 what's taken from savings and from which accounts, and all your money: yours and your partner's together. Not
 modelled: TFSA or RRSP contribution room.
-
-A plan from before this, with withdrawal periods you scheduled (`RetirementPlan.drawdown`), becomes an automatic one
-when the app opens it (`makeRetirementAutomatic`): the periods stay in the data file, unused, and the screen says so
-once.
 
 "What this is based on" lists every input, where it comes from and where to change it. The government amounts and
 rules of thumb (CPP maximum, OAS, clawback threshold, CPP-estimate assumptions) can be changed there; tax brackets and
@@ -375,9 +345,8 @@ inflation" sets it to the plan's inflation. **RRSP from each pay goes to** puts 
 and your employer's, into that account on pay day until your last day, so you don't need a recurring item for them
 (Retirement flags one that would count them twice).
 
-Recurring lists what the forecast makes from Pay and Retirement (payroll RRSP, what you live on by phase, the plan's
-own moves, CPP, OAS, pensions, a home sale and rent) at the bottom, read-only, with a link to where each is set. An
-item the plan takes the place of says so on its row.
+Recurring lists what the forecast makes from Pay and Retirement (payroll RRSP, CPP, OAS, pensions, a
+home sale and rent) at the bottom, read-only, with a link to where each is set.
 
 ### Selling your home
 
@@ -385,8 +354,7 @@ Under **Selling your home** on Retirement: the home account, the age (sold on th
 the account the money goes into, the recurring items that stop with it (utilities, insurance) and monthly rent in
 today's dollars. In the forecast the home is sold for its forecast value, less costs and whatever is left on the
 mortgage; the mortgage and its payments stop, the rest goes into the account (tax-free, as a principal residence),
-and rent starts the month after, rising with inflation. The retirement forecast adds the proceeds to savings at that
-age and takes the rent out of them each year after.
+and rent starts the month after, paid from the everyday account and rising with inflation.
 
 ## Play your plan
 
