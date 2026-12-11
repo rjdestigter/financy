@@ -173,7 +173,7 @@ public extension AppData {
 
 extension AppData {
     /// The account that rows from a file with no headings that names no account are more of, worked out as the
-    /// setup does (`SetupDraft.build`): the one that already has the most of them or, when none has any, the only
+    /// setup does (`StatementPlacement.of`): the one that already has the most of them or, when none has any, the only
     /// one such files have come into that has nothing from the days they cover. Nil when they're none of these
     /// accounts', or an import key settles it. Throws when they could be for several.
     func accountForUnnamed(in rows: [ParsedRow]) throws -> Account? {
