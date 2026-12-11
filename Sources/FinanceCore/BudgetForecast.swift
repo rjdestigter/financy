@@ -267,7 +267,8 @@ public struct CashCheck: Hashable, Sendable {
         /// It goes below even with nothing more spent day to day: bills or transfers do it.
         case notFromSpending
         /// What your plans don't cover of your spending estimate takes it below. Planning less can't help: what comes
-        /// off a plan is still counted as not planned yet, until the estimate is lowered.
+        /// off a plan is still counted as not planned yet, until the estimate is lowered. (Planning the month at nothing
+        /// would take it off too; when that's enough, it's offered as a trim.)
         case notPlannedYet
         /// The forecast spends your estimates, not a budget.
         case noPlan
@@ -297,9 +298,8 @@ extension BudgetEngine {
         guard let free = without.daily[a.id], free.count >= pts.count,
               free.prefix(pts.count).allSatisfy({ $0.balance >= floor }) else { return check(.notFromSpending) }
         if s.paceExtra > 0 { return check(.atPace) }
-        if s.notPlannedThisMonth > 0 { return check(.notPlannedYet) }
         let left = s.leftThisMonth
-        guard left > 0 else { return check(.notFromSpending) }
+        guard left > 0 else { return check(s.notPlannedThisMonth > 0 ? .notPlannedYet : .notFromSpending) }
         // Planning less takes the balance on each day part of the way to that, in proportion, so the trim is what lifts
         // the worst day to the floor.
         var need: Cents = 0
@@ -311,7 +311,8 @@ extension BudgetEngine {
         // instead, and only a trim that really keeps the account above its floor is offered: what came off the copy,
         // which is less than was tried when money moved in by covering makes up the rest.
         let b = month(data, projection: p, month: today)
-        // Planning less than your spending estimate doesn't help either: the rest of it is counted as not planned yet.
+        // Planning less than your spending estimate doesn't help either, as the rest of it is counted as not planned
+        // yet, unless it takes every plan this month to nothing, which says the month is planned at nothing.
         func fits(_ trim: Cents) -> (ok: Bool, atPace: Bool, notPlanned: Bool, cut: Cents) {
             var d = data
             let cut = d.planLess(trim, in: today, envelopes: b.envelopes).reduce(0) { $0 + $1.cut }
@@ -319,13 +320,14 @@ extension BudgetEngine {
             let ok = q.daily[a.id].map { $0.prefix(pts.count).allSatisfy { $0.balance >= floor } } ?? false
             return (ok, (q.budgetSpending?.paceExtra ?? 0) > 0, (q.budgetSpending?.notPlannedThisMonth ?? 0) > 0, cut)
         }
+        var notPlanned = false
         for trim in [min((need + 999) / 1_000 * 1_000, left), left] {
             let t = fits(trim)
             if t.ok { return check(.tooMuch(trim: t.cut)) }
             if t.atPace { return check(.atPace) }
-            if t.notPlanned { return check(.notPlannedYet) }
+            notPlanned = notPlanned || t.notPlanned
         }
-        return check(.notFromSpending)
+        return check(notPlanned ? .notPlannedYet : .notFromSpending)
     }
 }
 

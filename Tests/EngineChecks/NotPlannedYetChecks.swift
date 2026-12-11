@@ -105,15 +105,26 @@ struct NotPlannedYetChecks {
     }
 
     /// Planning less can't take off what isn't planned yet: when that's what takes the account under its alert, the
-    /// Budget says so instead of offering a trim. Your pace still counts on top.
+    /// Budget says so instead of offering a trim, unless the trim plans the month at nothing, which takes it off too.
+    /// Your pace still counts on top.
     func cashCheckAndPace() {
         var (h, _) = unplanned()
         h.data.setPlan(h.fun, to: 2_000, month: today, onlyThisMonth: false)
         let i = h.data.accounts.firstIndex { $0.id == h.chequing }!
-        let p = ProjectionEngine.project(h.data, today: today)
-        guard let low = p.lowest(h.chequing, from: today, through: today.lastOfMonth)?.balance else { return expect(false) }
-        h.data.accounts[i].lowBalanceAlert = low + 5_000
-        let c = BudgetEngine.cashCheck(h.data, projection: p, account: h.data.accounts[i], through: today.lastOfMonth, today: today)
+        func check(_ d: AppData) -> CashCheck? {
+            var d = d
+            let p = ProjectionEngine.project(d, today: today)
+            guard let low = p.lowest(h.chequing, from: today, through: today.lastOfMonth)?.balance else { return nil }
+            d.accounts[i].lowBalanceAlert = low + 5_000
+            return BudgetEngine.cashCheck(d, projection: p, account: d.accounts[i], through: today.lastOfMonth, today: today)
+        }
+        // Fun's $20 is the only plan, and none of it is spent: planning it at nothing plans December at nothing.
+        let alone = check(h.data)
+        expect(alone?.status == .tooMuch(trim: 2_000), "\(String(describing: alone))")
+        // With Groceries planned at $100 and $150 of it spent, there's always a plan left: planning less can't help.
+        var both = h
+        both.data.setPlan(h.groceries, to: 10_000, month: today, onlyThisMonth: false)
+        let c = check(both.data)
         expect(c?.status == .notPlannedYet, "\(String(describing: c))")
 
         // Spending fast: what your pace adds is on top of what the forecast already spends, plans and not planned yet.
