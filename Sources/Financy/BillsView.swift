@@ -606,14 +606,14 @@ struct NumberField: View {
             .onAppear { text = render(value) }
             .onChange(of: value) { _, v in if !focused { text = render(v) } }
             .onChange(of: text) { _, t in
-                guard focused, let v = Double(t.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces)) else { return }
+                guard focused, let v = FieldNumber.read(t) else { return }
                 if v != value { value = v }
             }
             .onChange(of: focused) { _, f in if !f { text = render(value) } }
             .inputChrome(focused: focused)
     }
 
-    func render(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never)) }
+    func render(_ v: Double) -> String { FieldNumber.text(v, decimals: 0...digits) }
 }
 
 // MARK: - Adding a bill

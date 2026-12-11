@@ -419,6 +419,11 @@ run("SameDayPaymentsChecks.matchedToAStatement") { try SameDayPaymentsChecks().m
 run("SameDayPaymentsChecks.savedFilesReadTheSame") { try SameDayPaymentsChecks().savedFilesReadTheSame() }
 run("SameDayPaymentsChecks.payWithAnRRSP") { SameDayPaymentsChecks().payWithAnRRSP() }
 run("SameDayPaymentsChecks.mortgageInterestOnce") { SameDayPaymentsChecks().mortgageInterestOnce() }
+run("FieldNumberChecks.decimalComma") { FieldNumberChecks().decimalComma() }
+run("FieldNumberChecks.decimalPoint") { FieldNumberChecks().decimalPoint() }
+run("FieldNumberChecks.rates") { FieldNumberChecks().rates() }
+run("FieldNumberChecks.notANumber") { FieldNumberChecks().notANumber() }
+run("FieldNumberChecks.everyRegionReadsWhatItShows") { FieldNumberChecks().everyRegionReadsWhatItShows() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }

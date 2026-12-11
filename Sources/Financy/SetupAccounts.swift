@@ -311,7 +311,7 @@ struct SetupBalanceField: View {
             .onChange(of: text) { _, typed in
                 guard focused else { return }
                 let trimmed = typed.trimmingCharacters(in: .whitespaces)
-                let amount = trimmed.isEmpty ? nil : Money.parse(trimmed)
+                let amount = trimmed.isEmpty ? nil : FieldNumber.cents(trimmed)
                 if trimmed.isEmpty || amount != nil, amount != value { set(amount) }
             }
             .onChange(of: focused) { _, on in if !on { text = shown } }

@@ -62,7 +62,7 @@ struct LineDraft: Identifiable, Hashable {
 
     init(_ l: LineItem) {
         self.init(id: l.id, name: l.name, amount: l.amount, categoryID: l.categoryID,
-                  quantityText: l.quantity.map { $0.formatted(.number.precision(.fractionLength(0...3)).grouping(.never)) } ?? "",
+                  quantityText: l.quantity.map { FieldNumber.text($0, decimals: 0...3) } ?? "",
                   unit: l.unit ?? "", billLineID: l.billLineID)
         itemID = l.itemID; itemName = l.name
     }
@@ -70,7 +70,7 @@ struct LineDraft: Identifiable, Hashable {
     var isBlank: Bool { name.trimmingCharacters(in: .whitespaces).isEmpty && amount == 0 }
 
     var item: LineItem {
-        let q = Double(quantityText.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces))
+        let q = FieldNumber.read(quantityText)
         let u = unit.trimmingCharacters(in: .whitespaces)
         return LineItem(id: id, name: name.trimmingCharacters(in: .whitespaces), amount: amount, categoryID: categoryID,
                         quantity: q, unit: u.isEmpty ? nil : u, billLineID: billLineID,
