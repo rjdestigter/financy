@@ -305,6 +305,7 @@ run("AddAccountChecks.listed") { AddAccountChecks().listed() }
 run("ReadChecks.offByDefault") { try ReadChecks().offByDefault() }
 run("ReadChecks.offDuringSetup") { try ReadChecks().offDuringSetup() }
 run("ReadChecks.balances") { try ReadChecks().balances() }
+run("ReadChecks.balancesToday") { try ReadChecks().balancesToday() }
 run("ReadChecks.calendar") { try ReadChecks().calendar() }
 run("ReadChecks.budget") { try ReadChecks().budget() }
 run("ActChecks.offByDefault") { try ActChecks().offByDefault() }
