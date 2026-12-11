@@ -516,9 +516,10 @@ public enum PayrollEngine {
     /// QPIP on a pay with no statement. It isn't worked out yet, so it's what the newest statement up to that pay in
     /// its year had: unlike a benefit premium it's on every pay, and it stops for the rest of the year once the year's
     /// maximum is reached, so a newer statement without it means none until January. A pay before any statement of
-    /// its year, or in a later year, has it at what it last was.
+    /// its year, or in a later year, has it at what it last was. A bonus on its own has its own amount of it, so that
+    /// isn't carried, but one without any means the maximum too.
     static func qpip(_ p: PayrollProfile, payDate: Day) -> [PayItem] {
-        let newest = p.statements.filter { !$0.isOnlyOneTime }.sorted { $0.payDate > $1.payDate }
+        let newest = p.statements.filter { !$0.isOnlyOneTime || $0.total(.qpip) == 0 }.sorted { $0.payDate > $1.payDate }
         func premiums(_ s: PayStatement) -> [PayItem] {
             s.items.filter { $0.kind == .qpip && $0.amount > 0 }.map { PayItem(name: $0.name, kind: .qpip, amount: $0.amount) }
         }

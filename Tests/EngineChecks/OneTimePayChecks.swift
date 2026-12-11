@@ -120,6 +120,28 @@ struct OneTimePayChecks {
         expect(p.salary == job.salary && p.rrspRate == 0.05 && p.employerRRSPRate == 0.02, "\(p.salary) \(p.rrspRate) \(p.employerRRSPRate)")
     }
 
+    /// A bonus on its own has QPIP on the bonus, which isn't what a regular pay has. One without any has reached the
+    /// year's maximum, so there's none until January.
+    func bonusAndQPIP() throws {
+        func with(_ s: PayStatement, qpip: Cents) -> PayStatement {
+            var s = s
+            s.items.append(PayItem(name: "RQAP", kind: .qpip, amount: qpip))
+            s.net = s.computedNet
+            return s
+        }
+        var d = household()
+        try file(with(pay(Day(2026, 10, 30), [("Regular", 300_000)], tax: 60_000), qpip: 1_290), in: &d)
+        let day = Day(2026, 11, 6)
+        let bonus = pay(day, [("Boni", 1_000_000)], tax: 400_000, rrsp: 0, premiums: 0)
+        var more = d
+        try file(with(bonus, qpip: 4_300), in: &more)
+        expect(coming(more, after: day).allSatisfy { $0.total(.qpip) == 1_290 }, "\(coming(more, after: day).map { $0.total(.qpip) })")
+        try file(bonus, in: &d)
+        expect(coming(d, after: day).allSatisfy { $0.total(.qpip) == 0 }, "\(coming(d, after: day).map { $0.total(.qpip) })")
+        let january = d.pays(through: Day(2027, 1, 31)).values.map(\.pay).filter { $0.payDate.year == 2027 }
+        expect(!january.isEmpty && january.allSatisfy { $0.total(.qpip) == 1_290 }, "\(january.map { $0.total(.qpip) })")
+    }
+
     /// A file saved when a bonus was still taken for salary is put right when it's opened, once.
     func correctedOnOpening() throws {
         // As it was saved then: a salary step of the whole gross on the pay day, and rates out of that gross.
