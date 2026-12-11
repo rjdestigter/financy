@@ -132,6 +132,30 @@ struct WithdrawalChecks {
         expect(p.balance(pot, on: p.through) == 5_000_000 - 1_200_000 - held(p), "and no more came out of the RRSP")
     }
 
+    /// A LIRA is locked in: nothing of yours takes money out of it until it's moved to a LIF. (#91)
+    func lockedIn() {
+        for amount in Amount.allCases {
+            var (d, chequing, pot) = household(.lira, 5_000_000)
+            let rule = schedule(&d, from: pot, to: chequing, 500_000, amount, monthly: true)
+            _ = schedule(&d, from: chequing, to: nil, 900_000)
+            expect(d.isLockedIn(d.rules.first { $0.id == rule }!), "\(amount): Scheduled says so")
+            let p = ProjectionEngine.project(d, today: today, months: 6)
+            expect(p.balance(pot, on: p.through) == 5_000_000, "\(amount): \(p.balance(pot, on: p.through) ?? -1) left of it")
+            expect(!p.items.contains { $0.source == .rule(rule) }, "\(amount): and nothing's listed")
+        }
+        // A bill set to be paid from it comes out of the everyday account.
+        var (d, chequing, pot) = household(.lira, 5_000_000)
+        _ = schedule(&d, from: pot, to: nil, 400_000)
+        let p = ProjectionEngine.project(d, today: today, months: 2)
+        expect(p.balance(pot, on: p.through) == 5_000_000 && p.balance(chequing, on: p.through) == 600_000, "the bill is paid from chequing")
+        // To a LIF it all goes, with no tax.
+        var (e, _, lira) = household(.lira, 5_000_000)
+        let lif = add(to: &e, "LIF", .investment, 0, .lif)
+        let move = schedule(&e, from: lira, to: lif, 0, .everything)
+        let q = ProjectionEngine.project(e, today: today, months: 1 + 1)
+        expect(!e.isLockedIn(e.rules.first { $0.id == move }!) && q.balance(lif, on: january) == 5_000_000 && held(q) == 0, "into a LIF")
+    }
+
     /// With no plan, the same tax is held back from a set amount as from everything in the account.
     func withoutAPlan() {
         let each = [Amount.fixed, .everything].map { amount -> Cents in

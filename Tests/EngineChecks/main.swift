@@ -333,6 +333,7 @@ run("WithdrawalChecks.billElsewhere") { WithdrawalChecks().billElsewhere() }
 run("WithdrawalChecks.whereverItGoes") { WithdrawalChecks().whereverItGoes() }
 run("WithdrawalChecks.maximumAnywhere") { WithdrawalChecks().maximumAnywhere() }
 run("WithdrawalChecks.paysOffALoan") { WithdrawalChecks().paysOffALoan() }
+run("WithdrawalChecks.lockedIn") { WithdrawalChecks().lockedIn() }
 run("WithdrawalChecks.withoutAPlan") { WithdrawalChecks().withoutAPlan() }
 run("RetirementLimitsChecks.lifMaximum") { RetirementLimitsChecks().lifMaximum() }
 run("RetirementLimitsChecks.lockedIn") { RetirementLimitsChecks().lockedIn() }

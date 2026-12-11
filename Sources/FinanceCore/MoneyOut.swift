@@ -3,7 +3,7 @@ import Foundation
 /// Money leaving an account: the rules it leaves by, and what has left each account so far.
 ///
 /// Everything the forecast takes out of an account is asked for here, so a rule holds for every kind of transfer at
-/// once: what's a withdrawal, a LIF's yearly maximum, a RRIF's yearly minimum, and the tax the
+/// once: what's a withdrawal, a LIRA being locked in, a LIF's yearly maximum, a RRIF's yearly minimum, and the tax the
 /// bank holds back. Looking ahead asks a copy, so it gets the same answer the day itself will.
 public struct MoneyOut {
     /// What was taken out of an account, and the tax held back from it.
@@ -40,10 +40,13 @@ public struct MoneyOut {
         case withdrawal
         /// Between your own accounts with nothing to count: from an RRSP to a RRIF, or from chequing to savings.
         case move
+        /// Not possible: a LIRA is locked in until it's moved to a LIF.
+        case nowhere
     }
 
     /// What money leaving `a` for `b` is. Nil: it pays for something.
     public static func way(from a: Account, to b: Account?) -> Way {
+        if a.registration?.isLockedIn == true { return b?.registration == .lif || b?.registration == .lira ? .move : .nowhere }
         if a.taxedWithdrawals { return b?.taxedWithdrawals == true ? .move : .withdrawal }
         return b?.kind.isCash == true ? .withdrawal : .move
     }
@@ -58,6 +61,7 @@ public struct MoneyOut {
     public mutating func take(_ wanted: Cents, from a: Account, to b: Account?, holding balance: Cents, year: Int,
                               isScheduled: Bool = false) -> Taken {
         let way = Self.way(from: a, to: b)
+        guard way != .nowhere else { return Taken(gross: 0) }
         var taken = Taken(gross: wanted, isWithdrawal: way == .withdrawal)
         if a.stopsAtZero, taken.gross > max(0, balance) { taken.gross = max(0, balance); taken.cut = .empty }
         guard way == .withdrawal else { return taken }
@@ -83,8 +87,9 @@ public struct MoneyOut {
     }
 
     /// The most that can come out of `a` with `balance` in it, for at least `net` to arrive in a bank account. Less
-    /// when there isn't enough, or a LIF's yearly maximum is reached.
+    /// when there isn't enough, or a LIF's yearly maximum is reached, and nothing from a LIRA.
     public func gross(for net: Cents, from a: Account, holding balance: Cents, year: Int) -> Cents {
+        guard a.registration?.isLockedIn != true else { return 0 }
         let wanted = a.taxedWithdrawals ? RetirementDrawdown.grossFor(net: net, untaxed: stillOwing(a, year)) : net
         return min(balance, wanted, room(a, year) ?? balance)
     }
@@ -132,4 +137,12 @@ extension Account {
     /// Nothing more can come out once it's empty: investments, and an RRSP or the like kept as savings. Other savings can
     /// go below zero, which is how a forecast says it's short.
     var stopsAtZero: Bool { kind == .investment || taxedWithdrawals }
+}
+
+extension AppData {
+    /// Whether an item would take money out of a locked-in account, so the forecast moves nothing.
+    public func isLockedIn(_ r: RecurringRule) -> Bool {
+        guard r.direction != .income, let from = account(r.accountID) else { return false }
+        return MoneyOut.way(from: from, to: r.direction == .transfer ? account(r.toAccountID) : nil) == .nowhere
+    }
 }

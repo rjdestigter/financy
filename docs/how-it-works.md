@@ -267,7 +267,8 @@ forecast is literal:
   after with **Keep It** and **Put It Back** (which restores the plan and your recurring items as they were).
 - **The accounts money can come from** (`moveCandidates`), in the order the app suggests them: other chequing, savings,
   investments outside a plan, RRSPs (and RRIFs, LIFs and FHSAs), then TFSAs. A LIRA is locked in, so it isn't
-  suggested; change it to a LIF in Settings once it's been moved to one. Money leaving an RRSP, RRIF, LIF or FHSA is a
+  suggested, and nothing scheduled takes money out of it except a move to a LIF or another LIRA; Scheduled says so.
+  Change it to a LIF in Settings once it's been moved to one. Money leaving an RRSP, RRIF, LIF or FHSA is a
   withdrawal wherever it goes (`MoneyOut.way`), unless that's another account of those kinds: it's all income, with tax
   held back by the bank; from 65, one from an RRSP, RRIF or LIF counts as pension income too. A transfer brings what's
   left after tax. A bill, card or mortgage payment is made in full, with the tax taken on top.

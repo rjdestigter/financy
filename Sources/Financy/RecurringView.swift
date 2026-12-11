@@ -404,9 +404,9 @@ struct RuleEditor: View {
         store.data.resolvedRetirement.flatMap { store.data.everydayAccount($0)?.name } ?? "your everyday account"
     }
 
-    /// With a plan, a transfer to or from the everyday account can move what's needed.
+    /// With a plan, a transfer to or from the everyday account can move what's needed, unless the money's locked in.
     func canBeAsNeeded(_ r: RecurringRule) -> Bool {
-        guard r.direction == .transfer, let plan = store.data.resolvedRetirement,
+        guard r.direction == .transfer, !store.data.isLockedIn(r), let plan = store.data.resolvedRetirement,
               let everyday = store.data.everydayAccount(plan)?.id else { return false }
         return r.accountID == everyday || r.toAccountID == everyday
     }
@@ -496,6 +496,10 @@ struct RuleEditor: View {
                 }
 
                 PageSection(title: "Amount") {
+                    if store.data.isLockedIn(r) {
+                        Text("The money in \(store.data.account(r.accountID)?.name ?? "this account") is locked in until it's moved to a LIF, so the forecast \(r.direction == .transfer ? "moves nothing" : "pays this from \(everydayName)").")
+                            .font(Typo.body).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(.bottom, 12)
+                    }
                     if let job = store.data.job(forRule: r.id) {
                         // Pay deposits come from the pay calculator and your statements.
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
