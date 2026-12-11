@@ -374,6 +374,9 @@ run("BudgetCountsChecks.savingsTransferIsSetAside") { BudgetCountsChecks().savin
 run("BudgetCountsChecks.historyStartsAtFirstTransaction") { BudgetCountsChecks().historyStartsAtFirstTransaction() }
 run("BudgetCountsChecks.potsStopAtTheMonth") { BudgetCountsChecks().potsStopAtTheMonth() }
 run("BudgetCountsChecks.entriesMatchTheRow") { BudgetCountsChecks().entriesMatchTheRow() }
+run("BudgetPaymentChecks.oneRowForEachPayment") { BudgetPaymentChecks().oneRowForEachPayment() }
+run("BudgetPaymentChecks.demoRowsAddUp") { BudgetPaymentChecks().demoRowsAddUp() }
+run("BudgetPaymentChecks.untilPayday") { BudgetPaymentChecks().untilPayday() }
 run("BudgetForecastChecks.followsThePlan") { BudgetForecastChecks().followsThePlan() }
 run("BudgetForecastChecks.atYourPace") { BudgetForecastChecks().atYourPace() }
 run("BudgetForecastChecks.cashCheck") { BudgetForecastChecks().cashCheck() }

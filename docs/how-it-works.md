@@ -79,7 +79,8 @@ Paths are from the repository's top folder.
     the Pay screen shows its taxes from the year it starts. Statements go to the job whose employer or deposit item
     they name (`filePayStatement`).
     A split transaction counts each line (`LineItem`) under its own category; what the lines don't cover stays under
-    the transaction's category (`Transaction.allocations`). `BudgetEngine.entries` lists what's behind a budget row.
+    the transaction's category (`Transaction.allocations`). `BudgetEngine.entries` lists what's behind a budget row,
+    and `fixedPayments` puts those of the fixed categories together, one row for each payment.
   - `Bills`: utility bills. A recurring item can have a bill template: meters (kWh, GJ, m³) with typical use for
     each month, and lines worked out per unit, per day, both, the same each bill, or as a tax on the other lines,
     optionally ending on a date (a promotion). The bills you receive are kept on the item. The payment a bill is
