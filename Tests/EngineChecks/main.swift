@@ -71,6 +71,14 @@ run("MortgageTests.extrasPayOffEarlier") { MortgageTests().extrasPayOffEarlier()
 run("ImportTests.parsesAccountColumnCSV") { try ImportTests().parsesAccountColumnCSV() }
 run("ImportTests.importMatchesAndDedupes") { try ImportTests().importMatchesAndDedupes() }
 run("ImportTests.csvQuotes") { ImportTests().csvQuotes() }
+run("PayeeRuleChecks.ruleFromAPayee") { PayeeRuleChecks().ruleFromAPayee() }
+run("PayeeRuleChecks.newRuleFilesItsMatches") { PayeeRuleChecks().newRuleFilesItsMatches() }
+run("PayeeRuleChecks.newRuleWithNoMatches") { PayeeRuleChecks().newRuleWithNoMatches() }
+run("PayeeRuleChecks.newRuleForATransfer") { PayeeRuleChecks().newRuleForATransfer() }
+run("PayeeRuleChecks.reapplyInOrder") { PayeeRuleChecks().reapplyInOrder() }
+run("PayeeRuleChecks.reapplyToOneAccount") { PayeeRuleChecks().reapplyToOneAccount() }
+run("PayeeRuleChecks.reapplyWithNoMatches") { try PayeeRuleChecks().reapplyWithNoMatches() }
+run("PayeeRuleChecks.filingChangesNothingElse") { PayeeRuleChecks().filingChangesNothingElse() }
 run("StatementChecks.readsTheTaggedForm") { try StatementChecks().readsTheTaggedForm() }
 run("StatementChecks.readsTheXMLForm") { try StatementChecks().readsTheXMLForm() }
 run("StatementChecks.importsAndSetsBalances") { try StatementChecks().importsAndSetsBalances() }
