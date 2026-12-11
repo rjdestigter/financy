@@ -107,6 +107,11 @@ public struct RetirementPlan: Codable, Hashable, Sendable {
     public func birthday(_ age: Int) -> Day {
         Day(birth.year + age, birth.month, min(birth.day, Day.daysIn(birth.year + age, birth.month)))
     }
+    /// The last year of age the plan runs through: the age you plan to, or today's age once you've reached it.
+    public func lastAge(today: Day) -> Int { max(lifeExpectancy, age(on: today)) }
+    /// Where the plan stops: the birthday after `lastAge`. Play, planGaps, suggestTransfers, moneyLasts and the
+    /// forecast's runsOut all stop here. (`retirementProjectionMonths` and the screens' `lastAge` are other rules.)
+    public func endDay(today: Day) -> Day { birthday(lastAge(today: today) + 1) }
     public var retireDay: Day { retireDate ?? birthday(retireAge) }
     /// The day the home's sold.
     public func saleDay(_ hs: HomeSale) -> Day { hs.date ?? birthday(hs.age) }

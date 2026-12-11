@@ -28,6 +28,15 @@ struct PlanEndChecks {
         return (d, chq, tfsa.id)
     }
 
+    /// The plan's last age and end day: the age planned to, or today's once it's reached.
+    func endDay() {
+        for (le, last, end) in [(69, 70, Day(2027, 1, 1)), (70, 70, Day(2027, 1, 1)), (71, 71, Day(2028, 1, 1))] {
+            let plan = household(lifeExpectancy: le, bill: today, inTFSA: 0).data.retirement!
+            expect(plan.lastAge(today: today) == last && plan.endDay(today: today) == end,
+                   "planning to \(le): \(plan.lastAge(today: today)), \(plan.endDay(today: today))")
+        }
+    }
+
     /// At 70, planning to 69 or 70 stops on the 71st birthday, Jan 1, 2027; planning to 71 stops on Jan 1, 2028. A bill
     /// the day before the end counts in everything; one on the end day counts in nothing.
     func everyFeatureStopsOnTheSameDay() {
