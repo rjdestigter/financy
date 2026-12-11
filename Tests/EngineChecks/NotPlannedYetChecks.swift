@@ -128,4 +128,15 @@ struct NotPlannedYetChecks {
                "\(s), scheduled \(b.dayToDayScheduled), at pace \(atPace)")
         expect(forecast.spending(q, in: today) == s.leftThisMonth + s.notPlannedThisMonth + s.paceExtra)
     }
+
+    /// A transfer into savings filed under a day-to-day category isn't spending, so it doesn't make what's not planned
+    /// yet any smaller.
+    func savingsAreNotSpending() {
+        var (h, _) = unplanned()
+        h.data.setPlan(h.fun, to: 2_000, month: today, onlyThisMonth: false)
+        guard let t = h.data.rules.firstIndex(where: { $0.name == "To savings" }) else { return expect(false, "no transfer") }
+        h.data.rules[t].categoryID = h.groceries
+        let p = ProjectionEngine.project(h.data, today: today)
+        expect(forecast.spending(p, in: jan) == 65_000, "January: \(forecast.spending(p, in: jan))")
+    }
 }

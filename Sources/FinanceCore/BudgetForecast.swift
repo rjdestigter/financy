@@ -97,10 +97,11 @@ extension ProjectionEngine {
               let account = accounts[accountID] else { return nil }
 
         // Day-to-day spending already scheduled in later months (classes, a membership), by month and category, and
-        // in all, counting payments with no category, as the Budget does.
+        // in all, counting payments with no category, as the Budget does. Money moved into savings isn't spending.
+        let scope = BudgetScope(data)
         var scheduled: [Day: [UUID: Cents]] = [:]
         var scheduledAll: [Day: Cents] = [:]
-        for it in rest where it.date > month.lastOfMonth {
+        for it in rest where it.date > month.lastOfMonth && scope.savingsTransfer(it) == nil {
             for a in it.allocations {
                 guard let c = a.categoryID else {
                     if case .rule = it.source, !it.isTransfer && a.amount < 0 { scheduledAll[it.date.firstOfMonth, default: 0] += -a.amount }
