@@ -157,6 +157,7 @@ struct RecurringView: View {
         else if r.amountFromBills { parts.append("from its bills") }
         else if case .seasonal = r.amount { parts.append("varies by season") }
         else if case .steps = r.amount { parts.append("changes over time") }
+        else if r.amountVaries == true { parts.append("amount varies") }
         if store.data.account(r.accountID)?.kind == .creditCard || r.direction == .transfer {
             parts.append(r.direction == .transfer ? "to \(store.accountName(r.toAccountID))" : store.accountName(r.accountID))
         }
@@ -534,6 +535,17 @@ struct RuleEditor: View {
                         }
                     } else {
                         AmountEditor(amount: rule.amount, history: history.map { abs($0.amount) })
+                        if case .fixed = r.amount, !r.isEstimate {
+                            Toggle(isOn: Binding(get: { r.amountVaries == true },
+                                                 set: { rule.wrappedValue.amountVaries = $0 ? true : nil })) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("This is about what it comes to").font(Typo.body)
+                                    Text("For a bill whose amount varies. A payment near this amount on your statement still matches.")
+                                        .font(Typo.secondary).foregroundStyle(Palette.mute)
+                                }
+                            }
+                            .toggleStyle(.checkbox).padding(.top, 12)
+                        }
                         if canBeAsNeeded(r) {
                             LinkButton(title: "Make it as needed") { rule.wrappedValue.asNeeded = true; rule.wrappedValue.rises = nil }
                                 .padding(.top, 8)

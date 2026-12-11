@@ -230,6 +230,7 @@ extension AppData {
     public mutating func migrate() {
         if version < 2 { buildCategoryTree() }
         if version < 3 { addMortgageParts() }
+        if version < 4 { makeFoundEstimatesBills() }
         version = AppData.currentVersion
         // Files from before provinces were a setting were all worked out for Alberta.
         if settings.province == nil { settings.province = .alberta }

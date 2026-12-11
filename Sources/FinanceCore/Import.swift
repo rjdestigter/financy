@@ -335,7 +335,7 @@ public enum Importer {
         for r in data.rules where r.isActive {
             let side: Bool = r.accountID == t.accountID || (r.direction == .transfer && r.toAccountID == t.accountID && false)
             guard side else { continue }
-            var loose: Bool = { if case .fixed = r.amount { return r.isEstimate } else { return true } }()
+            var loose: Bool = r.matchesRoughly
             // A utility bill is expected at the bill's amount once it's arrived, otherwise roughly at the estimate.
             let received = r.amountFromBills ? r.billsByPayment(calendar: cal) : [:]
             if r.amountFromBills { loose = true }

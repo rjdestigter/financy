@@ -28,6 +28,14 @@ public struct RegularItem: Identifiable, Hashable, Sendable {
     public var timesSeen: Int { transactionIDs.count }
     /// Seen three times or more. Twice, a year or a month apart, may be chance.
     public var isSure: Bool { timesSeen >= 3 }
+    /// Everyday spending rather than a bill: something different each time, every week or two, like a weekly shop.
+    /// A bill that varies (hydro, a phone) comes monthly or less often.
+    public var isEverydaySpending: Bool { varies && Self.isEveryday(direction, schedule.recurrence) }
+    /// Whether something that varies, paid this often, is everyday spending.
+    static func isEveryday(_ direction: Direction, _ recurrence: Recurrence) -> Bool {
+        guard direction == .expense, case .weekly(let weeks, _) = recurrence else { return false }
+        return weeks <= 2
+    }
     /// What it comes to in a year, positive.
     public var yearly: Cents { amount * (schedule.recurrence.perYear ?? 1) }
 }
@@ -207,8 +215,8 @@ public enum RegularItems {
             let expected = schedule.occurrences(from: low.adding(days: -window), through: high.adding(days: window), calendar: calendar)
                 .filter { !taken.contains(rule.id, $0) }
             var free = [Bool](repeating: true, count: expected.count)
-            // As near as a statement's row has to be to match: roughly for an estimate, closely otherwise.
-            let loose: Bool = { if case .fixed = rule.amount { return rule.isEstimate } else { return true } }()
+            // As near as a statement's row has to be to match: roughly when the amount varies, closely otherwise.
+            let loose: Bool = rule.matchesRoughly
             for t in mine {
                 var pick: Int?
                 for (i, o) in expected.enumerated() where free[i] {

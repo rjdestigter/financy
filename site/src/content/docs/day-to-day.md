@@ -54,6 +54,8 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
   before or after, as you choose.
 - Spending estimates, such as groceries, are kept apart from fixed bills. Once you plan day-to-day spending on the
   Budget, the forecast spends your plan instead.
+- A bill that isn't the same each time, such as hydro, is still a bill. Tick **This is about what it comes to** and a
+  payment near its amount on your statement still matches. Bills found in your downloads have it ticked for you.
 - Pay worked out on the Pay screen shows what its next deposit will be.
 - Monthly totals in and out.
 

@@ -408,6 +408,11 @@ run("BudgetForecastChecks.planLessAfterCovering") { BudgetForecastChecks().planL
 run("BudgetForecastChecks.cashCheckAfterCovering") { BudgetForecastChecks().cashCheckAfterCovering() }
 run("BudgetForecastChecks.lastDayOfMonth") { BudgetForecastChecks().lastDayOfMonth() }
 run("BudgetForecastChecks.oneTimeEstimatesStay") { BudgetForecastChecks().oneTimeEstimatesStay() }
+run("VaryingBillChecks.staysABill") { VaryingBillChecks().staysABill() }
+run("VaryingBillChecks.matchesRoughly") { VaryingBillChecks().matchesRoughly() }
+run("VaryingBillChecks.weeklyShopIsSpending") { VaryingBillChecks().weeklyShopIsSpending() }
+run("VaryingBillChecks.olderFile") { VaryingBillChecks().olderFile() }
+run("VaryingBillChecks.breakdownMakesABill") { VaryingBillChecks().breakdownMakesABill() }
 run("DayToDayChecks.onlySpendingInEffectToday") { DayToDayChecks().onlySpendingInEffectToday() }
 run("DayToDayChecks.endsOnItsLastPaymentDay") { DayToDayChecks().endsOnItsLastPaymentDay() }
 run("DayToDayChecks.demoIsItsWeeklyEstimate") { DayToDayChecks().demoIsItsWeeklyEstimate() }

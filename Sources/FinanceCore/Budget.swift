@@ -335,7 +335,7 @@ extension AppData {
         return out
     }
 
-    /// Payments the schedule makes at least monthly, for a known amount: what makes a category fixed.
+    /// Bills the schedule pays at least monthly, whether or not the amount varies: what makes a category fixed.
     var regularRuleIDs: Set<UUID> {
         Set(rules.filter { r in
             r.isActive && !r.isEstimate && r.direction != .income && (r.schedule.recurrence.perYear ?? 0) >= 12
