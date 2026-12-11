@@ -628,15 +628,12 @@ final class Store {
     }
     var mainAccount: Account? { data.accounts.first { $0.kind == .chequing } }
 
-    func currentBalance(_ a: Account) -> Cents {
-        projection.daily[a.id]?.first?.balance ?? ProjectionEngine.currentBalance(a, data.transactions, today: today)
-    }
-
-    var netWorth: Cents { data.accounts.reduce(0) { $0 + currentBalance($1) } }
+    /// An account's balance today: the forecast's at the end of today (`AppData.balanceToday`).
+    func currentBalance(_ a: Account) -> Cents { data.balanceToday(a, projection, today: today) }
 
     /// Sum of what's owed on cards, as a positive number.
-    var cardsOwed: Cents { -data.accounts.filter { $0.kind == .creditCard }.reduce(0) { $0 + min(currentBalance($1), 0) } }
-    var cashOnHand: Cents { cashAccounts.filter(\.includeInCash).reduce(0) { $0 + currentBalance($1) } }
+    var cardsOwed: Cents { data.cardsOwed(projection, today: today) }
+    var cashOnHand: Cents { data.cashOnHand(projection, today: today) }
 
     /// A binding to one item of a list in the data, looked up by id on every read and write.
     /// A binding that holds an array index crashes when the item is deleted while a view still shows it.
