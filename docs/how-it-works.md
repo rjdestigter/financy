@@ -63,7 +63,7 @@ Paths are from the repository's top folder.
     pace, the rest of this month is spent at your pace instead, if that's more. Plans a year out and more rise with
     inflation. `BudgetEngine.cashCheck` compares chequing's lowest point with its
     low-balance alert and works out how much less to plan this month to stay above it (planning less can't take off
-    what's not planned yet unless it plans the month at nothing, so otherwise it says that instead), and `planEffect` shows what a plan you're typing does to
+    what's not planned yet, so then it says that instead), and `planEffect` shows what a plan you're typing does to
     the lowest point.
   - `MortgageSplitter`: each regular mortgage payment, once it's recorded (marked paid, recorded automatically or imported),
     is split into Interest, Principal and Property tax lines (`AppData.splitMortgagePayments`). The split comes from
