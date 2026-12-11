@@ -66,7 +66,9 @@ Paths are from the repository's top folder.
     hold once they're reached. The employer's RRSP match is a taxable benefit and an RRSP contribution, so it comes off
     taxable income. A statement's year-to-date figures set where the year stands. A statement between pay
     days (a bonus on its own, back pay) counts in the year and the budget (`allPays(of:through:)`), but isn't one of
-    the scheduled pays (`pays(of:through:)`). Checked against the 20 statements
+    the scheduled pays (`pays(of:through:)`). The salary and RRSP rates come from the newest statement's regular pay:
+    a line named as a bonus or back pay, in English or French, is one-time (`PayItem.isOneTimePay`) and isn't forecast
+    again. Any other name is regular pay. Checked against the 20 statements
     of 2026: tax, CPP, CPP2 and EI to the cent on 16, within a cent on the rest. The pay deposit's recurring item
     follows the forecast in the projection and matching, and the payroll categories are planned from it on the
     Budget screen. `taxEstimate(year:)` gives the year's tax against what's withheld, for the Pay screen, across every

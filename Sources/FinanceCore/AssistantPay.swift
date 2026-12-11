@@ -125,8 +125,11 @@ extension AppData {
         updateJob(j) { p in
             if let old = p.statements.firstIndex(where: { $0.payDate == s.payDate }) {
                 replaced = true
-                s.id = p.statements[old].id
-                if s.document == nil { s.document = p.statements[old].document }
+                let was = p.statements[old]
+                s.id = was.id
+                // Put right as only a bonus or back pay: the salary learned from it as regular pay goes.
+                if s.isOnlyOneTime { p.salary.removeAll { $0.from == was.payDate && $0.gross == was.regularGross } }
+                if s.document == nil { s.document = was.document }
                 p.statements[old] = s
             } else {
                 p.statements.append(s)

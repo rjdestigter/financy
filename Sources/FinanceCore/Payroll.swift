@@ -68,7 +68,25 @@ public struct PayItem: Codable, Hashable, Sendable, Identifiable {
     /// Insurance premiums and wellness or spending accounts don't.
     public var isInsurable: Bool {
         guard kind == .benefit else { return kind == .earning }
-        return namesRRSP || Catalog.key(name).contains("bonus")
+        return namesRRSP || namesBonus
+    }
+    var namesBonus: Bool { Catalog.key(name).contains("bonus") }
+    /// Pay that isn't expected again, going by its name: a bonus or back pay, in English or French. Any other name is
+    /// regular pay: sabbatical and vacation take the place of it, and overtime and commission come again.
+    public var isOneTimePay: Bool {
+        guard kind == .earning else { return false }
+        if namesBonus { return true }
+        let k = Catalog.key(name.folding(options: .diacriticInsensitive, locale: nil))
+        let words = Set(k.split(separator: " ").map(String.init))
+        if !words.isDisjoint(with: ["backpay", "retro", "boni", "bonis", "bonification", "bonifications"]) { return true }
+        if words.contains(where: { $0.hasPrefix("retroacti") }) { return true }
+        // "Prime" is a bonus, but a "prime de quart" is a shift premium, and a "rappel au travail" is call-back pay.
+        if k == "prime" || k == "primes" { return true }
+        if " \(k) ".contains(" call back pay ") { return false }
+        return ["back pay", "prime annuelle", "prime de rendement", "prime au rendement", "prime de performance", "prime de fin d annee",
+                "prime de signature", "prime d embauche", "prime exceptionnelle",
+                "rappel de salaire", "rappel de paie", "rappel de paye", "rappel de traitement",
+                "arrieres de salaire", "arriere de salaire", "arrieres de paie", "arrieres de paye"].contains { " \(k) ".contains(" \($0) ") }
     }
     /// The employer's RRSP contribution: a taxable benefit that also counts as your own RRSP contribution.
     public var isEmployerRRSP: Bool { kind == .benefit && namesRRSP }
@@ -101,6 +119,10 @@ public struct PayStatement: Codable, Hashable, Sendable, Identifiable {
 
     public func total(_ kind: PayItemKind) -> Cents { items.filter { $0.kind == kind }.reduce(0) { $0 + $1.amount } }
     public var gross: Cents { total(.earning) }
+    /// Gross pay without a bonus or back pay: what the next pay can be expected to have.
+    public var regularGross: Cents { items.filter { $0.kind == .earning && !$0.isOneTimePay }.reduce(0) { $0 + $1.amount } }
+    /// Only a bonus or back pay: it says nothing about a regular pay.
+    var isOnlyOneTime: Bool { gross > 0 && regularGross == 0 }
     public var deductions: Cents { items.filter(\.kind.isDeduction).reduce(0) { $0 + $1.amount } }
     public var benefits: Cents { total(.benefit) }
     /// Gross less everything taken off: what should have been deposited.
@@ -182,17 +204,41 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
         statements.filter { !taken.contains($0.id) && abs($0.payDate.days(until: d)) <= 4 }.min { abs($0.payDate.days(until: d)) < abs($1.payDate.days(until: d)) }
     }
 
-    /// Learns the salary and RRSP rates from the newest statement.
+    /// Learns the salary and RRSP rates from the newest statement with regular pay. A bonus or back pay isn't part of
+    /// the salary. RRSP taken off one is in the same line as the rest, so a statement without any sets the rates, when
+    /// there is one.
     public mutating func learn() {
-        guard let s = statements.max(by: { $0.payDate < $1.payDate }), s.gross > 0 else { return }
-        let regular = s.gross
+        let paid = statements.filter { $0.regularGross > 0 }.sorted { $0.payDate > $1.payDate }
+        guard let s = paid.first else { return }
+        let regular = s.regularGross
         if gross(on: s.payDate) != regular {
             salary.removeAll { $0.from >= s.payDate }
             salary.append(SalaryStep(from: s.payDate, gross: regular))
             salary.sort { $0.from < $1.from }
         }
-        rrspRate = Double(s.total(.rrsp)) / Double(regular)
-        employerRRSPRate = Double(s.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }) / Double(regular)
+        let r = paid.first { $0.gross == $0.regularGross } ?? s
+        rrspRate = Double(r.total(.rrsp)) / Double(r.regularGross)
+        employerRRSPRate = Double(r.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }) / Double(r.regularGross)
+    }
+
+    /// Puts right a job saved when a bonus or back pay was still taken for salary. Filing such a statement left a salary
+    /// step of its whole gross on its pay day, and the newest statement set the rates. Nothing set by hand is touched:
+    /// the gross and rates can be set only until a statement takes over, and a job with no regular pay on any statement,
+    /// whose gross could be yours, is left as it is.
+    mutating func takeOneTimePayOutOfSalary() {
+        guard statements.contains(where: { $0.regularGross > 0 }) else { return }
+        let oneTime = statements.filter { $0.gross != $0.regularGross }.sorted { $0.payDate < $1.payDate }
+        guard let last = oneTime.last else { return }
+        var relearn = !statements.contains { $0.payDate > last.payDate }
+        for s in oneTime {
+            guard let i = salary.firstIndex(where: { $0.from == s.payDate && $0.gross == s.gross }) else { continue }
+            salary.remove(at: i)
+            if s.regularGross > 0, gross(on: s.payDate) != s.regularGross {
+                salary.insert(SalaryStep(from: s.payDate, gross: s.regularGross), at: i)
+            }
+            relearn = true
+        }
+        if relearn { learn() }
     }
 }
 
@@ -459,18 +505,21 @@ public enum PayrollEngine {
         return (c(fedYear / p) + c(provYear / p), c(cppC), c(cpp2C), c(eiC))
     }
 
-    /// The newest statement of the same kind (mid-month or month-end), as the pattern for a future pay.
+    /// The newest statement of the same kind (mid-month or month-end), as the pattern for a future pay. One with only a
+    /// bonus or back pay isn't a pattern: it often has none of the usual deductions.
     static func pattern(_ p: PayrollProfile, monthEnd: Bool) -> [PayStatement] {
-        let same = p.statements.filter { $0.isMonthEnd == monthEnd }.sorted { $0.payDate > $1.payDate }
-        return same.isEmpty ? p.statements.sorted { $0.payDate > $1.payDate } : same
+        let newest = p.statements.filter { !$0.isOnlyOneTime }.sorted { $0.payDate > $1.payDate }
+        let same = newest.filter { $0.isMonthEnd == monthEnd }
+        return same.isEmpty ? newest : same
     }
 
     /// QPIP on a pay with no statement. It isn't worked out yet, so it's what the newest statement up to that pay in
     /// its year had: unlike a benefit premium it's on every pay, and it stops for the rest of the year once the year's
     /// maximum is reached, so a newer statement without it means none until January. A pay before any statement of
-    /// its year, or in a later year, has it at what it last was.
+    /// its year, or in a later year, has it at what it last was. A bonus on its own has its own amount of it, so that
+    /// isn't carried, but one without any means the maximum too.
     static func qpip(_ p: PayrollProfile, payDate: Day) -> [PayItem] {
-        let newest = p.statements.sorted { $0.payDate > $1.payDate }
+        let newest = p.statements.filter { !$0.isOnlyOneTime || $0.total(.qpip) == 0 }.sorted { $0.payDate > $1.payDate }
         func premiums(_ s: PayStatement) -> [PayItem] {
             s.items.filter { $0.kind == .qpip && $0.amount > 0 }.map { PayItem(name: $0.name, kind: .qpip, amount: $0.amount) }
         }
@@ -484,7 +533,7 @@ public enum PayrollEngine {
     public static func forecast(_ p: PayrollProfile, payDate: Day, ytd: PayYearToDate, startsOn: Day? = nil, province: Province) -> PayStatement {
         let gross = p.forecastGross(on: payDate, startsOn: startsOn)
         let recent = pattern(p, monthEnd: payDate.day > 20)
-        var items: [PayItem] = [PayItem(name: recent.first?.items.first { $0.kind == .earning }?.name ?? "Regular",
+        var items: [PayItem] = [PayItem(name: recent.first?.items.first { $0.kind == .earning && !$0.isOneTimePay }?.name ?? "Regular",
                                         kind: .earning, amount: gross)]
         let rrsp = c(d(gross) * p.rrspRate)
         if rrsp > 0 { items.append(PayItem(name: recent.first?.items.first { $0.kind == .rrsp }?.name ?? "RRSP", kind: .rrsp, amount: rrsp)) }
@@ -521,7 +570,8 @@ public enum PayrollEngine {
 
     /// Every pay from the first statement's year through `through`. `scheduled` has one for each pay day, keyed by its
     /// scheduled date: the statement where there is one, otherwise the forecast. `between` has the statements that
-    /// aren't any pay day's: a bonus or back pay paid on a day of its own.
+    /// aren't any pay day's: a bonus or back pay paid on a day of its own. A job whose only statements are those has no
+    /// salary to forecast from, so its other pay days aren't there.
     public static func pays(_ p: PayrollProfile, schedule: Schedule, through: Day, calendar cal: BusinessCalendar,
                             province: Province) -> (scheduled: [Day: (pay: PayStatement, isStatement: Bool)], between: [PayStatement]) {
         guard !p.statements.isEmpty || !p.salary.isEmpty else { return ([:], []) }
@@ -544,7 +594,8 @@ public enum PayrollEngine {
         for d in days {
             if d.date.year != year { year = d.date.year; ytd = PayYearToDate() }
             // Before the newest statement too: a pay whose statement isn't in still counts for the year.
-            let pay = d.statement ?? forecast(p, payDate: d.date, ytd: ytd, startsOn: schedule.start, province: province)
+            guard let pay = d.statement ?? (p.salary.isEmpty ? nil
+                : forecast(p, payDate: d.date, ytd: ytd, startsOn: schedule.start, province: province)) else { continue }
             ytd.add(pay)
             if let nominal = d.nominal { out[nominal] = (pay, d.statement != nil) }
         }
@@ -666,9 +717,9 @@ extension AppData {
     /// For an item that deposits a job's pay, the net pay of its first deposit scheduled on or after `day` (the
     /// statement's once it's in, the pay calculator's until then): what the forecast puts into the account it's paid
     /// into. After the job's last pay, that last one. Nil for an item that isn't a job's pay, or a job with no gross
-    /// or statements to work it out from.
+    /// to work it out from.
     public func netPay(ofRule r: RecurringRule, from day: Day) -> Cents? {
-        guard let job = job(forRule: r.id) else { return nil }
+        guard let job = job(forRule: r.id), !job.salary.isEmpty else { return nil }
         let pays = pays(of: job, through: max(day, r.schedule.start).adding(months: 13))
         let next = pays.filter { $0.key >= day }.min { $0.key < $1.key } ?? pays.max { $0.key < $1.key }
         return next?.value.pay.net
