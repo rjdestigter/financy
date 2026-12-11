@@ -76,7 +76,7 @@ extension AppData {
         var found: [PlayQuestion] = []
         /// Accounts a whole-balance transfer has emptied by a day: they're closed, so they're not offered again.
         func closed(by day: Day) -> Set<UUID> {
-            Set(rules.filter { $0.isActive && $0.wholeBalance == true && $0.schedule.start <= day }.map(\.accountID))
+            Set(rules.filter { $0.isActive && $0.wholeBalance == true && $0.schedule.placedOn <= day }.map(\.accountID))
         }
 
         // Short: the everyday account goes below zero and another account still has money.
