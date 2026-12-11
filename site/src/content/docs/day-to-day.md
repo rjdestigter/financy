@@ -58,6 +58,14 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
   of the estimate, as "Not planned yet": plan $20 of a $650-a-month estimate, and the other $630 is still counted.
   Lower or pause the estimate when your plans are the whole story. A month with no plan of its own spends the
   estimate; a month you plan at nothing spends nothing.
+- Your plans stand in only for estimates that repeat, are running today, and have no category or a day-to-day one.
+  Once you've planned day-to-day spending, any other repeating expense that looks like everyday spending (ticked as
+  an estimate, or with no category or a day-to-day one) says why it's still counted on top of your budget, such as
+  "Counted on top of your budget: filed under Phone, a bill" or "…: starts Dec 14". **Let the Budget Plan This**
+  ticks it as an estimate, starts it today, or files it under a day-to-day category you pick, whichever it needs, and
+  the forecast leaves it out at once. **Keep Both** keeps counting it and stops asking; untick "Count it on top of my
+  budget without asking" on the item to be asked again. A payment filed under a day-to-day plan is spent out of that
+  plan first, so it's only pointed out when it comes to more than the plan by itself.
 - Pay worked out on the Pay screen shows what its next deposit will be.
 - Monthly totals in and out.
 
