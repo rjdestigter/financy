@@ -257,7 +257,8 @@ public enum ProjectionEngine {
                 guard amt != 0 else { continue }
                 if o.actual > through {
                     // Past the end: only counted toward the year's minimum.
-                    if amt > 0, !skipKeys.contains("\(r.id)|\(o.nominal)") {
+                    let id = "\(r.id)|\(o.nominal)"
+                    if amt > 0, !fulfilled.contains(id), !skipKeys.contains(id) {
                         ownByYear[r.accountID, default: [:]][o.actual.year, default: 0] += amt
                     }
                     continue

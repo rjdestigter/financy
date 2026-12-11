@@ -448,10 +448,17 @@ struct ScheduledMovesChecks {
         let later = extra(d, months: 24, through: Day(2028, 6, 5))
         expect(later.isEmpty, "covered by your own, but more comes out over 24 months: \(later)")
 
-        // What doesn't happen after the end doesn't count: skipped ones, ones past the transfer's own end, and ones
-        // that stop when the home's sold.
+        // What doesn't happen after the end doesn't count: skipped ones, ones already marked done, ones past the
+        // transfer's own end, and ones that stop when the home's sold.
         var skips = d
         for m in 8...12 { Manual.skip(rule: rule, nominal: Day(2027, m, 10), in: &skips) }
+        var done = d
+        for m in 8...12 {
+            var t = Transaction(accountID: rrif, date: today, payee: "From the RRIF", amount: -150_000, isTransfer: true)
+            t.ruleID = rule
+            t.fulfills = Day(2027, m, 10)
+            done.transactions.append(t)
+        }
         var ends = d
         ends.rules[ends.rules.count - 1].schedule.end = .on(Day(2027, 7, 31))
         var sells = d
@@ -459,7 +466,7 @@ struct ScheduledMovesChecks {
         sells.accounts.append(home)
         sells.retirement?.homeSale = HomeSale(homeAccountID: home.id, age: 71, stops: [rule])
         sells.retirement?.homeSale?.date = Day(2027, 8, 1)
-        for (name, x) in [("skipped", skips), ("ended", ends), ("home sold", sells)] {
+        for (name, x) in [("skipped", skips), ("done", done), ("ended", ends), ("home sold", sells)] {
             let short = extra(x), long = extra(x, months: 36, through: end)
             expect(!long.isEmpty && short == long, "\(name): \(short) over 12 months, \(long) over 36")
         }
