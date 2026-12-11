@@ -30,6 +30,56 @@ public struct BudgetSpending: Hashable, Sendable {
     /// The first month after this one, in the forecast, with no day-to-day plan of its own: it spends the estimates
     /// themselves, as it will once it comes and still has none.
     public var firstMonthWithoutPlans: Day?
+    /// Repeating expenses that look like day-to-day spending (a spending estimate, or with no category or a day-to-day
+    /// one) but that the forecast counts on top of the plans, and why. Not those you've said to keep
+    /// (`RecurringRule.keptWithBudget`).
+    public var countedOnTop: [UUID: CountedOnTop] = [:]
+    /// This month's day-to-day categories: a spending estimate running today and filed under one, or under none, is one
+    /// the plans stand in for.
+    public var dayToDayCategories: [UUID] = []
+}
+
+/// Why the forecast counts a repeating expense on top of your budget's day-to-day plans, though it looks like
+/// day-to-day spending: each part is one of the forecast's own tests (`BudgetEngine.estimatesReplaced`) it fails.
+public struct CountedOnTop: Hashable, Sendable {
+    /// Not ticked as a spending estimate, so it's forecast as a real payment.
+    public var notAnEstimate = false
+    /// A spending estimate filed under a category that isn't day to day: the category, and its kind in the Budget
+    /// (nil when the Budget doesn't show it, an income category say).
+    public var filedUnder: UUID? = nil
+    public var filedUnderName = ""
+    public var filedUnderKind: BudgetKind? = nil
+    /// Starts after today. Only spending that's running today is replaced.
+    public var startsOn: Day? = nil
+    /// Filed under a day-to-day plan, the forecast spends it out of that plan first, so it's on top only for what's
+    /// more than the plan. It's here only when it comes to more than the plan by itself: the plan's name and amount.
+    public var planName: String? = nil
+    public var planned: Cents = 0
+
+    public init() {}
+
+    /// Each reason in plain words, in the order the forecast asks.
+    public func reasons(today: Day) -> [String] {
+        var out: [String] = []
+        if filedUnder != nil {
+            let kind = switch filedUnderKind { case .fixed: "a bill"; case .setAside: "set aside"; default: "not day to day" }
+            out.append("filed under \(filedUnderName), \(kind)")
+        }
+        if notAnEstimate { out.append("not marked as an estimate") }
+        if let planName { out.append("more than the \(Money.format(planned, decimals: false)) plan for \(planName)") }
+        if let d = startsOn {
+            out.append("starts \(Day.monthNames[d.month - 1]) \(d.day)" + (d.year == today.year ? "" : ", \(d.year)"))
+        }
+        return out
+    }
+
+    /// "Counted on top of your budget: filed under Phone, a bill".
+    public func text(today: Day) -> String {
+        "Counted on top of your budget: " + reasons(today: today).joined(separator: ", and ")
+    }
+
+    /// Letting the budget plan it needs a day-to-day category to file it under.
+    public var needsCategory: Bool { filedUnder != nil }
 }
 
 /// A day-to-day plan for the forecast: the category it's set on, those sharing it, and what's to be spent.
@@ -55,6 +105,69 @@ extension BudgetEngine {
     public static func estimatesReplaced(_ data: AppData, budget b: BudgetMonth, today: Day) -> [RecurringRule] {
         let dayToDay = Set(b.allNodes.filter { $0.kind == .dayToDay }.map(\.id))
         return repeatingEstimates(data, today: today).filter { $0.categoryID.map(dayToDay.contains) ?? true }
+    }
+
+    /// The repeating expenses in the forecast's `items` that look like day-to-day spending (a spending estimate, or with
+    /// no category or a day-to-day one) but aren't among the estimates the plans in `b` replace, and why. One filed
+    /// under a day-to-day plan is spent out of that plan first, so it's here only when it comes to more than the plan.
+    static func countedOnTop(_ data: AppData, items: [ProjectedItem], budget b: BudgetMonth, replaced: Set<UUID>,
+                             today: Day) -> [UUID: CountedOnTop] {
+        let nodes = Dictionary(b.allNodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let plans = b.envelopes.filter { $0.planned > 0 }
+        var byRule: [UUID: [ProjectedItem]] = [:]
+        for it in items { if case .rule(let r) = it.source { byRule[r, default: []].append(it) } }
+        var out: [UUID: CountedOnTop] = [:]
+        for r in data.rules where r.direction == .expense && r.schedule.recurrence.perYear != nil && r.keptWithBudget != true
+            && !replaced.contains(r.id) {
+            guard let its = byRule[r.id], !its.isEmpty else { continue }
+            // One that has ended, with a last payment moved past today, has nothing left for the budget to plan.
+            guard r.runs(on: today, settings: data.settings) || r.schedule.start > today else { continue }
+            let dayToDay = r.categoryID.map { nodes[$0]?.kind == .dayToDay } ?? true
+            guard r.isEstimate || dayToDay else { continue }
+            // A bill with no category of its own whose lines are all filed under categories that aren't day to day (a
+            // breakdown under Phone, say) is a bill to the Budget.
+            if !r.isEstimate, r.categoryID == nil, its.allSatisfy({ $0.allocations.allSatisfy { a in
+                a.categoryID.map { nodes[$0].map { $0.kind != .dayToDay } ?? true } ?? false } }) { continue }
+            var why = CountedOnTop()
+            why.notAnEstimate = !r.isEstimate
+            if !dayToDay, let c = r.categoryID {
+                why.filedUnder = c
+                why.filedUnderName = data.categories.first { $0.id == c }?.name ?? ""
+                why.filedUnderKind = nodes[c]?.kind
+            }
+            if r.schedule.start > today { why.startsOn = r.schedule.start }
+            if dayToDay, let c = r.categoryID, let plan = plans.first(where: { $0.categories.contains(c) }) {
+                guard (r.perMonth(on: today) ?? 0) > plan.planned else { continue }
+                why.planName = plan.node.category.name
+                why.planned = plan.planned
+            }
+            out[r.id] = why
+        }
+        return out
+    }
+}
+
+extension AppData {
+    /// Lets the budget's day-to-day plans stand in for a repeating expense they're counted on top of (`why`, from
+    /// `BudgetSpending.countedOnTop`): ticks it as a spending estimate, starts it today, and files it under `category`,
+    /// a day-to-day one, as each reason needs. Returns what changed, in plain words, or nil when it isn't there.
+    @discardableResult
+    public mutating func letBudgetPlan(_ id: UUID, _ why: CountedOnTop, today: Day, category: UUID? = nil) -> [String]? {
+        guard let i = rules.firstIndex(where: { $0.id == id }) else { return nil }
+        var done: [String] = []
+        if why.notAnEstimate {
+            rules[i].isEstimate = true
+            done.append("it's marked as a spending estimate")
+        }
+        if why.needsCategory, let category, let name = categories.first(where: { $0.id == category })?.name {
+            rules[i].categoryID = category
+            done.append("it's filed under \(name)")
+        }
+        if let d = why.startsOn, d > today {
+            rules[i].schedule.start = today
+            done.append("it starts today instead of \(d.medium)")
+        }
+        return done
     }
 }
 
@@ -162,6 +275,9 @@ extension ProjectionEngine {
         var summary = BudgetSpending(accountID: accountID, replaced: replaced.map(\.id), estimatePerMonth: estimatePerMonth,
                                      plannedThisMonth: b.dayToDayPlanned, leftThisMonth: leftNow.reduce(0) { $0 + $1.amount },
                                      notPlannedPerMonth: notPlanned, notPlannedThisMonth: notPlannedNow, paceExtra: extra)
+        summary.countedOnTop = BudgetEngine.countedOnTop(data, items: items, budget: b, replaced: Set(replaced.map(\.id)),
+                                                         today: today)
+        summary.dayToDayCategories = b.allNodes.filter { $0.kind == .dayToDay }.map(\.id)
         if trim { leftNow = []; notPlannedNow = 0; extra = 0 }
 
         // Plans a year out and more rise with inflation, so a long forecast isn't stuck at today's prices.

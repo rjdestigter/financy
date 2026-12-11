@@ -58,7 +58,15 @@ Paths are from the repository's top folder.
     A plan for one month only is kept in `Category.monthPlans`.
   - `BudgetForecast`: once this month has day-to-day plans, the forecast spends them in place of the repeating
     spending estimates on Scheduled (`BudgetEngine.estimatesReplaced` works out which, and `Projection.budgetSpending`
-    says which it stands in for); one-time estimates, and ones on a few set dates, stay in the forecast. It spends
+    says which it stands in for): repeating ones running today, with no category or a day-to-day one. One-time
+    estimates, ones on a few set dates, ones that start later and ones filed under Bills or Set aside stay in the
+    forecast. Any repeating expense still forecast on top of the plans that looks like day-to-day spending (an
+    estimate, or with no category or a day-to-day one) is listed in `BudgetSpending.countedOnTop` with the tests it
+    fails (`CountedOnTop`: not an estimate, filed under a category that isn't day to day, starts later), and Scheduled
+    says why on its row. One filed under a day-to-day plan is spent out of that plan, so it's listed only when it comes
+    to more than the plan by itself. A bill with no category whose lines are all filed under bills isn't listed, nor
+    is one that has ended with a last payment still to come. `AppData.letBudgetPlan` makes the change that lets the plans replace it;
+    `RecurringRule.keptWithBudget` is "Keep both", which stops it being listed. It spends
     what each plan has left this month, then each later month's plan less what's scheduled in its categories, a week
     at a time and dated the first day of each week, from the account the estimate used (otherwise chequing). While a
     month's plans come to less than the estimates they replace, a month, the forecast also spends the difference, on

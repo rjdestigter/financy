@@ -30,8 +30,13 @@ struct NoCategoryScheduledChecks {
                "day to day still to come: \(before.dayToDayScheduled) to \(b.dayToDayScheduled)")
         expect(before.left - b.left == 10_000, "left: \(before.left) to \(b.left)")
         expect(b.yoursToSpend == before.yoursToSpend && b.fixed == before.fixed, "it isn't a fixed cost")
-        // Nothing about the forecast's own spending changes: the same plans, spent the same way.
-        expect(p.budgetSpending == p0.budgetSpending, "\(String(describing: p.budgetSpending)) vs \(String(describing: p0.budgetSpending))")
+        // Nothing about the forecast's own spending changes: the same plans, spent the same way. Scheduled says the
+        // payment is counted on top of them (`CountedOnTopChecks`).
+        var same = p.budgetSpending
+        let streaming = d.rules.first { $0.name == "Streaming" }!.id
+        expect(same?.countedOnTop.keys.map { $0 } == [streaming], "\(String(describing: same?.countedOnTop))")
+        same?.countedOnTop = [:]
+        expect(same == p0.budgetSpending, "\(String(describing: same)) vs \(String(describing: p0.budgetSpending))")
 
         // Once it's paid with no category, it's counted the same, as spent instead of still to come.
         var paid = d
