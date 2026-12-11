@@ -261,6 +261,23 @@ struct ScheduledMovesChecks {
         expect(!p.items.contains { $0.id.hasPrefix("retire|held|") && $0.date == day }, "no tax held back")
     }
 
+    /// An account a one-time transfer will empty is offered as an answer until the day it's emptied, however early the
+    /// item's "Starts" date is. The app sets that to the day the item is added.
+    func emptiedOnItsDay() {
+        var d = Demo.make(today: today)
+        d.startPlayOver()
+        guard let q = d.nextPlayQuestion(today: today, projection: d.playProjection(today: today)!), q.accounts.count >= 2,
+              let a = d.account(q.accounts[0]), let b = d.account(q.accounts[1]) else { expect(false, "a question with two answers"); return }
+        var r = d.lumpTransfer(from: a, to: b, on: q.date.adding(months: 24), amount: nil, today: today)
+        r.schedule.start = today
+        expect(r.schedule.placedOn == q.date.adding(months: 24), "goes by the day it happens, not \(r.schedule.placedOn)")
+        expect(Schedule(.monthly(.day(1)), start: today).placedOn == today, "a repeating one goes by its start")
+        d.rules.append(r)
+        let again = d.nextPlayQuestion(today: today, projection: d.playProjection(today: today)!)
+        expect(again?.date == q.date && again?.kind == q.kind, "the same question: \(String(describing: again))")
+        expect(again?.accounts.contains(a.id) == true, "\(a.name) isn't offered on \(q.date), two years before it's emptied")
+    }
+
     /// Skipping a transfer of everything in an account leaves the money where it is, lists it as skipped with what it
     /// would have moved, and restoring it moves the money again.
     func skippedWholeBalance() {

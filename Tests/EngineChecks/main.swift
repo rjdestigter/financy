@@ -159,6 +159,7 @@ run("CatalogTests.readsAndChecksReceipts") { try CatalogTests().readsAndChecksRe
 run("CatalogTests.matchesAndSplits") { try CatalogTests().matchesAndSplits() }
 run("CatalogTests.waitsForTheStatement") { try CatalogTests().waitsForTheStatement() }
 run("CatalogTests.linksMergesAndRecordsCash") { try CatalogTests().linksMergesAndRecordsCash() }
+run("CatalogTests.returnsAreNotPurchases") { CatalogTests().returnsAreNotPurchases() }
 run("BillFileTests.readsAndFiles") { try BillFileTests().readsAndFiles() }
 run("BillFileTests.setsUpABillerAndFilesBills") { try BillFileTests().setsUpABillerAndFilesBills() }
 run("BillFileTests.keepsTheBillsDocument") { try BillFileTests().keepsTheBillsDocument() }
@@ -361,6 +362,7 @@ run("ScheduledMovesChecks.asNeeded") { ScheduledMovesChecks().asNeeded() }
 run("ScheduledMovesChecks.playing") { ScheduledMovesChecks().playing() }
 run("ScheduledMovesChecks.changingAnAnswer") { ScheduledMovesChecks().changingAnAnswer() }
 run("ScheduledMovesChecks.wholeBalance") { ScheduledMovesChecks().wholeBalance() }
+run("ScheduledMovesChecks.emptiedOnItsDay") { ScheduledMovesChecks().emptiedOnItsDay() }
 run("ScheduledMovesChecks.workingYearTax") { ScheduledMovesChecks().workingYearTax() }
 run("ScheduledMovesChecks.skippedWholeBalance") { ScheduledMovesChecks().skippedWholeBalance() }
 run("ScheduledMovesChecks.skippedAsNeeded") { ScheduledMovesChecks().skippedAsNeeded() }
@@ -385,6 +387,9 @@ run("BudgetCountsChecks.savingsTransferIsSetAside") { BudgetCountsChecks().savin
 run("BudgetCountsChecks.historyStartsAtFirstTransaction") { BudgetCountsChecks().historyStartsAtFirstTransaction() }
 run("BudgetCountsChecks.potsStopAtTheMonth") { BudgetCountsChecks().potsStopAtTheMonth() }
 run("BudgetCountsChecks.entriesMatchTheRow") { BudgetCountsChecks().entriesMatchTheRow() }
+run("BudgetPaymentChecks.oneRowForEachPayment") { BudgetPaymentChecks().oneRowForEachPayment() }
+run("BudgetPaymentChecks.demoRowsAddUp") { BudgetPaymentChecks().demoRowsAddUp() }
+run("BudgetPaymentChecks.untilPayday") { BudgetPaymentChecks().untilPayday() }
 run("BudgetForecastChecks.followsThePlan") { BudgetForecastChecks().followsThePlan() }
 run("BudgetForecastChecks.atYourPace") { BudgetForecastChecks().atYourPace() }
 run("BudgetForecastChecks.cashCheck") { BudgetForecastChecks().cashCheck() }

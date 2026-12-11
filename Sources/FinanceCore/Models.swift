@@ -456,6 +456,9 @@ public struct Schedule: Codable, Hashable, Sendable {
 extension Schedule {
     /// Happens once, on one date.
     public var isOneTime: Bool { if case .once = recurrence { return true } else { return false } }
+    /// The day that places it in a list or on a timeline: the day a one-time item happens, else the day it starts.
+    /// A one-time item's `start` is only the earliest it may happen, usually the day it was added.
+    public var placedOn: Day { if case .once(let d) = recurrence { return d } else { return start } }
     /// Repeats on a pattern, rather than on dates picked one by one.
     public var repeats: Bool {
         switch recurrence {

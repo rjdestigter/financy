@@ -14,26 +14,44 @@ struct ItemsView: View {
 
     struct Row: Identifiable {
         var item: CatalogItem
+        /// Bought and returned.
+        var history: [Purchase]
         var purchases: [Purchase]
         var id: UUID { item.id }
         var last: Purchase? { purchases.last }
-        var spent: Cents { purchases.reduce(0) { $0 + $1.line.amount } }
+        /// Less what came back for returns.
+        var spent: Cents { history.reduce(0) { $0 + $1.cost } }
         /// Last price against the first, when it was bought more than once.
         var change: Double? {
             guard purchases.count > 1, let f = purchases.first?.unitPrice, let l = purchases.last?.unitPrice, f > 0 else { return nil }
             return l / f - 1
+        }
+
+        init(item: CatalogItem, history: [Purchase]) {
+            self.item = item; self.history = history; purchases = history.filter { !$0.isReturn }
+        }
+
+        /// "Bought 3×, last Dec 5, 2026 at Sobeys", and how often it was returned.
+        var summary: String {
+            let returns = history.filter(\.isReturn)
+            guard let last else {
+                return returns.last.map { "Returned \($0.date.medium) at \($0.payee)" } ?? "Not bought yet"
+            }
+            let bought = "Bought \(purchases.count)×, last \(last.date.medium) at \(last.payee)"
+            return returns.isEmpty ? bought : "\(bought) · Returned \(returns.count)×"
         }
     }
 
     var body: some View {
         let d = store.data
         let q = Catalog.key(search)
-        let rows = d.catalog.map { Row(item: $0, purchases: d.purchases(of: $0.id)) }
+        let rows = d.catalog.map { Row(item: $0, history: d.history(of: $0.id)) }
             .filter { q.isEmpty || Catalog.key($0.item.name).contains(q) || $0.item.aliases.contains { Catalog.key($0).contains(q) } }
             .sorted { ($0.last?.date ?? Day(1900, 1, 1), $0.item.name) > ($1.last?.date ?? Day(1900, 1, 1), $1.item.name) }
         let unlinked = d.unlinkedLines()
         let since = store.today.adding(days: -90)
-        let recent = d.catalog.flatMap { d.purchases(of: $0.id) }.filter { $0.date >= since }
+        let recent = d.catalog.flatMap { d.history(of: $0.id) }.filter { $0.date >= since }
+        let bought = recent.filter { !$0.isReturn }.count
 
         Page(maxWidth: 1000) {
             HStack(spacing: 12) {
@@ -49,8 +67,8 @@ struct ItemsView: View {
 
             StatStrip {
                 KeyStat(label: "Items", value: "\(d.catalog.count)", note: "\(d.catalog.filter { !d.purchases(of: $0.id).isEmpty }.count) bought")
-                KeyStat(label: "Last 90 days", value: Money.format(recent.reduce(0) { $0 + $1.line.amount }, decimals: false),
-                        note: "\(recent.count) purchase\(recent.count == 1 ? "" : "s") of catalogued items")
+                KeyStat(label: "Last 90 days", value: Money.format(recent.reduce(0) { $0 + $1.cost }, decimals: false),
+                        note: "\(bought) purchase\(bought == 1 ? "" : "s") of catalogued items")
                 KeyStat(label: "Not in the catalogue", value: "\(unlinked.count)", note: "Lines on your transactions")
             }
 
@@ -107,8 +125,7 @@ struct CatalogRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(it.name).font(Typo.bodyMedium).foregroundStyle(Palette.ink).lineLimit(1)
                     Text([store.data.category(it.categoryID).map { store.data.path(of: $0.id) } ?? "No category",
-                          row.purchases.isEmpty ? "Not bought yet" : "Bought \(row.purchases.count)×, last \(row.last!.date.medium) at \(row.last!.payee)"]
-                            .joined(separator: " · "))
+                          row.summary].joined(separator: " · "))
                         .font(Typo.secondary).foregroundStyle(Palette.mute).lineLimit(1)
                 }
                 Spacer(minLength: 12)
@@ -120,7 +137,7 @@ struct CatalogRow: View {
                     Text(ItemPrice.text(l, unit: it.unit)).font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
                         .frame(width: 110, alignment: .trailing)
                 }
-                Group { if row.purchases.isEmpty { Text("") } else { MoneyText(cents: row.spent) } }
+                Group { if row.history.isEmpty { Text("") } else { MoneyText(cents: row.spent) } }
                     .frame(width: 90, alignment: .trailing)
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.faint)
                     .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 16)
@@ -134,7 +151,7 @@ struct CatalogRow: View {
 enum ItemPrice {
     /// "$6.49/jug", or the line's amount when there's no quantity.
     static func text(_ p: Purchase, unit: String?) -> String {
-        guard p.line.quantity != nil else { return Money.format(p.line.amount) }
+        guard p.line.quantity != nil else { return Money.format(Int(p.unitPrice)) }
         let u = p.line.unit ?? unit ?? "each"
         return "\(Money.format(Int(p.unitPrice.rounded())))/\(u)"
     }
@@ -185,9 +202,9 @@ struct ItemDetail: View {
             if row.purchases.count > 1 {
                 PriceChart(purchases: row.purchases, unit: it.unit).frame(height: 120)
             }
-            if !row.purchases.isEmpty {
+            if !row.history.isEmpty {
                 VStack(spacing: 0) {
-                    ForEach(Array(row.purchases.reversed().enumerated()), id: \.element.id) { i, p in
+                    ForEach(Array(row.history.reversed().enumerated()), id: \.element.id) { i, p in
                         Button { store.edit(p.transactionID) } label: {
                             HStack(spacing: 12) {
                                 Text(p.date.medium).font(Typo.secondary).foregroundStyle(Palette.mute).frame(width: 100, alignment: .leading)
@@ -196,7 +213,7 @@ struct ItemDetail: View {
                                 if let q = p.line.quantityText { Text(q).font(Typo.secondary).foregroundStyle(Palette.mute) }
                                 Text(ItemPrice.text(p, unit: it.unit)).font(Typo.secondary).foregroundStyle(Palette.mute)
                                     .frame(width: 100, alignment: .trailing)
-                                MoneyText(cents: p.line.amount, weight: .regular, size: 12).frame(width: 80, alignment: .trailing)
+                                MoneyText(cents: p.cost, weight: .regular, size: 12).frame(width: 80, alignment: .trailing)
                             }
                             .frame(minHeight: 28)
                             .contentShape(Rectangle())

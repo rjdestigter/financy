@@ -102,11 +102,11 @@ struct PlayPlan: View {
         let ids = Set(accounts.map(\.id))
         return store.data.rules.filter { r in
             guard r.isActive, r.direction == .transfer, ids.contains(r.accountID), r.toAccountID.map(ids.contains) == true else { return false }
-            if r.schedule.isOneTime { return r.schedule.start >= today }
+            if r.schedule.isOneTime { return r.schedule.placedOn >= today }
             if case .on(let e) = r.schedule.end, e < today { return false }
             return true
         }
-        .sorted { (max($0.schedule.start, today), $0.name) < (max($1.schedule.start, today), $1.name) }
+        .sorted { (max($0.schedule.placedOn, today), $0.name) < (max($1.schedule.placedOn, today), $1.name) }
     }
 
     func prepared(_ key: String, _ list: [Account]) -> PlayBox {
@@ -266,7 +266,7 @@ struct PlayPlan: View {
         let everyday = list.first?.id
         let pinned = moves.filter { $0.asNeeded == true || $0.schedule.isOneTime }
         for (n, r) in pinned.prefix(12).enumerated() {
-            let x = frac(max(r.schedule.start, today)) * w
+            let x = frac(max(r.schedule.placedOn, today)) * w
             guard x <= target * w + 1 else { continue }
             let other = r.accountID == everyday ? r.toAccountID : r.accountID
             let name = other.flatMap { id in list.first { $0.id == id }?.name } ?? r.name
@@ -439,7 +439,7 @@ struct PlayPlan: View {
     // MARK: The transfers
 
     func when(_ r: RecurringRule) -> String {
-        let start = max(r.schedule.start, today), a = plan.age(on: start)
+        let start = max(r.schedule.placedOn, today), a = plan.age(on: start)
         if r.schedule.isOneTime { return "Once, \(start.monthYear) (age \(a))" }
         var b = lastAge
         if case .on(let e) = r.schedule.end { b = plan.age(on: e) }
