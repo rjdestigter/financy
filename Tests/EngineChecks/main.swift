@@ -451,6 +451,7 @@ run("SameDayPaymentsChecks.mortgageInterestOnce") { SameDayPaymentsChecks().mort
 run("SkippedBillChecks.skippedBillLeavesTheBudget") { SkippedBillChecks().skippedBillLeavesTheBudget() }
 run("SkippedBillChecks.sameDayPayments") { SkippedBillChecks().sameDayPayments() }
 run("NoCategoryScheduledChecks.fixedPaymentCounts") { NoCategoryScheduledChecks().fixedPaymentCounts() }
+run("NoCategoryScheduledChecks.paceCountsIt") { NoCategoryScheduledChecks().paceCountsIt() }
 run("NoCategoryScheduledChecks.spendingEstimate") { NoCategoryScheduledChecks().spendingEstimate() }
 run("NoCategoryScheduledChecks.notSpending") { NoCategoryScheduledChecks().notSpending() }
 run("DataUndoChecks.onlyItsOwnChange") { DataUndoChecks().onlyItsOwnChange() }

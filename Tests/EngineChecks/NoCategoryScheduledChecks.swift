@@ -44,6 +44,30 @@ struct NoCategoryScheduledChecks {
         expect(after.left == b.left, "the same before it's paid and after: \(b.left) to \(after.left)")
     }
 
+    /// Counted as day to day, the payment is part of what your pace already spends, and can take you over.
+    func paceCountsIt() {
+        var h = BudgetPlanChecks().household()
+        // $825 spent in 9 days: ahead of pace, so the forecast spends more than the plans have left.
+        h.data.transactions.append(Transaction(accountID: h.chequing, date: Day(2026, 12, 8), payee: "Corner Market",
+                                               amount: -60_000, categoryID: h.groceries))
+        let (_, p0) = month(h.data)
+        var d = h.data
+        d.rules.append(rule("Streaming", 10_000, day: 20, account: h.chequing))
+        let (_, p) = month(d)
+        guard let s0 = p0.budgetSpending, let s = p.budgetSpending else { return expect(false, "the plans run the forecast") }
+        expect(s0.paceExtra > 10_000 && s0.paceExtra - s.paceExtra == 10_000 && s.leftThisMonth == s0.leftThisMonth,
+               "at your pace \(s0.paceExtra) to \(s.paceExtra), plans' left \(s0.leftThisMonth) to \(s.leftThisMonth)")
+
+        // A payment larger than what's left takes the month over, by what it's over.
+        let (b0, _) = month(BudgetPlanChecks().household().data)
+        var big = BudgetPlanChecks().household().data
+        big.rules.append(rule("Roof repair", b0.left + 5_500, day: 20, account: h.chequing))
+        let (b, _) = month(big)
+        let status = BudgetEngine.pace(b, today: today).status
+        if case .over(let by) = status { expect(by == 5_500 && b.left == -5_500, "over by \(by), left \(b.left)") }
+        else { expect(false, "\(status), left \(b.left)") }
+    }
+
     /// A spending estimate with no category: while the budget stands in for it, it isn't forecast and isn't counted
     /// again. With no day-to-day plans the forecast spends it, and the Budget counts it once.
     func spendingEstimate() {
