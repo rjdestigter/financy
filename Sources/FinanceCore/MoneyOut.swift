@@ -36,15 +36,16 @@ public struct MoneyOut {
 
     /// What money leaving one account for another is.
     public enum Way: Sendable {
-        /// Into a bank account.
+        /// Out of an RRSP, RRIF, LIF or FHSA, wherever it goes, or out of investments outside a plan into a bank account.
         case withdrawal
-        /// To anywhere else, with nothing to count.
+        /// Between your own accounts with nothing to count: from an RRSP to a RRIF, or from chequing to savings.
         case move
     }
 
     /// What money leaving `a` for `b` is. Nil: it pays for something.
     public static func way(from a: Account, to b: Account?) -> Way {
-        b?.kind.isCash == true ? .withdrawal : .move
+        if a.taxedWithdrawals { return b?.taxedWithdrawals == true ? .move : .withdrawal }
+        return b?.kind.isCash == true ? .withdrawal : .move
     }
 
     public init() {}

@@ -267,8 +267,10 @@ forecast is literal:
   after with **Keep It** and **Put It Back** (which restores the plan and your recurring items as they were).
 - **The accounts money can come from** (`moveCandidates`), in the order the app suggests them: other chequing, savings,
   investments outside a plan, RRSPs (and RRIFs, LIFs and FHSAs), then TFSAs. A LIRA is locked in, so it isn't
-  suggested; change it to a LIF in Settings once it's been moved to one. All of a withdrawal from an RRSP, RRIF, LIF or
-  FHSA is income, with tax held back by the bank; from 65, one from an RRSP, RRIF or LIF counts as pension income too.
+  suggested; change it to a LIF in Settings once it's been moved to one. Money leaving an RRSP, RRIF, LIF or FHSA is a
+  withdrawal wherever it goes (`MoneyOut.way`), unless that's another account of those kinds: it's all income, with tax
+  held back by the bank; from 65, one from an RRSP, RRIF or LIF counts as pension income too. A transfer brings what's
+  left after tax. A bill, card or mortgage payment is made in full, with the tax taken on top.
   Extra goes to a savings account or investments outside a plan; a registered account isn't suggested because
   contribution room isn't tracked.
 - **A RRIF's yearly minimum** (`RetirementRules.rrifFactor`, `RetirementPlan.firstMinimumYear`) comes out whether you
@@ -281,7 +283,7 @@ forecast is literal:
   minimum is known, and all of a year's count toward its minimum, even those after the forecast ends.
 - **A LIF's yearly maximum** (`RetirementRules.lifMaximumFactor`): no more than what's in it on January 1 (today, for
   this year) times what a payment for each year to 90 would be at 6%, all of it from 89, comes out in a year, by any
-  route: as-needed, whole-balance and fixed transfers to a bank account, which are cut to it. That's the formula most
+  route and to anywhere: as-needed, whole-balance and fixed transfers are cut to it. That's the formula most
   provinces and the federal rules use while long-term rates are below 6%. Not worked out: the greater maximum some
   allow when last year's returns were higher, and the first year's cut to the months left.
 - **One thing can go wrong**: everything you can spend (a LIRA left out) adds up to less than zero at the end of a day,
@@ -396,5 +398,5 @@ ahead, while the source has money; out of it, it moves what's above that amount 
 
 You can also move money yourself, once: a set amount in today's dollars, or **everything in an account**
 (`RecurringRule.wholeBalance`), which moves whatever is there on the day so two accounts become one. Between two
-RRSPs no tax is held back; out of an RRSP into a bank account it is, with or without a plan. The month's growth so far goes with
+RRSPs no tax is held back; out of an RRSP to anywhere else it is, with or without a plan. The month's growth so far goes with
 it, so the account is left at exactly zero.

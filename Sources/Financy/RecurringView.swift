@@ -516,7 +516,7 @@ struct RuleEditor: View {
                         }
                     } else if r.wholeBalance == true {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text("Everything in the account: on its date it moves whatever is there, so the two accounts become one. Between two RRSPs no tax is held back.")
+                            Text("Everything in the account: on its date it moves whatever is there, so the two accounts become one. No tax is held back between RRSPs, RRIFs, LIFs and FHSAs. Out of one of them to anywhere else, it is.")
                                 .font(Typo.body).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
                             Spacer()
                             Button("Use a Fixed Amount") { rule.wrappedValue.wholeBalance = nil }

@@ -79,6 +79,59 @@ struct WithdrawalChecks {
         expect(p.balance(pot, on: p.through) == 20_000, "the investment keeps what couldn't cover it")
     }
 
+    /// Money out of an RRSP is a withdrawal wherever it goes: tax is held back and it's that year's income. Into
+    /// another account of that kind it isn't.
+    func whereverItGoes() {
+        for amount in [Amount.fixed, .everything] {
+            for (name, kind, registration, owed, isWithdrawal) in [("TFSA", .investment, .tfsa, 0, true), ("Plain", .investment, nil, 0, true),
+                                                                   ("Card", .creditCard, nil, -2_500_000, true), ("Loan", .loan, nil, -2_500_000, true),
+                                                                   ("RRIF", .investment, .rrif, 0, false), ("RRSP", .investment, .rrsp, 0, false)]
+                as [(String, AccountKind, Registration?, Cents, Bool)] {
+                var (d, _, pot) = household(.rrsp, 2_000_000)
+                let to = add(to: &d, name, kind, owed, registration)
+                _ = schedule(&d, from: pot, to: to, 2_000_000, amount)
+                let p = ProjectionEngine.project(d, today: today, months: 18)
+                let expected = isWithdrawal ? tax(2_000_000) : 0
+                expect(held(p) == expected, "\(name), \(amount): held back \(held(p)), not \(expected)")
+                expect(p.balance(pot, on: january) == 0, "\(name), \(amount): all of it left")
+                if kind != .creditCard { expect(p.balance(to, on: january) == owed + 2_000_000 - expected, "\(name), \(amount): what arrived") }
+                let y = d.retirementForecast(d.resolvedRetirement!, today: today, projection: p, scenario: .expected).years.first { $0.year == 2027 }!
+                expect((y.tax > 0) == isWithdrawal, "\(name), \(amount): tax for 2027 is \(y.tax)")
+            }
+        }
+        // A bill is paid in full, with the tax taken on top.
+        var (d, chequing, pot) = household(.rrsp, 5_000_000)
+        let bill = schedule(&d, from: pot, to: nil, 2_000_000)
+        let p = ProjectionEngine.project(d, today: today, months: 2)
+        expect(p.items.first { $0.source == .rule(bill) }?.amount == -2_000_000 && held(p) > 0, "the bill, and \(held(p)) held back")
+        expect(p.balance(pot, on: january) == 3_000_000 - held(p) && p.balance(chequing, on: january) == 1_000_000, "all out of the RRSP")
+    }
+
+    /// A LIF's yearly maximum applies wherever the money goes.
+    func maximumAnywhere() {
+        for amount in [Amount.fixed, .everything] {
+            var (d, _, pot) = household(.lif, 10_000_000)
+            let plain = add(to: &d, "Plain", .investment, 0)
+            _ = schedule(&d, from: pot, to: plain, 10_000_000, amount)
+            let p = ProjectionEngine.project(d, today: today, months: 2)
+            let out = 10_000_000 - (p.balance(pot, on: january) ?? 0)
+            let most = Cents((Double(p.balance(pot, on: Day(2026, 12, 31)) ?? 0) * RetirementRules.lifMaximumFactor(age: 61)).rounded())
+            expect(out > 0 && out <= most, "\(amount): \(out) out, at most \(most)")
+        }
+    }
+
+    /// A loan takes what's left on it and no more, with the tax on top when it's paid from an RRSP.
+    func paysOffALoan() {
+        var (d, _, pot) = household(.rrsp, 5_000_000)
+        let loan = add(to: &d, "Loan", .loan, -1_200_000)
+        let rule = schedule(&d, from: pot, to: loan, 1_000_000, monthly: true)
+        let p = ProjectionEngine.project(d, today: today, months: 6)
+        let paid = p.items.filter { $0.source == .rule(rule) }.map { -$0.amount }
+        expect(paid == [1_000_000 - tax(1_000_000), 200_000 + tax(1_000_000)], "\(paid)")
+        expect(p.balance(loan, on: p.through) == 0, "paid off")
+        expect(p.balance(pot, on: p.through) == 5_000_000 - 1_200_000 - held(p), "and no more came out of the RRSP")
+    }
+
     /// With no plan, the same tax is held back from a set amount as from everything in the account.
     func withoutAPlan() {
         let each = [Amount.fixed, .everything].map { amount -> Cents in
