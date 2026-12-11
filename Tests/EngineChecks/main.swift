@@ -424,6 +424,7 @@ run("FieldNumberChecks.decimalPoint") { FieldNumberChecks().decimalPoint() }
 run("FieldNumberChecks.rates") { FieldNumberChecks().rates() }
 run("FieldNumberChecks.notANumber") { FieldNumberChecks().notANumber() }
 run("FieldNumberChecks.everyRegionReadsWhatItShows") { FieldNumberChecks().everyRegionReadsWhatItShows() }
+run("FieldNumberChecks.unchangedKeepsEveryDecimal") { FieldNumberChecks().unchangedKeepsEveryDecimal() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }

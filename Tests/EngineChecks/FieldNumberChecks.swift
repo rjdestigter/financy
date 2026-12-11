@@ -65,4 +65,16 @@ struct FieldNumberChecks {
             }
         }
     }
+
+    /// A field shows three decimals of a quantity. Saving without typing keeps the rest of them.
+    func unchangedKeepsEveryDecimal() {
+        for l in [english, french] {
+            func saved(_ text: String) -> Double? { FieldNumber.read(text, opened: 9.3417, decimals: 0...3, locale: l) }
+            let shown = FieldNumber.text(9.3417, decimals: 0...3, locale: l)
+            expect(saved(shown) == 9.3417, "“\(shown)” was saved as \(saved(shown) ?? 0)")
+            expect(saved(FieldNumber.text(9.35, decimals: 0...3, locale: l)) == 9.35, "a new quantity")
+            expect(saved("") == nil, "a quantity taken out")
+        }
+        expect(FieldNumber.read("2", opened: nil, decimals: 0...3, locale: english) == 2, "a first quantity")
+    }
 }

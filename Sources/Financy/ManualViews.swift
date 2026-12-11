@@ -47,6 +47,9 @@ struct LineDraft: Identifiable, Hashable {
     var amount: Cents = 0
     var categoryID: UUID?
     var quantityText = ""
+    /// The quantity it was opened with, kept to every decimal: the text shows three.
+    private var openedQuantity: Double?
+    private static let quantityDecimals = 0...3
     var unit = ""
     /// Kept so a bill's line stays tied to its template.
     var billLineID: UUID?
@@ -62,15 +65,15 @@ struct LineDraft: Identifiable, Hashable {
 
     init(_ l: LineItem) {
         self.init(id: l.id, name: l.name, amount: l.amount, categoryID: l.categoryID,
-                  quantityText: l.quantity.map { FieldNumber.text($0, decimals: 0...3) } ?? "",
+                  quantityText: l.quantity.map { FieldNumber.text($0, decimals: Self.quantityDecimals) } ?? "",
                   unit: l.unit ?? "", billLineID: l.billLineID)
-        itemID = l.itemID; itemName = l.name
+        itemID = l.itemID; itemName = l.name; openedQuantity = l.quantity
     }
 
     var isBlank: Bool { name.trimmingCharacters(in: .whitespaces).isEmpty && amount == 0 }
 
     var item: LineItem {
-        let q = FieldNumber.read(quantityText)
+        let q = FieldNumber.read(quantityText, opened: openedQuantity, decimals: Self.quantityDecimals)
         let u = unit.trimmingCharacters(in: .whitespaces)
         return LineItem(id: id, name: name.trimmingCharacters(in: .whitespaces), amount: amount, categoryID: categoryID,
                         quantity: q, unit: u.isEmpty ? nil : u, billLineID: billLineID,

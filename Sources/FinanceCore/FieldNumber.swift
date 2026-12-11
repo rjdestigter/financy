@@ -48,6 +48,13 @@ public enum FieldNumber {
         return negative ? -v : v
     }
 
+    /// The number in a field that was opened showing `opened`. The field shows only so many decimals, so while its
+    /// text is unchanged the number is `opened` itself, not the shorter one on screen.
+    public static func read(_ s: String, opened: Double?, decimals: ClosedRange<Int>, locale: Locale = .current) -> Double? {
+        if let opened, s == text(opened, decimals: decimals, locale: locale) { return opened }
+        return read(s, locale: locale)
+    }
+
     public static func cents(_ s: String, locale: Locale = .current) -> Cents? {
         read(s, locale: locale).flatMap { Cents(exactly: ($0 * 100).rounded()) }
     }
