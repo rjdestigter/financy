@@ -609,7 +609,8 @@ public enum PayrollEngine {
         days.sort { $0.date < $1.date }
         var out: [Day: (pay: PayStatement, isStatement: Bool)] = [:]
         var ytd = PayYearToDate(), year = firstYear
-        let past = PastPays(p)
+        // Only if a pay is forecast: one with its statement doesn't need it.
+        lazy var past = PastPays(p)
         for d in days {
             if d.date.year != year { year = d.date.year; ytd = PayYearToDate() }
             // Before the newest statement too: a pay whose statement isn't in still counts for the year.
