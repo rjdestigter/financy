@@ -142,6 +142,17 @@ struct OneTimePayChecks {
         expect(!january.isEmpty && january.allSatisfy { $0.total(.qpip) == 1_290 }, "\(january.map { $0.total(.qpip) })")
     }
 
+    /// A statement filed as regular pay, then again as a bonus, takes back the salary it was learned from.
+    func refiledAsABonus() throws {
+        let day = Day(2026, 11, 6)
+        var d = try filed()
+        try file(pay(day, [("Regular", 1_000_000)], tax: 400_000, rrsp: 0, premiums: 0), in: &d)
+        expect(coming(d, after: day).first?.gross == 1_000_000, "taken for a raise first")
+        try file(pay(day, [("Bonus", 1_000_000)], tax: 400_000, rrsp: 0, premiums: 0), in: &d)
+        expectRegular(d, after: day, "refiled")
+        expect(d.payroll!.statements.count == 3, "\(d.payroll!.statements.count) statements")
+    }
+
     /// A file saved when a bonus was still taken for salary is put right when it's opened, once.
     func correctedOnOpening() throws {
         // As it was saved then: a salary step of the whole gross on the pay day, and rates out of that gross.

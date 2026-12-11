@@ -284,6 +284,7 @@ run("OneTimePayChecks.bonusIsNotSalary") { try OneTimePayChecks().bonusIsNotSala
 run("OneTimePayChecks.goesByTheName") { try OneTimePayChecks().goesByTheName() }
 run("OneTimePayChecks.onlyABonus") { try OneTimePayChecks().onlyABonus() }
 run("OneTimePayChecks.bonusAndQPIP") { try OneTimePayChecks().bonusAndQPIP() }
+run("OneTimePayChecks.refiledAsABonus") { try OneTimePayChecks().refiledAsABonus() }
 run("OneTimePayChecks.correctedOnOpening") { try OneTimePayChecks().correctedOnOpening() }
 run("PayrollTests.roundsHalfCentsUp") { PayrollTests().roundsHalfCentsUp() }
 run("PayrollTests.refusesAStatementThatDoesntAddUp") { PayrollTests().refusesAStatementThatDoesntAddUp() }
