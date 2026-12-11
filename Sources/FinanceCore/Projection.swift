@@ -205,9 +205,9 @@ public enum ProjectionEngine {
         func isOwnDraw(from: UUID, to: UUID?) -> Bool {
             plan != nil && accounts[from]?.kind == .investment && to.flatMap { accounts[$0] }?.kind.isCash == true
         }
-        // What they take out of each account in each year: it counts toward that year's minimum whenever it falls, so
-        // it's counted to the end of the forecast's last year, past where the forecast itself ends.
-        var ownByYear: [UUID: [Int: Cents]] = [:]
+        // They count toward their year's minimum whenever they fall, so also the ones in the forecast's last year that
+        // come after the forecast itself ends.
+        var ownAfterEnd: [(from: UUID, year: Int, gross: Cents)] = []
         let lastYearEnd = Day(through.year, 12, 31)
 
         // 1. Recurring rules. Pay deposits follow the pay calculator; items set to rise grow each year.
@@ -247,7 +247,7 @@ public enum ProjectionEngine {
                     // Past the end: only counted toward the year's minimum.
                     let id = "\(r.id)|\(o.nominal)"
                     if amt > 0, !fulfilled.contains(id), !skipKeys.contains(id) {
-                        ownByYear[r.accountID, default: [:]][o.actual.year, default: 0] += amt
+                        ownAfterEnd.append((r.accountID, o.actual.year, amt))
                     }
                     continue
                 }
@@ -479,7 +479,7 @@ public enum ProjectionEngine {
         //     RRIF's, LIF's or FHSA's), and they count toward the year's income. That's worked out on each one's day,
         //     once the year's minimum is known.
         var ownDraws: [Int: [Int]] = [:]
-        var ownSoFar: [UUID: [Int: Cents]] = [:]
+        for x in ownAfterEnd { r.out.schedule(x.gross, from: x.from, year: x.year) }
         if plan != nil {
             for i in items.indices {
                 let it = items[i]
@@ -487,7 +487,7 @@ public enum ProjectionEngine {
                 let day = today.days(until: it.date)
                 if day >= 0 && day <= nDays {
                     ownDraws[day, default: []].append(i)
-                    ownByYear[it.accountID, default: [:]][it.date.year, default: 0] -= it.amount
+                    r.out.schedule(-it.amount, from: it.accountID, year: it.date.year)
                 }
             }
         }
@@ -559,10 +559,7 @@ public enum ProjectionEngine {
         let maximums: [Int] = plan == nil ? [] : list.indices.filter { list[$0].registration?.hasMaximum == true }
         func setMaximums(_ d: Day) {
             guard let plan else { return }
-            for k in maximums {
-                let factor = RetirementRules.lifMaximumFactor(age: plan.age(of: list[k].holder, on: d))
-                r.maximum[list[k].id, default: [:]][d.year] = Cents((Double(max(bal[k], 0)) * factor).rounded())
-            }
+            for k in maximums { r.out.setMaximum(of: list[k], holding: bal[k], on: d, plan: plan) }
         }
         let minimumDay = min(max(plan?.moves?.day ?? 1, 1), 28)
 
@@ -577,38 +574,50 @@ public enum ProjectionEngine {
         func credit(_ k: Int, _ i: Int, _ amount: Cents, after current: Int) {
             if k > current { delta[k][i] += amount } else { bal[k] += amount }
         }
-        /// A transfer with no set amount, worked out on the day it's due.
-        func transfer(_ n: Need, _ nominal: Day, on d: Day, from: Int, to: Int, _ amount: Cents, _ detail: String) -> ProjectedItem {
-            ProjectedItem(id: "\(n.rule.id)|\(nominal)", date: d, nominal: nominal, name: n.rule.name, detail: detail,
-                          accountID: list[from].id, amount: -amount, toAccountID: list[to].id, categoryID: n.rule.categoryID,
-                          source: .rule(n.rule.id), isEstimate: true, isTransfer: true, isLate: false, movedReason: nil)
+        /// The tax held back from a transfer, listed beside it.
+        func heldBack(_ taken: MoneyOut.Taken, id: String, from a: Account, on d: Day, nominal: Day, name: String) -> ProjectedItem {
+            ProjectedItem(id: "retire|held|\(id)", date: d, nominal: nominal, name: "Tax held back", detail: "On \(name)",
+                          accountID: a.id, amount: -taken.held, toAccountID: nil, categoryID: data.categoryID(role: .incomeTax),
+                          source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil)
+        }
+        /// Makes a transfer with no set amount, once it's known: up to `wanted`, less any tax held back. A skipped one
+        /// is listed with what it would move, and the money stays where it is. Gives what left the account.
+        func move(_ wanted: Cents, by n: Need, on d: Day, nominal: Day, detail: (_ gross: Cents) -> String) -> Cents {
+            let a = list[n.from], id = "\(n.rule.id)|\(nominal)", skipped = skipKeys.contains(id)
+            // Into a bank account it's a withdrawal; into another investment it isn't.
+            var taken = MoneyOut.Taken(gross: wanted)
+            if list[n.to].kind.isCash {
+                if skipped { var copy = r.out; taken = copy.take(wanted, from: a, year: d.year) }
+                else { taken = r.take(wanted, from: a, on: d, plan: plan) }
+            }
+            guard taken.gross > 0 else { return 0 }
+            let arrives = skipped ? taken.gross : taken.net
+            let item = ProjectedItem(id: id, date: d, nominal: nominal, name: n.rule.name,
+                                     detail: ([detail(taken.gross)] + (skipped ? [] : [taken.note].compactMap { $0 })).joined(separator: " · "),
+                                     accountID: a.id, amount: -arrives, toAccountID: list[n.to].id, categoryID: n.rule.categoryID,
+                                     source: .rule(n.rule.id), isEstimate: true, isTransfer: true, isLate: false, movedReason: nil)
+            if skipped { skippedItems.append(item); return 0 }
+            bal[n.from] -= taken.gross
+            bal[n.to] += taken.net
+            made.append(item)
+            if taken.held > 0 { made.append(heldBack(taken, id: id, from: a, on: d, nominal: nominal, name: n.rule.name)) }
+            return taken.gross
         }
 
         /// The lowest `c` gets after today (day `i`) through day `end`, by what's scheduled, with `taking` out of
-        /// account `k` today first. Your own withdrawals ahead are in `delta` at their gross, since what's cut to a
-        /// LIF's yearly maximum and the tax held back are only worked out on their day, so both are taken off here as
-        /// they would be then. Every one counts toward its account's minimum and maximum, wherever it goes.
+        /// account `k` today first. Your own withdrawals ahead are in `delta` as scheduled, so what won't arrive of them
+        /// (what's over a LIF's yearly maximum, and tax held back) is taken off here, as it will be on their day.
         func lowest(_ c: Int, after i: Int, through end: Int, taking: (k: Int, gross: Cents)? = nil) -> Cents {
             var low = bal[c], run = bal[c]
             guard end > i else { return low }
-            var drawn = r.drawn
-            if let taking { drawn[list[taking.k].id, default: [:]][today.adding(days: i).year, default: 0] += taking.gross }
+            var out = r.out
+            if let taking { _ = out.take(taking.gross, from: list[taking.k], year: today.adding(days: i).year) }
             for j in (i + 1)...end {
                 run += delta[c][j]
                 for x in ownDraws[j] ?? [] {
                     guard let k = slot[items[x].accountID] else { continue }
-                    let into = items[x].toAccountID.flatMap({ slot[$0] }) == c
-                    let a = list[k], y = today.adding(days: j).year
-                    let so = drawn[a.id]?[y] ?? 0
-                    var gross = -items[x].amount
-                    if let most = r.maximum[a.id]?[y], gross > max(0, most - so) {
-                        if into { run -= gross - max(0, most - so) }
-                        gross = max(0, most - so)
-                    }
-                    drawn[a.id, default: [:]][y] = so + gross
-                    if into, a.taxedWithdrawals {
-                        run -= RetirementDrawdown.withholding(gross - min(gross, max(0, (r.minimum[a.id]?[y] ?? 0) - so)))
-                    }
+                    let taken = out.take(-items[x].amount, from: list[k], year: today.adding(days: j).year)
+                    if items[x].toAccountID.flatMap({ slot[$0] }) == c { run -= -items[x].amount - taken.net }
                 }
                 low = min(low, run)
             }
@@ -628,8 +637,7 @@ public enum ProjectionEngine {
             // Each year's minimum, from what's in the account as it starts, by its owner's age then.
             if d.month == 1 && d.day == 1, let plan {
                 for m in minimums where d.year >= m.from {
-                    let factor = RetirementRules.rrifFactor(age: plan.age(of: list[m.k].holder, on: d))
-                    r.minimum[list[m.k].id, default: [:]][d.year] = Cents((Double(max(bal[m.k], 0)) * factor).rounded())
+                    r.out.setMinimum(of: list[m.k], holding: bal[m.k], on: d, plan: plan)
                 }
                 setMaximums(d)
             }
@@ -639,26 +647,14 @@ public enum ProjectionEngine {
                 for j in own {
                     let it = items[j]
                     guard let k = slot[it.accountID], let t = it.toAccountID.flatMap({ slot[$0] }) else { continue }
-                    let from = list[k]
-                    var gross = -it.amount
-                    var detail = it.detail
-                    if let room = r.room(from, d.year), gross > room {
-                        delta[k][i] += gross - room
-                        delta[t][i] -= gross - room
-                        detail = (detail.isEmpty ? "" : detail + " · ") + "Cut to what's left of the LIF's yearly maximum"
-                        gross = room
-                    }
-                    let held = r.income(gross, from: from, on: d, plan: plan)
-                    ownSoFar[from.id, default: [:]][d.year, default: 0] += gross
-                    if held > 0 {
-                        delta[t][i] -= held
-                        detail = (detail.isEmpty ? "" : detail + " · ") + "\(Money.format(gross)) less tax held back"
-                        made.append(ProjectedItem(id: "retire|held|\(it.id)", date: it.date, nominal: it.nominal, name: "Tax held back",
-                                                  detail: "On \(it.name)", accountID: from.id, amount: -held, toAccountID: nil,
-                                                  categoryID: data.categoryID(role: .incomeTax), source: .retirement, isEstimate: true,
-                                                  isTransfer: false, isLate: false, movedReason: nil))
-                    }
-                    items[j].amount = -(gross - held)
+                    let wanted = -it.amount, taken = r.take(wanted, from: list[k], on: d, plan: plan, isScheduled: true)
+                    delta[k][i] += wanted - taken.gross
+                    delta[t][i] -= wanted - taken.net
+                    let detail = [it.detail.isEmpty ? nil : it.detail,
+                                  taken.gross < wanted ? "Cut to what's left of the LIF's yearly maximum" : nil, taken.note]
+                        .compactMap { $0 }.joined(separator: " · ")
+                    if taken.held > 0 { made.append(heldBack(taken, id: it.id, from: list[k], on: it.date, nominal: it.nominal, name: it.name)) }
+                    items[j].amount = -taken.net
                     items[j].detail = detail
                 }
             }
@@ -693,33 +689,14 @@ public enum ProjectionEngine {
             // withdrawal, with tax held back; into another investment it isn't.
             for n in wholes {
                 guard let nominal = n.days[i], bal[n.from] > 0 else { continue }
-                let a = list[n.from], id = "\(n.rule.id)|\(nominal)"
-                // Out of a LIF into a bank account, only as much as its yearly maximum lets out.
-                let gross = list[n.to].kind.isCash ? min(bal[n.from], r.room(a, d.year) ?? bal[n.from]) : bal[n.from]
-                guard gross > 0 else { continue }
-                let whole = gross == bal[n.from]
-                let what = whole ? "Everything in \(a.name)" : "What's left of \(a.name)'s yearly maximum"
-                // Skipped: listed with what it would move, and the money stays where it is.
-                if skipKeys.contains(id) {
-                    skippedItems.append(transfer(n, nominal, on: d, from: n.from, to: n.to, gross, what))
-                    continue
+                let all = bal[n.from], a = list[n.from]
+                let gross = move(all, by: n, on: d, nominal: nominal) {
+                    $0 == all ? "Everything in \(a.name)" : "What's left of \(a.name)'s yearly maximum"
                 }
-                var held: Cents = 0
-                if list[n.to].kind.isCash { held = r.income(gross, from: a, on: d, plan: plan) }
-                bal[n.from] -= gross
-                bal[n.to] += gross - held
                 // The month's growth so far goes with it, so nothing is left behind to be paid in at month end.
-                if whole {
+                if gross == all {
                     accrued[n.to] += accrued[n.from]
                     accrued[n.from] = 0
-                }
-                made.append(transfer(n, nominal, on: d, from: n.from, to: n.to, gross - held,
-                                     what + (held > 0 ? " · \(Money.format(gross)) less tax held back" : "")))
-                if held > 0 {
-                    made.append(ProjectedItem(id: "retire|held|\(id)", date: d, nominal: nominal, name: "Tax held back",
-                                              detail: "On \(n.rule.name)", accountID: a.id, amount: -held, toAccountID: nil,
-                                              categoryID: data.categoryID(role: .incomeTax), source: .retirement, isEstimate: true,
-                                              isTransfer: false, isLate: false, movedReason: nil))
                 }
             }
             // As-needed transfers, once the day's scheduled money is in: each looks at the month ahead in the everyday
@@ -730,46 +707,23 @@ public enum ProjectionEngine {
                     let cushion = Cents((Double(plan?.moves?.cushion ?? 0) * r.inflated(d, today)).rounded())
                     let end = min(nDays, i + d.days(until: d.adding(months: 1)) - 1)
                     let low = lowest(c, after: i, through: end)
-                    let id = "\(n.rule.id)|\(nominal)"
                     if n.to == c {
                         let want = cushion - low
                         guard want >= 100, bal[n.from] > 0 else { continue }
-                        let a = list[n.from]
-                        var gross = min(bal[n.from], r.grossFor(net: want, from: a, year: d.year), r.room(a, d.year) ?? bal[n.from])
+                        func gross(for net: Cents) -> Cents { r.out.gross(for: net, from: list[n.from], holding: bal[n.from], year: d.year) }
+                        var take = gross(for: want)
                         // Taking it uses up the source's minimum and maximum for your own withdrawals from it ahead,
                         // which can bring less in: again with it taken, until taking more changes nothing.
                         for _ in 0..<4 {
-                            let then = lowest(c, after: i, through: end, taking: (n.from, gross))
-                            let more = min(bal[n.from], r.grossFor(net: cushion - then, from: a, year: d.year), r.room(a, d.year) ?? bal[n.from])
-                            guard more > gross else { break }
-                            gross = more
+                            let more = gross(for: cushion - lowest(c, after: i, through: end, taking: (n.from, take)))
+                            guard more > take else { break }
+                            take = more
                         }
-                        guard gross > 0 else { continue }
-                        let what = "As needed: tops up \(list[c].name)"
-                        if skipKeys.contains(id) {
-                            skippedItems.append(transfer(n, nominal, on: d, from: n.from, to: c, gross, what))
-                            continue
+                        _ = move(take, by: n, on: d, nominal: nominal) { _ in "As needed: tops up \(list[c].name)" }
+                    } else if low - cushion >= 100 {
+                        _ = move(low - cushion, by: n, on: d, nominal: nominal) { _ in
+                            "As needed: what's above the comfortable amount in \(list[c].name)"
                         }
-                        let held = r.income(gross, from: a, on: d, plan: plan)
-                        bal[n.from] -= gross
-                        bal[c] += gross - held
-                        made.append(transfer(n, nominal, on: d, from: n.from, to: c, gross - held,
-                                             what + (held > 0 ? " · \(Money.format(gross)) less tax held back" : "")))
-                        if held > 0 {
-                            made.append(ProjectedItem(id: "retire|held|\(id)", date: d, nominal: nominal, name: "Tax held back",
-                                                      detail: "On \(n.rule.name)", accountID: a.id, amount: -held, toAccountID: nil,
-                                                      categoryID: data.categoryID(role: .incomeTax), source: .retirement, isEstimate: true,
-                                                      isTransfer: false, isLate: false, movedReason: nil))
-                        }
-                    } else {
-                        let extra = low - cushion
-                        guard extra >= 100 else { continue }
-                        let item = transfer(n, nominal, on: d, from: c, to: n.to, extra,
-                                            "As needed: what's above the comfortable amount in \(list[c].name)")
-                        if skipKeys.contains(id) { skippedItems.append(item); continue }
-                        bal[c] -= extra
-                        bal[n.to] += extra
-                        made.append(item)
                     }
                 }
             }
@@ -801,23 +755,20 @@ public enum ProjectionEngine {
                     }
                 }
             }
-            // What's needed for the year's minimum to be on track, after today's withdrawals. What you've scheduled
-            // out of the account this year counts toward it whenever it falls, so only the rest is spread
-            // over the months.
-            if d.day == minimumDay, intoSlot != nil {
+            // What's needed for the year's minimum to be on track, after today's withdrawals.
+            if d.day == minimumDay, let into = r.into, let c = intoSlot {
                 for m in minimums where bal[m.k] > 0 {
-                    let a = list[m.k]
-                    let own = ownByYear[a.id]?[d.year] ?? 0
-                    let year = max(0, (r.minimum[a.id]?[d.year] ?? 0) - own)
-                    let due = d.month == 12 ? year : Cents((Double(year) * Double(d.month) / 12).rounded())
-                    let byPlan = (r.drawn[a.id]?[d.year] ?? 0) - (ownSoFar[a.id]?[d.year] ?? 0)
-                    let gross = min(due - byPlan, bal[m.k])
-                    guard gross > 0 else { continue }
-                    bal[m.k] -= gross
-                    for it in r.withdrawMinimum(gross, from: a, on: d, data: data) {
-                        made.append(it)
-                        if let to = it.toAccountID, let t = slot[to] { bal[t] -= it.amount }
-                    }
+                    let a = list[m.k], due = min(r.out.minimumDue(from: a, on: d), bal[m.k])
+                    guard due > 0 else { continue }
+                    let taken = r.take(due, from: a, on: d, plan: plan), id = "\(a.id)|\(d)|minimum"
+                    bal[m.k] -= taken.gross
+                    bal[c] += taken.net
+                    made.append(ProjectedItem(id: "retire|draw|\(id)", date: d, nominal: d, name: "\(a.name) withdrawal",
+                                              detail: (["Part of the year's minimum, from your retirement plan"] + [taken.note].compactMap { $0 })
+                                                  .joined(separator: " · "),
+                                              accountID: a.id, amount: -taken.net, toAccountID: into, categoryID: nil, source: .retirement,
+                                              isEstimate: true, isTransfer: true, isLate: false, movedReason: nil))
+                    if taken.held > 0 { made.append(heldBack(taken, id: id, from: a, on: d, nominal: d, name: "the \(a.name) withdrawal")) }
                 }
             }
             if spendable.reduce(0, { $0 + bal[$1] }) < 0 { shortDays.append(d) }
@@ -901,7 +852,7 @@ public enum ProjectionEngine {
 }
 
 /// Working state for retirement income while the forecast runs: each year's taxable income and tax withheld, for the
-/// April settle-up, and what has come out of each account against its minimum and maximum.
+/// April settle-up, and what has come out of each account.
 struct RetirementForecastState {
     var plan: RetirementPlan?
     /// The everyday account, where income lands.
@@ -921,24 +872,8 @@ struct RetirementForecastState {
     /// Years with retirement income to settle: from the plan's pensions or what's taken out of savings.
     var taxedYears: Set<Int> = []
     var withheld: [Int: Cents] = [:]
-    /// What has to come out of each RRIF (and LIF, and RRSP from 72) in a year, and what's been taken out so far.
-    var minimum: [UUID: [Int: Cents]] = [:]
-    var drawn: [UUID: [Int: Cents]] = [:]
-    /// The most that can come out of each LIF in a year.
-    var maximum: [UUID: [Int: Cents]] = [:]
-
-    /// What can still come out of `a` this year: what's left of a LIF's yearly maximum. Nil: no limit.
-    func room(_ a: Account, _ year: Int) -> Cents? {
-        guard let most = maximum[a.id]?[year] else { return nil }
-        return max(0, most - (drawn[a.id]?[year] ?? 0))
-    }
-
-    /// What to take out of `a` for `net` to reach the bank: nothing's held back on what's still owing of the year's
-    /// minimum, and tax is on the rest.
-    func grossFor(net: Cents, from a: Account, year: Int) -> Cents {
-        guard a.taxedWithdrawals else { return net }
-        return RetirementDrawdown.grossFor(net: net, untaxed: (minimum[a.id]?[year] ?? 0) - (drawn[a.id]?[year] ?? 0))
-    }
+    /// What has come out of each account, against its yearly minimum and maximum.
+    var out = MoneyOut()
 
     init() {}
     init(plan: RetirementPlan, into: UUID) { self.plan = plan; self.into = into }
@@ -964,46 +899,22 @@ struct RetirementForecastState {
         pow(1 + (plan?.inflation ?? 0), max(0, Double(today.days(until: d)) / 365.25))
     }
 
-    /// Counts taking `gross` out of `a` into a bank account on `d` toward the year's income, and gives the tax the bank
-    /// holds back from it. From an RRSP, RRIF, LIF or FHSA it's all income (pension income from 65 for the first
-    /// three), with tax held back; from investments outside a plan, a quarter of it, for the growth in them.
-    /// It goes on its owner's return, half on each for a joint account.
-    mutating func income(_ gross: Cents, from a: Account, on d: Day, plan: RetirementPlan?) -> Cents {
-        let y = d.year
-        let owners = plan?.returns(a.holder) ?? [(0, 1)]
+    /// Takes money out of `a` into a bank account on `d` (see `MoneyOut.take`), and counts it toward the year's income.
+    /// From an RRSP, RRIF, LIF or FHSA it's all income (pension income from 65 for the first three); from investments
+    /// outside a plan, a quarter of it, for the growth in them. It goes on its owner's return, half on each for a joint
+    /// account.
+    mutating func take(_ wanted: Cents, from a: Account, on d: Day, plan: RetirementPlan?, isScheduled: Bool = false) -> MoneyOut.Taken {
+        let y = d.year, taken = out.take(wanted, from: a, year: y, isScheduled: isScheduled)
         func part(_ c: Cents, _ share: Double) -> Cents { share == 1 ? c : Cents((Double(c) * share).rounded()) }
-        guard a.taxedWithdrawals else {
-            if a.taxedShare > 0 { for (who, share) in owners { add(who, y, taxed: true) { $0.taxable += part(gross / 4, share) } } }
-            return 0
-        }
         let pension = a.registration?.isPensionIncome == true && plan.map({ $0.age(of: a.holder, on: d) >= 65 }) == true
-        for (who, share) in owners {
-            add(who, y, taxed: true) { $0.taxable += part(gross, share); if pension { $0.pension += part(gross, share) } }
+        if a.taxedShare > 0 {
+            let income = a.taxedWithdrawals ? taken.gross : taken.gross / 4
+            for (who, share) in plan?.returns(a.holder) ?? [(0, 1)] {
+                add(who, y, taxed: true) { $0.taxable += part(income, share); if pension { $0.pension += part(income, share) } }
+            }
         }
-        // Nothing's held back on what's still owing of the year's minimum.
-        let owing = max(0, (minimum[a.id]?[y] ?? 0) - (drawn[a.id]?[y] ?? 0))
-        drawn[a.id, default: [:]][y, default: 0] += gross
-        let held = RetirementDrawdown.withholding(gross - min(gross, owing))
-        withheld[y, default: 0] += held
-        return held
-    }
-
-    /// What's taken out of an account for its year's minimum: what reaches the everyday account, and the tax held back.
-    mutating func withdrawMinimum(_ gross: Cents, from a: Account, on d: Day, data: AppData) -> [ProjectedItem] {
-        guard let into, gross > 0 else { return [] }
-        let held = income(gross, from: a, on: d, plan: plan)
-        var out = [ProjectedItem(id: "retire|draw|\(a.id)|\(d)|minimum", date: d, nominal: d, name: "\(a.name) withdrawal",
-                                 detail: "Part of the year's minimum, from your retirement plan"
-                                     + (held > 0 ? " · \(Money.format(gross)) less tax held back" : ""),
-                                 accountID: a.id, amount: -(gross - held), toAccountID: into, categoryID: nil, source: .retirement,
-                                 isEstimate: true, isTransfer: true, isLate: false, movedReason: nil)]
-        if held > 0 {
-            out.append(ProjectedItem(id: "retire|held|\(a.id)|\(d)|minimum", date: d, nominal: d, name: "Tax held back",
-                                     detail: "On the \(a.name) withdrawal", accountID: a.id, amount: -held, toAccountID: nil,
-                                     categoryID: data.categoryID(role: .incomeTax), source: .retirement, isEstimate: true,
-                                     isTransfer: false, isLate: false, movedReason: nil))
-        }
-        return out
+        withheld[y, default: 0] += taken.held
+        return taken
     }
 
     /// A retired year's tax, less what was held back, paid (or refunded) on April 30 of the next year. Nil when the

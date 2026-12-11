@@ -323,6 +323,11 @@ run("SeniorsChecks.anyHorizon") { SeniorsChecks().anyHorizon() }
 run("CoupleChecks.pensionKinds") { CoupleChecks().pensionKinds() }
 run("CoupleChecks.jointRegistered") { CoupleChecks().jointRegistered() }
 run("CoupleChecks.partnerTurns65") { CoupleChecks().partnerTurns65() }
+run("MoneyOutChecks.taxHeldBack") { MoneyOutChecks().taxHeldBack() }
+run("MoneyOutChecks.minimumIsNotHeldBack") { MoneyOutChecks().minimumIsNotHeldBack() }
+run("MoneyOutChecks.maximumIsShared") { MoneyOutChecks().maximumIsShared() }
+run("MoneyOutChecks.minimumDue") { MoneyOutChecks().minimumDue() }
+run("MoneyOutChecks.lookingAhead") { MoneyOutChecks().lookingAhead() }
 run("RetirementLimitsChecks.lifMaximum") { RetirementLimitsChecks().lifMaximum() }
 run("RetirementLimitsChecks.lockedIn") { RetirementLimitsChecks().lockedIn() }
 run("RetirementLimitsChecks.ownWithdrawals") { RetirementLimitsChecks().ownWithdrawals() }
