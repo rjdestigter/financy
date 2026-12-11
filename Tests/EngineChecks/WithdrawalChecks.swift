@@ -209,4 +209,16 @@ struct WithdrawalChecks {
             expect(p.balance(loan, on: p.through) == 0 && out == minimum, "\(out) came out in 2027, not \(minimum)")
         }
     }
+
+    /// A spending estimate paid from a RRIF counts toward the year's minimum wherever the forecast ends.
+    func estimateAfterTheEnd() {
+        let minimums = [6, 20].map { months -> Int in
+            var (d, _, pot) = household(.rrif, 30_000_000)
+            _ = schedule(&d, from: pot, to: nil, 150_000, monthly: true)
+            d.rules[d.rules.count - 1].isEstimate = true
+            let p = ProjectionEngine.project(d, today: today, months: months)
+            return p.items.filter { $0.id.hasPrefix("retire|draw|") && $0.date < Day(2027, 6, 1) }.count
+        }
+        expect(minimums == [0, 0], "\(minimums)")
+    }
 }

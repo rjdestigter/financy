@@ -204,7 +204,7 @@ public enum ProjectionEngine {
         // With a plan, your own withdrawals from an RRSP, RRIF, LIF or FHSA count toward the year's minimum.
         func isOwnDraw(_ r: RecurringRule) -> Bool {
             guard plan != nil, r.direction != .income, let from = accounts[r.accountID], from.taxedWithdrawals else { return false }
-            return r.direction == .transfer ? MoneyOut.way(from: from, to: r.toAccountID.flatMap { accounts[$0] }) == .withdrawal : !r.isEstimate
+            return MoneyOut.way(from: from, to: r.direction == .transfer ? r.toAccountID.flatMap { accounts[$0] } : nil) == .withdrawal
         }
         // They count toward their year's minimum whenever they fall, so also the ones in the forecast's last year that
         // come after the forecast itself ends.
