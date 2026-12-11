@@ -111,11 +111,14 @@ public enum Manual {
     @discardableResult
     public static func autoRecord(in data: inout AppData, projection p: Projection, today: Day, now: Date = Date()) -> [ProjectedItem] {
         var done: [ProjectedItem] = []
-        for it in p.items where it.date <= today {
+        // Payments due on the same date are recorded together, so what's been recorded is taken from before this run.
+        let recorded = Dictionary(data.rules.map { ($0.id, Set($0.autoRecorded ?? [])) }, uniquingKeysWith: { a, _ in a })
+        // The RRSP contribution that comes off a pay isn't a payment of its own: recording it would count as the pay.
+        for it in p.items where it.date <= today && !it.id.hasPrefix("payrollRRSP") {
             guard case .rule(let id) = it.source, let i = data.rules.firstIndex(where: { $0.id == id }) else { continue }
             let r = data.rules[i]
             guard r.isActive, let from = r.autoRecordFrom, it.nominal >= from || (!it.isLate && it.date >= from),
-                  !(r.autoRecorded ?? []).contains(it.nominal) else { continue }
+                  recorded[id]?.contains(it.nominal) != true else { continue }
             let kind: Kind = it.toAccountID != nil ? .transfer : it.amount > 0 ? .income : .spending
             record(Entry(kind: kind, accountID: it.accountID, toAccountID: it.toAccountID, amount: abs(it.amount),
                          date: it.isLate ? min(it.nominal, today) : it.date, payee: it.name, categoryID: it.categoryID,
@@ -123,7 +126,7 @@ public enum Manual {
                          lines: it.toAccountID == nil ? (it.lines ?? []) : []),
                    in: &data, recordedAt: now)
             // Only recent dates matter; keep the list short.
-            data.rules[i].autoRecorded = Array(((r.autoRecorded ?? []) + [it.nominal]).sorted().suffix(60))
+            data.rules[i].autoRecorded = Array(Set((r.autoRecorded ?? []) + [it.nominal]).sorted().suffix(60))
             done.append(it)
         }
         return done
@@ -161,17 +164,28 @@ public enum Manual {
                      fulfils: fulfils, lines: kind == .transfer ? [] : (it.lines ?? []))
     }
 
+    /// Skips a payment due on `nominal`: one of them, when there are two on that date.
     public static func skip(rule: UUID, nominal: Day, in data: inout AppData) {
         guard let i = data.rules.firstIndex(where: { $0.id == rule }) else { return }
         var s = data.rules[i].skipped ?? []
-        if !s.contains(nominal) { s.append(nominal); s.sort() }
+        if s.filter({ $0 == nominal }).count < max(1, unrecorded(data.rules[i], nominal, data)) { s.append(nominal); s.sort() }
         data.rules[i].skipped = s
     }
 
+    /// Puts back a skipped payment due on `nominal`: one of them, when two on that date are skipped.
     public static func unskip(rule: UUID, nominal: Day, in data: inout AppData) {
-        guard let i = data.rules.firstIndex(where: { $0.id == rule }) else { return }
-        data.rules[i].skipped?.removeAll { $0 == nominal }
-        if data.rules[i].skipped?.isEmpty == true { data.rules[i].skipped = nil }
+        guard let i = data.rules.firstIndex(where: { $0.id == rule }), let s = data.rules[i].skipped else { return }
+        // A skip the schedule has no payment left for, since the item was changed or the payment recorded, goes too.
+        let left = min(s.filter { $0 == nominal }.count, unrecorded(data.rules[i], nominal, data)) - 1
+        let kept = (s.filter { $0 != nominal } + Array(repeating: nominal, count: max(0, left))).sorted()
+        data.rules[i].skipped = kept.isEmpty ? nil : kept
+    }
+
+    /// How many payments the item has on a scheduled date that no transaction stands for.
+    private static func unrecorded(_ r: RecurringRule, _ nominal: Day, _ data: AppData) -> Int {
+        let cal = BusinessCalendar(years: (nominal.year - 1)...(nominal.year + 1), settings: data.settings)
+        return r.schedule.payments(on: nominal, calendar: cal)
+            - data.transactions.filter { $0.ruleID == r.id && $0.fulfills == nominal }.count
     }
 
     static func defaultPayee(_ e: Entry, _ data: AppData) -> String {

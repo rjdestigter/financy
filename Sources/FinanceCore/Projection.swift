@@ -162,18 +162,25 @@ public enum ProjectionEngine {
         var items: [ProjectedItem] = []
 
         // Occurrences already fulfilled by imported transactions.
-        var fulfilled = Set<String>()
-        for t in data.transactions {
-            if let r = t.ruleID, let f = t.fulfills { fulfilled.insert("\(r)|\(f)") }
+        let fulfilled = TakenOccurrences(data.transactions)
+        // Skipped ones come after those on the same date that are already recorded.
+        var settled = fulfilled
+        var skipKeys = Set<String>()
+        // Transfers worked out on their day move once a day, so for those a date is skipped or it isn't.
+        var skipDates = Set<String>()
+        for r in data.rules {
+            for due in r.skipped ?? [] {
+                skipKeys.insert(settled.take(r.id, due))
+                skipDates.insert("\(r.id)|\(due)")
+            }
         }
-        let skipKeys = Set(data.rules.flatMap { r in (r.skipped ?? []).map { "\(r.id)|\($0)" } })
         var skippedItems: [ProjectedItem] = []
         let lookBack = today.adding(days: -matchWindowDays)
 
         func add(_ source: ProjectedItem.Source, key: UUID, o: Occurrence, name: String, detail: String, account: UUID,
                  amount: Cents, to: UUID?, category: UUID?, estimate: Bool, transfer: Bool,
                  lines: [LineItem]? = nil, billID: UUID? = nil) {
-            let id = "\(key)|\(o.nominal)"
+            let id = "\(key)|\(o.key)"
             guard !fulfilled.contains(id) else { return }
             // A balance "as of" a date already includes everything up to that date.
             if let a = accounts[account], o.actual <= a.balanceDate { return }
@@ -231,10 +238,10 @@ public enum ProjectionEngine {
                     // What comes off the pay into the group RRSP (yours and your employer's) lands there the same day,
                     // unless the pay is skipped.
                     let into = p.pay.total(.rrsp) + p.pay.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
-                    let payKey = "\(r.id)|\(o.nominal)"
+                    let payKey = "\(r.id)|\(o.key)"
                     if let a = payrollRRSP, into > 0, o.actual > a.balanceDate, o.actual >= today,
                        !fulfilled.contains(payKey), !skipKeys.contains(payKey) {
-                        items.append(ProjectedItem(id: "\(rrspID)|\(o.nominal)", date: o.actual, nominal: o.nominal,
+                        items.append(ProjectedItem(id: "\(rrspID)|\(o.key)", date: o.actual, nominal: o.nominal,
                                                    name: "Payroll RRSP contribution", detail: "Yours and your employer's, from each pay",
                                                    accountID: a.id, amount: into, toAccountID: nil,
                                                    categoryID: data.categoryID(role: .rrspContribution),
@@ -246,7 +253,7 @@ public enum ProjectionEngine {
                 guard amt != 0 else { continue }
                 if o.actual > through {
                     // Past the end: only counted toward the year's minimum.
-                    let id = "\(r.id)|\(o.nominal)"
+                    let id = "\(r.id)|\(o.key)"
                     if amt > 0, !fulfilled.contains(id), !skipKeys.contains(id) {
                         ownAfterEnd.append((r.accountID, r.direction == .transfer ? r.toAccountID : nil, o.actual, amt))
                     }
@@ -298,7 +305,7 @@ public enum ProjectionEngine {
                     estimate: false, transfer: true)
                 // Split into interest, principal and property tax, like the payment once it's recorded.
                 if items.count > before {
-                    items[before].lines = data.mortgageLines(splitter.split(nominal: o.nominal, amount: amount))
+                    items[before].lines = data.mortgageLines(splitter.split(nominal: o.nominal, turn: o.turn, amount: amount))
                 }
             }
             for plan in m.extras where plan.enabled {
@@ -620,7 +627,7 @@ public enum ProjectionEngine {
         /// Makes a transfer with no set amount, once it's known: up to `wanted`, less any tax held back. A skipped one
         /// is listed with what it would move, and the money stays where it is. Gives what left the account.
         func move(_ wanted: Cents, by n: Need, on d: Day, nominal: Day, detail: (_ gross: Cents) -> String) -> Cents {
-            let a = list[n.from], id = "\(n.rule.id)|\(nominal)", skipped = skipKeys.contains(id)
+            let a = list[n.from], id = "\(n.rule.id)|\(nominal)", skipped = skipDates.contains(id)
             var after = bal, out = r.out
             let taken = pass(wanted, from: n.from, to: n.to, &after, &out, year: d.year).taken
             guard taken.gross > 0 else { return 0 }
@@ -695,7 +702,7 @@ public enum ProjectionEngine {
                 }
                 for x in leaving[j] ?? [] { count(pass(x, &bal, &r.out, year: d.year), from: slot[items[x].accountID]!, on: d) }
                 for n in wholes where bal[n.from] > 0 {
-                    guard let nominal = n.days[j], !skipKeys.contains("\(n.rule.id)|\(nominal)") else { continue }
+                    guard let nominal = n.days[j], !skipDates.contains("\(n.rule.id)|\(nominal)") else { continue }
                     count(pass(bal[n.from], from: n.from, to: n.to, &bal, &r.out, year: d.year), from: n.from, on: d)
                 }
                 if intoSlot != nil {

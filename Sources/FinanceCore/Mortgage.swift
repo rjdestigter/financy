@@ -256,27 +256,35 @@ public struct MortgageSplitter: Sendable {
         rows = MortgageEngine.project(m, calendar: calendar, maxYears: min(years, 30)).rows
     }
 
+    /// The schedule's regular payment on a day: the second of two with `turn` 2.
+    func row(on day: Day, turn: Int) -> MortgageRow? {
+        rows.filter { $0.kind == .regular && $0.date == day }.dropFirst(turn - 1).first
+    }
+
     /// The scheduled date (after weekend shifts) of the payment due on `nominal`.
     func actual(_ nominal: Day) -> Day {
         m.paymentSchedule.occurrences(from: nominal.adding(days: -7), through: nominal.adding(days: 7), calendar: cal)
             .first { $0.nominal == nominal }?.actual ?? nominal
     }
 
-    /// The payment due on `nominal`, of `amount` (what actually went through), paid on `paid`.
-    public func split(nominal: Day, amount: Cents, paid: Day? = nil) -> MortgageSplit {
+    /// The payment due on `nominal`, of `amount` (what actually went through), paid on `paid`. With two due that date,
+    /// `turn` says which: the interest since the payment before is all in the first.
+    public func split(nominal: Day, turn: Int = 1, amount: Cents, paid: Day? = nil) -> MortgageSplit {
         let day = actual(nominal)
         let tax = min(max(m.payment(on: day)?.taxPortion ?? 0, 0), amount)
         func make(_ i: Cents) -> MortgageSplit {
             let interest = max(0, min(i, amount - tax))
             return MortgageSplit(interest: interest, tax: tax, principal: amount - tax - interest)
         }
-        // 1. The bank's numbers, on the day it went through (or within a few days of it).
-        for d in [paid ?? day, day] {
+        let dueThatDate = m.paymentSchedule.payments(on: nominal, calendar: cal)
+        // 1. The bank's numbers, on the day it went through (or within a few days of it). There's one for a day, so it
+        //    can't say what each of two payments was made of.
+        for d in dueThatDate < 2 ? [paid ?? day, day] : [] {
             for off in [0, -1, 1, -2, 2, -3, 3] { if let i = bank[d.adding(days: off)] { return make(i) } }
         }
         // 2. Still to come after the last known balance: the schedule.
         if day > m.balanceDate {
-            if let r = rows.first(where: { $0.kind == .regular && $0.date == day }) { return make(r.interest) }
+            if let r = row(on: day, turn: turn) { return make(r.interest) }
             return make(0)
         }
         // 3. Before it: work back from the balance, a month at a time. Interest is charged on each payment for the
@@ -296,6 +304,7 @@ public struct MortgageSplitter: Sendable {
         // An extra payment on a regular payment's day comes before it, as in the projection.
         func extrasIn(after a: Day, through b: Day) -> [(day: Day, amount: Cents)] { extras.filter { $0.day > a && $0.day <= b } }
         var after = Double(m.balance) + Double(extrasIn(after: regular[i], through: m.balanceDate).reduce(0) { $0 + $1.amount })
+        var later = max(0, dueThatDate - turn)
         while i >= 0 {
             let d = regular[i], start = i > 0 ? regular[i - 1] : d.adding(months: -1)
             let ex = extrasIn(after: start, through: d)
@@ -305,7 +314,10 @@ public struct MortgageSplitter: Sendable {
             let weighted = ex.reduce(0.0) { $0 + Double($1.amount) * Double(start.days(until: $1.day)) }
             let x = (after + pay - t - rate * weighted) / (1 + rate * days)
             let interest = rate * (x * days + weighted)
-            if d == day { return make(Int(interest.rounded())) }
+            if d == day {
+                if later == 0 { return make(Int(interest.rounded())) }
+                later -= 1
+            }
             after = x + Double(ex.reduce(0) { $0 + $1.amount })
             i -= 1
         }
@@ -348,9 +360,12 @@ extension AppData {
         let last = idx.map { transactions[$0].date }.max()!
         let cal = BusinessCalendar(years: (m.balanceDate.year - 3)...(max(last.year, m.balanceDate.year) + 1), settings: settings)
         let splitter = MortgageSplitter(m, transactions: transactions, calendar: cal, through: last)
-        for i in idx where isMortgageSplit(transactions[i].lines) {
+        var turns: [Day: Int] = [:]
+        for i in idx {
             let t = transactions[i]
-            let s = splitter.split(nominal: t.fulfills!, amount: -t.amount, paid: t.date)
+            turns[t.fulfills!, default: 0] += 1
+            guard isMortgageSplit(t.lines) else { continue }
+            let s = splitter.split(nominal: t.fulfills!, turn: turns[t.fulfills!]!, amount: -t.amount, paid: t.date)
             transactions[i].lines = mortgageLines(s)
             if transactions[i].categoryID == nil { transactions[i].categoryID = categoryID(role: .mortgage) }
             transactions[i].needsReview = transactions[i].needsReview && !transactions[i].isFiled
@@ -366,9 +381,10 @@ extension AppData {
         var out: [UUID: Cents] = [:]
         for o in m.paymentSchedule.occurrences(from: first, through: last, calendar: cal) {
             if let paidOff, o.actual > paidOff { continue }
-            let amount = splitter.rows.first { $0.kind == .regular && $0.date == o.actual }?.payment ?? m.payment(on: o.actual)?.amount ?? 0
-            let paid = transactions.first { $0.ruleID == m.paymentRuleID && $0.fulfills == o.nominal && $0.accountID == m.payFromAccountID }
-            for l in mortgageLines(splitter.split(nominal: o.nominal, amount: paid.map { -$0.amount } ?? amount, paid: paid?.date)) {
+            let amount = splitter.row(on: o.actual, turn: o.turn)?.payment ?? m.payment(on: o.actual)?.amount ?? 0
+            let paid = transactions.filter { $0.ruleID == m.paymentRuleID && $0.fulfills == o.nominal && $0.accountID == m.payFromAccountID }
+                .dropFirst(o.turn - 1).first
+            for l in mortgageLines(splitter.split(nominal: o.nominal, turn: o.turn, amount: paid.map { -$0.amount } ?? amount, paid: paid?.date)) {
                 if let c = l.categoryID ?? categoryID(role: .mortgage) { out[c, default: 0] += l.amount }
             }
         }

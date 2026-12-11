@@ -8,8 +8,40 @@ public struct Occurrence: Hashable, Sendable {
     public var actual: Day
     /// "Sun Jan 31" style reason when moved, else nil.
     public var movedReason: String?
+    /// 1, or 2 for the second payment a schedule puts on the same date: "twice a month" on the 30th and the last day,
+    /// in a month of 30 days.
+    public var turn = 1
 
     public var isMoved: Bool { nominal != actual }
+    /// Tells it apart from the schedule's others: its date, and which one it is when there's more than one.
+    public var key: String { Self.key(nominal, turn) }
+    static func key(_ nominal: Day, _ turn: Int) -> String { turn == 1 ? "\(nominal)" : "\(nominal)|\(turn)" }
+}
+
+/// Which occurrences are taken: recorded, or skipped. What's saved is an item and a date. Payments due on one date are
+/// alike, so each time a date comes up it takes the next of that date's payments.
+struct TakenOccurrences {
+    private var counts: [String: Int] = [:]
+    private var keys = Set<String>()
+
+    /// The ones these transactions stand for.
+    init(_ transactions: [Transaction]) {
+        for t in transactions { if let r = t.ruleID, let due = t.fulfills { take(r, due) } }
+    }
+
+    /// Takes the next one on `nominal`, and gives its key.
+    @discardableResult
+    mutating func take(_ item: UUID, _ nominal: Day) -> String {
+        let date = "\(item)|\(nominal)"
+        let turn = counts[date, default: 0] + 1
+        counts[date] = turn
+        let key = "\(item)|\(Occurrence.key(nominal, turn))"
+        keys.insert(key)
+        return key
+    }
+
+    func contains(_ key: String) -> Bool { keys.contains(key) }
+    func contains(_ item: UUID, _ o: Occurrence) -> Bool { keys.contains("\(item)|\(o.key)") }
 }
 
 public extension Schedule {
@@ -62,11 +94,19 @@ public extension Schedule {
     /// Occurrences whose actual (shifted) date falls in `from...through`.
     func occurrences(from: Day, through: Day, calendar cal: BusinessCalendar) -> [Occurrence] {
         // Look a little past `through` so a date shifted back into range is caught.
-        nominalDates(through: through.adding(days: 7), calendar: cal).compactMap { n in
+        var turns: [Day: Int] = [:]
+        return nominalDates(through: through.adding(days: 7), calendar: cal).compactMap { n in
+            let turn = turns[n, default: 0] + 1
+            turns[n] = turn
             let a = cal.adjust(n, shift, calendar)
             guard a >= from && a <= through else { return nil }
-            return Occurrence(nominal: n, actual: a, movedReason: a == n ? nil : "Moved from \(n.short), \(cal.reason(n))")
+            return Occurrence(nominal: n, actual: a, movedReason: a == n ? nil : "Moved from \(n.short), \(cal.reason(n))", turn: turn)
         }
+    }
+
+    /// How many payments it puts on this scheduled date: none, one, or two for "twice a month" in a short month.
+    func payments(on nominal: Day, calendar cal: BusinessCalendar) -> Int {
+        nominalDates(through: nominal, calendar: cal).filter { $0 == nominal }.count
     }
 
     var label: String {

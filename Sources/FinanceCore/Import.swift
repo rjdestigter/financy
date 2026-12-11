@@ -324,7 +324,7 @@ public enum Importer {
     /// Links a transaction to the scheduled occurrence it fulfils.
     static func match(_ t: inout Transaction, in data: AppData, calendar cal: BusinessCalendar, already: [Transaction]) {
         let desc = t.payee.lowercased() + " " + t.memo.lowercased()
-        let taken = Set(already.compactMap { tx in tx.ruleID.flatMap { r in tx.fulfills.map { "\(r)|\($0)" } } })
+        let taken = TakenOccurrences(already)
         let window = ProjectionEngine.matchWindowDays
         let from = t.date.adding(days: -window - 3), to = t.date.adding(days: window)
 
@@ -360,7 +360,7 @@ public enum Importer {
         for c in cands {
             if !c.text.isEmpty && !c.text.contains(where: { desc.contains($0.lowercased()) }) { continue }
             for o in c.schedule.occurrences(from: from, through: to, calendar: cal) {
-                guard !taken.contains("\(c.key)|\(o.nominal)") else { continue }
+                guard !taken.contains(c.key, o) else { continue }
                 let exp = c.expected(o.nominal)
                 guard exp != 0, (exp > 0) == (t.amount > 0) else { continue }
                 let diff = abs(abs(exp) - abs(t.amount))

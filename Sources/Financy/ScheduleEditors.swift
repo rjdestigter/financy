@@ -245,7 +245,7 @@ struct NextDates: View {
                 Text("None coming up.").font(Typo.secondary).foregroundStyle(Palette.faint)
             } else {
                 FlowLayout(spacing: 6) {
-                    ForEach(occ, id: \.nominal) { o in
+                    ForEach(occ, id: \.key) { o in
                         HStack(spacing: 6) {
                             Text(o.actual.short).font(Typo.secondaryMedium)
                             Text(Money.format(expected?(o.nominal) ?? amount.amount(on: o.nominal), decimals: false)).font(Typo.secondary).monospacedDigit()
