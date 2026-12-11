@@ -23,6 +23,8 @@ Paths are from the repository's top folder.
     regular one for the next year, then the 20-year one). It lists what happened or is expected (a transfer typed in
     by hand shows once), money in and out (not counting transfers or investment growth), spending by top-level
     category, each day's cash on hand, and any cash account dipping below its alert or zero.
+  - `CashFlowLedger`: one account on the Cash flow screen: its rows (what's recorded, then what's expected, with skipped
+    items listed but not counted), each month's totals, and the totals at the top.
   - `Import`: reads OFX and QFX statements from any bank (`OFX`), and CSV exports. It skips duplicates, applies payee rules and matches transactions to scheduled items.
   - `Categories`: the category tree (up to three levels, `parentID`), with add, move, merge, archive and delete, and
     the migration from version 1's group names. The app files mortgage payments and interest by `role`, not by name.
