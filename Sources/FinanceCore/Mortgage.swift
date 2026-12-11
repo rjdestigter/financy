@@ -194,14 +194,25 @@ public enum MortgageEngine {
     }
 
     /// Interest the bank actually charged on each regular payment, worked out from consecutive
-    /// bank balances: payment − tax − drop in balance.
-    public static func bankInterest(transactions: [Transaction], config m: MortgageConfig) -> [Day: Cents] {
+    /// bank balances: payment − tax − drop in balance. A payment with another regular payment due between it and the
+    /// balance before it (a gap in the statement) gets no figure: that drop covers more than one payment.
+    public static func bankInterest(transactions: [Transaction], config m: MortgageConfig,
+                                    calendar: BusinessCalendar? = nil) -> [Day: Cents] {
         let txs = transactions.filter { $0.accountID == m.accountID && $0.bankBalance != nil }
-            .sorted { ($0.date, abs($0.bankBalance!)) < ($1.date, abs($1.bankBalance!)) }
         // Bank balances are negative (owed). Order within a day: larger owed first.
         let ordered = txs.sorted { $0.date != $1.date ? $0.date < $1.date : abs($0.bankBalance!) > abs($1.bankBalance!) }
+        guard let first = ordered.first?.date, let last = ordered.last?.date else { return [:] }
+        let cal = calendar ?? BusinessCalendar(years: (first.year - 1)...(last.year + 1))
+        let due = m.paymentSchedule.occurrences(from: first, through: last, calendar: cal).map(\.actual)
         var out: [Day: Cents] = [:]
         for (i, t) in ordered.enumerated() where i > 0 && !m.isExtraPayment(t) {
+            // Before the schedule starts, nothing says which payments were due: no figure.
+            let prev = ordered[i - 1].date
+            if prev < m.paymentSchedule.start { continue }
+            // A payment can go through a few days off its due date, so only one due well inside the two counts.
+            // An extra payment before it isn't a regular one paid off its date, so then any due after it counts.
+            let from = m.isExtraPayment(ordered[i - 1]) ? prev : prev.adding(days: 3)
+            if due.contains(where: { $0 > from && $0 < t.date.adding(days: -3) }) { continue }
             let before = abs(ordered[i - 1].bankBalance!), after = abs(t.bankBalance!)
             let principal = before - after
             let tax = m.payment(on: t.date)?.taxPortion ?? 0
@@ -240,7 +251,7 @@ public struct MortgageSplitter: Sendable {
 
     public init(_ m: MortgageConfig, transactions: [Transaction], calendar: BusinessCalendar, through: Day? = nil) {
         self.m = m; cal = calendar
-        bank = MortgageEngine.bankInterest(transactions: transactions, config: m)
+        bank = MortgageEngine.bankInterest(transactions: transactions, config: m, calendar: calendar)
         let years = max(1, m.balanceDate.year.distance(to: (through ?? m.balanceDate).year) + 1)
         rows = MortgageEngine.project(m, calendar: calendar, maxYears: min(years, 30)).rows
     }

@@ -43,8 +43,9 @@ Paths are from the repository's top folder.
     reach its next scheduled payment. `BudgetEngine.pace` compares day-to-day spending with an even pace through the
     month, `history` and `suggestions` plan from past months, and `unfiled` offers last time's category for a payee.
     A plan for one month only is kept in `Category.monthPlans`.
-  - `BudgetForecast`: once this month has day-to-day plans, the forecast spends them in place of the spending
-    estimates on Scheduled (`Projection.budgetSpending` says which estimates it stands in for). It spends what each
+  - `BudgetForecast`: once this month has day-to-day plans, the forecast spends them in place of the repeating
+    spending estimates on Scheduled (`Projection.budgetSpending` says which estimates it stands in for); one-time
+    estimates, and ones on a few set dates, stay in the forecast. It spends what each
     plan has left this month, then each later month's plan less what's scheduled in its categories, a week at a time
     and dated the first day of each week, from the account the estimate used (otherwise chequing). When the Budget
     says you're ahead of pace, the rest of this month is spent at your pace instead, if that's more. Plans a year out
@@ -63,7 +64,9 @@ Paths are from the repository's top folder.
     `PayrollEngine` works out future pays the CRA way (T4127 option 1, for the household's province) with
     each year's tables (`PayrollTables`, 2026 and 2027, with each province's in `ProvincialTables`): CPP, CPP2 and EI until their yearly maximums, then income tax with credits that
     hold once they're reached. The employer's RRSP match is a taxable benefit and an RRSP contribution, so it comes off
-    taxable income. A statement's year-to-date figures set where the year stands. Checked against the 20 statements
+    taxable income. A statement's year-to-date figures set where the year stands. A statement between pay
+    days (a bonus on its own, back pay) counts in the year and the budget (`allPays(of:through:)`), but isn't one of
+    the scheduled pays (`pays(of:through:)`). Checked against the 20 statements
     of 2026: tax, CPP, CPP2 and EI to the cent on 16, within a cent on the rest. The pay deposit's recurring item
     follows the forecast in the projection and matching, and the payroll categories are planned from it on the
     Budget screen. `taxEstimate(year:)` gives the year's tax against what's withheld, for the Pay screen, across every
@@ -285,7 +288,8 @@ schedule withdrawals.
   twelfth a month on the plan's day, counting what the plan took from the account itself, into the account
   withdrawals go to. Nothing is held back on it, only on what's taken above it, so a withdrawal for spending is only
   grossed up for tax past what the minimum still owes. Your own scheduled withdrawals are counted on their own day,
-  once that year's minimum is known. Leaving an account unticked doesn't stop its minimum.
+  once that year's minimum is known, and all of a year's count toward its minimum, even those after the forecast
+  ends. Leaving an account unticked doesn't stop its minimum.
 - **A LIF's yearly maximum** (`RetirementRules.lifMaximumFactor`): no more than what's in it on January 1 (today, for
   this year) times what a payment for each year to 90 would be at 6%, all of it from 89, comes out in a year, by any
   route: the plan's own withdrawals, as-needed and whole-balance transfers to a bank account, and your own scheduled

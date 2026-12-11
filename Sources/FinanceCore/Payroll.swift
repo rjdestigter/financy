@@ -176,9 +176,10 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
         return n == 0 ? base : Cents((Double(base) * pow(1 + raise, Double(n))).rounded())
     }
 
-    /// The statement for a pay day: on it, or within a few days (a pay moved off a weekend).
-    public func statement(near d: Day) -> PayStatement? {
-        statements.filter { abs($0.payDate.days(until: d)) <= 4 }.min { abs($0.payDate.days(until: d)) < abs($1.payDate.days(until: d)) }
+    /// The statement for a pay day: on it, or within a few days (a pay moved off a weekend). `taken` are other pay
+    /// days' already.
+    public func statement(near d: Day, except taken: Set<UUID> = []) -> PayStatement? {
+        statements.filter { !taken.contains($0.id) && abs($0.payDate.days(until: d)) <= 4 }.min { abs($0.payDate.days(until: d)) < abs($1.payDate.days(until: d)) }
     }
 
     /// Learns the salary and RRSP rates from the newest statement.
@@ -464,16 +465,17 @@ public enum PayrollEngine {
         return same.isEmpty ? p.statements.sorted { $0.payDate > $1.payDate } : same
     }
 
-    /// QPIP on a pay ahead. It isn't worked out yet, so it's what the newest statement of all had: unlike a benefit
-    /// premium it's on every pay, and it stops for the rest of the year once the year's maximum is reached, so a
-    /// newer statement without it means none until January. A pay in a later year has it again, at what it last was.
+    /// QPIP on a pay with no statement. It isn't worked out yet, so it's what the newest statement up to that pay in
+    /// its year had: unlike a benefit premium it's on every pay, and it stops for the rest of the year once the year's
+    /// maximum is reached, so a newer statement without it means none until January. A pay before any statement of
+    /// its year, or in a later year, has it at what it last was.
     static func qpip(_ p: PayrollProfile, payDate: Day) -> [PayItem] {
         let newest = p.statements.sorted { $0.payDate > $1.payDate }
         func premiums(_ s: PayStatement) -> [PayItem] {
             s.items.filter { $0.kind == .qpip && $0.amount > 0 }.map { PayItem(name: $0.name, kind: .qpip, amount: $0.amount) }
         }
-        guard let last = newest.first else { return [] }
-        if payDate.year <= last.payDate.year { return premiums(last) }
+        // The newest statement of the pay's year up to that pay; before any, what the job last took.
+        if let last = newest.first(where: { $0.payDate.year == payDate.year && $0.payDate <= payDate }) { return premiums(last) }
         return newest.lazy.map(premiums).first { !$0.isEmpty } ?? []
     }
 
@@ -517,29 +519,36 @@ public enum PayrollEngine {
         return out
     }
 
-    /// Every pay from the first statement's year through `through`: the statement where there is one, otherwise the
-    /// forecast, keyed by the pay's scheduled date.
+    /// Every pay from the first statement's year through `through`. `scheduled` has one for each pay day, keyed by its
+    /// scheduled date: the statement where there is one, otherwise the forecast. `between` has the statements that
+    /// aren't any pay day's: a bonus or back pay paid on a day of its own.
     public static func pays(_ p: PayrollProfile, schedule: Schedule, through: Day, calendar cal: BusinessCalendar,
-                            province: Province) -> [Day: (pay: PayStatement, isStatement: Bool)] {
-        guard !p.statements.isEmpty || !p.salary.isEmpty else { return [:] }
+                            province: Province) -> (scheduled: [Day: (pay: PayStatement, isStatement: Bool)], between: [PayStatement]) {
+        guard !p.statements.isEmpty || !p.salary.isEmpty else { return ([:], []) }
         // A job without statements is worked out from its salary, from the year the item starts.
         let firstYear = p.statements.map(\.payDate.year).min() ?? schedule.start.year
-        var out: [Day: (PayStatement, Bool)] = [:]
-        var ytd = PayYearToDate(), year = firstYear
+        // Which statement is which pay day's comes first, so the ones left over are known.
+        var days: [(date: Day, nominal: Day?, statement: PayStatement?)] = []
         var used = Set<UUID>()
         for o in schedule.occurrences(from: Day(firstYear, 1, 1), through: through, calendar: cal) {
-            if o.actual.year != year { year = o.actual.year; ytd = PayYearToDate() }
-            if let s = p.statement(near: o.actual), !used.contains(s.id) {
-                used.insert(s.id)
-                ytd.add(s)
-                out[o.nominal] = (s, true)
-            } else if o.actual > (p.statements.map(\.payDate).max() ?? Day(firstYear, 1, 1)) {
-                let f = forecast(p, payDate: o.actual, ytd: ytd, startsOn: schedule.start, province: province)
-                ytd.add(f)
-                out[o.nominal] = (f, false)
-            }
+            let s = p.statement(near: o.actual, except: used)
+            if let s { used.insert(s.id) }
+            days.append((s?.payDate ?? o.actual, o.nominal, s))
         }
-        return out
+        let between = p.statements.filter { !used.contains($0.id) && $0.payDate <= through }
+        days += between.map { ($0.payDate, nil, $0) }
+        // Then in date order, so each pay's CPP and EI follow from everything paid before it that year.
+        days.sort { $0.date < $1.date }
+        var out: [Day: (pay: PayStatement, isStatement: Bool)] = [:]
+        var ytd = PayYearToDate(), year = firstYear
+        for d in days {
+            if d.date.year != year { year = d.date.year; ytd = PayYearToDate() }
+            // Before the newest statement too: a pay whose statement isn't in still counts for the year.
+            let pay = d.statement ?? forecast(p, payDate: d.date, ytd: ytd, startsOn: schedule.start, province: province)
+            ytd.add(pay)
+            if let nominal = d.nominal { out[nominal] = (pay, d.statement != nil) }
+        }
+        return (out, between)
     }
 }
 
@@ -628,14 +637,26 @@ extension AppData {
         }
     }
 
-    /// Every pay of your main job, statement or forecast, keyed by scheduled date.
+    /// Your main job's pay for each scheduled pay day, statement or forecast, keyed by scheduled date.
     public func pays(through: Day) -> [Day: (pay: PayStatement, isStatement: Bool)] {
         payroll.map { pays(of: $0, through: through) } ?? [:]
     }
 
-    /// Every pay of a job, statement or forecast, keyed by scheduled date.
+    /// A job's pay for each scheduled pay day, statement or forecast, keyed by scheduled date. A statement between pay
+    /// days isn't here: `allPays` has those too.
     public func pays(of p: PayrollProfile, through: Day) -> [Day: (pay: PayStatement, isStatement: Bool)] {
-        guard let r = rule(p.ruleID) else { return [:] }
+        payrollPays(p, through: through).scheduled
+    }
+
+    /// Everything a job pays: each scheduled pay, and the statements between pay days (a bonus on its own, back pay).
+    /// For adding up what was earned and taken off.
+    public func allPays(of p: PayrollProfile, through: Day) -> [(pay: PayStatement, isStatement: Bool)] {
+        let all = payrollPays(p, through: through)
+        return Array(all.scheduled.values) + all.between.map { ($0, true) }
+    }
+
+    private func payrollPays(_ p: PayrollProfile, through: Day) -> (scheduled: [Day: (pay: PayStatement, isStatement: Bool)], between: [PayStatement]) {
+        guard let r = rule(p.ruleID) else { return ([:], []) }
         let first = p.statements.map(\.payDate.year).min() ?? r.schedule.start.year
         // Down to `through` too: matching activity from years before the first statement asks about pays back then.
         let cal = BusinessCalendar(years: (min(first, through.year) - 1)...(through.year + 1), settings: settings)
@@ -705,7 +726,7 @@ extension AppData {
     public func payrollPlan(from first: Day, through last: Day) -> [UUID: Cents] {
         var out: [UUID: Cents] = [:]
         for j in jobs {
-            for (_, v) in pays(of: j, through: last.adding(days: 7)) where v.pay.payDate >= first && v.pay.payDate <= last {
+            for v in allPays(of: j, through: last.adding(days: 7)) where v.pay.payDate >= first && v.pay.payDate <= last {
                 for l in payLines(v.pay) where l.amount < 0 {
                     if let c = l.categoryID { out[c, default: 0] += -l.amount }
                 }
@@ -719,21 +740,26 @@ extension AppData {
     /// Every job counts: each employer takes CPP and EI to the maximum on its own, so with two, what's over comes back.
     public func taxEstimate(year: Int) -> TaxYearEstimate? {
         guard let p = payroll else { return nil }
+        let t = PayrollTables.year(year, settings.home)
         var all: [(pay: PayStatement, isStatement: Bool)] = []
         var paying = 0
+        var cpp: Cents = 0, cpp2: Cents = 0, ei: Cents = 0
         for j in jobs {
-            let these = pays(of: j, through: Day(year, 12, 31)).values.filter { $0.pay.payDate.year == year }
+            let these = allPays(of: j, through: Day(year, 12, 31)).filter { $0.pay.payDate.year == year }
             if !these.isEmpty { paying += 1 }
             all += these
+            // One employer stops at the maximums. Pays worked out before a statement can add up to more than its
+            // year-to-date says, and that isn't paid.
+            cpp += min(these.reduce(0) { $0 + $1.pay.total(.cpp) }, PayrollEngine.c(t.cppMax))
+            cpp2 += min(these.reduce(0) { $0 + $1.pay.total(.cpp2) }, PayrollEngine.c(t.cpp2Max))
+            ei += min(these.reduce(0) { $0 + $1.pay.total(.ei) }, PayrollEngine.c(t.eiMax))
         }
         guard !all.isEmpty else { return nil }
-        let t = PayrollTables.year(year, settings.home)
-        var employment: Cents = 0, rrsp: Cents = 0, withheld: Cents = 0, cpp: Cents = 0, cpp2: Cents = 0, ei: Cents = 0
+        var employment: Cents = 0, rrsp: Cents = 0, withheld: Cents = 0
         for (s, _) in all {
             employment += s.gross + s.benefits
             rrsp += s.total(.rrsp) + s.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
             withheld += s.total(.incomeTax)
-            cpp += s.total(.cpp); cpp2 += s.total(.cpp2); ei += s.total(.ei)
         }
         // Past the maximums with two employers: the credits stop there and the rest is refunded.
         let paidCPP = cpp, paidCPP2 = cpp2, paidEI = ei

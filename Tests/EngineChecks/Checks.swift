@@ -1070,6 +1070,38 @@ struct MortgageSplitTests {
         expect(x.interest == 160_000 - 25_000 - 80_000 && x.tax == 25_000 && x.principal == 80_000, "\(x)")
     }
 
+    /// A gap in the mortgage statement: the drop in balance across it covers more than one payment, so it can't say
+    /// what the next payment's interest was. The split falls back to working it out instead.
+    func skipsAGapInTheStatement() {
+        let m = Sample.make().mortgage!
+        let cal = BusinessCalendar(years: 2025...2028)
+        // Each $1,600.00 payment is $250.00 tax, $550.00 interest, $800.00 principal.
+        func row(_ month: Int, _ owed: Cents) -> Transaction {
+            Transaction(accountID: m.accountID, date: Day(2026, month, 1), payee: "Payment", amount: 160_000, bankBalance: -owed)
+        }
+        let all = [row(9, 15_160_000), row(10, 15_080_000), row(11, 15_000_000)]
+        let full = MortgageSplitter(m, transactions: all, calendar: cal).split(nominal: Day(2026, 11, 1), amount: 160_000)
+        expect(full.interest == 55_000 && full.principal == 80_000, "all rows: \(full)")
+        // The same statement without October.
+        let gap = [all[0], all[2]]
+        let s = MortgageSplitter(m, transactions: gap, calendar: cal).split(nominal: Day(2026, 11, 1), amount: 160_000)
+        expect(abs(s.interest - 55_000) < 5_000 && s.tax == 25_000 && s.total == 160_000, "October missing: \(s)")
+        expect(MortgageEngine.bankInterest(transactions: gap, config: m)[Day(2026, 11, 1)] == nil, "no bank figure across the gap")
+        // Paid a day early and a day late on either side of the gap still counts as one payment apart.
+        let shifted = [Transaction(accountID: m.accountID, date: Day(2026, 9, 30), payee: "Payment", amount: 160_000, bankBalance: -15_080_000),
+                       Transaction(accountID: m.accountID, date: Day(2026, 11, 2), payee: "Payment", amount: 160_000, bankBalance: -15_000_000)]
+        expect(MortgageEngine.bankInterest(transactions: shifted, config: m)[Day(2026, 11, 2)] == 55_000, "one payment apart")
+        // An extra payment the day before October's payment, which is missing: still a gap.
+        let extra = Transaction(accountID: m.accountID, date: Day(2026, 9, 30), payee: "Principal payment", amount: 50_000,
+                                bankBalance: -15_030_000)
+        expect(MortgageEngine.bankInterest(transactions: [all[0], extra, all[2]], config: m)[Day(2026, 11, 1)] == nil,
+               "gap after an extra payment")
+        // Balances from before the schedule starts can't show whether a payment is missing.
+        var late = m
+        late.paymentSchedule.start = Day(2026, 11, 1)
+        expect(MortgageEngine.bankInterest(transactions: gap, config: late)[Day(2026, 11, 1)] == nil, "before the schedule")
+    }
+
     /// Marking the payment as paid records it split by category; the budget counts it once, in those categories.
     func markingAPaymentSplitsIt() {
         var d = Sample.make()
@@ -1190,6 +1222,105 @@ struct PayrollTests {
         // The year-end estimate counts the statements and the forecast pays.
         let est = d.taxEstimate(year: 2026)!
         expect(est.paysCounted == 2 && est.paysForecast > 0 && est.withheld > 0, "\(est)")
+    }
+
+    /// Pays earlier in the year that have no statement are forecast, so the year-end estimate counts them. Made-up job:
+    /// $3,000 twice a month since January 2026, with only the October 30 statement filed.
+    func earlierPaysAreForecast() throws {
+        var d = Sample.make()
+        let i = d.rules.firstIndex { $0.direction == .income }!
+        d.rules[i].schedule = Schedule(.twiceMonthly(.day(15), .lastBusinessDay), shift: .before, calendar: .payroll, start: Day(2026, 1, 1))
+        let s = PayStatement(payDate: Day(2026, 10, 30),
+                             items: [PayItem(name: "Regular", kind: .earning, amount: 300_000, yearToDate: 6_000_000),
+                                     PayItem(name: "Income tax", kind: .incomeTax, amount: 60_000)],
+                             net: 240_000)
+        try d.filePayStatement(s, employer: "Maple Widgets", deposit: d.rules[i].name)
+        let e = d.taxEstimate(year: 2026)!
+        expect(e.paysCounted == 1 && e.paysForecast == 23, "\(e.paysCounted) statement + \(e.paysForecast) forecast pays")
+        expect(e.employment == 7_200_000, "employment \(Money.format(e.employment))")
+        // The pays before the statement are in the year's pays, as forecasts.
+        let jan = d.pays(through: Day(2026, 12, 31)).values.filter { $0.pay.payDate.year == 2026 && $0.pay.payDate.month == 1 }
+        expect(jan.count == 2 && jan.allSatisfy { !$0.isStatement && $0.pay.gross == 300_000 }, "\(jan.map(\.pay.payDate))")
+    }
+
+    /// One employer takes CPP and EI only to the year's maximums, so with one job nothing comes back, even when the
+    /// pays worked out before a statement took more than its year-to-date says.
+    func oneJobRefundsNoCPPOrEI() throws {
+        var d = Sample.make()
+        let i = d.rules.firstIndex { $0.direction == .income }!
+        d.rules[i].schedule = Schedule(.twiceMonthly(.day(15), .lastBusinessDay), shift: .before, calendar: .payroll, start: Day(2026, 1, 1))
+        // Made-up: $6,000 a pay now, but the year so far has less CPP and EI than that would have taken.
+        var s = statement(Day(2026, 10, 30), monthEnd: true, tax: 140_000, cpp: 20_000, ei: 5_000, net: 0)
+        for k in s.items.indices where s.items[k].kind == .cpp { s.items[k].yearToDate = 200_000 }
+        for k in s.items.indices where s.items[k].kind == .ei { s.items[k].yearToDate = 60_000 }
+        for k in s.items.indices where s.items[k].kind == .cpp2 { s.items[k].amount = 0; s.items[k].yearToDate = 0 }
+        s.net = s.computedNet
+        try d.filePayStatement(s, employer: "Maple Widgets", deposit: d.rules[i].name)
+        let e = d.taxEstimate(year: 2026)!
+        let t = PayrollTables.year(2026, d.settings.home)
+        expect(e.overpaid == 0, "refunded \(Money.format(e.overpaid)) with one job")
+        expect(e.cpp <= PayrollEngine.c(t.cppMax) && e.ei <= PayrollEngine.c(t.eiMax), "CPP \(Money.format(e.cpp)), EI \(Money.format(e.ei))")
+    }
+
+    /// A statement on a day of its own (a bonus, back pay) is part of the year's income and tax, and its CPP counts
+    /// toward the maximum on later pays. Made-up job: $3,000 twice a month since January 2026.
+    func statementsBetweenPayDaysCount() throws {
+        var d = Sample.make()
+        let i = d.rules.firstIndex { $0.direction == .income }!
+        d.rules[i].schedule = Schedule(.twiceMonthly(.day(15), .lastBusinessDay), shift: .before, calendar: .payroll, start: Day(2026, 1, 1))
+        func pay(_ day: Day, _ name: String, _ gross: Cents, tax: Cents, cpp: Cents) -> PayStatement {
+            PayStatement(payDate: day, items: [PayItem(name: name, kind: .earning, amount: gross), PayItem(name: "Income tax", kind: .incomeTax, amount: tax),
+                                               PayItem(name: "CPP", kind: .cpp, amount: cpp)], net: gross - tax - cpp)
+        }
+        // August 15 is a Saturday, so that pay is on the 14th.
+        for day in [Day(2026, 8, 14), Day(2026, 10, 15), Day(2026, 10, 30)] {
+            try d.filePayStatement(pay(day, "Regular", 300_000, tax: 60_000, cpp: 16_982), employer: "Maple Widgets", deposit: d.rules[i].name)
+        }
+        let before = d.taxEstimate(year: 2026)!
+        let december = d.pays(through: Day(2026, 12, 31)).max { $0.key < $1.key }!.value.pay
+        // Midway between two pay days; the day after one; and the 15th itself, when the pay came the day before.
+        for day in [Day(2026, 10, 22), Day(2026, 10, 16), Day(2026, 8, 15)] {
+            var with = d
+            try with.filePayStatement(pay(day, "Bonus", 1_000_000, tax: 400_000, cpp: 50_000), employer: "Maple Widgets")
+            let after = with.taxEstimate(year: 2026)!
+            expect(before.paysCounted == 3 && after.paysCounted == 4, "\(day): statements counted: \(before.paysCounted) before, \(after.paysCounted) after")
+            expect(after.paysForecast == before.paysForecast, "\(day): forecast pays: \(before.paysForecast) before, \(after.paysForecast) after")
+            expect(after.employment - before.employment == 1_000_000, "\(day): employment \(Money.format(before.employment)) -> \(Money.format(after.employment))")
+            // The bonus's CPP takes the year to its maximum, so the last pay has less of it.
+            let max = PayrollEngine.c(PayrollTables.year(2026, d.settings.home).cppMax)
+            expect(before.cpp < max && after.cpp == max, "\(day): CPP \(Money.format(before.cpp)) -> \(Money.format(after.cpp))")
+            let last = with.pays(through: Day(2026, 12, 31)).max { $0.key < $1.key }!.value.pay
+            expect(last.payDate == december.payDate && last.total(.cpp) < december.total(.cpp), "\(day): CPP on \(last.payDate): \(last.total(.cpp))")
+            // The bonus isn't one of the scheduled pays, which the forecast and matching go by.
+            let scheduled = with.pays(through: Day(2026, 12, 31)).values.map(\.pay)
+            expect(scheduled.count == 24 && scheduled.allSatisfy { $0.gross == 300_000 }, "\(day): \(scheduled.count) scheduled pays")
+            // Its tax is on top of theirs. (Theirs drops a little at the end: the bonus brings on CPP2, which comes off
+            // taxable income.)
+            let theirs = scheduled.reduce(0) { $0 + $1.total(.incomeTax) }
+            expect(after.withheld == theirs + 400_000 && after.withheld > before.withheld + 390_000,
+                   "\(day): withheld \(Money.format(before.withheld)) -> \(Money.format(after.withheld))")
+            // Its tax is part of what comes off pay that month.
+            let month = day.month == 10 ? (Day(2026, 10, 1), Day(2026, 10, 31)) : (Day(2026, 8, 1), Day(2026, 8, 31))
+            let tax = d.categoryID(role: .incomeTax)!
+            let more = with.payrollPlan(from: month.0, through: month.1)[tax, default: 0] - d.payrollPlan(from: month.0, through: month.1)[tax, default: 0]
+            expect(more == 400_000, "\(day): income tax planned that month up \(Money.format(more))")
+        }
+    }
+
+    /// Statements dated a few days after their pay days: each pay day takes its own, so none is counted both as a
+    /// forecast and as a statement between pay days. Made-up weekly job with two pays, October 2 and 9.
+    func lateStatementsCountOnce() throws {
+        var d = Sample.make()
+        let i = d.rules.firstIndex { $0.direction == .income }!
+        d.rules[i].schedule = Schedule(.weekly(weeks: 1, anchor: Day(2026, 10, 2)), start: Day(2026, 10, 1), end: .on(Day(2026, 10, 9)))
+        for day in [Day(2026, 10, 6), Day(2026, 10, 13)] {
+            let s = PayStatement(payDate: day, items: [PayItem(name: "Regular", kind: .earning, amount: 300_000),
+                                                       PayItem(name: "Income tax", kind: .incomeTax, amount: 60_000)], net: 240_000)
+            try d.filePayStatement(s, employer: "Maple Widgets", deposit: d.rules[i].name)
+        }
+        let e = d.taxEstimate(year: 2026)!
+        expect(e.paysCounted == 2 && e.paysForecast == 0, "\(e.paysCounted) statements + \(e.paysForecast) forecast pays")
+        expect(e.employment == 600_000, "employment \(Money.format(e.employment))")
     }
 
     /// A statement whose lines don't add up to its net pay is refused.

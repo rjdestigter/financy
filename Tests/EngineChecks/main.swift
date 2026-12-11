@@ -272,9 +272,14 @@ run("MortgageSplitTests.addsTheCategories") { MortgageSplitTests().addsTheCatego
 run("MortgageSplitTests.futurePaymentsFollowTheSchedule") { MortgageSplitTests().futurePaymentsFollowTheSchedule() }
 run("MortgageSplitTests.pastPaymentsWorkBackFromTheBalance") { MortgageSplitTests().pastPaymentsWorkBackFromTheBalance() }
 run("MortgageSplitTests.usesTheBanksNumbers") { MortgageSplitTests().usesTheBanksNumbers() }
+run("MortgageSplitTests.skipsAGapInTheStatement") { MortgageSplitTests().skipsAGapInTheStatement() }
 run("MortgageSplitTests.markingAPaymentSplitsIt") { MortgageSplitTests().markingAPaymentSplitsIt() }
 run("PayrollTests.matchesTheStatements") { PayrollTests().matchesTheStatements() }
 run("PayrollTests.filesAndForecasts") { try PayrollTests().filesAndForecasts() }
+run("PayrollTests.earlierPaysAreForecast") { try PayrollTests().earlierPaysAreForecast() }
+run("PayrollTests.oneJobRefundsNoCPPOrEI") { try PayrollTests().oneJobRefundsNoCPPOrEI() }
+run("PayrollTests.statementsBetweenPayDaysCount") { try PayrollTests().statementsBetweenPayDaysCount() }
+run("PayrollTests.lateStatementsCountOnce") { try PayrollTests().lateStatementsCountOnce() }
 run("PayrollTests.roundsHalfCentsUp") { PayrollTests().roundsHalfCentsUp() }
 run("PayrollTests.refusesAStatementThatDoesntAddUp") { PayrollTests().refusesAStatementThatDoesntAddUp() }
 run("WealthsimpleTests.readsAccountsAndActivity") { WealthsimpleTests().readsAccountsAndActivity() }
@@ -349,6 +354,7 @@ run("ScheduledMovesChecks.skippedWholeBalance") { ScheduledMovesChecks().skipped
 run("ScheduledMovesChecks.skippedAsNeeded") { ScheduledMovesChecks().skippedAsNeeded() }
 run("ScheduledMovesChecks.topUpSeesTaxHeldBack") { ScheduledMovesChecks().topUpSeesTaxHeldBack() }
 run("ScheduledMovesChecks.topUpUsesTheMinimum") { ScheduledMovesChecks().topUpUsesTheMinimum() }
+run("ScheduledMovesChecks.ownWithdrawalsPastTheEnd") { ScheduledMovesChecks().ownWithdrawalsPastTheEnd() }
 run("BudgetPlanChecks.addsUp") { BudgetPlanChecks().addsUp() }
 run("BudgetPlanChecks.pace") { BudgetPlanChecks().pace() }
 run("BudgetPlanChecks.covering") { BudgetPlanChecks().covering() }
@@ -370,7 +376,10 @@ run("BudgetForecastChecks.eachMonthsOwnPlans") { BudgetForecastChecks().eachMont
 run("BudgetForecastChecks.shortForecast") { BudgetForecastChecks().shortForecast() }
 run("BudgetForecastChecks.cashCheckCauses") { BudgetForecastChecks().cashCheckCauses() }
 run("BudgetForecastChecks.planLessAddsUp") { BudgetForecastChecks().planLessAddsUp() }
+run("BudgetForecastChecks.planLessAfterCovering") { BudgetForecastChecks().planLessAfterCovering() }
+run("BudgetForecastChecks.cashCheckAfterCovering") { BudgetForecastChecks().cashCheckAfterCovering() }
 run("BudgetForecastChecks.lastDayOfMonth") { BudgetForecastChecks().lastDayOfMonth() }
+run("BudgetForecastChecks.oneTimeEstimatesStay") { BudgetForecastChecks().oneTimeEstimatesStay() }
 run("DayToDayChecks.onlySpendingInEffectToday") { DayToDayChecks().onlySpendingInEffectToday() }
 run("DayToDayChecks.endsOnItsLastPaymentDay") { DayToDayChecks().endsOnItsLastPaymentDay() }
 run("DayToDayChecks.demoIsItsWeeklyEstimate") { DayToDayChecks().demoIsItsWeeklyEstimate() }
