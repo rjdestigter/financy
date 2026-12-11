@@ -201,9 +201,9 @@ public enum ProjectionEngine {
         let sale = planned.flatMap { $0.date <= through ? $0 : nil }
         let saleStops = Set(planned?.sale.stops ?? [])
 
-        // With a plan, your own transfers out of investments into a bank account are the withdrawals.
+        // Your own transfers out of investments into a bank account are withdrawals, with or without a plan.
         func isOwnDraw(from: UUID, to: UUID?) -> Bool {
-            plan != nil && accounts[from]?.kind == .investment && to.flatMap { accounts[$0] }?.kind.isCash == true
+            accounts[from]?.kind == .investment && to.flatMap { accounts[$0] }?.kind.isCash == true
         }
         // They count toward their year's minimum whenever they fall, so also the ones in the forecast's last year that
         // come after the forecast itself ends.
@@ -475,20 +475,18 @@ public enum ProjectionEngine {
             items.sort { ($0.date, $0.amount > 0 ? 0 : 1, $0.name) < ($1.date, $1.amount > 0 ? 0 : 1, $1.name) }
         }
 
-        // 3e. With a plan, your own withdrawals (`isOwnDraw`) in the forecast: tax is held back from an RRSP's (or
+        // 3e. Your own withdrawals (`isOwnDraw`) in the forecast: tax is held back from an RRSP's (or
         //     RRIF's, LIF's or FHSA's), and they count toward the year's income. That's worked out on each one's day,
         //     once the year's minimum is known.
         var ownDraws: [Int: [Int]] = [:]
         for x in ownAfterEnd { r.out.schedule(x.gross, from: x.from, year: x.year) }
-        if plan != nil {
-            for i in items.indices {
-                let it = items[i]
-                guard it.isTransfer, it.amount < 0, case .rule = it.source, isOwnDraw(from: it.accountID, to: it.toAccountID) else { continue }
-                let day = today.days(until: it.date)
-                if day >= 0 && day <= nDays {
-                    ownDraws[day, default: []].append(i)
-                    r.out.schedule(-it.amount, from: it.accountID, year: it.date.year)
-                }
+        for i in items.indices {
+            let it = items[i]
+            guard it.isTransfer, it.amount < 0, case .rule = it.source, isOwnDraw(from: it.accountID, to: it.toAccountID) else { continue }
+            let day = today.days(until: it.date)
+            if day >= 0 && day <= nDays {
+                ownDraws[day, default: []].append(i)
+                r.out.schedule(-it.amount, from: it.accountID, year: it.date.year)
             }
         }
 
@@ -643,7 +641,7 @@ public enum ProjectionEngine {
             }
             // Your own withdrawals today: tax held back on what's beyond the year's minimum, and no more out of a LIF
             // than its yearly maximum lets out.
-            if let plan, let own = ownDraws[i] {
+            if let own = ownDraws[i] {
                 for j in own {
                     let it = items[j]
                     guard let k = slot[it.accountID], let t = it.toAccountID.flatMap({ slot[$0] }) else { continue }

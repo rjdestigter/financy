@@ -393,5 +393,5 @@ ahead, while the source has money; out of it, it moves what's above that amount 
 
 You can also move money yourself, once: a set amount in today's dollars, or **everything in an account**
 (`RecurringRule.wholeBalance`), which moves whatever is there on the day so two accounts become one. Between two
-RRSPs no tax is held back; out of an RRSP into a bank account it is. The month's growth so far goes with
+RRSPs no tax is held back; out of an RRSP into a bank account it is, with or without a plan. The month's growth so far goes with
 it, so the account is left at exactly zero.

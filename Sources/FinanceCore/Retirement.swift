@@ -845,7 +845,11 @@ extension AppData {
                 if it.date < retireDay { growth[it.accountID, default: 0] += it.amount }
                 continue
             }
-            if case .retirement = it.source { continue }
+            if case .retirement = it.source {
+                // The tax held back from a withdrawal, and a year's minimum, leave it too.
+                if fromPot, it.date < retireDay { takenOut[it.accountID, default: 0] -= it.amount }
+                continue
+            }
             let potID = toPot ? it.toAccountID! : it.accountID
             let signed = toPot ? -it.amount : it.amount
             let key: String
