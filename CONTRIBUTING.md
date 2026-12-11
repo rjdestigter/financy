@@ -72,6 +72,9 @@ The checks are a program, `Tests/EngineChecks`, that exits with an error when an
 swift run -c release EngineChecks       # all of them, about two minutes
 CHECKS=Setup swift run EngineChecks     # only the ones with that in their name
 swift run EngineChecks report           # prints the demo's projection, low point and payoff
+swift run EngineChecks budget           # prints the demo's budget
+swift run EngineChecks demo             # prints the demo's investments and income
+swift run EngineChecks demo-bills       # prints the demo's bill links and rate changes
 swift run EngineChecks retirement       # prints the demo's retirement numbers
 ```
 
