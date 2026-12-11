@@ -63,7 +63,9 @@ Paths are from the repository's top folder.
     `PayrollEngine` works out future pays the CRA way (T4127 option 1, for the household's province) with
     each year's tables (`PayrollTables`, 2026 and 2027, with each province's in `ProvincialTables`): CPP, CPP2 and EI until their yearly maximums, then income tax with credits that
     hold once they're reached. The employer's RRSP match is a taxable benefit and an RRSP contribution, so it comes off
-    taxable income. A statement's year-to-date figures set where the year stands. Checked against the 20 statements
+    taxable income. A statement's year-to-date figures set where the year stands. A statement between pay
+    days (a bonus on its own, back pay) counts in the year and the budget (`allPays(of:through:)`), but isn't one of
+    the scheduled pays (`pays(of:through:)`). Checked against the 20 statements
     of 2026: tax, CPP, CPP2 and EI to the cent on 16, within a cent on the rest. The pay deposit's recurring item
     follows the forecast in the projection and matching, and the payroll categories are planned from it on the
     Budget screen. `taxEstimate(year:)` gives the year's tax against what's withheld, for the Pay screen, across every
@@ -273,7 +275,7 @@ forecast is literal:
   twelfth a month on the plan's day (`AutoMoves.day`), counting your own transfers out of the account, into the
   everyday account. Nothing is held back on it, only on what's taken above it, so an as-needed transfer is only
   grossed up for tax past what the minimum still owes. Fixed transfers are counted on their own day, once that year's
-  minimum is known.
+  minimum is known, and all of a year's count toward its minimum, even those after the forecast ends.
 - **A LIF's yearly maximum** (`RetirementRules.lifMaximumFactor`): no more than what's in it on January 1 (today, for
   this year) times what a payment for each year to 90 would be at 6%, all of it from 89, comes out in a year, by any
   route: as-needed, whole-balance and fixed transfers to a bank account, which are cut to it. That's the formula most

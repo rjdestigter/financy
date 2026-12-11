@@ -140,7 +140,7 @@ public enum Demo {
             var p = payroll
             p.statements = [benefitsPay]
             p.statements[0].payDate = Day(year - 1, 12, 31)
-            let pays = PayrollEngine.pays(p, schedule: payRule.schedule, through: min(Day(year, 12, 31), yesterday), calendar: cal, province: .alberta)
+            let pays = PayrollEngine.pays(p, schedule: payRule.schedule, through: min(Day(year, 12, 31), yesterday), calendar: cal, province: .alberta).scheduled
             statements += pays.values.filter { !$0.isStatement && $0.pay.payDate.year == year && $0.pay.payDate <= yesterday }.map {
                 var s = $0.pay
                 s.from = s.payDate.day > 20 ? Day(s.payDate.year, s.payDate.month, 16) : s.payDate.firstOfMonth

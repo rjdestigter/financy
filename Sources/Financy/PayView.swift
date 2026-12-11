@@ -70,7 +70,7 @@ struct PayView: View {
         let today = store.today
         let rule = store.data.rule(p.ruleID)
         let horizon = max(today, rule?.schedule.start ?? today).adding(months: 14)
-        let all = store.data.pays(of: p, through: max(horizon, Day(today.year + 1, 12, 31))).values.map { $0 }
+        let all = store.data.allPays(of: p, through: max(horizon, Day(today.year + 1, 12, 31)))
         let coming = all.filter { !$0.isStatement && $0.pay.payDate >= today }.map(\.pay).sorted { $0.payDate < $1.payDate }
         // A job that hasn't started yet: its taxes are from the year it starts, not this one.
         let starts = rule.map(\.schedule.start).flatMap { $0 > today && p.statements.isEmpty ? $0 : nil }
