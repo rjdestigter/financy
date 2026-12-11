@@ -152,30 +152,35 @@ extension BudgetEngine {
         return (first.date, amount)
     }
 
+    /// What was spent under each of these categories by month, for the months `included` says, and the first month
+    /// with any transaction at all (money moved into savings too, and months not included).
+    private static func spentByMonth(_ data: AppData, categories: Set<UUID>, included: (Day) -> Bool)
+        -> (first: Day?, spent: [UUID: [Day: Cents]]) {
+        let scope = BudgetScope(data)
+        var first: Day?
+        var spent: [UUID: [Day: Cents]] = [:]
+        for t in data.transactions where !scope.isMortgageSide(t) {
+            let tm = t.date.firstOfMonth
+            if first.map({ tm < $0 }) ?? true { first = tm }
+            guard included(tm), scope.savingsTransfer(t) == nil else { continue }
+            for a in t.allocations {
+                guard let c = a.categoryID, categories.contains(c) else { continue }
+                spent[c, default: [:]][tm, default: 0] += -a.amount
+            }
+        }
+        return (first, spent)
+    }
+
     /// Money set aside in each irregular category, as of the end of `month` (today, for this month).
     public static func pots(_ data: AppData, projection p: Projection, month: Day) -> [BudgetPot] {
         let m = month.firstOfMonth
-        let mortgageAccounts = Set(data.accounts.filter { $0.kind == .mortgage }.map(\.id))
         let potCats = data.categories.filter { c in
             !c.isIncome && data.budgetKind(c, auto: false, regularMonthly: 0) == .setAside
                 && (!c.isArchived || c.monthlyBudget != 0)
         }
         let ids = Set(potCats.map(\.id))
         guard !ids.isEmpty else { return [] }
-        let savings = data.savingsRules
-        // Spending under each pot, by month.
-        var spent: [UUID: [Day: Cents]] = [:]
-        var firstMonth: Day?
-        for t in data.transactions where !mortgageAccounts.contains(t.accountID) {
-            let tm = t.date.firstOfMonth
-            if firstMonth.map({ tm < $0 }) ?? true { firstMonth = tm }
-            // Money moved into savings is set aside, not spent from a pot.
-            guard t.date.firstOfMonth <= m, t.ruleID.map({ savings[$0] == nil }) ?? true else { continue }
-            for a in t.allocations {
-                guard let c = a.categoryID, ids.contains(c) else { continue }
-                spent[c, default: [:]][tm, default: 0] += -a.amount
-            }
-        }
+        let (firstMonth, spent) = spentByMonth(data, categories: ids) { $0 <= m }
         var out: [BudgetPot] = []
         for c in potCats {
             // Only a category that's planned or spent from holds a pot: a heading with categories inside it doesn't.
@@ -217,23 +222,14 @@ extension BudgetEngine {
     public static func history(_ data: AppData, categories: Set<UUID>, before month: Day, months n: Int = 12) -> SpendingHistory {
         let m = month.firstOfMonth
         let from = m.adding(months: -n)
-        let mortgageAccounts = Set(data.accounts.filter { $0.kind == .mortgage }.map(\.id))
-        var firstMonth: Day?
-        var byMonth: [Day: Cents] = [:]
-        let savings = data.savingsRules
-        for t in data.transactions where !mortgageAccounts.contains(t.accountID) {
-            let tm = t.date.firstOfMonth
-            if firstMonth.map({ tm < $0 }) ?? true { firstMonth = tm }
-            guard tm >= from && tm < m, t.ruleID.map({ savings[$0] == nil }) ?? true else { continue }
-            for a in t.allocations {
-                guard let c = a.categoryID, categories.contains(c) else { continue }
-                byMonth[tm, default: 0] += -a.amount
-            }
-        }
+        let (firstMonth, spent) = spentByMonth(data, categories: categories) { $0 >= from && $0 < m }
         guard let firstMonth else { return SpendingHistory(months: []) }
         var out: [(month: Day, spent: Cents)] = []
         var cur = max(from, firstMonth)
-        while cur < m { out.append((cur, byMonth[cur] ?? 0)); cur = cur.adding(months: 1) }
+        while cur < m {
+            out.append((cur, spent.values.reduce(0) { $0 + ($1[cur] ?? 0) }))
+            cur = cur.adding(months: 1)
+        }
         return SpendingHistory(months: out)
     }
 
@@ -330,7 +326,6 @@ extension BudgetEngine {
     /// Spending this month that has no category, newest first, with the category its payee went under last time.
     public static func unfiled(_ data: AppData, month: Day) -> [UnfiledSpending] {
         let first = month.firstOfMonth, last = month.lastOfMonth
-        let mortgageAccounts = Set(data.accounts.filter { $0.kind == .mortgage }.map(\.id))
         func key(_ s: String) -> String { s.lowercased().trimmingCharacters(in: .whitespaces) }
         var lastFiled: [String: (day: Day, category: UUID)] = [:]
         for t in data.transactions where !t.isTransfer {
@@ -338,10 +333,9 @@ extension BudgetEngine {
             let k = key(t.payee)
             if lastFiled[k].map({ $0.day <= t.date }) ?? true { lastFiled[k] = (t.date, c) }
         }
-        let savings = data.savingsRules
+        let scope = BudgetScope(data)
         return data.transactions.filter { t in
-            t.date >= first && t.date <= last && !t.isTransfer && !t.isFiled && !mortgageAccounts.contains(t.accountID)
-                && t.ruleID.map({ savings[$0] == nil }) ?? true
+            t.date >= first && t.date <= last && !t.isTransfer && !t.isFiled && scope.counts(t)
         }
         .sorted { $0.date > $1.date }
         .compactMap { t in
