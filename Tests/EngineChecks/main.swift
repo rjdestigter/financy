@@ -159,6 +159,7 @@ run("CatalogTests.readsAndChecksReceipts") { try CatalogTests().readsAndChecksRe
 run("CatalogTests.matchesAndSplits") { try CatalogTests().matchesAndSplits() }
 run("CatalogTests.waitsForTheStatement") { try CatalogTests().waitsForTheStatement() }
 run("CatalogTests.linksMergesAndRecordsCash") { try CatalogTests().linksMergesAndRecordsCash() }
+run("CatalogTests.returnsAreNotPurchases") { CatalogTests().returnsAreNotPurchases() }
 run("BillFileTests.readsAndFiles") { try BillFileTests().readsAndFiles() }
 run("BillFileTests.setsUpABillerAndFilesBills") { try BillFileTests().setsUpABillerAndFilesBills() }
 run("BillFileTests.keepsTheBillsDocument") { try BillFileTests().keepsTheBillsDocument() }

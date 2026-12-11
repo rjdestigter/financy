@@ -830,6 +830,55 @@ struct CatalogTests {
         expect(id != nil && data.waitingReceipts.isEmpty && data.transactions.first { $0.id == id }?.lines?.count == 5)
         expect(data.categoryID(fromText: "food > groceries") == groceries && data.categoryID(fromText: "Groceries") == groceries)
     }
+
+    /// Something bought and returned was bought once: the refund isn't another purchase, whether it's an item in
+    /// the catalogue or not.
+    func returnsAreNotPurchases() {
+        let d5 = Day(2026, 12, 5), d6 = Day(2026, 12, 6)
+        func heater(_ amount: Double, name: String? = "Ceramic heater") -> ReceiptLine {
+            ReceiptLine(text: "CERAMIC HTR 1500W", name: name, quantity: 1, unit: "each", amount: amount)
+        }
+        // The heater bought on the 5th for $80, then a second receipt on the 6th.
+        func data(name: String? = "Ceramic heater", then total: Double, _ lines: [ReceiptLine]) -> AppData {
+            var (data, visa, _, _) = setup()
+            for r in [Receipt(store: "Canadian Tire", date: d5, lines: [heater(80, name: name)], total: 80),
+                      Receipt(store: "Canadian Tire", date: d6, lines: lines, total: total)] {
+                data.transactions.append(FinanceCore.Transaction(accountID: visa.id, date: r.date, payee: "CANADIAN TIRE #204",
+                                                                 amount: -r.totalCents, importHash: "\(r.date)"))
+                data.addReceipt(r, fileName: "receipt.json")
+            }
+            expect(data.transactions.allSatisfy(\.isSplit))
+            return data
+        }
+        func bought(_ name: String, in data: AppData) -> [Day] {
+            data.item(matching: name).map { data.purchases(of: $0.id).map(\.date) } ?? []
+        }
+
+        let returned = data(then: -80, [heater(-80)])
+        expect(bought("Ceramic heater", in: returned) == [d5], "bought on \(bought("Ceramic heater", in: returned))")
+        // The refund is in its history, and comes off what was spent.
+        let history = returned.item(matching: "Ceramic heater").map { returned.history(of: $0.id) } ?? []
+        expect(history.map(\.cost) == [8_000, -8_000] && history.map(\.unitPrice) == [8_000, 8_000], "\(history.map(\.cost))")
+
+        // Without a name it stays out of the catalogue, and the refund isn't listed as something bought.
+        let unlinked = data(name: nil, then: -80, [heater(-80, name: nil)]).unlinkedLines()
+        expect(unlinked.map(\.count) == [1] && unlinked.map(\.total) == [8_000] && unlinked.map(\.last) == [d5], "\(unlinked)")
+
+        // Returned on the receipt something else is bought on: one that gives money back, then one that doesn't.
+        let fan = data(then: -50, [heater(-80), ReceiptLine(text: "DESK FAN", amount: 30)])
+        expect(bought("Ceramic heater", in: fan) == [d5] && fan.unlinkedLines().map(\.total) == [3_000], "\(fan.unlinkedLines())")
+        let dearer = data(then: 20, [heater(-80), ReceiptLine(text: "OIL HTR", name: "Oil heater", amount: 100)])
+        expect(bought("Ceramic heater", in: dearer) == [d5] && bought("Oil heater", in: dearer) == [d6],
+               "bought on \(bought("Ceramic heater", in: dearer))")
+        // An even swap moves no money, and is still one returned and one bought.
+        var even = setup().0
+        even.addReceipt(Receipt(store: "Canadian Tire", date: d6,
+                                lines: [heater(-80), ReceiptLine(text: "OIL HTR", name: "Oil heater", amount: 80)], total: 0),
+                        fileName: "swap.json")
+        even.recordReceipt(even.waitingReceipts[0].id, account: even.accounts[0].id)
+        even.addItem(name: "Ceramic heater", aliases: ["CERAMIC HTR 1500W"])
+        expect(bought("Oil heater", in: even) == [d6] && bought("Ceramic heater", in: even).isEmpty)
+    }
 }
 
 struct BillFileTests {
