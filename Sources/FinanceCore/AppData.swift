@@ -1,7 +1,7 @@
 import Foundation
 
 /// Everything the app knows, saved as one JSON file.
-public struct AppData: Codable, Sendable {
+public struct AppData: Codable, Equatable, Sendable {
     /// 2: categories form a tree (`parentID`) instead of a group name.
     /// 3: Mortgage has Interest, Principal and Property tax inside it, and payments are split into them.
     public static let currentVersion = 3
