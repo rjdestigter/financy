@@ -1,0 +1,181 @@
+import Foundation
+import FinanceCore
+
+/// A bonus or back pay on a pay statement counts in the year, but isn't taken for the regular pay. Made-up job: $3,000
+/// twice a month since January 2026, with 4% to an RRSP, matched, and $50 of premiums.
+struct OneTimePayChecks {
+    let opened = Day(2026, 12, 10)
+
+    func pay(_ day: Day, _ earnings: [(String, Cents)], tax: Cents, rrsp: Cents = 12_000, premiums: Cents = 5_000) -> PayStatement {
+        var items = earnings.map { PayItem(name: $0.0, kind: .earning, amount: $0.1) }
+        items.append(PayItem(name: "Income tax", kind: .incomeTax, amount: tax))
+        if rrsp > 0 {
+            items += [PayItem(name: "RRSP", kind: .rrsp, amount: rrsp), PayItem(name: "Employer RRSP", kind: .benefit, amount: rrsp)]
+        }
+        if premiums > 0 { items.append(PayItem(name: "Health & dental", kind: .deduction, amount: premiums)) }
+        return PayStatement(payDate: day, items: items, net: earnings.reduce(0) { $0 + $1.1 } - tax - rrsp - premiums)
+    }
+
+    func household() -> AppData {
+        var d = Sample.make()
+        let i = d.rules.firstIndex { $0.direction == .income }!
+        d.rules[i].schedule = Schedule(.twiceMonthly(.day(15), .lastBusinessDay), shift: .before, calendar: .payroll, start: Day(2026, 1, 1))
+        return d
+    }
+
+    func file(_ s: PayStatement, in d: inout AppData) throws {
+        try d.filePayStatement(s, employer: "Maple Widgets", deposit: d.rules.first { $0.direction == .income }!.name)
+    }
+
+    /// With October's two pays filed.
+    func filed() throws -> AppData {
+        var d = household()
+        for day in [Day(2026, 10, 15), Day(2026, 10, 30)] { try file(pay(day, [("Regular", 300_000)], tax: 60_000), in: &d) }
+        return d
+    }
+
+    func coming(_ d: AppData, after day: Day) -> [PayStatement] {
+        d.pays(through: Day(2026, 12, 31)).values.filter { !$0.isStatement && $0.pay.payDate > day }.map(\.pay).sorted { $0.payDate < $1.payDate }
+    }
+
+    func expectRegular(_ d: AppData, after day: Day, _ what: String) {
+        let next = coming(d, after: day)
+        expect(!next.isEmpty && next.allSatisfy { $0.gross == 300_000 }, "\(what): gross \(next.map { Money.format($0.gross) })")
+        expect(next.allSatisfy { $0.total(.rrsp) == 12_000 && $0.total(.benefit) == 12_000 },
+               "\(what): RRSP \(next.map { Money.format($0.total(.rrsp)) })")
+        expect(next.allSatisfy { $0.total(.deduction) == 5_000 && $0.items.first { $0.kind == .earning }?.name == "Regular" },
+               "\(what): premiums \(next.map { Money.format($0.total(.deduction)) }), \(next.first?.items.first?.name ?? "")")
+    }
+
+    /// Beside the regular pay, listed first or last, or on a statement of its own: the pays to come stay as they were,
+    /// and the bonus is in the year once.
+    func bonusIsNotSalary() throws {
+        let before = try filed()
+        let year = before.taxEstimate(year: 2026)!.employment
+        // `match`: how much more of the employer's RRSP match the statement has than the pay forecast for that day.
+        let cases: [(what: String, statement: PayStatement, match: Cents)] = [
+            ("beside", pay(Day(2026, 11, 13), [("Regular", 300_000), ("Bonus", 1_000_000)], tax: 450_000), 0),
+            ("listed first", pay(Day(2026, 11, 13), [("Bonus", 1_000_000), ("Regular", 300_000)], tax: 450_000), 0),
+            ("with RRSP taken off it too", pay(Day(2026, 11, 13), [("Regular", 300_000), ("Bonus", 1_000_000)], tax: 450_000, rrsp: 52_000), 40_000),
+            ("on its own", pay(Day(2026, 11, 6), [("Bonus", 1_000_000)], tax: 400_000, rrsp: 0, premiums: 0), 0)
+        ]
+        for (what, s, match) in cases {
+            var d = before
+            try file(s, in: &d)
+            expectRegular(d, after: s.payDate, what)
+            expect(d.payroll!.gross(on: s.payDate) == 300_000, "\(what): salary \(d.payroll!.salary)")
+            let more = d.taxEstimate(year: 2026)!.employment - year
+            expect(more == 1_000_000 + match, "\(what): the year went up by \(Money.format(more))")
+        }
+    }
+
+    /// Which names are one-time, in English and French, whatever the case and accents; the rest is regular pay.
+    func goesByTheName() throws {
+        func learned(_ name: String) throws -> Cents {
+            var d = try filed()
+            try file(pay(Day(2026, 11, 13), [("Regular", 250_000), (name, 100_000)], tax: 60_000), in: &d)
+            return d.payroll!.gross(on: Day(2026, 11, 13))
+        }
+        for name in ["Bonus", "ANNUAL BONUS", "Sign-on bonus", "Back pay", "Back-Pay", "Backpay", "Retro pay", "Retroactive pay",
+                     "Boni", "BONI ANNUEL", "Prime", "Prime de rendement", "Prime de fin d’année", "PRIME DE FIN D'ANNEE", "Rétro",
+                     "Paie rétroactive", "Salaire retroactif", "Rappel de salaire", "Arriérés de salaire"] {
+            let got = try learned(name)
+            expect(got == 250_000, "“\(name)” is one-time: learned \(Money.format(got))")
+        }
+        // Sabbatical and vacation take the place of regular pay. Shift premiums and call-back pay ("prime de quart",
+        // "rappel au travail") come again, and so do overtime and commission.
+        for name in ["Sabbatical", "Vacation", "Vacances", "Overtime", "Temps supplémentaire", "Commission", "Spot award",
+                     "Prime de quart", "Prime de nuit", "Rappel au travail"] {
+            let got = try learned(name)
+            expect(got == 350_000, "“\(name)” is regular: learned \(Money.format(got))")
+        }
+        // A raise is still learned, and from a statement that has back pay for it too.
+        var d = try filed()
+        try file(pay(Day(2026, 11, 13), [("Regular", 320_000), ("Retro pay", 40_000)], tax: 80_000, rrsp: 12_800), in: &d)
+        expect(coming(d, after: Day(2026, 11, 13)).allSatisfy { $0.gross == 320_000 }, "the raise without the back pay")
+        // EI counts the same benefits as before.
+        expect(PayItem(name: "Bonus points", kind: .benefit, amount: 1).isInsurable && !PayItem(name: "Prime", kind: .benefit, amount: 1).isInsurable)
+    }
+
+    /// A job whose only statement is a bonus has no regular pay to go by. Its deposits stay at the item's own amount, or
+    /// at the gross and rates set by hand.
+    func onlyABonus() throws {
+        var d = household()
+        let r = d.rules.first { $0.direction == .income }!
+        let own = r.typicalPayment(from: Day(2026, 11, 30))
+        let bonus = pay(Day(2026, 11, 6), [("Bonus", 1_000_000)], tax: 400_000, rrsp: 0, premiums: 0)
+        try file(bonus, in: &d)
+        let net = d.netPay(ofRule: r, from: Day(2026, 12, 1))
+        expect(net == nil, "net \(net.map { Money.format($0) } ?? "none")")
+        let item = ProjectionEngine.project(d, today: opened).items.first { $0.source == .rule(r.id) }
+        expect(item?.amount == own, "the forecast has \(item.map { Money.format($0.amount) } ?? "no pay") for \(Money.format(own))")
+
+        var set = household()
+        set.addJob(PayrollProfile(employer: "Maple Widgets", ruleID: r.id, salary: [SalaryStep(from: Day(2026, 11, 20), gross: 310_000)],
+                                  rrspRate: 0.05, employerRRSPRate: 0.02))
+        let job = set.payroll!
+        try file(bonus, in: &set)
+        _ = set.bringUpToDate(today: opened)
+        let p = set.payroll!
+        expect(p.salary == job.salary && p.rrspRate == 0.05 && p.employerRRSPRate == 0.02, "\(p.salary) \(p.rrspRate) \(p.employerRRSPRate)")
+    }
+
+    /// A file saved when a bonus was still taken for salary is put right when it's opened, once.
+    func correctedOnOpening() throws {
+        // As it was saved then: a salary step of the whole gross on the pay day, and rates out of that gross.
+        func old(_ data: AppData, _ s: PayStatement) -> AppData {
+            var d = data
+            d.updateJob(0) { p in
+                p.salary.removeAll { $0.from >= s.payDate }
+                p.salary.append(SalaryStep(from: s.payDate, gross: s.gross))
+                p.rrspRate = Double(s.total(.rrsp)) / Double(s.gross)
+                p.employerRRSPRate = p.rrspRate
+            }
+            return d
+        }
+        let beside = pay(Day(2026, 11, 13), [("Regular", 300_000), ("Bonus", 1_000_000)], tax: 450_000)
+        let alone = pay(Day(2026, 11, 6), [("Bonus", 1_000_000)], tax: 400_000, rrsp: 0, premiums: 0)
+        for (what, s) in [("beside", beside), ("on its own", alone)] {
+            var right = try filed()
+            try file(s, in: &right)
+            var d = old(right, s)
+            expect(coming(d, after: s.payDate).first?.gross == s.gross, "\(what): set up as it was saved")
+            let changed = d.bringUpToDate(today: opened)
+            expect(changed, "\(what): saved again")
+            expectRegular(d, after: s.payDate, "\(what), opened")
+            expect(d.payroll!.salary == right.payroll!.salary, "\(what): \(d.payroll!.salary)")
+            let again = d.bringUpToDate(today: opened)
+            expect(!again, "\(what): nothing left to do the next time")
+        }
+        // The first statement had the bonus: its regular pay is the salary from then. A later one's raise is kept.
+        var first = household()
+        try file(beside, in: &first)
+        first = old(first, beside)
+        first.updateJob(0) { p in
+            p.statements.append(pay(Day(2026, 11, 30), [("Regular", 320_000)], tax: 70_000, rrsp: 12_800))
+            p.salary.append(SalaryStep(from: Day(2026, 11, 30), gross: 320_000))
+        }
+        _ = first.bringUpToDate(today: opened)
+        expect(first.payroll!.salary == [SalaryStep(from: Day(2026, 11, 13), gross: 300_000), SalaryStep(from: Day(2026, 11, 30), gross: 320_000)],
+               "\(first.payroll!.salary)")
+        // Only a bonus filed: nothing to take the salary from.
+        var only = household()
+        try file(alone, in: &only)
+        only = old(only, alone)
+        _ = only.bringUpToDate(today: opened)
+        expect(only.payroll!.salary.isEmpty, "\(only.payroll!.salary)")
+        // A job without one-time pay is left as it is, whatever its figures, and a second job is put right too.
+        var two = try filed()
+        two.updateJob(0) { $0.rrspRate = 0.07; $0.salary.append(SalaryStep(from: Day(2026, 12, 1), gross: 333_300)) }
+        let main = two.payroll!
+        _ = two.bringUpToDate(today: opened)
+        expect(two.payroll == main, "no one-time pay, nothing changed")
+        var second = main
+        second.ruleID = nil
+        second.statements.append(beside)
+        second.salary = [SalaryStep(from: Day(2026, 10, 15), gross: 300_000), SalaryStep(from: beside.payDate, gross: beside.gross)]
+        two.addJob(second)
+        _ = two.bringUpToDate(today: opened)
+        expect(two.payroll == main && two.jobs[1].gross(on: opened) == 300_000, "\(two.jobs[1].salary)")
+    }
+}

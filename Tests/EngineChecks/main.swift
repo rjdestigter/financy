@@ -280,6 +280,10 @@ run("PayrollTests.earlierPaysAreForecast") { try PayrollTests().earlierPaysAreFo
 run("PayrollTests.oneJobRefundsNoCPPOrEI") { try PayrollTests().oneJobRefundsNoCPPOrEI() }
 run("PayrollTests.statementsBetweenPayDaysCount") { try PayrollTests().statementsBetweenPayDaysCount() }
 run("PayrollTests.lateStatementsCountOnce") { try PayrollTests().lateStatementsCountOnce() }
+run("OneTimePayChecks.bonusIsNotSalary") { try OneTimePayChecks().bonusIsNotSalary() }
+run("OneTimePayChecks.goesByTheName") { try OneTimePayChecks().goesByTheName() }
+run("OneTimePayChecks.onlyABonus") { try OneTimePayChecks().onlyABonus() }
+run("OneTimePayChecks.correctedOnOpening") { try OneTimePayChecks().correctedOnOpening() }
 run("PayrollTests.roundsHalfCentsUp") { PayrollTests().roundsHalfCentsUp() }
 run("PayrollTests.refusesAStatementThatDoesntAddUp") { PayrollTests().refusesAStatementThatDoesntAddUp() }
 run("WealthsimpleTests.readsAccountsAndActivity") { WealthsimpleTests().readsAccountsAndActivity() }
