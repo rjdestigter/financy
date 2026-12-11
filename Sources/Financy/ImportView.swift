@@ -105,20 +105,10 @@ struct ImportView: View {
 
     /// Makes a rule from the payee's first two words, then files every uncategorized match.
     func fileAll(like t: FinanceCore.Transaction, category: UUID?, transfer: Bool) {
-        let words = t.payee.split(separator: " ").prefix(2).joined(separator: " ").lowercased()
-        let rule = PayeeRule(contains: [words], categoryID: category, isTransfer: transfer)
-        store.data.payeeRules.insert(rule, at: 0)
+        let rule = PayeeRule(like: t.payee, categoryID: category, isTransfer: transfer)
         var n = 0
-        for i in store.data.transactions.indices where store.data.transactions[i].needsReview {
-            let x = store.data.transactions[i]
-            if rule.matches(x.payee, accountID: x.accountID) {
-                store.data.transactions[i].categoryID = category
-                store.data.transactions[i].isTransfer = transfer
-                store.data.transactions[i].needsReview = false
-                n += 1
-            }
-        }
-        store.message = "Filed \(n) transaction\(n == 1 ? "" : "s") containing “\(words)”. Future imports follow the same rule; you can edit it under Rules."
+        store.change { n = $0.addPayeeRule(rule) }
+        store.message = "Filed \(n) transaction\(n == 1 ? "" : "s") containing “\(rule.contains[0])”. Future imports follow the same rule; you can edit it under Rules."
     }
 
     @ViewBuilder var history: some View {
