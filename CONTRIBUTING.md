@@ -69,7 +69,8 @@ scripts/demo-mcp.py quit "$DATA"                     # quits the test copy and r
 The checks are a program, `Tests/EngineChecks`, that exits with an error when any of them fails.
 
 ```bash
-swift run -c release EngineChecks       # all of them, about two minutes
+swift run -c release EngineChecks       # all of them, about half a minute
+CHECKS_JOBS=1 swift run -c release EngineChecks   # one after another, about two minutes
 CHECKS=Setup swift run EngineChecks     # only the ones with that in their name
 swift run EngineChecks report           # prints the demo's projection, low point and payoff
 swift run EngineChecks budget           # prints the demo's budget
@@ -78,12 +79,19 @@ swift run EngineChecks demo-bills       # prints the demo's bill links and rate 
 swift run EngineChecks retirement       # prints the demo's retirement numbers
 ```
 
-Run all of them with `-c release` before you commit: without it they take about ten minutes.
+Run all of them with `-c release` before you commit: without it they take several times as long.
+
+They run several at a time, each in its own copy of the program, which takes the next check no other copy has
+taken. The output is printed when they're all done, in the order of the `run` lines, the same as one at a time. By
+default half the cores are used, leaving the rest for whatever else the Mac is doing; `CHECKS_JOBS=<n>` sets how
+many, and `CHECKS_JOBS=1` runs them all in one process, as before. A check whose copy crashes or is killed fails by
+name, like one that fails or throws.
 
 To add one, write a method on one of the check types (or a new file beside them), state what must hold with
 `expect(…)`, and add a `run("Name.method") { … }` line to `Tests/EngineChecks/main.swift`. A check can use only
 `FinanceCore`'s public API, on a made-up household: `Tests/EngineChecks/Sample.swift`, the demo
-(`Demo.make(today:)`), or data built in the check.
+(`Demo.make(today:)`), or data built in the check. Checks run at the same time as each other, so one that writes
+files or opens a socket does it in a folder of its own, with a UUID in its name, as the others do.
 
 ### Before each push
 
@@ -97,7 +105,7 @@ From then on `git push` builds what you're pushing in release mode, runs all the
 build or a check fails, listing what failed. It checks the commits being pushed, not uncommitted edits. A push that
 changes nothing the checks read (`Sources`, `Tests`, `Package.swift`, `docs/app-states.md` and
 `docs/example-receipt.json`) goes straight through. So does a commit whose files passed before. Otherwise expect
-one to three minutes. Skip the hook for one push with `git push --no-verify`.
+one to three minutes, most of it the build. Skip the hook for one push with `git push --no-verify`.
 
 ### On GitHub
 

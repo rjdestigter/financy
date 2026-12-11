@@ -10,10 +10,13 @@ func expect(_ ok: Bool, _ msg: @autoclosure () -> String = "", file: StaticStrin
 let only = ProcessInfo.processInfo.environment["CHECKS"].flatMap { $0.isEmpty ? nil : $0 }
 func run(_ name: String, _ body: () throws -> Void) {
     if let only, !name.contains(only) { return }
+    // Several copies of this program share the checks out (Workers.swift); this says whether this one runs it.
+    guard Workers.take(name) else { return }
     current = name
     let before = failures
     do { try body() } catch { failures += 1; print("  ✘ \(name) threw \(error)") }
     print(failures == before ? "✔ \(name)" : "✘ \(name)")
+    Workers.finished(failed: failures - before)
 }
 // For a test copy of the app: FINANCES_WRITE_DEMO=<path> writes the made-up demo household there and stops.
 // FINANCES_WRITE_STATE=<state> writes one of the documented states instead (docs/app-states.md).
