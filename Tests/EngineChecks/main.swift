@@ -394,6 +394,7 @@ run("SameDayPaymentsChecks.skippedOneAtATime") { SameDayPaymentsChecks().skipped
 run("SameDayPaymentsChecks.recordedAutomatically") { SameDayPaymentsChecks().recordedAutomatically() }
 run("SameDayPaymentsChecks.matchedToAStatement") { try SameDayPaymentsChecks().matchedToAStatement() }
 run("SameDayPaymentsChecks.savedFilesReadTheSame") { try SameDayPaymentsChecks().savedFilesReadTheSame() }
+run("SameDayPaymentsChecks.payWithAnRRSP") { SameDayPaymentsChecks().payWithAnRRSP() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }

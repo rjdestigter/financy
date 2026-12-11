@@ -113,7 +113,8 @@ public enum Manual {
         var done: [ProjectedItem] = []
         // Payments due on the same date are recorded together, so what's been recorded is taken from before this run.
         let recorded = Dictionary(data.rules.map { ($0.id, Set($0.autoRecorded ?? [])) }, uniquingKeysWith: { a, _ in a })
-        for it in p.items where it.date <= today {
+        // The RRSP contribution that comes off a pay isn't a payment of its own: recording it would count as the pay.
+        for it in p.items where it.date <= today && !it.id.hasPrefix("payrollRRSP") {
             guard case .rule(let id) = it.source, let i = data.rules.firstIndex(where: { $0.id == id }) else { continue }
             let r = data.rules[i]
             guard r.isActive, let from = r.autoRecordFrom, it.nominal >= from || (!it.isLate && it.date >= from),

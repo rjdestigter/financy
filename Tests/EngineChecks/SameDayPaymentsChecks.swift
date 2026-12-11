@@ -116,4 +116,25 @@ struct SameDayPaymentsChecks {
         expect(back.rule(sitter)?.skipped == [Day(2027, 6, 30)] && onTheDay(p.items).count == 1)
         expect(p.skipped.count == 1 && p.items.filter { $0.nominal == Day(2027, 6, 30) }.count == 1, "\(p.skipped.count) skipped")
     }
+
+    /// The RRSP contribution off a pay isn't recorded as the pay: with one of two pays skipped, only the other is
+    /// recorded, and one that's deleted is expected again.
+    func payWithAnRRSP() {
+        let eve = due.adding(days: -1)
+        var d = Demo.make(today: eve)
+        guard let i = d.rules.firstIndex(where: { $0.id == d.payroll?.ruleID }) else { expect(false, "the demo has a job"); return }
+        let pay = d.rules[i].id
+        d.rules[i].schedule.recurrence = .twiceMonthly(.day(30), .last)
+        d.rules[i].autoRecordFrom = due
+        func pays(_ items: [ProjectedItem]) -> Int { items.filter { $0.id.hasPrefix("\(pay)|") && $0.nominal == due }.count }
+        let before = ProjectionEngine.project(d, today: due, months: 2)
+        expect(pays(before.items) == 2 && before.items.filter { $0.id.hasPrefix("payrollRRSP") && $0.nominal == due }.count == 2)
+        Manual.skip(rule: pay, nominal: due, in: &d)
+        let done = Manual.autoRecord(in: &d, projection: ProjectionEngine.project(d, today: due, months: 2), today: due)
+        expect(done.map(\.name) == [d.rules[i].name], "\(done.map(\.name))")
+        let after = ProjectionEngine.project(d, today: due, months: 2)
+        expect(pays(after.items) == 0 && pays(after.skipped) == 1, "\(pays(after.skipped)) skipped")
+        if let t = d.transactions.last(where: { $0.ruleID == pay && $0.fulfills == due }) { Manual.delete(t.id, in: &d) }
+        expect(pays(ProjectionEngine.project(d, today: due, months: 2).items) == 1, "deleted, it's expected again")
+    }
 }
