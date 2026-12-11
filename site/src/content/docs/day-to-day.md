@@ -81,6 +81,10 @@ One number to work from: what's yours to spend this month, and how much of it is
 - A chart and a sentence say whether spending is on pace, and about how much a week gets you to the end of the month.
 - Each day-to-day category has a bar, with a tick where you'd be on pace today. Click a planned amount to change it,
   with what you spent in past months to go by.
+- **Add a category** under the day-to-day list adds one without leaving the Budget: give it a name, the group it goes
+  in (or none, for a group of its own) and, if you like, what to plan a month. With no plan, a category inside a
+  planned group shares the group's plan. A category in a group marked irregular is set aside instead, and the
+  Budget says so before you add it. **Edit categories** opens Settings at Categories, to rename, move or archive one.
 - When a category goes over, cover it from one with room, or from next month.
 - Money set aside for costs that come once or twice a year builds up in pots, which say when they'll fall short.
 - Spending with no category yet is counted, with last time's category offered, and so are scheduled payments with no

@@ -46,7 +46,9 @@ Paths are from the repository's top folder.
     Each category sits in one of three sections (`BudgetKind`, worked out by `AppData.budgetKind` unless you move it):
     bills and fixed costs (planned from bills, the mortgage, your pay, or regular scheduled payments that make up most
     of its budget), set aside (irregular categories), or day to day. A plan set on a day-to-day category keeps it
-    there, though what's scheduled in it now makes up most of the plan (`AppData.setBasePlan`). Scheduled transfers from chequing into savings
+    there, though what's scheduled in it now makes up most of the plan (`AppData.setBasePlan`). The Budget screen's
+    **Add a category** adds one with its plan as one change (`AppData.addCategory(_:under:plan:from:)`), through
+    `setBasePlan` from that month on, and refuses an empty name or one already in that group (`newCategoryProblem`). Scheduled transfers from chequing into savings
     or investments are set aside too, whatever they're filed under. What's coming in, less fixed costs and what's set
     aside, is yours to spend (`BudgetMonth.yoursToSpend`); what's left of it after day-to-day spending, including
     spending and scheduled payments with no category yet, is the Budget screen's big number.
