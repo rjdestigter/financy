@@ -174,17 +174,36 @@ public struct BudgetEntry: Identifiable, Hashable, Sendable {
     public var isScheduled: Bool
 }
 
+/// Which money the Budget counts. Two kinds aren't income or spending: the mortgage account's own side of a payment
+/// (the payment counts, where the money left), and money a scheduled transfer moves into savings (it's set aside).
+struct BudgetScope {
+    private let mortgageAccounts: Set<UUID>
+    private let savings: [UUID: RecurringRule]
+
+    init(_ data: AppData) {
+        mortgageAccounts = Set(data.accounts.filter { $0.kind == .mortgage }.map(\.id))
+        savings = data.savingsRules
+    }
+
+    func isMortgageSide(_ t: Transaction) -> Bool { mortgageAccounts.contains(t.accountID) }
+
+    /// The scheduled transfer into savings that made it, if one did.
+    func savingsTransfer(_ t: Transaction) -> RecurringRule? { t.ruleID.flatMap { savings[$0] } }
+    func savingsTransfer(_ it: ProjectedItem) -> RecurringRule? {
+        if case .rule(let r) = it.source { return savings[r] }
+        return nil
+    }
+
+    func counts(_ t: Transaction) -> Bool { !isMortgageSide(t) && savingsTransfer(t) == nil }
+}
+
 public enum BudgetEngine {
     /// What makes up the spending in these categories for the month, newest first, then what's still scheduled.
     public static func entries(_ data: AppData, projection p: Projection, month: Day, categories: Set<UUID>) -> [BudgetEntry] {
         let first = month.firstOfMonth, last = month.lastOfMonth
         var out: [BudgetEntry] = []
-        let mortgageAccounts = Set(data.accounts.filter { $0.kind == .mortgage }.map(\.id))
-        let savings = data.savingsRules
-        // The mortgage account's side of a payment isn't counted: the payment is, where the money left. Nor is money
-        // moved into savings, which is set aside.
-        for t in data.transactions where t.date >= first && t.date <= last && !mortgageAccounts.contains(t.accountID)
-            && t.ruleID.map({ savings[$0] == nil }) ?? true {
+        let scope = BudgetScope(data)
+        for t in data.transactions where t.date >= first && t.date <= last && scope.counts(t) {
             for (i, a) in t.allocations.enumerated() {
                 guard let c = a.categoryID, categories.contains(c), a.amount != 0 else { continue }
                 out.append(BudgetEntry(id: "\(t.id)|\(i)", date: t.date, payee: t.payee,
@@ -196,7 +215,7 @@ public enum BudgetEngine {
         out.sort { $0.date > $1.date }
         var scheduled: [BudgetEntry] = []
         for it in p.items where it.date >= max(first, p.today) && it.date <= last {
-            if case .rule(let r) = it.source, savings[r] != nil { continue }
+            if scope.savingsTransfer(it) != nil { continue }
             if case .budget = it.source { continue }
             for (i, a) in it.allocations.enumerated() {
                 guard let c = a.categoryID, categories.contains(c), a.amount != 0 else { continue }
@@ -213,17 +232,16 @@ public enum BudgetEngine {
         var spent: [UUID: Cents] = [:], sched: [UUID: Cents] = [:]
         var incomeIn = 0, incomeExp = 0, uncategorized = 0
         let incomeCats = Set(data.categories.filter(\.isIncome).map(\.id))
-        let mortgageAccounts = Set(data.accounts.filter { $0.kind == .mortgage }.map(\.id))
-        let savingsRules = data.savingsRules
+        let scope = BudgetScope(data)
         let regularRules = data.regularRuleIDs
         // What the schedule's regular payments come to under each category this month, done and to come.
         var fromSchedule: [UUID: Cents] = [:]
         // Each day's spending by category (nil: no category yet), for the day-to-day running total.
         var byDay: [(day: Int, category: UUID?, amount: Cents)] = []
         var savings: [SavingsLine] = []
-        for t in data.transactions where t.date >= first && t.date <= last && !mortgageAccounts.contains(t.accountID) {
+        for t in data.transactions where t.date >= first && t.date <= last && !scope.isMortgageSide(t) {
             // Money moved into savings by a scheduled transfer is set aside, not income or spending.
-            if let r = t.ruleID, let rule = savingsRules[r] {
+            if let rule = scope.savingsTransfer(t) {
                 if t.accountID == rule.accountID && t.amount < 0 {
                     savings.append(SavingsLine(id: t.id.uuidString, name: rule.name, date: t.date, amount: -t.amount,
                                                done: true, toAccountID: rule.toAccountID))
@@ -248,7 +266,7 @@ public enum BudgetEngine {
         for it in p.items where it.date >= max(first, p.today) && it.date <= last {
             // The forecast's spending from your plan isn't something scheduled against it.
             if case .budget = it.source { continue }
-            if case .rule(let r) = it.source, let rule = savingsRules[r] {
+            if let rule = scope.savingsTransfer(it) {
                 if it.accountID == rule.accountID {
                     savings.append(SavingsLine(id: it.id, name: rule.name, date: it.date, amount: abs(it.amount), done: false,
                                                toAccountID: rule.toAccountID))
