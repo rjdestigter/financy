@@ -111,6 +111,11 @@ run("StatementAccountChecks.fromACSVThatNamesNoAccount") { try StatementAccountC
 run("StatementAccountChecks.fromACSVThatNamesItsAccounts") { try StatementAccountChecks().fromACSVThatNamesItsAccounts() }
 run("StatementAccountChecks.tiedToAnAccountThatIsThere") { try StatementAccountChecks().tiedToAnAccountThatIsThere() }
 run("StatementAccountChecks.whatIsLeftAlone") { try StatementAccountChecks().whatIsLeftAlone() }
+run("StatementPlacementChecks.firstFile") { try StatementPlacementChecks().firstFile() }
+run("StatementPlacementChecks.moreOfAnAccount") { try StatementPlacementChecks().moreOfAnAccount() }
+run("StatementPlacementChecks.doubtsKeepTheAnswer") { try StatementPlacementChecks().doubtsKeepTheAnswer() }
+run("StatementPlacementChecks.noHeadingsAndNoAccount") { try StatementPlacementChecks().noHeadingsAndNoAccount() }
+run("StatementPlacementChecks.nothingToPlace") { StatementPlacementChecks().nothingToPlace() }
 run("SetupChecks.province") { SetupChecks().province() }
 run("SetupChecks.statementsBecomeAccounts") { SetupChecks().statementsBecomeAccounts() }
 run("SetupChecks.filesThatAreNotRead") { SetupChecks().filesThatAreNotRead() }
