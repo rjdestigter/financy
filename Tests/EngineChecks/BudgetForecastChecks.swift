@@ -81,12 +81,18 @@ struct BudgetForecastChecks {
     func cashCheck() {
         var (h, _) = household()
         let i = h.data.accounts.firstIndex { $0.id == h.chequing }!
+        // Staying above $1,900 would take planning less than the $650-a-month estimate, which is still counted then
+        // (issue #124): planning less can't do it.
         h.data.accounts[i].lowBalanceAlert = 190_000
+        let short = BudgetEngine.cashCheck(h.data, projection: ProjectionEngine.project(h.data, today: today),
+                                           account: h.data.accounts[i], through: today.lastOfMonth, today: today)
+        expect(short?.status == .notPlannedYet, "\(String(describing: short))")
+        h.data.accounts[i].lowBalanceAlert = 180_000
         var p = ProjectionEngine.project(h.data, today: today)
         var a = h.data.accounts[i]
         guard let c = BudgetEngine.cashCheck(h.data, projection: p, account: a, through: today.lastOfMonth, today: today),
               case .tooMuch(let trim) = c.status else { expect(false, "too much"); return }
-        expect(c.low.balance < 190_000 && trim > 0 && trim % 1_000 == 0, "\(c)")
+        expect(c.low.balance < 180_000 && trim > 0 && trim % 1_000 == 0, "\(c)")
         let b = BudgetEngine.month(h.data, projection: p, month: today)
         let cuts = h.data.planLess(trim, in: today, envelopes: b.envelopes)
         expect(cuts.reduce(0) { $0 + $1.cut } == trim, "\(cuts)")
@@ -198,7 +204,9 @@ struct BudgetForecastChecks {
 
     /// The trim on offer is what comes off, also when covered money leaves less to take than the plans have left.
     func cashCheckAfterCovering() {
-        var (h, _) = household()
+        // With no spending estimate, so the plans are the whole story and any trim can come off them: with one,
+        // planning less than it doesn't help (`cashCheck`).
+        var h = base.household()
         h.data.cover(h.fun, amount: 30_000, in: today, from: .category(h.groceries))
         let i = h.data.accounts.firstIndex { $0.id == h.chequing }!
         let p = ProjectionEngine.project(h.data, today: today)

@@ -221,6 +221,13 @@ struct BudgetView: View {
                     HeroLine(text: "\(a.name) drops to \(low), \(under), even with nothing more spent day to day.", color: Palette.warn)
                     LinkButton(title: "See why in Cash flow") { store.open(.cashFlow, account: a.id) }.padding(.leading, 16)
                 }
+            case .notPlannedYet:
+                VStack(alignment: .leading, spacing: 4) {
+                    HeroLine(text: "\(a.name) would drop to \(low), \(under). Planning less doesn't help: below your spending "
+                             + "estimate, Cash flow still counts the rest of it. Lower the estimate if your plans are the whole story.",
+                             color: Palette.warn)
+                    LinkButton(title: "Open Scheduled") { store.open(.recurring) }.padding(.leading, 16)
+                }
             case .noPlan:
                 HeroLine(text: "On the forecast, which spends your spending estimate until you plan day to day here, "
                          + "\(a.name)'s lowest point \(span) is \(low).",

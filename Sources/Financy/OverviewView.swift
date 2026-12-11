@@ -666,8 +666,11 @@ struct AtAGlance: View {
                 GlanceRow(label: "Credit cards owed", value: Money.format(store.cardsOwed, decimals: false),
                           note: "Paid from \(store.mainAccount?.name ?? "chequing")").separated(true)
                 if let s = store.projection.budgetSpending {
-                    GlanceRow(label: "Day-to-day spending", value: "\(Money.format(s.plannedThisMonth, decimals: false))/mo",
-                              note: "Your budget's plan", action: { store.open(.budget) }).separated(true)
+                    // While the plans come to less than the estimate, the forecast spends the estimate.
+                    GlanceRow(label: "Day-to-day spending",
+                              value: "\(Money.format(s.plannedThisMonth + s.notPlannedPerMonth, decimals: false))/mo",
+                              note: s.notPlannedPerMonth > 0 ? "Your plan, and the rest of your estimate" : "Your budget's plan",
+                              action: { store.open(.budget) }).separated(true)
                 } else {
                     GlanceRow(label: "Day-to-day spending", value: "≈ \(Money.format(dayToDayPerMonth, decimals: false))/mo",
                               note: "Your estimate").separated(true)

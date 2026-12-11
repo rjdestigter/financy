@@ -325,12 +325,15 @@ public enum ProjectionEngine {
             }
         }
 
-        // 2b. Day-to-day spending: your budget's plan once you've made one, in place of the spending estimates.
+        // 2b. Day-to-day spending: your budget's plan once you've made one, in place of the spending estimates, except
+        // in a month with no plan of its own.
         let budget = budgetSpending(data, today: today, through: through, items: items, accounts: accounts,
                                     inflation: inflation, trim: trim)
         if let budget {
             let gone = Set(budget.summary.replaced)
-            func replaced(_ it: ProjectedItem) -> Bool { if case .rule(let r) = it.source { gone.contains(r) } else { false } }
+            func replaced(_ it: ProjectedItem) -> Bool {
+                if case .rule(let r) = it.source { gone.contains(r) && !budget.keep.contains(it.date.firstOfMonth) } else { false }
+            }
             items.removeAll(where: replaced)
             skippedItems.removeAll(where: replaced)
             items += budget.items

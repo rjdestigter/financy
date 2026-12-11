@@ -480,6 +480,13 @@ run("NoCategoryScheduledChecks.fixedPaymentCounts") { NoCategoryScheduledChecks(
 run("NoCategoryScheduledChecks.paceCountsIt") { NoCategoryScheduledChecks().paceCountsIt() }
 run("NoCategoryScheduledChecks.spendingEstimate") { NoCategoryScheduledChecks().spendingEstimate() }
 run("NoCategoryScheduledChecks.notSpending") { NoCategoryScheduledChecks().notSpending() }
+run("NotPlannedYetChecks.partPlanned") { NotPlannedYetChecks().partPlanned() }
+run("NotPlannedYetChecks.coveredByThePlans") { NotPlannedYetChecks().coveredByThePlans() }
+run("NotPlannedYetChecks.laterMonthsWithoutPlans") { NotPlannedYetChecks().laterMonthsWithoutPlans() }
+run("NotPlannedYetChecks.estimateLoweredOrPaused") { NotPlannedYetChecks().estimateLoweredOrPaused() }
+run("NotPlannedYetChecks.cashCheckAndPace") { NotPlannedYetChecks().cashCheckAndPace() }
+run("NotPlannedYetChecks.savingsAreNotSpending") { NotPlannedYetChecks().savingsAreNotSpending() }
+run("NotPlannedYetChecks.risesWithTheEstimate") { NotPlannedYetChecks().risesWithTheEstimate() }
 run("DataUndoChecks.onlyItsOwnChange") { DataUndoChecks().onlyItsOwnChange() }
 run("DataUndoChecks.sameValuesAgain") { DataUndoChecks().sameValuesAgain() }
 run("FieldNumberChecks.decimalComma") { FieldNumberChecks().decimalComma() }
