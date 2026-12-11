@@ -42,7 +42,7 @@ Paths are from the repository's top folder.
     of its budget), set aside (irregular categories), or day to day. Scheduled transfers from chequing into savings
     or investments are set aside too, whatever they're filed under. What's coming in, less fixed costs and what's set
     aside, is yours to spend (`BudgetMonth.yoursToSpend`); what's left of it after day-to-day spending, including
-    spending with no category yet, is the Budget screen's big number.
+    spending and scheduled payments with no category yet, is the Budget screen's big number.
   - `BudgetBook` and `BudgetInsights`: covering overspending and closing a month move money between plans, months and
     pots as adjustments that add up to nothing (`AppData.cover`, `AppData.closeMonth`). A pot's balance is everything
     set aside in an irregular category since it started, less what's been spent from it, and it says when it won't

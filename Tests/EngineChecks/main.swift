@@ -450,6 +450,9 @@ run("SameDayPaymentsChecks.payWithAnRRSP") { SameDayPaymentsChecks().payWithAnRR
 run("SameDayPaymentsChecks.mortgageInterestOnce") { SameDayPaymentsChecks().mortgageInterestOnce() }
 run("SkippedBillChecks.skippedBillLeavesTheBudget") { SkippedBillChecks().skippedBillLeavesTheBudget() }
 run("SkippedBillChecks.sameDayPayments") { SkippedBillChecks().sameDayPayments() }
+run("NoCategoryScheduledChecks.fixedPaymentCounts") { NoCategoryScheduledChecks().fixedPaymentCounts() }
+run("NoCategoryScheduledChecks.spendingEstimate") { NoCategoryScheduledChecks().spendingEstimate() }
+run("NoCategoryScheduledChecks.notSpending") { NoCategoryScheduledChecks().notSpending() }
 run("DataUndoChecks.onlyItsOwnChange") { DataUndoChecks().onlyItsOwnChange() }
 run("DataUndoChecks.sameValuesAgain") { DataUndoChecks().sameValuesAgain() }
 run("FieldNumberChecks.decimalComma") { FieldNumberChecks().decimalComma() }
