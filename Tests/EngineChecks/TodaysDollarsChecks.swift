@@ -1,0 +1,85 @@
+import Foundation
+import FinanceCore
+
+/// Amounts in the plan brought back to today's dollars by its inflation.
+struct TodaysDollarsChecks {
+    let today = Day(2026, 12, 7)
+
+    /// The demo plan's figures to the cent: its gaps, the questions playing it asks with what each answer does, a few of
+    /// the forecast's years, and its timeline. Some are rounded to the cent and some have the part cent dropped, so a
+    /// change to either shows here.
+    func planFigures() {
+        var told: [String] = []
+        func gaps(_ d: AppData, _ p: Projection) {
+            for g in d.planGaps(d.resolvedRetirement!, today: today, projection: p) {
+                told.append("gap \(g.kind) \(g.name) \(g.from) to \(g.to): \(g.monthly) a month, most \(g.most)")
+            }
+        }
+        func question(_ d: AppData, _ p: Projection) {
+            guard let q = d.nextPlayQuestion(today: today, projection: p) else { told.append("no question"); return }
+            told.append("\(q.kind) \(q.date): \(q.monthly), \(q.amount)")
+            for o in d.playOptions(q, today: today, projection: p) {
+                told.append("- \(o.account.name) holds \(o.holds)" + (q.kind == .short
+                    ? ", first \(o.first) (\(o.firstHeld)), monthly \(o.monthly) (\(o.held))" : ", later \(o.later)"))
+            }
+        }
+
+        // Played over: extra piles up first, then the everyday account comes up short.
+        var d = Demo.make(today: today)
+        d.startPlayOver()
+        var p = d.playProjection(today: today)!
+        gaps(d, p)
+        question(d, p)
+        d = AppStates.playToShort.make(today)!
+        question(d, d.playProjection(today: today)!)
+
+        // As the demo comes, with a windfall to ask about.
+        d = Demo.make(today: today)
+        let plan = d.resolvedRetirement!
+        p = d.playProjection(today: today)!
+        let f = d.retirementForecast(plan, today: today, projection: p, scenario: .expected)
+        for y in f.years where [plan.age(on: today) + 1, 65, 72, 90].contains(y.age) {
+            told.append("at \(y.age): work \(y.work), CPP \(y.cpp), OAS \(y.oas), pensions \(y.pensions), savings \(y.savings), tax \(y.tax), "
+                        + "spending \(y.spending), balance \(y.balance), cash \(y.cash)")
+        }
+        let bars = d.retirementTimeline(plan, today: today, forecast: f, projection: p)
+        for b in bars where ["Bow Valley Health", "CPP", "Cloud storage", "Enmax", "Mortgage"].contains(b.name) { told.append("bar \(b.name): \(b.monthly)") }
+        d.rules.append(RecurringRule(name: "Windfall", direction: .income, amount: .fixed(30_000_000),
+                                     schedule: Schedule(.once(Day(2031, 12, 15)), start: Day(2031, 12, 15)), accountID: d.everydayAccount(plan)!.id))
+        question(d, d.playProjection(today: today)!)
+
+        let expected = """
+            gap piling Everyday Chequing 2029-05-01 to 2049-04-30: 190000 a month, most 45860923
+            gap short Everyday Chequing 2055-03-01 to 2080-04-30: 455000 a month, most 86412844
+            extra 2029-05-01: 190000, 0
+            - High-Interest Savings holds 2140839, later 32887591
+            - TFSA holds 6533283, later 46687037
+            - RRSP holds 5163839, later 39833080
+            - Group RRSP holds 4866564, later 47580624
+            - Wealthsimple Cash holds 255389, later 26950006
+            short 2049-06-01: 715000, 0
+            - High-Interest Savings holds 67685296, first 803857 (0), monthly 723377 (0)
+            - Wealthsimple Cash holds 264326, first 264326 (0), monthly 0 (0)
+            - RRSP holds 10942395, first 1148367 (344510), monthly 906948 (205359)
+            - Group RRSP holds 32093059, first 1148367 (344510), monthly 997466 (233701)
+            - TFSA holds 26110461, first 803857 (0), monthly 723377 (0)
+            at 40: work 13774562, CPP 0, OAS 0, pensions 0, savings 0, tax 3122370, spending 8410345, balance 14328067, cash 192918
+            at 65: work 0, CPP 1809180, OAS 0, pensions 377493, savings 6833188, tax 0, spending 9007345, balance 119663290, cash 596627
+            at 72: work 0, CPP 1809180, OAS 1046760, pensions 326380, savings 6339663, tax 838566, spending 8950290, balance 98436886, cash 598257
+            at 90: work 0, CPP 1809180, OAS 1151436, pensions 224520, savings 8060496, tax 66554, spending 11346124, balance 88287426, cash 579883
+            bar Bow Valley Health: 263234
+            bar CPP: 150765
+            bar Enmax: 23928
+            bar Cloud storage: 395
+            bar Mortgage: 214860
+            lump 2032-01-01: 27015273, 30015783
+            - High-Interest Savings holds 38108641, later 41142557
+            - TFSA holds 8676603, later 39909745
+            - RRSP holds 5705827, later 36462390
+            - Group RRSP holds 7477918, later 38925274
+            - Wealthsimple Cash holds 256564, later 29767996
+            """.split(separator: "\n").map(String.init)
+        for (got, want) in zip(told, expected) { expect(got == want, "was \(want), now \(got)") }
+        expect(told.count == expected.count, "\(told.count) figures, not \(expected.count)")
+    }
+}
