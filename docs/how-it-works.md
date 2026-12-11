@@ -294,7 +294,8 @@ forecast is literal:
   account running empty isn't one.
 - **An investment stops at zero** (and so does an RRSP kept as savings): a transfer moves what's left, later ones move
   nothing, and the shortfall shows in the account that needed the money. A bill, card or mortgage payment it can't
-  cover in full comes out of the everyday account instead. Chequing and other savings can go below zero.
+  cover in full comes out of the everyday account instead; with no bank account to pay it, it's left unpaid and the day
+  counts as short. Chequing and other savings can go below zero.
 
 A job with no last day is counted for life, which makes any plan last, so the screen says so and offers to end it.
 
