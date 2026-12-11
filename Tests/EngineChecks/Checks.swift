@@ -487,6 +487,61 @@ struct CategoryTests {
         data.setKind(util, .irregular)
         expect(data.category(usage)?.isIrregular == true)
     }
+
+    /// A category used only on the lines of receipts and bills, or by a catalogue item, counts as in use, and merging
+    /// it takes those along, so nothing spent or still to pay drops out of the Budget.
+    func linesKeepTheirCategory() {
+        let today = Day(2026, 12, 7), month = Day(2026, 12, 1)
+        let chq = Account(name: "Chq", kind: .chequing, balance: 500_000, balanceDate: Day(2026, 12, 1))
+        var data = AppData(accounts: [chq])
+        let home = data.addCategory(name: "Home", under: nil)!
+        let supplies = data.addCategory(name: "Household supplies", under: home)!
+        let groceries = data.addCategory(name: "Groceries", under: nil)!
+        let utilities = data.addCategory(name: "Utilities", under: nil)!
+        let power = data.addCategory(name: "Electricity", under: utilities)!
+        let water = data.addCategory(name: "Water", under: utilities)!
+        let cleaning = data.addCategory(name: "Cleaning", under: home)!
+
+        var shop = Transaction(accountID: chq.id, date: Day(2026, 12, 1), payee: "Corner store", amount: -9_000, categoryID: groceries)
+        shop.lines = [LineItem(name: "Bread", amount: 5_000), LineItem(name: "Paper towels", amount: 4_000, categoryID: supplies)]
+        data.transactions = [shop]
+        let soap = data.addItem(name: "Dish soap", categoryID: cleaning)
+
+        // November's bill has come and pays on December 15; January's is estimated from the template.
+        var bill = RecurringRule(name: "City power", direction: .expense, amount: .fixed(20_000),
+                                 schedule: Schedule(.monthly(.day(15)), start: Day(2026, 12, 15)), accountID: chq.id, categoryID: utilities)
+        let energy = BillLine(name: "Energy", basis: .fixed, categoryID: power, fixed: 11_000)
+        bill.bill = BillTemplate(lines: [energy, BillLine(name: "Service", basis: .fixed, fixed: 3_000)], followsBills: false)
+        bill.bills = [Bill(date: Day(2026, 12, 2), lines: [
+            LineItem(name: "Energy", amount: 12_000, categoryID: power, billLineID: energy.id),
+            LineItem(name: "Water", amount: 2_000, categoryID: water)])]
+        data.rules = [bill]
+
+        for (id, what) in [(supplies, "a receipt line"), (power, "a bill's template"), (water, "a received bill"), (cleaning, "an item")] {
+            expect(data.usage(of: id).total == 1 && !data.canDeleteCategory(id), "used by \(what): \(data.usage(of: id).total)")
+            var copy = data
+            copy.deleteCategory(id)
+            expect(copy.category(id) != nil, "\(what)'s category was deleted")
+        }
+
+        func budget(_ d: AppData, _ m: Day) -> BudgetMonth {
+            BudgetEngine.month(d, projection: ProjectionEngine.project(d, today: today, months: 2), month: m)
+        }
+        func spent(_ d: AppData) -> Cents { budget(d, month).groups.reduce(0) { $0 + $1.spent } }
+        func bills(_ d: AppData, _ m: Day) -> Cents { budget(d, m).groups.first { $0.id == utilities }?.scheduled ?? 0 }
+        let next = Day(2027, 1, 1)
+        expect(spent(data) == 9_000 && bills(data, month) == 14_000 && bills(data, next) == 14_000,
+               "before: \(spent(data)) \(bills(data, month)) \(bills(data, next))")
+        data.mergeCategory(supplies, into: home)
+        data.mergeCategory(cleaning, into: home)
+        data.mergeCategory(power, into: utilities)
+        data.mergeCategory(water, into: utilities)
+        expect(spent(data) == 9_000, "merging dropped what was spent: \(spent(data))")
+        expect(bills(data, month) == 14_000, "merging dropped part of the bill that came: \(bills(data, month))")
+        expect(bills(data, next) == 14_000, "merging dropped part of the next bill: \(bills(data, next))")
+        expect(data.transactions[0].lines?.map(\.categoryID) == [nil, home], "only the line filed under it moves")
+        expect(data.item(soap)?.categoryID == home, "the item's next receipt is filed under Home")
+    }
 }
 
 struct SplitTests {
