@@ -133,8 +133,10 @@ public extension AppData {
         for statement in StatementAccounts.unknown(in: rows, accounts: accounts, today: today)
         where statement.importKey != nil || statement.accountText == BankFormats.headerlessUnnamed {
             let kind = statement.kind ?? .chequing
+            // One just given rows that name no account has no import key to show for it.
+            let given = Set(rows.compactMap(\.accountID))
             let empty = accounts.indices.filter { i in
-                accounts[i].kind == kind && (accounts[i].importKey ?? "").isEmpty
+                accounts[i].kind == kind && (accounts[i].importKey ?? "").isEmpty && !given.contains(accounts[i].id)
                     && !transactions.contains { $0.accountID == accounts[i].id }
             }
             let account: Account

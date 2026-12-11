@@ -117,6 +117,7 @@ run("UnnamedFileChecks.noDaysInCommon") { try UnnamedFileChecks().noDaysInCommon
 run("UnnamedFileChecks.besideANamedAccount") { try UnnamedFileChecks().besideANamedAccount() }
 run("UnnamedFileChecks.standInAsAnImportKey") { try UnnamedFileChecks().standInAsAnImportKey() }
 run("UnnamedFileChecks.emptyAccountColumn") { try UnnamedFileChecks().emptyAccountColumn() }
+run("UnnamedFileChecks.partlyNamed") { try UnnamedFileChecks().partlyNamed() }
 run("SetupChecks.province") { SetupChecks().province() }
 run("SetupChecks.statementsBecomeAccounts") { SetupChecks().statementsBecomeAccounts() }
 run("SetupChecks.filesThatAreNotRead") { SetupChecks().filesThatAreNotRead() }

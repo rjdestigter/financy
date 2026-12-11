@@ -119,4 +119,14 @@ struct UnnamedFileChecks {
         let record = try importFile("2026-12-05,BOOK NOOK,18.40,,\n" + blank, "b.csv", into: &d)
         expect(counts(d) == [3] && record.added == 1 && record.duplicates == 2, list(d))
     }
+
+    /// A file where only some rows name their account: the rest are another account's, whichever come first.
+    func partlyNamed() throws {
+        let unnamed = "2026-12-03,INTEREST PAID,,3.10\n", named = "2026-12-04,COFFEE SHOP,4.50,,Checking 1234\n"
+        for file in [unnamed + named, named + unnamed] {
+            var d = Seed.blank(today: today)
+            try importFile(file, "both.csv", into: &d)
+            expect(counts(d) == [1, 1], list(d))
+        }
+    }
 }
