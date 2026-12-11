@@ -16,11 +16,10 @@ struct WorthSnapshot: Identifiable {
     var id: Day { day }
 
     /// Every account on a day of a forecast, brought back to today's dollars by the plan's inflation.
-    init(_ accounts: [Account], _ p: Projection, _ d: Day, inflation: Double) {
+    init(_ accounts: [Account], _ p: Projection, _ d: Day, plan: RetirementPlan) {
         day = d
-        let f = pow(1 + inflation, max(0, Double(p.today.days(until: d)) / 365.25))
         for a in accounts {
-            let b = Cents((Double(p.balance(a.id, on: d) ?? 0) / f).rounded())
+            let b = plan.inTodaysDollars(p.balance(a.id, on: d) ?? 0, on: d, today: p.today)
             if a.kind.isCash { cash += b }
             else if a.kind == .investment { invested += b }
             else if a.kind.isAsset { assets += b }
@@ -41,9 +40,9 @@ struct NetWorthSection: View {
         let p = store.retirementProjection(plan, s)
         let low = store.retirementProjection(plan, .conservative), high = store.retirementProjection(plan, .optimistic)
         let days = (0...(years * 12)).map { p.today.adding(months: $0) }
-        let points = days.map { WorthSnapshot(accounts, p, $0, inflation: plan.inflation) }
-        let lows = days.map { WorthSnapshot(accounts, low, $0, inflation: plan.inflation).net }
-        let highs = days.map { WorthSnapshot(accounts, high, $0, inflation: plan.inflation).net }
+        let points = days.map { WorthSnapshot(accounts, p, $0, plan: plan) }
+        let lows = days.map { WorthSnapshot(accounts, low, $0, plan: plan).net }
+        let highs = days.map { WorthSnapshot(accounts, high, $0, plan: plan).net }
         let band = lows.last != highs.last ? days.indices.map { NetWorthChart.Band(day: days[$0], low: lows[$0], high: highs[$0]) } : []
         let hasAssets = accounts.contains { $0.kind.isAsset }
         if let now = points.first, let last = points.last {

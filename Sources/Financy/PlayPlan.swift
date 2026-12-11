@@ -80,7 +80,6 @@ struct PlayPlan: View {
         return [everyday].compactMap { $0 } + rest
     }
 
-    func factor(_ d: Day) -> Double { pow(1 + plan.inflation, max(0, Double(today.days(until: d)) / 365.25)) }
     func frac(_ age: Double) -> CGFloat { CGFloat((min(max(age, ageMin), ageMax) - ageMin) / max(ageMax - ageMin, 1)) }
     func frac(_ d: Day) -> CGFloat { frac(plan.exactAge(on: d)) }
     func age(at f: CGFloat) -> Double { ageMin + Double(min(max(f, 0), 1)) * (ageMax - ageMin) }
@@ -90,7 +89,7 @@ struct PlayPlan: View {
         let days = (0...months).map { min(today.adding(months: $0), p.through) }
         var s = PlaySeries()
         s.ages = days.map { plan.exactAge(on: $0) }
-        let raw = list.map { a in days.map { Double(p.balance(a.id, on: $0) ?? 0) / factor($0) } }
+        let raw = list.map { a in days.map { Double(p.balance(a.id, on: $0) ?? 0) / plan.inflationFactor(from: today, to: $0) } }
         s.values = raw.map { $0.map { max($0, 0) } }
         s.totals = days.indices.map { i in s.values.reduce(0) { $0 + $1[i] } }
         s.short = raw.first.map { $0.map { $0 < -100 } } ?? []
@@ -119,7 +118,7 @@ struct PlayPlan: View {
         var total: [UUID: Double] = [:], months: [UUID: Set<Int>] = [:]
         for it in projection.items where it.isTransfer && it.date >= today {
             guard case .rule(let id) = it.source else { continue }
-            total[id, default: 0] += Double(abs(it.amount)) / factor(it.date)
+            total[id, default: 0] += Double(abs(it.amount)) / plan.inflationFactor(from: today, to: it.date)
             months[id, default: []].insert(it.date.year * 12 + it.date.month)
         }
         b.averages = Dictionary(uniqueKeysWithValues: total.map { ($0.key, Cents($0.value / Double(max(months[$0.key]?.count ?? 1, 1)))) })
