@@ -325,7 +325,7 @@ struct BudgetView: View {
                     }
                     .separated(i > 0)
                 }
-                if b.uncategorizedSpent > 0 {
+                if b.uncategorizedSpent + b.uncategorizedScheduled > 0 {
                     HStack(spacing: 16) {
                         HStack(spacing: 10) {
                             StatusGlyph(kind: .review)
@@ -335,9 +335,17 @@ struct BudgetView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        Color.clear.frame(width: 180, height: 1)
+                        // A payment scheduled with no category is counted too: say what's spent and what's to come.
+                        VStack(alignment: .leading, spacing: 2) {
+                            if b.uncategorizedScheduled > 0 {
+                                if b.uncategorizedSpent > 0 { Text("\(dollars(b.uncategorizedSpent)) spent") }
+                                Text("\(dollars(b.uncategorizedScheduled)) scheduled")
+                            }
+                        }
+                        .font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
+                        .frame(width: 180, alignment: .leading)
                         Text("–").font(Typo.body).foregroundStyle(Palette.faint).frame(width: 80, alignment: .trailing)
-                        Text(Money.format(-b.uncategorizedSpent, decimals: false)).font(Typo.body).monospacedDigit()
+                        Text(Money.format(-(b.uncategorizedSpent + b.uncategorizedScheduled), decimals: false)).font(Typo.body).monospacedDigit()
                             .foregroundStyle(Palette.mute).frame(width: 110, alignment: .trailing)
                     }
                     .frame(minHeight: 46)
