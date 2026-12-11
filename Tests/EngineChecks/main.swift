@@ -446,6 +446,8 @@ run("BudgetPlanChecks.buildingABudget") { BudgetPlanChecks().buildingABudget() }
 run("BudgetPlanChecks.partlyFiled") { BudgetPlanChecks().partlyFiled() }
 run("BudgetPlanChecks.billsOver") { BudgetPlanChecks().billsOver() }
 run("BudgetPlanChecks.planKeepsItsPlace") { BudgetPlanChecks().planKeepsItsPlace() }
+run("AddCategoryChecks.whereItShows") { AddCategoryChecks().whereItShows() }
+run("AddCategoryChecks.refusesNames") { AddCategoryChecks().refusesNames() }
 run("BudgetCountsChecks.mortgageSideIsLeftOut") { BudgetCountsChecks().mortgageSideIsLeftOut() }
 run("BudgetCountsChecks.savingsTransferIsSetAside") { BudgetCountsChecks().savingsTransferIsSetAside() }
 run("BudgetCountsChecks.historyStartsAtFirstTransaction") { BudgetCountsChecks().historyStartsAtFirstTransaction() }
