@@ -16,6 +16,7 @@ Paths are from the repository's top folder.
     Savings earn interest, investments their expected return, and assets (a home, a car) change by their
     expected yearly rate, which can be negative. Mortgage payments stop at payoff (the property
     tax carries on) and loan payments stop once the loan is repaid, so the Plan screen and the 5, 10 and 20 year ranges in Cash flow stay sensible.
+  - `BalancesToday`: an account's balance today, as the screens and the assistant's tools show it (`AppData.balanceToday`), and cash on hand, what's owed on cards and net worth, added up from it.
   - `Snapshot` (`SnapshotEngine`, `PeriodSnapshot`): a day, week or month at a glance, for the Calendar screen. Every
     account's balance at the start and end: days before today are worked back from the last known balance through the
     recorded transactions (unknown before an account's history starts; approximate for investments and assets, whose
@@ -169,8 +170,10 @@ Everything is saved in one file, `~/Library/Application Support/Finances/finance
 version is kept as `finances.backup.json`. Nothing connects to a bank, except Wealthsimple once you sign in (below).
 
 How balances work: each account has a known balance as of a date (from a statement with a running balance, or
-set by hand with Update balance). Today's balance is that plus every transaction dated after it, plus any entry
-typed in after the balance was set and dated up to a week before it (older ones were already in that balance). When a statement arrives, its row replaces a matching typed-in entry
+set by hand with Update balance). The recorded balance today is that plus every transaction dated after it, plus any entry
+typed in after the balance was set and dated up to a week before it (older ones were already in that balance). The
+screens and the assistant's tools show the forecast's balance at the end of today, which also counts what's still
+expected today; an account the forecast doesn't cover shows the recorded balance (`AppData.balanceToday`). When a statement arrives, its row replaces a matching typed-in entry
 (same account and amount, within a week), keeping how you filed it. A recurring item can be set to record itself:
 on launch and when the date changes, each occurrence that's due is recorded once as scheduled (`Manual.recordDue`). After a while away
 that's everything due since the app was last open (`AppData.autoRecordedThrough`), each on its own date, as if it had
