@@ -442,13 +442,12 @@ struct BudgetView: View {
     // MARK: Cards
 
     func fixedCard(_ b: BudgetMonth) -> some View {
-        let ids = Set(b.allNodes.filter { $0.kind == .fixed }.map(\.id))
         let bills = BudgetEngine.fixedPayments(store.data, projection: store.projection, in: b)
         let paid = bills.filter(\.isPaid).count
         let next = bills.filter { !$0.isPaid && $0.amount > 0 }.prefix(2)
         let nextText = next.map { "\($0.name) \(dollars($0.amount)) \(relativeDayInline($0.date, today: store.today))" }
             .joined(separator: " · ")
-        let over = BudgetEngine.billsOver(store.data, month: b.month, categories: ids)
+        let over = BudgetEngine.billsOver(store.data, month: b.month, categories: b.fixedCategories)
         return Card(spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Bills and fixed").font(Typo.bodySemibold)

@@ -113,6 +113,8 @@ public struct BudgetMonth: Sendable {
     /// The branches holding categories of one kind, with only that kind's figures.
     public func groups(_ k: BudgetKind) -> [BudgetNode] { groups.compactMap { $0.only(k) } }
     private func own(_ k: BudgetKind) -> [BudgetNode] { allNodes.filter { $0.kind == k } }
+    /// The categories under Bills and fixed.
+    public var fixedCategories: Set<UUID> { Set(own(.fixed).map(\.id)) }
 
     public var savingsTotal: Cents { savings.reduce(0) { $0 + $1.amount } }
     /// Bills and fixed costs: each at its plan, or at what it comes to once that's more.

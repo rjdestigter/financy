@@ -179,11 +179,10 @@ extension BudgetEngine {
 
     /// The month's bills and fixed payments, done and still to come, by date and then name.
     public static func fixedPayments(_ data: AppData, projection p: Projection, in b: BudgetMonth) -> [BudgetPayment] {
-        let categories = Set(b.allNodes.filter { $0.kind == .fixed }.map(\.id))
         let payroll = data.payrollCategories
         var order: [String] = []
         var byKey: [String: BudgetPayment] = [:]
-        for e in entries(data, projection: p, month: b.month, categories: categories) {
+        for e in entries(data, projection: p, month: b.month, categories: b.fixedCategories) {
             let key = e.itemID
             if byKey[key] == nil {
                 order.append(key)
