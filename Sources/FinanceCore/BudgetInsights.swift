@@ -291,7 +291,7 @@ extension BudgetEngine {
         let first = month.firstOfMonth, last = month.lastOfMonth
         let mortgageAccounts = Set(data.accounts.filter { $0.kind == .mortgage }.map(\.id))
         let savings = data.savingsRules
-        var paid: [String: (rule: RecurringRule, due: Day, paid: Cents)] = [:]
+        var paid: [String: (rule: RecurringRule, due: Day, paid: Cents, payments: Int)] = [:]
         for t in data.transactions where t.date >= first && t.date <= last && !mortgageAccounts.contains(t.accountID) {
             // Only a payment that fulfilled a bill on the schedule, for a set amount: not an estimate of spending,
             // a card's whole balance, or one paid as needed.
@@ -302,7 +302,8 @@ extension BudgetEngine {
                 guard filed || r.categoryID.map(categories.contains) == true else { continue }
             }
             let key = "\(r.id)|\(due)"
-            paid[key, default: (r, due, 0)].paid += -t.amount
+            paid[key, default: (r, due, 0, 0)].paid += -t.amount
+            paid[key]?.payments += 1
         }
         let cal = BusinessCalendar(years: (first.year - 2)...(last.year + 1), settings: data.settings)
         func scheduled(_ r: RecurringRule, _ due: Day) -> Cents {
@@ -316,7 +317,9 @@ extension BudgetEngine {
             return before.expectedPayment(on: due, received: [:], inflation: data.inflationRate).amount
         }
         return paid.values.compactMap { p -> BillOverrun? in
-            let expected = scheduled(p.rule, p.due)
+            // Two payments due the same day are held to what both were scheduled for.
+            let payments = min(p.payments, max(1, p.rule.schedule.payments(on: p.due, calendar: cal)))
+            let expected = scheduled(p.rule, p.due) * payments
             guard expected > 0, p.paid - expected >= 100 else { return nil }
             return BillOverrun(ruleID: p.rule.id, name: p.rule.name, due: p.due, paid: p.paid, expected: expected)
         }

@@ -1,0 +1,119 @@
+import Foundation
+import FinanceCore
+
+/// "Twice a month" on the 30th and the last day puts both payments on one date in a month of 30 days. They're two
+/// payments: each is marked as paid, skipped, recorded by itself or matched to a statement on its own.
+struct SameDayPaymentsChecks {
+    let due = Day(2027, 4, 30)
+
+    /// A chequing account with $5,000, and a sitter paid $160 twice a month.
+    func household() -> (data: AppData, chequing: UUID, sitter: UUID) {
+        var d = AppData()
+        let chequing = Account(name: "Chequing", kind: .chequing, balance: 500_000, balanceDate: Day(2027, 4, 28))
+        d.accounts = [chequing]
+        let sitter = RecurringRule(name: "Babysitter", direction: .expense, amount: .fixed(16_000),
+                                   schedule: Schedule(.twiceMonthly(.day(30), .last), start: Day(2027, 4, 1)),
+                                   accountID: chequing.id, matchText: ["babysitter"])
+        d.rules = [sitter]
+        return (d, chequing.id, sitter.id)
+    }
+
+    func forecast(_ d: AppData, _ today: Day) -> Projection { ProjectionEngine.project(d, today: today, months: 3) }
+    func onTheDay(_ items: [ProjectedItem]) -> [ProjectedItem] { items.filter { $0.name == "Babysitter" && $0.nominal == due } }
+
+    func markPaid(_ it: ProjectedItem, _ d: inout AppData, today: Day) {
+        guard let e = Manual.entry(for: it, in: d, today: today) else { expect(false, "can't be marked"); return }
+        Manual.record(e, in: &d)
+    }
+
+    func markedOneAtATime() {
+        var (d, chequing, _) = household()
+        let before = forecast(d, due)
+        let both = onTheDay(before.items)
+        expect(both.count == 2 && Set(both.map(\.id)).count == 2, "two payments, told apart: \(both.map(\.id))")
+        expect(before.balance(chequing, on: due) == 468_000)
+        guard let last = both.last else { return }
+        markPaid(last, &d, today: due)
+        let one = forecast(d, due)
+        expect(onTheDay(one.items).count == 1, "\(onTheDay(one.items).count) left after marking one")
+        expect(one.balance(chequing, on: due) == 468_000, "the balance counts both: \(one.balance(chequing, on: due) ?? 0)")
+        expect(one.balance(chequing, on: due.adding(days: 45)) == before.balance(chequing, on: due.adding(days: 45)))
+        if let left = onTheDay(one.items).first { markPaid(left, &d, today: due) }
+        let none = forecast(d, due)
+        expect(onTheDay(none.items).isEmpty && d.transactions.count == 2 && none.balance(chequing, on: due) == 468_000)
+        // Both paid for what was scheduled: neither counts as over.
+        expect(BudgetEngine.billsOver(d, month: due).isEmpty, "\(BudgetEngine.billsOver(d, month: due))")
+        // February has both on its last day, and a month of 31 days has one on each.
+        let ahead = ProjectionEngine.project(d, today: due, months: 12).items
+        expect(ahead.filter { $0.nominal == Day(2028, 2, 29) }.count == 2)
+        expect(ahead.filter { $0.nominal == Day(2027, 5, 30) }.count == 1 && ahead.filter { $0.nominal == Day(2027, 5, 31) }.count == 1)
+    }
+
+    func skippedOneAtATime() {
+        let today = Day(2027, 4, 29)
+        var (d, chequing, sitter) = household()
+        func state(_ d: AppData) -> [Int] { let p = forecast(d, today); return [onTheDay(p.items).count, onTheDay(p.skipped).count] }
+        Manual.skip(rule: sitter, nominal: due, in: &d)
+        expect(state(d) == [1, 1], "skipping one leaves the other: \(state(d))")
+        expect(forecast(d, today).balance(chequing, on: due) == 484_000)
+        // One skipped and the other paid.
+        var paid = d
+        if let it = onTheDay(forecast(d, today).items).first { markPaid(it, &paid, today: today) }
+        expect(state(paid) == [0, 1], "the skipped one stays skipped: \(state(paid))")
+        Manual.unskip(rule: sitter, nominal: due, in: &paid)
+        expect(state(paid) == [1, 0], "and can be put back: \(state(paid))")
+        Manual.skip(rule: sitter, nominal: due, in: &d)
+        Manual.skip(rule: sitter, nominal: due, in: &d)
+        expect(state(d) == [0, 2] && d.rule(sitter)?.skipped == [due, due], "no more are skipped than there are: \(state(d))")
+        Manual.unskip(rule: sitter, nominal: due, in: &d)
+        expect(state(d) == [1, 1], "putting one back: \(state(d))")
+        Manual.unskip(rule: sitter, nominal: due, in: &d)
+        expect(state(d) == [2, 0] && d.rule(sitter)?.skipped == nil)
+        // A date with one payment is skipped once, however often it's asked.
+        let may = Day(2027, 5, 30)
+        Manual.skip(rule: sitter, nominal: may, in: &d)
+        Manual.skip(rule: sitter, nominal: may, in: &d)
+        expect(d.rule(sitter)?.skipped == [may])
+    }
+
+    func recordedAutomatically() {
+        var (d, _, sitter) = household()
+        d.rules[0].autoRecordFrom = Day(2027, 4, 1)
+        // One was paid the day before by hand: only the other records itself.
+        var early = d
+        let eve = Day(2027, 4, 29)
+        if let it = onTheDay(forecast(early, eve).items).first { markPaid(it, &early, today: eve) }
+        expect(Manual.autoRecord(in: &early, projection: forecast(early, due), today: due).count == 1 && early.transactions.count == 2)
+
+        let done = Manual.autoRecord(in: &d, projection: forecast(d, due), today: due)
+        expect(done.count == 2 && d.transactions.count == 2, "\(done.count) recorded")
+        expect(onTheDay(forecast(d, due).items).isEmpty)
+        expect(Manual.autoRecord(in: &d, projection: forecast(d, due), today: due).isEmpty, "recorded once")
+        // One you delete isn't recorded again.
+        Manual.delete(d.transactions[0].id, in: &d)
+        expect(Manual.autoRecord(in: &d, projection: forecast(d, due), today: due).isEmpty && d.transactions.count == 1, "deleted stays deleted")
+        expect(d.rule(sitter)?.autoRecorded?.contains(due) == true)
+    }
+
+    /// Two payments in a statement answer one each.
+    func matchedToAStatement() throws {
+        var (d, chequing, sitter) = household()
+        for _ in 0..<2 {
+            Manual.record(.init(kind: .spending, accountID: chequing, amount: 16_000, date: due, payee: "Babysitter"), in: &d)
+        }
+        expect(d.transactions.allSatisfy { $0.ruleID == sitter && $0.fulfills == due }, "\(d.transactions.map(\.fulfills))")
+        Manual.record(.init(kind: .spending, accountID: chequing, amount: 16_000, date: due, payee: "Babysitter"), in: &d)
+        expect(d.transactions.last?.fulfills != due, "a third isn't one of them")
+    }
+
+    /// Files saved before payments on one date were told apart: what's recorded or skipped counts for one payment.
+    func savedFilesReadTheSame() throws {
+        var (d, _, sitter) = household()
+        d.rules[0].skipped = [Day(2027, 6, 30)]
+        if let it = onTheDay(forecast(d, due).items).first { markPaid(it, &d, today: due) }
+        let back = try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d))
+        let p = forecast(back, due)
+        expect(back.rule(sitter)?.skipped == [Day(2027, 6, 30)] && onTheDay(p.items).count == 1)
+        expect(p.skipped.count == 1 && p.items.filter { $0.nominal == Day(2027, 6, 30) }.count == 1, "\(p.skipped.count) skipped")
+    }
+}

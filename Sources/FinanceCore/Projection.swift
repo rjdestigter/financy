@@ -162,18 +162,25 @@ public enum ProjectionEngine {
         var items: [ProjectedItem] = []
 
         // Occurrences already fulfilled by imported transactions.
-        var fulfilled = Set<String>()
-        for t in data.transactions {
-            if let r = t.ruleID, let f = t.fulfills { fulfilled.insert("\(r)|\(f)") }
+        let fulfilled = TakenOccurrences(data.transactions)
+        // Skipped ones come after those on the same date that are already recorded.
+        var settled = fulfilled
+        var skipKeys = Set<String>()
+        // Transfers worked out on their day move once a day, so for those a date is skipped or it isn't.
+        var skipDates = Set<String>()
+        for r in data.rules {
+            for due in r.skipped ?? [] {
+                skipKeys.insert(settled.take(r.id, due))
+                skipDates.insert("\(r.id)|\(due)")
+            }
         }
-        let skipKeys = Set(data.rules.flatMap { r in (r.skipped ?? []).map { "\(r.id)|\($0)" } })
         var skippedItems: [ProjectedItem] = []
         let lookBack = today.adding(days: -matchWindowDays)
 
         func add(_ source: ProjectedItem.Source, key: UUID, o: Occurrence, name: String, detail: String, account: UUID,
                  amount: Cents, to: UUID?, category: UUID?, estimate: Bool, transfer: Bool,
                  lines: [LineItem]? = nil, billID: UUID? = nil) {
-            let id = "\(key)|\(o.nominal)"
+            let id = "\(key)|\(o.key)"
             guard !fulfilled.contains(id) else { return }
             // A balance "as of" a date already includes everything up to that date.
             if let a = accounts[account], o.actual <= a.balanceDate { return }
@@ -230,10 +237,10 @@ public enum ProjectionEngine {
                     // What comes off the pay into the group RRSP (yours and your employer's) lands there the same day,
                     // unless the pay is skipped.
                     let into = p.pay.total(.rrsp) + p.pay.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
-                    let payKey = "\(r.id)|\(o.nominal)"
+                    let payKey = "\(r.id)|\(o.key)"
                     if let a = payrollRRSP, into > 0, o.actual > a.balanceDate, o.actual >= today,
                        !fulfilled.contains(payKey), !skipKeys.contains(payKey) {
-                        items.append(ProjectedItem(id: "\(rrspID)|\(o.nominal)", date: o.actual, nominal: o.nominal,
+                        items.append(ProjectedItem(id: "\(rrspID)|\(o.key)", date: o.actual, nominal: o.nominal,
                                                    name: "Payroll RRSP contribution", detail: "Yours and your employer's, from each pay",
                                                    accountID: a.id, amount: into, toAccountID: nil,
                                                    categoryID: data.categoryID(role: .rrspContribution),
@@ -245,7 +252,7 @@ public enum ProjectionEngine {
                 guard amt != 0 else { continue }
                 if o.actual > through {
                     // Past the end: only counted toward the year's minimum.
-                    let id = "\(r.id)|\(o.nominal)"
+                    let id = "\(r.id)|\(o.key)"
                     if amt > 0, !fulfilled.contains(id), !skipKeys.contains(id) {
                         ownByYear[r.accountID, default: [:]][o.actual.year, default: 0] += amt
                     }
@@ -700,7 +707,7 @@ public enum ProjectionEngine {
                 let whole = gross == bal[n.from]
                 let what = whole ? "Everything in \(a.name)" : "What's left of \(a.name)'s yearly maximum"
                 // Skipped: listed with what it would move, and the money stays where it is.
-                if skipKeys.contains(id) {
+                if skipDates.contains(id) {
                     skippedItems.append(transfer(n, nominal, on: d, from: n.from, to: n.to, gross, what))
                     continue
                 }
@@ -746,7 +753,7 @@ public enum ProjectionEngine {
                         }
                         guard gross > 0 else { continue }
                         let what = "As needed: tops up \(list[c].name)"
-                        if skipKeys.contains(id) {
+                        if skipDates.contains(id) {
                             skippedItems.append(transfer(n, nominal, on: d, from: n.from, to: c, gross, what))
                             continue
                         }
@@ -766,7 +773,7 @@ public enum ProjectionEngine {
                         guard extra >= 100 else { continue }
                         let item = transfer(n, nominal, on: d, from: c, to: n.to, extra,
                                             "As needed: what's above the comfortable amount in \(list[c].name)")
-                        if skipKeys.contains(id) { skippedItems.append(item); continue }
+                        if skipDates.contains(id) { skippedItems.append(item); continue }
                         bal[c] -= extra
                         bal[n.to] += extra
                         made.append(item)

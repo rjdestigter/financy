@@ -151,6 +151,11 @@ typed in after the balance was set and dated up to a week before it (older ones 
 on launch and when the date changes, each occurrence that's due is recorded once as scheduled (`Manual.autoRecord`). Manual changes live in
 `Sources/FinanceCore/Manual.swift` and `Sources/Financy/ManualViews.swift`.
 
+A transaction says which scheduled payment it stands for by the item and its scheduled date, and a skipped payment is
+saved by its date. A schedule can put two payments on one date: "twice a month" on the 30th and the last day does in
+a month of 30 days. They're two payments, alike in everything, so each transaction or skip with that date counts for
+one of them (`TakenOccurrences`).
+
 ## Profiles
 
 The **Profile** menu keeps separate sets of finances. Each profile has its own data file, documents, assistant socket and Wealthsimple sign-in (its own Keychain item). The app opens one profile at a time; switching saves, quits and reopens on the other one.

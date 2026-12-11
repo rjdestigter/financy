@@ -263,14 +263,14 @@ extension AppData {
         let window = texts.isEmpty ? 3 : ProjectionEngine.matchWindowDays
         let calendar = BusinessCalendar(years: (first.year - 1)...(last.year + 1), settings: settings)
         let due = m.paymentSchedule.occurrences(from: first.adding(days: -window), through: last.adding(days: window), calendar: calendar)
-        var taken = Set(transactions.filter { $0.ruleID == m.paymentRuleID }.compactMap(\.fulfills))
+        var taken = TakenOccurrences(transactions)
         var tied = 0
         for i in open {
             let day = transactions[i].date
-            let near = due.filter { !taken.contains($0.nominal) && abs($0.actual.days(until: day)) <= window }
+            let near = due.filter { !taken.contains(m.paymentRuleID, $0) && abs($0.actual.days(until: day)) <= window }
                 .min { abs($0.actual.days(until: day)) < abs($1.actual.days(until: day)) }
             guard let near else { continue }
-            taken.insert(near.nominal)
+            taken.take(m.paymentRuleID, near.nominal)
             transactions[i].ruleID = m.paymentRuleID
             transactions[i].fulfills = near.nominal
             tied += 1

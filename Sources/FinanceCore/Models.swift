@@ -560,7 +560,8 @@ public struct RecurringRule: Identifiable, Codable, Hashable, Sendable {
     public var isEstimate: Bool
     public var isActive: Bool
     public var note: String
-    /// Scheduled dates (before any weekend shift) left out of the forecast.
+    /// Scheduled dates (before any weekend shift) left out of the forecast, one for each payment: a date with two
+    /// skipped is here twice.
     public var skipped: [Day]?
     /// When set, each occurrence from this day on is recorded as a transaction on the day it's due.
     public var autoRecordFrom: Day? = nil

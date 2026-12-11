@@ -203,9 +203,9 @@ public enum RegularItems {
                 }
                 schedule.start = low
             }
-            let taken = Set(data.transactions.filter { $0.ruleID == rule.id }.compactMap(\.fulfills))
+            let taken = TakenOccurrences(data.transactions)
             let expected = schedule.occurrences(from: low.adding(days: -window), through: high.adding(days: window), calendar: calendar)
-                .filter { !taken.contains($0.nominal) }
+                .filter { !taken.contains(rule.id, $0) }
             var free = [Bool](repeating: true, count: expected.count)
             // As near as a statement's row has to be to match: roughly for an estimate, closely otherwise.
             let loose: Bool = { if case .fixed = rule.amount { return rule.isEstimate } else { return true } }()

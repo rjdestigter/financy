@@ -389,6 +389,11 @@ run("DayToDayChecks.onlySpendingInEffectToday") { DayToDayChecks().onlySpendingI
 run("DayToDayChecks.endsOnItsLastPaymentDay") { DayToDayChecks().endsOnItsLastPaymentDay() }
 run("DayToDayChecks.demoIsItsWeeklyEstimate") { DayToDayChecks().demoIsItsWeeklyEstimate() }
 run("DayToDayChecks.scheduledTotalsLeaveOutEnded") { DayToDayChecks().scheduledTotalsLeaveOutEnded() }
+run("SameDayPaymentsChecks.markedOneAtATime") { SameDayPaymentsChecks().markedOneAtATime() }
+run("SameDayPaymentsChecks.skippedOneAtATime") { SameDayPaymentsChecks().skippedOneAtATime() }
+run("SameDayPaymentsChecks.recordedAutomatically") { SameDayPaymentsChecks().recordedAutomatically() }
+run("SameDayPaymentsChecks.matchedToAStatement") { try SameDayPaymentsChecks().matchedToAStatement() }
+run("SameDayPaymentsChecks.savedFilesReadTheSame") { try SameDayPaymentsChecks().savedFilesReadTheSame() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }
