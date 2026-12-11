@@ -50,14 +50,20 @@ Paths are from the repository's top folder.
     month, `history` and `suggestions` plan from past months, and `unfiled` offers last time's category for a payee.
     A plan for one month only is kept in `Category.monthPlans`.
   - `BudgetForecast`: once this month has day-to-day plans, the forecast spends them in place of the repeating
-    spending estimates on Scheduled (`Projection.budgetSpending` says which estimates it stands in for); one-time
-    estimates, and ones on a few set dates, stay in the forecast. It spends what each
-    plan has left this month, then each later month's plan less what's scheduled in its categories, a week at a time
-    and dated the first day of each week, from the account the estimate used (otherwise chequing). When the Budget
-    says you're ahead of pace, the rest of this month is spent at your pace instead, if that's more. Plans a year out
-    and more rise with inflation. `BudgetEngine.cashCheck` compares chequing's lowest point with its low-balance alert
-    and works out how much less to plan this month to stay above it, and `planEffect` shows what a plan you're typing
-    does to the lowest point.
+    spending estimates on Scheduled (`BudgetEngine.estimatesReplaced` works out which, and `Projection.budgetSpending`
+    says which it stands in for); one-time estimates, and ones on a few set dates, stay in the forecast. It spends
+    what each plan has left this month, then each later month's plan less what's scheduled in its categories, a week
+    at a time and dated the first day of each week, from the account the estimate used (otherwise chequing). While a
+    month's plans come to less than the estimates they replace, a month, the forecast also spends the difference, on
+    its own "Not planned yet" line, less what's spent or scheduled day to day outside the plans that month, so the
+    month comes to the estimate. Lowering or pausing the estimate is how you say the plans are the whole story. A
+    later month with no plan of its own spends the estimates themselves, as it will once it comes and still has none;
+    one planned at nothing on purpose (`Category.monthPlans`) spends nothing. When the Budget says you're ahead of
+    pace, the rest of this month is spent at your pace instead, if that's more. Plans, and what's not planned yet, a
+    year out and more rise with inflation. `BudgetEngine.cashCheck` compares chequing's lowest point with its
+    low-balance alert and works out how much less to plan this month to stay above it (planning less can't take off
+    what's not planned yet, so then it says that instead), and `planEffect` shows what a plan you're typing does to
+    the lowest point.
   - `MortgageSplitter`: each regular mortgage payment, once it's recorded (marked paid, recorded automatically or imported),
     is split into Interest, Principal and Property tax lines (`AppData.splitMortgagePayments`). The split comes from
     the bank's own numbers when the mortgage statement shows the balance before and after the payment. Otherwise
