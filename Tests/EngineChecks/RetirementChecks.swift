@@ -59,8 +59,8 @@ struct RetirementTests {
         expect(f.steadyMonthly > 100_000, "steady \(f.steadyMonthly)")
         let low = forecast(.conservative), high = forecast(.optimistic)
         expect(low.atRetirement < f.atRetirement && f.atRetirement < high.atRetirement)
-        expect((low.accountsEmptyAt ?? 999) <= (f.accountsEmptyAt ?? 999) && (f.accountsEmptyAt ?? 999) <= (high.accountsEmptyAt ?? 999),
-               "worse returns empty the accounts sooner: \(String(describing: low.accountsEmptyAt)) \(String(describing: f.accountsEmptyAt))")
+        expect(low.runsOutAt != nil && f.runsOutAt == nil && high.runsOutAt == nil,
+               "only conservative returns run out: \(String(describing: low.runsOutAt)) \(String(describing: f.runsOutAt)) \(String(describing: high.runsOutAt))")
         expect(low.leftAtEnd <= f.leftAtEnd && f.leftAtEnd <= high.leftAtEnd, "less left with worse returns")
         expect(low.averageAfterTax <= f.averageAfterTax)
     }
