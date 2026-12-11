@@ -139,6 +139,11 @@ struct LateRecordingChecks {
         Manual.setBalance(newer.accounts[0].id, to: 450_000, today: Day(2026, 12, 18), in: &newer)
         newer = open(newer, today)
         expect(newer.transactions.isEmpty && balances(newer, today)[0] == 450_000, "\(recorded(newer))")
+        // Only the savings balance is newer: the side that arrives there is in it already, the side that leaves isn't.
+        var arrived = start
+        Manual.setBalance(arrived.accounts[1].id, to: 150_000, today: Day(2026, 12, 18), in: &arrived)
+        arrived = open(arrived, today)
+        expect(arrived.transactions.count == 2 && balances(arrived, today) == [450_000, 150_000], "\(balances(arrived, today))")
         // Recorded late, then both accounts' statements come in.
         var after = open(start, today)
         expect(after.transactions.count == 2 && balances(after, today) == [450_000, 150_000], "\(recorded(after))")
@@ -150,6 +155,45 @@ struct LateRecordingChecks {
         Manual.setBalance(byHand.accounts[0].id, to: 445_000, today: today, in: &byHand)
         byHand = open(byHand, today.adding(days: 1))
         expect(balances(byHand, today) == [445_000, 150_000], "\(balances(byHand, today))")
+    }
+
+    /// Transfers worked out on their day: one of everything in savings, already made by hand or already in a newer
+    /// balance, and one from an investment that's empty on its date, with something paid in two days later.
+    func workedOutOnTheDay() {
+        let today = Day(2026, 12, 30), due = Day(2026, 12, 16)
+        let start = open(household { chequing, savings in
+            var sweep = RecurringRule(name: "Sweep", direction: .transfer, amount: .fixed(0), schedule: Schedule(.once(due), start: due),
+                                      accountID: savings, toAccountID: chequing)
+            sweep.wholeBalance = true
+            return [sweep]
+        }, away)
+        let (chequing, savings) = (start.accounts[0].id, start.accounts[1].id)
+        var mine = start
+        Manual.record(.init(kind: .transfer, accountID: savings, toAccountID: chequing, amount: 100_000, date: due.adding(days: 1),
+                            payee: "Sweep", fulfils: .init(key: start.rules[0].id, nominal: due)), in: &mine)
+        mine = open(mine, today)
+        expect(mine.transactions.count == 2 && balances(mine, today) == [600_000, 0], "made by hand: \(recorded(mine))")
+        var newer = start
+        Manual.setBalance(savings, to: 20_000, today: due.adding(days: 2), in: &newer)
+        newer = open(newer, today)
+        expect(newer.transactions.isEmpty && balances(newer, today) == [500_000, 20_000], "newer balance: \(recorded(newer))")
+
+        let chq = Account(name: "Chequing", kind: .chequing, balance: 500_000, balanceDate: Day(2026, 11, 30))
+        let fund = Account(name: "Fund", kind: .investment, balance: 0, balanceDate: Day(2026, 11, 30))
+        var d = AppData(accounts: [chq, fund], rules: [
+            RecurringRule(name: "Draw", direction: .transfer, amount: .fixed(50_000), schedule: Schedule(.once(Day(2026, 12, 3)), start: Day(2026, 12, 3)),
+                          accountID: fund.id, toAccountID: chq.id),
+            RecurringRule(name: "Into the fund", direction: .transfer, amount: .fixed(100_000), schedule: Schedule(.once(Day(2026, 12, 5)), start: Day(2026, 12, 5)),
+                          accountID: chq.id, toAccountID: fund.id)])
+        for i in d.rules.indices { d.rules[i].autoRecordFrom = Day(2026, 12, 1) }
+        d = open(d, away)
+        var daily = d, day = away
+        while day < today { day = day.adding(days: 1); AppStates.open(&daily, today: day) }
+        let once = open(d, today)
+        expect(recorded(once) == recorded(daily) && balances(once, today) == balances(daily, today),
+               "\(recorded(once)) \(recorded(daily))")
+        // What's in the fund doesn't decide whether it's recorded: it's recorded on its own date either way.
+        expect(recorded(once).first == "2026-12-03 - Chequing Draw 50000", "\(recorded(once))")
     }
 
     /// A clock that's set back for a while doesn't change when the app was last open.

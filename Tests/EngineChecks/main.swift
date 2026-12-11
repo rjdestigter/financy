@@ -164,6 +164,7 @@ run("LateRecordingChecks.recordedHoweverLate") { LateRecordingChecks().recordedH
 run("LateRecordingChecks.sameAsOpenedEveryDay") { LateRecordingChecks().sameAsOpenedEveryDay() }
 run("LateRecordingChecks.onlySinceLastOpened") { LateRecordingChecks().onlySinceLastOpened() }
 run("LateRecordingChecks.withStatementsAndBalances") { LateRecordingChecks().withStatementsAndBalances() }
+run("LateRecordingChecks.workedOutOnTheDay") { LateRecordingChecks().workedOutOnTheDay() }
 run("LateRecordingChecks.clockSetBack") { LateRecordingChecks().clockSetBack() }
 run("CategoryTests.migratesGroupsToTree") { CategoryTests().migratesGroupsToTree() }
 run("CategoryTests.editsTheTree") { CategoryTests().editsTheTree() }

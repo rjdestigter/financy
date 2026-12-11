@@ -208,7 +208,9 @@ final class Store {
         for name in [Notification.Name.NSCalendarDayChanged, NSApplication.didBecomeActiveNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, Store.currentDay() != self.today else { return }
+                    // Something else may have changed the data on the new day first, and moved `today` on with it.
+                    let day = Store.currentDay()
+                    guard let self, day != self.today || (self.data.autoRecordedThrough.map { $0 < day } ?? false) else { return }
                     self.recompute()
                     self.autoRecordDue()
                 }
