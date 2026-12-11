@@ -26,22 +26,28 @@ Paths are from the repository's top folder.
   - `CashFlowLedger`: one account on the Cash flow screen: its rows (what's recorded, then what's expected, with skipped
     items listed but not counted), each month's totals, and the totals at the top.
   - `Import`: reads OFX and QFX statements from any bank (`OFX`), and CSV exports. It skips duplicates, applies payee rules and matches transactions to scheduled items.
+    A file with no headings that names no account goes to the account that already has some of its rows or, when none
+    has, to the only one such files have come into with no days in common (`AppData.accountForUnnamed`). When it could
+    be for two, it's refused; the setup makes it an account of its own, which can be changed there.
   - `StatementPlacement`: whose a bank file's rows are when it doesn't name its account: more of an account that's already
     here, or another account at the same bank. The first-run setup (`SetupDraft`) goes by it.
+  - `ManualEdit`: the transaction sheet's rules: what it opens with (`Manual.opened`) and what saving it changes
+    (`Manual.save`). An imported transaction changes only in how it's filed. One typed in is recorded again, with the time
+    it was first recorded, and a loan payment keeps its category while it still goes to the same account.
   - `PayeeRules`: the Import screen's **File all like this…** and **Re-apply to uncategorized**, which file what's waiting for a category by payee rule.
   - `Categories`: the category tree (up to three levels, `parentID`), with add, move, merge, archive and delete, and
     the migration from version 1's group names. The app files mortgage payments and interest by `role`, not by name.
   - `Budget`: monthly planned, spent and still-scheduled amounts. A category's planned amount is its own budget plus
     the budgets of the categories inside it.
     A category bills are filed under (Enmax › Electricity, say) is planned from the bills paid that month instead:
-    the bill once it's in, otherwise the estimate (`AppData.billPlan`).
+    the bill once it's in, otherwise the estimate (`AppData.billPlan`). A payment you skipped isn't in it.
     Mortgage › Interest, Principal and Property tax are planned the same way, from each month's payment (`AppData.mortgagePlan`).
     Each category sits in one of three sections (`BudgetKind`, worked out by `AppData.budgetKind` unless you move it):
     bills and fixed costs (planned from bills, the mortgage, your pay, or regular scheduled payments that make up most
     of its budget), set aside (irregular categories), or day to day. Scheduled transfers from chequing into savings
     or investments are set aside too, whatever they're filed under. What's coming in, less fixed costs and what's set
     aside, is yours to spend (`BudgetMonth.yoursToSpend`); what's left of it after day-to-day spending, including
-    spending with no category yet, is the Budget screen's big number.
+    spending and scheduled payments with no category yet, is the Budget screen's big number.
   - `BudgetBook` and `BudgetInsights`: covering overspending and closing a month move money between plans, months and
     pots as adjustments that add up to nothing (`AppData.cover`, `AppData.closeMonth`). A pot's balance is everything
     set aside in an irregular category since it started, less what's been spent from it, and it says when it won't
@@ -159,8 +165,11 @@ How balances work: each account has a known balance as of a date (from a stateme
 set by hand with Update balance). Today's balance is that plus every transaction dated after it, plus any entry
 typed in after the balance was set and dated up to a week before it (older ones were already in that balance). When a statement arrives, its row replaces a matching typed-in entry
 (same account and amount, within a week), keeping how you filed it. A recurring item can be set to record itself:
-on launch and when the date changes, each occurrence that's due is recorded once as scheduled (`Manual.autoRecord`). Manual changes live in
-`Sources/FinanceCore/Manual.swift` and `Sources/Financy/ManualViews.swift`.
+on launch and when the date changes, each occurrence that's due is recorded once as scheduled (`Manual.recordDue`). After a while away
+that's everything due since the app was last open (`AppData.autoRecordedThrough`), each on its own date, as if it had
+been opened every day. It doesn't go further back, because an item may have been paused or on another schedule then.
+Manual changes live in `Manual.swift` and `ManualEdit.swift` in `Sources/FinanceCore`, and their sheets in
+`Sources/Financy/ManualViews.swift`.
 
 A transaction says which scheduled payment it stands for by the item and its scheduled date, and a skipped payment is
 saved by its date. A schedule can put two payments on one date: "twice a month" on the 30th and the last day does in

@@ -156,7 +156,7 @@ public struct SetupDraft: Sendable {
                 continue
             }
             do {
-                let place = try StatementPlacement.of(text, in: data, unnamed: unnamedHeaderless, apart: drop.apart, today: today)
+                let place = try StatementPlacement.of(text, in: data, unnamed: unnamedHeaderless, apart: drop.apart)
                 file.apart = place.apart
                 file.alongside = place.alongside
                 guard place.doubts.isEmpty else {

@@ -154,9 +154,10 @@ extension AppData {
 
     mutating func assistantMarkPaid(_ args: [String: Any], _ f: AssistantForecast, today: Day) throws -> AssistantResult {
         let it = try assistantExpected(args, f)
-        guard var e = Manual.entry(for: it, in: self, today: today) else {
+        guard let expected = Manual.entry(for: it, in: self, today: today) else {
             throw AssistantError("\(it.name) is interest or growth: it arrives with the statement and can't be marked.")
         }
+        var e = expected
         if let raw = args["amount"], !(raw is NSNull) {
             guard let a = AppData.cents(raw), a > 0 else { throw AssistantError("`amount` should be dollars, more than zero.") }
             // A different amount no longer adds up to the bill's lines, so it's recorded whole.
@@ -167,9 +168,7 @@ extension AppData {
             e.date = d
         }
         let verb = Manual.verb(for: it, in: self)
-        Manual.record(e, in: &self)
-        linkLines()
-        matchWaitingReceipts()
+        Manual.save(e, from: .init(entry: expected), in: &self)
         let signed = e.kind == .income ? e.amount : -e.amount
         let what = "\(it.name) as \(verb): \(assistantMove(signed, e.accountID, to: e.toAccountID))"
         var text = "Marked \(what), dated \(e.date.medium). It was expected \(it.isLate ? it.nominal.medium + " and was overdue" : it.date.medium)."

@@ -270,11 +270,11 @@ struct StatementAccountChecks {
         expect(found.count == 1 && found.first?.kind == .chequing && found.first?.name == "Chequing ••5678", "\(found.map(\.name))")
         expect(found.first?.importKey == "Chequing Plan - 0 - 12345678-cheq-0")
 
-        // A file with nothing to say whose it is: the reader's own word for it is all there is to go by.
+        // A file with nothing to say whose it is: the reader's own word for it isn't a name, nor anything to find it by.
         let plain = try BankFormats.readOrGuess("2026-12-04,COFFEE SHOP,4.50,\n2026-12-01,PAY,,500.00")
         let named = StatementAccounts.unknown(in: plain.rows, accounts: [], today: today)
         expect(plain.layout == nil && named.count == 1 && named.first?.kind == nil && named.first?.balance == nil, "\(plain.format)")
-        expect(named.first?.name == named.first?.accountText && named.first?.importKey == named.first?.accountText)
+        expect(named.first?.name == "New account" && named.first?.importKey == nil, "\(named.map(\.name))")
 
         // What a guess couldn't settle comes along with it, for a screen to ask before anything is imported.
         let unsure = try BankFormats.readOrGuess(CSVChecks().purchasesPositive)
