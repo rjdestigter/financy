@@ -325,9 +325,6 @@ final class SetupModel {
         if result == nil || builtOn != store.revision { result = draft.build(on: base(store), today: store.today) }
         guard let result else { return }
         let data = SetupDraft.finish(result, keeping: kept, starter: unusedStarter(store))
-        // An Undo left by something that happened during setup would take the data back to before all this.
-        // Its words stay; setting them again drops the Undo.
-        if let text = store.message { store.message = text }
         store.data = data
         store.buildBudget = buildBudget
         store.open(buildBudget ? .budget : screen)

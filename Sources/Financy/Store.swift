@@ -10,6 +10,8 @@ final class Store {
     var data: AppData {
         didSet {
             edits += 1; recompute(); scheduleSave()
+            // Something else changed the data since the banner's change: the words stay, without the Undo.
+            if let last = lastChange, !last.undo.isSafe(on: data) { message = last.text }
             // A switch turned on some other way answers the app's question about it.
             if let settled = assistantAsking.settled(data.settings) { assistantAsking = settled }
         }
@@ -22,14 +24,29 @@ final class Store {
     private(set) var projection: Projection
     private(set) var today: Day
     var message: String? {
-        didSet { undoAction = nil }
+        didSet { undoAction = nil; lastChange = nil }
     }
     /// Offered as Undo in the banner, for the change the message describes.
     private(set) var undoAction: (() -> Void)?
+    /// The change in the banner when its Undo puts all the data back, and what the banner says without that Undo.
+    @ObservationIgnored private var lastChange: (undo: DataUndo, text: String)?
 
+    /// `undo` must take back only its own change, whatever has happened since. One that puts all the data back goes
+    /// through `notify(_:undoingTo:)`.
     func notify(_ text: String, undo: (() -> Void)? = nil) {
         message = text
         undoAction = undo
+    }
+
+    /// Says what a change that's just been made did, with an Undo that puts the data back as it was `before`. Undo is
+    /// offered only until something else changes the data, by the person or not, so it never takes that back too.
+    /// `undoNote` is shown under the text for as long as Undo is.
+    func notify(_ text: String, undoingTo before: AppData, undoNote: String? = nil) {
+        notify(undoNote.map { "\(text)\n\($0)" } ?? text) { [weak self] in
+            self?.data = before
+            self?.message = nil
+        }
+        lastChange = (DataUndo(before: before, after: data), text)
     }
     var lastImport: ImportOutcome?
     /// What an assistant last read through the connector, which one (nil if it gave no name) and when, shown in
@@ -527,10 +544,7 @@ final class Store {
             notes.append(r.note)
         }
         saveNow()
-        notify("From the Inbox folder: " + notes.joined(separator: "\n")) { [weak self] in
-            self?.data = before
-            self?.message = nil
-        }
+        notify("From the Inbox folder: " + notes.joined(separator: "\n"), undoingTo: before)
     }
 
     /// Runs one request from an assistant's connector: the tool list, or a tool call. Changes go in like your own,
@@ -560,12 +574,9 @@ final class Store {
                 saveNow()
                 if let b = r.banner(by: who) {
                     let start = running?.before ?? before, count = (running?.count ?? 0) + 1
-                    let text = count == 1 ? b : "\(b)\nUndo takes back all \(count) changes \(AssistantClient.inSentence(who)) just made."
-                    notify(text) { [weak self] in
-                        self?.data = start
-                        self?.message = nil
-                    }
-                    assistantRun = (start, count, edits, text, who)
+                    notify(b, undoingTo: start,
+                           undoNote: count == 1 ? nil : "Undo takes back all \(count) changes \(AssistantClient.inSentence(who)) just made.")
+                    assistantRun = (start, count, edits, message ?? b, who)
                 } else if var run = running {
                     // Nothing to announce (it was already so): the run carries on.
                     run.edits = edits
@@ -676,12 +687,7 @@ extension Store {
         change(&copy)
         copy.normalizeCategories()
         data = copy
-        if let message {
-            notify(message) { [weak self] in
-                self?.data = before
-                self?.message = nil
-            }
-        }
+        if let message { notify(message, undoingTo: before) }
     }
 
     func openCategories(_ id: UUID? = nil) {
