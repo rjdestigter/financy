@@ -253,4 +253,23 @@ struct WithdrawalChecks {
         let after = p.balance(chequing, on: Day(2028, 1, 27)) ?? 0
         expect(after >= 300_000 - 100 && p.balance(pot, on: Day(2027, 12, 28)) != 20_000_000, "chequing is left at \(after)")
     }
+
+    /// Day-to-day spending paid from an RRSP counts the same on Plan whether it comes from the budget or an estimate.
+    func budgetFromAnRRSP() {
+        let h = BudgetPlanChecks().household()
+        var d = h.data
+        d.retirement = household(.rrsp, 0).data.retirement
+        let pot = add(to: &d, "Pot", .investment, 20_000_000, .rrsp)
+        d.rules.append(RecurringRule(name: "Day-to-day spending", direction: .expense, amount: .fixed(15_000),
+                                     schedule: Schedule(.weekly(weeks: 1, anchor: Day(2026, 9, 5)), start: Day(2026, 9, 1)),
+                                     accountID: pot, isEstimate: true))
+        let plan = d.resolvedRetirement!
+        let p = ProjectionEngine.project(d, today: today, months: 24)
+        let spent = p.items.filter { $0.source == .budget && $0.accountID == pot }
+        expect(!spent.isEmpty, "the budget is paid from the RRSP")
+        let f = d.retirementForecast(plan, today: today, projection: p, scenario: .expected)
+        let out = p.items.filter { $0.accountID == pot && $0.amount < 0 && plan.age(on: $0.date) == f.years[1].age }.reduce(0) { $0 - $1.amount }
+        expect(out > 0 && abs((f.years[1].taken[pot] ?? 0) - out) <= 60, "\(f.years[1].taken[pot] ?? 0) on Plan, \(out) in the forecast")
+        expect(f.years[1].tax > 0, "and it's taxed")
+    }
 }

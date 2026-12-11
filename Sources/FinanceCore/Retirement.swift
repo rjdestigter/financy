@@ -916,7 +916,7 @@ extension AppData {
             let who = it.id.contains("|partner|") ? 1 : 0
             // Withdrawals of yours, with the tax held back from them. They're drawn from savings unless they go into other
             // savings.
-            let ownItem = switch it.source { case .rule, .cardPayment, .mortgagePayment, .mortgageExtra: true; default: false }
+            let ownItem = switch it.source { case .rule, .cardPayment, .mortgagePayment, .mortgageExtra, .budget: true; default: false }
             if ownItem, it.amount < 0, let from = byID[it.accountID], savingIDs.contains(from.id) {
                 let to = it.toAccountID.flatMap { byID[$0] }, toSaved = to.map { savingIDs.contains($0.id) } ?? false
                 if MoneyOut.way(from: from, to: to) == .withdrawal, from.taxedWithdrawals || !toSaved {
