@@ -121,6 +121,11 @@ run("UnnamedFileChecks.besideANamedAccount") { try UnnamedFileChecks().besideANa
 run("UnnamedFileChecks.standInAsAnImportKey") { try UnnamedFileChecks().standInAsAnImportKey() }
 run("UnnamedFileChecks.emptyAccountColumn") { try UnnamedFileChecks().emptyAccountColumn() }
 run("UnnamedFileChecks.partlyNamed") { try UnnamedFileChecks().partlyNamed() }
+run("StatementPlacementChecks.firstFile") { try StatementPlacementChecks().firstFile() }
+run("StatementPlacementChecks.moreOfAnAccount") { try StatementPlacementChecks().moreOfAnAccount() }
+run("StatementPlacementChecks.doubtsKeepTheAnswer") { try StatementPlacementChecks().doubtsKeepTheAnswer() }
+run("StatementPlacementChecks.noHeadingsAndNoAccount") { try StatementPlacementChecks().noHeadingsAndNoAccount() }
+run("StatementPlacementChecks.nothingToPlace") { StatementPlacementChecks().nothingToPlace() }
 run("SetupChecks.province") { SetupChecks().province() }
 run("SetupChecks.statementsBecomeAccounts") { SetupChecks().statementsBecomeAccounts() }
 run("SetupChecks.filesThatAreNotRead") { SetupChecks().filesThatAreNotRead() }
@@ -133,6 +138,12 @@ run("SetupChecks.nextSteps") { SetupChecks().nextSteps() }
 run("SetupChecks.headerlessWithoutAnAccount") { SetupChecks().headerlessWithoutAnAccount() }
 run("SetupChecks.eitherFileFirst") { SetupChecks().eitherFileFirst() }
 run("SetupChecks.ownLayoutOrNone") { SetupChecks().ownLayoutOrNone() }
+run("SetupChecks.carriesOnFromTheBalance") { SetupChecks().carriesOnFromTheBalance() }
+run("SetupChecks.whichOfTwoAccounts") { SetupChecks().whichOfTwoAccounts() }
+run("SetupChecks.layoutOfItsOwn") { SetupChecks().layoutOfItsOwn() }
+run("SetupChecks.namedByItsFile") { SetupChecks().namedByItsFile() }
+run("SetupChecks.headingsAndNothingElse") { SetupChecks().headingsAndNothingElse() }
+run("SetupChecks.headerlessAmongTheirOwn") { SetupChecks().headerlessAmongTheirOwn() }
 run("SetupChecks.namedAccountsKeepTheirChanges") { SetupChecks().namedAccountsKeepTheirChanges() }
 run("SetupChecks.balanceFromAnyFile") { SetupChecks().balanceFromAnyFile() }
 run("SetupChecks.foundThenWorkedOutAgain") { SetupChecks().foundThenWorkedOutAgain() }

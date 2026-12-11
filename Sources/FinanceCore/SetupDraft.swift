@@ -156,80 +156,14 @@ public struct SetupDraft: Sendable {
                 continue
             }
             do {
-                var rows: [ParsedRow]
-                var layout: CSVMapping?
-                // Accounts made earlier whose kept layout reads this file, when it names no account of its own. It
-                // may be more of one of them, or another account at the same bank: nothing in it says.
-                var fits: [(account: Account, rows: [ParsedRow])] = data.accounts.compactMap { account in
-                    guard let kept = account.csvMapping, kept.account == nil, let own = kept.rows(from: text), !own.isEmpty else { return nil }
-                    return (account, own.map { var row = $0; row.accountID = account.id; return row })
+                let place = try StatementPlacement.of(text, in: data, unnamed: unnamedHeaderless, apart: drop.apart)
+                file.apart = place.apart
+                file.alongside = place.alongside
+                guard place.doubts.isEmpty else {
+                    file.problem = Self.problem(for: place.doubts)
+                    continue
                 }
-                var read: StatementRead?
-                do { read = try BankFormats.readOrGuess(text, accounts: data.accounts) } catch ImportError.severalAccounts where !fits.isEmpty {}
-                let byKeptLayout = read.map { r in r.layout == nil && fits.contains { $0.account.id == r.rows.first?.accountID } } ?? true
-                // A download with no headings and no account in it, or an empty one, is the same question: left to the
-                // reader's stand-in name, two accounts' files would run together as one.
-                var bare: [ParsedRow]?
-                if let r = read, r.format == BankFormats.headerlessFormat, !r.rows.isEmpty, r.rows.allSatisfy({ row in
-                    row.accountID == nil && row.accountText == BankFormats.headerlessUnnamed
-                }) {
-                    let plain = r.rows.map { var row = $0; row.accountText = ""; return row }
-                    bare = plain
-                    fits = data.accounts.filter { unnamedHeaderless.contains($0.id) }.map { account in
-                        (account, plain.map { var row = $0; row.accountID = account.id; return row })
-                    }
-                }
-
-                if byKeptLayout || bare != nil, !fits.isEmpty {
-                    // Which of them it goes with: one that already has some of its rows, or whose balance it carries
-                    // on from. With neither, a file covering the same days as the account is another account.
-                    func likeness(_ fit: (account: Account, rows: [ParsedRow])) -> Int {
-                        let already = data.alreadyHas(fit.rows, in: fit.account.id)
-                        if already > 0 { return 2 + already }
-                        guard let last = data.importedDays(fit.account.id)?.last,
-                              let oldest = fit.rows.min(by: { ($0.date, -$0.index) < ($1.date, -$1.index) }) else { return 0 }
-                        if oldest.date >= last, let balance = oldest.balance, balance - oldest.amount == fit.account.balance { return 2 }
-                        // No days in common, and nothing else it could be: taken as another stretch of the same
-                        // account, whichever of the two files was read first.
-                        return fits.count == 1 && data.sharesNoDays(fit.rows, with: fit.account.id) ? 1 : 0
-                    }
-                    let scored = fits.map { (fit: $0, like: likeness($0)) }
-                    let best = scored.reduce(scored[0]) { $1.like > $0.like ? $1 : $0 }
-                    let apart = drop.apart ?? (best.like == 0)
-                    file.apart = apart
-                    file.alongside = best.fit.account.id
-                    if !apart {
-                        rows = best.fit.rows
-                    } else if let bare {
-                        rows = bare
-                    } else {
-                        // Its own account is read by its own layout: a card laid out like a chequing account has
-                        // its amounts the other way round. When that can't be worked out for certain the file isn't
-                        // read as another account's would be; it's refused, and can still be added to that one.
-                        guard let guess = CSVMapping.guess(text), let own = guess.mapping.rows(from: text), !own.isEmpty else {
-                            file.problem = Self.problem(for: [.columns])
-                            continue
-                        }
-                        guard guess.doubts.isEmpty else {
-                            file.problem = Self.problem(for: guess.doubts)
-                            continue
-                        }
-                        rows = own
-                        layout = guess.mapping
-                    }
-                } else if let bare {
-                    rows = bare
-                } else if let read {
-                    guard !read.rows.isEmpty else { throw ImportError.empty }
-                    guard read.doubts.isEmpty else {
-                        file.problem = Self.problem(for: read.doubts)
-                        continue
-                    }
-                    rows = read.rows
-                    layout = read.layout
-                } else {
-                    throw ImportError.unrecognized("")
-                }
+                var rows = place.rows
 
                 for statement in StatementAccounts.unknown(in: rows, accounts: data.accounts, today: today) {
                     let key = statement.importKey.map { "named|\($0)" } ?? "\(drop.id)|\(statement.accountText)"
@@ -237,9 +171,9 @@ public struct SetupDraft: Sendable {
                     ids[key] = id
                     let edit = edits[key]
                     let account = data.addAccount(for: statement, name: edit?.name.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 },
-                                                  kind: edit?.kind, layout: layout, today: today, id: id)
+                                                  kind: edit?.kind, layout: place.layout, today: today, id: id)
                     rows = StatementAccounts.assign(rows, of: statement, to: account)
-                    if bare != nil { unnamedHeaderless.insert(id) }
+                    if place.isUnnamed { unnamedHeaderless.insert(id) }
                     made.append(Made(id: id, key: key, name: account.name, kind: account.kind, kindKnown: statement.kind != nil || edit?.kind != nil,
                                      balance: 0, hasBalance: false, transactions: 0, from: nil, to: nil, files: []))
                 }
