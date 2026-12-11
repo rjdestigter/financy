@@ -331,6 +331,10 @@ run("PayrollTests.refusesAStatementThatDoesntAddUp") { PayrollTests().refusesASt
 run("WealthsimpleTests.readsAccountsAndActivity") { WealthsimpleTests().readsAccountsAndActivity() }
 run("WealthsimpleTests.syncLandsInTheData") { WealthsimpleTests().syncLandsInTheData() }
 run("WealthsimpleTests.managedAccountsAndGroupContributions") { WealthsimpleTests().managedAccountsAndGroupContributions() }
+run("InvestmentActivityChecks.wordsSaved") { InvestmentActivityChecks().wordsSaved() }
+run("InvestmentActivityChecks.yearsIncomeAndCharges") { InvestmentActivityChecks().yearsIncomeAndCharges() }
+run("InvestmentActivityChecks.feesAYear") { InvestmentActivityChecks().feesAYear() }
+run("InvestmentActivityChecks.fundsOfAManagedPortfolio") { InvestmentActivityChecks().fundsOfAManagedPortfolio() }
 run("InvestmentReportTests.periodReturns") { InvestmentReportTests().periodReturns() }
 run("InvestmentReportTests.tfsaContributions") { InvestmentReportTests().tfsaContributions() }
 run("InvestmentReportTests.readsHoldings") { InvestmentReportTests().readsHoldings() }
