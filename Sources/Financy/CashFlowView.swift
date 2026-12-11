@@ -380,10 +380,12 @@ struct MonthHeader: View {
     private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
 
     var body: some View {
-        let inflow = rows.filter { $0.amount > 0 && !$0.isTransfer }.reduce(0) { $0 + $1.amount }
-        let outflow = rows.filter { $0.amount < 0 && !$0.isTransfer }.reduce(0) { $0 - $1.amount }
-        let net = rows.filter { !$0.skipped }.reduce(0) { $0 + $1.amount }
-        let count = rows.filter { !$0.skipped }.count
+        // A skipped row stays in the list, crossed out, but isn't money in or out.
+        let counted = rows.filter { !$0.skipped }
+        let inflow = counted.filter { $0.amount > 0 && !$0.isTransfer }.reduce(0) { $0 + $1.amount }
+        let outflow = counted.filter { $0.amount < 0 && !$0.isTransfer }.reduce(0) { $0 - $1.amount }
+        let net = counted.reduce(0) { $0 + $1.amount }
+        let count = counted.count
         VStack(spacing: 0) {
             Button(action: toggle) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {

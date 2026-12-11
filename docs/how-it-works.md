@@ -297,8 +297,10 @@ forecast is literal:
 
 A job with no last day is counted for life, which makes any plan last, so the screen says so and offers to end it.
 
-There's one engine, the day-by-day balance pass in `Projection.swift`. Every year on the screen is read from the same
-forecast as Cash flow, run on to the age you plan to, and turned into today's dollars at the plan's inflation:
+There's one engine, the day-by-day balance pass in `Projection.swift`. Whatever it takes out of an account, it asks
+`MoneyOut` for, which applies the yearly minimum and maximum and the tax held back; looking a month ahead asks a copy.
+Every year on the screen is read from the same forecast as Cash flow, run on to the age you plan to, and turned into
+today's dollars at the plan's inflation:
 
 - **Jobs and other income** run until their own end dates. A job's pay counts as work at its gross. Its own tax
   came off each pay, so in the April settlement it only sets the bracket the rest falls in.
