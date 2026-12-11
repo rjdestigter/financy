@@ -292,8 +292,10 @@ extension AppData {
                 && !w.type.contains("HISA") && !w.type.contains("CREDIT")
         }.map { w in
             let app = accounts.first { $0.wealthsimpleID == w.id }?.id
-            let funds = Set(transactions.filter { $0.accountID == app && $0.date > today.adding(days: -365) && $0.payee.hasPrefix("Dividend: ") }
-                .map { String($0.payee.dropFirst("Dividend: ".count)) })
+            let funds = Set(transactions.filter { $0.accountID == app && $0.date > today.adding(days: -365) }.compactMap { t -> String? in
+                if case .dividend(let fund?)? = InvestmentActivity(payee: t.payee) { return fund }
+                return nil
+            })
             return (w, funds.sorted())
         }.sorted { ($0.account.value ?? 0) > ($1.account.value ?? 0) }
     }
