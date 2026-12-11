@@ -84,7 +84,7 @@ struct OneTimePayChecks {
         }
         // Sabbatical and vacation take the place of regular pay. Shift premiums and call-back pay ("prime de quart",
         // "rappel au travail") come again, and so do overtime and commission.
-        for name in ["Sabbatical", "Vacation", "Vacances", "Overtime", "Temps supplémentaire", "Commission", "Spot award",
+        for name in ["Sabbatical", "Vacation", "Vacances", "Overtime", "Temps supplémentaire", "Commission", "Spot award", "Feedback payment",
                      "Prime de quart", "Prime de nuit", "Rappel au travail"] {
             let got = try learned(name)
             expect(got == 350_000, "“\(name)” is regular: learned \(Money.format(got))")
@@ -102,7 +102,7 @@ struct OneTimePayChecks {
     func onlyABonus() throws {
         var d = household()
         let r = d.rules.first { $0.direction == .income }!
-        let own = r.typicalPayment(from: Day(2026, 11, 30))
+        let own = r.amount.amount(on: Day(2026, 12, 15))
         let bonus = pay(Day(2026, 11, 6), [("Bonus", 1_000_000)], tax: 400_000, rrsp: 0, premiums: 0)
         try file(bonus, in: &d)
         let net = d.netPay(ofRule: r, from: Day(2026, 12, 1))
