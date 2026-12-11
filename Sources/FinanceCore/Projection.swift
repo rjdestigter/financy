@@ -639,7 +639,7 @@ public enum ProjectionEngine {
         }
         /// GIS and the province's supplement due on a day, by the year before's income: once it's all in the forecast,
         /// and until then next year's as scheduled.
-        func supplements(on d: Day) -> [(who: Int, key: String, name: String, amount: Cents)] {
+        func supplements(on d: Day, _ r: RetirementForecastState) -> [(who: Int, key: String, name: String, amount: Cents)] {
             guard d.day == 27, !seniors.isEmpty else { return [] }
             let gets = seniors.map { $0.oas($0.plan.age(on: d)) > 0 }
             guard gets.contains(true) else { return [] }
@@ -674,30 +674,36 @@ public enum ProjectionEngine {
         /// minimum, GIS and a home sale. `taking`: out of account `k` today first. Other as-needed transfers aren't in it, as what
         /// they move depends on this.
         func lowest(_ c: Int, after i: Int, through end: Int, taking: (k: Int, gross: Cents)? = nil) -> Cents {
-            var bal = bal, out = r.out
+            var bal = bal, r = r
             var low = bal[c]
             guard end > i else { return low }
-            if let taking { bal[taking.k] -= out.take(taking.gross, from: list[taking.k], to: list[c], holding: bal[taking.k], year: today.adding(days: i).year).gross }
+            /// What's taken counts as income too, which the next year's GIS goes by.
+            func count(_ p: Passed, from k: Int, on d: Day) { r.count(p.taken, from: list[k], on: d, plan: plan) }
+            if let taking {
+                let d = today.adding(days: i)
+                count(pass(taking.gross, from: taking.k, to: c, &bal, &r.out, year: d.year), from: taking.k, on: d)
+                bal[c] = low
+            }
             for j in (i + 1)...end {
                 let d = today.adding(days: j)
-                if d.month == 1 && d.day == 1 { startYear(d, bal, &out) }
+                if d.month == 1 && d.day == 1 { startYear(d, bal, &r.out) }
                 for k in list.indices { bal[k] += delta[k][j] }
                 if let sale, j == saleIndex, let home = slot[sale.sale.homeAccountID], bal[home] > 0 {
                     let proceeds = homeSale(sale, at: bal[home]).proceeds
                     bal[home] = 0
                     if let saleSlot { bal[saleSlot] += proceeds }
                 }
-                for x in leaving[j] ?? [] { _ = pass(x, &bal, &out, year: d.year) }
+                for x in leaving[j] ?? [] { count(pass(x, &bal, &r.out, year: d.year), from: slot[items[x].accountID]!, on: d) }
                 for n in wholes where bal[n.from] > 0 {
                     guard let nominal = n.days[j], !skipKeys.contains("\(n.rule.id)|\(nominal)") else { continue }
-                    _ = pass(bal[n.from], from: n.from, to: n.to, &bal, &out, year: d.year)
+                    count(pass(bal[n.from], from: n.from, to: n.to, &bal, &r.out, year: d.year), from: n.from, on: d)
                 }
                 if intoSlot != nil {
-                    for x in supplements(on: d) { bal[c] += x.amount }
+                    for x in supplements(on: d, r) { bal[c] += x.amount }
                     if d.day == minimumDay {
                         for m in minimums where bal[m.k] > 0 {
-                            let due = min(out.minimumDue(from: list[m.k], on: d), bal[m.k])
-                            if due > 0 { _ = pass(due, from: m.k, to: c, &bal, &out, year: d.year) }
+                            let due = min(r.out.minimumDue(from: list[m.k], on: d), bal[m.k])
+                            if due > 0 { count(pass(due, from: m.k, to: c, &bal, &r.out, year: d.year), from: m.k, on: d) }
                         }
                     }
                 }
@@ -777,7 +783,7 @@ public enum ProjectionEngine {
                 }
             }
             if let plan, let into = r.into, let c = intoSlot {
-                let supplements = supplements(on: d)
+                let supplements = supplements(on: d, r)
                 if !supplements.isEmpty, d.year - 1 > today.year, tests[d.year - 1] == nil { tests[d.year - 1] = r.testIncome(year: d.year - 1, today: today) }
                 for x in supplements {
                     bal[c] += x.amount

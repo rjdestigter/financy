@@ -236,4 +236,21 @@ struct WithdrawalChecks {
         expect((p.balance(chequing, on: Day(2027, 1, 20)) ?? 0) > 20_000_000, "the sale's money reaches chequing")
         expect(p.balance(pot, on: p.through) == 10_000_000, "\(p.balance(pot, on: p.through) ?? 0) in the RRSP")
     }
+
+    /// A top-up in December is income that lowers January's GIS, and it's big enough to cover that too.
+    func topUpLowersGIS() {
+        var (d, chequing, pot) = household(.rrsp, 20_000_000)
+        var plan = RetirementPlan(birth: Day(1957, 1, 1), retireAge: 60, lifeExpectancy: 90, cppAt65: 0, cppStartAge: 70, oasStartAge: 65,
+                                  yearsInCanada: 40)
+        plan.inflation = 0
+        plan.moves = AutoMoves(cushion: 300_000)
+        d.retirement = plan
+        _ = schedule(&d, from: pot, to: chequing, 0, .asNeeded, on: Day(2027, 12, 28))
+        _ = schedule(&d, from: chequing, to: nil, 6_000_000, on: Day(2028, 1, 27))
+        let p = ProjectionEngine.project(d, today: today, months: 16)
+        let gis = [Day(2027, 12, 27), Day(2028, 1, 27)].map { day in p.items.first { $0.name == "GIS" && $0.date == day }?.amount ?? 0 }
+        expect(gis[1] < gis[0], "GIS goes down: \(gis)")
+        let after = p.balance(chequing, on: Day(2028, 1, 27)) ?? 0
+        expect(after >= 300_000 - 100 && p.balance(pot, on: Day(2027, 12, 28)) != 20_000_000, "chequing is left at \(after)")
+    }
 }
