@@ -123,8 +123,6 @@ extension AppData {
     public func retirementTimeline(_ plan: RetirementPlan, today: Day, forecast f: RetirementForecast, projection p: Projection) -> [TimelineBar] {
         let now = plan.age(on: today)
         let last = max(plan.lifeExpectancy, now + 1)
-        let infl = plan.inflation
-        func deflate(_ c: Cents, on d: Day) -> Double { Double(c) / pow(1 + infl, max(0, Double(today.days(until: d)) / 365.25)) }
         let saleDay: Day? = f.homeSale?.date
         let stops = Set(saleDay == nil ? [] : (plan.homeSale?.stops ?? []))
 
@@ -134,7 +132,9 @@ extension AppData {
             guard case .rule(let id) = it.source, !it.id.hasPrefix("payrollRRSP") else { continue }
             if first[id] == nil { first[id] = it.date }
             final[id] = it.date
-            if let from = first[id], from.days(until: it.date) < 365 { total[id, default: 0] += deflate(abs(it.amount), on: it.date) }
+            if let from = first[id], from.days(until: it.date) < 365 {
+                total[id, default: 0] += Double(abs(it.amount)) / plan.inflationFactor(from: today, to: it.date)
+            }
         }
         func monthly(_ id: UUID) -> Cents {
             guard let a = first[id], let b = final[id] else { return 0 }
