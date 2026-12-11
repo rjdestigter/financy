@@ -23,7 +23,7 @@ struct RetirementTests {
     /// The demo's plan: savings grow, last to the end and not past it, and more saving or better returns help.
     func demoPlan() {
         let today = Day(2026, 12, 5)
-        var d = legacyDemo(today: today)
+        var d = appDemo(today: today)
         d.retirement?.homeSale = nil   // checked on its own below
         guard let plan = d.resolvedRetirement else { expect(false, "demo has a plan"); return }
         func forecast(_ s: RateScenario) -> RetirementForecast {
@@ -32,7 +32,7 @@ struct RetirementTests {
         }
         let f = forecast(.expected)
         expect(f.currentAge == 39, "age \(f.currentAge)")
-        expect(plan.retireDay == Day(2049, 5, 1) && plan.retireAge == 62, "retired from the first withdrawal: \(plan.retireDay)")
+        expect(plan.retireDay == Day(2049, 5, 1) && plan.retireAge == 62, "retired the day after the last job ends: \(plan.retireDay)")
         expect(f.pots.count == 3, "pots \(f.pots.map(\.name))")
         expect(f.payrollGaps.isEmpty, "the demo puts its payroll contributions in")
         expect(f.flows.contains { $0.name == "TFSA contribution" } && f.flows.contains { $0.name == "Payroll RRSP contribution" }, "flows \(f.flows.map(\.name))")
@@ -40,20 +40,27 @@ struct RetirementTests {
         expect(f.pots.allSatisfy { $0.nominalAtRetirement >= $0.atRetirement }, "today's dollars are less than scheduled ones")
         expect(f.years.first?.age == 39 && f.years.last?.age == 92)
         func year(_ a: Int) -> RetirementYear { f.years.first { $0.age == a }! }
-        // Withdrawals by period, in today's dollars: $2,600 a month from 62, $2,000 from 65.
-        expect(abs(year(63).savings - 2_600 * 12 * 100) < 2_600 * 12, "63: \(year(63).savings)")
-        expect(abs(year(66).savings - 2_000 * 12 * 100) < 2_000 * 12, "66: \(year(66).savings)")
+        // Savings make up what's spent past what comes in, so less is taken once CPP and OAS are in.
+        expect(year(63).savings > 0 && year(68).savings < year(63).savings, "63: \(year(63).savings), 68: \(year(68).savings)")
+        for a in [63, 66, 68] {
+            let y = year(a), short = y.spending + y.tax - y.cpp - y.oas - y.pensions - y.work
+            expect(abs(y.savings - short) < y.spending / 10, "\(a): \(y.savings) taken for \(short)")
+        }
         expect(year(50).work > 0 && year(63).work == 0, "work until 62: \(year(50).work), \(year(63).work)")
         expect(year(64).cpp == 0 && year(66).cpp > 0, "CPP from 65")
         expect(year(66).oas == 0 && year(68).oas > 0, "OAS from 67")
         let pen = year(63).pensions, later = year(80).pensions
         expect(pen < Money.cents(6_480) && pen > Money.cents(3_500) && later < pen, "an unindexed pension buys less over time, from now: \(pen)")
-        expect(f.retired.allSatisfy { $0.tax >= 0 } && year(63).tax > 0)
+        // A savings account's withdrawals aren't income; the RRSPs', once it's their turn, are.
+        let rrsps = Set(d.accounts.filter { $0.registration == .rrsp }.map(\.id))
+        func fromRRSPs(_ y: RetirementYear) -> Cents { y.taken.filter { rrsps.contains($0.key) }.reduce(0) { $0 + $1.value } }
+        expect(f.retired.allSatisfy { $0.tax >= 0 } && fromRRSPs(year(63)) == 0 && year(63).tax == 0, "63: \(year(63).tax) on \(fromRRSPs(year(63)))")
+        expect(fromRRSPs(year(75)) > 0 && year(75).tax > 0, "75: \(year(75).tax) on \(fromRRSPs(year(75)))")
         expect(f.steadyMonthly > 100_000, "steady \(f.steadyMonthly)")
         let low = forecast(.conservative), high = forecast(.optimistic)
         expect(low.atRetirement < f.atRetirement && f.atRetirement < high.atRetirement)
-        expect((low.accountsEmptyAt ?? 999) <= (f.accountsEmptyAt ?? 999) && (f.accountsEmptyAt ?? 999) <= (high.accountsEmptyAt ?? 999),
-               "worse returns empty the accounts sooner: \(String(describing: low.accountsEmptyAt)) \(String(describing: f.accountsEmptyAt))")
+        expect(low.runsOutAt != nil && f.runsOutAt == nil && high.runsOutAt == nil,
+               "only conservative returns run out: \(String(describing: low.runsOutAt)) \(String(describing: f.runsOutAt)) \(String(describing: high.runsOutAt))")
         expect(low.leftAtEnd <= f.leftAtEnd && f.leftAtEnd <= high.leftAtEnd, "less left with worse returns")
         expect(low.averageAfterTax <= f.averageAfterTax)
     }
@@ -95,101 +102,10 @@ struct RetirementTests {
         expect(g.pots[0].nominalAtRetirement == pot.nominalAtRetirement && g.pots[0].atRetirement < pot.atRetirement)
     }
 
-    /// Drawing on savings in the forecast: accounts in turn, tax held back from RRSP withdrawals, the rest settled in
-    /// April, and nothing taken from an account once it's empty.
-    func drawdownInTheForecast() {
-        let today = Day(2026, 12, 5)
-        var d = Seed.blank(today: today)
-        let chq = d.accounts[0].id
-        var rrsp = Account(name: "RRSP", kind: .investment, balance: 1_000_000, balanceDate: today); rrsp.registration = .rrsp
-        var tfsa = Account(name: "TFSA", kind: .investment, balance: 5_000_000, balanceDate: today); tfsa.registration = .tfsa
-        rrsp.interestRate = 0; tfsa.interestRate = 0
-        d.accounts += [rrsp, tfsa]
-        var plan = RetirementPlan(birth: Day(1966, 1, 15), retireAge: 61, inflation: 0)
-        plan.drawdown = RetirementDrawdown(periods: [DrawdownPeriod(from: Day(2027, 1, 15), monthly: 300_000)], risesWithInflation: false,
-                                           intoAccountID: chq, day: 1)
-        d.retirement = plan
-        let p = ProjectionEngine.project(d, today: today, months: 24)
-        let draws = p.items.filter { $0.source == .retirement && $0.isTransfer }
-        // The first draw is Feb 1, 2027 (after the Jan 15 retirement); the RRSP's $10,000 lasts three and a third.
-        expect(draws.first?.date == Day(2027, 2, 1), "first \(String(describing: draws.first?.date))")
-        let fromRRSP = draws.filter { $0.accountID == rrsp.id }, fromTFSA = draws.filter { $0.accountID == tfsa.id }
-        expect(fromRRSP.count == 4 && fromRRSP[0].amount == -270_000, "rrsp \(fromRRSP.map(\.amount))")
-        expect(fromRRSP.last?.amount == -90_000, "the last RRSP draw is what's left, less 10%: \(String(describing: fromRRSP.last?.amount))")
-        expect(fromTFSA.first?.date == Day(2027, 5, 1) && fromTFSA.first?.amount == -200_000, "the TFSA makes up the rest the same day")
-        expect(p.balance(rrsp.id, on: Day(2028, 1, 1)) == 0)
-        let held = p.items.filter { $0.name == "Tax held back" }.reduce(0) { $0 + $1.amount }
-        expect(held == -100_000, "10% of $10,000: \(held)")
-        // 2027: $10,000 of RRSP income is under the basic personal amount, so the $1,000 held back comes back.
-        let settle = p.items.first { $0.id == "retire|tax|2027" }
-        expect(settle?.date == Day(2028, 4, 30) && settle!.amount == 100_000, "refund \(String(describing: settle?.amount))")
-        expect(!p.items.contains { $0.name == "CPP" }, "CPP waits for 65")
-        // The cash account gets $3,000 a month in all.
-        let into = draws.filter { $0.date == Day(2027, 5, 1) }.reduce(0) { $0 - $1.amount }
-        expect(into == 290_000, "May: \(into)")
-    }
-
-    /// Jobs end on their own dates and withdrawals follow their periods; nothing hangs on a retirement age. CPP and
-    /// OAS start by age, with or without withdrawals. A second job's income counts as work income, and is taxed.
-    func jobsAndPeriodsStandAlone() {
-        let today = Day(2026, 12, 5)
-        var d = legacyDemo(today: today)
-        let p = ProjectionEngine.project(d, today: today, months: 12 * 27)
-        let payID = d.payroll!.ruleID!
-        expect(p.items.contains { $0.source == .rule(payID) && $0.date > Day(2049, 1, 1) }, "paid to the end")
-        expect(!p.items.contains { $0.source == .rule(payID) && $0.date > Day(2049, 4, 30) }, "no pay after the last day")
-        let draws = p.items.filter { $0.id.hasPrefix("retire|draw|") }
-        expect(draws.first?.date == Day(2049, 5, 1), "first draw \(String(describing: draws.first?.date))")
-        func month(_ y: Int, _ m: Int) -> Double {
-            let held = p.items.filter { $0.id.hasPrefix("retire|held|") && $0.date.year == y && $0.date.month == m }.reduce(0) { $0 - $1.amount }
-            let net = draws.filter { $0.date.year == y && $0.date.month == m }.reduce(0) { $0 - $1.amount }
-            return Double(net + held) / pow(1.021, Double(today.days(until: Day(y, m, 1))) / 365.25)
-        }
-        expect(abs(month(2050, 6) - 260_000) < 1_000 && abs(month(2053, 6) - 200_000) < 1_000, "periods: \(month(2050, 6)) \(month(2053, 6))")
-        expect(p.items.first { $0.id.hasPrefix("retire|CPP|") }?.date.year == 2052, "CPP at 65")
-        // No withdrawals: nothing drawn, CPP still paid, and the day you retire is the day after the job.
-        var none = d
-        none.retirement!.drawdown = nil
-        expect(none.resolvedRetirement!.retireDay == Day(2049, 5, 1))
-        let q = ProjectionEngine.project(none, today: today, months: 12 * 27)
-        expect(!q.items.contains { $0.id.hasPrefix("retire|draw|") } && q.items.contains { $0.id.hasPrefix("retire|CPP|") })
-        // A part-time job from 62 to 67: work income those years, taxed with the rest.
-        func forecast(_ data: AppData) -> RetirementForecast {
-            let plan = data.resolvedRetirement!
-            let p = ProjectionEngine.project(data, today: today, months: data.retirementProjectionMonths(plan, today: today))
-            return data.retirementForecast(plan, today: today, projection: p, scenario: .expected)
-        }
-        let before = forecast(d)
-        d.rules.append(RecurringRule(name: "Part-time", direction: .income, amount: .fixed(300_000),
-                                     schedule: Schedule(.monthly(.day(1)), start: Day(2049, 5, 1), end: .on(Day(2054, 4, 30))),
-                                     accountID: d.accounts.first { $0.kind == .chequing }!.id))
-        let after = forecast(d)
-        func y(_ f: RetirementForecast, _ a: Int) -> RetirementYear { f.years.first { $0.age == a }! }
-        let w = y(after, 64).work - y(before, 64).work
-        expect(w > 1_800_000 && w < 3_600_000, "about $36,000 a year, less in today's dollars, at 64: \(w)")
-        expect(y(after, 68).work == y(before, 68).work, "ended by 68")
-        // (Withdrawals at 64 come from a savings account, which aren't income, so the job's what's taxed.)
-        expect(y(after, 64).tax > y(before, 64).tax, "taxed")
-        expect(after.workEnds == Day(2054, 4, 30))
-        // Asking for far too much: the retirement accounts are emptied, and the years after show what wasn't paid. The money
-        // isn't gone, though: it piled up in chequing.
-        var greedy = d
-        greedy.retirement!.drawdown!.periods = [DrawdownPeriod(from: Day(2049, 5, 1), monthly: 2_000_000)]
-        let g = forecast(greedy)
-        let out = g.accountsEmptyAt ?? 0
-        expect(g.runsOut == nil && g.buildUp != nil && (g.buildUp?.perYear ?? 0) > 10_000_000,
-               "it builds up in chequing: \(String(describing: g.buildUp))")
-        expect(y(g, out + 1).money == y(g, out + 1).balance + y(g, out + 1).cash && y(g, out + 1).cash > y(g, 63).cash, "counted")
-        expect(out > 62 && out < 92, "runs out \(out)")
-        expect(y(g, out + 1).short > 1_000_000 && y(g, 63).short == 0 && g.totalShort > 0, "short \(y(g, out + 1).short)")
-        expect(y(g, 63).planned == 2_000_000 * 12, "planned \(y(g, 63).planned)")
-        expect(before.totalShort == 0 && before.leftAtEnd > 0, "short \(before.totalShort) left \(before.leftAtEnd)")
-    }
-
     /// Each pay puts its RRSP contributions (yours and your employer's) into the chosen account, and stops with the job.
     func payrollRRSPFromPay() {
         let today = Day(2026, 12, 5)
-        var d = legacyDemo(today: today)
+        var d = appDemo(today: today)
         let acct = d.payroll!.rrspAccountID!
         d.setLastDayOfWork(Day(2028, 4, 30))
         let stop = Day(2028, 5, 1)
@@ -214,7 +130,7 @@ struct RetirementTests {
     /// Skipping a pay skips the RRSP contribution that comes off it too, and restoring the pay brings it back.
     func skippedPayAddsNoRRSP() {
         let today = Day(2026, 12, 5)
-        var d = Demo.make(today: today)
+        var d = appDemo(today: today)
         let before = ProjectionEngine.project(d, today: today, months: 3)
         guard let c = before.items.first(where: { $0.id.hasPrefix("payrollRRSP") && $0.date > today }),
               case .rule(let rule) = c.source else { expect(false, "the demo has a payroll RRSP"); return }
@@ -232,7 +148,7 @@ struct RetirementTests {
     /// Raises: forecast pays grow each January after the last statement.
     func yearlyRaises() {
         let today = Day(2026, 12, 5)
-        var d = legacyDemo(today: today)
+        var d = appDemo(today: today)
         d.payroll!.yearlyRaise = 0.03
         let pays = d.pays(through: Day(2029, 1, 31)).values.filter { !$0.isStatement }.map(\.pay).sorted { $0.payDate < $1.payDate }
         let dec = pays.last { $0.payDate.year == 2026 }!.gross, jan27 = pays.first { $0.payDate.year == 2027 }!.gross
@@ -248,8 +164,8 @@ struct RetirementTests {
     /// starts, and the chosen items stop.
     func homeSale() {
         let today = Day(2026, 12, 5)
-        var d = legacyDemo(today: today)
-        d.retirement!.homeSale!.age = 42   // 2029-04-14, with the mortgage still owing
+        var d = appDemo(today: today)
+        d.moveTimeline(.homeSale, .start, toAge: 42, today: today)   // 2029-04-14, with the mortgage still owing
         let hs = d.retirement!.homeSale!
         let saleDay = Day(2029, 4, 14)
         let p = ProjectionEngine.project(d, today: today, months: 36)
@@ -266,7 +182,7 @@ struct RetirementTests {
         let rent = p.items.filter { $0.name == "Rent" }
         expect(rent.first?.date == Day(2029, 5, 1) && rent.allSatisfy { $0.amount < -380_000 }, "rent from May, inflated: \(String(describing: rent.first?.amount))")
         // The retirement forecast adds the proceeds at the sale age, and charges rent after.
-        d.retirement!.homeSale!.age = 82
+        d.moveTimeline(.homeSale, .start, toAge: 82, today: today)
         let plan = d.resolvedRetirement!
         let f = d.retirementForecast(plan, today: today, projection: ProjectionEngine.project(d, today: today, months: d.retirementProjectionMonths(plan, today: today)), scenario: .expected)
         var none = d

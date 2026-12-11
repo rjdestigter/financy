@@ -8,7 +8,7 @@ struct SnapshotChecks {
     /// For every account but the mortgage (which moves by principal, not by the payment), the balance going in plus
     /// everything in the list for it comes to the balance coming out: in a past week, this week and a later one.
     func balancesAddUp() {
-        let d = Demo.make(today: today, oneForecast: false)
+        let d = Demo.make(today: today)
         let p = ProjectionEngine.project(d, today: today)
         let mortgage = d.mortgage?.accountID
         for start in [Day(2026, 11, 2), today.startOfWeek(firstWeekday: 7), Day(2027, 1, 10), today, Day(2026, 11, 20)] {
@@ -32,7 +32,7 @@ struct SnapshotChecks {
 
     /// A past day's balance matches the bank's when the statement has one, and the mortgage follows its schedule.
     func pastBalances() {
-        var d = Demo.make(today: today, oneForecast: false)
+        var d = Demo.make(today: today)
         let chequing = d.accounts.first { $0.kind == .chequing }!
         let p = ProjectionEngine.project(d, today: today)
         // Work out what the bank would have said after each past day, from today's balance back.
@@ -73,7 +73,7 @@ struct SnapshotChecks {
     /// Money in and out leave out moves between your own accounts and investment growth; a transfer typed in by
     /// hand shows once; spending adds up to no more than what went out.
     func totals() {
-        var d = Demo.make(today: today, oneForecast: false)
+        var d = Demo.make(today: today)
         let chequing = d.accounts.first { $0.kind == .chequing }!
         let savings = d.accounts.first { $0.kind == .savings }!
         let pair = UUID()
@@ -105,7 +105,7 @@ struct SnapshotChecks {
     /// A past month, this one and a later one: every day is there, the days add up to the month's totals, and
     /// the month ends on its last day's cash.
     func months() {
-        let d = Demo.make(today: today, oneForecast: false)
+        let d = Demo.make(today: today)
         let p = ProjectionEngine.project(d, today: today)
         for first in [Day(2026, 11, 1), Day(2026, 12, 1), Day(2027, 2, 1)] {
             let s = SnapshotEngine.snapshot(d, p, from: first, through: first.lastOfMonth)

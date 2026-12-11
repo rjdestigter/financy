@@ -25,16 +25,19 @@ struct TakeHomePayChecks {
                       accountID: account, categoryID: category)
     }
 
-    /// What the "Start My Plan" button does, apart from ending the pay, so each check can do that or leave it.
-    func start(_ d: inout AppData, endPay: Bool) -> [String] {
-        var plan = RetirementPlan(birth: Day(1970, 1, 1), retireAge: 60, lifeExpectancy: 90, cppAt65: 0, cppStartAge: 70, oasStartAge: 70, yearsInCanada: 0)
+    /// What the "Start My Plan" button does; with `endPay` off, the pay is then kept for life, as you can on Scheduled.
+    /// Returns the pay that was ended.
+    func start(_ d: inout AppData, endPay: Bool, oasStartAge: Int = 70, yearsInCanada: Int = 0) -> [String] {
+        var plan = RetirementPlan(birth: Day(1970, 1, 1), retireAge: 60, lifeExpectancy: 90, cppAt65: 0, cppStartAge: 70, oasStartAge: oasStartAge,
+                                  yearsInCanada: yearsInCanada)
         plan.inflation = 0
-        d.retirement = plan
-        let ended = endPay ? d.endTakeHomePay(before: plan.retireAge, plan: plan, today: today) : []
-        d.makeRetirementAutomatic(today: today)
-        d.makeOneForecast(today: today)
-        d.makeMovesScheduled(today: today)
-        return ended
+        let before = d.rules
+        d.startPlan(plan, today: today)
+        let ended = before.filter { r in r.direction == .income && d.rule(r.id)?.schedule.end != r.schedule.end }
+        guard !endPay else { return ended.map(\.name) }
+        for r in ended { d.rules[d.rules.firstIndex { $0.id == r.id }!].schedule.end = r.schedule.end }
+        d.suggestTransfers(today: today)
+        return []
     }
 
     func run(_ d: AppData) -> (plan: RetirementPlan, p: Projection, f: RetirementForecast) {
@@ -156,12 +159,7 @@ struct TakeHomePayChecks {
     func billedOnTop() {
         var (d, chq, _) = household()
         d.rules.append(income("Payroll Northwind", 500_000, .monthly(.day(15)), into: chq))
-        var plan = RetirementPlan(birth: Day(1970, 1, 1), retireAge: 60, lifeExpectancy: 90, cppAt65: 0, cppStartAge: 70, oasStartAge: 65)
-        plan.inflation = 0
-        d.retirement = plan
-        d.makeRetirementAutomatic(today: today)
-        d.makeOneForecast(today: today)
-        d.makeMovesScheduled(today: today)
+        _ = start(&d, endPay: false, oasStartAge: 65, yearsInCanada: 40)
         let r = run(d)
         // 2036 is the first whole year of OAS: born Jan 1, so 66 all year.
         let oas = r.p.items.filter { $0.id.hasPrefix("retire|OAS|") && $0.date.year == 2036 }.reduce(0) { $0 + $1.amount }

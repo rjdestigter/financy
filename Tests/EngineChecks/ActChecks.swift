@@ -21,7 +21,7 @@ struct ActChecks {
 
     /// Demo data with "Let assistants make changes you ask for" turned on. Reading stays off.
     func allowed() -> AppData {
-        var d = Demo.make(today: today, oneForecast: false)
+        var d = Demo.make(today: today)
         d.settings.claudeActs = true
         return d
     }
@@ -29,7 +29,7 @@ struct ActChecks {
     /// Off until it's turned on: each of the four is refused with where the switch is, and nothing changes. Reading
     /// being on doesn't allow them, and adding a receipt doesn't need it.
     func offByDefault() throws {
-        var d = Demo.make(today: today, oneForecast: false)
+        var d = Demo.make(today: today)
         expect(d.settings.claudeActs == nil, "off in new data")
         d.settings.claudeReads = true
         let p = project(d)
@@ -142,7 +142,7 @@ struct ActChecks {
         let after = project(d)
         expect(!after.items.contains { $0.id == it.id } && after.skipped.contains { $0.id == it.id }, "off the forecast, kept as skipped")
         expect(after.items.filter { $0.name == it.name }.count == later - 1, "the rest of its schedule stays")
-        expect(d.transactions.count == Demo.make(today: today, oneForecast: false).transactions.count, "nothing recorded")
+        expect(d.transactions.count == Demo.make(today: today).transactions.count, "nothing recorded")
         expect(refused(d, "mark_paid", ["id": it.id])?.contains("is skipped") == true, "a skipped one isn't marked paid")
         // get_calendar's id for a skipped one puts it back.
         let back = try run(&d, "skip_occurrence", ["id": "skip|" + it.id, "restore": true])
@@ -180,7 +180,7 @@ struct ActChecks {
         let now = d.transactions.first { $0.id == t.id }!
         expect(now.categoryID == other.id && !now.needsReview && now.amount == t.amount && now.payee == t.payee, "only the category")
         expect(r.text.contains("under \(path)") && r.text.contains("It was under") && r.banner?.contains(other.name) == true, r.text)
-        expect(d.transactions.count == Demo.make(today: today, oneForecast: false).transactions.count)
+        expect(d.transactions.count == Demo.make(today: today).transactions.count)
         let again = try run(&d, "categorize_transaction", ["id": t.id.uuidString, "category": path])
         expect(again.banner == nil && again.text.contains("already under"), "the same again changes nothing")
 
