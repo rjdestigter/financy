@@ -304,7 +304,7 @@ public enum ProjectionEngine {
                     estimate: false, transfer: true)
                 // Split into interest, principal and property tax, like the payment once it's recorded.
                 if items.count > before {
-                    items[before].lines = data.mortgageLines(splitter.split(nominal: o.nominal, amount: amount))
+                    items[before].lines = data.mortgageLines(splitter.split(nominal: o.nominal, turn: o.turn, amount: amount))
                 }
             }
             for plan in m.extras where plan.enabled {

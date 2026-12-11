@@ -137,4 +137,38 @@ struct SameDayPaymentsChecks {
         if let t = d.transactions.last(where: { $0.ruleID == pay && $0.fulfills == due }) { Manual.delete(t.id, in: &d) }
         expect(pays(ProjectionEngine.project(d, today: due, months: 2).items) == 1, "deleted, it's expected again")
     }
+
+    /// Two mortgage payments on one date: the first has the interest since the payment before, the second has none.
+    /// That holds before and after they're recorded, and for ones worked back from a later balance.
+    func mortgageInterestOnce() {
+        var d = Sample.make()
+        guard var m = d.mortgage else { expect(false, "the sample has a mortgage"); return }
+        m.paymentSchedule = Schedule(.twiceMonthly(.day(30), .last), start: Day(2027, 1, 1))
+        m.extras = []
+        m.balanceDate = Day(2027, 3, 31)
+        d.mortgage = m
+        let cal = BusinessCalendar(years: 2026...2028)
+        let rows = MortgageEngine.project(m, calendar: cal).rows.filter { $0.date == due }
+        expect(rows.count == 2 && rows[0].interest > 0 && rows[1].interest == 0, "\(rows.map(\.interest))")
+        let ahead = MortgageSplitter(m, transactions: [], calendar: cal)
+        expect([1, 2].map { ahead.split(nominal: due, turn: $0, amount: rows[0].payment).interest } == rows.map(\.interest))
+
+        for _ in 0..<2 {
+            Manual.record(.init(kind: .transfer, accountID: m.payFromAccountID, toAccountID: m.accountID, amount: rows[0].payment, date: due,
+                                payee: "Mortgage", fulfils: .init(key: m.paymentRuleID, nominal: due)), in: &d)
+        }
+        let interest = d.mortgageSplitCategories.interest
+        let recorded = d.transactions.filter { $0.ruleID == m.paymentRuleID && $0.fulfills == due }
+            .map { ($0.lines ?? []).filter { $0.categoryID == interest }.reduce(0) { $0 + $1.amount } }
+        expect(recorded == rows.map(\.interest), "\(recorded)")
+        if let interest {
+            expect(d.mortgagePlan(from: due, through: due)[interest] == rows[0].interest, "the month's plan has it once")
+        }
+
+        m.balance = rows[1].balance
+        m.balanceDate = due
+        let back = MortgageSplitter(m, transactions: [], calendar: cal)
+        let worked = [1, 2].map { back.split(nominal: due, turn: $0, amount: rows[0].payment).interest }
+        expect(abs(worked[0] - rows[0].interest) <= 5 && worked[1] == 0, "worked back: \(worked)")
+    }
 }
