@@ -158,12 +158,14 @@ struct OneTimePayChecks {
         _ = first.bringUpToDate(today: opened)
         expect(first.payroll!.salary == [SalaryStep(from: Day(2026, 11, 13), gross: 300_000), SalaryStep(from: Day(2026, 11, 30), gross: 320_000)],
                "\(first.payroll!.salary)")
-        // Only a bonus filed: nothing to take the salary from.
+        // Only a bonus filed: the salary might have been set by hand, for the same day and amount, so it stays.
         var only = household()
+        let r = only.rules.first { $0.direction == .income }!
+        only.addJob(PayrollProfile(employer: "Maple Widgets", ruleID: r.id, salary: [SalaryStep(from: alone.payDate, gross: alone.gross)], rrspRate: 0.05))
+        let set = only.payroll!
         try file(alone, in: &only)
-        only = old(only, alone)
         _ = only.bringUpToDate(today: opened)
-        expect(only.payroll!.salary.isEmpty, "\(only.payroll!.salary)")
+        expect(only.payroll!.salary == set.salary && only.payroll!.rrspRate == 0.05, "\(only.payroll!.salary) \(only.payroll!.rrspRate)")
         // A job without one-time pay is left as it is, whatever its figures, and a second job is put right too.
         var two = try filed()
         two.updateJob(0) { $0.rrspRate = 0.07; $0.salary.append(SalaryStep(from: Day(2026, 12, 1), gross: 333_300)) }

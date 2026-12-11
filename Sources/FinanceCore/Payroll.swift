@@ -223,8 +223,10 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
 
     /// Puts right a job saved when a bonus or back pay was still taken for salary. Filing such a statement left a salary
     /// step of its whole gross on its pay day, and the newest statement set the rates. Nothing set by hand is touched:
-    /// the gross and rates can be set only until the first statement is in.
+    /// the gross and rates can be set only until a statement takes over, and a job with no regular pay on any statement,
+    /// whose gross could be yours, is left as it is.
     mutating func takeOneTimePayOutOfSalary() {
+        guard statements.contains(where: { $0.regularGross > 0 }) else { return }
         let oneTime = statements.filter { $0.gross != $0.regularGross }.sorted { $0.payDate < $1.payDate }
         guard let last = oneTime.last else { return }
         var relearn = !statements.contains { $0.payDate > last.payDate }
