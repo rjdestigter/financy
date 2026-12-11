@@ -105,7 +105,7 @@ public enum AppStates {
     /// What the app does to a data file when it opens it, before anything is shown.
     public static func open(_ data: inout AppData, today: Day) {
         _ = data.bringUpToDate(today: today)
-        _ = Manual.autoRecord(in: &data, projection: ProjectionEngine.project(data, today: today), today: today)
+        Manual.recordDue(in: &data, today: today)
     }
 
     /// The facts every state with data shares, written as the screens write them: each cash account's and card's

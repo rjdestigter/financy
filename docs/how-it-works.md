@@ -38,14 +38,14 @@ Paths are from the repository's top folder.
   - `Budget`: monthly planned, spent and still-scheduled amounts. A category's planned amount is its own budget plus
     the budgets of the categories inside it.
     A category bills are filed under (Enmax › Electricity, say) is planned from the bills paid that month instead:
-    the bill once it's in, otherwise the estimate (`AppData.billPlan`).
+    the bill once it's in, otherwise the estimate (`AppData.billPlan`). A payment you skipped isn't in it.
     Mortgage › Interest, Principal and Property tax are planned the same way, from each month's payment (`AppData.mortgagePlan`).
     Each category sits in one of three sections (`BudgetKind`, worked out by `AppData.budgetKind` unless you move it):
     bills and fixed costs (planned from bills, the mortgage, your pay, or regular scheduled payments that make up most
     of its budget), set aside (irregular categories), or day to day. Scheduled transfers from chequing into savings
     or investments are set aside too, whatever they're filed under. What's coming in, less fixed costs and what's set
     aside, is yours to spend (`BudgetMonth.yoursToSpend`); what's left of it after day-to-day spending, including
-    spending with no category yet, is the Budget screen's big number.
+    spending and scheduled payments with no category yet, is the Budget screen's big number.
   - `BudgetBook` and `BudgetInsights`: covering overspending and closing a month move money between plans, months and
     pots as adjustments that add up to nothing (`AppData.cover`, `AppData.closeMonth`). A pot's balance is everything
     set aside in an irregular category since it started, less what's been spent from it, and it says when it won't
@@ -163,8 +163,11 @@ How balances work: each account has a known balance as of a date (from a stateme
 set by hand with Update balance). Today's balance is that plus every transaction dated after it, plus any entry
 typed in after the balance was set and dated up to a week before it (older ones were already in that balance). When a statement arrives, its row replaces a matching typed-in entry
 (same account and amount, within a week), keeping how you filed it. A recurring item can be set to record itself:
-on launch and when the date changes, each occurrence that's due is recorded once as scheduled (`Manual.autoRecord`). Manual changes live in
-`Manual.swift` and `ManualEdit.swift` in `Sources/FinanceCore`, and their sheets in `Sources/Financy/ManualViews.swift`.
+on launch and when the date changes, each occurrence that's due is recorded once as scheduled (`Manual.recordDue`). After a while away
+that's everything due since the app was last open (`AppData.autoRecordedThrough`), each on its own date, as if it had
+been opened every day. It doesn't go further back, because an item may have been paused or on another schedule then.
+Manual changes live in `Manual.swift` and `ManualEdit.swift` in `Sources/FinanceCore`, and their sheets in
+`Sources/Financy/ManualViews.swift`.
 
 A transaction says which scheduled payment it stands for by the item and its scheduled date, and a skipped payment is
 saved by its date. A schedule can put two payments on one date: "twice a month" on the 30th and the last day does in

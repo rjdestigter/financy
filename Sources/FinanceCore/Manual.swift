@@ -105,7 +105,37 @@ public enum Manual {
         }
     }
 
-    /// Records every occurrence that's due by today of the rules set to record themselves, as scheduled.
+    /// Records what's due of the rules set to record themselves, as if the app had been opened every day since it was
+    /// last open (`AppData.autoRecordedThrough`): each occurrence on its own day, from the data as it was that day.
+    /// Nothing from before then is gone back for: it may have been paused, deleted, or not on the schedule as it was.
+    /// A file that doesn't say when it was last open gets what's in today's forecast.
+    /// - Returns: the scheduled items that were recorded, oldest first.
+    @discardableResult
+    public static func recordDue(in data: inout AppData, today: Day, now: Date = Date()) -> [ProjectedItem] {
+        let rules = data.rules.filter(\.recordsAutomatically)
+        guard !rules.isEmpty else { return [] }
+        var days: Set<Day> = [today]
+        if let last = data.autoRecordedThrough, last < today {
+            // The next day's forecast still has late payments from the days before it. After that, only a day
+            // something's due can have anything to record: a payment is recorded on its date whatever's in the account.
+            let next = last.adding(days: 1)
+            let cal = BusinessCalendar(years: (last.year - 1)...(today.year + 1), settings: data.settings)
+            days.insert(next)
+            for r in rules where r.isActive {
+                days.formUnion(r.schedule.occurrences(from: next, through: today, calendar: cal).map(\.actual))
+            }
+        }
+        var done: [ProjectedItem] = []
+        for day in days.sorted() {
+            done += autoRecord(in: &data, projection: ProjectionEngine.project(data, today: day), today: day, now: now)
+        }
+        // Never back: a clock that was wrong for a while doesn't make the app look unopened since.
+        data.autoRecordedThrough = max(data.autoRecordedThrough ?? today, today)
+        return done
+    }
+
+    /// Records every occurrence in a forecast that's due by its first day, `today`, of the rules set to record
+    /// themselves, as scheduled. A forecast has only a few days' late payments: `recordDue` covers a longer time away.
     /// Each occurrence is recorded once: delete one and it isn't recorded again.
     /// - Returns: the scheduled items that were recorded.
     @discardableResult
@@ -113,18 +143,30 @@ public enum Manual {
         var done: [ProjectedItem] = []
         // Payments due on the same date are recorded together, so what's been recorded is taken from before this run.
         let recorded = Dictionary(data.rules.map { ($0.id, Set($0.autoRecorded ?? [])) }, uniquingKeysWith: { a, _ in a })
+        let taken = TakenOccurrences(data.transactions)
         // The RRSP contribution that comes off a pay isn't a payment of its own: recording it would count as the pay.
         for it in p.items where it.date <= today && !it.id.hasPrefix("payrollRRSP") {
             guard case .rule(let id) = it.source, let i = data.rules.firstIndex(where: { $0.id == id }) else { continue }
             let r = data.rules[i]
             guard r.isActive, let from = r.autoRecordFrom, it.nominal >= from || (!it.isLate && it.date >= from),
                   recorded[id]?.contains(it.nominal) != true else { continue }
+            // A transfer worked out on its day (as needed, or all that's there) is in the forecast without being checked
+            // against what's recorded already, or against a balance as of that day or later, which has it.
+            guard !taken.contains(it.id) else { continue }
+            if !it.isLate, let a = data.account(it.accountID), a.balanceDate >= it.date { continue }
             let kind: Kind = it.toAccountID != nil ? .transfer : it.amount > 0 ? .income : .spending
-            record(Entry(kind: kind, accountID: it.accountID, toAccountID: it.toAccountID, amount: abs(it.amount),
-                         date: it.isLate ? min(it.nominal, today) : it.date, payee: it.name, categoryID: it.categoryID,
-                         memo: "Recorded automatically", fulfils: Fulfilment(key: id, nominal: it.nominal),
-                         lines: it.toAccountID == nil ? (it.lines ?? []) : []),
-                   in: &data, recordedAt: now)
+            let ids = record(Entry(kind: kind, accountID: it.accountID, toAccountID: it.toAccountID, amount: abs(it.amount),
+                                   date: it.isLate ? min(it.nominal, today) : it.date, payee: it.name, categoryID: it.categoryID,
+                                   memo: "Recorded automatically", fulfils: Fulfilment(key: id, nominal: it.nominal),
+                                   lines: it.toAccountID == nil ? (it.lines ?? []) : []),
+                             in: &data, recordedAt: now)
+            // The side a transfer arrives on, in an account whose balance is as of a later day, is in that balance
+            // already, like any entry older than the balance.
+            for k in data.transactions.indices where ids.dropFirst().contains(data.transactions[k].id) {
+                if let a = data.account(data.transactions[k].accountID), a.balanceDate > data.transactions[k].date {
+                    data.transactions[k].recordedAt = nil
+                }
+            }
             // Only recent dates matter; keep the list short.
             data.rules[i].autoRecorded = Array(Set((r.autoRecorded ?? []) + [it.nominal]).sorted().suffix(60))
             done.append(it)

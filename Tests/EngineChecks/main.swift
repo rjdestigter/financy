@@ -167,6 +167,12 @@ run("InvestmentTests.growsWithContributions") { InvestmentTests().growsWithContr
 run("LongRangeTests.paymentsStopAtPayoff") { LongRangeTests().paymentsStopAtPayoff() }
 run("AssetTests.changesByYearlyRate") { AssetTests().changesByYearlyRate() }
 run("AutoRecordTests.recordsDueOccurrencesOnce") { AutoRecordTests().recordsDueOccurrencesOnce() }
+run("LateRecordingChecks.recordedHoweverLate") { LateRecordingChecks().recordedHoweverLate() }
+run("LateRecordingChecks.sameAsOpenedEveryDay") { LateRecordingChecks().sameAsOpenedEveryDay() }
+run("LateRecordingChecks.onlySinceLastOpened") { LateRecordingChecks().onlySinceLastOpened() }
+run("LateRecordingChecks.withStatementsAndBalances") { LateRecordingChecks().withStatementsAndBalances() }
+run("LateRecordingChecks.workedOutOnTheDay") { LateRecordingChecks().workedOutOnTheDay() }
+run("LateRecordingChecks.clockSetBack") { LateRecordingChecks().clockSetBack() }
 run("CategoryTests.migratesGroupsToTree") { CategoryTests().migratesGroupsToTree() }
 run("CategoryTests.editsTheTree") { CategoryTests().editsTheTree() }
 run("CategoryTests.linesKeepTheirCategory") { CategoryTests().linesKeepTheirCategory() }
@@ -450,6 +456,12 @@ run("SameDayPaymentsChecks.matchedToAStatement") { try SameDayPaymentsChecks().m
 run("SameDayPaymentsChecks.savedFilesReadTheSame") { try SameDayPaymentsChecks().savedFilesReadTheSame() }
 run("SameDayPaymentsChecks.payWithAnRRSP") { SameDayPaymentsChecks().payWithAnRRSP() }
 run("SameDayPaymentsChecks.mortgageInterestOnce") { SameDayPaymentsChecks().mortgageInterestOnce() }
+run("SkippedBillChecks.skippedBillLeavesTheBudget") { SkippedBillChecks().skippedBillLeavesTheBudget() }
+run("SkippedBillChecks.sameDayPayments") { SkippedBillChecks().sameDayPayments() }
+run("NoCategoryScheduledChecks.fixedPaymentCounts") { NoCategoryScheduledChecks().fixedPaymentCounts() }
+run("NoCategoryScheduledChecks.paceCountsIt") { NoCategoryScheduledChecks().paceCountsIt() }
+run("NoCategoryScheduledChecks.spendingEstimate") { NoCategoryScheduledChecks().spendingEstimate() }
+run("NoCategoryScheduledChecks.notSpending") { NoCategoryScheduledChecks().notSpending() }
 run("DataUndoChecks.onlyItsOwnChange") { DataUndoChecks().onlyItsOwnChange() }
 run("DataUndoChecks.sameValuesAgain") { DataUndoChecks().sameValuesAgain() }
 run("FieldNumberChecks.decimalComma") { FieldNumberChecks().decimalComma() }

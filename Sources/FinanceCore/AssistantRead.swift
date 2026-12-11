@@ -270,6 +270,7 @@ extension AppData {
         ]
         if b.carried != 0 { out["fromOtherMonths"] = AppData.dollars(b.carried) }
         if b.uncategorizedSpent != 0 { out["spentWithNoCategory"] = AppData.dollars(b.uncategorizedSpent) }
+        if b.uncategorizedScheduled != 0 { out["stillToComeWithNoCategory"] = AppData.dollars(b.uncategorizedScheduled) }
         if let c = budgetBook?.closing(month) {
             out["closed"] = ["leftover": AppData.dollars(c.leftover), "wentTo": c.destination] as [String: Any]
         }
@@ -300,7 +301,7 @@ extension AppData {
                                        "perMonth": AppData.dollars(dayToDayPerMonth(today: today))] as [String: Any]
         }
         out["notes"] = ["`forecastSpending` says what the cash flow forecast spends day to day: the budget's plans (what's left of this month's, then each month's), or the spending estimates on Scheduled when nothing is planned day to day. `moreAtYourPace` is what it adds when spending is ahead of pace.",
-                        "`yoursToSpend` is income less bills and fixed costs less what's set aside, plus what came from other months. `dayToDay.left` is that less day-to-day spending (including spending with no category yet) and what's still scheduled.",
+                        "`yoursToSpend` is income less bills and fixed costs less what's set aside, plus what came from other months. `dayToDay.left` is that less day-to-day spending and what's still scheduled, both including what has no category yet.",
                         "Each category's `section` says where the Budget screen shows it. A category's `left` is what's budgeted less spent less still to come.",
                         "Pots hold money set aside for irregular costs: `balance` is what's in one now, and `next` is the next scheduled payment from it."]
         return AssistantResult(text: AppData.json(out), looked: "the budget for \(name)")

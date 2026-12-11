@@ -71,7 +71,8 @@ One number to work from: what's yours to spend this month, and how much of it is
   with what you spent in past months to go by.
 - When a category goes over, cover it from one with room, or from next month.
 - Money set aside for costs that come once or twice a year builds up in pots, which say when they'll fall short.
-- Spending with no category yet is counted, with last time's category offered.
+- Spending with no category yet is counted, with last time's category offered, and so are scheduled payments with no
+  category.
 - Close a month to choose where what was left goes, or switch to until payday.
 - Cash flow and the Calendar spend your plan, so changing a plan moves your forecast balance. While you type a plan,
   you see what it does to your chequing account's lowest point. If the plan would take the account under its

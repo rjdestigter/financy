@@ -208,7 +208,9 @@ final class Store {
         for name in [Notification.Name.NSCalendarDayChanged, NSApplication.didBecomeActiveNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, Store.currentDay() != self.today else { return }
+                    // Something else may have changed the data on the new day first, and moved `today` on with it.
+                    let day = Store.currentDay()
+                    guard let self, day != self.today || (self.data.autoRecordedThrough.map { $0 < day } ?? false) else { return }
                     self.recompute()
                     self.autoRecordDue()
                 }
@@ -218,15 +220,18 @@ final class Store {
 
     @ObservationIgnored private var autoRecording = false
 
-    /// Records the scheduled items you've set to record themselves, once they're due.
+    /// Records the scheduled items you've set to record themselves, once they're due, and what came due while the app
+    /// wasn't open.
     func autoRecordDue() {
         guard !autoRecording else { return }
         autoRecording = true
         defer { autoRecording = false }
         var copy = data
-        let done = Manual.autoRecord(in: &copy, projection: projection, today: today)
-        guard !done.isEmpty else { return }
+        let done = Manual.recordDue(in: &copy, today: today)
+        // Kept even when nothing was due: it's how the app knows next time when it was last open.
+        guard !done.isEmpty || copy.autoRecordedThrough != data.autoRecordedThrough else { return }
         data = copy
+        guard !done.isEmpty else { return }
         let list = done.prefix(3).map { "\($0.name) \(Money.format($0.amount, sign: true))" }.joined(separator: ", ")
         notify("Recorded automatically: \(list)\(done.count > 3 ? " and \(done.count - 3) more" : ""). You can edit or delete them in Cash flow.")
     }
