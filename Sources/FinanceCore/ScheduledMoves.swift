@@ -148,7 +148,7 @@ extension AppData {
         for _ in 0..<24 {
             guard let now = resolvedRetirement else { break }
             let p = ProjectionEngine.project(self, today: today, months: retirementProjectionMonths(now, today: today), scenario: .expected)
-            guard let short = p.daily[everyday.id]?.first(where: { $0.day >= today && $0.day < end && $0.balance < 0 })?.day else { break }
+            guard let short = firstShort(p, everyday: everyday.id, from: today, end: end) else { break }
             let cut = max(short.firstOfMonth, today)
             if at != cut { tried = []; at = cut }
             // The account that was covering it has run dry: it stops here, or goes if it never gave anything.
