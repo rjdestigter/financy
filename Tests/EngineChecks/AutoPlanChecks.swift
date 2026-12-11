@@ -1,14 +1,6 @@
 import Foundation
 import FinanceCore
 
-/// The demo as the app has it: every move between accounts is a transfer, the plan's own as needed.
-func appDemo(today: Day) -> AppData {
-    var d = Demo.make(today: today)
-    d.retirement?.moves?.scheduled = true
-    d.suggestTransfers(today: today)
-    return d
-}
-
 extension AppData {
     /// What you live on, the way a plan has it: an expense on the 1st that rises with inflation, for life or to a day.
     mutating func addLivingCosts(_ monthly: Cents, from start: Day, to end: Day? = nil, account: UUID, today: Day) {
@@ -60,9 +52,7 @@ struct AutoPlanChecks {
         d.addAsNeeded(into: chq, from: [savings, rrsp, tfsa].filter { d.account($0)?.registration?.isLockedIn != true }, extra: savings, start: Day(2030, 1, 1))
         var plan = RetirementPlan(birth: Day(1970, 1, 1), retireAge: 60, lifeExpectancy: 90, cppAt65: 0, cppStartAge: 70, oasStartAge: 70, yearsInCanada: 0)
         plan.inflation = 0
-        plan.oneForecast = true
         plan.moves = AutoMoves(cushion: 300_000, extraInto: savings)
-        plan.moves?.scheduled = true
         d.retirement = plan
         return (d, chq, savings, rrsp, tfsa)
     }
@@ -96,7 +86,7 @@ struct AutoPlanChecks {
         let fromTFSA = taken(d, p, from: tfsa)
         expect(!fromTFSA.isEmpty && fromTFSA.allSatisfy { p.balance(rrsp, on: $0.date) == 0 && p.balance(savings, on: $0.date) == 0 },
                "the TFSA only once the others are empty")
-        expect(f.backAt == nil && f.accountsEmpty == nil && f.cashBelowZero == nil, "the one warning")
+        expect(f.backAt == nil, "and it doesn't come back")
         expect(f.leftAtEnd < 0)
         // Money coming in later brings it back, once it's paid off what was overdrawn.
         d.retirement?.pensions = [RetirementIncome(name: "Inheritance, paid over time", annual: 300_000_000, fromAge: 85, taxable: false)]
@@ -198,7 +188,7 @@ struct AutoPlanChecks {
 
     /// The demo's bars on the timeline, and moving their ends: each item by itself.
     func timeline() {
-        var d = appDemo(today: today)
+        var d = Demo.make(today: today)
         var (plan, p, f) = run(d)
         let bars = d.retirementTimeline(plan, today: today, forecast: f, projection: p)
         func bar(_ name: String) -> TimelineBar? { bars.first { $0.name == name } }
@@ -214,24 +204,24 @@ struct AutoPlanChecks {
 
         // Stop work at 60: the day before that birthday. Everything else keeps its own dates.
         let others = d.rules.filter { $0.id != jobID }
-        let moved = d.moveTimeline(.rule(jobID), .end, toAge: 60, today: today)
+        d.moveTimeline(.rule(jobID), .end, toAge: 60)
         expect(d.rule(jobID)?.schedule.end == .on(Day(2047, 4, 13)), "last day: \(String(describing: d.rule(jobID)?.schedule.end))")
-        expect(moved.isEmpty && d.rules.filter { $0.id != jobID } == others, "nothing moves with it: \(moved)")
+        expect(d.rules.filter { $0.id != jobID } == others, "nothing moves with it")
         // You've stopped working once the last job has ended.
         let casey = d.rules.first { $0.name == "Bow Valley Health" }!.id
-        d.moveTimeline(.rule(casey), .end, toAge: 60, today: today)
+        d.moveTimeline(.rule(casey), .end, toAge: 60)
         (plan, p, f) = run(d)
         expect(d.lastDayOfWork == Day(2047, 4, 13) && plan.retireDay == Day(2047, 4, 14) && plan.retireAge == 60, "\(plan.retireDay)")
         // An end past the age planned to is no end.
-        d.moveTimeline(.rule(casey), .end, toAge: 93, today: today)
+        d.moveTimeline(.rule(casey), .end, toAge: 93)
         expect(d.rule(casey)?.schedule.end == .never)
         // CPP and OAS stay within their rules; the home sale and a pension move by age.
-        d.moveTimeline(.cpp, .start, toAge: 55, today: today)
-        d.moveTimeline(.oas, .start, toAge: 80, today: today)
-        d.moveTimeline(.homeSale, .start, toAge: 78, today: today)
+        d.moveTimeline(.cpp, .start, toAge: 55)
+        d.moveTimeline(.oas, .start, toAge: 80)
+        d.moveTimeline(.homeSale, .start, toAge: 78)
         let pen = d.retirement!.pensions[0].id
-        d.moveTimeline(.pension(pen), .start, toAge: 64, today: today)
-        d.moveTimeline(.pension(pen), .end, toAge: 80, today: today)
+        d.moveTimeline(.pension(pen), .start, toAge: 64)
+        d.moveTimeline(.pension(pen), .end, toAge: 80)
         let r = d.retirement!
         expect(r.cppStartAge == 60 && r.oasStartAge == 70 && r.homeSale?.age == 78 && r.homeSale?.date == r.birthday(78))
         expect(r.pensions[0].fromAge == 64 && r.pensions[0].toAge == 79, "\(r.pensions[0])")
@@ -255,7 +245,7 @@ struct AutoPlanChecks {
                "nothing to find without a plan")
 
         // The earliest age both of the demo's jobs can end.
-        var demo = appDemo(today: today)
+        var demo = Demo.make(today: today)
         guard let age = demo.earliestStop(today: today, scenario: .expected) else { expect(false, "an age"); return }
         expect(age > 40 && age <= 62, "no later than planned: \(age)")
         demo.endJobs(byAge: age)
@@ -267,7 +257,7 @@ struct AutoPlanChecks {
 
     /// The demo's plan, as the app shows it.
     func demoPlan() {
-        let d = appDemo(today: today)
+        let d = Demo.make(today: today)
         let (plan, p, f) = run(d)
         expect(plan.retireAge == 62 && plan.retireDay == Day(2049, 5, 1) && f.everyday == "Everyday Chequing")
         expect(f.runsOut == nil && f.leftAtEnd > 0, "lasts with expected returns: \(f.leftAtEnd)")

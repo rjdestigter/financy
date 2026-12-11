@@ -10,18 +10,7 @@ struct RetirementView: View {
 
     var body: some View {
         if let plan = store.data.resolvedRetirement {
-            if plan.isAutomatic {
-                RetirementPlanScreen(plan: plan)
-            } else {
-                // A plan from before automatic ones (they're switched when the app opens, so this is only a safety net).
-                Color.clear.onAppear {
-                    var d = store.data
-                    d.makeRetirementAutomatic(today: store.today)
-                    d.makeOneForecast(today: store.today)
-                    d.makeMovesScheduled(today: store.today)
-                    store.data = d
-                }
-            }
+            RetirementPlanScreen(plan: plan)
         } else {
             RetirementSetup()
         }
@@ -269,7 +258,7 @@ struct RetirementSources: View {
                      + (["AB": "the Alberta Seniors Benefit", "ON": "Ontario's GAINS", "SK": "Saskatchewan's Seniors Income Plan"][data.settings.home.rawValue].map { "Also \($0), by the same income. " }
                         ?? "\(data.settings.home.name)'s own benefit for seniors isn't built in yet. ")
                      + "None of it is taxed. The Allowance, for a partner aged 60 to 64, isn't included.")
-                line("One forecast", "Every year on this screen is read from the same forecast as Cash flow and the calendar, run to \(plan.lifeExpectancy): your income items until their end dates, what you live on and the money the plan moves, CPP, OAS and pensions by age, and selling the home. Savings grow at each account's \(f.scenario.label.lowercased()) rate the whole way. Amounts are turned into today's dollars at \(PercentField.render(plan.inflation))% inflation.")
+                line("One forecast", "Every year on this screen is read from the same forecast as Cash flow and the calendar, run to \(plan.lifeExpectancy): your income and expenses until their end dates, the transfers you've scheduled, CPP, OAS and pensions by age, and selling the home. Savings grow at each account's \(f.scenario.label.lowercased()) rate the whole way. Amounts are turned into today's dollars at \(PercentField.render(plan.inflation))% inflation.")
                 line("Work income", f.workEnds.map { "Pay and other scheduled income, before tax, until each item's end date; the last ends \($0.medium)." } ?? "Pay and other scheduled income, before tax. None of it has an end date, so it carries on.")
                 line("Not included", "TFSA and RRSP contribution room, and the tax on RRSP withdrawals before 65 beyond the brackets.")
             }
@@ -346,22 +335,12 @@ struct PlanSettings: View {
                 Field(label: "Plan to", hint: "Planning to a later age is more careful: the money has to last longer") {
                     AgeStepper(value: $plan.lifeExpectancy, range: max(plan.age(on: store.today) + 1, 70)...105)
                 }
-                if store.data.lastDayOfWork == nil, plan.oneForecast != true {
-                    // No job with a last day: the plan takes over on a birthday instead.
-                    Field(label: "The plan takes over at", hint: "With no last day at a job, what you live on and the automatic moves start on this birthday") {
-                        AgeStepper(value: Binding(get: { store.data.retirement?.retireAge ?? plan.retireAge },
-                                                  set: { v in store.tryRetirement("when the plan takes over") { $0.retirement?.retireAge = v; return [] } }),
-                                   range: 40...80)
-                    }
-                }
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                GroupLabel(text: plan.isAutomatic ? "Accounts under Your savings until you stop working" : "Accounts saved for retirement")
-                if plan.isAutomatic {
-                    Text("Which accounts that table follows. Every account counts toward whether your money lasts, ticked or not.")
-                        .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-                }
+                GroupLabel(text: "Accounts under Your savings until you stop working")
+                Text("Which accounts that table follows. Every account counts toward whether your money lasts, ticked or not.")
+                    .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
                 ForEach(candidates) { a in
                     Toggle(isOn: Binding(get: { counted.contains(a.id) }, set: { on in
                         var ids = counted

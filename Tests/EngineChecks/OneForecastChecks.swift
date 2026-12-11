@@ -27,9 +27,9 @@ struct OneForecastChecks {
         expect(bar("Power")?.to == Day(2044, 6, 14) && bar("Power")?.endAges == nil && bar("Power")?.note == "Until the home's sold")
         expect(bar("Groceries")?.noEnd == true && bar("Power")?.noEnd == false && bar("Car lease")?.noEnd == false)
         expect(d.openEndedExpenses(plan).map(\.name).sorted() == ["Groceries", "Gym"], "\(d.openEndedExpenses(plan).map(\.name))")
-        expect(bar("Salary")?.section == .comingIn && bar("Salary")?.isMainJob == false)
-        expect(!bars.contains { $0.section == .between || $0.section == .rules }, "transfers are drawn on the account lanes: \(bars.filter { $0.section == .between || $0.section == .rules }.map(\.name))")
-        expect(!bars.contains { $0.kind == .workingSpending } && !bars.contains { if case .phase = $0.kind { true } else { false } })
+        expect(bar("Salary")?.income == true && bar("Power")?.income == false)
+        let transfers = Set(d.rules.filter { $0.direction == .transfer }.map(\.id))
+        expect(!bars.contains { $0.ruleID.map(transfers.contains) ?? false }, "transfers are drawn on the account lanes: \(bars.map(\.name))")
         // Saying it's for life settles it.
         let i = d.rules.firstIndex { $0.name == "Groceries" }!
         d.rules[i].runsForLife = true
@@ -76,9 +76,8 @@ struct OneForecastChecks {
 
     /// The demo household comes as one forecast.
     func demo() {
-        let d = appDemo(today: today)
+        let d = Demo.make(today: today)
         let (plan, p, f) = base.run(d)
-        expect(plan.oneForecast == true && plan.oneForecastNotes == nil && plan.spending == nil)
         expect(f.runsOut == nil && f.leftAtEnd > 0, "lasts with expected returns: \(f.leftAtEnd)")
         expect(p.items.contains { $0.name == "Day-to-day spending" && $0.date >= Day(2060, 1, 1) }, "expenses carry on")
         let asNeeded = Set(d.rules.filter { $0.asNeeded == true }.map(\.id))

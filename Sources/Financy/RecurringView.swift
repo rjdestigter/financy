@@ -164,12 +164,7 @@ struct RecurringView: View {
             parts.append(rise.rate.map { "rises \(PercentField.render($0))% a year" } ?? "rises with inflation")
         }
         if r.recordsAutomatically { parts.append("records automatically") }
-        let plan = store.data.resolvedRetirement
-        if plan?.homeSale?.stops.contains(r.id) == true { parts.append("stops when your home's sold") }
-        if let plan, let takeover = plan.takeover(today: store.today), takeover > store.today,
-           store.data.endsAtTakeover(r, plan: plan, takeover: takeover) {
-            parts.append(r.direction == .expense ? "part of what you live on from \(takeover.monthYear)" : "stops when you stop working, \(takeover.monthYear)")
-        }
+        if store.data.retirement?.homeSale?.stops.contains(r.id) == true { parts.append("stops when your home's sold") }
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -187,31 +182,6 @@ struct RecurringView: View {
                                 amount: per, screen: .pay))
         }
         guard let plan = data.resolvedRetirement else { return out }
-        if plan.isAutomatic, let takeover = plan.takeover(today: store.today) {
-            // What you live on, by phase, and the plan's own moves.
-            let phases = plan.phases
-            let everyday = data.everydayAccount(plan)?.name ?? "chequing"
-            for (i, ph) in phases.enumerated() {
-                let from = max(ph.fromAge.map { plan.birthday($0) } ?? takeover, takeover)
-                let to = i + 1 < phases.count ? phases[i + 1].fromAge.map { " to \(plan.birthday($0).monthYear)" } ?? "" : ""
-                out.append(PlanItem(name: "What you live on" + (phases.count > 1 ? ", \(ph.name)" : ""),
-                                    detail: "From \(from.monthYear)\(to), today's dollars. Replaces expenses with no end date",
-                                    amount: -ph.monthly, screen: .retirement))
-            }
-            if plan.moves?.scheduled != true {
-            out.append(PlanItem(name: "Money moved by your plan",
-                                detail: plan.oneForecast == true ? "Your money rules, from today: keeps a cushion in \(everyday), puts extra away, and tops it up when short"
-                                    : "From \(takeover.monthYear): tops up \(everyday) and puts extra away",
-                                amount: nil, screen: .retirement))
-            }
-        } else if let d = plan.drawdown {
-            let periods = d.schedule
-            for (i, p) in periods.enumerated() where p.monthly > 0 {
-                let end = i + 1 < periods.count ? " to \(periods[i + 1].from.monthYear)" : ""
-                out.append(PlanItem(name: "Retirement withdrawals", detail: "Monthly from \(p.from.monthYear)\(end) into \(data.drawdownAccount(d)?.name ?? "chequing"), today's dollars" + (d.risesWithInflation ? ", rising with inflation" : ""),
-                                    amount: p.monthly, screen: .retirement))
-            }
-        }
         do {
             let b = data.retirementBenefits(plan, today: store.today)
             let cppAge = max(plan.cppStartAge, plan.retireAge), oasAge = max(plan.oasStartAge, plan.retireAge)
@@ -434,9 +404,9 @@ struct RuleEditor: View {
         store.data.resolvedRetirement.flatMap { store.data.everydayAccount($0)?.name } ?? "your everyday account"
     }
 
-    /// A transfer to or from the everyday account, when moves are all scheduled, can move what's needed.
+    /// With a plan, a transfer to or from the everyday account can move what's needed.
     func canBeAsNeeded(_ r: RecurringRule) -> Bool {
-        guard store.data.movesAreScheduled, r.direction == .transfer, let plan = store.data.resolvedRetirement,
+        guard r.direction == .transfer, let plan = store.data.resolvedRetirement,
               let everyday = store.data.everydayAccount(plan)?.id else { return false }
         return r.accountID == everyday || r.toAccountID == everyday
     }
@@ -577,9 +547,6 @@ struct RuleEditor: View {
                 PageSection(title: "When") {
                     VStack(alignment: .leading, spacing: 20) {
                         ScheduleEditor(schedule: rule.schedule)
-                        if let note = takeoverNote(r) {
-                            Text(note).font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-                        }
                         NextDates(schedule: r.schedule, amount: r.amount, expected: nextExpected(r))
                     }
                 }
@@ -626,19 +593,6 @@ struct RuleEditor: View {
     }
 
     /// For a bill, what each coming payment is expected to be (the bill once it's in, else the estimate).
-    /// For an item with no end date that your retirement plan takes the place of: when, and what happens instead.
-    func takeoverNote(_ r: RecurringRule) -> String? {
-        guard let plan = store.data.resolvedRetirement, let takeover = plan.takeover(today: store.today), takeover > store.today,
-              store.data.endsAtTakeover(r, plan: plan, takeover: takeover) else { return nil }
-        let day = takeover.adding(days: -1).medium
-        switch r.direction {
-        case .expense:
-            return "With no end date, this runs until you stop working (\(day)). After that it's part of what you live on in your retirement plan. Give it an end date to keep it apart."
-        default:
-            return "With no end date, this runs until you stop working (\(day)). After that your retirement plan moves money between accounts itself. Give it an end date to keep it going."
-        }
-    }
-
     func nextExpected(_ r: RecurringRule) -> ((Day) -> Cents)? {
         if let job = store.data.job(forRule: r.id) {
             let pays = store.data.pays(of: job, through: max(store.today, r.schedule.start).adding(months: 18))

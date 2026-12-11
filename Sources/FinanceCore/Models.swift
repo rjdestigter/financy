@@ -456,6 +456,13 @@ public struct Schedule: Codable, Hashable, Sendable {
 extension Schedule {
     /// Happens once, on one date.
     public var isOneTime: Bool { if case .once = recurrence { return true } else { return false } }
+    /// Repeats on a pattern, rather than on dates picked one by one.
+    public var repeats: Bool {
+        switch recurrence {
+        case .once, .dates: false
+        default: true
+        }
+    }
 }
 
 /// A month range that wraps around the year, e.g. Nov–Mar.

@@ -1,10 +1,10 @@
 import SwiftUI
 import FinanceCore
 
-// Parts of the Retirement screen for one forecast: the side panel for an age you pick, the notices at the top, and
-// the sheet for expenses and income with no end date.
+// Parts of the Retirement screen: the side panel for an age you pick, the notices at the top, and the sheet for expenses
+// and income with no end date.
 
-/// Beside the chart and timeline: every account at an age, that year's money, and the rules in brief.
+/// Beside the chart and timeline: every account at an age, and that year's money.
 struct PlanRail: View {
     @Environment(Store.self) private var store
     var plan: RetirementPlan
@@ -27,7 +27,6 @@ struct PlanRail: View {
             .filter { a, v in v != 0 || (projection.balance(a.id, on: today) ?? 0) != 0 }
         let most = max(values.map(\.1).max() ?? 1, 1)
         let year = forecast.years.first { $0.age == age }
-        let moves = plan.moves
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -74,15 +73,6 @@ struct PlanRail: View {
                     line("All your money", y.money, strong: true)
                 }
             }
-            if moves?.scheduled != true {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Money rules").font(Typo.bodySemibold).foregroundStyle(Palette.ink).padding(.bottom, 6)
-                    text("Keep in \(data.everydayAccount(plan)?.name ?? "chequing")", Money.format(moves?.cushion ?? 0, decimals: false))
-                    text("Extra goes to", data.extraAccount(plan)?.name ?? "nowhere: it stays")
-                    text("When short, take from", data.moveSources(plan).map(\.name).joined(separator: ", then "))
-                    Text("From today. Change them under Money rules, below.").font(Typo.micro).foregroundStyle(Palette.mute).padding(.top, 6)
-                }
-            }
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 10).fill(Palette.side))
@@ -103,34 +93,6 @@ struct PlanRail: View {
             .padding(.vertical, 5)
             Hairline()
         }
-    }
-}
-
-/// Once, after a plan became one forecast: what was changed on your items.
-struct OneForecastNotice: View {
-    @Environment(Store.self) private var store
-    var notes: [String]
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "info.circle.fill").foregroundStyle(Palette.acc)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(store.data.movesAreScheduled ? "What changed in your plan" : "Your plan is one forecast now").font(Typo.bodySemibold).foregroundStyle(Palette.ink)
-                Text(store.data.movesAreScheduled ? "Every scheduled item runs by its own dates, and nothing is moved for you." : "Nothing is replaced when you stop working any more. Every scheduled item runs by its own dates, and the money rules apply from today. To keep the forecast close to what it was, these were changed:")
-                    .font(Typo.body).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
-                ForEach(notes, id: \.self) { n in
-                    Text("• " + n).font(Typo.body).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
-                }
-                Button("OK") {
-                    var d = store.data
-                    d.retirement?.oneForecastNotes = nil
-                    store.data = d
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 11)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Palette.side))
     }
 }
 
