@@ -678,7 +678,7 @@ struct HeroLine: View {
     }
 }
 
-/// A planned amount you click to change.
+/// A planned amount you click to change, in a box so it looks like it can be changed.
 struct PlanButton: View {
     var amount: Cents
     var action: () -> Void
@@ -688,8 +688,9 @@ struct PlanButton: View {
         Button(action: action) {
             Text(dollars(amount)).font(Typo.body).monospacedDigit().foregroundStyle(Palette.ink)
                 .padding(.horizontal, 6).padding(.vertical, 3)
-                .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? Palette.hover : Color.clear))
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(hovering ? Palette.field : Color.clear))
+                .frame(minWidth: 52, alignment: .trailing)
+                .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? Palette.hover : Palette.bg))
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(hovering ? Palette.faint : Palette.field))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
