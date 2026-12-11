@@ -148,6 +148,13 @@ run("ManualTests.cardPaymentClearsCard") { ManualTests().cardPaymentClearsCard()
 run("ManualTests.markAsPaidTakesItOffTheForecast") { ManualTests().markAsPaidTakesItOffTheForecast() }
 run("ManualTests.skipAndRestore") { ManualTests().skipAndRestore() }
 run("ManualTests.statementReplacesTypedEntry") { try ManualTests().statementReplacesTypedEntry() }
+run("ManualEditChecks.loanPaymentKeepsItsCategory") { ManualEditChecks().loanPaymentKeepsItsCategory() }
+run("ManualEditChecks.otherTransfersHaveNone") { ManualEditChecks().otherTransfersHaveNone() }
+run("ManualEditChecks.importedChangesOnlyItsFiling") { ManualEditChecks().importedChangesOnlyItsFiling() }
+run("ManualEditChecks.editingKeepsItsTime") { ManualEditChecks().editingKeepsItsTime() }
+run("ManualEditChecks.transferOpensFromWhereItLeft") { ManualEditChecks().transferOpensFromWhereItLeft() }
+run("ManualEditChecks.withoutADescription") { ManualEditChecks().withoutADescription() }
+run("ManualEditChecks.linksLinesAndFindsReceipts") { ManualEditChecks().linksLinesAndFindsReceipts() }
 run("InterestTests.paidMonthlyOnDailyBalance") { InterestTests().paidMonthlyOnDailyBalance() }
 run("InvestmentTests.growsWithContributions") { InvestmentTests().growsWithContributions() }
 run("LongRangeTests.paymentsStopAtPayoff") { LongRangeTests().paymentsStopAtPayoff() }
