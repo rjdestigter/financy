@@ -275,6 +275,7 @@ run("ReadChecks.calendar") { try ReadChecks().calendar() }
 run("ReadChecks.budget") { try ReadChecks().budget() }
 run("ActChecks.offByDefault") { try ActChecks().offByDefault() }
 run("ActChecks.markPaid") { try ActChecks().markPaid() }
+run("ActChecks.markPaidFiling") { try ActChecks().markPaidFiling() }
 run("ActChecks.markTransfer") { try ActChecks().markTransfer() }
 run("ActChecks.skip") { try ActChecks().skip() }
 run("ActChecks.categorize") { try ActChecks().categorize() }
