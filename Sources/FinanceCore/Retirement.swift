@@ -886,7 +886,7 @@ extension AppData {
         }
 
         // Each year from the forecast's items, by your age on the day.
-        let last = max(age, plan.lifeExpectancy)
+        let last = plan.lastAge(today: today)
         var years: [RetirementYear] = (age...last).map { RetirementYear(age: $0, year: plan.birthday($0).year) }
         // On each person's own return: yours, then your partner's.
         var taxable = [[Double]](repeating: [0, 0], count: years.count), pensionIncome = taxable, oasBy = taxable
@@ -1043,18 +1043,18 @@ extension AppData {
         var out = forecast
         out.cashAccounts = cashAccounts.filter { $0.kind != .creditCard }.map(\.name)
         out.everyday = everydayAccount(plan)?.name
-        let end = plan.birthday(last + 1)
+        let end = plan.endDay(today: today)
         out.runsOut = p.shortfalls.first { $0 < end }
         if let first = out.runsOut {
             // Back once three months go by without a short day (the home's sold, or a pension's started). A few good
             // days after money lands, with the next bill sinking it again, isn't back.
             let stop = min(end, p.through)
-            var last = first
-            for day in p.shortfalls.sorted() where day > last && day < stop {
-                if last.days(until: day) > 90 { break }
-                last = day
+            var lastShort = first
+            for day in p.shortfalls.sorted() where day > lastShort && day < stop {
+                if lastShort.days(until: day) > 90 { break }
+                lastShort = day
             }
-            if last.adding(days: 90) < stop { out.backAt = plan.age(on: last.adding(days: 1)) }
+            if lastShort.adding(days: 90) < stop { out.backAt = plan.age(on: lastShort.adding(days: 1)) }
         }
         return out
     }
