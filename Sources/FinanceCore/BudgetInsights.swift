@@ -342,7 +342,7 @@ extension BudgetEngine {
     /// Bills paid this month for more than they were scheduled for, most over first. A bill with a template is held
     /// to its estimate as it stood before that bill came in, not to the bill itself. One paid for less, one with
     /// nothing scheduled, or a difference under a dollar isn't listed. With `categories`, only bills filed under one
-    /// of them.
+    /// of them, or under nothing: one with no category shows nowhere else on the Budget.
     public static func billsOver(_ data: AppData, month: Day, categories: Set<UUID>? = nil) -> [BillOverrun] {
         let first = month.firstOfMonth, last = month.lastOfMonth
         let mortgageAccounts = Set(data.accounts.filter { $0.kind == .mortgage }.map(\.id))
@@ -354,8 +354,8 @@ extension BudgetEngine {
             guard let r = data.rule(t.ruleID), let due = t.fulfills, r.direction == .expense, !r.isEstimate,
                   r.asNeeded != true, r.wholeBalance != true, savings[r.id] == nil else { continue }
             if let categories {
-                let filed = t.allocations.contains { $0.categoryID.map(categories.contains) ?? false }
-                guard filed || r.categoryID.map(categories.contains) == true else { continue }
+                let filed = Set(t.allocations.compactMap(\.categoryID) + [r.categoryID].compactMap { $0 })
+                guard filed.isEmpty || !filed.isDisjoint(with: categories) else { continue }
             }
             let key = "\(r.id)|\(due)"
             paid[key, default: (r, due, 0, 0)].paid += -t.amount

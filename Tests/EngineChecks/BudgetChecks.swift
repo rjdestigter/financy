@@ -365,6 +365,11 @@ extension BudgetPlanChecks {
         // Only the categories asked about, and only this month.
         expect(BudgetEngine.billsOver(h.data, month: today, categories: [h.hobbies]).isEmpty)
         expect(BudgetEngine.billsOver(h.data, month: today, categories: [h.phone]).count == 1)
+        // One with no category is always among them: it shows nowhere else on the Budget.
+        var unfiled = h.data
+        for i in unfiled.rules.indices where unfiled.rules[i].name == "Phone" { unfiled.rules[i].categoryID = nil }
+        for i in unfiled.transactions.indices where unfiled.transactions[i].payee == "Phone" { unfiled.transactions[i].categoryID = nil }
+        expect(BudgetEngine.billsOver(unfiled, month: today, categories: [h.hobbies]).map(\.name) == ["Phone"], "a bill with no category")
         expect(BudgetEngine.billsOver(h.data, month: Day(2026, 11, 1)).isEmpty)
 
         // A bill with a template is held to its estimate, not to the bill that came in.
