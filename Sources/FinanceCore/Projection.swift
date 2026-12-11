@@ -201,13 +201,14 @@ public enum ProjectionEngine {
         let sale = planned.flatMap { $0.date <= through ? $0 : nil }
         let saleStops = Set(planned?.sale.stops ?? [])
 
-        // With a plan, your own transfers out of investments into a bank account are the withdrawals.
-        func isOwnDraw(from: UUID, to: UUID?) -> Bool {
-            plan != nil && accounts[from]?.kind == .investment && to.flatMap { accounts[$0] }?.kind.isCash == true
+        // With a plan, your own withdrawals from an RRSP, RRIF, LIF or FHSA count toward the year's minimum.
+        func isOwnDraw(_ r: RecurringRule) -> Bool {
+            guard plan != nil, r.direction != .income, let from = accounts[r.accountID], from.taxedWithdrawals else { return false }
+            return MoneyOut.way(from: from, to: r.direction == .transfer ? r.toAccountID.flatMap { accounts[$0] } : nil) == .withdrawal
         }
         // They count toward their year's minimum whenever they fall, so also the ones in the forecast's last year that
         // come after the forecast itself ends.
-        var ownAfterEnd: [(from: UUID, year: Int, gross: Cents)] = []
+        var ownAfterEnd: [(from: UUID, to: UUID?, on: Day, gross: Cents)] = []
         let lastYearEnd = Day(through.year, 12, 31)
 
         // 1. Recurring rules. Pay deposits follow the pay calculator; items set to rise grow each year.
@@ -221,7 +222,7 @@ public enum ProjectionEngine {
             let rrspID = r.id == data.payroll?.ruleID ? "payrollRRSP" : "payrollRRSP|\(r.id)"
             // A utility bill: the bill's own amount once it's arrived, otherwise the template's estimate.
             let received = r.amountFromBills ? r.billsByPayment(calendar: cal) : [:]
-            let ownDraw = r.direction == .transfer && isOwnDraw(from: r.accountID, to: r.toAccountID)
+            let ownDraw = isOwnDraw(r)
             for o in r.schedule.occurrences(from: lookBack, through: ownDraw ? lastYearEnd : through, calendar: cal) {
                 if let planned, saleStops.contains(r.id), o.actual >= planned.date { continue }
                 var e = r.expectedPayment(on: o.nominal, received: received, inflation: inflation)
@@ -247,7 +248,7 @@ public enum ProjectionEngine {
                     // Past the end: only counted toward the year's minimum.
                     let id = "\(r.id)|\(o.nominal)"
                     if amt > 0, !fulfilled.contains(id), !skipKeys.contains(id) {
-                        ownAfterEnd.append((r.accountID, o.actual.year, amt))
+                        ownAfterEnd.append((r.accountID, r.direction == .transfer ? r.toAccountID : nil, o.actual, amt))
                     }
                     continue
                 }
@@ -379,24 +380,6 @@ public enum ProjectionEngine {
 
         items.sort { ($0.date, $0.amount > 0 ? 0 : 1, $0.name) < ($1.date, $1.amount > 0 ? 0 : 1, $1.name) }
 
-        // 3b. Payments into a loan stop once it's paid off; the last one covers only what's left.
-        for loan in data.accounts where loan.kind == .loan {
-            var owed = -(start[loan.id] ?? loan.balance)
-            var drop = Set<String>()
-            for i in items.indices {
-                let it = items[i]
-                if it.accountID == loan.id { owed -= it.amount; continue }
-                guard it.toAccountID == loan.id, it.amount < 0 else { continue }
-                if owed <= 0 { drop.insert(it.id); continue }
-                if -it.amount > owed {
-                    items[i].amount = -owed
-                    items[i].detail = "Final payment"
-                }
-                owed += items[i].amount
-            }
-            if !drop.isEmpty { items.removeAll { drop.contains($0.id) } }
-        }
-
         // 3c. Retirement income from the plan: CPP, OAS and pensions, paid into the everyday account each month.
         let nDays = today.days(until: through)
         var r = RetirementForecastState()
@@ -475,29 +458,35 @@ public enum ProjectionEngine {
             items.sort { ($0.date, $0.amount > 0 ? 0 : 1, $0.name) < ($1.date, $1.amount > 0 ? 0 : 1, $1.name) }
         }
 
-        // 3e. With a plan, your own withdrawals (`isOwnDraw`) in the forecast: tax is held back from an RRSP's (or
-        //     RRIF's, LIF's or FHSA's), and they count toward the year's income. That's worked out on each one's day,
-        //     once the year's minimum is known.
-        var ownDraws: [Int: [Int]] = [:]
-        for x in ownAfterEnd { r.out.schedule(x.gross, from: x.from, year: x.year) }
-        if plan != nil {
-            for i in items.indices {
-                let it = items[i]
-                guard it.isTransfer, it.amount < 0, case .rule = it.source, isOwnDraw(from: it.accountID, to: it.toAccountID) else { continue }
-                let day = today.days(until: it.date)
-                if day >= 0 && day <= nDays {
-                    ownDraws[day, default: []].append(i)
-                    r.out.schedule(-it.amount, from: it.accountID, year: it.date.year)
-                }
-            }
+        // 3e. What's scheduled to leave an investment or a registered account, or go into a loan, isn't known until its
+        //     day: what's there, what a LIF's yearly maximum allows, the tax held back, and what's left of the loan.
+        var leaving: [Int: [Int]] = [:]
+        // What each withdrawal of yours is counted on for, toward its year's minimum: for a loan, what will be left on it.
+        var announced: [Int: Cents] = [:]
+        var owed = Dictionary(data.accounts.filter { $0.kind == .loan }.map { ($0.id, max(0, -(start[$0.id] ?? $0.balance))) }, uniquingKeysWith: { a, _ in a })
+        func counted(_ gross: Cents, from: UUID, to: UUID?, on d: Day) -> Cents {
+            var gross = gross
+            if let to, let left = owed[to] { gross = min(gross, left); owed[to] = left - gross }
+            guard plan != nil, let a = accounts[from], a.taxedWithdrawals, MoneyOut.way(from: a, to: to.flatMap { accounts[$0] }) == .withdrawal else { return 0 }
+            r.out.schedule(gross, from: from, year: d.year)
+            return gross
         }
+        for i in items.indices {
+            let it = items[i], day = today.days(until: it.date)
+            guard it.amount < 0, day >= 0, day <= nDays, let from = accounts[it.accountID] else { continue }
+            guard from.stopsAtZero || it.toAccountID.flatMap({ owed[$0] }) != nil else { continue }
+            leaving[day, default: []].append(i)
+            announced[i] = counted(-it.amount, from: from.id, to: it.toAccountID, on: it.date)
+        }
+        for x in ownAfterEnd.sorted(by: { $0.on < $1.on }) { _ = counted(x.gross, from: x.from, to: x.to, on: x.on) }
 
         // 4. Daily balances, a day at a time across the accounts. Transfers credit the destination too.
         var daily: [UUID: [BalancePoint]] = [:]
         let list = data.accounts.filter { $0.kind != .mortgage }
         let slot = Dictionary(list.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         var delta = [[Cents]](repeating: [Cents](repeating: 0, count: nDays + 1), count: list.count)
-        for it in items {
+        let later = Set(leaving.values.joined())
+        for (x, it) in items.enumerated() where !later.contains(x) {
             let i = today.days(until: it.date)
             guard i >= 0, i <= nDays else { continue }
             if let k = slot[it.accountID] { delta[k][i] += it.amount }
@@ -506,6 +495,10 @@ public enum ProjectionEngine {
         var made: [ProjectedItem] = []
         let saleIndex = sale.map { today.days(until: $0.date) }
         let intoSlot = r.into.flatMap { slot[$0] }
+        // A bill still has to be paid when the account it's paid from can't: it comes out of the everyday account.
+        // With no account that can go below zero, it's left unpaid and the day is short.
+        let canPay = list.indices.filter { list[$0].kind.isCash && !list[$0].stopsAtZero }
+        let otherwise = canPay.first { $0 == intoSlot } ?? canPay.first { list[$0].kind == .chequing } ?? canPay.first
         let saleInto: UUID? = plan.flatMap { data.homeSaleAccount($0)?.id }
         let saleSlot = saleInto.flatMap { slot[$0] }
 
@@ -557,9 +550,11 @@ public enum ProjectionEngine {
         } ?? []
         // A LIF's yearly maximum, from what's in it as each year starts (this year's from today).
         let maximums: [Int] = plan == nil ? [] : list.indices.filter { list[$0].registration?.hasMaximum == true }
-        func setMaximums(_ d: Day) {
+        /// Each year's minimum and maximum, from what's in the account as it starts, by its owner's age then.
+        func startYear(_ d: Day, _ bal: [Cents], _ out: inout MoneyOut) {
             guard let plan else { return }
-            for k in maximums { r.out.setMaximum(of: list[k], holding: bal[k], on: d, plan: plan) }
+            for m in minimums where d.year >= m.from && d > today { out.setMinimum(of: list[m.k], holding: bal[m.k], on: d, plan: plan) }
+            for k in maximums { out.setMaximum(of: list[k], holding: bal[k], on: d, plan: plan) }
         }
         let minimumDay = min(max(plan?.moves?.day ?? 1, 1), 28)
 
@@ -580,16 +575,54 @@ public enum ProjectionEngine {
                           accountID: a.id, amount: -taken.held, toAccountID: nil, categoryID: data.categoryID(role: .incomeTax),
                           source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil)
         }
+        /// What came of taking money out of an account: `paidOff`, it covered what was left of a loan; `by`, the
+        /// account it came out of. That's the everyday account for a bill this one couldn't pay, and nil when no account could.
+        typealias Passed = (taken: MoneyOut.Taken, paidOff: Bool, by: Int?)
+        /// Takes money out of an account on its day, and puts what arrives where it goes. No more goes into a loan than
+        /// what's owed on it.
+        func pass(_ wanted: Cents, from f: Int, to t: Int?, _ bal: inout [Cents], _ out: inout MoneyOut, year: Int, announced: Cents? = nil) -> Passed {
+            let a = list[f], b = t.map { list[$0] }, owed = b?.kind == .loan ? max(0, -bal[t!]) : nil
+            guard owed != 0 else {
+                if let announced { out.schedule(-announced, from: a.id, year: year) }
+                return (MoneyOut.Taken(gross: 0), false, f)
+            }
+            let before = out
+            var taken = out.take(wanted, from: a, to: b, holding: bal[f], year: year, announced: announced), paidOff = false
+            if let owed, taken.net > owed {
+                out = before
+                taken = out.pay(owed, from: a, to: b, holding: bal[f], year: year, announced: announced)
+                paidOff = true
+            }
+            bal[f] -= taken.gross
+            if let t { bal[t] += taken.net }
+            return (taken, paidOff, f)
+        }
+        /// The scheduled item `i` that leaves an investment or goes into a loan (`leaving`), on its day. Your own transfer
+        /// brings what's left after tax, but a bill, a card or a mortgage has to be paid in full.
+        func pass(_ i: Int, _ bal: inout [Cents], _ out: inout MoneyOut, year: Int) -> Passed {
+            let it = items[i], counted = announced[i] ?? 0
+            let f = slot[it.accountID]!, t = it.toAccountID.flatMap { slot[$0] }, wanted = -it.amount
+            if it.isTransfer, case .rule = it.source { return pass(wanted, from: f, to: t, &bal, &out, year: year, announced: counted) }
+            let before = out
+            var taken = out.pay(wanted, from: list[f], to: t.map { list[$0] }, holding: bal[f], year: year, announced: counted)
+            let by = taken.net == wanted ? f : otherwise
+            if taken.net < wanted {
+                out = before
+                out.schedule(-counted, from: it.accountID, year: year)
+                taken = MoneyOut.Taken(gross: 0)
+            }
+            if let by {
+                bal[by] -= by == f ? taken.gross : wanted
+                if let t { bal[t] += wanted }
+            }
+            return (taken, false, by)
+        }
         /// Makes a transfer with no set amount, once it's known: up to `wanted`, less any tax held back. A skipped one
         /// is listed with what it would move, and the money stays where it is. Gives what left the account.
         func move(_ wanted: Cents, by n: Need, on d: Day, nominal: Day, detail: (_ gross: Cents) -> String) -> Cents {
             let a = list[n.from], id = "\(n.rule.id)|\(nominal)", skipped = skipKeys.contains(id)
-            // Into a bank account it's a withdrawal; into another investment it isn't.
-            var taken = MoneyOut.Taken(gross: wanted)
-            if list[n.to].kind.isCash {
-                if skipped { var copy = r.out; taken = copy.take(wanted, from: a, year: d.year) }
-                else { taken = r.take(wanted, from: a, on: d, plan: plan) }
-            }
+            var after = bal, out = r.out
+            let taken = pass(wanted, from: n.from, to: n.to, &after, &out, year: d.year).taken
             guard taken.gross > 0 else { return 0 }
             let arrives = skipped ? taken.gross : taken.net
             let item = ProjectedItem(id: id, date: d, nominal: nominal, name: n.rule.name,
@@ -597,34 +630,90 @@ public enum ProjectionEngine {
                                      accountID: a.id, amount: -arrives, toAccountID: list[n.to].id, categoryID: n.rule.categoryID,
                                      source: .rule(n.rule.id), isEstimate: true, isTransfer: true, isLate: false, movedReason: nil)
             if skipped { skippedItems.append(item); return 0 }
-            bal[n.from] -= taken.gross
-            bal[n.to] += taken.net
+            bal = after
+            r.out = out
+            r.count(taken, from: a, on: d, plan: plan)
             made.append(item)
             if taken.held > 0 { made.append(heldBack(taken, id: id, from: a, on: d, nominal: nominal, name: n.rule.name)) }
             return taken.gross
         }
-
-        /// The lowest `c` gets after today (day `i`) through day `end`, by what's scheduled, with `taking` out of
-        /// account `k` today first. Your own withdrawals ahead are in `delta` as scheduled, so what won't arrive of them
-        /// (what's over a LIF's yearly maximum, and tax held back) is taken off here, as it will be on their day.
-        func lowest(_ c: Int, after i: Int, through end: Int, taking: (k: Int, gross: Cents)? = nil) -> Cents {
-            var low = bal[c], run = bal[c]
-            guard end > i else { return low }
-            var out = r.out
-            if let taking { _ = out.take(taking.gross, from: list[taking.k], year: today.adding(days: i).year) }
-            for j in (i + 1)...end {
-                run += delta[c][j]
-                for x in ownDraws[j] ?? [] {
-                    guard let k = slot[items[x].accountID] else { continue }
-                    let taken = out.take(-items[x].amount, from: list[k], year: today.adding(days: j).year)
-                    if items[x].toAccountID.flatMap({ slot[$0] }) == c { run -= -items[x].amount - taken.net }
+        /// GIS and the province's supplement due on a day, by the year before's income: once it's all in the forecast,
+        /// and until then next year's as scheduled.
+        func supplements(on d: Day, _ r: RetirementForecastState) -> [(who: Int, key: String, name: String, amount: Cents)] {
+            guard d.day == 27, !seniors.isEmpty else { return [] }
+            let gets = seniors.map { $0.oas($0.plan.age(on: d)) > 0 }
+            guard gets.contains(true) else { return [] }
+            let year = d.year - 1
+            let test = year <= today.year ? firstTest : (tests[year] ?? r.testIncome(year: year, today: today))
+            let people = test.prefix(seniors.count)
+            let income = max(0, people.reduce(0) { $0 + $1.net - SeniorsSupplements.payExempt($1.pay) })
+            let alberta = max(0, people.reduce(0) { $0 + $1.net - min($1.pay, 3_600) })
+            var out: [(who: Int, key: String, name: String, amount: Cents)] = []
+            for (who, getsOAS) in gets.enumerated() where getsOAS {
+                let h: Pensioners = seniors.count == 1 ? .single : gets.allSatisfy { $0 } ? .both : .one
+                let gis = SeniorsSupplements.gis(income: income, h)
+                let province = SeniorsSupplements.provincial(data.settings.home, income: income, albertaIncome: alberta, h, gis: gis)
+                for (key, name, monthly) in [("GIS", "GIS", gis), ("Supplement", province?.name ?? "", province?.monthly ?? 0)] where monthly > 0 {
+                    let amount = Cents((monthly * 100 * r.inflated(d, today)).rounded())
+                    if amount > 0 { out.append((who, key, name, amount)) }
                 }
-                low = min(low, run)
+            }
+            return out
+        }
+
+        /// What selling the home brings in, after its costs and what's left on the mortgage.
+        func homeSale(_ sale: (date: Day, sale: HomeSale), at price: Cents) -> (costs: Cents, owed: Cents, proceeds: Cents) {
+            let costs = Cents((Double(price) * sale.sale.sellingCosts).rounded())
+            let owed = mortgage.flatMap { mp in mp.payoffDate.map { $0 > sale.date } ?? true
+                ? (mp.rows.last { $0.date <= sale.date }?.balance ?? data.mortgage?.balance) : nil } ?? 0
+            return (costs, owed, max(0, price - costs - owed))
+        }
+
+        /// The lowest `c` gets after today (day `i`) through day `end`, with everything that will come in and go out by
+        /// then, worked out on a copy the way its own day will: what's scheduled, whole-balance transfers, each year's
+        /// minimum, GIS and a home sale. `taking`: out of account `k` today first. Other as-needed transfers aren't in it, as what
+        /// they move depends on this.
+        func lowest(_ c: Int, after i: Int, through end: Int, taking: (k: Int, gross: Cents)? = nil) -> Cents {
+            var bal = bal, r = r
+            var low = bal[c]
+            guard end > i else { return low }
+            /// What's taken counts as income too, which the next year's GIS goes by.
+            func count(_ p: Passed, from k: Int, on d: Day) { r.count(p.taken, from: list[k], on: d, plan: plan) }
+            if let taking {
+                let d = today.adding(days: i)
+                count(pass(taking.gross, from: taking.k, to: c, &bal, &r.out, year: d.year), from: taking.k, on: d)
+                bal[c] = low
+            }
+            for j in (i + 1)...end {
+                let d = today.adding(days: j)
+                if d.month == 1 && d.day == 1 { startYear(d, bal, &r.out) }
+                for k in list.indices { bal[k] += delta[k][j] }
+                if let sale, j == saleIndex, let home = slot[sale.sale.homeAccountID], bal[home] > 0 {
+                    let proceeds = homeSale(sale, at: bal[home]).proceeds
+                    bal[home] = 0
+                    if let saleSlot { bal[saleSlot] += proceeds }
+                }
+                for x in leaving[j] ?? [] { count(pass(x, &bal, &r.out, year: d.year), from: slot[items[x].accountID]!, on: d) }
+                for n in wholes where bal[n.from] > 0 {
+                    guard let nominal = n.days[j], !skipKeys.contains("\(n.rule.id)|\(nominal)") else { continue }
+                    count(pass(bal[n.from], from: n.from, to: n.to, &bal, &r.out, year: d.year), from: n.from, on: d)
+                }
+                if intoSlot != nil {
+                    for x in supplements(on: d, r) { bal[c] += x.amount }
+                    if d.day == minimumDay {
+                        for m in minimums where bal[m.k] > 0 {
+                            let due = min(r.out.minimumDue(from: list[m.k], on: d), bal[m.k])
+                            if due > 0 { count(pass(due, from: m.k, to: c, &bal, &r.out, year: d.year), from: m.k, on: d) }
+                        }
+                    }
+                }
+                low = min(low, bal[c])
             }
             return low
         }
 
-        setMaximums(today)
+        startYear(today, bal, &r.out)
+        var gone = Set<String>()
         for i in 0...nDays {
             let d = today.adding(days: i)
             // Last year's tax, less what was held back, is known once the year's over; it's settled on April 30.
@@ -634,40 +723,13 @@ public enum ProjectionEngine {
                 let j = today.days(until: it.date)
                 if j <= nDays { delta[k][j] += it.amount }
             }
-            // Each year's minimum, from what's in the account as it starts, by its owner's age then.
-            if d.month == 1 && d.day == 1, let plan {
-                for m in minimums where d.year >= m.from {
-                    r.out.setMinimum(of: list[m.k], holding: bal[m.k], on: d, plan: plan)
-                }
-                setMaximums(d)
-            }
-            // Your own withdrawals today: tax held back on what's beyond the year's minimum, and no more out of a LIF
-            // than its yearly maximum lets out.
-            if let plan, let own = ownDraws[i] {
-                for j in own {
-                    let it = items[j]
-                    guard let k = slot[it.accountID], let t = it.toAccountID.flatMap({ slot[$0] }) else { continue }
-                    let wanted = -it.amount, taken = r.take(wanted, from: list[k], on: d, plan: plan, isScheduled: true)
-                    delta[k][i] += wanted - taken.gross
-                    delta[t][i] -= wanted - taken.net
-                    let detail = [it.detail.isEmpty ? nil : it.detail,
-                                  taken.gross < wanted ? "Cut to what's left of the LIF's yearly maximum" : nil, taken.note]
-                        .compactMap { $0 }.joined(separator: " · ")
-                    if taken.held > 0 { made.append(heldBack(taken, id: it.id, from: list[k], on: it.date, nominal: it.nominal, name: it.name)) }
-                    items[j].amount = -taken.net
-                    items[j].detail = detail
-                }
-            }
+            if d.month == 1 && d.day == 1 && i > 0 { startYear(d, bal, &r.out) }
             // What's scheduled, account by account.
             for k in list.indices {
                 let a = list[k]
                 bal[k] += delta[k][i]
                 if let sale, a.id == sale.sale.homeAccountID, i == saleIndex, bal[k] > 0 {
-                    let price = bal[k]
-                    let costs = Cents((Double(price) * sale.sale.sellingCosts).rounded())
-                    let owed = mortgage.flatMap { mp in mp.payoffDate.map { $0 > sale.date } ?? true
-                        ? (mp.rows.last { $0.date <= sale.date }?.balance ?? data.mortgage?.balance) : nil } ?? 0
-                    let proceeds = max(0, price - costs - owed)
+                    let price = bal[k], (costs, owed, proceeds) = homeSale(sale, at: price)
                     bal[k] = 0
                     accrued[k] = 0
                     made.append(ProjectedItem(id: "retire|HomeSold|\(sale.date)", date: sale.date, nominal: sale.date,
@@ -685,8 +747,29 @@ public enum ProjectionEngine {
                     }
                 }
             }
-            // Whole-balance transfers: everything in the account goes. Out of an RRSP into a bank account it's a
-            // withdrawal, with tax held back; into another investment it isn't.
+            // What's scheduled to leave an investment or go into a loan, now that it's known what's there.
+            var unpaid = false
+            for j in leaving[i] ?? [] {
+                let it = items[j], a = accounts[it.accountID]!
+                let (taken, paidOff, by) = pass(j, &bal, &r.out, year: d.year)
+                guard let by else { gone.insert(it.id); unpaid = true; continue }
+                if list[by].id != a.id {
+                    items[j].accountID = list[by].id
+                    items[j].detail = [it.detail, "\(a.name) can't pay it"].filter { !$0.isEmpty }.joined(separator: " · ")
+                    continue
+                }
+                guard taken.net > 0 else { gone.insert(it.id); continue }
+                r.count(taken, from: a, on: d, plan: plan)
+                let why: String? = switch taken.cut {
+                case .empty: "What's left in \(a.name)"
+                case .yearlyMaximum: "Cut to what's left of the LIF's yearly maximum"
+                case nil: nil
+                }
+                items[j].amount = -taken.net
+                items[j].detail = [paidOff ? "Final payment" : it.detail, why ?? "", taken.note ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+                if taken.held > 0 { made.append(heldBack(taken, id: it.id, from: a, on: it.date, nominal: it.nominal, name: it.name)) }
+            }
+            // Whole-balance transfers: everything in the account goes.
             for n in wholes {
                 guard let nominal = n.days[i], bal[n.from] > 0 else { continue }
                 let all = bal[n.from], a = list[n.from]
@@ -699,7 +782,33 @@ public enum ProjectionEngine {
                     accrued[n.from] = 0
                 }
             }
-            // As-needed transfers, once the day's scheduled money is in: each looks at the month ahead in the everyday
+            if let plan, let into = r.into, let c = intoSlot {
+                let supplements = supplements(on: d, r)
+                if !supplements.isEmpty, d.year - 1 > today.year, tests[d.year - 1] == nil { tests[d.year - 1] = r.testIncome(year: d.year - 1, today: today) }
+                for x in supplements {
+                    bal[c] += x.amount
+                    made.append(ProjectedItem(id: "retire|\(x.key)|\(x.who == 1 ? "partner|" : "")\(d)", date: d, nominal: d,
+                                              name: x.who == 1 ? plan.partnerItem(x.name) : x.name,
+                                              detail: "Not taxed; by the year before's income, from your retirement plan",
+                                              accountID: into, amount: x.amount, toAccountID: nil,
+                                              categoryID: data.categories.first { $0.isIncome && $0.name == "Other income" }?.id,
+                                              source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
+                }
+                // What's needed for the year's minimum to be on track, after today's withdrawals.
+                for m in minimums where d.day == minimumDay && bal[m.k] > 0 {
+                    let a = list[m.k], due = min(r.out.minimumDue(from: a, on: d), bal[m.k])
+                    guard due > 0 else { continue }
+                    let taken = pass(due, from: m.k, to: c, &bal, &r.out, year: d.year).taken, id = "\(a.id)|\(d)|minimum"
+                    r.count(taken, from: a, on: d, plan: plan)
+                    made.append(ProjectedItem(id: "retire|draw|\(id)", date: d, nominal: d, name: "\(a.name) withdrawal",
+                                              detail: (["Part of the year's minimum, from your retirement plan"] + [taken.note].compactMap { $0 })
+                                                  .joined(separator: " · "),
+                                              accountID: a.id, amount: -taken.net, toAccountID: into, categoryID: nil, source: .retirement,
+                                              isEstimate: true, isTransfer: true, isLate: false, movedReason: nil))
+                    if taken.held > 0 { made.append(heldBack(taken, id: id, from: a, on: d, nominal: d, name: "the \(a.name) withdrawal")) }
+                }
+            }
+            // As-needed transfers, once the day's other money is in: each looks at the month ahead in the everyday
             // account and moves what brings its lowest point to the comfortable amount, or takes what's above it.
             if let c = intoSlot {
                 for n in needs {
@@ -727,51 +836,7 @@ public enum ProjectionEngine {
                     }
                 }
             }
-            if d.day == 27, let plan, let c = intoSlot, !seniors.isEmpty {
-                let gets = seniors.map { $0.oas($0.plan.age(on: d)) > 0 }
-                if gets.contains(true) {
-                    // The year before, once it's all in the forecast; until then, next year's as scheduled.
-                    let year = d.year - 1
-                    let test = year <= today.year ? firstTest : (tests[year] ?? r.testIncome(year: year, today: today))
-                    if year > today.year { tests[year] = test }
-                    let people = test.prefix(seniors.count)
-                    let income = max(0, people.reduce(0) { $0 + $1.net - SeniorsSupplements.payExempt($1.pay) })
-                    let alberta = max(0, people.reduce(0) { $0 + $1.net - min($1.pay, 3_600) })
-                    for (who, getsOAS) in gets.enumerated() where getsOAS {
-                        let h: Pensioners = seniors.count == 1 ? .single : gets.allSatisfy { $0 } ? .both : .one
-                        let gis = SeniorsSupplements.gis(income: income, h)
-                        let province = SeniorsSupplements.provincial(data.settings.home, income: income, albertaIncome: alberta, h, gis: gis)
-                        for (key, name, monthly) in [("GIS", "GIS", gis), ("Supplement", province?.name ?? "", province?.monthly ?? 0)] where monthly > 0 {
-                            let amount = Cents((monthly * 100 * r.inflated(d, today)).rounded())
-                            guard amount > 0 else { continue }
-                            bal[c] += amount
-                            made.append(ProjectedItem(id: "retire|\(key)|\(who == 1 ? "partner|" : "")\(d)", date: d, nominal: d,
-                                                      name: who == 1 ? plan.partnerItem(name) : name,
-                                                      detail: "Not taxed; by the year before's income, from your retirement plan",
-                                                      accountID: list[c].id, amount: amount, toAccountID: nil,
-                                                      categoryID: data.categories.first { $0.isIncome && $0.name == "Other income" }?.id,
-                                                      source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
-                        }
-                    }
-                }
-            }
-            // What's needed for the year's minimum to be on track, after today's withdrawals.
-            if d.day == minimumDay, let into = r.into, let c = intoSlot {
-                for m in minimums where bal[m.k] > 0 {
-                    let a = list[m.k], due = min(r.out.minimumDue(from: a, on: d), bal[m.k])
-                    guard due > 0 else { continue }
-                    let taken = r.take(due, from: a, on: d, plan: plan), id = "\(a.id)|\(d)|minimum"
-                    bal[m.k] -= taken.gross
-                    bal[c] += taken.net
-                    made.append(ProjectedItem(id: "retire|draw|\(id)", date: d, nominal: d, name: "\(a.name) withdrawal",
-                                              detail: (["Part of the year's minimum, from your retirement plan"] + [taken.note].compactMap { $0 })
-                                                  .joined(separator: " · "),
-                                              accountID: a.id, amount: -taken.net, toAccountID: into, categoryID: nil, source: .retirement,
-                                              isEstimate: true, isTransfer: true, isLate: false, movedReason: nil))
-                    if taken.held > 0 { made.append(heldBack(taken, id: id, from: a, on: d, nominal: d, name: "the \(a.name) withdrawal")) }
-                }
-            }
-            if spendable.reduce(0, { $0 + bal[$1] }) < 0 { shortDays.append(d) }
+            if unpaid || spendable.reduce(0, { $0 + bal[$1] }) < 0 { shortDays.append(d) }
             // Interest, and the day's closing balances.
             let monthEnd = d.day == Day.daysIn(d.year, d.month)
             for k in list.indices {
@@ -790,6 +855,7 @@ public enum ProjectionEngine {
             }
         }
         for k in list.indices { daily[list[k].id] = points[k] }
+        if !gone.isEmpty { items.removeAll { gone.contains($0.id) } }
         if !made.isEmpty {
             items += made
             items.sort { ($0.date, $0.amount > 0 ? 0 : 1, $0.name) < ($1.date, $1.amount > 0 ? 0 : 1, $1.name) }
@@ -899,22 +965,18 @@ struct RetirementForecastState {
         pow(1 + (plan?.inflation ?? 0), max(0, Double(today.days(until: d)) / 365.25))
     }
 
-    /// Takes money out of `a` into a bank account on `d` (see `MoneyOut.take`), and counts it toward the year's income.
-    /// From an RRSP, RRIF, LIF or FHSA it's all income (pension income from 65 for the first three); from investments
-    /// outside a plan, a quarter of it, for the growth in them. It goes on its owner's return, half on each for a joint
-    /// account.
-    mutating func take(_ wanted: Cents, from a: Account, on d: Day, plan: RetirementPlan?, isScheduled: Bool = false) -> MoneyOut.Taken {
-        let y = d.year, taken = out.take(wanted, from: a, year: y, isScheduled: isScheduled)
+    /// Counts a withdrawal from `a` on `d` (see `MoneyOut.take`) toward the year's income. From an RRSP, RRIF, LIF or
+    /// FHSA it's all income (pension income from 65 for the first three); from investments outside a plan, a quarter of
+    /// it, for the growth in them. It goes on its owner's return, half on each for a joint account.
+    mutating func count(_ taken: MoneyOut.Taken, from a: Account, on d: Day, plan: RetirementPlan?) {
+        guard taken.isWithdrawal, taken.gross > 0, a.taxedShare > 0 else { return }
+        let y = d.year, income = a.taxedWithdrawals ? taken.gross : taken.gross / 4
         func part(_ c: Cents, _ share: Double) -> Cents { share == 1 ? c : Cents((Double(c) * share).rounded()) }
         let pension = a.registration?.isPensionIncome == true && plan.map({ $0.age(of: a.holder, on: d) >= 65 }) == true
-        if a.taxedShare > 0 {
-            let income = a.taxedWithdrawals ? taken.gross : taken.gross / 4
-            for (who, share) in plan?.returns(a.holder) ?? [(0, 1)] {
-                add(who, y, taxed: true) { $0.taxable += part(income, share); if pension { $0.pension += part(income, share) } }
-            }
+        for (who, share) in plan?.returns(a.holder) ?? [(0, 1)] {
+            add(who, y, taxed: true) { $0.taxable += part(income, share); if pension { $0.pension += part(income, share) } }
         }
         withheld[y, default: 0] += taken.held
-        return taken
     }
 
     /// A retired year's tax, less what was held back, paid (or refunded) on April 30 of the next year. Nil when the

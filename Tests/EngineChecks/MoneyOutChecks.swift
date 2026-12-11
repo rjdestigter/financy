@@ -6,6 +6,7 @@ struct MoneyOutChecks {
     /// Born January 1, 1956, so 71 in 2027.
     let plan = RetirementPlan(birth: Day(1956, 1, 1), retireAge: 60, lifeExpectancy: 90, cppAt65: 0, cppStartAge: 70, oasStartAge: 70, yearsInCanada: 0)
     let newYear = Day(2027, 1, 1)
+    let chequing = Account(name: "Chequing", kind: .chequing, balance: 0, balanceDate: Day(2027, 1, 1))
 
     func account(_ registration: Registration?) -> Account {
         var a = Account(name: "Pot", kind: .investment, balance: 10_000_000, balanceDate: newYear)
@@ -17,7 +18,7 @@ struct MoneyOutChecks {
     func taxHeldBack() {
         for (registration, held) in [(Registration.rrsp, 200_000), (.rrif, 200_000), (.lif, 200_000), (.fhsa, 200_000), (.tfsa, 0), (nil, 0)] as [(Registration?, Cents)] {
             var out = MoneyOut()
-            let t = out.take(1_000_000, from: account(registration), year: 2027)
+            let t = out.take(1_000_000, from: account(registration), to: chequing, holding: 10_000_000, year: 2027)
             expect(t.gross == 1_000_000 && t.held == held && t.net == 1_000_000 - held, "\(String(describing: registration)): \(t)")
         }
     }
@@ -30,11 +31,11 @@ struct MoneyOutChecks {
         out.setMinimum(of: rrif, holding: 10_000_000, on: newYear, plan: plan)
         let minimum = Cents((10_000_000 * RetirementRules.rrifFactor(age: 71)).rounded())
         let needed = out.gross(for: 1_000_000, from: rrif, holding: 10_000_000, year: 2027)
-        let taken = out.take(needed, from: rrif, year: 2027)
+        let taken = out.take(needed, from: rrif, to: chequing, holding: 10_000_000, year: 2027)
         expect(taken.net == 1_000_000 && taken.held == RetirementDrawdown.withholding(needed - minimum) && taken.held > 0, "\(taken), minimum \(minimum)")
-        let more = out.take(100_000, from: rrif, year: 2027)
+        let more = out.take(100_000, from: rrif, to: chequing, holding: 10_000_000, year: 2027)
         expect(more.held == RetirementDrawdown.withholding(100_000), "the minimum only counts once: \(more)")
-        let next = out.take(100_000, from: rrif, year: 2028)
+        let next = out.take(100_000, from: rrif, to: chequing, holding: 10_000_000, year: 2028)
         expect(next.held == RetirementDrawdown.withholding(100_000), "and only in its own year: \(next)")
     }
 
@@ -44,7 +45,7 @@ struct MoneyOutChecks {
         var out = MoneyOut()
         out.setMaximum(of: lif, holding: 10_000_000, on: newYear, plan: plan)
         let most = Cents((10_000_000 * RetirementRules.lifMaximumFactor(age: 71)).rounded())
-        let first = out.take(500_000, from: lif, year: 2027), second = out.take(5_000_000, from: lif, year: 2027), third = out.take(1, from: lif, year: 2027)
+        let first = out.take(500_000, from: lif, to: chequing, holding: 10_000_000, year: 2027), second = out.take(5_000_000, from: lif, to: chequing, holding: 10_000_000, year: 2027), third = out.take(1, from: lif, to: chequing, holding: 10_000_000, year: 2027)
         expect(first.gross == 500_000 && second.gross == most - 500_000 && third.gross == 0, "\(first.gross), \(second.gross), \(third.gross) of \(most)")
         expect(out.gross(for: 100_000, from: lif, holding: 5_000_000, year: 2027) == 0, "and there's nothing left to count on")
     }
@@ -60,9 +61,9 @@ struct MoneyOutChecks {
         let rest = minimum - 120_000
         let march = Cents((Double(rest) / 4).rounded())
         expect(out.minimumDue(from: rrif, on: Day(2027, 3, 1)) == march, "a quarter of the rest by March: \(out.minimumDue(from: rrif, on: Day(2027, 3, 1)))")
-        _ = out.take(120_000, from: rrif, year: 2027, isScheduled: true)
+        _ = out.take(120_000, from: rrif, to: chequing, holding: 10_000_000, year: 2027, announced: 120_000)
         expect(out.minimumDue(from: rrif, on: Day(2027, 3, 1)) == march, "your own doesn't count twice")
-        _ = out.take(march, from: rrif, year: 2027)
+        _ = out.take(march, from: rrif, to: chequing, holding: 10_000_000, year: 2027)
         expect(out.minimumDue(from: rrif, on: Day(2027, 12, 1)) == rest - march, "all of it by December")
     }
 
@@ -72,7 +73,7 @@ struct MoneyOutChecks {
         var out = MoneyOut()
         out.setMaximum(of: lif, holding: 10_000_000, on: newYear, plan: plan)
         var ahead = out
-        let there = ahead.take(5_000_000, from: lif, year: 2027), here = out.take(5_000_000, from: lif, year: 2027)
+        let there = ahead.take(5_000_000, from: lif, to: chequing, holding: 10_000_000, year: 2027), here = out.take(5_000_000, from: lif, to: chequing, holding: 10_000_000, year: 2027)
         expect(there.gross == here.gross && there.held == here.held && here.gross > 0, "\(there) ahead, \(here) on the day")
     }
 }

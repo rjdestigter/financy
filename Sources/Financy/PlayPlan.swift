@@ -541,7 +541,7 @@ struct PlayPlan: View {
                     }
                     .keyboardShortcut(.defaultAction)
                     .disabled(from == nil || to == nil || from == to || (!whole && lumpAmountState.wrappedValue <= 0))
-                    Text(whole ? "Whatever is in the account on that day moves across, so two accounts become one. Between two RRSPs no tax is held back; out of an RRSP into a bank account it is."
+                    Text(whole ? "Whatever is in the account on that day moves across, so two accounts become one. No tax is held back between RRSPs, RRIFs, LIFs and FHSAs. Out of one of them to anywhere else, it is."
                      : "The amount is in today's dollars. Any question after that date is worked out again with it in place.")
                         .font(Typo.label).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
                 }

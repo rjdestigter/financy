@@ -845,7 +845,11 @@ extension AppData {
                 if it.date < retireDay { growth[it.accountID, default: 0] += it.amount }
                 continue
             }
-            if case .retirement = it.source { continue }
+            if case .retirement = it.source {
+                // The tax held back from a withdrawal, and a year's minimum, leave it too.
+                if fromPot, it.date < retireDay { takenOut[it.accountID, default: 0] -= it.amount }
+                continue
+            }
             let potID = toPot ? it.toAccountID! : it.accountID
             let signed = toPot ? -it.amount : it.amount
             let key: String
@@ -910,6 +914,20 @@ extension AppData {
                 }
             }
             let who = it.id.contains("|partner|") ? 1 : 0
+            // Withdrawals of yours, with the tax held back from them. They're drawn from savings unless they go into other
+            // savings.
+            let ownItem = switch it.source { case .rule, .cardPayment, .mortgagePayment, .mortgageExtra, .budget: true; default: false }
+            if ownItem, it.amount < 0, let from = byID[it.accountID], savingIDs.contains(from.id) {
+                let to = it.toAccountID.flatMap { byID[$0] }, toSaved = to.map { savingIDs.contains($0.id) } ?? false
+                if MoneyOut.way(from: from, to: to) == .withdrawal, from.taxedWithdrawals || !toSaved {
+                    let gross = deflate(-it.amount + (held[it.id] ?? 0), on: it.date)
+                    fromAccount(gross, from, share: from.taxedShare)
+                    if !toSaved {
+                        years[i].savings += gross
+                        years[i].taken[from.id, default: 0] += gross
+                    }
+                }
+            }
             switch it.source {
             case .retirement:
                 if it.id.hasPrefix("retire|draw|") {
@@ -939,18 +957,10 @@ extension AppData {
             case .mortgagePayment, .mortgageExtra, .budget:
                 years[i].spending -= real
             case .rule(let id):
-                // Your own transfers between everyday money and savings.
-                if it.isTransfer, it.amount < 0, let to = it.toAccountID {
-                    let fromSaved = savingIDs.contains(it.accountID), toSaved = savingIDs.contains(to)
-                    if fromSaved && !toSaved && byID[to]?.kind.isCash == true {
-                        let gross = deflate(-it.amount + (held[it.id] ?? 0), on: it.date)
-                        years[i].savings += gross
-                        years[i].taken[it.accountID, default: 0] += gross
-                        let from = byID[it.accountID]
-                        fromAccount(gross, from, share: from?.kind == .investment ? (from?.taxedShare ?? 0) : 0)
-                    } else if toSaved && !fromSaved && byID[it.accountID]?.kind.isCash == true {
-                        years[i].putAway -= real
-                    }
+                // Your own transfers into savings.
+                if it.isTransfer, it.amount < 0, let to = it.toAccountID, savingIDs.contains(to), !savingIDs.contains(it.accountID),
+                   byID[it.accountID]?.kind.isCash == true {
+                    years[i].putAway -= real
                 }
                 // What goes out: expenses, and payments into a loan.
                 if it.amount < 0, !it.isTransfer || it.toAccountID.flatMap({ byID[$0] })?.kind == .loan { years[i].spending -= real }
