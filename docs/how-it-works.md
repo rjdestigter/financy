@@ -64,7 +64,9 @@ Paths are from the repository's top folder.
     `PayrollEngine` works out future pays the CRA way (T4127 option 1, for the household's province) with
     each year's tables (`PayrollTables`, 2026 and 2027, with each province's in `ProvincialTables`): CPP, CPP2 and EI until their yearly maximums, then income tax with credits that
     hold once they're reached. The employer's RRSP match is a taxable benefit and an RRSP contribution, so it comes off
-    taxable income. A statement's year-to-date figures set where the year stands. Checked against the 20 statements
+    taxable income. A statement's year-to-date figures set where the year stands. A statement between pay
+    days (a bonus on its own, back pay) counts in the year and the budget (`allPays(of:through:)`), but isn't one of
+    the scheduled pays (`pays(of:through:)`). Checked against the 20 statements
     of 2026: tax, CPP, CPP2 and EI to the cent on 16, within a cent on the rest. The pay deposit's recurring item
     follows the forecast in the projection and matching, and the payroll categories are planned from it on the
     Budget screen. `taxEstimate(year:)` gives the year's tax against what's withheld, for the Pay screen, across every
