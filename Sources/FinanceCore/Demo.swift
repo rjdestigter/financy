@@ -5,8 +5,7 @@ import Foundation
 public enum Demo {
     public static let profileName = "Demo"
 
-    /// `oneForecast: false` leaves the plan as an older automatic one, with a spending figure that takes over.
-    public static func make(today: Day, oneForecast: Bool = true) -> AppData {
+    public static func make(today: Day) -> AppData {
         var rng = DemoRandom(seed: 20_261_205)
         func c(_ d: Double) -> Cents { Money.cents(d) }
         let start = Day(today.year - 1, 1, 1)
@@ -422,27 +421,32 @@ public enum Demo {
         for i in data.rules.indices where data.rules[i].name == "Canada Child Benefit" { data.rules[i].schedule.end = .on(Day(2040, 12, 31)) }
         for i in data.rules.indices where data.rules[i].name == "Little Explorers Daycare" { data.rules[i].schedule.end = .on(Day(2029, 8, 31)) }
         for i in data.rules.indices where data.rules[i].direction == .transfer
-            && [tfsa.id, rrsp.id].contains(data.rules[i].toAccountID ?? UUID()) {
+            && [tfsa.id, rrsp.id, savings.id].contains(data.rules[i].toAccountID ?? UUID()) {
             data.rules[i].schedule.end = .on(Day(2049, 4, 30))
         }
-        // Withdrawals in today's dollars into chequing: $2,600 a month until CPP starts at 65, then $2,000.
-        data.retirement?.drawdown = RetirementDrawdown(periods: [DrawdownPeriod(from: Day(2049, 5, 1), monthly: c(2_600)),
-                                                                 DrawdownPeriod(from: Day(2052, 5, 1), monthly: c(2_000))],
-                                                       intoAccountID: chequing.id)
-        // The plan is an automatic one: from the day Jordan stops, $6,800 a month to live on while they're active and
-        // $5,600 from 75, an $8,000 cushion in chequing, extra into savings, and the usual order to take from. (The
-        // withdrawals above are what an older plan had; they're not used.)
-        data.retirement?.spending = [SpendingPhase(name: "Active years", monthly: c(6_800)),
-                                     SpendingPhase(name: "Later years", fromAge: 75, monthly: c(5_600))]
-        data.retirement?.moves = AutoMoves(cushion: c(8_000), accountID: chequing.id, extraInto: savings.id, extraFromNow: true)
+        // $8,000 in chequing is comfortable, and extra goes into savings.
+        data.retirement?.moves = AutoMoves(cushion: c(8_000), accountID: chequing.id, extraInto: savings.id)
         // At 82 the house is sold and they move to a retirement residence: $3,800 a month in today's dollars. Utilities
         // stop with the sale.
         data.retirement?.homeSale = HomeSale(homeAccountID: house.id, age: 82, intoAccountID: savings.id, rentMonthly: c(3_800),
                                              stops: data.rules.filter { ["Enmax", "City of Calgary"].contains($0.name) }.map(\.id))
-        if oneForecast {
-            data.makeOneForecast(today: today)
-            data.retirement?.oneForecastNotes = nil
+        data.completePlan(today: today)
+        // From the day Jordan stops they live on $6,800 a month while they're active and $5,600 from 75: what they spend
+        // now carries on, and the rest is an expense of its own.
+        if let plan = data.resolvedRetirement {
+            let now = data.openEndedSpending(plan, today: today), later = plan.birthday(75)
+            for (name, monthly, from, to) in [("Active years", c(6_800), plan.retireDay, later.adding(days: -1) as Day?),
+                                              ("Later years", c(5_600), later, nil)] {
+                var r = RecurringRule(name: "Extra spending: \(name)", detail: "On top of what you spend now", direction: .expense,
+                                      amount: .fixed(monthly - now),
+                                      schedule: Schedule(.monthly(.day(1)), start: from, end: to.map { .on($0) } ?? .never),
+                                      accountID: chequing.id, isEstimate: true)
+                r.rises = AmountRise(from: today)
+                if to == nil { r.runsForLife = true }
+                data.rules.append(r)
+            }
         }
+        data.suggestTransfers(today: today)
         return data
     }
 }

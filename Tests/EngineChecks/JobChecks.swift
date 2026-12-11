@@ -7,7 +7,7 @@ struct JobChecks {
 
     /// A rising item grows each January 1 in the forecast; a fixed one doesn't; a bill that's arrived keeps its amount.
     func risingAmounts() {
-        var d = legacyDemo(today: today)
+        var d = Demo.make(today: today)
         // The spending estimate is forecast only while there's no day-to-day budget: the budget stands in for it.
         for i in d.categories.indices { d.categories[i].monthlyBudget = 0; d.categories[i].monthPlans = nil }
         let spend = d.rules.first { $0.name == "Day-to-day spending" }!
@@ -65,7 +65,7 @@ struct JobChecks {
 
     /// Demo data with a second job: a monthly weekend job with no statements.
     func withSecondJob(gross: Cents = 150_000, from start: Day = Day(2027, 1, 31), end: Day? = nil) -> (AppData, UUID) {
-        var d = legacyDemo(today: today)
+        var d = Demo.make(today: today)
         let chequing = d.accounts.first { $0.kind == .chequing }!
         var s = Schedule(.monthly(.last), start: start)
         if let end { s.end = .on(end) }
@@ -144,7 +144,7 @@ struct JobChecks {
     /// The Retirement page counts everyday accounts with savings: money runs out when they're overdrawn by more than
     /// the retirement accounts hold, not when the retirement accounts can't pay a withdrawal.
     func everydayAccountsCount() {
-        var d = legacyDemo(today: today)
+        var d = Demo.make(today: today)
         func forecast(_ data: AppData) -> RetirementForecast {
             let plan = data.resolvedRetirement!
             let p = ProjectionEngine.project(data, today: today, months: data.retirementProjectionMonths(plan, today: today))
@@ -155,14 +155,13 @@ struct JobChecks {
         expect(f.years.allSatisfy { $0.money == $0.balance + $0.cash }, "money is both")
         expect(f.years.first!.cash != 0, "cash today: \(f.years.first!.cash)")
         expect(f.leftAtEnd == f.years.last!.balance + f.years.last!.cash)
-        // Spending far more than comes in once retired: chequing is overdrawn while savings last, then the money's gone.
+        // Spending far more than comes in once retired: the as-needed transfers empty everything
+        // else first, so there's one day it all runs out.
         let chequing = d.accounts.first { $0.kind == .chequing }!
         d.rules.append(RecurringRule(name: "Travel", direction: .expense, amount: .fixed(4_000_000),
                                      schedule: Schedule(.monthly(.day(5)), start: Day(2049, 6, 1)), accountID: chequing.id))
         let g = forecast(d)
-        expect(g.cashBelowZero != nil && (g.cashBelowZero ?? .today()) < (g.runsOut ?? Day(2200, 1, 1)), "overdrawn first: \(String(describing: g.cashBelowZero))")
-        expect(g.runsOut != nil && g.runsOut! >= (g.cashBelowZero ?? Day(2200, 1, 1)), "then the money's gone: \(String(describing: g.runsOut))")
-        expect(g.buildUp.map { $0.reaches >= 0 } ?? true, "an overdraft shrinking isn't money building up: \(String(describing: g.buildUp))")
+        expect(f.runsOut == nil && g.runsOut != nil, "the money's gone: \(String(describing: g.runsOut))")
         let at = g.runsOutAt ?? 0
         expect(at > 62 && g.years.first { $0.age == at + 1 }!.money < 0, "nothing left after \(at)")
     }

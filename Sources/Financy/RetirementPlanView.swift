@@ -2,20 +2,13 @@ import SwiftUI
 import Charts
 import FinanceCore
 
-// The Retirement screen for an automatic plan. One answer at the top (does the money last, counting every account),
-// one timeline where every income and expense is a bar whose ends you drag, what you want to live on as one figure in
-// phases, and three rules for how money moves. Every change is something you're trying until you keep it.
+// The Retirement screen once there's a plan. One answer at the top (does the money last, counting every account), the
+// plan played forward to decide what moves between accounts, and one timeline where every income and expense is a bar
+// whose ends you drag. Every change is something you're trying until you keep it.
 
 private enum PlanColor {
-    /// What goes out, in two shades so neighbouring phases read apart.
     static let spend = dynamicColor(0x3F6E9E, 0x456E9A)
-    static let spendAlt = dynamicColor(0x5C89B8, 0x3E5F82)
     static let onSpend = Color.white
-    /// On the paler bar for what you spend while you're working.
-    static let onWorking = dynamicColor(0x1F3A57, 0xFFFFFF)
-    /// What the money rules do, and transfers you scheduled.
-    static let rule = dynamicColor(0x6A5FB0, 0x6F65B5)
-    static let between = dynamicColor(0x5F6B7A, 0x66727F)
 }
 
 struct RetirementPlanScreen: View {
@@ -64,7 +57,6 @@ struct RetirementPlanScreen: View {
         let openJobs = bars.filter { b in b.to == nil && b.endAges != nil && (b.ruleID.map(jobs.contains) ?? false) }
         let noEnd = data.openEndedExpenses(plan)
         let noEndIncome = data.openEndedIncome(plan, today: today)
-        let scheduled = plan.moves?.scheduled == true
         let now = plan.age(on: today)
         let age = min(max(pickedAge ?? jobsEnd.map { plan.age(on: $0) } ?? now + 1, now), max(plan.lifeExpectancy, now))
 
@@ -73,29 +65,24 @@ struct RetirementPlanScreen: View {
                 PlanAnswer(forecast: f, others: others)
                 PlanHelpers(hasJob: !jobs.isEmpty)
                 ProvinceRulesNotice(plan: true)
-                if let notes = plan.oneForecastNotes { OneForecastNotice(notes: notes) }
                 if !openJobs.isEmpty {
                     NoLastDayNotice(jobs: openJobs, age: max(65, now + 1))
                 }
-                if scheduled {
-                    let everydayID = data.everydayAccount(plan)?.id
-                    GapsNotice(plan: plan, gaps: data.planGaps(plan, today: today, projection: p).filter { $0.accountID != everydayID })
-                }
+                let everydayID = data.everydayAccount(plan)?.id
+                GapsNotice(plan: plan, gaps: data.planGaps(plan, today: today, projection: p).filter { $0.accountID != everydayID })
                 if !noEndIncome.isEmpty { NoEndNotice(rules: noEndIncome, plan: plan, income: true, review: { reviewingIncome = true }) }
                 if !noEnd.isEmpty { NoEndNotice(rules: noEnd, plan: plan, review: { reviewing = true }) }
             }
 
             HStack(alignment: .top, spacing: 28) {
                 VStack(alignment: .leading, spacing: Metrics.sectionGap) {
-                    if scheduled {
-                        PageSection(title: "Play your plan",
-                                    subtitle: "Your accounts as one river over your life, in today's dollars. It runs forward and stops only when money has to move. Answer, and it carries on. Click an age to see it on the right.",
-                                    trailing: {
-                                        Button("Start Over") { store.tryRetirement("your transfers (started over)") { $0.startPlayOver(); return [] } }
-                                            .help("Takes away every transfer the app made and asks each question again from today. Transfers you set up yourself stay.")
-                                    }) {
-                            PlayPlan(plan: plan, projection: p, scenario: s, pickedAge: pickedAge, pick: { pickedAge = $0 }).padding(.top, 6)
-                        }
+                    PageSection(title: "Play your plan",
+                                subtitle: "Your accounts as one river over your life, in today's dollars. It runs forward and stops only when money has to move. Answer, and it carries on. Click an age to see it on the right.",
+                                trailing: {
+                                    Button("Start Over") { store.tryRetirement("your transfers (started over)") { $0.startPlayOver(); return [] } }
+                                        .help("Takes away every transfer the app made and asks each question again from today. Transfers you set up yourself stay.")
+                                }) {
+                        PlayPlan(plan: plan, projection: p, scenario: s, pickedAge: pickedAge, pick: { pickedAge = $0 }).padding(.top, 6)
                     }
                     PageSection(title: range == 0 ? "All your money" : "Net worth, the next \(range) years",
                                 subtitle: range == 0 ? "Every account together at each age, in today's dollars, with \(s.label.lowercased()) returns. The band runs from conservative to optimistic. Click an age to see it on the right."
@@ -126,16 +113,8 @@ struct RetirementPlanScreen: View {
                     .frame(width: 270)
             }
 
-            if !scheduled {
-                PageSection(title: "Money rules",
-                            subtitle: "Three rules, from today, working or not. They only shape the forecast: the app never moves real money. Your everyday account is \(f.everyday ?? "your chequing account").") {
-                    MoneyMoves(plan: plan)
-                }
-                .id("rules")
-            }
-
             PageSection(title: "What this does, year by year",
-                        subtitle: scheduled ? "Nothing here is typed in. It follows from your timeline, in today's dollars." : "Nothing here is typed in. It follows from your timeline and the three rules, in today's dollars.") {
+                        subtitle: "Nothing here is typed in. It follows from your timeline, in today's dollars.") {
                 LinkButton(title: everyYear ? "Show the years something changes" : "Show every year") { everyYear.toggle() }
             } content: {
                 PlanYearTable(forecast: f, everyYear: everyYear)
@@ -308,7 +287,7 @@ struct TrialBar: View {
     }
 }
 
-/// Pay that never ends makes any plan last. Says so once, with a way to end it at the age the plan takes over.
+/// Pay that never ends makes any plan last. Says so once, with a way to end it.
 struct NoLastDayNotice: View {
     @Environment(Store.self) private var store
     var jobs: [TimelineBar]
@@ -323,34 +302,10 @@ struct NoLastDayNotice: View {
                 Text("\(names) \(one ? "has" : "have") no end date, so this counts that pay for life. Drag the end of \(one ? "its bar" : "each bar") on the timeline to when it stops, or end \(one ? "it" : "them") at \(age) here and adjust from there.")
                     .font(Typo.body).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                 Button(one ? "End It at \(age)" : "End Them at \(age)") {
-                    let today = store.today
                     store.tryRetirement("when your jobs end") { d in
-                        jobs.flatMap { d.moveTimeline($0.kind, .end, toAge: age, today: today) }
+                        for job in jobs { d.moveTimeline(job.kind, .end, toAge: age) }
+                        return []
                     }
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 11)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Palette.side))
-    }
-}
-
-/// Once, after a plan with withdrawals you scheduled became an automatic one.
-struct SwitchedNotice: View {
-    @Environment(Store.self) private var store
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "info.circle.fill").foregroundStyle(Palette.acc)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Your plan now moves money by itself").font(Typo.bodySemibold).foregroundStyle(Palette.ink)
-                Text("The withdrawals you'd scheduled aren't used any more (they're still in your data file). From the day you stop working, what you live on is one figure, started at what your scheduled expenses with no end date come to now, and money moves between accounts by the three rules below. Check the figure and the rules.")
-                    .font(Typo.body).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
-                Button("OK") {
-                    var d = store.data
-                    d.retirement?.switchedToAutomatic = nil
-                    store.data = d
                 }
             }
             Spacer(minLength: 0)
@@ -382,14 +337,13 @@ struct PlanMoneyChart: View {
         let highs = Dictionary(high.years.map { ($0.age, $0.money) }, uniquingKeysWith: { a, _ in a })
         let hovered = hover.flatMap { h in years.first { $0.age == h } }
         let out = forecast.runsOutAt
-        let stop = stopAge ?? (plan.oneForecast == true ? nil : forecast.takeover.map { plan.age(on: $0) })
         let saleAge = forecast.homeSale.map { plan.age(on: $0.date) }
         // The band doesn't dig below what the line itself shows: a worse case that's run out is said in words above.
         let floor = min(0, years.map(\.money).min() ?? 0, before?.years.map(\.money).min() ?? 0)
         let top = max(highs.values.max() ?? 0, years.map(\.money).max() ?? 0, before?.years.map(\.money).max() ?? 0, 100_000)
         // Markers a few years apart would write over each other: the earlier one's label goes to the left of its line.
         let marks: [(age: Int, label: String, color: Color)] = [
-            stop.flatMap { $0 > (years.first?.age ?? 0) ? ($0, plan.oneForecast == true ? "Jobs end" : "Stop work", Palette.mute) : nil },
+            stopAge.flatMap { $0 > (years.first?.age ?? 0) ? ($0, "Jobs end", Palette.mute) : nil },
             saleAge.map { ($0, "Home sold", Palette.mute) },
             out.map { ($0, "Runs out", Palette.warn) },
         ].compactMap { $0 }.sorted { $0.age < $1.age }
@@ -414,7 +368,7 @@ struct PlanMoneyChart: View {
             ForEach(Array(marks.enumerated()), id: \.offset) { i, m in
                 marker(m.age, m.label, m.color, before: i + 1 < marks.count && marks[i + 1].age - m.age < 8)
             }
-            ForEach(years.filter { [stop, forecast.peak?.age, years.last?.age].contains($0.age) && hover == nil }) { y in
+            ForEach(years.filter { [stopAge, forecast.peak?.age, years.last?.age].contains($0.age) && hover == nil }) { y in
                 PointMark(x: .value("Age", y.age), y: .value("All your money", Double(y.money) / 100))
                     .foregroundStyle(Palette.acc).symbolSize(30)
                     .annotation(position: y.age == years.last?.age ? .topLeading : .top, spacing: 4) {
@@ -500,7 +454,6 @@ struct PlanTimeline: View {
     private var drag: DragState? { get { dragState.wrappedValue } nonmutating set { dragState.wrappedValue = newValue } }
 
     struct DragState: Equatable { var id: String; var edge: TimelineBar.Edge; var age: Int }
-    struct Row: Identifiable { var id: String; var bars: [TimelineBar] }
 
     static let labelWidth: CGFloat = 200
     static let rowHeight: CGFloat = 36
@@ -510,34 +463,22 @@ struct PlanTimeline: View {
     var ageMax: Double { Double(lastAge + 1) }
 
     var body: some View {
-        let groups: [(TimelineBar.Group, String, String?)] = [
-            (.comingIn, "Coming in", nil), (.goingOut, "Going out", nil),
-            (.between, "Between your accounts", "Transfers you've scheduled: drag them like the rest"),
-            (.rules, "Moved by your money rules", "Worked out by the app, so these can't be dragged")]
         VStack(alignment: .leading, spacing: 0) {
             axis
-            ForEach(groups, id: \.0) { g in
-                let list = rows(bars.filter { $0.section == g.0 })
+            ForEach([("Coming in", true), ("Going out", false)], id: \.0) { title, income in
+                let list = bars.filter { $0.income == income }
                 if !list.isEmpty {
-                    GroupLabel(text: g.1, trailing: g.2).padding(.top, 14).padding(.bottom, 4)
-                    ForEach(list) { r in
-                        row(r)
+                    GroupLabel(text: title).padding(.top, 14).padding(.bottom, 4)
+                    ForEach(list) { bar in
+                        row(bar)
                         // The editor opens right under the row you picked.
-                        if let bar = r.bars.first(where: { $0.id == selected }) {
+                        if bar.id == selected {
                             BarEditor(plan: plan, bar: bar, close: { selected = nil }).padding(.vertical, 8)
                         }
                     }
                 }
             }
         }
-    }
-
-    func rows(_ bars: [TimelineBar]) -> [Row] {
-        var out: [Row] = []
-        for b in bars {
-            if let i = out.firstIndex(where: { $0.id == b.row }) { out[i].bars.append(b) } else { out.append(Row(id: b.row, bars: [b])) }
-        }
-        return out
     }
 
     func x(_ age: Double, _ w: CGFloat) -> CGFloat {
@@ -572,18 +513,14 @@ struct PlanTimeline: View {
         }
     }
 
-    func row(_ row: Row) -> some View {
-        let head = row.bars[0]
-        let many = row.id == "living"
-        return HStack(spacing: 12) {
+    func row(_ bar: TimelineBar) -> some View {
+        HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(many ? "What you live on" : head.name).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.tail)
-                if !many {
-                    HStack(spacing: 5) {
-                        Text(row.bars.count > 1 ? "at times" : when(head)).font(Typo.micro).monospacedDigit()
-                            .foregroundStyle(drag?.id == head.id ? Palette.acc : Palette.mute).lineLimit(1)
-                        if head.noEnd { Text("no end date").font(Typo.micro).foregroundStyle(Palette.warn).lineLimit(1).fixedSize() }
-                    }
+                Text(bar.name).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.tail)
+                HStack(spacing: 5) {
+                    Text(when(bar)).font(Typo.micro).monospacedDigit()
+                        .foregroundStyle(drag?.id == bar.id ? Palette.acc : Palette.mute).lineLimit(1)
+                    if bar.noEnd { Text("no end date").font(Typo.micro).foregroundStyle(Palette.warn).lineLimit(1).fixedSize() }
                 }
             }
             .frame(width: Self.labelWidth, alignment: .leading)
@@ -596,9 +533,7 @@ struct PlanTimeline: View {
                         Rectangle().fill(Palette.mute.opacity(0.5)).frame(width: 1, height: Self.rowHeight)
                             .offset(x: x(plan.exactAge(on: jobsEnd), w))
                     }
-                    ForEach(Array(row.bars.enumerated()), id: \.element.id) { i, bar in
-                        barView(bar, shade: i, width: w)
-                    }
+                    barView(bar, width: w)
                 }
                 .coordinateSpace(name: "track")
             }
@@ -614,7 +549,7 @@ struct PlanTimeline: View {
         let from = Int((s.from + 0.001).rounded(.down)), to = Int((s.to + 0.001).rounded(.down))
         let open = s.to >= ageMax - 0.01
         // Dates first, your age beside them. While you drag, the age you're dragging to.
-        if drag?.id != bar.id, plan.oneForecast == true {
+        if drag?.id != bar.id {
             if bar.isPoint { return "\(bar.from.medium) · \(from)" }
             let end = bar.to.map { "\($0.monthYear) · \(plan.age(on: $0))" }
             if started { return end.map { "to \($0)" } ?? "for life" }
@@ -628,20 +563,12 @@ struct PlanTimeline: View {
         return "\(from) to \(to)"
     }
 
-    func color(_ bar: TimelineBar, shade: Int) -> Color {
-        if bar.income { return Palette.acc }
-        if bar.section == .rules { return PlanColor.rule }
-        if bar.section == .between { return PlanColor.between }
-        if bar.kind == .workingSpending { return PlanColor.spendAlt.opacity(0.55) }
-        return shade % 2 == 0 ? PlanColor.spend : PlanColor.spendAlt
-    }
-
     @ViewBuilder
-    func barView(_ bar: TimelineBar, shade: Int, width w: CGFloat) -> some View {
+    func barView(_ bar: TimelineBar, width w: CGFloat) -> some View {
         let s = span(bar)
         let x0 = x(s.from, w), x1 = x(s.to, w)
         let h: CGFloat = 22
-        let fill = color(bar, shade: shade)
+        let fill = bar.income ? Palette.acc : PlanColor.spend
         let fixed = bar.startAges == nil && bar.endAges == nil
         if bar.isPoint {
             Image(systemName: "house.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.acc)
@@ -656,14 +583,14 @@ struct PlanTimeline: View {
                 .accessibilityLabel("\(bar.name) at \(Int(s.from))")
         } else {
             let wide = max(x1 - x0, 3)
-            RoundedRectangle(cornerRadius: 5).fill(fill.opacity(fixed && bar.kind != .workingSpending ? 0.75 : 1))
+            RoundedRectangle(cornerRadius: 5).fill(fill.opacity(fixed ? 0.75 : 1))
                 .frame(width: wide, height: h)
                 .overlay(alignment: .leading) {
                     if wide > 64 {
                         // A bar that can't be dragged says why.
                         Text(Money.format(bar.monthly, decimals: false) + (fixed && wide > 230 ? (bar.note.map { " · " + Self.reason($0) } ?? "") : ""))
                             .font(Typo.label).monospacedDigit()
-                            .foregroundStyle(bar.income ? Palette.onAcc : bar.kind == .workingSpending ? PlanColor.onWorking : PlanColor.onSpend)
+                            .foregroundStyle(bar.income ? Palette.onAcc : PlanColor.onSpend)
                             .padding(.leading, bar.startAges == nil ? 7 : 12).lineLimit(1)
                     }
                 }
@@ -734,14 +661,12 @@ struct PlanTimeline: View {
 
     /// Applies a move as a change you're trying.
     @MainActor static func move(_ bar: TimelineBar, _ edge: TimelineBar.Edge, to age: Int, store: Store) {
-        let today = store.today
         let what: String
         switch bar.kind {
         case .homeSale: what = "when the home's sold"
-        case _ where bar.isMainJob && edge == .end: what = "when you stop work"
         default: what = edge == .start ? "when \(bar.name) starts" : "when \(bar.name) ends"
         }
-        store.tryRetirement(what) { $0.moveTimeline(bar.kind, edge, toAge: age, today: today) }
+        store.tryRetirement(what) { $0.moveTimeline(bar.kind, edge, toAge: age); return [] }
     }
 }
 
@@ -773,17 +698,17 @@ struct BarEditor: View {
                     stepper(bar.isPoint ? "At" : "Starts at", plan.age(on: bar.from), range, .start)
                     if let rule, !bar.isPoint {
                         DayPicker(title: "Starts", day: Binding(get: { rule.schedule.start }, set: { d in
-                            store.tryRetirement("when \(bar.name) starts") { $0.moveRule(rule.id, start: d) }
+                            store.tryRetirement("when \(bar.name) starts") { $0.moveRule(rule.id, start: d); return [] }
                         }))
                     }
                 } else if !bar.isPoint {
                     Text(bar.from <= store.today ? "Already started" : "Starts \(bar.from.medium)").font(Typo.secondary).foregroundStyle(Palette.mute)
                 }
                 if let range = bar.endAges {
-                    stepper(bar.isMainJob ? "Stop work at" : "Ends at", bar.to.map { plan.endAge(of: $0) } ?? lastAge + 1, range, .end)
+                    stepper("Ends at", bar.to.map { plan.endAge(of: $0) } ?? lastAge + 1, range, .end)
                     if let rule, case .on(let end) = rule.schedule.end {
                         DayPicker(title: "Last day", day: Binding(get: { end }, set: { d in
-                            store.tryRetirement(bar.isMainJob ? "when you stop work" : "when \(bar.name) ends") { $0.moveRule(rule.id, end: .some(d)) }
+                            store.tryRetirement("when \(bar.name) ends") { $0.moveRule(rule.id, end: .some(d)); return [] }
                         }))
                     }
                 } else if let to = bar.to, !bar.isPoint {
@@ -791,7 +716,7 @@ struct BarEditor: View {
                 }
                 Spacer(minLength: 0)
             }
-            if let rule, rule.direction == .expense, plan.oneForecast == true { endChoices(rule) }
+            if let rule, rule.direction == .expense { endChoices(rule) }
             if let note { Text(note).font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(.horizontal, 14).padding(.vertical, 11)
@@ -819,7 +744,7 @@ struct BarEditor: View {
                 }
                 if rule.schedule.end != .never {
                     Button("Keep It for Life") {
-                        store.tryRetirement("when \(bar.name) ends") { $0.moveRule(rule.id, end: .some(nil)) }
+                        store.tryRetirement("when \(bar.name) ends") { $0.moveRule(rule.id, end: .some(nil)); return [] }
                     }
                 }
             }
@@ -838,11 +763,9 @@ struct BarEditor: View {
         case .oas: return "0.6% more for each month after 65, and 10% more from 75."
         case .pension: return "Change the amount under Your plan, further down."
         case .partner: return "Set under Your partner, further down."
-        case .phase: return "Change the amount, or add and remove phases, under What you want to live on."
         case .homeSale: return (bar.note.map { $0 + ". " } ?? "") + "The rest is under Selling your home."
-        case .workingSpending: return (bar.note.map { $0 + ". " } ?? "") + "They carry on until you stop working; change them in Scheduled."
         case .rent: return "Set under Selling your home."
-        case .rule, .mortgage, .ruleMove: return bar.note
+        case .rule, .mortgage: return bar.note
         }
     }
 
@@ -857,8 +780,6 @@ struct BarEditor: View {
         }
     }
 }
-
-// MARK: - What you want to live on
 
 /// An amount that's passed on when you press Return or leave the field, not on every key: each change here runs the
 /// whole forecast again.
@@ -886,279 +807,6 @@ struct AmountBox: View {
         let v = text.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : (Money.parse(text) ?? cents)
         if v != cents { commit(max(0, v)) }
         text = CentsField.render(max(0, v))
-    }
-}
-
-/// A name that's passed on when you press Return or leave the field.
-struct NameBox: View {
-    var title: String
-    var name: String
-    var commit: (String) -> Void
-    private let textState = State<String>(initialValue: "")
-    private var text: String { get { textState.wrappedValue } nonmutating set { textState.wrappedValue = newValue } }
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        TextField("", text: textState.projectedValue, prompt: Text(title).foregroundColor(Palette.faint))
-            .textFieldStyle(.plain).font(Typo.bodyMedium)
-            .focused($focused)
-            .onAppear { text = name }
-            .onChange(of: name) { _, v in if !focused { text = v } }
-            .onSubmit(done)
-            .onChange(of: focused) { _, f in if !f { done() } }
-            .inputChrome(focused: focused)
-            .accessibilityLabel(title)
-    }
-
-    private func done() {
-        let v = text.trimmingCharacters(in: .whitespaces)
-        if !v.isEmpty && v != name { commit(v) } else { text = name }
-    }
-}
-
-struct SpendingPhases: View {
-    @Environment(Store.self) private var store
-    var plan: RetirementPlan
-    var bars: [TimelineBar]
-    var takeover: Day
-
-    var body: some View {
-        let today = store.today
-        let now = store.data.spendingNow(plan, today: today)
-        let phases = plan.phases
-        let stopAge = plan.age(on: takeover)
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 16) {
-                ColumnHeader(text: "Phase").frame(width: 220, alignment: .leading)
-                ColumnHeader(text: "Ages").frame(width: 260, alignment: .leading)
-                ColumnHeader(text: "A month", alignment: .trailing).frame(width: 120, alignment: .trailing)
-                ColumnHeader(text: "Against now").frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.bottom, 6)
-            Hairline()
-            if takeover > today {
-                HStack(spacing: 16) {
-                    Text("While you're working").font(Typo.bodyMedium).foregroundStyle(Palette.ink).frame(width: 220, alignment: .leading)
-                    Text("Now until you stop, at \(stopAge)").font(Typo.body).foregroundStyle(Palette.mute).frame(width: 260, alignment: .leading)
-                    Text(Money.format(now, decimals: false)).font(Typo.bodySemibold).monospacedDigit().foregroundStyle(Palette.ink)
-                        .frame(width: 120, alignment: .trailing).padding(.trailing, 10)
-                    HStack(spacing: 8) {
-                        Text("What your scheduled expenses with no end date come to now").font(Typo.body).foregroundStyle(Palette.mute).lineLimit(2)
-                        LinkButton(title: "Scheduled") { store.open(.recurring) }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(minHeight: Metrics.rowHeight)
-                Hairline()
-            }
-            ForEach(Array(phases.enumerated()), id: \.element.id) { i, ph in
-                row(ph, index: i, phases: phases, now: now, stopAge: stopAge)
-                Hairline()
-            }
-            HStack(spacing: 12) {
-                Button("Add a Phase") { add(phases, stopAge: stopAge) }
-                    .disabled(!canAdd(phases, stopAge: stopAge))
-                Text("On the timeline, drag the line between two phases to move the age.").font(Typo.secondary).foregroundStyle(Palette.faint)
-            }
-            .padding(.top, 12)
-            if let apart = keptApart {
-                Text(apart).font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 760, alignment: .leading).padding(.top, 10)
-            }
-        }
-    }
-
-    func row(_ ph: SpendingPhase, index i: Int, phases: [SpendingPhase], now: Cents, stopAge: Int) -> some View {
-        let next = i + 1 < phases.count ? phases[i + 1].fromAge : nil
-        let lowest = max(stopAge, i > 0 ? (phases[i - 1].fromAge ?? stopAge) : stopAge) + 1
-        let highest = (next ?? plan.lifeExpectancy + 1) - 1
-        let diff = ph.monthly - now
-        return HStack(spacing: 16) {
-            NameBox(title: "Phase name", name: ph.name) { v in change("the name of a phase", ph.id) { $0.name = v } }
-                .frame(width: 220, alignment: .leading)
-            HStack(spacing: 8) {
-                if let from = ph.fromAge, lowest <= highest {
-                    Text("From").font(Typo.body).foregroundStyle(Palette.mute)
-                    Stepper(value: Binding(get: { min(max(from, lowest), highest) }, set: { v in change("when \(ph.name) starts", ph.id) { $0.fromAge = v } }),
-                            in: lowest...highest) {
-                        Text("\(from)").font(Typo.bodySemibold).monospacedDigit().frame(minWidth: 24, alignment: .leading)
-                    }
-                    .fixedSize()
-                    Text(next.map { "to \($0)" } ?? "on").font(Typo.body).foregroundStyle(Palette.mute)
-                } else if let from = ph.fromAge {
-                    Text("From \(from) " + (next.map { "to \($0)" } ?? "on")).font(Typo.body).foregroundStyle(Palette.mute)
-                } else {
-                    Text("From when you stop working (\(stopAge)) " + (next.map { "to \($0)" } ?? "on")).font(Typo.body).foregroundStyle(Palette.mute)
-                }
-            }
-            .frame(width: 260, alignment: .leading)
-            AmountBox(title: "\(ph.name), a month", cents: ph.monthly) { v in change("what you live on", ph.id) { $0.monthly = v } }
-                .frame(width: 120)
-            HStack(spacing: 8) {
-                Text(abs(diff) < 2_500 ? "About the same" : "\(Money.format(abs(diff), decimals: false)) \(diff > 0 ? "more" : "less")")
-                    .font(Typo.body).foregroundStyle(Palette.mute)
-                Spacer(minLength: 0)
-                if ph.fromAge != nil {
-                    Button { remove(ph) } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.plain).foregroundStyle(Palette.mute).help("Remove this phase")
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .frame(minHeight: Metrics.rowHeight + 4)
-    }
-
-    /// The expenses with dates of their own, which aren't in the figure.
-    var keptApart: String? {
-        let own = bars.filter { !$0.income && $0.row != "living" }
-        guard !own.isEmpty else { return nil }
-        let names = own.prefix(6).map { b -> String in
-            var text = b.name
-            if b.kind == .rent { text += " (from \(plan.age(on: b.from)))" }
-            else if let to = b.to { text += " (to \(plan.endAge(of: to)))" }
-            return text
-        }
-        return "Kept apart, because they have dates of their own: \(names.joined(separator: ", "))\(own.count > 6 ? " and \(own.count - 6) more" : ""). They're bars on the timeline and aren't in this figure."
-    }
-
-    func change(_ what: String, _ id: UUID, _ edit: @escaping (inout SpendingPhase) -> Void) {
-        store.tryRetirement(what) { d in
-            guard var phases = d.retirement?.spending, let i = phases.firstIndex(where: { $0.id == id }) else { return [] }
-            edit(&phases[i])
-            d.retirement?.spending = phases
-            return []
-        }
-    }
-
-    func canAdd(_ phases: [SpendingPhase], stopAge: Int) -> Bool {
-        let after = max(stopAge, phases.last?.fromAge ?? stopAge)
-        return after + 1 <= plan.lifeExpectancy
-    }
-
-    func add(_ phases: [SpendingPhase], stopAge: Int) {
-        let after = max(stopAge, phases.last?.fromAge ?? stopAge)
-        let age = min(max(after + 1, phases.count == 1 ? max(75, after + 1) : after + 10), plan.lifeExpectancy)
-        let name = phases.count == 1 ? "Later years" : "From \(age)"
-        let monthly = phases.last?.monthly ?? 0
-        store.tryRetirement("a new phase") { d in
-            var all = d.retirement?.spending ?? []
-            if all.isEmpty { all.append(SpendingPhase(name: "Retirement", monthly: monthly)) }
-            all.append(SpendingPhase(name: name, fromAge: age, monthly: monthly))
-            d.retirement?.spending = all
-            return []
-        }
-    }
-
-    func remove(_ ph: SpendingPhase) {
-        store.tryRetirement("a phase removed") { d in
-            let rest = d.retirement?.spending?.filter { $0.id != ph.id }
-            d.retirement?.spending = rest
-            return []
-        }
-    }
-}
-
-// MARK: - How money moves
-
-struct MoneyMoves: View {
-    @Environment(Store.self) private var store
-    var plan: RetirementPlan
-
-    var body: some View {
-        let data = store.data
-        let moves = plan.moves ?? AutoMoves(cushion: 0)
-        let everyday = data.everydayAccount(plan)
-        let candidates = data.moveCandidates(plan)
-        let skip = Set(moves.skip ?? [])
-        HStack(alignment: .top, spacing: 14) {
-            card(1, "Keep a cushion") {
-                Text("Always leave this much in").font(Typo.secondary).foregroundStyle(Palette.mute)
-                Picker("Everyday account", selection: Binding(get: { everyday?.id }, set: { id in set("your everyday account") { $0.accountID = id } })) {
-                    ForEach(data.accounts.filter { $0.kind == .chequing || $0.kind == .savings }) { Text($0.name).tag(Optional($0.id)) }
-                }
-                .menuField()
-                AmountBox(title: "Cushion", cents: moves.cushion) { v in set("your cushion") { $0.cushion = v } }
-                    .frame(width: 120)
-                Text("In today's dollars. Income lands here and what you live on is paid from here.").font(Typo.label).foregroundStyle(Palette.faint)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            card(2, "Put extra away") {
-                Text("Anything above the cushion goes to").font(Typo.secondary).foregroundStyle(Palette.mute)
-                Picker("Extra goes to", selection: Binding(get: { data.extraAccount(plan)?.id }, set: { id in set("where extra goes") { $0.extraInto = id } })) {
-                    Text("Leave it in \(everyday?.name ?? "chequing")").tag(UUID?.none)
-                    ForEach(data.extraChoices(plan)) { Text($0.name).tag(Optional($0.id)) }
-                }
-                .menuField()
-                Text("Once a month. A TFSA or RRSP isn't offered: the app doesn't know how much room you have.").font(Typo.label).foregroundStyle(Palette.faint)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            card(3, "When it runs short, take from") {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(candidates.enumerated()), id: \.element.id) { i, a in
-                        HStack(spacing: 8) {
-                            Toggle("", isOn: Binding(get: { !skip.contains(a.id) }, set: { on in
-                                set(on ? "taking from \(a.name)" : "leaving \(a.name) alone") { m in
-                                    var s = Set(m.skip ?? [])
-                                    if on { s.remove(a.id) } else { s.insert(a.id) }
-                                    m.skip = s.isEmpty ? nil : candidates.map(\.id).filter { s.contains($0) }
-                                }
-                            }))
-                            .toggleStyle(.checkbox).labelsHidden()
-                            .help(skip.contains(a.id) ? "Never taken from" : "Untick to leave this account alone")
-                            Text(a.name).font(Typo.body).foregroundStyle(skip.contains(a.id) ? Palette.faint : Palette.ink).lineLimit(1)
-                            if let r = a.registration { Tag(text: r.rawValue.uppercased()) }
-                            Spacer(minLength: 4)
-                            arrow("chevron.up", "Move \(a.name) earlier", i > 0) { reorder(candidates, i, i - 1) }
-                            arrow("chevron.down", "Move \(a.name) later", i < candidates.count - 1) { reorder(candidates, i, i + 1) }
-                        }
-                        .frame(height: 30)
-                        .separated(i > 0)
-                    }
-                }
-                if candidates.isEmpty {
-                    Text("No other accounts to take from.").font(Typo.secondary).foregroundStyle(Palette.mute)
-                }
-                Text("Each is used up before the next. Tax on an RRSP withdrawal is held back as it's taken, and the rest of the year's tax is settled the next April.")
-                    .font(Typo.label).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(minWidth: 340)
-        }
-        Text("An account running empty is never a warning by itself: the next one takes over. You're warned only when every account together can't cover what you spend, and told the age.")
-            .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 2)
-    }
-
-    func card<C: View>(_ n: Int, _ title: String, @ViewBuilder content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Text("\(n)").font(Typo.bodySemibold).foregroundStyle(Palette.acc)
-                Text(title).font(Typo.bodySemibold).foregroundStyle(Palette.ink)
-            }
-            content()
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Palette.side))
-    }
-
-    func arrow(_ symbol: String, _ label: String, _ enabled: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).frame(width: 22, height: 20) }
-            .buttonStyle(.bordered).controlSize(.small).disabled(!enabled).help(label).accessibilityLabel(label)
-    }
-
-    func set(_ what: String, _ edit: @escaping (inout AutoMoves) -> Void) {
-        store.tryRetirement(what) { d in
-            guard var m = d.retirement?.moves else { return [] }
-            edit(&m)
-            d.retirement?.moves = m
-            return []
-        }
-    }
-
-    func reorder(_ all: [Account], _ from: Int, _ to: Int) {
-        var ids = all.map(\.id)
-        ids.swapAt(from, to)
-        set("the order accounts are used in") { $0.order = ids }
     }
 }
 
@@ -1208,12 +856,10 @@ struct PlanYearTable: View {
         }
     }
 
-    /// From the year you stop working: every year, or the ones where where the money's taken from changes, every fifth
-    /// in between, and the last.
+    /// Every year, or the ones where what it's taken from changes, every fifth in between, and the last.
     var rows: [RetirementYear] {
         let f = forecast
-        let stop = f.takeover.map { f.plan.age(on: $0) } ?? f.plan.retireAge
-        let all = f.years.filter { $0.age >= stop }
+        let all = f.years
         guard !everyYear else { return all }
         var out: [RetirementYear] = []
         var last: Set<UUID>? = nil

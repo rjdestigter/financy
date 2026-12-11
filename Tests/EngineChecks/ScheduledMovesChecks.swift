@@ -11,36 +11,10 @@ struct ScheduledMovesChecks {
         return (d.retirementForecast(plan, today: today, projection: p, scenario: .expected), p)
     }
 
-    /// The demo household's rules become transfers, and the forecast stays close.
-    func converting() throws {
-        var d = Demo.make(today: today)
-        let (before, _) = forecast(d)
-        let n = d.rules.count
-        let notes = d.makeMovesScheduled(today: today)
-        expect(d.movesAreScheduled && !notes.isEmpty && d.rules.count > n, "transfers were added: \(d.rules.count - n)")
-        expect(d.makeMovesScheduled(today: today).isEmpty, "nothing the second time")
-        let (after, p) = forecast(d)
-        expect(!p.items.contains { $0.id.hasPrefix("retire|away|") || $0.id.hasPrefix("retire|draw|") && !$0.id.hasSuffix("|minimum") || $0.id.hasPrefix("retire|cover|") },
-               "nothing moves by rule but a RRIF's yearly minimum")
-        let a = before.years.last!.money, b = after.years.last!.money
-        expect(abs(Double(a - b)) < Double(max(a, 1)) * 0.1, "about the same money left at the end: \(a) and \(b)")
-        expect(after.runsOutAt == nil, "still lasts")
-        let plan = d.resolvedRetirement!
-        let gaps = d.planGaps(plan, today: today, projection: p)
-        expect(!gaps.contains { $0.kind == .short }, "nothing is left short: \(gaps.map(\.id))")
-        if ProcessInfo.processInfo.environment["FINANCES_VERBOSE"] != nil {
-            for r in d.rules.suffix(d.rules.count - n) { print("  ", r.name, r.amount, r.schedule.start, r.schedule.end) }
-            for g in gaps { print("  gap", g.kind, g.name, g.from, g.to, g.monthly, g.most) }
-            print("  end money", a, b)
-        }
-        let back = try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d))
-        expect(back.retirement == d.retirement && back.rules == d.rules, "saved and loaded")
-    }
-
     /// With no transfers at all, the everyday account goes short and a drafted transfer covers it.
     func gapsAndFixes() {
         var d = Demo.make(today: today)
-        d.retirement?.moves?.scheduled = true
+        d.startPlayOver()
         let plan = d.resolvedRetirement!
         var (f, p) = forecast(d)
         var gaps = d.planGaps(plan, today: today, projection: p)
@@ -71,10 +45,12 @@ struct ScheduledMovesChecks {
     /// As-needed transfers: a short set covers the whole plan, with no fixed amounts.
     func asNeeded() {
         var d = Demo.make(today: today)
-        d.makeMovesScheduled(today: today)
-        let fixed = d.rules.filter { d.isAppMadeTransfer($0) }.count
+        let first = d.rules.filter { d.isAppMadeTransfer($0) }
         let n = d.suggestTransfers(today: today)
-        expect(n >= 2 && n <= 8 && n < fixed, "a handful in place of \(fixed): \(n)")
+        let again = d.rules.filter { d.isAppMadeTransfer($0) }
+        expect(n >= 2 && n <= 8 && n == again.count, "a handful: \(n)")
+        func told(_ rs: [RecurringRule]) -> [String] { rs.map { "\($0.name) \($0.schedule.start) \($0.schedule.end)" } }
+        expect(told(first) == told(again), "the same ones when asked again: \(told(again))")
         let (f, p) = forecast(d)
         let plan = d.resolvedRetirement!
         let everyday = d.everydayAccount(plan)!
@@ -99,7 +75,6 @@ struct ScheduledMovesChecks {
     /// Playing the plan: questions come in time order, each answer is one transfer, and it ends with nothing short.
     func playing() {
         var d = Demo.make(today: today)
-        d.makeMovesScheduled(today: today)
         d.startPlayOver()
         expect(!d.rules.contains { d.isAppMadeTransfer($0) }, "starts with no app-made transfers")
         let plan = d.resolvedRetirement!
@@ -144,7 +119,6 @@ struct ScheduledMovesChecks {
         }
         // Answering the rest by rule gets to the same place.
         var e = Demo.make(today: today)
-        e.makeMovesScheduled(today: today)
         e.startPlayOver()
         let n = e.answerRestOfPlay(today: today)
         let q = e.playProjection(today: today)!
@@ -177,7 +151,6 @@ struct ScheduledMovesChecks {
     /// earlier transfer it took over from runs on, not cut off at the day before.
     func changingAnAnswer() {
         var d = Demo.make(today: today)
-        d.makeMovesScheduled(today: today)
         d.startPlayOver()
         d.answerRestOfPlay(today: today)
         let main = d.everydayAccount(d.resolvedRetirement!)!
@@ -209,7 +182,6 @@ struct ScheduledMovesChecks {
 
         // Each answer while playing the demo through, changed straight after it's given.
         var e = Demo.make(today: today)
-        e.makeMovesScheduled(today: today)
         e.startPlayOver()
         for _ in 0..<30 {
             guard let q = e.nextPlayQuestion(today: today, projection: e.playProjection(today: today)!),
@@ -227,7 +199,6 @@ struct ScheduledMovesChecks {
     /// own tax came off each pay, and none of it is billed again.
     func workingYearTax() {
         var d = Demo.make(today: today)
-        d.makeMovesScheduled(today: today)
         d.startPlayOver()
         let plan = d.resolvedRetirement!, everyday = d.everydayAccount(plan)!
         guard let rrsp = d.accounts.first(where: { $0.registration == .rrsp }) else { expect(false, "the demo has an RRSP"); return }
@@ -260,7 +231,6 @@ struct ScheduledMovesChecks {
     /// A whole-balance transfer empties one account into another on its date, with no tax between two RRSPs.
     func wholeBalance() {
         var d = Demo.make(today: today)
-        d.makeMovesScheduled(today: today)
         let rrsps = d.accounts.filter { $0.registration == .rrsp }
         guard rrsps.count >= 2 else { expect(false, "the demo has two RRSPs"); return }
         // The last day of a month, when the month's growth is paid in: none of it may stay behind.
@@ -317,7 +287,6 @@ struct ScheduledMovesChecks {
     /// The same for a transfer made as needed.
     func skippedAsNeeded() {
         var d = Demo.make(today: today)
-        d.makeMovesScheduled(today: today)
         let ids = Set(d.rules.filter { $0.asNeeded == true }.map(\.id))
         let before = ProjectionEngine.project(d, today: today, months: 240)
         guard let it = before.items.first(where: { if case .rule(let id) = $0.source { return ids.contains(id) && $0.isTransfer }; return false }),
@@ -363,9 +332,7 @@ struct ScheduledMovesChecks {
         var plan = RetirementPlan(birth: Day(1970, 1, 1), retireAge: 60, lifeExpectancy: 90, cppAt65: 0, cppStartAge: 70, oasStartAge: 70,
                                   yearsInCanada: 0)
         plan.inflation = 0
-        plan.spending = [SpendingPhase(name: "Retired", monthly: 200_000)]
         plan.moves = AutoMoves(cushion: 300_000, extraInto: savings)
-        plan.moves?.scheduled = true
         d.retirement = plan
         let p = ProjectionEngine.project(d, today: today)
         let moved = p.items.first { $0.source == .rule(top.id) && $0.date == Day(2027, 1, 4) }.map { -$0.amount } ?? 0
@@ -398,9 +365,7 @@ struct ScheduledMovesChecks {
         var plan = RetirementPlan(birth: Day(1970, 1, 1), retireAge: 60, lifeExpectancy: 90, cppAt65: 0, cppStartAge: 70, oasStartAge: 70,
                                   yearsInCanada: 0)
         plan.inflation = 0
-        plan.spending = [SpendingPhase(name: "Retired", monthly: 200_000)]
         plan.moves = AutoMoves(cushion: 300_000, extraInto: chq)
-        plan.moves?.scheduled = true
         d.retirement = plan
         let p = ProjectionEngine.project(d, today: today)
         let after = p.balance(chq, on: Day(2027, 1, 20)) ?? 0
@@ -425,9 +390,7 @@ struct ScheduledMovesChecks {
         var plan = RetirementPlan(birth: Day(1956, 1, 1), retireAge: 60, lifeExpectancy: 90, cppAt65: 0, cppStartAge: 70, oasStartAge: 70,
                                   yearsInCanada: 0)
         plan.inflation = 0
-        plan.spending = [SpendingPhase(name: "Retired", monthly: 100_000)]
         plan.moves = AutoMoves(cushion: 300_000)
-        plan.moves?.scheduled = true
         d.retirement = plan
         return (d, rrif.id, own.id)
     }

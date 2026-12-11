@@ -16,7 +16,7 @@ struct AskChecks {
         expect(!others.isEmpty && others.allSatisfy { AssistantSwitch(tool: $0) == nil }, "\(others)")
         expect(AssistantSwitch.reading.name == AssistantTools.readingSwitch && AssistantSwitch.acting.name == AssistantTools.actingSwitch)
 
-        var s = Demo.make(today: today, oneForecast: false).settings
+        var s = Demo.make(today: today).settings
         expect(!s.allows(.reading) && !s.allows(.acting), "off in new data")
         s.allow(.reading, true)
         expect(s.claudeReads == true && s.allows(.reading) && !s.allows(.acting))
@@ -27,7 +27,7 @@ struct AskChecks {
 
     /// A refusal for want of a switch says which one, and its words are the same as before.
     func refusalSaysWhich() {
-        let d = Demo.make(today: today, oneForecast: false)
+        let d = Demo.make(today: today)
         let calls: [(String, [String: Any])] = [("get_balances", [:]), ("get_calendar", [:]), ("get_budget", [:]),
                                                 ("mark_paid", ["name": "Nothing"]), ("skip_occurrence", ["name": "Nothing"]),
                                                 ("categorize_transaction", ["payee": "Nothing", "category": "Nothing"]),
@@ -55,7 +55,7 @@ struct AskChecks {
     /// Asked once per switch; a newer call takes the older one's place; Not now keeps it quiet for a while; an
     /// unanswered question lapses; a switch that's on isn't asked about.
     func asking() {
-        let off = Demo.make(today: today, oneForecast: false).settings
+        let off = Demo.make(today: today).settings
         var a = AssistantAsking()
         expect(a.pending(at: start, off).isEmpty)
 
@@ -102,7 +102,7 @@ struct AskChecks {
     /// What the person is asked says who asked, for what, and that the switch is for every assistant; what the
     /// assistant is told stays neutral about which assistant it is.
     func wording() {
-        var settings = Demo.make(today: today, oneForecast: false).settings
+        var settings = Demo.make(today: today).settings
         let read = AssistantAsk(which: .reading, who: "Claude", tool: "get_balances", date: start)
         let act = AssistantAsk(which: .acting, who: nil, tool: "mark_paid", date: start)
         expect(read.line == "Claude asked to see your balances.", read.line)

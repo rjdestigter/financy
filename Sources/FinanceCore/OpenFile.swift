@@ -10,13 +10,9 @@ extension AppData {
         // Bill estimates follow the bills received (they're worked out again in case the rules changed).
         refreshBillEstimates()
         let before = retirement
-        // Retirement plans from before withdrawal periods (cheap, and does nothing once done).
         migrateRetirementPlan()
-        // Plans with withdrawals you scheduled become automatic ones: a spending figure, and money moved by rules.
-        _ = makeRetirementAutomatic(today: today)
-        // And automatic plans become one forecast: nothing replaced when you stop working, rules from today.
-        _ = makeOneForecast(today: today)
-        _ = makeMovesScheduled(today: today)
+        // A plan from before 0.1 gets what every plan has now. Its recurring items are left as they are.
+        completePlan(today: today)
         // Jobs from when a bonus was taken for salary (does nothing once done).
         let paid = jobs
         for i in paid.indices { updateJob(i) { $0.takeOneTimePayOutOfSalary() } }

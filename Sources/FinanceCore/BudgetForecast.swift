@@ -36,7 +36,7 @@ extension ProjectionEngine {
     /// The budget's day-to-day spending for the forecast, or nil when there are no day-to-day plans this month.
     /// `items` are the forecast's items so far. `trim` leaves out this month's spending.
     static func budgetSpending(_ data: AppData, today: Day, through: Day, items: [ProjectedItem], accounts: [UUID: Account],
-                               stopsAt: Day?, inflation: Double, trim: Bool) -> (items: [ProjectedItem], summary: BudgetSpending)? {
+                               inflation: Double, trim: Bool) -> (items: [ProjectedItem], summary: BudgetSpending)? {
         let month = today.firstOfMonth
         // Only repeating ones are everyday spending: a one-time estimate, or one on a few set dates, stays in the forecast.
         let estimates = data.rules.filter {
@@ -115,11 +115,9 @@ extension ProjectionEngine {
         // Plans a year out and more rise with inflation, so a long forecast isn't stuck at today's prices.
         func rise(_ m: Day) -> Double { pow(1 + inflation, Double(monthsBetween(month, m) / 12)) }
         var out: [ProjectedItem] = []
-        // The forecast's last day, or the day before an automatic retirement plan takes over. A month is spread over all
-        // its days either way, and the weeks after the cutoff are left off.
-        let cutoff = min(through, stopsAt.map { $0.adding(days: -1) } ?? through)
+        // A month is spread over all its days either way, and the weeks after the forecast's last day are left off.
         var m = month
-        while m <= cutoff {
+        while m <= through {
             let start = m == month ? today : m, end = m.lastOfMonth
             let monthPlans: [Plan] = m == month ? leftNow : plans(in: m).map { p in
                 let planned = Cents((Double(p.amount) * rise(m)).rounded())
@@ -146,7 +144,7 @@ extension ProjectionEngine {
                     // week that starts by then is counted the day after. On the month's last day that's tomorrow, in the
                     // next month.
                     let day = max(spanStart, account.balanceDate.adding(days: 1))
-                    if shares.contains(where: { $0 > 0 }) && day <= max(end, today.adding(days: 1)) && day <= cutoff {
+                    if shares.contains(where: { $0 > 0 }) && day <= max(end, today.adding(days: 1)) && day <= through {
                         out.append(item(day, week: spanStart, shares: shares, plans: monthPlans, account: accountID,
                                         thisMonth: m == month))
                     }

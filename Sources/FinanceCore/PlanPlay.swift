@@ -70,7 +70,7 @@ extension AppData {
 
     /// The earliest moment that needs a transfer nothing covers yet; nil once the plan plays through.
     public func nextPlayQuestion(today: Day, projection p: Projection) -> PlayQuestion? {
-        guard let plan = resolvedRetirement, plan.moves?.scheduled == true, let everyday = everydayAccount(plan) else { return nil }
+        guard let plan = resolvedRetirement, let everyday = everydayAccount(plan) else { return nil }
         let end = min(playEnd(plan, today: today), p.through)
         func factor(_ d: Day) -> Double { pow(1 + plan.inflation, max(0, Double(today.days(until: d)) / 365.25)) }
         var found: [PlayQuestion] = []
