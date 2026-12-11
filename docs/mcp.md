@@ -159,7 +159,8 @@ it. When what's meant isn't clear
 - `set_balance`: what an account shows now, like "Update balance". A debt is given as the amount owed.
 
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
-still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many.
+still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many. Once
+something else has changed the data, the banner stays but its Undo goes, so it can't take that back too.
 
 ### When a switch is off, the app asks
 

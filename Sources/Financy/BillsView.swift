@@ -733,17 +733,12 @@ struct BillSheet: View {
 }
 
 extension Store {
-    /// Changes the data, with Undo in the banner when `message` is given.
+    /// Changes the data, with Undo in the banner when `message` is given (until something else changes it).
     func change(_ message: String? = nil, _ f: (inout AppData) -> Void) {
         let before = data
         var copy = data
         f(&copy)
         data = copy
-        if let message {
-            notify(message) { [weak self] in
-                self?.data = before
-                self?.message = nil
-            }
-        }
+        if let message { notify(message, undoingTo: before) }
     }
 }
