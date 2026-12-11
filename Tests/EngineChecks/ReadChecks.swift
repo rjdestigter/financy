@@ -148,6 +148,30 @@ struct ReadChecks {
         expect(recorded.banner != nil && recorded.text.contains("It showed $945.00"), recorded.text)
     }
 
+    /// `AppData.balanceToday` and the totals made from it are the figures above, and the ones get_balances gives, for
+    /// the household above and the demo.
+    func balancesTodayInOnePlace() throws {
+        let d = householdForToday()
+        let p = ProjectionEngine.project(d, today: today)
+        let byName = Dictionary(uniqueKeysWithValues: d.accounts.map { ($0.name, d.balanceToday($0, p, today: today)) })
+        expect(byName == ["Chequing": 94_500, "Rainy day": 50_000, "Travel card": 2_500, "Store card": -30_000,
+                          "Old mortgage": -7_950_000], "\(byName)")
+        expect(d.accounts.map(\.countsAsCashOnHand) == [true, false, false, false, false])
+        expect(d.cashOnHand(p, today: today) == 94_500 && d.cardsOwed(p, today: today) == 30_000
+               && d.netWorth(p, today: today) == 94_500 + 50_000 + 2_500 - 30_000 - 7_950_000)
+        for var data in [d, allowed()] {
+            let q = ProjectionEngine.project(data, today: today)
+            let o = object(try data.runAssistantTool("get_balances", [:], today: today, documents: nil).text)
+            for row in o["accounts"] as? [[String: Any]] ?? [] {
+                guard let a = data.accounts.first(where: { $0.name == row["name"] as? String }) else { continue }
+                expect(cents(row["balance"]) == data.balanceToday(a, q, today: today), a.name)
+            }
+            expect(cents(o["cashOnHand"]) == data.cashOnHand(q, today: today)
+                   && cents(o["owedOnCards"]) == data.cardsOwed(q, today: today)
+                   && cents(o["netWorth"]) == data.netWorth(q, today: today), "totals")
+        }
+    }
+
     /// A week is the Calendar screen's: the same totals, one movement per entry, a line per day.
     func calendar() throws {
         var d = allowed()
