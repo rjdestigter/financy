@@ -237,8 +237,15 @@ extension AppData {
     public func feeRate(_ w: WSAccount, today: Day) -> Double? {
         guard let app = accounts.first(where: { $0.wealthsimpleID == w.id }) else { return nil }
         let from = today.adding(days: -365)
-        let net = transactions.filter { $0.accountID == app.id && $0.date > from && $0.date <= today
-            && ($0.payee.hasPrefix("Management fee") || ($0.payee.hasPrefix("Reimbursement") && $0.amount > 0)) }
+        // Management fees, and what's paid back. Not other fees.
+        func counts(_ t: Transaction) -> Bool {
+            switch InvestmentActivity(payee: t.payee) {
+            case .managementFee?: true
+            case .reimbursement?: t.amount > 0
+            default: false
+            }
+        }
+        let net = transactions.filter { $0.accountID == app.id && $0.date > from && $0.date <= today && counts($0) }
             .reduce(0) { $0 + $1.amount }
         let pts = (wealthsimple?.history ?? []).first { $0.accountID == w.id }?.points.filter { $0.date > from } ?? []
         let avg = pts.isEmpty ? Double(w.value ?? 0) : Double(pts.reduce(0) { $0 + $1.value }) / Double(pts.count)
