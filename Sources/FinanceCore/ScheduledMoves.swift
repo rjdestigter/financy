@@ -27,7 +27,7 @@ extension AppData {
     /// Where the forecast needs a transfer you haven't scheduled: accounts that go below zero, and the everyday account
     /// holding far more than the comfortable amount for half a year or more.
     public func planGaps(_ plan: RetirementPlan, today: Day, projection p: Projection) -> [PlanGap] {
-        let end = min(plan.birthday(max(plan.lifeExpectancy, plan.age(on: today)) + 1), p.through)
+        let end = min(plan.endDay(today: today), p.through)
         let everyday = everydayAccount(plan)?.id
         let cushion = Double(plan.moves?.cushion ?? 0)
         var out: [PlanGap] = []
@@ -140,7 +140,7 @@ extension AppData {
         guard let plan = resolvedRetirement, let everyday = everydayAccount(plan) else { return 0 }
         let mine = rules.filter { !isAppMadeTransfer($0) }
         rules = mine
-        let end = plan.birthday(max(plan.lifeExpectancy, plan.age(on: today)) + 1)
+        let end = plan.endDay(today: today)
         if let extra = extraAccount(plan) ?? extraChoices(plan).first {
             rules.append(asNeededTransfer(from: everyday, to: extra, start: today, end: nil))
         }
@@ -148,7 +148,7 @@ extension AppData {
         for _ in 0..<24 {
             guard let now = resolvedRetirement else { break }
             let p = ProjectionEngine.project(self, today: today, months: retirementProjectionMonths(now, today: today), scenario: .expected)
-            guard let short = p.daily[everyday.id]?.first(where: { $0.day >= today && $0.day < end && $0.balance < 0 })?.day else { break }
+            guard let short = firstShort(p, everyday: everyday.id, from: today, end: end) else { break }
             let cut = max(short.firstOfMonth, today)
             if at != cut { tried = []; at = cut }
             // The account that was covering it has run dry: it stops here, or goes if it never gave anything.

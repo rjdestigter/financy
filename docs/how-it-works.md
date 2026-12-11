@@ -343,6 +343,8 @@ A job with no last day is counted for life, which makes any plan last, so the sc
 
 There's one engine, the day-by-day balance pass in `Projection.swift`. Whatever it takes out of an account, it asks
 `MoneyOut` for, which applies the yearly minimum and maximum and the tax held back; looking a month ahead asks a copy.
+The plan stops on `RetirementPlan.endDay`, the birthday after the age you plan to (or after today's age once you've
+reached it): Play, the gaps, the suggested transfers, "money lasts" and the headline's "runs out" all stop there.
 Every year on the screen is read from the same forecast as Cash flow, run on to the age you plan to, and turned into
 today's dollars at the plan's inflation (`RetirementPlan.inflationFactor`):
 
