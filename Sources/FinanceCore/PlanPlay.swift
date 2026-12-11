@@ -56,8 +56,6 @@ public struct PlayOption: Identifiable, Sendable {
 extension AppData {
     public static let playedDetail = "From playing your plan"
 
-    public func playEnd(_ plan: RetirementPlan, today: Day) -> Day { plan.birthday(max(plan.lifeExpectancy, plan.age(on: today)) + 1) }
-
     public func playProjection(today: Day, scenario: RateScenario = .expected) -> Projection? {
         guard let plan = resolvedRetirement else { return nil }
         return ProjectionEngine.project(self, today: today, months: retirementProjectionMonths(plan, today: today), scenario: scenario)
@@ -71,7 +69,7 @@ extension AppData {
     /// The earliest moment that needs a transfer nothing covers yet; nil once the plan plays through.
     public func nextPlayQuestion(today: Day, projection p: Projection) -> PlayQuestion? {
         guard let plan = resolvedRetirement, let everyday = everydayAccount(plan) else { return nil }
-        let end = min(playEnd(plan, today: today), p.through)
+        let end = min(plan.endDay(today: today), p.through)
         var found: [PlayQuestion] = []
         /// Accounts a whole-balance transfer has emptied by a day: they're closed, so they're not offered again.
         func closed(by day: Day) -> Set<UUID> {
@@ -161,7 +159,7 @@ extension AppData {
     /// Each answer to a question, with what it would do.
     public func playOptions(_ q: PlayQuestion, today: Day, projection p: Projection, scenario: RateScenario = .expected) -> [PlayOption] {
         guard let plan = resolvedRetirement, let everyday = everydayAccount(plan) else { return [] }
-        let end = playEnd(plan, today: today)
+        let end = plan.endDay(today: today)
         func factor(_ d: Day) -> Double { plan.inflationFactor(from: today, to: d) }
         return q.accounts.compactMap { id -> PlayOption? in
             guard let a = account(id) else { return nil }
