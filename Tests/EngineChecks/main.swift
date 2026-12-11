@@ -147,6 +147,7 @@ run("AssetTests.changesByYearlyRate") { AssetTests().changesByYearlyRate() }
 run("AutoRecordTests.recordsDueOccurrencesOnce") { AutoRecordTests().recordsDueOccurrencesOnce() }
 run("CategoryTests.migratesGroupsToTree") { CategoryTests().migratesGroupsToTree() }
 run("CategoryTests.editsTheTree") { CategoryTests().editsTheTree() }
+run("CategoryTests.linesKeepTheirCategory") { CategoryTests().linesKeepTheirCategory() }
 run("SplitTests.linesCountUnderTheirCategories") { SplitTests().linesCountUnderTheirCategories() }
 run("SplitTests.statementKeepsLines") { try SplitTests().statementKeepsLines() }
 run("BillTests.estimatesEachLine") { BillTests().estimatesEachLine() }

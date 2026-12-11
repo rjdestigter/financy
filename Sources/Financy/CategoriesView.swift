@@ -248,6 +248,7 @@ struct CategoryDetail: View {
         if u.transactions > 0 { parts.append("\(u.transactions) transaction\(u.transactions == 1 ? "" : "s")") }
         if u.rules > 0 { parts.append("\(u.rules) scheduled item\(u.rules == 1 ? "" : "s")") }
         if u.payeeRules > 0 { parts.append("\(u.payeeRules) import rule\(u.payeeRules == 1 ? "" : "s")") }
+        if u.items > 0 { parts.append("\(u.items) catalogue item\(u.items == 1 ? "" : "s")") }
         var text = parts.isEmpty ? "Nothing is filed under this yet." : "Used by " + listed(parts) + "."
         if let role {
             text += " The app also files \(role == .interest ? "estimated interest" : role == .mortgage ? "mortgage payments" : "extra mortgage payments") here."

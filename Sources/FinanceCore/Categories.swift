@@ -55,15 +55,23 @@ extension AppData {
         return walk(nil, 1).map { (category: $0.0, depth: $0.1) }
     }
 
+    /// What's filed under a category. A transaction or scheduled item counts once, whether it's filed there itself or
+    /// only some of its lines are (a receipt's items, a bill's charges).
     public struct CategoryUsage: Sendable {
-        public var transactions = 0, rules = 0, payeeRules = 0
-        public var total: Int { transactions + rules + payeeRules }
+        public var transactions = 0, rules = 0, payeeRules = 0, items = 0
+        public var total: Int { transactions + rules + payeeRules + items }
     }
 
     public func usage(of id: UUID) -> CategoryUsage {
-        CategoryUsage(transactions: transactions.filter { $0.categoryID == id }.count,
-                      rules: rules.filter { $0.categoryID == id }.count,
-                      payeeRules: payeeRules.filter { $0.categoryID == id }.count)
+        func files(_ lines: [LineItem]?) -> Bool { lines?.contains { $0.categoryID == id } ?? false }
+        return CategoryUsage(
+            transactions: transactions.filter { $0.categoryID == id || files($0.lines) }.count,
+            rules: rules.filter { r in
+                r.categoryID == id || (r.bill?.lines.contains { $0.categoryID == id } ?? false)
+                    || (r.bills?.contains { files($0.lines) } ?? false)
+            }.count,
+            payeeRules: payeeRules.filter { $0.categoryID == id }.count,
+            items: catalog.filter { $0.categoryID == id }.count)
     }
 
     /// Whether `id` (with everything inside it) can go inside `parent` (nil for the top level).
@@ -134,9 +142,7 @@ extension AppData {
     public mutating func mergeCategory(_ from: UUID, into: UUID) {
         guard from != into, let src = category(from), category(into) != nil,
               !descendants(of: from).contains(where: { $0.id == into }) else { return }
-        for i in transactions.indices where transactions[i].categoryID == from { transactions[i].categoryID = into }
-        for i in rules.indices where rules[i].categoryID == from { rules[i].categoryID = into }
-        for i in payeeRules.indices where payeeRules[i].categoryID == from { payeeRules[i].categoryID = into }
+        refile(from: from, into: into)
         if let j = categories.firstIndex(where: { $0.id == into }) {
             // Months planned on their own add up too, each on top of the other's plan for that month.
             let dst = categories[j]
@@ -159,6 +165,33 @@ extension AppData {
         }
         categories.removeAll { $0.id == from }
         normalizeCategories()
+    }
+
+    /// Files everything that's under `from` (what `usage(of:)` counts) under `into`.
+    private mutating func refile(from: UUID, into: UUID) {
+        func move(_ lines: inout [LineItem]) {
+            for k in lines.indices where lines[k].categoryID == from { lines[k].categoryID = into }
+        }
+        for i in transactions.indices {
+            if transactions[i].categoryID == from { transactions[i].categoryID = into }
+            if var lines = transactions[i].lines { move(&lines); transactions[i].lines = lines }
+        }
+        for i in rules.indices {
+            if rules[i].categoryID == from { rules[i].categoryID = into }
+            if var bill = rules[i].bill {
+                for k in bill.lines.indices where bill.lines[k].categoryID == from { bill.lines[k].categoryID = into }
+                rules[i].bill = bill
+            }
+            if var bills = rules[i].bills {
+                for k in bills.indices { move(&bills[k].lines) }
+                rules[i].bills = bills
+            }
+        }
+        for i in payeeRules.indices where payeeRules[i].categoryID == from { payeeRules[i].categoryID = into }
+        if var list = items {
+            for i in list.indices where list[i].categoryID == from { list[i].categoryID = into }
+            items = list
+        }
     }
 
     /// Only for a category nothing is filed under and with nothing inside it.
