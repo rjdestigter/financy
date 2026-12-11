@@ -708,15 +708,3 @@ extension Store {
         }
     }
 }
-
-extension Store {
-    /// "Bill of Nov 27" once it's arrived, otherwise what the estimate assumes, e.g. "Estimate · 244 kWh, 4 GJ".
-    func billNote(_ it: ProjectedItem) -> String? {
-        guard case .rule(let id) = it.source, let r = data.rule(id), r.hasBill, let t = r.bill else { return nil }
-        if let b = it.billID.flatMap({ bid in r.bills?.first { $0.id == bid } }) { return "Bill of \(b.date.medium)" }
-        let use = t.meters.map { m in
-            "\(m.usage(month: it.nominal.month).formatted(.number.precision(.fractionLength(0...1)))) \(m.unit)"
-        }
-        return (["Estimate"] + (use.isEmpty ? [] : [use.joined(separator: ", ")])).joined(separator: " · ")
-    }
-}
