@@ -25,6 +25,15 @@ struct EntryDraft: Identifiable {
     var fulfils: Manual.Fulfilment?
     /// Its parts, when it's split.
     var lines: [LineDraft] = []
+    /// Where a transfer was going when it was opened, and its category: a loan payment has one.
+    var openedTransfer: (to: UUID?, categoryID: UUID?)?
+
+    /// The category to save. The sheet doesn't show one for a transfer, so a transfer keeps the one it was opened
+    /// with while it still goes to the same account. One picked for spending that's now a transfer is left out.
+    var filedCategoryID: UUID? {
+        guard kind == .transfer, let to = toAccountID else { return categoryID }
+        return openedTransfer?.to == to ? openedTransfer?.categoryID : nil
+    }
 
     var editing: FinanceCore.Transaction? { if case .edit(let t) = mode { t } else { nil } }
     /// Imported transactions keep the bank's amount, date and account.
@@ -126,7 +135,8 @@ extension Store {
         return EntryDraft(mode: .markPaid(name: it.name, due: it.isLate ? it.nominal : it.date), kind: e.kind,
                           accountID: e.accountID, toAccountID: e.toAccountID, amount: e.amount, date: e.date,
                           payee: e.payee, categoryID: e.categoryID, fulfils: e.fulfils,
-                          lines: e.lines.map(LineDraft.init))
+                          lines: e.lines.map(LineDraft.init),
+                          openedTransfer: e.kind == .transfer ? (e.toAccountID, e.categoryID) : nil)
     }
 
     func edit(_ id: UUID) {
@@ -138,7 +148,8 @@ extension Store {
         entry = EntryDraft(mode: .edit(t), kind: kind, accountID: t.accountID, toAccountID: partner?.accountID,
                            amount: abs(t.amount), date: t.date, payee: t.payee, categoryID: t.categoryID, memo: t.memo,
                            fulfils: t.ruleID.flatMap { r in t.fulfills.map { Manual.Fulfilment(key: r, nominal: $0) } },
-                           lines: (t.lines ?? []).map(LineDraft.init))
+                           lines: (t.lines ?? []).map(LineDraft.init),
+                           openedTransfer: kind == .transfer ? (partner?.accountID, t.categoryID) : nil)
     }
 
     @discardableResult
@@ -166,7 +177,7 @@ extension Store {
         }
         let ids = Manual.record(.init(kind: d.kind, accountID: d.accountID, toAccountID: d.kind == .transfer ? d.toAccountID : nil,
                             amount: d.amount, date: d.date, payee: d.payee,
-                            categoryID: d.kind == .transfer && d.toAccountID != nil ? nil : d.categoryID,
+                            categoryID: d.filedCategoryID,
                             memo: d.memo, fulfils: d.fulfils, lines: d.lineItems),
                       in: &copy, recordedAt: recordedAt)
         // Lines named like a catalogue item link to it, and a receipt waiting for this purchase can match.
