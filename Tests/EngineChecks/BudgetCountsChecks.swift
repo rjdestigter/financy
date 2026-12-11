@@ -135,7 +135,8 @@ struct BudgetCountsChecks {
     }
 }
 
-/// The bills and fixed payments listed on the Budget screen: one row for each payment, however many lines it has.
+/// The bills and fixed payments listed on the Budget screen, one row for each payment however many lines it has, and
+/// what's yours to spend until payday.
 struct BudgetPaymentChecks {
     let today = Day(2026, 12, 9)
 
@@ -185,5 +186,54 @@ struct BudgetPaymentChecks {
         let offPay = rows(today).filter { $0.name.hasPrefix("Off your pay from ") }.map { "\($0.date.day) \($0.name)" }
         expect(offPay == ["15 Off your pay from Payroll RRSP contribution", "15 Off your pay from Prairie Ridge Engineering",
                           "31 Off your pay from Payroll RRSP contribution", "31 Off your pay from Prairie Ridge Engineering"], "\(offPay)")
+    }
+
+    /// Until payday, the days' share of what's left for the month, and what's already counted that goes out first.
+    func untilPayday() {
+        func until(_ d: AppData) -> UntilPayday? {
+            let p = project(d)
+            return BudgetEngine.untilPayday(d, projection: p, in: BudgetEngine.month(d, projection: p, month: today), today: today)
+        }
+        func move(_ name: String, to day: Int, in d: inout AppData) {
+            guard let i = d.rules.firstIndex(where: { $0.name == name }) else { return expect(false, "no \(name)") }
+            d.rules[i].schedule = Schedule(.monthly(.day(day)), start: Day(2026, 9, 1))
+        }
+        // $2,045 left for 23 days, and the pay is 6 days off. The gym and the transfer are after it.
+        var h = BudgetPlanChecks().household()
+        var u = until(h.data)
+        expect(u?.payday == Day(2026, 12, 15) && u?.pay == 300_000 && u?.days == 6, "\(String(describing: u))")
+        expect(u?.toSpend == 53_347 && u?.perDay == 8_891, "\(String(describing: u))")
+        expect(u?.goingOut.isEmpty == true && u?.toSavings == 0, "\(String(describing: u))")
+
+        // Before it, largest first, and by date when they're the same. Not what's paid, or due on the day itself.
+        move("Gym", to: 11, in: &h.data)
+        move("To savings", to: 14, in: &h.data)
+        for (name, amount, day) in [("Tablet", 6_000, 14), ("Locker", 4_500, 10), ("Parking", 9_000, 15)] {
+            h.data.rules.append(RecurringRule(name: name, direction: .expense, amount: .fixed(amount),
+                                              schedule: Schedule(.monthly(.day(day)), start: Day(2026, 12, 1)),
+                                              accountID: h.chequing, categoryID: h.gym))
+        }
+        u = until(h.data)
+        expect(u?.goingOut.map(\.name) == ["Tablet", "Locker", "Gym"] && u?.toSavings == 50_000, "\(String(describing: u))")
+        // Once the transfer is made, it isn't still to come.
+        let transfer = h.data.rules.first { $0.name == "To savings" }
+        h.data.transactions.append(Transaction(accountID: h.chequing, date: today, payee: "To savings", amount: -50_000,
+                                               ruleID: transfer?.id, fulfills: Day(2026, 12, 14)))
+        u = until(h.data)
+        expect(u?.goingOut.count == 3 && u?.toSavings == 0, "\(String(describing: u))")
+
+        // Payday tomorrow.
+        h = BudgetPlanChecks().household()
+        move("Pay", to: 10, in: &h.data)
+        u = until(h.data)
+        expect(u?.payday == Day(2026, 12, 10) && u?.days == 1 && u?.toSpend == 8_891 && u?.perDay == 8_891, "\(String(describing: u))")
+        // Nothing left: nothing to spend, not less than nothing.
+        h.data.transactions.append(Transaction(accountID: h.chequing, date: today, payee: "Sofa", amount: -300_000, categoryID: h.fun))
+        u = until(h.data)
+        expect(u?.days == 1 && u?.toSpend == 0 && u?.perDay == 0, "\(String(describing: u))")
+        // No more pay this month.
+        move("Pay", to: 5, in: &h.data)
+        u = until(h.data)
+        expect(u == nil, "\(String(describing: u))")
     }
 }

@@ -44,15 +44,15 @@ struct BudgetView: View {
         let m = month
         let b = BudgetEngine.month(store.data, projection: store.projection, month: m)
         let pace = BudgetEngine.pace(b, today: store.today)
-        let pay = monthOffset == 0 ? BudgetEngine.nextPay(store.data, projection: store.projection, month: m) : nil
-        let showPayday = untilPayday && pay != nil
+        let payday = monthOffset == 0
+            ? BudgetEngine.untilPayday(store.data, projection: store.projection, in: b, today: store.today) : nil
 
         Page(maxWidth: Metrics.maxContent, spacing: 24) {
             if monthOffset == 0 { closeLastMonthPrompt }
 
             HStack(alignment: .bottom, spacing: 28) {
                 Group {
-                    if showPayday, let pay { paydayHero(b, pace, pay) } else { monthHero(b, pace) }
+                    if untilPayday, let payday { paydayHero(b, payday) } else { monthHero(b, pace) }
                 }
                 .frame(minWidth: 340, maxWidth: .infinity, alignment: .leading)
                 chart(b, pace).frame(minWidth: 340, maxWidth: .infinity)
@@ -74,7 +74,7 @@ struct BudgetView: View {
         .navigationSubtitle(m.monthNameYear)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                if pay != nil {
+                if payday != nil {
                     Picker("Show", selection: untilPaydayState.projectedValue) {
                         Text("Month").tag(false)
                         Text("Until payday").tag(true)
@@ -144,34 +144,27 @@ struct BudgetView: View {
         }
     }
 
-    func paydayHero(_ b: BudgetMonth, _ pace: BudgetPace, _ pay: (day: Day, amount: Cents)) -> some View {
-        let today = store.today
-        let days = max(today.days(until: pay.day), 1)
-        let amount: Cents = max(b.left, 0) * days / max(pace.daysLeft, 1)
-        let perDay: Cents = amount / days
-        return VStack(alignment: .leading, spacing: 0) {
-            Text("Yours to spend until payday, \(pay.day.short)").font(Typo.body).foregroundStyle(Palette.mute)
+    func paydayHero(_ b: BudgetMonth, _ u: UntilPayday) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Yours to spend until payday, \(u.payday.short)").font(Typo.body).foregroundStyle(Palette.mute)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(dollars(amount)).font(Typo.display).tracking(-0.6).monospacedDigit().foregroundStyle(Palette.ink)
-                Text("for \(days) \(days == 1 ? "day" : "days")").font(Typo.heroAside).foregroundStyle(Palette.mute)
+                Text(dollars(u.toSpend)).font(Typo.display).tracking(-0.6).monospacedDigit().foregroundStyle(Palette.ink)
+                Text("for \(u.days) \(u.days == 1 ? "day" : "days")").font(Typo.heroAside).foregroundStyle(Palette.mute)
             }
             .padding(.top, 6)
-            HeroLine(text: "About \(dollars(perDay)) a day. \(beforePayday(b, pay.day))", color: Palette.acc, strong: true)
+            HeroLine(text: "About \(dollars(u.perDay)) a day. \(beforePayday(u))", color: Palette.acc, strong: true)
                 .padding(.top, 12)
-            HeroLine(text: "Your \(dollars(pay.amount)) pay lands \(relativeDayInline(pay.day, today: today)). "
+            HeroLine(text: "Your \(dollars(u.pay)) pay lands \(relativeDayInline(u.payday, today: store.today)). "
                      + "\(b.month.monthName)'s plan picks up from there.", color: Palette.field)
                 .padding(.top, 6)
-            cashLine(b, through: min(pay.day, b.month.lastOfMonth)).padding(.top, 6)
+            cashLine(b, through: min(u.payday, b.month.lastOfMonth)).padding(.top, 6)
         }
     }
 
     /// What goes out before payday that's already counted.
-    func beforePayday(_ b: BudgetMonth, _ payday: Day) -> String {
-        let bills = BudgetEngine.fixedPayments(store.data, projection: store.projection, in: b)
-            .filter { !$0.isPaid && $0.date < payday && $0.amount > 0 }
-            .sorted { $0.amount > $1.amount }
-        var parts = bills.prefix(2).map { "\($0.name) (\(dollars($0.amount)))" }
-        let saving = b.savings.filter { !$0.done && $0.date < payday }.reduce(0) { $0 + $1.amount }
+    func beforePayday(_ u: UntilPayday) -> String {
+        var parts = u.goingOut.prefix(2).map { "\($0.name) (\(dollars($0.amount)))" }
+        let saving = u.toSavings
         if saving > 0 { parts.append("the \(dollars(saving)) to savings") }
         if parts.isEmpty { return "Nothing fixed goes out before then." }
         let list = parts.count == 1 ? parts[0] : parts.dropLast().joined(separator: ", ") + " and " + parts.last!

@@ -101,6 +101,22 @@ public struct BudgetPayment: Identifiable, Hashable, Sendable {
     public var isPaid: Bool
 }
 
+/// What's yours to spend until the next pay, and what goes out before it that's already counted.
+public struct UntilPayday: Sendable {
+    public var payday: Day
+    /// What lands that day.
+    public var pay: Cents
+    /// Days until then, today included.
+    public var days: Int
+    /// Those days' share of what's left for the month.
+    public var toSpend: Cents
+    public var perDay: Cents
+    /// Bills and fixed payments still to come before payday, largest first.
+    public var goingOut: [BudgetPayment]
+    /// Transfers into savings still to come before payday.
+    public var toSavings: Cents
+}
+
 /// Spending this month with no category, and the category its payee went under last time.
 public struct UnfiledSpending: Identifiable, Sendable {
     public var transaction: Transaction
@@ -178,6 +194,19 @@ extension BudgetEngine {
             byKey[key]?.amount += e.spent
         }
         return order.compactMap { byKey[$0] }.sorted { ($0.date, $0.name) < ($1.date, $1.name) }
+    }
+
+    /// The stretch from today to the next pay, or nil when no pay is due in the rest of the month.
+    public static func untilPayday(_ data: AppData, projection p: Projection, in b: BudgetMonth, today: Day) -> UntilPayday? {
+        guard let pay = nextPay(data, projection: p, month: b.month) else { return nil }
+        let days = max(today.days(until: pay.day), 1)
+        let amount: Cents = max(b.left, 0) * days / max(pace(b, today: today).daysLeft, 1)
+        let bills = fixedPayments(data, projection: p, in: b)
+            .filter { !$0.isPaid && $0.date < pay.day && $0.amount > 0 }
+            .sorted { $0.amount > $1.amount }
+        let saving = b.savings.filter { !$0.done && $0.date < pay.day }.reduce(0) { $0 + $1.amount }
+        return UntilPayday(payday: pay.day, pay: pay.amount, days: days, toSpend: amount, perDay: amount / days,
+                           goingOut: bills, toSavings: saving)
     }
 
     /// What was spent under each of these categories by month, for the months `included` says, and the first month
