@@ -35,7 +35,7 @@ Paths are from the repository's top folder.
   - `Budget`: monthly planned, spent and still-scheduled amounts. A category's planned amount is its own budget plus
     the budgets of the categories inside it.
     A category bills are filed under (Enmax › Electricity, say) is planned from the bills paid that month instead:
-    the bill once it's in, otherwise the estimate (`AppData.billPlan`).
+    the bill once it's in, otherwise the estimate (`AppData.billPlan`). A payment you skipped isn't in it.
     Mortgage › Interest, Principal and Property tax are planned the same way, from each month's payment (`AppData.mortgagePlan`).
     Each category sits in one of three sections (`BudgetKind`, worked out by `AppData.budgetKind` unless you move it):
     bills and fixed costs (planned from bills, the mortgage, your pay, or regular scheduled payments that make up most

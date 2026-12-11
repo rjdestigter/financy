@@ -448,6 +448,8 @@ run("SameDayPaymentsChecks.matchedToAStatement") { try SameDayPaymentsChecks().m
 run("SameDayPaymentsChecks.savedFilesReadTheSame") { try SameDayPaymentsChecks().savedFilesReadTheSame() }
 run("SameDayPaymentsChecks.payWithAnRRSP") { SameDayPaymentsChecks().payWithAnRRSP() }
 run("SameDayPaymentsChecks.mortgageInterestOnce") { SameDayPaymentsChecks().mortgageInterestOnce() }
+run("SkippedBillChecks.skippedBillLeavesTheBudget") { SkippedBillChecks().skippedBillLeavesTheBudget() }
+run("SkippedBillChecks.sameDayPayments") { SkippedBillChecks().sameDayPayments() }
 run("DataUndoChecks.onlyItsOwnChange") { DataUndoChecks().onlyItsOwnChange() }
 run("DataUndoChecks.sameValuesAgain") { DataUndoChecks().sameValuesAgain() }
 run("FieldNumberChecks.decimalComma") { FieldNumberChecks().decimalComma() }

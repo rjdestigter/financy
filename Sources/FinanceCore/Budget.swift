@@ -401,14 +401,17 @@ extension AppData {
     }
 
     /// What the bills paid between these days come to, by category: each payment is the bill once it's in,
-    /// otherwise the estimate (`RecurringRule.expectedPayment`), split by line.
+    /// otherwise the estimate (`RecurringRule.expectedPayment`), split by line. A payment you skipped isn't paid.
     public func billPlan(from first: Day, through last: Day) -> [UUID: Cents] {
         let cal = BusinessCalendar(years: (first.year - 1)...(last.year + 1), settings: settings)
         var out: [UUID: Cents] = [:]
         for r in rules where r.isActive && r.amountFromBills {
             let received = r.billsByPayment(calendar: cal)
+            // As in the forecast, a skip on a date counts after the payments recorded for that date.
+            var taken = TakenOccurrences(transactions.filter { $0.ruleID == r.id })
+            let skipped = Set((r.skipped ?? []).map { taken.take(r.id, $0) })
             for o in r.schedule.occurrences(from: first.adding(days: -7), through: last.adding(days: 7), calendar: cal)
-            where o.actual >= first && o.actual <= last {
+            where o.actual >= first && o.actual <= last && !skipped.contains("\(r.id)|\(o.key)") {
                 let e = r.expectedPayment(on: o.nominal, received: received, inflation: inflationRate)
                 var rest = e.amount
                 for l in e.lines ?? [] {
