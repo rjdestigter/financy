@@ -221,12 +221,14 @@ extension AppData {
         var r = InvestmentIncome(year: year)
         for t in transactions where linked.contains(t.accountID) && t.date.year == year
             && (t.importHash ?? "").hasPrefix("ext|ws:") {
-            let p = t.payee
-            if p.hasPrefix("Dividend") { r.dividends[t.date.month, default: 0] += t.amount }
-            else if p == "Interest" || p == "Stock lending earnings" { r.interest[t.date.month, default: 0] += t.amount }
-            else if p.hasPrefix("Management fee") || p == "Fee" { r.fees += t.amount }
-            else if p.hasPrefix("Reimbursement") && t.amount > 0 { r.rebates += t.amount }
-            else if p == "Non-resident tax" { r.foreignTax += t.amount }
+            switch InvestmentActivity(payee: t.payee) {
+            case .dividend?: r.dividends[t.date.month, default: 0] += t.amount
+            case .interest?, .stockLending?: r.interest[t.date.month, default: 0] += t.amount
+            case .managementFee?, .otherFee?: r.fees += t.amount
+            case .reimbursement? where t.amount > 0: r.rebates += t.amount
+            case .nonResidentTax?: r.foreignTax += t.amount
+            default: break
+            }
         }
         return r
     }
