@@ -439,6 +439,7 @@ run("BudgetPlanChecks.mergingKeepsTheBook") { BudgetPlanChecks().mergingKeepsThe
 run("BudgetPlanChecks.buildingABudget") { BudgetPlanChecks().buildingABudget() }
 run("BudgetPlanChecks.partlyFiled") { BudgetPlanChecks().partlyFiled() }
 run("BudgetPlanChecks.billsOver") { BudgetPlanChecks().billsOver() }
+run("BudgetPlanChecks.planKeepsItsPlace") { BudgetPlanChecks().planKeepsItsPlace() }
 run("BudgetCountsChecks.mortgageSideIsLeftOut") { BudgetCountsChecks().mortgageSideIsLeftOut() }
 run("BudgetCountsChecks.savingsTransferIsSetAside") { BudgetCountsChecks().savingsTransferIsSetAside() }
 run("BudgetCountsChecks.historyStartsAtFirstTransaction") { BudgetCountsChecks().historyStartsAtFirstTransaction() }

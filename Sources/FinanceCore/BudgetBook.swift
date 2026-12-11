@@ -146,7 +146,23 @@ extension AppData {
             c.monthPlans?[key] = nil
             if c.monthPlans?.isEmpty == true { c.monthPlans = nil }
         }
+        let old = categories[i]
         categories[i] = c
+        if !onlyThisMonth { keepDayToDay(old, at: i, month: month) }
+    }
+
+    /// Where the Budget shows a category is worked out from its plan when you haven't put it somewhere yourself, so
+    /// lowering a day-to-day plan until a class or membership in it makes up most of it would move it to Bills and
+    /// fixed. A plan set on a day-to-day category keeps it there instead; "Where Financy puts it" undoes that.
+    private mutating func keepDayToDay(_ old: Category, at i: Int, month: Day) {
+        guard old.budgetKind == nil else { return }
+        let auto = billCategories.contains(old.id) || mortgageCategories.contains(old.id)
+            || payrollCategories.contains(old.id)
+        let scheduled = regularMonthly(around: month)[old.id] ?? 0
+        if budgetKind(old, auto: auto, regularMonthly: scheduled) == .dayToDay
+            && budgetKind(categories[i], auto: auto, regularMonthly: scheduled) != .dayToDay {
+            categories[i].budgetKind = .dayToDay
+        }
     }
 
     /// Whether covering or closing a month refers to this category, so it can't be deleted.
