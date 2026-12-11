@@ -28,7 +28,8 @@ Every transaction and scheduled item in date order, with each account's running 
 - Totals for today, coming in, going out, and the lowest point in the range.
 - One account or all of them, with transfers shown or hidden.
 - On a chequing account or card, a line says where the forecast's day-to-day spending comes from: your budget's
-  plan, or your spending estimate.
+  plan, or your spending estimate. While your plans come to less than your estimate, it says how much of the
+  estimate is still counted.
 
 ## Calendar
 
@@ -53,7 +54,10 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
 - Dates move off weekends and your province's holidays the way banks and payroll move them: to the business day
   before or after, as you choose.
 - Spending estimates, such as groceries, are kept apart from fixed bills. Once you plan day-to-day spending on the
-  Budget, the forecast spends your plan instead.
+  Budget, the forecast spends your plan instead. Until your plans add up to the estimate, it still spends the rest
+  of the estimate, as "Not planned yet": plan $20 of a $650-a-month estimate, and the other $630 is still counted.
+  Lower or pause the estimate when your plans are the whole story. A month with no plan of its own spends the
+  estimate; a month you plan at nothing spends nothing.
 - Pay worked out on the Pay screen shows what its next deposit will be.
 - Monthly totals in and out.
 
@@ -77,5 +81,6 @@ One number to work from: what's yours to spend this month, and how much of it is
 - Cash flow and the Calendar spend your plan, so changing a plan moves your forecast balance. While you type a plan,
   you see what it does to your chequing account's lowest point. If the plan would take the account under its
   low-balance alert, the Budget says by how much, and one click plans that much less for the month. When you're
-  spending faster than planned, the forecast spends at your pace instead, so it never looks better than you're doing.
+  spending faster than planned, the forecast spends at your pace instead, and while your plans come to less than
+  your spending estimate it spends the estimate, so it never looks better than you're doing.
 - New to budgeting? Build a budget from what you spent in the last three months.

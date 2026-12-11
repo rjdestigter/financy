@@ -327,11 +327,17 @@ struct RuleRow: View {
                         MoneyText(cents: rule.direction == .income ? typical : -typical, sign: true,
                                   muted: !rule.isActive)
                     }
-                    // A spending estimate your budget stands in for isn't forecast.
-                    let budgeted = store.projection.budgetSpending?.replaced.contains(rule.id) == true
-                    Text(budgeted ? "Your budget plans this" : rule.isActive ? next.map { relativeDay($0.date, today: store.today) } ?? "—" : "Paused")
+                    // A spending estimate your budget stands in for isn't forecast, except in a month with no plan of its
+                    // own; while the plans come to less, the rest of it is still counted.
+                    let spending = store.projection.budgetSpending
+                    let budgeted = spending?.replaced.contains(rule.id) == true && next == nil
+                    let part = budgeted && (spending?.notPlannedPerMonth ?? 0) > 0
+                    Text(part ? "Your budget plans part of this" : budgeted ? "Your budget plans this"
+                         : rule.isActive ? next.map { relativeDay($0.date, today: store.today) } ?? "—" : "Paused")
                         .font(Typo.label).foregroundStyle(Palette.faint)
-                        .help(budgeted ? "Cash flow spends your Budget's day-to-day plan instead of this estimate" : "")
+                        .help(part ? "Your Budget's day-to-day plans come to less than your spending estimate, so Cash flow still "
+                              + "counts the rest of it. Lower or pause the estimate if your plans are the whole story."
+                              : budgeted ? "Cash flow spends your Budget's day-to-day plan instead of this estimate" : "")
                 }
             }
             .rowChrome(selected: selected, minHeight: 50)
