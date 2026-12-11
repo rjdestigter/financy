@@ -35,6 +35,8 @@ struct BudgetView: View {
     private var planFor: UUID? { get { planForState.wrappedValue } nonmutating set { planForState.wrappedValue = newValue } }
     private let coverForState = State<UUID?>(initialValue: nil)
     private var coverFor: UUID? { get { coverForState.wrappedValue } nonmutating set { coverForState.wrappedValue = newValue } }
+    private let addingCategoryState = State<Bool>(initialValue: false)
+    private var addingCategory: Bool { get { addingCategoryState.wrappedValue } nonmutating set { addingCategoryState.wrappedValue = newValue } }
     private let sheetState = State<BudgetSheet?>(initialValue: nil)
     private var sheet: BudgetSheet? { get { sheetState.wrappedValue } nonmutating set { sheetState.wrappedValue = newValue } }
 
@@ -302,8 +304,12 @@ struct BudgetView: View {
         let planned = b.dayToDayPlanned
         return VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title: "Day to day", subtitle: current ? "The bar is spent. The tick is where you'd be on pace today." : nil) {
-                if store.today <= b.month.lastOfMonth {
-                    LinkButton(title: "Build from what you spend") { sheet = .build(b.month) }
+                HStack(spacing: 16) {
+                    LinkButton(title: "Edit categories") { store.openCategories() }
+                        .help("Open Settings at Categories")
+                    if store.today <= b.month.lastOfMonth {
+                        LinkButton(title: "Build from what you spend") { sheet = .build(b.month) }
+                    }
                 }
             }
             if planned == 0 && !rows.isEmpty && monthOffset >= 0 {
@@ -372,13 +378,20 @@ struct BudgetView: View {
                             Text("Plans are \(dollars(-b.unplanned)) more than you have").foregroundStyle(Palette.warn)
                         }
                     }
-                    .font(Typo.secondary).frame(width: 180, alignment: .leading)
+                    .font(Typo.secondary).fixedSize(horizontal: false, vertical: true).frame(width: 180, alignment: .leading)
                     Text(dollars(planned)).font(Typo.bodySemibold).monospacedDigit().frame(width: 80, alignment: .trailing)
                     Text(Money.format(b.left, decimals: false)).font(Typo.bodySemibold).monospacedDigit()
                         .foregroundStyle(b.left < 0 ? Palette.warn : Palette.ink).frame(width: 110, alignment: .trailing)
                 }
                 .padding(.top, 11)
                 .overlay(alignment: .top) { Rectangle().fill(Palette.field).frame(height: 1) }
+            }
+            if canCover {
+                LinkButton(title: "Add a category", systemImage: "plus") { addingCategory = true }
+                    .padding(.top, 4)
+                    .popover(isPresented: addingCategoryState.projectedValue, arrowEdge: .bottom) {
+                        AddCategoryPopover(month: b.month) { addingCategory = false }
+                    }
             }
         }
     }
