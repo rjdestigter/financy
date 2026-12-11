@@ -177,6 +177,19 @@ struct CashFlowView: View {
                              + "from \(store.accountName(s.accountID)).", color: Palette.acc)
                     LinkButton(title: "Open the Budget") { store.open(.budget) }
                 }
+                if s.notPlannedPerMonth > 0 {
+                    HStack(spacing: 8) {
+                        HeroLine(text: "Your plans cover \(Money.format(s.plannedThisMonth, decimals: false)) of your "
+                                 + "\(Money.format(s.estimatePerMonth, decimals: false))-a-month estimate, so the other "
+                                 + "\(Money.format(s.notPlannedPerMonth, decimals: false)) is still counted. Plan more on the Budget, "
+                                 + "or lower the estimate on Scheduled.", color: Palette.warn)
+                        LinkButton(title: "Open Scheduled") { store.open(.recurring) }
+                    }
+                }
+                if let m = s.firstMonthWithoutPlans {
+                    HeroLine(text: "\(m.monthName) has no day-to-day plan yet, so it spends your estimate, as does any later "
+                             + "month with none.", color: Palette.field)
+                }
                 if s.paceExtra > 0 {
                     HeroLine(text: "You're spending faster than planned, so this counts \(Money.format(s.paceExtra, decimals: false)) more "
                              + "by \(monthDay(store.today.lastOfMonth)), at your pace so far.", color: Palette.warn)

@@ -467,12 +467,17 @@ struct BuildBudgetSheet: View {
 }
 
 /// " Cash flow now follows your budget…" when a change makes the forecast spend your plan instead of your spending
-/// estimate, for the change's message; otherwise nothing.
+/// estimate, for the change's message; otherwise nothing. It names the estimates the plans stand in for, and what of
+/// them is still counted while the plans come to less.
 @MainActor func forecastSwitchNote(_ store: Store, after: AppData) -> String {
-    guard store.projection.budgetSpending == nil else { return "" }
-    let b = BudgetEngine.month(after, projection: store.projection, month: store.today)
-    guard b.dayToDayPlanned > 0 else { return "" }
-    let estimate = after.dayToDayPerMonth(today: store.today)
-    return estimate > 0 ? " Cash flow now spends your budget's plan instead of your \(dollars(estimate))-a-month spending estimate."
+    guard store.projection.budgetSpending == nil,
+          let s = ProjectionEngine.project(after, today: store.today, months: 1).budgetSpending, s.plannedThisMonth > 0
+    else { return "" }
+    if s.notPlannedPerMonth > 0 {
+        return " Cash flow now follows your budget. Your plans cover \(dollars(s.plannedThisMonth)) of your "
+            + "\(dollars(s.estimatePerMonth))-a-month estimate, so the other \(dollars(s.notPlannedPerMonth)) is still counted."
+    }
+    return s.estimatePerMonth > 0
+        ? " Cash flow now spends your budget's plan instead of your \(dollars(s.estimatePerMonth))-a-month spending estimate."
         : " Cash flow now spends your budget's plan."
 }
