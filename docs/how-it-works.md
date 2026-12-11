@@ -43,8 +43,9 @@ Paths are from the repository's top folder.
     reach its next scheduled payment. `BudgetEngine.pace` compares day-to-day spending with an even pace through the
     month, `history` and `suggestions` plan from past months, and `unfiled` offers last time's category for a payee.
     A plan for one month only is kept in `Category.monthPlans`.
-  - `BudgetForecast`: once this month has day-to-day plans, the forecast spends them in place of the spending
-    estimates on Scheduled (`Projection.budgetSpending` says which estimates it stands in for). It spends what each
+  - `BudgetForecast`: once this month has day-to-day plans, the forecast spends them in place of the repeating
+    spending estimates on Scheduled (`Projection.budgetSpending` says which estimates it stands in for); one-time
+    estimates, and ones on a few set dates, stay in the forecast. It spends what each
     plan has left this month, then each later month's plan less what's scheduled in its categories, a week at a time
     and dated the first day of each week, from the account the estimate used (otherwise chequing). When the Budget
     says you're ahead of pace, the rest of this month is spent at your pace instead, if that's more. Plans a year out

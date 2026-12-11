@@ -233,5 +233,35 @@ struct BudgetForecastChecks {
         expect(left > 0 && spent == left, "\(left) left of December's plans, \(spent) of it forecast")
         expect(thisMonth.allSatisfy { $0.date == last.adding(days: 1) }, "\(thisMonth.map(\.date))")
     }
-}
 
+    /// A one-time estimate, or one on a few set dates, isn't everyday spending, so the budget doesn't stand in for it:
+    /// it stays in the forecast, with no category or one the budget plans day to day (issue #43).
+    func oneTimeEstimatesStay() {
+        let (h, estimate) = household()
+        let base = ProjectionEngine.project(h.data, today: today)
+        let end = Day(2027, 1, 31)
+        // Scheduled the way the Scheduled screen makes one: starting today.
+        func adding(_ name: String, _ amount: Cents, _ on: Recurrence, category: UUID?) -> (p: Projection, id: UUID, moved: Cents) {
+            var d = h.data
+            let r = RecurringRule(name: name, direction: .expense, amount: .fixed(amount), schedule: Schedule(on, start: today),
+                                  accountID: h.chequing, categoryID: category, isEstimate: true)
+            d.rules.append(r)
+            let p = ProjectionEngine.project(d, today: today)
+            return (p, r.id, (base.balance(h.chequing, on: end) ?? 0) - (p.balance(h.chequing, on: end) ?? 0))
+        }
+        let trip = adding("Trip", 200_000, .once(Day(2027, 1, 10)), category: nil)
+        expect(trip.p.items.filter { $0.source == .rule(trip.id) }.count == 1, "the $2,000 trip is in the forecast")
+        expect(trip.moved == 200_000, "adding a $2,000 trip moved the balance by \(trip.moved) cents")
+        let repairs = adding("Repairs", 40_000, .dates([Day(2026, 12, 20), Day(2027, 1, 20)]), category: nil)
+        expect(repairs.p.items.filter { $0.source == .rule(repairs.id) }.count == 2, "both repairs are in the forecast")
+        expect(repairs.moved == 80_000, "adding two $400 repairs moved the balance by \(repairs.moved) cents")
+        // Filed under Fun, it comes out of January's $200 plan first, the way any scheduled item filed there does.
+        let show = adding("Show", 200_000, .once(Day(2027, 1, 10)), category: h.fun)
+        expect(show.p.items.filter { $0.source == .rule(show.id) }.count == 1, "the $2,000 show is in the forecast")
+        expect(show.moved == 180_000, "a $2,000 show under a $200 plan moved the balance by \(show.moved) cents")
+        // The weekly estimate is still the one the budget stands in for.
+        for p in [trip.p, repairs.p, show.p] {
+            expect(p.budgetSpending?.replaced == [estimate], "\(p.budgetSpending?.replaced.count ?? -1) replaced")
+        }
+    }
+}

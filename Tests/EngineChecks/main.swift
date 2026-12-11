@@ -371,6 +371,7 @@ run("BudgetForecastChecks.planLessAddsUp") { BudgetForecastChecks().planLessAdds
 run("BudgetForecastChecks.planLessAfterCovering") { BudgetForecastChecks().planLessAfterCovering() }
 run("BudgetForecastChecks.cashCheckAfterCovering") { BudgetForecastChecks().cashCheckAfterCovering() }
 run("BudgetForecastChecks.lastDayOfMonth") { BudgetForecastChecks().lastDayOfMonth() }
+run("BudgetForecastChecks.oneTimeEstimatesStay") { BudgetForecastChecks().oneTimeEstimatesStay() }
 run("DayToDayChecks.onlySpendingInEffectToday") { DayToDayChecks().onlySpendingInEffectToday() }
 run("DayToDayChecks.endsOnItsLastPaymentDay") { DayToDayChecks().endsOnItsLastPaymentDay() }
 run("DayToDayChecks.demoIsItsWeeklyEstimate") { DayToDayChecks().demoIsItsWeeklyEstimate() }

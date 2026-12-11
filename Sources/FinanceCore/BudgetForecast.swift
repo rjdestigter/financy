@@ -9,7 +9,7 @@ import Foundation
 public struct BudgetSpending: Hashable, Sendable {
     /// The account the spending comes out of: the spending estimate's, or your chequing account.
     public var accountID: UUID
-    /// The spending estimates the budget stands in for. They stay on Scheduled but aren't forecast.
+    /// The repeating spending estimates the budget stands in for. They stay on Scheduled but aren't forecast.
     public var replaced: [UUID]
     /// What those estimates came to, a month.
     public var estimatePerMonth: Cents
@@ -38,8 +38,10 @@ extension ProjectionEngine {
     static func budgetSpending(_ data: AppData, today: Day, through: Day, items: [ProjectedItem], accounts: [UUID: Account],
                                inflation: Double, trim: Bool) -> (items: [ProjectedItem], summary: BudgetSpending)? {
         let month = today.firstOfMonth
+        // Only repeating ones are everyday spending: a one-time estimate, or one on a few set dates, stays in the forecast.
         let estimates = data.rules.filter {
-            $0.isEstimate && $0.direction == .expense && $0.runs(on: today, settings: data.settings)
+            $0.isEstimate && $0.direction == .expense && $0.schedule.recurrence.perYear != nil
+                && $0.runs(on: today, settings: data.settings)
         }
         let estimateIDs = Set(estimates.map(\.id))
         func isEstimate(_ it: ProjectedItem) -> Bool {
