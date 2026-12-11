@@ -148,7 +148,10 @@ struct AddCategoryPopover: View {
         let groups = d.topCategories.filter { !$0.isIncome && !$0.isArchived }
         let group = parent.flatMap { d.category($0) }
         let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let problem = d.newCategoryProblem(name, under: parent)
+        let planProblem: String? = plan < 0 ? "A plan can't be less than $0." : nil
+        let problem = d.newCategoryProblem(name, under: parent) ?? planProblem
+        // An empty name is only refused, not pointed out, until you've typed something.
+        let shown = typed.isEmpty ? planProblem : problem
         let place = preview()
         VStack(alignment: .leading, spacing: 12) {
             Text("Add a category").font(Typo.bodySemibold)
@@ -168,8 +171,8 @@ struct AddCategoryPopover: View {
                     Text("a month").font(Typo.secondary).foregroundStyle(Palette.mute)
                 }
             }
-            if let problem, !typed.isEmpty {
-                Text(problem).font(Typo.secondary).foregroundStyle(Palette.warn).fixedSize(horizontal: false, vertical: true)
+            if let shown {
+                Text(shown).font(Typo.secondary).foregroundStyle(Palette.warn).fixedSize(horizontal: false, vertical: true)
             } else if let note = note(place, group: group, name: typed.isEmpty ? "it" : typed) {
                 Text(note).font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
             }
@@ -197,13 +200,16 @@ struct AddCategoryPopover: View {
         switch place {
         case .ownRow: nil
         case .elsewhere(.setAside):
-            group?.isIrregular == true ? "\(group!.name) holds irregular costs, so \(name) goes under Set aside, saved for a little each month."
-                : "\(name.prefix(1).uppercased() + name.dropFirst()) goes under Set aside."
-        case .elsewhere(let k): "\(name.prefix(1).uppercased() + name.dropFirst()) goes under \(k.label)."
+            // A pot with no plan and nothing spent from it isn't listed.
+            (group?.isIrregular == true ? "\(group!.name) holds irregular costs, so \(name) goes under Set aside" : "\(capitalized(name)) goes under Set aside")
+                + (plan > 0 ? ", saved for a little each month." : ". Give it a plan to see its pot there.")
+        case .elsewhere(let k): "\(capitalized(name)) goes under \(k.label)."
         case .shares(let holder): "With no plan, \(name) shares \(holder)'s plan."
         case .noRow: "\(group?.name ?? "Its group") has no plan of its own to share, so give \(name) a plan to see it here."
         }
     }
+
+    func capitalized(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
 
     func add() {
         var after = store.data
@@ -221,6 +227,8 @@ struct AddCategoryPopover: View {
         case (false, .noRow):
             text = "Added \(c.name). \(after.category(parent)?.name ?? "Its group") has no plan to share, so it shows here "
                 + "once you give it one in Settings › Categories."
+        case (false, .elsewhere(.setAside)):
+            text = "Added \(c.name) under Set aside. Its pot shows there once you give it a plan in Settings › Categories."
         case (false, .elsewhere(let k)):
             text = "Added \(c.name) under \(k.label)."
         case (false, .ownRow):

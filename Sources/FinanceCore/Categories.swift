@@ -135,10 +135,10 @@ extension AppData {
 
     /// Adds a category, from the Budget screen, with its plan from `month` on when `plan` is more than nothing, as one
     /// change. The plan goes through `setBasePlan`, so months before it plan nothing and a day-to-day category stays
-    /// day to day. Nil, changing nothing, when `newCategoryProblem` refuses the name.
+    /// day to day. Nil, changing nothing, when `newCategoryProblem` refuses the name or the plan is less than nothing.
     @discardableResult
     public mutating func addCategory(_ name: String, under parent: UUID?, plan: Cents, from month: Day) -> UUID? {
-        guard newCategoryProblem(name, under: parent) == nil,
+        guard plan >= 0, newCategoryProblem(name, under: parent) == nil,
               let id = addCategory(name: name.trimmingCharacters(in: .whitespacesAndNewlines), under: parent) else { return nil }
         if plan > 0 { setBasePlan(id, to: plan, month: month, onlyThisMonth: false) }
         return id

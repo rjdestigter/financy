@@ -62,6 +62,10 @@ struct AddCategoryChecks {
             expect(d.addCategory(name, under: parent, plan: 5_000, from: today.firstOfMonth) == nil && d == demo,
                    "\"\(name)\" changes nothing")
         }
+        // A plan below nothing isn't dropped quietly: nothing is added.
+        var negative = demo
+        expect(negative.addCategory("Pet care", under: home, plan: -8_000, from: today.firstOfMonth) == nil && negative == demo,
+               "a negative plan changes nothing")
         // The same name in another group is fine.
         expect(demo.newCategoryProblem("Coffee", under: home) == nil)
         expect(demo.newCategoryProblem("Pet care", under: nil) == nil)
