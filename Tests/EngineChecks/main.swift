@@ -348,6 +348,7 @@ run("ScheduledMovesChecks.asNeeded") { ScheduledMovesChecks().asNeeded() }
 run("ScheduledMovesChecks.playing") { ScheduledMovesChecks().playing() }
 run("ScheduledMovesChecks.changingAnAnswer") { ScheduledMovesChecks().changingAnAnswer() }
 run("ScheduledMovesChecks.wholeBalance") { ScheduledMovesChecks().wholeBalance() }
+run("ScheduledMovesChecks.emptiedOnItsDay") { ScheduledMovesChecks().emptiedOnItsDay() }
 run("ScheduledMovesChecks.workingYearTax") { ScheduledMovesChecks().workingYearTax() }
 run("ScheduledMovesChecks.skippedWholeBalance") { ScheduledMovesChecks().skippedWholeBalance() }
 run("ScheduledMovesChecks.skippedAsNeeded") { ScheduledMovesChecks().skippedAsNeeded() }

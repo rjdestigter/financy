@@ -71,7 +71,7 @@ struct RecurringView: View {
     /// The list's groups, in the order shown.
     var groups: [(String, [RecurringRule])] {
         // One-time items get a group of their own, soonest first; everything else repeats.
-        let oneTime = store.data.rules.filter { $0.schedule.isOneTime }.sorted { $0.schedule.start < $1.schedule.start }
+        let oneTime = store.data.rules.filter { $0.schedule.isOneTime }.sorted { $0.schedule.placedOn < $1.schedule.placedOn }
         let repeating = store.data.rules.filter { !$0.schedule.isOneTime }
         return [
             ("Income", repeating.filter { $0.direction == .income }),
@@ -242,7 +242,7 @@ struct SeveralPicked: View {
                     HStack {
                         Text(r.name).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
                         Spacer(minLength: 12)
-                        Text(r.schedule.isOneTime ? r.schedule.start.medium
+                        Text(r.schedule.isOneTime ? r.schedule.placedOn.medium
                              : { if case .on(let e) = r.schedule.end { return "\(r.schedule.start.monthYear) to \(e.monthYear)" } else { return "from \(r.schedule.start.monthYear)" } }())
                             .font(Typo.secondary).foregroundStyle(Palette.mute)
                     }
