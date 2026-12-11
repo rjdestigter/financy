@@ -221,4 +221,19 @@ struct WithdrawalChecks {
         }
         expect(minimums == [0, 0], "\(minimums)")
     }
+
+    /// A home sale in the month ahead counts when its money goes into savings first and everything there then moves on.
+    func homeSaleThroughSavings() {
+        var (d, chequing, pot) = household(.rrsp, 10_000_000)
+        let savings = add(to: &d, "Savings", .savings, 0), home = add(to: &d, "Home", .asset, 30_000_000)
+        var sale = HomeSale(homeAccountID: home, age: 61, intoAccountID: savings)
+        sale.date = Day(2027, 1, 13)
+        d.retirement?.homeSale = sale
+        _ = schedule(&d, from: pot, to: chequing, 0, .asNeeded)
+        _ = schedule(&d, from: savings, to: chequing, 0, .everything, on: Day(2027, 1, 15))
+        _ = schedule(&d, from: chequing, to: nil, 1_200_000, on: Day(2027, 1, 20))
+        let p = ProjectionEngine.project(d, today: today, months: 3)
+        expect((p.balance(chequing, on: Day(2027, 1, 20)) ?? 0) > 20_000_000, "the sale's money reaches chequing")
+        expect(p.balance(pot, on: p.through) == 10_000_000, "\(p.balance(pot, on: p.through) ?? 0) in the RRSP")
+    }
 }

@@ -682,7 +682,11 @@ public enum ProjectionEngine {
                 let d = today.adding(days: j)
                 if d.month == 1 && d.day == 1 { startYear(d, bal, &out) }
                 for k in list.indices { bal[k] += delta[k][j] }
-                if let sale, j == saleIndex, saleSlot == c, let home = slot[sale.sale.homeAccountID] { bal[c] += homeSale(sale, at: bal[home]).proceeds }
+                if let sale, j == saleIndex, let home = slot[sale.sale.homeAccountID], bal[home] > 0 {
+                    let proceeds = homeSale(sale, at: bal[home]).proceeds
+                    bal[home] = 0
+                    if let saleSlot { bal[saleSlot] += proceeds }
+                }
                 for x in leaving[j] ?? [] { _ = pass(x, &bal, &out, year: d.year) }
                 for n in wholes where bal[n.from] > 0 {
                     guard let nominal = n.days[j], !skipKeys.contains("\(n.rule.id)|\(nominal)") else { continue }
