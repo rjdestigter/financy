@@ -231,7 +231,7 @@ extension AppData {
         }
         let debt = a.kind.isDebt
         let stored = debt ? -value : value
-        let old = f.near.daily[a.id]?.first?.balance ?? ProjectionEngine.currentBalance(a, transactions, today: today)
+        let old = balanceToday(a, f.near, today: today)
         func shown(_ c: Cents) -> String { debt ? "\(Money.format(-c)) owed" : Money.format(c) }
         // An account waiting for its first balance shows zero without holding it: zero, said, is a balance.
         guard stored != old || a.waitingForBalance == true else {
