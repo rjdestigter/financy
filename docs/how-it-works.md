@@ -91,8 +91,9 @@ Paths are from the repository's top folder.
     price changes, and lets you edit the template.
   - `Catalog`: the things you buy. Each item has a name, a category, a unit and the other ways it's written on
     receipts; a line on a split transaction links to an item (`LineItem.itemID`) when its name matches, ignoring
-    case and punctuation. That gives each item a purchase history and a price per unit over time. Items can be
-    merged (one product under two names) or deleted (their lines stay).
+    case and punctuation. That gives each item a purchase history and a price per unit over time. A line that brings
+    money back is a return (`Purchase.isReturn`): it isn't counted as a purchase or a price, and it comes off what
+    was spent. Items can be merged (one product under two names) or deleted (their lines stay).
   - `Receipts`: reads receipt files (`docs/receipt-format.md`, example in `docs/example-receipt.json`). A receipt's
     products join the catalogue at once (discounts and taxes don't). It's matched to the card or bank transaction
     with the same amount, from the day before to five days after; the store's name or the card's last four digits
