@@ -82,6 +82,7 @@ public struct PayItem: Codable, Hashable, Sendable, Identifiable {
         if words.contains(where: { $0.hasPrefix("retroacti") }) { return true }
         // "Prime" is a bonus, but a "prime de quart" is a shift premium, and a "rappel au travail" is call-back pay.
         if k == "prime" || k == "primes" { return true }
+        if " \(k) ".contains(" call back pay ") { return false }
         return ["back pay", "prime annuelle", "prime de rendement", "prime au rendement", "prime de performance", "prime de fin d annee",
                 "prime de signature", "prime d embauche", "prime exceptionnelle",
                 "rappel de salaire", "rappel de paie", "rappel de paye", "rappel de traitement",

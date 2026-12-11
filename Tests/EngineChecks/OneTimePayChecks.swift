@@ -85,7 +85,7 @@ struct OneTimePayChecks {
         // Sabbatical and vacation take the place of regular pay. Shift premiums and call-back pay ("prime de quart",
         // "rappel au travail") come again, and so do overtime and commission.
         for name in ["Sabbatical", "Vacation", "Vacances", "Overtime", "Temps supplémentaire", "Commission", "Spot award", "Feedback payment",
-                     "Prime de quart", "Prime de nuit", "Rappel au travail"] {
+                     "Prime de quart", "Prime de nuit", "Rappel au travail", "Call-back pay", "Call back pay"] {
             let got = try learned(name)
             expect(got == 350_000, "“\(name)” is regular: learned \(Money.format(got))")
         }
