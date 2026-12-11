@@ -130,6 +130,49 @@ struct ActChecks {
         expect(r.text.contains(" to \(d.account(it.toAccountID)!.name)"), r.text)
     }
 
+    /// What's recorded for a loan payment, a bill and a receipt that was waiting: each keeps what it's filed under.
+    func markPaidFiling() throws {
+        let d = allowed()
+        // A loan payment is a transfer with a category: the side the money leaves keeps it.
+        guard let pay = project(d).items.first(where: { d.account($0.toAccountID)?.kind == .loan }), let cat = pay.categoryID else {
+            return expect(false, "the demo has a loan payment with a category")
+        }
+        for args: [String: Any] in [["id": pay.id], ["id": pay.id, "amount": Double(abs(pay.amount) + 1_000) / 100, "date": today.adding(days: -1).description]] {
+            var loan = d
+            _ = try run(&loan, "mark_paid", args)
+            let sides = loan.transactions.suffix(2)
+            expect(sides.first { $0.accountID == pay.accountID }?.categoryID == cat, "the loan payment keeps its category")
+            expect(sides.contains { $0.accountID == pay.toAccountID && $0.categoryID == nil }, "the loan's side has none")
+        }
+
+        // A bill keeps its lines when it was paid in full; another amount doesn't add up to them.
+        guard let bill = project(d).items.first(where: { Manual.canConfirm($0) && !($0.lines ?? []).isEmpty && $0.amount < 0 }), let lines = bill.lines else {
+            return expect(false, "the demo has a bill with lines")
+        }
+        var full = d
+        _ = try run(&full, "mark_paid", ["id": bill.id, "amount": Double(abs(bill.amount)) / 100])
+        // Estimated lines get new ids with each forecast, so the rest of each is compared.
+        func said(_ ls: [LineItem]?) -> [String] { (ls ?? []).map { "\($0.name)|\($0.amount)|\($0.categoryID?.uuidString ?? "")|\($0.billLineID?.uuidString ?? "")" } }
+        expect(said(full.transactions.last?.lines) == said(lines) && full.transactions.last?.categoryID == bill.categoryID,
+               "the bill's lines and category")
+        var other = d
+        _ = try run(&other, "mark_paid", ["id": bill.id, "amount": Double(abs(bill.amount) + 1) / 100])
+        expect(other.transactions.last?.lines == nil, "recorded whole")
+
+        // A receipt waiting for the payment is matched to it, and gives it its lines.
+        var shop = d
+        guard let plain = project(shop).items.first(where: { it in
+            guard case .rule = it.source, it.amount < -1_000, it.toAccountID == nil, (it.lines ?? []).isEmpty, !it.isLate else { return false }
+            return !shop.transactions.contains { $0.amount == it.amount && $0.date >= today.adding(days: -7) }
+        }) else { return expect(false, "the demo has a payment with no lines") }
+        let total = Double(abs(plain.amount)) / 100
+        let receipt = Receipt(store: plain.name, date: today, lines: [ReceiptLine(text: "MADE UP ITEM", name: "Made-up item", quantity: 1, amount: total)], total: total)
+        expect(shop.addReceipt(receipt, fileName: "made-up.json") == .waiting && shop.waitingReceipts.count == 1, "nothing to match it to yet")
+        _ = try run(&shop, "mark_paid", ["id": plain.id])
+        expect(shop.waitingReceipts.isEmpty && shop.receipts?.last?.transactionID == shop.transactions.last?.id, "matched to the payment")
+        expect(shop.transactions.last?.lines?.map(\.name) == ["Made-up item"], "split into the receipt's lines")
+    }
+
     /// Skipping takes one occurrence off the forecast and leaves the rest; restoring puts it back.
     func skip() throws {
         var d = allowed()
