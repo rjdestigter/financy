@@ -162,6 +162,8 @@ public struct BudgetMonth: Sendable {
 /// Something that counts toward a category in a month: a transaction, one line of a split one, or a scheduled item.
 public struct BudgetEntry: Identifiable, Hashable, Sendable {
     public var id: String
+    /// The id of the transaction or scheduled item it's part of, which all the lines of one payment share.
+    public var itemID: String
     public var date: Day
     public var payee: String
     /// The line's name for part of a split transaction.
@@ -206,7 +208,7 @@ public enum BudgetEngine {
         for t in data.transactions where t.date >= first && t.date <= last && scope.counts(t) {
             for (i, a) in t.allocations.enumerated() {
                 guard let c = a.categoryID, categories.contains(c), a.amount != 0 else { continue }
-                out.append(BudgetEntry(id: "\(t.id)|\(i)", date: t.date, payee: t.payee,
+                out.append(BudgetEntry(id: "\(t.id)|\(i)", itemID: "\(t.id)", date: t.date, payee: t.payee,
                                        line: a.line?.name ?? (t.isSplit ? "Rest of it" : nil),
                                        quantity: a.line?.quantityText, categoryID: c, spent: -a.amount,
                                        transactionID: t.id, isScheduled: false))
@@ -219,7 +221,7 @@ public enum BudgetEngine {
             if case .budget = it.source { continue }
             for (i, a) in it.allocations.enumerated() {
                 guard let c = a.categoryID, categories.contains(c), a.amount != 0 else { continue }
-                scheduled.append(BudgetEntry(id: "\(it.id)|\(i)", date: it.date, payee: it.name,
+                scheduled.append(BudgetEntry(id: "\(it.id)|\(i)", itemID: it.id, date: it.date, payee: it.name,
                                              line: a.line?.name, quantity: a.line?.quantityText, categoryID: c,
                                              spent: -a.amount, transactionID: nil, isScheduled: true))
             }

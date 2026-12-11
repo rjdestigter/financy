@@ -168,8 +168,7 @@ extension BudgetEngine {
         var order: [String] = []
         var byKey: [String: BudgetPayment] = [:]
         for e in entries(data, projection: p, month: b.month, categories: categories) {
-            // An entry's id is its transaction's or scheduled item's, then "|" and the line.
-            let key = e.id.split(separator: "|", omittingEmptySubsequences: false).dropLast().joined(separator: "|")
+            let key = e.itemID
             if byKey[key] == nil {
                 order.append(key)
                 // What comes off a pay is named for the pay, not as if the employer were billing you.
