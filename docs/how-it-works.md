@@ -135,6 +135,8 @@ Paths are from the repository's top folder.
     the AI app when it changes) and tool calls, each carrying the relay version and the AI app's name.
     `AssistantClient` tidies that name for the banner ("Claude marked…", or "An assistant…" when none is given).
   - `Inbox`: the folder beside the data file that older connectors used; the app still imports from it.
+  - `FieldNumber`: numbers in the app's fields, shown in the Mac's number format and read back in it (`45,90` in French
+    Canada). Files keep their own format whatever the Mac's, so the importers don't use it.
   - `Seed`: the empty file a new profile starts from.
 - `Sources/Financy`: the SwiftUI app, one file per screen. `DesignSystem.swift` holds the colours (light and
   dark), type scale, spacing and shared pieces such as rows, fields and money text; screens use only those.

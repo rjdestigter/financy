@@ -31,7 +31,8 @@ public enum Money {
         return c < 0 ? "−" + s : s
     }
 
-    /// Parses "$1,234.56", "-1234.56", "(12.00)", "−$5".
+    /// Parses "$1,234.56", "-1234.56", "(12.00)", "−$5", whatever the Mac's format: for files. A field the person
+    /// types in uses `FieldNumber`.
     public static func parse(_ s: String) -> Cents? {
         var t = s.trimmingCharacters(in: .whitespaces)
         var negative = false

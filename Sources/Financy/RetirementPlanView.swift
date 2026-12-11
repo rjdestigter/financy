@@ -804,7 +804,7 @@ struct AmountBox: View {
     }
 
     private func done() {
-        let v = text.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : (Money.parse(text) ?? cents)
+        let v = text.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : (FieldNumber.cents(text) ?? cents)
         if v != cents { commit(max(0, v)) }
         text = CentsField.render(max(0, v))
     }
