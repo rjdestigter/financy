@@ -815,10 +815,7 @@ extension AppData {
         let rules = plan.rules
         // Today's dollars, so this year's brackets and amounts.
         let taxTables = PayrollTables.year(today.year, settings.home)
-        let infl = plan.inflation
-        func factor(_ d: Day) -> Double { pow(1 + infl, max(0, Double(today.days(until: d)) / 365.25)) }
-        /// Today's dollars on a day: what inflation will have done by then.
-        func deflate(_ c: Cents, on d: Day) -> Cents { Cents((Double(c) / factor(d)).rounded()) }
+        func deflate(_ c: Cents, on d: Day) -> Cents { plan.inTodaysDollars(c, on: d, today: today) }
         let age = plan.age(on: today)
         let retireDay = max(plan.retireDay, today)
         let potAccounts = retirementAccounts(plan)
@@ -1014,7 +1011,7 @@ extension AppData {
         // A steady amount from savings on the day you retire to the age you plan to, at their own rates above inflation.
         let start = Double(pots.reduce(0) { $0 + $1.atRetirement })
         let rate = start > 0 ? pots.reduce(0.0) { $0 + Double($1.atRetirement) * $1.rate } / start : 0
-        let rr = (1 + rate) / (1 + infl) - 1
+        let rr = (1 + rate) / (1 + plan.inflation) - 1
         let n = Double(max(1, plan.lifeExpectancy - plan.age(on: retireDay) + 1))
         let yearly = rr == 0 ? start / n : start * rr / (1 - pow(1 + rr, -n)) / (1 + rr)
         let steady = Cents((yearly / 12 / 1_000).rounded()) * 1_000

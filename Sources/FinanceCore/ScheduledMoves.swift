@@ -28,7 +28,6 @@ extension AppData {
     /// holding far more than the comfortable amount for half a year or more.
     public func planGaps(_ plan: RetirementPlan, today: Day, projection p: Projection) -> [PlanGap] {
         let end = min(plan.birthday(max(plan.lifeExpectancy, plan.age(on: today)) + 1), p.through)
-        func factor(_ d: Day) -> Double { pow(1 + plan.inflation, max(0, Double(today.days(until: d)) / 365.25)) }
         let everyday = everydayAccount(plan)?.id
         let cushion = Double(plan.moves?.cushion ?? 0)
         var out: [PlanGap] = []
@@ -37,7 +36,7 @@ extension AppData {
             // The lowest each month gets, in today's dollars.
             var months: [(first: Day, low: Double)] = []
             for pt in pts where pt.day >= today && pt.day < end {
-                let v = Double(pt.balance) / factor(pt.day)
+                let v = Double(pt.balance) / plan.inflationFactor(from: today, to: pt.day)
                 if let l = months.last, l.first.year == pt.day.year, l.first.month == pt.day.month { months[months.count - 1].low = min(l.low, v) }
                 else { months.append((pt.day.firstOfMonth, v)) }
             }

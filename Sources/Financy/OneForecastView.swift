@@ -18,12 +18,11 @@ struct PlanRail: View {
         let today = store.today
         let now = plan.age(on: today)
         let day = max(plan.birthday(age), today)
-        let f = pow(1 + plan.inflation, max(0, Double(today.days(until: day)) / 365.25))
         let accounts = data.accounts.filter { [.chequing, .savings, .investment].contains($0.kind) }
-        let values: [(Account, Cents)] = accounts.map { a in (a, Cents((Double(projection.balance(a.id, on: day) ?? 0) / f).rounded())) }
+        let values: [(Account, Cents)] = accounts.map { a in (a, plan.inTodaysDollars(projection.balance(a.id, on: day) ?? 0, on: day, today: today)) }
         // Your home, other assets and debts: the ones worth or owing something today or at this age.
         let other: [(Account, Cents)] = data.accounts.filter { $0.kind.isAsset || $0.kind.isDebt }
-            .map { a in (a, Cents((Double(projection.balance(a.id, on: day) ?? 0) / f).rounded())) }
+            .map { a in (a, plan.inTodaysDollars(projection.balance(a.id, on: day) ?? 0, on: day, today: today)) }
             .filter { a, v in v != 0 || (projection.balance(a.id, on: today) ?? 0) != 0 }
         let most = max(values.map(\.1).max() ?? 1, 1)
         let year = forecast.years.first { $0.age == age }
