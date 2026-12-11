@@ -367,7 +367,7 @@ extension AppData {
     public func moneyLasts(today: Day, scenario: RateScenario) -> Bool? {
         guard let plan = resolvedRetirement else { return nil }
         let p = ProjectionEngine.project(self, today: today, months: retirementProjectionMonths(plan, today: today), scenario: scenario)
-        let end = plan.birthday(max(plan.lifeExpectancy, plan.age(on: today)) + 1)
+        let end = plan.endDay(today: today)
         return !p.shortfalls.contains { $0 < end }
     }
 

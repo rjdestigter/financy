@@ -27,7 +27,7 @@ extension AppData {
     /// Where the forecast needs a transfer you haven't scheduled: accounts that go below zero, and the everyday account
     /// holding far more than the comfortable amount for half a year or more.
     public func planGaps(_ plan: RetirementPlan, today: Day, projection p: Projection) -> [PlanGap] {
-        let end = min(plan.birthday(max(plan.lifeExpectancy, plan.age(on: today)) + 1), p.through)
+        let end = min(plan.endDay(today: today), p.through)
         let everyday = everydayAccount(plan)?.id
         let cushion = Double(plan.moves?.cushion ?? 0)
         var out: [PlanGap] = []
@@ -140,7 +140,7 @@ extension AppData {
         guard let plan = resolvedRetirement, let everyday = everydayAccount(plan) else { return 0 }
         let mine = rules.filter { !isAppMadeTransfer($0) }
         rules = mine
-        let end = plan.birthday(max(plan.lifeExpectancy, plan.age(on: today)) + 1)
+        let end = plan.endDay(today: today)
         if let extra = extraAccount(plan) ?? extraChoices(plan).first {
             rules.append(asNeededTransfer(from: everyday, to: extra, start: today, end: nil))
         }
