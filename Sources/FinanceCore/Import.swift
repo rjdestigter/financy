@@ -159,18 +159,44 @@ public struct ImportOutcome: Sendable {
     public var unknownAccounts: [String]
 }
 
+/// The transactions a file's rows are checked against as they're taken one by one, so a row that's there already
+/// isn't added again.
+struct KnownRows {
+    enum Found { case imported, read, new(hash: String) }
+    private let existing: Set<String>
+    private var seenInFile: [String: Int] = [:]
+    // What an assistant read off a statement for these accounts (`add_statement`). A file's row for the same
+    // day and amount is the same transaction in the bank's own words, and isn't added beside it.
+    private var read: [String: Int] = [:], seenPairs: [String: Int] = [:]
+
+    init(_ transactions: [Transaction]) {
+        existing = Set(transactions.compactMap(\.importHash))
+        for t in transactions where Importer.wasRead(t) { read[Importer.pair(t.accountID, t.date, t.amount), default: 0] += 1 }
+    }
+
+    mutating func look(up row: ParsedRow, in account: UUID) -> Found {
+        let base = "\(account)|\(row.date)|\(row.description)|\(row.amount)|\(row.balance.map(String.init) ?? "-")"
+        let n = seenInFile[base, default: 0]; seenInFile[base] = n + 1
+        // A file's ids can repeat from one bank or account to the next, so they count only within the account.
+        let hash = row.externalID.map { row.accountID == nil ? "ext|\(account)|\($0)" : "ext|\($0)" } ?? "\(base)|\(n)"
+        if existing.contains(hash) { return .imported }
+        if !read.isEmpty, row.externalID?.hasPrefix(Importer.readMark) != true {
+            let key = Importer.pair(account, row.date, row.amount)
+            let nth = seenPairs[key, default: 0]
+            seenPairs[key] = nth + 1
+            if nth < read[key, default: 0] { return .read }
+        }
+        return .new(hash: hash)
+    }
+}
+
 public enum Importer {
     /// Adds rows to `data`: skips duplicates, files them with payee rules, matches scheduled items,
     /// and updates balances from the bank's own running balance.
     public static func apply(_ rows: [ParsedRow], fileName: String, to data: inout AppData, today: Day) -> ImportOutcome {
         var record = ImportRecord(fileName: fileName)
         var unknown = Set<String>()
-        let existing = Set(data.transactions.compactMap(\.importHash))
-        var seenInFile: [String: Int] = [:]
-        // What an assistant read off a statement for these accounts (`add_statement`). A file's row for the same
-        // day and amount is the same transaction in the bank's own words, and isn't added beside it.
-        var read: [String: Int] = [:], seenPairs: [String: Int] = [:]
-        for t in data.transactions where wasRead(t) { read[pair(t.accountID, t.date, t.amount), default: 0] += 1 }
+        var known = KnownRows(data.transactions)
         let oldest = min(today.year - 3, rows.map(\.date.year).min() ?? today.year)
         let cal = BusinessCalendar(years: (oldest - 1)...(max(today.year, rows.map(\.date.year).max() ?? today.year) + 1), settings: data.settings)
         var touched = Set<UUID>()
@@ -182,17 +208,12 @@ public enum Importer {
         for row in rows.sorted(by: { ($0.date, -$0.index) < ($1.date, -$1.index) }) {
             guard let id = row.accountID ?? owners[row.accountText], let acct = data.account(id) else { unknown.insert(row.accountText); continue }
 
-            let base = "\(acct.id)|\(row.date)|\(row.description)|\(row.amount)|\(row.balance.map(String.init) ?? "-")"
-            let n = seenInFile[base, default: 0]; seenInFile[base] = n + 1
-            // A file's ids can repeat from one bank or account to the next, so they count only within the account.
-            let hash = row.externalID.map { row.accountID == nil ? "ext|\(acct.id)|\($0)" : "ext|\($0)" } ?? "\(base)|\(n)"
-            if existing.contains(hash) { record.duplicates += 1; continue }
-            if !read.isEmpty, row.externalID?.hasPrefix(readMark) != true {
-                let key = pair(acct.id, row.date, row.amount)
-                let nth = seenPairs[key, default: 0]
-                seenPairs[key] = nth + 1
-                // The file's balance still counts for the account, even when all its rows were read already.
-                if nth < read[key, default: 0] { record.duplicates += 1; touched.insert(acct.id); continue }
+            let hash: String
+            switch known.look(up: row, in: acct.id) {
+            case .imported: record.duplicates += 1; continue
+            // The file's balance still counts for the account, even when all its rows were read already.
+            case .read: record.duplicates += 1; touched.insert(acct.id); continue
+            case .new(let mark): hash = mark
             }
 
             var t = Transaction(accountID: acct.id, date: row.date, payee: row.description, amount: row.amount,
