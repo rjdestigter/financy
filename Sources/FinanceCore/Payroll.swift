@@ -176,9 +176,10 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
         return n == 0 ? base : Cents((Double(base) * pow(1 + raise, Double(n))).rounded())
     }
 
-    /// The statement for a pay day: on it, or within a few days (a pay moved off a weekend).
-    public func statement(near d: Day) -> PayStatement? {
-        statements.filter { abs($0.payDate.days(until: d)) <= 4 }.min { abs($0.payDate.days(until: d)) < abs($1.payDate.days(until: d)) }
+    /// The statement for a pay day: on it, or within a few days (a pay moved off a weekend). `taken` are other pay
+    /// days' already.
+    public func statement(near d: Day, except taken: Set<UUID> = []) -> PayStatement? {
+        statements.filter { !taken.contains($0.id) && abs($0.payDate.days(until: d)) <= 4 }.min { abs($0.payDate.days(until: d)) < abs($1.payDate.days(until: d)) }
     }
 
     /// Learns the salary and RRSP rates from the newest statement.
@@ -530,7 +531,8 @@ public enum PayrollEngine {
         var days: [(date: Day, nominal: Day?, statement: PayStatement?)] = []
         var used = Set<UUID>()
         for o in schedule.occurrences(from: Day(firstYear, 1, 1), through: through, calendar: cal) {
-            let s = p.statement(near: o.actual).flatMap { used.insert($0.id).inserted ? $0 : nil }
+            let s = p.statement(near: o.actual, except: used)
+            if let s { used.insert(s.id) }
             days.append((s?.payDate ?? o.actual, o.nominal, s))
         }
         let between = p.statements.filter { !used.contains($0.id) && $0.payDate <= through }

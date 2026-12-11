@@ -1307,6 +1307,22 @@ struct PayrollTests {
         }
     }
 
+    /// Statements dated a few days after their pay days: each pay day takes its own, so none is counted both as a
+    /// forecast and as a statement between pay days. Made-up weekly job with two pays, October 2 and 9.
+    func lateStatementsCountOnce() throws {
+        var d = Sample.make()
+        let i = d.rules.firstIndex { $0.direction == .income }!
+        d.rules[i].schedule = Schedule(.weekly(weeks: 1, anchor: Day(2026, 10, 2)), start: Day(2026, 10, 1), end: .on(Day(2026, 10, 9)))
+        for day in [Day(2026, 10, 6), Day(2026, 10, 13)] {
+            let s = PayStatement(payDate: day, items: [PayItem(name: "Regular", kind: .earning, amount: 300_000),
+                                                       PayItem(name: "Income tax", kind: .incomeTax, amount: 60_000)], net: 240_000)
+            try d.filePayStatement(s, employer: "Maple Widgets", deposit: d.rules[i].name)
+        }
+        let e = d.taxEstimate(year: 2026)!
+        expect(e.paysCounted == 2 && e.paysForecast == 0, "\(e.paysCounted) statements + \(e.paysForecast) forecast pays")
+        expect(e.employment == 600_000, "employment \(Money.format(e.employment))")
+    }
+
     /// A statement whose lines don't add up to its net pay is refused.
     /// An exact half cent rounds up, though binary fractions hold it as just under; just under a half rounds down.
     func roundsHalfCentsUp() {
