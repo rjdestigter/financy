@@ -406,4 +406,69 @@ struct ScheduledMovesChecks {
         let after = p.balance(chq, on: Day(2027, 1, 20)) ?? 0
         expect(after >= 300_000, "chequing is left at \(after) after the bills")
     }
+
+    /// A made-up person of 70 with a $300,000 RRIF and no growth, who has scheduled $1,500 a month out of it into
+    /// chequing: $18,000 a year, more than the $15,285.60 minimum for 2027.
+    func rrifHousehold(today: Day) -> (data: AppData, rrif: UUID, rule: UUID) {
+        var d = Seed.blank(today: today)
+        let chq = d.accounts[0].id
+        d.accounts[0].balance = 1_000_000
+        d.accounts[0].balanceDate = today
+        d.accounts[0].interestRate = 0
+        var rrif = Account(name: "RRIF", kind: .investment, balance: 30_000_000, balanceDate: today)
+        rrif.registration = .rrif
+        rrif.interestRate = 0
+        d.accounts.append(rrif)
+        let own = RecurringRule(name: "From the RRIF", direction: .transfer, amount: .fixed(150_000),
+                                schedule: Schedule(.monthly(.day(10)), start: today), accountID: rrif.id, toAccountID: chq)
+        d.rules.append(own)
+        var plan = RetirementPlan(birth: Day(1956, 1, 1), retireAge: 60, lifeExpectancy: 90, cppAt65: 0, cppStartAge: 70, oasStartAge: 70,
+                                  yearsInCanada: 0)
+        plan.inflation = 0
+        plan.spending = [SpendingPhase(name: "Retired", monthly: 100_000)]
+        plan.moves = AutoMoves(cushion: 300_000)
+        plan.moves?.scheduled = true
+        d.retirement = plan
+        return (d, rrif.id, own.id)
+    }
+
+    /// Your own withdrawals count toward a RRIF's minimum for the whole year, also the ones after the forecast ends:
+    /// what's taken on top of them is the same however far ahead it looks.
+    func ownWithdrawalsPastTheEnd() {
+        let today = Day(2026, 6, 5), end = Day(2027, 6, 5)
+        func extra(_ d: AppData, months: Int? = nil, through: Day = Day(2027, 6, 5)) -> [Cents] {
+            ProjectionEngine.project(d, today: today, months: months).items
+                .filter { $0.id.hasSuffix("|minimum") && $0.date <= through }.map(\.amount)
+        }
+        let (d, rrif, rule) = rrifHousehold(today: today)
+        expect(extra(d).isEmpty, "covered by your own, but more comes out over 12 months: \(extra(d))")
+        let left = ProjectionEngine.project(d, today: today).balance(rrif, on: Day(2027, 5, 31))
+        expect(left == 28_200_000, "the RRIF on May 31: \(left ?? -1)")
+        // The last year of a longer forecast is cut short the same way.
+        let later = extra(d, months: 24, through: Day(2028, 6, 5))
+        expect(later.isEmpty, "covered by your own, but more comes out over 24 months: \(later)")
+
+        // What doesn't happen after the end doesn't count: skipped ones, ones already marked done, ones past the
+        // transfer's own end, and ones that stop when the home's sold.
+        var skips = d
+        for m in 8...12 { Manual.skip(rule: rule, nominal: Day(2027, m, 10), in: &skips) }
+        var done = d
+        for m in 8...12 {
+            var t = Transaction(accountID: rrif, date: today, payee: "From the RRIF", amount: -150_000, isTransfer: true)
+            t.ruleID = rule
+            t.fulfills = Day(2027, m, 10)
+            done.transactions.append(t)
+        }
+        var ends = d
+        ends.rules[ends.rules.count - 1].schedule.end = .on(Day(2027, 7, 31))
+        var sells = d
+        let home = Account(name: "Home", kind: .asset, balance: 40_000_000, balanceDate: today)
+        sells.accounts.append(home)
+        sells.retirement?.homeSale = HomeSale(homeAccountID: home.id, age: 71, stops: [rule])
+        sells.retirement?.homeSale?.date = Day(2027, 8, 1)
+        for (name, x) in [("skipped", skips), ("done", done), ("ended", ends), ("home sold", sells)] {
+            let short = extra(x), long = extra(x, months: 36, through: end)
+            expect(!long.isEmpty && short == long, "\(name): \(short) over 12 months, \(long) over 36")
+        }
+    }
 }
