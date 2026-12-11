@@ -89,9 +89,7 @@ struct CashFlowView: View {
 
     @ViewBuilder func header(_ acct: Account) -> some View {
         let p = proj
-        let future = p.items(for: acct.id).filter { $0.date <= end }
-        let inflow = future.filter { $0.amount > 0 && !$0.isTransfer }.reduce(0) { $0 + $1.amount }
-        let outflow = future.filter { $0.amount < 0 && !$0.isTransfer }.reduce(0) { $0 - $1.amount }
+        let ahead = CashFlowLedger.AheadTotals(p, account: acct.id, through: end)
         let endBal = p.balance(acct.id, on: end) ?? 0
         let low = p.lowPoint(acct.id, within: p.today.days(until: end), alert: acct.lowBalanceAlert)
 
@@ -114,21 +112,17 @@ struct CashFlowView: View {
             StatStrip {
                 KeyStat(label: "Today", value: Money.format(store.currentBalance(acct)))
                 if acct.kind.isAsset {
-                    let change = future.filter { if case .interest = $0.source { true } else { false } }.reduce(0) { $0 + $1.amount }
-                    KeyStat(label: "Expected change in value", value: Money.format(change, sign: true, decimals: false),
-                            valueColor: change > 0 ? Palette.acc : Palette.ink)
+                    KeyStat(label: "Expected change in value", value: Money.format(ahead.growth, sign: true, decimals: false),
+                            valueColor: ahead.growth > 0 ? Palette.acc : Palette.ink)
                 } else if acct.kind == .investment {
                     // Contributions are transfers, so show them and the growth separately.
-                    let isGrowth = { (it: ProjectedItem) in if case .interest = it.source { true } else { false } }
-                    let added = future.filter { $0.amount > 0 && !isGrowth($0) }.reduce(0) { $0 + $1.amount }
-                    let growth = future.filter(isGrowth).reduce(0) { $0 + $1.amount }
-                    KeyStat(label: "Contributions", value: Money.format(added, decimals: false))
-                    KeyStat(label: "Expected growth", value: Money.format(growth, decimals: false),
+                    KeyStat(label: "Contributions", value: Money.format(ahead.contributions, decimals: false))
+                    KeyStat(label: "Expected growth", value: Money.format(ahead.growth, decimals: false),
                             note: proj.scenario == .expected ? nil : "\(proj.scenario.label) rates",
-                            valueColor: growth > 0 ? Palette.acc : Palette.ink)
+                            valueColor: ahead.growth > 0 ? Palette.acc : Palette.ink)
                 } else {
-                    KeyStat(label: "Coming in", value: Money.format(inflow, decimals: false), valueColor: inflow > 0 ? Palette.acc : Palette.ink)
-                    KeyStat(label: "Going out", value: Money.format(outflow, decimals: false))
+                    KeyStat(label: "Coming in", value: Money.format(ahead.moneyIn, decimals: false), valueColor: ahead.moneyIn > 0 ? Palette.acc : Palette.ink)
+                    KeyStat(label: "Going out", value: Money.format(ahead.moneyOut, decimals: false))
                 }
                 if let low, acct.kind == .chequing || acct.kind == .savings {
                     KeyStat(label: "Lowest", value: Money.format(low.balance, decimals: false), note: low.day.short,

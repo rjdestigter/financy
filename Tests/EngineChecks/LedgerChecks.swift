@@ -158,4 +158,32 @@ struct LedgerChecks {
         expect(month.moneyIn == pay.amount && month.moneyOut == -expected.amount, "\(month)")
         expect(month.net == expected.amount + recorded.amount + card.amount + pay.amount && month.count == 4, "net: \(month)")
     }
+
+    /// The totals at the top. Like a month's, they describe what the app does today: an expected mortgage payment isn't in
+    /// Going out, though its month counts it.
+    func aheadTotals() {
+        let d = Demo.make(today: today), end = Day(2027, 1, 31)
+        let p = ProjectionEngine.project(d, today: today)
+        func totals(_ name: String, _ p: Projection) -> CashFlowLedger.AheadTotals { .init(p, account: account(name, d), through: end) }
+        func change(_ name: String) -> Cents { p.balance(account(name, d), on: end)! - p.balance(account(name, d), on: today)! }
+
+        var mortgage = p
+        mortgage.items = p.items.filter { $0.source == .mortgagePayment }
+        expect(mortgage.items.contains { $0.date <= end }, "a mortgage payment is coming")
+        expect(totals("Everyday Chequing", mortgage).moneyOut == 0, "the mortgage payment isn't in going out")
+        // On their own: two child benefits, two months' fees, and the transfers into savings, which aren't counted.
+        var few = p
+        let names = ["Canada Child Benefit", "Monthly fee", "Savings"]
+        few.items = p.items.filter { names.contains($0.name) }
+        let chequing = totals("Everyday Chequing", few)
+        expect(chequing.moneyIn == 2 * 51_208 && chequing.moneyOut == 2 * 400 && chequing.growth == 0, "\(chequing)")
+        // $500 goes into the TFSA twice by then, and the rest of its change is growth. A home only changes in value.
+        let tfsa = totals("TFSA", p), home = totals("Home", p)
+        expect(tfsa.contributions == 2 * 50_000 && tfsa.growth > 0 && tfsa.contributions + tfsa.growth == change("TFSA"), "\(tfsa)")
+        expect(home.contributions == 0 && home.growth > 0 && home.growth == change("Home"), "\(home)")
+        // Something that loses value shows a loss.
+        var falling = p
+        falling.items = p.items.map { var it = $0; it.amount = -abs(it.amount); return it }
+        expect(totals("Home", falling).growth == -home.growth, "a loss")
+    }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
-/// One account's rows on Cash flow, and what a month of them adds up to. `AppData.ledgerPast` lists what's recorded and
-/// `AppData.ledgerAhead` what the forecast expects.
+/// One account on Cash flow: its rows, and the totals at the top and for each month. `AppData.ledgerPast` lists what's
+/// recorded and `AppData.ledgerAhead` what the forecast expects.
 public enum CashFlowLedger {
     public enum Status: Sendable { case cleared, needsCategory, scheduled, estimate }
 
@@ -42,6 +42,25 @@ public enum CashFlowLedger {
             moneyOut = rows.filter { $0.amount < 0 && !$0.isTransfer }.reduce(0) { $0 - $1.amount }
             net = rows.filter { !$0.skipped }.reduce(0) { $0 + $1.amount }
             count = rows.filter { !$0.skipped }.count
+        }
+    }
+
+    /// What the forecast moves in and out of one account, for the top of the page.
+    public struct AheadTotals: Sendable {
+        /// Every transfer is left out of these two, filed or not.
+        public var moneyIn, moneyOut: Cents
+        /// Money in other than growth, transfers included.
+        public var contributions: Cents
+        /// Interest, an investment's growth, or an asset's change in value, which can be a loss.
+        public var growth: Cents
+
+        public init(_ p: Projection, account: UUID, through end: Day) {
+            let ahead = p.items(for: account).filter { $0.date <= end }
+            let isGrowth = { (it: ProjectedItem) in if case .interest = it.source { true } else { false } }
+            moneyIn = ahead.filter { $0.amount > 0 && !$0.isTransfer }.reduce(0) { $0 + $1.amount }
+            moneyOut = ahead.filter { $0.amount < 0 && !$0.isTransfer }.reduce(0) { $0 - $1.amount }
+            contributions = ahead.filter { $0.amount > 0 && !isGrowth($0) }.reduce(0) { $0 + $1.amount }
+            growth = ahead.filter(isGrowth).reduce(0) { $0 + $1.amount }
         }
     }
 }

@@ -199,6 +199,7 @@ run("LedgerChecks.aheadRows") { LedgerChecks().aheadRows() }
 run("LedgerChecks.skippedRows") { LedgerChecks().skippedRows() }
 run("LedgerChecks.billNotes") { LedgerChecks().billNotes() }
 run("LedgerChecks.monthTotals") { LedgerChecks().monthTotals() }
+run("LedgerChecks.aheadTotals") { LedgerChecks().aheadTotals() }
 run("RelayChecks.toolList") { RelayChecks().toolList() }
 run("RelayChecks.prompts") { RelayChecks().prompts() }
 run("RelayChecks.versions") { try RelayChecks().versions() }
