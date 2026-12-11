@@ -18,7 +18,6 @@ what it says, comes back the same after it's saved and opened, opens on screens 
 |---|---|---|
 | `firstRun` | First launch: no data file, so the app opens on the setup | The setup |
 | `demo` | The demo household: about two years of activity, a mortgage, pay, bills and investments, in Alberta | Overview |
-| `oldPlan` | The demo with an older automatic retirement plan, which the app turns into one forecast when it opens it | Plan |
 | `playToShort` | The demo's plan played over, up to its first question about coming up short | Plan |
 | `quebec` | The demo household in Quebec, where the Pay and Plan screens say which rules aren't built | Pay |
 

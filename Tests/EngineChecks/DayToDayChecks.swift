@@ -70,7 +70,7 @@ struct DayToDayChecks {
     func demoIsItsWeeklyEstimate() {
         let today = Day(2026, 12, 9)
         // As the app has it once it's opened the file.
-        var d = appDemo(today: today)
+        var d = Demo.make(today: today)
         d.refreshBillEstimates()
         if d.version < AppData.currentVersion { d.migrate() }
         expect(d.rules.contains { $0.isEstimate && $0.direction == .expense && $0.schedule.start > today },

@@ -62,11 +62,8 @@ public struct Projection: Sendable {
     public var skipped: [ProjectedItem] = []
     /// The rates interest and growth were worked out with.
     public var scenario: RateScenario = .expected
-    /// Days a planned retirement withdrawal couldn't be paid in full: savings had run out. With an automatic plan,
-    /// the days the everyday account was overdrawn with nothing left anywhere to top it up from.
+    /// With a retirement plan, the days the money's gone: everything you could spend adds up to less than zero.
     public var shortfalls: [Day] = []
-    /// The day an automatic retirement plan takes over, when there is one.
-    public var takeover: Day? = nil
     /// How day-to-day spending is forecast when it follows your budget. Nil: it follows your spending estimates.
     public var budgetSpending: BudgetSpending? = nil
     /// What GIS goes by in the first year: next year's scheduled income, for each person.
@@ -192,15 +189,8 @@ public enum ProjectionEngine {
             if skip { skippedItems.append(item) } else { items.append(item) }
         }
 
-        // The retirement plan: withdrawals by period, CPP, OAS and pensions by age, selling the home. Jobs end on their
-        // own end dates, like any recurring item.
-        // An automatic plan takes over the day you've stopped working: from then your open-ended expenses are the
-        // plan's spending figure, and it moves money itself, so open-ended transfers into and out of savings stop.
-        let takeover = plan.flatMap { $0.takeover(today: today) }
-        var replaced = Set<UUID>()
-        if let plan, let takeover {
-            replaced = Set(data.rules.filter { data.endsAtTakeover($0, plan: plan, takeover: takeover) }.map(\.id))
-        }
+        // The retirement plan: CPP, OAS and pensions by age, and selling the home. Every recurring item runs by its own
+        // dates, jobs and transfers included: nothing is replaced when you stop working.
         // Selling the home: the day, and what stops then.
         let sale: (date: Day, sale: HomeSale)? = plan.flatMap { pl in
             pl.homeSale.flatMap { hs in
@@ -223,7 +213,6 @@ public enum ProjectionEngine {
             let received = r.amountFromBills ? r.billsByPayment(calendar: cal) : [:]
             for o in r.schedule.occurrences(from: lookBack, through: through, calendar: cal) {
                 if let sale, saleStops.contains(r.id), o.actual >= sale.date { continue }
-                if let takeover, o.actual >= takeover, replaced.contains(r.id) { continue }
                 var e = r.expectedPayment(on: o.nominal, received: received, inflation: inflation)
                 if isPay, let p = pays[o.nominal] {
                     e = ExpectedPayment(amount: p.pay.net, lines: data.payLines(p.pay))
@@ -309,11 +298,9 @@ public enum ProjectionEngine {
             }
         }
 
-        // 2b. Day-to-day spending: your budget's plan once you've made one, in place of the spending estimates. It stops
-        //     when an automatic retirement plan takes over, like other open-ended spending.
-        let stopsAt = plan?.oneForecast == true ? nil : takeover
+        // 2b. Day-to-day spending: your budget's plan once you've made one, in place of the spending estimates.
         let budget = budgetSpending(data, today: today, through: through, items: items, accounts: accounts,
-                                    stopsAt: stopsAt, inflation: inflation, trim: trim)
+                                    inflation: inflation, trim: trim)
         if let budget {
             let gone = Set(budget.summary.replaced)
             func replaced(_ it: ProjectedItem) -> Bool { if case .rule(let r) = it.source { gone.contains(r) } else { false } }
@@ -391,21 +378,11 @@ public enum ProjectionEngine {
             if !drop.isEmpty { items.removeAll { drop.contains($0.id) } }
         }
 
-        // 3c. Retirement income from the plan: CPP, OAS and pensions paid in each month, and the monthly draw on savings
-        //     to take from the accounts in turn as their balances are worked out below.
+        // 3c. Retirement income from the plan: CPP, OAS and pensions, paid into the everyday account each month.
         let nDays = today.days(until: through)
         var r = RetirementForecastState()
-        let d = plan?.drawdown ?? RetirementDrawdown(periods: [])
-        let automatic = plan?.isAutomatic ?? false
-        let scheduled = plan?.moves?.scheduled == true
-        if let plan, let into = automatic ? data.everydayAccount(plan) : data.drawdownAccount(d) {
-            if automatic {
-                r = RetirementForecastState(plan: plan, into: into.id, order: data.moveSources(plan).map(\.id), withhold: true,
-                                            drawDetail: "Tops up \(into.name), from your retirement plan")
-            } else {
-                r = RetirementForecastState(plan: plan, into: into.id, order: data.drawdownOrder(plan, d).map(\.id), withhold: d.withholdTax)
-            }
-            let periods = d.schedule
+        if let plan, let into = data.everydayAccount(plan) {
+            r = RetirementForecastState(plan: plan, into: into.id)
             // Yours, then your partner's, each paid by their own age and on their own return.
             let everyone = [data.retirementBenefits(plan, today: today)] + (data.partnerBenefits(plan, today: today).map { [$0] } ?? [])
             let otherIncome = data.categories.first { $0.isIncome && $0.name == "Other income" }?.id
@@ -435,28 +412,6 @@ public enum ProjectionEngine {
                             { a in benefits.pensions(a).first { $0.income.id == pen.id }?.amount ?? 0 }, 25, pen.taxable, pension: pen.isPension)
                     }
                 }
-                let drawDay = Day(m.year, m.month, min(d.day, Day.daysIn(m.year, m.month)))
-                if !automatic, drawDay >= today && drawDay <= through, let period = periods.last(where: { $0.from <= drawDay }), period.monthly > 0 {
-                    let real = Double(period.monthly)
-                    r.need[today.days(until: drawDay)] = Cents((real * r.inflated(d.risesWithInflation ? drawDay : period.from, today)).rounded())
-                }
-                // An automatic plan: what you live on, on the first of each month, in today's dollars. The month it
-                // takes over in gets the share that's left of it.
-                if automatic, let takeover {
-                    var day = m, share = 1.0
-                    if m < takeover && takeover.firstOfMonth == m {
-                        let n = Day.daysIn(m.year, m.month)
-                        day = takeover
-                        share = Double(n - takeover.day + 1) / Double(n)
-                    }
-                    if day >= takeover && day <= through, let phase = plan.phase(at: plan.age(on: day)), phase.monthly > 0 {
-                        let amount = Cents((Double(phase.monthly) * share * r.inflated(day, today)).rounded())
-                        items.append(ProjectedItem(id: "retire|Spend|\(day)", date: day, nominal: day, name: "Living costs",
-                                                   detail: "\(phase.name): what you live on, from your retirement plan",
-                                                   accountID: into.id, amount: -amount, toAccountID: nil, categoryID: nil,
-                                                   source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
-                    }
-                }
                 m = m.adding(months: 1)
             }
         }
@@ -466,7 +421,7 @@ public enum ProjectionEngine {
         // only a deposit with no job behind it; anything else is taxed in full from the year you retire, and only
         // sets the bracket before then.
         if let plan = r.plan {
-            let pots = automatic ? Set(data.retirementAccounts(plan).map(\.id)) : Set(r.order), jobRules = data.jobRuleIDs
+            let pots = Set(data.retirementAccounts(plan).map(\.id)), jobRules = data.jobRuleIDs
             let takeHome = data.takeHomePayIDs
             let owners = Dictionary(data.rules.map { ($0.id, $0.owner) }, uniquingKeysWith: { a, _ in a })
             for it in items where it.amount > 0 && !it.isTransfer && !pots.contains(it.accountID) && !it.id.hasPrefix("payrollRRSP|") {
@@ -486,10 +441,8 @@ public enum ProjectionEngine {
             }
         }
 
-        // 3d. Rent once the home's sold, rising with inflation, from the account the sale goes into.
-        let saleInto: UUID? = plan.flatMap { data.homeSaleAccount($0)?.id }
-        // (With an automatic plan it's paid from the everyday account, like the rest of what you live on.)
-        if let sale, let plan, let into = automatic ? r.into : saleInto, sale.sale.rentMonthly > 0 {
+        // 3d. Rent once the home's sold, rising with inflation, from the everyday account.
+        if let sale, let plan, let into = r.into, sale.sale.rentMonthly > 0 {
             let rentCat = data.categories.first { !$0.isIncome && $0.name == "Rent" }?.id
             var m = sale.date.firstOfMonth.adding(months: 1)
             while m <= through {
@@ -503,13 +456,13 @@ public enum ProjectionEngine {
             items.sort { ($0.date, $0.amount > 0 ? 0 : 1, $0.name) < ($1.date, $1.amount > 0 ? 0 : 1, $1.name) }
         }
 
-        // 3e. With nothing moved by rule, your own transfers out of investments are the withdrawals: tax is held back
-        //     from an RRSP's (or RRIF's, LIF's or FHSA's), and they count toward the year's income the way the plan's
-        //     own withdrawals did. That's worked out on each one's day, once the year's minimum is known.
+        // 3e. With a plan, your own transfers out of investments are the withdrawals: tax is held back from an RRSP's
+        //     (or RRIF's, LIF's or FHSA's), and they count toward the year's income. That's worked out on each one's
+        //     day, once the year's minimum is known.
         var ownDraws: [Int: [Int]] = [:]
         // What they take out of each account in each year: it counts toward that year's minimum whenever it falls.
         var ownByYear: [UUID: [Int: Cents]] = [:], ownSoFar: [UUID: [Int: Cents]] = [:]
-        if scheduled, plan != nil {
+        if plan != nil {
             let byID = Dictionary(data.accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             for i in items.indices {
                 let it = items[i]
@@ -525,12 +478,7 @@ public enum ProjectionEngine {
 
         // 4. Daily balances, a day at a time across the accounts. Transfers credit the destination too.
         var daily: [UUID: [BalancePoint]] = [:]
-        // Accounts drawn on in retirement go first, in order, so each takes what the ones before couldn't; the account
-        // they pay into comes after them. The home goes first of all, so what it sells for is known before the account
-        // the money goes into.
-        var ordered = r.order.compactMap { id in data.accounts.first { $0.id == id } } + data.accounts.filter { !r.order.contains($0.id) }
-        if let sale, let i = ordered.firstIndex(where: { $0.id == sale.sale.homeAccountID }) { ordered.insert(ordered.remove(at: i), at: 0) }
-        let list = ordered.filter { $0.kind != .mortgage }
+        let list = data.accounts.filter { $0.kind != .mortgage }
         let slot = Dictionary(list.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         var delta = [[Cents]](repeating: [Cents](repeating: 0, count: nDays + 1), count: list.count)
         for it in items {
@@ -542,6 +490,7 @@ public enum ProjectionEngine {
         var made: [ProjectedItem] = []
         let saleIndex = sale.map { today.days(until: $0.date) }
         let intoSlot = r.into.flatMap { slot[$0] }
+        let saleInto: UUID? = plan.flatMap { data.homeSaleAccount($0)?.id }
         let saleSlot = saleInto.flatMap { slot[$0] }
 
         // Interest accrues on each day's closing balance and is paid on the last day of the month.
@@ -558,27 +507,11 @@ public enum ProjectionEngine {
         }
         var points = [[BalancePoint]](repeating: [], count: list.count)
         for k in list.indices { points[k].reserveCapacity(nDays + 1) }
-        // The old way: withdrawals you scheduled, taken from the accounts in turn.
-        let draws: [Bool] = list.map { !automatic && r.order.contains($0.id) }
-
-        // An automatic plan, from the day it takes over.
-        struct Auto {
-            var cash: Int; var extra: Int?; var sources: [Int]; var cover: [Int]; var start: Int; var cushion: Cents; var day: Int
-            /// Extra is put away before the plan takes over too.
-            var early: Bool
-        }
-        var auto: Auto?
-        if automatic, !scheduled, let plan, let takeover, let moves = plan.moves, let c = intoSlot {
-            auto = Auto(cash: c, extra: data.extraAccount(plan).flatMap { slot[$0.id] }, sources: r.order.compactMap { slot[$0] },
-                        cover: list.indices.filter { $0 != c && [.chequing, .savings, .cash].contains(list[$0].kind) },
-                        start: today.days(until: takeover), cushion: moves.cushion, day: min(max(moves.day, 1), 28),
-                        early: moves.extraFromNow == true)
-        }
         var shortDays: [Day] = []
         // Transfers with no set amount, by the day each is due.
         struct Need { var rule: RecurringRule; var from: Int; var to: Int; var days: [Int: Day] }
         var needs: [Need] = []
-        if scheduled, intoSlot != nil {
+        if intoSlot != nil {
             for rule in data.rules where rule.isActive && rule.asNeeded == true && rule.direction == .transfer {
                 guard let f = slot[rule.accountID], let t = rule.toAccountID.flatMap({ slot[$0] }), f != t, f == intoSlot || t == intoSlot else { continue }
                 var days: [Int: Day] = [:]
@@ -594,15 +527,15 @@ public enum ProjectionEngine {
             for o in rule.schedule.occurrences(from: today, through: through, calendar: cal) { days[today.days(until: o.actual)] = o.nominal }
             if !days.isEmpty { wholes.append(Need(rule: rule, from: f, to: t, days: days)) }
         }
-        // With nothing moved by rule, the money's gone on a day everything you could spend adds up to less than zero.
-        let spendable = scheduled ? list.indices.filter {
+        // The money's gone on a day everything you could spend adds up to less than zero.
+        let spendable = plan == nil ? [] : list.indices.filter {
             [.chequing, .savings, .cash, .investment, .creditCard].contains(list[$0].kind) && list[$0].registration?.isLockedIn != true
-        } : []
+        }
 
         // Accounts a yearly minimum comes out of, from the first year it does. It's paid monthly, as most RRIFs pay
-        // it, on the plan's day for moving money or paying withdrawals: by each month, that month's twelfth of the
-        // year's minimum has come out, counting what the plan took itself, so the year's is out by December. It lands
-        // where withdrawals do, like other income.
+        // it, on the plan's day for moving money: by each month, that month's twelfth of the year's minimum has come
+        // out, counting your own withdrawals, so the year's is out by December. It lands in the everyday account, like
+        // other income.
         let minimums: [(k: Int, from: Int)] = plan.map { plan in
             list.indices.compactMap { k in plan.firstMinimumYear(list[k].registration, owner: list[k].holder, today: today).map { (k, $0) } }
         } ?? []
@@ -615,7 +548,7 @@ public enum ProjectionEngine {
                 r.maximum[list[k].id, default: [:]][d.year] = Cents((Double(max(bal[k], 0)) * factor).rounded())
             }
         }
-        let minimumDay = min(max(automatic ? (plan?.moves?.day ?? 1) : d.day, 1), 28)
+        let minimumDay = min(max(plan?.moves?.day ?? 1, 1), 28)
 
         // GIS and the province's supplement, paid with OAS to whoever gets it, by the year before's income. That's only
         // known once the year's over, so the first year goes by next year's income as scheduled (pensions, CPP, pay),
@@ -657,7 +590,7 @@ public enum ProjectionEngine {
                         gross = max(0, most - so)
                     }
                     drawn[a.id, default: [:]][y] = so + gross
-                    if into, a.taxedWithdrawals, r.withhold {
+                    if into, a.taxedWithdrawals {
                         run -= RetirementDrawdown.withholding(gross - min(gross, max(0, (r.minimum[a.id]?[y] ?? 0) - so)))
                     }
                 }
@@ -738,64 +671,6 @@ public enum ProjectionEngine {
                                                   source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
                         if let t = saleSlot { credit(t, i, proceeds, after: k) }
                     }
-                }
-                if draws[k], let want = r.need[i], want > 0, bal[k] > 0, case let take = min(want, bal[k], r.room(a, d.year) ?? want), take > 0 {
-                    bal[k] -= take
-                    r.need[i] = want - take
-                    for it in r.withdraw(take, from: a, on: d, data: data) {
-                        made.append(it)
-                        if let to = it.toAccountID, let t = slot[to] { credit(t, i, -it.amount, after: k) }
-                    }
-                }
-            }
-            // The automatic plan's moves, once the day's scheduled money is in.
-            if let auto, i >= auto.start {
-                let c = auto.cash, cash = list[c]
-                // Another bank account that's overdrawn is covered from the everyday account.
-                for k in auto.cover where bal[k] < 0 {
-                    let amount = -bal[k]
-                    bal[k] = 0
-                    bal[c] -= amount
-                    made.append(ProjectedItem(id: "retire|cover|\(list[k].id)|\(d)", date: d, nominal: d, name: "To \(list[k].name)",
-                                              detail: "Covers what's due there, from your retirement plan",
-                                              accountID: cash.id, amount: -amount, toAccountID: list[k].id, categoryID: nil,
-                                              source: .retirement, isEstimate: true, isTransfer: true, isLate: false, movedReason: nil))
-                }
-                let cushion = Cents((Double(auto.cushion) * r.inflated(d, today)).rounded())
-                // Positive: bring this much in. Negative: this much can be put away.
-                var want: Cents = 0
-                if d.day == auto.day {
-                    // Once a month, look at the month ahead: the lowest the account gets before the next move.
-                    let next = d.adding(months: 1)
-                    let end = min(nDays, i + d.days(until: next) - 1)
-                    var low = bal[c], run = bal[c]
-                    if end > i { for j in (i + 1)...end { run += delta[c][j]; low = min(low, run) } }
-                    want = cushion - low
-                } else if bal[c] < 0 {
-                    // Something the month's move didn't see coming: back up to the cushion at once.
-                    want = cushion - bal[c]
-                }
-                if want > 0 {
-                    var left = want
-                    for s in auto.sources where left > 0 && bal[s] > 0 {
-                        let a = list[s]
-                        let gross = min(bal[s], r.grossFor(net: left, from: a, year: d.year), r.room(a, d.year) ?? bal[s])
-                        guard gross > 0 else { continue }
-                        let its = r.withdraw(gross, from: a, on: d, data: data)
-                        let got = -(its.first?.amount ?? 0)
-                        bal[s] -= gross
-                        bal[c] += got
-                        left -= got
-                        made += its
-                    }
-                } else if want <= -100, let e = auto.extra {
-                    let amount = -want
-                    bal[c] -= amount
-                    bal[e] += amount
-                    made.append(ProjectedItem(id: "retire|away|\(d)", date: d, nominal: d, name: "To \(list[e].name)",
-                                              detail: "What's above your cushion, from your retirement plan",
-                                              accountID: cash.id, amount: -amount, toAccountID: list[e].id, categoryID: nil,
-                                              source: .retirement, isEstimate: true, isTransfer: true, isLate: false, movedReason: nil))
                 }
             }
             // Whole-balance transfers: everything in the account goes. Out of an RRSP into a bank account it's a
@@ -910,8 +785,8 @@ public enum ProjectionEngine {
                     }
                 }
             }
-            // What's needed for the year's minimum to be on track, after the plan's own withdrawals today. What you've
-            // scheduled out of the account this year counts toward it whenever it falls, so only the rest is spread
+            // What's needed for the year's minimum to be on track, after today's withdrawals. What you've scheduled
+            // out of the account this year counts toward it whenever it falls, so only the rest is spread
             // over the months.
             if d.day == minimumDay, intoSlot != nil {
                 for m in minimums where bal[m.k] > 0 {
@@ -923,16 +798,13 @@ public enum ProjectionEngine {
                     let gross = min(due - byPlan, bal[m.k])
                     guard gross > 0 else { continue }
                     bal[m.k] -= gross
-                    for it in r.withdraw(gross, from: a, on: d, data: data, minimum: true) {
+                    for it in r.withdrawMinimum(gross, from: a, on: d, data: data) {
                         made.append(it)
                         if let to = it.toAccountID, let t = slot[to] { bal[t] -= it.amount }
                     }
                 }
             }
-            if scheduled, spendable.reduce(0, { $0 + bal[$1] }) < 0 { shortDays.append(d) }
-            // An automatic plan's everyday account still overdrawn once the day's money is in (a minimum, GIS):
-            // there's nothing left anywhere to take from.
-            if let auto, i >= auto.start, bal[auto.cash] < 0 { shortDays.append(d) }
+            if spendable.reduce(0, { $0 + bal[$1] }) < 0 { shortDays.append(d) }
             // Interest, and the day's closing balances.
             let monthEnd = d.day == Day.daysIn(d.year, d.month)
             for k in list.indices {
@@ -970,9 +842,7 @@ public enum ProjectionEngine {
         var out = Projection(today: today, through: through, items: items, daily: daily,
                              mortgage: mortgage, mortgageBaseline: baseline,
                              skipped: skippedItems.sorted { ($0.date, $0.name) < ($1.date, $1.name) }, scenario: scenario)
-        // Withdrawals the plan wanted that savings couldn't cover.
-        out.shortfalls = automatic ? shortDays : r.need.filter { $0.value > 0 }.keys.sorted().map { today.adding(days: $0) }
-        out.takeover = takeover
+        out.shortfalls = shortDays
         out.budgetSpending = budget?.summary
         out.firstTest = firstTest
         return out
@@ -1014,17 +884,12 @@ public enum ProjectionEngine {
     }
 }
 
-/// Working state for retirement income while the forecast runs: what's still to draw each day, and each year's
-/// taxable income and tax withheld, for the April settle-up.
+/// Working state for retirement income while the forecast runs: each year's taxable income and tax withheld, for the
+/// April settle-up, and what has come out of each account against its minimum and maximum.
 struct RetirementForecastState {
     var plan: RetirementPlan?
+    /// The everyday account, where income lands.
     var into: UUID?
-    var order: [UUID] = []
-    /// The bank holds back tax from RRSP withdrawals.
-    var withhold = true
-    var drawDetail = "Retirement income, from your retirement plan"
-    /// Gross still to draw, by day index.
-    var need: [Int: Cents] = [:]
     /// A year's income on one person's return.
     struct Income {
         var taxable: Cents = 0
@@ -1055,15 +920,12 @@ struct RetirementForecastState {
     /// What to take out of `a` for `net` to reach the bank: nothing's held back on what's still owing of the year's
     /// minimum, and tax is on the rest.
     func grossFor(net: Cents, from a: Account, year: Int) -> Cents {
-        guard a.taxedWithdrawals, withhold else { return net }
+        guard a.taxedWithdrawals else { return net }
         return RetirementDrawdown.grossFor(net: net, untaxed: (minimum[a.id]?[year] ?? 0) - (drawn[a.id]?[year] ?? 0))
     }
 
     init() {}
-    init(plan: RetirementPlan, into: UUID, order: [UUID], withhold: Bool, drawDetail: String? = nil) {
-        self.plan = plan; self.into = into; self.order = order; self.withhold = withhold
-        if let drawDetail { self.drawDetail = drawDetail }
-    }
+    init(plan: RetirementPlan, into: UUID) { self.plan = plan; self.into = into }
 
     /// A year's income for GIS and the provincial supplements, in today's dollars, for each person: income for tax
     /// less OAS, and pay.
@@ -1105,24 +967,22 @@ struct RetirementForecastState {
         // Nothing's held back on what's still owing of the year's minimum.
         let owing = max(0, (minimum[a.id]?[y] ?? 0) - (drawn[a.id]?[y] ?? 0))
         drawn[a.id, default: [:]][y, default: 0] += gross
-        let held = withhold ? RetirementDrawdown.withholding(gross - min(gross, owing)) : 0
+        let held = RetirementDrawdown.withholding(gross - min(gross, owing))
         withheld[y, default: 0] += held
         return held
     }
 
-    /// A withdrawal from an account: what reaches the cash account, and the tax held back from an RRSP.
-    /// `minimum`: part of a year's minimum, which the plan didn't ask for.
-    mutating func withdraw(_ gross: Cents, from a: Account, on d: Day, data: AppData, minimum: Bool = false) -> [ProjectedItem] {
+    /// What's taken out of an account for its year's minimum: what reaches the everyday account, and the tax held back.
+    mutating func withdrawMinimum(_ gross: Cents, from a: Account, on d: Day, data: AppData) -> [ProjectedItem] {
         guard let into, gross > 0 else { return [] }
         let held = income(gross, from: a, on: d, plan: plan)
-        let tag = minimum ? "|minimum" : ""
-        let detail = minimum ? "Part of the year's minimum, from your retirement plan" : drawDetail
-        var out = [ProjectedItem(id: "retire|draw|\(a.id)|\(d)\(tag)", date: d, nominal: d, name: "\(a.name) withdrawal",
-                                 detail: detail + (held > 0 ? " · \(Money.format(gross)) less tax held back" : ""),
+        var out = [ProjectedItem(id: "retire|draw|\(a.id)|\(d)|minimum", date: d, nominal: d, name: "\(a.name) withdrawal",
+                                 detail: "Part of the year's minimum, from your retirement plan"
+                                     + (held > 0 ? " · \(Money.format(gross)) less tax held back" : ""),
                                  accountID: a.id, amount: -(gross - held), toAccountID: into, categoryID: nil, source: .retirement,
                                  isEstimate: true, isTransfer: true, isLate: false, movedReason: nil)]
         if held > 0 {
-            out.append(ProjectedItem(id: "retire|held|\(a.id)|\(d)\(tag)", date: d, nominal: d, name: "Tax held back",
+            out.append(ProjectedItem(id: "retire|held|\(a.id)|\(d)|minimum", date: d, nominal: d, name: "Tax held back",
                                      detail: "On the \(a.name) withdrawal", accountID: a.id, amount: -held, toAccountID: nil,
                                      categoryID: data.categoryID(role: .incomeTax), source: .retirement, isEstimate: true,
                                      isTransfer: false, isLate: false, movedReason: nil))

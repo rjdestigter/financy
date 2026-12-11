@@ -23,7 +23,7 @@ struct RetirementTests {
     /// The demo's plan: savings grow, last to the end and not past it, and more saving or better returns help.
     func demoPlan() {
         let today = Day(2026, 12, 5)
-        var d = appDemo(today: today)
+        var d = Demo.make(today: today)
         d.retirement?.homeSale = nil   // checked on its own below
         guard let plan = d.resolvedRetirement else { expect(false, "demo has a plan"); return }
         func forecast(_ s: RateScenario) -> RetirementForecast {
@@ -59,8 +59,8 @@ struct RetirementTests {
         expect(f.steadyMonthly > 100_000, "steady \(f.steadyMonthly)")
         let low = forecast(.conservative), high = forecast(.optimistic)
         expect(low.atRetirement < f.atRetirement && f.atRetirement < high.atRetirement)
-        expect((low.accountsEmptyAt ?? 999) <= (f.accountsEmptyAt ?? 999) && (f.accountsEmptyAt ?? 999) <= (high.accountsEmptyAt ?? 999),
-               "worse returns empty the accounts sooner: \(String(describing: low.accountsEmptyAt)) \(String(describing: f.accountsEmptyAt))")
+        expect((low.runsOutAt ?? 999) <= (f.runsOutAt ?? 999) && (f.runsOutAt ?? 999) <= (high.runsOutAt ?? 999),
+               "with worse returns the money runs out sooner: \(String(describing: low.runsOutAt)) \(String(describing: f.runsOutAt))")
         expect(low.leftAtEnd <= f.leftAtEnd && f.leftAtEnd <= high.leftAtEnd, "less left with worse returns")
         expect(low.averageAfterTax <= f.averageAfterTax)
     }
@@ -105,7 +105,7 @@ struct RetirementTests {
     /// Each pay puts its RRSP contributions (yours and your employer's) into the chosen account, and stops with the job.
     func payrollRRSPFromPay() {
         let today = Day(2026, 12, 5)
-        var d = appDemo(today: today)
+        var d = Demo.make(today: today)
         let acct = d.payroll!.rrspAccountID!
         d.setLastDayOfWork(Day(2028, 4, 30))
         let stop = Day(2028, 5, 1)
@@ -130,7 +130,7 @@ struct RetirementTests {
     /// Skipping a pay skips the RRSP contribution that comes off it too, and restoring the pay brings it back.
     func skippedPayAddsNoRRSP() {
         let today = Day(2026, 12, 5)
-        var d = appDemo(today: today)
+        var d = Demo.make(today: today)
         let before = ProjectionEngine.project(d, today: today, months: 3)
         guard let c = before.items.first(where: { $0.id.hasPrefix("payrollRRSP") && $0.date > today }),
               case .rule(let rule) = c.source else { expect(false, "the demo has a payroll RRSP"); return }
@@ -148,7 +148,7 @@ struct RetirementTests {
     /// Raises: forecast pays grow each January after the last statement.
     func yearlyRaises() {
         let today = Day(2026, 12, 5)
-        var d = appDemo(today: today)
+        var d = Demo.make(today: today)
         d.payroll!.yearlyRaise = 0.03
         let pays = d.pays(through: Day(2029, 1, 31)).values.filter { !$0.isStatement }.map(\.pay).sorted { $0.payDate < $1.payDate }
         let dec = pays.last { $0.payDate.year == 2026 }!.gross, jan27 = pays.first { $0.payDate.year == 2027 }!.gross
@@ -164,8 +164,8 @@ struct RetirementTests {
     /// starts, and the chosen items stop.
     func homeSale() {
         let today = Day(2026, 12, 5)
-        var d = appDemo(today: today)
-        d.moveTimeline(.homeSale, .start, toAge: 42, today: today)   // 2029-04-14, with the mortgage still owing
+        var d = Demo.make(today: today)
+        d.moveTimeline(.homeSale, .start, toAge: 42)   // 2029-04-14, with the mortgage still owing
         let hs = d.retirement!.homeSale!
         let saleDay = Day(2029, 4, 14)
         let p = ProjectionEngine.project(d, today: today, months: 36)
@@ -182,7 +182,7 @@ struct RetirementTests {
         let rent = p.items.filter { $0.name == "Rent" }
         expect(rent.first?.date == Day(2029, 5, 1) && rent.allSatisfy { $0.amount < -380_000 }, "rent from May, inflated: \(String(describing: rent.first?.amount))")
         // The retirement forecast adds the proceeds at the sale age, and charges rent after.
-        d.moveTimeline(.homeSale, .start, toAge: 82, today: today)
+        d.moveTimeline(.homeSale, .start, toAge: 82)
         let plan = d.resolvedRetirement!
         let f = d.retirementForecast(plan, today: today, projection: ProjectionEngine.project(d, today: today, months: d.retirementProjectionMonths(plan, today: today)), scenario: .expected)
         var none = d
@@ -230,8 +230,7 @@ func retirementReport() {
     for s in RateScenario.allCases {
         let p = ProjectionEngine.project(d, today: today, months: d.retirementProjectionMonths(plan, today: today), scenario: s)
         let f = d.retirementForecast(plan, today: today, projection: p, scenario: s)
-        print(s, f.runsOutAt.map { "runs out at \($0)" } ?? "lasts, with \(f.leftAtEnd / 100) left", "· takes over", f.takeover?.medium ?? "never",
-              "· cpp65", f.cppAt65 / 100)
+        print(s, f.runsOutAt.map { "runs out at \($0)" } ?? "lasts, with \(f.leftAtEnd / 100) left", "· cpp65", f.cppAt65 / 100)
         if s == .expected {
             for y in f.years where [39, 50, 61, 62, 65, 67, 75, 82, 85, 92].contains(y.age) {
                 let from = y.taken.filter { $0.value > 0 }.map { "\(names[$0.key] ?? "?") \($0.value / 100)" }.sorted().joined(separator: ", ")
@@ -240,7 +239,7 @@ func retirementReport() {
             }
         }
     }
-    print("most I can spend:", d.mostICanSpend(today: today, scenario: .expected).map { "\($0 / 100) a month more" } ?? "doesn't last at any amount",
+    print("room to spend:", d.roomToSpend(today: today, scenario: .expected).map { "\($0 / 100) a month more" } ?? "none: it doesn't last",
           "· earliest stop:", d.earliestStop(today: today, scenario: .expected).map(String.init) ?? "none")
 }
 
@@ -260,10 +259,9 @@ func auditReport(_ path: String) {
     for fl in f.flows { print("flow", fl.name, fl.each / 100, "x", fl.count, fl.first, fl.last) }
     for fl in f.replacedAfter { print("after", fl.name, fl.each / 100, fl.first) }
     print("gaps", f.payrollGaps.map { "\($0.name) \($0.perPay / 100)" }, "goal", f.goal / 100, "takeHome", (f.takeHome ?? 0) / 100, "avg", f.averageAfterTax / 100)
-    print("retire", plan.retireDay, plan.retireAge, "periods", plan.drawdown?.schedule.map { "\($0.from) \($0.monthly / 100)" } ?? [], "workEnds", String(describing: f.workEnds),
-          "accountsEmpty", String(describing: f.accountsEmpty), "runsOut", String(describing: f.runsOut), "steady", f.steadyMonthly / 100)
-    print("cash", f.cashAccounts, "belowZero", String(describing: f.cashBelowZero), "buildUp", f.buildUp.map { "\($0.fromAge)-\($0.toAge) \($0.perYear / 100)/yr to \($0.reaches / 100), \($0.monthlyToLevel / 100)/mo" } ?? "none",
-          "left", f.leftAtEnd / 100, "peak", f.peak.map { "\($0.age) \($0.money / 100)" } ?? "-")
+    print("retire", plan.retireDay, plan.retireAge, "workEnds", String(describing: f.workEnds),
+          "runsOut", String(describing: f.runsOut), "steady", f.steadyMonthly / 100)
+    print("cash", f.cashAccounts, "left", f.leftAtEnd / 100, "peak", f.peak.map { "\($0.age) \($0.money / 100)" } ?? "-")
     for y in f.years where y.age % 5 == 0 || y.age == plan.retireAge {
         print("  ", y.age, "work", y.work / 100, "sav", y.savings / 100, "cpp", y.cpp / 100, "oas", y.oas / 100, "pen", y.pensions / 100, "tax", y.tax / 100, "net", y.afterTax / 100, "bal", y.balance / 100, "cash", y.cash / 100)
     }

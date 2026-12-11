@@ -58,9 +58,6 @@ struct AppStateChecks {
         let demo = AppStates.demo.facts(today: day)
         expect(demo.contains { $0.label.contains("lowest balance") }, "demo shows no low point")
         expect(fact(AppStates.demo, "Paid off, at the current plan") != nil, "demo shows no mortgage payoff")
-        expect(AppStates.oldPlan.make(day)?.retirement?.oneForecast != true, "oldPlan's file is already one forecast")
-        expect(fact(AppStates.oldPlan, "Notice").map { $0 != "none" } == true, "oldPlan isn't turned into one forecast on opening")
-        expect(fact(AppStates.oldPlan, "Notice, changes listed").flatMap(Int.init).map { $0 > 0 } == true, "oldPlan lists no changes")
         expect(fact(AppStates.playToShort, "Question about coming up short, at age") != nil, "playToShort isn't at a question about coming up short")
         // And straight from the plan, as the app opens it: the next question is the one about coming up short.
         if var data = AppStates.playToShort.make(day) {

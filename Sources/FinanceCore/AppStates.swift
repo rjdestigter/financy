@@ -46,7 +46,7 @@ public enum AppStates {
     /// The day every state is written for and checked on (`FINANCES_TODAY`). Fixed, so the facts don't move.
     public static let today = Day(2026, 12, 7)
 
-    public static let all: [AppState] = [firstRun, demo, oldPlan, playToShort, quebec]
+    public static let all: [AppState] = [firstRun, demo, playToShort, quebec]
 
     public static func state(_ id: String) -> AppState? { all.first { $0.id == id } }
 
@@ -55,33 +55,16 @@ public enum AppStates {
         id: "firstRun", summary: "First launch: no data file, so the app opens on the setup.",
         screen: nil, hasData: false, make: { _ in nil })
 
-    /// The made-up demo household, in Alberta, with its plan as one forecast.
+    /// The made-up demo household, in Alberta.
     public static let demo = AppState(
         id: "demo", summary: "The demo household: about two years of activity, a mortgage, pay, bills and investments.",
         screen: "overview", hasData: true, make: { Demo.make(today: $0) })
-
-    /// The demo with its plan as it was before one forecast: the app converts it on opening.
-    public static let oldPlan = AppState(
-        id: "oldPlan", summary: "The demo with an older automatic plan, which the app turns into one forecast when it opens it.",
-        screen: "retirement", hasData: true, make: { Demo.make(today: $0, oneForecast: false) },
-        extraFacts: { data, _ in
-            // The notice the Plan screen shows above the plan, with one line for each change made.
-            guard data.retirement?.oneForecast == true, let notes = data.retirement?.oneForecastNotes else {
-                return [AppState.Fact(screen: "retirement", label: "Notice", value: "none")]
-            }
-            return [
-                AppState.Fact(screen: "retirement", label: "Notice",
-                              value: data.movesAreScheduled ? "What changed in your plan" : "Your plan is one forecast now"),
-                AppState.Fact(screen: "retirement", label: "Notice, changes listed", value: "\(notes.count)"),
-            ]
-        })
 
     /// The demo's plan played over, answered up to its first question about coming up short.
     public static let playToShort = AppState(
         id: "playToShort", summary: "The demo's plan played over up to its first question about coming up short.",
         screen: "retirement", hasData: true, make: { day in
             var data = Demo.make(today: day)
-            data.makeMovesScheduled(today: day)
             data.startPlayOver()
             for _ in 0..<20 {
                 guard let p = data.playProjection(today: day), let q = data.nextPlayQuestion(today: day, projection: p),

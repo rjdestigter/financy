@@ -57,9 +57,7 @@ struct CoupleChecks {
         var plan = RetirementPlan(birth: you.birth, retireAge: 60, lifeExpectancy: 85, cppAt65: you.cpp, cppStartAge: you.cppStart,
                                   oasStartAge: 65, yearsInCanada: 40, pensions: pensions(you))
         plan.inflation = 0
-        plan.oneForecast = true
         plan.moves = AutoMoves(cushion: 500_000, extraInto: savings)
-        plan.moves?.scheduled = true
         d.addLivingCosts(200_000, from: today, account: chq, today: today)
         d.addAsNeeded(into: chq, from: [savings] + ids, extra: savings, start: today)
         if let p = partner {

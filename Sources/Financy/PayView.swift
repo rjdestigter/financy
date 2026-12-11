@@ -409,8 +409,7 @@ struct JobControls: View {
         FieldGrid(columns: 3) {
             Field(label: "Last day at this job", hint: (starts.map { "Starts \($0.medium) (its deposit item's first date). " } ?? "") + (last.map { d in
                     "Pay stops after this day" + (plan.map { ", at \($0.age(on: d))" } ?? "")
-                        + (plan?.isAutomatic == true && plan?.oneForecast != true && p.ruleID == data.payroll?.ruleID
-                           ? ". Your retirement plan takes over the next day." : ". Other income follows its own dates.") }
+                        + ". Other income follows its own dates." }
                   ?? "None: the pay carries on.")) {
                 HStack(spacing: 8) {
                     Toggle("", isOn: Binding(get: { last != nil }, set: { on in
