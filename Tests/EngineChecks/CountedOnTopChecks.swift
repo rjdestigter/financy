@@ -77,6 +77,31 @@ struct CountedOnTopChecks {
                says ?? "nothing")
     }
 
+    /// A bill with no category of its own whose lines are all filed under bills is a bill to the Budget, and isn't
+    /// asked about; with a line left unfiled, it is. An estimate that has ended, with its last payment moved past
+    /// today, has nothing left for the budget to plan: no line, rather than "starts" a day long gone.
+    func billsAndEndings() {
+        for (fileAll, says) in [(true, nil), (false, "Counted on top of your budget: not marked as an estimate")] {
+            let (h, item) = household { r, h in
+                r.isEstimate = false
+                r.bill = BillTemplate(lines: [BillLine(name: "Plan", basis: .fixed, categoryID: h.phone, fixed: 10_000),
+                                              BillLine(name: "Data", basis: .fixed, categoryID: fileAll ? h.phone : nil, fixed: 5_000)])
+            }
+            let p = ProjectionEngine.project(h.data, today: today)
+            expect(p.items.contains { $0.source == .rule(item) }, "the bill is forecast")
+            let got = p.budgetSpending?.countedOnTop[item]?.text(today: today)
+            expect(got == says, "lines filed under Phone \(fileAll ? "all" : "but one"): \(got ?? "nothing")")
+        }
+        // Sundays until Dec 13, moved to the Monday after: the last one is Monday Dec 14, today.
+        let monday = Day(2026, 12, 14)
+        let (h, item) = household { r, _ in
+            r.schedule = Schedule(.weekly(weeks: 1, anchor: Day(2026, 9, 6)), shift: .after, start: Day(2026, 9, 1), end: .on(Day(2026, 12, 13)))
+        }
+        let p = ProjectionEngine.project(h.data, today: monday)
+        expect(p.items.contains { $0.source == .rule(item) && $0.date >= monday }, "its last payment is still to come")
+        expect(p.budgetSpending?.countedOnTop[item] == nil, "\(String(describing: p.budgetSpending?.countedOnTop[item]))")
+    }
+
     /// "Let the budget plan this" makes the forecast replace it at once: its payments leave the forecast, the line goes,
     /// and the balance goes up by what was counted twice.
     func letTheBudgetPlanIt() {

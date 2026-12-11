@@ -63,7 +63,8 @@ Paths are from the repository's top folder.
     estimate, or with no category or a day-to-day one) is listed in `BudgetSpending.countedOnTop` with the tests it
     fails (`CountedOnTop`: not an estimate, filed under a category that isn't day to day, starts later), and Scheduled
     says why on its row. One filed under a day-to-day plan is spent out of that plan, so it's listed only when it comes
-    to more than the plan by itself. `AppData.letBudgetPlan` makes the change that lets the plans replace it;
+    to more than the plan by itself. A bill with no category whose lines are all filed under bills isn't listed, nor
+    is one that has ended with a last payment still to come. `AppData.letBudgetPlan` makes the change that lets the plans replace it;
     `RecurringRule.keptWithBudget` is "Keep both", which stops it being listed. It spends
     what each plan has left this month, then each later month's plan less what's scheduled in its categories, a week
     at a time and dated the first day of each week, from the account the estimate used (otherwise chequing). While a

@@ -489,6 +489,7 @@ run("NotPlannedYetChecks.cashCheckAndPace") { NotPlannedYetChecks().cashCheckAnd
 run("NotPlannedYetChecks.savingsAreNotSpending") { NotPlannedYetChecks().savingsAreNotSpending() }
 run("NotPlannedYetChecks.risesWithTheEstimate") { NotPlannedYetChecks().risesWithTheEstimate() }
 run("CountedOnTopChecks.saysWhy") { CountedOnTopChecks().saysWhy() }
+run("CountedOnTopChecks.billsAndEndings") { CountedOnTopChecks().billsAndEndings() }
 run("CountedOnTopChecks.letTheBudgetPlanIt") { CountedOnTopChecks().letTheBudgetPlanIt() }
 run("CountedOnTopChecks.keepBoth") { try CountedOnTopChecks().keepBoth() }
 run("DataUndoChecks.onlyItsOwnChange") { DataUndoChecks().onlyItsOwnChange() }

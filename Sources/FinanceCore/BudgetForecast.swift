@@ -114,12 +114,20 @@ extension BudgetEngine {
                              today: Day) -> [UUID: CountedOnTop] {
         let nodes = Dictionary(b.allNodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let plans = b.envelopes.filter { $0.planned > 0 }
-        let counted = Set(items.compactMap { if case .rule(let r) = $0.source { r } else { nil } })
+        var byRule: [UUID: [ProjectedItem]] = [:]
+        for it in items { if case .rule(let r) = it.source { byRule[r, default: []].append(it) } }
         var out: [UUID: CountedOnTop] = [:]
         for r in data.rules where r.direction == .expense && r.schedule.recurrence.perYear != nil && r.keptWithBudget != true
-            && counted.contains(r.id) && !replaced.contains(r.id) {
+            && !replaced.contains(r.id) {
+            guard let its = byRule[r.id], !its.isEmpty else { continue }
+            // One that has ended, with a last payment moved past today, has nothing left for the budget to plan.
+            guard r.runs(on: today, settings: data.settings) || r.schedule.start > today else { continue }
             let dayToDay = r.categoryID.map { nodes[$0]?.kind == .dayToDay } ?? true
             guard r.isEstimate || dayToDay else { continue }
+            // A bill with no category of its own whose lines are all filed under categories that aren't day to day (a
+            // breakdown under Phone, say) is a bill to the Budget.
+            if !r.isEstimate, r.categoryID == nil, its.allSatisfy({ $0.allocations.allSatisfy { a in
+                a.categoryID.map { nodes[$0].map { $0.kind != .dayToDay } ?? true } ?? false } }) { continue }
             var why = CountedOnTop()
             why.notAnEstimate = !r.isEstimate
             if !dayToDay, let c = r.categoryID {
@@ -127,7 +135,7 @@ extension BudgetEngine {
                 why.filedUnderName = data.categories.first { $0.id == c }?.name ?? ""
                 why.filedUnderKind = nodes[c]?.kind
             }
-            if !r.runs(on: today, settings: data.settings) { why.startsOn = r.schedule.start }
+            if r.schedule.start > today { why.startsOn = r.schedule.start }
             if dayToDay, let c = r.categoryID, let plan = plans.first(where: { $0.categories.contains(c) }) {
                 guard (r.perMonth(on: today) ?? 0) > plan.planned else { continue }
                 why.planName = plan.node.category.name
