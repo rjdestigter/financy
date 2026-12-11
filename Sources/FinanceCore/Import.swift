@@ -139,7 +139,9 @@ public enum BankFormats {
     }
 
     static let headerlessFormat = "Bank CSV without headings"
-    /// What the reader for files with no headings calls the account of a file with no account column: a chequing or savings download.
+    /// What the reader for files with no headings calls the account of a file with no account column, or an empty
+    /// one: a chequing or savings download. It stands in for a name, and two accounts' files both get it, so it's
+    /// never kept as an account's import key.
     static let headerlessUnnamed = "Bank download"
 
     /// No headings: 2026-12-04,COFFEE SHOP,12.00,,4000********1234  (debit = charge, credit = payment)
@@ -147,7 +149,8 @@ public enum BankFormats {
         table.enumerated().compactMap { i, r in
             guard r.count >= 4, let d = Day(iso: r[0]) else { return nil }
             let debit = Money.parse(r[2]) ?? 0, credit = Money.parse(r[3]) ?? 0
-            return ParsedRow(accountText: r.count > 4 ? r[4] : headerlessUnnamed, date: d,
+            let named = r.count > 4 && !r[4].trimmingCharacters(in: .whitespaces).isEmpty
+            return ParsedRow(accountText: named ? r[4] : headerlessUnnamed, date: d,
                              description: r[1].split(whereSeparator: \.isWhitespace).joined(separator: " "),
                              amount: credit - debit, balance: nil, index: i)
         }

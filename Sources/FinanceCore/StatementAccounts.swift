@@ -5,7 +5,7 @@ import Foundation
 public struct StatementAccount: Identifiable, Hashable, Sendable {
     public var id: String { accountText }
     /// How the statement's rows name the account. Empty when the statement doesn't name one (a CSV with no
-    /// account column).
+    /// account column), or the reader's stand-in when the file has no headings either.
     public var accountText: String
     /// The kind of account, when the statement says so or the number shows it. Nil: it has to be asked.
     public var kind: AccountKind?
@@ -49,7 +49,8 @@ public enum StatementAccounts {
             // What finds the account in its next statement is the whole of how this one names it: a type and a
             // number together tell apart two accounts under one number. A card goes by its last four digits,
             // the part that stays when a bank stars out the rest, unless another account here has them too.
-            var key = text.trimmingCharacters(in: .whitespaces)
+            // The reader's stand-in for a file that names no account isn't a name, so it finds nothing next time.
+            var key = text == BankFormats.headerlessUnnamed ? "" : text.trimmingCharacters(in: .whitespaces)
             if kind == .creditCard, let lastFour, lastFour.count == 4,
                !names.contains(where: { $0 != text && $0.localizedCaseInsensitiveContains(lastFour) }) { key = lastFour }
             let name = lastFour.map { "\(kind?.label ?? "Account") ••\($0)" } ?? kind?.label ?? (key.isEmpty ? "New account" : key)
@@ -84,9 +85,13 @@ public enum StatementAccounts {
     /// The statement's rows with those that name no account given to `account`. Rows that name their account are
     /// left to find it by its import key, as they will next time.
     public static func assign(_ rows: [ParsedRow], of statement: StatementAccount, to account: Account) -> [ParsedRow] {
-        guard statement.importKey == nil else { return rows }
-        return rows.map { row in
-            guard row.accountID == nil, row.accountText == statement.accountText else { return row }
+        statement.importKey == nil ? assign(rows, named: statement.accountText, to: account) : rows
+    }
+
+    /// The rows with those whose account goes by this name in the file given to `account`.
+    static func assign(_ rows: [ParsedRow], named accountText: String, to account: Account) -> [ParsedRow] {
+        rows.map { row in
+            guard row.accountID == nil, row.accountText == accountText else { return row }
             var row = row
             row.accountID = account.id
             return row
@@ -110,15 +115,23 @@ public extension AppData {
         return account
     }
 
-    /// For a household no bank download has come into yet (it started without any, or with accounts typed in),
-    /// an account for each of these rows' accounts that the app doesn't have, so importing them adds them: the
-    /// one empty account of its kind when there is exactly one (the Chequing a new file starts with), else a new
-    /// one. Statements that name no account are left alone, as are households that have imported before: they
-    /// tie a new statement to its account in Settings. Returns the rows, and the accounts made and filled.
-    mutating func makeFirstAccounts(for rows: [ParsedRow], today: Day) -> (rows: [ParsedRow], made: [String], filled: [String]) {
-        guard !accounts.contains(where: { !($0.importKey ?? "").isEmpty }) else { return (rows, [], []) }
+    /// For a household where no account has an import key yet (it started without any downloads, with accounts
+    /// typed in, or with downloads that name no account), an account for each of these rows' accounts that the app
+    /// doesn't have, so importing them adds them: the one empty account of its kind when there is exactly one (the
+    /// Chequing a new file starts with), else a new one. Other households are left alone: they tie a new statement
+    /// to its account in Settings. Returns the rows, and the accounts made and filled.
+    ///
+    /// Whatever the household, a file with no headings that names no account goes first to the account it's more
+    /// of (`accountForUnnamed`). Throws when it could be for several.
+    mutating func makeFirstAccounts(for rows: [ParsedRow], today: Day) throws -> (rows: [ParsedRow], made: [String], filled: [String]) {
         var rows = rows, made: [String] = [], filled: [String] = []
-        for statement in StatementAccounts.unknown(in: rows, accounts: accounts, today: today) where statement.importKey != nil {
+        if let account = try accountForUnnamed(in: rows) {
+            rows = StatementAccounts.assign(rows, named: BankFormats.headerlessUnnamed, to: account)
+            filled.append(account.name)
+        }
+        guard !accounts.contains(where: { !($0.importKey ?? "").isEmpty }) else { return (rows, made, filled) }
+        for statement in StatementAccounts.unknown(in: rows, accounts: accounts, today: today)
+        where statement.importKey != nil || statement.accountText == BankFormats.headerlessUnnamed {
             let kind = statement.kind ?? .chequing
             let empty = accounts.indices.filter { i in
                 accounts[i].kind == kind && (accounts[i].importKey ?? "").isEmpty
@@ -153,5 +166,54 @@ public extension AppData {
         if let key = statement.importKey { accounts[i].importKey = key }
         if let layout { accounts[i].csvMapping = layout }
         return true
+    }
+}
+
+extension AppData {
+    /// The account that rows from a file with no headings that names no account are more of, worked out as the
+    /// setup does (`SetupDraft.build`): the one that already has the most of them or, when none has any, the only
+    /// one such files have come into that has nothing from the days they cover. Nil when they're none of these
+    /// accounts', or an import key settles it. Throws when they could be for several.
+    func accountForUnnamed(in rows: [ParsedRow]) throws -> Account? {
+        let unnamed = rows.filter { $0.accountID == nil && $0.accountText == BankFormats.headerlessUnnamed }
+        guard !unnamed.isEmpty else { return nil }
+        // The stand-in can be an account's import key: typed in, or kept by a version before this was worked out.
+        let keyed = Importer.owners(of: unnamed, among: accounts)[BankFormats.headerlessUnnamed]
+        let having = accounts.map { (account: $0, count: alreadyHas(unnamed, in: $0.id)) }.filter { $0.count > 0 }
+        if let first = having.first {
+            guard !having.contains(where: { $0.account.id == keyed }) else { return nil }
+            return having.reduce(first) { $1.count > $0.count ? $1 : $0 }.account
+        }
+        guard keyed == nil else { return nil }
+        let open = accounts.filter { takesUnnamedFiles($0) && sharesNoDays(unnamed, with: $0.id) }
+        guard open.count <= 1 else { throw ImportError.severalAccounts(open.map(\.name)) }
+        return open.first
+    }
+
+    /// Whether a file with no headings that names no account has come into this one. Nothing kept on the account
+    /// says so, but any other file leaves it an import key or a layout, or gives its rows ids or balances.
+    func takesUnnamedFiles(_ account: Account) -> Bool {
+        (account.importKey ?? "").isEmpty && account.csvMapping == nil && transactions.contains {
+            $0.accountID == account.id && $0.bankBalance == nil && $0.importHash?.hasPrefix("\(account.id)|") == true
+        }
+    }
+
+    /// How many of these rows importing them into this account would find there already.
+    func alreadyHas(_ rows: [ParsedRow], in accountID: UUID) -> Int {
+        var known = KnownRows(transactions.filter { $0.accountID == accountID })
+        return rows.count { if case .new = known.look(up: $0, in: accountID) { false } else { true } }
+    }
+
+    /// The first and last day imported into an account. Nil when nothing has been.
+    func importedDays(_ accountID: UUID) -> (first: Day, last: Day)? {
+        let days = transactions.filter { $0.accountID == accountID && !$0.isManual }.map(\.date)
+        guard let first = days.min(), let last = days.max() else { return nil }
+        return (first, last)
+    }
+
+    /// Whether these rows come after everything imported into an account, or before it all.
+    func sharesNoDays(_ rows: [ParsedRow], with accountID: UUID) -> Bool {
+        guard let had = importedDays(accountID), let oldest = rows.map(\.date).min(), let newest = rows.map(\.date).max() else { return false }
+        return oldest > had.last || newest < had.first
     }
 }

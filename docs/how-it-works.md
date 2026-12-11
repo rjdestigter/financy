@@ -26,6 +26,9 @@ Paths are from the repository's top folder.
   - `CashFlowLedger`: one account on the Cash flow screen: its rows (what's recorded, then what's expected, with skipped
     items listed but not counted), each month's totals, and the totals at the top.
   - `Import`: reads OFX and QFX statements from any bank (`OFX`), and CSV exports. It skips duplicates, applies payee rules and matches transactions to scheduled items.
+    A file with no headings that names no account goes to the account that already has some of its rows or, when none
+    has, to the only one such files have come into with no days in common (`AppData.accountForUnnamed`). When it could
+    be for two, it's refused; the setup makes it an account of its own, which can be changed there.
   - `PayeeRules`: the Import screen's **File all like this…** and **Re-apply to uncategorized**, which file what's waiting for a category by payee rule.
   - `Categories`: the category tree (up to three levels, `parentID`), with add, move, merge, archive and delete, and
     the migration from version 1's group names. The app files mortgage payments and interest by `role`, not by name.
