@@ -134,3 +134,56 @@ struct BudgetCountsChecks {
         }
     }
 }
+
+/// The bills and fixed payments listed on the Budget screen: one row for each payment, however many lines it has.
+struct BudgetPaymentChecks {
+    let today = Day(2026, 12, 9)
+
+    private func project(_ d: AppData) -> Projection { ProjectionEngine.project(d, today: today) }
+
+    /// A split payment is one row with its fixed lines added. Payments stay apart otherwise: each time a repeating
+    /// item comes up, and two to the same payee on the same day.
+    func oneRowForEachPayment() {
+        var h = BudgetPlanChecks().household()
+        var split = Transaction(accountID: h.chequing, date: Day(2026, 12, 4), payee: "Club", amount: -10_000)
+        split.lines = [LineItem(name: "Phone", amount: 5_000, categoryID: h.phone),
+                       LineItem(name: "Gym", amount: 3_000, categoryID: h.gym),
+                       LineItem(name: "Snacks", amount: 2_000, categoryID: h.groceries)]
+        h.data.transactions.append(split)
+        for amount in [-1_000, -2_000] {
+            h.data.transactions.append(Transaction(accountID: h.chequing, date: Day(2026, 12, 6), payee: "Phone case",
+                                                   amount: amount, categoryID: h.phone))
+        }
+        guard let gym = h.data.rules.firstIndex(where: { $0.name == "Gym" }) else { return expect(false, "no gym") }
+        h.data.rules[gym].schedule = Schedule(.weekly(weeks: 1, anchor: Day(2026, 12, 10)), start: Day(2026, 12, 10))
+        let p = project(h.data)
+        let rows = BudgetEngine.fixedPayments(h.data, projection: p, in: BudgetEngine.month(h.data, projection: p, month: today))
+        let listed = rows.map { "\($0.date.day) \($0.name) \($0.amount) \($0.isPaid ? "paid" : "to come")" }
+        expect(listed == ["4 Club 8000 paid", "5 Phone 8000 paid", "6 Phone case 1000 paid", "6 Phone case 2000 paid",
+                          "10 Gym 4500 to come", "17 Gym 4500 to come", "24 Gym 4500 to come", "31 Gym 4500 to come"], "\(listed)")
+        expect(Set(rows.map(\.id)).count == rows.count, "\(rows.map(\.id))")
+    }
+
+    /// The demo's rows: by date and then name, with the mortgage payment and what comes off each pay on one row each,
+    /// adding up to what the fixed categories come to.
+    func demoRowsAddUp() {
+        let d = Demo.make(today: today)
+        let p = project(d)
+        func rows(_ m: Day) -> [BudgetPayment] {
+            BudgetEngine.fixedPayments(d, projection: p, in: BudgetEngine.month(d, projection: p, month: m))
+        }
+        for m in [Day(2026, 11, 1), today, Day(2027, 1, 1)] {
+            let b = BudgetEngine.month(d, projection: p, month: m), listed = rows(m)
+            expect(!listed.isEmpty && zip(listed, listed.dropFirst()).allSatisfy { ($0.date, $0.name) <= ($1.date, $1.name) }, "\(m)")
+            let fixed = b.allNodes.filter { $0.kind == .fixed }.reduce(0) { $0 + $1.ownSpent + $1.ownScheduled }
+            expect(listed.filter(\.isPaid).reduce(0) { $0 + $1.amount } == b.fixedPaid, "\(m) paid")
+            expect(listed.reduce(0) { $0 + $1.amount } == fixed, "\(m) in all")
+        }
+        let mortgage = d.transactions.first { $0.payee == "Mortgage payment" && $0.date == Day(2026, 12, 1) && $0.isSplit }
+        expect((mortgage?.lines?.count ?? 0) > 1, "\(String(describing: mortgage))")
+        expect(rows(today).filter { $0.name == "Mortgage payment" }.map(\.amount) == [mortgage.map { -$0.amount }], "\(rows(today))")
+        let offPay = rows(today).filter { $0.name.hasPrefix("Off your pay from ") }.map { "\($0.date.day) \($0.name)" }
+        expect(offPay == ["15 Off your pay from Payroll RRSP contribution", "15 Off your pay from Prairie Ridge Engineering",
+                          "31 Off your pay from Payroll RRSP contribution", "31 Off your pay from Prairie Ridge Engineering"], "\(offPay)")
+    }
+}

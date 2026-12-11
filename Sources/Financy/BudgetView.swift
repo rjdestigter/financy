@@ -167,9 +167,8 @@ struct BudgetView: View {
 
     /// What goes out before payday that's already counted.
     func beforePayday(_ b: BudgetMonth, _ payday: Day) -> String {
-        let fixed = Set(b.allNodes.filter { $0.kind == .fixed }.map(\.id))
-        let bills = BudgetBills.make(store.data, projection: store.projection, month: b.month, categories: fixed)
-            .filter { !$0.paid && $0.date < payday && $0.amount > 0 }
+        let bills = BudgetEngine.fixedPayments(store.data, projection: store.projection, in: b)
+            .filter { !$0.isPaid && $0.date < payday && $0.amount > 0 }
             .sorted { $0.amount > $1.amount }
         var parts = bills.prefix(2).map { "\($0.name) (\(dollars($0.amount)))" }
         let saving = b.savings.filter { !$0.done && $0.date < payday }.reduce(0) { $0 + $1.amount }
@@ -451,9 +450,9 @@ struct BudgetView: View {
 
     func fixedCard(_ b: BudgetMonth) -> some View {
         let ids = Set(b.allNodes.filter { $0.kind == .fixed }.map(\.id))
-        let bills = BudgetBills.make(store.data, projection: store.projection, month: b.month, categories: ids)
-        let paid = bills.filter(\.paid).count
-        let next = bills.filter { !$0.paid && $0.amount > 0 }.prefix(2)
+        let bills = BudgetEngine.fixedPayments(store.data, projection: store.projection, in: b)
+        let paid = bills.filter(\.isPaid).count
+        let next = bills.filter { !$0.isPaid && $0.amount > 0 }.prefix(2)
         let nextText = next.map { "\($0.name) \(dollars($0.amount)) \(relativeDayInline($0.date, today: store.today))" }
             .joined(separator: " · ")
         let over = BudgetEngine.billsOver(store.data, month: b.month, categories: ids)
@@ -489,9 +488,9 @@ struct BudgetView: View {
                     ForEach(bills) { bill in
                         HStack(spacing: 8) {
                             Text(monthDay(bill.date)).foregroundStyle(Palette.mute).frame(width: 46, alignment: .leading)
-                            Text(bill.name).foregroundStyle(bill.paid ? Palette.mute : Palette.ink).lineLimit(1)
+                            Text(bill.name).foregroundStyle(bill.isPaid ? Palette.mute : Palette.ink).lineLimit(1)
                             Spacer(minLength: 6)
-                            Text(dollars(bill.amount)).monospacedDigit().foregroundStyle(bill.paid ? Palette.mute : Palette.ink)
+                            Text(dollars(bill.amount)).monospacedDigit().foregroundStyle(bill.isPaid ? Palette.mute : Palette.ink)
                         }
                         .font(Typo.secondary)
                         .padding(.vertical, 6)
@@ -689,34 +688,6 @@ struct PlanButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help("Change the plan")
-    }
-}
-
-/// One bill or fixed payment this month: a transaction, or a scheduled item, with its lines added together.
-struct BudgetBills: Identifiable {
-    var id: String
-    var date: Day
-    var name: String
-    var amount: Cents
-    var paid: Bool
-
-    static func make(_ data: AppData, projection: Projection, month: Day, categories: Set<UUID>) -> [BudgetBills] {
-        let entries = BudgetEngine.entries(data, projection: projection, month: month, categories: categories)
-        let payroll = data.payrollCategories
-        var order: [String] = []
-        var byKey: [String: BudgetBills] = [:]
-        for e in entries {
-            // An entry's id is its transaction's or scheduled item's, then "|" and the line.
-            let key = e.id.split(separator: "|", omittingEmptySubsequences: false).dropLast().joined(separator: "|")
-            if byKey[key] == nil {
-                order.append(key)
-                // What comes off a pay is named for the pay, not as if the employer were billing you.
-                let name = e.categoryID.map(payroll.contains) == true ? "Off your pay from \(e.payee)" : e.payee
-                byKey[key] = BudgetBills(id: key, date: e.date, name: name, amount: 0, paid: !e.isScheduled)
-            }
-            byKey[key]?.amount += e.spent
-        }
-        return order.compactMap { byKey[$0] }.sorted { ($0.date, $0.name) < ($1.date, $1.name) }
     }
 }
 

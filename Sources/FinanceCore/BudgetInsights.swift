@@ -92,6 +92,15 @@ public struct BillOverrun: Identifiable, Sendable {
     public var id: String { "\(ruleID)|\(due)" }
 }
 
+/// One bill or fixed payment in a month: a transaction, or a scheduled item, with its lines added together.
+public struct BudgetPayment: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var date: Day
+    public var name: String
+    public var amount: Cents
+    public var isPaid: Bool
+}
+
 /// Spending this month with no category, and the category its payee went under last time.
 public struct UnfiledSpending: Identifiable, Sendable {
     public var transaction: Transaction
@@ -150,6 +159,26 @@ extension BudgetEngine {
         let amount = p.items.filter { $0.date == first.date && $0.categoryID.map(income.contains) == true && !$0.isTransfer }
             .reduce(0) { $0 + $1.amount }
         return (first.date, amount)
+    }
+
+    /// The month's bills and fixed payments, done and still to come, by date and then name.
+    public static func fixedPayments(_ data: AppData, projection p: Projection, in b: BudgetMonth) -> [BudgetPayment] {
+        let categories = Set(b.allNodes.filter { $0.kind == .fixed }.map(\.id))
+        let payroll = data.payrollCategories
+        var order: [String] = []
+        var byKey: [String: BudgetPayment] = [:]
+        for e in entries(data, projection: p, month: b.month, categories: categories) {
+            // An entry's id is its transaction's or scheduled item's, then "|" and the line.
+            let key = e.id.split(separator: "|", omittingEmptySubsequences: false).dropLast().joined(separator: "|")
+            if byKey[key] == nil {
+                order.append(key)
+                // What comes off a pay is named for the pay, not as if the employer were billing you.
+                let name = e.categoryID.map(payroll.contains) == true ? "Off your pay from \(e.payee)" : e.payee
+                byKey[key] = BudgetPayment(id: key, date: e.date, name: name, amount: 0, isPaid: !e.isScheduled)
+            }
+            byKey[key]?.amount += e.spent
+        }
+        return order.compactMap { byKey[$0] }.sorted { ($0.date, $0.name) < ($1.date, $1.name) }
     }
 
     /// What was spent under each of these categories by month, for the months `included` says, and the first month
