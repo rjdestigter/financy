@@ -40,6 +40,7 @@ func budgetReport() {
             let c = BudgetEngine.cashCheck(data, projection: p, account: a, through: today.lastOfMonth, today: today)
             print("Cash check", a.name, String(describing: c))
         }
+        for (id, why) in s.countedOnTop { print("  \(data.rule(id)?.name ?? "?"): \(why.text(today: today))") }
     } else {
         print("\nForecast uses the spending estimates")
     }

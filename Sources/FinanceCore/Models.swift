@@ -590,6 +590,9 @@ public struct RecurringRule: Identifiable, Codable, Hashable, Sendable {
     public var rises: AmountRise? = nil
     /// Whose income it is, once the retirement plan has a partner, for whose return it goes on. Nil is yours.
     public var owner: Owner? = nil
+    /// You've said to count it on top of your budget's day-to-day plans ("Keep both" on Scheduled), so Scheduled stops
+    /// asking whether the budget should plan it (`BudgetSpending.countedOnTop`). Nil hasn't been answered.
+    public var keptWithBudget: Bool? = nil
     /// Has a breakdown with at least one line.
     public var hasBill: Bool { !(bill?.lines ?? []).isEmpty }
 

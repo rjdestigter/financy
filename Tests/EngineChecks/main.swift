@@ -488,6 +488,9 @@ run("NotPlannedYetChecks.estimateLoweredOrPaused") { NotPlannedYetChecks().estim
 run("NotPlannedYetChecks.cashCheckAndPace") { NotPlannedYetChecks().cashCheckAndPace() }
 run("NotPlannedYetChecks.savingsAreNotSpending") { NotPlannedYetChecks().savingsAreNotSpending() }
 run("NotPlannedYetChecks.risesWithTheEstimate") { NotPlannedYetChecks().risesWithTheEstimate() }
+run("CountedOnTopChecks.saysWhy") { CountedOnTopChecks().saysWhy() }
+run("CountedOnTopChecks.letTheBudgetPlanIt") { CountedOnTopChecks().letTheBudgetPlanIt() }
+run("CountedOnTopChecks.keepBoth") { try CountedOnTopChecks().keepBoth() }
 run("DataUndoChecks.onlyItsOwnChange") { DataUndoChecks().onlyItsOwnChange() }
 run("DataUndoChecks.sameValuesAgain") { DataUndoChecks().sameValuesAgain() }
 run("FieldNumberChecks.decimalComma") { FieldNumberChecks().decimalComma() }
