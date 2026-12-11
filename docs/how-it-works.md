@@ -286,7 +286,8 @@ schedule withdrawals.
   twelfth a month on the plan's day, counting what the plan took from the account itself, into the account
   withdrawals go to. Nothing is held back on it, only on what's taken above it, so a withdrawal for spending is only
   grossed up for tax past what the minimum still owes. Your own scheduled withdrawals are counted on their own day,
-  once that year's minimum is known. Leaving an account unticked doesn't stop its minimum.
+  once that year's minimum is known, and all of a year's count toward its minimum, even those after the forecast
+  ends. Leaving an account unticked doesn't stop its minimum.
 - **A LIF's yearly maximum** (`RetirementRules.lifMaximumFactor`): no more than what's in it on January 1 (today, for
   this year) times what a payment for each year to 90 would be at 6%, all of it from 89, comes out in a year, by any
   route: the plan's own withdrawals, as-needed and whole-balance transfers to a bank account, and your own scheduled
