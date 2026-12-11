@@ -107,6 +107,14 @@ extension RetirementPlan {
     public func lastDay(before age: Int) -> Day { birthday(age).adding(days: -1) }
     /// The age a bar ending on a day ends at: 60 when it's the day before your 60th birthday.
     public func endAge(of d: Day) -> Int { age(on: d.adding(days: 1)) }
+    /// What a dollar today comes to on a day, by the plan's inflation. 1 for today and days past.
+    public func inflationFactor(from today: Day, to day: Day) -> Double {
+        pow(1 + inflation, max(0, Double(today.days(until: day)) / 365.25))
+    }
+    /// An amount on a day in today's dollars, to the cent.
+    public func inTodaysDollars(_ amount: Cents, on day: Day, today: Day) -> Cents {
+        Cents((Double(amount) / inflationFactor(from: today, to: day)).rounded())
+    }
 }
 
 extension AppData {

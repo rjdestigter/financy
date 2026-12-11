@@ -389,6 +389,7 @@ run("ScheduledMovesChecks.skippedAsNeeded") { ScheduledMovesChecks().skippedAsNe
 run("ScheduledMovesChecks.topUpSeesTaxHeldBack") { ScheduledMovesChecks().topUpSeesTaxHeldBack() }
 run("ScheduledMovesChecks.topUpUsesTheMinimum") { ScheduledMovesChecks().topUpUsesTheMinimum() }
 run("ScheduledMovesChecks.ownWithdrawalsPastTheEnd") { ScheduledMovesChecks().ownWithdrawalsPastTheEnd() }
+run("TodaysDollarsChecks.rule") { TodaysDollarsChecks().rule() }
 run("TodaysDollarsChecks.planFigures") { TodaysDollarsChecks().planFigures() }
 run("BudgetPlanChecks.addsUp") { BudgetPlanChecks().addsUp() }
 run("BudgetPlanChecks.pace") { BudgetPlanChecks().pace() }

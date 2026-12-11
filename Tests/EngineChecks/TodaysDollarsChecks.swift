@@ -5,6 +5,20 @@ import FinanceCore
 struct TodaysDollarsChecks {
     let today = Day(2026, 12, 7)
 
+    /// What inflation makes of a dollar by a day, and an amount brought back from it, rounded to the cent.
+    func rule() {
+        var plan = Demo.make(today: today).resolvedRetirement!
+        plan.inflation = 0.02
+        let start = Day(2026, 1, 1), end = Day(2030, 1, 1)   // 1,461 days: four years
+        expect(abs(plan.inflationFactor(from: start, to: end) - 1.08243216) < 1e-12, "1.02 to the 4th: \(plan.inflationFactor(from: start, to: end))")
+        expect(plan.inTodaysDollars(108_243, on: end, today: start) == 100_000, "rounded, not cut to 99,999")
+        expect(plan.inTodaysDollars(-108_243, on: end, today: start) == -100_000, "the same below zero")
+        expect(plan.inflationFactor(from: start, to: start) == 1, "today")
+        expect(plan.inflationFactor(from: end, to: start) == 1 && plan.inTodaysDollars(108_243, on: start, today: end) == 108_243, "a day past")
+        plan.inflation = 0
+        expect(plan.inflationFactor(from: start, to: end) == 1, "no inflation")
+    }
+
     /// The demo plan's figures to the cent: its gaps, the questions playing it asks with what each answer does, a few of
     /// the forecast's years, and its timeline. Some are rounded to the cent and some have the part cent dropped, so a
     /// change to either shows here.
