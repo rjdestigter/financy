@@ -89,10 +89,9 @@ extension AppData {
 
     func assistantBalances(_ f: AssistantForecast, today: Day) -> AssistantResult {
         let p = f.near
-        func current(_ a: Account) -> Cents { p.daily[a.id]?.first?.balance ?? ProjectionEngine.currentBalance(a, transactions, today: today) }
         let window = settings.lookAheadDays
         let list: [[String: Any]] = accounts.map { a in
-            let bal = current(a)
+            let bal = balanceToday(a, p, today: today)
             var o: [String: Any] = ["name": a.name, "kind": a.kind.label, "balance": AppData.dollars(bal)]
             if a.kind.isDebt { o["owed"] = AppData.dollars(max(-bal, 0)) }
             if a.kind.isValuedByHand { o["valueAsOf"] = a.balanceDate.description }
@@ -107,14 +106,12 @@ extension AppData {
             }
             return o
         }
-        let cash = accounts.filter { $0.kind.isCash && $0.includeInCash }.reduce(0) { $0 + current($1) }
-        let cards = -accounts.filter { $0.kind == .creditCard }.reduce(0) { $0 + min(current($1), 0) }
         let text = AppData.json([
             "today": today.description,
             "accounts": list,
-            "cashOnHand": AppData.dollars(cash),
-            "owedOnCards": AppData.dollars(cards),
-            "netWorth": AppData.dollars(accounts.reduce(0) { $0 + current($1) }),
+            "cashOnHand": AppData.dollars(cashOnHand(p, today: today)),
+            "owedOnCards": AppData.dollars(cardsOwed(p, today: today)),
+            "netWorth": AppData.dollars(netWorth(p, today: today)),
             "lookAheadDays": window,
             "forecastRates": p.scenario.rawValue
         ] as [String: Any])
