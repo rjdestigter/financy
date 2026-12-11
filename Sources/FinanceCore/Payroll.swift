@@ -505,12 +505,26 @@ public enum PayrollEngine {
         return (c(fedYear / p) + c(provYear / p), c(cppC), c(cpp2C), c(eiC))
     }
 
+    /// A job's statements as future pays are worked out from them, newest first. Finding the ones with only a bonus or
+    /// back pay goes by the name of every line, which is slow, so it's done once for all of a job's pays.
+    struct PastPays {
+        /// Without the ones with only a bonus or back pay.
+        let regular: [PayStatement]
+        /// The ones that say what QPIP is now: one with only a bonus or back pay does when it has none.
+        let qpip: [PayStatement]
+
+        init(_ p: PayrollProfile) {
+            let all = p.statements.map { (statement: $0, isOnlyOneTime: $0.isOnlyOneTime) }
+            regular = all.filter { !$0.isOnlyOneTime }.map(\.statement).sorted { $0.payDate > $1.payDate }
+            qpip = all.filter { !$0.isOnlyOneTime || $0.statement.total(.qpip) == 0 }.map(\.statement).sorted { $0.payDate > $1.payDate }
+        }
+    }
+
     /// The newest statement of the same kind (mid-month or month-end), as the pattern for a future pay. One with only a
     /// bonus or back pay isn't a pattern: it often has none of the usual deductions.
-    static func pattern(_ p: PayrollProfile, monthEnd: Bool) -> [PayStatement] {
-        let newest = p.statements.filter { !$0.isOnlyOneTime }.sorted { $0.payDate > $1.payDate }
-        let same = newest.filter { $0.isMonthEnd == monthEnd }
-        return same.isEmpty ? newest : same
+    static func pattern(_ past: PastPays, monthEnd: Bool) -> [PayStatement] {
+        let same = past.regular.filter { $0.isMonthEnd == monthEnd }
+        return same.isEmpty ? past.regular : same
     }
 
     /// QPIP on a pay with no statement. It isn't worked out yet, so it's what the newest statement up to that pay in
@@ -518,21 +532,25 @@ public enum PayrollEngine {
     /// maximum is reached, so a newer statement without it means none until January. A pay before any statement of
     /// its year, or in a later year, has it at what it last was. A bonus on its own has its own amount of it, so that
     /// isn't carried, but one without any means the maximum too.
-    static func qpip(_ p: PayrollProfile, payDate: Day) -> [PayItem] {
-        let newest = p.statements.filter { !$0.isOnlyOneTime || $0.total(.qpip) == 0 }.sorted { $0.payDate > $1.payDate }
+    static func qpip(_ past: PastPays, payDate: Day) -> [PayItem] {
         func premiums(_ s: PayStatement) -> [PayItem] {
             s.items.filter { $0.kind == .qpip && $0.amount > 0 }.map { PayItem(name: $0.name, kind: .qpip, amount: $0.amount) }
         }
         // The newest statement of the pay's year up to that pay; before any, what the job last took.
-        if let last = newest.first(where: { $0.payDate.year == payDate.year && $0.payDate <= payDate }) { return premiums(last) }
-        return newest.lazy.map(premiums).first { !$0.isEmpty } ?? []
+        if let last = past.qpip.first(where: { $0.payDate.year == payDate.year && $0.payDate <= payDate }) { return premiums(last) }
+        return past.qpip.lazy.map(premiums).first { !$0.isEmpty } ?? []
     }
 
     /// A future pay: gross from the salary, RRSP at its rates, deductions and benefits as on the last pays of the
     /// same kind (a benefit counts only if it was on the last two), and statutory deductions worked out.
     public static func forecast(_ p: PayrollProfile, payDate: Day, ytd: PayYearToDate, startsOn: Day? = nil, province: Province) -> PayStatement {
+        forecast(p, past: PastPays(p), payDate: payDate, ytd: ytd, startsOn: startsOn, province: province)
+    }
+
+    /// The same, with what the job's statements say already worked out.
+    static func forecast(_ p: PayrollProfile, past: PastPays, payDate: Day, ytd: PayYearToDate, startsOn: Day?, province: Province) -> PayStatement {
         let gross = p.forecastGross(on: payDate, startsOn: startsOn)
-        let recent = pattern(p, monthEnd: payDate.day > 20)
+        let recent = pattern(past, monthEnd: payDate.day > 20)
         var items: [PayItem] = [PayItem(name: recent.first?.items.first { $0.kind == .earning && !$0.isOneTimePay }?.name ?? "Regular",
                                         kind: .earning, amount: gross)]
         let rrsp = c(d(gross) * p.rrspRate)
@@ -546,7 +564,7 @@ public enum PayrollEngine {
                 if again { items.append(PayItem(name: i.name, kind: .benefit, amount: i.amount)) }
             }
         }
-        items += qpip(p, payDate: payDate)
+        items += qpip(past, payDate: payDate)
         let match = c(d(gross) * p.employerRRSPRate)
         if match > 0 {
             items.append(PayItem(name: recent.first?.items.first(where: \.isEmployerRRSP)?.name ?? "Employer RRSP", kind: .benefit, amount: match))
@@ -591,11 +609,12 @@ public enum PayrollEngine {
         days.sort { $0.date < $1.date }
         var out: [Day: (pay: PayStatement, isStatement: Bool)] = [:]
         var ytd = PayYearToDate(), year = firstYear
+        let past = PastPays(p)
         for d in days {
             if d.date.year != year { year = d.date.year; ytd = PayYearToDate() }
             // Before the newest statement too: a pay whose statement isn't in still counts for the year.
             guard let pay = d.statement ?? (p.salary.isEmpty ? nil
-                : forecast(p, payDate: d.date, ytd: ytd, startsOn: schedule.start, province: province)) else { continue }
+                : forecast(p, past: past, payDate: d.date, ytd: ytd, startsOn: schedule.start, province: province)) else { continue }
             ytd.add(pay)
             if let nominal = d.nominal { out[nominal] = (pay, d.statement != nil) }
         }
