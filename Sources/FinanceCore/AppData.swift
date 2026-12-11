@@ -29,6 +29,8 @@ public struct AppData: Codable, Equatable, Sendable {
     public var retirement: RetirementPlan? = nil
     /// Overspending you covered and months you closed on the Budget screen.
     public var budgetBook: BudgetBook? = nil
+    /// The last day the app looked for payments to record by itself (`Manual.recordDue`). Nil until an item is set to.
+    public var autoRecordedThrough: Day? = nil
 
     public init(accounts: [Account] = [], transactions: [Transaction] = [], categories: [Category] = [],
                 rules: [RecurringRule] = [], payeeRules: [PayeeRule] = [], mortgage: MortgageConfig? = nil,

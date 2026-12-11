@@ -160,8 +160,10 @@ How balances work: each account has a known balance as of a date (from a stateme
 set by hand with Update balance). Today's balance is that plus every transaction dated after it, plus any entry
 typed in after the balance was set and dated up to a week before it (older ones were already in that balance). When a statement arrives, its row replaces a matching typed-in entry
 (same account and amount, within a week), keeping how you filed it. A recurring item can be set to record itself:
-on launch and when the date changes, each occurrence that's due is recorded once as scheduled (`Manual.autoRecord`). Manual changes live in
-`Sources/FinanceCore/Manual.swift` and `Sources/Financy/ManualViews.swift`.
+on launch and when the date changes, each occurrence that's due is recorded once as scheduled (`Manual.recordDue`). After a while away
+that's everything due since the app was last open (`AppData.autoRecordedThrough`), each on its own date, as if it had
+been opened every day. It doesn't go further back, because an item may have been paused or on another schedule then.
+Manual changes live in `Sources/FinanceCore/Manual.swift` and `Sources/Financy/ManualViews.swift`.
 
 A transaction says which scheduled payment it stands for by the item and its scheduled date, and a skipped payment is
 saved by its date. A schedule can put two payments on one date: "twice a month" on the 30th and the last day does in
