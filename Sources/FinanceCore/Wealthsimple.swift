@@ -134,14 +134,14 @@ public struct WSActivity: Hashable, Sendable {
         case ("WITHDRAWAL", _) where sub.contains("EFT"): return "Withdrawal by bank transfer"
         case ("DEPOSIT", _): return "Deposit"
         case ("WITHDRAWAL", _): return "Withdrawal"
-        case ("INTEREST", "FPL_INTEREST"): return "Stock lending earnings"
-        case ("INTEREST", _): return "Interest"
-        case ("DIVIDEND", _): return "Dividend" + (symbol.map { ": \($0)" } ?? "")
-        case ("FEE", "MANAGEMENT_FEE"): return "Management fee"
-        case ("FEE", _): return "Fee"
-        case ("REFUND", "TRANSFER_FEE_REFUND"): return "Reimbursement: account transfer fee"
+        case ("INTEREST", "FPL_INTEREST"): return InvestmentActivity.stockLending.payee
+        case ("INTEREST", _): return InvestmentActivity.interest.payee
+        case ("DIVIDEND", _): return InvestmentActivity.dividend(fund: symbol).payee
+        case ("FEE", "MANAGEMENT_FEE"): return InvestmentActivity.managementFee.payee
+        case ("FEE", _): return InvestmentActivity.otherFee.payee
+        case ("REFUND", "TRANSFER_FEE_REFUND"): return InvestmentActivity.reimbursement(of: "account transfer fee").payee
         case ("REIMBURSEMENT", "CASHBACK"): return "Cash back"
-        case ("REIMBURSEMENT", _), ("REFUND", _): return "Reimbursement"
+        case ("REIMBURSEMENT", _), ("REFUND", _): return InvestmentActivity.reimbursement(of: nil).payee
         case ("SPEND", _), ("CREDIT_CARD", "PURCHASE"): return "Purchase\(n.isEmpty ? "" : ":\(n)")"
         case ("CREDIT_CARD", "REFUND"): return "Refund\(n.isEmpty ? "" : ":\(n)")"
         case ("CREDIT_CARD", "PAYMENT"), ("CREDIT_CARD_PAYMENT", _): return "Credit card payment"
@@ -149,7 +149,7 @@ public struct WSActivity: Hashable, Sendable {
         case ("P2P_PAYMENT", _): return "Received from\(n)"
         case ("INSTITUTIONAL_TRANSFER_INTENT", "TRANSFER_OUT"): return "Transfer out to\(n)"
         case ("INSTITUTIONAL_TRANSFER_INTENT", _): return "Transfer in from\(n.isEmpty ? " another institution" : n)"
-        case ("NON_RESIDENT_TAX", _): return "Non-resident tax"
+        case ("NON_RESIDENT_TAX", _): return InvestmentActivity.nonResidentTax.payee
         case ("INTEREST_CHARGE", _): return "Interest charge"
         case ("PROMOTION", _), ("REFERRAL", _): return "Bonus"
         default:
@@ -180,6 +180,49 @@ public struct WSActivity: Hashable, Sendable {
             "CREDIT_CARD_PAYMENT"].contains(type) || (type == "CREDIT_CARD" && subType == "PAYMENT") { return .transfer }
         if ["DEPOSIT", "WITHDRAWAL"].contains(type) && (subType.contains("EFT") || subType == "PAYMENT_CARD_TRANSACTION") { return .transfer }
         return .other
+    }
+}
+
+/// What a Wealthsimple transaction paid or charged. Only the payee is saved, so these words are how it's known
+/// later: changing one stops older transactions from being counted.
+enum InvestmentActivity: Equatable, Sendable {
+    /// From a fund or stock, when the activity named it.
+    case dividend(fund: String?)
+    case interest, stockLending
+    case managementFee
+    /// Any other fee, such as for moving an account to another institution.
+    case otherFee
+    /// Money paid back, or taken back again, with what for when the activity said.
+    case reimbursement(of: String?)
+    /// Tax held back on a dividend from outside Canada.
+    case nonResidentTax
+
+    /// The words it's saved under.
+    var payee: String {
+        switch self {
+        case .dividend(let fund): "Dividend" + (fund.map { ": \($0)" } ?? "")
+        case .interest: "Interest"
+        case .stockLending: "Stock lending earnings"
+        case .managementFee: "Management fee"
+        case .otherFee: "Fee"
+        case .reimbursement(let what): "Reimbursement" + (what.map { ": \($0)" } ?? "")
+        case .nonResidentTax: "Non-resident tax"
+        }
+    }
+
+    /// What a payee says was paid or charged. It goes by the words, whatever made them: a kind of activity with no
+    /// words of its own is saved as its type (`WSActivity.describe`), and one starting "Dividend" or "Management fee"
+    /// counts as these do. Nil for any other payee, and for one that's been renamed.
+    init?(payee: String) {
+        func after(_ start: String) -> String? { payee.hasPrefix(start) ? String(payee.dropFirst(start.count)) : nil }
+        if payee.hasPrefix("Dividend") { self = .dividend(fund: after("Dividend: ")) }
+        else if payee == "Interest" { self = .interest }
+        else if payee == "Stock lending earnings" { self = .stockLending }
+        else if payee.hasPrefix("Management fee") { self = .managementFee }
+        else if payee == "Fee" { self = .otherFee }
+        else if payee.hasPrefix("Reimbursement") { self = .reimbursement(of: after("Reimbursement: ")) }
+        else if payee == "Non-resident tax" { self = .nonResidentTax }
+        else { return nil }
     }
 }
 

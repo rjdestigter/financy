@@ -221,12 +221,14 @@ extension AppData {
         var r = InvestmentIncome(year: year)
         for t in transactions where linked.contains(t.accountID) && t.date.year == year
             && (t.importHash ?? "").hasPrefix("ext|ws:") {
-            let p = t.payee
-            if p.hasPrefix("Dividend") { r.dividends[t.date.month, default: 0] += t.amount }
-            else if p == "Interest" || p == "Stock lending earnings" { r.interest[t.date.month, default: 0] += t.amount }
-            else if p.hasPrefix("Management fee") || p == "Fee" { r.fees += t.amount }
-            else if p.hasPrefix("Reimbursement") && t.amount > 0 { r.rebates += t.amount }
-            else if p == "Non-resident tax" { r.foreignTax += t.amount }
+            switch InvestmentActivity(payee: t.payee) {
+            case .dividend?: r.dividends[t.date.month, default: 0] += t.amount
+            case .interest?, .stockLending?: r.interest[t.date.month, default: 0] += t.amount
+            case .managementFee?, .otherFee?: r.fees += t.amount
+            case .reimbursement? where t.amount > 0: r.rebates += t.amount
+            case .nonResidentTax?: r.foreignTax += t.amount
+            default: break
+            }
         }
         return r
     }
@@ -235,8 +237,15 @@ extension AppData {
     public func feeRate(_ w: WSAccount, today: Day) -> Double? {
         guard let app = accounts.first(where: { $0.wealthsimpleID == w.id }) else { return nil }
         let from = today.adding(days: -365)
-        let net = transactions.filter { $0.accountID == app.id && $0.date > from && $0.date <= today
-            && ($0.payee.hasPrefix("Management fee") || ($0.payee.hasPrefix("Reimbursement") && $0.amount > 0)) }
+        // Management fees, and what's paid back. Not other fees.
+        func counts(_ t: Transaction) -> Bool {
+            switch InvestmentActivity(payee: t.payee) {
+            case .managementFee?: true
+            case .reimbursement?: t.amount > 0
+            default: false
+            }
+        }
+        let net = transactions.filter { $0.accountID == app.id && $0.date > from && $0.date <= today && counts($0) }
             .reduce(0) { $0 + $1.amount }
         let pts = (wealthsimple?.history ?? []).first { $0.accountID == w.id }?.points.filter { $0.date > from } ?? []
         let avg = pts.isEmpty ? Double(w.value ?? 0) : Double(pts.reduce(0) { $0 + $1.value }) / Double(pts.count)
@@ -283,8 +292,10 @@ extension AppData {
                 && !w.type.contains("HISA") && !w.type.contains("CREDIT")
         }.map { w in
             let app = accounts.first { $0.wealthsimpleID == w.id }?.id
-            let funds = Set(transactions.filter { $0.accountID == app && $0.date > today.adding(days: -365) && $0.payee.hasPrefix("Dividend: ") }
-                .map { String($0.payee.dropFirst("Dividend: ".count)) })
+            let funds = Set(transactions.filter { $0.accountID == app && $0.date > today.adding(days: -365) }.compactMap { t -> String? in
+                if case .dividend(let fund?)? = InvestmentActivity(payee: t.payee) { return fund }
+                return nil
+            })
             return (w, funds.sorted())
         }.sorted { ($0.account.value ?? 0) > ($1.account.value ?? 0) }
     }
