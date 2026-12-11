@@ -2,7 +2,8 @@ import Foundation
 #if canImport(Darwin)
 import Darwin
 #elseif canImport(Glibc)
-import Glibc
+// Glibc's stdout is a mutable global, which Swift 6 refuses to touch otherwise.
+@preconcurrency import Glibc
 #endif
 
 /// Runs the checks in several copies of this program at once, so a full run takes a fraction of the time.
@@ -133,10 +134,12 @@ enum Workers {
                 failures += 1
                 continue
             }
-            o.text.forEach { print($0) }
             if let failed = o.failed {
+                o.text.forEach { print($0) }
                 failures += failed
             } else {
+                // Killed between its result and its end, it may have printed ✔ already: one result line a check.
+                o.text.filter { $0 != "✔ \(name)" && $0 != "✘ \(name)" }.forEach { print($0) }
                 print("  ✘ \(name) didn't finish: the process running it \(ending(o.worker))")
                 print("✘ \(name)")
                 failures += 1
