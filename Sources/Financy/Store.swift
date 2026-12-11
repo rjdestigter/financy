@@ -477,7 +477,7 @@ final class Store {
             let (format, read) = try BankFormats.read(text, accounts: data.accounts)
             guard !read.isEmpty else { throw ImportError.empty }
             var copy = data
-            let (rows, made, filled) = copy.makeFirstAccounts(for: read, today: today)
+            let (rows, made, filled) = try copy.makeFirstAccounts(for: read, today: today)
             let outcome = Importer.apply(rows, fileName: url.lastPathComponent, to: &copy, today: today)
             data = copy
             lastImport = outcome

@@ -171,7 +171,7 @@ public struct SetupDraft: Sendable {
                 // reader's stand-in name, two accounts' files would run together as one.
                 var bare: [ParsedRow]?
                 if let r = read, r.format == BankFormats.headerlessFormat, !r.rows.isEmpty, r.rows.allSatisfy({ row in
-                    row.accountID == nil && (row.accountText == BankFormats.headerlessUnnamed || row.accountText.trimmingCharacters(in: .whitespaces).isEmpty)
+                    row.accountID == nil && row.accountText == BankFormats.headerlessUnnamed
                 }) {
                     let plain = r.rows.map { var row = $0; row.accountText = ""; return row }
                     bare = plain
@@ -184,16 +184,14 @@ public struct SetupDraft: Sendable {
                     // Which of them it goes with: one that already has some of its rows, or whose balance it carries
                     // on from. With neither, a file covering the same days as the account is another account.
                     func likeness(_ fit: (account: Account, rows: [ParsedRow])) -> Int {
-                        var trial = data
-                        let already = Importer.apply(fit.rows, fileName: drop.fileName, to: &trial, today: today).record.duplicates
+                        let already = data.alreadyHas(fit.rows, in: fit.account.id)
                         if already > 0 { return 2 + already }
-                        let had = data.transactions.filter { $0.accountID == fit.account.id }.map(\.date)
-                        guard let first = had.min(), let last = had.max(), let newest = fit.rows.map(\.date).max(),
+                        guard let last = data.importedDays(fit.account.id)?.last,
                               let oldest = fit.rows.min(by: { ($0.date, -$0.index) < ($1.date, -$1.index) }) else { return 0 }
                         if oldest.date >= last, let balance = oldest.balance, balance - oldest.amount == fit.account.balance { return 2 }
                         // No days in common, and nothing else it could be: taken as another stretch of the same
                         // account, whichever of the two files was read first.
-                        return fits.count == 1 && (oldest.date > last || newest < first) ? 1 : 0
+                        return fits.count == 1 && data.sharesNoDays(fit.rows, with: fit.account.id) ? 1 : 0
                     }
                     let scored = fits.map { (fit: $0, like: likeness($0)) }
                     let best = scored.reduce(scored[0]) { $1.like > $0.like ? $1 : $0 }
