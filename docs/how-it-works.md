@@ -73,7 +73,7 @@ Paths are from the repository's top folder.
     budget". There's no flag for it: `BudgetMonth.envelopes` holds every plan, `inBudget` the ones the list shows, and
     `notInBudget` the categories in the rest, which the Budget folds into one row at the bottom. Their spending still
     counts against what's left, as spending with no category does. A month planned at $0 on purpose keeps its row,
-    and isn't folded into an unplanned group above it. **Remove from budget** in the plan popover is
+    and doesn't share the plan above it. **Remove from budget** in the plan popover is
     `AppData.removeFromBudget`, which is `replacePlans` to nothing from that month on, as Build and Clear my budget
     plan, so after a clear every day-to-day category is under Not in your budget. **Add to budget** and **Give it its
     own plan** set a plan through `setPlan`. The popover's line about the forecast compares the plans with
