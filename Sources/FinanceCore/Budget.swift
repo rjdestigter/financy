@@ -189,7 +189,10 @@ public struct BudgetMonth: Sendable {
     /// The day-to-day categories with no plan of their own and none above them to share, whatever is spent in them.
     public var notInBudget: NotInBudget {
         let nodes = Dictionary(allNodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        return NotInBudget(categories: envelopes.filter { !$0.inBudget }.flatMap { $0.categories.compactMap { nodes[$0] } })
+        // A heading counts only for what's filed under it directly; the categories inside it are listed themselves.
+        return NotInBudget(categories: envelopes.filter { !$0.inBudget }.flatMap {
+            $0.categories.compactMap { nodes[$0] }.filter { $0.children.isEmpty || $0.hasOwnActivity }
+        })
     }
 }
 

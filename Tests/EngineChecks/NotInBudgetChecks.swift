@@ -86,7 +86,10 @@ struct NotInBudgetChecks {
         let cleared = d.clearDayToDayPlans(from: month)
         let b = budget(d)
         expect(!cleared.isEmpty && b.inBudget.isEmpty, "no plans on the list: \(b.inBudget.map(\.node.category.name))")
-        let dayToDay = before.inBudget.flatMap(\.categories)
+        // Every one but a heading with nothing filed under it directly (Home), whose categories are listed instead.
+        let nodes = Dictionary(uniqueKeysWithValues: before.allNodes.map { ($0.id, $0) })
+        let dayToDay = before.inBudget.flatMap(\.categories).filter { nodes[$0]!.children.isEmpty || nodes[$0]!.ownSpent != 0 }
+        expect(!dayToDay.contains(id(d, "Home")) && dayToDay.count > 5, "\(dayToDay.count)")
         expect(dayToDay.allSatisfy { out(b, $0) }, "every day-to-day category is under Not in your budget")
         expect(b.notInBudget.spent == before.dayToDaySpent - before.uncategorizedSpent, "with all the spending")
         // The spending estimates the forecast goes back to are scheduled there too, and count against what's left.
