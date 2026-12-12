@@ -81,7 +81,14 @@ One number to work from: what's yours to spend this month, and how much of it is
   such as "Phone came in $12 over its estimate".
 - A chart and a sentence say whether spending is on pace, and about how much a week gets you to the end of the month.
 - Each day-to-day category has a bar, with a tick where you'd be on pace today. Click a planned amount to change it,
-  with what you spent in past months to go by.
+  with what you spent in past months to go by. While your plans come to less than your spending estimate, the
+  popover says Cash flow still spends the estimate until they add up to it.
+- **Remove from budget**, in the same popover, plans nothing for the category from this month on. A category with no
+  plan of its own, and none above it to share, leaves the list for one row at the bottom: "Not in your budget · 3
+  categories · $42 spent". What's spent there still counts against what's left. Click the row to list its
+  categories, each with **Add to budget**. A category you plan at $0 for one month only keeps its own row.
+- A category inside a group with a plan shares the group's plan until it has one of its own. Open the group's row and
+  choose **Give it its own plan**, or right-click the row.
 - **Add a category** under the day-to-day list adds one without leaving the Budget: give it a name, the group it goes
   in (or none, for a group of its own) and, if you like, what to plan a month. With no plan, a category inside a
   planned group shares the group's plan. A category in a group marked irregular is set aside instead, and the
@@ -107,4 +114,5 @@ One number to work from: what's yours to spend this month, and how much of it is
   stay as they are. Cash flow and the Calendar go back to your spending estimate on Scheduled. With no estimate
   running (or only one filed under a bill), they'd have no day-to-day spending at all and look better than they
   should, so the Budget says so before you clear. Money you moved into this month's plans by covering or closing a
-  month stays on them. Undo in the banner brings every plan back.
+  month stays on them. Undo in the banner brings every plan back. Every day-to-day category then sits under Not in
+  your budget, and you build up again from **Add to budget**.
