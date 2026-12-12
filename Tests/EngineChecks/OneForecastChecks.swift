@@ -79,7 +79,7 @@ struct OneForecastChecks {
         let d = Demo.make(today: today)
         let (plan, p, f) = base.run(d)
         expect(f.runsOut == nil && f.leftAtEnd > 0, "lasts with expected returns: \(f.leftAtEnd)")
-        expect(p.items.contains { $0.name == "Day-to-day spending" && $0.date >= Day(2060, 1, 1) }, "expenses carry on")
+        expect(p.items.contains { $0.source == .budget && $0.date >= Day(2060, 1, 1) }, "day-to-day spending carries on")
         let asNeeded = Set(d.rules.filter { $0.asNeeded == true }.map(\.id))
         func moved(_ it: ProjectedItem) -> Bool { if case .rule(let id) = it.source { asNeeded.contains(id) } else { false } }
         expect(p.items.contains { moved($0) && $0.date < Day(2030, 1, 1) }, "extra is put away while working")
