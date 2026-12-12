@@ -57,7 +57,15 @@ Paths are from the repository's top folder.
     set aside in an irregular category since it started, less what's been spent from it, and it says when it won't
     reach its next scheduled payment. `BudgetEngine.pace` compares day-to-day spending with an even pace through the
     month, `history` and `suggestions` plan from past months, and `unfiled` offers last time's category for a payee.
-    A plan for one month only is kept in `Category.monthPlans`.
+    A plan for one month only is kept in `Category.monthPlans`. **Clear my budget…** on the Budget is
+    `AppData.clearDayToDayPlans`: every day-to-day category with a plan this month or later (`dayToDayPlans`) is set
+    to nothing from this month on, months planned on their own included (`replacePlans`, which `BudgetEngine.apply`
+    uses too), so the forecast goes back to the spending estimates. Past months keep their plans through
+    `planHistory`. A category that a regular payment would move to Bills and fixed once its plan is nothing stays day
+    to day, as `setBasePlan` keeps it. Nothing else changes: not categories, transactions, scheduled items, bills,
+    set-asides or `Settings.budgetAccountID`, nor the budget book, whose adjustments add up to nothing across months
+    and some belong to closed months, so a plan covering moved money into this month keeps that much. It's one change,
+    so the banner's Undo puts every plan back.
   - `BudgetForecast`: once this month has day-to-day plans, the forecast spends them in place of the repeating
     spending estimates on Scheduled (`BudgetEngine.estimatesReplaced` works out which, and `Projection.budgetSpending`
     says which it stands in for): repeating ones running today, with no category or a day-to-day one. One-time
