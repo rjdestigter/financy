@@ -557,7 +557,8 @@ public struct RecurringRule: Identifiable, Codable, Hashable, Sendable {
     public var categoryID: UUID?
     /// Lowercased text that identifies this rule in imported descriptions.
     public var matchText: [String]
-    /// A rough estimate (e.g. typical weekly spending) rather than a known bill.
+    /// An allowance for everyday spending (typical weekly groceries, say) rather than a bill. The budget's plan
+    /// stands in for it. A bill that isn't the same each time is `amountVaries`, not this.
     public var isEstimate: Bool
     public var isActive: Bool
     public var note: String
@@ -581,7 +582,12 @@ public struct RecurringRule: Identifiable, Codable, Hashable, Sendable {
     /// An answer from playing the plan: the as-needed transfers it took over from, with the end each had before, so
     /// changing the answer gives them back (`AppData.replay(from:)`).
     public var tookOver: [TakenOver]? = nil
+    /// A bill, pay or transfer that isn't the same each time, so `amount` is only about right and a statement's row is
+    /// matched to it roughly. Everything else treats it as the bill it is.
+    public var amountVaries: Bool? = nil
     public var recordsAutomatically: Bool { autoRecordFrom != nil }
+    /// Whether a transaction needs only to be near the amount to be one of these.
+    var matchesRoughly: Bool { if case .fixed = amount { isEstimate || amountVaries == true } else { true } }
     /// How the bill is worked out, for a utility bill (`Bills.swift`).
     public var bill: BillTemplate? = nil
     /// Bills received, oldest first.

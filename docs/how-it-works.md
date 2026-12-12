@@ -62,7 +62,8 @@ Paths are from the repository's top folder.
     spending estimates on Scheduled (`BudgetEngine.estimatesReplaced` works out which, and `Projection.budgetSpending`
     says which it stands in for): repeating ones running today, with no category or a day-to-day one. One-time
     estimates, ones on a few set dates, ones that start later and ones filed under Bills or Set aside stay in the
-    forecast. Any repeating expense still forecast on top of the plans that looks like day-to-day spending (an
+    forecast. So does a bill whose amount varies (`RecurringRule.amountVaries`), which is a bill and
+    not an estimate. Any repeating expense still forecast on top of the plans that looks like day-to-day spending (an
     estimate, or with no category or a day-to-day one) is listed in `BudgetSpending.countedOnTop` with the tests it
     fails (`CountedOnTop`: not an estimate, filed under a category that isn't day to day, starts later), and Scheduled
     says why on its row. One filed under a day-to-day plan is spent out of that plan, so it's listed only when it comes

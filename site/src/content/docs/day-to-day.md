@@ -66,6 +66,8 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
   the forecast leaves it out at once. **Keep Both** keeps counting it and stops asking; untick "Count it on top of my
   budget without asking" on the item to be asked again. A payment filed under a day-to-day plan is spent out of that
   plan first, so it's only pointed out when it comes to more than the plan by itself.
+- A bill that isn't the same each time, such as hydro, is still a bill. Tick **This is about what it comes to** and a
+  payment near its amount on your statement still matches. Bills found in your downloads have it ticked for you.
 - Pay worked out on the Pay screen shows what its next deposit will be.
 - Monthly totals in and out.
 

@@ -134,7 +134,7 @@ struct BillsView: View {
                 Button(c.name) {
                     store.change("Set up a breakdown for \(c.name).") { d in
                         guard let i = d.rules.firstIndex(where: { $0.id == c.id }) else { return }
-                        d.rules[i].bill = BillTemplate(lines: [BillLine(name: c.name, basis: .fixed, fixed: c.amount.typical)])
+                        d.rules[i].setUpBill(BillTemplate(lines: [BillLine(name: c.name, basis: .fixed, fixed: c.amount.typical)]))
                     }
                     selected = c.id
                 }
