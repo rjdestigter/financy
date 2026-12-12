@@ -461,6 +461,11 @@ run("BudgetPaymentChecks.untilPayday") { BudgetPaymentChecks().untilPayday() }
 run("BudgetForecastChecks.followsThePlan") { BudgetForecastChecks().followsThePlan() }
 run("BudgetForecastChecks.atYourPace") { BudgetForecastChecks().atYourPace() }
 run("BudgetForecastChecks.cashCheck") { BudgetForecastChecks().cashCheck() }
+run("BudgetAccountChecks.nilIsTheAppsPick") { BudgetAccountChecks().nilIsTheAppsPick() }
+run("BudgetAccountChecks.usesTheChosenAccount") { BudgetAccountChecks().usesTheChosenAccount() }
+run("BudgetAccountChecks.estimateChangesDontMoveTheChoice") { BudgetAccountChecks().estimateChangesDontMoveTheChoice() }
+run("BudgetAccountChecks.goneAccountFallsBack") { BudgetAccountChecks().goneAccountFallsBack() }
+run("BudgetAccountChecks.savedWithTheSettings") { BudgetAccountChecks().savedWithTheSettings() }
 run("BudgetForecastChecks.planEffect") { BudgetForecastChecks().planEffect() }
 run("BudgetForecastChecks.eachMonthsOwnPlans") { BudgetForecastChecks().eachMonthsOwnPlans() }
 run("BudgetForecastChecks.shortForecast") { BudgetForecastChecks().shortForecast() }
