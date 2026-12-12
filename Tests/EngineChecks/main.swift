@@ -466,6 +466,11 @@ run("BudgetAccountChecks.usesTheChosenAccount") { BudgetAccountChecks().usesTheC
 run("BudgetAccountChecks.estimateChangesDontMoveTheChoice") { BudgetAccountChecks().estimateChangesDontMoveTheChoice() }
 run("BudgetAccountChecks.goneAccountFallsBack") { BudgetAccountChecks().goneAccountFallsBack() }
 run("BudgetAccountChecks.savedWithTheSettings") { BudgetAccountChecks().savedWithTheSettings() }
+run("ClearBudgetChecks.clearsOnlyDayToDayPlans") { ClearBudgetChecks().clearsOnlyDayToDayPlans() }
+run("ClearBudgetChecks.undoGivesItAllBack") { ClearBudgetChecks().undoGivesItAllBack() }
+run("ClearBudgetChecks.withoutAnEstimate") { ClearBudgetChecks().withoutAnEstimate() }
+run("ClearBudgetChecks.keepsTheBookAndTheAccount") { ClearBudgetChecks().keepsTheBookAndTheAccount() }
+run("ClearBudgetChecks.demo") { ClearBudgetChecks().demo() }
 run("BudgetForecastChecks.planEffect") { BudgetForecastChecks().planEffect() }
 run("BudgetForecastChecks.eachMonthsOwnPlans") { BudgetForecastChecks().eachMonthsOwnPlans() }
 run("BudgetForecastChecks.shortForecast") { BudgetForecastChecks().shortForecast() }

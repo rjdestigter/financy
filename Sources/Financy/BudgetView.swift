@@ -40,6 +40,10 @@ struct BudgetView: View {
     private let sheetState = State<BudgetSheet?>(initialValue: nil)
     private var sheet: BudgetSheet? { get { sheetState.wrappedValue } nonmutating set { sheetState.wrappedValue = newValue } }
 
+    /// "Clear my budget…" is asking first.
+    private let confirmClearState = State<Bool>(initialValue: false)
+    private var confirmClear: Bool { get { confirmClearState.wrappedValue } nonmutating set { confirmClearState.wrappedValue = newValue } }
+
     var month: Day { store.today.firstOfMonth.adding(months: monthOffset) }
 
     var body: some View {
@@ -97,6 +101,11 @@ struct BudgetView: View {
             store.buildBudget = false
             monthOffset = 0
             sheet = .build(store.today.firstOfMonth)
+        }
+        .confirmationDialog("Clear your day-to-day plans?", isPresented: confirmClearState.projectedValue) {
+            Button("Clear my budget", role: .destructive) { clearBudget() }
+        } message: {
+            Text(clearMessage)
         }
         .sheet(item: sheetState.projectedValue) { s in
             switch s {
@@ -387,13 +396,56 @@ struct BudgetView: View {
                 .padding(.top, 11)
                 .overlay(alignment: .top) { Rectangle().fill(Palette.field).frame(height: 1) }
             }
-            if canCover {
-                LinkButton(title: "Add a category", systemImage: "plus") { addingCategory = true }
-                    .padding(.top, 4)
-                    .popover(isPresented: addingCategoryState.projectedValue, arrowEdge: .bottom) {
-                        AddCategoryPopover(month: b.month) { addingCategory = false }
-                    }
+            HStack {
+                if canCover {
+                    LinkButton(title: "Add a category", systemImage: "plus") { addingCategory = true }
+                        .popover(isPresented: addingCategoryState.projectedValue, arrowEdge: .bottom) {
+                            AddCategoryPopover(month: b.month) { addingCategory = false }
+                        }
+                }
+                Spacer()
+                if monthOffset >= 0 && !store.data.dayToDayPlans(from: store.today).isEmpty {
+                    LinkButton(title: "Clear my budget…") { confirmClear = true }
+                        .help("Take every day-to-day plan back to nothing from this month on, and start over")
+                }
             }
+            .padding(.top, 4)
+        }
+    }
+
+    // MARK: Clearing
+
+    /// What the forecast spends day to day once the plans are gone: what covering left on them, the spending estimates
+    /// on Scheduled, or nothing.
+    var afterClearing: String {
+        var cleared = store.data
+        cleared.clearDayToDayPlans(from: store.today)
+        switch BudgetEngine.afterClearing(cleared, today: store.today) {
+        case .stillPlanned(let left):
+            return "What covering and closing moved into this month's plans stays on them, so Cash flow and the Calendar "
+                + "keep following your budget for that \(dollars(left))."
+        case .estimates(let perMonth):
+            return "Cash flow and the Calendar go back to your \(dollars(perMonth))-a-month spending estimate on Scheduled."
+        case .nothing:
+            return "There's no day-to-day spending estimate running on Scheduled, so Cash flow and the Calendar will have no "
+                + "day-to-day spending and look better than they should. Build a new budget, or add an estimate on Scheduled."
+        }
+    }
+
+    var clearMessage: String {
+        let from = store.today.firstOfMonth.monthName
+        return "Every day-to-day plan goes back to nothing from \(from) on, months you planned on their own included. "
+            + "Categories, transactions, scheduled payments, bills, money set aside and plans for past months stay as "
+            + "they are.\n\n\(afterClearing)\n\nUndo in the banner brings every plan back."
+    }
+
+    func clearBudget() {
+        let from = store.today.firstOfMonth
+        let note = afterClearing
+        let count = store.data.dayToDayPlans(from: from).count
+        guard count > 0 else { return }
+        store.change("Cleared \(count) day-to-day \(count == 1 ? "plan" : "plans") from \(from.monthName) on. \(note)") {
+            $0.clearDayToDayPlans(from: from)
         }
     }
 

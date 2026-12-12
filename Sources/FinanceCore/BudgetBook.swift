@@ -196,3 +196,76 @@ extension AppData {
         transactions[i].needsReview = false
     }
 }
+
+// MARK: - Clearing the budget
+
+extension AppData {
+    /// Sets a category's plan from `month` on, in place of every plan it had from then, months planned on their own
+    /// included. Months before it keep theirs.
+    public mutating func replacePlans(_ category: UUID, with base: Cents, from month: Day) {
+        setBasePlan(category, to: max(base, 0), month: month, onlyThisMonth: false)
+        guard let i = categories.firstIndex(where: { $0.id == category }) else { return }
+        let key = AppData.monthKey(month)
+        let earlier = (categories[i].monthPlans ?? [:]).filter { $0.key < key }
+        categories[i].monthPlans = earlier.isEmpty ? nil : earlier
+    }
+
+    /// The categories the Budget shows as day to day in `month`, archived ones included.
+    func dayToDayCategoryIDs(in month: Day) -> [UUID] {
+        let auto = billCategories.union(mortgageCategories).union(payrollCategories)
+        let regular = regularMonthly(around: month.firstOfMonth)
+        return categories.filter {
+            !$0.isIncome && budgetKind($0, auto: auto.contains($0.id), regularMonthly: regular[$0.id] ?? 0) == .dayToDay
+        }.map(\.id)
+    }
+
+    /// Whether a category has a plan of its own for `month` or a later month. A month planned at nothing on its own
+    /// counts: it keeps the budget in charge of the forecast.
+    func hasPlan(_ c: Category, from month: Day) -> Bool {
+        let key = AppData.monthKey(month)
+        if c.monthlyBudget != 0 || (c.monthPlans ?? [:]).keys.contains(where: { $0 >= key }) { return true }
+        // Months before `planSince` follow the plan that was in place then.
+        guard let since = c.planSince, since > key else { return false }
+        return basePlan(c, in: month) != 0 || (c.planHistory ?? [:]).contains { $0.key > key && $0.key < since && $0.value != 0 }
+    }
+
+    /// The day-to-day categories "Clear my budget" would clear from `month` on: those with a plan then or later.
+    public func dayToDayPlans(from month: Day) -> [UUID] {
+        let m = month.firstOfMonth
+        return dayToDayCategoryIDs(in: m).filter { id in category(id).map { hasPlan($0, from: m) } ?? false }
+    }
+
+    /// "Clear my budget": every day-to-day plan goes to nothing from `month` on, months planned on their own included,
+    /// so the forecast goes back to the spending estimates on Scheduled. Months before keep their plans. Categories,
+    /// transactions, scheduled items, bills, money set aside, what covering and closing moved and the account spending
+    /// comes from stay as they are. A category that a regular payment would otherwise move to Bills and fixed once its
+    /// plan is nothing stays day to day, as when you set its plan to nothing yourself. Returns the categories cleared.
+    @discardableResult public mutating func clearDayToDayPlans(from month: Day) -> [UUID] {
+        let m = month.firstOfMonth
+        let ids = dayToDayPlans(from: m)
+        for id in ids { replacePlans(id, with: 0, from: m) }
+        return ids
+    }
+}
+
+/// What the forecast spends day to day once the day-to-day plans are cleared, for "Clear my budget" to say first.
+public enum AfterClearing: Hashable, Sendable {
+    /// Still the budget: what covering and closing moved into this month's plans stays on them, this much.
+    case stillPlanned(Cents)
+    /// The spending estimates the plans stood in for, this much a month.
+    case estimates(Cents)
+    /// Nothing: no spending estimate with no category or a day-to-day one is running, so the forecast has no
+    /// day-to-day spending and looks better than it should.
+    case nothing
+}
+
+extension BudgetEngine {
+    /// What the forecast spends day to day with `cleared`, data whose day-to-day plans `clearDayToDayPlans` cleared.
+    public static func afterClearing(_ cleared: AppData, today: Day) -> AfterClearing {
+        let p = ProjectionEngine.project(cleared, today: today, months: 1)
+        if let s = p.budgetSpending { return .stillPlanned(s.plannedThisMonth) }
+        let b = month(cleared, projection: p, month: today)
+        let perMonth = estimatesReplaced(cleared, budget: b, today: today).reduce(0) { $0 + ($1.perMonth(on: today) ?? 0) }
+        return perMonth > 0 ? .estimates(perMonth) : .nothing
+    }
+}
