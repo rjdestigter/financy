@@ -28,7 +28,7 @@ Every transaction and scheduled item in date order, with each account's running 
 - Totals for today, coming in, going out, and the lowest point in the range.
 - One account or all of them, with transfers shown or hidden.
 - On a chequing account or card, a line says where the forecast's day-to-day spending comes from: your budget's
-  plan, or your spending estimate. While your plans come to less than your estimate, it says how much of the
+  plan, out of the account under **Spend from** on the Budget, or your spending estimate. While your plans come to less than your estimate, it says how much of the
   estimate is still counted.
 
 ## Calendar
@@ -90,6 +90,10 @@ One number to work from: what's yours to spend this month, and how much of it is
 - Money set aside for costs that come once or twice a year builds up in pots, which say when they'll fall short.
 - Spending with no category yet is counted, with last time's category offered, and so are scheduled payments with no
   category.
+- **Spend from**, under the Day to day heading, is the account Cash flow and the Calendar take your day-to-day
+  plans from. Until you choose one it's Financy's pick: the account your biggest spending estimate is paid from, or
+  your chequing account. Choose one, a credit card say, and it stays, whatever you later change or delete on
+  Scheduled. If you delete the account, Financy picks again.
 - Close a month to choose where what was left goes, or switch to until payday.
 - Cash flow and the Calendar spend your plan, so changing a plan moves your forecast balance. While you type a plan,
   you see what it does to your chequing account's lowest point. If the plan would take the account under its
