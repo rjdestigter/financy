@@ -107,6 +107,14 @@ extension RetirementPlan {
     public func lastDay(before age: Int) -> Day { birthday(age).adding(days: -1) }
     /// The age a bar ending on a day ends at: 60 when it's the day before your 60th birthday.
     public func endAge(of d: Day) -> Int { age(on: d.adding(days: 1)) }
+    /// What a dollar today comes to on a day, by the plan's inflation. 1 for today and days past.
+    public func inflationFactor(from today: Day, to day: Day) -> Double {
+        pow(1 + inflation, max(0, Double(today.days(until: day)) / 365.25))
+    }
+    /// An amount on a day in today's dollars, to the cent.
+    public func inTodaysDollars(_ amount: Cents, on day: Day, today: Day) -> Cents {
+        Cents((Double(amount) / inflationFactor(from: today, to: day)).rounded())
+    }
 }
 
 extension AppData {
@@ -115,8 +123,6 @@ extension AppData {
     public func retirementTimeline(_ plan: RetirementPlan, today: Day, forecast f: RetirementForecast, projection p: Projection) -> [TimelineBar] {
         let now = plan.age(on: today)
         let last = max(plan.lifeExpectancy, now + 1)
-        let infl = plan.inflation
-        func deflate(_ c: Cents, on d: Day) -> Double { Double(c) / pow(1 + infl, max(0, Double(today.days(until: d)) / 365.25)) }
         let saleDay: Day? = f.homeSale?.date
         let stops = Set(saleDay == nil ? [] : (plan.homeSale?.stops ?? []))
 
@@ -126,7 +132,9 @@ extension AppData {
             guard case .rule(let id) = it.source, !it.id.hasPrefix("payrollRRSP") else { continue }
             if first[id] == nil { first[id] = it.date }
             final[id] = it.date
-            if let from = first[id], from.days(until: it.date) < 365 { total[id, default: 0] += deflate(abs(it.amount), on: it.date) }
+            if let from = first[id], from.days(until: it.date) < 365 {
+                total[id, default: 0] += Double(abs(it.amount)) / plan.inflationFactor(from: today, to: it.date)
+            }
         }
         func monthly(_ id: UUID) -> Cents {
             guard let a = first[id], let b = final[id] else { return 0 }
@@ -359,7 +367,7 @@ extension AppData {
     public func moneyLasts(today: Day, scenario: RateScenario) -> Bool? {
         guard let plan = resolvedRetirement else { return nil }
         let p = ProjectionEngine.project(self, today: today, months: retirementProjectionMonths(plan, today: today), scenario: scenario)
-        let end = plan.birthday(max(plan.lifeExpectancy, plan.age(on: today)) + 1)
+        let end = plan.endDay(today: today)
         return !p.shortfalls.contains { $0 < end }
     }
 

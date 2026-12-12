@@ -25,15 +25,8 @@ struct EntryDraft: Identifiable {
     var fulfils: Manual.Fulfilment?
     /// Its parts, when it's split.
     var lines: [LineDraft] = []
-    /// Where a transfer was going when it was opened, and its category: a loan payment has one.
-    var openedTransfer: (to: UUID?, categoryID: UUID?)?
-
-    /// The category to save. The sheet doesn't show one for a transfer, so a transfer keeps the one it was opened
-    /// with while it still goes to the same account. One picked for spending that's now a transfer is left out.
-    var filedCategoryID: UUID? {
-        guard kind == .transfer, let to = toAccountID else { return categoryID }
-        return openedTransfer?.to == to ? openedTransfer?.categoryID : nil
-    }
+    /// What it was before any changes; nil for a new one.
+    var opened: Manual.Opened?
 
     var editing: FinanceCore.Transaction? { if case .edit(let t) = mode { t } else { nil } }
     /// Imported transactions keep the bank's amount, date and account.
@@ -47,6 +40,9 @@ struct LineDraft: Identifiable, Hashable {
     var amount: Cents = 0
     var categoryID: UUID?
     var quantityText = ""
+    /// The quantity it was opened with, kept to every decimal: the text shows three.
+    private var openedQuantity: Double?
+    private static let quantityDecimals = 0...3
     var unit = ""
     /// Kept so a bill's line stays tied to its template.
     var billLineID: UUID?
@@ -62,15 +58,15 @@ struct LineDraft: Identifiable, Hashable {
 
     init(_ l: LineItem) {
         self.init(id: l.id, name: l.name, amount: l.amount, categoryID: l.categoryID,
-                  quantityText: l.quantity.map { $0.formatted(.number.precision(.fractionLength(0...3)).grouping(.never)) } ?? "",
+                  quantityText: l.quantity.map { FieldNumber.text($0, decimals: Self.quantityDecimals) } ?? "",
                   unit: l.unit ?? "", billLineID: l.billLineID)
-        itemID = l.itemID; itemName = l.name
+        itemID = l.itemID; itemName = l.name; openedQuantity = l.quantity
     }
 
     var isBlank: Bool { name.trimmingCharacters(in: .whitespaces).isEmpty && amount == 0 }
 
     var item: LineItem {
-        let q = Double(quantityText.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces))
+        let q = FieldNumber.read(quantityText, opened: openedQuantity, decimals: Self.quantityDecimals)
         let u = unit.trimmingCharacters(in: .whitespaces)
         return LineItem(id: id, name: name.trimmingCharacters(in: .whitespaces), amount: amount, categoryID: categoryID,
                         quantity: q, unit: u.isEmpty ? nil : u, billLineID: billLineID,
@@ -79,8 +75,18 @@ struct LineDraft: Identifiable, Hashable {
 }
 
 extension EntryDraft {
-    /// The lines worth keeping.
-    var lineItems: [LineItem] { kind == .transfer ? [] : lines.filter { !$0.isBlank }.map(\.item) }
+    init(mode: Mode, opened: Manual.Opened) {
+        let e = opened.entry
+        self.init(mode: mode, kind: e.kind, accountID: e.accountID, toAccountID: e.toAccountID, amount: e.amount, date: e.date,
+                  payee: e.payee, categoryID: e.categoryID, memo: e.memo, fulfils: e.fulfils, lines: e.lines.map(LineDraft.init),
+                  opened: opened)
+    }
+
+    /// What to save, with the lines worth keeping.
+    var entry: Manual.Entry {
+        Manual.Entry(kind: kind, accountID: accountID, toAccountID: toAccountID, amount: amount, date: date, payee: payee,
+                     categoryID: categoryID, memo: memo, fulfils: fulfils, lines: lines.filter { !$0.isBlank }.map(\.item))
+    }
     var linesTotal: Cents { lines.reduce(0) { $0 + $1.amount } }
 }
 
@@ -132,57 +138,18 @@ extension Store {
         let baseID = shown.id.hasSuffix("|in") ? String(shown.id.dropLast(3)) : shown.id
         guard let it = projection.items.first(where: { $0.id == baseID }),
               let e = Manual.entry(for: it, in: data, today: today) else { return nil }
-        return EntryDraft(mode: .markPaid(name: it.name, due: it.isLate ? it.nominal : it.date), kind: e.kind,
-                          accountID: e.accountID, toAccountID: e.toAccountID, amount: e.amount, date: e.date,
-                          payee: e.payee, categoryID: e.categoryID, fulfils: e.fulfils,
-                          lines: e.lines.map(LineDraft.init),
-                          openedTransfer: e.kind == .transfer ? (e.toAccountID, e.categoryID) : nil)
+        return EntryDraft(mode: .markPaid(name: it.name, due: it.isLate ? it.nominal : it.date), opened: .init(entry: e))
     }
 
     func edit(_ id: UUID) {
-        guard var t = data.transactions.first(where: { $0.id == id }) else { return }
-        // A transfer you typed in is edited from the side the money left.
-        if t.isManual, t.amount > 0, let p = Manual.partner(of: t, in: data), p.amount < 0 { t = p }
-        let partner = Manual.partner(of: t, in: data)
-        let kind: Manual.Kind = t.isTransfer ? .transfer : t.amount > 0 ? .income : .spending
-        entry = EntryDraft(mode: .edit(t), kind: kind, accountID: t.accountID, toAccountID: partner?.accountID,
-                           amount: abs(t.amount), date: t.date, payee: t.payee, categoryID: t.categoryID, memo: t.memo,
-                           fulfils: t.ruleID.flatMap { r in t.fulfills.map { Manual.Fulfilment(key: r, nominal: $0) } },
-                           lines: (t.lines ?? []).map(LineDraft.init),
-                           openedTransfer: kind == .transfer ? (partner?.accountID, t.categoryID) : nil)
+        guard let o = Manual.opened(id, in: data), let t = o.transaction else { return }
+        entry = EntryDraft(mode: .edit(t), opened: o)
     }
 
     @discardableResult
     func save(_ d: EntryDraft) -> [UUID] {
         var copy = data
-        if let t = d.editing, !t.isManual {
-            // Only the filing of an imported transaction changes.
-            if let i = copy.transactions.firstIndex(where: { $0.id == t.id }) {
-                copy.transactions[i].payee = d.payee.isEmpty ? t.payee : d.payee
-                copy.transactions[i].memo = d.memo
-                copy.transactions[i].isTransfer = d.kind == .transfer
-                copy.transactions[i].categoryID = d.categoryID
-                let lines = d.lineItems
-                copy.transactions[i].lines = lines.isEmpty ? nil : lines
-                copy.transactions[i].needsReview = !copy.transactions[i].isFiled
-            }
-            copy.linkLines()
-            data = copy
-            return [t.id]
-        }
-        var recordedAt = Date()
-        if let t = d.editing {
-            recordedAt = t.recordedAt ?? recordedAt
-            Manual.delete(t.id, in: &copy)
-        }
-        let ids = Manual.record(.init(kind: d.kind, accountID: d.accountID, toAccountID: d.kind == .transfer ? d.toAccountID : nil,
-                            amount: d.amount, date: d.date, payee: d.payee,
-                            categoryID: d.filedCategoryID,
-                            memo: d.memo, fulfils: d.fulfils, lines: d.lineItems),
-                      in: &copy, recordedAt: recordedAt)
-        // Lines named like a catalogue item link to it, and a receipt waiting for this purchase can match.
-        copy.linkLines()
-        copy.matchWaitingReceipts()
+        let ids = Manual.save(d.entry, from: d.opened, in: &copy)
         data = copy
         return ids
     }

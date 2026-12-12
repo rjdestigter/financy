@@ -31,7 +31,8 @@ public enum Money {
         return c < 0 ? "−" + s : s
     }
 
-    /// Parses "$1,234.56", "-1234.56", "(12.00)", "−$5".
+    /// Parses "$1,234.56", "-1234.56", "(12.00)", "−$5", whatever the Mac's format: for files. A field the person
+    /// types in uses `FieldNumber`.
     public static func parse(_ s: String) -> Cents? {
         var t = s.trimmingCharacters(in: .whitespaces)
         var negative = false
@@ -595,6 +596,9 @@ public struct RecurringRule: Identifiable, Codable, Hashable, Sendable {
     public var rises: AmountRise? = nil
     /// Whose income it is, once the retirement plan has a partner, for whose return it goes on. Nil is yours.
     public var owner: Owner? = nil
+    /// You've said to count it on top of your budget's day-to-day plans ("Keep both" on Scheduled), so Scheduled stops
+    /// asking whether the budget should plan it (`BudgetSpending.countedOnTop`). Nil hasn't been answered.
+    public var keptWithBudget: Bool? = nil
     /// Has a breakdown with at least one line.
     public var hasBill: Bool { !(bill?.lines ?? []).isEmpty }
 

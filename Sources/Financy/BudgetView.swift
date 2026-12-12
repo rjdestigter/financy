@@ -35,6 +35,8 @@ struct BudgetView: View {
     private var planFor: UUID? { get { planForState.wrappedValue } nonmutating set { planForState.wrappedValue = newValue } }
     private let coverForState = State<UUID?>(initialValue: nil)
     private var coverFor: UUID? { get { coverForState.wrappedValue } nonmutating set { coverForState.wrappedValue = newValue } }
+    private let addingCategoryState = State<Bool>(initialValue: false)
+    private var addingCategory: Bool { get { addingCategoryState.wrappedValue } nonmutating set { addingCategoryState.wrappedValue = newValue } }
     private let sheetState = State<BudgetSheet?>(initialValue: nil)
     private var sheet: BudgetSheet? { get { sheetState.wrappedValue } nonmutating set { sheetState.wrappedValue = newValue } }
 
@@ -221,6 +223,13 @@ struct BudgetView: View {
                     HeroLine(text: "\(a.name) drops to \(low), \(under), even with nothing more spent day to day.", color: Palette.warn)
                     LinkButton(title: "See why in Cash flow") { store.open(.cashFlow, account: a.id) }.padding(.leading, 16)
                 }
+            case .notPlannedYet:
+                VStack(alignment: .leading, spacing: 4) {
+                    HeroLine(text: "\(a.name) would drop to \(low), \(under). Planning less doesn't help: below your spending "
+                             + "estimate, Cash flow still counts the rest of it. Lower the estimate if your plans are the whole story.",
+                             color: Palette.warn)
+                    LinkButton(title: "Open Scheduled") { store.open(.recurring) }.padding(.leading, 16)
+                }
             case .noPlan:
                 HeroLine(text: "On the forecast, which spends your spending estimate until you plan day to day here, "
                          + "\(a.name)'s lowest point \(span) is \(low).",
@@ -295,8 +304,12 @@ struct BudgetView: View {
         let planned = b.dayToDayPlanned
         return VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title: "Day to day", subtitle: current ? "The bar is spent. The tick is where you'd be on pace today." : nil) {
-                if store.today <= b.month.lastOfMonth {
-                    LinkButton(title: "Build from what you spend") { sheet = .build(b.month) }
+                HStack(spacing: 16) {
+                    LinkButton(title: "Edit categories") { store.openCategories() }
+                        .help("Open Settings at Categories")
+                    if store.today <= b.month.lastOfMonth {
+                        LinkButton(title: "Build from what you spend") { sheet = .build(b.month) }
+                    }
                 }
             }
             if planned == 0 && !rows.isEmpty && monthOffset >= 0 {
@@ -325,7 +338,7 @@ struct BudgetView: View {
                     }
                     .separated(i > 0)
                 }
-                if b.uncategorizedSpent > 0 {
+                if b.uncategorizedSpent + b.uncategorizedScheduled > 0 {
                     HStack(spacing: 16) {
                         HStack(spacing: 10) {
                             StatusGlyph(kind: .review)
@@ -335,9 +348,17 @@ struct BudgetView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        Color.clear.frame(width: 180, height: 1)
+                        // A payment scheduled with no category is counted too: say what's spent and what's to come.
+                        VStack(alignment: .leading, spacing: 2) {
+                            if b.uncategorizedScheduled > 0 {
+                                if b.uncategorizedSpent > 0 { Text("\(dollars(b.uncategorizedSpent)) spent") }
+                                Text("\(dollars(b.uncategorizedScheduled)) scheduled")
+                            }
+                        }
+                        .font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
+                        .frame(width: 180, alignment: .leading)
                         Text("–").font(Typo.body).foregroundStyle(Palette.faint).frame(width: 80, alignment: .trailing)
-                        Text(Money.format(-b.uncategorizedSpent, decimals: false)).font(Typo.body).monospacedDigit()
+                        Text(Money.format(-(b.uncategorizedSpent + b.uncategorizedScheduled), decimals: false)).font(Typo.body).monospacedDigit()
                             .foregroundStyle(Palette.mute).frame(width: 110, alignment: .trailing)
                     }
                     .frame(minHeight: 46)
@@ -357,13 +378,20 @@ struct BudgetView: View {
                             Text("Plans are \(dollars(-b.unplanned)) more than you have").foregroundStyle(Palette.warn)
                         }
                     }
-                    .font(Typo.secondary).frame(width: 180, alignment: .leading)
+                    .font(Typo.secondary).fixedSize(horizontal: false, vertical: true).frame(width: 180, alignment: .leading)
                     Text(dollars(planned)).font(Typo.bodySemibold).monospacedDigit().frame(width: 80, alignment: .trailing)
                     Text(Money.format(b.left, decimals: false)).font(Typo.bodySemibold).monospacedDigit()
                         .foregroundStyle(b.left < 0 ? Palette.warn : Palette.ink).frame(width: 110, alignment: .trailing)
                 }
                 .padding(.top, 11)
                 .overlay(alignment: .top) { Rectangle().fill(Palette.field).frame(height: 1) }
+            }
+            if canCover {
+                LinkButton(title: "Add a category", systemImage: "plus") { addingCategory = true }
+                    .padding(.top, 4)
+                    .popover(isPresented: addingCategoryState.projectedValue, arrowEdge: .bottom) {
+                        AddCategoryPopover(month: b.month) { addingCategory = false }
+                    }
             }
         }
     }
@@ -663,7 +691,7 @@ struct HeroLine: View {
     }
 }
 
-/// A planned amount you click to change.
+/// A planned amount you click to change, in a box so it looks like it can be changed.
 struct PlanButton: View {
     var amount: Cents
     var action: () -> Void
@@ -673,8 +701,9 @@ struct PlanButton: View {
         Button(action: action) {
             Text(dollars(amount)).font(Typo.body).monospacedDigit().foregroundStyle(Palette.ink)
                 .padding(.horizontal, 6).padding(.vertical, 3)
-                .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? Palette.hover : Color.clear))
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(hovering ? Palette.field : Color.clear))
+                .frame(minWidth: 52, alignment: .trailing)
+                .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? Palette.hover : Palette.bg))
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(hovering ? Palette.faint : Palette.field))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

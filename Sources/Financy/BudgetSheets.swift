@@ -110,6 +110,135 @@ struct PlanEditor: View {
     }
 }
 
+/// Adds a category from the Budget screen: its name, the group it goes in, and an optional plan, as one change.
+struct AddCategoryPopover: View {
+    @Environment(Store.self) private var store
+    var month: Day
+    var close: () -> Void
+    private let nameState = State<String>(initialValue: "")
+    private var name: String { get { nameState.wrappedValue } nonmutating set { nameState.wrappedValue = newValue } }
+    private let parentState = State<UUID?>(initialValue: nil)
+    private var parent: UUID? { get { parentState.wrappedValue } nonmutating set { parentState.wrappedValue = newValue } }
+    private let planState = State<Cents>(initialValue: 0)
+    private var plan: Cents { get { planState.wrappedValue } nonmutating set { planState.wrappedValue = newValue } }
+
+    /// Where a new category shows on the Budget.
+    enum Place: Equatable {
+        /// A day-to-day row of its own.
+        case ownRow
+        /// No row of its own: it shares the plan of the row it's folded into, named.
+        case shares(String)
+        /// No row at all: the row it would share has no plan, so it isn't listed.
+        case noRow
+        /// Under Bills and fixed, or Set aside.
+        case elsewhere(BudgetKind)
+    }
+
+    static func place(of id: UUID, in b: BudgetMonth) -> Place {
+        guard let node = b.allNodes.first(where: { $0.id == id }) else { return .noRow }
+        if node.kind != .dayToDay { return .elsewhere(node.kind) }
+        let rows = b.envelopes
+        if rows.contains(where: { $0.id == id }) { return .ownRow }
+        if let row = rows.first(where: { $0.categories.contains(id) }), row.planned != 0 { return .shares(row.node.category.name) }
+        return .noRow
+    }
+
+    var body: some View {
+        let d = store.data
+        let groups = d.topCategories.filter { !$0.isIncome && !$0.isArchived }
+        let group = parent.flatMap { d.category($0) }
+        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let planProblem: String? = plan < 0 ? "A plan can't be less than $0." : nil
+        let problem = d.newCategoryProblem(name, under: parent) ?? planProblem
+        // An empty name is only refused, not pointed out, until you've typed something.
+        let shown = typed.isEmpty ? planProblem : problem
+        let place = preview()
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Add a category").font(Typo.bodySemibold)
+            Field(label: "Name") {
+                Input(placeholder: "Pet care", text: nameState.projectedValue)
+            }
+            Field(label: "Inside") {
+                Picker("Inside", selection: parentState.projectedValue) {
+                    Text("Nothing, it's a group of its own").tag(UUID?.none)
+                    ForEach(groups) { g in Text(g.name).tag(Optional(g.id)) }
+                }
+                .menuField()
+            }
+            Field(label: "Plan a month", hint: "Optional. For \(month.monthName) and the months after it.") {
+                HStack(spacing: 8) {
+                    CentsField(title: "Plan a month", cents: planState.projectedValue).frame(width: 130)
+                    Text("a month").font(Typo.secondary).foregroundStyle(Palette.mute)
+                }
+            }
+            if let shown {
+                Text(shown).font(Typo.secondary).foregroundStyle(Palette.warn).fixedSize(horizontal: false, vertical: true)
+            } else if let note = note(place, group: group, name: typed.isEmpty ? "it" : typed) {
+                Text(note).font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                Button("Add") { add() }
+                    .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).disabled(problem != nil)
+            }
+        }
+        .padding(16)
+        .frame(width: 340)
+    }
+
+    /// Where it would show with what's typed so far.
+    func preview() -> Place {
+        var after = store.data
+        guard let id = after.addCategory(name: "New category", under: parent) else { return .noRow }
+        if plan > 0 { after.setBasePlan(id, to: plan, month: month, onlyThisMonth: false) }
+        return Self.place(of: id, in: BudgetEngine.month(after, projection: store.projection, month: month))
+    }
+
+    /// Said before you add it, when it won't simply get a day-to-day row of its own.
+    func note(_ place: Place, group: FinanceCore.Category?, name: String) -> String? {
+        switch place {
+        case .ownRow: nil
+        case .elsewhere(.setAside):
+            // A pot with no plan and nothing spent from it isn't listed.
+            (group?.isIrregular == true ? "\(group!.name) holds irregular costs, so \(name) goes under Set aside" : "\(capitalized(name)) goes under Set aside")
+                + (plan > 0 ? ", saved for a little each month." : ". Give it a plan to see its pot there.")
+        case .elsewhere(let k): "\(capitalized(name)) goes under \(k.label)."
+        case .shares(let holder): "With no plan, \(name) shares \(holder)'s plan."
+        case .noRow: "\(group?.name ?? "Its group") has no plan of its own to share, so give \(name) a plan to see it here."
+        }
+    }
+
+    func capitalized(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+
+    func add() {
+        var after = store.data
+        let m = month, amount = plan
+        guard let id = after.addCategory(name, under: parent, plan: amount, from: m), let c = after.category(id) else { return }
+        let place = Self.place(of: id, in: BudgetEngine.month(after, projection: store.projection, month: m))
+        let text: String
+        switch (amount > 0, place) {
+        case (true, .elsewhere(.setAside)):
+            text = "Added \(c.name) with \(dollars(amount)) a month set aside from \(m.monthName)."
+        case (true, _):
+            text = "Added \(c.name) with \(dollars(amount)) a month from \(m.monthName).\(forecastSwitchNote(store, after: after))"
+        case (false, .shares(let holder)):
+            text = "Added \(c.name). It shares \(holder)'s plan until you give it one."
+        case (false, .noRow):
+            text = "Added \(c.name). \(after.category(parent)?.name ?? "Its group") has no plan to share, so it shows here "
+                + "once you give it one in Settings › Categories."
+        case (false, .elsewhere(.setAside)):
+            text = "Added \(c.name) under Set aside. Its pot shows there once you give it a plan in Settings › Categories."
+        case (false, .elsewhere(let k)):
+            text = "Added \(c.name) under \(k.label)."
+        case (false, .ownRow):
+            text = "Added \(c.name)."
+        }
+        store.change(text) { $0 = after }
+        close()
+    }
+}
+
 /// Small bars of past months' spending, with the plan as a line across them.
 struct HistoryBars: View {
     var months: [(month: Day, spent: Cents)]
@@ -467,12 +596,17 @@ struct BuildBudgetSheet: View {
 }
 
 /// " Cash flow now follows your budget…" when a change makes the forecast spend your plan instead of your spending
-/// estimate, for the change's message; otherwise nothing.
+/// estimate, for the change's message; otherwise nothing. It names the estimates the plans stand in for, and what of
+/// them is still counted while the plans come to less.
 @MainActor func forecastSwitchNote(_ store: Store, after: AppData) -> String {
-    guard store.projection.budgetSpending == nil else { return "" }
-    let b = BudgetEngine.month(after, projection: store.projection, month: store.today)
-    guard b.dayToDayPlanned > 0 else { return "" }
-    let estimate = after.dayToDayPerMonth(today: store.today)
-    return estimate > 0 ? " Cash flow now spends your budget's plan instead of your \(dollars(estimate))-a-month spending estimate."
+    guard store.projection.budgetSpending == nil,
+          let s = ProjectionEngine.project(after, today: store.today, months: 1).budgetSpending, s.plannedThisMonth > 0
+    else { return "" }
+    if s.notPlannedPerMonth > 0 {
+        return " Cash flow now follows your budget. Your plans cover \(dollars(s.plannedThisMonth)) of your "
+            + "\(dollars(s.estimatePerMonth))-a-month estimate, so the other \(dollars(s.notPlannedPerMonth)) is still counted."
+    }
+    return s.estimatePerMonth > 0
+        ? " Cash flow now spends your budget's plan instead of your \(dollars(s.estimatePerMonth))-a-month spending estimate."
         : " Cash flow now spends your budget's plan."
 }

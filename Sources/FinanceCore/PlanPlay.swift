@@ -56,8 +56,6 @@ public struct PlayOption: Identifiable, Sendable {
 extension AppData {
     public static let playedDetail = "From playing your plan"
 
-    public func playEnd(_ plan: RetirementPlan, today: Day) -> Day { plan.birthday(max(plan.lifeExpectancy, plan.age(on: today)) + 1) }
-
     public func playProjection(today: Day, scenario: RateScenario = .expected) -> Projection? {
         guard let plan = resolvedRetirement else { return nil }
         return ProjectionEngine.project(self, today: today, months: retirementProjectionMonths(plan, today: today), scenario: scenario)
@@ -71,8 +69,7 @@ extension AppData {
     /// The earliest moment that needs a transfer nothing covers yet; nil once the plan plays through.
     public func nextPlayQuestion(today: Day, projection p: Projection) -> PlayQuestion? {
         guard let plan = resolvedRetirement, let everyday = everydayAccount(plan) else { return nil }
-        let end = min(playEnd(plan, today: today), p.through)
-        func factor(_ d: Day) -> Double { pow(1 + plan.inflation, max(0, Double(today.days(until: d)) / 365.25)) }
+        let end = min(plan.endDay(today: today), p.through)
         var found: [PlayQuestion] = []
         /// Accounts a whole-balance transfer has emptied by a day: they're closed, so they're not offered again.
         func closed(by day: Day) -> Set<UUID> {
@@ -88,7 +85,7 @@ extension AppData {
                 // About what a month it falls behind by over the next year.
                 let ahead = min(day.adding(months: 12), end.adding(days: -1))
                 let months = max(1.0, Double(day.days(until: ahead)) / 30.4)
-                let behind = Double(-(p.balance(everyday.id, on: ahead) ?? 0)) / factor(ahead) / months
+                let behind = Double(-(p.balance(everyday.id, on: ahead) ?? 0)) / plan.inflationFactor(from: today, to: ahead) / months
                 let emptied = rules.filter { $0.isActive && $0.asNeeded == true && $0.toAccountID == everyday.id && $0.schedule.start <= day
                     && (p.balance($0.accountID, on: day) ?? 0) <= 10_000 }.max { $0.schedule.start < $1.schedule.start }?.accountID
                 let ended = rules.first { r in
@@ -113,7 +110,7 @@ extension AppData {
             for it in p.items.sorted(by: { $0.date < $1.date }) where it.isTransfer && it.date >= today && it.date < end {
                 guard case .rule(let id) = it.source, sweeps[id] != nil else { continue }
                 guard seen.contains(id) else { seen.insert(id); continue }
-                let size = Double(abs(it.amount)) / factor(it.date)
+                let size = Double(abs(it.amount)) / plan.inflationFactor(from: today, to: it.date)
                 guard size >= floor else { continue }
                 let first = extraAccount(plan)
                 let to = ([first].compactMap { $0 } + accounts.filter { [.savings, .investment].contains($0.kind) && $0.id != first?.id && $0.id != everyday.id })
@@ -162,8 +159,8 @@ extension AppData {
     /// Each answer to a question, with what it would do.
     public func playOptions(_ q: PlayQuestion, today: Day, projection p: Projection, scenario: RateScenario = .expected) -> [PlayOption] {
         guard let plan = resolvedRetirement, let everyday = everydayAccount(plan) else { return [] }
-        let end = playEnd(plan, today: today)
-        func factor(_ d: Day) -> Double { pow(1 + plan.inflation, max(0, Double(today.days(until: d)) / 365.25)) }
+        let end = plan.endDay(today: today)
+        func factor(_ d: Day) -> Double { plan.inflationFactor(from: today, to: d) }
         return q.accounts.compactMap { id -> PlayOption? in
             guard let a = account(id) else { return nil }
             var copy = self

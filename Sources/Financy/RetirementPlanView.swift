@@ -804,7 +804,7 @@ struct AmountBox: View {
     }
 
     private func done() {
-        let v = text.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : (Money.parse(text) ?? cents)
+        let v = text.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : (FieldNumber.cents(text) ?? cents)
         if v != cents { commit(max(0, v)) }
         text = CentsField.render(max(0, v))
     }
@@ -902,9 +902,9 @@ struct PlanDataChecks: View {
                     ForEach(forecast.payrollGaps) { gap in
                         check("\(gap.name) gets contributions through payroll (yours and your employer's, about \(Money.format(gap.perPay, decimals: false)) a pay), but nothing scheduled puts them in, so this forecast leaves them out.") {
                             Button("Put Them In \(gap.name)") {
-                                store.data.payroll?.rrspAccountID = gap.accountID
-                                store.notify("Each pay's RRSP contributions now go into \(gap.name) until your last day at work. Change it on Pay.",
-                                             undo: { store.data.payroll?.rrspAccountID = nil })
+                                store.change("Each pay's RRSP contributions now go into \(gap.name) until your last day at work. Change it on Pay.") {
+                                    $0.payroll?.rrspAccountID = gap.accountID
+                                }
                             }
                         }
                     }
@@ -914,8 +914,7 @@ struct PlanDataChecks: View {
                             HStack(spacing: 12) {
                                 if let i = store.data.rules.firstIndex(where: { $0.id == r.id }) {
                                     Button("Turn Off “\(r.name)”") {
-                                        store.data.rules[i].isActive = false
-                                        store.notify("Turned off “\(r.name)”. Turn it back on in Scheduled if you need it.", undo: { store.data.rules[i].isActive = true })
+                                        store.change("Turned off “\(r.name)”. Turn it back on in Scheduled if you need it.") { $0.rules[i].isActive = false }
                                     }
                                 }
                                 LinkButton(title: "Open in Scheduled") { store.open(.recurring, rule: r.id) }

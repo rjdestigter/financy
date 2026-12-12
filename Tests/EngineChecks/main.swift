@@ -10,10 +10,13 @@ func expect(_ ok: Bool, _ msg: @autoclosure () -> String = "", file: StaticStrin
 let only = ProcessInfo.processInfo.environment["CHECKS"].flatMap { $0.isEmpty ? nil : $0 }
 func run(_ name: String, _ body: () throws -> Void) {
     if let only, !name.contains(only) { return }
+    // Several copies of this program share the checks out (Workers.swift); this says whether this one runs it.
+    guard Workers.take(name) else { return }
     current = name
     let before = failures
     do { try body() } catch { failures += 1; print("  ✘ \(name) threw \(error)") }
     print(failures == before ? "✔ \(name)" : "✘ \(name)")
+    Workers.finished(failed: failures - before)
 }
 // For a test copy of the app: FINANCES_WRITE_DEMO=<path> writes the made-up demo household there and stops.
 // FINANCES_WRITE_STATE=<state> writes one of the documented states instead (docs/app-states.md).
@@ -71,6 +74,14 @@ run("MortgageTests.extrasPayOffEarlier") { MortgageTests().extrasPayOffEarlier()
 run("ImportTests.parsesAccountColumnCSV") { try ImportTests().parsesAccountColumnCSV() }
 run("ImportTests.importMatchesAndDedupes") { try ImportTests().importMatchesAndDedupes() }
 run("ImportTests.csvQuotes") { ImportTests().csvQuotes() }
+run("PayeeRuleChecks.ruleFromAPayee") { PayeeRuleChecks().ruleFromAPayee() }
+run("PayeeRuleChecks.newRuleFilesItsMatches") { PayeeRuleChecks().newRuleFilesItsMatches() }
+run("PayeeRuleChecks.newRuleWithNoMatches") { PayeeRuleChecks().newRuleWithNoMatches() }
+run("PayeeRuleChecks.newRuleForATransfer") { PayeeRuleChecks().newRuleForATransfer() }
+run("PayeeRuleChecks.reapplyInOrder") { PayeeRuleChecks().reapplyInOrder() }
+run("PayeeRuleChecks.reapplyToOneAccount") { PayeeRuleChecks().reapplyToOneAccount() }
+run("PayeeRuleChecks.reapplyWithNoMatches") { try PayeeRuleChecks().reapplyWithNoMatches() }
+run("PayeeRuleChecks.filingChangesNothingElse") { PayeeRuleChecks().filingChangesNothingElse() }
 run("StatementChecks.readsTheTaggedForm") { try StatementChecks().readsTheTaggedForm() }
 run("StatementChecks.readsTheXMLForm") { try StatementChecks().readsTheXMLForm() }
 run("StatementChecks.importsAndSetsBalances") { try StatementChecks().importsAndSetsBalances() }
@@ -103,6 +114,18 @@ run("StatementAccountChecks.fromACSVThatNamesNoAccount") { try StatementAccountC
 run("StatementAccountChecks.fromACSVThatNamesItsAccounts") { try StatementAccountChecks().fromACSVThatNamesItsAccounts() }
 run("StatementAccountChecks.tiedToAnAccountThatIsThere") { try StatementAccountChecks().tiedToAnAccountThatIsThere() }
 run("StatementAccountChecks.whatIsLeftAlone") { try StatementAccountChecks().whatIsLeftAlone() }
+run("UnnamedFileChecks.newerDownloadAfterSetup") { try UnnamedFileChecks().newerDownloadAfterSetup() }
+run("UnnamedFileChecks.twoAccountsStayApart") { try UnnamedFileChecks().twoAccountsStayApart() }
+run("UnnamedFileChecks.noDaysInCommon") { try UnnamedFileChecks().noDaysInCommon() }
+run("UnnamedFileChecks.besideANamedAccount") { try UnnamedFileChecks().besideANamedAccount() }
+run("UnnamedFileChecks.standInAsAnImportKey") { try UnnamedFileChecks().standInAsAnImportKey() }
+run("UnnamedFileChecks.emptyAccountColumn") { try UnnamedFileChecks().emptyAccountColumn() }
+run("UnnamedFileChecks.partlyNamed") { try UnnamedFileChecks().partlyNamed() }
+run("StatementPlacementChecks.firstFile") { try StatementPlacementChecks().firstFile() }
+run("StatementPlacementChecks.moreOfAnAccount") { try StatementPlacementChecks().moreOfAnAccount() }
+run("StatementPlacementChecks.doubtsKeepTheAnswer") { try StatementPlacementChecks().doubtsKeepTheAnswer() }
+run("StatementPlacementChecks.noHeadingsAndNoAccount") { try StatementPlacementChecks().noHeadingsAndNoAccount() }
+run("StatementPlacementChecks.nothingToPlace") { StatementPlacementChecks().nothingToPlace() }
 run("SetupChecks.province") { SetupChecks().province() }
 run("SetupChecks.statementsBecomeAccounts") { SetupChecks().statementsBecomeAccounts() }
 run("SetupChecks.filesThatAreNotRead") { SetupChecks().filesThatAreNotRead() }
@@ -115,6 +138,12 @@ run("SetupChecks.nextSteps") { SetupChecks().nextSteps() }
 run("SetupChecks.headerlessWithoutAnAccount") { SetupChecks().headerlessWithoutAnAccount() }
 run("SetupChecks.eitherFileFirst") { SetupChecks().eitherFileFirst() }
 run("SetupChecks.ownLayoutOrNone") { SetupChecks().ownLayoutOrNone() }
+run("SetupChecks.carriesOnFromTheBalance") { SetupChecks().carriesOnFromTheBalance() }
+run("SetupChecks.whichOfTwoAccounts") { SetupChecks().whichOfTwoAccounts() }
+run("SetupChecks.layoutOfItsOwn") { SetupChecks().layoutOfItsOwn() }
+run("SetupChecks.namedByItsFile") { SetupChecks().namedByItsFile() }
+run("SetupChecks.headingsAndNothingElse") { SetupChecks().headingsAndNothingElse() }
+run("SetupChecks.headerlessAmongTheirOwn") { SetupChecks().headerlessAmongTheirOwn() }
 run("SetupChecks.namedAccountsKeepTheirChanges") { SetupChecks().namedAccountsKeepTheirChanges() }
 run("SetupChecks.balanceFromAnyFile") { SetupChecks().balanceFromAnyFile() }
 run("SetupChecks.foundThenWorkedOutAgain") { SetupChecks().foundThenWorkedOutAgain() }
@@ -140,11 +169,24 @@ run("ManualTests.cardPaymentClearsCard") { ManualTests().cardPaymentClearsCard()
 run("ManualTests.markAsPaidTakesItOffTheForecast") { ManualTests().markAsPaidTakesItOffTheForecast() }
 run("ManualTests.skipAndRestore") { ManualTests().skipAndRestore() }
 run("ManualTests.statementReplacesTypedEntry") { try ManualTests().statementReplacesTypedEntry() }
+run("ManualEditChecks.loanPaymentKeepsItsCategory") { ManualEditChecks().loanPaymentKeepsItsCategory() }
+run("ManualEditChecks.otherTransfersHaveNone") { ManualEditChecks().otherTransfersHaveNone() }
+run("ManualEditChecks.importedChangesOnlyItsFiling") { ManualEditChecks().importedChangesOnlyItsFiling() }
+run("ManualEditChecks.editingKeepsItsTime") { ManualEditChecks().editingKeepsItsTime() }
+run("ManualEditChecks.transferOpensFromWhereItLeft") { ManualEditChecks().transferOpensFromWhereItLeft() }
+run("ManualEditChecks.withoutADescription") { ManualEditChecks().withoutADescription() }
+run("ManualEditChecks.linksLinesAndFindsReceipts") { ManualEditChecks().linksLinesAndFindsReceipts() }
 run("InterestTests.paidMonthlyOnDailyBalance") { InterestTests().paidMonthlyOnDailyBalance() }
 run("InvestmentTests.growsWithContributions") { InvestmentTests().growsWithContributions() }
 run("LongRangeTests.paymentsStopAtPayoff") { LongRangeTests().paymentsStopAtPayoff() }
 run("AssetTests.changesByYearlyRate") { AssetTests().changesByYearlyRate() }
 run("AutoRecordTests.recordsDueOccurrencesOnce") { AutoRecordTests().recordsDueOccurrencesOnce() }
+run("LateRecordingChecks.recordedHoweverLate") { LateRecordingChecks().recordedHoweverLate() }
+run("LateRecordingChecks.sameAsOpenedEveryDay") { LateRecordingChecks().sameAsOpenedEveryDay() }
+run("LateRecordingChecks.onlySinceLastOpened") { LateRecordingChecks().onlySinceLastOpened() }
+run("LateRecordingChecks.withStatementsAndBalances") { LateRecordingChecks().withStatementsAndBalances() }
+run("LateRecordingChecks.workedOutOnTheDay") { LateRecordingChecks().workedOutOnTheDay() }
+run("LateRecordingChecks.clockSetBack") { LateRecordingChecks().clockSetBack() }
 run("CategoryTests.migratesGroupsToTree") { CategoryTests().migratesGroupsToTree() }
 run("CategoryTests.editsTheTree") { CategoryTests().editsTheTree() }
 run("CategoryTests.linesKeepTheirCategory") { CategoryTests().linesKeepTheirCategory() }
@@ -195,6 +237,12 @@ run("SnapshotChecks.pastBalances") { SnapshotChecks().pastBalances() }
 run("SnapshotChecks.totals") { SnapshotChecks().totals() }
 run("SnapshotChecks.weekStarts") { SnapshotChecks().weekStarts() }
 run("SnapshotChecks.months") { SnapshotChecks().months() }
+run("LedgerChecks.pastRows") { LedgerChecks().pastRows() }
+run("LedgerChecks.aheadRows") { LedgerChecks().aheadRows() }
+run("LedgerChecks.skippedRows") { LedgerChecks().skippedRows() }
+run("LedgerChecks.billNotes") { LedgerChecks().billNotes() }
+run("LedgerChecks.monthTotals") { LedgerChecks().monthTotals() }
+run("LedgerChecks.aheadTotals") { LedgerChecks().aheadTotals() }
 run("RelayChecks.toolList") { RelayChecks().toolList() }
 run("RelayChecks.prompts") { RelayChecks().prompts() }
 run("RelayChecks.versions") { try RelayChecks().versions() }
@@ -257,10 +305,13 @@ run("AddAccountChecks.listed") { AddAccountChecks().listed() }
 run("ReadChecks.offByDefault") { try ReadChecks().offByDefault() }
 run("ReadChecks.offDuringSetup") { try ReadChecks().offDuringSetup() }
 run("ReadChecks.balances") { try ReadChecks().balances() }
+run("ReadChecks.balancesToday") { try ReadChecks().balancesToday() }
+run("ReadChecks.balancesTodayInOnePlace") { try ReadChecks().balancesTodayInOnePlace() }
 run("ReadChecks.calendar") { try ReadChecks().calendar() }
 run("ReadChecks.budget") { try ReadChecks().budget() }
 run("ActChecks.offByDefault") { try ActChecks().offByDefault() }
 run("ActChecks.markPaid") { try ActChecks().markPaid() }
+run("ActChecks.markPaidFiling") { try ActChecks().markPaidFiling() }
 run("ActChecks.markTransfer") { try ActChecks().markTransfer() }
 run("ActChecks.skip") { try ActChecks().skip() }
 run("ActChecks.categorize") { try ActChecks().categorize() }
@@ -293,6 +344,10 @@ run("PayrollTests.refusesAStatementThatDoesntAddUp") { PayrollTests().refusesASt
 run("WealthsimpleTests.readsAccountsAndActivity") { WealthsimpleTests().readsAccountsAndActivity() }
 run("WealthsimpleTests.syncLandsInTheData") { WealthsimpleTests().syncLandsInTheData() }
 run("WealthsimpleTests.managedAccountsAndGroupContributions") { WealthsimpleTests().managedAccountsAndGroupContributions() }
+run("InvestmentActivityChecks.wordsSaved") { InvestmentActivityChecks().wordsSaved() }
+run("InvestmentActivityChecks.yearsIncomeAndCharges") { InvestmentActivityChecks().yearsIncomeAndCharges() }
+run("InvestmentActivityChecks.feesAYear") { InvestmentActivityChecks().feesAYear() }
+run("InvestmentActivityChecks.fundsOfAManagedPortfolio") { InvestmentActivityChecks().fundsOfAManagedPortfolio() }
 run("InvestmentReportTests.periodReturns") { InvestmentReportTests().periodReturns() }
 run("InvestmentReportTests.tfsaContributions") { InvestmentReportTests().tfsaContributions() }
 run("InvestmentReportTests.readsHoldings") { InvestmentReportTests().readsHoldings() }
@@ -375,6 +430,10 @@ run("ScheduledMovesChecks.skippedAsNeeded") { ScheduledMovesChecks().skippedAsNe
 run("ScheduledMovesChecks.topUpSeesTaxHeldBack") { ScheduledMovesChecks().topUpSeesTaxHeldBack() }
 run("ScheduledMovesChecks.topUpUsesTheMinimum") { ScheduledMovesChecks().topUpUsesTheMinimum() }
 run("ScheduledMovesChecks.ownWithdrawalsPastTheEnd") { ScheduledMovesChecks().ownWithdrawalsPastTheEnd() }
+run("PlanEndChecks.everyFeatureStopsOnTheSameDay") { PlanEndChecks().everyFeatureStopsOnTheSameDay() }
+run("PlanEndChecks.endDay") { PlanEndChecks().endDay() }
+run("TodaysDollarsChecks.rule") { TodaysDollarsChecks().rule() }
+run("TodaysDollarsChecks.planFigures") { TodaysDollarsChecks().planFigures() }
 run("BudgetPlanChecks.addsUp") { BudgetPlanChecks().addsUp() }
 run("BudgetPlanChecks.pace") { BudgetPlanChecks().pace() }
 run("BudgetPlanChecks.covering") { BudgetPlanChecks().covering() }
@@ -388,6 +447,9 @@ run("BudgetPlanChecks.mergingKeepsTheBook") { BudgetPlanChecks().mergingKeepsThe
 run("BudgetPlanChecks.buildingABudget") { BudgetPlanChecks().buildingABudget() }
 run("BudgetPlanChecks.partlyFiled") { BudgetPlanChecks().partlyFiled() }
 run("BudgetPlanChecks.billsOver") { BudgetPlanChecks().billsOver() }
+run("BudgetPlanChecks.planKeepsItsPlace") { BudgetPlanChecks().planKeepsItsPlace() }
+run("AddCategoryChecks.whereItShows") { AddCategoryChecks().whereItShows() }
+run("AddCategoryChecks.refusesNames") { AddCategoryChecks().refusesNames() }
 run("BudgetCountsChecks.mortgageSideIsLeftOut") { BudgetCountsChecks().mortgageSideIsLeftOut() }
 run("BudgetCountsChecks.savingsTransferIsSetAside") { BudgetCountsChecks().savingsTransferIsSetAside() }
 run("BudgetCountsChecks.historyStartsAtFirstTransaction") { BudgetCountsChecks().historyStartsAtFirstTransaction() }
@@ -424,6 +486,31 @@ run("SameDayPaymentsChecks.matchedToAStatement") { try SameDayPaymentsChecks().m
 run("SameDayPaymentsChecks.savedFilesReadTheSame") { try SameDayPaymentsChecks().savedFilesReadTheSame() }
 run("SameDayPaymentsChecks.payWithAnRRSP") { SameDayPaymentsChecks().payWithAnRRSP() }
 run("SameDayPaymentsChecks.mortgageInterestOnce") { SameDayPaymentsChecks().mortgageInterestOnce() }
+run("SkippedBillChecks.skippedBillLeavesTheBudget") { SkippedBillChecks().skippedBillLeavesTheBudget() }
+run("SkippedBillChecks.sameDayPayments") { SkippedBillChecks().sameDayPayments() }
+run("NoCategoryScheduledChecks.fixedPaymentCounts") { NoCategoryScheduledChecks().fixedPaymentCounts() }
+run("NoCategoryScheduledChecks.paceCountsIt") { NoCategoryScheduledChecks().paceCountsIt() }
+run("NoCategoryScheduledChecks.spendingEstimate") { NoCategoryScheduledChecks().spendingEstimate() }
+run("NoCategoryScheduledChecks.notSpending") { NoCategoryScheduledChecks().notSpending() }
+run("NotPlannedYetChecks.partPlanned") { NotPlannedYetChecks().partPlanned() }
+run("NotPlannedYetChecks.coveredByThePlans") { NotPlannedYetChecks().coveredByThePlans() }
+run("NotPlannedYetChecks.laterMonthsWithoutPlans") { NotPlannedYetChecks().laterMonthsWithoutPlans() }
+run("NotPlannedYetChecks.estimateLoweredOrPaused") { NotPlannedYetChecks().estimateLoweredOrPaused() }
+run("NotPlannedYetChecks.cashCheckAndPace") { NotPlannedYetChecks().cashCheckAndPace() }
+run("NotPlannedYetChecks.savingsAreNotSpending") { NotPlannedYetChecks().savingsAreNotSpending() }
+run("NotPlannedYetChecks.risesWithTheEstimate") { NotPlannedYetChecks().risesWithTheEstimate() }
+run("CountedOnTopChecks.saysWhy") { CountedOnTopChecks().saysWhy() }
+run("CountedOnTopChecks.billsAndEndings") { CountedOnTopChecks().billsAndEndings() }
+run("CountedOnTopChecks.letTheBudgetPlanIt") { CountedOnTopChecks().letTheBudgetPlanIt() }
+run("CountedOnTopChecks.keepBoth") { try CountedOnTopChecks().keepBoth() }
+run("DataUndoChecks.onlyItsOwnChange") { DataUndoChecks().onlyItsOwnChange() }
+run("DataUndoChecks.sameValuesAgain") { DataUndoChecks().sameValuesAgain() }
+run("FieldNumberChecks.decimalComma") { FieldNumberChecks().decimalComma() }
+run("FieldNumberChecks.decimalPoint") { FieldNumberChecks().decimalPoint() }
+run("FieldNumberChecks.rates") { FieldNumberChecks().rates() }
+run("FieldNumberChecks.notANumber") { FieldNumberChecks().notANumber() }
+run("FieldNumberChecks.everyRegionReadsWhatItShows") { FieldNumberChecks().everyRegionReadsWhatItShows() }
+run("FieldNumberChecks.unchangedKeepsEveryDecimal") { FieldNumberChecks().unchangedKeepsEveryDecimal() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }

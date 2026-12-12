@@ -339,15 +339,15 @@ public enum Demo {
             let d = Day(start.year, 3, 28).adding(months: q * 3)
             guard d <= yesterday else { break }
             for (fund, amount) in [("VEQT", 61.0), ("VCN", 22.0), ("ZAG", 18.0)] {
-                add(tfsa, d, "Dividend: \(fund)", c(amount * rng.range(0.85, 1.15)), "Investment income", hash: "ext|ws:demo-div-\(q)-\(fund)")
+                add(tfsa, d, InvestmentActivity.dividend(fund: fund).payee, c(amount * rng.range(0.85, 1.15)), "Investment income", hash: "ext|ws:demo-div-\(q)-\(fund)")
             }
-            add(rrsp, d, "Dividend: XEQT", c(rng.range(170, 230)), "Investment income", hash: "ext|ws:demo-rdiv-\(q)")
+            add(rrsp, d, InvestmentActivity.dividend(fund: "XEQT").payee, c(rng.range(170, 230)), "Investment income", hash: "ext|ws:demo-rdiv-\(q)")
         }
         for m in 0..<30 {
             let d = start.adding(months: m).lastOfMonth
             guard d <= yesterday else { break }
-            add(wsCash, d, "Interest", c(rng.range(5.4, 7.8)), "Investment income", hash: "ext|ws:demo-int-\(m)")
-            add(tfsa, d, "Management fee", -c(rng.range(14, 19)), "Bank fees", hash: "ext|ws:demo-fee-\(m)")
+            add(wsCash, d, InvestmentActivity.interest.payee, c(rng.range(5.4, 7.8)), "Investment income", hash: "ext|ws:demo-int-\(m)")
+            add(tfsa, d, InvestmentActivity.managementFee.payee, -c(rng.range(14, 19)), "Bank fees", hash: "ext|ws:demo-fee-\(m)")
         }
         var link = WealthsimpleLink(email: nil)
         link.accounts = wsAccounts

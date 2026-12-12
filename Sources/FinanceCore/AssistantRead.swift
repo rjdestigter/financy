@@ -89,10 +89,9 @@ extension AppData {
 
     func assistantBalances(_ f: AssistantForecast, today: Day) -> AssistantResult {
         let p = f.near
-        func current(_ a: Account) -> Cents { p.daily[a.id]?.first?.balance ?? ProjectionEngine.currentBalance(a, transactions, today: today) }
         let window = settings.lookAheadDays
         let list: [[String: Any]] = accounts.map { a in
-            let bal = current(a)
+            let bal = balanceToday(a, p, today: today)
             var o: [String: Any] = ["name": a.name, "kind": a.kind.label, "balance": AppData.dollars(bal)]
             if a.kind.isDebt { o["owed"] = AppData.dollars(max(-bal, 0)) }
             if a.kind.isValuedByHand { o["valueAsOf"] = a.balanceDate.description }
@@ -107,14 +106,12 @@ extension AppData {
             }
             return o
         }
-        let cash = accounts.filter { $0.kind.isCash && $0.includeInCash }.reduce(0) { $0 + current($1) }
-        let cards = -accounts.filter { $0.kind == .creditCard }.reduce(0) { $0 + min(current($1), 0) }
         let text = AppData.json([
             "today": today.description,
             "accounts": list,
-            "cashOnHand": AppData.dollars(cash),
-            "owedOnCards": AppData.dollars(cards),
-            "netWorth": AppData.dollars(accounts.reduce(0) { $0 + current($1) }),
+            "cashOnHand": AppData.dollars(cashOnHand(p, today: today)),
+            "owedOnCards": AppData.dollars(cardsOwed(p, today: today)),
+            "netWorth": AppData.dollars(netWorth(p, today: today)),
             "lookAheadDays": window,
             "forecastRates": p.scenario.rawValue
         ] as [String: Any])
@@ -270,6 +267,7 @@ extension AppData {
         ]
         if b.carried != 0 { out["fromOtherMonths"] = AppData.dollars(b.carried) }
         if b.uncategorizedSpent != 0 { out["spentWithNoCategory"] = AppData.dollars(b.uncategorizedSpent) }
+        if b.uncategorizedScheduled != 0 { out["stillToComeWithNoCategory"] = AppData.dollars(b.uncategorizedScheduled) }
         if let c = budgetBook?.closing(month) {
             out["closed"] = ["leftover": AppData.dollars(c.leftover), "wentTo": c.destination] as [String: Any]
         }
@@ -293,14 +291,19 @@ extension AppData {
         // Where the forecast's day-to-day spending comes from.
         if let s = p.budgetSpending {
             var f: [String: Any] = ["follows": "budget", "leftThisMonth": AppData.dollars(s.leftThisMonth)]
+            if s.notPlannedPerMonth > 0 {
+                f["notPlannedYetPerMonth"] = AppData.dollars(s.notPlannedPerMonth)
+                f["notPlannedYetLeftThisMonth"] = AppData.dollars(s.notPlannedThisMonth)
+            }
+            if let m = s.firstMonthWithoutPlans { f["estimateFrom"] = AppData.monthKey(m) }
             if s.paceExtra > 0 { f["moreAtYourPace"] = AppData.dollars(s.paceExtra) }
             out["forecastSpending"] = f
         } else {
             out["forecastSpending"] = ["follows": "spendingEstimate",
                                        "perMonth": AppData.dollars(dayToDayPerMonth(today: today))] as [String: Any]
         }
-        out["notes"] = ["`forecastSpending` says what the cash flow forecast spends day to day: the budget's plans (what's left of this month's, then each month's), or the spending estimates on Scheduled when nothing is planned day to day. `moreAtYourPace` is what it adds when spending is ahead of pace.",
-                        "`yoursToSpend` is income less bills and fixed costs less what's set aside, plus what came from other months. `dayToDay.left` is that less day-to-day spending (including spending with no category yet) and what's still scheduled.",
+        out["notes"] = ["`forecastSpending` says what the cash flow forecast spends day to day: the budget's plans (what's left of this month's, then each month's), or the spending estimates on Scheduled when nothing is planned day to day. `notPlannedYetPerMonth` is what the plans don't cover of the estimates they replace, a month, which it still spends (`notPlannedYetLeftThisMonth` of it in the rest of this month). `estimateFrom` is the first later month with no plan of its own, which spends the estimates themselves. `moreAtYourPace` is what it adds when spending is ahead of pace.",
+                        "`yoursToSpend` is income less bills and fixed costs less what's set aside, plus what came from other months. `dayToDay.left` is that less day-to-day spending and what's still scheduled, both including what has no category yet.",
                         "Each category's `section` says where the Budget screen shows it. A category's `left` is what's budgeted less spent less still to come.",
                         "Pots hold money set aside for irregular costs: `balance` is what's in one now, and `next` is the next scheduled payment from it."]
         return AssistantResult(text: AppData.json(out), looked: "the budget for \(name)")

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Everything the app knows, saved as one JSON file.
-public struct AppData: Codable, Sendable {
+public struct AppData: Codable, Equatable, Sendable {
     /// 2: categories form a tree (`parentID`) instead of a group name.
     /// 3: Mortgage has Interest, Principal and Property tax inside it, and payments are split into them.
     /// 4: a bill whose amount varies says so (`RecurringRule.amountVaries`) instead of being an estimate.
@@ -30,6 +30,8 @@ public struct AppData: Codable, Sendable {
     public var retirement: RetirementPlan? = nil
     /// Overspending you covered and months you closed on the Budget screen.
     public var budgetBook: BudgetBook? = nil
+    /// The last day the app looked for payments to record by itself (`Manual.recordDue`). Nil until an item is set to.
+    public var autoRecordedThrough: Day? = nil
 
     public init(accounts: [Account] = [], transactions: [Transaction] = [], categories: [Category] = [],
                 rules: [RecurringRule] = [], payeeRules: [PayeeRule] = [], mortgage: MortgageConfig? = nil,

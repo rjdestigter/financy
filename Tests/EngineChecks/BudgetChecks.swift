@@ -40,6 +40,7 @@ func budgetReport() {
             let c = BudgetEngine.cashCheck(data, projection: p, account: a, through: today.lastOfMonth, today: today)
             print("Cash check", a.name, String(describing: c))
         }
+        for (id, why) in s.countedOnTop { print("  \(data.rule(id)?.name ?? "?"): \(why.text(today: today))") }
     } else {
         print("\nForecast uses the spending estimates")
     }
@@ -387,5 +388,38 @@ extension BudgetPlanChecks {
         // The Budget screen's bills are fixed: Phone is one of them.
         let fixed = Set(month(h).allNodes.filter { $0.kind == .fixed }.map(\.id))
         expect(fixed.contains(h.phone))
+    }
+
+    /// Lowering a day-to-day plan keeps the category day to day, though its class now makes up most of it (#126).
+    func planKeepsItsPlace() {
+        func kind(_ h: Household) -> BudgetKind? { month(h).allNodes.first { $0.id == h.hobbies }?.kind }
+        // Hobbies' $45 class is three quarters or more of $60, $50 and $0: left to itself, Financy would call it fixed.
+        for plan: Cents in [10_000, 6_000, 5_000, 0] {
+            var h = household()
+            h.data.setPlan(h.hobbies, to: plan, month: today, onlyThisMonth: false)
+            expect(kind(h) == .dayToDay, "planned \(plan): \(String(describing: kind(h)))")
+            // The forecast spends it as a day-to-day plan, not only the class.
+            let s = ProjectionEngine.project(h.data, today: today).budgetSpending
+            expect(s?.plannedThisMonth == 60_000 + 20_000 + plan, "planned \(plan): \(String(describing: s?.plannedThisMonth))")
+            // "Where Financy puts it" still puts it back.
+            h.data.setBudgetKind(h.hobbies, nil)
+            expect(kind(h) == (plan == 10_000 ? .dayToDay : .fixed), "planned \(plan), put back: \(String(describing: kind(h)))")
+        }
+        // A plan for one month doesn't change where it goes, so it's left to Financy, and the month planned at nothing
+        // stays a day-to-day plan.
+        var month0 = household()
+        month0.data.setPlan(month0.hobbies, to: 0, month: today, onlyThisMonth: true)
+        expect(month0.data.category(month0.hobbies)?.budgetKind == nil && kind(month0) == .dayToDay)
+        // Planning from past spending keeps it day to day too.
+        var suggested = household()
+        let p = ProjectionEngine.project(suggested.data, today: today)
+        let hobbies = BudgetEngine.suggestions(suggested.data, projection: p, month: today).filter { $0.id == suggested.hobbies }
+        expect(hobbies.count == 1)
+        BudgetEngine.apply(hobbies.map { ($0, 5_000) }, cushion: 0, from: today, to: &suggested.data)
+        expect(kind(suggested) == .dayToDay, "suggested: \(String(describing: kind(suggested)))")
+        // A plan that doesn't move it leaves it to Financy.
+        var raised = household()
+        raised.data.setPlan(raised.hobbies, to: 40_000, month: today, onlyThisMonth: false)
+        expect(raised.data.category(raised.hobbies)?.budgetKind == nil && kind(raised) == .dayToDay)
     }
 }

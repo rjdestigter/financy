@@ -10,6 +10,8 @@ final class Store {
     var data: AppData {
         didSet {
             edits += 1; recompute(); scheduleSave()
+            // Something else changed the data since the banner's change: the words stay, without the Undo.
+            if let last = lastChange, !last.undo.isSafe(on: data) { message = last.text }
             // A switch turned on some other way answers the app's question about it.
             if let settled = assistantAsking.settled(data.settings) { assistantAsking = settled }
         }
@@ -22,14 +24,29 @@ final class Store {
     private(set) var projection: Projection
     private(set) var today: Day
     var message: String? {
-        didSet { undoAction = nil }
+        didSet { undoAction = nil; lastChange = nil }
     }
     /// Offered as Undo in the banner, for the change the message describes.
     private(set) var undoAction: (() -> Void)?
+    /// The change in the banner when its Undo puts all the data back, and what the banner says without that Undo.
+    @ObservationIgnored private var lastChange: (undo: DataUndo, text: String)?
 
+    /// `undo` must take back only its own change, whatever has happened since. One that puts all the data back goes
+    /// through `notify(_:undoingTo:)`.
     func notify(_ text: String, undo: (() -> Void)? = nil) {
         message = text
         undoAction = undo
+    }
+
+    /// Says what a change that's just been made did, with an Undo that puts the data back as it was `before`. Undo is
+    /// offered only until something else changes the data, by the person or not, so it never takes that back too.
+    /// `undoNote` is shown under the text for as long as Undo is.
+    func notify(_ text: String, undoingTo before: AppData, undoNote: String? = nil) {
+        notify(undoNote.map { "\(text)\n\($0)" } ?? text) { [weak self] in
+            self?.data = before
+            self?.message = nil
+        }
+        lastChange = (DataUndo(before: before, after: data), text)
     }
     var lastImport: ImportOutcome?
     /// What an assistant last read through the connector, which one (nil if it gave no name) and when, shown in
@@ -191,7 +208,9 @@ final class Store {
         for name in [Notification.Name.NSCalendarDayChanged, NSApplication.didBecomeActiveNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, Store.currentDay() != self.today else { return }
+                    // Something else may have changed the data on the new day first, and moved `today` on with it.
+                    let day = Store.currentDay()
+                    guard let self, day != self.today || (self.data.autoRecordedThrough.map { $0 < day } ?? false) else { return }
                     self.recompute()
                     self.autoRecordDue()
                 }
@@ -201,15 +220,18 @@ final class Store {
 
     @ObservationIgnored private var autoRecording = false
 
-    /// Records the scheduled items you've set to record themselves, once they're due.
+    /// Records the scheduled items you've set to record themselves, once they're due, and what came due while the app
+    /// wasn't open.
     func autoRecordDue() {
         guard !autoRecording else { return }
         autoRecording = true
         defer { autoRecording = false }
         var copy = data
-        let done = Manual.autoRecord(in: &copy, projection: projection, today: today)
-        guard !done.isEmpty else { return }
+        let done = Manual.recordDue(in: &copy, today: today)
+        // Kept even when nothing was due: it's how the app knows next time when it was last open.
+        guard !done.isEmpty || copy.autoRecordedThrough != data.autoRecordedThrough else { return }
         data = copy
+        guard !done.isEmpty else { return }
         let list = done.prefix(3).map { "\($0.name) \(Money.format($0.amount, sign: true))" }.joined(separator: ", ")
         notify("Recorded automatically: \(list)\(done.count > 3 ? " and \(done.count - 3) more" : ""). You can edit or delete them in Cash flow.")
     }
@@ -460,7 +482,7 @@ final class Store {
             let (format, read) = try BankFormats.read(text, accounts: data.accounts)
             guard !read.isEmpty else { throw ImportError.empty }
             var copy = data
-            let (rows, made, filled) = copy.makeFirstAccounts(for: read, today: today)
+            let (rows, made, filled) = try copy.makeFirstAccounts(for: read, today: today)
             let outcome = Importer.apply(rows, fileName: url.lastPathComponent, to: &copy, today: today)
             data = copy
             lastImport = outcome
@@ -527,10 +549,7 @@ final class Store {
             notes.append(r.note)
         }
         saveNow()
-        notify("From the Inbox folder: " + notes.joined(separator: "\n")) { [weak self] in
-            self?.data = before
-            self?.message = nil
-        }
+        notify("From the Inbox folder: " + notes.joined(separator: "\n"), undoingTo: before)
     }
 
     /// Runs one request from an assistant's connector: the tool list, or a tool call. Changes go in like your own,
@@ -560,12 +579,9 @@ final class Store {
                 saveNow()
                 if let b = r.banner(by: who) {
                     let start = running?.before ?? before, count = (running?.count ?? 0) + 1
-                    let text = count == 1 ? b : "\(b)\nUndo takes back all \(count) changes \(AssistantClient.inSentence(who)) just made."
-                    notify(text) { [weak self] in
-                        self?.data = start
-                        self?.message = nil
-                    }
-                    assistantRun = (start, count, edits, text, who)
+                    notify(b, undoingTo: start,
+                           undoNote: count == 1 ? nil : "Undo takes back all \(count) changes \(AssistantClient.inSentence(who)) just made.")
+                    assistantRun = (start, count, edits, message ?? b, who)
                 } else if var run = running {
                     // Nothing to announce (it was already so): the run carries on.
                     run.edits = edits
@@ -612,15 +628,12 @@ final class Store {
     }
     var mainAccount: Account? { data.accounts.first { $0.kind == .chequing } }
 
-    func currentBalance(_ a: Account) -> Cents {
-        projection.daily[a.id]?.first?.balance ?? ProjectionEngine.currentBalance(a, data.transactions, today: today)
-    }
-
-    var netWorth: Cents { data.accounts.reduce(0) { $0 + currentBalance($1) } }
+    /// An account's balance today: the forecast's at the end of today (`AppData.balanceToday`).
+    func currentBalance(_ a: Account) -> Cents { data.balanceToday(a, projection, today: today) }
 
     /// Sum of what's owed on cards, as a positive number.
-    var cardsOwed: Cents { -data.accounts.filter { $0.kind == .creditCard }.reduce(0) { $0 + min(currentBalance($1), 0) } }
-    var cashOnHand: Cents { cashAccounts.filter(\.includeInCash).reduce(0) { $0 + currentBalance($1) } }
+    var cardsOwed: Cents { data.cardsOwed(projection, today: today) }
+    var cashOnHand: Cents { data.cashOnHand(projection, today: today) }
 
     /// A binding to one item of a list in the data, looked up by id on every read and write.
     /// A binding that holds an array index crashes when the item is deleted while a view still shows it.
@@ -676,12 +689,7 @@ extension Store {
         change(&copy)
         copy.normalizeCategories()
         data = copy
-        if let message {
-            notify(message) { [weak self] in
-                self?.data = before
-                self?.message = nil
-            }
-        }
+        if let message { notify(message, undoingTo: before) }
     }
 
     func openCategories(_ id: UUID? = nil) {
@@ -706,17 +714,5 @@ extension Store {
             }
             return CategorySection(id: top.id, title: top.name, choices: choices)
         }
-    }
-}
-
-extension Store {
-    /// "Bill of Nov 27" once it's arrived, otherwise what the estimate assumes, e.g. "Estimate · 244 kWh, 4 GJ".
-    func billNote(_ it: ProjectedItem) -> String? {
-        guard case .rule(let id) = it.source, let r = data.rule(id), r.hasBill, let t = r.bill else { return nil }
-        if let b = it.billID.flatMap({ bid in r.bills?.first { $0.id == bid } }) { return "Bill of \(b.date.medium)" }
-        let use = t.meters.map { m in
-            "\(m.usage(month: it.nominal.month).formatted(.number.precision(.fractionLength(0...1)))) \(m.unit)"
-        }
-        return (["Estimate"] + (use.isEmpty ? [] : [use.joined(separator: ", ")])).joined(separator: " · ")
     }
 }

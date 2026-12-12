@@ -117,6 +117,33 @@ extension AppData {
         return c.id
     }
 
+    /// Why a new category can't be called `name` inside the group `parent` (nil for a group of its own): nothing
+    /// typed, or a category in that group already has the name. Nil when it can.
+    public func newCategoryProblem(_ name: String, under parent: UUID?) -> String? {
+        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty else { return "Give it a name." }
+        func same(_ c: Category) -> Bool { c.name.caseInsensitiveCompare(typed) == .orderedSame }
+        func archived(_ c: Category) -> String { c.isArchived ? " It's archived: bring it back in Settings › Categories." : "" }
+        guard let parent else {
+            return topCategories.first(where: same).map { "There's already a group called \($0.name).\(archived($0))" }
+        }
+        guard let group = category(parent) else { return "That group isn't there any more." }
+        if depth(of: parent) >= AppData.maxCategoryDepth { return "\(group.name) can't hold any more levels." }
+        if same(group) { return "That's the name of the group itself." }
+        return descendants(of: parent).first(where: same).map { "\(group.name) already has \($0.name).\(archived($0))" }
+    }
+
+    /// Adds a category, from the Budget screen, with its plan from `month` on when `plan` is more than nothing, as one
+    /// change. The plan goes through `setBasePlan`, so months before it plan nothing and a day-to-day category stays
+    /// day to day. Nil, changing nothing, when `newCategoryProblem` refuses the name or the plan is less than nothing.
+    @discardableResult
+    public mutating func addCategory(_ name: String, under parent: UUID?, plan: Cents, from month: Day) -> UUID? {
+        guard plan >= 0, newCategoryProblem(name, under: parent) == nil,
+              let id = addCategory(name: name.trimmingCharacters(in: .whitespacesAndNewlines), under: parent) else { return nil }
+        if plan > 0 { setBasePlan(id, to: plan, month: month, onlyThisMonth: false) }
+        return id
+    }
+
     public mutating func moveCategory(_ id: UUID, under parent: UUID?) {
         guard canMove(id, under: parent), let i = categories.firstIndex(where: { $0.id == id }) else { return }
         var c = categories.remove(at: i)

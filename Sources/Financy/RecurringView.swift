@@ -308,6 +308,19 @@ struct RuleRow: View {
     var action: () -> Void
 
     var body: some View {
+        // Counted on top of your budget though it looks like day-to-day spending: why, and the two choices.
+        if let why = store.projection.budgetSpending?.countedOnTop[rule.id] {
+            VStack(alignment: .leading, spacing: 0) {
+                row
+                CountedOnTopNote(rule: rule, why: why).padding(.leading, 20).padding(.bottom, 10)
+            }
+            .rowChrome(selected: selected, hoverable: false, minHeight: 50)
+        } else {
+            row.rowChrome(selected: selected, minHeight: 50)
+        }
+    }
+
+    var row: some View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Dot(color: store.dotColor(category: rule.categoryID, transfer: rule.direction == .transfer && rule.categoryID == nil))
@@ -328,16 +341,74 @@ struct RuleRow: View {
                         MoneyText(cents: rule.direction == .income ? typical : -typical, sign: true,
                                   muted: !rule.isActive)
                     }
-                    // A spending estimate your budget stands in for isn't forecast.
-                    let budgeted = store.projection.budgetSpending?.replaced.contains(rule.id) == true
-                    Text(budgeted ? "Your budget plans this" : rule.isActive ? next.map { relativeDay($0.date, today: store.today) } ?? "—" : "Paused")
+                    // A spending estimate your budget stands in for isn't forecast, except in a month with no plan of its
+                    // own; while the plans come to less, the rest of it is still counted.
+                    let spending = store.projection.budgetSpending
+                    let budgeted = spending?.replaced.contains(rule.id) == true && next == nil
+                    let part = budgeted && (spending?.notPlannedPerMonth ?? 0) > 0
+                    Text(part ? "Your budget plans part of this" : budgeted ? "Your budget plans this"
+                         : rule.isActive ? next.map { relativeDay($0.date, today: store.today) } ?? "—" : "Paused")
                         .font(Typo.label).foregroundStyle(Palette.faint)
-                        .help(budgeted ? "Cash flow spends your Budget's day-to-day plan instead of this estimate" : "")
+                        .help(part ? "Your Budget's day-to-day plans come to less than your spending estimate, so Cash flow still "
+                              + "counts the rest of it. Lower or pause the estimate if your plans are the whole story."
+                              : budgeted ? "Cash flow spends your Budget's day-to-day plan instead of this estimate" : "")
                 }
             }
-            .rowChrome(selected: selected, minHeight: 50)
+            .frame(minHeight: 50)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Why Cash flow counts a repeating expense on top of your budget's day-to-day plans though it looks like day-to-day
+/// spending (`BudgetSpending.countedOnTop`), with the two choices: let the budget plan it, or keep both.
+struct CountedOnTopNote: View {
+    @Environment(Store.self) private var store
+    var rule: RecurringRule
+    var why: CountedOnTop
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(Palette.warn)
+                Text(why.text(today: store.today)).font(Typo.secondary).foregroundStyle(Palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                if why.needsCategory {
+                    // Filed under a bill or set aside: it takes a day-to-day category for the budget to plan it.
+                    Menu("Let the Budget Plan This") {
+                        Section("File it under") {
+                            ForEach(store.projection.budgetSpending?.dayToDayCategories ?? [], id: \.self) { c in
+                                Button(store.data.path(of: c)) { letBudgetPlan(category: c) }
+                            }
+                        }
+                    }
+                    .controlSize(.small).fixedSize()
+                } else {
+                    Button("Let the Budget Plan This") { letBudgetPlan(category: nil) }.controlSize(.small)
+                }
+                Button("Keep Both", action: keepBoth).controlSize(.small)
+            }
+            .padding(.leading, 17)
+            .help("Let the budget plan it: Cash flow spends your day-to-day plans instead of it. Keep both: it's counted as well, and this stops asking.")
+        }
+    }
+
+    func letBudgetPlan(category: UUID?) {
+        let before = store.data
+        var after = before
+        guard let done = after.letBudgetPlan(rule.id, why, today: store.today, category: category), !done.isEmpty else { return }
+        store.data = after
+        store.notify("Your budget plans \(rule.name) now: \(done.joined(separator: ", and ")). Cash flow spends your day-to-day plans instead of it.",
+                     undoingTo: before)
+    }
+
+    func keepBoth() {
+        store.change("Kept \(rule.name) on top of your budget. To be asked again, untick “Count it on top of my budget without asking” on the item.") { d in
+            if let i = d.rules.firstIndex(where: { $0.id == rule.id }) { d.rules[i].keptWithBudget = true }
+        }
     }
 }
 
@@ -473,6 +544,18 @@ struct RuleEditor: View {
                             }
                         }
                         .toggleStyle(.checkbox)
+                        // "Keep both" on the list, and the way to take it back.
+                        if r.keptWithBudget == true || store.projection.budgetSpending?.countedOnTop[r.id] != nil {
+                            Toggle(isOn: Binding(get: { r.keptWithBudget == true },
+                                                 set: { rule.wrappedValue.keptWithBudget = $0 ? true : nil })) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Count it on top of my budget without asking").font(Typo.body)
+                                    Text("Cash flow counts it as well as your budget's day-to-day plans. Unticked, the list says why and offers to let the budget plan it instead.")
+                                        .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            .toggleStyle(.checkbox)
+                        }
                         if let job = store.data.job(forRule: r.id) {
                             let end: Day? = { if case .on(let d) = r.schedule.end { d } else { nil } }()
                             Text(end.map { "Your pay from \(job.employer): it stops after your last day there, \($0.medium) (its end date below)." }

@@ -457,7 +457,7 @@ struct CentsField: View {
             // (clicking a button doesn't end editing first). An empty field counts as zero.
             .onChange(of: text) { _, t in
                 guard focused else { return }
-                let v = t.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : Money.parse(t)
+                let v = t.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : FieldNumber.cents(t)
                 if let v, v != cents { cents = v }
             }
             .onSubmit(commit)
@@ -466,13 +466,10 @@ struct CentsField: View {
             .accessibilityLabel(title)
     }
     private func commit() {
-        if let v = Money.parse(text) { cents = v }
+        if let v = FieldNumber.cents(text) { cents = v }
         text = Self.render(cents)
     }
-    static func render(_ c: Cents) -> String {
-        let f = NumberFormatter(); f.numberStyle = .decimal; f.minimumFractionDigits = 2; f.maximumFractionDigits = 2
-        return f.string(from: NSNumber(value: Double(c) / 100)) ?? ""
-    }
+    static func render(_ c: Cents) -> String { FieldNumber.text(cents: c) }
 }
 
 /// Text field bound to a rate stored as a fraction (0.0275), edited as a percentage (2.75).
@@ -511,10 +508,10 @@ struct PercentField: View {
     static func parse(_ t: String) -> Double? {
         let s = t.replacingOccurrences(of: "%", with: "").trimmingCharacters(in: .whitespaces)
         if s.isEmpty { return 0 }
-        return Double(s).map { $0 / 100 }
+        return FieldNumber.read(s, thousands: false).map { $0 / 100 }
     }
     static func render(_ v: Double) -> String {
-        (v * 100).formatted(.number.precision(.fractionLength(2...3)).grouping(.never))
+        FieldNumber.text(v * 100, decimals: 2...3)
     }
 }
 

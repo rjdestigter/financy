@@ -276,18 +276,18 @@ struct SetupChecks {
         var data = Seed.blank(today: today)
         let start = data.accounts[0]
         let first = try! BankFormats.read(chequing(), accounts: data.accounts).rows
-        let made = data.makeFirstAccounts(for: first, today: today)
+        let made = try! data.makeFirstAccounts(for: first, today: today)
         expect(made.filled == ["Chequing"] && made.made.isEmpty && data.accounts.count == 1)
         let outcome = Importer.apply(made.rows, fileName: "chequing.qfx", to: &data, today: today)
         expect(outcome.unknownAccounts.isEmpty && outcome.record.added == first.count, "every row added")
         expect(data.accounts[0].id == start.id && data.accounts[0].importKey != nil && data.accounts[0].balance != 0)
         let card = try! BankFormats.read(StatementChecks().cardOFX, accounts: data.accounts).rows
-        let later = data.makeFirstAccounts(for: card, today: today)
+        let later = try! data.makeFirstAccounts(for: card, today: today)
         expect(later.made.isEmpty && later.filled.isEmpty && data.accounts.count == 1, "not once one has come in")
 
         var both = Seed.blank(today: today)
         let rows = first + (try! BankFormats.read(StatementChecks().cardOFX, accounts: both.accounts).rows)
-        let together = both.makeFirstAccounts(for: rows, today: today)
+        let together = try! both.makeFirstAccounts(for: rows, today: today)
         expect(together.filled == ["Chequing"] && together.made.count == 1 && both.accounts.map(\.kind) == [.chequing, .creditCard])
         expect(Importer.apply(together.rows, fileName: "both", to: &both, today: today).unknownAccounts.isEmpty)
     }
@@ -407,6 +407,125 @@ struct SetupChecks {
         draft.drops[1].apart = false
         let joined = draft.build(on: base(), today: today)
         expect(joined.files[1].problem == nil && joined.accounts.map(\.transactions) == [6])
+    }
+
+    /// A file goes with the account whose balance it carries on from, even when it starts on the account's last day.
+    func carriesOnFromTheBalance() {
+        // It starts on the account's last day with no row in common, so nothing but the balance ties it to the account.
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "chequing.csv", text: CSVChecks().chequingNoHeader),
+                       SetupDraft.Drop(fileName: "later.csv", text: "12/04/2026,PHARMACY,20.00,,1588.63\n12/09/2026,COFFEE SHOP,4.50,,1584.13\n")]
+        let carried = draft.build(on: base(), today: Day(2026, 12, 10))
+        expect(carried.accounts.map(\.transactions) == [7] && carried.files[1].apart == false && carried.files[1].duplicates == 0, "\(carried.files[1])")
+        expect(carried.accounts.map(\.balance) == [158_413])
+
+        // The same balances on days the account already covers are a coincidence.
+        draft.drops[1].text = "11/20/2026,PHARMACY,20.00,,1588.63\n12/03/2026,COFFEE SHOP,4.50,,1584.13\n"
+        let earlier = draft.build(on: base(), today: Day(2026, 12, 10))
+        expect(earlier.accounts.map(\.transactions) == [5, 2] && earlier.files[1].apart == true, "\(earlier.files[1])")
+    }
+
+    /// With two accounts a file could be more of, it goes with the one it has most in common with, and the first
+    /// when they're as likely. Days alone don't say which of two it is.
+    func whichOfTwoAccounts() {
+        let header = "Date,Description,Withdrawals,Deposits\n"
+        let shared = "2026-10-14,PAYROLL NORTHWIND,,2480.12\n"
+        func build(_ drops: [(text: String, apart: Bool?)]) -> SetupDraft.Built {
+            var draft = SetupDraft()
+            draft.drops = drops.enumerated().map { SetupDraft.Drop(fileName: "\($0.offset).csv", text: $0.element.text, apart: $0.element.apart) }
+            return draft.build(on: base(), today: today)
+        }
+        let first = header + "2026-10-03,CORNER GROCER,54.20,\n" + shared
+        let second = header + shared + "2026-10-20,CITY HYDRO,96.10,\n"
+
+        // One row in common with the first, two with the second.
+        let more = build([(first, nil), (second, true), (second + "2026-10-25,BOOK NOOK,18.40,\n", nil)])
+        expect(more.accounts.map(\.transactions) == [2, 3] && more.files[2].apart == false && more.files[2].alongside == more.accounts[1].id, "\(more.files[2])")
+
+        // As many with each: the first.
+        let tied = build([(first, nil), (first, true), (first + "2026-10-25,BOOK NOOK,18.40,\n", nil)])
+        expect(tied.accounts.map(\.transactions) == [3, 2] && tied.files[2].alongside == tied.accounts[0].id, "\(tied.files[2])")
+
+        // Later than both, with nothing in common with either: an account of its own, offered to the first.
+        let neither = build([(first, nil), (second, true), (header + "2026-11-03,CORNER GROCER,61.00,\n", nil)])
+        expect(neither.accounts.map(\.transactions) == [2, 2, 1] && neither.files[2].apart == true && neither.files[2].alongside == neither.accounts[0].id, "\(neither.files[2])")
+
+        // It carries on from the first's balance, but one of its rows is already in the second.
+        let pharmacy = "12/04/2026,PHARMACY,20.00,,1588.63\n"
+        let row = build([(CSVChecks().chequingNoHeader, nil), ("11/24/2026,IRON GYM,42.00,,1608.63\n" + pharmacy, true), (pharmacy + "12/05/2026,COFFEE SHOP,4.50,,1584.13\n", nil)])
+        expect(row.accounts.map(\.transactions) == [5, 3] && row.files[2].duplicates == 1, "\(row.files[2])")
+    }
+
+    /// An account made from a file taken as its own keeps the layout worked out for that file. When the layout
+    /// can't be worked out, the file says so and isn't read.
+    func layoutOfItsOwn() {
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "chequing.csv", text: CSVChecks().chequingNoHeader), SetupDraft.Drop(fileName: "card.csv", text: CSVChecks().cardNoHeader)]
+        let two = draft.build(on: base(), today: today)
+        let chequing = CSVMapping.guess(CSVChecks().chequingNoHeader)?.mapping, card = CSVMapping.guess(CSVChecks().cardNoHeader)?.mapping
+        expect(two.files[1].apart == true && chequing != nil && card != nil && chequing != card)
+        expect(two.data.accounts.map(\.csvMapping) == [chequing, card], "\(two.data.accounts.map(\.csvMapping))")
+
+        // Only cheques, each described by its number: no column of words, so there's nothing to guess from. The
+        // chequing account's layout reads it.
+        let header = "Date,Description,Withdrawals,Deposits\n"
+        let cheques = header + "2026-12-02,0412,350.00,\n2026-12-03,0413,80.00,\n"
+        expect(CSVMapping.guess(cheques) == nil)
+        draft.drops = [SetupDraft.Drop(fileName: "chequing.csv", text: header + "2026-12-01,RENT MAPLE COURT,1650.00,\n2026-12-04,PAYROLL NORTHWIND,,2480.12\n"),
+                       SetupDraft.Drop(fileName: "cheques.csv", text: cheques)]
+        let refused = draft.build(on: base(), today: today)
+        expect(refused.files[1].problem?.contains("which column is which") == true && refused.files[1].added == 0 && refused.accounts.count == 1, "\(refused.files[1])")
+        // It can still be added to the account it's laid out like.
+        expect(refused.files[1].apart == true && refused.files[1].alongside == refused.accounts.first?.id)
+        draft.drops[1].apart = false
+        let joined = draft.build(on: base(), today: today)
+        expect(joined.files[1].problem == nil && joined.accounts.map(\.transactions) == [4])
+    }
+
+    /// A file that names its account isn't compared with one whose layout happens to read it too.
+    func namedByItsFile() {
+        let text = "Date,Description,Amount,Card\n2026-12-01,CORNER GROCER,-54.20,4500********5560\n2026-12-03,FUEL STOP,-61.75,4500********5560\n2026-12-04,PAYMENT THANK YOU,500.00,4500********5560\n"
+        guard let names = CSVMapping.guess(text)?.mapping else { return expect(false, "no guess") }
+        var plain = names
+        plain.account = nil
+        expect(names.account == 3 && plain.rows(from: text)?.count == 3)
+        var everyday = Account(name: "Everyday", kind: .chequing, balance: 0, balanceDate: today)
+        everyday.csvMapping = plain
+        var visa = Account(name: "Rewards Visa", kind: .creditCard, balance: 0, balanceDate: today, importKey: "5560")
+        visa.csvMapping = names
+        var data = base()
+        data.accounts = [everyday, visa]
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "card.csv", text: text)]
+        let built = draft.build(on: data, today: today)
+        expect(built.files[0].accounts == [visa.id] && built.files[0].added == 3, "\(built.files[0])")
+        expect(built.files[0].apart == nil && built.files[0].alongside == nil, "\(built.files[0])")
+    }
+
+    /// A file with its headings and nothing under them says it has no transactions.
+    func headingsAndNothingElse() {
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "nothing.csv", text: "\"FullAccount\",Date,\"Description\",\"ChequeNumber\",\"DebitAmount\",\"CreditAmount\",\"Balance\"\n")]
+        let built = draft.build(on: base(), today: today)
+        expect(built.files[0].problem == "There are no transactions in this file." && built.accounts.isEmpty && built.files[0].apart == nil, "\(built.files[0])")
+    }
+
+    /// Files with no headings and no account are compared with the accounts other such files made, all of them and
+    /// no others.
+    func headerlessAmongTheirOwn() {
+        let chequing = "2026-12-04,COFFEE SHOP,4.50,\n2026-12-01,PAYROLL NORTHWIND,,2480.12\n"
+        let savings = "2026-12-03,INTEREST PAID,,3.10\n2026-11-30,TRANSFER IN,,200.00\n"
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "chequing.csv", text: chequing), SetupDraft.Drop(fileName: "savings.csv", text: savings),
+                       SetupDraft.Drop(fileName: "savings (1).csv", text: "2026-12-05,TRANSFER IN,,50.00\n" + savings)]
+        let three = draft.build(on: base(), today: today)
+        expect(three.accounts.map(\.transactions) == [2, 3] && three.files[2].alongside == three.accounts[1].id && three.files[2].duplicates == 2, "\(three.files[2])")
+        expect(three.data.accounts.allSatisfy { $0.csvMapping == nil })
+
+        // The account a file with headings made isn't one of them, though the rows are the same.
+        draft.drops = [SetupDraft.Drop(fileName: "headings.csv", text: "Date,Description,Withdrawals,Deposits\n" + chequing), SetupDraft.Drop(fileName: "chequing.csv", text: chequing)]
+        let apart = draft.build(on: base(), today: today)
+        expect(apart.accounts.map(\.transactions) == [2, 2] && apart.files[1].apart == nil && apart.files[1].alongside == nil, "\(apart.files[1])")
     }
 
     /// An account its statements name is the same account whichever of its files is taken out, and keeps what

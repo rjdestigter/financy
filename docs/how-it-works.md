@@ -16,6 +16,7 @@ Paths are from the repository's top folder.
     Savings earn interest, investments their expected return, and assets (a home, a car) change by their
     expected yearly rate, which can be negative. Mortgage payments stop at payoff (the property
     tax carries on) and loan payments stop once the loan is repaid, so the Plan screen and the 5, 10 and 20 year ranges in Cash flow stay sensible.
+  - `BalancesToday`: an account's balance today, as the screens and the assistant's tools show it (`AppData.balanceToday`), and cash on hand, what's owed on cards and net worth, added up from it.
   - `Snapshot` (`SnapshotEngine`, `PeriodSnapshot`): a day, week or month at a glance, for the Calendar screen. Every
     account's balance at the start and end: days before today are worked back from the last known balance through the
     recorded transactions (unknown before an account's history starts; approximate for investments and assets, whose
@@ -23,20 +24,34 @@ Paths are from the repository's top folder.
     regular one for the next year, then the 20-year one). It lists what happened or is expected (a transfer typed in
     by hand shows once), money in and out (not counting transfers or investment growth), spending by top-level
     category, each day's cash on hand, and any cash account dipping below its alert or zero.
+  - `CashFlowLedger`: one account on the Cash flow screen: its rows (what's recorded, then what's expected, with skipped
+    items listed but not counted), each month's totals, and the totals at the top.
   - `Import`: reads OFX and QFX statements from any bank (`OFX`), and CSV exports. It skips duplicates, applies payee rules and matches transactions to scheduled items.
+    A file with no headings that names no account goes to the account that already has some of its rows or, when none
+    has, to the only one such files have come into with no days in common (`AppData.accountForUnnamed`). When it could
+    be for two, it's refused; the setup makes it an account of its own, which can be changed there.
+  - `StatementPlacement`: whose a bank file's rows are when it doesn't name its account: more of an account that's already
+    here, or another account at the same bank. The first-run setup (`SetupDraft`) goes by it.
+  - `ManualEdit`: the transaction sheet's rules: what it opens with (`Manual.opened`) and what saving it changes
+    (`Manual.save`). An imported transaction changes only in how it's filed. One typed in is recorded again, with the time
+    it was first recorded, and a loan payment keeps its category while it still goes to the same account.
+  - `PayeeRules`: the Import screen's **File all like this…** and **Re-apply to uncategorized**, which file what's waiting for a category by payee rule.
   - `Categories`: the category tree (up to three levels, `parentID`), with add, move, merge, archive and delete, and
     the migration from version 1's group names. The app files mortgage payments and interest by `role`, not by name.
   - `Budget`: monthly planned, spent and still-scheduled amounts. A category's planned amount is its own budget plus
     the budgets of the categories inside it.
     A category bills are filed under (Enmax › Electricity, say) is planned from the bills paid that month instead:
-    the bill once it's in, otherwise the estimate (`AppData.billPlan`).
+    the bill once it's in, otherwise the estimate (`AppData.billPlan`). A payment you skipped isn't in it.
     Mortgage › Interest, Principal and Property tax are planned the same way, from each month's payment (`AppData.mortgagePlan`).
     Each category sits in one of three sections (`BudgetKind`, worked out by `AppData.budgetKind` unless you move it):
     bills and fixed costs (planned from bills, the mortgage, your pay, or regular scheduled payments that make up most
-    of its budget), set aside (irregular categories), or day to day. Scheduled transfers from chequing into savings
+    of its budget), set aside (irregular categories), or day to day. A plan set on a day-to-day category keeps it
+    there, though what's scheduled in it now makes up most of the plan (`AppData.setBasePlan`). The Budget screen's
+    **Add a category** adds one with its plan as one change (`AppData.addCategory(_:under:plan:from:)`), through
+    `setBasePlan` from that month on, and refuses an empty name or one already in that group (`newCategoryProblem`). Scheduled transfers from chequing into savings
     or investments are set aside too, whatever they're filed under. What's coming in, less fixed costs and what's set
     aside, is yours to spend (`BudgetMonth.yoursToSpend`); what's left of it after day-to-day spending, including
-    spending with no category yet, is the Budget screen's big number.
+    spending and scheduled payments with no category yet, is the Budget screen's big number.
   - `BudgetBook` and `BudgetInsights`: covering overspending and closing a month move money between plans, months and
     pots as adjustments that add up to nothing (`AppData.cover`, `AppData.closeMonth`). A pot's balance is everything
     set aside in an irregular category since it started, less what's been spent from it, and it says when it won't
@@ -44,15 +59,30 @@ Paths are from the repository's top folder.
     month, `history` and `suggestions` plan from past months, and `unfiled` offers last time's category for a payee.
     A plan for one month only is kept in `Category.monthPlans`.
   - `BudgetForecast`: once this month has day-to-day plans, the forecast spends them in place of the repeating
-    spending estimates on Scheduled (`Projection.budgetSpending` says which estimates it stands in for); one-time
-    estimates, and ones on a few set dates, stay in the forecast. So does a bill whose amount varies
-    (`RecurringRule.amountVaries`), which is a bill and not an estimate. It spends what each
-    plan has left this month, then each later month's plan less what's scheduled in its categories, a week at a time
-    and dated the first day of each week, from the account the estimate used (otherwise chequing). When the Budget
-    says you're ahead of pace, the rest of this month is spent at your pace instead, if that's more. Plans a year out
-    and more rise with inflation. `BudgetEngine.cashCheck` compares chequing's lowest point with its low-balance alert
-    and works out how much less to plan this month to stay above it, and `planEffect` shows what a plan you're typing
-    does to the lowest point.
+    spending estimates on Scheduled (`BudgetEngine.estimatesReplaced` works out which, and `Projection.budgetSpending`
+    says which it stands in for): repeating ones running today, with no category or a day-to-day one. One-time
+    estimates, ones on a few set dates, ones that start later and ones filed under Bills or Set aside stay in the
+    forecast. So does a bill whose amount varies (`RecurringRule.amountVaries`), which is a bill and
+    not an estimate. Any repeating expense still forecast on top of the plans that looks like day-to-day spending (an
+    estimate, or with no category or a day-to-day one) is listed in `BudgetSpending.countedOnTop` with the tests it
+    fails (`CountedOnTop`: not an estimate, filed under a category that isn't day to day, starts later), and Scheduled
+    says why on its row. One filed under a day-to-day plan is spent out of that plan, so it's listed only when it comes
+    to more than the plan by itself. A bill with no category whose lines are all filed under bills isn't listed, nor
+    is one that has ended with a last payment still to come. `AppData.letBudgetPlan` makes the change that lets the plans replace it;
+    `RecurringRule.keptWithBudget` is "Keep both", which stops it being listed. It spends
+    what each plan has left this month, then each later month's plan less what's scheduled in its categories, a week
+    at a time and dated the first day of each week, from the account the estimate used (otherwise chequing). While a
+    month's plans come to less than the estimates they replace, a month, the forecast also spends the difference, on
+    its own "Not planned yet" line, less what's spent or scheduled day to day outside the plans that month, so the
+    month comes to the estimate (each estimate valued on the first of the month, grown as it's set to rise, and not
+    counting transfers into savings). Lowering or pausing the estimate is how you say the plans are the whole story. A
+    later month with no plan of its own spends the estimates themselves, as it will once it comes and still has none;
+    one planned at nothing on purpose (`Category.monthPlans`) spends nothing. When the Budget says you're ahead of
+    pace, the rest of this month is spent at your pace instead, if that's more. Plans a year out and more rise with
+    inflation. `BudgetEngine.cashCheck` compares chequing's lowest point with its
+    low-balance alert and works out how much less to plan this month to stay above it (planning less can't take off
+    what's not planned yet, so then it says that instead), and `planEffect` shows what a plan you're typing does to
+    the lowest point.
   - `MortgageSplitter`: each regular mortgage payment, once it's recorded (marked paid, recorded automatically or imported),
     is split into Interest, Principal and Property tax lines (`AppData.splitMortgagePayments`). The split comes from
     the bank's own numbers when the mortgage statement shows the balance before and after the payment. Otherwise
@@ -135,6 +165,10 @@ Paths are from the repository's top folder.
     the AI app when it changes) and tool calls, each carrying the relay version and the AI app's name.
     `AssistantClient` tidies that name for the banner ("Claude marked…", or "An assistant…" when none is given).
   - `Inbox`: the folder beside the data file that older connectors used; the app still imports from it.
+  - `FieldNumber`: numbers in the app's fields, shown in the Mac's number format and read back in it (`45,90` in French
+    Canada). Files keep their own format whatever the Mac's, so the importers don't use it.
+  - `DataUndo`: the way back for an Undo that puts all the data back (`Store.notify(_:undoingTo:)`), and whether it's
+    still safe: the banner offers it only until something else changes the data.
   - `Seed`: the empty file a new profile starts from.
 - `Sources/Financy`: the SwiftUI app, one file per screen. `DesignSystem.swift` holds the colours (light and
   dark), type scale, spacing and shared pieces such as rows, fields and money text; screens use only those.
@@ -148,11 +182,16 @@ Everything is saved in one file, `~/Library/Application Support/Finances/finance
 version is kept as `finances.backup.json`. Nothing connects to a bank, except Wealthsimple once you sign in (below).
 
 How balances work: each account has a known balance as of a date (from a statement with a running balance, or
-set by hand with Update balance). Today's balance is that plus every transaction dated after it, plus any entry
-typed in after the balance was set and dated up to a week before it (older ones were already in that balance). When a statement arrives, its row replaces a matching typed-in entry
+set by hand with Update balance). The recorded balance today is that plus every transaction dated after it, plus any entry
+typed in after the balance was set and dated up to a week before it (older ones were already in that balance). The
+screens and the assistant's tools show the forecast's balance at the end of today, which also counts what's still
+expected today; an account the forecast doesn't cover shows the recorded balance (`AppData.balanceToday`). When a statement arrives, its row replaces a matching typed-in entry
 (same account and amount, within a week), keeping how you filed it. A recurring item can be set to record itself:
-on launch and when the date changes, each occurrence that's due is recorded once as scheduled (`Manual.autoRecord`). Manual changes live in
-`Sources/FinanceCore/Manual.swift` and `Sources/Financy/ManualViews.swift`.
+on launch and when the date changes, each occurrence that's due is recorded once as scheduled (`Manual.recordDue`). After a while away
+that's everything due since the app was last open (`AppData.autoRecordedThrough`), each on its own date, as if it had
+been opened every day. It doesn't go further back, because an item may have been paused or on another schedule then.
+Manual changes live in `Manual.swift` and `ManualEdit.swift` in `Sources/FinanceCore`, and their sheets in
+`Sources/Financy/ManualViews.swift`.
 
 A transaction says which scheduled payment it stands for by the item and its scheduled date, and a skipped payment is
 saved by its date. A schedule can put two payments on one date: "twice a month" on the 30th and the last day does in
@@ -307,8 +346,10 @@ A job with no last day is counted for life, which makes any plan last, so the sc
 
 There's one engine, the day-by-day balance pass in `Projection.swift`. Whatever it takes out of an account, it asks
 `MoneyOut` for, which applies the yearly minimum and maximum and the tax held back; looking a month ahead asks a copy.
+The plan stops on `RetirementPlan.endDay`, the birthday after the age you plan to (or after today's age once you've
+reached it): Play, the gaps, the suggested transfers, "money lasts" and the headline's "runs out" all stop there.
 Every year on the screen is read from the same forecast as Cash flow, run on to the age you plan to, and turned into
-today's dollars at the plan's inflation:
+today's dollars at the plan's inflation (`RetirementPlan.inflationFactor`):
 
 - **Jobs and other income** run until their own end dates. A job's pay counts as work at its gross. Its own tax
   came off each pay, so in the April settlement it only sets the bracket the rest falls in.

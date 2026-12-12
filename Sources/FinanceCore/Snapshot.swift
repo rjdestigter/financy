@@ -279,7 +279,7 @@ public enum SnapshotEngine {
         }
 
         // Each day, and the cash accounts' low points.
-        let cash = data.accounts.filter { $0.kind.isCash && $0.includeInCash }
+        let cash = data.accounts.filter(\.countsAsCashOnHand)
         func cashTotal(_ i: Int) -> Cents? {
             let vals = cash.compactMap { daily[$0.id]?[i] }
             return vals.isEmpty ? nil : vals.reduce(0, +)

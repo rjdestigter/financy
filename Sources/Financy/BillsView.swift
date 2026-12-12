@@ -606,14 +606,14 @@ struct NumberField: View {
             .onAppear { text = render(value) }
             .onChange(of: value) { _, v in if !focused { text = render(v) } }
             .onChange(of: text) { _, t in
-                guard focused, let v = Double(t.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces)) else { return }
+                guard focused, let v = FieldNumber.read(t) else { return }
                 if v != value { value = v }
             }
             .onChange(of: focused) { _, f in if !f { text = render(value) } }
             .inputChrome(focused: focused)
     }
 
-    func render(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never)) }
+    func render(_ v: Double) -> String { FieldNumber.text(v, decimals: 0...digits) }
 }
 
 // MARK: - Adding a bill
@@ -629,6 +629,8 @@ struct BillDraft: Identifiable {
     var readings: [UUID: Double]
     var lines: [LineDraft]
     var note: String
+    /// The bill's PDF. The sheet doesn't show it; it's kept so saving doesn't drop it from the bill.
+    var document: String?
 
     /// A new bill, with the template's lines estimated for the next payment, to overwrite with the real figures.
     static func new(for r: RecurringRule, today: Day) -> BillDraft {
@@ -643,13 +645,15 @@ struct BillDraft: Identifiable {
     static func edit(_ b: Bill, of r: RecurringRule) -> BillDraft {
         BillDraft(ruleID: r.id, billID: b.id, isNew: false, date: b.date, from: b.from, to: b.to,
                   readings: Dictionary(uniqueKeysWithValues: b.readings.map { ($0.meterID, $0.amount) }),
-                  lines: b.lines.map(LineDraft.init), note: b.note)
+                  lines: b.lines.map(LineDraft.init), note: b.note, document: b.document)
     }
 
     var bill: Bill {
-        Bill(id: billID, date: date, from: from, to: to,
-             readings: readings.map { MeterReading(meterID: $0.key, amount: $0.value) }.sorted { $0.meterID.uuidString < $1.meterID.uuidString },
-             lines: lines.filter { !$0.isBlank }.map(\.item), note: note)
+        var b = Bill(id: billID, date: date, from: from, to: to,
+                     readings: readings.map { MeterReading(meterID: $0.key, amount: $0.value) }.sorted { $0.meterID.uuidString < $1.meterID.uuidString },
+                     lines: lines.filter { !$0.isBlank }.map(\.item), note: note)
+        b.document = document
+        return b
     }
 }
 
@@ -729,17 +733,12 @@ struct BillSheet: View {
 }
 
 extension Store {
-    /// Changes the data, with Undo in the banner when `message` is given.
+    /// Changes the data, with Undo in the banner when `message` is given (until something else changes it).
     func change(_ message: String? = nil, _ f: (inout AppData) -> Void) {
         let before = data
         var copy = data
         f(&copy)
         data = copy
-        if let message {
-            notify(message) { [weak self] in
-                self?.data = before
-                self?.message = nil
-            }
-        }
+        if let message { notify(message, undoingTo: before) }
     }
 }

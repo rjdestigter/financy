@@ -28,7 +28,8 @@ Every transaction and scheduled item in date order, with each account's running 
 - Totals for today, coming in, going out, and the lowest point in the range.
 - One account or all of them, with transfers shown or hidden.
 - On a chequing account or card, a line says where the forecast's day-to-day spending comes from: your budget's
-  plan, or your spending estimate.
+  plan, or your spending estimate. While your plans come to less than your estimate, it says how much of the
+  estimate is still counted.
 
 ## Calendar
 
@@ -53,7 +54,18 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
 - Dates move off weekends and your province's holidays the way banks and payroll move them: to the business day
   before or after, as you choose.
 - Spending estimates, such as groceries, are kept apart from fixed bills. Once you plan day-to-day spending on the
-  Budget, the forecast spends your plan instead.
+  Budget, the forecast spends your plan instead. Until your plans add up to the estimate, it still spends the rest
+  of the estimate, as "Not planned yet": plan $20 of a $650-a-month estimate, and the other $630 is still counted.
+  Lower or pause the estimate when your plans are the whole story. A month with no plan of its own spends the
+  estimate; a month you plan at nothing spends nothing.
+- Your plans stand in only for estimates that repeat, are running today, and have no category or a day-to-day one.
+  Once you've planned day-to-day spending, any other repeating expense that looks like everyday spending (ticked as
+  an estimate, or with no category or a day-to-day one) says why it's still counted on top of your budget, such as
+  "Counted on top of your budget: filed under Phone, a bill" or "…: starts Dec 14". **Let the Budget Plan This**
+  ticks it as an estimate, starts it today, or files it under a day-to-day category you pick, whichever it needs, and
+  the forecast leaves it out at once. **Keep Both** keeps counting it and stops asking; untick "Count it on top of my
+  budget without asking" on the item to be asked again. A payment filed under a day-to-day plan is spent out of that
+  plan first, so it's only pointed out when it comes to more than the plan by itself.
 - A bill that isn't the same each time, such as hydro, is still a bill. Tick **This is about what it comes to** and a
   payment near its amount on your statement still matches. Bills found in your downloads have it ticked for you.
 - Pay worked out on the Pay screen shows what its next deposit will be.
@@ -71,12 +83,18 @@ One number to work from: what's yours to spend this month, and how much of it is
 - A chart and a sentence say whether spending is on pace, and about how much a week gets you to the end of the month.
 - Each day-to-day category has a bar, with a tick where you'd be on pace today. Click a planned amount to change it,
   with what you spent in past months to go by.
+- **Add a category** under the day-to-day list adds one without leaving the Budget: give it a name, the group it goes
+  in (or none, for a group of its own) and, if you like, what to plan a month. With no plan, a category inside a
+  planned group shares the group's plan. A category in a group marked irregular is set aside instead, and the
+  Budget says so before you add it. **Edit categories** opens Settings at Categories, to rename, move or archive one.
 - When a category goes over, cover it from one with room, or from next month.
 - Money set aside for costs that come once or twice a year builds up in pots, which say when they'll fall short.
-- Spending with no category yet is counted, with last time's category offered.
+- Spending with no category yet is counted, with last time's category offered, and so are scheduled payments with no
+  category.
 - Close a month to choose where what was left goes, or switch to until payday.
 - Cash flow and the Calendar spend your plan, so changing a plan moves your forecast balance. While you type a plan,
   you see what it does to your chequing account's lowest point. If the plan would take the account under its
   low-balance alert, the Budget says by how much, and one click plans that much less for the month. When you're
-  spending faster than planned, the forecast spends at your pace instead, so it never looks better than you're doing.
+  spending faster than planned, the forecast spends at your pace instead, and while your plans come to less than
+  your spending estimate it spends the estimate, so it never looks better than you're doing.
 - New to budgeting? Build a budget from what you spent in the last three months.

@@ -107,6 +107,11 @@ public struct RetirementPlan: Codable, Hashable, Sendable {
     public func birthday(_ age: Int) -> Day {
         Day(birth.year + age, birth.month, min(birth.day, Day.daysIn(birth.year + age, birth.month)))
     }
+    /// The last year of age the plan runs through: the age you plan to, or today's age once you've reached it.
+    public func lastAge(today: Day) -> Int { max(lifeExpectancy, age(on: today)) }
+    /// Where the plan stops: the birthday after `lastAge`. Play, planGaps, suggestTransfers, moneyLasts and the
+    /// forecast's runsOut all stop here. (`retirementProjectionMonths` and the screens' `lastAge` are other rules.)
+    public func endDay(today: Day) -> Day { birthday(lastAge(today: today) + 1) }
     public var retireDay: Day { retireDate ?? birthday(retireAge) }
     /// The day the home's sold.
     public func saleDay(_ hs: HomeSale) -> Day { hs.date ?? birthday(hs.age) }
@@ -815,10 +820,7 @@ extension AppData {
         let rules = plan.rules
         // Today's dollars, so this year's brackets and amounts.
         let taxTables = PayrollTables.year(today.year, settings.home)
-        let infl = plan.inflation
-        func factor(_ d: Day) -> Double { pow(1 + infl, max(0, Double(today.days(until: d)) / 365.25)) }
-        /// Today's dollars on a day: what inflation will have done by then.
-        func deflate(_ c: Cents, on d: Day) -> Cents { Cents((Double(c) / factor(d)).rounded()) }
+        func deflate(_ c: Cents, on d: Day) -> Cents { plan.inTodaysDollars(c, on: d, today: today) }
         let age = plan.age(on: today)
         let retireDay = max(plan.retireDay, today)
         let potAccounts = retirementAccounts(plan)
@@ -884,7 +886,7 @@ extension AppData {
         }
 
         // Each year from the forecast's items, by your age on the day.
-        let last = max(age, plan.lifeExpectancy)
+        let last = plan.lastAge(today: today)
         var years: [RetirementYear] = (age...last).map { RetirementYear(age: $0, year: plan.birthday($0).year) }
         // On each person's own return: yours, then your partner's.
         var taxable = [[Double]](repeating: [0, 0], count: years.count), pensionIncome = taxable, oasBy = taxable
@@ -1014,7 +1016,7 @@ extension AppData {
         // A steady amount from savings on the day you retire to the age you plan to, at their own rates above inflation.
         let start = Double(pots.reduce(0) { $0 + $1.atRetirement })
         let rate = start > 0 ? pots.reduce(0.0) { $0 + Double($1.atRetirement) * $1.rate } / start : 0
-        let rr = (1 + rate) / (1 + infl) - 1
+        let rr = (1 + rate) / (1 + plan.inflation) - 1
         let n = Double(max(1, plan.lifeExpectancy - plan.age(on: retireDay) + 1))
         let yearly = rr == 0 ? start / n : start * rr / (1 - pow(1 + rr, -n)) / (1 + rr)
         let steady = Cents((yearly / 12 / 1_000).rounded()) * 1_000
@@ -1041,18 +1043,18 @@ extension AppData {
         var out = forecast
         out.cashAccounts = cashAccounts.filter { $0.kind != .creditCard }.map(\.name)
         out.everyday = everydayAccount(plan)?.name
-        let end = plan.birthday(last + 1)
+        let end = plan.endDay(today: today)
         out.runsOut = p.shortfalls.first { $0 < end }
         if let first = out.runsOut {
             // Back once three months go by without a short day (the home's sold, or a pension's started). A few good
             // days after money lands, with the next bill sinking it again, isn't back.
             let stop = min(end, p.through)
-            var last = first
-            for day in p.shortfalls.sorted() where day > last && day < stop {
-                if last.days(until: day) > 90 { break }
-                last = day
+            var lastShort = first
+            for day in p.shortfalls.sorted() where day > lastShort && day < stop {
+                if lastShort.days(until: day) > 90 { break }
+                lastShort = day
             }
-            if last.adding(days: 90) < stop { out.backAt = plan.age(on: last.adding(days: 1)) }
+            if lastShort.adding(days: 90) < stop { out.backAt = plan.age(on: lastShort.adding(days: 1)) }
         }
         return out
     }

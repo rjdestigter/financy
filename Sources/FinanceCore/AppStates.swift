@@ -105,7 +105,7 @@ public enum AppStates {
     /// What the app does to a data file when it opens it, before anything is shown.
     public static func open(_ data: inout AppData, today: Day) {
         _ = data.bringUpToDate(today: today)
-        _ = Manual.autoRecord(in: &data, projection: ProjectionEngine.project(data, today: today), today: today)
+        Manual.recordDue(in: &data, today: today)
     }
 
     /// The facts every state with data shares, written as the screens write them: each cash account's and card's
@@ -113,11 +113,10 @@ public enum AppStates {
     /// and when the mortgage is paid off. Money and month names follow the Mac's language, as on screen.
     static func facts(_ data: AppData, today: Day) -> [AppState.Fact] {
         let p = ProjectionEngine.project(data, today: today)
-        func now(_ a: Account) -> Cents { p.daily[a.id]?.first?.balance ?? ProjectionEngine.currentBalance(a, data.transactions, today: today) }
         var out: [AppState.Fact] = []
         // Every cash account and card, whether or not it counts toward cash on hand: Cash flow lists them all.
         for a in data.accounts where a.kind.isCash || a.kind == .creditCard {
-            out.append(.init(screen: "cashFlow", label: "\(a.name), Today", value: Money.format(now(a))))
+            out.append(.init(screen: "cashFlow", label: "\(a.name), Today", value: Money.format(data.balanceToday(a, p, today: today))))
         }
         // Overview follows the first chequing account.
         let days = data.settings.lookAheadDays
