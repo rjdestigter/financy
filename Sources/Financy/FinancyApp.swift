@@ -58,7 +58,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Running from a plain executable needs this to get a Dock icon and focus.
         NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
+        if !Self.opensInBackground { NSApp.activate(ignoringOtherApps: true) }
+    }
+    /// A test copy opened with FINANCES_BACKGROUND=1 stays behind the app in front, so a check or a picture of a
+    /// screen doesn't take it over. Only a copy on its own data file (FINANCES_DATA); the app itself always comes forward.
+    @MainActor static var opensInBackground: Bool {
+        Store.testFile != nil && ProcessInfo.processInfo.environment["FINANCES_BACKGROUND"] == "1"
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
