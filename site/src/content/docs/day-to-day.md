@@ -105,5 +105,6 @@ One number to work from: what's yours to spend this month, and how much of it is
   stays: every day-to-day plan goes back to nothing from this month on, months you planned on their own included.
   Categories, transactions, scheduled payments, bills, money set aside, plans for past months and **Spend from**
   stay as they are. Cash flow and the Calendar go back to your spending estimate on Scheduled. With no estimate
-  running, they'd have no day-to-day spending at all and look better than they should, so the Budget says so
-  before you clear. Undo in the banner brings every plan back.
+  running (or only one filed under a bill), they'd have no day-to-day spending at all and look better than they
+  should, so the Budget says so before you clear. Money you moved into this month's plans by covering or closing a
+  month stays on them. Undo in the banner brings every plan back.

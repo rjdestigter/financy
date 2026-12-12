@@ -65,7 +65,9 @@ Paths are from the repository's top folder.
     to day, as `setBasePlan` keeps it. Nothing else changes: not categories, transactions, scheduled items, bills,
     set-asides or `Settings.budgetAccountID`, nor the budget book, whose adjustments add up to nothing across months
     and some belong to closed months, so a plan covering moved money into this month keeps that much. It's one change,
-    so the banner's Undo puts every plan back.
+    so the banner's Undo puts every plan back. Before you clear, the Budget says what the forecast will spend
+    instead (`BudgetEngine.afterClearing`, on a cleared copy): what covering left on the plans, the estimates the
+    plans stood in for, or nothing, when no estimate with no category or a day-to-day one is running.
   - `BudgetForecast`: once this month has day-to-day plans, the forecast spends them in place of the repeating
     spending estimates on Scheduled (`BudgetEngine.estimatesReplaced` works out which, and `Projection.budgetSpending`
     says which it stands in for): repeating ones running today, with no category or a day-to-day one. One-time

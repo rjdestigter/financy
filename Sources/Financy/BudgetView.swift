@@ -415,13 +415,21 @@ struct BudgetView: View {
 
     // MARK: Clearing
 
-    /// What the forecast spends day to day once the plans are gone: the spending estimates on Scheduled, or nothing.
+    /// What the forecast spends day to day once the plans are gone: what covering left on them, the spending estimates
+    /// on Scheduled, or nothing.
     var afterClearing: String {
-        let estimate = store.data.dayToDayPerMonth(today: store.today)
-        return estimate > 0
-            ? "Cash flow and the Calendar go back to your \(dollars(estimate))-a-month spending estimate on Scheduled."
-            : "There's no spending estimate running on Scheduled, so Cash flow and the Calendar will have no day-to-day "
-                + "spending and look better than they should. Build a new budget, or add an estimate on Scheduled."
+        var cleared = store.data
+        cleared.clearDayToDayPlans(from: store.today)
+        switch BudgetEngine.afterClearing(cleared, today: store.today) {
+        case .stillPlanned(let left):
+            return "What covering and closing moved into this month's plans stays on them, so Cash flow and the Calendar "
+                + "keep following your budget for that \(dollars(left))."
+        case .estimates(let perMonth):
+            return "Cash flow and the Calendar go back to your \(dollars(perMonth))-a-month spending estimate on Scheduled."
+        case .nothing:
+            return "There's no day-to-day spending estimate running on Scheduled, so Cash flow and the Calendar will have no "
+                + "day-to-day spending and look better than they should. Build a new budget, or add an estimate on Scheduled."
+        }
     }
 
     var clearMessage: String {

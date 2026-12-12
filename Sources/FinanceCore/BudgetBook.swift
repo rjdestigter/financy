@@ -247,3 +247,25 @@ extension AppData {
         return ids
     }
 }
+
+/// What the forecast spends day to day once the day-to-day plans are cleared, for "Clear my budget" to say first.
+public enum AfterClearing: Hashable, Sendable {
+    /// Still the budget: what covering and closing moved into this month's plans stays on them, this much.
+    case stillPlanned(Cents)
+    /// The spending estimates the plans stood in for, this much a month.
+    case estimates(Cents)
+    /// Nothing: no spending estimate with no category or a day-to-day one is running, so the forecast has no
+    /// day-to-day spending and looks better than it should.
+    case nothing
+}
+
+extension BudgetEngine {
+    /// What the forecast spends day to day with `cleared`, data whose day-to-day plans `clearDayToDayPlans` cleared.
+    public static func afterClearing(_ cleared: AppData, today: Day) -> AfterClearing {
+        let p = ProjectionEngine.project(cleared, today: today, months: 1)
+        if let s = p.budgetSpending { return .stillPlanned(s.plannedThisMonth) }
+        let b = month(cleared, projection: p, month: today)
+        let perMonth = estimatesReplaced(cleared, budget: b, today: today).reduce(0) { $0 + ($1.perMonth(on: today) ?? 0) }
+        return perMonth > 0 ? .estimates(perMonth) : .nothing
+    }
+}

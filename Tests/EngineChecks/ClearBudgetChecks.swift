@@ -76,6 +76,7 @@ struct ClearBudgetChecks {
         let p = ProjectionEngine.project(after, today: today)
         expect(p.budgetSpending == nil && p.items.contains { $0.source == .rule(estimate) } && !p.items.contains { $0.source == .budget },
                "the estimate is the forecast's spending again")
+        expect(BudgetEngine.afterClearing(after, today: today) == .estimates(15_000 * 52 / 12), "the Budget names the estimate")
         let b = BudgetEngine.month(after, projection: p, month: today)
         expect(b.dayToDayPlanned == 0, "\(b.dayToDayPlanned)")
         expect(b.allNodes.first { $0.id == h.hobbies }?.kind == .dayToDay)
@@ -101,21 +102,20 @@ struct ClearBudgetChecks {
         expect(key(restored) == key(before), "the forecast is back")
     }
 
-    /// With no spending estimate running, or one that's paused, clearing leaves the forecast with no day-to-day
-    /// spending at all, which the Budget says before you clear (`dayToDayPerMonth`).
+    /// With no spending estimate running, one that's paused, or one filed under a bill, clearing leaves the forecast
+    /// with no day-to-day spending at all, which the Budget says before you clear (`BudgetEngine.afterClearing`).
     func withoutAnEstimate() {
         let (h, estimate) = household()
-        var none = h.data, paused = h.data
+        var none = h.data, paused = h.data, underABill = h.data
         none.rules.removeAll { $0.id == estimate }
         paused.rules[paused.rules.firstIndex { $0.id == estimate }!].isActive = false
-        expect(h.data.dayToDayPerMonth(today: today) == 15_000 * 52 / 12)
-        for var d in [none, paused] {
-            expect(d.dayToDayPerMonth(today: today) == 0, "nothing to go back to")
+        underABill.rules[underABill.rules.firstIndex { $0.id == estimate }!].categoryID = h.phone
+        for var d in [none, paused, underABill] {
             expect(ProjectionEngine.project(d, today: today).budgetSpending != nil)
             d.clearDayToDayPlans(from: today)
+            expect(BudgetEngine.afterClearing(d, today: today) == .nothing, "nothing to go back to")
             let p = ProjectionEngine.project(d, today: today)
-            expect(p.budgetSpending == nil && !p.items.contains { $0.source == .budget || $0.source == .rule(estimate) },
-                   "no day-to-day spending")
+            expect(p.budgetSpending == nil && !p.items.contains { $0.source == .budget }, "no day-to-day spending from the budget")
         }
     }
 
@@ -132,6 +132,8 @@ struct ClearBudgetChecks {
         // Only what was moved is left on each plan: Groceries +40, Fun −40 and +60.
         expect(after.planned(after.category(h.groceries)!, in: today) == 4_000)
         expect(after.planned(after.category(h.fun)!, in: today) == 2_000)
+        // So the forecast still follows the budget for those $60, and the Budget says so before you clear.
+        expect(BudgetEngine.afterClearing(after, today: today) == .stillPlanned(6_000), "\(BudgetEngine.afterClearing(after, today: today))")
     }
 
     /// On the demo household: everything day to day is cleared, and past months and bills keep theirs.
