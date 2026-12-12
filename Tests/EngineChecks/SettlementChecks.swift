@@ -252,10 +252,12 @@ struct SettlementChecks {
         expect(lines == ["Interest 54868", "Principal 80132", "Property tax 25000"], "\(lines)")
         // The one from savings isn't split.
         expect(mine.first?.lines == nil, "\(String(describing: mine.first?.lines))")
-        // Asked as the second of the date, it would carry none.
+        // Asked as the first of the date it carries the interest; as the second, which counting among all matches
+        // would make it, none.
         let cal = BusinessCalendar(years: 2023...2028, settings: d.settings)
         let splitter = MortgageSplitter(d.mortgage!, transactions: d.transactions, calendar: cal, through: due)
-        expect(splitter.split(nominal: due, turn: 1, amount: 160_000, paid: due).interest == 54_868)
+        let interest = [1, 2].map { splitter.split(nominal: due, turn: $0, amount: 160_000, paid: due).interest }
+        expect(interest == [54_868, 0], "\(interest)")
     }
 
     /// Rule 4: a payment that arrives for a skipped occurrence wins: it's matched and the skip sits behind it. With no
@@ -340,6 +342,47 @@ struct SettlementChecks {
         expect(both(p) == [200_000, 300_000], "nothing more moves: \(both(p))")
         Manual.unskip(rule: r.id, nominal: day, in: &d)
         expect(both(forecast(d, today)) == [0, 500_000], "put back")
+
+        // An as-needed top-up: chequing $3,000 with a $3,000 cushion, $10,000 of bills on 20 Jan, and savings that top
+        // it up on 4 Jan.
+        var n = Seed.blank(today: today)
+        let chq = n.accounts[0].id
+        n.accounts[0].balance = 300_000
+        n.accounts[0].balanceDate = today.adding(days: -1)
+        n.accounts[0].interestRate = 0
+        var sav = Account(name: "Savings", kind: .savings, balance: 5_000_000, balanceDate: today.adding(days: -1))
+        sav.interestRate = 0
+        n.accounts.append(sav)
+        let jan = Schedule(.monthly(.day(4)), start: Day(2027, 1, 1), end: .on(Day(2027, 1, 31)))
+        n.rules.append(RecurringRule(name: "Bills", direction: .expense, amount: .fixed(1_000_000),
+                                     schedule: Schedule(.monthly(.day(20)), start: Day(2027, 1, 1), end: .on(Day(2027, 1, 31))), accountID: chq))
+        var top = RecurringRule(name: "Top up", direction: .transfer, amount: .fixed(0), schedule: jan, accountID: sav.id, toAccountID: chq)
+        top.asNeeded = true
+        n.rules.append(top)
+        var plan = RetirementPlan(birth: Day(1970, 1, 1), retireAge: 60, lifeExpectancy: 90, cppAt65: 0, cppStartAge: 70, oasStartAge: 70,
+                                  yearsInCanada: 0)
+        plan.inflation = 0
+        plan.moves = AutoMoves(cushion: 300_000, extraInto: sav.id)
+        n.retirement = plan
+        let topDay = Day(2027, 1, 4), afterBills = Day(2027, 1, 21)
+        func topUps(_ items: [ProjectedItem]) -> [Cents] { items.filter { $0.source == .rule(top.id) && $0.nominal == topDay }.map(\.amount) }
+        p = forecast(n, today, months: 2)
+        expect(topUps(p.items) == [-1_000_000] && p.balance(chq, on: afterBills) == 300_000,
+               "it tops up $10,000: \(topUps(p.items)), chequing \(p.balance(chq, on: afterBills) ?? 0)")
+        // $4,000 of it moved early: matched to the 4th, and the forecast still moves the other $6,000 then.
+        guard let it = p.items.first(where: { $0.source == .rule(top.id) }), var early = Manual.entry(for: it, in: n, today: today)
+        else { return expect(false, "the top-up is forecast") }
+        early.amount = 400_000
+        record(early, &n)
+        expect(n.transactions.first?.fulfills == topDay, "\(seen(n.transactions))")
+        p = forecast(n, today, months: 2)
+        expect(topUps(p.items) == [-600_000] && p.balance(chq, on: afterBills) == 300_000,
+               "matched, still forecast: \(topUps(p.items)), chequing \(p.balance(chq, on: afterBills) ?? 0)")
+        // Skipped, though the match holds the date's first turn: nothing more moves.
+        Manual.skip(rule: top.id, nominal: topDay, in: &n)
+        p = forecast(n, today, months: 2)
+        expect(topUps(p.items).isEmpty && topUps(p.skipped).count == 1 && p.balance(chq, on: afterBills) == -300_000,
+               "skipped: \(topUps(p.items)) \(topUps(p.skipped)), chequing \(p.balance(chq, on: afterBills) ?? 0)")
     }
 
     /// Rule 7: a typed-in transaction is matched against every transaction; a statement's row only against statement
@@ -605,14 +648,15 @@ struct SettlementChecks {
         let cheq = Account(name: "Chequing", kind: .chequing, balance: 400_000, balanceDate: asOf)
         let sav = Account(name: "Savings", kind: .savings, balance: 1_000_000, balanceDate: asOf)
         let util = FinanceCore.Category(name: "Utilities", group: "Bills"), rent = FinanceCore.Category(name: "Rent", group: "Housing")
+        let salary = FinanceCore.Category(name: "Salary", group: "Income", isIncome: true)
         func monthly(_ day: Int) -> Schedule { Schedule(.monthly(.day(day)), start: Day(2026, 1, 1)) }
         var hydro = RecurringRule(name: "Hydro", direction: .expense, amount: .fixed(11_000), schedule: monthly(28), accountID: cheq.id,
                                   categoryID: util.id)
         hydro.bill = BillTemplate(lines: [BillLine(name: "Energy", basis: .fixed, categoryID: util.id, fixed: 8_000),
                                           BillLine(name: "Delivery", basis: .fixed, categoryID: util.id, fixed: 3_000)])
-        let d = AppData(accounts: [cheq, sav], categories: [util, rent], rules: [
+        let d = AppData(accounts: [cheq, sav], categories: [util, rent, salary], rules: [
             RecurringRule(name: "Pay", direction: .income, amount: .fixed(250_000), schedule: Schedule(.twiceMonthly(.day(15), .last), start: Day(2026, 1, 1)),
-                          accountID: cheq.id),
+                          accountID: cheq.id, categoryID: salary.id),
             RecurringRule(name: "Rent", direction: .expense, amount: .fixed(180_000), schedule: monthly(1), accountID: cheq.id, categoryID: rent.id),
             hydro,
             RecurringRule(name: "To savings", direction: .transfer, amount: .fixed(20_000), schedule: monthly(27), accountID: cheq.id, toAccountID: sav.id),
@@ -632,6 +676,7 @@ struct SettlementChecks {
                 return CashFlowLedger.MonthTotals(rows).net
             }
         }
+        expect(month(d, base, today)[1] > 0, "the budget counts the pay as income")
         for it in open {
             // Matched on its own day, for its own amount.
             let on = it.date
