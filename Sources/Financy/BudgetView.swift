@@ -414,6 +414,10 @@ struct BudgetView: View {
                 Text("Spend from").font(Typo.body).foregroundStyle(Palette.ink)
                 Picker("Spend from", selection: selection) {
                     if current == nil { Text("Choose an account").tag(UUID?.none) }
+                    // Financy's pick can be an account spending can't be chosen from, when the estimate is on one.
+                    if let c = current, let a = store.data.account(c), !accounts.contains(where: { $0.id == c }) {
+                        Text(a.name).tag(Optional(c)).selectionDisabled()
+                    }
                     ForEach(accounts) { a in Text(a.name).tag(Optional(a.id)) }
                 }
                 .menuField().fixedSize()
