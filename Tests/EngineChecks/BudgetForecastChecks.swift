@@ -33,6 +33,8 @@ struct BudgetForecastChecks {
         expect(spending(p, in: today) == s.leftThisMonth, "\(spending(p, in: today))")
         let first = p.items.first { $0.source == .budget }
         expect(first?.date == Day(2026, 12, 10), "the balance is as of today, so this week starts tomorrow: \(String(describing: first?.date))")
+        // Named for the budget, so it can't be taken for a scheduled estimate of the same name.
+        expect(first?.name == "Budget: day to day", "\(String(describing: first?.name))")
         // January: each plan, less the class that's scheduled.
         expect(spending(p, in: Day(2027, 1, 1)) == 110_000 - 4_500, "\(spending(p, in: Day(2027, 1, 1)))")
         // Plans rise with inflation only from a year out.

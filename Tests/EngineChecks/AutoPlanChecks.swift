@@ -274,7 +274,7 @@ struct AutoPlanChecks {
         expect(cash.allSatisfy { $0 > 500_000 && $0 < 3_000_000 }, "about the comfortable amount: \(cash.map { $0 / 100 })")
         expect(p.shortfalls.isEmpty && d.planGaps(plan, today: today, projection: p).isEmpty, "never short, and nothing piles up")
         // Spending carries on by its own dates after work stops, and more starts then.
-        expect(p.items.contains { $0.name == "Day-to-day spending" && $0.date >= Day(2060, 1, 1) })
+        expect(p.items.contains { $0.source == .budget && $0.date >= Day(2060, 1, 1) }, "day-to-day spending carries on")
         expect(p.items.contains { $0.name.hasPrefix("Extra spending") && $0.date == Day(2049, 5, 1) }, "\(d.rules.filter { $0.name.hasPrefix("Extra") }.map { "\($0.name) \($0.schedule.start)" })")
     }
 }

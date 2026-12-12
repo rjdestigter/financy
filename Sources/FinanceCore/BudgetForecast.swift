@@ -363,7 +363,7 @@ extension ProjectionEngine {
         case (false, false): "Your budget's plan"
         case (false, true): "Your budget's plan and the rest of your estimate"
         }
-        return ProjectedItem(id: "budget|\(week)", date: day, nominal: week, name: "Day-to-day spending",
+        return ProjectedItem(id: "budget|\(week)", date: day, nominal: week, name: "Budget: day to day",
                              detail: what + ", spread over the weeks",
                              accountID: account, amount: -amount, toAccountID: nil, categoryID: nil, source: .budget,
                              isEstimate: true, isTransfer: false, isLate: false, movedReason: nil, lines: lines)
