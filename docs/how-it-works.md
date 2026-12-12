@@ -70,7 +70,8 @@ Paths are from the repository's top folder.
     is one that has ended with a last payment still to come. `AppData.letBudgetPlan` makes the change that lets the plans replace it;
     `RecurringRule.keptWithBudget` is "Keep both", which stops it being listed. It spends
     what each plan has left this month, then each later month's plan less what's scheduled in its categories, a week
-    at a time and dated the first day of each week, from the account the estimate used (otherwise chequing). While a
+    at a time and dated the first day of each week, from the account the estimate used (otherwise chequing), as
+    "Budget: day to day", so it isn't taken for an estimate with a name like the demo's "Day-to-day spending". While a
     month's plans come to less than the estimates they replace, a month, the forecast also spends the difference, on
     its own "Not planned yet" line, less what's spent or scheduled day to day outside the plans that month, so the
     month comes to the estimate (each estimate valued on the first of the month, grown as it's set to rise, and not

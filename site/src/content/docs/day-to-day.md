@@ -54,7 +54,8 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
 - Dates move off weekends and your province's holidays the way banks and payroll move them: to the business day
   before or after, as you choose.
 - Spending estimates, such as groceries, are kept apart from fixed bills. Once you plan day-to-day spending on the
-  Budget, the forecast spends your plan instead. Until your plans add up to the estimate, it still spends the rest
+  Budget, the forecast spends your plan instead, a week at a time, as **Budget: day to day** on Cash flow and the
+  Calendar, so it isn't taken for the estimate. Until your plans add up to the estimate, it still spends the rest
   of the estimate, as "Not planned yet": plan $20 of a $650-a-month estimate, and the other $630 is still counted.
   Lower or pause the estimate when your plans are the whole story. A month with no plan of its own spends the
   estimate; a month you plan at nothing spends nothing.
