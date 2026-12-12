@@ -196,3 +196,15 @@ extension AppData {
         transactions[i].needsReview = false
     }
 }
+
+extension AppData {
+    /// Sets a category's plan from `month` on, in place of every plan it had from then, months planned on their own
+    /// included. Months before it keep theirs.
+    public mutating func replacePlans(_ category: UUID, with base: Cents, from month: Day) {
+        setBasePlan(category, to: max(base, 0), month: month, onlyThisMonth: false)
+        guard let i = categories.firstIndex(where: { $0.id == category }) else { return }
+        let key = AppData.monthKey(month)
+        let earlier = (categories[i].monthPlans ?? [:]).filter { $0.key < key }
+        categories[i].monthPlans = earlier.isEmpty ? nil : earlier
+    }
+}
