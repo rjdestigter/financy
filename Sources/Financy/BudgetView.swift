@@ -312,6 +312,7 @@ struct BudgetView: View {
                     }
                 }
             }
+            spendFrom
             if planned == 0 && !rows.isEmpty && monthOffset >= 0 {
                 Card(fill: Palette.accSoft) {
                     Text("Nothing's planned for day to day yet").font(Typo.bodySemibold)
@@ -393,6 +394,34 @@ struct BudgetView: View {
                         AddCategoryPopover(month: b.month) { addingCategory = false }
                     }
             }
+        }
+    }
+
+    /// The account the forecast takes day-to-day spending from. It shows the app's pick until you choose one, and
+    /// then stays on yours whatever happens to the spending estimates on Scheduled.
+    @ViewBuilder var spendFrom: some View {
+        let accounts = store.data.accounts.filter(BudgetEngine.canSpendFrom)
+        if !accounts.isEmpty {
+            let current = BudgetEngine.spendingAccount(store.data, projection: store.projection)
+            let selection = Binding<UUID?>(get: { current }, set: { id in
+                guard let id, id != store.data.settings.budgetAccountID else { return }
+                store.change("Day-to-day spending comes out of \(store.accountName(id)) in the forecast.") {
+                    $0.settings.budgetAccountID = id
+                }
+            })
+            let chosen = current != nil && current == store.data.settings.budgetAccountID
+            HStack(spacing: 6) {
+                Text("Spend from").font(Typo.body).foregroundStyle(Palette.ink)
+                Picker("Spend from", selection: selection) {
+                    if current == nil { Text("Choose an account").tag(UUID?.none) }
+                    ForEach(accounts) { a in Text(a.name).tag(Optional(a.id)) }
+                }
+                .menuField().fixedSize()
+                Text(chosen ? "Cash flow and the Calendar take day-to-day spending from here."
+                     : "Financy's pick until you choose one. Then it stays, whatever you change on Scheduled.")
+                    .font(Typo.secondary).foregroundStyle(Palette.mute)
+            }
+            .help("The account Cash flow and the Calendar take your day-to-day plans from")
         }
     }
 
