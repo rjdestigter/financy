@@ -33,6 +33,10 @@ public struct BudgetNode: Identifiable, Hashable, Sendable {
     public var auto: AutoPlan?
     /// Where this category's own money shows on the Budget screen.
     public var kind: BudgetKind = .dayToDay
+    /// It has a plan of its own this month: a plan from this month on or before, a month planned on its own (at $0
+    /// too), or money covering moved into it. A day-to-day category without one, and with none above it to share, is
+    /// "not in your budget".
+    public var isPlanned = false
     public var fromBills: Bool { auto == .bills }
 
     public enum AutoPlan: Sendable { case bills, mortgage, payroll }
@@ -76,6 +80,18 @@ public struct BudgetEnvelope: Identifiable, Hashable, Sendable {
     public var left: Cents { planned - spent - scheduled }
     /// How many categories inside it share its plan.
     public var sharing: Int { categories.count - 1 }
+    /// A plan on the Budget's list, rather than categories under "Not in your budget".
+    public var inBudget: Bool { node.isPlanned }
+}
+
+/// The day-to-day categories with no plan of their own this month and none above them to share: one row at the bottom
+/// of the Budget's list. What's spent in them still counts against what's left, as spending with no category does.
+public struct NotInBudget: Hashable, Sendable {
+    /// Each category with its own spending, in category order.
+    public var categories: [BudgetNode] = []
+    public var spent: Cents { categories.reduce(0) { $0 + $1.ownSpent } }
+    public var scheduled: Cents { categories.reduce(0) { $0 + $1.ownScheduled } }
+    public var isEmpty: Bool { categories.isEmpty }
 }
 
 /// Money a scheduled transfer moves into savings or an investment account this month.
@@ -138,14 +154,16 @@ public struct BudgetMonth: Sendable {
     public var unplanned: Cents { yoursToSpend - dayToDayPlanned }
     public var daysInMonth: Int { Day.daysIn(month.year, month.month) }
 
-    /// Day-to-day plans, in category order. A day-to-day category with no plan of its own shares the plan of the
-    /// nearest day-to-day category above it that has one, so a group planned as a whole is judged as a whole.
+    /// Day-to-day plans, in category order, those not in your budget included (`inBudget`, `notInBudget`). A
+    /// day-to-day category with no plan of its own shares the plan of the nearest day-to-day category above it that
+    /// has one, so a group planned as a whole is judged as a whole.
     public var envelopes: [BudgetEnvelope] {
         var out: [BudgetEnvelope] = []
         func walk(_ n: BudgetNode, holder: Int?) {
             var h: Int? = nil
             if n.kind == .dayToDay {
-                if let holder, n.ownPlanned == 0 {
+                // A month planned at $0 on purpose keeps a row of its own.
+                if let holder, n.ownPlanned == 0, !n.isPlanned {
                     out[holder].spent += n.ownSpent
                     out[holder].scheduled += n.ownScheduled
                     out[holder].categories.append(n.id)
@@ -160,7 +178,21 @@ public struct BudgetMonth: Sendable {
         }
         for g in groups { walk(g, holder: nil) }
         // A heading with nothing of its own and nothing sharing it isn't a plan.
-        return out.filter { $0.planned != 0 || $0.spent != 0 || $0.scheduled != 0 || $0.node.children.isEmpty }
+        return out.filter {
+            $0.inBudget || $0.spent != 0 || $0.scheduled != 0 || $0.node.children.isEmpty || $0.sharing > 0
+        }
+    }
+
+    /// The day-to-day plans the Budget lists: those whose category has a plan this month.
+    public var inBudget: [BudgetEnvelope] { envelopes.filter(\.inBudget) }
+
+    /// The day-to-day categories with no plan of their own and none above them to share, whatever is spent in them.
+    public var notInBudget: NotInBudget {
+        let nodes = Dictionary(allNodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // A heading counts only for what's filed under it directly; the categories inside it are listed themselves.
+        return NotInBudget(categories: envelopes.filter { !$0.inBudget }.flatMap {
+            $0.categories.compactMap { nodes[$0] }.filter { $0.children.isEmpty || $0.hasOwnActivity }
+        })
     }
 }
 
@@ -308,6 +340,8 @@ public enum BudgetEngine {
                 : billCats.contains(c.id) ? .bills : nil
             let kind = data.budgetKind(c, auto: auto != nil, regularMonthly: regularMonthly[c.id] ?? 0)
             let own = data.planned(c, in: first)
+            let base = data.basePlan(c, in: first)
+            let ownMonth = c.monthPlans?[AppData.monthKey(first)] != nil
             let planned: Cents = switch auto {
             case .payroll: payPlan[c.id] ?? 0
             case .mortgage: mortgagePlan[c.id] ?? 0
@@ -316,7 +350,8 @@ public enum BudgetEngine {
             }
             let n = BudgetNode(category: c, children: data.children(of: c.id).compactMap(node),
                                ownSpent: spent[c.id] ?? 0, ownScheduled: sched[c.id] ?? 0,
-                               ownPlanned: planned, auto: auto, kind: kind)
+                               ownPlanned: planned, auto: auto, kind: kind,
+                               isPlanned: planned != 0 || (auto == nil && (base != 0 || ownMonth)))
             return c.isArchived && !n.hasActivity ? nil : n
         }
         let groups = data.topCategories.filter { !$0.isIncome }.compactMap(node)

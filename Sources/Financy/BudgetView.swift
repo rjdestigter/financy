@@ -35,6 +35,11 @@ struct BudgetView: View {
     private var planFor: UUID? { get { planForState.wrappedValue } nonmutating set { planForState.wrappedValue = newValue } }
     private let coverForState = State<UUID?>(initialValue: nil)
     private var coverFor: UUID? { get { coverForState.wrappedValue } nonmutating set { coverForState.wrappedValue = newValue } }
+    /// "Not in your budget" is open, listing its categories, and the one being added back.
+    private let outOpenState = State<Bool>(initialValue: false)
+    private var outOpen: Bool { get { outOpenState.wrappedValue } nonmutating set { outOpenState.wrappedValue = newValue } }
+    private let addBackState = State<UUID?>(initialValue: nil)
+    private var addBack: UUID? { get { addBackState.wrappedValue } nonmutating set { addBackState.wrappedValue = newValue } }
     private let addingCategoryState = State<Bool>(initialValue: false)
     private var addingCategory: Bool { get { addingCategoryState.wrappedValue } nonmutating set { addingCategoryState.wrappedValue = newValue } }
     private let sheetState = State<BudgetSheet?>(initialValue: nil)
@@ -306,7 +311,8 @@ struct BudgetView: View {
     // MARK: Day to day
 
     func dayToDay(_ b: BudgetMonth, _ pace: BudgetPace) -> some View {
-        let rows = b.envelopes
+        let rows = b.inBudget
+        let out = b.notInBudget
         let current = monthOffset == 0
         let fraction: Double? = current ? Double(pace.dayOfMonth) / Double(b.daysInMonth) : nil
         let canCover = store.today <= b.month.lastOfMonth
@@ -322,7 +328,7 @@ struct BudgetView: View {
                 }
             }
             spendFrom
-            if planned == 0 && !rows.isEmpty && monthOffset >= 0 {
+            if planned == 0 && (!rows.isEmpty || !out.isEmpty) && monthOffset >= 0 {
                 Card(fill: Palette.accSoft) {
                     Text("Nothing's planned for day to day yet").font(Typo.bodySemibold)
                     Text("Financy can suggest a plan from what you've spent in the last three months. You only check the amounts.")
@@ -343,10 +349,14 @@ struct BudgetView: View {
                     VStack(spacing: 0) {
                         dayRow(e, b: b, tick: fraction, canCover: canCover)
                         if expanded.contains(e.id) {
+                            if e.sharing > 0 && canCover { sharingLine(e) }
                             BudgetEntriesList(month: b.month, categories: Set(e.categories), trailingInset: 0)
                         }
                     }
                     .separated(i > 0)
+                }
+                if !out.isEmpty {
+                    notInBudgetRow(out, b: b, canPlan: canCover).separated(!rows.isEmpty)
                 }
                 if b.uncategorizedSpent + b.uncategorizedScheduled > 0 {
                     HStack(spacing: 16) {
@@ -520,10 +530,16 @@ struct BudgetView: View {
             ProgressBar(spent: e.spent, scheduled: e.scheduled, planned: e.planned, color: color, height: 6, tick: tick)
                 .frame(width: 180)
 
+            // The popover also opens here for a category inside that's given a plan of its own.
             PlanButton(amount: n.ownPlanned) { planFor = n.id }
                 .frame(width: 80, alignment: .trailing)
-                .popover(isPresented: popover(planForState, n.id), arrowEdge: .bottom) {
-                    PlanEditor(category: c, month: b.month, current: n.ownPlanned) { planFor = nil }
+                .popover(isPresented: Binding(get: { planFor.map(e.categories.contains) ?? false },
+                                              set: { if !$0 { planFor = nil } }), arrowEdge: .bottom) {
+                    if let id = planFor, id != n.id, let sub = store.data.category(id) {
+                        PlanEditor(category: sub, month: b.month, current: 0, title: "Give \(sub.name) its own plan") { planFor = nil }
+                    } else {
+                        PlanEditor(category: c, month: b.month, current: n.ownPlanned) { planFor = nil }
+                    }
                 }
 
             Group {
@@ -542,6 +558,111 @@ struct BudgetView: View {
             }
         }
         .frame(minHeight: 50)
+        .contextMenu {
+            if canCover {
+                ForEach(e.categories.dropFirst().compactMap { store.data.category($0) }) { sub in
+                    Button("Give \(sub.name) its own plan…") { planFor = sub.id }
+                }
+            }
+        }
+    }
+
+    /// Under an open row whose plan others share: which they are, and a way to give one a plan of its own.
+    func sharingLine(_ e: BudgetEnvelope) -> some View {
+        let subs = e.categories.dropFirst().compactMap { store.data.category($0) }
+        let names = subs.map(\.name)
+        let list = names.count == 1 ? names[0] : names.dropLast().joined(separator: ", ") + " and " + names.last!
+        return HStack(spacing: 8) {
+            Text("\(list) \(names.count == 1 ? "shares" : "share") \(e.node.category.name)'s plan.")
+                .font(Typo.secondary).foregroundStyle(Palette.mute).lineLimit(1)
+            if subs.count == 1 {
+                LinkButton(title: "Give it its own plan") { planFor = subs[0].id }
+            } else {
+                Menu("Give one its own plan") {
+                    ForEach(subs) { sub in Button(sub.name) { planFor = sub.id } }
+                }
+                .menuStyle(.borderlessButton).fixedSize().font(Typo.secondaryMedium)
+            }
+            Spacer()
+        }
+        .padding(.leading, 18).padding(.bottom, 6)
+    }
+
+    // MARK: Not in your budget
+
+    /// The day-to-day categories with no plan, in one row that opens to list them. What's spent in them still counts
+    /// against what's left.
+    func notInBudgetRow(_ out: NotInBudget, b: BudgetMonth, canPlan: Bool) -> some View {
+        let count = out.categories.count
+        var detail = ["\(count) \(count == 1 ? "category" : "categories")", "\(dollars(out.spent)) spent"]
+        if out.scheduled != 0 { detail.append("\(dollars(out.scheduled)) to come") }
+        return VStack(spacing: 0) {
+            HStack(spacing: 16) {
+                Button { withAnimation(.easeOut(duration: 0.15)) { outOpen.toggle() } } label: {
+                    HStack(spacing: 10) {
+                        Dot(color: Palette.faint)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 5) {
+                                Text("Not in your budget").font(Typo.bodyMedium).foregroundStyle(Palette.ink)
+                                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(Palette.faint).rotationEffect(.degrees(outOpen ? 90 : 0))
+                            }
+                            Text(detail.joined(separator: " · ")).font(Typo.secondary).foregroundStyle(Palette.mute)
+                                .monospacedDigit().lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(outOpen ? "Hide the categories with no plan" : "Show the categories with no plan, to add one to your budget")
+                Text("Counted as day to day").font(Typo.secondary).foregroundStyle(Palette.mute)
+                    .frame(width: 180, alignment: .leading)
+                Text("–").font(Typo.body).foregroundStyle(Palette.faint).frame(width: 80, alignment: .trailing)
+                Text(Money.format(-(out.spent + out.scheduled), decimals: false)).font(Typo.body).monospacedDigit()
+                    .foregroundStyle(Palette.mute).frame(width: 110, alignment: .trailing)
+            }
+            .frame(minHeight: 50)
+            if outOpen {
+                VStack(spacing: 0) {
+                    ForEach(out.categories) { n in notInBudgetLine(n, b: b, canPlan: canPlan) }
+                }
+                .padding(.leading, 18).padding(.bottom, 8)
+            }
+        }
+    }
+
+    /// One category under "Not in your budget", with what's spent in it and Add to budget.
+    func notInBudgetLine(_ n: BudgetNode, b: BudgetMonth, canPlan: Bool) -> some View {
+        let c = n.category
+        var top = c
+        while let p = top.parentID.flatMap({ store.data.category($0) }) { top = p }
+        var detail: [String] = []
+        if let parent = c.parentID.flatMap({ store.data.category($0)?.name }) { detail.append(parent) }
+        if n.ownSpent != 0 { detail.append("\(dollars(n.ownSpent)) spent") }
+        if n.ownScheduled != 0 { detail.append("\(dollars(n.ownScheduled)) to come") }
+        if n.ownSpent == 0 && n.ownScheduled == 0 { detail.append("Nothing this month") }
+        return HStack(spacing: 10) {
+            Dot(color: Palette.group(top.colorKey))
+            Text(c.name).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
+            Text(detail.joined(separator: " · ")).font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit().lineLimit(1)
+            Spacer(minLength: 8)
+            if canPlan {
+                LinkButton(title: "Add to budget", systemImage: "plus") { addBack = n.id }
+                    .help("Give \(c.name) a plan")
+                    .popover(isPresented: popover(addBackState, n.id), arrowEdge: .bottom) {
+                        PlanEditor(category: c, month: b.month, current: n.ownPlanned, start: suggestedPlan(c, before: b.month),
+                                   title: "Add \(c.name) to your budget") { addBack = nil }
+                    }
+            }
+        }
+        .frame(minHeight: 32)
+    }
+
+    /// What a category added back starts at: its last three months on average, rounded up to the next $10.
+    func suggestedPlan(_ c: FinanceCore.Category, before month: Day) -> Cents {
+        let avg = BudgetEngine.history(store.data, categories: [c.id], before: month).lastThreeAverage ?? 0
+        return max(0, (avg + 999) / 1_000 * 1_000)
     }
 
     func popover(_ state: State<UUID?>, _ id: UUID) -> Binding<Bool> {
