@@ -73,7 +73,8 @@ struct BudgetAccountChecks {
         }
     }
 
-    /// A chosen account that's been deleted, or one spending can't come out of, falls back to the app's pick.
+    /// A chosen account that's been deleted, or one spending can't come out of (an investment, a LIRA), falls back to
+    /// the app's pick.
     func goneAccountFallsBack() {
         let (d, _, visa, savings, _) = household()
         var c = d
@@ -84,7 +85,13 @@ struct BudgetAccountChecks {
         c.accounts.append(tfsa)
         c.settings.budgetAccountID = tfsa.id
         expect(account(c) == visa, "an investment isn't spent from day to day")
-        expect(BudgetEngine.canSpendFrom(c.account(visa)!) && !BudgetEngine.canSpendFrom(tfsa))
+        // A locked-in savings account refuses withdrawals.
+        var lira = Account(name: "LIRA", kind: .savings, balance: 100_000, balanceDate: today)
+        lira.registration = .lira
+        c.accounts.append(lira)
+        c.settings.budgetAccountID = lira.id
+        expect(account(c) == visa, "a LIRA isn't spent from day to day")
+        expect(BudgetEngine.canSpendFrom(c.account(visa)!) && !BudgetEngine.canSpendFrom(tfsa) && !BudgetEngine.canSpendFrom(lira))
     }
 
     /// The choice is saved with the settings, and a file without it reads as nil.

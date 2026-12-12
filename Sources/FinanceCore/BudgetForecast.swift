@@ -100,8 +100,11 @@ extension BudgetEngine {
         }
     }
 
-    /// The accounts the budget's day-to-day spending can come out of: money on hand, or a credit card.
-    public static func canSpendFrom(_ a: Account) -> Bool { a.kind.isCash || a.kind == .creditCard }
+    /// The accounts the budget's day-to-day spending can come out of: money on hand, or a credit card. Not a locked-in
+    /// account (a LIRA), which refuses withdrawals.
+    public static func canSpendFrom(_ a: Account) -> Bool {
+        (a.kind.isCash || a.kind == .creditCard) && a.registration?.isLockedIn != true
+    }
 
     /// The account the forecast takes the budget's day-to-day spending from: the one you chose, while it's still
     /// there. Otherwise the app picks: the account on the largest spending estimate the budget replaces (`replaced`),
@@ -112,9 +115,11 @@ extension BudgetEngine {
         return largest?.accountID ?? data.accounts.first(where: { $0.kind == .chequing })?.id
     }
 
-    /// The account the forecast takes the budget's day-to-day spending from, as `spendingAccount(_:replaced:today:)`,
-    /// with the estimates this month's plans replace worked out from the budget's categories.
+    /// The account the forecast takes the budget's day-to-day spending from: `p`'s, or, when it doesn't follow the
+    /// budget yet, as `spendingAccount(_:replaced:today:)` with the estimates this month's plans would replace.
     public static func spendingAccount(_ data: AppData, projection p: Projection) -> UUID? {
+        // The forecast's own, when it follows the budget: the month it chose from leaves the estimates out.
+        if let s = p.budgetSpending { return s.accountID }
         let b = month(data, projection: p, month: p.today)
         return spendingAccount(data, replaced: estimatesReplaced(data, budget: b, today: p.today), today: p.today)
     }
