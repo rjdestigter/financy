@@ -263,7 +263,9 @@ extension ProjectionEngine {
                 var h: Int? = nil
                 if n.kind == .dayToDay {
                     let own = data.planned(n.category, in: m)
-                    if let holder, own == 0 {
+                    // As on the Budget, a month planned at $0 on purpose isn't shared (`BudgetNode.isPlanned`).
+                    let onPurpose = data.basePlan(n.category, in: m) != 0 || n.category.monthPlans?[AppData.monthKey(m)] != nil
+                    if let holder, own == 0, !onPurpose {
                         out[holder].categories.append(n.id)
                         h = holder
                     } else {

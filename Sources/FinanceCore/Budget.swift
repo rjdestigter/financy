@@ -162,8 +162,8 @@ public struct BudgetMonth: Sendable {
         func walk(_ n: BudgetNode, holder: Int?) {
             var h: Int? = nil
             if n.kind == .dayToDay {
-                // A month planned at $0 on purpose isn't folded into a group that's not in your budget.
-                if let holder, n.ownPlanned == 0, out[holder].inBudget || !n.isPlanned {
+                // A month planned at $0 on purpose keeps a row of its own.
+                if let holder, n.ownPlanned == 0, !n.isPlanned {
                     out[holder].spent += n.ownSpent
                     out[holder].scheduled += n.ownScheduled
                     out[holder].categories.append(n.id)
@@ -179,7 +179,7 @@ public struct BudgetMonth: Sendable {
         for g in groups { walk(g, holder: nil) }
         // A heading with nothing of its own and nothing sharing it isn't a plan.
         return out.filter {
-            $0.planned != 0 || $0.spent != 0 || $0.scheduled != 0 || $0.node.children.isEmpty || $0.sharing > 0
+            $0.inBudget || $0.spent != 0 || $0.scheduled != 0 || $0.node.children.isEmpty || $0.sharing > 0
         }
     }
 

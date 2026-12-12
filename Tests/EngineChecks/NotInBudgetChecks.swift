@@ -76,6 +76,16 @@ struct NotInBudgetChecks {
         expect(out(budget(d), snacks), "with no plan, Snacks is under Not in your budget")
         d.setPlan(snacks, to: 0, month: month, onlyThisMonth: true)
         expect(budget(d).inBudget.contains { $0.id == snacks }, "planned at $0 for December, a row of its own")
+        // Inside Home, which has a plan: its own $0 row, rather than sharing Home's.
+        let home = id(d, "Home"), supplies = id(d, "Household supplies")
+        d.setPlan(supplies, to: 0, month: month, onlyThisMonth: true)
+        let withHome = budget(d)
+        expect(withHome.inBudget.first { $0.id == supplies }?.planned == 0, "Household supplies keeps a $0 row")
+        expect(withHome.inBudget.first { $0.id == home }?.categories == [home], "and doesn't share Home's plan")
+        // A heading planned at $0 for December, with nothing filed under it directly, keeps its row too.
+        let food = id(d, "Food")
+        d.setPlan(food, to: 0, month: month, onlyThisMonth: true)
+        expect(budget(d).inBudget.contains { $0.id == food }, "Food keeps a $0 row for December")
     }
 
     /// After "Clear my budget", every day-to-day category is under Not in your budget, and adding one back gives it its
