@@ -210,6 +210,13 @@ extension AppData {
         categories[i].monthPlans = earlier.isEmpty ? nil : earlier
     }
 
+    /// "Remove from budget": a category's plan goes to nothing from `month` on, months planned on their own included,
+    /// the way Build and "Clear my budget" plan. Months before keep theirs. With no plan above it to share, the Budget
+    /// then lists it under "Not in your budget"; a day-to-day category stays day to day.
+    public mutating func removeFromBudget(_ category: UUID, from month: Day) {
+        replacePlans(category, with: 0, from: month.firstOfMonth)
+    }
+
     /// The categories the Budget shows as day to day in `month`, archived ones included.
     func dayToDayCategoryIDs(in month: Day) -> [UUID] {
         let auto = billCategories.union(mortgageCategories).union(payrollCategories)
@@ -260,6 +267,13 @@ public enum AfterClearing: Hashable, Sendable {
 }
 
 extension BudgetEngine {
+    /// What the spending estimates on Scheduled that the day-to-day plans stand in for come to, a month: what Cash flow
+    /// spends day to day until this month's plans add up to it.
+    public static func spendingEstimate(_ data: AppData, projection p: Projection, budget b: BudgetMonth, today: Day) -> Cents {
+        if let s = p.budgetSpending { return s.estimatePerMonth }
+        return estimatesReplaced(data, budget: b, today: today).reduce(0) { $0 + ($1.perMonth(on: today) ?? 0) }
+    }
+
     /// What the forecast spends day to day with `cleared`, data whose day-to-day plans `clearDayToDayPlans` cleared.
     public static func afterClearing(_ cleared: AppData, today: Day) -> AfterClearing {
         let p = ProjectionEngine.project(cleared, today: today, months: 1)

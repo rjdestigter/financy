@@ -471,6 +471,11 @@ run("ClearBudgetChecks.undoGivesItAllBack") { ClearBudgetChecks().undoGivesItAll
 run("ClearBudgetChecks.withoutAnEstimate") { ClearBudgetChecks().withoutAnEstimate() }
 run("ClearBudgetChecks.keepsTheBookAndTheAccount") { ClearBudgetChecks().keepsTheBookAndTheAccount() }
 run("ClearBudgetChecks.demo") { ClearBudgetChecks().demo() }
+run("NotInBudgetChecks.spendingStillCounts") { NotInBudgetChecks().spendingStillCounts() }
+run("NotInBudgetChecks.sharesThePlanAbove") { NotInBudgetChecks().sharesThePlanAbove() }
+run("NotInBudgetChecks.forecastUnchanged") { NotInBudgetChecks().forecastUnchanged() }
+run("NotInBudgetChecks.oneMonthAtNothingStaysARow") { NotInBudgetChecks().oneMonthAtNothingStaysARow() }
+run("NotInBudgetChecks.clearThenAddBack") { NotInBudgetChecks().clearThenAddBack() }
 run("BudgetForecastChecks.planEffect") { BudgetForecastChecks().planEffect() }
 run("BudgetForecastChecks.eachMonthsOwnPlans") { BudgetForecastChecks().eachMonthsOwnPlans() }
 run("BudgetForecastChecks.shortForecast") { BudgetForecastChecks().shortForecast() }
