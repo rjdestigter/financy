@@ -148,8 +148,8 @@ npm run dev
 Then open the address it prints (it ends in `/financy/`). Take new screens from the demo household (Profile › New
 Demo Profile, or **Try a sample household** on the welcome screen), in a test copy as described above, at the window's
 default size; save them as JPEGs about 1600 pixels wide. A copy opened in the background (`FINANCES_BACKGROUND=1`)
-can be pictured where it is, behind other windows, with `screencapture -x -o -l<window id>`. The developer documents stay in `docs/`; the guide links to
-them on GitHub.
+can be pictured where it is, behind other windows, with `screencapture -x -o -l<window id>`. The developer
+documents stay in `docs/`; the guide links to them on GitHub.
 
 ## Rules for what goes in
 
