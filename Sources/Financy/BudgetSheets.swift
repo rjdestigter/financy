@@ -119,6 +119,8 @@ struct PlanEditor: View {
         let text: String
         switch BudgetPlace.of(id, in: BudgetEngine.month(after, projection: store.projection, month: m)) {
         case .shares(let holder): text = "Took \(name) out of your budget from \(m.monthName) on. It shares \(holder)'s plan now."
+        case .ownRow: text = "Took \(name) out of your budget from \(m.monthName) on. What covering or closing moved into "
+            + "it for \(m.monthName) keeps it on the list this month."
         default: text = "Took \(name) out of your budget from \(m.monthName) on. It's under Not in your budget, and what's spent in it still counts against what's left."
         }
         store.change(text) { $0.removeFromBudget(id, from: m) }
