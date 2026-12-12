@@ -99,7 +99,13 @@ struct PlanEditor: View {
     @ViewBuilder func estimateLine(_ b: BudgetMonth) -> some View {
         let estimate = month >= store.today.firstOfMonth
             ? BudgetEngine.spendingEstimate(store.data, projection: store.projection, budget: b, today: store.today) : 0
-        if estimate > 0 && b.dayToDayPlanned - current + amount < estimate {
+        let after = b.dayToDayPlanned - current + amount
+        // A month planned at nothing on purpose spends nothing in the forecast, not the estimate.
+        let key = AppData.monthKey(month)
+        let onPurpose = after == 0 && (onlyThisMonth || b.allNodes.contains {
+            $0.kind == .dayToDay && $0.id != category.id && $0.category.monthPlans?[key] != nil
+        })
+        if estimate > 0 && after < estimate && !onPurpose {
             Text("Cash flow still spends your \(dollars(estimate)) spending estimate until your plans add up to it.")
                 .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
         }
