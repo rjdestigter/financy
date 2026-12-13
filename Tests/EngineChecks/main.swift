@@ -750,6 +750,9 @@ run("MonthCloseChecks.renameChangesNothing") { MonthCloseChecks().renameChangesN
 run("MonthCloseChecks.refundNextMonthCountsWhenItArrives") { MonthCloseChecks().refundNextMonthCountsWhenItArrives() }
 run("MonthCloseChecks.latePurchaseInAClosedMonth") { MonthCloseChecks().latePurchaseInAClosedMonth() }
 run("MonthCloseChecks.closingOutOfOrder") { MonthCloseChecks().closingOutOfOrder() }
+run("ClosedRunChecks.readsCostTheSame") { ClosedRunChecks().readsCostTheSame() }
+run("ClosedRunChecks.chainPassesOnInOrder") { ClosedRunChecks().chainPassesOnInOrder() }
+run("ClosedRunChecks.latePurchaseConservesMoney") { ClosedRunChecks().latePurchaseConservesMoney() }
 run("PlanPlayChecks.previewsWorkOnACopy") { PlanPlayChecks().previewsWorkOnACopy() }
 run("PlanPlayChecks.pickingAppliesWhatWasPreviewed") { PlanPlayChecks().pickingAppliesWhatWasPreviewed() }
 run("PlanPlayChecks.knownDifferenceAnswerRestOnConservative") { PlanPlayChecks().knownDifferenceAnswerRestOnConservative() }
