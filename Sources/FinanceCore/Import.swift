@@ -98,7 +98,7 @@ public enum BankFormats {
         // A layout someone confirmed for one of their accounts comes before the reader for files with no headings, which takes any file
         // that starts with a date.
         if let rows = try saved(text, accounts) { return ("CSV", rows) }
-        if first.count >= 4, Day(iso: first[0]) != nil {
+        if first.count >= 4, Day(iso: first[0]) != nil, fitsHeaderless(table) {
             return (headerlessFormat, headerless(table))
         }
         throw ImportError.unrecognized("Supported now: OFX or QFX from any bank (often called a Money, Quicken or Quickbooks download), and CSV downloads.")
@@ -146,6 +146,23 @@ public enum BankFormats {
     /// one: a chequing or savings download. It stands in for a name, and two accounts' files both get it, so it's
     /// never kept as an account's import key.
     static let headerlessUnnamed = "Bank download"
+
+    /// Whether a file with no headings is laid out the way `headerless` reads it, row by row: a real date written
+    /// year first, words for the description, money out and money in with at most one of them filled and neither
+    /// negative, and in a fifth column, if any, the account, which isn't an amount. A file laid out another way (a
+    /// running balance, one signed amount, the day first) is left to the guess, which reads each of those right.
+    static func fitsHeaderless(_ table: [[String]]) -> Bool {
+        func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespaces) }
+        // Whether a money cell is filled: nil when it holds something other than an amount that isn't negative.
+        func money(_ s: String) -> Bool? { trimmed(s).isEmpty ? false : CSVText.number(s).flatMap { $0.cents >= 0 ? true : nil } }
+        let rows = table.filter { $0.count >= 4 && Day(iso: $0[0]) != nil }
+        return !rows.isEmpty && rows.allSatisfy { r in
+            // `Day(iso:)` takes any three numbers split by dashes; a real date reads the same as one.
+            guard r.count <= 5, let day = Day(iso: r[0]), CSVText.day(r[0]) == day, CSVText.number(r[1]) == nil,
+                  let out = money(r[2]), let into = money(r[3]), !(out && into) else { return false }
+            return r.count < 5 || CSVText.number(r[4]).map { $0.decimals != 2 } ?? true
+        }
+    }
 
     /// No headings: 2026-12-04,COFFEE SHOP,12.00,,4000********1234  (debit = charge, credit = payment)
     static func headerless(_ table: [[String]]) -> [ParsedRow] {

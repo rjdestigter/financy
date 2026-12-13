@@ -120,9 +120,10 @@ run("CSVReaderChoiceChecks.fileWithHeadingsGoesToTheGuess") { try CSVReaderChoic
 run("CSVReaderChoiceChecks.filesTheHeaderlessReaderLeavesToTheGuess") { try CSVReaderChoiceChecks().filesTheHeaderlessReaderLeavesToTheGuess() }
 run("CSVReaderChoiceChecks.dateOrderFromOneDate") { try CSVReaderChoiceChecks().dateOrderFromOneDate() }
 run("CSVReaderChoiceChecks.keptLayoutComesBeforeTheHeaderlessReader") { try CSVReaderChoiceChecks().keptLayoutComesBeforeTheHeaderlessReader() }
-run("CSVReaderChoiceChecks.knownDifferenceHeadlessWithBalance") { try CSVReaderChoiceChecks().knownDifferenceHeadlessWithBalance() }
-run("CSVReaderChoiceChecks.knownDifferenceHeadlessSignedAmount") { try CSVReaderChoiceChecks().knownDifferenceHeadlessSignedAmount() }
-run("CSVReaderChoiceChecks.knownDifferenceAmountInTheSecondColumn") { try CSVReaderChoiceChecks().knownDifferenceAmountInTheSecondColumn() }
+run("CSVReaderChoiceChecks.headerlessWithBalanceGoesToTheGuess") { try CSVReaderChoiceChecks().headerlessWithBalanceGoesToTheGuess() }
+run("CSVReaderChoiceChecks.headerlessSignedAmountGoesToTheGuess") { try CSVReaderChoiceChecks().headerlessSignedAmountGoesToTheGuess() }
+run("CSVReaderChoiceChecks.amountInTheSecondColumnGoesToTheGuess") { try CSVReaderChoiceChecks().amountInTheSecondColumnGoesToTheGuess() }
+run("CSVReaderChoiceChecks.headerlessReaderKeepsItsOwnFiles") { try CSVReaderChoiceChecks().headerlessReaderKeepsItsOwnFiles() }
 run("CSVReaderChoiceChecks.debitCreditColumnIsSigned") { try CSVReaderChoiceChecks().debitCreditColumnIsSigned() }
 run("StatementAccountChecks.fromAStatementThatSaysWhatItIs") { try StatementAccountChecks().fromAStatementThatSaysWhatItIs() }
 run("StatementAccountChecks.starredOutCards") { StatementAccountChecks().starredOutCards() }
