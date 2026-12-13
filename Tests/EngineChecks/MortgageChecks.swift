@@ -298,6 +298,13 @@ struct MortgageChecks {
         expect(b.data.mortgagePlan(from: Day(2027, 4, 1), through: Day(2027, 4, 30)).isEmpty, "nothing planned after payoff")
     }
 
+    /// A negative extra payment charges no interest: it adds to what's owed, as before.
+    func negativeExtraChargesNoInterest() {
+        let neg = household(extras: [extra("Back", -10_000, on: [Day(2027, 1, 20)])])
+        let back = schedule(neg.config).rows.first { $0.kind == .extra }
+        expect(back?.interest == 0 && back?.principal == -10_000 && back?.balance == 20_010_000, seen(back))
+    }
+
     /// Two payments moved onto the payoff day (Sat 9 and Sun 10 Jan 2027, both to Mon 11 Jan), with $150.00 owed at no
     /// interest and $100.00 payments: the schedule pays $100.00 then $50.00, and the forecast and the Budget take the same.
     func paymentsMovedOntoThePayoffDay() {

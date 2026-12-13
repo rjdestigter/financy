@@ -177,7 +177,7 @@ public enum MortgageEngine {
                 // Paying it off settles the interest built up since the last regular payment.
                 let paysOff = e.amount >= owed
                 let charged = paysOff ? Int(accrued.rounded()) : 0
-                let interest = min(charged, e.amount)
+                let interest = paysOff ? min(charged, e.amount) : 0
                 if paysOff { accrued = interest == charged ? 0 : accrued - Double(interest) }
                 let principal = min(e.amount - interest, owed)
                 bal -= Double(principal)
