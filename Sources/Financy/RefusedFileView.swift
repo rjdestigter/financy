@@ -10,6 +10,8 @@ struct RefusedFileView: View {
 
     var body: some View {
         VStack {
+            // Why a way on didn't work: a profile that couldn't be opened, a file that couldn't be opened as one.
+            if let m = store.message { Banner(text: m) { store.message = nil }.frame(maxWidth: 620 + 2 * Metrics.pagePadding) }
             Spacer()
             HStack(alignment: .top, spacing: 14) {
                 Image(systemName: newer ? "arrow.up.circle.fill" : "exclamationmark.triangle.fill")
