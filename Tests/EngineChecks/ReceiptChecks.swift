@@ -436,6 +436,18 @@ struct ReceiptChecks {
         expect(w.data.matchWaitingReceipts() == 2 && w.data.waitingReceipts.isEmpty)
         expect(seen(tx(w, a)?.lines) == "Large coffee 239, Bagel BLT 312, GST 27" && tx(w, b)?.isSplit == true, seen(tx(w, a)?.lines))
 
+        // Through the assistant's add_receipt, the same: two receipts, a row each.
+        var t = household()
+        let r1 = row(&t, "TIM HORTONS #4410", -578, on: dec7)
+        let r2 = row(&t, "TIM HORTONS #4410", -578, on: dec7)
+        for (time, lines) in [("08:12", [["text": "LG COFFEE", "amount": 2.39], ["text": "BAGEL BLT", "amount": 3.12]]),
+                              ("15:40", [["text": "TIMBITS 10PK", "amount": 5.51]])] {
+            let args: [String: Any] = ["store": "Tim Hortons #4410", "date": "2026-12-07", "time": time, "total": 5.78,
+                                       "lines": lines, "taxes": [["name": "GST", "amount": 0.27]]]
+            _ = try? t.data.runAssistantTool("add_receipt", args, today: dec10, documents: nil)
+        }
+        expect(t.data.receipts?.count == 2 && tx(t, r1)?.lines?.count == 3 && tx(t, r2)?.lines?.count == 2,
+               "\(t.data.receipts?.count ?? 0) receipts")
     }
 
     /// When a receipt is the same one read again, and when it's another purchase. All Tim Hortons #4410, 7 Dec, $5.78.
