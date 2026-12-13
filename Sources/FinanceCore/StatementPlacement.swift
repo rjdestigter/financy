@@ -101,15 +101,22 @@ public struct StatementPlacement: Sendable {
         return read.rows.map { var row = $0; row.accountText = ""; return row }
     }
 
+    /// How many days after an account's last row a file can start and still be expected to carry on its balance.
+    /// One that starts later may be the same account with a stretch not downloaded in between.
+    public static let carriesOnWithin = 7
+
     /// How much says the file is more of this account: one that already has some of its rows, or whose balance it
     /// carries on from. With neither, a file covering the same days as the account is another account, and that's
-    /// 0. `alone`: it's the only account the file could be more of.
+    /// 0. So is one starting just after it whose balance doesn't carry on. `alone`: it's the only account it could be.
     private static func likeness(_ fit: Fit, alone: Bool, in data: AppData) -> Int {
         let already = data.alreadyHas(fit.rows, in: fit.account.id)
         if already > 0 { return 2 + already }
         guard let last = data.importedDays(fit.account.id)?.last,
               let oldest = fit.rows.min(by: { ($0.date, -$0.index) < ($1.date, -$1.index) }) else { return 0 }
-        if oldest.date >= last, let balance = oldest.balance, balance - oldest.amount == fit.account.balance { return 2 }
+        if oldest.date >= last, let balance = oldest.balance {
+            if balance - oldest.amount == fit.account.balance { return 2 }
+            if fit.account.balanceDate <= oldest.date, last.days(until: oldest.date) <= carriesOnWithin { return 0 }
+        }
         // No days in common, and nothing else it could be: taken as another stretch of the same
         // account, whichever of the two files was read first.
         return alone && data.sharesNoDays(fit.rows, with: fit.account.id) ? 1 : 0

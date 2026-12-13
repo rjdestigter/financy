@@ -148,7 +148,10 @@ run("ImportAfterSetupChecks.secondAccountWithTheSameHeadings") { try ImportAfter
 run("ImportAfterSetupChecks.secondAccountFillsAnEmptyOne") { try ImportAfterSetupChecks().secondAccountFillsAnEmptyOne() }
 run("ImportAfterSetupChecks.moreOfTheSameAccount") { try ImportAfterSetupChecks().moreOfTheSameAccount() }
 run("ImportAfterSetupChecks.laidOutLikeTwoAccounts") { try ImportAfterSetupChecks().laidOutLikeTwoAccounts() }
-run("ImportAfterSetupChecks.knownDifferenceLaterFileWithAnotherBalance") { try ImportAfterSetupChecks().knownDifferenceLaterFileWithAnotherBalance() }
+run("ImportAfterSetupChecks.laterFileWithAnotherBalance") { try ImportAfterSetupChecks().laterFileWithAnotherBalance() }
+run("ImportAfterSetupChecks.laterFileRowsLandOnce") { try ImportAfterSetupChecks().laterFileRowsLandOnce() }
+run("ImportAfterSetupChecks.laterFileAfterAGapIsStillMoreOfIt") { try ImportAfterSetupChecks().laterFileAfterAGapIsStillMoreOfIt() }
+run("ImportAfterSetupChecks.laterFileWithAnotherBalanceAtSetup") { ImportAfterSetupChecks().laterFileWithAnotherBalanceAtSetup() }
 run("ImportAfterSetupChecks.tiedAccountsAreRefused") { try ImportAfterSetupChecks().tiedAccountsAreRefused() }
 run("UnnamedFileChecks.newerDownloadAfterSetup") { try UnnamedFileChecks().newerDownloadAfterSetup() }
 run("UnnamedFileChecks.twoAccountsStayApart") { try UnnamedFileChecks().twoAccountsStayApart() }

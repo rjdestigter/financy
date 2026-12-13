@@ -153,17 +153,64 @@ struct ImportAfterSetupChecks {
         expect(data.accounts == before.accounts && data.transactions == before.transactions, "nothing changes")
     }
 
-    /// Known difference, see #236 (#200's third case). A savings download dated after everything in Chequing, its balance
-    /// not carrying on from Chequing's, is taken as more of Chequing, as setup takes it: nothing in common and no
-    /// other account it could be. Its balance becomes Chequing's, $8,608.20, where it was $1,613.13. The message does
-    /// name Chequing now.
-    func knownDifferenceLaterFileWithAnotherBalance() throws {
+    /// #236: a savings download starting the day after Chequing's last row, its opening balance $8,404.10 where
+    /// Chequing's is $1,613.13, doesn't carry on from Chequing, so it's an account of its own. Chequing keeps its
+    /// rows and balance, and the new account has both rows and the file's last balance, $8,608.20.
+    func laterFileWithAnotherBalance() throws {
         var (data, chequing) = setUpFromCSV()
-        let later = "Date,Description,Withdrawals,Deposits,Balance\n2026-12-05,INTEREST,,4.10,8408.20\n2026-12-06,TFR-FROM 1112223,,200.00,8608.20\n"
-        let taken = try data.importStatement(later, fileName: "savings.csv", today: today)
-        expect(taken.into == ["Chequing"] && taken.made.isEmpty, "\(taken.into) \(taken.made)")
-        expect(data.account(chequing)?.balance == 860_820, "\(String(describing: data.account(chequing)?.balance))")
+        let before = amounts(data, chequing)
+        let taken = try data.importStatement(laterSavings, fileName: "savings.csv", today: today)
+        expect(taken.made == ["Savings"] && taken.into.isEmpty && taken.outcome.record.added == 2, "\(taken.into) \(taken.made)")
+        guard let savings = data.accounts.first(where: { $0.id != chequing }) else { expect(false, "no account made"); return }
+        expect(amounts(data, savings.id) == [410, 20_000] && savings.balance == 860_820 && savings.balanceDate == Day(2026, 12, 6),
+               "\(amounts(data, savings.id)) \(savings.balance)")
+        expect(amounts(data, chequing) == before && data.account(chequing)?.balance == 161_313, "\(amounts(data, chequing))")
     }
+
+    /// #236, invariant: whichever account a later file goes to, every row in it lands exactly once, and no account
+    /// it doesn't go to changes. Run for a balance that carries on, one that doesn't, and one after a long gap.
+    func laterFileRowsLandOnce() throws {
+        let files = [laterSavings, "Date,Description,Withdrawals,Deposits,Balance\n2026-12-05,COFFEE SHOP,4.50,,1608.63\n", gapFile]
+        for file in files {
+            var (data, chequing) = setUpFromCSV()
+            let before = data.transactions
+            let taken = try data.importStatement(file, fileName: "download.csv", today: today)
+            let added = data.transactions.filter { t in !before.contains { $0.id == t.id } }
+            let fileTotal = (CSVMapping.guess(file)?.mapping.rows(from: file) ?? []).reduce(0) { $0 + $1.amount }
+            expect(added.count == taken.outcome.record.added && added.reduce(0) { $0 + $1.amount } == fileTotal, "\(added.map(\.amount))")
+            expect(Set(added.map(\.accountID)).count == 1, "one account takes the whole file")
+            if added.first?.accountID != chequing {
+                expect(data.transactions.filter { $0.accountID == chequing } == before, "Chequing is untouched")
+            }
+        }
+    }
+
+    /// #236: a file starting more than `carriesOnWithin` days after Chequing's last row may be Chequing with a
+    /// stretch not downloaded in between, so a balance that doesn't carry on counts for nothing: it's still more
+    /// of Chequing, the only account it could be, as before.
+    func laterFileAfterAGapIsStillMoreOfIt() throws {
+        var (data, chequing) = setUpFromCSV()
+        let taken = try data.importStatement(gapFile, fileName: "chequing (1).csv", today: Day(2027, 1, 20))
+        expect(taken.into == ["Chequing"] && taken.made.isEmpty && taken.outcome.record.added == 2, "\(taken.into) \(taken.made)")
+        expect(data.account(chequing)?.balance == 152_300, "\(String(describing: data.account(chequing)?.balance))")
+    }
+
+    /// #236: setup gives the later savings download the same answer, an account of its own, which the person can
+    /// still turn round.
+    func laterFileWithAnotherBalanceAtSetup() {
+        var empty = Seed.blank(today: today)
+        empty.accounts = []
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "chequing.csv", text: otherBank), SetupDraft.Drop(fileName: "savings.csv", text: laterSavings)]
+        let built = draft.build(on: empty, today: today)
+        let savings = built.files.last
+        expect(savings?.apart == true && built.data.accounts.count == 2, "\(String(describing: savings?.apart)) \(built.data.accounts.map(\.name))")
+    }
+
+    /// The same bank's savings download, starting the day after Chequing's last row with a balance of its own.
+    let laterSavings = "Date,Description,Withdrawals,Deposits,Balance\n2026-12-05,INTEREST,,4.10,8408.20\n2026-12-06,TFR-FROM 1112223,,200.00,8608.20\n"
+    /// Chequing's download for mid-January, 38 days after its last row: December's file was never added.
+    let gapFile = "Date,Description,Withdrawals,Deposits,Balance\n2027-01-11,COFFEE SHOP,4.50,,1540.50\n2027-01-12,BOOK NOOK,17.50,,1523.00\n"
 
     /// Two accounts keep the same layout and both already have the same fee, which has no balance. A file with that
     /// fee and new rows is as much more of one as of the other, so it's refused, naming both, rather than read into
