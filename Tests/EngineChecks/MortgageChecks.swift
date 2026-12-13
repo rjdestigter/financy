@@ -298,6 +298,21 @@ struct MortgageChecks {
         expect(b.data.mortgagePlan(from: Day(2027, 4, 1), through: Day(2027, 4, 30)).isEmpty, "nothing planned after payoff")
     }
 
+    /// Two payments moved onto the payoff day (Sat 9 and Sun 10 Jan 2027, both to Mon 11 Jan), with $150.00 owed at no
+    /// interest and $100.00 payments: the schedule pays $100.00 then $50.00, and the forecast and the Budget take the same.
+    func paymentsMovedOntoThePayoffDay() {
+        var h = household(owed: 15_000, payment: 10_000, tax: 0)
+        h.config.annualRate = 0
+        h.config.paymentSchedule = Schedule(.dates([Day(2027, 1, 9), Day(2027, 1, 10)]), shift: .after, start: Day(2027, 1, 9))
+        h.data.mortgage = h.config
+        let p = schedule(h.config)
+        expect(p.rows.map(\.payment) == [10_000, 5_000] && p.payoffDate == Day(2027, 1, 11), "\(p.rows.map(\.payment))")
+        let out = forecast(h.data).items.filter { $0.source == .mortgagePayment }.map { "\($0.date) \($0.amount)" }
+        expect(out == ["2027-01-11 -10000", "2027-01-11 -5000"], "\(out)")
+        let plan = h.data.mortgagePlan(from: Day(2027, 1, 1), through: Day(2027, 1, 31))
+        expect(plan == [h.principal: 15_000], "\(plan)")
+    }
+
     /// Over the mortgage's whole life, what's paid is what was owed plus the interest charged plus the property tax, to
     /// the cent: in the schedule (every row adds up, and the interest rows add to the total) and in what the forecast
     /// takes from chequing up to the payoff day. With no lump sum, with one on a payment day, between payment days, and

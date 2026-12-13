@@ -103,6 +103,8 @@ public struct MortgageRow: Hashable, Sendable {
         var order: Int { self == .regular ? 0 : 1 }
     }
     public var date: Day
+    /// The date it was due, before any weekend or holiday move: with `turn`, which scheduled payment this is.
+    public var nominal: Day
     public var kind: Kind
     /// Amount leaving the bank account.
     public var payment: Cents
@@ -122,12 +124,12 @@ public struct MortgageProjection: Sendable {
     /// Balance at the end of each month, keyed by first-of-month.
     public var monthEndBalances: [(month: Day, balance: Cents)]
 
-    /// What leaves the bank for the regular payment due on `day` (`turn` 2 is the second that day): the scheduled amount
-    /// until it's paid off, the schedule's final row on the payoff day, and nil once there's no regular payment to make.
-    public func regularPayment(on day: Day, turn: Int = 1, scheduled: Cents) -> Cents? {
-        guard let payoffDate, day >= payoffDate else { return scheduled }
-        guard day == payoffDate else { return nil }
-        return rows.filter { $0.kind == .regular && $0.date == day }.dropFirst(turn - 1).first?.payment
+    /// What leaves the bank for the regular payment `o`: the scheduled amount until it's paid off, its own row in the
+    /// schedule on the payoff day, and nil once there's no regular payment to make.
+    public func regularPayment(for o: Occurrence, scheduled: Cents) -> Cents? {
+        guard let payoffDate, o.actual >= payoffDate else { return scheduled }
+        guard o.actual == payoffDate else { return nil }
+        return rows.filter { $0.kind == .regular && $0.nominal == o.nominal }.dropFirst(o.turn - 1).first?.payment
     }
 }
 
@@ -142,17 +144,17 @@ public enum MortgageEngine {
         let end = start.adding(months: maxYears * 12)
         let rate = m.dailyRate
 
-        struct Event { var day: Day; var kind: MortgageRow.Kind; var amount: Cents; var name: String?; var moved: String? }
+        struct Event { var day, nominal: Day; var kind: MortgageRow.Kind; var amount: Cents; var name: String?; var moved: String? }
         var events: [Event] = []
         for o in m.paymentSchedule.occurrences(from: start, through: end, calendar: calendar) {
-            events.append(Event(day: o.actual, kind: .regular, amount: m.payment(on: o.actual)?.amount ?? 0, name: nil,
+            events.append(Event(day: o.actual, nominal: o.nominal, kind: .regular, amount: m.payment(on: o.actual)?.amount ?? 0, name: nil,
                                 moved: o.movedReason))
         }
         if includeExtras {
             for p in m.extras where p.enabled {
                 for o in p.schedule.occurrences(from: start, through: end, calendar: calendar) {
-                    events.append(Event(day: o.actual, kind: .extra, amount: p.amount.amount(on: o.nominal), name: p.name,
-                                        moved: o.movedReason))
+                    events.append(Event(day: o.actual, nominal: o.nominal, kind: .extra, amount: p.amount.amount(on: o.nominal),
+                                        name: p.name, moved: o.movedReason))
                 }
             }
         }
@@ -181,8 +183,9 @@ public enum MortgageEngine {
                 bal -= Double(principal)
                 totalInterest += interest
                 extrasByYear[e.day.year, default: 0] += principal
-                rows.append(MortgageRow(date: e.day, kind: .extra, payment: principal + interest, interest: interest, tax: 0,
-                                        principal: principal, balance: Int(bal.rounded()), planName: e.name, movedReason: e.moved))
+                rows.append(MortgageRow(date: e.day, nominal: e.nominal, kind: .extra, payment: principal + interest,
+                                        interest: interest, tax: 0, principal: principal, balance: Int(bal.rounded()),
+                                        planName: e.name, movedReason: e.moved))
             } else {
                 let interest = Int(accrued.rounded())
                 accrued = 0
@@ -195,7 +198,7 @@ public enum MortgageEngine {
                 }
                 bal -= Double(principal)
                 totalInterest += interest
-                rows.append(MortgageRow(date: e.day, kind: .regular, payment: payment, interest: interest, tax: tax,
+                rows.append(MortgageRow(date: e.day, nominal: e.nominal, kind: .regular, payment: payment, interest: interest, tax: tax,
                                         principal: principal, balance: Int(bal.rounded()), planName: nil, movedReason: e.moved))
             }
             if bal <= 0.5 { payoff = e.day; bal = 0 }
@@ -279,9 +282,9 @@ public struct MortgageSplitter: Sendable {
         projection = MortgageEngine.project(m, calendar: calendar, maxYears: min(years, 30))
     }
 
-    /// The schedule's regular payment on a day: the second of two with `turn` 2.
-    func row(on day: Day, turn: Int) -> MortgageRow? {
-        rows.filter { $0.kind == .regular && $0.date == day }.dropFirst(turn - 1).first
+    /// The schedule's regular payment due on `nominal`: the second of two with `turn` 2.
+    func row(due nominal: Day, turn: Int) -> MortgageRow? {
+        rows.filter { $0.kind == .regular && $0.nominal == nominal }.dropFirst(turn - 1).first
     }
 
     /// The scheduled date (after weekend shifts) of the payment due on `nominal`.
@@ -307,7 +310,7 @@ public struct MortgageSplitter: Sendable {
         }
         // 2. Still to come after the last known balance: the schedule.
         if day > m.balanceDate {
-            if let r = row(on: day, turn: turn) { return make(r.interest) }
+            if let r = row(due: nominal, turn: turn) { return make(r.interest) }
             return make(0)
         }
         // 3. Before it: work back from the balance, a month at a time. Interest is charged on each payment for the
@@ -404,7 +407,7 @@ extension AppData {
         var out: [UUID: Cents] = [:]
         for o in m.paymentSchedule.occurrences(from: first, through: last, calendar: cal) {
             let scheduled = m.payment(on: o.actual)?.amount ?? 0
-            guard let amount = splitter.projection.regularPayment(on: o.actual, turn: o.turn, scheduled: scheduled) else { continue }
+            guard let amount = splitter.projection.regularPayment(for: o, scheduled: scheduled) else { continue }
             let paid = transactions.filter { $0.ruleID == m.paymentRuleID && $0.fulfills == o.nominal && $0.accountID == m.payFromAccountID }
                 .dropFirst(o.turn - 1).first
             for l in mortgageLines(splitter.split(nominal: o.nominal, turn: o.turn, amount: paid.map { -$0.amount } ?? amount, paid: paid?.date)) {

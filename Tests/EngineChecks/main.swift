@@ -439,6 +439,7 @@ run("MortgageChecks.prepayment") { MortgageChecks().prepayment() }
 run("MortgageChecks.splitsRecordedPayments") { MortgageChecks().splitsRecordedPayments() }
 run("MortgageChecks.payoffByLumpSum") { MortgageChecks().payoffByLumpSum() }
 run("MortgageChecks.paymentsAddUp") { MortgageChecks().paymentsAddUp() }
+run("MortgageChecks.paymentsMovedOntoThePayoffDay") { MortgageChecks().paymentsMovedOntoThePayoffDay() }
 run("ReceiptChecks.addsUpToTheCent") { try ReceiptChecks().addsUpToTheCent() }
 run("ReceiptChecks.matchesWithinItsDays") { ReceiptChecks().matchesWithinItsDays() }
 run("ReceiptChecks.matchesTheAmountAndStore") { ReceiptChecks().matchesTheAmountAndStore() }
