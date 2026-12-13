@@ -397,16 +397,19 @@ public enum ProjectionEngine {
                 let since = data.transactions.filter { $0.accountID == card.id && $0.date > lastStmt && $0.date <= today }
                 let atClose = balance - since.reduce(0) { $0 + $1.amount }
                 let creditedSince = since.reduce(0) { $0 + max($1.amount, 0) }
-                var current = max(-atClose - creditedSince, 0)
+                // Credits still to come after a statement closes, up to the day it's paid, come off its payment too.
+                func creditsComing(after s: Day, through d: Day) -> Cents {
+                    moves.reduce(0) { $1.date > s && $1.date <= d ? $0 + max($1.amount, 0) : $0 }
+                }
+                let currentDue = max(dueDate(after: lastStmt), today)
+                var current = max(-atClose - creditedSince - creditsComing(after: lastStmt, through: currentDue), 0)
                 // It's still due on the last statement's due date until that date itself has gone by, even when it
                 // moved back to a business day before today. After that it's part of the next statement.
                 if current > 0 && statedDue(after: lastStmt) < today { current = 0 }
-                if current > 0 {
-                    items.append(cardPayment(card, payer, max(dueDate(after: lastStmt), today), current,
-                                             "Pays the current statement"))
-                }
+                if current > 0 { items.append(cardPayment(card, payer, currentDue, current, "Pays the current statement")) }
                 // Each statement after that: the balance when it closes, what's left over from the one before
-                // included, credit carried forward. One that's in credit or at zero isn't paid.
+                // included, credit carried forward, less credits before it's paid. One that's in credit or at zero
+                // isn't paid.
                 var byStatement: [Day: Cents] = [:]
                 for m in moves { byStatement[statementDate(after: m.date), default: 0] += m.amount }
                 var running = balance + current
@@ -415,8 +418,9 @@ public enum ProjectionEngine {
                     guard running < 0 else { continue }
                     // A due date moved back to a business day can be before today when the statement closes today.
                     let d = max(dueDate(after: s), today)
-                    if d <= through { items.append(cardPayment(card, payer, d, -running, "Pays the statement closing \(s.short)")) }
-                    running = 0
+                    let pay = max(-running - creditsComing(after: s, through: d), 0)
+                    if pay > 0 && d <= through { items.append(cardPayment(card, payer, d, pay, "Pays the statement closing \(s.short)")) }
+                    running += pay
                 }
             }
         }

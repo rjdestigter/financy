@@ -12,8 +12,9 @@ import FinanceCore
 ///   or credited since, is paid on its due date; once that due date itself has gone by, it goes on the next statement.
 ///   If the due date moved back to a business day that's before today, it's paid today. Purchases recorded since the
 ///   close, and each purchase or credit still to come, go on the first statement closing on or after its day. Each
-///   statement is paid its balance when it closes on the next due date after it; one in credit carries the credit to
-///   the next, and one in credit or at zero isn't paid. A statement or due day past a month's end is that month's last
+///   statement is paid its balance when it closes, less credits that come before it's paid, on the next due date
+///   after it (today, if that moved back before today); one in credit carries the credit to the next, and one in
+///   credit or at zero isn't paid. A transfer scheduled into a card is a credit. A statement or due day past a month's end is that month's last
 ///   day, and a due date on a weekend or bank holiday moves to the business day before.
 /// - Pay as you go: what's owed today is paid that many days from today, and each purchase that many days after it,
 ///   moved to the next business day. A balance in credit today, and each credit to come, comes off the next purchases.
@@ -337,6 +338,41 @@ struct CardForecastChecks {
         expect(p.daily[mc.id]?.last?.balance == 0 && p.daily[visa.id]?.last?.balance == 0, "both cards end at zero")
         let end = p.daily[cheq.id]?.last?.balance
         expect(end == 380_000, "chequing ends at \(String(describing: end)), should be 380000")
+    }
+
+    /// A credit after a statement closes and before it's paid comes off that payment, paid in full. Statement day 20,
+    /// due day 15.
+    /// - Today is Mon 1 Feb 2027 and the Visa owes nothing. Lamp $100.00 on Wed 10 Feb is on the statement closing
+    ///   Sat 20 Feb, due Mon 15 Mar. A $30.00 refund on Wed 10 Mar leaves $70.00 to pay on 15 Mar; a $100.00 refund
+    ///   leaves nothing. The Visa ends at $0.00 either way.
+    /// - Today is Tue 12 Jan 2027 and the Visa owes $600.00 from the statement that closed Sun 20 Dec, due Fri 15 Jan.
+    ///   $25.00 cash back on Wed 13 Jan leaves $575.00 to pay on 15 Jan.
+    func creditBeforeTheDueDateComesOffThatStatement() {
+        let habit = CardHabit.statementInFull(statementDay: 20, dueDay: 15)
+        func refunded(_ amount: Cents) -> (paid: [String], end: Cents?) {
+            let today = Day(2027, 2, 1)
+            let cheq = chequing(today)
+            let visa = card("Visa", habit, owed: 0, asOf: today, from: cheq)
+            let refund = RecurringRule(name: "Refund", direction: .income, amount: .fixed(amount),
+                                       schedule: Schedule(.dates([Day(2027, 3, 10)]), start: Day(2027, 3, 10)), accountID: visa.id)
+            let p = ProjectionEngine.project(household([cheq, visa], rules: [purchase("Lamp", 10_000, Day(2027, 2, 10), on: visa), refund]),
+                                             today: today, months: 3)
+            return (payments(p, to: visa), p.daily[visa.id]?.last?.balance)
+        }
+        let part = refunded(3_000)
+        expect(part.paid == [line(Day(2027, 3, 15), 7_000, "Pays the statement closing Sat Feb 20")] && part.end == 0, "\(part)")
+        let whole = refunded(10_000)
+        expect(whole.paid.isEmpty && whole.end == 0, "\(whole)")
+
+        let today = Day(2027, 1, 12)
+        let cheq = chequing(today)
+        let visa = card("Visa", habit, owed: 60_000, asOf: Day(2026, 12, 20), from: cheq)
+        let cashBack = RecurringRule(name: "Cash back", direction: .income, amount: .fixed(2_500),
+                                     schedule: Schedule(.dates([Day(2027, 1, 13)]), start: Day(2027, 1, 13)), accountID: visa.id)
+        let p = ProjectionEngine.project(household([cheq, visa], rules: [cashBack]), today: today, months: 2)
+        let paid = payments(p, to: visa)
+        expect(paid == [line(Day(2027, 1, 15), 57_500, "Pays the current statement")], "\(paid)")
+        expect(p.daily[visa.id]?.last?.balance == 0, "the Visa ends at zero")
     }
 
     /// When a due date moves back to the business day before a weekend or holiday, and today is between that day and

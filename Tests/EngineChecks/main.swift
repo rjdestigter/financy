@@ -461,6 +461,7 @@ run("CardForecastChecks.cardWithNoHabitIsLeftOut") { CardForecastChecks().cardWi
 run("CardForecastChecks.inFullSplitsAtTheLastStatement") { CardForecastChecks().inFullSplitsAtTheLastStatement() }
 run("CardForecastChecks.creditsReduceWhatsPaid") { CardForecastChecks().creditsReduceWhatsPaid() }
 run("CardForecastChecks.transferIntoACardIsACredit") { CardForecastChecks().transferIntoACardIsACredit() }
+run("CardForecastChecks.creditBeforeTheDueDateComesOffThatStatement") { CardForecastChecks().creditBeforeTheDueDateComesOffThatStatement() }
 run("CardForecastChecks.dueDateMovedBeforeTodayIsPaidToday") { CardForecastChecks().dueDateMovedBeforeTodayIsPaidToday() }
 run("ProfileTests.listCreateSwitchRemove") { ProfileTests().listCreateSwitchRemove() }
 run("ProfileTests.nothingOfYours") { ProfileTests().nothingOfYours() }
