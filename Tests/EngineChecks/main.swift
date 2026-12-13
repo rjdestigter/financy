@@ -255,6 +255,7 @@ run("BillChecks.paymentBeforeTheBillCloseToTheEstimate") { try BillChecks().paym
 run("BillChecks.oneOffFeeLeavesTheGSTRate") { try BillChecks().oneOffFeeLeavesTheGSTRate() }
 run("BillChecks.useOnlyOnTheUsageLine") { try BillChecks().useOnlyOnTheUsageLine() }
 run("BillChecks.useFromUsageLinesThatDiffer") { try BillChecks().useFromUsageLinesThatDiffer() }
+run("BillChecks.paymentBeforeTheBillSplitByItsLines") { try BillChecks().paymentBeforeTheBillSplitByItsLines() }
 run("BillChecks.paymentBeforeTheBillFarFromTheEstimate") { try BillChecks().paymentBeforeTheBillFarFromTheEstimate() }
 run("BudgetFromBillsTests.plansFromBills") { BudgetFromBillsTests().plansFromBills() }
 run("JobChecks.risingAmounts") { JobChecks().risingAmounts() }

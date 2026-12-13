@@ -350,6 +350,24 @@ struct BillChecks {
         expect(paid.isEmpty, "\(paid)")
     }
 
+    /// Power with no category of its own, but Utilities on each template line. Its $147.00 payment, imported before
+    /// the bill and matched to the 15 Dec payment, has no category, so it needs one. The bill comes in at the
+    /// payment's amount and splits it into its two lines, each under Utilities: it doesn't need a category any more,
+    /// as when it's imported after the bill (#244).
+    func paymentBeforeTheBillSplitByItsLines() throws {
+        var d = try power()
+        let utilities = d.categories[0].id
+        d.rules[0].categoryID = nil
+        for i in d.rules[0].bill!.lines.indices { d.rules[0].bill!.lines[i].categoryID = utilities }
+        importPayment(14_700, into: &d)
+        guard d.transactions.count == 1 else { expect(false, "one payment: \(d.transactions)"); return }
+        expect(d.transactions[0].ruleID == d.rules[0].id && d.transactions[0].needsReview, "\(d.transactions[0])")
+        let filed = try d.fileBill(powerBill(Day(2026, 11, 20), energy: 140.00, gst: 7.00))
+        expect(filed.payment == "Also split the Dec 11, 2026 payment from Chq into the bill's 2 lines.", filed.payment ?? "nil")
+        let t = d.transactions[0]
+        expect(t.lines?.allSatisfy { $0.categoryID == utilities } == true && t.isFiled && !t.needsReview, "\(t)")
+    }
+
     /// Power, estimated at $105.00. The statement imported on Sat 12 Dec has "POWER CO PAYMENT" for $157.50 on Fri 11 Dec,
     /// $52.50 off the estimate, past 45% ($47.25), so the import leaves it unmatched. Then the 20 Nov bill comes in:
     /// Energy $150.00, GST $7.50, $157.50, due Tue 15 Dec (#205). As in the other order

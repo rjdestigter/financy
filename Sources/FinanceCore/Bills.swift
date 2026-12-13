@@ -414,12 +414,15 @@ extension AppData {
         if paid == bill.total {
             guard t.lines != lines else { return nil }
             transactions[k].lines = lines
+            // Lines that each have a category file it, as when it's imported after the bill (#244).
+            transactions[k].needsReview = transactions[k].needsReview && !transactions[k].isFiled
             return "Also split \(when) into the bill's \(lines.count) lines."
         }
         let autoRecorded = t.isManual && (r.autoRecorded ?? []).contains(nominal)
         if autoRecorded {
             transactions[k].amount = -bill.total
             transactions[k].lines = lines
+            transactions[k].needsReview = transactions[k].needsReview && !transactions[k].isFiled
             return "Also corrected \(when), which was recorded from the estimate: \(Money.format(paid)) → \(Money.format(bill.total)), split into the bill's lines."
         }
         return "\(when.prefix(1).uppercased() + when.dropFirst()) was \(Money.format(paid)), not the bill's \(Money.format(bill.total)), so it's left as it is."
