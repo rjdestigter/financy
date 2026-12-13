@@ -77,15 +77,8 @@ public struct PayStory: Sendable {
             let saved = before - tax(s.taxable - more, s.cppCredit, s.eiCredit)
             return WhatIf(change: -more, tax: -saved, cppAndEI: 0, net: more - saved)
         }
-        let p = Double(s.periods), pension = s.pensionable * p, insured = s.insurable * p
-        let (c0, d0, e0) = PayrollEngine.yearCPPAndEI(pensionable: pension, insurable: insured, t)
-        let (c1, d1, e1) = PayrollEngine.yearCPPAndEI(pensionable: pension + change, insurable: insured + change, t)
-        // The enhanced part of CPP and the second amount come off taxable income; the base part is a credit.
-        let enhanced = (c1 - c0) * (t.cppRate - t.cppBaseRate) / t.cppRate + (d1 - d0)
-        let after = tax(s.taxable + change - enhanced, min(s.cppCredit + (c1 - c0) * t.cppBaseRate / t.cppRate, t.cppBaseMax),
-                        min(s.eiCredit + (e1 - e0), t.eiMax))
-        let more = (c1 - c0) + (d1 - d0) + (e1 - e0)
-        return WhatIf(change: change, tax: after - before, cppAndEI: more, net: change - (after - before) - more)
+        let (more, cppAndEI) = PayrollEngine.raise(working, change)
+        return WhatIf(change: change, tax: more, cppAndEI: cppAndEI, net: change - more - cppAndEI)
     }
 
     public struct TaxStep: Hashable, Sendable {
@@ -162,7 +155,8 @@ extension AppData {
                         year: all.filter { $0.pay.payDate.year == pay.payDate.year },
                         nextYear: all.first { $0.pay.payDate.year == pay.payDate.year + 1 },
                         taxSteps: PayrollEngine.taxSteps(w),
-                        stepsAbove: PayrollEngine.taxSteps(w, from: w.statutory.taxable, to: w.statutory.taxable + PayrollEngine.whatIfRange(w)),
+                        stepsAbove: PayrollEngine.taxSteps(w, from: w.statutory.taxable, to: w.statutory.taxable + PayrollEngine.whatIfRange(w),
+                                                           raise: true),
                         whatIfRange: PayrollEngine.whatIfRange(w),
                         notTaxedYear: PayrollEngine.d(pay.gross) * Double(w.statutory.periods) - w.statutory.taxable,
                         rrspTaxSaving: -PayrollEngine.taxWith(w, rrspChange: -pay.total(.rrsp)).saved,
@@ -246,12 +240,15 @@ extension PayrollEngine {
     /// The year's taxable income as steps of tax a dollar, from the same formula with the same CPP and EI credits: the
     /// credits show as dollars without tax at the start, a surtax or a premium as the steps they make. Each step's rate
     /// is its tax over its width, so the area under the steps is the year's tax.
-    static func taxSteps(_ w: ForecastWorking, from start0: Double = 0, to end0: Double? = nil) -> [PayStory.TaxStep] {
+    /// With `raise`, the dollars past the year's taxable income are a raise's: the tax on each takes in the CPP and EI
+    /// credits it brings and the enhanced CPP it takes off, as `PayStory.whatIf` does.
+    static func taxSteps(_ w: ForecastWorking, from start0: Double = 0, to end0: Double? = nil, raise: Bool = false) -> [PayStory.TaxStep] {
         let s = w.statutory
         let end = end0 ?? s.taxable
         guard s.taxable > 1, end > start0 + 1, s.taxedBy == w.employment else { return [] }
         let t = PayrollTables.withholding(on: w.pay.payDate, w.employment)
         func tax(_ a: Double) -> Double {
+            if raise, a > s.taxable { return tax(s.taxable) + Self.raise(w, a - s.taxable).tax }
             let x = t.annualTax(taxable: a, cppBase: s.cppCredit, ei: s.eiCredit, employment: a)
             return x.federal + x.provincial
         }
@@ -294,6 +291,25 @@ extension PayrollEngine {
     }
 
     /// How far the what-if goes either way: the roundest amount up to a quarter of the taxable year, $2,000 at least.
+    /// A raise of `change` dollars a year: the income tax it adds and the CPP, CPP2 and EI it brings. The enhanced part of
+    /// CPP and the second amount come off taxable income; the base part and EI are credits, up to their maximums.
+    static func raise(_ w: ForecastWorking, _ change: Double) -> (tax: Double, cppAndEI: Double) {
+        let s = w.statutory
+        guard change > 0 else { return (0, 0) }
+        let t = PayrollTables.withholding(on: w.pay.payDate, w.employment)
+        func tax(_ a: Double, _ cpp: Double, _ ei: Double) -> Double {
+            let x = t.annualTax(taxable: a, cppBase: cpp, ei: ei, employment: a)
+            return x.federal + x.provincial
+        }
+        let p = Double(s.periods), pension = s.pensionable * p, insured = s.insurable * p
+        let (c0, d0, e0) = yearCPPAndEI(pensionable: pension, insurable: insured, t)
+        let (c1, d1, e1) = yearCPPAndEI(pensionable: pension + change, insurable: insured + change, t)
+        let enhanced = (c1 - c0) * (t.cppRate - t.cppBaseRate) / t.cppRate + (d1 - d0)
+        let after = tax(s.taxable + change - enhanced, min(s.cppCredit + (c1 - c0) * t.cppBaseRate / t.cppRate, t.cppBaseMax),
+                        min(s.eiCredit + (e1 - e0), t.eiMax))
+        return (after - tax(s.taxable, s.cppCredit, s.eiCredit), (c1 - c0) + (d1 - d0) + (e1 - e0))
+    }
+
     static func whatIfRange(_ w: ForecastWorking) -> Double {
         let quarter = w.statutory.taxable / 4
         return [50_000, 25_000, 20_000, 10_000, 5_000, 2_000].first { Double($0) <= quarter }.map(Double.init) ?? 2_000

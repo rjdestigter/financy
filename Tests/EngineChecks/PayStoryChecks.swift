@@ -218,5 +218,9 @@ struct PayStoryChecks {
         let r = m.whatIf(1_000)
         expect(abs(r.cppAndEI - 73.9) < 0.01 && abs(r.net - (1_000 - r.tax - r.cppAndEI)) < 1e-9 && r.tax > 0,
                "a $1,000 raise on $48,000: \(r)")
+        // Below the maximums a raise also raises the credits and takes off enhanced CPP: the shading says so too.
+        let mt = m.working.statutory.taxable
+        expect(abs(r.tax - area(m.stepsAbove, mt, mt + 1_000)) < 0.5,
+               "a $1,000 raise on $48,000 shades its tax: \(r.tax), shaded \(area(m.stepsAbove, mt, mt + 1_000))")
     }
 }
