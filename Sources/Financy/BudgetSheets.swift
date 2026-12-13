@@ -7,9 +7,13 @@ struct PlanEditor: View {
     var category: FinanceCore.Category
     var month: Day
     var current: Cents
+    /// What the field starts at, when not the current plan: a suggestion for a category being added to the budget.
+    var start: Cents? = nil
+    /// The popover's title, when it isn't "Plan for …": adding a category to the budget, or giving it a plan of its own.
+    var title: String? = nil
     var close: () -> Void
     private let amountState = State<Cents?>(initialValue: nil)
-    private var amount: Cents { get { amountState.wrappedValue ?? current } nonmutating set { amountState.wrappedValue = newValue } }
+    private var amount: Cents { get { amountState.wrappedValue ?? start ?? current } nonmutating set { amountState.wrappedValue = newValue } }
     private let onlyThisMonthState = State<Bool>(initialValue: false)
     private var onlyThisMonth: Bool { get { onlyThisMonthState.wrappedValue } nonmutating set { onlyThisMonthState.wrappedValue = newValue } }
 
@@ -18,9 +22,15 @@ struct PlanEditor: View {
         let h = BudgetEngine.history(store.data, categories: ids, before: month)
         let kind = store.data.budgetKind(category, auto: false, regularMonthly: 0)
         let isPot = kind == .setAside
+        let b = isPot ? nil : BudgetEngine.month(store.data, projection: store.projection, month: month)
+        let node = b?.allNodes.first { $0.id == category.id }
+        // Only a day-to-day plan from this month on can be taken out; a past month keeps the plan it had.
+        // It agrees with "Clear my budget": a category that one would clear.
+        let canRemove = node?.kind == .dayToDay && month >= store.today.firstOfMonth
+            && store.data.dayToDayPlans(from: month).contains(category.id)
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(isPot ? "Set aside for \(category.name)" : "Plan for \(category.name)").font(Typo.bodySemibold)
+                Text(isPot ? "Set aside for \(category.name)" : title ?? "Plan for \(category.name)").font(Typo.bodySemibold)
                 Text(isPot ? "Each month, before day-to-day spending." : "For \(month.monthName) and the months after it.")
                     .font(Typo.secondary).foregroundStyle(Palette.mute)
             }
@@ -29,6 +39,7 @@ struct PlanEditor: View {
                     .frame(width: 130)
                 Text("a month").font(Typo.secondary).foregroundStyle(Palette.mute)
             }
+            if let b { estimateLine(b) }
             if !isPot { effect }
             if h.months.contains(where: { $0.spent != 0 }) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -59,6 +70,11 @@ struct PlanEditor: View {
                     }
                 }
                 .menuStyle(.borderlessButton).fixedSize().font(Typo.secondary)
+                if canRemove {
+                    Button("Remove from budget") { remove() }
+                        .buttonStyle(.borderless).font(Typo.secondary)
+                        .help("Plan nothing for \(category.name) from \(month.monthName) on. Its spending still counts against what's left.")
+                }
                 Spacer()
                 Button("Cancel", action: close).keyboardShortcut(.cancelAction)
                 Button("Save") {
@@ -76,6 +92,39 @@ struct PlanEditor: View {
         }
         .padding(16)
         .frame(width: 340)
+    }
+
+    /// While the plans come to less than the spending estimates they stand in for, the forecast still spends the
+    /// estimates, so planning less, or taking a category out, doesn't lower it.
+    @ViewBuilder func estimateLine(_ b: BudgetMonth) -> some View {
+        let estimate = month >= store.today.firstOfMonth
+            ? BudgetEngine.spendingEstimate(store.data, projection: store.projection, budget: b, today: store.today) : 0
+        let after = b.dayToDayPlanned - current + amount
+        // A month planned at nothing on purpose spends nothing in the forecast, not the estimate.
+        let key = AppData.monthKey(month)
+        let onPurpose = after == 0 && (onlyThisMonth || b.allNodes.contains {
+            $0.kind == .dayToDay && $0.id != category.id && $0.category.monthPlans?[key] != nil
+        })
+        if estimate > 0 && after < estimate && !onPurpose {
+            Text("Cash flow still spends your \(dollars(estimate)) spending estimate until your plans add up to it.")
+                .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// "Remove from budget": nothing planned from this month on, the way Build plans.
+    func remove() {
+        let m = month.firstOfMonth, id = category.id, name = category.name
+        var after = store.data
+        after.removeFromBudget(id, from: m)
+        let text: String
+        switch BudgetPlace.of(id, in: BudgetEngine.month(after, projection: store.projection, month: m)) {
+        case .shares(let holder): text = "Took \(name) out of your budget from \(m.monthName) on. It shares \(holder)'s plan now."
+        case .ownRow: text = "Took \(name) out of your budget from \(m.monthName) on. What covering or closing moved into "
+            + "it for \(m.monthName) keeps it on the list this month."
+        default: text = "Took \(name) out of your budget from \(m.monthName) on. It's under Not in your budget, and what's spent in it still counts against what's left."
+        }
+        store.change(text) { $0.removeFromBudget(id, from: m) }
+        close()
     }
 
     /// What the plan you're typing does to your chequing account's lowest point that month.
@@ -110,6 +159,27 @@ struct PlanEditor: View {
     }
 }
 
+/// Where a category shows on the Budget.
+enum BudgetPlace: Equatable {
+    /// A day-to-day row of its own.
+    case ownRow
+    /// No row of its own: it shares the plan of the row it's folded into, named.
+    case shares(String)
+    /// Under "Not in your budget": no plan of its own and none above it to share.
+    case notInBudget
+    /// Under Bills and fixed, or Set aside.
+    case elsewhere(BudgetKind)
+
+    static func of(_ id: UUID, in b: BudgetMonth) -> BudgetPlace {
+        guard let node = b.allNodes.first(where: { $0.id == id }) else { return .notInBudget }
+        if node.kind != .dayToDay { return .elsewhere(node.kind) }
+        let rows = b.inBudget
+        if rows.contains(where: { $0.id == id }) { return .ownRow }
+        if let row = rows.first(where: { $0.categories.contains(id) }) { return .shares(row.node.category.name) }
+        return .notInBudget
+    }
+}
+
 /// Adds a category from the Budget screen: its name, the group it goes in, and an optional plan, as one change.
 struct AddCategoryPopover: View {
     @Environment(Store.self) private var store
@@ -122,26 +192,8 @@ struct AddCategoryPopover: View {
     private let planState = State<Cents>(initialValue: 0)
     private var plan: Cents { get { planState.wrappedValue } nonmutating set { planState.wrappedValue = newValue } }
 
-    /// Where a new category shows on the Budget.
-    enum Place: Equatable {
-        /// A day-to-day row of its own.
-        case ownRow
-        /// No row of its own: it shares the plan of the row it's folded into, named.
-        case shares(String)
-        /// No row at all: the row it would share has no plan, so it isn't listed.
-        case noRow
-        /// Under Bills and fixed, or Set aside.
-        case elsewhere(BudgetKind)
-    }
-
-    static func place(of id: UUID, in b: BudgetMonth) -> Place {
-        guard let node = b.allNodes.first(where: { $0.id == id }) else { return .noRow }
-        if node.kind != .dayToDay { return .elsewhere(node.kind) }
-        let rows = b.envelopes
-        if rows.contains(where: { $0.id == id }) { return .ownRow }
-        if let row = rows.first(where: { $0.categories.contains(id) }), row.planned != 0 { return .shares(row.node.category.name) }
-        return .noRow
-    }
+    typealias Place = BudgetPlace
+    static func place(of id: UUID, in b: BudgetMonth) -> Place { BudgetPlace.of(id, in: b) }
 
     var body: some View {
         let d = store.data
@@ -190,7 +242,7 @@ struct AddCategoryPopover: View {
     /// Where it would show with what's typed so far.
     func preview() -> Place {
         var after = store.data
-        guard let id = after.addCategory(name: "New category", under: parent) else { return .noRow }
+        guard let id = after.addCategory(name: "New category", under: parent) else { return .notInBudget }
         if plan > 0 { after.setBasePlan(id, to: plan, month: month, onlyThisMonth: false) }
         return Self.place(of: id, in: BudgetEngine.month(after, projection: store.projection, month: month))
     }
@@ -205,7 +257,8 @@ struct AddCategoryPopover: View {
                 + (plan > 0 ? ", saved for a little each month." : ". Give it a plan to see its pot there.")
         case .elsewhere(let k): "\(capitalized(name)) goes under \(k.label)."
         case .shares(let holder): "With no plan, \(name) shares \(holder)'s plan."
-        case .noRow: "\(group?.name ?? "Its group") has no plan of its own to share, so give \(name) a plan to see it here."
+        case .notInBudget: group.map { "\($0.name) has no plan of its own to share, so \(name) goes under Not in your budget until you give it a plan." }
+            ?? "With no plan, \(name) goes under Not in your budget until you give it one."
         }
     }
 
@@ -224,9 +277,8 @@ struct AddCategoryPopover: View {
             text = "Added \(c.name) with \(dollars(amount)) a month from \(m.monthName).\(forecastSwitchNote(store, after: after))"
         case (false, .shares(let holder)):
             text = "Added \(c.name). It shares \(holder)'s plan until you give it one."
-        case (false, .noRow):
-            text = "Added \(c.name). \(after.category(parent)?.name ?? "Its group") has no plan to share, so it shows here "
-                + "once you give it one in Settings › Categories."
+        case (false, .notInBudget):
+            text = "Added \(c.name) under Not in your budget. Add it to the budget from there when you're ready."
         case (false, .elsewhere(.setAside)):
             text = "Added \(c.name) under Set aside. Its pot shows there once you give it a plan in Settings › Categories."
         case (false, .elsewhere(let k)):

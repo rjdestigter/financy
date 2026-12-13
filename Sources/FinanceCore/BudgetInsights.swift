@@ -316,13 +316,7 @@ extension BudgetEngine {
     /// Plans start in `month`; earlier months keep theirs, and later months planned on their own follow these.
     public static func apply(_ plans: [(suggestion: BudgetSuggestion, amount: Cents)], cushion: Cents, from month: Day,
                              to data: inout AppData) {
-        let key = AppData.monthKey(month)
-        func plan(_ id: UUID, _ amount: Cents) {
-            data.setBasePlan(id, to: max(amount, 0), month: month, onlyThisMonth: false)
-            guard let i = data.categories.firstIndex(where: { $0.id == id }) else { return }
-            let earlier = (data.categories[i].monthPlans ?? [:]).filter { $0.key < key }
-            data.categories[i].monthPlans = earlier.isEmpty ? nil : earlier
-        }
+        func plan(_ id: UUID, _ amount: Cents) { data.replacePlans(id, with: amount, from: month) }
         for (s, amount) in plans {
             for id in s.covers {
                 plan(id, id == s.id ? amount : 0)

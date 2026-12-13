@@ -9,7 +9,7 @@ import Foundation
 
 /// How the forecast spends day to day when it follows your budget.
 public struct BudgetSpending: Hashable, Sendable {
-    /// The account the spending comes out of: the spending estimate's, or your chequing account.
+    /// The account the spending comes out of: the one you chose on the Budget, or the app's pick (`spendingAccount`).
     public var accountID: UUID
     /// The repeating spending estimates the budget stands in for. They stay on Scheduled but aren't forecast.
     public var replaced: [UUID]
@@ -98,6 +98,30 @@ extension BudgetEngine {
             $0.isEstimate && $0.direction == .expense && $0.schedule.recurrence.perYear != nil
                 && $0.runs(on: today, settings: data.settings)
         }
+    }
+
+    /// The accounts the budget's day-to-day spending can come out of: money on hand, or a credit card. Not a locked-in
+    /// account (a LIRA), which refuses withdrawals.
+    public static func canSpendFrom(_ a: Account) -> Bool {
+        (a.kind.isCash || a.kind == .creditCard) && a.registration?.isLockedIn != true
+    }
+
+    /// The account the forecast takes the budget's day-to-day spending from: the one you chose, while it's still
+    /// there. Otherwise the app picks: the account on the largest spending estimate the budget replaces (`replaced`),
+    /// or your first chequing account.
+    public static func spendingAccount(_ data: AppData, replaced: [RecurringRule], today: Day) -> UUID? {
+        if let chosen = data.account(data.settings.budgetAccountID), canSpendFrom(chosen) { return chosen.id }
+        let largest = replaced.max { ($0.perMonth(on: today) ?? 0) < ($1.perMonth(on: today) ?? 0) }
+        return largest?.accountID ?? data.accounts.first(where: { $0.kind == .chequing })?.id
+    }
+
+    /// The account the forecast takes the budget's day-to-day spending from: `p`'s, or, when it doesn't follow the
+    /// budget yet, as `spendingAccount(_:replaced:today:)` with the estimates this month's plans would replace.
+    public static func spendingAccount(_ data: AppData, projection p: Projection) -> UUID? {
+        // The forecast's own, when it follows the budget: the month it chose from leaves the estimates out.
+        if let s = p.budgetSpending { return s.accountID }
+        let b = month(data, projection: p, month: p.today)
+        return spendingAccount(data, replaced: estimatesReplaced(data, budget: b, today: p.today), today: p.today)
     }
 
     /// The spending estimates the day-to-day plans in `b` stand in for in the forecast: repeating ones with no
@@ -209,8 +233,7 @@ extension ProjectionEngine {
         func estimate(in m: Day) -> Cents {
             replaced.filter { $0.runs(on: m, settings: data.settings) }.reduce(0) { $0 + perMonth($1, on: m) }
         }
-        let largest = replaced.max { ($0.perMonth(on: today) ?? 0) < ($1.perMonth(on: today) ?? 0) }
-        guard let accountID = largest?.accountID ?? data.accounts.first(where: { $0.kind == .chequing })?.id,
+        guard let accountID = BudgetEngine.spendingAccount(data, replaced: replaced, today: today),
               let account = accounts[accountID] else { return nil }
 
         // Day-to-day spending already scheduled in later months (classes, a membership), by month and category, and
@@ -240,7 +263,9 @@ extension ProjectionEngine {
                 var h: Int? = nil
                 if n.kind == .dayToDay {
                     let own = data.planned(n.category, in: m)
-                    if let holder, own == 0 {
+                    // As on the Budget, a month planned at $0 on purpose isn't shared (`BudgetNode.isPlanned`).
+                    let onPurpose = data.basePlan(n.category, in: m) != 0 || n.category.monthPlans?[AppData.monthKey(m)] != nil
+                    if let holder, own == 0, !onPurpose {
                         out[holder].categories.append(n.id)
                         h = holder
                     } else {
@@ -363,7 +388,7 @@ extension ProjectionEngine {
         case (false, false): "Your budget's plan"
         case (false, true): "Your budget's plan and the rest of your estimate"
         }
-        return ProjectedItem(id: "budget|\(week)", date: day, nominal: week, name: "Day-to-day spending",
+        return ProjectedItem(id: "budget|\(week)", date: day, nominal: week, name: "Budget: day to day",
                              detail: what + ", spread over the weeks",
                              accountID: account, amount: -amount, toAccountID: nil, categoryID: nil, source: .budget,
                              isEstimate: true, isTransfer: false, isLate: false, movedReason: nil, lines: lines)

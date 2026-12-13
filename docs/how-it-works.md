@@ -57,7 +57,27 @@ Paths are from the repository's top folder.
     set aside in an irregular category since it started, less what's been spent from it, and it says when it won't
     reach its next scheduled payment. `BudgetEngine.pace` compares day-to-day spending with an even pace through the
     month, `history` and `suggestions` plan from past months, and `unfiled` offers last time's category for a payee.
-    A plan for one month only is kept in `Category.monthPlans`.
+    A plan for one month only is kept in `Category.monthPlans`. **Clear my budget…** on the Budget is
+    `AppData.clearDayToDayPlans`: every day-to-day category with a plan this month or later (`dayToDayPlans`) is set
+    to nothing from this month on, months planned on their own included (`replacePlans`, which `BudgetEngine.apply`
+    uses too), so the forecast goes back to the spending estimates. Past months keep their plans through
+    `planHistory`. A category that a regular payment would move to Bills and fixed once its plan is nothing stays day
+    to day, as `setBasePlan` keeps it. Nothing else changes: not categories, transactions, scheduled items, bills,
+    set-asides or `Settings.budgetAccountID`, nor the budget book, whose adjustments add up to nothing across months
+    and some belong to closed months, so a plan covering moved money into this month keeps that much. It's one change,
+    so the banner's Undo puts every plan back. Before you clear, the Budget says what the forecast will spend
+    instead (`BudgetEngine.afterClearing`, on a cleared copy): what covering left on the plans, the estimates the
+    plans stood in for, or nothing, when no estimate with no category or a day-to-day one is running.
+    A day-to-day category with no plan of its own this month (`BudgetNode.isPlanned`: no plan from this month or
+    before, no month planned on its own, nothing moved in by covering) and none above it to share is "not in your
+    budget". There's no flag for it: `BudgetMonth.envelopes` holds every plan, `inBudget` the ones the list shows, and
+    `notInBudget` the categories in the rest, which the Budget folds into one row at the bottom. Their spending still
+    counts against what's left, as spending with no category does. A month planned at $0 on purpose keeps its row,
+    and doesn't share the plan above it. **Remove from budget** in the plan popover is
+    `AppData.removeFromBudget`, which is `replacePlans` to nothing from that month on, as Build and Clear my budget
+    plan, so after a clear every day-to-day category is under Not in your budget. **Add to budget** and **Give it its
+    own plan** set a plan through `setPlan`. The popover's line about the forecast compares the plans with
+    `BudgetEngine.spendingEstimate`, the estimates they stand in for.
   - `BudgetForecast`: once this month has day-to-day plans, the forecast spends them in place of the repeating
     spending estimates on Scheduled (`BudgetEngine.estimatesReplaced` works out which, and `Projection.budgetSpending`
     says which it stands in for): repeating ones running today, with no category or a day-to-day one. One-time
@@ -71,9 +91,13 @@ Paths are from the repository's top folder.
     is one that has ended with a last payment still to come. `AppData.letBudgetPlan` makes the change that lets the plans replace it;
     `RecurringRule.keptWithBudget` is "Keep both", which stops it being listed. It spends
     what each plan has left this month, then each later month's plan less what's scheduled in its categories, a week
-    at a time and dated the first day of each week, from the account the estimate used (otherwise chequing). While a
-    month's plans come to less than the estimates they replace, a month, the forecast also spends the difference, on
-    its own "Not planned yet" line, less what's spent or scheduled day to day outside the plans that month, so the
+    at a time and dated the first day of each week, as "Budget: day to day", so it isn't taken for an estimate with a
+    name like the demo's "Day-to-day spending". It comes out of the account chosen under **Spend from** on the Budget
+    (`Settings.budgetAccountID`). Until one is chosen, or once the chosen one is deleted,
+    `BudgetEngine.spendingAccount` picks: the account on the largest estimate the plans replace, otherwise the first
+    chequing account. So deleting or pausing that estimate moves Financy's pick, but never an account you chose.
+    While a month's plans come to less than the estimates they replace, a month, the forecast also spends the
+    difference, on its own "Not planned yet" line, less what's spent or scheduled day to day outside the plans that month, so the
     month comes to the estimate (each estimate valued on the first of the month, grown as it's set to rise, and not
     counting transfers into savings). Lowering or pausing the estimate is how you say the plans are the whole story. A
     later month with no plan of its own spends the estimates themselves, as it will once it comes and still has none;
@@ -181,6 +205,12 @@ Paths are from the repository's top folder.
 Everything is saved in one file, `~/Library/Application Support/Finances/finances.json`, and the previous
 version is kept as `finances.backup.json`. Nothing connects to a bank, except Wealthsimple once you sign in (below).
 
+A data file the app can't read, or one a newer Financy saved (a `version` above `AppData.currentVersion`), is
+refused (`DataFileRefusal`). The app shows why in place of its screens (`RefusedFileView`) and never saves over that
+file or its backup until it's opened again: `DataFile` remembers the refusal for the run (`RefusedFiles`), whichever
+way a save comes. The Inbox, the Wealthsimple sync and recording due items don't start, and an assistant's tool calls
+are answered with the reason.
+
 How balances work: each account has a known balance as of a date (from a statement with a running balance, or
 set by hand with Update balance). The recorded balance today is that plus every transaction dated after it, plus any entry
 typed in after the balance was set and dated up to a week before it (older ones were already in that balance). The
@@ -197,6 +227,13 @@ A transaction says which scheduled payment it stands for by the item and its sch
 saved by its date. A schedule can put two payments on one date: "twice a month" on the 30th and the last day does in
 a month of 30 days. They're two payments, alike in everything, so each transaction or skip with that date counts for
 one of them (`TakenOccurrences`).
+
+Because it's by date, changing an item's dates goes through `AppData.changeSchedule`, which moves the payments already
+recorded, skipped or recorded by the app for a date the new schedule doesn't have (or has fewer payments on) to its
+free payment in the same period: this month's rent paid on the 1st is still this month's rent once it's due on the 5th,
+so it isn't expected again. Each payment moves on its own, so two on one date go to the month's first and second.
+Only recent ones move (the forecast's week of late payments and one period before it, a whole month for one paid by
+the month), and only onto a payment nothing stands for yet. The Scheduled editor says what moved, with Undo.
 
 ## Profiles
 

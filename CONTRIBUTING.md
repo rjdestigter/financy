@@ -48,6 +48,8 @@ open -n build/Financy.app --env FINANCES_DATA=/tmp/test.json --env FINANCES_TODA
   files at launch.
 - A copy on its own data file shows "Test copy" under each screen's title. `--env FINANCES_SUBTITLE=` leaves that
   off, for a screen recording; any other text shows instead.
+- `--env FINANCES_BACKGROUND=1`, with `open -g`, keeps the copy behind the app in front instead of bringing it
+  forward, so a check or a picture doesn't take over the screen. It works only on a copy with its own data file.
 - `FINANCES_WRITE_DEMO=/tmp/test.json swift run EngineChecks` writes the made-up demo household to a data file.
   Add `FINANCES_PROVINCE=QC` (any two-letter code) to have that household live somewhere else.
 - `FINANCES_WRITE_STATE=playToShort` with it writes one of the named states in
@@ -145,8 +147,9 @@ npm run dev
 
 Then open the address it prints (it ends in `/financy/`). Take new screens from the demo household (Profile › New
 Demo Profile, or **Try a sample household** on the welcome screen), in a test copy as described above, at the window's
-default size; save them as JPEGs about 1600 pixels wide. The developer documents stay in `docs/`; the guide links to
-them on GitHub.
+default size; save them as JPEGs about 1600 pixels wide. A copy opened in the background (`FINANCES_BACKGROUND=1`)
+can be pictured where it is, behind other windows, with `screencapture -x -o -l<window id>`. The developer
+documents stay in `docs/`; the guide links to them on GitHub.
 
 ## Rules for what goes in
 

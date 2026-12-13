@@ -6,6 +6,9 @@ description: Overview, Cash flow, Calendar, Scheduled and Budget.
 Every screen works from the same forecast: your balances today, plus everything scheduled, carried forward one day
 at a time.
 
+Many changes say what they did in a banner at the top, most with **Undo**. Undo never takes back what you did after
+it: one that would goes as soon as anything else changes your data.
+
 ## Overview
 
 ![The Overview screen](../../assets/screens/overview.jpg)
@@ -28,8 +31,8 @@ Every transaction and scheduled item in date order, with each account's running 
 - Totals for today, coming in, going out, and the lowest point in the range.
 - One account or all of them, with transfers shown or hidden.
 - On a chequing account or card, a line says where the forecast's day-to-day spending comes from: your budget's
-  plan, or your spending estimate. While your plans come to less than your estimate, it says how much of the
-  estimate is still counted.
+  plan, out of the account under **Spend from** on the Budget, or your spending estimate. While your plans come to
+  less than your estimate, it says how much of the estimate is still counted.
 
 ## Calendar
 
@@ -54,7 +57,8 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
 - Dates move off weekends and your province's holidays the way banks and payroll move them: to the business day
   before or after, as you choose.
 - Spending estimates, such as groceries, are kept apart from fixed bills. Once you plan day-to-day spending on the
-  Budget, the forecast spends your plan instead. Until your plans add up to the estimate, it still spends the rest
+  Budget, the forecast spends your plan instead, a week at a time, as **Budget: day to day** on Cash flow and the
+  Calendar, so it isn't taken for the estimate. Until your plans add up to the estimate, it still spends the rest
   of the estimate, as "Not planned yet": plan $20 of a $650-a-month estimate, and the other $630 is still counted.
   Lower or pause the estimate when your plans are the whole story. A month with no plan of its own spends the
   estimate; a month you plan at nothing spends nothing.
@@ -68,6 +72,10 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
   plan first, so it's only pointed out when it comes to more than the plan by itself.
 - A bill that isn't the same each time, such as hydro, is still a bill. Tick **This is about what it comes to** and a
   payment near its amount on your statement still matches. Bills found in your downloads have it ticked for you.
+- **Record it automatically when it's due** records a payment on its date, for amounts that don't change. If Financy
+  wasn't open that day, it records everything that came due when it next opens, each on its own date, and says so.
+- Change an item's day after this month's payment has gone through, and that payment stays paid: "December's payment
+  stays paid: it now counts for Dec 5, 2026", with Undo. The forecast doesn't expect it again.
 - Pay worked out on the Pay screen shows what its next deposit will be.
 - Monthly totals in and out.
 
@@ -78,11 +86,19 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
 One number to work from: what's yours to spend this month, and how much of it is left.
 
 - What's coming in, less bills and fixed costs and what's set aside, is yours to spend. Bills plan themselves from
-  your schedule, so only day-to-day spending needs a plan. A bill paid for more than it was scheduled for says so,
-  such as "Phone came in $12 over its estimate".
+  your schedule, so only day-to-day spending needs a plan. A bill payment you skip comes off. A bill paid for more
+  than it was scheduled for says so, such as "Phone came in $12 over its estimate".
 - A chart and a sentence say whether spending is on pace, and about how much a week gets you to the end of the month.
 - Each day-to-day category has a bar, with a tick where you'd be on pace today. Click a planned amount to change it,
-  with what you spent in past months to go by.
+  with what you spent in past months to go by. While your plans come to less than your spending estimate, the
+  popover says Cash flow still spends the estimate until they add up to it. Lowering a plan keeps the category under
+  Day to day; **Show it under**, in the same popover, puts it somewhere else.
+- **Remove from budget**, in the same popover, plans nothing for the category from this month on. A category with no
+  plan of its own, and none above it to share, leaves the list for one row at the bottom: "Not in your budget · 3
+  categories · $42 spent". What's spent there still counts against what's left. Click the row to list its
+  categories, each with **Add to budget**. A category you plan at $0 for one month only keeps its own row.
+- A category inside a group with a plan shares the group's plan until it has one of its own. Open the group's row and
+  choose **Give it its own plan**, or right-click the row.
 - **Add a category** under the day-to-day list adds one without leaving the Budget: give it a name, the group it goes
   in (or none, for a group of its own) and, if you like, what to plan a month. With no plan, a category inside a
   planned group shares the group's plan. A category in a group marked irregular is set aside instead, and the
@@ -91,6 +107,10 @@ One number to work from: what's yours to spend this month, and how much of it is
 - Money set aside for costs that come once or twice a year builds up in pots, which say when they'll fall short.
 - Spending with no category yet is counted, with last time's category offered, and so are scheduled payments with no
   category.
+- **Spend from**, under the Day to day heading, is the account Cash flow and the Calendar take your day-to-day
+  plans from. Until you choose one it's Financy's pick: the account your biggest spending estimate is paid from, or
+  your chequing account. Choose one, a credit card say, and it stays, whatever you later change or delete on
+  Scheduled. If you delete the account, Financy picks again.
 - Close a month to choose where what was left goes, or switch to until payday.
 - Cash flow and the Calendar spend your plan, so changing a plan moves your forecast balance. While you type a plan,
   you see what it does to your chequing account's lowest point. If the plan would take the account under its
@@ -98,3 +118,11 @@ One number to work from: what's yours to spend this month, and how much of it is
   spending faster than planned, the forecast spends at your pace instead, and while your plans come to less than
   your spending estimate it spends the estimate, so it never looks better than you're doing.
 - New to budgeting? Build a budget from what you spent in the last three months.
+- **Clear my budget…**, at the end of the day-to-day list, starts over. It asks first, and says what goes and what
+  stays: every day-to-day plan goes back to nothing from this month on, months you planned on their own included.
+  Categories, transactions, scheduled payments, bills, money set aside, plans for past months and **Spend from**
+  stay as they are. Cash flow and the Calendar go back to your spending estimate on Scheduled. With no estimate
+  running (or only one filed under a bill), they'd have no day-to-day spending at all and look better than they
+  should, so the Budget says so before you clear. Money you moved into this month's plans by covering or closing a
+  month stays on them. Undo in the banner brings every plan back. Every day-to-day category then sits under Not in
+  your budget, and you build up again from **Add to budget**.

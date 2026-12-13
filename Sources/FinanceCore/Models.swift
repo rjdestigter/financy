@@ -684,6 +684,9 @@ public struct Settings: Codable, Hashable, Sendable {
     /// Overview lists what's left to do (`NextSteps`): true from the end of the first-run setup until it's hidden
     /// or done, nil in every file from before the setup had it.
     public var nextSteps: Bool? = nil
+    /// The account the forecast takes the budget's day-to-day spending from, once you've chosen one on the Budget
+    /// screen. Nil, or an account that's gone, is the app's own pick (`BudgetEngine.spendingAccount`).
+    public var budgetAccountID: UUID? = nil
 
     /// The province or territory the household lives in.
     public var home: Province {

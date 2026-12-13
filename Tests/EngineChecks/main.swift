@@ -114,6 +114,11 @@ run("StatementAccountChecks.fromACSVThatNamesNoAccount") { try StatementAccountC
 run("StatementAccountChecks.fromACSVThatNamesItsAccounts") { try StatementAccountChecks().fromACSVThatNamesItsAccounts() }
 run("StatementAccountChecks.tiedToAnAccountThatIsThere") { try StatementAccountChecks().tiedToAnAccountThatIsThere() }
 run("StatementAccountChecks.whatIsLeftAlone") { try StatementAccountChecks().whatIsLeftAlone() }
+run("RefusedFileChecks.damagedIsNeverWritten") { try RefusedFileChecks().damagedIsNeverWritten() }
+run("RefusedFileChecks.backupsAreKeptToo") { try RefusedFileChecks().backupsAreKeptToo() }
+run("RefusedFileChecks.newerIsRefusedByName") { try RefusedFileChecks().newerIsRefusedByName() }
+run("RefusedFileChecks.readableStillSaves") { try RefusedFileChecks().readableStillSaves() }
+run("RefusedFileChecks.missingIsMade") { try RefusedFileChecks().missingIsMade() }
 run("UnnamedFileChecks.newerDownloadAfterSetup") { try UnnamedFileChecks().newerDownloadAfterSetup() }
 run("UnnamedFileChecks.twoAccountsStayApart") { try UnnamedFileChecks().twoAccountsStayApart() }
 run("UnnamedFileChecks.noDaysInCommon") { try UnnamedFileChecks().noDaysInCommon() }
@@ -461,6 +466,21 @@ run("BudgetPaymentChecks.untilPayday") { BudgetPaymentChecks().untilPayday() }
 run("BudgetForecastChecks.followsThePlan") { BudgetForecastChecks().followsThePlan() }
 run("BudgetForecastChecks.atYourPace") { BudgetForecastChecks().atYourPace() }
 run("BudgetForecastChecks.cashCheck") { BudgetForecastChecks().cashCheck() }
+run("BudgetAccountChecks.nilIsTheAppsPick") { BudgetAccountChecks().nilIsTheAppsPick() }
+run("BudgetAccountChecks.usesTheChosenAccount") { BudgetAccountChecks().usesTheChosenAccount() }
+run("BudgetAccountChecks.estimateChangesDontMoveTheChoice") { BudgetAccountChecks().estimateChangesDontMoveTheChoice() }
+run("BudgetAccountChecks.goneAccountFallsBack") { BudgetAccountChecks().goneAccountFallsBack() }
+run("BudgetAccountChecks.savedWithTheSettings") { BudgetAccountChecks().savedWithTheSettings() }
+run("ClearBudgetChecks.clearsOnlyDayToDayPlans") { ClearBudgetChecks().clearsOnlyDayToDayPlans() }
+run("ClearBudgetChecks.undoGivesItAllBack") { ClearBudgetChecks().undoGivesItAllBack() }
+run("ClearBudgetChecks.withoutAnEstimate") { ClearBudgetChecks().withoutAnEstimate() }
+run("ClearBudgetChecks.keepsTheBookAndTheAccount") { ClearBudgetChecks().keepsTheBookAndTheAccount() }
+run("ClearBudgetChecks.demo") { ClearBudgetChecks().demo() }
+run("NotInBudgetChecks.spendingStillCounts") { NotInBudgetChecks().spendingStillCounts() }
+run("NotInBudgetChecks.sharesThePlanAbove") { NotInBudgetChecks().sharesThePlanAbove() }
+run("NotInBudgetChecks.forecastUnchanged") { NotInBudgetChecks().forecastUnchanged() }
+run("NotInBudgetChecks.oneMonthAtNothingStaysARow") { NotInBudgetChecks().oneMonthAtNothingStaysARow() }
+run("NotInBudgetChecks.clearThenAddBack") { NotInBudgetChecks().clearThenAddBack() }
 run("BudgetForecastChecks.planEffect") { BudgetForecastChecks().planEffect() }
 run("BudgetForecastChecks.eachMonthsOwnPlans") { BudgetForecastChecks().eachMonthsOwnPlans() }
 run("BudgetForecastChecks.shortForecast") { BudgetForecastChecks().shortForecast() }
@@ -488,6 +508,34 @@ run("SameDayPaymentsChecks.payWithAnRRSP") { SameDayPaymentsChecks().payWithAnRR
 run("SameDayPaymentsChecks.mortgageInterestOnce") { SameDayPaymentsChecks().mortgageInterestOnce() }
 run("SkippedBillChecks.skippedBillLeavesTheBudget") { SkippedBillChecks().skippedBillLeavesTheBudget() }
 run("SkippedBillChecks.sameDayPayments") { SkippedBillChecks().sameDayPayments() }
+run("SettlementChecks.turnsCloseUp") { SettlementChecks().turnsCloseUp() }
+run("SettlementChecks.turnsAreAlike") { SettlementChecks().turnsAreAlike() }
+run("SettlementChecks.mortgageCountsItsOwn") { SettlementChecks().mortgageCountsItsOwn() }
+run("SettlementChecks.paymentBeatsSkip") { SettlementChecks().paymentBeatsSkip() }
+run("SettlementChecks.skipsUpToWhatsLeft") { SettlementChecks().skipsUpToWhatsLeft() }
+run("SettlementChecks.dayTransfersGoByDate") { SettlementChecks().dayTransfersGoByDate() }
+run("SettlementChecks.importSeesPastTypedIn") { SettlementChecks().importSeesPastTypedIn() }
+run("SettlementChecks.rowReplacesTypedIn") { SettlementChecks().rowReplacesTypedIn() }
+run("SettlementChecks.workedOutItemsHaveNoKey") { SettlementChecks().workedOutItemsHaveNoKey() }
+run("SettlementChecks.marksAreByDate") { SettlementChecks().marksAreByDate() }
+run("SettlementChecks.deletedStaysDeleted") { SettlementChecks().deletedStaysDeleted() }
+run("SettlementChecks.orderOfTests") { SettlementChecks().orderOfTests() }
+run("SettlementChecks.skipThenPutBack") { SettlementChecks().skipThenPutBack() }
+run("SettlementChecks.markPaidThenDelete") { SettlementChecks().markPaidThenDelete() }
+run("SettlementChecks.importTwice") { SettlementChecks().importTwice() }
+run("SettlementChecks.importEitherOrder") { SettlementChecks().importEitherOrder() }
+run("SettlementChecks.sumOfAccounts") { SettlementChecks().sumOfAccounts() }
+run("SettlementChecks.replay1") { SettlementChecks().replay(part: 1) }
+run("SettlementChecks.replay2") { SettlementChecks().replay(part: 2) }
+run("SettlementChecks.replay3") { SettlementChecks().replay(part: 3) }
+run("ScheduleChangeChecks.dayChangedAfterPaying") { ScheduleChangeChecks().dayChangedAfterPaying() }
+run("ScheduleChangeChecks.recordsItselfOnce") { ScheduleChangeChecks().recordsItselfOnce() }
+run("ScheduleChangeChecks.skipsMoveOldPaymentsStay") { ScheduleChangeChecks().skipsMoveOldPaymentsStay() }
+run("ScheduleChangeChecks.twiceAMonthKeepsWhichOne") { ScheduleChangeChecks().twiceAMonthKeepsWhichOne() }
+run("ScheduleChangeChecks.nothingDoublesUp") { ScheduleChangeChecks().nothingDoublesUp() }
+run("ScheduleChangeChecks.twoOnOneDateMoveOneByOne") { ScheduleChangeChecks().twoOnOneDateMoveOneByOne() }
+run("ScheduleChangeChecks.twiceAMonthWholeMonth") { ScheduleChangeChecks().twiceAMonthWholeMonth() }
+run("SettlementChecks.replay4") { SettlementChecks().replay(part: 4) }
 run("NoCategoryScheduledChecks.fixedPaymentCounts") { NoCategoryScheduledChecks().fixedPaymentCounts() }
 run("NoCategoryScheduledChecks.paceCountsIt") { NoCategoryScheduledChecks().paceCountsIt() }
 run("NoCategoryScheduledChecks.spendingEstimate") { NoCategoryScheduledChecks().spendingEstimate() }

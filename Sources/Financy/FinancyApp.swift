@@ -23,10 +23,10 @@ struct FinancyApp: App {
             }
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { store.open(.settings) }.keyboardShortcut(",", modifiers: [.command])
-                    .disabled(store.settingUp)
+                    .disabled(store.screensAway)
             }
             CommandGroup(replacing: .newItem) {
-                // None of these has anywhere to go while the first-run setup is up.
+                // None of these has anywhere to go while the first-run setup or a refused data file is up.
                 Group {
                     Button("Record a Transaction…") { store.newEntry() }.keyboardShortcut("n", modifiers: [.command])
                     Button("Update Balance…") {
@@ -40,12 +40,12 @@ struct FinancyApp: App {
                     }
                     .keyboardShortcut("i", modifiers: [.command])
                 }
-                .disabled(store.settingUp)
+                .disabled(store.screensAway)
             }
             CommandGroup(before: .sidebar) {
                 ForEach(Screen.allCases.filter { $0 != .settings }) { s in
                     Button(s.title) { store.open(s) }.keyboardShortcut(s.shortcut, modifiers: [.command])
-                        .disabled(store.settingUp)
+                        .disabled(store.screensAway)
                 }
                 Divider()
             }
@@ -58,7 +58,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Running from a plain executable needs this to get a Dock icon and focus.
         NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
+        if !Self.opensInBackground { NSApp.activate(ignoringOtherApps: true) }
+    }
+    /// A test copy opened with FINANCES_BACKGROUND=1 stays behind the app in front, so a check or a picture of a
+    /// screen doesn't take it over. Only a copy on its own data file (FINANCES_DATA); the app itself always comes forward.
+    @MainActor static var opensInBackground: Bool {
+        Store.testFile != nil && ProcessInfo.processInfo.environment["FINANCES_BACKGROUND"] == "1"
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }

@@ -35,16 +35,18 @@ struct AddCategoryChecks {
         expect(planned.basePlan(planned.category(own)!, in: today.firstOfMonth.adding(months: -1)) == 0, "nothing last month")
         expect(month(planned).dayToDayPlanned == month(demo).dayToDayPlanned + 8_000, "day to day plans $80 more")
 
-        // A group of its own, with no plan, still gets a row so it can be planned.
+        // A group of its own, with no plan, goes under Not in your budget, where it can be added to the budget.
         var top = demo
         let alone = top.addCategory("Pet care", under: nil, plan: 0, from: today.firstOfMonth)!
-        expect(top.category(alone)?.parentID == nil && month(top).envelopes.contains { $0.id == alone }, "a row of its own")
+        expect(top.category(alone)?.parentID == nil && month(top).notInBudget.categories.contains { $0.id == alone },
+               "under Not in your budget")
 
-        // Inside a group with no plan of its own and none given: there's no plan to share, so no row yet.
+        // Inside a group with no plan of its own and none given: there's no plan to share, so no row until it has one.
         var unplanned = demo
         expect(demo.category(food)!.monthlyBudget == 0, "the demo's Food has no plan of its own")
         let snacks = unplanned.addCategory("Snacks", under: food, plan: 0, from: today.firstOfMonth)!
-        expect(!month(unplanned).envelopes.contains { $0.categories.contains(snacks) }, "no row until it has a plan")
+        expect(!month(unplanned).inBudget.contains { $0.categories.contains(snacks) }, "no row until it has a plan")
+        expect(month(unplanned).notInBudget.categories.contains { $0.id == snacks }, "it's under Not in your budget")
 
         // Inside a group marked irregular: set aside, plan or not.
         var aside = demo
