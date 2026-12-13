@@ -411,10 +411,11 @@ struct AssistantToolChecks {
     /// Prairie Ridge Engineering's 30 Nov statement with a line printed negative: Regular $4,000.00, Unpaid leave
     /// −$200.00, Federal Tax $600.00, CPP $200.00, EI $45.00, Group RRSP $160.00 and an Employer RRSP match of $160.00
     /// as on the demo's statements, net $2,795.00 ($4,000.00 − $200.00 − $1,005.00).
-    func unpaidLeave(regular: Double = 4_000.0, leave: Double? = -200.0, payDate: String = "2026-11-30") -> [String: Any] {
+    func unpaidLeave(regular: Double = 4_000.0, leave: Double? = -200.0, rrsp: Double = 160.0,
+                     payDate: String = "2026-11-30") -> [String: Any] {
         let earnings = [("Regular", "earning", regular)] + (leave.map { [("Unpaid leave", "earning", $0)] } ?? [])
-        let all = earnings + [("Federal Tax", "incomeTax", 600.0), ("CPP", "cpp", 200.0), ("EI", "ei", 45.0), ("Group RRSP", "rrsp", 160.0),
-                              ("Employer RRSP match", "benefit", 160.0)]
+        let all = earnings + [("Federal Tax", "incomeTax", 600.0), ("CPP", "cpp", 200.0), ("EI", "ei", 45.0), ("Group RRSP", "rrsp", rrsp),
+                              ("Employer RRSP match", "benefit", rrsp)]
         let net = all.reduce(0.0) { $0 + ($1.1 == "earning" ? $1.2 : $1.1 == "benefit" ? 0 : -$1.2) }
         return payStatement(net: net, items: all, payDate: payDate)
     }
@@ -464,6 +465,31 @@ struct AssistantToolChecks {
         let a = calculated(leave), b = calculated(reduced), c = calculated(full)
         expect(a.count == 4 && a == b, "tax, CPP, CPP2, EI with the leave \(a), on $3,800 \(b)")
         expect(a.count == 4 && c.count == 4 && a[0] < c[0] && a[1] < c[1] && a[3] < c[3], "with the leave \(a), on $4,000 \(c)")
+    }
+
+    /// #225: a job's only statement has unpaid leave, with Group RRSP and the employer's match at $152.00 each, 4% of
+    /// its $3,800.00 gross. The rates learned are 4%, and the 15 Dec pay takes $160.00 of each, 4% of $4,000.00.
+    func negativePayLineRRSPRatesFromItsGross() {
+        var d = Demo.make(today: today)
+        d.payroll?.statements = []
+        let m = call(&d, "add_pay_statement", unpaidLeave(rrsp: 152.0))
+        let p = d.payroll, next = payAround(d).next?.pay
+        expect(m.answer != nil && p?.statements.count == 1, m.refusal ?? "")
+        expect(p.map { abs($0.rrspRate - 0.04) < 1e-9 && abs($0.employerRRSPRate - 0.04) < 1e-9 } == true,
+               "rates \(p?.rrspRate ?? 0), \(p?.employerRRSPRate ?? 0)")
+        expect(next?.total(.rrsp) == 16_000 && next?.items.first(where: \.isEmployerRRSP)?.amount == 16_000,
+               "15 Dec: RRSP \(next?.total(.rrsp) ?? 0), match \(next?.items.first(where: \.isEmployerRRSP)?.amount ?? 0)")
+    }
+
+    /// #225: unpaid leave can leave more taken off than paid: Regular $4,000.00, Unpaid leave −$3,900.00 and CPP
+    /// $200.00 come to −$100.00. Money going out can't be split into the pay's lines, so it's refused, and nothing changes.
+    func negativeNetPayIsRefused() {
+        let d = Demo.make(today: today)
+        var copy = d
+        let items = [("Regular", "earning", 4_000.0), ("Unpaid leave", "earning", -3_900.0), ("CPP", "cpp", 200.0)]
+        let m = call(&copy, "add_pay_statement", payStatement(net: -100.0, items: items))
+        expect(m.refusal?.contains(Money.format(-10_000)) == true, m.answer?.text ?? m.refusal ?? "")
+        expect(encoded(copy) == encoded(d), "refused, so nothing changed")
     }
 
     /// #225: the same pay date filed again, now with the unpaid leave, replaces the first copy and leaves the salary at

@@ -96,6 +96,11 @@ extension AppData {
                                  + "pay back can't be filed on its own: give its lines with the pay statement they adjust.")
         }
         if s.gross <= 0 { throw AssistantError("It has no earnings.") }
+        // A deposit that's money going out can't be split into the pay's lines, so it isn't filed.
+        if net < 0 {
+            throw AssistantError("Its net pay is \(Money.format(net)): a pay that takes money back can't be filed. Give its lines with the "
+                                 + "pay statement they adjust.")
+        }
         if s.computedNet != net {
             throw AssistantError("Its earnings (\(Money.format(s.gross))) less deductions (\(Money.format(s.deductions))) come to \(Money.format(s.computedNet)), not the net pay of \(Money.format(net)). Check each item's kind and amount.")
         }

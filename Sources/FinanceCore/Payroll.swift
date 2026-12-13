@@ -123,6 +123,8 @@ public struct PayStatement: Codable, Hashable, Sendable, Identifiable {
     public var gross: Cents { total(.earning) }
     /// Gross pay without a bonus or back pay: what the next pay can be expected to have.
     public var regularGross: Cents { items.filter { $0.kind == .earning && !$0.isOneTimePay }.reduce(0) { $0 + $1.amount } }
+    /// Regular pay less any taken back (unpaid leave): what RRSP taken off this pay is a share of.
+    var contributionBase: Cents { items.filter { $0.kind == .earning && (!$0.isOneTimePay || $0.amount < 0) }.reduce(0) { $0 + $1.amount } }
     /// Only a bonus or back pay: it says nothing about a regular pay.
     var isOnlyOneTime: Bool { gross > 0 && regularGross == 0 }
     public var deductions: Cents { items.filter(\.kind.isDeduction).reduce(0) { $0 + $1.amount } }
@@ -223,8 +225,10 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
             salary.sort { $0.from < $1.from }
         }
         let r = paid.first { $0.gross == $0.regularGross } ?? s
-        rrspRate = Double(r.total(.rrsp)) / Double(r.regularGross)
-        employerRRSPRate = Double(r.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }) / Double(r.regularGross)
+        // Pay taken back lowers what RRSP was taken on; a bonus or back pay doesn't add to it.
+        let base = Double(r.contributionBase > 0 ? r.contributionBase : r.regularGross)
+        rrspRate = Double(r.total(.rrsp)) / base
+        employerRRSPRate = Double(r.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }) / base
     }
 
     /// Puts right a job saved when a bonus or back pay was still taken for salary. Filing such a statement left a salary

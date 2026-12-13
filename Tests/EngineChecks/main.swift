@@ -392,6 +392,8 @@ run("AssistantToolChecks.archivedCategoriesAreNotFound") { AssistantToolChecks()
 run("AssistantToolChecks.negativePayLineIsOneTimePay") { AssistantToolChecks().negativePayLineIsOneTimePay() }
 run("AssistantToolChecks.negativePayLineIsTaxedOnItsGross") { AssistantToolChecks().negativePayLineIsTaxedOnItsGross() }
 run("AssistantToolChecks.negativePayLineRefiledKeepsSalary") { AssistantToolChecks().negativePayLineRefiledKeepsSalary() }
+run("AssistantToolChecks.negativePayLineRRSPRatesFromItsGross") { AssistantToolChecks().negativePayLineRRSPRatesFromItsGross() }
+run("AssistantToolChecks.negativeNetPayIsRefused") { AssistantToolChecks().negativeNetPayIsRefused() }
 run("AssistantToolChecks.correctionOnlyPayStatementIsRefused") { AssistantToolChecks().correctionOnlyPayStatementIsRefused() }
 run("AssistantToolChecks.impossibleDatesAreRefused") { AssistantToolChecks().impossibleDatesAreRefused() }
 run("AssistantToolChecks.hugeAmountsAreRefused") { AssistantToolChecks().hugeAmountsAreRefused() }
