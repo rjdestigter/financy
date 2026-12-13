@@ -594,6 +594,15 @@ run("ClosedMonthChecks.settingsMonthlyBudget") { ClosedMonthChecks().settingsMon
 run("ClosedMonthChecks.knownDifferenceMerging") { ClosedMonthChecks().knownDifferenceMerging() }
 run("ClosedMonthChecks.knownDifferenceKindOnTodaysPlan") { ClosedMonthChecks().knownDifferenceKindOnTodaysPlan() }
 run("ClosedMonthChecks.knownDifferenceNewCushion") { ClosedMonthChecks().knownDifferenceNewCushion() }
+run("StatementAccountAgreeChecks.chequingAtTwoBanks") { try StatementAccountAgreeChecks().chequingAtTwoBanks() }
+run("StatementAccountAgreeChecks.twoCards") { try StatementAccountAgreeChecks().twoCards() }
+run("StatementAccountAgreeChecks.twoAtTheSameBank") { try StatementAccountAgreeChecks().twoAtTheSameBank() }
+run("StatementAccountAgreeChecks.cardsMadeByAddAccount") { try StatementAccountAgreeChecks().cardsMadeByAddAccount() }
+run("StatementAccountAgreeChecks.numberWithSpacesOrDashes") { try StatementAccountAgreeChecks().numberWithSpacesOrDashes() }
+run("StatementAccountAgreeChecks.accountWithNoNumber") { try StatementAccountAgreeChecks().accountWithNoNumber() }
+run("StatementAccountAgreeChecks.knownDifferenceDigitsInsideANumber") { try StatementAccountAgreeChecks().knownDifferenceDigitsInsideANumber() }
+run("StatementAccountAgreeChecks.knownDifferenceSameFourDigits") { try StatementAccountAgreeChecks().knownDifferenceSameFourDigits() }
+run("StatementAccountAgreeChecks.knownDifferenceNameOverDigits") { try StatementAccountAgreeChecks().knownDifferenceNameOverDigits() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }
