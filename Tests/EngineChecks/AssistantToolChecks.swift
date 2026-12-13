@@ -366,27 +366,26 @@ struct AssistantToolChecks {
         expect(!ProjectionEngine.project(skipped, today: today).items.contains { $0.id == pay.id }, "the deposit is still expected")
     }
 
-    /// Known difference, see #224: a category's path is looked up among archived categories too, before the one name
-    /// in use.
+    /// #224: an archived category isn't found by its path either, so it can't shadow one in use.
     ///
-    /// The Subscriptions group and Food › Coffee are archived, and Home › Subscriptions is added.
-    /// - Should be: "Subscriptions" is Home › Subscriptions, the only one in use with that name, so the 6 Dec Indigo
-    ///   purchase is filed there and Crave TV is set up under it. A receipt line under "Food › Coffee" goes under
-    ///   the transaction's category, and the answer lists it as not a category the app has.
-    /// - Today: categorize_transaction refuses "Subscriptions", set_up_biller puts Crave TV under the archived group,
-    ///   and the latte line (and the new catalogue item Latte) go under the archived Food › Coffee without a word.
-    func knownDifferenceArchivedCategoryByPath() {
+    /// The Subscriptions group and Food › Coffee are archived, and Home › Subscriptions is added. "Subscriptions" is
+    /// Home › Subscriptions, the only one in use with that name: the 6 Dec Indigo purchase is filed there and Crave TV
+    /// is set up under it. A receipt line under "Food › Coffee" goes under the transaction's category, and the answer
+    /// lists it as not a category the app has.
+    func archivedCategoriesAreNotFound() {
         var d = withSwitches(Demo.make(today: today), reading: false, acting: true)
         guard let subs = d.categoryID(fromText: "Subscriptions"), let coffee = d.categoryID(fromText: "Food › Coffee"),
               let home = d.categoryID(fromText: "Home") else { return expect(false, "the demo's categories") }
         d.setArchived(subs, true)
         d.setArchived(coffee, true)
         guard let inUse = d.addCategory("Subscriptions", under: home, plan: 0, from: today.firstOfMonth) else { return expect(false, "Home › Subscriptions") }
+        expect(d.categoryID(fromText: "Subscriptions") == inUse && d.categoryID(fromText: "Home › Subscriptions") == inUse)
+        expect(d.categoryID(fromText: "Food › Coffee") == nil, "an archived path isn't found")
 
         var filed = d
         let m = call(&filed, "categorize_transaction", ["payee": "Indigo", "date": "2026-12-06", "category": "Subscriptions"])
-        // Should be filed under Home › Subscriptions.
-        expect(m.refusal?.contains("isn't a category the app has") == true, m.answer?.text ?? "")
+        expect(m.answer != nil, m.refusal ?? "")
+        expect(filed.transactions.first { $0.payee.contains("Indigo") && $0.date == Day(2026, 12, 6) }?.categoryID == inUse, "the Indigo purchase is under Home › Subscriptions")
 
         var biller = d
         _ = call(&biller, "set_up_biller", ["name": "Crave TV", "account": "Rewards Visa", "category": "Subscriptions", "paymentDay": 3,
@@ -394,17 +393,22 @@ struct AssistantToolChecks {
                                             "firstBill": ["date": "2026-11-20", "total": 21.0,
                                                           "lines": [["name": "Crave", "amount": 20.0], ["name": "GST", "amount": 1.0]]]])
         let crave = biller.rules.first { $0.name == "Crave TV" }?.categoryID
-        // Should be inUse.
-        expect(crave == subs && crave != inUse, "Crave TV is under \(biller.path(of: crave))")
+        expect(crave == inUse, "Crave TV is under \(biller.path(of: crave))")
+        // A path to an archived one is refused, as one the app doesn't have.
+        var archived = d
+        let refused = call(&archived, "set_up_biller", ["name": "Crave TV", "account": "Rewards Visa", "category": "Food › Coffee", "paymentDay": 3,
+                                                        "lines": [["name": "Crave", "charged": "fixed"]],
+                                                        "firstBill": ["date": "2026-11-20", "total": 20.0, "lines": [["name": "Crave", "amount": 20.0]]]])
+        expect(refused.refusal?.contains("No category is called “Food › Coffee”") == true && archived == d, refused.answer?.text ?? refused.refusal ?? "")
 
         var shop = d
         let r = call(&shop, "add_receipt", ["store": "Bean There Cafe", "date": "2026-12-09", "total": 7.35,
                                             "lines": [["text": "LATTE", "name": "Latte", "amount": 5.5, "category": "Food › Coffee"],
                                                       ["text": "MUFFIN", "name": "Muffin", "amount": 1.5, "category": "Food › Takeout"]],
                                             "taxes": [["name": "GST", "amount": 0.35]]])
-        // Should be another category, and the answer should list Food › Coffee as not one the app has.
-        expect(shop.item(matching: "Latte")?.categoryID == coffee, "Latte is under \(shop.path(of: shop.item(matching: "Latte")?.categoryID))")
-        expect(r.answer?.text.contains("Not categories the app has") == false, r.answer?.text ?? r.refusal ?? "")
+        expect(shop.item(matching: "Latte").map { $0.categoryID != coffee } == true, "Latte is under \(shop.path(of: shop.item(matching: "Latte")?.categoryID))")
+        expect(r.answer?.text.contains("Not categories the app has, so those lines go under the transaction's category: Food › Coffee.") == true,
+               r.answer?.text ?? r.refusal ?? "")
     }
 
     /// Known difference, see #225: add_pay_statement makes every amount positive, so a negative earning can't be given.
