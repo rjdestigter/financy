@@ -424,6 +424,20 @@ run("InvestmentChecks.cashNotInAHolding") { InvestmentChecks().cashNotInAHolding
 run("InvestmentChecks.accountOpenLessThanAYear") { InvestmentChecks().accountOpenLessThanAYear() }
 run("InvestmentChecks.knownDifferenceFeeRateUnderAYear") { InvestmentChecks().knownDifferenceFeeRateUnderAYear() }
 run("InvestmentChecks.knownDifferenceEmptiedAccount") { InvestmentChecks().knownDifferenceEmptiedAccount() }
+run("WealthsimpleSyncChecks.pendingWaitsThenComesInOnce") { WealthsimpleSyncChecks().pendingWaitsThenComesInOnce() }
+run("WealthsimpleSyncChecks.cancelledOrRejectedDropped") { WealthsimpleSyncChecks().cancelledOrRejectedDropped() }
+run("WealthsimpleSyncChecks.conversionsAndOtherCurrenciesLeftOut") { WealthsimpleSyncChecks().conversionsAndOtherCurrenciesLeftOut() }
+run("WealthsimpleSyncChecks.moveBetweenLinkedAccountsIsATransferOnBothSides") { WealthsimpleSyncChecks().moveBetweenLinkedAccountsIsATransferOnBothSides() }
+run("WealthsimpleSyncChecks.movesBetweenRRSPsOrTFSAsAreNotContributions") { WealthsimpleSyncChecks().movesBetweenRRSPsOrTFSAsAreNotContributions() }
+run("WealthsimpleSyncChecks.groupRRSPAndEmployerDepositsDontCount") { WealthsimpleSyncChecks().groupRRSPAndEmployerDepositsDontCount() }
+run("WealthsimpleSyncChecks.thisYearFromJanuaryFirst") { WealthsimpleSyncChecks().thisYearFromJanuaryFirst() }
+run("WealthsimpleSyncChecks.tfsaInAndOut") { WealthsimpleSyncChecks().tfsaInAndOut() }
+run("WealthsimpleSyncChecks.rrspByCalendarYear") { try WealthsimpleSyncChecks().rrspByCalendarYear() }
+run("WealthsimpleSyncChecks.knownDifferenceLastYearStopsOnJanuaryFirst") { WealthsimpleSyncChecks().knownDifferenceLastYearStopsOnJanuaryFirst() }
+run("WealthsimpleSyncChecks.knownDifferenceClosedAccount") { WealthsimpleSyncChecks().knownDifferenceClosedAccount() }
+run("WealthsimpleSyncChecks.knownDifferenceCardInCredit") { WealthsimpleSyncChecks().knownDifferenceCardInCredit() }
+run("WealthsimpleSyncChecks.knownDifferencePendingCountsTowardRRSPAndInterest") { WealthsimpleSyncChecks().knownDifferencePendingCountsTowardRRSPAndInterest() }
+run("WealthsimpleSyncChecks.knownDifferenceFHSAToRRSP") { WealthsimpleSyncChecks().knownDifferenceFHSAToRRSP() }
 run("CardForecastChecks.inFullPaysTheStatement") { CardForecastChecks().inFullPaysTheStatement() }
 run("CardForecastChecks.purchasesAfterTheCloseGoOnTheNextStatement") { CardForecastChecks().purchasesAfterTheCloseGoOnTheNextStatement() }
 run("CardForecastChecks.payAsYouGo") { CardForecastChecks().payAsYouGo() }
