@@ -1,0 +1,115 @@
+import Foundation
+import FinanceCore
+
+/// Changing a scheduled item's dates keeps the payments already dealt with for this period: rent paid on the 1st is
+/// still this month's rent once it's due on the 5th (#144). Made-up households only.
+struct ScheduleChangeChecks {
+    static let at = Date(timeIntervalSince1970: 1_796_000_000)
+
+    /// Chequing with $5,000.00 as of 28 Nov 2026, and Rent $1,800.00 monthly on the 1st.
+    func household() -> (data: AppData, chequing: UUID, rent: UUID) {
+        let c = Account(name: "Chequing", kind: .chequing, balance: 500_000, balanceDate: Day(2026, 11, 28))
+        let r = RecurringRule(name: "Rent", direction: .expense, amount: .fixed(180_000),
+                              schedule: Schedule(.monthly(.day(1)), start: Day(2026, 1, 1)), accountID: c.id)
+        return (AppData(accounts: [c], rules: [r]), c.id, r.id)
+    }
+
+    func forecast(_ d: AppData, _ today: Day) -> Projection { ProjectionEngine.project(d, today: today, months: 3) }
+
+    /// Rent expected through 31 Jan 2027, as "nominal on date".
+    func rentDue(_ d: AppData, _ today: Day) -> [String] {
+        forecast(d, today).items.filter { $0.name == "Rent" && $0.date <= Day(2027, 1, 31) }
+            .map { "\($0.nominal) on \($0.date)\($0.isLate ? " late" : "")" }
+    }
+
+    func markPaid(_ d: inout AppData, rule: UUID, nominal: Day, today: Day) {
+        guard let it = forecast(d, today).items.first(where: { $0.source == .rule(rule) && $0.nominal == nominal }),
+              let e = Manual.entry(for: it, in: d, today: today) else { expect(false, "nothing to mark paid on \(nominal)"); return }
+        Manual.record(e, in: &d, recordedAt: Self.at)
+    }
+
+    /// The issue's steps: Rent paid on 1 Dec, its day changed to the 5th on 2 Dec. December's stays paid.
+    func dayChangedAfterPaying() {
+        var (d, chequing, rent) = household()
+        let dec1 = Day(2026, 12, 1), dec5 = Day(2026, 12, 5)
+        markPaid(&d, rule: rent, nominal: dec1, today: dec1)
+        expect(rentDue(d, dec1) == ["2027-01-01 on 2027-01-01"], "before: \(rentDue(d, dec1))")
+        expect(forecast(d, dec1).balance(chequing, on: Day(2026, 12, 31)) == 320_000)
+
+        let moves = d.changeSchedule(of: rent, to: Schedule(.monthly(.day(5)), start: Day(2026, 1, 1)), today: Day(2026, 12, 2))
+        expect(moves == [SettledMove(kind: .recorded, from: dec1, to: dec5)], "\(moves)")
+        expect(d.rule(rent)?.schedule.recurrence == .monthly(.day(5)))
+        // The payment itself still happened on the 1st; it now stands for the 5th.
+        expect(d.transactions.count == 1 && d.transactions[0].date == dec1 && d.transactions[0].fulfills == dec5,
+               "\(d.transactions.map { "\($0.date) fulfils \($0.fulfills.map { "\($0)" } ?? "-")" })")
+        for today in [Day(2026, 12, 2), Day(2026, 12, 5), Day(2026, 12, 7)] {
+            expect(rentDue(d, today) == ["2027-01-05 on 2027-01-05"], "\(today): \(rentDue(d, today))")
+            let dec31 = forecast(d, today).balance(chequing, on: Day(2026, 12, 31))
+            expect(dec31 == 320_000, "\(today): chequing on 31 Dec \(dec31 ?? 0)")
+        }
+        expect(moves.first?.text(for: d.rule(rent)!) == "December's payment stays paid: the one recorded for Dec 1, 2026 now counts for Dec 5, 2026.",
+               moves.first?.text(for: d.rule(rent)!) ?? "")
+        // Changing it back puts the payment back on the 1st.
+        d.changeSchedule(of: rent, to: Schedule(.monthly(.day(1)), start: Day(2026, 1, 1)), today: Day(2026, 12, 2))
+        expect(d.transactions[0].fulfills == dec1 && rentDue(d, Day(2026, 12, 2)) == ["2027-01-01 on 2027-01-01"])
+    }
+
+    /// An item that records itself doesn't record December a second time on the new date.
+    func recordsItselfOnce() {
+        var (d, chequing, rent) = household()
+        d.rules[0].autoRecordFrom = Day(2026, 11, 28)
+        Manual.recordDue(in: &d, today: Day(2026, 12, 1), now: Self.at)
+        expect(d.transactions.count == 1 && d.transactions[0].fulfills == Day(2026, 12, 1), "recorded once on the 1st")
+
+        d.changeSchedule(of: rent, to: Schedule(.monthly(.day(5)), start: Day(2026, 1, 1)), today: Day(2026, 12, 2))
+        expect(d.rule(rent)?.autoRecorded == [Day(2026, 12, 5)], "\(d.rule(rent)?.autoRecorded ?? [])")
+        for today in [Day(2026, 12, 2), Day(2026, 12, 5), Day(2026, 12, 7)] {
+            Manual.recordDue(in: &d, today: today, now: Self.at)
+        }
+        expect(d.transactions.count == 1, "\(d.transactions.count) Rent payments: \(d.transactions.map { "\($0.date)" })")
+        expect(forecast(d, Day(2026, 12, 7)).balance(chequing, on: Day(2026, 12, 31)) == 320_000)
+        // January's is recorded once, on the 5th.
+        Manual.recordDue(in: &d, today: Day(2027, 1, 5), now: Self.at)
+        expect(d.transactions.map(\.fulfills) == [Day(2026, 12, 5), Day(2027, 1, 5)], "\(d.transactions.map(\.fulfills))")
+    }
+
+    /// A skip moves with its payment, and a payment from before this period stays on its own date.
+    func skipsMoveOldPaymentsStay() {
+        var (d, _, rent) = household()
+        d.accounts[0].balanceDate = Day(2026, 8, 28)
+        let sep1 = Day(2026, 9, 1)
+        markPaid(&d, rule: rent, nominal: sep1, today: sep1)
+        d.accounts[0].balanceDate = Day(2026, 11, 28)
+        Manual.skip(rule: rent, nominal: Day(2026, 12, 1), in: &d)
+        let moves = d.changeSchedule(of: rent, to: Schedule(.monthly(.day(5)), start: Day(2026, 1, 1)), today: Day(2026, 11, 30))
+        expect(moves == [SettledMove(kind: .skipped, from: Day(2026, 12, 1), to: Day(2026, 12, 5))], "\(moves)")
+        expect(d.rule(rent)?.skipped == [Day(2026, 12, 5)])
+        expect(d.transactions.first?.fulfills == sep1, "September's payment stays September 1st's")
+        let p = forecast(d, Day(2026, 11, 30))
+        expect(p.skipped.map(\.nominal) == [Day(2026, 12, 5)] && !p.items.contains { $0.name == "Rent" && $0.nominal == Day(2026, 12, 5) })
+    }
+
+    /// Twice a month: the first payment moves to the new first date, and the second is still expected.
+    func twiceAMonthKeepsWhichOne() {
+        var (d, _, rent) = household()
+        d.rules[0].schedule = Schedule(.twiceMonthly(.day(1), .day(15)), start: Day(2026, 1, 1))
+        d.rules[0].amount = .fixed(90_000)
+        markPaid(&d, rule: rent, nominal: Day(2026, 12, 1), today: Day(2026, 12, 1))
+        let moves = d.changeSchedule(of: rent, to: Schedule(.twiceMonthly(.day(3), .day(17)), start: Day(2026, 1, 1)),
+                                     today: Day(2026, 12, 2))
+        expect(moves.map(\.to) == [Day(2026, 12, 3)], "\(moves)")
+        let due = forecast(d, Day(2026, 12, 2)).items.filter { $0.name == "Rent" && $0.date < Day(2027, 1, 1) }.map(\.nominal)
+        expect(due == [Day(2026, 12, 17)], "\(due)")
+    }
+
+    /// A new date something already stands for keeps its own: nothing is moved onto it.
+    func nothingDoublesUp() {
+        var (d, _, rent) = household()
+        markPaid(&d, rule: rent, nominal: Day(2026, 12, 1), today: Day(2026, 12, 1))
+        // A second payment recorded for the 5th by hand, as if the day had already been changed once and back.
+        Manual.record(.init(kind: .spending, accountID: d.accounts[0].id, amount: 180_000, date: Day(2026, 12, 1), payee: "Rent",
+                            fulfils: .init(key: rent, nominal: Day(2026, 12, 5))), in: &d, recordedAt: Self.at)
+        let moves = d.changeSchedule(of: rent, to: Schedule(.monthly(.day(5)), start: Day(2026, 1, 1)), today: Day(2026, 12, 2))
+        expect(moves.isEmpty && d.transactions.map(\.fulfills) == [Day(2026, 12, 1), Day(2026, 12, 5)], "\(moves)")
+    }
+}
