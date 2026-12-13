@@ -770,13 +770,14 @@ extension AppData {
 
     mutating func applyPayStatements(_ p: PayrollProfile) {
         guard let r = rule(p.ruleID), !p.statements.isEmpty else { return }
+        lazy var oneTime = Set(p.statements.filter(\.isOnlyOneTime).map(\.id))
         for i in transactions.indices {
             let t = transactions[i]
-            guard t.amount > 0, t.accountID == r.accountID, t.ruleID == r.id || t.ruleID == nil,
-                  isPayLines(t.lines), let s = p.statement(near: t.date) else { continue }
-            // A deposit the app recorded from the forecast takes the statement's amount.
+            guard t.amount > 0, t.accountID == r.accountID, t.ruleID == r.id || t.ruleID == nil, isPayLines(t.lines) else { continue }
+            // A deposit the app recorded from the forecast takes the statement's amount. It's a pay day's, so never a
+            // bonus or back pay paid on its own (#203).
             let estimated = t.isManual && t.ruleID == r.id && t.memo == "Recorded automatically"
-            guard s.net == t.amount || estimated else { continue }
+            guard let s = p.statement(near: t.date, except: estimated ? oneTime : []), s.net == t.amount || estimated else { continue }
             transactions[i].amount = s.net
             transactions[i].lines = payLines(s)
             if transactions[i].categoryID == nil { transactions[i].categoryID = categoryID(role: .salary) ?? r.categoryID }

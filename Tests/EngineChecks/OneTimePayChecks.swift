@@ -104,6 +104,9 @@ struct OneTimePayChecks {
     /// The same household with a smaller bonus on its own on Fri 11 Dec: Bonus $3,000.00, income tax $700.00, $2,300.00
     /// deposited, close to a regular pay's net. Its deposit from the bank's statement on 11 Dec is still no pay day's, so
     /// the forecast from Sat 12 Dec keeps 15 Dec's regular pay.
+    ///
+    /// Then with the pay set to record itself from 1 Dec: on Tue 15 Dec the app records that day's regular pay from the
+    /// forecast. It keeps the regular pay's amount, rather than taking the 11 Dec bonus's, four days away.
     func bonusDepositNearTheRegularPay() throws {
         var d = try filed()
         for day in [Day(2026, 11, 13), Day(2026, 11, 30)] { try file(pay(day, [("Regular", 300_000)], tax: 60_000), in: &d) }
@@ -116,6 +119,16 @@ struct OneTimePayChecks {
         expect(paid?.fulfills == nil && paid?.lines?.isEmpty == false, "the bonus's deposit: \(String(describing: paid?.fulfills))")
         expect(regular != nil && deposit(d, on: Day(2026, 12, 15)) == regular, "15 Dec: \(deposit(d, on: Day(2026, 12, 15)).map { Money.format($0) } ?? "none")")
 
+        var auto = try filed()
+        for day in [Day(2026, 11, 13), Day(2026, 11, 30)] { try file(pay(day, [("Regular", 300_000)], tax: 60_000), in: &auto) }
+        try file(pay(Day(2026, 12, 11), [("Bonus", 1_000_000)], tax: 400_000, rrsp: 0, premiums: 0), in: &auto)
+        let i = auto.rules.firstIndex { $0.direction == .income }!
+        let expected = auto.pays(through: Day(2026, 12, 31))[Day(2026, 12, 15)]?.pay.net
+        auto.rules[i].autoRecordFrom = Day(2026, 12, 1)
+        Manual.recordDue(in: &auto, today: Day(2026, 12, 15))
+        auto.applyPayStatements()
+        let recorded = auto.transactions.first { $0.memo == "Recorded automatically" && $0.fulfills == Day(2026, 12, 15) }
+        expect(expected != nil && recorded?.amount == expected, "recorded 15 Dec: \(recorded.map { Money.format($0.amount) } ?? "none") for \(expected.map { Money.format($0) } ?? "none")")
     }
 
     /// The pay's deposit in the forecast from Sat 12 Dec 2026 on `day`.
