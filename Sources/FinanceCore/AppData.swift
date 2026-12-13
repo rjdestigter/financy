@@ -4,7 +4,8 @@ import Foundation
 public struct AppData: Codable, Equatable, Sendable {
     /// 2: categories form a tree (`parentID`) instead of a group name.
     /// 3: Mortgage has Interest, Principal and Property tax inside it, and payments are split into them.
-    public static let currentVersion = 3
+    /// 4: a bill whose amount varies says so (`RecurringRule.amountVaries`) instead of being an estimate.
+    public static let currentVersion = 4
     public var version: Int
     public var accounts: [Account]
     public var transactions: [Transaction]

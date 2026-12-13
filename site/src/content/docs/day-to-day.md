@@ -70,6 +70,8 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
   the forecast leaves it out at once. **Keep Both** keeps counting it and stops asking; untick "Count it on top of my
   budget without asking" on the item to be asked again. A payment filed under a day-to-day plan is spent out of that
   plan first, so it's only pointed out when it comes to more than the plan by itself.
+- A bill that isn't the same each time, such as hydro, is still a bill. Tick **This is about what it comes to** and a
+  payment near its amount on your statement still matches. Bills found in your downloads have it ticked for you.
 - **Record it automatically when it's due** records a payment on its date, for amounts that don't change. If Financy
   wasn't open that day, it records everything that came due when it next opens, each on its own date, and says so.
 - Change an item's day after this month's payment has gone through, and that payment stays paid: "December's payment

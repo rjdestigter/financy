@@ -506,8 +506,8 @@ extension AppData {
         var rule = existing ?? RecurringRule(name: name, direction: .expense, amount: .fixed(b.totalCents),
                                              schedule: Schedule(.monthly(monthDay), start: b.date), accountID: acct!.id,
                                              categoryID: category, matchText: match?.isEmpty == false ? match! : [name.lowercased()])
-        rule.bill = BillTemplate(meters: meters, lines: lines, days: Double(b.from.flatMap { f in b.to.map { f.days(until: $0) + 1 } } ?? 30),
-                                 followsBills: true)
+        rule.setUpBill(BillTemplate(meters: meters, lines: lines, days: Double(b.from.flatMap { f in b.to.map { f.days(until: $0) + 1 } } ?? 30),
+                                    followsBills: true))
         // Checked on a copy first, so a bill that doesn't fit leaves nothing behind.
         var trial = self
         if let existing, let i = trial.rules.firstIndex(where: { $0.id == existing.id }) { trial.rules[i] = rule } else { trial.rules.append(rule) }

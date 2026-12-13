@@ -361,9 +361,9 @@ struct RegularItemChecks {
         // Filed as moves, neither side is left waiting for a category. Rent, which has none yet, still is.
         expect(data.transactions.filter { $0.payee.hasPrefix("TFR") }.allSatisfy { !$0.needsReview }, "transfers still waiting")
         expect(data.transactions.filter { $0.payee.hasPrefix("RENT") && $0.date < Day(2026, 12, 1) }.allSatisfy(\.needsReview))
-        // One that varies is scheduled as an estimate, which matches a bill that isn't quite the same.
+        // One that varies is scheduled as a bill that says so, which matches one that isn't quite the same.
         let hydro = data.schedule(RegularItems.find(in: data).first { $0.name == "City Hydro" }!)
-        expect(hydro.isEstimate && hydro.amount == .fixed(9_610) && RegularItems.find(in: data).isEmpty, "\(hydro.amount)")
+        expect(!hydro.isEstimate && hydro.amountVaries == true && hydro.amount == .fixed(9_610) && RegularItems.find(in: data).isEmpty, "\(hydro.amount)")
     }
 
     /// Once a transfer is scheduled, the next one that comes in on a statement is filed as a move between

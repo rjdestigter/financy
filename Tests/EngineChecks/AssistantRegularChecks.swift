@@ -102,7 +102,7 @@ struct AssistantRegularChecks {
         expect(d.rules.count == 4 && !d.rules.contains { $0.name.lowercased().hasPrefix("dance") }, "\(d.rules.map(\.name))")
         expect(r.text.hasPrefix("Scheduled 4 regular items: ") && r.text.contains("its amount an estimate because it varies") && r.text.contains("1 more found item isn't scheduled"), r.text)
         expect(r.banner == "scheduled 4 regular items found in your statements.", r.banner ?? "")
-        expect(d.rules.first { $0.name.lowercased().hasPrefix("city") }?.isEstimate == true && d.rules.first { $0.name.lowercased().hasPrefix("payroll") }?.direction == .income)
+        expect(d.rules.first { $0.name.lowercased().hasPrefix("city") }?.amountVaries == true && !d.rules.contains(where: \.isEstimate) && d.rules.first { $0.name.lowercased().hasPrefix("payroll") }?.direction == .income)
         // Income first, as the setup lists them.
         expect(d.rules.first?.direction == .income)
         // With pay and bills scheduled, the household has what a forecast needs.

@@ -192,6 +192,12 @@ extension RecurringRule {
     /// Whether its amount comes from the bill template rather than the amount set on it.
     public var amountFromBills: Bool { hasBill && direction == .expense }
 
+    /// Gives it a bill breakdown. What has one is a bill, so it's no longer an estimate of everyday spending.
+    public mutating func setUpBill(_ template: BillTemplate) {
+        bill = template
+        if isEstimate { isEstimate = false; amountVaries = true }
+    }
+
     /// The one place that says what a payment will be: the bill's total once it's arrived, otherwise the template's
     /// estimate, or for an item without a bill template, its amount. `received` is `billsByPayment(calendar:)`.
     /// `inflation`: grow the amount as `rises` says, at this rate where it follows inflation. Nil: today's amount.
