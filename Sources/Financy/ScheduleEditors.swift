@@ -4,7 +4,7 @@ import FinanceCore
 /// Editors shared by recurring rules and mortgage extra payments.
 
 enum RecKind: String, CaseIterable, Identifiable {
-    case once, weekly, biweekly, monthly, twiceMonthly, yearly, dates
+    case once, weekly, biweekly, monthly, twiceMonthly, everyMonths, yearly, dates
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -13,6 +13,7 @@ enum RecKind: String, CaseIterable, Identifiable {
         case .biweekly: "Every 2 weeks"
         case .monthly: "Monthly"
         case .twiceMonthly: "Twice a month"
+        case .everyMonths: "Every few months"
         case .yearly: "Yearly"
         case .dates: "On specific dates"
         }
@@ -23,6 +24,7 @@ enum RecKind: String, CaseIterable, Identifiable {
         case .weekly(let w, _): self = w >= 2 ? .biweekly : .weekly
         case .monthly: self = .monthly
         case .twiceMonthly: self = .twiceMonthly
+        case .everyMonths: self = .everyMonths
         case .yearly: self = .yearly
         case .dates: self = .dates
         }
@@ -34,6 +36,7 @@ enum RecKind: String, CaseIterable, Identifiable {
         case .biweekly: return .weekly(weeks: 2, anchor: start)
         case .monthly: return .monthly(.day(start.day))
         case .twiceMonthly: return .twiceMonthly(.day(15), .lastBusinessDay)
+        case .everyMonths: return .everyMonths(months: 3, anchor: start)
         case .yearly: return .yearly(month: start.month, .day(start.day))
         case .dates: return .dates([start])
         }
@@ -92,6 +95,14 @@ struct ScheduleEditor: View {
                 case .yearly(let m, let md):
                     Field(label: "Month") { MonthPicker(month: Binding(get: { m }, set: { schedule.recurrence = .yearly(month: $0, md) })) }
                     Field(label: "Day") { MonthDayPicker(value: Binding(get: { md }, set: { schedule.recurrence = .yearly(month: m, $0) })) }
+                case .everyMonths(let n, let anchor):
+                    Field(label: "Every") {
+                        Stepper("\(n) months", value: Binding(get: { n }, set: { schedule.recurrence = .everyMonths(months: $0, anchor: anchor) }), in: 2...11)
+                            .monospacedDigit().fixedSize()
+                    }
+                    Field(label: "Counting from", hint: "Any date it's due on") {
+                        DayPicker(title: "From", day: Binding(get: { anchor }, set: { schedule.recurrence = .everyMonths(months: n, anchor: $0) }))
+                    }
                 case .dates:
                     EmptyView()
                 }

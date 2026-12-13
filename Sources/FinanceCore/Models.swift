@@ -407,6 +407,9 @@ public enum Recurrence: Codable, Hashable, Sendable {
     case yearly(month: Int, MonthDay)
     /// Explicit list of dates (e.g. a few one-off payments).
     case dates([Day])
+    /// Every `months` months on `anchor`'s day of the month (the last day, in a shorter month), counting from
+    /// `anchor`: 3 is quarterly, 6 twice a year. Yearly is `yearly`. Added in file version 5.
+    case everyMonths(months: Int, anchor: Day)
 
     /// How many times a year, for a regular one.
     public var perYear: Int? {
@@ -415,9 +418,25 @@ public enum Recurrence: Codable, Hashable, Sendable {
         case .twiceMonthly: 24
         case .weekly(let w, _): w > 0 ? 52 / w : nil
         case .yearly: 1
+        case .everyMonths(let m, _): m > 0 && 12 % m == 0 ? 12 / m : nil
         case .once, .dates: nil
         }
     }
+
+    /// How many months apart its payments are, for one paid by the month or a number of months: 1 for monthly, 3 for
+    /// quarterly, 12 for yearly. Nil for the others.
+    public var monthsApart: Int? {
+        switch self {
+        case .monthly: 1
+        case .everyMonths(let m, _): max(1, m)
+        case .yearly: 12
+        default: nil
+        }
+    }
+
+    /// Paid once for a term of more than a month (quarterly, twice a year, yearly): insurance, say. Its bill covers
+    /// the whole term, and is due when the term starts.
+    public var paysForATerm: Bool { (monthsApart ?? 1) > 1 }
 
     public var label: String {
         switch self {
@@ -427,6 +446,12 @@ public enum Recurrence: Codable, Hashable, Sendable {
         case .weekly(let w, let a): w == 1 ? "Weekly on \(Day.weekdayNames[a.weekday - 1])" : "Every \(w) weeks on \(Day.weekdayNames[a.weekday - 1])"
         case .yearly(let m, let d): "Yearly on \(Day.monthNames[m - 1]) \(d.label)"
         case .dates(let ds): ds.count == 1 ? "Once on \(ds[0].medium)" : "\(ds.count) dates"
+        case .everyMonths(let m, let a):
+            switch m {
+            case 3: "Quarterly on the \(Ordinal.of(a.day)), from \(a.medium)"
+            case 6: "Twice a year on the \(Ordinal.of(a.day)), from \(a.medium)"
+            default: "Every \(m) months on the \(Ordinal.of(a.day)), from \(a.medium)"
+            }
         }
     }
 }

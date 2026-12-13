@@ -179,6 +179,7 @@ extension Schedule {
         case .monthly: 31
         case .twiceMonthly: 16
         case .weekly(let w, _): max(1, w) * 7
+        case .everyMonths(let m, _): max(1, m) * 31
         case .yearly, .once, .dates: 366
         }
     }
@@ -193,7 +194,7 @@ extension Schedule {
         switch recurrence {
         case .monthly(let a), .yearly(_, let a): return last(a)
         case .twiceMonthly(let a, let b): return last(a) || last(b)
-        case .weekly, .once, .dates: return false
+        case .weekly, .everyMonths, .once, .dates: return false
         }
     }
 
