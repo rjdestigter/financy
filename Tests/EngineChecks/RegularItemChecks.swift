@@ -501,6 +501,13 @@ extension RegularItemChecks {
             let rule = data.schedule(item)
             expect(data.transactions.filter { $0.ruleID == rule.id }.reduce(0) { $0 + $1.amount } == -5_994)
         }
+        // Charged as the code alone, with nothing else shared: the merchant's name still finds the next one.
+        var bare = Book()
+        for (i, code) in ["K7Q2WZ4R1", "4R8T2W6ZQ", "ABXQ1MNTP", "9H7J5K3LM", "QXLMN2OPA", "P3L5K7J9H"].enumerated() {
+            bare.add(bare.visa, Day(2026, 6 + i, 9), "STREAMBOX*\(code)", -9.99)
+        }
+        let alone = RegularItems.find(in: bare.data)
+        expect(alone.count == 1 && alone.first?.timesSeen == 6 && alone.first?.matchText == ["streambox"], "\(alone.map(\.matchText))")
         // A merchant's name after a mark in front isn't a code: shops paid through the same till company stay apart,
         // digits in their names or not.
         var book = Book()

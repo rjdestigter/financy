@@ -119,7 +119,7 @@ public enum RegularItems {
             return RegularItem(
                 id: "\(key.account)|\(key.income ? "in" : "out")|\(key.words)\(tag)", name: itemName(last.payee),
                 direction: other != nil ? .transfer : key.income ? .income : .expense, accountID: key.account, toAccountID: other,
-                amount: amount, varies: !settled, schedule: schedule, matchText: common(group.map(\.payee), numbers: other != nil).map { [$0] } ?? [],
+                amount: amount, varies: !settled, schedule: schedule, matchText: matchText(group.map(\.payee), numbers: other != nil).map { [$0] } ?? [],
                 categoryID: other == nil && (filed?.value.count ?? 0) * 2 > group.count ? filed?.key : nil,
                 transactionIDs: group.map(\.id), lastSeen: last.date)
         }
@@ -287,6 +287,15 @@ public enum RegularItems {
             nameEnds = nameEnds ?? kept.count
         }
         return (kept, nameEnds)
+    }
+
+    /// Text that finds the next one: `common`, or when codes joined to the merchant's name leave no whole word shared,
+    /// `common` of the payees without them, as long as every payee as printed has it.
+    static func matchText(_ payees: [String], numbers: Bool) -> String? {
+        if let text = common(payees, numbers: numbers) { return text }
+        let cut = payees.map { tokens($0).kept.joined(separator: " ") }
+        guard cut != payees, let text = common(cut, numbers: numbers), payees.allSatisfy({ $0.lowercased().contains(text) }) else { return nil }
+        return text
     }
 
     /// A found item's name: the merchant's name before its code when the payee has one, else `name`.
