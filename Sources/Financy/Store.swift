@@ -21,6 +21,8 @@ final class Store {
     /// One assistant's changes while its banner is still up and nothing else has touched the data: Undo takes back the
     /// whole run, so several in a row (three bills marked paid) aren't left half undone.
     @ObservationIgnored private var assistantRun: (before: AppData, count: Int, edits: Int, text: String, who: String?)?
+    /// Typing in Settings › Categories' Monthly budget field while nothing else touches the data (`planFromThisMonth`).
+    @ObservationIgnored private var settingsPlanRun: (category: UUID, before: AppData, edits: Int, followedBudget: Bool)?
     private(set) var projection: Projection
     private(set) var today: Day
     var message: String? {
@@ -706,6 +708,28 @@ extension Store {
         copy.normalizeCategories()
         data = copy
         if let message { notify(message, undoingTo: before) }
+    }
+
+    /// Settings › Categories' Monthly budget field plans the way the Budget does: from this month on, months before it
+    /// keeping their plans, and a day-to-day category staying day to day. The field passes on each keystroke, so while
+    /// nothing else changes the data, each one plans again from where the typing started: Undo takes back the whole
+    /// amount typed, not its last digit, and an amount passed on the way to it changes nothing.
+    func planFromThisMonth(_ id: UUID, base: Cents) {
+        guard let c = data.category(id) else { return }
+        let run = settingsPlanRun.flatMap { $0.category == id && $0.edits == edits ? $0 : nil }
+        let before = run?.before ?? data
+        let followed = run?.followedBudget ?? (projection.budgetSpending != nil)
+        var after = before
+        after.setMonthlyBudget(id, to: base, today: today)
+        after.normalizeCategories()
+        if after != data { data = after }
+        if after == before {
+            message = nil
+        } else {
+            let note = forecastSwitchNote(self, after: after, followedBudget: followed)
+            notify("Planned \(dollars(max(base, 0))) for \(c.name) a month from \(today.monthName).\(note)", undoingTo: before)
+        }
+        settingsPlanRun = (id, before, edits, followed)
     }
 
     func openCategories(_ id: UUID? = nil) {

@@ -169,13 +169,11 @@ struct CategoryDetail: View {
                     } else if !c.isIncome {
                         Field(label: inside.isEmpty ? "Monthly budget" : "Monthly budget for \(c.name) itself",
                               hint: inside.isEmpty
-                                ? (c.isIrregular ? "\(Money.format(c.monthlyBudget * 12, decimals: false)) a year." : "You can also change it on the Budget screen.")
+                                ? (c.isIrregular ? "\(Money.format(c.monthlyBudget * 12, decimals: false)) a year." : "From \(store.today.monthName) on; months before keep their plans. You can also change it on the Budget screen.")
                                 : "For spending filed under \(c.name) directly. The budgets of the categories inside it are added to this.") {
                             CentsField(title: "Monthly budget", cents: Binding(
                                 get: { store.data.category(id)?.monthlyBudget ?? 0 },
-                                set: { v in store.editCategories { data in
-                                    if let i = data.categories.firstIndex(where: { $0.id == id }) { data.categories[i].monthlyBudget = max(v, 0) }
-                                } }))
+                                set: { v in store.planFromThisMonth(id, base: v) }))
                             .frame(width: 140)
                         }
                     }

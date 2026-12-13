@@ -122,6 +122,12 @@ extension AppData {
         setBasePlan(category, to: max(amount - moved, 0), month: month, onlyThisMonth: onlyThisMonth)
     }
 
+    /// Settings › Categories' Monthly budget: the plan you set for a category, from this month on, the way the Budget
+    /// sets it. Months before keep their plans, and a day-to-day category stays day to day.
+    public mutating func setMonthlyBudget(_ category: UUID, to base: Cents, today: Day) {
+        setBasePlan(category, to: max(base, 0), month: today.firstOfMonth, onlyThisMonth: false)
+    }
+
     /// Sets the plan you set for a category, before covering.
     public mutating func setBasePlan(_ category: UUID, to base: Cents, month: Day, onlyThisMonth: Bool) {
         guard let i = categories.firstIndex(where: { $0.id == category }) else { return }
