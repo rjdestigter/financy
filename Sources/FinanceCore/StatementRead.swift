@@ -19,7 +19,7 @@ public extension BankFormats {
             let (format, rows) = try read(text, accounts: accounts)
             return StatementRead(format: format, rows: rows, layout: nil, doubts: [])
         } catch ImportError.unrecognized(let why) {
-            guard let guess = CSVMapping.guess(text), let rows = guess.mapping.rows(from: text) else { throw ImportError.unrecognized(why) }
+            guard let guess = CSVMapping.guess(text), let rows = try guess.mapping.rows(from: text) else { throw ImportError.unrecognized(why) }
             return StatementRead(format: "CSV", rows: rows, layout: guess.mapping, doubts: guess.doubts)
         }
     }

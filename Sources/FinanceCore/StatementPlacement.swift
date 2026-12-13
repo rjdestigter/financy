@@ -35,8 +35,8 @@ public struct StatementPlacement: Sendable {
         var place = StatementPlacement()
         // Accounts made earlier whose kept layout reads this file, when it names no account of its own. It
         // may be more of one of them, or another account at the same bank: nothing in it says.
-        var fits: [Fit] = data.accounts.compactMap { account in
-            guard let kept = account.csvMapping, kept.account == nil, let own = kept.rows(from: text), !own.isEmpty else { return nil }
+        var fits: [Fit] = try data.accounts.compactMap { account in
+            guard let kept = account.csvMapping, kept.account == nil, let own = try kept.rows(from: text), !own.isEmpty else { return nil }
             return (account, assigned(own, to: account))
         }
         var read: StatementRead?
@@ -67,7 +67,7 @@ public struct StatementPlacement: Sendable {
                 // Its own account is read by its own layout: a card laid out like a chequing account has
                 // its amounts the other way round. When that can't be worked out for certain the file isn't
                 // read as another account's would be; it's refused, and can still be added to that one.
-                guard let guess = CSVMapping.guess(text), let own = guess.mapping.rows(from: text), !own.isEmpty else {
+                guard let guess = CSVMapping.guess(text), let own = try guess.mapping.rows(from: text), !own.isEmpty else {
                     place.doubts = [.columns]
                     return place
                 }

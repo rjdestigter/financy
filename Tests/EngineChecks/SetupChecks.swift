@@ -490,7 +490,7 @@ struct SetupChecks {
         guard let names = CSVMapping.guess(text)?.mapping else { return expect(false, "no guess") }
         var plain = names
         plain.account = nil
-        expect(names.account == 3 && plain.rows(from: text)?.count == 3)
+        expect(names.account == 3 && (try? plain.rows(from: text))?.count == 3)
         var everyday = Account(name: "Everyday", kind: .chequing, balance: 0, balanceDate: today)
         everyday.csvMapping = plain
         var visa = Account(name: "Rewards Visa", kind: .creditCard, balance: 0, balanceDate: today, importKey: "5560")

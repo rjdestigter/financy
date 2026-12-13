@@ -176,7 +176,7 @@ struct ImportAfterSetupChecks {
             let before = data.transactions
             let taken = try data.importStatement(file, fileName: "download.csv", today: today)
             let added = data.transactions.filter { t in !before.contains { $0.id == t.id } }
-            let fileTotal = (CSVMapping.guess(file)?.mapping.rows(from: file) ?? []).reduce(0) { $0 + $1.amount }
+            let fileTotal = (try CSVMapping.guess(file)?.mapping.rows(from: file) ?? []).reduce(0) { $0 + $1.amount }
             expect(added.count == taken.outcome.record.added && added.reduce(0) { $0 + $1.amount } == fileTotal, "\(added.map(\.amount))")
             expect(Set(added.map(\.accountID)).count == 1, "one account takes the whole file")
             if added.first?.accountID != chequing {
@@ -225,7 +225,7 @@ struct ImportAfterSetupChecks {
         data.accounts = [chequing, savings]
         let fee = "Date,Description,Withdrawals,Deposits,Balance\n2026-12-03,MONTHLY FEE,4.00,,\n"
         for account in [chequing, savings] {
-            let rows = (mapping?.rows(from: fee) ?? []).map { var row = $0; row.accountID = account.id; return row }
+            let rows = (try mapping?.rows(from: fee) ?? []).map { var row = $0; row.accountID = account.id; return row }
             _ = Importer.apply(rows, fileName: "fee.csv", to: &data, today: today)
         }
         let before = data
