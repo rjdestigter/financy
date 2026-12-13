@@ -3,8 +3,8 @@ import FinanceCore
 
 /// The Budget and the forecast agree on a month's day-to-day plans: which categories share the plan above them, when
 /// a $0 plan is on purpose, and what counts as day-to-day scheduled (a payment with no category does; money moved into
-/// savings doesn't). The rule has homes in `BudgetMonth.envelopes` and the nodes `BudgetEngine.month` builds, in the
-/// forecast's own walk (`plans(in:)` inside `ProjectionEngine.budgetSpending`), and in the plan sheet's estimate line
+/// savings doesn't). The rule has homes in `BudgetMonth.envelopes` over the categories `BudgetEngine.groups` builds,
+/// which the forecast's later months use too (`BudgetEngine.dayToDayPlans`), and in the plan sheet's estimate line
 /// (`BudgetSheets.swift`). These write down how they agree today, so the next change to one can tell what it moved.
 /// Made-up households only.
 ///
@@ -80,7 +80,7 @@ struct BudgetForecastAgreeChecks {
                          toSavings: toSavings.id, swim: swim.id)
     }
 
-    func forecast(_ d: AppData) -> Projection { ProjectionEngine.project(d, today: today, months: 4) }
+    func forecast(_ d: AppData, months: Int = 4) -> Projection { ProjectionEngine.project(d, today: today, months: months) }
     func budget(_ d: AppData, _ p: Projection, _ m: Day) -> BudgetMonth { BudgetEngine.month(d, projection: p, month: m) }
 
     // MARK: - The two sides
@@ -117,13 +117,14 @@ struct BudgetForecastAgreeChecks {
                       notPlanned: planned > 0 ? max(max(estimate - planned, 0) - outside, 0) : 0)
     }
 
-    /// Where the two sides part, month by month, in words: "2027-01-01 Kids: Budget 30000, forecast 12000".
-    func differences(_ d: AppData, _ p: Projection) -> [String] {
+    /// Where the two sides part, month by month (December to March unless `months` says), in words:
+    /// "2027-01-01 Kids: Budget 30000, forecast 12000".
+    func differences(_ d: AppData, _ p: Projection, months: [Day]? = nil) -> [String] {
         guard let s = p.budgetSpending else { return ["the forecast doesn't follow the budget"] }
         expect(s.paceExtra == 0, "nothing here spends at your pace: \(s.paceExtra)")
         func name(_ id: UUID) -> String { d.category(id)?.name ?? "\(id)" }
         var out: [String] = []
-        for m in months {
+        for m in months ?? self.months {
             let want = budgetSpends(budget(d, p, m), estimate: s.estimatePerMonth), got = forecastSpends(p, m)
             for c in Set(want.plans.keys).union(got.plans.keys).sorted(by: { name($0) < name($1) })
             where want.plans[c] != got.plans[c] {
@@ -241,7 +242,7 @@ struct BudgetForecastAgreeChecks {
 
     /// Classes from January make Classes Bills and fixed on both sides, so they agree. That's from December already,
     /// before the first class: the Budget counts a repeating payment that hasn't started yet when it decides a
-    /// category's kind (`AppData.regularMonthly`), so December's kinds, which the forecast uses, are January's too.
+    /// category's kind (`AppData.regularMonthly`).
     func classesFromJanuaryAgree() {
         let h = household(classes: true)
         let p = forecast(h.data)
@@ -252,22 +253,33 @@ struct BudgetForecastAgreeChecks {
         expect(differences(h.data, p).isEmpty, "\(differences(h.data, p))")
     }
 
-    /// Known difference, see #168: the forecast works a later month's plans out with this month's kinds, while the
-    /// Budget uses that month's own. Classes that cost $180 from January through June and nothing the rest of the year
-    /// are day to day in December, sharing Kids' $300, and Bills and fixed from January. January's Budget plans Kids at
-    /// $300 for Kids alone and the class as a bill; the forecast still takes the class out of Kids' plan and spends $120
-    /// of it. Pinned as it is today: when it's fixed, this check changes.
-    func knownDifferenceKindsByMonth() {
+    /// #168: each later month is planned with its own kinds on both sides. Classes that cost $180 from January through
+    /// June and nothing the rest of the year are day to day in December, sharing Kids' $300, and Bills and fixed from
+    /// January. So January's Kids and Classes come to $480 on both sides: Kids' $300 for Kids alone, and the class.
+    func kindsByMonth() {
         let h = household(classes: true, termOnly: true)
         let p = forecast(h.data)
         let dec = budget(h.data, p, self.dec), jan = budget(h.data, p, self.jan)
         expect(dec.allNodes.first { $0.id == h.classes }?.kind == .dayToDay, "day to day in December")
         expect(jan.allNodes.first { $0.id == h.classes }?.kind == .fixed, "Bills and fixed in January")
         expect(jan.envelopes.first { $0.id == h.kids }?.categories == [h.kids], "January's Kids plan is for Kids alone")
-        expect(p.items.contains { $0.source == .rule(h.swim) && $0.date.firstOfMonth == self.jan && $0.amount == -18_000 },
-               "the class is forecast as itself")
-        let want = ["2027-01-01 Kids: Budget 30000, forecast 12000", "2027-02-01 Kids: Budget 30000, forecast 12000",
-                    "2027-03-01 Kids: Budget 30000, forecast 12000"]
-        expect(differences(h.data, p) == want, "\(differences(h.data, p))")
+        let kids = jan.allNodes.first { $0.id == h.kids }
+        expect(kids?.planned == 48_000 && kids?.ownPlanned == 30_000, "the Budget: \(String(describing: kids?.planned))")
+        let swim = p.items.filter { $0.source == .rule(h.swim) && $0.date.firstOfMonth == self.jan }.reduce(0) { $0 - $1.amount }
+        let kidsPlan = forecastSpends(p, self.jan).plans[h.kids] ?? 0
+        expect(swim == 18_000 && kidsPlan == 30_000, "the forecast: Kids \(kidsPlan), the class \(swim)")
+        expect(differences(h.data, p).isEmpty, "\(differences(h.data, p))")
+    }
+
+    /// For every later month an 11-month forecast covers in full (plans don't rise with inflation yet), what it spends of
+    /// each plan is what that month's Budget has left of it, and what's not planned yet agrees too: with classes from
+    /// January, with classes for the school term only (kinds that change in January and again in July), and with neither.
+    func everyMonthsPlansAreTheBudgets() {
+        let later = (1...10).map { dec.adding(months: $0) }
+        for (name, h) in [("no classes", household()), ("classes", household(classes: true)),
+                          ("term only", household(classes: true, termOnly: true))] {
+            let p = forecast(h.data, months: 11)
+            expect(differences(h.data, p, months: later).isEmpty, "\(name): \(differences(h.data, p, months: later))")
+        }
     }
 }
