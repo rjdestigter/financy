@@ -304,8 +304,12 @@ public enum RegularItems {
     static func matchText(_ payees: [String], numbers: Bool) -> String? {
         if let text = common(payees, numbers: numbers) { return text }
         let cut = payees.map { tokens($0).kept.joined(separator: " ") }
-        guard cut != payees, let text = common(cut, numbers: numbers), payees.allSatisfy({ $0.lowercased().contains(text) }) else { return nil }
-        return text
+        guard cut != payees, let text = common(cut, numbers: numbers) else { return nil }
+        if payees.allSatisfy({ $0.lowercased().contains(text) }) { return text }
+        // A code between its words ("STREAMBOX*K7Q2WZ4R1 ON"): the longest of them every payee has.
+        return text.split(separator: " ").map(String.init)
+            .filter { word in word.filter(\.isLetter).count >= matchLetters && payees.allSatisfy { $0.lowercased().contains(word) } }
+            .max { $0.count < $1.count }
     }
 
     /// A found item's name: the merchant's name before its code when the payee has one, else `name`.
@@ -351,6 +355,9 @@ public enum RegularItems {
         return out
     }
 
+    /// Letters text needs to tell one payee from another when it finds the next one.
+    static let matchLetters = 4
+
     /// The run of whole words every payee has that says the most about who it is, in lower case: what the next
     /// one will have too. The bank's own words ("POS PURCHASE") count for nothing beside the payee's, so a run
     /// of them isn't picked over the name. Nil when what's shared is too short, or only the bank's words, to
@@ -385,11 +392,11 @@ public enum RegularItems {
         while let word = run.last, !kept(word) { run.removeLast() }
         let text = run.joined(separator: " ")
         let bank = bankWords(run)
-        guard text.filter(\.isLetter).count >= 4, own(run[...], bank) > 0 else { return nil }
+        guard text.filter(\.isLetter).count >= matchLetters, own(run[...], bank) > 0 else { return nil }
         // The words are a run in every payee, but the space between them may not be the same: then the longest
         // word of the payee's own stands for it.
         if payees.allSatisfy({ $0.lowercased().contains(text) }) { return text }
-        return run.indices.filter { !bank.contains($0) && run[$0].filter(\.isLetter).count >= 4 }.map { run[$0] }.max { $0.count < $1.count }
+        return run.indices.filter { !bank.contains($0) && run[$0].filter(\.isLetter).count >= matchLetters }.map { run[$0] }.max { $0.count < $1.count }
     }
 
     // MARK: Fitting a schedule
