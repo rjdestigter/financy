@@ -55,7 +55,7 @@ extension AssistantTools {
                             "through": ["type": "string", "description": "yyyy-mm-dd, the last day. The same day as `from` when left out."]]],
          "annotations": ["readOnlyHint": true]],
         ["name": "get_budget",
-         "description": "A month's budget as the app's Budget screen shows it: what's coming in, less bills and fixed costs and what's set aside (savings transfers and pots for irregular costs), is yours to spend day to day; how much of that is left, how spending is pacing, and for each category what's planned, spent so far, still to come this month (scheduled bills and payments) and left. \(needsSwitch)",
+         "description": "A month's budget as the app's Budget screen shows it: what's coming in, less bills and fixed costs and what's set aside (savings transfers and pots for irregular costs), is yours to spend day to day; how much of that is left, how spending is pacing, and for each category what's planned, spent so far, still to come this month (scheduled bills and payments) and left. Bills paid once a quarter, half year or year are listed in termBills with their next due date, full amount, and that amount spread over the months of the term (monthlySetAside); the forecast takes the full amount on the due date. \(needsSwitch)",
          "inputSchema": ["type": "object",
                          "properties": ["month": ["type": "string", "description": "yyyy-mm. This month when left out."]]],
          "annotations": ["readOnlyHint": true]]
@@ -265,6 +265,15 @@ extension AppData {
             "budgeted": AppData.dollars(b.budgeted), "spent": AppData.dollars(b.spent), "stillToCome": AppData.dollars(b.scheduled),
             "categories": b.groups.compactMap(node)
         ]
+        let terms = termPayments(from: month.firstOfMonth)
+        if !terms.isEmpty {
+            out["termBills"] = terms.map { t -> [String: Any] in
+                var o: [String: Any] = ["name": t.name, "due": t.paid.description, "amount": AppData.dollars(t.amount),
+                                        "monthsInTerm": t.monthsInTerm, "monthlySetAside": AppData.dollars(t.perMonth)]
+                if let h = t.how { o["frequency"] = h.rawValue }
+                return o
+            }
+        }
         if b.carried != 0 { out["fromOtherMonths"] = AppData.dollars(b.carried) }
         if b.uncategorizedSpent != 0 { out["spentWithNoCategory"] = AppData.dollars(b.uncategorizedSpent) }
         if b.uncategorizedScheduled != 0 { out["stillToComeWithNoCategory"] = AppData.dollars(b.uncategorizedScheduled) }

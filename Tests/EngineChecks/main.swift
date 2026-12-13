@@ -828,6 +828,11 @@ run("PlanPlayChecks.answerRestInTheScenarioOnScreen") { PlanPlayChecks().answerR
 run("PlanPlayChecks.removedTransfersLoseTheirMatches") { PlanPlayChecks().removedTransfersLoseTheirMatches() }
 run("PlanPlayChecks.removingTransfersKeepsEveryPayment") { PlanPlayChecks().removingTransfersKeepsEveryPayment() }
 run("PlanPlayChecks.knownDifferenceStartOverTakesYourAsNeededTransfer") { PlanPlayChecks().knownDifferenceStartOverTakesYourAsNeededTransfer() }
+run("TermBillChecks.yearlyBillerFromAFirstBill") { try TermBillChecks().yearlyBillerFromAFirstBill() }
+run("TermBillChecks.renewalMovesTheDueDateAYear") { try TermBillChecks().renewalMovesTheDueDateAYear() }
+run("TermBillChecks.monthlyBillerAsBefore") { try TermBillChecks().monthlyBillerAsBefore() }
+run("TermBillChecks.forecastOnlyOnTheDueDate") { try TermBillChecks().forecastOnlyOnTheDueDate() }
+run("TermBillChecks.everyFewMonths") { try TermBillChecks().everyFewMonths() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }
