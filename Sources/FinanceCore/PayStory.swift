@@ -75,6 +75,17 @@ public struct PayStory: Sendable {
     /// A what-if moved inside the slider's ends: no more RRSP than the room left, no bigger raise than the range.
     public func inRange(_ change: Double) -> Double { min(max(change, -moreRRSPRange), whatIfRange) }
 
+    /// Where the slider lands for a raw position: each end exactly (your room left to the dollar is rarely a whole step),
+    /// otherwise a round step, $500 on a side that goes $10,000 or more and $100 on a shorter one, kept inside the ends.
+    public func slid(_ raw: Double) -> Double {
+        if raw <= -moreRRSPRange { return -moreRRSPRange }
+        if raw >= whatIfRange { return whatIfRange }
+        let unit = (raw < 0 ? moreRRSPRange : whatIfRange) >= Self.wideSide ? 500.0 : 100.0
+        return inRange((raw / unit).rounded() * unit)
+    }
+    /// A side of the slider this long or longer moves in $500 steps; a shorter one in $100 steps.
+    static let wideSide = 10_000.0
+
     public func whatIf(_ change: Double) -> WhatIf {
         let s = working.statutory
         guard change != 0, s.taxable > 0 else { return WhatIf(change: 0, tax: 0, cppAndEI: 0, net: 0) }

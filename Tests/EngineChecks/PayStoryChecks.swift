@@ -253,6 +253,16 @@ struct PayStoryChecks {
                "the slider stops at the room and the raise range")
         expect(roomy.whatIf(-30_000).change == -30_000, "past the old $20,000 end")
 
+        expect(roomy.slid(-30_000) == -30_000 && roomy.slid(-29_800) == -30_000 && roomy.slid(-1_234) == -1_000
+               && roomy.slid(roomy.whatIfRange) == roomy.whatIfRange && roomy.slid(1e9) == roomy.whatIfRange,
+               "$500 steps inside, each end exactly")
+        // Room that isn't a whole step: the end is still where the slider stops.
+        for (room, end, inside) in [(Cents(2_500), -25.0, 0.0), (12_300, -123, -100), (987_654, -9_876, -8_900)] {
+            guard let odd = with(used + room) else { return expect(false, "a story with \(room) cents of room") }
+            expect(odd.moreRRSPRange == -end && odd.slid(end) == end && odd.slid(end - 1) == end && odd.slid(end * 0.9) == inside,
+                   "\(-end) of room: the end \(odd.slid(end)), inside \(odd.slid(end * 0.9))")
+        }
+
         guard let over = with(used - 50_000) else { return expect(false, "a story past the room") }
         expect(over.rrspRoomLeft == -500 && over.moreRRSPRange == 0 && over.inRange(-2_000) == 0 && over.inRange(2_000) == 2_000,
                "$500 past the room: no more RRSP, a raise still slides")
