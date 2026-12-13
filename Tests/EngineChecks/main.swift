@@ -82,6 +82,15 @@ run("PayeeRuleChecks.reapplyInOrder") { PayeeRuleChecks().reapplyInOrder() }
 run("PayeeRuleChecks.reapplyToOneAccount") { PayeeRuleChecks().reapplyToOneAccount() }
 run("PayeeRuleChecks.reapplyWithNoMatches") { try PayeeRuleChecks().reapplyWithNoMatches() }
 run("PayeeRuleChecks.filingChangesNothingElse") { PayeeRuleChecks().filingChangesNothingElse() }
+run("PayeeRuleImportChecks.importFilesByRule") { PayeeRuleImportChecks().importFilesByRule() }
+run("PayeeRuleImportChecks.importFirstMatchWins") { PayeeRuleImportChecks().importFirstMatchWins() }
+run("PayeeRuleImportChecks.importRuleKeptToOneAccount") { PayeeRuleImportChecks().importRuleKeptToOneAccount() }
+run("PayeeRuleImportChecks.importMatchesAnyPartOfTheDescription") { PayeeRuleImportChecks().importMatchesAnyPartOfTheDescription() }
+run("PayeeRuleImportChecks.importTransferHasNoCategory") { PayeeRuleImportChecks().importTransferHasNoCategory() }
+run("PayeeRuleImportChecks.importTypedInEntryKeepsItsFiling") { PayeeRuleImportChecks().importTypedInEntryKeepsItsFiling() }
+run("PayeeRuleImportChecks.reapplyFilesWhatImportLeft") { PayeeRuleImportChecks().reapplyFilesWhatImportLeft() }
+run("PayeeRuleImportChecks.knownDifferenceRuleWithNothingChosenStopsImport") { PayeeRuleImportChecks().knownDifferenceRuleWithNothingChosenStopsImport() }
+run("PayeeRuleImportChecks.knownDifferenceTypedInTransferTakesTheRulesCategory") { PayeeRuleImportChecks().knownDifferenceTypedInTransferTakesTheRulesCategory() }
 run("StatementChecks.readsTheTaggedForm") { try StatementChecks().readsTheTaggedForm() }
 run("StatementChecks.readsTheXMLForm") { try StatementChecks().readsTheXMLForm() }
 run("StatementChecks.importsAndSetsBalances") { try StatementChecks().importsAndSetsBalances() }
@@ -522,6 +531,9 @@ run("BudgetPlanChecks.buildingANewCushion") { BudgetPlanChecks().buildingANewCus
 run("BudgetPlanChecks.partlyFiled") { BudgetPlanChecks().partlyFiled() }
 run("BudgetPlanChecks.billsOver") { BudgetPlanChecks().billsOver() }
 run("BudgetPlanChecks.planKeepsItsPlace") { BudgetPlanChecks().planKeepsItsPlace() }
+run("PotChecks.balanceAndMonthlyNeeded") { PotChecks().balanceAndMonthlyNeeded() }
+run("PotChecks.paymentLaterThisMonth") { PotChecks().paymentLaterThisMonth() }
+run("PotChecks.knownDifferencePaymentDueTodayOrOverdue") { PotChecks().knownDifferencePaymentDueTodayOrOverdue() }
 run("AddCategoryChecks.whereItShows") { AddCategoryChecks().whereItShows() }
 run("AddCategoryChecks.refusesNames") { AddCategoryChecks().refusesNames() }
 run("BudgetCountsChecks.mortgageSideIsLeftOut") { BudgetCountsChecks().mortgageSideIsLeftOut() }
