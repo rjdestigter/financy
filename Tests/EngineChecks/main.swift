@@ -224,6 +224,17 @@ run("BillFileTests.keepsTheBillsDocument") { try BillFileTests().keepsTheBillsDo
 run("TypedInBalanceTests.oldEntriesDontMoveTheBalance") { TypedInBalanceTests().oldEntriesDontMoveTheBalance() }
 run("BillPaymentTests.billUpdatesARecordedPayment") { try BillPaymentTests().billUpdatesARecordedPayment() }
 run("BillPaymentTests.statementReplacesAnEstimatedPayment") { BillPaymentTests().statementReplacesAnEstimatedPayment() }
+run("BillChecks.templateLinesFiled") { try BillChecks().templateLinesFiled() }
+run("BillChecks.lineNotOnTheTemplate") { try BillChecks().lineNotOnTheTemplate() }
+run("BillChecks.ratesAndNextEstimateFromReadings") { try BillChecks().ratesAndNextEstimateFromReadings() }
+run("BillChecks.forecastTakesTheBillsAmount") { try BillChecks().forecastTakesTheBillsAmount() }
+run("BillChecks.correctedCopySameDate") { try BillChecks().correctedCopySameDate() }
+run("BillChecks.billOnThePaymentDayAndMonthEnd") { try BillChecks().billOnThePaymentDayAndMonthEnd() }
+run("BillChecks.paymentAfterTheBillLinksAndSplits") { try BillChecks().paymentAfterTheBillLinksAndSplits() }
+run("BillChecks.paymentBeforeTheBillCloseToTheEstimate") { try BillChecks().paymentBeforeTheBillCloseToTheEstimate() }
+run("BillChecks.knownDifferenceOneOffFeeRaisesTheGSTRate") { try BillChecks().knownDifferenceOneOffFeeRaisesTheGSTRate() }
+run("BillChecks.knownDifferenceUseOnlyOnTheUsageLine") { try BillChecks().knownDifferenceUseOnlyOnTheUsageLine() }
+run("BillChecks.knownDifferencePaymentBeforeTheBillFarFromTheEstimate") { try BillChecks().knownDifferencePaymentBeforeTheBillFarFromTheEstimate() }
 run("BudgetFromBillsTests.plansFromBills") { BudgetFromBillsTests().plansFromBills() }
 run("JobChecks.risingAmounts") { JobChecks().risingAmounts() }
 run("JobChecks.secondJobPays") { JobChecks().secondJobPays() }
