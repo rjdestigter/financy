@@ -194,13 +194,14 @@ extension AppData {
         }
     }
 
-    /// Answers every question that's left by a plain rule: when short, the account with the most in it; extra and
-    /// lumps go to the first account offered. Returns how many it answered.
+    /// Answers every question that's left in a rates scenario by a plain rule: when short, the account with the most
+    /// in it; extra and lumps go to the first account offered. Returns how many it answered.
     @discardableResult
-    public mutating func answerRestOfPlay(today: Day) -> Int {
+    public mutating func answerRestOfPlay(today: Day, scenario: RateScenario = .expected) -> Int {
         var n = 0, last: PlayQuestion?
         for _ in 0..<40 {
-            guard let p = playProjection(today: today), let q = nextPlayQuestion(today: today, projection: p) else { break }
+            guard let p = playProjection(today: today, scenario: scenario),
+                  let q = nextPlayQuestion(today: today, projection: p) else { break }
             // The same question again means the answer didn't take: stop, and leave it to you.
             if let l = last, l == q { break }
             last = q

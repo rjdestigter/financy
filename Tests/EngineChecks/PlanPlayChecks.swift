@@ -8,8 +8,7 @@ import FinanceCore
 /// Expected, and Change bringing a question back with taken-over transfers' ends put back
 /// (`ScheduledMovesChecks.playing`, `.changingAnAnswer`).
 ///
-/// Known differences, pinned as they are today: Answer the Rest on Conservative returns (#231), and Start Over taking
-/// away your own transfer once it's made as needed (#232).
+/// Known difference, pinned as it is today: Start Over taking away your own transfer once it's made as needed (#232).
 struct PlanPlayChecks {
     let today = Day(2026, 12, 5)
 
@@ -82,32 +81,24 @@ struct PlanPlayChecks {
         }
     }
 
-    // MARK: - Known differences
-
-    /// Known difference, see #231: Answer the Rest for Me answers on Expected, whatever rates are picked.
-    ///
-    /// Start Over, pick Conservative, and press Answer the Rest for Me (`answerRestOfPlay`, which `PlayPlan.answerRest`
-    /// calls with no scenario).
-    /// - Should be: no question left on Conservative, the forecast on screen, as its help says ("Answers every
-    ///   question that's left").
-    /// - Today: it answers on Expected, where nothing is left, so on Conservative a short question remains; pressing
-    ///   it again answers nothing and changes nothing.
-    func knownDifferenceAnswerRestOnConservative() {
-        guard var d = played(0) else { return expect(false, "Start Over") }
-        let first = d.answerRestOfPlay(today: today)
-        expect(first > 0, "the first press answers something: \(first)")
-        if let p = d.playProjection(today: today) {
-            expect(d.nextPlayQuestion(today: today, projection: p) == nil, "nothing is left on Expected")
-        } else { expect(false, "a forecast on Expected") }
-        guard let cons = d.playProjection(today: today, scenario: .conservative) else { return expect(false, "a forecast on Conservative") }
-        let left = d.nextPlayQuestion(today: today, projection: cons)
-        // Should be nil.
-        expect(left?.kind == .short, "on Conservative: \(String(describing: left?.kind)) on \(String(describing: left?.date))")
-        let rules = d.rules
-        let again = d.answerRestOfPlay(today: today)
-        // Should be: the second press has nothing left to answer, because the first answered it.
-        expect(again == 0 && d.rules == rules, "the second press answered \(again)")
+    /// Answer the Rest for Me answers in the rates scenario on screen: after Start Over, pressing it on Conservative,
+    /// Expected or Optimistic leaves no question in that scenario's forecast, and a second press has nothing left
+    /// to answer and changes nothing.
+    func answerRestInTheScenarioOnScreen() {
+        for s in RateScenario.allCases {
+            guard var d = played(0) else { return expect(false, "Start Over") }
+            let first = d.answerRestOfPlay(today: today, scenario: s)
+            expect(first > 0, "\(s): the first press answers something: \(first)")
+            guard let p = d.playProjection(today: today, scenario: s) else { expect(false, "\(s): a forecast"); continue }
+            let left = d.nextPlayQuestion(today: today, projection: p)
+            expect(left == nil, "\(s): \(String(describing: left?.kind)) left on \(String(describing: left?.date))")
+            let rules = d.rules
+            let again = d.answerRestOfPlay(today: today, scenario: s)
+            expect(again == 0 && d.rules == rules, "\(s): the second press answered \(again)")
+        }
     }
+
+    // MARK: - Known differences
 
     /// Known difference, see #232: Start Over takes away your own transfer once it's made as needed.
     ///

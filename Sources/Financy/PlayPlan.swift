@@ -406,12 +406,12 @@ struct PlayPlan: View {
     }
 
     func answerRest() {
-        let data = store.data, day = today
+        let data = store.data, day = today, s = scenario
         busy = true
         Task {
             let result = await Task.detached(priority: .userInitiated) { () -> AppData in
                 var copy = data
-                copy.answerRestOfPlay(today: day)
+                copy.answerRestOfPlay(today: day, scenario: s)
                 return copy
             }.value
             busy = false
