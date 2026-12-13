@@ -114,6 +114,9 @@ run("StatementAccountChecks.fromACSVThatNamesNoAccount") { try StatementAccountC
 run("StatementAccountChecks.fromACSVThatNamesItsAccounts") { try StatementAccountChecks().fromACSVThatNamesItsAccounts() }
 run("StatementAccountChecks.tiedToAnAccountThatIsThere") { try StatementAccountChecks().tiedToAnAccountThatIsThere() }
 run("StatementAccountChecks.whatIsLeftAlone") { try StatementAccountChecks().whatIsLeftAlone() }
+run("RefusedFileChecks.damagedIsNeverWritten") { try RefusedFileChecks().damagedIsNeverWritten() }
+run("RefusedFileChecks.readableStillSaves") { try RefusedFileChecks().readableStillSaves() }
+run("RefusedFileChecks.missingIsMade") { try RefusedFileChecks().missingIsMade() }
 run("UnnamedFileChecks.newerDownloadAfterSetup") { try UnnamedFileChecks().newerDownloadAfterSetup() }
 run("UnnamedFileChecks.twoAccountsStayApart") { try UnnamedFileChecks().twoAccountsStayApart() }
 run("UnnamedFileChecks.noDaysInCommon") { try UnnamedFileChecks().noDaysInCommon() }

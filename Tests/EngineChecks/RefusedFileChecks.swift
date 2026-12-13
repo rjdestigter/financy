@@ -1,0 +1,87 @@
+import FinanceCore
+import Foundation
+
+/// A data file the app can't read is never saved over (`DataFile`, `RefusedFiles`).
+/// Every file here is in a scratch folder of its own.
+struct RefusedFileChecks {
+    let today = Day(2026, 12, 7)
+
+    func scratch() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("refused-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+    func backup(_ url: URL) -> URL { url.deletingPathExtension().appendingPathExtension("backup.json") }
+    func bytes(_ url: URL) -> Data? { try? Data(contentsOf: url) }
+
+    /// A household with one change made to it, as the app would save after each one.
+    func changed(_ n: Int) -> AppData {
+        var d = base
+        d.accounts.append(Account(id: UUID(uuidString: "00000000-0000-0000-0000-\(String(format: "%012d", n))")!, name: "Change \(n)",
+                                  kind: .chequing, balance: 100 * n, balanceDate: today))
+        return d
+    }
+    let base: AppData
+
+    init() { base = Seed.blank(today: today) }
+
+    /// Opens the file the way the app does and makes `changes` changes, each saved. Returns the refusal, if any.
+    @discardableResult
+    func openAndChange(_ url: URL, changes: Int) -> DataFileRefusal? {
+        let file = DataFile(url: url)
+        var refusal: DataFileRefusal?
+        do { _ = try file.load() } catch { refusal = error as? DataFileRefusal }
+        for n in 1...changes { try? file.save(changed(n)) }
+        return refusal
+    }
+
+    /// A damaged file isn't written, however many changes follow, by this `DataFile` or another one for the same
+    /// file, and the backup it had is still there as it was.
+    func damagedIsNeverWritten() throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("finances.json")
+        let damaged = Data("{\"version\": 3, \"accounts\": [ {\"name\": ".utf8)
+        let kept = Data("{\"an\": \"older copy\"}".utf8)
+        try damaged.write(to: url)
+        try kept.write(to: backup(url))
+
+        let refusal = openAndChange(url, changes: 5)
+        if case .unreadable? = refusal {} else { expect(false, "refused as \(String(describing: refusal))") }
+        // Any other way to the same file: Export a Copy or Save a Copy pointed at it, a profile switch's save.
+        let other = DataFile(url: URL(fileURLWithPath: dir.path + "/./finances.json"))
+        expect(!other.canSave, "another DataFile for the same file may save")
+        do { try other.save(changed(9)); expect(false, "the save went through") }
+        catch { expect(error as? DataFileRefusal == .notSaved, "threw \(error)") }
+        expect(bytes(url) == damaged, "the damaged file was written")
+        expect(bytes(backup(url)) == kept, "its backup was replaced")
+    }
+
+    /// A file this version reads still saves, and the copy before each save is its backup, as before.
+    func readableStillSaves() throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("finances.json")
+        let file = DataFile(url: url)
+        try file.save(changed(0))
+        let first = bytes(url)
+        expect(try file.load() == changed(0) && file.canSave, "the file didn't read back")
+        try file.save(changed(1))
+        expect(bytes(backup(url)) == first, "the backup isn't the copy before the save")
+        expect(try file.load().accounts.last?.name == "Change 1", "the change wasn't saved")
+        try file.save(changed(2))
+        expect(try DataFile(url: backup(url)).load().accounts.last?.name == "Change 1", "the backup wasn't moved on")
+    }
+
+    /// No file yet isn't a refusal: the app makes one.
+    func missingIsMade() throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = DataFile(url: dir.appendingPathComponent("finances.json"))
+        do { _ = try file.load(); expect(false, "read a file that isn't there") }
+        catch { expect(!(error is DataFileRefusal), "refused a missing file: \(error)") }
+        expect(file.canSave, "a missing file can't be made")
+        try file.save(changed(0))
+        expect(try file.load() == changed(0), "the new file didn't read back")
+    }
+}

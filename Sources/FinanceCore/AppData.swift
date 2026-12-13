@@ -79,6 +79,10 @@ public struct ImportRecord: Codable, Hashable, Sendable, Identifiable {
 }
 
 /// Reads and writes the data file in Application Support, keeping the previous copy as a backup.
+///
+/// A file this run of the app couldn't read is never saved over: `load` throws a
+/// `DataFileRefusal` for it, and from then on `save` to that file throws `.notSaved` and leaves the file and its backup
+/// as they are, until the app is opened again (`RefusedFiles`). A file that isn't there isn't refused.
 public struct DataFile: Sendable {
     public let url: URL
 
@@ -91,11 +95,31 @@ public struct DataFile: Sendable {
 
     public var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
 
+    /// The file's data, or a `DataFileRefusal` saying why it wasn't read. A refused file isn't saved over afterwards.
     public func load() throws -> AppData {
-        try JSONDecoder().decode(AppData.self, from: Data(contentsOf: url))
+        do { return try read() } catch let refusal as DataFileRefusal {
+            RefusedFiles.shared.refuse(url)
+            throw refusal
+        }
     }
 
+    private func read() throws -> AppData {
+        let raw: Data
+        do { raw = try Data(contentsOf: url) } catch {
+            // Nothing there, nothing to keep: the app makes the file.
+            guard exists else { throw error }
+            throw DataFileRefusal.unreadable(detail: error.localizedDescription)
+        }
+        do { return try JSONDecoder().decode(AppData.self, from: raw) } catch {
+            throw DataFileRefusal.unreadable(detail: error.localizedDescription)
+        }
+    }
+
+    /// False when this run of the app couldn't read the file: `save` refuses it.
+    public var canSave: Bool { !RefusedFiles.shared.isRefused(url) }
+
     public func save(_ data: AppData) throws {
+        guard canSave else { throw DataFileRefusal.notSaved }
         let fm = FileManager.default
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
                                attributes: [.posixPermissions: 0o700])
