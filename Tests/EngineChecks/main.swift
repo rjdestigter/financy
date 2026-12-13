@@ -712,6 +712,18 @@ run("StatementAccountAgreeChecks.accountWithNoNumber") { try StatementAccountAgr
 run("StatementAccountAgreeChecks.knownDifferenceDigitsInsideANumber") { try StatementAccountAgreeChecks().knownDifferenceDigitsInsideANumber() }
 run("StatementAccountAgreeChecks.knownDifferenceSameFourDigits") { try StatementAccountAgreeChecks().knownDifferenceSameFourDigits() }
 run("StatementAccountAgreeChecks.knownDifferenceNameOverDigits") { try StatementAccountAgreeChecks().knownDifferenceNameOverDigits() }
+run("MonthCloseChecks.leftoverGoesToNextMonth") { MonthCloseChecks().leftoverGoesToNextMonth() }
+run("MonthCloseChecks.nothingIsMadeUp") { MonthCloseChecks().nothingIsMadeUp() }
+run("MonthCloseChecks.potStartsAtTheFirstTransaction") { MonthCloseChecks().potStartsAtTheFirstTransaction() }
+run("MonthCloseChecks.mergingCarriesWhatMoved") { MonthCloseChecks().mergingCarriesWhatMoved() }
+run("MonthCloseChecks.renameChangesNothing") { MonthCloseChecks().renameChangesNothing() }
+run("MonthCloseChecks.refundNextMonthCountsWhenItArrives") { MonthCloseChecks().refundNextMonthCountsWhenItArrives() }
+run("MonthCloseChecks.knownDifferenceLatePurchaseInAClosedMonth") { MonthCloseChecks().knownDifferenceLatePurchaseInAClosedMonth() }
+run("MonthCloseChecks.knownDifferenceClosingOutOfOrder") { MonthCloseChecks().knownDifferenceClosingOutOfOrder() }
+run("PlanPlayChecks.previewsWorkOnACopy") { PlanPlayChecks().previewsWorkOnACopy() }
+run("PlanPlayChecks.pickingAppliesWhatWasPreviewed") { PlanPlayChecks().pickingAppliesWhatWasPreviewed() }
+run("PlanPlayChecks.knownDifferenceAnswerRestOnConservative") { PlanPlayChecks().knownDifferenceAnswerRestOnConservative() }
+run("PlanPlayChecks.knownDifferenceStartOverTakesYourAsNeededTransfer") { PlanPlayChecks().knownDifferenceStartOverTakesYourAsNeededTransfer() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }
