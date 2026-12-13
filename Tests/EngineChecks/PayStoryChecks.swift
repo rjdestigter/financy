@@ -209,8 +209,17 @@ struct PayStoryChecks {
         expect(abs(-rrsp.tax - area(s.taxSteps, t - 5_000, t)) < 0.5 && rrsp.net == 5_000 + rrsp.tax,
                "$5,000 more RRSP: saves \(-rrsp.tax), shaded \(area(s.taxSteps, t - 5_000, t))")
         let raise = s.whatIf(5_000)
-        expect(raise.cppAndEI == 0 && abs(raise.tax - area(s.stepsAbove, t, t + 5_000)) < 0.5 && raise.net == 5_000 - raise.tax,
+        expect(raise.cppAndEI == 0 && abs(raise.tax - area(s.stepsAbove, t, t + 5_000)) < 0.5
+               && abs(raise.net - (5_000 - raise.tax - raise.rrsp)) < 1e-9,
                "a $5,000 raise past the maximums: \(raise)")
+        // The demo job puts 4% in its RRSP, matched 4%: a raise puts 4% more in, which isn't taxed, and the match comes in
+        // and goes out again.
+        let withoutRRSP = PayrollTables.withholding(on: s.working.pay.payDate, s.working.employment)
+            .annualTax(taxable: t + 5_000, cppBase: s.working.statutory.cppCredit, ei: s.working.statutory.eiCredit, employment: t + 5_000)
+        let base = s.working.statutory.federal + s.working.statutory.provincial
+        expect(abs(raise.rrsp - 200) < 0.01 && abs(raise.matched - 200) < 0.01
+               && raise.tax < withoutRRSP.federal + withoutRRSP.provincial - base - 1,
+               "a $5,000 raise puts $200 more in the RRSP, and $200 matched: \(raise)")
         expect(s.whatIf(-1e9).change == -t, "no more RRSP than the taxable year")
 
         let small = plainJob([SalaryStep(from: Day(2026, 1, 1), gross: 200_000)])

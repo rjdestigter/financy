@@ -56,8 +56,10 @@ public struct PayStory: Sendable {
         public var tax: Double
         /// The change in CPP, the second CPP amount and EI for the year.
         public var cppAndEI: Double
-        /// For a raise, what you keep of it; for more RRSP, what it costs you once the tax it saves is counted.
+        /// For a raise, what more is deposited; for more RRSP, what it costs you once the tax it saves is counted.
         public var net: Double
+        /// For a raise, what more goes into your RRSP from the pay at the rate on it, and what more your employer matches.
+        public var rrsp: Double = 0, matched: Double = 0
     }
 
     /// The year this pay assumes (every pay like it, as payroll does), changed by `change` dollars: more RRSP takes
@@ -77,8 +79,8 @@ public struct PayStory: Sendable {
             let saved = before - tax(s.taxable - more, s.cppCredit, s.eiCredit)
             return WhatIf(change: -more, tax: -saved, cppAndEI: 0, net: more - saved)
         }
-        let (more, cppAndEI) = PayrollEngine.raise(working, change)
-        return WhatIf(change: change, tax: more, cppAndEI: cppAndEI, net: change - more - cppAndEI)
+        let r = PayrollEngine.raise(working, change)
+        return WhatIf(change: change, tax: r.tax, cppAndEI: r.cppAndEI, net: change - r.tax - r.cppAndEI - r.rrsp, rrsp: r.rrsp, matched: r.matched)
     }
 
     public struct TaxStep: Hashable, Sendable {
@@ -295,11 +297,16 @@ extension PayrollEngine {
     }
 
     /// How far the what-if goes either way: the roundest amount up to a quarter of the taxable year, $2,000 at least.
-    /// A raise of `change` dollars a year: the income tax it adds and the CPP, CPP2 and EI it brings. The enhanced part of
-    /// CPP and the second amount come off taxable income; the base part and EI are credits, up to their maximums.
-    static func raise(_ w: ForecastWorking, _ change: Double) -> (tax: Double, cppAndEI: Double) {
+    /// A raise of `change` dollars a year: the income tax it adds, the CPP, CPP2 and EI it brings, and the RRSP it puts in
+    /// at the pay's rates, as a forecast pay works them out. Your RRSP comes off taxable income; your employer's match is
+    /// pay for CPP and EI and comes off again. The enhanced part of CPP and the second amount come off taxable income; the
+    /// base part and EI are credits, up to their maximums.
+    static func raise(_ w: ForecastWorking, _ change: Double) -> (tax: Double, cppAndEI: Double, rrsp: Double, matched: Double) {
         let s = w.statutory
-        guard change > 0 else { return (0, 0) }
+        guard change > 0 else { return (0, 0, 0, 0) }
+        let gross = d(w.pay.gross)
+        let rrsp = gross > 0 ? change * d(w.pay.total(.rrsp)) / gross : 0
+        let matched = gross > 0 ? change * d(w.pay.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }) / gross : 0
         let t = PayrollTables.withholding(on: w.pay.payDate, w.employment)
         func tax(_ a: Double, _ cpp: Double, _ ei: Double) -> Double {
             let x = t.annualTax(taxable: a, cppBase: cpp, ei: ei, employment: a)
@@ -307,11 +314,11 @@ extension PayrollEngine {
         }
         let p = Double(s.periods), pension = s.pensionable * p, insured = s.insurable * p
         let (c0, d0, e0) = yearCPPAndEI(pensionable: pension, insurable: insured, t)
-        let (c1, d1, e1) = yearCPPAndEI(pensionable: pension + change, insurable: insured + change, t)
+        let (c1, d1, e1) = yearCPPAndEI(pensionable: pension + change + matched, insurable: insured + change + matched, t)
         let enhanced = (c1 - c0) * (t.cppRate - t.cppBaseRate) / t.cppRate + (d1 - d0)
-        let after = tax(s.taxable + change - enhanced, min(s.cppCredit + (c1 - c0) * t.cppBaseRate / t.cppRate, t.cppBaseMax),
+        let after = tax(s.taxable + change - rrsp - enhanced, min(s.cppCredit + (c1 - c0) * t.cppBaseRate / t.cppRate, t.cppBaseMax),
                         min(s.eiCredit + (e1 - e0), t.eiMax))
-        return (after - tax(s.taxable, s.cppCredit, s.eiCredit), (c1 - c0) + (d1 - d0) + (e1 - e0))
+        return (after - tax(s.taxable, s.cppCredit, s.eiCredit), (c1 - c0) + (d1 - d0) + (e1 - e0), rrsp, matched)
     }
 
     static func whatIfRange(_ w: ForecastWorking) -> Double {

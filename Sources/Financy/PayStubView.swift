@@ -201,8 +201,9 @@ struct PayStubView<Math: View>: View {
         let sentence = what.change < 0
             ? "Put \(m(what.change)) more a year into your RRSP and you'd pay \(m(what.tax)) less income tax, so your deposits go down by only \(m(what.net)) (about \(perPay) a pay)."
             : what.change > 0
-            ? "With a \(m(what.change)) raise you'd keep \(m(what.net)) of it (about \(perPay) more a pay): \(m(what.tax)) goes to income tax"
-                + (what.cppAndEI >= 0.5 ? " and \(m(what.cppAndEI)) to CPP and EI." : ".")
+            ? "With a \(m(what.change)) raise your deposits go up by \(m(what.net)) a year (about \(perPay) a pay)"
+                + (what.rrsp >= 0.5 ? ", and \(m(what.rrsp)) more goes into your RRSP" + (what.matched >= 0.5 ? ", with \(m(what.matched)) more from your employer" : "") : "")
+                + ". \(m(what.tax)) goes to income tax" + (what.cppAndEI >= 0.5 ? " and \(m(what.cppAndEI)) to \(cppAndEI)." : ".")
             : "Slide to see what putting more into your RRSP, or a raise, would do."
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
