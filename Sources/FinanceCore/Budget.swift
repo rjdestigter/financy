@@ -281,8 +281,12 @@ public enum BudgetEngine {
         var run: [Day] = []
         var m = first.adding(months: -1)
         while data.isClosed(m) { run.insert(m, at: 0); m = m.adding(months: -1) }
-        var incoming: Cents = 0
-        for c in run { incoming = figures(data, projection: p, month: c, incoming: incoming).sinceClosing }
+        // Months before today's leave the forecast out, so what they pass on is kept for this data (`ClosedRunMemo`).
+        let past = Array(run.prefix { $0 < p.today.firstOfMonth })
+        var incoming = ClosedRunMemo.passedOn(data, run: past) {
+            figures(data, projection: p, month: $0, incoming: $1).sinceClosing
+        }
+        for c in run.dropFirst(past.count) { incoming = figures(data, projection: p, month: c, incoming: incoming).sinceClosing }
         return figures(data, projection: p, month: first, incoming: incoming)
     }
 
