@@ -79,6 +79,31 @@ struct RaiseChecks {
         expect(gross(d, near: Day(2027, 3, 31)) == 418_000, "the pays after it at the statement's gross")
     }
 
+    /// A statement after the raise, at the raise's gross, takes over too: the yearly raise counts from it, not the raise.
+    func sameGrossTakesOver() throws {
+        var d = household()
+        d.updateJob(0) { $0.recordRaise(from: Day(2027, 3, 1), gross: 420_000) }
+        try d.filePayStatement(statement(Day(2028, 1, 14), gross: 420_000), employer: employer)
+        expect(d.payroll!.raises.isEmpty, "the raise is known now")
+        expect(gross(d, near: Day(2028, 2, 15)) == 420_000, "no January raise the statement didn't show: \(gross(d, near: Day(2028, 2, 15)) ?? 0)")
+        expect(gross(d, near: Day(2029, 1, 15)) == 432_600, "the next January's: \(gross(d, near: Day(2029, 1, 15)) ?? 0)")
+    }
+
+    /// A salary step learned from a later statement isn't a raise you've recorded: a pay between statements without
+    /// one of its own still gets the yearly raise.
+    func statementStepsDontHoldRaises() throws {
+        var d = household()
+        try d.filePayStatement(statement(Day(2027, 3, 15), gross: 430_000), employer: employer)
+        expect(d.payroll!.raises.isEmpty, "a statement's salary isn't a recorded raise")
+        expect(gross(d, near: Day(2027, 1, 15)) == 412_000, "January's raise before it: \(gross(d, near: Day(2027, 1, 15)) ?? 0)")
+    }
+
+    /// No salary to raise from (a job whose only statement is a bonus): nothing is recorded.
+    func needsASalary() {
+        var job = PayrollProfile(employer: employer, periodsPerYear: 24)
+        expect(job.salaryKnownOn == nil && !job.recordRaise(from: Day(2027, 3, 1), gross: 420_000) && job.salary.isEmpty, "nothing to raise from")
+    }
+
     /// The gross set for a job without statements is from today: raises recorded for later stay.
     func grossSetKeepsRaises() {
         var d = Seed.blank(today: today)

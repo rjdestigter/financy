@@ -187,14 +187,19 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
     public func forecastGross(on d: Day, startsOn: Day? = nil) -> Cents { forecastSalary(on: d, startsOn: startsOn).gross }
 
     /// The same, with where it comes from: the salary as set (`base`, from `set`) and how many raises are on it.
-    /// Before a raise you've recorded, pays stay at the salary they're on: the one you know of takes the place of the
-    /// yearly ones expected until it. From it, the yearly raise goes on.
-    func forecastSalary(on d: Day, startsOn: Day? = nil) -> (gross: Cents, base: Cents, set: Day?, raises: Int) {
+    /// Yearly raises count from the newest of: when the salary was set, when the job starts, and the newest statement
+    /// with regular pay by then (a statement showing the same pay after a raise month says it didn't come). Before a
+    /// raise you've recorded, pays stay at the salary they're on: the one you know of takes the place of the yearly
+    /// ones expected until it. From it, the yearly raise goes on.
+    /// `paidDays` is `regularPayDays`, passed in by a forecast of many pays so it's worked out once.
+    func forecastSalary(on d: Day, startsOn: Day? = nil, paidDays: [Day]? = nil) -> (gross: Cents, base: Cents, set: Day?, raises: Int) {
         let base = gross(on: d)
         let set = salary.sorted { $0.from < $1.from }.last { $0.from <= d }?.from ?? salary.first?.from
-        guard let raise = yearlyRaise, raise != 0, !salary.contains(where: { $0.from > d }) else { return (base, base, set, 0) }
+        let paid = paidDays ?? regularPayDays
+        guard let raise = yearlyRaise, raise != 0, !hasRaise(after: d, known: known(paid)) else { return (base, base, set, 0) }
         let start = set ?? d
-        let from = max(start, startsOn ?? start)
+        let seen = paid.last { $0 <= d }
+        let from = max(start, startsOn ?? start, seen ?? start)
         let month = min(max(raiseMonth ?? 1, 1), 12)
         var n = 0
         for y in from.year...max(from.year, d.year) {
@@ -206,15 +211,25 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
 
     /// Where what's known of the salary ends and raises you've recorded begin: the newest statement with regular pay,
     /// or for a job without statements the gross set for it.
-    public var salaryKnownOn: Day? {
-        statements.filter { $0.regularGross > 0 }.map(\.payDate).max() ?? salary.map(\.from).min()
-    }
+    public var salaryKnownOn: Day? { known(regularPayDays) }
+
+    /// The pay days of statements with regular pay, oldest first.
+    var regularPayDays: [Day] { statements.filter { $0.regularGross > 0 }.map(\.payDate).sorted() }
+
+    func known(_ paidDays: [Day]) -> Day? { paidDays.last ?? salary.map(\.from).min() }
 
     /// Raises you've recorded: salary changes after the newest statement with regular pay (for a job without
     /// statements, after the gross set for it), oldest first. A statement from on or after one's day takes over from it.
     public var raises: [SalaryStep] {
         guard let known = salaryKnownOn else { return [] }
         return salary.filter { $0.from > known }.sorted { $0.from < $1.from }
+    }
+
+    /// Whether a raise you've recorded is still to come after `d`. A later salary step learned from a statement isn't
+    /// one: pays between statements still get the yearly raise.
+    func hasRaise(after d: Day, known: Day?) -> Bool {
+        guard let known else { return false }
+        return salary.contains { $0.from > d && $0.from > known }
     }
 
     /// Records a raise: the gross a pay from the day it takes effect. One already on that day is replaced. A day on or
@@ -659,11 +674,14 @@ public enum PayrollEngine {
         let regular: [PayStatement]
         /// The ones that say what QPIP is now: one with only a bonus or back pay does when it has none.
         let qpip: [PayStatement]
+        /// The pay days of the ones with regular pay, oldest first: where the salary is known to, for raises.
+        let paidDays: [Day]
 
         init(_ p: PayrollProfile) {
             let all = p.statements.map { (statement: $0, isOnlyOneTime: $0.isOnlyOneTime) }
             regular = all.filter { !$0.isOnlyOneTime }.map(\.statement).sorted { $0.payDate > $1.payDate }
             qpip = all.filter { !$0.isOnlyOneTime || $0.statement.total(.qpip) == 0 }.map(\.statement).sorted { $0.payDate > $1.payDate }
+            paidDays = p.regularPayDays
         }
     }
 
@@ -710,7 +728,7 @@ public enum PayrollEngine {
     }
 
     static func forecastParts(_ p: PayrollProfile, past: PastPays, payDate: Day, ytd: PayYearToDate, startsOn: Day?, province: Province) -> ForecastParts {
-        let salary = p.forecastSalary(on: payDate, startsOn: startsOn)
+        let salary = p.forecastSalary(on: payDate, startsOn: startsOn, paidDays: past.paidDays)
         let gross = salary.gross
         let recent = pattern(past, monthEnd: payDate.day > 20)
         var items: [PayItem] = [PayItem(name: recent.first?.items.first { $0.kind == .earning && !$0.isOneTimePay }?.name ?? "Regular",
