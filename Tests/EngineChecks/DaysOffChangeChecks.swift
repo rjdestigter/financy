@@ -1,0 +1,121 @@
+import Foundation
+import FinanceCore
+
+/// Changing the days off keeps the payments already dealt with for this period: pay on the last business day,
+/// received on 31 Dec, is still December's pay once 31 Dec is a day off and the last business day is the 30th (#147).
+/// Made-up households only.
+struct DaysOffChangeChecks {
+    static let at = Date(timeIntervalSince1970: 1_798_000_000)
+    let dec30 = Day(2026, 12, 30), dec31 = Day(2026, 12, 31)
+
+    /// Chequing with $1,000.00 as of 20 Dec 2026, and Pay $3,000.00 monthly on the last business day, payroll calendar.
+    func household(daysOff: [Day] = []) -> (data: AppData, chequing: UUID, pay: UUID) {
+        let c = Account(name: "Chequing", kind: .chequing, balance: 100_000, balanceDate: Day(2026, 12, 20))
+        let p = RecurringRule(name: "Pay", direction: .income, amount: .fixed(300_000),
+                              schedule: Schedule(.monthly(.lastBusinessDay), calendar: .payroll, start: Day(2026, 1, 1)),
+                              accountID: c.id)
+        var d = AppData(accounts: [c], rules: [p])
+        d.settings.extraDaysOff = daysOff
+        return (d, c.id, p.id)
+    }
+
+    func forecast(_ d: AppData, _ today: Day) -> Projection { ProjectionEngine.project(d, today: today, months: 3) }
+
+    /// What `name` is expected for through 31 Jan 2027, as "nominal on date".
+    func due(_ d: AppData, _ today: Day, _ name: String = "Pay") -> [String] {
+        forecast(d, today).items.filter { $0.name == name && $0.date <= Day(2027, 1, 31) }
+            .map { "\($0.nominal) on \($0.date)\($0.isLate ? " late" : "")" }
+    }
+
+    func markPaid(_ d: inout AppData, rule: UUID, nominal: Day, today: Day) {
+        guard let it = forecast(d, today).items.first(where: { $0.source == .rule(rule) && $0.nominal == nominal }),
+              let e = Manual.entry(for: it, in: d, today: today) else { expect(false, "nothing to mark paid on \(nominal)"); return }
+        Manual.record(e, in: &d, recordedAt: Self.at)
+    }
+
+    /// The issue's steps: Pay received on 31 Dec, then 31 Dec is added as a day off. December's stays received.
+    func dayOffAfterPay() {
+        var (d, chequing, pay) = household()
+        markPaid(&d, rule: pay, nominal: dec31, today: dec31)
+        expect(due(d, dec31) == ["2027-01-29 on 2027-01-29"], "before: \(due(d, dec31))")
+        expect(forecast(d, dec31).balance(chequing, on: Day(2027, 1, 15)) == 400_000)
+
+        // Changed without keeping up, the forecast expects December's pay again: the issue's bug.
+        var stale = d
+        stale.settings.extraDaysOff = [dec31]
+        expect(forecast(stale, dec31).balance(chequing, on: Day(2027, 1, 15)) == 700_000, "the checks reach the bug")
+
+        let moves = d.changeDaysOff(today: dec31) { $0.extraDaysOff.append(dec31) }
+        expect(moves == [DaysOffMove(rule: pay, move: SettledMove(kind: .recorded, from: dec31, to: dec30))], "\(moves)")
+        expect(d.settings.extraDaysOff == [dec31])
+        // The pay itself still came on the 31st; it now stands for the 30th.
+        expect(d.transactions.count == 1 && d.transactions[0].date == dec31 && d.transactions[0].fulfills == dec30,
+               "\(d.transactions.map { "\($0.date) fulfils \($0.fulfills.map { "\($0)" } ?? "-")" })")
+        for today in [dec31, Day(2027, 1, 2)] {
+            expect(due(d, today) == ["2027-01-29 on 2027-01-29"], "\(today): \(due(d, today))")
+            let jan15 = forecast(d, today).balance(chequing, on: Day(2027, 1, 15))
+            expect(jan15 == 400_000, "\(today): chequing on 15 Jan \(jan15 ?? 0)")
+        }
+        expect(d.text(for: moves) == "December's Pay stays received: the one recorded for Dec 31, 2026 now counts for Dec 30, 2026.",
+               d.text(for: moves) ?? "")
+        // Nothing changed, nothing moves and there's nothing to say.
+        expect(d.changeDaysOff(today: dec31) { $0.lookAheadDays = 30 }.isEmpty && d.text(for: []) == nil)
+    }
+
+    /// Taking the day off away again puts the payment back on the 31st.
+    func dayOffRemoved() {
+        var (d, chequing, pay) = household(daysOff: [dec31])
+        markPaid(&d, rule: pay, nominal: dec30, today: dec30)
+        expect(d.transactions.map(\.fulfills) == [dec30])
+
+        let moves = d.changeDaysOff(today: dec31) { $0.extraDaysOff.removeAll { $0 == dec31 } }
+        expect(moves == [DaysOffMove(rule: pay, move: SettledMove(kind: .recorded, from: dec30, to: dec31))], "\(moves)")
+        expect(d.transactions.map(\.fulfills) == [dec31], "\(d.transactions.map(\.fulfills))")
+        for today in [dec31, Day(2027, 1, 2)] {
+            expect(due(d, today) == ["2027-01-29 on 2027-01-29"], "\(today): \(due(d, today))")
+            expect(forecast(d, today).balance(chequing, on: Day(2027, 1, 15)) == 400_000)
+        }
+    }
+
+    /// A holiday's "No payroll" box is a day off too: Truth and Reconciliation (Wed 30 Sep 2026, Alberta) makes
+    /// September's last payroll day the 29th. Unticking it after September's pay keeps the pay received.
+    func holidayUnticked() {
+        var (d, _, pay) = household()
+        d.accounts[0].balanceDate = Day(2026, 9, 20)
+        let sep29 = Day(2026, 9, 29), sep30 = Day(2026, 9, 30), oct1 = Day(2026, 10, 1)
+        markPaid(&d, rule: pay, nominal: sep29, today: sep29)
+        let moves = d.changeDaysOff(today: oct1) { $0.holidayOverrides["truth-reconciliation"] = HolidayOverride(payroll: false) }
+        expect(moves == [DaysOffMove(rule: pay, move: SettledMove(kind: .recorded, from: sep29, to: sep30))], "\(moves)")
+        expect(due(d, oct1).first == "2026-10-30 on 2026-10-30", "\(due(d, oct1))")
+    }
+
+    /// An item on a fixed day only moves its payment for a day off, not the date it stands for, so nothing of its moves.
+    /// Rent on the 31st, business day before if needed, paid on the 30th for the 31st, stays the 31st's.
+    func fixedDayUnaffected() {
+        var (d, chequing, _) = household()
+        let rent = RecurringRule(name: "Rent", direction: .expense, amount: .fixed(150_000),
+                                 schedule: Schedule(.monthly(.day(31)), shift: .before, start: Day(2026, 1, 1)), accountID: chequing)
+        d.rules.append(rent)
+        markPaid(&d, rule: rent.id, nominal: dec31, today: dec31)
+        let moves = d.changeDaysOff(today: dec31) { $0.extraDaysOff.append(dec31) }
+        expect(moves.isEmpty, "\(moves)")
+        expect(d.transactions.map(\.fulfills) == [dec31], "\(d.transactions.map(\.fulfills))")
+        expect(due(d, dec31, "Rent") == ["2027-01-31 on 2027-01-29"], "\(due(d, dec31, "Rent"))")
+    }
+
+    /// Pay that records itself isn't recorded a second time on its new date.
+    func recordsItselfOnce() {
+        var (d, chequing, pay) = household()
+        d.rules[0].autoRecordFrom = Day(2026, 12, 20)
+        Manual.recordDue(in: &d, today: dec31, now: Self.at)
+        expect(d.transactions.map(\.fulfills) == [dec31], "recorded once on the 31st")
+
+        d.changeDaysOff(today: dec31) { $0.extraDaysOff.append(dec31) }
+        expect(d.rule(pay)?.autoRecorded == [dec30], "\(d.rule(pay)?.autoRecorded ?? [])")
+        for today in [dec31, Day(2027, 1, 2), Day(2027, 1, 5)] {
+            Manual.recordDue(in: &d, today: today, now: Self.at)
+        }
+        expect(d.transactions.count == 1, "\(d.transactions.count) Pay payments: \(d.transactions.map { "\($0.date)" })")
+        expect(forecast(d, Day(2027, 1, 5)).balance(chequing, on: Day(2027, 1, 15)) == 400_000)
+    }
+}
