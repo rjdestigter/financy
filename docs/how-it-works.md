@@ -145,7 +145,10 @@ Paths are from the repository's top folder.
     year's pays, with when CPP, CPP2 and EI finish. The steps zoom and say each step's range, rate and tax, and a
     what-if (`PayStory.whatIf`) shows what more RRSP or a raise would do to the year: more RRSP off taxable income at
     the same credits, a raise with the CPP, CPP2 and EI it brings (`yearCPPAndEI`, up to each maximum) and the credits
-    for them, and the RRSP and match it puts in at the pay's rates. The worksheet with every line's sum is behind "Show the math". A raise you know of is
+    for them, and the RRSP and match it puts in at the pay's rates. The worksheet with every line's sum is behind "Show the math"; CPP, CPP2 and EI each get
+    theirs in plain words (`PayStory.contribution`): what counts, CPP's base and enhanced parts, the pay that takes only
+    what was left of a maximum and the ones after it that take none, and the year against its maximum, statements and
+    forecasts apart. A raise you know of is
     recorded on Pay (`PayrollProfile.recordRaise(from:gross:)`, a `SalaryStep` after the newest statement, listed by `raises`): pays from
     its day get its gross, the expected yearly raise waits until it and goes on from it, and a statement from on or after its day takes
     over (`replacedRaise` says so when it's at another pay). The pay deposit's recurring item
