@@ -118,4 +118,23 @@ struct DaysOffChangeChecks {
         expect(d.transactions.count == 1, "\(d.transactions.count) Pay payments: \(d.transactions.map { "\($0.date)" })")
         expect(forecast(d, Day(2027, 1, 5)).balance(chequing, on: Day(2027, 1, 15)) == 400_000)
     }
+
+    /// A skip left behind a payment recorded for the same date stands for nothing, so new days off don't move it onto
+    /// the month's other payment. Pay on the 15th and the last business day: the 15th skipped, then paid anyway.
+    func leftoverSkipStays() {
+        var (d, _, pay) = household()
+        d.rules[0].schedule = Schedule(.twiceMonthly(.day(15), .lastBusinessDay), shift: .before, calendar: .payroll, start: Day(2026, 1, 1))
+        let dec15 = Day(2026, 12, 15), dec16 = Day(2026, 12, 16)
+        d.accounts[0].balanceDate = Day(2026, 12, 10)
+        markPaid(&d, rule: pay, nominal: dec15, today: dec15)
+        d.rules[0].skipped = [dec15]
+        for change in [{ (s: inout Settings) in s.holidayOverrides["truth-reconciliation"] = HolidayOverride(payroll: false) },
+                       { (s: inout Settings) in s.extraDaysOff.append(Day(2026, 12, 31)) }] {
+            let moves = d.changeDaysOff(today: dec16, change)
+            expect(moves.isEmpty, "\(moves)")
+        }
+        expect(d.rule(pay)?.skipped == [dec15] && d.transactions.map(\.fulfills) == [dec15],
+               "skips \(d.rule(pay)?.skipped ?? []), fulfils \(d.transactions.map(\.fulfills))")
+        expect(due(d, dec16).first == "2026-12-30 on 2026-12-30", "the month's last pay is still expected: \(due(d, dec16))")
+    }
 }
