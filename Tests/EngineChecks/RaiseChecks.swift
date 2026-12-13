@@ -45,6 +45,9 @@ struct RaiseChecks {
                        p.recordRaise(from: Day(2027, 3, 1), gross: 420_000)]
         }
         expect(results == [false, false, false, true, true], "refused on or before the statement, or at nothing: \(results)")
+        var huge = false
+        d.updateJob(0) { huge = $0.recordRaise(from: Day(2027, 4, 1), gross: PayrollProfile.largestRaisedGross + 1) }
+        expect(!huge, "past the most a pay can be: refused")
         expect(d.payroll!.raises == [SalaryStep(from: Day(2027, 3, 1), gross: 420_000)], "one raise, the second replacing the first: \(d.payroll!.raises)")
     }
 

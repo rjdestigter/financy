@@ -244,7 +244,8 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
     /// the file takes out.
     @discardableResult
     public mutating func recordRaise(from day: Day, gross: Cents) -> Bool {
-        guard gross > 0, let known = salaryKnownOn, day > known, oneTimePayClash(from: day, gross: gross) == nil else { return false }
+        guard gross > 0, gross <= Self.largestRaisedGross, let known = salaryKnownOn, day > known,
+              oneTimePayClash(from: day, gross: gross) == nil else { return false }
         salary.removeAll { $0.from == day }
         salary.append(SalaryStep(from: day, gross: gross))
         salary.sort { $0.from < $1.from }
@@ -266,6 +267,10 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
               raise.gross != newest.regularGross, gross(on: newest.payDate) == newest.regularGross else { return nil }
         return (raise, newest)
     }
+
+    /// The most a raise can make a pay: $10 million. Far past any salary, and small enough that decades of pays, with
+    /// yearly raises on top, add up without running out of whole cents.
+    public static let largestRaisedGross: Cents = 1_000_000_000
 
     /// Forgets the raise the newest statement took over from (`replacedRaise`): what the statement shows stands.
     public mutating func forgetReplacedRaise() {

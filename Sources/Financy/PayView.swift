@@ -696,7 +696,11 @@ struct RaisesControl: View {
                 .frame(width: 80)
             Text("more").font(Typo.secondary).foregroundStyle(Palette.mute)
             let clash = p.oneTimePayClash(from: day, gross: gross)
-            if let clash {
+            let tooMuch = gross > PayrollProfile.largestRaisedGross
+            if tooMuch {
+                Text("More than \(Money.format(PayrollProfile.largestRaisedGross, decimals: false)) a pay isn't forecast.")
+                    .font(Typo.secondary).foregroundStyle(Palette.mute)
+            } else if let clash {
                 Text("Your \(clash.payDate.medium) statement's bonus pay is this much: record it from the day after.")
                     .font(Typo.secondary).foregroundStyle(Palette.mute)
             }
@@ -707,7 +711,7 @@ struct RaisesControl: View {
                 if recorded { adding = false }
             }
             .buttonStyle(.borderedProminent)
-            .disabled(gross <= 0 || day < earliest || clash != nil)
+            .disabled(gross <= 0 || day < earliest || clash != nil || tooMuch)
             Button("Cancel") { adding = false }
         }
     }
