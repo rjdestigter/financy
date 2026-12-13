@@ -222,10 +222,11 @@ a month of 30 days. They're two payments, alike in everything, so each transacti
 one of them (`TakenOccurrences`).
 
 Because it's by date, changing an item's dates goes through `AppData.changeSchedule`, which moves the payments already
-recorded, skipped or recorded by the app for a date the new schedule doesn't have to its date in the same period: this
-month's rent paid on the 1st is still this month's rent once it's due on the 5th, so it isn't expected again. Only
-recent ones move (the forecast's week of late payments and one period before it), and only onto a date nothing stands
-for yet. The Scheduled editor says what moved, with Undo.
+recorded, skipped or recorded by the app for a date the new schedule doesn't have (or has fewer payments on) to its
+free payment in the same period: this month's rent paid on the 1st is still this month's rent once it's due on the 5th,
+so it isn't expected again. Each payment moves on its own, so two on one date go to the month's first and second.
+Only recent ones move (the forecast's week of late payments and one period before it, a whole month for one paid by
+the month), and only onto a payment nothing stands for yet. The Scheduled editor says what moved, with Undo.
 
 ## Profiles
 
