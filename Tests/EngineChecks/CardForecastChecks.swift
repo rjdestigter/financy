@@ -3,24 +3,22 @@ import FinanceCore
 
 /// How the forecast pays credit cards, worked out by hand: a card paid in full each statement, a card paid as you go,
 /// statement and due days at month ends, purchases after a statement closes, two cards paid from one account, a card
-/// left out, and a due date on a weekend or holiday (`Projection.swift`, "Credit card payments follow each card's
-/// habit"). These write down the engine as it is, so the next change here can tell what it moved. Made-up households
-/// only, in Alberta.
+/// left out, a due date on a weekend or holiday, and credits on a card (`Projection.swift`, "Credit card payments
+/// follow each card's habit"). These write down the engine as it is, so the next change here can tell what it moved.
+/// Made-up households only, in Alberta.
 ///
 /// How the engine pays a card, which every figure below follows:
 /// - Paid in full: what's owed today splits at the last statement. What was owed when it closed, less what's been paid
-///   since, is paid on its due date, or goes on the next statement once that due date itself has gone by; if it moved
-///   back to a business day that's before today, it's paid today. Purchases recorded since it closed go on the next
-///   statement. Each
-///   purchase still to come goes on the first statement closing on or after its day, and each statement is paid on
-///   the next due date after it. A statement or due day past a month's end is that month's last
+///   or credited since, is paid on its due date; once that due date itself has gone by, it goes on the next statement.
+///   If the due date moved back to a business day that's before today, it's paid today. Purchases recorded since the
+///   close, and each purchase or credit still to come, go on the first statement closing on or after its day. Each
+///   statement is paid its balance when it closes on the next due date after it; one in credit carries the credit to
+///   the next, and one in credit or at zero isn't paid. A statement or due day past a month's end is that month's last
 ///   day, and a due date on a weekend or bank holiday moves to the business day before.
 /// - Pay as you go: what's owed today is paid that many days from today, and each purchase that many days after it,
-///   moved to the next business day.
+///   moved to the next business day. A balance in credit today, and each credit to come, comes off the next purchases.
 /// - A card with no habit, or with nobody paying it, is left out.
 /// There's no habit for a fixed amount each month (`CardHabit`), so nothing here checks one.
-///
-/// Known difference, pinned as it is today: credits never reduce what's paid (#191).
 ///
 /// Rules already pinned elsewhere, so not copied here: a payment recorded from chequing clearing the card
 /// (`ManualTests.cardPaymentClearsCard`), and the habit each card gets in setup (`SetupChecks`).
@@ -215,7 +213,7 @@ struct CardForecastChecks {
         expect(p.daily[mc.id]?.last?.balance == -15_000, "Mastercard \(String(describing: p.daily[mc.id]?.last?.balance))")
     }
 
-    // MARK: - Known differences
+    // MARK: - What's on the statement, credits and due dates moved back
 
     /// Paid in full splits what's owed today at the last statement: purchases made since it closed go on the next one
     /// (#190).
@@ -258,24 +256,19 @@ struct CardForecastChecks {
         expect(paidUp == [line(Day(2027, 2, 12), 40_000, "Pays the statement closing Wed Jan 20")], "\(paidUp)")
     }
 
-    /// Known difference, see #191: a card's credits never reduce what the forecast pays it.
+    /// A card's credits come off what the forecast pays it (#191).
     ///
     /// A refund leaves the card in credit. Today is Fri 22 Jan 2027. The Visa owed nothing on 31 Dec 2026 (statement day
     /// 20, due day 15); an airline refund of $300.00 is recorded on 18 Jan, and Streaming is $60.00 on the 25th of each
-    /// month from 25 Jan. Six months, through 22 Jul.
-    /// - Should be: the $300.00 covers January to May's five charges, so nothing leaves chequing before the statement
-    ///   closing 20 Jul (June's charge), due in August. The Visa ends owing $60.00.
-    /// - Today: each charge is paid in full on its statement's due date, five payments of $60.00 (Mon 15 Mar, Thu 15 Apr,
-    ///   Fri 14 May, Tue 15 Jun, Thu 15 Jul), $300.00 in all. The Visa ends $240.00 in credit
-    ///   ($300.00 − 6 × $60.00 + 5 × $60.00).
+    /// month from 25 Jan. Six months, through 22 Jul. The $300.00 covers January to May's five charges, so nothing
+    /// leaves chequing before the statement closing 20 Jul (June's charge), due in August. The Visa ends owing $60.00.
     ///
     /// Cash back on a card paid as you go. Today is Fri 22 Jan 2027. The Mastercard owes nothing, paid within 2 days;
     /// Phone is $200.00 on the 3rd and $25.00 cash back comes onto the card on the 10th. Three months, through 22 Apr.
-    /// - Should be: each cash back comes off the next payment. February's phone bill is paid before the first cash back
-    ///   comes on 10 Feb, so $200.00 on 5 Feb, then $175.00 on 5 Mar and 5 Apr. The card ends $25.00 in credit, April's
-    ///   cash back, waiting for May's phone bill.
-    /// - Today: $200.00 a month (Fri 5 Feb, Fri 5 Mar, Mon 5 Apr), $600.00 in all, and the card ends $75.00 in credit.
-    func knownDifferenceCreditsNeverReduceWhatsPaid() {
+    /// Each cash back comes off the next payment. February's phone bill is paid before the first cash back comes on
+    /// 10 Feb, so $200.00 on Fri 5 Feb, then $175.00 on Fri 5 Mar and Mon 5 Apr. The card ends $25.00 in credit,
+    /// April's cash back, waiting for May's phone bill.
+    func creditsReduceWhatsPaid() {
         let today = Day(2027, 1, 22)
         let cheq = chequing(today)
         let visa = card("Visa", .statementInFull(statementDay: 20, dueDay: 15), owed: 0, asOf: Day(2026, 12, 31), from: cheq)
@@ -283,25 +276,22 @@ struct CardForecastChecks {
         let streaming = monthly("Streaming", 6_000, day: 25, from: Day(2027, 1, 25), on: visa)
         let p = ProjectionEngine.project(household([cheq, visa], rules: [streaming], transactions: [refund]), today: today, months: 6)
         let paid = payments(p, to: visa)
-        // Should be none.
-        expect(paid == [line(Day(2027, 3, 15), 6_000, "Pays the statement closing Sat Feb 20"),
-                        line(Day(2027, 4, 15), 6_000, "Pays the statement closing Sat Mar 20"),
-                        line(Day(2027, 5, 14), 6_000, "Pays the statement closing Tue Apr 20"),
-                        line(Day(2027, 6, 15), 6_000, "Pays the statement closing Thu May 20"),
-                        line(Day(2027, 7, 15), 6_000, "Pays the statement closing Sun Jun 20")], "\(paid)")
+        expect(paid.isEmpty, "\(paid)")
         let visaEnd: Cents? = p.daily[visa.id]?.last?.balance
-        expect(visaEnd == 24_000, "Visa ends at \(String(describing: visaEnd)), should be -6000")
+        expect(visaEnd == -6_000, "Visa ends at \(String(describing: visaEnd)), should be -6000")
+        let cheqEnd: Cents? = p.daily[cheq.id]?.last?.balance
+        expect(cheqEnd == 400_000, "chequing ends at \(String(describing: cheqEnd)), should be 400000")
 
         let mc = card("Mastercard", .payAsYouGo(lagDays: 2), owed: 0, asOf: today, from: cheq)
         let rules = [monthly("Phone", 20_000, day: 3, from: Day(2027, 2, 3), on: mc),
                      monthly("Cash back", 2_500, day: 10, from: Day(2027, 2, 10), on: mc, .income)]
         let q = ProjectionEngine.project(household([cheq, mc], rules: rules), today: today, months: 3)
         let mcPaid = payments(q, to: mc)
-        // Should be $200.00 on 5 Feb, then $175.00 on 5 Mar and 5 Apr.
-        expect(mcPaid == [line(Day(2027, 2, 5), 20_000, "Covers phone"), line(Day(2027, 3, 5), 20_000, "Covers phone"),
-                          line(Day(2027, 4, 5), 20_000, "Covers phone")], "\(mcPaid)")
+        expect(mcPaid == [line(Day(2027, 2, 5), 20_000, "Covers phone"),
+                          line(Day(2027, 3, 5), 17_500, "Covers phone, less $25.00 in credit"),
+                          line(Day(2027, 4, 5), 17_500, "Covers phone, less $25.00 in credit")], "\(mcPaid)")
         let mcEnd: Cents? = q.daily[mc.id]?.last?.balance
-        expect(mcEnd == 7_500, "Mastercard ends at \(String(describing: mcEnd)), should be 2500")
+        expect(mcEnd == 2_500, "Mastercard ends at \(String(describing: mcEnd)), should be 2500")
     }
 
     /// When a due date moves back to the business day before a weekend or holiday, and today is between that day and
