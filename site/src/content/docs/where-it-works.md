@@ -21,4 +21,5 @@ Your province or territory is shown under your first forecast, where you can cha
   everywhere.
 - The Allowance, for a partner aged 60 to 64
 - A LIF's greater maximum where last year's returns allow it, and its first year's cut to the months left
-- TFSA and RRSP contribution room
+- TFSA and RRSP contribution room in the retirement plan. Investments shows this year's room once Wealthsimple is
+  connected.
