@@ -798,7 +798,9 @@ run("ClosedRunChecks.chainPassesOnInOrder") { ClosedRunChecks().chainPassesOnInO
 run("ClosedRunChecks.latePurchaseConservesMoney") { ClosedRunChecks().latePurchaseConservesMoney() }
 run("PlanPlayChecks.previewsWorkOnACopy") { PlanPlayChecks().previewsWorkOnACopy() }
 run("PlanPlayChecks.pickingAppliesWhatWasPreviewed") { PlanPlayChecks().pickingAppliesWhatWasPreviewed() }
-run("PlanPlayChecks.knownDifferenceAnswerRestOnConservative") { PlanPlayChecks().knownDifferenceAnswerRestOnConservative() }
+run("PlanPlayChecks.answerRestInTheScenarioOnScreen") { PlanPlayChecks().answerRestInTheScenarioOnScreen() }
+run("PlanPlayChecks.removedTransfersLoseTheirMatches") { PlanPlayChecks().removedTransfersLoseTheirMatches() }
+run("PlanPlayChecks.removingTransfersKeepsEveryPayment") { PlanPlayChecks().removingTransfersKeepsEveryPayment() }
 run("PlanPlayChecks.knownDifferenceStartOverTakesYourAsNeededTransfer") { PlanPlayChecks().knownDifferenceStartOverTakesYourAsNeededTransfer() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }

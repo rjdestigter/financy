@@ -70,8 +70,10 @@ extension AppData {
 
     /// Clears the plan, and the transfers the app made for it: "Start over". Any as-needed transfer goes, as only a
     /// plan's forecast works out what one moves. Fixed transfers you set up yourself stay.
+    /// It has no Undo, so payments matched to those transfers keep their ties.
     public mutating func clearPlan() {
-        startPlayOver()
+        let made = Set(rules.filter { isAppMadeTransfer($0) }.map(\.id))
+        rules.removeAll { made.contains($0.id) }
         retirement = nil
     }
 }

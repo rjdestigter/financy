@@ -307,9 +307,10 @@ final class Store {
     /// if you leave it; this only keeps the way back.
     struct RetirementTrial {
         var plan: RetirementPlan?
-        var schedules: [UUID: Schedule]
         /// Every item as it was, so putting it back restores amounts and anything deleted too.
         var rules: [RecurringRule] = []
+        /// Every transaction's tie to an item, so the ties a change cleared come back with the items.
+        var links: [UUID: RuleLink] = [:]
         var changes: [String]
         /// Things that moved along with a change of yours, by name.
         var moved: [String]
@@ -325,9 +326,7 @@ final class Store {
         guard copy.retirement != data.retirement || copy.rules != data.rules else { return }
         if retirementTrial == nil {
             trialBefore = [:]
-            retirementTrial = RetirementTrial(plan: data.retirement,
-                                              schedules: Dictionary(data.rules.map { ($0.id, $0.schedule) }, uniquingKeysWith: { a, _ in a }),
-                                              rules: data.rules, changes: [], moved: [])
+            retirementTrial = RetirementTrial(plan: data.retirement, rules: data.rules, links: data.ruleLinks, changes: [], moved: [])
         }
         if retirementTrial?.changes.last != what { retirementTrial?.changes.append(what) }
         for name in moved where !(retirementTrial?.moved.contains(name) ?? true) { retirementTrial?.moved.append(name) }
@@ -349,13 +348,8 @@ final class Store {
     private func restored(_ t: RetirementTrial) -> AppData {
         var copy = data
         copy.retirement = t.plan
-        // Items added while trying go, items changed or deleted come back as they were.
-        if !t.rules.isEmpty {
-            copy.rules = t.rules
-        } else {
-            copy.rules.removeAll { t.schedules[$0.id] == nil }
-            for i in copy.rules.indices { if let s = t.schedules[copy.rules[i].id] { copy.rules[i].schedule = s } }
-        }
+        // Items added while trying go, items changed or deleted come back as they were, with their payments' ties.
+        copy.replaceRules(t.rules, restoring: t.links)
         return copy
     }
 

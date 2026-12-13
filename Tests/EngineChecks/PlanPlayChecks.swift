@@ -8,8 +8,7 @@ import FinanceCore
 /// Expected, and Change bringing a question back with taken-over transfers' ends put back
 /// (`ScheduledMovesChecks.playing`, `.changingAnAnswer`).
 ///
-/// Known differences, pinned as they are today: Answer the Rest on Conservative returns (#231), and Start Over taking
-/// away your own transfer once it's made as needed (#232).
+/// Known difference, pinned as it is today: Start Over taking away your own transfer once it's made as needed (#232).
 struct PlanPlayChecks {
     let today = Day(2026, 12, 5)
 
@@ -82,32 +81,77 @@ struct PlanPlayChecks {
         }
     }
 
-    // MARK: - Known differences
-
-    /// Known difference, see #231: Answer the Rest for Me answers on Expected, whatever rates are picked.
-    ///
-    /// Start Over, pick Conservative, and press Answer the Rest for Me (`answerRestOfPlay`, which `PlayPlan.answerRest`
-    /// calls with no scenario).
-    /// - Should be: no question left on Conservative, the forecast on screen, as its help says ("Answers every
-    ///   question that's left").
-    /// - Today: it answers on Expected, where nothing is left, so on Conservative a short question remains; pressing
-    ///   it again answers nothing and changes nothing.
-    func knownDifferenceAnswerRestOnConservative() {
-        guard var d = played(0) else { return expect(false, "Start Over") }
-        let first = d.answerRestOfPlay(today: today)
-        expect(first > 0, "the first press answers something: \(first)")
-        if let p = d.playProjection(today: today) {
-            expect(d.nextPlayQuestion(today: today, projection: p) == nil, "nothing is left on Expected")
-        } else { expect(false, "a forecast on Expected") }
-        guard let cons = d.playProjection(today: today, scenario: .conservative) else { return expect(false, "a forecast on Conservative") }
-        let left = d.nextPlayQuestion(today: today, projection: cons)
-        // Should be nil.
-        expect(left?.kind == .short, "on Conservative: \(String(describing: left?.kind)) on \(String(describing: left?.date))")
-        let rules = d.rules
-        let again = d.answerRestOfPlay(today: today)
-        // Should be: the second press has nothing left to answer, because the first answered it.
-        expect(again == 0 && d.rules == rules, "the second press answered \(again)")
+    /// Answer the Rest for Me answers in the rates scenario on screen: after Start Over, pressing it on Conservative,
+    /// Expected or Optimistic leaves no question in that scenario's forecast, and a second press has nothing left
+    /// to answer and changes nothing.
+    func answerRestInTheScenarioOnScreen() {
+        for s in RateScenario.allCases {
+            guard var d = played(0) else { return expect(false, "Start Over") }
+            let first = d.answerRestOfPlay(today: today, scenario: s)
+            expect(first > 0, "\(s): the first press answers something: \(first)")
+            guard let p = d.playProjection(today: today, scenario: s) else { expect(false, "\(s): a forecast"); continue }
+            let left = d.nextPlayQuestion(today: today, projection: p)
+            expect(left == nil, "\(s): \(String(describing: left?.kind)) left on \(String(describing: left?.date))")
+            let rules = d.rules
+            let again = d.answerRestOfPlay(today: today, scenario: s)
+            expect(again == 0 && d.rules == rules, "\(s): the second press answered \(again)")
+        }
     }
+
+    /// The demo three questions in, with an imported payment matched to the first played transfer, one matched to a
+    /// transfer of your own, and one whose item was deleted long ago. Returns the data and the three payments' ids.
+    func withMatches() -> (AppData, played: UUID, mine: UUID, old: UUID, first: RecurringRule)? {
+        guard var d = played(3), let first = d.rules.first(where: { $0.detail == AppData.playedDetail }),
+              let own = d.rules.first(where: { $0.direction == .transfer && !d.isAppMadeTransfer($0) }) else { return nil }
+        func row(_ rule: UUID?, _ account: UUID, _ day: Day, _ amount: Cents) -> UUID {
+            let t = Transaction(accountID: account, date: day, payee: "Transfer", amount: amount, isTransfer: true,
+                                ruleID: rule, fulfills: rule == nil ? nil : day, importHash: UUID().uuidString)
+            d.transactions.append(t)
+            return t.id
+        }
+        let played = row(first.id, first.accountID, first.schedule.start, -123_400)
+        let mine = row(own.id, own.accountID, own.schedule.start, -56_700)
+        let old = row(UUID(), own.accountID, Day(2025, 3, 3), -8_900)
+        return (d, played, mine, old, first)
+    }
+
+    /// Start Over and Change take the tie off a payment matched to a transfer they remove, as deleting an item does;
+    /// a payment matched to your own transfer keeps its tie, and so does one already tied to a deleted item. Putting
+    /// the trial back (`replaceRules` with the ties kept before) gives the data back exactly as it was.
+    func removedTransfersLoseTheirMatches() {
+        guard let (base, played, mine, old, first) = withMatches() else { return expect(false, "the demo plays three questions") }
+        let before = base.ruleLinks
+        for change in ["Start Over", "Change"] {
+            var d = base
+            if change == "Start Over" { d.startPlayOver() } else { d.replay(from: first) }
+            expect(d.rule(first.id) == nil, "\(change) removes the first played transfer")
+            let t = Dictionary(uniqueKeysWithValues: d.transactions.map { ($0.id, $0) })
+            expect(t[played]?.ruleID == nil && t[played]?.fulfills == nil, "\(change): the matched payment lost its tie")
+            for (id, what) in [(mine, "yours keeps its tie"), (old, "an old tie is left alone")] {
+                expect(t[id]?.ruleID != nil && t[id]?.ruleID == before[id]?.ruleID && t[id]?.fulfills == before[id]?.fulfills,
+                       "\(change): \(what)")
+            }
+            d.replaceRules(base.rules, restoring: before)
+            expect(d == base, "\(change), then put back: the data is as it was")
+        }
+    }
+
+    /// Start Over, Change and putting them back leave every payment's amount, date and account as it was: the
+    /// total in each account is the same, and so is the number of payments.
+    func removingTransfersKeepsEveryPayment() {
+        guard let (base, _, _, _, first) = withMatches() else { return expect(false, "the demo plays three questions") }
+        func totals(_ d: AppData) -> [UUID: Cents] { d.transactions.reduce(into: [:]) { $0[$1.accountID, default: 0] += $1.amount } }
+        func rows(_ d: AppData) -> [String] { d.transactions.map { "\($0.id)|\($0.accountID)|\($0.date)|\($0.amount)" } }
+        for change in ["Start Over", "Change"] {
+            var d = base
+            if change == "Start Over" { d.startPlayOver() } else { d.replay(from: first) }
+            expect(totals(d) == totals(base) && rows(d) == rows(base), "\(change) keeps every payment")
+            d.replaceRules(base.rules, restoring: base.ruleLinks)
+            expect(totals(d) == totals(base) && rows(d) == rows(base), "\(change), then put back, keeps every payment")
+        }
+    }
+
+    // MARK: - Known differences
 
     /// Known difference, see #232: Start Over takes away your own transfer once it's made as needed.
     ///
