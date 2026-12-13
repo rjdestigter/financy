@@ -415,7 +415,7 @@ struct PlayPlan: View {
                 return copy
             }.value
             busy = false
-            store.tryRetirement("the rest of your transfers") { $0.rules = result.rules; return [] }
+            store.tryRetirement("the rest of your transfers") { $0.replaceRules(result.rules); return [] }
         }
     }
 

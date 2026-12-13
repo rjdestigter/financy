@@ -98,6 +98,59 @@ struct PlanPlayChecks {
         }
     }
 
+    /// The demo three questions in, with an imported payment matched to the first played transfer, one matched to a
+    /// transfer of your own, and one whose item was deleted long ago. Returns the data and the three payments' ids.
+    func withMatches() -> (AppData, played: UUID, mine: UUID, old: UUID, first: RecurringRule)? {
+        guard var d = played(3), let first = d.rules.first(where: { $0.detail == AppData.playedDetail }),
+              let own = d.rules.first(where: { $0.direction == .transfer && !d.isAppMadeTransfer($0) }) else { return nil }
+        func row(_ rule: UUID?, _ account: UUID, _ day: Day, _ amount: Cents) -> UUID {
+            let t = Transaction(accountID: account, date: day, payee: "Transfer", amount: amount, isTransfer: true,
+                                ruleID: rule, fulfills: rule == nil ? nil : day, importHash: UUID().uuidString)
+            d.transactions.append(t)
+            return t.id
+        }
+        let played = row(first.id, first.accountID, first.schedule.start, -123_400)
+        let mine = row(own.id, own.accountID, own.schedule.start, -56_700)
+        let old = row(UUID(), own.accountID, Day(2025, 3, 3), -8_900)
+        return (d, played, mine, old, first)
+    }
+
+    /// Start Over and Change take the tie off a payment matched to a transfer they remove, as deleting an item does;
+    /// a payment matched to your own transfer keeps its tie, and so does one already tied to a deleted item. Putting
+    /// the trial back (`replaceRules` with the ties kept before) gives the data back exactly as it was.
+    func removedTransfersLoseTheirMatches() {
+        guard let (base, played, mine, old, first) = withMatches() else { return expect(false, "the demo plays three questions") }
+        let before = base.ruleLinks
+        for change in ["Start Over", "Change"] {
+            var d = base
+            if change == "Start Over" { d.startPlayOver() } else { d.replay(from: first) }
+            expect(d.rule(first.id) == nil, "\(change) removes the first played transfer")
+            let t = Dictionary(uniqueKeysWithValues: d.transactions.map { ($0.id, $0) })
+            expect(t[played]?.ruleID == nil && t[played]?.fulfills == nil, "\(change): the matched payment lost its tie")
+            for (id, what) in [(mine, "yours keeps its tie"), (old, "an old tie is left alone")] {
+                expect(t[id]?.ruleID != nil && t[id]?.ruleID == before[id]?.ruleID && t[id]?.fulfills == before[id]?.fulfills,
+                       "\(change): \(what)")
+            }
+            d.replaceRules(base.rules, restoring: before)
+            expect(d == base, "\(change), then put back: the data is as it was")
+        }
+    }
+
+    /// Start Over, Change and putting them back leave every payment's amount, date and account as it was: the
+    /// total in each account is the same, and so is the number of payments.
+    func removingTransfersKeepsEveryPayment() {
+        guard let (base, _, _, _, first) = withMatches() else { return expect(false, "the demo plays three questions") }
+        func totals(_ d: AppData) -> [UUID: Cents] { d.transactions.reduce(into: [:]) { $0[$1.accountID, default: 0] += $1.amount } }
+        func rows(_ d: AppData) -> [String] { d.transactions.map { "\($0.id)|\($0.accountID)|\($0.date)|\($0.amount)" } }
+        for change in ["Start Over", "Change"] {
+            var d = base
+            if change == "Start Over" { d.startPlayOver() } else { d.replay(from: first) }
+            expect(totals(d) == totals(base) && rows(d) == rows(base), "\(change) keeps every payment")
+            d.replaceRules(base.rules, restoring: base.ruleLinks)
+            expect(totals(d) == totals(base) && rows(d) == rows(base), "\(change), then put back, keeps every payment")
+        }
+    }
+
     // MARK: - Known differences
 
     /// Known difference, see #232: Start Over takes away your own transfer once it's made as needed.
