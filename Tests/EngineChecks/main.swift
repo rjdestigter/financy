@@ -200,6 +200,8 @@ run("RegularItemChecks.transfers") { RegularItemChecks().transfers() }
 run("RegularItemChecks.transfersToTwoAccounts") { RegularItemChecks().transfersToTwoAccounts() }
 run("RegularItemChecks.schedulingOne") { RegularItemChecks().schedulingOne() }
 run("RegularItemChecks.importingAScheduledTransfer") { RegularItemChecks().importingAScheduledTransfer() }
+run("RegularItemChecks.transferOutOfAnInvestmentOrLoan") { RegularItemChecks().transferOutOfAnInvestmentOrLoan() }
+run("RegularItemChecks.transferOutOfAnInvestmentAddsUp") { RegularItemChecks().transferOutOfAnInvestmentAddsUp() }
 run("ProjectionTests.projectsAndFindsLowPoint") { ProjectionTests().projectsAndFindsLowPoint() }
 run("ManualTests.cardPaymentClearsCard") { ManualTests().cardPaymentClearsCard() }
 run("ManualTests.markAsPaidTakesItOffTheForecast") { ManualTests().markAsPaidTakesItOffTheForecast() }
@@ -467,6 +469,8 @@ run("InvestmentChecks.holdingsCombinedAcrossAccounts") { InvestmentChecks().hold
 run("InvestmentChecks.cashNotInAHolding") { InvestmentChecks().cashNotInAHolding() }
 run("InvestmentChecks.accountOpenLessThanAYear") { InvestmentChecks().accountOpenLessThanAYear() }
 run("InvestmentChecks.feeRateUnderAYearIsYearly") { InvestmentChecks().feeRateUnderAYearIsYearly() }
+run("InvestmentChecks.emptiedAccountCountsInAllAccounts") { InvestmentChecks().emptiedAccountCountsInAllAccounts() }
+run("InvestmentChecks.allAccountsAgreesWithTheChart") { InvestmentChecks().allAccountsAgreesWithTheChart() }
 run("InvestmentChecks.emptiedAccountCountsInAllAccounts") { InvestmentChecks().emptiedAccountCountsInAllAccounts() }
 run("InvestmentChecks.allAccountsAgreesWithTheChart") { InvestmentChecks().allAccountsAgreesWithTheChart() }
 run("InvestmentChecks.knownDifferenceEmptiedAccount") { InvestmentChecks().knownDifferenceEmptiedAccount() }

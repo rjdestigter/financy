@@ -62,10 +62,15 @@ public enum RegularItems {
         // What a scheduled item already stands for, though it was never tied to it.
         let spoken = spokenFor(in: data, calendar: calendar)
 
+        /// Bank accounts and cards: the ones whose transactions are looked through.
+        func looked(_ account: UUID) -> Bool { kinds[account].map { $0.isCash || $0 == .creditCard } ?? false }
+
         struct Key: Hashable { var account: UUID; var income: Bool; var words: String }
         var groups: [Key: [Transaction]] = [:]
         for t in data.transactions where t.ruleID == nil && t.amount != 0 && !spoken.contains(t.id) {
-            guard let kind = kinds[t.accountID], kind.isCash || kind == .creditCard else { continue }
+            // From another account (an investment, a loan), only money moved out into one of those: that side stands
+            // for the move, as it does between two bank accounts.
+            guard looked(t.accountID) || (t.amount < 0 && sides[t.id].map(looked) == true) else { continue }
             let words = self.words(t.payee).joined(separator: " ")
             guard !words.isEmpty else { continue }
             groups[Key(account: t.accountID, income: t.amount > 0, words: words), default: []].append(t)
@@ -101,6 +106,8 @@ public enum RegularItems {
             let other = others.max { ($0.value, $0.key.uuidString) < ($1.value, $1.key.uuidString) }.flatMap { $0.value * 5 >= group.count * 3 ? $0.key : nil }
             // The side the money arrives on is the same transfer seen again; the side it leaves from stands for it.
             if other != nil && key.income { return nil }
+            // Out of an account that isn't looked through, only a move into one that is gets scheduled from there.
+            if other == nil && !looked(key.account) { return nil }
             // Paying a card that's in the app: the card's own settings say how it's paid, so it isn't scheduled too.
             if let other, kinds[other] == .creditCard { return nil }
             // Marked as a move between accounts, with no other account to show for it: nothing to schedule it to.

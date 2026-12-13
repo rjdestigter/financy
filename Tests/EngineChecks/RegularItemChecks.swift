@@ -420,3 +420,67 @@ struct RegularItemChecks {
         expect(march.record.matched == 1 && data.transactions.last?.categoryID == category && data.transactions.last?.isTransfer == false)
     }
 }
+
+extension RegularItemChecks {
+    /// The 20th of May to November 2026, the Friday before when it's a weekend.
+    static let rrifPaydays = [Day(2026, 5, 20), Day(2026, 6, 19), Day(2026, 7, 20), Day(2026, 8, 20), Day(2026, 9, 18), Day(2026, 10, 20),
+                              Day(2026, 11, 20)]
+
+    /// Money moved each month out of an investment or a loan into chequing is a transfer from there, once that
+    /// account's statement is in too (#196). A RRIF pays $1,500.00 on the 20th, the Friday before when that's a
+    /// weekend; a line of credit draws $400.00 early in each month. Before, both were found as nothing at all.
+    func transferOutOfAnInvestmentOrLoan() {
+        var book = Book()
+        let rrif = Account(name: "RRIF", kind: .investment, balance: 0, balanceDate: Day(2026, 1, 1), importKey: "7770001")
+        let credit = Account(name: "Line of Credit", kind: .loan, balance: 0, balanceDate: Day(2026, 1, 1), importKey: "6660001")
+        let paydays = Self.rrifPaydays
+        var onlyChequing = book
+        for day in paydays { onlyChequing.add(book.chequing, day, "RRIF PAYMENT FROM 7770001", 1500) }
+        let alone = onlyChequing.found("Rrif")
+        expect(alone.count == 1 && alone.first?.direction == .income && alone.first?.amount == 150_000, "chequing alone: \(alone.map(\.name))")
+
+        book.data.accounts += [rrif, credit]
+        book.add(rrif, Day(2026, 12, 4), "MANAGEMENT FEE", -12)
+        book.add(credit, Day(2026, 12, 4), "INTEREST", -9)
+        for day in paydays {
+            book.add(rrif, day, "RRIF PAYMENT TO 5551234", -1500)
+            book.add(book.chequing, day, "RRIF PAYMENT FROM 7770001", 1500)
+        }
+        for day in [Day(2026, 6, 5), Day(2026, 7, 6), Day(2026, 8, 5), Day(2026, 9, 8), Day(2026, 10, 5), Day(2026, 11, 5)] {
+            book.add(credit, day, "TFR-TO 5551234", -400)
+            book.add(book.chequing, day, "TFR-FROM 6660001", 400)
+        }
+        let items = RegularItems.find(in: book.data)
+        expect(items.count == 2, "\(items.map(\.name))")
+        let pension = items.first { $0.accountID == rrif.id }, draw = items.first { $0.accountID == credit.id }
+        expect(pension?.direction == .transfer && pension?.toAccountID == book.chequing.id && pension?.amount == 150_000 && pension?.timesSeen == 7,
+               "\(String(describing: pension))")
+        expect(pension?.schedule.recurrence == .monthly(.day(20)) && pension?.schedule.shift == .before, "\(String(describing: pension?.schedule))")
+        expect(pension?.matchText == ["rrif payment to 5551234"], "\(String(describing: pension?.matchText))")
+        expect(draw?.direction == .transfer && draw?.toAccountID == book.chequing.id && draw?.amount == 40_000 && draw?.timesSeen == 6,
+               "\(String(describing: draw))")
+        // An investment account's own activity (its fee) isn't looked through.
+        expect(!items.contains { $0.direction != .transfer }, "\(items.map(\.direction))")
+    }
+
+    /// Scheduling the RRIF's transfer: what left the RRIF is what reached chequing, every side of it is a move, and
+    /// nothing is found again.
+    func transferOutOfAnInvestmentAddsUp() {
+        var book = Book()
+        let rrif = Account(name: "RRIF", kind: .investment, balance: 0, balanceDate: Day(2026, 1, 1), importKey: "7770001")
+        book.data.accounts.append(rrif)
+        for day in Self.rrifPaydays {
+            book.add(rrif, day, "RRIF PAYMENT TO 5551234", -1500)
+            book.add(book.chequing, day, "RRIF PAYMENT FROM 7770001", 1500)
+        }
+        guard let item = book.found("Rrif").first else { return expect(false, "not found") }
+        var data = book.data
+        data.schedule(item)
+        let moves = data.transactions.filter { $0.payee.hasPrefix("RRIF PAYMENT") }
+        let out = moves.filter { $0.accountID == rrif.id }.reduce(0) { $0 + $1.amount }
+        let into = moves.filter { $0.accountID == book.chequing.id }.reduce(0) { $0 + $1.amount }
+        expect(out == -into && into == item.amount * Cents(item.timesSeen), "out \(out), in \(into)")
+        expect(moves.allSatisfy(\.isTransfer) && data.transactions.filter { $0.ruleID != nil }.allSatisfy { $0.accountID == rrif.id })
+        expect(RegularItems.find(in: data).isEmpty, "\(RegularItems.find(in: data).map(\.name))")
+    }
+}
