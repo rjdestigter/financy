@@ -481,6 +481,8 @@ run("NotInBudgetChecks.sharesThePlanAbove") { NotInBudgetChecks().sharesThePlanA
 run("NotInBudgetChecks.forecastUnchanged") { NotInBudgetChecks().forecastUnchanged() }
 run("NotInBudgetChecks.oneMonthAtNothingStaysARow") { NotInBudgetChecks().oneMonthAtNothingStaysARow() }
 run("NotInBudgetChecks.clearThenAddBack") { NotInBudgetChecks().clearThenAddBack() }
+run("SettingsPlanChecks.pastMonthsKeepTheirPlans") { SettingsPlanChecks().pastMonthsKeepTheirPlans() }
+run("SettingsPlanChecks.dayToDayStaysDayToDay") { SettingsPlanChecks().dayToDayStaysDayToDay() }
 run("BudgetForecastChecks.planEffect") { BudgetForecastChecks().planEffect() }
 run("BudgetForecastChecks.eachMonthsOwnPlans") { BudgetForecastChecks().eachMonthsOwnPlans() }
 run("BudgetForecastChecks.shortForecast") { BudgetForecastChecks().shortForecast() }

@@ -649,9 +649,10 @@ struct BuildBudgetSheet: View {
 
 /// " Cash flow now follows your budget…" when a change makes the forecast spend your plan instead of your spending
 /// estimate, for the change's message; otherwise nothing. It names the estimates the plans stand in for, and what of
-/// them is still counted while the plans come to less.
-@MainActor func forecastSwitchNote(_ store: Store, after: AppData) -> String {
-    guard store.projection.budgetSpending == nil,
+/// them is still counted while the plans come to less. `followedBudget` says whether the forecast spent your plan
+/// before the change, when `store.projection` is no longer from before it.
+@MainActor func forecastSwitchNote(_ store: Store, after: AppData, followedBudget: Bool? = nil) -> String {
+    guard !(followedBudget ?? (store.projection.budgetSpending != nil)),
           let s = ProjectionEngine.project(after, today: store.today, months: 1).budgetSpending, s.plannedThisMonth > 0
     else { return "" }
     if s.notPlannedPerMonth > 0 {
