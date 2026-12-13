@@ -268,6 +268,7 @@ run("PayProvinceChecks.otherProvinces") { try PayProvinceChecks().otherProvinces
 run("PayProvinceChecks.worksInQuebec") { try PayProvinceChecks().worksInQuebec() }
 run("PayProvinceChecks.provinceInContext") { try PayProvinceChecks().provinceInContext() }
 run("PayProvinceChecks.taxEstimateByProvince") { try PayProvinceChecks().taxEstimateByProvince() }
+run("PayProvinceChecks.calculatorCheckCountsTheYearSoFar") { try PayProvinceChecks().calculatorCheckCountsTheYearSoFar() }
 run("ProvincialTaxChecks.tablesHoldTogether") { ProvincialTaxChecks().tablesHoldTogether() }
 run("ProvincialTaxChecks.ontario") { ProvincialTaxChecks().ontario() }
 run("ProvincialTaxChecks.britishColumbia") { ProvincialTaxChecks().britishColumbia() }

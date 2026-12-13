@@ -157,8 +157,20 @@ extension AppData {
         let all = jobs
         guard all.indices.contains(job) else { return [] }
         let p = all[job]
+        // The year so far as the forecast has it (`pays`): the statements before this one and the pays before it
+        // with none, which count too. Without a scheduled deposit item there are only the statements.
+        let paid = allPays(of: p, through: s.payDate).map(\.pay)
+        let earlier = (paid.isEmpty ? p.statements : paid)
+            .filter { $0.id != s.id && $0.payDate.year == s.payDate.year && $0.payDate < s.payDate }
         var ytd = PayYearToDate()
-        for x in p.statements where x.payDate.year == s.payDate.year && x.payDate < s.payDate { ytd.add(x) }
+        for x in earlier.sorted(by: { $0.payDate < $1.payDate }) { ytd.add(x) }
+        // The statement's own year-to-date figures win, as they do there: what came before it is them less this pay.
+        var through = ytd
+        through.add(s)
+        ytd.cpp = through.cpp - s.total(.cpp)
+        ytd.cpp2 = through.cpp2 - s.total(.cpp2)
+        ytd.ei = through.ei - s.total(.ei)
+        ytd.pensionable = through.pensionable - (s.gross + s.benefits)
         let benefits = s.items.filter { $0.kind == .benefit }
         let rrsp = s.total(.rrsp) + benefits.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
         let c = PayrollEngine.statutory(gross: s.gross, benefits: s.benefits, insurable: benefits.filter(\.isInsurable).reduce(0) { $0 + $1.amount },
