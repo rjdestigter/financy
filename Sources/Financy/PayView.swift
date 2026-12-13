@@ -287,7 +287,7 @@ struct PayView: View {
         let groups: [(String, [ForecastWorking.Line])] = [
             ("Pay", w.lines.filter { $0.kind == .earning }),
             ("Taxable benefits, not paid to you", w.lines.filter { $0.kind == .benefit }),
-            ("Taken off", w.lines.filter(\.kind.isDeduction))
+            ("Taken off", story.mathLines.filter(\.kind.isDeduction))
         ].filter { !$0.1.isEmpty }
         // Only once the maximum was paid before this pay: the pay that reaches it still takes enhanced CPP off.
         let cppDone = w.statutory.cppLeft == 0

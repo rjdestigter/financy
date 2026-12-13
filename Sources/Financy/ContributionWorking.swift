@@ -34,6 +34,15 @@ struct ContributionWorking: View {
     func m(_ d: Double) -> String { Money.format(PayrollEngine.c(d)) }
     func whole(_ d: Double) -> String { Money.format(PayrollEngine.c(d), decimals: false) }
     func pct(_ r: Double) -> String { (r * 100).formatted(.number.precision(.fractionLength(0...2))) + "%" }
+    func money(_ d: Double, _ places: Int) -> String { "$" + d.formatted(.number.precision(.fractionLength(places))) }
+
+    /// Places for CPP's exemption and what counts, so the sum shown gives what payroll takes: payroll uses the year's
+    /// exemption over its pays to the fraction of a cent, which to the cent can be a cent off.
+    var places: Int {
+        let target = c.how == .sum ? c.amount : PayrollEngine.c(c.uncapped)
+        func r(_ x: Double, _ k: Int) -> Double { (x * pow(10, Double(k))).rounded() / pow(10, Double(k)) }
+        return (2...4).first { k in PayrollEngine.c(r(c.base - r(c.less, k), k) * c.rate) == target } ?? 4
+    }
 
     @ViewBuilder var sums: some View {
         switch c.how {
@@ -47,8 +56,8 @@ struct ContributionWorking: View {
                 switch c.kind {
                 case .cpp:
                     row("Pay and taxable benefits", m(c.base))
-                    row("− The first \(whole(c.yearExemption)) a year doesn't count: \(whole(c.yearExemption)) ÷ \(c.periods) pays", "−" + m(c.less))
-                    row("Counts for \(name)", m(c.base - c.less), strong: true)
+                    row("− The first \(whole(c.yearExemption)) a year doesn't count: \(whole(c.yearExemption)) ÷ \(c.periods) pays", "−" + money(c.less, places))
+                    row("Counts for \(name)", money(c.base - c.less, places), strong: true)
                 case .cpp2:
                     row("What this pay brings your year's pay past \(whole(c.floor))", m(c.base), strong: true)
                 default:
@@ -59,8 +68,10 @@ struct ContributionWorking: View {
                     row("But only \(m(c.left)) was left of the year's \(whole(c.max)) maximum", Money.format(c.amount), strong: true)
                 }
                 ForEach(Array(c.parts.enumerated()), id: \.offset) { _, part in
-                    row(c.how == .rest ? (part.enhanced ? "Of that, the enhanced part: a bigger pension later" : "Of that, the base part: your pension")
-                        : "× \(pct(part.rate)) \(part.enhanced ? "enhanced part: a bigger pension later" : "base part: your pension")",
+                    // The enhanced part is what's left once the base part is rounded to the cent, so it isn't a sum
+                    // of its own.
+                    row(c.how == .rest ? (part.enhanced ? "Of that, the enhanced part (the rest): a bigger pension later" : "Of that, the base part: your pension")
+                        : part.enhanced ? "Enhanced part (\(pct(part.rate)), the rest): a bigger pension later" : "× \(pct(part.rate)) base part: your pension",
                         Money.format(part.amount))
                 }
                 if c.how == .sum {
