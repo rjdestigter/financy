@@ -221,6 +221,13 @@ saved by its date. A schedule can put two payments on one date: "twice a month" 
 a month of 30 days. They're two payments, alike in everything, so each transaction or skip with that date counts for
 one of them (`TakenOccurrences`).
 
+Because it's by date, changing an item's dates goes through `AppData.changeSchedule`, which moves the payments already
+recorded, skipped or recorded by the app for a date the new schedule doesn't have (or has fewer payments on) to its
+free payment in the same period: this month's rent paid on the 1st is still this month's rent once it's due on the 5th,
+so it isn't expected again. Each payment moves on its own, so two on one date go to the month's first and second.
+Only recent ones move (the forecast's week of late payments and one period before it, a whole month for one paid by
+the month), and only onto a payment nothing stands for yet. The Scheduled editor says what moved, with Undo.
+
 ## Profiles
 
 The **Profile** menu keeps separate sets of finances. Each profile has its own data file, documents, assistant socket and Wealthsimple sign-in (its own Keychain item). The app opens one profile at a time; switching saves, quits and reopens on the other one.

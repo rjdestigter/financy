@@ -633,7 +633,13 @@ struct RuleEditor: View {
 
                 PageSection(title: "When") {
                     VStack(alignment: .leading, spacing: 20) {
-                        ScheduleEditor(schedule: rule.schedule)
+                        // New dates keep the payments already dealt with this month (#144), and say so, with Undo.
+                        ScheduleEditor(schedule: Binding(get: { r.schedule }, set: { new in
+                            let before = store.data
+                            let moves = store.data.changeSchedule(of: ruleID, to: new, today: store.today)
+                            guard !moves.isEmpty, let changed = store.data.rule(ruleID) else { return }
+                            store.notify(moves.map { $0.text(for: changed) }.joined(separator: "\n"), undoingTo: before)
+                        }))
                         NextDates(schedule: r.schedule, amount: r.amount, expected: nextExpected(r))
                     }
                 }

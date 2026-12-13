@@ -518,6 +518,13 @@ run("SettlementChecks.sumOfAccounts") { SettlementChecks().sumOfAccounts() }
 run("SettlementChecks.replay1") { SettlementChecks().replay(part: 1) }
 run("SettlementChecks.replay2") { SettlementChecks().replay(part: 2) }
 run("SettlementChecks.replay3") { SettlementChecks().replay(part: 3) }
+run("ScheduleChangeChecks.dayChangedAfterPaying") { ScheduleChangeChecks().dayChangedAfterPaying() }
+run("ScheduleChangeChecks.recordsItselfOnce") { ScheduleChangeChecks().recordsItselfOnce() }
+run("ScheduleChangeChecks.skipsMoveOldPaymentsStay") { ScheduleChangeChecks().skipsMoveOldPaymentsStay() }
+run("ScheduleChangeChecks.twiceAMonthKeepsWhichOne") { ScheduleChangeChecks().twiceAMonthKeepsWhichOne() }
+run("ScheduleChangeChecks.nothingDoublesUp") { ScheduleChangeChecks().nothingDoublesUp() }
+run("ScheduleChangeChecks.twoOnOneDateMoveOneByOne") { ScheduleChangeChecks().twoOnOneDateMoveOneByOne() }
+run("ScheduleChangeChecks.twiceAMonthWholeMonth") { ScheduleChangeChecks().twiceAMonthWholeMonth() }
 run("SettlementChecks.replay4") { SettlementChecks().replay(part: 4) }
 run("NoCategoryScheduledChecks.fixedPaymentCounts") { NoCategoryScheduledChecks().fixedPaymentCounts() }
 run("NoCategoryScheduledChecks.paceCountsIt") { NoCategoryScheduledChecks().paceCountsIt() }
