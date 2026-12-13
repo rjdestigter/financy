@@ -85,8 +85,10 @@ struct ReceiptChecks {
 
         var off = good
         off.total = 3.48
+        // Money.format follows the Mac's locale (a decimal comma in French Canada), so the message is built the same way.
+        let refusal = "Its lines and taxes add up to \(Money.format(347)), not the total of \(Money.format(348))."
         do { _ = try Receipts.read(Receipts.encode(off)); expect(false, "a receipt a cent off was read") }
-        catch { expect(error.localizedDescription == "Its lines and taxes add up to $3.47, not the total of $3.48.", error.localizedDescription) }
+        catch { expect(error.localizedDescription == refusal, error.localizedDescription) }
 
         var h = household()
         let args: [String: Any] = ["store": "Corner Store", "date": "2026-12-10", "total": 3.48,
@@ -95,7 +97,7 @@ struct ReceiptChecks {
         do {
             _ = try h.data.runAssistantTool("add_receipt", args, today: dec10, documents: nil)
             expect(false, "the assistant's receipt a cent off was added")
-        } catch { expect(error.localizedDescription.contains("not the total of $3.48"), error.localizedDescription) }
+        } catch { expect(error.localizedDescription == refusal, error.localizedDescription) }
         expect((h.data.receipts ?? []).isEmpty && h.data.catalog.isEmpty, "a refused receipt left something behind")
 
         var fixed = args
