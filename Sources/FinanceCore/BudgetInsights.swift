@@ -313,7 +313,8 @@ extension BudgetEngine {
 
     /// Plans day-to-day spending from what was spent: each suggestion goes on its category, and anything inside it
     /// is planned as part of it. A cushion for surprises is added as a category of its own when asked for.
-    /// Plans start in `month`; earlier months keep theirs, and later months planned on their own follow these.
+    /// Plans start in `month`; earlier months keep theirs, and later months planned on their own follow these. A new
+    /// Cushion plans nothing before `month`.
     public static func apply(_ plans: [(suggestion: BudgetSuggestion, amount: Cents)], cushion: Cents, from month: Day,
                              to data: inout AppData) {
         func plan(_ id: UUID, _ amount: Cents) { data.replacePlans(id, with: amount, from: month) }
@@ -328,8 +329,9 @@ extension BudgetEngine {
             plan(c.id, cushion)
         } else if cushion > 0, let id = data.addCategory(name: "Cushion", under: nil),
                   let i = data.categories.firstIndex(where: { $0.id == id }) {
-            data.categories[i].monthlyBudget = cushion
+            // Planned from `month`, the way a category added from the Budget is: months before it plan nothing (#171).
             data.categories[i].budgetKind = .dayToDay
+            plan(id, cushion)
         }
     }
 

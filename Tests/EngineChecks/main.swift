@@ -450,6 +450,7 @@ run("BudgetPlanChecks.datedPlans") { BudgetPlanChecks().datedPlans() }
 run("BudgetPlanChecks.potFunding") { BudgetPlanChecks().potFunding() }
 run("BudgetPlanChecks.mergingKeepsTheBook") { BudgetPlanChecks().mergingKeepsTheBook() }
 run("BudgetPlanChecks.buildingABudget") { BudgetPlanChecks().buildingABudget() }
+run("BudgetPlanChecks.buildingANewCushion") { BudgetPlanChecks().buildingANewCushion() }
 run("BudgetPlanChecks.partlyFiled") { BudgetPlanChecks().partlyFiled() }
 run("BudgetPlanChecks.billsOver") { BudgetPlanChecks().billsOver() }
 run("BudgetPlanChecks.planKeepsItsPlace") { BudgetPlanChecks().planKeepsItsPlace() }
@@ -593,7 +594,7 @@ run("ClosedMonthChecks.clearMyBudget") { ClosedMonthChecks().clearMyBudget() }
 run("ClosedMonthChecks.settingsMonthlyBudget") { ClosedMonthChecks().settingsMonthlyBudget() }
 run("ClosedMonthChecks.knownDifferenceMerging") { ClosedMonthChecks().knownDifferenceMerging() }
 run("ClosedMonthChecks.knownDifferenceKindOnTodaysPlan") { ClosedMonthChecks().knownDifferenceKindOnTodaysPlan() }
-run("ClosedMonthChecks.knownDifferenceNewCushion") { ClosedMonthChecks().knownDifferenceNewCushion() }
+run("ClosedMonthChecks.buildPlansWithANewCushion") { ClosedMonthChecks().buildPlansWithANewCushion() }
 run("StatementAccountAgreeChecks.chequingAtTwoBanks") { try StatementAccountAgreeChecks().chequingAtTwoBanks() }
 run("StatementAccountAgreeChecks.twoCards") { try StatementAccountAgreeChecks().twoCards() }
 run("StatementAccountAgreeChecks.twoAtTheSameBank") { try StatementAccountAgreeChecks().twoAtTheSameBank() }

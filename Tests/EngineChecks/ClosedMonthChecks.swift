@@ -19,8 +19,8 @@ import FinanceCore
 /// Not here: closing a month (`closeMonth`) and covering into a past month change that month on purpose, and moving a
 /// category to another part of the Budget (`setBudgetKind`) isn't a plan.
 ///
-/// Known differences, pinned as they are today: merging categories (#166), where a past month shows a category judged
-/// on today's plan (#170), and Build's new Cushion planned in every month (#171).
+/// Known differences, pinned as they are today: merging categories (#166), and where a past month shows a category
+/// judged on today's plan (#170).
 ///
 /// Rules already pinned elsewhere, so not copied here: what one plan change does to this month and later
 /// (`BudgetPlanChecks`, `SettingsPlanChecks`, `ClearBudgetChecks`), and a lowered plan keeping its category day to day
@@ -342,19 +342,25 @@ struct ClosedMonthChecks {
         expect(budget == want, "\(budget)")
     }
 
-    /// Known difference, see #171: Build your budget with a cushion, when there's no Cushion category yet, adds one with
-    /// its plan set straight on `monthlyBudget`, so it's planned in every month, the closed ones too. September to
-    /// November each get a $100 Cushion plan they never had. Pinned as it is today: when it's fixed, the Cushion is
-    /// planned from December and this check changes.
-    func knownDifferenceNewCushion() {
+    /// Build your budget with a cushion when there's no Cushion category yet (#171): the new Cushion is planned from
+    /// December, so the months before plan nothing for it. Like any category added from the Budget, it's listed in
+    /// September to November too, as day to day at $0, with no plan: those months move just as they would if the
+    /// Cushion had been added from the Budget in December, and what was yours to spend in each stays as it was.
+    func buildPlansWithANewCushion() {
+        var cushion: UUID?
         let got = movedBy { h in
             let s = BudgetEngine.suggestions(h.data, projection: forecast(h.data), month: dec)
             BudgetEngine.apply(s.map { ($0, $0.typical) }, cushion: 10_000, from: dec, to: &h.data)
+            cushion = h.data.categories.first { $0.name == "Cushion" }?.id
+            if let cushion { expect(seen(h.data, dec).planned[cushion] == 10_000, "the Cushion is planned $100 in December") }
         }
-        let want = past.flatMap { m in
-            ["\(m) Cushion: not shown, now Day to day", "\(m) Cushion: planned not shown, now 10000",
-             "\(m) Cushion: no plan, now Cushion"]
+        let added = movedBy { h in
+            let id = h.data.addCategory("Cushion", under: nil, plan: 10_000, from: dec)!
+            h.data.setBudgetKind(id, .dayToDay)
         }
+        let want = past.flatMap { m in ["\(m) Cushion: not shown, now Day to day", "\(m) Cushion: planned not shown, now 0"] }
+        expect(cushion != nil, "Build added a Cushion")
         expect(got == want, "\(got)")
+        expect(got == added, "as if added from the Budget: \(added)")
     }
 }
