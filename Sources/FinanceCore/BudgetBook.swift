@@ -152,7 +152,7 @@ extension AppData {
             if let since = c.planSince {
                 if since < key { history[since] = c.monthlyBudget }
             } else if c.monthlyBudget != base {
-                history["0000-00"] = c.monthlyBudget
+                history[Category.fromTheStart] = c.monthlyBudget
             }
             c.planHistory = history.isEmpty ? nil : history
             c.planSince = history.isEmpty ? nil : key

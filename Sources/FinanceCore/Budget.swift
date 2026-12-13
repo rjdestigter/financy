@@ -460,8 +460,10 @@ extension AppData {
     /// The plan in place in a month, leaving out a plan set for that month alone: the monthly budget from `planSince`
     /// on, and before it the plan kept in `planHistory`. A plan for one month doesn't move where the category shows,
     /// so lowering it can't move a day-to-day category to Bills and fixed (#126).
-    func standingPlan(_ c: Category, in month: Day) -> Cents {
-        let key = AppData.monthKey(month)
+    func standingPlan(_ c: Category, in month: Day) -> Cents { standingPlan(c, key: AppData.monthKey(month)) }
+
+    /// `standingPlan` for a month key, `Category.fromTheStart` included.
+    func standingPlan(_ c: Category, key: String) -> Cents {
         if let since = c.planSince, key < since, let h = c.planHistory, !h.isEmpty {
             let keys = h.keys.sorted()
             return h[keys.last { $0 <= key } ?? keys[0]] ?? c.monthlyBudget

@@ -19,8 +19,6 @@ import FinanceCore
 /// Not here: closing a month (`closeMonth`) and covering into a past month change that month on purpose, and moving a
 /// category to another part of the Budget (`setBudgetKind`) isn't a plan.
 ///
-/// Known difference, pinned as it is today: merging categories (#166).
-///
 /// Rules already pinned elsewhere, so not copied here: what one plan change does to this month and later
 /// (`BudgetPlanChecks`, `SettingsPlanChecks`, `ClearBudgetChecks`), and a lowered plan keeping its category day to day
 /// in this month (#126, `SettingsPlanChecks.dayToDayStaysDayToDay`).
@@ -299,27 +297,45 @@ struct ClosedMonthChecks {
         } == [])
     }
 
-    /// Known difference, see #166: merging Takeout into Groceries adds Takeout's plan to Groceries' plan from this month
-    /// on, but leaves Takeout's past behind. September, before Groceries' plan changed, shows Groceries' own $600 for
-    /// both, not $800, while Takeout's $45 pizza now counts against it. October and November do show both plans
-    /// ($750 + $150 with October's covering, $900), because Groceries' plan in them is the plan it has now. Pinned as it
-    /// is today: when it's fixed, September plans $800 and this check changes.
-    func knownDifferenceMerging() {
+    /// Merging Takeout into Groceries (#166): each past month plans what the two planned then. September, before
+    /// Groceries' plan changed, plans $800 ($600 + $200); October $900 with October's covering now inside one plan;
+    /// November $900. Only Takeout's own rows and Groceries' plan move, and what was yours to spend stays as it was.
+    func merging() {
         let h = household()
         var after = h.data
         after.mergeCategory(h.takeout, into: h.groceries)
         let before = seenPast(h.data), now = seenPast(after)
-        let both = past.map { m in before[m].map { ($0.planned[h.groceries] ?? 0) + ($0.planned[h.takeout] ?? 0) } }
-        expect(both == [80_000, 90_000, 90_000], "both plans before: \(both)")
-        expect(past.map { now[$0]?.planned[h.groceries] } == [60_000, 90_000, 90_000],
+        expect(past.map { now[$0]?.planned[h.groceries] } == [80_000, 90_000, 90_000],
                "Groceries after: \(past.map { now[$0]?.planned[h.groceries] })")
-        let want = ["2026-09-01 Takeout: Day to day, now not shown", "2026-09-01 Takeout: planned 20000, now not shown",
+        let want = ["2026-09-01 Groceries: planned 60000, now 80000",
+                    "2026-09-01 Takeout: Day to day, now not shown", "2026-09-01 Takeout: planned 20000, now not shown",
                     "2026-09-01 Takeout: Takeout, now no plan",
                     "2026-10-01 Groceries: planned 75000, now 90000", "2026-10-01 Takeout: Day to day, now not shown",
                     "2026-10-01 Takeout: planned 15000, now not shown", "2026-10-01 Takeout: Takeout, now no plan",
                     "2026-11-01 Groceries: planned 70000, now 90000", "2026-11-01 Takeout: Day to day, now not shown",
                     "2026-11-01 Takeout: planned 20000, now not shown", "2026-11-01 Takeout: Takeout, now no plan"]
         expect(moved(before, now, names: h.data) == want, "\(moved(before, now, names: h.data))")
+        expect(past.allSatisfy { before[$0]?.yoursToSpend == now[$0]?.yoursToSpend }, "yours to spend stays")
+    }
+
+    /// Whichever way round two day-to-day categories merge, and whichever of them has a plan history or a month planned
+    /// on its own, every past month's plan after is the two plans before added up, and what was yours to spend stays.
+    func mergingKeepsEachMonthsTotal() {
+        let h = household()
+        let pairs = [(h.takeout, h.groceries), (h.groceries, h.takeout), (h.groceries, h.gifts), (h.gifts, h.takeout),
+                     (h.home, h.gym), (h.gym, h.home)]
+        let before = seenPast(h.data)
+        for (from, into) in pairs {
+            var after = h.data
+            after.mergeCategory(from, into: into)
+            let now = seenPast(after)
+            for m in past {
+                let sum = (before[m]?.planned[from] ?? 0) + (before[m]?.planned[into] ?? 0)
+                let name = "\(h.data.category(from)!.name) into \(h.data.category(into)!.name), \(m)"
+                expect(now[m]?.planned[into] == sum, "\(name): \(now[m]?.planned[into] ?? 0), want \(sum)")
+                expect(now[m]?.yoursToSpend == before[m]?.yoursToSpend, "\(name): yours to spend moved")
+            }
+        }
     }
 
     /// Where a past month shows a category is judged on the plan that month had, not the plan it has now (#170). Phone,

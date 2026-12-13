@@ -771,7 +771,8 @@ run("ClosedMonthChecks.buildPlansWithACushionThere") { ClosedMonthChecks().build
 run("ClosedMonthChecks.removeFromBudget") { ClosedMonthChecks().removeFromBudget() }
 run("ClosedMonthChecks.clearMyBudget") { ClosedMonthChecks().clearMyBudget() }
 run("ClosedMonthChecks.settingsMonthlyBudget") { ClosedMonthChecks().settingsMonthlyBudget() }
-run("ClosedMonthChecks.knownDifferenceMerging") { ClosedMonthChecks().knownDifferenceMerging() }
+run("ClosedMonthChecks.merging") { ClosedMonthChecks().merging() }
+run("ClosedMonthChecks.mergingKeepsEachMonthsTotal") { ClosedMonthChecks().mergingKeepsEachMonthsTotal() }
 run("ClosedMonthChecks.kindOnThatMonthsPlan") { ClosedMonthChecks().kindOnThatMonthsPlan() }
 run("ClosedMonthChecks.keptPlacementUndone") { ClosedMonthChecks().keptPlacementUndone() }
 run("ClosedMonthChecks.planFromALaterMonth") { ClosedMonthChecks().planFromALaterMonth() }
