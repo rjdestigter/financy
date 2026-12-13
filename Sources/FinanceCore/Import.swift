@@ -248,21 +248,24 @@ public enum Importer {
         let cal = BusinessCalendar(years: (oldest - 1)...(max(today.year, rows.map(\.date.year).max() ?? today.year) + 1), settings: data.settings)
         var touched = Set<UUID>()
         var newTx: [Transaction] = []
-        // Entries you typed in that a statement row now stands for.
-        var replaced = Set<UUID>()
 
         let owners = owners(of: rows, among: data.accounts)
+        // The file's new rows, oldest first, with the account each goes to.
+        var fresh: [(row: ParsedRow, account: Account, hash: String)] = []
         for row in rows.sorted(by: { ($0.date, -$0.index) < ($1.date, -$1.index) }) {
             guard let id = row.accountID ?? owners[row.accountText], let acct = data.account(id) else { unknown.insert(row.accountText); continue }
-
-            let hash: String
             switch known.look(up: row, in: acct.id) {
-            case .imported: record.duplicates += 1; continue
+            case .imported: record.duplicates += 1
             // The file's balance still counts for the account, even when all its rows were read already.
-            case .read: record.duplicates += 1; touched.insert(acct.id); continue
-            case .new(let mark): hash = mark
+            case .read: record.duplicates += 1; touched.insert(acct.id)
+            case .new(let mark): fresh.append((row, acct, mark))
             }
+        }
+        let typedIn = typedInPairs(fresh.map { ($0.row, $0.account.id) }, in: data)
+        // Entries you typed in that a statement row now stands for.
+        var replaced = Set(typedIn.values.map(\.id))
 
+        for (i, (row, acct, hash)) in fresh.enumerated() {
             var t = Transaction(accountID: acct.id, date: row.date, payee: row.description, amount: row.amount,
                                 bankBalance: row.balance, importHash: hash)
             // The first rule that fits and says where it goes files it, as Re-apply does. A new name for the payee
@@ -275,13 +278,8 @@ public enum Importer {
             if let n = fitting.first?.renameTo { t.payee = n; t.memo = row.description }
             if t.categoryID == nil && !t.isTransfer { t.categoryID = row.categoryID; t.isTransfer = row.isTransfer }
             if acct.kind == .mortgage { t.isTransfer = true }
-            // The statement's copy replaces one you typed in: same account and amount, within a week.
-            // It keeps how you filed it.
-            if let m = data.transactions
-                .filter({ $0.isManual && $0.accountID == acct.id && $0.amount == row.amount && !replaced.contains($0.id)
-                          && abs($0.date.days(until: row.date)) <= 7 })
-                .min(by: { abs($0.date.days(until: row.date)) < abs($1.date.days(until: row.date)) }) {
-                replaced.insert(m.id)
+            // The statement's copy replaces one you typed in, and keeps how you filed it.
+            if let m = typedIn[i] {
                 // Filed by you (a category, or a transfer, which has none), it stays filed that way.
                 if m.categoryID != nil || m.isTransfer {
                     t.categoryID = m.categoryID
@@ -363,6 +361,36 @@ public enum Importer {
         data.applyPayStatements()
         data.imports.insert(record, at: 0)
         return ImportOutcome(record: record, unknownAccounts: unknown.sorted())
+    }
+
+    /// The most days a statement row may be from an entry you typed in for it to stand for that entry.
+    public static let typedInWithin = 7
+
+    /// Which typed-in entry each of a file's new rows replaces, by the row's place in `rows`: same account and amount,
+    /// at most `typedInWithin` days apart. Paired across the whole file, nearest first, then a row naming the entry's
+    /// payee or item, so an earlier row of the same amount can't take the entry from its own statement copy.
+    static func typedInPairs(_ rows: [(row: ParsedRow, account: UUID)], in data: AppData) -> [Int: Transaction] {
+        struct Key: Hashable { var account: UUID; var amount: Cents }
+        let typed = Array(data.transactions.enumerated().filter { $0.element.isManual })
+        let byKey = Dictionary(grouping: typed) { Key(account: $0.element.accountID, amount: $0.element.amount) }
+        func names(_ m: Transaction, _ text: String) -> Bool {
+            let words = [m.payee] + (data.rule(m.ruleID)?.matchText ?? [])
+            return words.contains { !$0.isEmpty && text.localizedCaseInsensitiveContains($0) }
+        }
+        var options: [(days: Int, unnamed: Bool, row: Int, entry: Int)] = []
+        for (r, (row, account)) in rows.enumerated() {
+            for (e, m) in byKey[Key(account: account, amount: row.amount)] ?? [] {
+                let days = abs(m.date.days(until: row.date))
+                if days <= typedInWithin { options.append((days, !names(m, row.description), r, e)) }
+            }
+        }
+        options.sort { ($0.days, $0.unnamed ? 1 : 0, $0.row, $0.entry) < ($1.days, $1.unnamed ? 1 : 0, $1.row, $1.entry) }
+        var out: [Int: Transaction] = [:], taken = Set<Int>()
+        for o in options where out[o.row] == nil && !taken.contains(o.entry) {
+            out[o.row] = data.transactions[o.entry]
+            taken.insert(o.entry)
+        }
+        return out
     }
 
     /// The account each account name in these rows goes to: the one whose import key it carries, the longer key first,
