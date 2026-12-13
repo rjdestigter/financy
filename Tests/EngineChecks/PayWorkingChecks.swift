@@ -73,7 +73,7 @@ struct PayWorkingChecks {
             for l in w.lines {
                 guard let base = l.base, let rate = l.rate, rate.hasSuffix("%"), let r = Double(rate.dropLast()) else { continue }
                 let worked = PayrollEngine.c(Double(base - (l.less ?? 0)) / 100 * r / 100)
-                expect(abs(worked - l.amount) <= 1, "\(l.name): \(base) less \(l.less ?? 0) × \(rate) = \(worked), shown \(l.amount)")
+                expect(worked == l.amount, "\(l.name): \(base) less \(l.less ?? 0) × \(rate) = \(worked), shown \(l.amount)")
             }
             expect(w.lines.contains { $0.kind == .cpp && $0.base != nil } || w.lines.contains { $0.kind == .cpp && $0.amount == 0 }, "CPP is a sum until its maximum")
             // The brackets cut the year's taxable income without gaps, and come to the tax on the brackets within a dollar.
@@ -82,7 +82,8 @@ struct PayWorkingChecks {
                 expect(b.slices.first?.from == 0 && b.slices.last?.to == s.taxable && zip(b.slices, b.slices.dropFirst()).allSatisfy { $0.to == $1.from }, "slices cover the year")
                 let i = th.lastIndex { s.taxable >= $0 }!
                 expect(abs(b.onBrackets - (rates[i] * s.taxable - k[i])) < 1, "on the brackets \(b.onBrackets) for \(rates[i] * s.taxable - k[i])")
-                expect(b.marginal == rates[i] && b.tax < b.onBrackets, "the next dollar's rate; credits bring it down")
+                expect(b.topRate == rates[i] && b.tax < b.onBrackets && !b.ownRules, "the next dollar's bracket; credits bring it down")
+                expect(abs(b.marginal - b.topRate) < 0.0001, "mid-bracket in Alberta, the next dollar is taxed at its bracket's rate: \(b.marginal)")
             }
             expect(w.federal.tax == s.federal && w.provincial.tax == s.provincial && w.provincial.province == .alberta, "the exact taxes")
             if row.payDate.day > 20, let ded = w.lines.first(where: { $0.kind == .deduction }) {
@@ -172,5 +173,41 @@ struct PayWorkingChecks {
         expect(cpp.amount == 0 && cpp.note.contains("under it") && !cpp.note.contains("maximum") && cpp.less != nil, cpp.note)
         expect(ei.amount == 0 && !ei.note.contains("maximum") && ei.base == 25, ei.note)
         expect(w.statutory.cppLeft > 0 && w.statutory.eiLeft > 0, "nothing paid yet this year")
+    }
+
+    /// Rates learned from a statement and a raise with three places: each sum on the stub still gives its amount,
+    /// with as many places as that takes.
+    func exactRates() {
+        var d = Seed.blank(today: today)
+        let rule = RecurringRule(name: "Harbour Design", direction: .income, amount: .fixed(300_000),
+                                 schedule: Schedule(.twiceMonthly(.day(15), .last), start: Day(2026, 1, 1)), accountID: d.accounts[0].id)
+        d.rules.append(rule)
+        var s = PayStatement(payDate: Day(2026, 11, 30), items: [PayItem(name: "Regular", kind: .earning, amount: 400_000),
+                                                                 PayItem(name: "Income tax", kind: .incomeTax, amount: 60_000),
+                                                                 PayItem(name: "Group RRSP", kind: .rrsp, amount: 10_019)], net: 0)
+        s.net = s.computedNet
+        var job = PayrollProfile(employer: "Harbour Design", ruleID: rule.id, periodsPerYear: 24, statements: [s])
+        job.learn()
+        job.yearlyRaise = 0.02504
+        d.addJob(job)
+        guard let w = d.payWorking(of: d.payroll!, scheduled: Day(2027, 1, 15)) else { return expect(false, "a stub") }
+        let pay = w.lines.first { $0.kind == .earning }!, rrsp = w.lines.first { $0.kind == .rrsp }!
+        expect(pay.amount == 410_016 && pay.rate == "1.02504", "\(pay.amount) from × \(pay.rate ?? "")")
+        expect(rrsp.rate == "2.5048%" && PayrollEngine.c(Double(rrsp.base!) / 100 * 2.5048 / 100) == rrsp.amount, "\(rrsp.amount) from × \(rrsp.rate ?? "")")
+    }
+
+    /// In Ontario the surtax adds to the next dollar's tax: the marginal rate counts it, where the bracket rate
+    /// doesn't, and the stub says Ontario has rules of its own.
+    func ontarioSurtax() {
+        var d = Seed.blank(today: today)
+        d.settings.home = .ontario
+        let rule = RecurringRule(name: "Lakeshore Labs", direction: .income, amount: .fixed(300_000),
+                                 schedule: Schedule(.twiceMonthly(.day(15), .last), start: Day(2026, 1, 1)), accountID: d.accounts[0].id)
+        d.rules.append(rule)
+        d.addJob(PayrollProfile(employer: "Lakeshore Labs", ruleID: rule.id, periodsPerYear: 24, salary: [SalaryStep(from: Day(2026, 1, 1), gross: 440_000)]))
+        guard let w = d.payWorking(of: d.payroll!, scheduled: Day(2027, 3, 15)) else { return expect(false, "a stub") }
+        expect(w.provincial.ownRules && w.provincial.province == .ontario, "Ontario's own rules")
+        expect(w.provincial.marginal > w.provincial.topRate + 0.005, "the surtax on the next dollar: \(w.provincial.marginal) for \(w.provincial.topRate)")
+        expect(abs(w.federal.marginal - w.federal.topRate) < 0.0001, "federal is its bracket's rate: \(w.federal.marginal)")
     }
 }

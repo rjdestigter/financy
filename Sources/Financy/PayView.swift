@@ -331,7 +331,8 @@ struct PayView: View {
             op(l.rate == nil ? "" : "×")
             Text(l.rate ?? "").font(Typo.body).monospacedDigit().foregroundStyle(Palette.mute).frame(width: 84, alignment: .trailing)
             op("=")
-            MoneyText(cents: l.kind.isDeduction ? -l.amount : l.amount, weight: .regular, muted: quiet || l.amount == 0)
+            // Positive, as the sum gives it: the section says it's taken off, and the net subtracts it.
+            MoneyText(cents: l.amount, weight: .regular, muted: quiet || l.amount == 0)
                 .frame(width: 100, alignment: .trailing)
         }
     }
@@ -352,8 +353,8 @@ struct PayView: View {
         VStack(alignment: .leading, spacing: 10) {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 5) {
                 step(pay.benefits > 0 ? "Pay and taxable benefits" : "Pay", PayrollEngine.c(s.pensionable))
-                if s.rrsp > 0.004 { step("− RRSP" + (match > 0 ? ", yours and the match" : ""), -PayrollEngine.c(s.rrsp)) }
-                if s.enhancedCPP > 0.004 { step("− Enhanced part of CPP" + (pay.total(.cpp2) > 0 ? ", and CPP2" : ""), -PayrollEngine.c(s.enhancedCPP)) }
+                if s.rrsp > 0.004 { step("− RRSP" + (match > 0 ? ", yours and the match" : ""), PayrollEngine.c(s.rrsp)) }
+                if s.enhancedCPP > 0.004 { step("− Enhanced part of CPP" + (pay.total(.cpp2) > 0 ? ", and CPP2" : ""), PayrollEngine.c(s.enhancedCPP)) }
                 GridRow {
                     Text("Taxable this pay").font(Typo.secondaryMedium).foregroundStyle(Palette.ink).frame(maxWidth: .infinity, alignment: .leading)
                     Text(Money.format(PayrollEngine.c(w.taxablePerPay))).font(Typo.secondaryMedium).monospacedDigit().foregroundStyle(Palette.ink).frame(width: 170, alignment: .trailing)
@@ -370,7 +371,8 @@ struct PayView: View {
                     bracketBar(b)
                     Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8) {
                         GridRow {
-                            Text("\(name): about \(Money.format(PayrollEngine.c(b.onBrackets), decimals: false)) on the brackets, less credits")
+                            Text("\(name): about \(Money.format(PayrollEngine.c(b.onBrackets), decimals: false)) on the brackets, "
+                                 + (b.ownRules ? "then credits and \(name)'s own rules, below" : "less credits"))
                                 .font(Typo.secondary).foregroundStyle(Palette.mute).frame(maxWidth: .infinity, alignment: .leading)
                             Text(Money.format(PayrollEngine.c(b.tax))).font(Typo.secondary).monospacedDigit().foregroundStyle(Palette.mute).frame(width: 170, alignment: .trailing)
                             op("÷")
@@ -382,7 +384,7 @@ struct PayView: View {
                     }
                 }
             }
-            Text("The next dollar of pay is taxed at \(pct(w.marginalRate)) (\(pct(w.federal.marginal)) federal, \(pct(w.provincial.marginal)) \(s.taxedBy.name)); on average it's \(pct(w.averageRate)) of taxable income. Credits: the basic personal amount, CPP, EI and the Canada employment amount\(s.taxedBy.taxExtras).")
+            Text("The next dollar of taxable income is taxed at \(pct(w.marginalRate)) (\(pct(w.federal.marginal)) federal, \(pct(w.provincial.marginal)) \(s.taxedBy.name)), credits and \(s.taxedBy.name)'s own rules included; on average it's \(pct(w.averageRate)). Credits: the basic personal amount, CPP, EI and the Canada employment amount\(s.taxedBy.taxExtras).")
                 .font(Typo.secondary).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
@@ -408,7 +410,7 @@ struct PayView: View {
             let total = max(b.slices.last?.to ?? 1, 1)
             HStack(spacing: 1) {
                 ForEach(Array(b.slices.enumerated()), id: \.offset) { i, sl in
-                    let top = i == b.slices.count - 1
+                    let top = i == b.slices.count - 1 && sl.rate == b.topRate
                     VStack(spacing: 1) {
                         Text(pct(sl.rate)).font(Typo.label).foregroundStyle(top ? Palette.acc : Palette.ink)
                         Text(Money.format(PayrollEngine.c(sl.tax), decimals: false)).font(Typo.micro).monospacedDigit().foregroundStyle(top ? Palette.acc : Palette.mute)

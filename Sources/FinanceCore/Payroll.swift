@@ -534,8 +534,13 @@ public struct ForecastWorking: Sendable {
         public var slices: [Slice]
         /// The year's tax after credits (and, for a province, its own rules), cut to the cent.
         public var tax: Double
-        /// The rate on the next dollar.
-        public var marginal: Double { slices.last?.rate ?? 0 }
+        /// The bracket rate the next dollar falls in: the one whose threshold the income has reached, which at a
+        /// threshold exactly is the next bracket up, not the last slice.
+        public var topRate: Double
+        /// What the next dollar of taxable income adds to this tax, credits and the province's own rules included.
+        public var marginal: Double
+        /// A province whose tax has more than brackets less credits: a surtax, a health premium or a reduction.
+        public var ownRules: Bool
         public var onBrackets: Double { slices.reduce(0) { $0 + $1.tax } }
     }
     public var pay: PayStatement
@@ -550,7 +555,7 @@ public struct ForecastWorking: Sendable {
     public var tablesCarriedForward: Bool
     /// Taxable income this pay: the year's ÷ pays.
     public var taxablePerPay: Double { statutory.taxable / Double(statutory.periods) }
-    /// Federal and provincial together on the next dollar, and on the average one.
+    /// Federal and provincial together on the next dollar of taxable income, and on the average one.
     public var marginalRate: Double { federal.marginal + provincial.marginal }
     public var averageRate: Double { statutory.taxable > 0 ? (statutory.federal + statutory.provincial) / statutory.taxable : 0 }
 }
@@ -729,7 +734,7 @@ public enum PayrollEngine {
                     let month = Day(2000, min(max(p.raiseMonth ?? 1, 1), 12), 1).monthName
                     l.note += f.salary.raises == 1 ? ", raised in \(month)" : ", raised each \(month)"
                     l.base = f.salary.base
-                    l.rate = factor(1 + raise) + (f.salary.raises == 1 ? "" : superscript(f.salary.raises))
+                    l.rate = factor(1 + raise, power: f.salary.raises, on: d(f.salary.base), giving: i.amount)
                 }
             case .incomeTax:
                 let at = p.employment(province)
@@ -739,28 +744,29 @@ public enum PayrollEngine {
                 else if c(s.cppUncapped) > i.amount { l.note = "the rest of this year's \(m(s.cppMax)) maximum" }
                 else {
                     l.note = (benefits > 0.004 ? "pay and benefits" : "pay") + ", less the exemption" + (i.amount == 0 ? ": under it, so none" : "")
-                    l.base = c(s.pensionable); l.less = c(s.cppExemption); l.rate = pct(s.cppRate)
+                    l.base = c(s.pensionable); l.less = c(s.cppExemption)
+                    l.rate = pct(s.cppRate, on: d(c(s.pensionable) - c(s.cppExemption)), giving: i.amount)
                 }
             case .cpp2:
                 if i.amount == 0 && s.cpp2Left == 0 { l.note = "this year's \(m(s.cpp2Max)) maximum is paid" }
                 else if c(s.cpp2Earnings * s.cpp2Rate) > i.amount { l.note = "the rest of this year's \(m(s.cpp2Max)) maximum" }
-                else { l.note = "this year's pay past \(m(s.ympe))"; l.base = c(s.cpp2Earnings); l.rate = pct(s.cpp2Rate) }
+                else { l.note = "this year's pay past \(m(s.ympe))"; l.base = c(s.cpp2Earnings); l.rate = pct(s.cpp2Rate, on: d(c(s.cpp2Earnings)), giving: i.amount) }
             case .ei:
                 if i.amount == 0 && s.eiLeft == 0 { l.note = "this year's \(m(s.eiMax)) maximum is paid" }
                 else if c(s.eiRate * s.insurable) > i.amount { l.note = "the rest of this year's \(m(s.eiMax)) maximum" }
-                else { l.note = s.insurable > d(pay.gross) + 0.004 ? "pay and insurable benefits" : "pay"; l.base = c(s.insurable); l.rate = pct(s.eiRate) }
+                else { l.note = s.insurable > d(pay.gross) + 0.004 ? "pay and insurable benefits" : "pay"; l.base = c(s.insurable); l.rate = pct(s.eiRate, on: d(c(s.insurable)), giving: i.amount) }
             case .qpip:
                 l.note = "carried from your statements, not worked out"
             case .rrsp:
                 l.note = none ? "the rate set for this job" : "the rate on your statements"
-                l.base = pay.gross; l.rate = pct(p.rrspRate)
+                l.base = pay.gross; l.rate = pct(p.rrspRate, on: d(pay.gross), giving: i.amount)
             case .deduction:
                 if let last {
                     l.note = last.isMonthEnd == monthEnd ? "as on your last \(monthEnd ? "month-end" : "mid-month") statement, \(last.payDate.medium)"
                         : "as on your newest statement, \(last.payDate.medium)"
                 }
             case .benefit:
-                if i.isEmployerRRSP { l.note = "your employer's match"; l.base = pay.gross; l.rate = pct(p.employerRRSPRate) }
+                if i.isEmployerRRSP { l.note = "your employer's match"; l.base = pay.gross; l.rate = pct(p.employerRRSPRate, on: d(pay.gross), giving: i.amount) }
                 else { l.note = f.recent.count < 2 ? (last.map { "as on your \($0.payDate.medium) statement" } ?? "") : "as on your last two statements" }
             }
             return l
@@ -784,32 +790,54 @@ public enum PayrollEngine {
                 return to > th[i] ? .init(from: th[i], to: to, rate: rates[i]) : nil
             }
         }
-        let t = f.tables
+        func top(_ th: [Double], _ rates: [Double]) -> Double { rates[th.lastIndex { s.taxable >= $0 } ?? 0] }
+        let t = f.tables, pt = t.provincial
+        // The next $100 of taxable income through the same formula, with the same CPP and EI credits: what the
+        // brackets, credits that fall away, a surtax or a health premium make of it.
+        func tax(_ a: Double) -> (federal: Double, provincial: Double) {
+            t.annualTax(taxable: a, cppBase: s.cppCredit, ei: s.eiCredit, employment: a)
+        }
+        let now = tax(s.taxable), next = tax(s.taxable + 100)
         return ForecastWorking(pay: pay, lines: lines, yearToDate: ytd, statutory: s,
-                               federal: .init(province: nil, slices: brackets(t.fedThresholds, t.fedRates), tax: s.federal),
-                               provincial: .init(province: s.taxedBy, slices: brackets(t.provincial.thresholds, t.provincial.rates), tax: s.provincial),
+                               federal: .init(province: nil, slices: brackets(t.fedThresholds, t.fedRates), tax: s.federal,
+                                              topRate: top(t.fedThresholds, t.fedRates), marginal: (next.federal - now.federal) / 100, ownRules: false),
+                               provincial: .init(province: s.taxedBy, slices: brackets(pt.thresholds, pt.rates), tax: s.provincial,
+                                                 topRate: top(pt.thresholds, pt.rates), marginal: (next.provincial - now.provincial) / 100,
+                                                 ownRules: !pt.surtax.isEmpty || pt.healthPremium || pt.reduction != nil),
                                employment: p.employment(province), tablesCarriedForward: t.isCarriedForward)
     }
 
-    /// 1.025 as "1.025".
-    static func factor(_ x: Double) -> String {
-        var s = String(format: "%.4f", x)
-        while s.hasSuffix("0") { s.removeLast() }
-        if s.hasSuffix(".") { s.removeLast() }
+    /// A raise as the factor shown on the stub, "1.025" ("1.025²" for two): with as many places as it takes for the
+    /// base shown times it to give the amount, so the sum on screen is true.
+    static func factor(_ x: Double, power n: Int, on base: Double, giving amount: Cents) -> String {
+        let places = (3...10).first { c(base * pow(rounded(x, $0), Double(n))) == amount } ?? 10
+        return trimmed(x, places) + (n == 1 ? "" : superscript(n))
+    }
+
+    /// A rate as the percentage shown on the stub, "5.75%": with as many places as it takes for the base shown times
+    /// it to give the amount, so the sum on screen is true. A rate learned from a statement can need more than two.
+    static func pct(_ r: Double, on base: Double, giving amount: Cents) -> String {
+        let places = (0...8).first { c(base * rounded(r * 100, $0) / 100) == amount } ?? 2
+        return trimmed(r * 100, places) + "%"
+    }
+
+    static func rounded(_ x: Double, _ places: Int) -> Double {
+        let m = pow(10, Double(places))
+        return (x * m).rounded() / m
+    }
+
+    static func trimmed(_ x: Double, _ places: Int) -> String {
+        var s = String(format: "%.\(places)f", x)
+        if s.contains(".") {
+            while s.hasSuffix("0") { s.removeLast() }
+            if s.hasSuffix(".") { s.removeLast() }
+        }
         return s
     }
 
     static func superscript(_ n: Int) -> String {
         let digits = ["⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"]
         return String(n).compactMap { $0.wholeNumberValue.map { digits[$0] } }.joined()
-    }
-
-    /// 0.0595 as "5.95%".
-    static func pct(_ r: Double) -> String {
-        var s = String(format: "%.2f", r * 100)
-        while s.hasSuffix("0") { s.removeLast() }
-        if s.hasSuffix(".") { s.removeLast() }
-        return s + "%"
     }
 
     /// Every pay from the first statement's year through `through`. `scheduled` has one for each pay day, keyed by its
