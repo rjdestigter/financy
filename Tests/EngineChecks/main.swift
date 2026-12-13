@@ -462,7 +462,7 @@ run("WealthsimpleSyncChecks.rrspByCalendarYear") { try WealthsimpleSyncChecks().
 run("WealthsimpleSyncChecks.knownDifferenceLastYearStopsOnJanuaryFirst") { WealthsimpleSyncChecks().knownDifferenceLastYearStopsOnJanuaryFirst() }
 run("WealthsimpleSyncChecks.knownDifferenceClosedAccount") { WealthsimpleSyncChecks().knownDifferenceClosedAccount() }
 run("WealthsimpleSyncChecks.knownDifferenceCardInCredit") { WealthsimpleSyncChecks().knownDifferenceCardInCredit() }
-run("WealthsimpleSyncChecks.knownDifferencePendingCountsTowardRRSPAndInterest") { WealthsimpleSyncChecks().knownDifferencePendingCountsTowardRRSPAndInterest() }
+run("WealthsimpleSyncChecks.pendingDoesntCountYet") { WealthsimpleSyncChecks().pendingDoesntCountYet() }
 run("WealthsimpleSyncChecks.knownDifferenceFHSAToRRSP") { WealthsimpleSyncChecks().knownDifferenceFHSAToRRSP() }
 run("CardForecastChecks.inFullPaysTheStatement") { CardForecastChecks().inFullPaysTheStatement() }
 run("CardForecastChecks.purchasesAfterTheCloseGoOnTheNextStatement") { CardForecastChecks().purchasesAfterTheCloseGoOnTheNextStatement() }

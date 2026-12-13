@@ -361,11 +361,13 @@ extension AppData {
         for y in (from.month == 1 && from.day == 1 ? from.year : from.year + 1)...max(from.year, through.year) {
             years[y] = WSTaxYear(year: y)
         }
-        for a in activities where a.currency == "CAD" && years[a.date.year] != nil {
+        // Activity that's left out of the transactions is left out here too: still pending, in another currency, or
+        // buying and selling inside an account.
+        for a in activities where a.currency == "CAD" && a.use != .skip && years[a.date.year] != nil {
             guard let acct = byID[a.accountID] else { continue }
             // TFSA: money in from outside your TFSAs uses room; money out gives it back next year. Moves between TFSAs
             // and transfers from another institution's TFSA don't count.
-            if acct.registration == .tfsa && a.use != .skip {
+            if acct.registration == .tfsa {
                 let otherTFSA = byID[a.opposingAccountID ?? ""]?.registration == .tfsa
                 let isMove = ["INTERNAL_TRANSFER", "ASSET_MOVEMENT"].contains(a.type)
                 if (a.type == "DEPOSIT" || a.type == "P2P_PAYMENT" || (isMove && !otherTFSA)) && a.amount > 0 {
