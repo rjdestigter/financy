@@ -6,6 +6,17 @@ public typealias Cents = Int
 public enum Money {
     public static func cents(_ dollars: Double) -> Cents { Int((dollars * 100).rounded()) }
 
+    /// The most a figure from outside the app (an assistant's arguments, a receipt or bill file) may be, either way:
+    /// far past any household's, and far short of where cents stop fitting in an `Int`.
+    public static let largestDollars: Double = 1_000_000_000
+
+    /// Dollars to cents for a figure from outside the app: nil when it isn't a number or is past `largestDollars`,
+    /// where `cents` would stop the app.
+    public static func cents(checking dollars: Double) -> Cents? {
+        guard dollars.isFinite, abs(dollars) <= largestDollars else { return nil }
+        return Int((dollars * 100).rounded())
+    }
+
     /// "$1,234.56" or "−$1,234.56"
     public static func format(_ c: Cents, sign: Bool = false, decimals: Bool = true) -> String {
         let f = NumberFormatter()

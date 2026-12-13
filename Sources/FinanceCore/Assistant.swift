@@ -461,7 +461,7 @@ extension AppData {
         var monthDay: MonthDay = .day(1)
         if existing == nil {
             if let n = args["paymentDay"] as? Int, (1...31).contains(n) { monthDay = .day(n) }
-            else if let n = args["paymentDay"] as? Double, n == n.rounded(), (1...31).contains(Int(n)) { monthDay = .day(Int(n)) }
+            else if let n = args["paymentDay"] as? Double, n == n.rounded(), (1...31).contains(n) { monthDay = .day(Int(n)) }
             else if (args["paymentDay"] as? String)?.lowercased() == "last" { monthDay = .last }
             else { throw AssistantError("paymentDay should be a day of the month (1–31) or \"last\".") }
         }
@@ -550,10 +550,10 @@ extension AppData {
 
     mutating func assistantRemoveReceipt(_ args: [String: Any]) throws -> AssistantResult {
         guard let store = args["store"] as? String, let d = (args["date"] as? String).flatMap({ Day(iso: $0) }),
-              let total = (args["total"] as? Double) ?? (args["total"] as? Int).map(Double.init) else {
+              let total = (args["total"] as? Double) ?? (args["total"] as? Int).map(Double.init),
+              let cents = Money.cents(checking: total) else {
             throw AssistantError("It needs the receipt's store, date (yyyy-mm-dd) and total.")
         }
-        let cents = Receipts.cents(total)
         let k = Catalog.key(store)
         let found = (receipts ?? []).filter { $0.receipt.date == d && $0.receipt.totalCents == cents
             && (Catalog.key($0.receipt.store).contains(k) || k.contains(Catalog.key($0.receipt.store))) }

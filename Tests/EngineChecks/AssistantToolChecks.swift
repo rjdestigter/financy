@@ -460,4 +460,38 @@ struct AssistantToolChecks {
         // Should be nil: refused.
         expect(biller.rules.first { $0.name == "Bow River Water" }?.bills?.map(\.date) == [Day(2026, 3, 1)], "Bow River Water's first bill")
     }
+    /// #226: an amount past a billion dollars is refused, as one that isn't a number is, instead of stopping the app
+    /// where its cents don't fit in an `Int` ($92 quadrillion). A billion itself goes through.
+    func hugeAmountsAreRefused() {
+        let d = withSwitches(household(), reading: false, acting: true)
+        for big in [1e17, 1e300, -1e17, 1_000_000_000.01] {
+            let cases: [(String, [String: Any])] = [
+                ("add_account", ["name": "Big", "kind": "savings", "balance": big]),
+                ("add_receipt", ["store": "X", "date": "2026-12-09", "total": big, "lines": [["text": "A", "amount": big]]]),
+                ("add_receipt", ["store": "X", "date": "2026-12-09", "total": 1.0, "lines": [["text": "A", "amount": big], ["text": "B", "amount": -big + 1]]]),
+                ("add_bill", ["biller": "Telus", "date": "2026-11-26", "total": big, "lines": [["name": "Internet 1 Gbps", "amount": big]]]),
+                ("remove_receipt", ["store": "Corner Bakery", "date": "2026-12-09", "total": big]),
+                ("set_balance", ["account": "TFSA", "balance": big]),
+                ("add_pay_statement", payStatement(net: big, items: [("Regular", "earning", big)])),
+                ("add_pay_statement", ["employer": "Prairie Ridge Engineering", "payDate": "2026-11-30", "net": 1.0,
+                                       "items": [["name": "Regular", "kind": "earning", "amount": 1.0, "yearToDate": big]]]),
+                ("set_up_biller", ["name": "Bow River Water", "account": "Everyday Chequing", "paymentDay": big, "lines": [["name": "Service", "charged": "fixed"]],
+                                   "firstBill": ["date": "2026-11-20", "lines": [["name": "Service", "amount": 40.0]], "total": 40.0]]),
+            ]
+            for (tool, args) in cases {
+                var copy = d
+                let m = call(&copy, tool, args)
+                expect(m.refusal != nil, "\(tool) with \(big): \(m.answer?.text ?? "")")
+                expect(encoded(copy) == encoded(d), "\(tool) refused, so nothing changed")
+            }
+        }
+        var billion = d
+        let m = call(&billion, "add_account", ["name": "Big", "kind": "savings", "balance": 1e9])
+        expect(m.answer != nil && billion.accounts.first { $0.name == "Big" }?.balance == 100_000_000_000, m.answer?.text ?? m.refusal ?? "")
+        // A receipt or bill file dropped on the app goes through the same readers.
+        let file = Data(#"{"format": "\#(Receipt.formatName)", "version": 1, "store": "X", "date": "2026-12-09", "total": 1e17, "lines": [{"text": "A", "amount": 1e17}]}"#.utf8)
+        expect((try? Receipts.read(file)) == nil, "a receipt file with 1e17 is refused")
+        let bill = Data(#"{"format": "\#(BillFile.formatName)", "version": 1, "biller": "X", "date": "2026-12-09", "total": 1e17, "lines": [{"name": "A", "amount": 1e17}]}"#.utf8)
+        expect((try? BillFiles.read(bill)) == nil, "a bill file with 1e17 is refused")
+    }
 }

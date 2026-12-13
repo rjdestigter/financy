@@ -44,8 +44,11 @@ extension AssistantTools {
 
 extension AppData {
     static func cents(_ v: Any?) -> Cents? {
-        if let n = v as? NSNumber { return Receipts.cents(n.doubleValue) }
-        if let s = v as? String, let d = Double(s.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "$", with: "")) { return Receipts.cents(d) }
+        // Past `Money.largestDollars` it isn't a figure the app can hold, so it's refused like one that isn't a number.
+        if let n = v as? NSNumber { return Money.cents(checking: n.doubleValue) }
+        if let s = v as? String, let d = Double(s.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "$", with: "")) {
+            return Money.cents(checking: d)
+        }
         return nil
     }
 
@@ -66,8 +69,13 @@ extension AppData {
                 problems.append("“\(name)” needs a kind: one of \(AssistantTools.payItemKinds.joined(separator: ", ")).")
                 continue
             }
-            let amount = abs(cents(x["amount"]) ?? 0)
-            items.append(PayItem(name: name, kind: kind, amount: amount, yearToDate: cents(x["yearToDate"]).map(abs),
+            let given = x["amount"].flatMap { $0 is NSNull ? nil : $0 }
+            let toDate = x["yearToDate"].flatMap { $0 is NSNull ? nil : $0 }
+            guard given == nil || cents(given) != nil, toDate == nil || cents(toDate) != nil else {
+                problems.append("“\(name)” needs its amount in dollars, e.g. 1250.00.")
+                continue
+            }
+            items.append(PayItem(name: name, kind: kind, amount: abs(cents(given) ?? 0), yearToDate: cents(toDate).map(abs),
                                  hours: (x["hours"] as? NSNumber)?.doubleValue))
         }
         if !problems.isEmpty { throw AssistantError(problems.joined(separator: " ")) }

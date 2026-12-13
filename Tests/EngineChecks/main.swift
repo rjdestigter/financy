@@ -381,6 +381,7 @@ run("AssistantToolChecks.knownDifferencePayrollRRSPStandsForThePay") { Assistant
 run("AssistantToolChecks.knownDifferenceArchivedCategoryByPath") { AssistantToolChecks().knownDifferenceArchivedCategoryByPath() }
 run("AssistantToolChecks.knownDifferenceNegativePayLine") { AssistantToolChecks().knownDifferenceNegativePayLine() }
 run("AssistantToolChecks.knownDifferenceImpossibleDates") { AssistantToolChecks().knownDifferenceImpossibleDates() }
+run("AssistantToolChecks.hugeAmountsAreRefused") { AssistantToolChecks().hugeAmountsAreRefused() }
 run("MortgageSplitTests.addsTheCategories") { MortgageSplitTests().addsTheCategories() }
 run("MortgageSplitTests.futurePaymentsFollowTheSchedule") { MortgageSplitTests().futurePaymentsFollowTheSchedule() }
 run("MortgageSplitTests.pastPaymentsWorkBackFromTheBalance") { MortgageSplitTests().pastPaymentsWorkBackFromTheBalance() }

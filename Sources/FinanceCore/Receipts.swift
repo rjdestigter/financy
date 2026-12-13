@@ -105,6 +105,13 @@ public enum ReceiptError: LocalizedError {
 public enum Receipts {
     static func cents(_ dollars: Double) -> Cents { Int((dollars * 100).rounded()) }
 
+    /// The refusal for a receipt's or bill's figures when one is past what the app can hold (`Money.largestDollars`),
+    /// which would stop it when turned into cents; nil when they all fit.
+    static func pastLargest(_ amounts: [Double]) -> String? {
+        guard amounts.contains(where: { Money.cents(checking: $0) == nil }) else { return nil }
+        return "It couldn't be read: an amount is past \(Money.format(Money.cents(Money.largestDollars), decimals: false))."
+    }
+
     /// Whether these bytes look like a receipt file rather than a statement.
     public static func isReceipt(_ data: Data) -> Bool {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
@@ -118,6 +125,8 @@ public enum Receipts {
         do { r = try JSONDecoder().decode(Receipt.self, from: data) }
         catch { throw ReceiptError.problems(["It couldn't be read: \(describe(error))"]) }
         guard r.version == 1 else { throw ReceiptError.unsupportedVersion(r.version) }
+        let amounts = [r.total] + (r.subtotal.map { [$0] } ?? []) + r.lines.map(\.amount) + (r.taxes ?? []).map(\.amount)
+        if let past = pastLargest(amounts) { throw ReceiptError.problems([past]) }
         var problems: [String] = []
         if r.store.trimmingCharacters(in: .whitespaces).isEmpty { problems.append("It has no store.") }
         if r.lines.isEmpty { problems.append("It has no lines.") }
