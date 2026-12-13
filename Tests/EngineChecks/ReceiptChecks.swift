@@ -9,8 +9,7 @@ import FinanceCore
 /// Where `docs/receipt-format.md` and the engine differ, these pin what the engine does and say so: the engine takes a
 /// transaction from the day before the receipt; the doc says from the receipt's own day.
 ///
-/// Known differences, pinned as they are today: the card's last four digits not deciding between two rows on the store's
-/// name (#185), and a coupon counting as spending when the row's category is picked (#186).
+/// Known difference, pinned as it is today: a coupon counting as spending when the row's category is picked (#186).
 ///
 /// Rules already pinned elsewhere, so not copied here: reading `docs/example-receipt.json` and matching it
 /// (`CatalogTests.readsAndChecksReceipts`, `.matchesAndSplits`), matching on import (`CatalogTests.waitsForTheStatement`),
@@ -492,21 +491,39 @@ struct ReceiptChecks {
         expect(counted == -1_156 && counted == h.data.transactions.reduce(0) { $0 + $1.amount }, "\(counted)")
     }
 
-    /// Known difference, see #185: the card's last four digits don't decide between two rows that both name the store.
+    /// The card printed on the receipt decides between rows that both name the store, ahead of the nearer date.
     ///
     /// Tim Hortons #4410, $5.78 on Mon 7 Dec 2026, paid with the Visa ending 4021. The Mastercard has a Tim Hortons row
-    /// for $5.78 that day; the Visa's is dated the 8th.
-    /// - Should be: the Visa row on the 8th, the card printed on the receipt.
-    /// - Today: the Mastercard row on the 7th, the nearer date; the Visa row stays unsplit.
-    func knownDifferenceCardDoesntBreakANameTie() {
-        var h = household()
-        let r = Receipt(store: "Tim Hortons #4410", date: Day(2026, 12, 7), lines: [ReceiptLine(text: "LG COFFEE", amount: 5.78)],
+    /// for $5.78 that day; the Visa's is dated the 8th. The receipt takes the Visa row; the Mastercard row is left as it
+    /// was. A Visa row that doesn't name the store (Square) beats a Mastercard one that does; of two Visa rows, the one
+    /// naming the store wins over a nearer one that doesn't. Without the card, the nearer named row wins, as before.
+    func cardDecidesANameTie() {
+        let r = Receipt(store: "Tim Hortons #4410", date: dec7, lines: [ReceiptLine(text: "LG COFFEE", amount: 5.78)],
                         total: 5.78, payment: ReceiptPayment(method: "Visa", last4: "4021"))
-        let mc = row(&h, "TIM HORTONS #4410", -578, on: Day(2026, 12, 7), card: h.mastercard)
+        var h = household()
+        let mc = row(&h, "TIM HORTONS #4410", -578, on: dec7, card: h.mastercard)
         let visa = row(&h, "TIM HORTONS #4410", -578, on: Day(2026, 12, 8), card: h.visa)
         let out = h.data.addReceipt(r, fileName: "coffee.json")
-        expect(out == .matched(mc), "\(out), should be matched to the Visa row")
-        expect(tx(h, visa)?.isSplit == false, "the Visa row should be split")
+        expect(out == .matched(visa), "\(out)")
+        expect(tx(h, visa)?.unassigned == 0 && byCategory(tx(h, visa)).values.reduce(0, +) == -578)
+        expect(tx(h, mc)?.isSplit == false && tx(h, mc)?.amount == -578, "the Mastercard row changed")
+
+        h = household()
+        row(&h, "TIM HORTONS #4410", -578, on: dec7, card: h.mastercard)
+        let square = row(&h, "SQ *KIOSK 22", -578, on: Day(2026, 12, 9), card: h.visa)
+        expect(h.data.addReceipt(r, fileName: "coffee.json") == .matched(square))
+
+        h = household()
+        row(&h, "SQ *KIOSK 22", -578, on: dec7, card: h.visa)
+        let named = row(&h, "TIM HORTONS #4410", -578, on: Day(2026, 12, 10), card: h.visa)
+        expect(h.data.addReceipt(r, fileName: "coffee.json") == .matched(named))
+
+        var noCard = r
+        noCard.payment = nil
+        h = household()
+        let near = row(&h, "TIM HORTONS #4410", -578, on: dec7, card: h.mastercard)
+        row(&h, "TIM HORTONS #4410", -578, on: Day(2026, 12, 8), card: h.visa)
+        expect(h.data.addReceipt(noCard, fileName: "coffee.json") == .matched(near))
     }
 
     /// Known difference, see #186: a coupon counts as more spending under its category when the row's category is

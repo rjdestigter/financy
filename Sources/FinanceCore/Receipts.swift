@@ -195,9 +195,9 @@ extension AppData {
         return out
     }
 
-    /// The transaction a receipt was paid with: the same amount, from the day of the receipt to five days after
-    /// (cards post late), not already split. The store's name in the description, or the card's last four digits
-    /// on the account, settles a tie; without either, only a single candidate counts.
+    /// The transaction a receipt was paid with: the same amount, from the day before the receipt to five days after
+    /// (cards post late), not already split. A row on the receipt's card comes first, then one naming the store, then
+    /// the nearest date; with neither card nor name, only a single candidate counts.
     public func transaction(for r: Receipt) -> Transaction? {
         let words = Catalog.key(r.store).split(separator: " ").filter { $0.count >= 3 && !$0.allSatisfy(\.isNumber) }
         let ids = Set(transactions.map(\.id))
@@ -216,7 +216,10 @@ extension AppData {
         }
         let strong = cands.filter { named($0) || card($0) }
         let pool = strong.isEmpty ? (cands.count == 1 ? cands : []) : strong
-        return pool.min { abs(r.date.days(until: $0.date)) < abs(r.date.days(until: $1.date)) }
+        func rank(_ t: Transaction) -> (Int, Int, Int) {
+            (card(t) ? 0 : 1, named(t) ? 0 : 1, abs(r.date.days(until: t.date)))
+        }
+        return pool.min { rank($0) < rank($1) }
     }
 
     /// Gives a transaction a receipt's lines, and a category when it has none: the one most of the receipt is under.
