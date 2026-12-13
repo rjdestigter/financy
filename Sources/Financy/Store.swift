@@ -140,6 +140,12 @@ final class Store {
     @ObservationIgnored private(set) var setupLaunch: (files: [URL], step: String?) = ([], nil)
 
     @ObservationIgnored private let file: DataFile
+    /// Why the data file wasn't read, when it wasn't: the app then shows only that (`RefusedFileView`), saves nothing
+    /// to the file (`DataFile` refuses it too), and doesn't start the Inbox, the Wealthsimple sync or recording due
+    /// items. An assistant's tool calls are answered with the reason.
+    let refusal: DataFileRefusal?
+    /// The app's screens are away: the first-run setup or the refused file is shown in their place.
+    var screensAway: Bool { settingUp || refusal != nil }
     @ObservationIgnored private var socket: Int32?
     /// Inbox files that couldn't be moved out after importing, so they aren't imported again.
     @ObservationIgnored private var inboxHandled: Set<String> = []
@@ -161,12 +167,13 @@ final class Store {
         let today = Store.currentDay()
         self.today = today
         var loaded: AppData
-        var note: String?
+        var refusal: DataFileRefusal?
         if file.exists {
             do { loaded = try file.load() }
             catch {
+                // Nothing of it is shown or kept: the app says why and saves nothing (`RefusedFileView`).
                 loaded = Store.startingData(profile, today: today)
-                note = "Couldn't read your data file, so the app started from the starting data. Your file is untouched at \(file.url.path). (\(error.localizedDescription))"
+                refusal = error as? DataFileRefusal ?? .unreadable(detail: error.localizedDescription)
             }
         } else {
             loaded = Store.startingData(profile, today: today)
@@ -178,10 +185,10 @@ final class Store {
         }
         // Bill estimates are worked out again and an older file is brought up to date. It's saved straight away,
         // so anything the migration created keeps the same id next time; the original is kept as the backup.
-        if loaded.bringUpToDate(today: today), file.exists { try? file.save(loaded) }
+        if refusal == nil, loaded.bringUpToDate(today: today), file.exists { try? file.save(loaded) }
+        self.refusal = refusal
         self.data = loaded
         self.projection = ProjectionEngine.project(loaded, today: today)
-        self.message = note
         if !file.exists { try? file.save(loaded) }
         // Test copies can open on a screen and account: FINANCES_SCREEN=settings FINANCES_ACCOUNT="EQ".
         let env = ProcessInfo.processInfo.environment
@@ -195,12 +202,15 @@ final class Store {
         let dropped = Store.testFile == nil ? [] : (env["FINANCES_IMPORT"] ?? "").split(separator: ":").map { URL(fileURLWithPath: String($0)) }
         if settingUp {
             if Store.testFile != nil { setupLaunch = (dropped, env["FINANCES_SETUP"]) }
-        } else if !dropped.isEmpty {
+        } else if !dropped.isEmpty, refusal == nil {
             importFiles(dropped)
         }
         appearance.apply()
-        autoRecordDue()
+        // An assistant still reaches the app on a refused file, to be told why it can't help.
         startAssistantSocket()
+        guard refusal == nil else { return }
+        autoRecordDue()
+        // Files wait in the Inbox folder until the app opens a file it can read.
         startInbox()
         // Wealthsimple balances and activity, if you're signed in and it's been a while. Not for test copies.
         if Store.testFile == nil { Task { await wealthsimple.syncIfDue(self) } }
@@ -223,7 +233,7 @@ final class Store {
     /// Records the scheduled items you've set to record themselves, once they're due, and what came due while the app
     /// wasn't open.
     func autoRecordDue() {
-        guard !autoRecording else { return }
+        guard !autoRecording, refusal == nil else { return }
         autoRecording = true
         defer { autoRecording = false }
         var copy = data
@@ -418,6 +428,7 @@ final class Store {
 
     private func scheduleSave() {
         saveTask?.cancel()
+        guard refusal == nil else { return }
         let snapshot = data
         let file = self.file
         saveTask = Task { [weak self] in
@@ -436,6 +447,7 @@ final class Store {
 
     func saveNow() {
         saveTask?.cancel()
+        guard refusal == nil else { return }
         do { try file.save(data) } catch { message = "Couldn't save: \(error.localizedDescription)" }
     }
 
@@ -538,6 +550,7 @@ final class Store {
     /// Imports what's waiting in the inbox, moving each file to Done or Failed with a note. One banner for all of
     /// them, with Undo.
     func importInbox() {
+        guard refusal == nil else { return }
         let inbox = Inbox(dataFile: file.url)
         let files = inbox.pending().filter { !inboxHandled.contains($0.path) }
         guard !files.isEmpty else { return }
@@ -565,6 +578,9 @@ final class Store {
         case let .tool(name, arguments, r, client)?: (tool, args, relay, who) = (name, arguments, r, AssistantClient.name(client))
         }
         assistantPresence.hear(who, at: Date())
+        if let refusal {
+            return AssistantRelay.answer(false, "\(refusal.localizedDescription) Financy is showing why in its window, and isn't reading or changing anything until it's opened on a file it can read.", relay: relay)
+        }
         let before = data
         var copy = data
         do {
