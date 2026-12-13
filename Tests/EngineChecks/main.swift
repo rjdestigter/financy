@@ -82,6 +82,15 @@ run("PayeeRuleChecks.reapplyInOrder") { PayeeRuleChecks().reapplyInOrder() }
 run("PayeeRuleChecks.reapplyToOneAccount") { PayeeRuleChecks().reapplyToOneAccount() }
 run("PayeeRuleChecks.reapplyWithNoMatches") { try PayeeRuleChecks().reapplyWithNoMatches() }
 run("PayeeRuleChecks.filingChangesNothingElse") { PayeeRuleChecks().filingChangesNothingElse() }
+run("PayeeRuleImportChecks.importFilesByRule") { PayeeRuleImportChecks().importFilesByRule() }
+run("PayeeRuleImportChecks.importFirstMatchWins") { PayeeRuleImportChecks().importFirstMatchWins() }
+run("PayeeRuleImportChecks.importRuleKeptToOneAccount") { PayeeRuleImportChecks().importRuleKeptToOneAccount() }
+run("PayeeRuleImportChecks.importMatchesAnyPartOfTheDescription") { PayeeRuleImportChecks().importMatchesAnyPartOfTheDescription() }
+run("PayeeRuleImportChecks.importTransferHasNoCategory") { PayeeRuleImportChecks().importTransferHasNoCategory() }
+run("PayeeRuleImportChecks.importTypedInEntryKeepsItsFiling") { PayeeRuleImportChecks().importTypedInEntryKeepsItsFiling() }
+run("PayeeRuleImportChecks.reapplyFilesWhatImportLeft") { PayeeRuleImportChecks().reapplyFilesWhatImportLeft() }
+run("PayeeRuleImportChecks.knownDifferenceRuleWithNothingChosenStopsImport") { PayeeRuleImportChecks().knownDifferenceRuleWithNothingChosenStopsImport() }
+run("PayeeRuleImportChecks.knownDifferenceTypedInTransferTakesTheRulesCategory") { PayeeRuleImportChecks().knownDifferenceTypedInTransferTakesTheRulesCategory() }
 run("StatementChecks.readsTheTaggedForm") { try StatementChecks().readsTheTaggedForm() }
 run("StatementChecks.readsTheXMLForm") { try StatementChecks().readsTheXMLForm() }
 run("StatementChecks.importsAndSetsBalances") { try StatementChecks().importsAndSetsBalances() }
