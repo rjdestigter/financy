@@ -261,6 +261,14 @@ run("JobChecks.risingAmounts") { JobChecks().risingAmounts() }
 run("JobChecks.secondJobPays") { JobChecks().secondJobPays() }
 run("JobChecks.secondJobInRetirement") { JobChecks().secondJobInRetirement() }
 run("JobChecks.statementsFileToTheirJob") { try JobChecks().statementsFileToTheirJob() }
+run("PayWorkingChecks.matchesTheRows") { PayWorkingChecks().matchesTheRows() }
+run("PayWorkingChecks.taxAddsUp") { PayWorkingChecks().taxAddsUp() }
+run("PayWorkingChecks.stopsAtTheMaximum") { PayWorkingChecks().stopsAtTheMaximum() }
+run("PayWorkingChecks.fromTheGrossSet") { PayWorkingChecks().fromTheGrossSet() }
+run("PayWorkingChecks.quebecEmployer") { PayWorkingChecks().quebecEmployer() }
+run("PayWorkingChecks.smallPay") { PayWorkingChecks().smallPay() }
+run("PayWorkingChecks.exactRates") { PayWorkingChecks().exactRates() }
+run("PayWorkingChecks.ontarioSurtax") { PayWorkingChecks().ontarioSurtax() }
 run("PayProvinceChecks.quebecLinesFit") { try PayProvinceChecks().quebecLinesFit() }
 run("PayProvinceChecks.qpipStopsAtItsMaximum") { try PayProvinceChecks().qpipStopsAtItsMaximum() }
 run("PayProvinceChecks.employerMatchInFrench") { try PayProvinceChecks().employerMatchInFrench() }
