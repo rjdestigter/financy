@@ -210,6 +210,30 @@ struct RetirementTests {
         expect(f.years.first { $0.age == 64 }!.pensions == 0)
     }
 
+    /// A pension that isn't indexed pays the same dollars every month, whenever the birthday falls; a partly indexed one
+    /// rises a little every month and never drops back (#219).
+    func flatPension() {
+        let auto = AutoPlanChecks()
+        func deposits(born: Day, _ pen: RetirementIncome) -> [ProjectedItem] {
+            var d = Seed.blank(today: auto.today)
+            d.accounts[0].balance = 100_000_000
+            d.accounts[0].balanceDate = auto.today
+            d.accounts[0].interestRate = 0
+            var plan = RetirementPlan(birth: born, retireAge: 65, lifeExpectancy: 80, cppAt65: 0, cppStartAge: 70, oasStartAge: 70, yearsInCanada: 0)
+            plan.inflation = 0.021
+            plan.pensions = [pen]
+            d.retirement = plan
+            return auto.run(d).p.items.filter { $0.name == pen.name }
+        }
+        for born in [Day(1961, 1, 1), Day(1961, 6, 15), Day(1961, 12, 1)] {
+            let paid = deposits(born: born, RetirementIncome(name: "Teachers' pension", annual: 3_000_000, fromAge: 65, indexed: false))
+            expect(paid.count > 100 && paid.allSatisfy { $0.amount == 250_000 },
+                   "born \(born): $2,500 every month, got \(Set(paid.map(\.amount)).sorted().prefix(4))")
+            let partly = deposits(born: born, RetirementIncome(name: "Partial", annual: 3_000_000, fromAge: 65, indexed: false, indexShare: 0.6))
+            expect(zip(partly, partly.dropFirst()).allSatisfy { $1.amount >= $0.amount }, "born \(born): a partly indexed one never drops")
+        }
+    }
+
     /// A plan stays in the data file, and an older file without one still opens.
     /// A plan income counts the same whatever it's called: named like CPP, OAS or the rent after a home sale, or the
     /// same as another income (#218).

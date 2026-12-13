@@ -437,14 +437,14 @@ public enum ProjectionEngine {
             let otherIncome = data.categories.first { $0.isIncome && $0.name == "Other income" }?.id
             var m = today.firstOfMonth
             while m <= through {
-                // Paid by their age on the day it's paid.
+                // Paid by their age on the day it's paid, in today's dollars, and inflation put back on by exact time.
                 // `key`: what the item's id is known by, a benefit's name or a plan income's own id, so no name a
                 // plan income is given can be taken for CPP, OAS or rent, or for another income of the same name.
-                func pay(_ who: Int, _ key: String, _ name: String, _ detail: String, _ amountAt: (Int) -> Double, _ day: Int, _ taxable: Bool,
+                func pay(_ who: Int, _ key: String, _ name: String, _ detail: String, _ amountOn: (Day) -> Double, _ day: Int, _ taxable: Bool,
                          pension: Bool, oas: Bool = false) {
                     let date = Day(m.year, m.month, min(day, Day.daysIn(m.year, m.month)))
                     guard date >= today, date <= through else { return }
-                    let yearly = amountAt(everyone[who].plan.age(on: date))
+                    let yearly = amountOn(date)
                     guard yearly > 0 else { return }
                     let amount = Cents((yearly * 100 / 12 * r.inflated(date, today)).rounded())
                     items.append(ProjectedItem(id: "retire|\(key)|\(who == 1 ? "partner|" : "")\(date)", date: date, nominal: date,
@@ -456,11 +456,11 @@ public enum ProjectionEngine {
                     if oas { r.add(who, date.year) { $0.oas += amount } }
                 }
                 for (who, benefits) in everyone.enumerated() {
-                    pay(who, "CPP", "CPP", "Canada Pension Plan, from your retirement plan", { benefits.cpp($0) }, 27, true, pension: false)
-                    pay(who, "OAS", "OAS", "Old Age Security, from your retirement plan", { benefits.oas($0) }, 27, true, pension: false, oas: true)
+                    pay(who, "CPP", "CPP", "Canada Pension Plan, from your retirement plan", { benefits.cpp(benefits.plan.age(on: $0)) }, 27, true, pension: false)
+                    pay(who, "OAS", "OAS", "Old Age Security, from your retirement plan", { benefits.oas(benefits.plan.age(on: $0)) }, 27, true, pension: false, oas: true)
                     for pen in benefits.plan.pensions {
                         pay(who, RetirementForecastState.planIncomeKey(pen.id), pen.name, "Pension, from your retirement plan",
-                            { a in benefits.pensions(a).first { $0.income.id == pen.id }?.amount ?? 0 }, 25, pen.taxable, pension: pen.isPension)
+                            { benefits.pension(pen, on: $0) }, 25, pen.taxable, pension: pen.isPension)
                     }
                 }
                 m = m.adding(months: 1)

@@ -742,6 +742,16 @@ extension AppData {
                 (pen, Double(pen.annual) / 100 * pow((1 + plan.inflation * pen.indexation) / (1 + plan.inflation), Double(age - now)))
             }
         }
+
+        /// A plan income paid on a day, in today's dollars, for the forecast to put inflation back on by exact time: what
+        /// it pays at that day's age, less the part of inflation it misses from today to that day. That's `pensions` by
+        /// exact time rather than whole years of age, so one that isn't indexed pays the same dollars every month.
+        public func pension(_ pen: RetirementIncome, on d: Day) -> Double {
+            let age = plan.age(on: d)
+            guard age >= pen.fromAge, pen.toAge.map({ age <= $0 }) ?? true else { return 0 }
+            let years = max(0, Double(today.days(until: d)) / 365.25)
+            return Double(pen.annual) / 100 * pow((1 + plan.inflation * pen.indexation) / (1 + plan.inflation), years)
+        }
     }
 
     /// Your partner's CPP, OAS and pensions, from what's typed in for them. Nil without a partner.

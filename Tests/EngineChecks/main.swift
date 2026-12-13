@@ -487,6 +487,7 @@ run("RetirementTests.skippedPayAddsNoRRSP") { RetirementTests().skippedPayAddsNo
 run("RetirementTests.yearlyRaises") { RetirementTests().yearlyRaises() }
 run("RetirementTests.homeSale") { RetirementTests().homeSale() }
 run("RetirementTests.partlyIndexedPension") { RetirementTests().partlyIndexedPension() }
+run("RetirementTests.flatPension") { RetirementTests().flatPension() }
 run("RetirementTests.planIncomeNames") { RetirementTests().planIncomeNames() }
 run("RetirementTests.savesAndLoads") { try RetirementTests().savesAndLoads() }
 run("AutoPlanChecks.runsOut") { AutoPlanChecks().runsOut() }

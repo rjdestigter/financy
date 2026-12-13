@@ -64,7 +64,7 @@ struct TodaysDollarsChecks {
 
         let expected = """
             gap piling Everyday Chequing 2029-05-01 to 2049-04-30: 190000 a month, most 45860923
-            gap short Everyday Chequing 2055-03-01 to 2080-04-30: 455000 a month, most 86412844
+            gap short Everyday Chequing 2055-03-01 to 2080-04-30: 455000 a month, most 86399519
             extra 2029-05-01: 190000, 0
             - High-Interest Savings holds 2140839, later 32887591
             - TFSA holds 6533283, later 46687037
@@ -72,15 +72,15 @@ struct TodaysDollarsChecks {
             - Group RRSP holds 4866564, later 47580624
             - Wealthsimple Cash holds 255389, later 26950006
             short 2049-06-01: 715000, 0
-            - High-Interest Savings holds 67685296, first 803857 (0), monthly 723377 (0)
+            - High-Interest Savings holds 67685296, first 803050 (0), monthly 723325 (0)
             - Wealthsimple Cash holds 264326, first 264326 (0), monthly 0 (0)
-            - RRSP holds 10942395, first 1148367 (344510), monthly 906948 (205359)
-            - Group RRSP holds 32093059, first 1148367 (344510), monthly 997466 (233701)
-            - TFSA holds 26110461, first 803857 (0), monthly 723377 (0)
+            - RRSP holds 10942395, first 1147215 (344164), monthly 907059 (205369)
+            - Group RRSP holds 32093059, first 1147215 (344164), monthly 997408 (233694)
+            - TFSA holds 26110461, first 803050 (0), monthly 723325 (0)
             at 40: work 13774562, CPP 0, OAS 0, pensions 0, savings 0, tax 3122370, spending 8410345, balance 14328067, cash 192918
-            at 65: work 0, CPP 1809180, OAS 0, pensions 377493, savings 6833188, tax 0, spending 9007345, balance 119663290, cash 596627
-            at 72: work 0, CPP 1809180, OAS 1046760, pensions 326380, savings 6339663, tax 838566, spending 8950290, balance 98436886, cash 598257
-            at 90: work 0, CPP 1809180, OAS 1151436, pensions 224520, savings 8060496, tax 66554, spending 11346124, balance 88287426, cash 579883
+            at 65: work 0, CPP 1809180, OAS 0, pensions 378739, savings 6831942, tax 0, spending 9007345, balance 119666886, cash 596627
+            at 72: work 0, CPP 1809180, OAS 1046760, pensions 327473, savings 6339384, tax 838935, spending 8950290, balance 98444226, cash 598257
+            at 90: work 0, CPP 1809180, OAS 1151436, pensions 225270, savings 8060417, tax 66719, spending 11346124, balance 88312537, cash 579883
             bar Bow Valley Health: 263234
             bar CPP: 150765
             bar Enmax: 23928
