@@ -113,6 +113,37 @@ struct RaiseChecks {
         expect(gross(d, near: Day(2026, 12, 15)) == 430_000 && gross(d, near: Day(2027, 6, 15)) == 450_000, "the statement's gross, then the raise: \(p.salary)")
     }
 
+    /// A raise on a bonus statement's day at its whole gross would look like the step an older Financy left when it took
+    /// the bonus for salary, which opening the file takes out: it isn't recorded. One at another gross is, and opening
+    /// the file keeps it.
+    func notWhereABonusWas() throws {
+        var d = household()
+        var bonus = PayStatement(payDate: Day(2026, 12, 15), items: [PayItem(name: "Bonus", kind: .earning, amount: 420_000),
+                                                                     PayItem(name: "Income tax", kind: .incomeTax, amount: 120_000)], net: 0)
+        bonus.net = bonus.computedNet
+        try d.filePayStatement(bonus, employer: employer)
+        var results: [Bool] = []
+        d.updateJob(0) { results = [$0.recordRaise(from: Day(2026, 12, 15), gross: 420_000), $0.recordRaise(from: Day(2026, 12, 15), gross: 421_000)] }
+        expect(results == [false, true] && d.payroll!.oneTimePayClash(from: Day(2026, 12, 15), gross: 420_000) != nil, "the bonus's gross refused: \(results)")
+        _ = d.bringUpToDate(today: today)
+        expect(d.payroll!.raises == [SalaryStep(from: Day(2026, 12, 15), gross: 421_000)], "kept on opening: \(d.payroll!.raises)")
+    }
+
+    /// A first statement at a recorded raise's gross still gets its own salary step: the raise, removed later, leaves the
+    /// statement's gross, not nothing.
+    func statementStepUnderARaise() throws {
+        var d = Seed.blank(today: today)
+        let rule = RecurringRule(name: employer, direction: .income, amount: .fixed(300_000),
+                                 schedule: Schedule(.twiceMonthly(.day(15), .last), start: Day(2026, 1, 1)), accountID: d.accounts[0].id)
+        d.rules.append(rule)
+        d.addJob(PayrollProfile(employer: employer, ruleID: rule.id, periodsPerYear: 24, salary: [SalaryStep(from: today, gross: 400_000)]))
+        d.updateJob(0) { $0.recordRaise(from: Day(2027, 6, 1), gross: 450_000) }
+        try d.filePayStatement(statement(Day(2026, 11, 30), gross: 450_000), employer: employer)
+        d.updateJob(0) { $0.removeRaise(from: Day(2027, 6, 1)) }
+        expect(d.payroll!.salary == [SalaryStep(from: Day(2026, 11, 30), gross: 450_000)] && gross(d, near: Day(2026, 12, 15)) == 450_000,
+               "the statement's own step: \(d.payroll!.salary)")
+    }
+
     /// No salary to raise from (a job whose only statement is a bonus): nothing is recorded.
     func needsASalary() {
         var job = PayrollProfile(employer: employer, periodsPerYear: 24)

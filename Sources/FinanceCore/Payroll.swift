@@ -234,9 +234,11 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
 
     /// Records a raise: the gross a pay from the day it takes effect. One already on that day is replaced. A day on or
     /// before what's known of the salary isn't a raise to record: a statement from then says what it was.
+    /// Also refused: one that would look like pay an older Financy took for salary (`oneTimePayClash`), which opening
+    /// the file takes out.
     @discardableResult
     public mutating func recordRaise(from day: Day, gross: Cents) -> Bool {
-        guard gross > 0, let known = salaryKnownOn, day > known else { return false }
+        guard gross > 0, let known = salaryKnownOn, day > known, oneTimePayClash(from: day, gross: gross) == nil else { return false }
         salary.removeAll { $0.from == day }
         salary.append(SalaryStep(from: day, gross: gross))
         salary.sort { $0.from < $1.from }
@@ -270,7 +272,9 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
         guard let s = paid.first else { return }
         if let recorded { salary.removeAll { $0.from > s.payDate && !recorded.contains($0) } }
         let regular = s.regularGross
-        if gross(on: s.payDate) != regular {
+        // With no salary step by its day, `gross(on:)` gives a later one's (a raise you've recorded), which isn't
+        // what's known on it: the statement gets its own.
+        if gross(on: s.payDate) != regular || !salary.contains(where: { $0.from <= s.payDate }) {
             // Raises recorded for after it stay: a statement from on or after one's day takes over from it.
             salary.removeAll { $0.from == s.payDate }
             salary.append(SalaryStep(from: s.payDate, gross: regular))
@@ -291,7 +295,7 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
         guard let last = oneTime.last else { return }
         var relearn = !statements.contains { $0.payDate > last.payDate }
         for s in oneTime {
-            guard let i = salary.firstIndex(where: { $0.from == s.payDate && $0.gross == s.gross }) else { continue }
+            guard let i = salary.firstIndex(where: { Self.leftByOneTimePay($0, s) }) else { continue }
             salary.remove(at: i)
             if s.regularGross > 0, gross(on: s.payDate) != s.regularGross {
                 salary.insert(SalaryStep(from: s.payDate, gross: s.regularGross), at: i)
@@ -299,6 +303,18 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
             relearn = true
         }
         if relearn { learn() }
+    }
+
+    /// The salary step an older Financy left when it took a statement's bonus or back pay for salary: on its pay day,
+    /// at its whole gross.
+    static func leftByOneTimePay(_ step: SalaryStep, _ s: PayStatement) -> Bool {
+        s.gross != s.regularGross && step.from == s.payDate && step.gross == s.gross
+    }
+
+    /// The statement with a bonus or back pay that a raise from `day` at `gross` would look like pay taken for salary
+    /// from. Opening the file takes such a step out (`takeOneTimePayOutOfSalary`), so it isn't recorded.
+    public func oneTimePayClash(from day: Day, gross: Cents) -> PayStatement? {
+        statements.first { Self.leftByOneTimePay(SalaryStep(from: day, gross: gross), $0) }
     }
 }
 
