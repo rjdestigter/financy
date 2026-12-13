@@ -207,23 +207,20 @@ extension AppData {
     /// Each account's weekly history, sorted, as the chart and "All accounts" count it.
     /// An account now worth nothing (emptied, or closed and gone from the sync) has no history after that, since the
     /// sync asks only for accounts worth something: it ends at 0 on the latest date, so it isn't carried forward.
-    /// When no other account has a later point to come (it was the last one), it ends at 0 on the day of the sync.
+    /// When no other account has a later point (its last is the latest of all), it ends at 0 on the day of the sync.
     func investmentHistories() -> [WSHistory] {
         guard let link = wealthsimple else { return [] }
         let accounts = Dictionary(link.accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let all = link.history ?? []
         guard let end = all.flatMap({ $0.points.map(\.date) }).max() else { return [] }
-        let othersGoOn = all.contains { h in accounts[h.accountID].map { $0.value != 0 } ?? false }
         return all.map { h in
             let a = accounts[h.accountID]
             let points = h.points.sorted { $0.date < $1.date }
             // A balance that's unknown (nil) isn't a zero one.
             guard a == nil || a?.value == 0, let last = points.last, last.value != 0
             else { return WSHistory(accountID: h.accountID, points: points) }
-            let close: Day
-            if last.date < end { close = end }
-            else if !othersGoOn { close = max(link.lastSync.map { Day.today($0) } ?? last.date, last.date.adding(days: 1)) }
-            else { return WSHistory(accountID: h.accountID, points: points) }
+            // Its last point is the latest of all (it was emptied since): it ends after it, on the day of the sync.
+            let close = last.date < end ? end : max(link.lastSync.map { Day.today($0) } ?? last.date, last.date.adding(days: 1))
             return WSHistory(accountID: h.accountID, points: points + [WSHistoryPoint(date: close, value: 0, netDeposits: a?.netDeposits ?? 0)])
         }
     }

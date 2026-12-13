@@ -399,6 +399,18 @@ struct InvestmentChecks {
         let loss = d.investmentPerformance(today: today).first
         expect(loss?.netDeposits == 2_600_000 && loss?.growth == 200_000, "\(String(describing: loss))")
 
+        // Emptied after its last weekly point, which falls on the same day as the others' last: it still ends at $0.
+        var same = AppData(accounts: [], categories: [])
+        sync(&same, emptyingAccounts(rrsp: 2_000_000, cash: 500_000, tfsa: 1_000_000, tfsaPut: 1_000_000), on: Day(2026, 1, 2))
+        let points = [("rrsp", 2_300_000, 2_000_000), ("cash", 500_000, 500_000), ("tfsa", 1_100_000, 1_000_000)].map {
+            WSHistory(accountID: $0.0, points: [WSHistoryPoint(date: Day(2026, 12, 4), value: $0.1, netDeposits: $0.2)])
+        }
+        same.applyWealthsimple(accounts: emptyingAccounts(rrsp: 2_300_000, cash: 500_000, tfsa: 0, tfsaPut: -100_000), activities: [],
+                               from: Day(2026, 1, 1), today: Day(2026, 12, 4), history: points)
+        let sameAll = same.investmentPerformance(today: today).first, sameEnd = same.investmentHistory().last
+        expect(sameAll?.netDeposits == 2_400_000 && sameAll?.growth == 400_000 && sameEnd?.value == 2_800_000 && sameEnd?.netDeposits == 2_400_000,
+               "strip \(String(describing: sameAll)), chart \(String(describing: sameEnd))")
+
         // Beside a single account still worth something, the total is still shown: it's not that account's figures.
         var one = AppData(accounts: [], categories: [])
         func pair(_ rrsp: Cents, _ tfsa: Cents, _ put: Cents) -> [WSAccount] {
