@@ -74,7 +74,8 @@ struct PayView: View {
     @ViewBuilder func page(_ p: PayrollProfile, index j: Int) -> some View {
         let today = store.today
         let rule = store.data.rule(p.ruleID)
-        let horizon = max(today, rule?.schedule.start ?? today).adding(months: 14)
+        // To the end of a year, so the rest of the tenth pay's year is all there to show.
+        let ahead = max(today, rule?.schedule.start ?? today).adding(months: 14), horizon = Day(ahead.year, 12, 31)
         // Keyed by the day each is scheduled for, which tells two pays moved onto the same business day apart.
         let scheduled = store.data.pays(of: p, through: max(horizon, Day(today.year + 1, 12, 31)))
             .filter { !$0.value.isStatement && $0.value.pay.payDate >= today }.map { (day: $0.key, pay: $0.value.pay) }
