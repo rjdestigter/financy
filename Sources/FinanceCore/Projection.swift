@@ -288,17 +288,13 @@ public enum ProjectionEngine {
             for o in m.paymentSchedule.occurrences(from: lookBack, through: through, calendar: cal) {
                 if let sale, o.actual >= sale.date { break }
                 let pay = m.payment(on: o.actual)
-                if let paidOff, o.actual > paidOff {
+                guard let amount = mp.regularPayment(on: o.actual, turn: o.turn, scheduled: pay?.amount ?? 0) else {
                     let tax = pay?.taxPortion ?? 0
                     guard tax > 0 else { continue }
                     add(.mortgagePayment, key: m.paymentRuleID, o: o, name: "Property tax", detail: "Mortgage paid off",
                         account: m.payFromAccountID, amount: -tax, to: nil, category: mortgageCat,
                         estimate: false, transfer: false)
                     continue
-                }
-                var amount = pay?.amount ?? 0
-                if o.actual == paidOff, let last = mp.rows.last(where: { $0.date == o.actual && $0.kind == .regular }) {
-                    amount = last.payment
                 }
                 let before = items.count
                 add(.mortgagePayment, key: m.paymentRuleID, o: o, name: "Mortgage payment",

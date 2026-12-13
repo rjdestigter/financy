@@ -310,7 +310,8 @@ struct ScheduleTable: View {
                 TodayMarker(balance: -(store.projection.daily[m.accountID]?.first?.balance ?? -m.balance), day: store.today)
                 ForEach(Array(future.enumerated()), id: \.offset) { i, r in
                     row(glyph: .scheduled, date: r.date, kind: r.kind == .extra ? "Extra" : "Payment",
-                        payment: Money.format(r.payment), interest: r.kind == .extra ? "—" : Money.format(r.interest), bank: "",
+                        payment: Money.format(r.payment),
+                        interest: r.kind == .extra && r.interest == 0 ? "—" : Money.format(r.interest), bank: "",
                         principal: Money.format(r.principal), balance: Money.format(r.balance), note: r.movedReason)
                         .separated(i > 0)
                 }

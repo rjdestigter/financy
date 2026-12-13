@@ -97,7 +97,11 @@ public struct MortgageConfig: Codable, Hashable, Sendable {
 }
 
 public struct MortgageRow: Hashable, Sendable {
-    public enum Kind: Sendable { case regular, extra }
+    public enum Kind: Sendable {
+        case regular, extra
+        /// Same-day order in the schedule: the regular payment first.
+        var order: Int { self == .regular ? 0 : 1 }
+    }
     public var date: Day
     public var kind: Kind
     /// Amount leaving the bank account.
@@ -117,31 +121,42 @@ public struct MortgageProjection: Sendable {
     public var extrasByYear: [Int: Cents]
     /// Balance at the end of each month, keyed by first-of-month.
     public var monthEndBalances: [(month: Day, balance: Cents)]
+
+    /// What leaves the bank for the regular payment due on `day` (`turn` 2 is the second that day): the scheduled amount
+    /// until it's paid off, the schedule's final row on the payoff day, and nil once there's no regular payment to make.
+    public func regularPayment(on day: Day, turn: Int = 1, scheduled: Cents) -> Cents? {
+        guard let payoffDate, day >= payoffDate else { return scheduled }
+        guard day == payoffDate else { return nil }
+        return rows.filter { $0.kind == .regular && $0.date == day }.dropFirst(turn - 1).first?.payment
+    }
 }
 
 public enum MortgageEngine {
     /// Projects the mortgage forward from its last known balance.
-    /// Interest accrues daily on the outstanding balance and is charged on each regular payment date,
-    /// which is how a Canadian lender's numbers work out.
+    /// Interest accrues daily on the outstanding balance and is charged on each regular payment date, and in an extra
+    /// payment that pays it off, which is how a Canadian lender's numbers work out. A regular payment goes before an
+    /// extra one on the same day, so the payoff day's interest and property tax are paid.
     public static func project(_ m: MortgageConfig, calendar: BusinessCalendar, includeExtras: Bool = true,
                                maxYears: Int = 30) -> MortgageProjection {
         let start = m.balanceDate.adding(days: 1)
         let end = start.adding(months: maxYears * 12)
         let rate = m.dailyRate
 
-        struct Event { var day: Day; var order: Int; var amount: Cents; var name: String?; var moved: String? }
+        struct Event { var day: Day; var kind: MortgageRow.Kind; var amount: Cents; var name: String?; var moved: String? }
         var events: [Event] = []
         for o in m.paymentSchedule.occurrences(from: start, through: end, calendar: calendar) {
-            events.append(Event(day: o.actual, order: 1, amount: m.payment(on: o.actual)?.amount ?? 0, name: nil, moved: o.movedReason))
+            events.append(Event(day: o.actual, kind: .regular, amount: m.payment(on: o.actual)?.amount ?? 0, name: nil,
+                                moved: o.movedReason))
         }
         if includeExtras {
             for p in m.extras where p.enabled {
                 for o in p.schedule.occurrences(from: start, through: end, calendar: calendar) {
-                    events.append(Event(day: o.actual, order: 0, amount: p.amount.amount(on: o.nominal), name: p.name, moved: o.movedReason))
+                    events.append(Event(day: o.actual, kind: .extra, amount: p.amount.amount(on: o.nominal), name: p.name,
+                                        moved: o.movedReason))
                 }
             }
         }
-        events.sort { ($0.day, $0.order) < ($1.day, $1.order) }
+        events.sort { ($0.day, $0.kind.order) < ($1.day, $1.kind.order) }
 
         var bal = Double(m.balance)            // cents, as Double for accrual
         var accrued = 0.0
@@ -155,12 +170,19 @@ public enum MortgageEngine {
             guard bal > 0.5 else { break }
             accrued += bal * rate * Double(last.days(until: e.day))
             last = e.day
-            if e.order == 0 {
-                let pay = min(e.amount, Int(bal.rounded()))
-                bal -= Double(pay)
-                extrasByYear[e.day.year, default: 0] += pay
-                rows.append(MortgageRow(date: e.day, kind: .extra, payment: pay, interest: 0, tax: 0, principal: pay,
-                                        balance: Int(bal.rounded()), planName: e.name, movedReason: e.moved))
+            if e.kind == .extra {
+                let owed = Int(bal.rounded())
+                // Paying it off settles the interest built up since the last regular payment.
+                let paysOff = e.amount >= owed
+                let charged = paysOff ? Int(accrued.rounded()) : 0
+                let interest = min(charged, e.amount)
+                if paysOff { accrued = interest == charged ? 0 : accrued - Double(interest) }
+                let principal = min(e.amount - interest, owed)
+                bal -= Double(principal)
+                totalInterest += interest
+                extrasByYear[e.day.year, default: 0] += principal
+                rows.append(MortgageRow(date: e.day, kind: .extra, payment: principal + interest, interest: interest, tax: 0,
+                                        principal: principal, balance: Int(bal.rounded()), planName: e.name, movedReason: e.moved))
             } else {
                 let interest = Int(accrued.rounded())
                 accrued = 0
@@ -247,13 +269,14 @@ public struct MortgageSplitter: Sendable {
     let m: MortgageConfig
     let cal: BusinessCalendar
     let bank: [Day: Cents]
-    let rows: [MortgageRow]
+    let projection: MortgageProjection
+    var rows: [MortgageRow] { projection.rows }
 
     public init(_ m: MortgageConfig, transactions: [Transaction], calendar: BusinessCalendar, through: Day? = nil) {
         self.m = m; cal = calendar
         bank = MortgageEngine.bankInterest(transactions: transactions, config: m, calendar: calendar)
         let years = max(1, m.balanceDate.year.distance(to: (through ?? m.balanceDate).year) + 1)
-        rows = MortgageEngine.project(m, calendar: calendar, maxYears: min(years, 30)).rows
+        projection = MortgageEngine.project(m, calendar: calendar, maxYears: min(years, 30))
     }
 
     /// The schedule's regular payment on a day: the second of two with `turn` 2.
@@ -301,7 +324,8 @@ public struct MortgageSplitter: Sendable {
                 extras.append((o.actual, p.amount.amount(on: o.nominal)))
             }
         }
-        // An extra payment on a regular payment's day comes before it, as in the projection.
+        // An extra payment on a regular payment's day counts in the month that payment ends: same-day order doesn't
+        // change the interest.
         func extrasIn(after a: Day, through b: Day) -> [(day: Day, amount: Cents)] { extras.filter { $0.day > a && $0.day <= b } }
         var after = Double(m.balance) + Double(extrasIn(after: regular[i], through: m.balanceDate).reduce(0) { $0 + $1.amount })
         var later = max(0, dueThatDate - turn)
@@ -377,11 +401,10 @@ extension AppData {
         guard let m = mortgage else { return [:] }
         let cal = BusinessCalendar(years: (min(first.year, m.balanceDate.year) - 1)...(last.year + 1), settings: settings)
         let splitter = MortgageSplitter(m, transactions: transactions, calendar: cal, through: last)
-        let paidOff = splitter.rows.last.flatMap { r in r.balance <= 0 ? r.date : nil }
         var out: [UUID: Cents] = [:]
         for o in m.paymentSchedule.occurrences(from: first, through: last, calendar: cal) {
-            if let paidOff, o.actual > paidOff { continue }
-            let amount = splitter.row(on: o.actual, turn: o.turn)?.payment ?? m.payment(on: o.actual)?.amount ?? 0
+            let scheduled = m.payment(on: o.actual)?.amount ?? 0
+            guard let amount = splitter.projection.regularPayment(on: o.actual, turn: o.turn, scheduled: scheduled) else { continue }
             let paid = transactions.filter { $0.ruleID == m.paymentRuleID && $0.fulfills == o.nominal && $0.accountID == m.payFromAccountID }
                 .dropFirst(o.turn - 1).first
             for l in mortgageLines(splitter.split(nominal: o.nominal, turn: o.turn, amount: paid.map { -$0.amount } ?? amount, paid: paid?.date)) {
