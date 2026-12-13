@@ -582,6 +582,18 @@ run("BudgetForecastAgreeChecks.noCategoryCounts") { BudgetForecastAgreeChecks().
 run("BudgetForecastAgreeChecks.savingsIsNotDayToDay") { BudgetForecastAgreeChecks().savingsIsNotDayToDay() }
 run("BudgetForecastAgreeChecks.classesFromJanuaryAgree") { BudgetForecastAgreeChecks().classesFromJanuaryAgree() }
 run("BudgetForecastAgreeChecks.knownDifferenceKindsByMonth") { BudgetForecastAgreeChecks().knownDifferenceKindsByMonth() }
+run("ClosedMonthChecks.householdIsAsSaid") { ClosedMonthChecks().householdIsAsSaid() }
+run("ClosedMonthChecks.planFromThisMonthOn") { ClosedMonthChecks().planFromThisMonthOn() }
+run("ClosedMonthChecks.planOnlyThisMonth") { ClosedMonthChecks().planOnlyThisMonth() }
+run("ClosedMonthChecks.planLessAndCovering") { ClosedMonthChecks().planLessAndCovering() }
+run("ClosedMonthChecks.buildPlans") { ClosedMonthChecks().buildPlans() }
+run("ClosedMonthChecks.buildPlansWithACushionThere") { ClosedMonthChecks().buildPlansWithACushionThere() }
+run("ClosedMonthChecks.removeFromBudget") { ClosedMonthChecks().removeFromBudget() }
+run("ClosedMonthChecks.clearMyBudget") { ClosedMonthChecks().clearMyBudget() }
+run("ClosedMonthChecks.settingsMonthlyBudget") { ClosedMonthChecks().settingsMonthlyBudget() }
+run("ClosedMonthChecks.knownDifferenceMerging") { ClosedMonthChecks().knownDifferenceMerging() }
+run("ClosedMonthChecks.knownDifferenceKindOnTodaysPlan") { ClosedMonthChecks().knownDifferenceKindOnTodaysPlan() }
+run("ClosedMonthChecks.knownDifferenceNewCushion") { ClosedMonthChecks().knownDifferenceNewCushion() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }
