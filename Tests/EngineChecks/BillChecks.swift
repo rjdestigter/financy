@@ -390,7 +390,8 @@ struct BillChecks {
     /// 5%. Today is Sat 5 Dec 2026: the 15 Dec payment is the bill's $157.50, and the fee is left out of later estimates,
     /// $100.00 + $5.00 = $105.00 on Fri 15 Jan and Mon 15 Feb.
     ///
-    /// The same bill as a new biller's first, with no GST rate yet: the fee counts as taxed, so GST is 5% too.
+    /// The same bill as a new biller's first, with no GST rate yet: the fee counts as taxed, so GST is 5% too. And with
+    /// GST on the lines of the template's only meter, as Bright Power's would be, it's 5% as well.
     func oneOffFeeLeavesTheGSTRate() throws {
         var d = try power()
         let nov = powerBill(Day(2026, 11, 20), energy: 100.00, gst: 7.50, extra: [BillFileLine(name: "Reconnection fee", amount: 50.00)])
@@ -410,6 +411,17 @@ struct BillChecks {
         }
         _ = try fresh.fileBill(nov)
         expect(fresh.rules[0].bill?.lines.last?.rate == 0.05, "first bill's GST \(fresh.rules[0].bill?.lines.last?.rate ?? 0)")
+
+        var metered = household { chq, cat in
+            let meter = BillMeter(name: "Electricity", unit: "kWh")
+            var r = RecurringRule(name: "Power", direction: .expense, amount: .fixed(10_500),
+                                  schedule: Schedule(.monthly(.day(15)), start: Day(2026, 1, 1)), accountID: chq, categoryID: cat)
+            r.setUpBill(BillTemplate(meters: [meter], lines: [BillLine(name: "Energy", basis: .fixed, meterID: meter.id),
+                                                              BillLine(name: "GST", basis: .tax, meterID: meter.id, rate: 0.05)]))
+            return r
+        }
+        _ = try metered.fileBill(nov)
+        expect(metered.rules[0].bill?.lines.last?.rate == 0.05, "GST on the one meter \(metered.rules[0].bill?.lines.last?.rate ?? 0)")
     }
 
     /// Bright Power's November bill without its reading: the Energy line still says 640 kWh, so that's the meter's use
