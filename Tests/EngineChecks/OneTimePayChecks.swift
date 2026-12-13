@@ -101,6 +101,23 @@ struct OneTimePayChecks {
         expect(deposit(d, on: Day(2026, 12, 15)) == dec15?.pay.net, "15 Dec after the deposit: \(deposit(d, on: Day(2026, 12, 15)).map { Money.format($0) } ?? "none")")
     }
 
+    /// The same household with a smaller bonus on its own on Fri 11 Dec: Bonus $3,000.00, income tax $700.00, $2,300.00
+    /// deposited, close to a regular pay's net. Its deposit from the bank's statement on 11 Dec is still no pay day's, so
+    /// the forecast from Sat 12 Dec keeps 15 Dec's regular pay.
+    func bonusDepositNearTheRegularPay() throws {
+        var d = try filed()
+        for day in [Day(2026, 11, 13), Day(2026, 11, 30)] { try file(pay(day, [("Regular", 300_000)], tax: 60_000), in: &d) }
+        let small = pay(Day(2026, 12, 11), [("Bonus", 300_000)], tax: 70_000, rrsp: 0, premiums: 0)
+        try file(small, in: &d)
+        let regular = d.pays(through: Day(2026, 12, 31))[Day(2026, 12, 15)]?.pay.net
+        let row = ParsedRow(accountText: "cheq-0", date: Day(2026, 12, 11), description: "ACME ROBOTICS PAYROLL", amount: small.net, index: 0)
+        _ = Importer.apply([row], fileName: "chq.csv", to: &d, today: Day(2026, 12, 12))
+        let paid = d.transactions.first { $0.payee == "ACME ROBOTICS PAYROLL" }
+        expect(paid?.fulfills == nil && paid?.lines?.isEmpty == false, "the bonus's deposit: \(String(describing: paid?.fulfills))")
+        expect(regular != nil && deposit(d, on: Day(2026, 12, 15)) == regular, "15 Dec: \(deposit(d, on: Day(2026, 12, 15)).map { Money.format($0) } ?? "none")")
+
+    }
+
     /// The pay's deposit in the forecast from Sat 12 Dec 2026 on `day`.
     func deposit(_ d: AppData, on day: Day) -> Cents? {
         let rule = d.rules.first { $0.direction == .income }!.id

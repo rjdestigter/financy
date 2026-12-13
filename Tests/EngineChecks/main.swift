@@ -418,6 +418,7 @@ run("PayrollTests.statementsBetweenPayDaysCount") { try PayrollTests().statement
 run("PayrollTests.lateStatementsCountOnce") { try PayrollTests().lateStatementsCountOnce() }
 run("OneTimePayChecks.bonusIsNotSalary") { try OneTimePayChecks().bonusIsNotSalary() }
 run("OneTimePayChecks.bonusOnItsOwnBeforeAPayDay") { try OneTimePayChecks().bonusOnItsOwnBeforeAPayDay() }
+run("OneTimePayChecks.bonusDepositNearTheRegularPay") { try OneTimePayChecks().bonusDepositNearTheRegularPay() }
 run("OneTimePayChecks.goesByTheName") { try OneTimePayChecks().goesByTheName() }
 run("OneTimePayChecks.onlyABonus") { try OneTimePayChecks().onlyABonus() }
 run("OneTimePayChecks.bonusAndQPIP") { try OneTimePayChecks().bonusAndQPIP() }
