@@ -73,6 +73,9 @@ struct OneTimePayChecks {
     /// yet, with the statements for 15 and 30 Oct and 13 and 30 Nov filed (#203). It's a statement between pay days: 15 Dec
     /// is still forecast as a regular pay, the year has the bonus's $10,000.00 on top of what it had, one more statement
     /// and as many pays forecast. The forecast from Sat 12 Dec has the regular pay's deposit on 15 Dec.
+    ///
+    /// The bonus's deposit, +$6,000.00 on 11 Dec from the bank's statement, is split into the bonus's lines and kept with
+    /// the pay, but takes no pay day, so the forecast still has 15 Dec's regular pay.
     func bonusOnItsOwnBeforeAPayDay() throws {
         var d = try filed()
         for day in [Day(2026, 11, 13), Day(2026, 11, 30)] { try file(pay(day, [("Regular", 300_000)], tax: 60_000), in: &d) }
@@ -89,6 +92,13 @@ struct OneTimePayChecks {
                && after.paysForecast == before.paysForecast,
                "employment \(Money.format(before.employment)) -> \(Money.format(after.employment)), counted \(after.paysCounted), forecast \(after.paysForecast)")
         expect(deposit(d, on: Day(2026, 12, 15)) == dec15?.pay.net, "15 Dec in the forecast: \(deposit(d, on: Day(2026, 12, 15)).map { Money.format($0) } ?? "none")")
+
+        let row = ParsedRow(accountText: "cheq-0", date: Day(2026, 12, 11), description: "ACME ROBOTICS PAYROLL", amount: bonus.net, index: 0)
+        _ = Importer.apply([row], fileName: "chq.csv", to: &d, today: Day(2026, 12, 12))
+        let paid = d.transactions.first { $0.payee == "ACME ROBOTICS PAYROLL" }
+        expect(paid?.ruleID == d.rules.first { $0.direction == .income }!.id && paid?.fulfills == nil && paid?.lines?.isEmpty == false,
+               "the bonus's deposit: \(String(describing: paid?.fulfills)), \(paid?.lines?.count ?? 0) lines")
+        expect(deposit(d, on: Day(2026, 12, 15)) == dec15?.pay.net, "15 Dec after the deposit: \(deposit(d, on: Day(2026, 12, 15)).map { Money.format($0) } ?? "none")")
     }
 
     /// The pay's deposit in the forecast from Sat 12 Dec 2026 on `day`.

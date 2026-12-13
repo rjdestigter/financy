@@ -782,9 +782,11 @@ extension AppData {
             if transactions[i].categoryID == nil { transactions[i].categoryID = categoryID(role: .salary) ?? r.categoryID }
             if t.ruleID == nil {
                 transactions[i].ruleID = r.id
-                transactions[i].fulfills = r.schedule.occurrences(from: s.payDate.adding(days: -7), through: s.payDate.adding(days: 7),
+                // A bonus or back pay paid on its own is no pay day's (`PayrollEngine.pays`): its deposit leaves the
+                // nearest pay day for that day's regular pay (#203).
+                if !s.isOnlyOneTime { transactions[i].fulfills = r.schedule.occurrences(from: s.payDate.adding(days: -7), through: s.payDate.adding(days: 7),
                                                                   calendar: BusinessCalendar(years: (s.payDate.year - 1)...(s.payDate.year + 1), settings: settings))
-                    .min { abs($0.actual.days(until: s.payDate)) < abs($1.actual.days(until: s.payDate)) }?.nominal
+                    .min { abs($0.actual.days(until: s.payDate)) < abs($1.actual.days(until: s.payDate)) }?.nominal }
             }
             transactions[i].needsReview = transactions[i].needsReview && !transactions[i].isFiled
         }
