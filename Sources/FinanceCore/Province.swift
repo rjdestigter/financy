@@ -52,7 +52,7 @@ public enum Province: String, Codable, CaseIterable, Hashable, Sendable, Identif
     /// What to say beside pay and tax when the province's own rules aren't built. Nil everywhere but Quebec.
     public var rulesNotice: String? {
         rulesBuilt ? nil
-            : "Pay and tax are worked out with Alberta's rules for now. Quebec's own tax return, QPP and QPIP aren't built yet, so your real figures will differ, and by more than in other provinces."
+            : "Income tax is worked out with Alberta's rules for now: Quebec's own tax return isn't built yet, so your real tax will differ, and by more than in other provinces. QPP and EI come off at Quebec's rates; QPIP as on your statements."
     }
 
     /// What to say on the retirement plan when its tax isn't worked out with the province's own rules.

@@ -201,14 +201,23 @@ struct PayStubView<Math: View>: View {
         let year = String(pay.payDate.year)
         func m(_ d: Double) -> String { Self.whole(abs(d)) }
         let perPay = Self.whole(abs(what.net) / p)
-        let sentence = what.change < 0
-            ? "Put \(m(what.change)) more a year into your RRSP and you'd pay \(m(what.tax)) less income tax, so your deposits go down by only \(m(what.net)) (about \(perPay) a pay)."
-            : what.change > 0
-            ? "With a \(m(what.change)) raise your deposits go up by \(m(what.net)) a year (about \(perPay) a pay)"
-                + (what.rrsp >= 0.5 ? ", and \(m(what.rrsp)) more goes into your RRSP" + (what.matched >= 0.5 ? ", with \(m(what.matched)) more from your employer" : "") : "")
-                + ". \(m(what.tax)) goes to income tax" + (what.cppAndEI >= 0.5 ? " and \(m(what.cppAndEI)) to \(cppAndEI)." : ".")
-            : more == 0 ? "You've used your RRSP room for \(year). Slide to see what a raise would do."
-            : "Slide to see what putting more into your RRSP, or a raise, would do."
+        // Built a piece at a time, so older compilers don't give up on one long expression.
+        var sentence: String
+        if what.change < 0 {
+            sentence = "Put \(m(what.change)) more a year into your RRSP and you'd pay \(m(what.tax)) less income tax, so your deposits go down by only \(m(what.net)) (about \(perPay) a pay)."
+        } else if what.change > 0 {
+            sentence = "With a \(m(what.change)) raise your deposits go up by \(m(what.net)) a year (about \(perPay) a pay)"
+            if what.rrsp >= 0.5 {
+                sentence += ", and \(m(what.rrsp)) more goes into your RRSP"
+                if what.matched >= 0.5 { sentence += ", with \(m(what.matched)) more from your employer" }
+            }
+            sentence += ". \(m(what.tax)) goes to income tax"
+            sentence += what.cppAndEI >= 0.5 ? " and \(m(what.cppAndEI)) to \(cppAndEI)." : "."
+        } else if more == 0 {
+            sentence = "You've used your RRSP room for \(year). Slide to see what a raise would do."
+        } else {
+            sentence = "Slide to see what putting more into your RRSP, or a raise, would do."
+        }
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
                 Text("More RRSP").font(Typo.secondary).foregroundStyle(Palette.mute)
@@ -354,18 +363,33 @@ struct PayStubView<Math: View>: View {
 
     // MARK: Footer
 
+    /// What the numbers rest on. Built a piece at a time: as one expression, Xcode 26's compiler gives up on it.
+    var howSure: String {
+        let hasRRSP = pay.total(.rrsp) > 0
+        // Without statements, the salary and any RRSP are what was set for the job.
+        var fromStatements: [String] = []
+        if story.basedOn != nil {
+            fromStatements.append("your salary")
+            if hasRRSP { fromStatements.append("RRSP") }
+            fromStatements += Set(pay.items.filter { $0.kind == .deduction }.map(\.name)).sorted()
+        }
+        var text = "How sure is this? Income tax, CPP and EI are worked out from \(String(pay.payDate.year))'s government rates"
+        if !fromStatements.isEmpty {
+            text += "; \(ListFormatter.localizedString(byJoining: fromStatements)) come from your pay statements"
+        }
+        if story.basedOn == nil {
+            text += hasRRSP ? "; your pay and RRSP are what you set" : "; your pay is the gross you set"
+        }
+        if let raise = story.raise { text += "; the \(raise) is what you set" }
+        text += ". Your real pay can differ by a few dollars."
+        return text
+    }
+
     @ViewBuilder var footer: some View {
         let p = story.working
-        let deductionNames = Set(pay.items.filter { $0.kind == .deduction }.map(\.name)).sorted()
-        // Without statements, the salary and any RRSP are what was set for the job.
-        let fromStatements = story.basedOn == nil ? [] : ["your salary"] + (pay.total(.rrsp) > 0 ? ["RRSP"] : []) + deductionNames
         VStack(alignment: .leading, spacing: 8) {
             Hairline()
-            Text("How sure is this? Income tax, CPP and EI are worked out from \(String(pay.payDate.year))'s government rates"
-                 + (fromStatements.isEmpty ? "" : "; \(ListFormatter.localizedString(byJoining: fromStatements)) come from your pay statements")
-                 + (story.basedOn == nil ? (pay.total(.rrsp) > 0 ? "; your pay and RRSP are what you set" : "; your pay is the gross you set") : "")
-                 + (story.raise.map { "; the \($0) is what you set" } ?? "")
-                 + ". Your real pay can differ by a few dollars.")
+            Text(howSure)
                 .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
             if p.tablesCarriedForward {
                 Text("\(String(pay.payDate.year))'s tax rates aren't published yet; this uses the latest ones.").font(Typo.secondary).foregroundStyle(Palette.warn)

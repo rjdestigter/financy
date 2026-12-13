@@ -131,6 +131,15 @@ extension BudgetEngine {
         return repeatingEstimates(data, today: today).filter { $0.categoryID.map(dayToDay.contains) ?? true }
     }
 
+    /// A later month's categories as its Budget has them, for the forecast: each one's kind that month and its day-to-day
+    /// plan, with `scheduled` under each category and `noCategory` scheduled with none. Nothing spent yet.
+    static func dayToDayPlans(_ tree: BudgetTree, month: Day, today: Day, scheduled: [UUID: Cents],
+                              noCategory: Cents) -> BudgetMonth {
+        let groups = tree.groups(month: month, today: today, activity: CategoryActivity(scheduled: scheduled), dayToDayOnly: true)
+        return BudgetMonth(month: month, groups: groups, incomeReceived: 0, incomeExpected: 0, uncategorizedSpent: 0,
+                           uncategorizedScheduled: noCategory)
+    }
+
     /// The repeating expenses in the forecast's `items` that look like day-to-day spending (a spending estimate, or with
     /// no category or a day-to-day one) but aren't among the estimates the plans in `b` replace, and why. One filed
     /// under a day-to-day plan is spent out of that plan first, so it's here only when it comes to more than the plan.
@@ -218,12 +227,11 @@ extension ProjectionEngine {
                                    month: month)
         // A plan you've set to nothing for a month (planning less, say) still counts: the budget stays in charge, and
         // a month planned at nothing on purpose spends nothing.
-        func setOnPurpose(_ m: Day) -> Bool {
-            let key = AppData.monthKey(m)
+        func setOnPurpose(_ b: BudgetMonth) -> Bool {
+            let key = AppData.monthKey(b.month)
             return b.allNodes.contains { $0.kind == .dayToDay && $0.category.monthPlans?[key] != nil }
         }
-        guard b.dayToDayPlanned > 0 || setOnPurpose(month) else { return nil }
-        let dayToDay = Set(b.allNodes.filter { $0.kind == .dayToDay }.map(\.id))
+        guard b.dayToDayPlanned > 0 || setOnPurpose(b) else { return nil }
         let replaced = BudgetEngine.estimatesReplaced(data, budget: b, today: today)
         // What an estimate comes to a month on a day, grown as it's set to rise, as the forecast grows its payments.
         func perMonth(_ r: RecurringRule, on d: Day) -> Cents {
@@ -236,49 +244,27 @@ extension ProjectionEngine {
         guard let accountID = BudgetEngine.spendingAccount(data, replaced: replaced, today: today),
               let account = accounts[accountID] else { return nil }
 
-        // Day-to-day spending already scheduled in later months (classes, a membership), by month and category, and
-        // in all, counting payments with no category, as the Budget does. Money moved into savings isn't spending.
+        // Spending already scheduled in later months (classes, a membership), by month and category, and with no
+        // category, which the Budget counts as day to day. Money moved into savings isn't spending. An estimate the
+        // plans don't replace stays in the forecast, so it's scheduled too, as that month's Budget sees it.
         let scope = BudgetScope(data)
+        let replacedIDs = Set(replaced.map(\.id))
         var scheduled: [Day: [UUID: Cents]] = [:]
-        var scheduledAll: [Day: Cents] = [:]
-        for it in rest where it.date > month.lastOfMonth && scope.savingsTransfer(it) == nil {
+        var noCategory: [Day: Cents] = [:]
+        for it in items where it.date > month.lastOfMonth && scope.savingsTransfer(it) == nil {
+            if case .rule(let r) = it.source, replacedIDs.contains(r) { continue }
             for a in it.allocations {
-                guard let c = a.categoryID else {
-                    if case .rule = it.source, !it.isTransfer && a.amount < 0 { scheduledAll[it.date.firstOfMonth, default: 0] += -a.amount }
-                    continue
+                if let c = a.categoryID {
+                    scheduled[it.date.firstOfMonth, default: [:]][c, default: 0] += -a.amount
+                } else if case .rule = it.source, !it.isTransfer && a.amount < 0 {
+                    noCategory[it.date.firstOfMonth, default: 0] += -a.amount
                 }
-                guard dayToDay.contains(c) else { continue }
-                scheduled[it.date.firstOfMonth, default: [:]][c, default: 0] += -a.amount
-                scheduledAll[it.date.firstOfMonth, default: 0] += -a.amount
             }
         }
+        let tree = BudgetTree(data)
         // This month's plans, with what each has left.
         let envelopes = b.envelopes.filter { $0.planned > 0 }
         let thisMonth = envelopes.map { Plan(id: $0.id, name: $0.node.category.name, categories: $0.categories, amount: max($0.left, 0)) }
-        // A later month's plans, worked out for that month the way the Budget does: a day-to-day category with no plan
-        // of its own that month shares the one above it.
-        func plans(in m: Day) -> [Plan] {
-            var out: [Plan] = []
-            func walk(_ n: BudgetNode, holder: Int?) {
-                var h: Int? = nil
-                if n.kind == .dayToDay {
-                    let own = data.planned(n.category, in: m)
-                    // As on the Budget, a month planned at $0 on purpose isn't shared (`BudgetNode.isPlanned`).
-                    let onPurpose = data.basePlan(n.category, in: m) != 0 || n.category.monthPlans?[AppData.monthKey(m)] != nil
-                    if let holder, own == 0, !onPurpose {
-                        out[holder].categories.append(n.id)
-                        h = holder
-                    } else {
-                        out.append(Plan(id: n.id, name: n.category.name, categories: [n.id], amount: own))
-                        h = out.count - 1
-                    }
-                }
-                for c in n.children { walk(c, holder: h) }
-            }
-            for g in b.groups { walk(g, holder: nil) }
-            return out.filter { $0.amount > 0 }
-        }
-
         var leftNow = thisMonth
         let estimatePerMonth = replaced.reduce(0) { $0 + perMonth($1, on: today) }
         // What the plans don't cover of the estimates yet. Spending outside the plans this month, so far and still
@@ -316,27 +302,29 @@ extension ProjectionEngine {
             var monthPlans = leftNow
             var gap = notPlannedNow
             if m != month {
-                let own = plans(in: m)
-                let planned = own.reduce(0) { $0 + $1.amount }
+                // That month's own plans, from its own kinds, as its Budget has them.
+                let later = BudgetEngine.dayToDayPlans(tree, month: m, today: today, scheduled: scheduled[m] ?? [:],
+                                                       noCategory: noCategory[m] ?? 0)
+                let own = later.envelopes.filter { $0.planned > 0 }
+                let planned = own.reduce(0) { $0 + $1.planned }
                 // No plan of its own: the month spends the estimates themselves.
-                if planned == 0 && !setOnPurpose(m) {
+                if planned == 0 && !setOnPurpose(later) {
                     keep.insert(m)
                     if summary.firstMonthWithoutPlans == nil { summary.firstMonthWithoutPlans = m }
                     m = m.adding(months: 1)
                     continue
                 }
                 var inPlans: Cents = 0, risen: Cents = 0
-                monthPlans = own.map { p in
-                    let planned = Cents((Double(p.amount) * rise(m)).rounded())
-                    let booked = p.categories.reduce(0) { $0 + (scheduled[m]?[$1] ?? 0) }
-                    inPlans += min(booked, planned)
+                monthPlans = own.map { e in
+                    let planned = Cents((Double(e.planned) * rise(m)).rounded())
+                    inPlans += min(e.scheduled, planned)
                     risen += planned
-                    return Plan(id: p.id, name: p.name, categories: p.categories, amount: max(planned - booked, 0))
+                    return Plan(id: e.id, name: e.node.category.name, categories: e.categories, amount: max(planned - e.scheduled, 0))
                 }
                 // What the plans don't cover of the estimates (each grown as it's set to rise, the plans with
                 // inflation), less what's scheduled day to day outside the plans.
                 let short = planned > 0 ? max(estimate(in: m) - risen, 0) : 0
-                gap = max(short - max((scheduledAll[m] ?? 0) - inPlans, 0), 0)
+                gap = max(short - max(later.dayToDayScheduled - inPlans, 0), 0)
             }
             let more = m == month ? extra : 0
             // Each plan, what's not planned yet and what your pace adds, spread over the weeks on its own, so each adds

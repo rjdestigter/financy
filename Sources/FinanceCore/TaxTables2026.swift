@@ -12,6 +12,13 @@ extension PayrollTables {
         ympe: 74_600, yampe: 85_000, cppExemption: 3_500,
         cppRate: 0.0595, cppBaseRate: 0.0495, cppMax: 4_230.45, cppBaseMax: 3_519.45, cpp2Rate: 0.04, cpp2Max: 416,
         eiRate: 0.0163, eiMax: 1_123.07,
+        // QPP: https://www.retraitequebec.gouv.qc.ca/en/2026-benefits-amounts-key-data and
+        // https://www.retraitequebec.gouv.qc.ca/en/professionals-employers/your-role-quebec-pension-plan (base 5.3% and
+        // first additional 1% on $3,500 to $74,600, maximums $3,768.30 and $711; second additional 4%, maximum $416).
+        // Quebec's EI ($1.30 per $100, maximum $895.70):
+        // https://www.canada.ca/en/employment-social-development/programs/ei/ei-list/reports/premium/rates2026.html
+        quebec: QuebecContributions(qppRate: 0.063, qppBaseRate: 0.053, qppMax: 4_479.30, qppBaseMax: 3_768.30,
+                                    qpp2Rate: 0.04, qpp2Max: 416, eiRate: 0.013, eiMax: 895.70),
         provinces: [
             .alberta: ProvincialTables(
                 thresholds: [0, 61_200, 154_259, 185_111, 246_813, 370_220], rates: [0.08, 0.10, 0.12, 0.13, 0.14, 0.15],

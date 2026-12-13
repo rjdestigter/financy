@@ -100,11 +100,12 @@ struct ProvincialTaxChecks {
         expect(bc(PayrollTables.withholding(on: Day(2028, 3, 1), .britishColumbia)).lowest == 0.056, "carried forward from 2027")
     }
 
-    /// Quebec's own tax isn't built: it gets Alberta's, and says whose it is.
+    /// Quebec's own tax isn't built: it gets Alberta's, and says whose it is. The EI credit is under both maximums,
+    /// since Quebec's is lower.
     func quebecGetsAlbertas() {
         let qc = PayrollTables.year(2027, .quebec), ab = PayrollTables.year(2027, .alberta)
         expect(qc.taxedBy == .alberta)
-        expect(qc.annualTax(taxable: 60_000, cppBase: 2_700, ei: 984, employment: 60_000) == ab.annualTax(taxable: 60_000, cppBase: 2_700, ei: 984, employment: 60_000))
+        expect(qc.annualTax(taxable: 60_000, cppBase: 2_700, ei: 900, employment: 60_000) == ab.annualTax(taxable: 60_000, cppBase: 2_700, ei: 900, employment: 60_000))
     }
 
     /// The same pay comes out different by province, and what's withheld follows the household's.

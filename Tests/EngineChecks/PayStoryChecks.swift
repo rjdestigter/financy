@@ -79,7 +79,8 @@ struct PayStoryChecks {
         let rule = RecurringRule(name: "Atelier Nord", direction: .income, amount: .fixed(200_000),
                                  schedule: Schedule(.twiceMonthly(.day(15), .last), start: Day(2026, 1, 1)), accountID: d.accounts[0].id)
         d.rules.append(rule)
-        var s = PayStatement(payDate: Day(2026, 11, 30), items: [PayItem(name: "Salaire régulier", kind: .earning, amount: 300_000),
+        // Enough pay that QPP reaches its maximum in the year, so a change names it.
+        var s = PayStatement(payDate: Day(2026, 11, 30), items: [PayItem(name: "Salaire régulier", kind: .earning, amount: 400_000),
                                                                  PayItem(name: "Impôt fédéral", kind: .incomeTax, amount: 31_000),
                                                                  PayItem(name: "RRQ", kind: .cpp, amount: 18_000),
                                                                  PayItem(name: "AE", kind: .ei, amount: 3_930),
