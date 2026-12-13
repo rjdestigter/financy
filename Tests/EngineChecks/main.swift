@@ -104,6 +104,17 @@ run("CSVChecks.sameLayoutOnTwoAccounts") { try CSVChecks().sameLayoutOnTwoAccoun
 run("CSVChecks.fileThatNamesItsAccounts") { try CSVChecks().fileThatNamesItsAccounts() }
 run("CSVChecks.eachAccountInItsOwnOrder") { try CSVChecks().eachAccountInItsOwnOrder() }
 run("CSVChecks.besideTheReadyMadeReaders") { try CSVChecks().besideTheReadyMadeReaders() }
+run("CSVReaderChoiceChecks.accountColumnFileGoesToItsReader") { try CSVReaderChoiceChecks().accountColumnFileGoesToItsReader() }
+run("CSVReaderChoiceChecks.headerlessCardFileGoesToItsReader") { try CSVReaderChoiceChecks().headerlessCardFileGoesToItsReader() }
+run("CSVReaderChoiceChecks.headerlessChequingFileGoesToItsReader") { try CSVReaderChoiceChecks().headerlessChequingFileGoesToItsReader() }
+run("CSVReaderChoiceChecks.fileWithHeadingsGoesToTheGuess") { try CSVReaderChoiceChecks().fileWithHeadingsGoesToTheGuess() }
+run("CSVReaderChoiceChecks.filesTheHeaderlessReaderLeavesToTheGuess") { try CSVReaderChoiceChecks().filesTheHeaderlessReaderLeavesToTheGuess() }
+run("CSVReaderChoiceChecks.dateOrderFromOneDate") { try CSVReaderChoiceChecks().dateOrderFromOneDate() }
+run("CSVReaderChoiceChecks.keptLayoutComesBeforeTheHeaderlessReader") { try CSVReaderChoiceChecks().keptLayoutComesBeforeTheHeaderlessReader() }
+run("CSVReaderChoiceChecks.knownDifferenceHeadlessWithBalance") { try CSVReaderChoiceChecks().knownDifferenceHeadlessWithBalance() }
+run("CSVReaderChoiceChecks.knownDifferenceHeadlessSignedAmount") { try CSVReaderChoiceChecks().knownDifferenceHeadlessSignedAmount() }
+run("CSVReaderChoiceChecks.knownDifferenceAmountInTheSecondColumn") { try CSVReaderChoiceChecks().knownDifferenceAmountInTheSecondColumn() }
+run("CSVReaderChoiceChecks.knownDifferenceDebitCreditColumn") { try CSVReaderChoiceChecks().knownDifferenceDebitCreditColumn() }
 run("StatementAccountChecks.fromAStatementThatSaysWhatItIs") { try StatementAccountChecks().fromAStatementThatSaysWhatItIs() }
 run("StatementAccountChecks.starredOutCards") { StatementAccountChecks().starredOutCards() }
 run("StatementAccountChecks.balanceDatedAhead") { try StatementAccountChecks().balanceDatedAhead() }
