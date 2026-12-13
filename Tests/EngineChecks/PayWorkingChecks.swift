@@ -59,7 +59,23 @@ struct PayWorkingChecks {
             let tax = w.lines.first { $0.kind == .incomeTax }!
             expect(tax.amount == PayrollEngine.c(s.federal / Double(s.periods)) + PayrollEngine.c(s.provincial / Double(s.periods)),
                    "the line is each year's tax over the pays")
-            expect(tax.note.contains("Alberta") && tax.note.contains("× \(s.periods) pays"), tax.note)
+            expect(tax.note == "federal and Alberta", tax.note)
+            // Each sum on the stub adds up: base, less any exemption, at its rate, is the amount.
+            for l in w.lines {
+                guard let base = l.base, let rate = l.rate, rate.hasSuffix("%"), let r = Double(rate.dropLast()) else { continue }
+                let worked = PayrollEngine.c(Double(base - (l.less ?? 0)) / 100 * r / 100)
+                expect(abs(worked - l.amount) <= 1, "\(l.name): \(base) less \(l.less ?? 0) × \(rate) = \(worked), shown \(l.amount)")
+            }
+            expect(w.lines.contains { $0.kind == .cpp && $0.base != nil } || w.lines.contains { $0.kind == .cpp && $0.amount == 0 }, "CPP is a sum until its maximum")
+            // The brackets cut the year's taxable income without gaps, and come to the tax on the brackets within a dollar.
+            let t = PayrollTables.withholding(on: row.payDate, .alberta)
+            for (b, th, rates, k) in [(w.federal, t.fedThresholds, t.fedRates, t.fedK), (w.provincial, t.provincial.thresholds, t.provincial.rates, t.provincial.k)] {
+                expect(b.slices.first?.from == 0 && b.slices.last?.to == s.taxable && zip(b.slices, b.slices.dropFirst()).allSatisfy { $0.to == $1.from }, "slices cover the year")
+                let i = th.lastIndex { s.taxable >= $0 }!
+                expect(abs(b.onBrackets - (rates[i] * s.taxable - k[i])) < 1, "on the brackets \(b.onBrackets) for \(rates[i] * s.taxable - k[i])")
+                expect(b.marginal == rates[i] && b.tax < b.onBrackets, "the next dollar's rate; credits bring it down")
+            }
+            expect(w.federal.tax == s.federal && w.provincial.tax == s.provincial && w.provincial.province == .alberta, "the exact taxes")
             if row.payDate.day > 20, let ded = w.lines.first(where: { $0.kind == .deduction }) {
                 expect(ded.note.contains("month-end"), "a month-end pay's deduction is from a month-end statement: \(ded.note)")
             }
@@ -82,7 +98,7 @@ struct PayWorkingChecks {
             expect(after.note.contains("maximum") && after.note.contains("is paid"), after.note)
             let reaching = stubs[i - 1].lines.first { $0.kind == kind }!
             let left = kind == .ei ? stubs[i - 1].statutory.eiLeft : stubs[i - 1].statutory.cppLeft
-            expect(reaching.amount == PayrollEngine.c(left) && reaching.note.contains("which this pay reaches"), "\(reaching.amount): \(reaching.note)")
+            expect(reaching.amount == PayrollEngine.c(left) && reaching.note.hasPrefix("the rest of this year's") && reaching.base == nil, "\(reaching.amount): \(reaching.note)")
             let max = kind == .ei ? stubs[0].statutory.eiMax : stubs[0].statutory.cppMax
             expect(stubs.reduce(0) { $0 + ($1.lines.first { $0.kind == kind }?.amount ?? 0) } == PayrollEngine.c(max), "\(label): the year's maximum in all")
         }
@@ -104,9 +120,9 @@ struct PayWorkingChecks {
         guard let w = d.payWorking(of: p, on: row.payDate) else { return expect(false, "a stub") }
         expect(same(w.pay, row) && row.gross == 412_000, "a raise after the job starts: \(row.gross)")
         let pay = w.lines.first { $0.kind == .earning }!
-        expect(pay.note.contains("set for this job") && pay.note.contains("a 3% raise in January"), pay.note)
+        expect(pay.note == "the gross set for this job, raised in January" && pay.base == 400_000 && pay.rate == "1.03", "\(pay.note) \(pay.rate ?? "")")
         let first = d.payWorking(of: p, on: Day(2027, 3, 15))
-        expect(first?.pay.gross == 400_000 && first?.lines.first { $0.kind == .earning }?.note == "The gross a pay set for this job", "no raise before it starts")
+        expect(first?.pay.gross == 400_000 && first?.lines.first { $0.kind == .earning }?.note == "the gross set for this job", "no raise before it starts")
     }
 
     /// A Quebec employer's pay: withheld with Alberta's rules for now, and the stub says so; QPIP is carried, not
@@ -128,9 +144,9 @@ struct PayWorkingChecks {
         d.addJob(job)
         guard let w = d.payWorking(of: d.payroll!, on: Day(2027, 1, 15)) else { return expect(false, "a stub") }
         let tax = w.lines.first { $0.kind == .incomeTax }!
-        expect(w.employment == .quebec && tax.note.contains("Quebec's own tax isn't built yet, so it's Alberta's"), tax.note)
+        expect(w.employment == .quebec && tax.note == "federal and Alberta's: Quebec's own aren't built yet", tax.note)
         let qpip = w.lines.first { $0.kind == .qpip }
         expect(qpip?.amount == 1_482 && qpip?.note.contains("carried") == true, qpip?.note ?? "no QPIP line")
-        expect(w.lines.first { $0.kind == .earning }?.note == "Your regular pay on your statement of Nov 30, 2026", "the salary's statement")
+        expect(w.lines.first { $0.kind == .earning }?.note == "salary on your Nov 30, 2026 statement", "the salary's statement")
     }
 }

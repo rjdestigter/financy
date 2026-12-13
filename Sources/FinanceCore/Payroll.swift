@@ -510,12 +510,33 @@ public struct StatutoryWorking: Hashable, Sendable {
 
 /// A forecast pay, with how each line was worked out: a projected pay stub.
 public struct ForecastWorking: Sendable {
+    /// One line of the stub, as a sum where it is one: `base` (less `less`) × `rate` = `amount`.
     public struct Line: Hashable, Sendable {
         public var name: String
         public var kind: PayItemKind
         public var amount: Cents
-        /// How it was worked out, in a sentence.
+        /// Where it comes from, in a few words.
         public var note: String
+        public var base: Cents? = nil
+        public var less: Cents? = nil
+        /// "5.75%", or "1.025" for a raise ("1.025²" for two).
+        public var rate: String? = nil
+    }
+    /// A year's taxable income cut into one tax's brackets, as a picture of where the tax comes from. The slices add
+    /// to within about a dollar of the tax on the brackets the CRA's formula gives (its constants are whole dollars),
+    /// so `tax` is the exact figure after credits.
+    public struct Brackets: Hashable, Sendable {
+        public struct Slice: Hashable, Sendable {
+            public var from: Double, to: Double, rate: Double
+            public var tax: Double { (to - from) * rate }
+        }
+        public var province: Province?
+        public var slices: [Slice]
+        /// The year's tax after credits (and, for a province, its own rules), cut to the cent.
+        public var tax: Double
+        /// The rate on the next dollar.
+        public var marginal: Double { slices.last?.rate ?? 0 }
+        public var onBrackets: Double { slices.reduce(0) { $0 + $1.tax } }
     }
     public var pay: PayStatement
     /// The pay's lines in its order, with CPP, EI and income tax there even when they're nothing this pay.
@@ -523,9 +544,15 @@ public struct ForecastWorking: Sendable {
     /// CPP and EI paid this year before this pay: statements, and forecasts for pays without one.
     public var yearToDate: PayYearToDate
     public var statutory: StatutoryWorking
+    public var federal: Brackets, provincial: Brackets
     /// Where the tax is withheld for this job.
     public var employment: Province
     public var tablesCarriedForward: Bool
+    /// Taxable income this pay: the year's ÷ pays.
+    public var taxablePerPay: Double { statutory.taxable / Double(statutory.periods) }
+    /// Federal and provincial together on the next dollar, and on the average one.
+    public var marginalRate: Double { federal.marginal + provincial.marginal }
+    public var averageRate: Double { statutory.taxable > 0 ? (statutory.federal + statutory.provincial) / statutory.taxable : 0 }
 }
 
 public enum PayrollEngine {
@@ -680,81 +707,101 @@ public enum PayrollEngine {
 
     static let lineOrder: [PayItemKind] = [.earning, .incomeTax, .cpp, .cpp2, .ei, .qpip, .rrsp, .deduction, .benefit]
 
-    /// The projected pay stub for a forecast pay: each line with how it was worked out.
+    /// The projected pay stub for a forecast pay: each line with what it's worked out on, and the year's tax in brackets.
     static func working(_ f: ForecastParts, _ p: PayrollProfile, ytd: PayYearToDate, province: Province) -> ForecastWorking {
         let s = f.statutory, pay = f.pay
         let none = p.statements.isEmpty
         let last = f.recent.first
         let monthEnd = pay.payDate.day > 20
-        func m(_ dollars: Double) -> String { Money.format(c(dollars)) }
+        func m(_ dollars: Double) -> String { Money.format(c(dollars), decimals: false) }
         let benefits = s.pensionable - d(pay.gross)
-        let match = pay.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
+        typealias Line = ForecastWorking.Line
 
-        func note(_ i: PayItem) -> String {
+        func line(_ i: PayItem) -> Line {
+            var l = Line(name: i.name, kind: i.kind, amount: i.amount, note: "")
             switch i.kind {
             case .earning:
-                var from: String
-                if none { from = "The gross a pay set for this job" }
+                if none { l.note = "the gross set for this job" }
                 else if let set = f.salary.set, p.statements.contains(where: { $0.payDate == set && $0.regularGross > 0 }) {
-                    from = "Your regular pay on your statement of \(set.medium)"
-                } else { from = "Your regular pay" + (f.salary.set.map { " from \($0.medium)" } ?? "") }
-                guard f.salary.raises > 0, let raise = p.yearlyRaise else { return from }
-                let month = Day(2000, min(max(p.raiseMonth ?? 1, 1), 12), 1).monthName
-                let raises = f.salary.raises == 1 ? "a \(pct(raise)) raise in \(month)" : "\(f.salary.raises) raises of \(pct(raise)), each in \(month)"
-                return "\(from), \(Money.format(f.salary.base)), plus \(raises)"
-            case .incomeTax:
-                var parts = "\(Money.format(pay.gross)) pay"
-                if benefits > 0.004 { parts += " + \(m(benefits)) taxable benefits" }
-                if s.rrsp > 0.004 { parts += " − \(m(s.rrsp)) RRSP" + (match > 0 ? " (yours and your employer's)" : "") }
-                if s.enhancedCPP > 0.004 { parts += " − \(m(s.enhancedCPP)) enhanced CPP" + (pay.total(.cpp2) > 0 ? " and CPP2" : "") }
-                var text = "(\(parts)) × \(s.periods) pays = \(m(s.taxable)) taxable for the year. Tax on that, after the basic personal amount and the CPP, EI and employment credits: \(m(s.federal)) federal + \(m(s.provincial)) \(s.taxedBy.name), ÷ \(s.periods) pays."
-                let at = p.employment(province)
-                if at != s.taxedBy { text += " \(at.name)'s own tax isn't built yet, so it's \(s.taxedBy.name)'s." }
-                return text
-            case .cpp:
-                if i.amount == 0 { return "None: this year's maximum, \(m(s.cppMax)), is paid." }
-                if c(s.cppUncapped) > i.amount { return "The rest of this year's maximum, \(m(s.cppMax)), which this pay reaches." }
-                return "\(pct(s.cppRate)) of \(m(s.pensionable)) \(benefits > 0.004 ? "pay and taxable benefits" : "pay"), less \(m(s.cppExemption)) (the year's exemption ÷ \(s.periods) pays)."
-            case .cpp2:
-                if i.amount == 0 { return "None: this year's maximum, \(m(s.cpp2Max)), is paid." }
-                if c(s.cpp2Earnings * s.cpp2Rate) > i.amount { return "The rest of this year's maximum, \(m(s.cpp2Max)), which this pay reaches." }
-                return "\(pct(s.cpp2Rate)) of the \(m(s.cpp2Earnings)) this pay brings the year past \(m(s.ympe)), where CPP's first ceiling is."
-            case .ei:
-                if i.amount == 0 { return "None: this year's maximum, \(m(s.eiMax)), is paid." }
-                if c(s.eiRate * s.insurable) > i.amount { return "The rest of this year's maximum, \(m(s.eiMax)), which this pay reaches." }
-                return "\(pct(s.eiRate)) of \(m(s.insurable)) \(s.insurable > d(pay.gross) ? "pay and insurable benefits" : "pay")."
-            case .qpip:
-                return "As on your newest statement with it: it's carried, not worked out."
-            case .rrsp:
-                return "\(pct(p.rrspRate)) of gross pay, " + (none ? "the rate set for this job." : "the rate on your statements.")
-            case .deduction:
-                guard let last else { return "" }
-                return last.isMonthEnd == monthEnd ? "As on your last \(monthEnd ? "month-end" : "mid-month") statement, \(last.payDate.medium)."
-                    : "As on your newest statement, \(last.payDate.medium)."
-            case .benefit:
-                if i.isEmployerRRSP {
-                    return "Not paid to you: your employer's RRSP match, \(pct(p.employerRRSPRate)) of gross. It's taxed as pay, then comes off taxable income as an RRSP contribution."
+                    l.note = "salary on your \(set.medium) statement"
+                } else { l.note = "salary" + (f.salary.set.map { " from \($0.medium)" } ?? "") }
+                if f.salary.raises > 0, let raise = p.yearlyRaise {
+                    let month = Day(2000, min(max(p.raiseMonth ?? 1, 1), 12), 1).monthName
+                    l.note += f.salary.raises == 1 ? ", raised in \(month)" : ", raised each \(month)"
+                    l.base = f.salary.base
+                    l.rate = factor(1 + raise) + (f.salary.raises == 1 ? "" : superscript(f.salary.raises))
                 }
-                let on = f.recent.count < 2 ? (last.map { "on your statement of \($0.payDate.medium)" } ?? "")
-                    : "on your statements of \(f.recent[1].payDate.medium) and \(f.recent[0].payDate.medium)"
-                return "Not paid to you, but taxed as pay: \(on)."
+            case .incomeTax:
+                let at = p.employment(province)
+                l.note = at == s.taxedBy ? "federal and \(s.taxedBy.name)" : "federal and \(s.taxedBy.name)'s: \(at.name)'s own aren't built yet"
+            case .cpp:
+                if i.amount == 0 { l.note = "this year's \(m(s.cppMax)) maximum is paid" }
+                else if c(s.cppUncapped) > i.amount { l.note = "the rest of this year's \(m(s.cppMax)) maximum" }
+                else {
+                    l.note = (benefits > 0.004 ? "pay and benefits" : "pay") + ", less the exemption"
+                    l.base = c(s.pensionable); l.less = c(s.cppExemption); l.rate = pct(s.cppRate)
+                }
+            case .cpp2:
+                if i.amount == 0 { l.note = "this year's \(m(s.cpp2Max)) maximum is paid" }
+                else if c(s.cpp2Earnings * s.cpp2Rate) > i.amount { l.note = "the rest of this year's \(m(s.cpp2Max)) maximum" }
+                else { l.note = "this year's pay past \(m(s.ympe))"; l.base = c(s.cpp2Earnings); l.rate = pct(s.cpp2Rate) }
+            case .ei:
+                if i.amount == 0 { l.note = "this year's \(m(s.eiMax)) maximum is paid" }
+                else if c(s.eiRate * s.insurable) > i.amount { l.note = "the rest of this year's \(m(s.eiMax)) maximum" }
+                else { l.note = s.insurable > d(pay.gross) + 0.004 ? "pay and insurable benefits" : "pay"; l.base = c(s.insurable); l.rate = pct(s.eiRate) }
+            case .qpip:
+                l.note = "carried from your statements, not worked out"
+            case .rrsp:
+                l.note = none ? "the rate set for this job" : "the rate on your statements"
+                l.base = pay.gross; l.rate = pct(p.rrspRate)
+            case .deduction:
+                if let last {
+                    l.note = last.isMonthEnd == monthEnd ? "as on your last \(monthEnd ? "month-end" : "mid-month") statement, \(last.payDate.medium)"
+                        : "as on your newest statement, \(last.payDate.medium)"
+                }
+            case .benefit:
+                if i.isEmployerRRSP { l.note = "your employer's match"; l.base = pay.gross; l.rate = pct(p.employerRRSPRate) }
+                else { l.note = f.recent.count < 2 ? (last.map { "as on your \($0.payDate.medium) statement" } ?? "") : "as on your last two statements" }
             }
+            return l
         }
 
-        var lines = pay.items.map { ForecastWorking.Line(name: $0.name, kind: $0.kind, amount: $0.amount, note: note($0)) }
+        var lines = pay.items.map(line)
         // CPP, EI and income tax are there even at nothing (CPP2 once its maximum is paid): why is the point.
         let names = last?.items ?? []
         for (k, fallback, show) in [(PayItemKind.incomeTax, "Income tax", true), (.cpp, "CPP", true), (.cpp2, "CPP2", s.cpp2Left == 0), (.ei, "EI", true)]
         where show && !lines.contains(where: { $0.kind == k }) {
-            let i = PayItem(name: names.first { $0.kind == k }?.name ?? fallback, kind: k, amount: 0)
-            lines.append(.init(name: i.name, kind: k, amount: 0, note: k == .incomeTax ? note(i) + " Under what the credits cover." : note(i)))
+            lines.append(line(PayItem(name: names.first { $0.kind == k }?.name ?? fallback, kind: k, amount: 0)))
         }
         lines = lines.enumerated().sorted { a, b in
             let x = lineOrder.firstIndex(of: a.element.kind)!, y = lineOrder.firstIndex(of: b.element.kind)!
             return x != y ? x < y : a.offset < b.offset
         }.map(\.element)
-        return ForecastWorking(pay: pay, lines: lines, yearToDate: ytd, statutory: s, employment: p.employment(province),
-                               tablesCarriedForward: f.tables.isCarriedForward)
+
+        func brackets(_ th: [Double], _ rates: [Double]) -> [ForecastWorking.Brackets.Slice] {
+            th.indices.compactMap { i in
+                let to = min(s.taxable, i + 1 < th.count ? th[i + 1] : .infinity)
+                return to > th[i] ? .init(from: th[i], to: to, rate: rates[i]) : nil
+            }
+        }
+        let t = f.tables
+        return ForecastWorking(pay: pay, lines: lines, yearToDate: ytd, statutory: s,
+                               federal: .init(province: nil, slices: brackets(t.fedThresholds, t.fedRates), tax: s.federal),
+                               provincial: .init(province: s.taxedBy, slices: brackets(t.provincial.thresholds, t.provincial.rates), tax: s.provincial),
+                               employment: p.employment(province), tablesCarriedForward: t.isCarriedForward)
+    }
+
+    /// 1.025 as "1.025".
+    static func factor(_ x: Double) -> String {
+        var s = String(format: "%.4f", x)
+        while s.hasSuffix("0") { s.removeLast() }
+        if s.hasSuffix(".") { s.removeLast() }
+        return s
+    }
+
+    static func superscript(_ n: Int) -> String {
+        let digits = ["⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"]
+        return String(n).compactMap { $0.wholeNumberValue.map { digits[$0] } }.joined()
     }
 
     /// 0.0595 as "5.95%".
