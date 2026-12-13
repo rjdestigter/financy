@@ -11,8 +11,8 @@ import FinanceCore
 /// activity from January 1 of this year, or the "bring in activity from" day if that's earlier (`sync` below restates
 /// that rule, since `fetch` itself needs a live client).
 ///
-/// Known differences, pinned as they are today: last year's figures stop on January 1 (#212), a closed account's
-/// activity drops out (#213), and a card in credit is saved as owing (#214).
+/// Known differences, pinned as they are today: last year's figures stop on January 1 (#212), and a closed
+/// account's activity drops out (#213).
 ///
 /// Rules already pinned elsewhere, so not copied here: reading accounts and activity from the API's JSON and a
 /// first sync's balances, transactions and tax figures (`WealthsimpleTests`), the words each kind of activity is saved
@@ -286,6 +286,26 @@ struct WealthsimpleSyncChecks {
         expect(u?.rrspContributions == 100_000, "\(seen(u)); should be \(Money.format(100_000))")
     }
 
+    /// A linked credit card takes Wealthsimple's sign (#214): its value is what the account is worth, so owing is below
+    /// zero and in credit above. Chequing $2,000.00 and a card linked to Wealthsimple, synced on 10 Dec 2026 at $25.00
+    /// and then at −$25.00. In credit, the card adds $25.00: net worth $2,025.00. Owing, it takes $25.00 off: $1,975.00.
+    func cardInCreditKeepsItsSign() {
+        let today = Day(2026, 12, 10)
+        var d = AppData(accounts: [Account(name: "Chequing", kind: .chequing, balance: 200_000, balanceDate: today),
+                                   Account(name: "WS Visa", kind: .creditCard, balance: 0, balanceDate: Day(2026, 12, 1))],
+                        categories: [])
+        d.accounts[1].wealthsimpleID = "card"
+        var saved: [Cents] = [], worth: [Cents] = []
+        for v: Cents in [2_500, -2_500] {
+            d.applyWealthsimple(accounts: [WSAccount(id: "card", name: "Credit card", type: "CREDIT_CARD", value: v)], activities: [],
+                                from: Day(2026, 1, 1), today: today)
+            saved.append(d.accounts[1].balance)
+            worth.append(d.netWorth(ProjectionEngine.project(d, today: today), today: today))
+        }
+        expect(saved == [2_500, -2_500], "\(saved.map { Money.format($0) })")
+        expect(worth == [202_500, 197_500], "\(worth.map { Money.format($0) })")
+    }
+
     // MARK: - Known differences
 
     /// Known difference, see #212: last year's figures stop at the last sync before January 1.
@@ -364,26 +384,4 @@ struct WealthsimpleSyncChecks {
         expect(after?.tfsaContributions == 700_000 && after?.rrspContributions == 500_000, "\(seen(after)); should be \(seen(before))")
     }
 
-    /// Known difference, see #214: a linked credit card always comes out as owing, whichever sign Wealthsimple gives.
-    ///
-    /// Chequing $2,000.00 and a card linked to Wealthsimple, synced on 10 Dec 2026 at $25.00 and then at −$25.00.
-    /// - Should be: one sign is owing and the other in credit, so the two come out differently. In credit, the card
-    ///   adds $25.00: net worth $2,025.00.
-    /// - Today: both are saved as −$25.00, net worth $1,975.00.
-    func knownDifferenceCardInCredit() {
-        let today = Day(2026, 12, 10)
-        var d = AppData(accounts: [Account(name: "Chequing", kind: .chequing, balance: 200_000, balanceDate: today),
-                                   Account(name: "WS Visa", kind: .creditCard, balance: 0, balanceDate: Day(2026, 12, 1))],
-                        categories: [])
-        d.accounts[1].wealthsimpleID = "card"
-        var saved: [Cents] = [], worth: [Cents] = []
-        for v: Cents in [2_500, -2_500] {
-            d.applyWealthsimple(accounts: [WSAccount(id: "card", name: "Credit card", type: "CREDIT_CARD", value: v)], activities: [],
-                                from: Day(2026, 1, 1), today: today)
-            saved.append(d.accounts[1].balance)
-            worth.append(d.netWorth(ProjectionEngine.project(d, today: today), today: today))
-        }
-        expect(saved == [-2_500, -2_500], "\(saved.map { Money.format($0) }); one should be \(Money.format(2_500))")
-        expect(worth == [197_500, 197_500], "\(worth.map { Money.format($0) }); in credit should be \(Money.format(202_500))")
-    }
 }

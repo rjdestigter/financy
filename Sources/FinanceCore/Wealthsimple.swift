@@ -475,7 +475,9 @@ extension AppData {
         var updated = 0
         for i in accounts.indices {
             guard let id = accounts[i].wealthsimpleID, let w = ws.first(where: { $0.id == id }), let v = w.value, w.currency == "CAD" else { continue }
-            accounts[i].balance = accounts[i].kind.isDebt ? -abs(v) : v
+            // Wealthsimple's value is what the account is worth, so a card or line of credit that's owing is below
+            // zero, as the app keeps it, and one in credit is above.
+            accounts[i].balance = v
             accounts[i].balanceDate = today
             accounts[i].balanceSetAt = now
             updated += 1
