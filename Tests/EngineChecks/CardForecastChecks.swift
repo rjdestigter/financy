@@ -169,6 +169,22 @@ struct CardForecastChecks {
                         line(Day(2027, 5, 14), 30_000, "Pays the statement closing Tue Apr 20")], "\(paid)")
     }
 
+    /// A statement closing today with its due date moved back before today is paid today.
+    ///
+    /// Today is Sat 1 May 2027. The Visa (statement day 1, due day 2) owed nothing on 31 Mar; Florist $100.00 was
+    /// recorded on Sat 10 Apr. That's on the statement closing today, due Sun 2 May, which moves back to Fri 30 Apr, gone
+    /// by. So $100.00 is paid today, and chequing is $3,900.00 at the end of today.
+    func statementClosingTodayDueBeforeToday() {
+        let today = Day(2027, 5, 1)
+        let cheq = chequing(today)
+        let visa = card("Visa", .statementInFull(statementDay: 1, dueDay: 2), owed: 0, asOf: Day(2027, 3, 31), from: cheq)
+        let florist = Transaction(accountID: visa.id, date: Day(2027, 4, 10), payee: "Florist", amount: -10_000)
+        let p = ProjectionEngine.project(household([cheq, visa], transactions: [florist]), today: today, months: 2)
+        let paid = payments(p, to: visa)
+        expect(paid == [line(today, 10_000, "Pays the statement closing Sat May 1")], "\(paid)")
+        expect(balance(p, cheq, on: today) == 390_000, "chequing today \(String(describing: balance(p, cheq, on: today)))")
+    }
+
     // MARK: - More than one card
 
     /// Today is Thu 27 May 2027, and chequing pays both cards.

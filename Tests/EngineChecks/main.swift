@@ -455,6 +455,7 @@ run("CardForecastChecks.purchasesAfterTheCloseGoOnTheNextStatement") { CardForec
 run("CardForecastChecks.payAsYouGo") { CardForecastChecks().payAsYouGo() }
 run("CardForecastChecks.statementAndDueDaysAtMonthEnds") { CardForecastChecks().statementAndDueDaysAtMonthEnds() }
 run("CardForecastChecks.dueDateOnAWeekendOrHoliday") { CardForecastChecks().dueDateOnAWeekendOrHoliday() }
+run("CardForecastChecks.statementClosingTodayDueBeforeToday") { CardForecastChecks().statementClosingTodayDueBeforeToday() }
 run("CardForecastChecks.twoCardsFromOneAccount") { CardForecastChecks().twoCardsFromOneAccount() }
 run("CardForecastChecks.cardWithNoHabitIsLeftOut") { CardForecastChecks().cardWithNoHabitIsLeftOut() }
 run("CardForecastChecks.inFullSplitsAtTheLastStatement") { CardForecastChecks().inFullSplitsAtTheLastStatement() }

@@ -413,7 +413,8 @@ public enum ProjectionEngine {
                 for s in Set(byStatement.keys).union([firstStmt]).sorted() {
                     running += byStatement[s] ?? 0
                     guard running < 0 else { continue }
-                    let d = dueDate(after: s)
+                    // A due date moved back to a business day can be before today when the statement closes today.
+                    let d = max(dueDate(after: s), today)
                     if d <= through { items.append(cardPayment(card, payer, d, -running, "Pays the statement closing \(s.short)")) }
                     running = 0
                 }
