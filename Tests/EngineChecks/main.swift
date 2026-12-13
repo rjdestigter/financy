@@ -342,6 +342,20 @@ run("MortgageChecks.propertyTaxCarried") { MortgageChecks().propertyTaxCarried()
 run("MortgageChecks.prepayment") { MortgageChecks().prepayment() }
 run("MortgageChecks.splitsRecordedPayments") { MortgageChecks().splitsRecordedPayments() }
 run("MortgageChecks.knownDifferencePayoffByLumpSum") { MortgageChecks().knownDifferencePayoffByLumpSum() }
+run("ReceiptChecks.addsUpToTheCent") { try ReceiptChecks().addsUpToTheCent() }
+run("ReceiptChecks.matchesWithinItsDays") { ReceiptChecks().matchesWithinItsDays() }
+run("ReceiptChecks.matchesTheAmountAndStore") { ReceiptChecks().matchesTheAmountAndStore() }
+run("ReceiptChecks.waitsForTheStatement") { ReceiptChecks().waitsForTheStatement() }
+run("ReceiptChecks.splitsIntoLinesAndCategories") { ReceiptChecks().splitsIntoLinesAndCategories() }
+run("ReceiptChecks.taxesCountUnderTheRowsCategory") { ReceiptChecks().taxesCountUnderTheRowsCategory() }
+run("ReceiptChecks.refund") { ReceiptChecks().refund() }
+run("ReceiptChecks.returnAndBuy") { ReceiptChecks().returnAndBuy() }
+run("ReceiptChecks.couponLine") { ReceiptChecks().couponLine() }
+run("ReceiptChecks.itemsBoughtAndPrices") { ReceiptChecks().itemsBoughtAndPrices() }
+run("ReceiptChecks.readTwiceIsAddedOnce") { ReceiptChecks().readTwiceIsAddedOnce() }
+run("ReceiptChecks.knownDifferenceSecondPurchaseSameStoreDayAndTotal") { ReceiptChecks().knownDifferenceSecondPurchaseSameStoreDayAndTotal() }
+run("ReceiptChecks.knownDifferenceCardDoesntBreakANameTie") { ReceiptChecks().knownDifferenceCardDoesntBreakANameTie() }
+run("ReceiptChecks.knownDifferenceCouponCountsAsSpending") { ReceiptChecks().knownDifferenceCouponCountsAsSpending() }
 run("PayrollTests.matchesTheStatements") { PayrollTests().matchesTheStatements() }
 run("PayrollTests.filesAndForecasts") { try PayrollTests().filesAndForecasts() }
 run("PayrollTests.earlierPaysAreForecast") { try PayrollTests().earlierPaysAreForecast() }
