@@ -79,12 +79,12 @@ extension AppData {
                 problems.append("“\(name)” needs a kind: one of \(AssistantTools.payItemKinds.joined(separator: ", ")).")
                 continue
             }
-            let amount: Cents?, toDate: Cents?
-            do { (amount, toDate) = (try optionalCents(x["amount"], "amount"), try optionalCents(x["yearToDate"], "yearToDate")) } catch {
-                problems.append("“\(name)” needs its amount in dollars, e.g. 1250.00.")
-                continue
-            }
-            items.append(PayItem(name: name, kind: kind, amount: abs(amount ?? 0), yearToDate: toDate.map(abs),
+            // The amount is required (0 when only a year-to-date figure is shown); the year-to-date figure isn't.
+            let unread = "“\(name)” needs its amount in dollars, e.g. 1250.00."
+            let toDate: Cents?
+            do { toDate = try optionalCents(x["yearToDate"], "yearToDate") } catch { problems.append(unread); continue }
+            guard let amount = cents(x["amount"]) else { problems.append(unread); continue }
+            items.append(PayItem(name: name, kind: kind, amount: abs(amount), yearToDate: toDate.map(abs),
                                  hours: (x["hours"] as? NSNumber)?.doubleValue))
         }
         if !problems.isEmpty { throw AssistantError(problems.joined(separator: " ")) }

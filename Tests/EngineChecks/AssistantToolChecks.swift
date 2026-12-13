@@ -494,6 +494,13 @@ struct AssistantToolChecks {
                 expect(encoded(copy) == encoded(d), "\(tool) refused, so nothing changed")
             }
         }
+        // A pay item with no amount is refused, not taken as zero.
+        for missing in [["name": "CPP", "kind": "cpp", "amount": NSNull()], ["name": "CPP", "kind": "cpp"]] as [[String: Any]] {
+            var copy = d
+            let m = call(&copy, "add_pay_statement", ["employer": "Prairie Ridge Engineering", "payDate": "2026-11-30", "net": 1_000.0,
+                                                      "items": [["name": "Regular", "kind": "earning", "amount": 1_000.0], missing]])
+            expect(m.refusal != nil && encoded(copy) == encoded(d), "a CPP line with no amount: \(m.answer?.text ?? "")")
+        }
         // An optional amount that can't be read is refused, not taken as one that wasn't given.
         var withPay = withSwitches(Demo.make(today: today), reading: false, acting: true)
         _ = call(&withPay, "set_tax_details", ["extraRRSP": 100.0])
