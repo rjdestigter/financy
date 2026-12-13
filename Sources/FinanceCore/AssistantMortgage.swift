@@ -326,11 +326,7 @@ extension AppData {
         // A scheduled item that was this payment gives way to the mortgage's own, with what was tied to it.
         let same = samePayment(as: r, from: payFrom.id, today: today)
         let gone = Set(same.map(\.id))
-        rules.removeAll { gone.contains($0.id) }
-        for i in transactions.indices where transactions[i].ruleID.map(gone.contains) ?? false {
-            transactions[i].ruleID = nil
-            transactions[i].fulfills = nil
-        }
+        deleteRules(gone)
         var texts = r.paymentText.map { [$0.lowercased()] } ?? []
         if texts.isEmpty { texts = same.flatMap(\.matchText).filter { !$0.isEmpty } }
 
