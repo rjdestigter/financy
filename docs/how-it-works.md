@@ -47,7 +47,9 @@ Paths are from the repository's top folder.
     bills and fixed costs (planned from bills, the mortgage, your pay, or regular scheduled payments that make up three
     quarters or more of its plan, or any at all with no plan), set aside (irregular categories), or day to day. A past
     month judges that on the plan in place then (`standingPlan`), so a later plan doesn't move it; this month and later
-    judge it on today's plan. A plan for one month alone doesn't count. A plan set on a day-to-day category keeps it
+    judge it on today's plan. A plan for one month alone doesn't count. A kept section (`Category.budgetKind`, set by
+    moving it or by `setBasePlan` below) is one setting for every month, so it can still move a past month (#178).
+    A plan set on a day-to-day category keeps it
     there, though what's scheduled in it now makes up most of the plan (`AppData.setBasePlan`). Settings › Categories'
     **Monthly budget** sets it the same way, from this month on (`AppData.setMonthlyBudget`). The Budget screen's
     **Add a category** adds one with its plan as one change (`AppData.addCategory(_:under:plan:from:)`), through
