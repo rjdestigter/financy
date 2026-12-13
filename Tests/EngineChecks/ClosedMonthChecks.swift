@@ -1,0 +1,360 @@
+import Foundation
+import FinanceCore
+
+/// A closed month's Budget stays as it was when you change a plan. Plans keep their past in `planHistory`, but only
+/// when the change goes through `AppData.setBasePlan`; changes that went around it moved past months (#126, #156).
+/// These run every way the engine changes a plan, one at a time on a fresh copy of one household, and hold each past
+/// month's Budget to what it was before: its plans and who shares them, where each category shows, and what's yours to
+/// spend. Where it moves today, the check is named "known difference" and pins what happens, so the fix changes it.
+/// Made-up households only.
+///
+/// The actions, and the engine functions the app's buttons call:
+/// - a plan from this month on, or for this month only: `setPlan`;
+/// - Plan less and covering: `planLess`, `cover`;
+/// - Build your budget: `BudgetEngine.suggestions` and `BudgetEngine.apply` (which plans with `replacePlans`);
+/// - Remove from budget: `removeFromBudget`; Clear my budget: `clearDayToDayPlans`;
+/// - Settings › Categories' Monthly budget: `setMonthlyBudget`;
+/// - merging two categories: `mergeCategory`.
+///
+/// Not here: closing a month (`closeMonth`) and covering into a past month change that month on purpose, and moving a
+/// category to another part of the Budget (`setBudgetKind`) isn't a plan.
+///
+/// Known differences, pinned as they are today: merging categories (#166), where a past month shows a category judged
+/// on today's plan (#170), and Build's new Cushion planned in every month (#171).
+///
+/// Rules already pinned elsewhere, so not copied here: what one plan change does to this month and later
+/// (`BudgetPlanChecks`, `SettingsPlanChecks`, `ClearBudgetChecks`), and a lowered plan keeping its category day to day
+/// in this month (#126, `SettingsPlanChecks.dayToDayStaysDayToDay`).
+struct ClosedMonthChecks {
+    /// The 7th of December: September, October and November are past, and closed.
+    let today = Day(2026, 12, 7)
+    let sep = Day(2026, 9, 1), oct = Day(2026, 10, 1), nov = Day(2026, 11, 1), dec = Day(2026, 12, 1)
+    var past: [Day] { [sep, oct, nov] }
+
+    struct Household {
+        var data: AppData
+        var groceries, takeout, home, cleaning, hardware, gifts, gym, phone: UUID
+    }
+
+    /// Since September:
+    /// - Groceries $600, then $700 from October;
+    /// - Takeout $200;
+    /// - Home $300, then $350 from November, planned as a whole: Cleaning and Hardware inside it have no plan of their
+    ///   own;
+    /// - Gifts planned for November only, at $150;
+    /// - Gym $100, with a $60 membership on the 1st that makes up most of it but not three quarters, so it's day to day
+    ///   (#126's rule);
+    /// - Phone, a $80 bill on the 5th with no plan, so it's Bills and fixed.
+    ///
+    /// Pay is $4,000 on the 15th, and rent $2,000 on the 1st. Each past month has its pay, rent, the membership, the
+    /// phone bill and some spending. October's groceries went $50 over, covered from Takeout. Each month was closed,
+    /// its leftover going into the next.
+    func household() -> Household {
+        let start = sep
+        let chq = Account(name: "Chequing", kind: .chequing, balance: 600_000, balanceDate: today)
+        var d = AppData(accounts: [chq], categories: [
+            FinanceCore.Category(name: "Groceries", group: "Groceries", monthlyBudget: 60_000),
+            FinanceCore.Category(name: "Takeout", group: "Takeout", monthlyBudget: 20_000),
+            FinanceCore.Category(name: "Home", group: "Home", monthlyBudget: 30_000),
+            FinanceCore.Category(name: "Gifts", group: "Gifts"),
+            FinanceCore.Category(name: "Gym", group: "Gym", monthlyBudget: 10_000),
+            FinanceCore.Category(name: "Phone", group: "Phone"),
+            FinanceCore.Category(name: "Rent", group: "Rent"),
+            FinanceCore.Category(name: "Salary", group: "Salary", isIncome: true)])
+        func id(_ n: String) -> UUID { d.categories.first { $0.name == n }!.id }
+        let cleaning = d.addCategory(name: "Cleaning", under: id("Home"))!
+        let hardware = d.addCategory(name: "Hardware", under: id("Home"))!
+        // Plans changed the way the Budget changes them, so each month keeps its own.
+        d.setPlan(id("Groceries"), to: 70_000, month: oct, onlyThisMonth: false)
+        d.setPlan(id("Home"), to: 35_000, month: nov, onlyThisMonth: false)
+        d.setPlan(id("Gifts"), to: 15_000, month: nov, onlyThisMonth: true)
+
+        func monthly(_ day: Int) -> Schedule { Schedule(.monthly(.day(day)), start: start) }
+        let pay = RecurringRule(name: "Pay", direction: .income, amount: .fixed(400_000), schedule: monthly(15),
+                                accountID: chq.id, categoryID: id("Salary"))
+        let gym = RecurringRule(name: "Gym membership", direction: .expense, amount: .fixed(6_000), schedule: monthly(1),
+                                accountID: chq.id, categoryID: id("Gym"))
+        let phone = RecurringRule(name: "Phone", direction: .expense, amount: .fixed(8_000), schedule: monthly(5),
+                                  accountID: chq.id, categoryID: id("Phone"))
+        let rent = RecurringRule(name: "Rent", direction: .expense, amount: .fixed(200_000), schedule: monthly(1),
+                                 accountID: chq.id, categoryID: id("Rent"))
+        d.rules = [pay, gym, phone, rent]
+
+        func paid(_ m: Day, _ day: Int, _ payee: String, _ amount: Cents, _ category: UUID, rule: UUID? = nil) {
+            let on = Day(m.year, m.month, day)
+            d.transactions.append(Transaction(accountID: chq.id, date: on, payee: payee, amount: amount, categoryID: category,
+                                              ruleID: rule, fulfills: rule == nil ? nil : on))
+        }
+        for (i, m) in past.enumerated() {
+            paid(m, 15, "Pay", 400_000, id("Salary"), rule: pay.id)
+            paid(m, 1, "Gym membership", -6_000, id("Gym"), rule: gym.id)
+            paid(m, 5, "Phone", -8_000, id("Phone"), rule: phone.id)
+            paid(m, 1, "Rent", -200_000, id("Rent"), rule: rent.id)
+            paid(m, 9, "Grocer", -[55_000, 75_000, 65_000][i], id("Groceries"))
+            paid(m, 12, "Pizza place", -4_500, id("Takeout"))
+            paid(m, 20, "Hardware store", -(8_000 + 1_000 * i), hardware)
+            paid(m, 22, "Cleaning supplies", -2_500, cleaning)
+        }
+        paid(nov, 25, "Gift shop", -12_000, id("Gifts"))
+
+        // October's groceries went $50 over, covered from Takeout.
+        d.cover(id("Groceries"), amount: 5_000, in: oct, from: .category(id("Takeout")))
+        // Each past month closed, the way the Budget closes one: what was left goes into the next month.
+        for m in past {
+            let left = BudgetEngine.month(d, projection: forecast(d), month: m).left
+            d.closeMonth(m, leftover: left, to: .nextMonth, label: "Next month")
+        }
+
+        return Household(data: d, groceries: id("Groceries"), takeout: id("Takeout"), home: id("Home"), cleaning: cleaning,
+                         hardware: hardware, gifts: id("Gifts"), gym: id("Gym"), phone: id("Phone"))
+    }
+
+    func forecast(_ d: AppData) -> Projection { ProjectionEngine.project(d, today: today, months: 3) }
+    func budget(_ d: AppData, _ m: Day) -> BudgetMonth { BudgetEngine.month(d, projection: forecast(d), month: m) }
+
+    // MARK: - What a past month shows
+
+    /// A month's Budget, as far as a plan can move it.
+    struct Seen: Equatable {
+        /// Each category's own plan, Bills and fixed included.
+        var planned: [UUID: Cents] = [:]
+        /// Each plan on the day-to-day list, by the category it's set on: the categories sharing it, it first.
+        var shares: [UUID: [UUID]] = [:]
+        /// Where each category shows.
+        var kinds: [UUID: BudgetKind] = [:]
+        var yoursToSpend: Cents = 0
+    }
+
+    func seen(_ d: AppData, _ m: Day) -> Seen {
+        let b = budget(d, m)
+        var s = Seen(yoursToSpend: b.yoursToSpend)
+        for n in b.allNodes {
+            s.planned[n.id] = n.ownPlanned
+            s.kinds[n.id] = n.kind
+        }
+        for e in b.inBudget { s.shares[e.id] = e.categories }
+        return s
+    }
+
+    func seenPast(_ d: AppData) -> [Day: Seen] { Dictionary(uniqueKeysWithValues: past.map { ($0, seen(d, $0)) }) }
+
+    /// What moved in the past months, in words: "2026-09-01 Phone: Bills and fixed, now Day to day". Names come from the
+    /// household before the change and after it, so a category merged away, or one added, still has one.
+    func moved(_ before: [Day: Seen], _ after: [Day: Seen], names: AppData...) -> [String] {
+        func name(_ id: UUID) -> String { names.lazy.compactMap { $0.category(id)?.name }.first ?? "\(id)" }
+        func list(_ ids: [UUID]?) -> String { ids.map { $0.map(name).joined(separator: "+") } ?? "no plan" }
+        var out: [String] = []
+        for m in past {
+            let a = before[m] ?? Seen(), b = after[m] ?? Seen()
+            let ids = Set(a.planned.keys).union(b.planned.keys).union(a.shares.keys).union(b.shares.keys)
+            for c in ids.sorted(by: { name($0) < name($1) }) {
+                if a.kinds[c] != b.kinds[c] {
+                    out.append("\(m) \(name(c)): \(a.kinds[c]?.label ?? "not shown"), "
+                               + "now \(b.kinds[c]?.label ?? "not shown")")
+                }
+                if a.planned[c] != b.planned[c] {
+                    out.append("\(m) \(name(c)): planned \(a.planned[c].map(String.init) ?? "not shown"), "
+                               + "now \(b.planned[c].map(String.init) ?? "not shown")")
+                }
+                if a.shares[c] != b.shares[c] {
+                    out.append("\(m) \(name(c)): \(list(a.shares[c])), now \(list(b.shares[c]))")
+                }
+            }
+            if a.yoursToSpend != b.yoursToSpend {
+                out.append("\(m) yours to spend: \(a.yoursToSpend), now \(b.yoursToSpend)")
+            }
+        }
+        return out
+    }
+
+    /// Runs `change` on a fresh copy of the household and says what it moved in the past months. It has to move
+    /// December, or it didn't plan anything.
+    func movedBy(_ change: (inout Household) -> Void, line: UInt = #line) -> [String] {
+        let h = household()
+        var after = h
+        change(&after)
+        expect(seen(h.data, dec) != seen(after.data, dec), "the change at line \(line) didn't move December")
+        return moved(seenPast(h.data), seenPast(after.data), names: h.data, after.data)
+    }
+
+    // MARK: - Checks
+
+    /// The household is what it says: each past month has its own plans, a group shares one plan, Gifts is planned in
+    /// November only, Gym is day to day and Phone is Bills and fixed. So the other checks hold something that can move.
+    func householdIsAsSaid() {
+        let h = household()
+        let s = seenPast(h.data)
+        func planned(_ c: UUID) -> [Cents?] { past.map { s[$0]?.planned[c] } }
+        expect(planned(h.groceries) == [60_000, 75_000, 70_000],
+               "Groceries, with October's $50 covered: \(planned(h.groceries))")
+        expect(planned(h.takeout) == [20_000, 15_000, 20_000], "Takeout, which covered it: \(planned(h.takeout))")
+        expect(planned(h.home) == [30_000, 30_000, 35_000], "Home: \(planned(h.home))")
+        expect(past.allSatisfy { s[$0]?.shares[h.home] == [h.home, h.cleaning, h.hardware] }, "Home is planned as a whole")
+        expect(planned(h.gifts) == [0, 0, 15_000] && past.map { s[$0]?.shares[h.gifts] != nil } == [false, false, true],
+               "Gifts is planned in November only: \(planned(h.gifts))")
+        expect(past.allSatisfy { s[$0]?.kinds[h.gym] == .dayToDay } && planned(h.gym) == [10_000, 10_000, 10_000],
+               "Gym is day to day at $100")
+        expect(past.allSatisfy { s[$0]?.kinds[h.phone] == .fixed } && planned(h.phone) == [8_000, 8_000, 8_000],
+               "Phone is a bill at $80")
+        // Closed, so each month ends on plan: what was yours to spend is what was spent day to day.
+        for m in past {
+            let b = budget(h.data, m)
+            expect(h.data.isClosed(m) && b.left == 0 && b.yoursToSpend == b.dayToDaySpent && b.yoursToSpend > 0,
+                   "\(m): \(b.left) \(b.yoursToSpend)")
+        }
+        expect(!h.data.isClosed(dec), "December is open")
+    }
+
+    /// A plan from this month on: raised, lowered, taken to nothing, and set on a category planned before only for one
+    /// month. Gym lowered to $70, where its $60 membership is more than three quarters of it, stays day to day (#126),
+    /// in December and in the months before. A bill's plan raised is the known difference below.
+    func planFromThisMonthOn() {
+        expect(movedBy { h in
+            h.data.setPlan(h.groceries, to: 80_000, month: dec, onlyThisMonth: false)
+            h.data.setPlan(h.takeout, to: 0, month: dec, onlyThisMonth: false)
+            h.data.setPlan(h.home, to: 25_000, month: dec, onlyThisMonth: false)
+            h.data.setPlan(h.cleaning, to: 5_000, month: dec, onlyThisMonth: false)
+            h.data.setPlan(h.gifts, to: 5_000, month: dec, onlyThisMonth: false)
+            h.data.setPlan(h.gym, to: 7_000, month: dec, onlyThisMonth: false)
+        } == [])
+        var h = household()
+        h.data.setPlan(h.gym, to: 7_000, month: dec, onlyThisMonth: false)
+        expect(budget(h.data, dec).allNodes.first { $0.id == h.gym }?.kind == .dayToDay, "Gym stays day to day in December")
+    }
+
+    /// A plan for this month only, Phone's included: it changes December and nothing before it.
+    func planOnlyThisMonth() {
+        expect(movedBy { h in
+            for (c, amount) in [(h.groceries, 90_000), (h.takeout, 0), (h.home, 40_000), (h.hardware, 10_000),
+                                (h.gifts, 20_000), (h.gym, 6_500), (h.phone, 20_000)] {
+                h.data.setPlan(c, to: amount, month: dec, onlyThisMonth: true)
+            }
+        } == [])
+    }
+
+    /// Plan less takes this month's plans down for this month only, and covering moves money between this month's
+    /// plans, or from next month's: neither reaches back.
+    func planLessAndCovering() {
+        expect(movedBy { h in
+            let b = budget(h.data, dec)
+            expect(!h.data.planLess(20_000, in: dec, envelopes: b.envelopes).isEmpty, "Plan less took something off")
+        } == [])
+        expect(movedBy { h in
+            h.data.cover(h.gym, amount: 3_000, in: dec, from: .category(h.takeout))
+            h.data.cover(h.groceries, amount: 5_000, in: dec, from: .nextMonth)
+        } == [])
+    }
+
+    /// Build your budget from December, with no cushion: each suggestion's plan goes on its category, and the
+    /// categories inside Home are planned as part of it.
+    func buildPlans() {
+        expect(movedBy { h in
+            let s = BudgetEngine.suggestions(h.data, projection: forecast(h.data), month: dec)
+            expect(Set(s.map(\.id)) == [h.groceries, h.takeout, h.home, h.gifts, h.gym], "\(s.map(\.category.name))")
+            BudgetEngine.apply(s.map { ($0, $0.typical) }, cushion: 0, from: dec, to: &h.data)
+        } == [])
+    }
+
+    /// Build your budget with a cushion when there's already a Cushion category: its plan goes through `replacePlans`
+    /// like the others, so the months before keep the cushion they had.
+    func buildPlansWithACushionThere() {
+        // Added, then built: the snapshot is taken with the Cushion there, so only Build is checked.
+        var h = household()
+        let id = h.data.addCategory("Cushion", under: nil, plan: 5_000, from: oct)!
+        h.data.setBudgetKind(id, .dayToDay)
+        let before = seenPast(h.data)
+        let s = BudgetEngine.suggestions(h.data, projection: forecast(h.data), month: dec).filter { $0.id != id }
+        BudgetEngine.apply(s.map { ($0, $0.typical) }, cushion: 10_000, from: dec, to: &h.data)
+        expect(moved(before, seenPast(h.data), names: h.data) == [], "\(moved(before, seenPast(h.data), names: h.data))")
+        expect(before[sep]?.planned[id] == 0 && before[oct]?.planned[id] == 5_000, "the Cushion planned from October")
+        expect(seen(h.data, dec).planned[id] == 10_000, "and $100 from December")
+    }
+
+    /// Remove from budget, on each category with a plan of its own: a group planned as a whole among them, and Gym,
+    /// which stays day to day.
+    func removeFromBudget() {
+        for pick in [\Household.groceries, \.takeout, \.home, \.gym] {
+            expect(movedBy { h in h.data.removeFromBudget(h[keyPath: pick], from: dec) } == [], "\(pick)")
+        }
+    }
+
+    /// Clear my budget takes every day-to-day plan to nothing from December: Gym stays day to day, and Gifts, planned
+    /// in November only, keeps November's plan.
+    func clearMyBudget() {
+        expect(movedBy { h in
+            let cleared = h.data.clearDayToDayPlans(from: dec)
+            expect(Set(cleared) == [h.groceries, h.takeout, h.home, h.gym],
+                   "cleared \(cleared.compactMap { h.data.category($0)?.name })")
+        } == [])
+    }
+
+    /// Settings › Categories' Monthly budget plans from this month on, as the Budget does (#156): raised, lowered,
+    /// taken to nothing, and Gym lowered to $50, below its membership, which stays day to day.
+    func settingsMonthlyBudget() {
+        expect(movedBy { h in
+            h.data.setMonthlyBudget(h.groceries, to: 65_000, today: today)
+            h.data.setMonthlyBudget(h.takeout, to: 0, today: today)
+            h.data.setMonthlyBudget(h.home, to: 40_000, today: today)
+            h.data.setMonthlyBudget(h.gifts, to: 3_000, today: today)
+            h.data.setMonthlyBudget(h.gym, to: 5_000, today: today)
+        } == [])
+    }
+
+    /// Known difference, see #166: merging Takeout into Groceries adds Takeout's plan to Groceries' plan from this month
+    /// on, but leaves Takeout's past behind. September, before Groceries' plan changed, shows Groceries' own $600 for
+    /// both, not $800, while Takeout's $45 pizza now counts against it. October and November do show both plans
+    /// ($750 + $150 with October's covering, $900), because Groceries' plan in them is the plan it has now. Pinned as it
+    /// is today: when it's fixed, September plans $800 and this check changes.
+    func knownDifferenceMerging() {
+        let h = household()
+        var after = h.data
+        after.mergeCategory(h.takeout, into: h.groceries)
+        let before = seenPast(h.data), now = seenPast(after)
+        let both = past.map { m in before[m].map { ($0.planned[h.groceries] ?? 0) + ($0.planned[h.takeout] ?? 0) } }
+        expect(both == [80_000, 90_000, 90_000], "both plans before: \(both)")
+        expect(past.map { now[$0]?.planned[h.groceries] } == [60_000, 90_000, 90_000],
+               "Groceries after: \(past.map { now[$0]?.planned[h.groceries] })")
+        let want = ["2026-09-01 Takeout: Day to day, now not shown", "2026-09-01 Takeout: planned 20000, now not shown",
+                    "2026-09-01 Takeout: Takeout, now no plan",
+                    "2026-10-01 Groceries: planned 75000, now 90000", "2026-10-01 Takeout: Day to day, now not shown",
+                    "2026-10-01 Takeout: planned 15000, now not shown", "2026-10-01 Takeout: Takeout, now no plan",
+                    "2026-11-01 Groceries: planned 70000, now 90000", "2026-11-01 Takeout: Day to day, now not shown",
+                    "2026-11-01 Takeout: planned 20000, now not shown", "2026-11-01 Takeout: Takeout, now no plan"]
+        expect(moved(before, now, names: h.data) == want, "\(moved(before, now, names: h.data))")
+    }
+
+    /// Known difference, see #170: where a past month shows a category is judged on the plan it has now
+    /// (`AppData.budgetKind` reads `monthlyBudget`), not the plan that month had. Phone, an $80 bill with no plan, is
+    /// Bills and fixed in every past month. Planned at $200 from December, in Settings or on the Budget, the bill is now
+    /// less than three quarters of the plan, so September to November show it under Day to day at their own plan, $0,
+    /// and what was yours to spend in each goes up by the $80. Pinned as it is today: when it's fixed, the past months
+    /// stay as they were and this check changes.
+    func knownDifferenceKindOnTodaysPlan() {
+        let h = household()
+        let yours = past.map { seenPast(h.data)[$0]!.yoursToSpend }
+        let want = zip(past, yours).flatMap { m, y in
+            ["\(m) Phone: Bills and fixed, now Day to day", "\(m) Phone: planned 8000, now 0",
+             "\(m) yours to spend: \(y), now \(y + 8_000)"]
+        }
+        let settings = movedBy { h in h.data.setMonthlyBudget(h.phone, to: 20_000, today: today) }
+        let budget = movedBy { h in h.data.setPlan(h.phone, to: 20_000, month: dec, onlyThisMonth: false) }
+        expect(settings == want, "\(settings)")
+        expect(budget == want, "\(budget)")
+    }
+
+    /// Known difference, see #171: Build your budget with a cushion, when there's no Cushion category yet, adds one with
+    /// its plan set straight on `monthlyBudget`, so it's planned in every month, the closed ones too. September to
+    /// November each get a $100 Cushion plan they never had. Pinned as it is today: when it's fixed, the Cushion is
+    /// planned from December and this check changes.
+    func knownDifferenceNewCushion() {
+        let got = movedBy { h in
+            let s = BudgetEngine.suggestions(h.data, projection: forecast(h.data), month: dec)
+            BudgetEngine.apply(s.map { ($0, $0.typical) }, cushion: 10_000, from: dec, to: &h.data)
+        }
+        let want = past.flatMap { m in
+            ["\(m) Cushion: not shown, now Day to day", "\(m) Cushion: planned not shown, now 10000",
+             "\(m) Cushion: no plan, now Cushion"]
+        }
+        expect(got == want, "\(got)")
+    }
+}
