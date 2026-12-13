@@ -337,6 +337,21 @@ struct ClosedMonthChecks {
         expect(phone?.kind == .dayToDay && phone?.ownPlanned == 20_000, "December: \(String(describing: phone?.kind))")
     }
 
+    /// The other way (#170): Gym lowered to $70 from December stays day to day because it's kept there (#126). Undone
+    /// with "Where Financy puts it", December is judged on the $70, which its $60 membership makes up most of, so it
+    /// moves to Bills and fixed. September to November, judged on their $100, stay day to day.
+    func keptPlacementUndone() {
+        let got = movedBy { h in
+            h.data.setPlan(h.gym, to: 7_000, month: dec, onlyThisMonth: false)
+            h.data.setBudgetKind(h.gym, nil)
+        }
+        expect(got == [], "\(got)")
+        var h = household()
+        h.data.setPlan(h.gym, to: 7_000, month: dec, onlyThisMonth: false)
+        h.data.setBudgetKind(h.gym, nil)
+        expect(budget(h.data, dec).allNodes.first { $0.id == h.gym }?.kind == .fixed, "Gym is Bills and fixed in December")
+    }
+
     /// Build your budget with a cushion when there's no Cushion category yet (#171): the new Cushion is planned from
     /// December, so the months before plan nothing for it. Like any category added from the Budget, it's listed in
     /// September to November too, as day to day at $0, with no plan: those months move just as they would if the
