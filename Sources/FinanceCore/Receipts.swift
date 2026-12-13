@@ -253,7 +253,9 @@ extension AppData {
         // Its products join the catalogue now, so they show before the statement arrives.
         _ = lineItems(for: r)
         var list = receipts ?? []
-        if let i = list.firstIndex(where: { $0.receipt.isSameReceipt(as: r) }) {
+        // The same printed time picks the copy first; only then the lines, which a misread can make alike.
+        let sameTime = list.firstIndex { r.time != nil && $0.receipt.key == r.key && $0.receipt.time == r.time }
+        if let i = sameTime ?? list.firstIndex(where: { $0.receipt.isSameReceipt(as: r) }) {
             // A copy without the time keeps the one known, so a later order alike still tells them apart.
             var copy = r
             if copy.time == nil { copy.time = list[i].receipt.time }

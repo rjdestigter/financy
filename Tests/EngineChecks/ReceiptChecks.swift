@@ -499,6 +499,17 @@ struct ReceiptChecks {
         expect(k.data.addReceipt(untimed, fileName: "rescan.json") == .updated(k1) && k.data.receipts?.first?.receipt.time == "08:12")
         expect(k.data.addReceipt(again, fileName: "again.json") == .matched(k2) && k.data.receipts?.count == 2)
 
+        // An untimed coffee first, then a 15:40 one misread as "LG C0FFEE". Read again at 15:40 with the text right,
+        // it fits both by its lines, and the one with the same time is replaced, not the untimed one.
+        var m = household()
+        let m1 = row(&m, "TIM HORTONS #4410", -578, on: dec7)
+        let m2 = row(&m, "TIM HORTONS #4410", -578, on: dec7)
+        var misread = again
+        misread.lines[0].text = "LG C0FFEE"
+        expect(m.data.addReceipt(untimed, fileName: "untimed.json") == .matched(m1))
+        expect(m.data.addReceipt(misread, fileName: "misread.json") == .matched(m2))
+        expect(m.data.addReceipt(again, fileName: "again.json") == .updated(m2))
+        expect(m.data.receipts?.map(\.fileName) == ["untimed.json", "again.json"], "\(m.data.receipts?.map(\.fileName) ?? [])")
     }
 
     /// Money is conserved with two purchases alike: each row's lines cover it, and what counts by category across both
