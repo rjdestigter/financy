@@ -893,9 +893,10 @@ extension AppData {
         // Take-home pay with no job behind it: its tax is off already, so it only sets the bracket the rest falls in.
         var settledPay = taxable
         let takeHomeRules = takeHomePayIDs
-        var pensionTaxed = Dictionary(plan.pensions.map { ($0.name, (taxed: $0.taxable, pension: $0.isPension)) }, uniquingKeysWith: { a, _ in a })
-        for pen in plan.partner?.pensions ?? [] where pensionTaxed[plan.partnerItem(pen.name)] == nil {
-            pensionTaxed[plan.partnerItem(pen.name)] = (pen.taxable, pen.isPension)
+        // Plan incomes by the start of their items' ids, yours and your partner's, whatever they're named.
+        var pensionTaxed: [String: (taxed: Bool, pension: Bool)] = [:]
+        for pen in plan.pensions + (plan.partner?.pensions ?? []) {
+            pensionTaxed["retire|\(RetirementForecastState.planIncomeKey(pen.id))|"] = (pen.taxable, pen.isPension)
         }
         let ruleOwners = Dictionary(self.rules.map { ($0.id, $0.owner) }, uniquingKeysWith: { a, _ in a })
         let byID = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -951,7 +952,8 @@ extension AppData {
                     sold = it
                 } else if it.id.hasPrefix("retire|HomeSale|") {
                     proceeds = it
-                } else if let kind = pensionTaxed[it.name], it.amount > 0 {
+                } else if it.id.hasPrefix("retire|pension|"), let kind = pensionTaxed[String(it.id.prefix("retire|pension|".count + 37))],
+                          it.amount > 0 {
                     years[i].pensions += real
                     if kind.taxed { taxable[i][who] += Double(real) }
                     if kind.pension { pensionIncome[i][who] += Double(real) }

@@ -211,6 +211,47 @@ struct RetirementTests {
     }
 
     /// A plan stays in the data file, and an older file without one still opens.
+    /// A plan income counts the same whatever it's called: named like CPP, OAS or the rent after a home sale, or the
+    /// same as another income (#218).
+    func planIncomeNames() {
+        let auto = AutoPlanChecks()
+        func year(_ incomes: [(String, Cents, Bool)]) -> (y: RetirementYear, p: Projection) {
+            var d = Seed.blank(today: auto.today)
+            let chq = d.accounts[0].id
+            d.accounts[0].balance = 50_000_000
+            d.accounts[0].balanceDate = auto.today
+            d.accounts[0].interestRate = 0
+            d.addLivingCosts(300_000, from: Day(2027, 1, 1), account: chq, today: auto.today)
+            var plan = RetirementPlan(birth: Day(1956, 1, 1), retireAge: 65, lifeExpectancy: 75, cppAt65: 1_200_000, cppStartAge: 65,
+                                      oasStartAge: 65, yearsInCanada: 40)
+            plan.inflation = 0
+            plan.pensions = incomes.map { name, annual, taxed in
+                var inc = RetirementIncome(name: name, annual: annual, fromAge: 65, taxable: taxed)
+                inc.pension = false
+                return inc
+            }
+            plan.moves = AutoMoves(cushion: 300_000)
+            d.retirement = plan
+            let (_, p, f) = auto.run(d)
+            return (f.years.first { $0.age == 72 }!, p)
+        }
+        func same(_ a: RetirementYear, _ b: RetirementYear) -> Bool {
+            a.total == b.total && a.pensions == b.pensions && a.rent == b.rent && a.spending == b.spending && a.tax == b.tax
+                && a.oas == b.oas && a.cpp == b.cpp && a.supplements == b.supplements
+        }
+        let base = year([("Rental income", 3_600_000, true)]).y
+        expect(base.pensions == 3_600_000 && base.tax > 0, "counted and taxed: \(base.pensions), \(base.tax)")
+        for name in ["Rent", "OAS", "CPP", "GIS", "Supplement"] {
+            let y = year([(name, 3_600_000, true)]).y
+            expect(same(y, base), "named \(name): \(y.pensions) in, \(y.rent) rent, \(y.tax) tax, against \(base.tax)")
+        }
+        // Two left with the default name, one taxed and one not, count as two with names of their own.
+        let named = year([("Teachers' pension", 3_600_000, true), ("Annuity", 1_200_000, false)])
+        let both = year([("Pension", 3_600_000, true), ("Pension", 1_200_000, false)])
+        expect(same(both.y, named.y), "two named Pension: \(both.y.pensions) in, \(both.y.tax) tax, against \(named.y.tax)")
+        expect(Set(both.p.items.map(\.id)).count == both.p.items.count, "each forecast item has an id of its own")
+    }
+
     func savesAndLoads() throws {
         var d = Seed.blank(today: Day(2026, 12, 5))
         d.retirement = RetirementPlan(birth: Day(1980, 6, 1), pensions: [RetirementIncome(name: "DB", annual: 1_000_000, fromAge: 65)])
