@@ -250,10 +250,10 @@ public enum Importer {
 
             var t = Transaction(accountID: acct.id, date: row.date, payee: row.description, amount: row.amount,
                                 bankBalance: row.balance, importHash: hash)
-            // The first rule that fits and says where it goes files it, as Re-apply does: one with nothing chosen yet
-            // is passed over (#209). A new name for the payee still comes from the first that fits.
+            // The first rule that fits and says where it goes files it, as Re-apply does. A new name for the payee
+            // comes from the first that fits.
             let fitting = data.payeeRules.filter { $0.matches(row.description, accountID: acct.id) }
-            if let pr = fitting.first(where: { $0.categoryID != nil || $0.isTransfer }) {
+            if let pr = fitting.first(where: \.files) {
                 t.categoryID = pr.categoryID
                 t.isTransfer = pr.isTransfer
             }
@@ -267,8 +267,7 @@ public enum Importer {
                           && abs($0.date.days(until: row.date)) <= 7 })
                 .min(by: { abs($0.date.days(until: row.date)) < abs($1.date.days(until: row.date)) }) {
                 replaced.insert(m.id)
-                // Filed by you (a category, or a transfer, which has none), it stays filed that way: the rule's
-                // filing counts only when you left it empty (#210).
+                // Filed by you (a category, or a transfer, which has none), it stays filed that way.
                 if m.categoryID != nil || m.isTransfer {
                     t.categoryID = m.categoryID
                     t.isTransfer = m.isTransfer || acct.kind == .mortgage
@@ -351,14 +350,9 @@ public enum Importer {
         return ImportOutcome(record: record, unknownAccounts: unknown.sorted())
     }
 
-    /// The account each account name in these rows goes to, by import key: the one whose key the name carries.
-    /// A key of digits alone (a card's or account's last four) counts only where it ends a number in the name, not
-    /// inside one: a card numbered 5200 1234 0000 5678 isn't the card ending in 1234 (#173). When the name carries
-    /// two accounts' keys the longer wins, being the more particular. Two as long go by the kind the name says
-    /// ("Checking 000-4440001", a card's number), and settle nothing when that doesn't pick one: which account
-    /// it is has to be said, not guessed. A key that fits two different names in the one file settles neither of
-    /// them: they are two accounts (two cards ending in the same digits, a chequing and a savings account under
-    /// one number). Rows that already say whose they are aren't looked at.
+    /// The account each account name in these rows goes to: the one whose import key it carries, the longer key first,
+    /// then the kind the name says. A tie left, or a key that fits two names in the file, settles nothing: which
+    /// account it is has to be said, not guessed. Rows that already say whose they are aren't looked at.
     static func owners(of rows: [ParsedRow], among accounts: [Account]) -> [String: UUID] {
         var out: [String: UUID] = [:]
         for name in Set(rows.filter { $0.accountID == nil }.map(\.accountText)) {

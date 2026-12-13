@@ -393,7 +393,7 @@ extension AppData {
             transactions[k].ruleID = rule
             transactions[k].fulfills = nominal
             if transactions[k].categoryID == nil { transactions[k].categoryID = r.categoryID }
-            transactions[k].needsReview = transactions[k].needsReview && !transactions[k].isFiled
+            transactions[k].stopReviewIfFiled()
             found = k; linked = true
         }
         guard let k = found else { return nil }
@@ -408,21 +408,20 @@ extension AppData {
             }
             transactions[k].lines = lines
             // Lines that each have a category file it, as when it's imported after the bill.
-            transactions[k].needsReview = transactions[k].needsReview && !transactions[k].isFiled
+            transactions[k].stopReviewIfFiled()
             return "Also matched \(when) to this bill and split it into the bill's \(lines.count) lines."
         }
         if paid == bill.total {
             guard t.lines != lines else { return nil }
             transactions[k].lines = lines
-            // Lines that each have a category file it, as when it's imported after the bill (#244).
-            transactions[k].needsReview = transactions[k].needsReview && !transactions[k].isFiled
+            transactions[k].stopReviewIfFiled()
             return "Also split \(when) into the bill's \(lines.count) lines."
         }
         let autoRecorded = t.isManual && (r.autoRecorded ?? []).contains(nominal)
         if autoRecorded {
             transactions[k].amount = -bill.total
             transactions[k].lines = lines
-            transactions[k].needsReview = transactions[k].needsReview && !transactions[k].isFiled
+            transactions[k].stopReviewIfFiled()
             return "Also corrected \(when), which was recorded from the estimate: \(Money.format(paid)) → \(Money.format(bill.total)), split into the bill's lines."
         }
         return "\(when.prefix(1).uppercased() + when.dropFirst()) was \(Money.format(paid)), not the bill's \(Money.format(bill.total)), so it's left as it is."

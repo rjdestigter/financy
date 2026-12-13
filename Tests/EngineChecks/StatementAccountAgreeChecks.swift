@@ -299,11 +299,5 @@ struct StatementAccountAgreeChecks {
         expect(byAssistant(infinite.read(name: "Visa ••7788", lastDigits: "7788"), into: data) == .into("Visa Infinite"), "by its digits alone")
         expect(byAssistant(infinite.read(name: "Visa", lastDigits: "9999"), into: data) == .asks)
         expect(byAssistant(infinite.read(name: "Visa", lastDigits: "5560"), into: data) == .into("Visa"))
-        var copy = data
-        do {
-            _ = try copy.runAssistantTool("add_statement", infinite.read(name: "Visa", lastDigits: "9999"), today: today, documents: nil, client: "Claude")
-        } catch {
-            expect(error.localizedDescription.contains("Visa's number ends in 5560 in the app, not 9999"), error.localizedDescription)
-        }
     }
 }

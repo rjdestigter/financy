@@ -128,9 +128,8 @@ extension AppData {
     }
 
     /// The account in the app with that name, or else the only one of that kind ending in those digits: how a
-    /// statement or `add_account` finds one that's there. A name whose account ends in other digits goes by the
-    /// digits instead, or is refused when they don't pick out one. `nameField` and `digitsField` are what the tool's
-    /// arguments call them, for its refusals. Nil when there's none.
+    /// statement or `add_account` finds one that's there. A name whose number ends in other digits defers to the
+    /// digits. `nameField` and `digitsField` name the tool's arguments in its refusals. Nil when there's none.
     func existingAccount(named name: String, kind: AccountKind, lastDigits: String?, nameField: String = "account.name",
                          digitsField: String = "account.lastDigits") throws -> Account? {
         let key = Catalog.key(name)
@@ -141,11 +140,12 @@ extension AppData {
             guard found.kind == kind else {
                 throw AssistantError("\(found.name) is \(found.kind.label.lowercased()) in the app, not \(kind.label.lowercased()). Give the kind it has, or another name if this is a different account. Nothing was added.")
             }
-            // Its number ends in other digits: the digits say which account it is, as a bank's file would (#174).
+            // Its number ends in other digits: the digits say which account it is, as a bank's file would.
             if let digits, let own = AppData.ending(found.importKey) ?? AppData.ending(found.name), own != digits {
                 let near = accounts.filter { $0.kind == kind && ends($0, in: digits) }
                 if near.count == 1 { return near[0] }
-                throw AssistantError("\(found.name)'s number ends in \(own) in the app, not \(digits). Check the digits; if it's another account, give it a name of its own in `\(nameField)`. Nothing was added.")
+                throw AssistantError("\(found.name)'s number ends in \(own) in the app, not \(digits). Check the digits; "
+                    + "if it's another account, give it a name of its own in `\(nameField)`. Nothing was added.")
             }
             return found
         }
