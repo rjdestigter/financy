@@ -67,6 +67,6 @@ spending suggested from your last three months, for you to check.
 ![Overview after setup: the lowest balance, and a Next steps card with three of seven steps done](../../assets/screens/next-steps.jpg)
 
 Overview then lists what's left, picked from what your downloads showed: a pay statement when pay was found, a
-utility bill when one was, an older download for an account with too little history, a budget, and an
-[AI assistant](../ai-assistants/) to read PDFs. Each step opens the screen where it's done. The list stays until
-it's done, or until you hide it.
+utility bill when one was, your mortgage when a mortgage payment was, an older download for an account with too
+little history, a budget, and an [AI assistant](../ai-assistants/) to read PDFs. Each step opens the screen where
+it's done. The list stays until it's done, or until you hide it.
