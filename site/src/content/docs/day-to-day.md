@@ -15,11 +15,13 @@ it: one that would goes as soon as anything else changes your data.
 
 One screen for where things stand:
 
-- The main account's lowest balance in the next 45 days, and the items that lead to it.
+- The main account's lowest balance in the next 45 days, and the items that lead to it. **Look ahead for tight
+  stretches**, in Settings, changes how far it looks.
 - What's due today, and your next pay.
 - The balance over 3 months, 6 months or a year, with the alert level you set.
 - The next two weeks across all accounts, and totals at a glance: cash on hand, investments, your home and other
-  assets, and what's owed.
+  assets, what's owed on cards, and day-to-day spending a month.
+- This month's budget: what's left to spend, and how each day-to-day plan is pacing.
 
 ## Cash flow
 
@@ -29,7 +31,7 @@ Every transaction and scheduled item in date order, with each account's running 
 
 - Look ahead anywhere from 30 days to 20 years.
 - Totals for today, coming in, going out, and the lowest point in the range.
-- One account or all of them, with transfers shown or hidden.
+- One account at a time, with transfers shown or hidden.
 - On a chequing account or card, a line says where the forecast's day-to-day spending comes from: your budget's
   plan, out of the account under **Spend from** on the Budget, or your spending estimate. While your plans come to
   less than your estimate, it says how much of the estimate is still counted.
@@ -75,7 +77,12 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
 - **Record it automatically when it's due** records a payment on its date, for amounts that don't change. If Financy
   wasn't open that day, it records everything that came due when it next opens, each on its own date, and says so.
 - Change an item's day after this month's payment has gone through, and that payment stays paid: "December's payment
-  stays paid: it now counts for Dec 5, 2026", with Undo. The forecast doesn't expect it again.
+  stays paid: the one recorded for Dec 1, 2026 now counts for Dec 5, 2026.", with Undo. The forecast doesn't expect it
+  again. The same goes when a change to your province, or to a holiday's boxes in Settings, moves an item's date, as
+  it can for one paid on the last business day: Settings says what moved, with Undo.
+- Delete an item and the transactions matched to it stay, with their amounts and categories, but they're no longer
+  linked to it: they're free for another item to match, or to be found as a regular item again. The banner has Undo.
+  Pausing or ending an item keeps its links.
 - Pay worked out on the Pay screen shows what its next deposit will be.
 - Monthly totals in and out.
 
@@ -103,6 +110,7 @@ One number to work from: what's yours to spend this month, and how much of it is
   in (or none, for a group of its own) and, if you like, what to plan a month. With no plan, a category inside a
   planned group shares the group's plan. A category in a group marked irregular is set aside instead, and the
   Budget says so before you add it. **Edit categories** opens Settings at Categories, to rename, move or archive one.
+  A **Monthly budget** set there plans the way the Budget does: from this month on, with months before keeping theirs.
 - When a category goes over, cover it from one with room, or from next month.
 - Money set aside for costs that come once or twice a year builds up in pots, which say when they'll fall short.
 - Spending with no category yet is counted, with last time's category offered, and so are scheduled payments with no
@@ -111,13 +119,14 @@ One number to work from: what's yours to spend this month, and how much of it is
   plans from. Until you choose one it's Financy's pick: the account your biggest spending estimate is paid from, or
   your chequing account. Choose one, a credit card say, and it stays, whatever you later change or delete on
   Scheduled. If you delete the account, Financy picks again.
-- Close a month to choose where what was left goes, or switch to until payday.
+- Close a month to choose where what was left goes, or switch from **Month** to **Until payday**.
 - Cash flow and the Calendar spend your plan, so changing a plan moves your forecast balance. While you type a plan,
   you see what it does to your chequing account's lowest point. If the plan would take the account under its
   low-balance alert, the Budget says by how much, and one click plans that much less for the month. When you're
   spending faster than planned, the forecast spends at your pace instead, and while your plans come to less than
   your spending estimate it spends the estimate, so it never looks better than you're doing.
-- New to budgeting? Build a budget from what you spent in the last three months.
+- New to budgeting? **Build my budget**, or **Build from what you spend** beside the Day to day heading, suggests
+  plans from what you spent in the last three months.
 - **Clear my budget…**, at the end of the day-to-day list, starts over. It asks first, and says what goes and what
   stays: every day-to-day plan goes back to nothing from this month on, months you planned on their own included.
   Categories, transactions, scheduled payments, bills, money set aside, plans for past months and **Spend from**
