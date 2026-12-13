@@ -393,6 +393,8 @@ run("AssistantToolChecks.negativePayLineIsOneTimePay") { AssistantToolChecks().n
 run("AssistantToolChecks.negativePayLineIsTaxedOnItsGross") { AssistantToolChecks().negativePayLineIsTaxedOnItsGross() }
 run("AssistantToolChecks.negativePayLineRefiledKeepsSalary") { AssistantToolChecks().negativePayLineRefiledKeepsSalary() }
 run("AssistantToolChecks.negativePayLineRRSPRatesFromItsGross") { AssistantToolChecks().negativePayLineRRSPRatesFromItsGross() }
+run("AssistantToolChecks.cancellingOneTimePayKeepsRRSPRates") { AssistantToolChecks().cancellingOneTimePayKeepsRRSPRates() }
+run("AssistantToolChecks.negativePayLineCountsInProjectedGross") { AssistantToolChecks().negativePayLineCountsInProjectedGross() }
 run("AssistantToolChecks.negativeNetPayIsRefused") { AssistantToolChecks().negativeNetPayIsRefused() }
 run("AssistantToolChecks.correctionOnlyPayStatementIsRefused") { AssistantToolChecks().correctionOnlyPayStatementIsRefused() }
 run("AssistantToolChecks.impossibleDatesAreRefused") { AssistantToolChecks().impossibleDatesAreRefused() }

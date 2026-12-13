@@ -481,6 +481,36 @@ struct AssistantToolChecks {
                "15 Dec: RRSP \(next?.total(.rrsp) ?? 0), match \(next?.items.first(where: \.isEmployerRRSP)?.amount ?? 0)")
     }
 
+    /// #225: a bonus can cancel the unpaid leave (Regular $4,000.00, Bonus $200.00, Unpaid leave −$200.00), but the
+    /// statement still has one-time pay, so the RRSP rates come from the demo's earlier statement without any: the
+    /// 15 Dec pay takes $160.00 of RRSP, 4% of $4,000.00, not $168.42.
+    func cancellingOneTimePayKeepsRRSPRates() {
+        var d = Demo.make(today: today)
+        let items = [("Regular", "earning", 4_000.0), ("Bonus", "earning", 200.0), ("Unpaid leave", "earning", -200.0),
+                     ("Federal Tax", "incomeTax", 600.0), ("CPP", "cpp", 200.0), ("EI", "ei", 45.0), ("Group RRSP", "rrsp", 160.0),
+                     ("Employer RRSP match", "benefit", 160.0)]
+        let m = call(&d, "add_pay_statement", payStatement(net: 2_995.0, items: items))
+        let next = payAround(d).next?.pay
+        expect(m.answer != nil && next?.gross == 400_000, m.refusal ?? "15 Dec gross \(next?.gross ?? 0)")
+        expect(next?.total(.rrsp) == 16_000, "15 Dec RRSP \(next?.total(.rrsp) ?? 0)")
+    }
+
+    /// #225: a statement for a pay still ahead (15 Dec) with unpaid leave is in the forecast with its lines, and the
+    /// gross read back from them for retirement and tax is $3,800.00; with what came off, it comes to the deposit.
+    func negativePayLineCountsInProjectedGross() {
+        var d = Demo.make(today: today)
+        _ = call(&d, "add_pay_statement", unpaidLeave(payDate: "2026-12-15"))
+        let rule = d.payroll?.ruleID
+        let item = ProjectionEngine.project(d, today: today).items
+            .first { $0.source == .rule(rule ?? UUID()) && !$0.comesWithPay && $0.nominal == Day(2026, 12, 15) }
+        let lines = item?.lines ?? []
+        let salary = d.categoryID(role: .salary)
+        let gross = AppData.payGross(lines, salary: salary)
+        let off = lines.filter { $0.amount < 0 && $0.categoryID != salary }.reduce(0) { $0 + $1.amount }
+        expect(gross == 380_000, "gross \(gross) from \(lines.map(\.amount))")
+        expect(gross + off == item?.amount && item?.amount == 279_500, "gross \(gross), off \(off), deposit \(item?.amount ?? 0)")
+    }
+
     /// #225: unpaid leave can leave more taken off than paid: Regular $4,000.00, Unpaid leave −$3,900.00 and CPP
     /// $200.00 come to −$100.00. Money going out can't be split into the pay's lines, so it's refused, and nothing changes.
     func negativeNetPayIsRefused() {

@@ -125,6 +125,8 @@ public struct PayStatement: Codable, Hashable, Sendable, Identifiable {
     public var regularGross: Cents { items.filter { $0.kind == .earning && !$0.isOneTimePay }.reduce(0) { $0 + $1.amount } }
     /// Regular pay less any taken back (unpaid leave): what RRSP taken off this pay is a share of.
     var contributionBase: Cents { items.filter { $0.kind == .earning && (!$0.isOneTimePay || $0.amount < 0) }.reduce(0) { $0 + $1.amount } }
+    /// Has a bonus, back pay or pay taken back, even when they cancel out: its RRSP isn't a share of regular pay alone.
+    var hasOneTimePay: Bool { items.contains { $0.isOneTimePay && $0.amount != 0 } }
     /// Only a bonus or back pay: it says nothing about a regular pay.
     var isOnlyOneTime: Bool { gross > 0 && regularGross == 0 }
     public var deductions: Cents { items.filter(\.kind.isDeduction).reduce(0) { $0 + $1.amount } }
@@ -224,7 +226,7 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
             salary.append(SalaryStep(from: s.payDate, gross: regular))
             salary.sort { $0.from < $1.from }
         }
-        let r = paid.first { $0.gross == $0.regularGross } ?? s
+        let r = paid.first { !$0.hasOneTimePay } ?? s
         // Pay taken back lowers what RRSP was taken on; a bonus or back pay doesn't add to it.
         let base = Double(r.contributionBase > 0 ? r.contributionBase : r.regularGross)
         rrspRate = Double(r.total(.rrsp)) / base
@@ -1055,6 +1057,12 @@ extension AppData {
             let cat = i.kind.role.flatMap { categoryID(role: $0) }
             return LineItem(name: i.name, amount: i.kind.isDeduction ? -i.amount : i.amount, categoryID: cat)
         }
+    }
+
+    /// Gross pay in a pay deposit's lines (`payLines`): what was paid, less any taken back (unpaid leave) under Salary.
+    /// `salary` is `categoryID(role: .salary)`, looked up once by a caller going through many deposits.
+    public static func payGross(_ lines: [LineItem], salary: UUID?) -> Cents {
+        lines.filter { $0.amount > 0 || ($0.categoryID != nil && $0.categoryID == salary) }.reduce(0) { $0 + $1.amount }
     }
 
     /// Lines the app made from a pay statement (rather than lines you wrote yourself).
