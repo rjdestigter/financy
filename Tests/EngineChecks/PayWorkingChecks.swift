@@ -170,7 +170,8 @@ struct PayWorkingChecks {
         d.addJob(PayrollProfile(employer: "Corner Bakery", ruleID: rule.id, periodsPerYear: 24, salary: [SalaryStep(from: Day(2026, 1, 1), gross: 25)]))
         guard let w = d.payWorking(of: d.payroll!, scheduled: Day(2027, 1, 15)) else { return expect(false, "a stub") }
         let cpp = w.lines.first { $0.kind == .cpp }!, ei = w.lines.first { $0.kind == .ei }!
-        expect(cpp.amount == 0 && cpp.note.contains("under it") && !cpp.note.contains("maximum") && cpp.less != nil, cpp.note)
+        expect(cpp.amount == 0 && cpp.note.contains("under the") && !cpp.note.contains("maximum") && cpp.base == nil && cpp.rate == nil,
+               "no sum that isn't true: \(cpp.note)")
         expect(ei.amount == 0 && !ei.note.contains("maximum") && ei.base == 25, ei.note)
         expect(w.statutory.cppLeft > 0 && w.statutory.eiLeft > 0, "nothing paid yet this year")
     }

@@ -300,7 +300,8 @@ struct PayView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("This year before this pay: CPP \(Money.format(w.yearToDate.cpp, decimals: false)) of its \(Money.format(PayrollEngine.c(w.statutory.cppMax), decimals: false)) maximum, EI \(Money.format(w.yearToDate.ei, decimals: false)) of \(Money.format(PayrollEngine.c(w.statutory.eiMax), decimals: false)), counting your statements and the forecast for pays without one.")
                 if cppDone {
-                    Text("With CPP done for the year, its enhanced part no longer comes off taxable income, so income tax goes up a little.")
+                    Text("With CPP done for the year, its enhanced part no longer comes off taxable income"
+                         + (pay.total(.cpp2) > 0 ? "; CPP2, which comes in after it, does." : ", so income tax goes up a little."))
                 }
                 Text("An estimate: income tax is worked out as if every pay this year were like this one, the way payroll does it.")
                 if w.tablesCarriedForward {
@@ -354,7 +355,10 @@ struct PayView: View {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 5) {
                 step(pay.benefits > 0 ? "Pay and taxable benefits" : "Pay", PayrollEngine.c(s.pensionable))
                 if s.rrsp > 0.004 { step("− RRSP" + (match > 0 ? ", yours and the match" : ""), PayrollEngine.c(s.rrsp)) }
-                if s.enhancedCPP > 0.004 { step("− Enhanced part of CPP" + (pay.total(.cpp2) > 0 ? ", and CPP2" : ""), PayrollEngine.c(s.enhancedCPP)) }
+                if s.enhancedCPP > 0.004 {
+                    let (cpp, cpp2) = (pay.total(.cpp) > 0, pay.total(.cpp2) > 0)
+                    step(cpp && cpp2 ? "− Enhanced part of CPP, and CPP2" : cpp ? "− Enhanced part of CPP" : "− CPP2", PayrollEngine.c(s.enhancedCPP))
+                }
                 GridRow {
                     Text("Taxable this pay").font(Typo.secondaryMedium).foregroundStyle(Palette.ink).frame(maxWidth: .infinity, alignment: .leading)
                     Text(Money.format(PayrollEngine.c(w.taxablePerPay))).font(Typo.secondaryMedium).monospacedDigit().foregroundStyle(Palette.ink).frame(width: 170, alignment: .trailing)

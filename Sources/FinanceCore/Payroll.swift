@@ -743,7 +743,8 @@ public enum PayrollEngine {
                 if i.amount == 0 && s.cppLeft == 0 { l.note = "this year's \(m(s.cppMax)) maximum is paid" }
                 else if c(s.cppUncapped) > i.amount { l.note = "the rest of this year's \(m(s.cppMax)) maximum" }
                 else {
-                    l.note = (benefits > 0.004 ? "pay and benefits" : "pay") + ", less the exemption" + (i.amount == 0 ? ": under it, so none" : "")
+                    l.note = i.amount == 0 ? "under the \(Money.format(c(s.cppExemption))) exemption a pay, so none"
+                        : (benefits > 0.004 ? "pay and benefits" : "pay") + ", less the exemption"
                     l.base = c(s.pensionable); l.less = c(s.cppExemption)
                     l.rate = pct(s.cppRate, on: d(c(s.pensionable) - c(s.cppExemption)), giving: i.amount)
                 }
@@ -769,6 +770,9 @@ public enum PayrollEngine {
                 if i.isEmployerRRSP { l.note = "your employer's match"; l.base = pay.gross; l.rate = pct(p.employerRRSPRate, on: d(pay.gross), giving: i.amount) }
                 else { l.note = f.recent.count < 2 ? (last.map { "as on your \($0.payDate.medium) statement" } ?? "") : "as on your last two statements" }
             }
+            // A sum is shown only when it's true as shown: no rate gives the amount from the base shown (pay under
+            // CPP's exemption, say), no sum.
+            if l.rate == nil { l.base = nil; l.less = nil }
             return l
         }
 
@@ -809,15 +813,15 @@ public enum PayrollEngine {
 
     /// A raise as the factor shown on the stub, "1.025" ("1.025²" for two): with as many places as it takes for the
     /// base shown times it to give the amount, so the sum on screen is true.
-    static func factor(_ x: Double, power n: Int, on base: Double, giving amount: Cents) -> String {
-        let places = (3...10).first { c(base * pow(rounded(x, $0), Double(n))) == amount } ?? 10
+    static func factor(_ x: Double, power n: Int, on base: Double, giving amount: Cents) -> String? {
+        guard let places = (3...10).first(where: { c(base * pow(rounded(x, $0), Double(n))) == amount }) else { return nil }
         return trimmed(x, places) + (n == 1 ? "" : superscript(n))
     }
 
     /// A rate as the percentage shown on the stub, "5.75%": with as many places as it takes for the base shown times
     /// it to give the amount, so the sum on screen is true. A rate learned from a statement can need more than two.
-    static func pct(_ r: Double, on base: Double, giving amount: Cents) -> String {
-        let places = (0...8).first { c(base * rounded(r * 100, $0) / 100) == amount } ?? 2
+    static func pct(_ r: Double, on base: Double, giving amount: Cents) -> String? {
+        guard let places = (0...8).first(where: { c(base * rounded(r * 100, $0) / 100) == amount }) else { return nil }
         return trimmed(r * 100, places) + "%"
     }
 
