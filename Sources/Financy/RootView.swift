@@ -47,8 +47,9 @@ struct RootView: View {
     @Environment(Store.self) private var store
 
     var body: some View {
-        // A profile that's just been made is set up from its statements first.
-        if store.settingUp { SetupView() } else { app }
+        // A data file the app couldn't read is all it shows. A profile that's just been made is set up from its
+        // statements first.
+        if let refusal = store.refusal { RefusedFileView(refusal: refusal) } else if store.settingUp { SetupView() } else { app }
     }
 
     @ViewBuilder var app: some View {

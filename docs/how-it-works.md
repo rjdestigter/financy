@@ -204,6 +204,12 @@ Paths are from the repository's top folder.
 Everything is saved in one file, `~/Library/Application Support/Finances/finances.json`, and the previous
 version is kept as `finances.backup.json`. Nothing connects to a bank, except Wealthsimple once you sign in (below).
 
+A data file the app can't read, or one a newer Financy saved (a `version` above `AppData.currentVersion`), is
+refused (`DataFileRefusal`). The app shows why in place of its screens (`RefusedFileView`) and never saves over that
+file or its backup until it's opened again: `DataFile` remembers the refusal for the run (`RefusedFiles`), whichever
+way a save comes. The Inbox, the Wealthsimple sync and recording due items don't start, and an assistant's tool calls
+are answered with the reason.
+
 How balances work: each account has a known balance as of a date (from a statement with a running balance, or
 set by hand with Update balance). The recorded balance today is that plus every transaction dated after it, plus any entry
 typed in after the balance was set and dated up to a week before it (older ones were already in that balance). The

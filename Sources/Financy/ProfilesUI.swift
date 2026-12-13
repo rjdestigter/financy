@@ -78,7 +78,7 @@ enum ProfileActions {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let data: AppData
         do { data = try DataFile(url: url).load() }
-        catch { store.message = "That file isn't Financy data: \(error.localizedDescription)"; return }
+        catch { store.message = error.localizedDescription; return }
         guard let name = ask("Name the profile", detail: "The file is copied into the new profile; the original isn't changed.",
                              value: url.deletingPathExtension().lastPathComponent, button: "Create and Open") else { return }
         create(name, data: data, demo: false, from: store)
@@ -197,11 +197,12 @@ struct ProfileCommands: Commands {
                 Button("New Demo Profile") { ProfileActions.newDemo(from: store) }
                 Button("Open a Data File as a Profile…") { ProfileActions.importFile(from: store) }
                 Divider()
-                Button("Export a Copy…") { ProfileActions.exportCopy(from: store) }
+                // A data file the app couldn't read has nothing to export or rebuild: what's held is the starting data.
+                Button("Export a Copy…") { ProfileActions.exportCopy(from: store) }.disabled(store.refusal != nil)
                 Button("Show in Finder") { ProfileActions.showInFinder(store) }
                 Button("Rename Profile…") { ProfileActions.rename(from: store) }
                 if store.profile?.demo == true {
-                    Button("Rebuild Demo Data…") { ProfileActions.rebuildDemo(from: store) }
+                    Button("Rebuild Demo Data…") { ProfileActions.rebuildDemo(from: store) }.disabled(store.refusal != nil)
                 }
                 if store.profile?.isDefault == false {
                     Divider()
