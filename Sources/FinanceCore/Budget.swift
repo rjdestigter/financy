@@ -275,22 +275,14 @@ public enum BudgetEngine {
     /// to the month after it, and on through any closed months to the first one still open (`sinceClosing`), so the
     /// closed month stays on plan and every dollar still counts somewhere (#229).
     public static func month(_ data: AppData, projection p: Projection, month: Day) -> BudgetMonth {
-        Self.month(data, projection: p, month: month, passingOn: true)
-    }
-
-    /// `passingOn: false` leaves out what closed months before it pass on, which only `carried` and what's worked out
-    /// from it see: for the forecast, which works out a month's plans many times and needs nothing else.
-    static func month(_ data: AppData, projection p: Projection, month: Day, passingOn: Bool) -> BudgetMonth {
         let first = month.firstOfMonth
+        // The closed months right before this one, oldest first, each passing on what came to it and what changed in it
+        // since it closed.
+        var run: [Day] = []
+        var m = first.adding(months: -1)
+        while data.isClosed(m) { run.insert(m, at: 0); m = m.adding(months: -1) }
         var incoming: Cents = 0
-        if passingOn {
-            // The closed months right before this one, oldest first, each passing on what came to it and what changed
-            // in it since it closed.
-            var run: [Day] = []
-            var m = first.adding(months: -1)
-            while data.isClosed(m) { run.insert(m, at: 0); m = m.adding(months: -1) }
-            for c in run { incoming = figures(data, projection: p, month: c, incoming: incoming).sinceClosing }
-        }
+        for c in run { incoming = figures(data, projection: p, month: c, incoming: incoming).sinceClosing }
         return figures(data, projection: p, month: first, incoming: incoming)
     }
 

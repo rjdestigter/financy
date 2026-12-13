@@ -145,12 +145,13 @@ struct BudgetView: View {
                 HeroLine(text: closed.leftover == 0 ? "Closed." : closed.leftover > 0 ? "Closed: it went to \(closed.destination)."
                          : "Closed: \(closed.destination) covered it.", color: Palette.field)
                     .padding(.top, 6)
-                // A late purchase or refund since it closed moves on to the first month still open (#229).
+                // A late purchase or refund since it closed moves on to the month after (#229). That month may be
+                // closed too, and have taken it into its own close, so this names only where it went first.
                 if b.sinceClosing != 0 {
-                    let to = store.data.firstOpenMonth(after: b.month).monthName
+                    let to = b.month.adding(months: 1).monthName
                     HeroLine(text: b.sinceClosing < 0
-                             ? "Since you closed it: \(dollars(-b.sinceClosing)) more spent, taken from \(to)'s day to day."
-                             : "Since you closed it: \(dollars(b.sinceClosing)) came back, added to \(to)'s day to day.",
+                             ? "Since you closed it: \(dollars(-b.sinceClosing)) more spent, carried into \(to)."
+                             : "Since you closed it: \(dollars(b.sinceClosing)) came back, carried into \(to).",
                              color: b.sinceClosing < 0 ? Palette.warn : Palette.field)
                         .padding(.top, 6)
                 }

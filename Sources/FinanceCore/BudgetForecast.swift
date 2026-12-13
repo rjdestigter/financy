@@ -215,7 +215,7 @@ extension ProjectionEngine {
         // otherwise count as already scheduled).
         let rest = items.filter { !isEstimate($0) }
         let b = BudgetEngine.month(data, projection: Projection(today: today, through: through, items: rest, daily: [:]),
-                                   month: month, passingOn: false)
+                                   month: month)
         // A plan you've set to nothing for a month (planning less, say) still counts: the budget stays in charge, and
         // a month planned at nothing on purpose spends nothing.
         func setOnPurpose(_ m: Day) -> Bool {

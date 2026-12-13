@@ -61,7 +61,7 @@ Paths are from the repository's top folder.
     pots as adjustments that add up to nothing (`AppData.cover`, `AppData.closeMonth`). A closed month stays on plan:
     whatever changes in it after it closed, a late purchase or refund, moves on to the month after it, and on through
     closed months to the first one still open (`BudgetMonth.sinceClosing`, worked out each time, never saved). The closed
-    month's record stays as it was, and its hero says what changed since and which month it went to (#229). Closing
+    month's record stays as it was, and its hero says what changed since and that it went to the month after (#229). Closing
     sends "next month" money to the first month after it that isn't closed, and the Close sheet names that month, so a
     month closed after a later one still reaches a month you can spend from (`AppData.firstOpenMonth`, #230).
     A pot's balance is everything
