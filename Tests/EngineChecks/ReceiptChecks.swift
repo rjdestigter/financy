@@ -3,13 +3,12 @@ import FinanceCore
 
 /// Receipts and the item catalogue, worked out by hand: when a receipt adds up, which transaction it matches, waiting
 /// for the statement, the lines and categories it splits a transaction into, refunds, coupons, taxes, what Items says
-/// about each thing bought, and a receipt read twice (`Receipts.swift`, `Catalog.swift`). These write down the engine as
+/// about each thing bought, a receipt read twice against another purchase alike, and the card printed on a receipt
+/// (`Receipts.swift`, `Catalog.swift`). These write down the engine as
 /// it is, so the next change here can tell what it moved. Made-up households only.
 ///
 /// Where `docs/receipt-format.md` and the engine differ, these pin what the engine does and say so: the engine takes a
 /// transaction from the day before the receipt; the doc says from the receipt's own day.
-///
-/// Known difference, pinned as it is today: a coupon counting as spending when the row's category is picked (#186).
 ///
 /// Rules already pinned elsewhere, so not copied here: reading `docs/example-receipt.json` and matching it
 /// (`CatalogTests.readsAndChecksReceipts`, `.matchesAndSplits`), matching on import (`CatalogTests.waitsForTheStatement`),
@@ -408,7 +407,7 @@ struct ReceiptChecks {
         expect(w.data.matchWaitingReceipts() == 1 && w.data.receipts?.count == 1 && bought("Whole wheat bread", in: w).count == 1)
     }
 
-    // MARK: - Known difference
+    // MARK: - Alike purchases, cards and coupons
 
     /// A second purchase from the same store, day and total is a receipt of its own when its time or its lines differ.
     ///
@@ -436,6 +435,7 @@ struct ReceiptChecks {
         let b = row(&w, "TIM HORTONS #4410", -578, on: Day(2026, 12, 8))
         expect(w.data.matchWaitingReceipts() == 2 && w.data.waitingReceipts.isEmpty)
         expect(seen(tx(w, a)?.lines) == "Large coffee 239, Bagel BLT 312, GST 27" && tx(w, b)?.isSplit == true, seen(tx(w, a)?.lines))
+
     }
 
     /// When a receipt is the same one read again, and when it's another purchase. All Tim Hortons #4410, 7 Dec, $5.78.
@@ -526,25 +526,58 @@ struct ReceiptChecks {
         expect(h.data.addReceipt(noCard, fileName: "coffee.json") == .matched(near))
     }
 
-    /// Known difference, see #186: a coupon counts as more spending under its category when the row's category is
-    /// picked, as each category's lines are added up without their sign.
+    /// A coupon takes off its category's share when the row's category is picked: each line counts with its sign.
     ///
-    /// Turkey $25.00 (Groceries), detergent $20.00 and a −$6.00 coupon (Household), GST $0.70: $39.70.
-    /// - Should be: Groceries $25.00 against Household 20.00 − 6.00 = $14.00, so the row is Groceries, and the GST
-    ///   counts there: Groceries $25.70, Household $14.00.
-    /// - Today: Household is 20.00 + 6.00 = $26.00, more than Groceries, so the row is Household and the GST counts
-    ///   there: Groceries $25.00, Household $14.70.
-    func knownDifferenceCouponCountsAsSpending() {
+    /// Turkey $25.00 (Groceries), detergent $20.00 and a −$6.00 coupon (Household), GST $0.70: $39.70. Groceries $25.00
+    /// against Household 20.00 − 6.00 = $14.00, so the row is Groceries and the GST counts there: Groceries $25.70,
+    /// Household $14.00, which add up to the $39.70 that left the card. A cash receipt recorded by hand is filed the same.
+    func couponTakesOffItsCategory() {
         var h = household()
         let id = row(&h, "PRAIRIE GROCER #12", -3_970, on: dec10)
-        h.data.addReceipt(Receipt(store: "Prairie Grocer #12", date: dec10,
-                                  lines: [ReceiptLine(text: "TURKEY", name: "Turkey", amount: 25.00, category: "Groceries"),
-                                          ReceiptLine(text: "DETERGENT 2L", name: "Laundry detergent", amount: 20.00, category: "Household"),
-                                          ReceiptLine(text: "COUPON 0877", amount: -6.00, category: "Household")],
-                                  taxes: [ReceiptTax(name: "GST", amount: 0.70)], total: 39.70),
-                          fileName: "turkey.json")
+        h.data.addReceipt(turkey, fileName: "turkey.json")
         let t = tx(h, id)
-        expect(t?.categoryID == h.household, "should be Groceries")
-        expect(byCategory(t) == [h.groceries: -2_500, h.household: -1_470], "\(byCategory(t)), should be Groceries -2570, Household -1400")
+        expect(t?.categoryID == h.groceries)
+        expect(byCategory(t) == [h.groceries: -2_570, h.household: -1_400], "\(byCategory(t))")
+        expect(byCategory(t).values.reduce(0, +) == t?.amount && t?.unassigned == 0, "money not conserved")
+
+        var cash = household()
+        cash.data.addReceipt(turkey, fileName: "turkey.json")
+        let paid = cash.data.recordReceipt(cash.data.waitingReceipts[0].id, account: cash.visa)
+        let c = cash.data.transactions.first { $0.id == paid }
+        expect(c?.categoryID == cash.groceries && byCategory(c) == [cash.groceries: -2_570, cash.household: -1_400], "\(byCategory(c))")
+    }
+
+    /// The share follows the receipt's direction. Money back overall: a heater −$20.00 back (Household), cheese −$8.00
+    /// back and a roast $15.00 bought (Groceries): −$13.00, matching $13.00 back on the card. Household's share is
+    /// $20.00 and Groceries' 8.00 − 15.00 = −$7.00, so the row is Household. With only a coupon under a category, and
+    /// the bought line under none, no category has a share above nothing: the row stays unfiled, for review.
+    func categoryShareFollowsTheReceipt() {
+        var h = household()
+        let id = row(&h, "PRAIRIE GROCER #12", 1_300, on: dec10)
+        h.data.addReceipt(Receipt(store: "Prairie Grocer #12", date: dec10,
+                                  lines: [ReceiptLine(text: "HEATER", name: "Heater", amount: -20.00, category: "Household"),
+                                          ReceiptLine(text: "CHEDDAR", name: "Cheddar", amount: -8.00, category: "Groceries"),
+                                          ReceiptLine(text: "ROAST", name: "Roast", amount: 15.00, category: "Groceries")],
+                                  total: -13.00), fileName: "swap.json")
+        let t = tx(h, id)
+        expect(t?.categoryID == h.household, "should be Household")
+        expect(byCategory(t) == [h.household: 2_000, h.groceries: -700] && t?.unassigned == 0, "\(byCategory(t))")
+
+        var u = household()
+        let only = row(&u, "PRAIRIE GROCER #12", -1_900, on: dec10)
+        u.data.addReceipt(Receipt(store: "Prairie Grocer #12", date: dec10,
+                                  lines: [ReceiptLine(text: "TURKEY", name: "Turkey", amount: 25.00),
+                                          ReceiptLine(text: "COUPON 0877", amount: -6.00, category: "Household")],
+                                  total: 19.00), fileName: "coupon.json")
+        expect(tx(u, only)?.categoryID == nil && tx(u, only)?.needsReview == true)
+    }
+
+    /// Turkey $25.00 (Groceries), detergent $20.00 and a −$6.00 coupon (Household), GST $0.70: $39.70.
+    var turkey: Receipt {
+        Receipt(store: "Prairie Grocer #12", date: dec10,
+                lines: [ReceiptLine(text: "TURKEY", name: "Turkey", amount: 25.00, category: "Groceries"),
+                        ReceiptLine(text: "DETERGENT 2L", name: "Laundry detergent", amount: 20.00, category: "Household"),
+                        ReceiptLine(text: "COUPON 0877", amount: -6.00, category: "Household")],
+                taxes: [ReceiptTax(name: "GST", amount: 0.70)], total: 39.70)
     }
 }

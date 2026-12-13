@@ -423,7 +423,8 @@ run("ReceiptChecks.secondPurchaseSameStoreDayAndTotal") { ReceiptChecks().second
 run("ReceiptChecks.sameReceiptOrAnotherPurchase") { ReceiptChecks().sameReceiptOrAnotherPurchase() }
 run("ReceiptChecks.twoPurchasesConserveMoney") { ReceiptChecks().twoPurchasesConserveMoney() }
 run("ReceiptChecks.cardDecidesANameTie") { ReceiptChecks().cardDecidesANameTie() }
-run("ReceiptChecks.knownDifferenceCouponCountsAsSpending") { ReceiptChecks().knownDifferenceCouponCountsAsSpending() }
+run("ReceiptChecks.couponTakesOffItsCategory") { ReceiptChecks().couponTakesOffItsCategory() }
+run("ReceiptChecks.categoryShareFollowsTheReceipt") { ReceiptChecks().categoryShareFollowsTheReceipt() }
 run("PayrollTests.matchesTheStatements") { PayrollTests().matchesTheStatements() }
 run("PayrollTests.filesAndForecasts") { try PayrollTests().filesAndForecasts() }
 run("PayrollTests.earlierPaysAreForecast") { try PayrollTests().earlierPaysAreForecast() }

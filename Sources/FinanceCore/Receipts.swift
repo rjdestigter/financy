@@ -155,6 +155,20 @@ public enum Receipts {
         return error.localizedDescription
     }
 
+    /// The category most of a receipt is under: each line counted with its sign on the transaction, so a coupon takes
+    /// off its category's share. Only a share above nothing counts; a tie goes to the line listed first.
+    static func mainCategory(of lines: [LineItem]) -> UUID? {
+        var share: [UUID: Cents] = [:], order: [UUID] = []
+        for l in lines {
+            guard let c = l.categoryID else { continue }
+            if share[c] == nil { order.append(c) }
+            share[c, default: 0] += l.amount
+        }
+        return order.reduce(nil as UUID?) { best, c in
+            share[c]! > (best.flatMap { share[$0] } ?? 0) ? c : best
+        }
+    }
+
     public static func encode(_ r: Receipt) throws -> Data {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -227,11 +241,7 @@ extension AppData {
         guard let i = transactions.firstIndex(where: { $0.id == id }) else { return }
         let lines = lineItems(for: r)
         transactions[i].lines = lines
-        if transactions[i].categoryID == nil {
-            var by: [UUID: Cents] = [:]
-            for l in lines { if let c = l.categoryID { by[c, default: 0] += abs(l.amount) } }
-            transactions[i].categoryID = by.max { $0.value < $1.value }?.key
-        }
+        if transactions[i].categoryID == nil { transactions[i].categoryID = Receipts.mainCategory(of: lines) }
         if transactions[i].memo.isEmpty { transactions[i].memo = "Receipt from \(r.store)" }
         transactions[i].needsReview = !transactions[i].isFiled
     }
@@ -280,10 +290,8 @@ extension AppData {
         guard let s = waitingReceipts.first(where: { $0.id == id }) else { return nil }
         let r = s.receipt
         let lines = lineItems(for: r)
-        var by: [UUID: Cents] = [:]
-        for l in lines { if let c = l.categoryID { by[c, default: 0] += abs(l.amount) } }
         let ids = Manual.record(.init(kind: r.totalCents < 0 ? .income : .spending, accountID: account, amount: abs(r.totalCents),
-                                      date: r.date, payee: r.store, categoryID: by.max { $0.value < $1.value }?.key,
+                                      date: r.date, payee: r.store, categoryID: Receipts.mainCategory(of: lines),
                                       memo: "Receipt from \(r.store)", lines: lines),
                                 in: &self, recordedAt: recordedAt)
         if let i = receipts?.firstIndex(where: { $0.id == id }) { receipts![i].transactionID = ids.first }
