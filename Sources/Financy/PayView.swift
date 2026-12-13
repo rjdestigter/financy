@@ -539,7 +539,7 @@ struct JobControls: View {
                         Field(label: "Gross a pay", hint: starts.map { "Before tax, when it starts on \($0.medium). Raises come after that." }
                                 ?? "Before tax, in today's dollars: it grows by the raise each year from now.") {
                             CentsField(title: "Gross a pay", cents: Binding(get: { p.gross(on: store.today) }, set: { v in
-                                store.data.updateJob(index) { $0.salary = [SalaryStep(from: store.today, gross: v)] }
+                                store.data.updateJob(index) { $0.setGross(v, today: store.today) }
                             }))
                         }
                     } else {
@@ -597,9 +597,10 @@ struct JobControls: View {
             }
             Field(label: "Raise each year", hint: (p.yearlyRaise ?? 0) == 0
                     ? "None: forecast pays stay at today's amount. Inflation in your plan is \(PercentField.render(data.inflationRate))%."
-                    : p.statements.isEmpty
+                    : (p.raises.last.map { "From \(Day.monthNames[(p.raiseMonth ?? 1) - 1]) each year after the raise you've recorded from \($0.from.medium); none before it." }
+                    ?? (p.statements.isEmpty
                     ? "From \(Day.monthNames[(p.raiseMonth ?? 1) - 1]) each year, " + (starts.map { "starting the first one after \($0.medium), when the job starts." } ?? "from today's gross.")
-                    : "From \(Day.monthNames[(p.raiseMonth ?? 1) - 1]) each year, on the pay after your last statement. A new statement resets it.") {
+                    : "From \(Day.monthNames[(p.raiseMonth ?? 1) - 1]) each year, on the pay after your last statement. A new statement resets it."))) {
                 HStack(spacing: 8) {
                     PercentField(value: Binding(get: { p.yearlyRaise ?? 0 }, set: { v in store.data.updateJob(index) { $0.yearlyRaise = v == 0 ? nil : v } }), blankWhenZero: true)
                         .frame(width: 80)
@@ -624,6 +625,7 @@ struct JobControls: View {
                 .menuField(width: 200)
             }
         }
+        RaisesControl(index: index)
     }
 
     /// The job's last day is its deposit item's end date.
@@ -633,6 +635,84 @@ struct JobControls: View {
     }
 
     func pct(_ r: Double) -> String { (r * 100).formatted(.number.precision(.fractionLength(0...2))) + "%" }
+}
+
+/// Raises you know of: the gross a pay from the day each takes effect, until a statement from then on takes over.
+struct RaisesControl: View {
+    @Environment(Store.self) private var store
+    /// Where the job is in `AppData.jobs`.
+    var index: Int
+    private let addingState = State<Bool>(initialValue: false)
+    private let dayState = State<Day>(initialValue: Day(2000, 1, 1))
+    private let grossState = State<Cents>(initialValue: 0)
+    private var adding: Bool { get { addingState.wrappedValue } nonmutating set { addingState.wrappedValue = newValue } }
+    private var day: Day { get { dayState.wrappedValue } nonmutating set { dayState.wrappedValue = newValue } }
+    private var gross: Cents { get { grossState.wrappedValue } nonmutating set { grossState.wrappedValue = newValue } }
+
+    var body: some View {
+        let jobs = store.data.jobs
+        if jobs.indices.contains(index) {
+            let p = jobs[index]
+            let raises = p.raises
+            Field(label: "Raises you know of", hint: raises.isEmpty && !adding
+                    ? "A raise coming, or one that started after your newest statement: record it from the day it takes effect."
+                    : "Pays from each day on get its gross. A statement from that day on takes over from it.") {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(raises, id: \.from) { r in
+                        HStack(spacing: 12) {
+                            Text(r.from.medium).font(Typo.body).frame(width: 110, alignment: .leading)
+                            Text(Money.format(r.gross) + " a pay").font(Typo.body).monospacedDigit()
+                            Text(change(r.gross, before: p.gross(on: r.from.adding(days: -1)))).font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
+                            Button { store.data.updateJob(index) { $0.removeRaise(from: r.from) } } label: {
+                                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.mute)
+                            }
+                            .buttonStyle(.plain).help("Remove this raise")
+                        }
+                    }
+                    if adding { form(p) } else {
+                        LinkButton(title: "Record a raise", systemImage: "plus") { start(p) }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder func form(_ p: PayrollProfile) -> some View {
+        let earliest = (p.salaryKnownOn ?? store.today).adding(days: 1)
+        let before = p.gross(on: day.adding(days: -1))
+        HStack(spacing: 8) {
+            Text("From").font(Typo.secondary).foregroundStyle(Palette.mute)
+            DayPicker(title: "Takes effect", day: Binding(get: { day }, set: { day = max($0, earliest) }))
+            CentsField(title: "Gross a pay", cents: grossState.projectedValue).frame(width: 110)
+            Text("a pay, or").font(Typo.secondary).foregroundStyle(Palette.mute)
+            PercentField(value: Binding(get: { before > 0 && gross > 0 ? Double(gross) / Double(before) - 1 : 0 },
+                                        set: { gross = Cents((Double(before) * (1 + $0)).rounded()) }), blankWhenZero: true)
+                .frame(width: 80)
+            Text("more").font(Typo.secondary).foregroundStyle(Palette.mute)
+            Button("Record") {
+                store.data.updateJob(index) { $0.recordRaise(from: day, gross: gross) }
+                adding = false
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(gross <= 0 || day < earliest)
+            Button("Cancel") { adding = false }
+        }
+    }
+
+    /// Starts on the first of next month (or the day after the newest statement, if that's later), at the gross then.
+    func start(_ p: PayrollProfile) {
+        let t = store.today
+        let earliest = (p.salaryKnownOn ?? t).adding(days: 1)
+        day = max(Day(t.year, t.month, 1).adding(months: 1), earliest)
+        gross = p.gross(on: day)
+        adding = true
+    }
+
+    func change(_ gross: Cents, before: Cents) -> String {
+        guard before > 0 else { return "" }
+        let r = Double(gross) / Double(before) - 1
+        return (r >= 0 ? "+" : "−") + (abs(r) * 100).formatted(.number.precision(.fractionLength(0...1))) + "%"
+    }
 }
 
 struct PeriodsPicker: View {
