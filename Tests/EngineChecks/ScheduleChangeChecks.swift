@@ -178,10 +178,17 @@ struct ScheduleChangeChecks {
         let due = forecast(d, dec16).items.filter { $0.source == .rule(pay) && $0.nominal.month == 12 }.map(\.nominal)
         expect(due == [Day(2026, 12, 31)], "the month's last pay is still expected: \(due)")
         expect(forecast(d, dec16).balance(chequing, on: Day(2026, 12, 31)) == before, "December's pay adds up as before")
+        // Changed back to the 15th: the payment goes back to the 15th, beside the skip, not on to the 31st.
+        d.changeSchedule(of: pay, to: Schedule(.twiceMonthly(.day(15), .lastBusinessDay), shift: .before, calendar: .payroll,
+                                               start: Day(2026, 1, 1)), today: dec16)
+        expect(d.rule(pay)?.skipped == [dec15] && d.transactions.map(\.fulfills) == [dec15],
+               "back: skips \(d.rule(pay)?.skipped ?? []), fulfils \(d.transactions.map(\.fulfills))")
+        expect(forecast(d, dec16).balance(chequing, on: Day(2026, 12, 31)) == before, "back: December's pay adds up as before")
     }
 
-    /// However the dates of that pay change within December, a skip left behind a payment stands for nothing: December
-    /// still has one pay received and one to come, so the balance at the end of December stays as it was.
+    /// However the dates of that pay change within December, and when they're changed back, a skip left behind a
+    /// payment stands for nothing: December still has one pay received and one to come, so the balance at the end of
+    /// December stays as it was.
     func leftoverSkipKeepsTheMonthsPay() {
         let dec16 = Day(2026, 12, 16), end = Day(2026, 12, 31)
         for (a, b) in [(MonthDay.day(16), MonthDay.lastBusinessDay), (.day(7), .lastBusinessDay), (.day(14), .day(28)),
@@ -192,6 +199,10 @@ struct ScheduleChangeChecks {
                                                    start: Day(2026, 1, 1)), today: dec16)
             let after = forecast(d, dec16).balance(chequing, on: end)
             expect(after == before, "\(a), \(b): \(after ?? 0), was \(before ?? 0)")
+            d.changeSchedule(of: pay, to: Schedule(.twiceMonthly(.day(15), .lastBusinessDay), shift: .before,
+                                                   calendar: .payroll, start: Day(2026, 1, 1)), today: dec16)
+            let back = forecast(d, dec16).balance(chequing, on: end)
+            expect(back == before, "\(a), \(b) and back: \(back ?? 0), was \(before ?? 0)")
         }
     }
 

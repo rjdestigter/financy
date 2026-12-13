@@ -101,13 +101,15 @@ extension AppData {
         var room = Dictionary(newDates.map { ($0, 1) }, uniquingKeysWith: +)
 
         // One whose date the new schedule still has stays, as many as it has payments there. The rest go to a free
-        // payment in the same period.
+        // payment in the same period. A leftover skip stays too, but holds no payment a recorded one could take.
         var turns: [Day: Int] = [:]
         var pending: [(k: Int, turn: Int)] = []
         for (k, ref) in refs.enumerated() {
             let turn = turns[ref.date, default: 0]
             turns[ref.date] = turn + 1
-            if room[ref.date, default: 0] > 0 { room[ref.date, default: 0] -= 1 } else if movable(ref.date, turn: turn) { pending.append((k, turn)) }
+            let stoodFor = movable(ref.date, turn: turn)
+            if case .skip = ref.ref, !stoodFor { continue }
+            if room[ref.date, default: 0] > 0 { room[ref.date, default: 0] -= 1 } else if stoodFor { pending.append((k, turn)) }
         }
         var moved: [(k: Int, to: Day)] = []
         for (k, turn) in pending.sorted(by: { (refs[$0.k].date, $0.turn) < (refs[$1.k].date, $1.turn) }) {
