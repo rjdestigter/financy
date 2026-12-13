@@ -393,7 +393,11 @@ struct TaxStairs: View {
 
     var end: Double { steps.last?.to ?? taxable }
     var now: Double { taxable + change }
-    var domain: ClosedRange<Double> { zoom ?? 0...end }
+    /// What's shown: the zoom, inside the steps as they are now; all of them if it's past their end.
+    var domain: ClosedRange<Double> {
+        guard let z = zoom, z.lowerBound < end else { return 0...end }
+        return z.lowerBound...max(min(z.upperBound, end), z.lowerBound + 1)
+    }
     /// The top of the rate axis: a round 10¢ above the highest step.
     var topRate: Double { ((steps.map(\.rate).max() ?? 0.3) * 10 + 0.2).rounded(.up) / 10 }
 
@@ -431,6 +435,8 @@ struct TaxStairs: View {
                         }
                         .onEnded { _ in pinchFrom = nil })
                     .onTapGesture(count: 2) { zoom = nil }
+                    // New pay moves the steps' end: start again from all of them.
+                    .onChange(of: end) { zoom = nil; pinchFrom = nil; drag = nil; hover = nil }
                     .help("Drag across the steps, or pinch, to zoom in; double-click to zoom out")
                     // What's drawn isn't read out: each step, as pointing at it says.
                     .accessibilityElement(children: .contain)
@@ -456,7 +462,7 @@ struct TaxStairs: View {
 
     /// Shows from `a` to `b`, at least $200 wide, inside the steps; all of them is no zoom.
     func show(_ a: Double, _ b: Double) {
-        var lo = max(0, a), hi = min(end, b)
+        var lo = min(max(0, a), end), hi = max(min(end, b), lo)
         if hi - lo < 200 { let mid = (lo + hi) / 2; lo = max(0, mid - 100); hi = min(end, lo + 200) }
         zoom = lo <= 0 && hi >= end ? nil : lo...hi
     }
