@@ -334,11 +334,13 @@ public enum BudgetEngine {
         let payCats = data.payrollCategories
         let payPlan = payCats.isEmpty ? [:] : data.payrollPlan(from: first, through: last)
         let regularMonthly = data.regularMonthly(around: first)
+        // A past month shows each category where its plan then put it (#170); this month and later, where today's does.
+        let kindMonth: Day? = first < p.today.firstOfMonth ? first : nil
         // Archived categories drop out unless something this month is still filed under them.
         func node(_ c: Category) -> BudgetNode? {
             let auto: BudgetNode.AutoPlan? = payCats.contains(c.id) ? .payroll : mortgageCats.contains(c.id) ? .mortgage
                 : billCats.contains(c.id) ? .bills : nil
-            let kind = data.budgetKind(c, auto: auto != nil, regularMonthly: regularMonthly[c.id] ?? 0)
+            let kind = data.budgetKind(c, auto: auto != nil, regularMonthly: regularMonthly[c.id] ?? 0, in: kindMonth)
             let own = data.planned(c, in: first)
             let base = data.basePlan(c, in: first)
             let ownMonth = c.monthPlans?[AppData.monthKey(first)] != nil
@@ -400,12 +402,14 @@ extension AppData {
 
     /// Where a category shows on the Budget screen: where you put it, otherwise set aside when it's irregular, fixed
     /// when it's planned from bills, the mortgage or your pay, or when regular scheduled payments make up most of its
-    /// budget, and day to day otherwise.
-    public func budgetKind(_ c: Category, auto: Bool, regularMonthly scheduled: Cents) -> BudgetKind {
+    /// budget, and day to day otherwise. Given a month, the budget is the plan in place then (`standingPlan`), so a
+    /// past month keeps its place when the plan changes later (#170); without one, it's the plan from now on.
+    public func budgetKind(_ c: Category, auto: Bool, regularMonthly scheduled: Cents, in month: Day? = nil) -> BudgetKind {
         if let k = c.budgetKind { return k }
         if c.isIrregular { return .setAside }
         if auto { return .fixed }
-        if scheduled > 0 && (c.monthlyBudget == 0 || scheduled * 4 >= c.monthlyBudget * 3) { return .fixed }
+        let plan = month.map { standingPlan(c, in: $0) } ?? c.monthlyBudget
+        if scheduled > 0 && (plan == 0 || scheduled * 4 >= plan * 3) { return .fixed }
         return .dayToDay
     }
 
@@ -420,8 +424,14 @@ extension AppData {
 
     /// The plan you set for a month, before covering: its own plan, otherwise the plan in place then.
     public func basePlan(_ c: Category, in month: Day) -> Cents {
+        c.monthPlans?[AppData.monthKey(month)] ?? standingPlan(c, in: month)
+    }
+
+    /// The plan in place in a month, leaving out a plan set for that month alone: the monthly budget from `planSince`
+    /// on, and before it the plan kept in `planHistory`. A plan for one month doesn't move where the category shows,
+    /// so lowering it can't move a day-to-day category to Bills and fixed (#126).
+    func standingPlan(_ c: Category, in month: Day) -> Cents {
         let key = AppData.monthKey(month)
-        if let v = c.monthPlans?[key] { return v }
         if let since = c.planSince, key < since, let h = c.planHistory, !h.isEmpty {
             let keys = h.keys.sorted()
             return h[keys.last { $0 <= key } ?? keys[0]] ?? c.monthlyBudget
