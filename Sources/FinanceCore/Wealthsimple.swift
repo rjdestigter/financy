@@ -456,7 +456,7 @@ extension AppData {
         if let holdings { link.holdings = holdings; link.holdingsAsOf = now }
         // A group RRSP is through payroll unless you've said otherwise.
         let employer = payroll.map { Catalog.key($0.employer) } ?? ""
-        for w in shown where w.isRRSP && (w.isGroup || (!employer.isEmpty && Catalog.key(w.name).contains(employer)))
+        for w in ws where w.isRRSP && (w.isGroup || (!employer.isEmpty && Catalog.key(w.name).contains(employer)))
             && !link.throughPayroll.contains(w.id) && link.lastSync == nil {
             link.throughPayroll.append(w.id)
         }

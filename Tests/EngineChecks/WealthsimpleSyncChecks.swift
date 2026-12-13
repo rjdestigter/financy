@@ -417,6 +417,19 @@ struct WealthsimpleSyncChecks {
         let unlisted = u.wealthsimple?.tax(2026)
         expect(unlisted?.tfsaContributions == nil && unlisted?.rrspContributions == 0, seen(unlisted))
     }
+
+    /// An RRSP named for the employer that's already closed and empty on the first sync is still through payroll, so its
+    /// deposits aren't counted again: $400.00 into "Maple Widgets RRSP" on 15 Apr 2026, closed by the 5 Dec sync.
+    /// Only the $1,000.00 sent to the RRSP from the bank counts.
+    func closedEmployerRRSPIsThroughPayroll() {
+        var (d, ws) = household()
+        ws.append(WSAccount(id: "mw", name: "Maple Widgets RRSP", type: "MANAGED_RRSP", status: "closed", value: 0))
+        let feed = [activity("w1", "mw", "DEPOSIT", "AFT", 40_000, Day(2026, 4, 15)),
+                    activity("b1", "rrsp", "DEPOSIT", "EFT", 100_000, Day(2026, 6, 1))]
+        sync(&d, ws, feed, on: Day(2026, 12, 5))
+        expect(d.wealthsimple?.throughPayroll == ["mw"], "\(d.wealthsimple?.throughPayroll ?? [])")
+        expect(d.wealthsimple?.tax(2026)?.rrspContributions == 100_000, seen(d.wealthsimple?.tax(2026)))
+    }
 }
 
 /// Carries a result out of `WealthsimpleSyncChecks.wait`, which reads it only after the work signals it's done.
