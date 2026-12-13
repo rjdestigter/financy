@@ -33,6 +33,8 @@ public struct ProjectedItem: Identifiable, Hashable, Sendable {
     public var lines: [LineItem]? = nil
     /// The bill received for this payment, when there is one.
     public var billID: UUID? = nil
+    /// What comes off a pay into the group RRSP: it stands for that pay, not a payment of its own.
+    public var comesWithPay: Bool = false
 }
 
 public struct BalancePoint: Hashable, Sendable {
@@ -246,7 +248,7 @@ public enum ProjectionEngine {
                                                    accountID: a.id, amount: into, toAccountID: nil,
                                                    categoryID: data.categoryID(role: .rrspContribution),
                                                    source: .rule(r.id), isEstimate: false, isTransfer: false, isLate: false,
-                                                   movedReason: o.movedReason))
+                                                   movedReason: o.movedReason, comesWithPay: true))
                     }
                 }
                 let amt = e.amount, lines = e.lines, billID = e.billID
@@ -473,7 +475,7 @@ public enum ProjectionEngine {
         // sets the bracket before then.
         if let plan = r.plan {
             let pots = Set(data.retirementAccounts(plan).map(\.id)), jobRules = data.jobRuleIDs
-            let takeHome = data.takeHomePayIDs
+            let takeHome = data.takeHomePayIDs, salary = data.categoryID(role: .salary)
             let owners = Dictionary(data.rules.map { ($0.id, $0.owner) }, uniquingKeysWith: { a, _ in a })
             for it in items where it.amount > 0 && !it.isTransfer && !pots.contains(it.accountID) && !it.id.hasPrefix("payrollRRSP|") {
                 guard case .rule(let id) = it.source else { continue }
@@ -481,7 +483,7 @@ public enum ProjectionEngine {
                 for (who, share) in plan.returns(owners[id] ?? nil) {
                     func part(_ c: Cents) -> Cents { share == 1 ? c : Cents((Double(c) * share).rounded()) }
                     if jobRules.contains(id), let lines = it.lines, !lines.isEmpty {
-                        let gross = part(lines.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount })
+                        let gross = part(AppData.payGross(lines, salary: salary))
                         r.add(who, y) { $0.pay += gross }
                     } else if takeHome.contains(id) {
                         r.add(who, y) { $0.pay += part(it.amount) }

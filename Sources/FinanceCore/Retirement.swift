@@ -913,7 +913,7 @@ extension AppData {
         var held: [String: Cents] = [:]
         for it in p.items where it.id.hasPrefix("retire|held|") { held[String(it.id.dropFirst("retire|held|".count))] = -it.amount }
         var sold: ProjectedItem?, proceeds: ProjectedItem?
-        let jobRules = jobRuleIDs
+        let jobRules = jobRuleIDs, salary = categoryID(role: .salary)
         for it in p.items where it.date >= today {
             let i = plan.age(on: it.date) - age
             guard i >= 0, i < years.count else { continue }
@@ -981,7 +981,7 @@ extension AppData {
                 guard it.amount > 0, !it.isTransfer, !potIDs.contains(it.accountID), !it.id.hasPrefix("payrollRRSP|") else { continue }
                 var gross = it.amount
                 if jobRules.contains(id), let lines = it.lines, !lines.isEmpty {
-                    gross = lines.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount }
+                    gross = AppData.payGross(lines, salary: salary)
                 }
                 let g = deflate(gross, on: it.date)
                 years[i].work += g

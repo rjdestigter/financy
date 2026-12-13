@@ -250,11 +250,14 @@ public enum Importer {
 
             var t = Transaction(accountID: acct.id, date: row.date, payee: row.description, amount: row.amount,
                                 bankBalance: row.balance, importHash: hash)
-            if let pr = data.payeeRules.first(where: { $0.matches(row.description, accountID: acct.id) }) {
+            // The first rule that fits and says where it goes files it, as Re-apply does. A new name for the payee
+            // comes from the first that fits.
+            let fitting = data.payeeRules.filter { $0.matches(row.description, accountID: acct.id) }
+            if let pr = fitting.first(where: \.files) {
                 t.categoryID = pr.categoryID
                 t.isTransfer = pr.isTransfer
-                if let n = pr.renameTo { t.payee = n; t.memo = row.description }
             }
+            if let n = fitting.first?.renameTo { t.payee = n; t.memo = row.description }
             if t.categoryID == nil && !t.isTransfer { t.categoryID = row.categoryID; t.isTransfer = row.isTransfer }
             if acct.kind == .mortgage { t.isTransfer = true }
             // The statement's copy replaces one you typed in: same account and amount, within a week.
@@ -264,8 +267,11 @@ public enum Importer {
                           && abs($0.date.days(until: row.date)) <= 7 })
                 .min(by: { abs($0.date.days(until: row.date)) < abs($1.date.days(until: row.date)) }) {
                 replaced.insert(m.id)
-                t.categoryID = m.categoryID ?? t.categoryID
-                t.isTransfer = m.isTransfer || t.isTransfer
+                // Filed by you (a category, or a transfer, which has none), it stays filed that way.
+                if m.categoryID != nil || m.isTransfer {
+                    t.categoryID = m.categoryID
+                    t.isTransfer = m.isTransfer || acct.kind == .mortgage
+                }
                 t.ruleID = m.ruleID; t.fulfills = m.fulfills
                 t.recordedAt = m.recordedAt
                 t.pairID = m.pairID
@@ -344,21 +350,17 @@ public enum Importer {
         return ImportOutcome(record: record, unknownAccounts: unknown.sorted())
     }
 
-    /// The account each account name in these rows goes to, by import key: the one whose key the name carries.
-    /// When it carries two accounts' keys the longer wins, being the more particular, and the earlier account
-    /// when they're as long. A key that fits two different names in the one file settles neither of them: they
-    /// are two accounts (two cards ending in the same digits, a chequing and a savings account under one
-    /// number), and which of them is this account has to be said, not guessed. Rows that already say whose
-    /// they are aren't looked at.
+    /// The account each account name in these rows goes to: the one whose import key it carries, the longer key first,
+    /// then the kind the name says. A tie left, or a key that fits two names in the file, settles nothing: which
+    /// account it is has to be said, not guessed. Rows that already say whose they are aren't looked at.
     static func owners(of rows: [ParsedRow], among accounts: [Account]) -> [String: UUID] {
         var out: [String: UUID] = [:]
         for name in Set(rows.filter { $0.accountID == nil }.map(\.accountText)) {
-            var best: (id: UUID, length: Int)?
-            for account in accounts {
-                guard let key = account.importKey, !key.isEmpty, name.localizedCaseInsensitiveContains(key), key.count > (best?.length ?? 0) else { continue }
-                best = (account.id, key.count)
-            }
-            if let best { out[name] = best.id }
+            var fit = accounts.filter { $0.importKey.map { carries(name, key: $0) } ?? false }
+            let longest = fit.map { $0.importKey!.count }.max() ?? 0
+            fit = fit.filter { $0.importKey!.count == longest }
+            if fit.count > 1, let kind = StatementAccounts.kind(of: name) { fit = fit.filter { $0.kind == kind } }
+            if fit.count == 1 { out[name] = fit[0].id }
         }
         // The same name written with other capitals or spacing is still one name.
         func plain(_ name: String) -> String { name.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ") }
@@ -367,6 +369,28 @@ public enum Importer {
         }
         return out
     }
+
+    /// Whether a file's account name carries this import key: anywhere in it, ignoring case, or for a key of digits
+    /// alone, only where it ends a number, its groups ("5200 1234", "000-444") counted as one number.
+    static func carries(_ name: String, key: String) -> Bool {
+        guard !key.isEmpty else { return false }
+        guard key.allSatisfy(\.isNumber) else { return name.localizedCaseInsensitiveContains(key) }
+        func endsNumber(at i: String.Index) -> Bool {
+            guard i < name.endIndex else { return true }
+            if name[i].isNumber { return false }
+            let next = name.index(after: i)
+            return !(digitGroupSeparators.contains(name[i]) && next < name.endIndex && name[next].isNumber)
+        }
+        var from = name.startIndex
+        while let found = name.range(of: key, range: from..<name.endIndex) {
+            if endsNumber(at: found.upperBound) { return true }
+            from = name.index(after: found.lowerBound)
+        }
+        return false
+    }
+
+    /// What a bank writes between a number's groups of digits.
+    static let digitGroupSeparators: Set<Character> = [" ", "-"]
 
     /// The day a row's balance is as of: the balance's own date when the statement gives one, but never before
     /// the row and never a day that hasn't come yet.

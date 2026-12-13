@@ -216,4 +216,37 @@ struct PayProvinceChecks {
             expect(e.province == taxedBy && e.provincial > 0 && e.payable == e.federal + e.provincial, "\(home.name): \(e.province.name) \(e.provincial)")
         }
     }
+
+    /// #204: the calculator check counts the year so far as the forecast has it. Maple Widgets pays $8,000 twice a
+    /// month since January; the first statement filed is for 30 Oct, with CPP, CPP2 and EI at none, the year's
+    /// maximums reached. Both with its year-to-date figures and without them (the pays before it with no statement
+    /// count), the calculator has no CPP, CPP2 or EI either, and income tax on the same footing.
+    func calculatorCheckCountsTheYearSoFar() throws {
+        let oct30 = Day(2026, 10, 30)
+        func statement(ytd: Bool) -> [String: Any] {
+            func item(_ name: String, _ kind: String, _ amount: Double, _ toDate: Double) -> [String: Any] {
+                var o: [String: Any] = ["name": name, "kind": kind, "amount": amount]
+                if ytd { o["yearToDate"] = toDate }
+                return o
+            }
+            return ["employer": "Maple Widgets", "payDate": oct30.description, "net": 6_000.0,
+                    "items": [item("Regular", "earning", 8_000, 160_000), item("Income Tax", "incomeTax", 2_000, 40_000),
+                              item("CPP", "cpp", 0, 4_230.45), item("CPP2", "cpp2", 0, 416.00), item("EI", "ei", 0, 1_123.07)]]
+        }
+        var maxed = PayYearToDate()
+        maxed.cpp = 423_045; maxed.cpp2 = 41_600; maxed.ei = 112_307; maxed.pensionable = 15_200_000
+        let tax = PayrollEngine.statutory(gross: 800_000, benefits: 0, insurable: 0, rrsp: 0, ytd: maxed, periods: 24,
+                                          tables: .withholding(on: oct30, .alberta)).tax
+        for ytd in [true, false] {
+            var d = household(.alberta, employer: "Maple Widgets")
+            let r = try d.runAssistantTool("add_pay_statement", statement(ytd: ytd), today: Day(2026, 11, 2), documents: nil)
+            let c = d.calculatorCheck(d.payroll!.statements[0])
+            let calc = Dictionary(uniqueKeysWithValues: c.map { ($0.item, $0.calculator) })
+            expect(calc[.cpp] == 0 && calc[.cpp2] == 0 && calc[.ei] == 0, "with year-to-date figures \(ytd): \(r.text)")
+            // The same as the forecast has for the pay days either side of it.
+            let around = d.pays(through: Day(2026, 11, 15)).filter { [Day(2026, 10, 15), Day(2026, 11, 15)].contains($0.key) }.map(\.value.pay)
+            expect(around.count == 2 && around.allSatisfy { $0.total(.cpp) + $0.total(.cpp2) + $0.total(.ei) == 0 }, "the forecast's CPP and EI then")
+            expect(calc[.incomeTax] == tax, "income tax \(Money.format(calc[.incomeTax] ?? 0)), \(Money.format(tax)) with the maximums reached")
+        }
+    }
 }

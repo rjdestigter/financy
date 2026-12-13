@@ -1,0 +1,261 @@
+import Foundation
+
+/// A coming pay told plainly, for someone who isn't a payroll expert: what lands in the account, what changed from the
+/// pay before and by how much, where each dollar goes, the year's income tax as steps, and what the rest of the year's
+/// pays do. Every figure comes from the same forecast as the pay itself, so the parts add up to the cent.
+public struct PayStory: Sendable {
+    /// The pay's lines, how each is worked out, and the year's tax.
+    public var working: ForecastWorking
+    /// The day the pay is scheduled for: what tells it apart from a pay moved onto the same day, or a bonus paid then.
+    public var scheduled: Day
+    /// The newest statement with regular pay, which the salary and the deductions come from. Nil for a job without
+    /// statements: its pay is worked out from the gross set for it.
+    public var basedOn: Day?
+    /// The pay before this one, a statement or a forecast, and whether it's a forecast too.
+    public var previous: PayStatement?
+    public var previousIsEstimate: Bool
+    /// What moved the net from the previous pay's, one line or group of lines each. They add up to the change exactly.
+    public var changes: [Change]
+    /// The year's pays in date order, statements and forecasts, a bonus paid on its own day included, and the first pay
+    /// of the next year.
+    public var year: [YearPay]
+    public var nextYear: YearPay?
+    /// The year's taxable income as steps of tax a dollar: the amounts before credits and a province's own rules are
+    /// in them, so the steps' tax adds up to the year's (within a cent of it, which is cut to the cent).
+    public var taxSteps: [TaxStep]
+    /// The year's pay (this gross × pays) less its taxable income: mostly RRSP, which isn't taxed when it's paid in.
+    /// Negative when taxable benefits are more than what comes off before tax.
+    public var notTaxedYear: Double
+    /// How much less income tax this pay takes because of your own RRSP contribution.
+    public var rrspTaxSaving: Cents
+    /// What putting $100 more of this pay into the RRSP would take from what's deposited, after the tax it saves.
+    public var hundredMoreRRSPCosts: Cents
+    /// The raise you expect each year, in words ("2.5% raise each January"); nil without one.
+    public var raise: String?
+
+    public struct Change: Hashable, Sendable {
+        public var label: String
+        public var amount: Cents
+    }
+
+    public struct YearPay: Hashable, Sendable {
+        /// The day it's scheduled for; a statement between pay days (a bonus on its own) has its pay date.
+        public var scheduled: Day
+        public var pay: PayStatement
+        public var isStatement: Bool
+    }
+
+    public struct TaxStep: Hashable, Sendable {
+        public var from: Double, to: Double
+        /// Tax on each dollar in the step: federal and provincial together.
+        public var rate: Double
+        public var tax: Double
+    }
+
+    /// Of every $100 of gross pay: deposited, RRSP, income tax, CPP and EI (and QPIP), other deductions; each to the dime,
+    /// adding up to $100.
+    public var perHundred: [Cents] {
+        let pay = working.pay
+        let parts = [pay.net, pay.total(.rrsp), pay.total(.incomeTax),
+                     pay.total(.cpp) + pay.total(.cpp2) + pay.total(.ei) + pay.total(.qpip), pay.total(.deduction)]
+        guard pay.gross > 0 else { return parts.map { _ in 0 } }
+        // In dimes, the largest remainders rounded up, so they add to exactly 1,000 dimes.
+        let exact = parts.map { Double($0) / Double(pay.gross) * 1000 }
+        var dimes = exact.map { Int($0.rounded(.down)) }
+        let short = 1000 - dimes.reduce(0, +)
+        for i in exact.indices.sorted(by: { exact[$0] - Double(dimes[$0]) > exact[$1] - Double(dimes[$1]) }).prefix(max(0, short)) { dimes[i] += 1 }
+        return dimes.map { Cents($0 * 10) }
+    }
+
+    /// The last pay of the year that takes any of a kind, when later pays in the year take none: the pay that finishes it.
+    public func finishes(_ kind: PayItemKind) -> Day? {
+        guard let last = year.lastIndex(where: { $0.pay.total(kind) > 0 }), last < year.count - 1 else { return nil }
+        return year[last].pay.payDate
+    }
+
+    /// The pays this year that take some of a kind.
+    public func paying(_ kind: PayItemKind) -> [YearPay] { year.filter { $0.pay.total(kind) > 0 } }
+
+    /// From when no CPP, CPP2, EI or QPIP comes off for the rest of the year, if that's before the year's last pay.
+    public var doneForTheYear: YearPay? {
+        let kinds: [PayItemKind] = [.cpp, .cpp2, .ei, .qpip]
+        guard let last = year.lastIndex(where: { y in kinds.contains { y.pay.total($0) > 0 } }), last < year.count - 1 else { return nil }
+        return year[last + 1]
+    }
+
+    /// The same net on every pay from when CPP, CPP2, EI and QPIP are done to the year's end; nil when they differ (a
+    /// month-end premium, a raise) or nothing is done before the year's last pay.
+    public var steadyNet: Cents? {
+        guard let done = doneForTheYear, let from = year.firstIndex(of: done) else { return nil }
+        let nets = Set(year[from...].map(\.pay.net))
+        return nets.count == 1 ? nets.first : nil
+    }
+
+    /// The year's gross, deposits and RRSP from pay.
+    public var yearTotals: (gross: Cents, net: Cents, rrsp: Cents) {
+        year.reduce((0, 0, 0)) { ($0.0 + $1.pay.gross, $0.1 + $1.pay.net, $0.2 + $1.pay.total(.rrsp)) }
+    }
+}
+
+extension AppData {
+    /// The plain story of a job's forecast pay scheduled for `day` (its key in `pays(of:through:)`). Nil when that pay
+    /// has its statement, or none is scheduled that day.
+    public func payStory(of p: PayrollProfile, scheduled day: Day) -> PayStory? {
+        guard let w = payWorking(of: p, scheduled: day) else { return nil }
+        let pay = w.pay
+        let both = payrollPays(p, through: Day(pay.payDate.year + 1, 2, 1))
+        let order = { (a: PayStory.YearPay, b: PayStory.YearPay) in (a.pay.payDate, a.scheduled) < (b.pay.payDate, b.scheduled) }
+        // The pay before is the scheduled one: a bonus on its own day isn't what this pay is told against.
+        let scheduled = both.scheduled.map { PayStory.YearPay(scheduled: $0.key, pay: $0.value.pay, isStatement: $0.value.isStatement) }.sorted(by: order)
+        let all = (scheduled + both.between.map { PayStory.YearPay(scheduled: $0.payDate, pay: $0, isStatement: true) }).sorted(by: order)
+        let at = scheduled.firstIndex { $0.scheduled == day && !$0.isStatement }
+        let previous = at.flatMap { $0 > 0 ? scheduled[$0 - 1] : nil }
+        let me = all.firstIndex { $0.scheduled == day && !$0.isStatement }
+        let rest = me.map { all[($0 + 1)...].filter { $0.pay.payDate.year == pay.payDate.year }.map(\.pay) } ?? []
+        let basedOn = p.statements.filter { $0.regularGross > 0 }.map(\.payDate).max()
+        let start = rule(p.ruleID)?.schedule.start
+        return PayStory(working: w, scheduled: day, basedOn: basedOn, previous: previous?.pay, previousIsEstimate: previous.map { !$0.isStatement } ?? false,
+                        changes: previous.map { PayrollEngine.changes(from: $0.pay, to: pay, rest: rest, p, startsOn: start, quebec: w.employment == .quebec) } ?? [],
+                        year: all.filter { $0.pay.payDate.year == pay.payDate.year },
+                        nextYear: all.first { $0.pay.payDate.year == pay.payDate.year + 1 },
+                        taxSteps: PayrollEngine.taxSteps(w),
+                        notTaxedYear: PayrollEngine.d(pay.gross) * Double(w.statutory.periods) - w.statutory.taxable,
+                        rrspTaxSaving: -PayrollEngine.taxWith(w, rrspChange: -pay.total(.rrsp)).saved,
+                        hundredMoreRRSPCosts: 10_000 - PayrollEngine.taxWith(w, rrspChange: 10_000).saved,
+                        raise: p.yearlyRaise.flatMap { $0 == 0 ? nil : "\(PayrollEngine.pct($0)) raise each \(Day(2000, min(max(p.raiseMonth ?? 1, 1), 12), 1).monthName)" })
+    }
+}
+
+extension PayrollEngine {
+    /// What moved the net from one pay to the next: the pay, CPP, EI, income tax with RRSP, and each other deduction.
+    /// Each is a difference of lines, so they add up to the change in net exactly; a cause is named only where it's
+    /// certain.
+    /// `rest`, the year's pays after this one, says whether this one finishes CPP or EI for the year: none of them takes any.
+    /// `startsOn` is the pay schedule's start, as the forecast has it; a Quebec job's pension is QPP.
+    static func changes(from a: PayStatement, to b: PayStatement, rest: [PayStatement], _ p: PayrollProfile,
+                        startsOn: Day? = nil, quebec: Bool = false) -> [PayStory.Change] {
+        let pension = quebec ? "QPP" : "CPP"
+        var out: [PayStory.Change] = []
+        func add(_ label: String, _ amount: Cents) { if amount != 0 { out.append(.init(label: label, amount: amount)) } }
+        let newYear = b.payDate.year != a.payDate.year
+        let gross = b.gross - a.gross
+        if gross != 0 {
+            let now = p.forecastSalary(on: b.payDate, startsOn: startsOn), then = p.forecastSalary(on: a.payDate, startsOn: startsOn)
+            // Only when both pays are just the salary: a bonus or overtime on either would be in the difference too.
+            if gross > 0, let r = p.yearlyRaise, now.set == then.set, now.raises > then.raises, a.gross == then.gross, b.gross == now.gross {
+                add("Your \(pct(r)) raise", gross)
+            } else {
+                add(gross > 0 ? "More pay" : "Less pay", gross)
+            }
+        }
+        func took(_ s: PayStatement, _ k: PayItemKind) -> Cents { s.total(k) }
+        let cpp = (took(b, .cpp) + took(b, .cpp2)) - (took(a, .cpp) + took(a, .cpp2))
+        let ei = took(b, .ei) - took(a, .ei), qpip = took(b, .qpip) - took(a, .qpip)
+        // None of the year's pays after this one takes any: a pay that takes none for a while isn't the end of it.
+        func noneLater(_ k: PayItemKind) -> Bool { rest.allSatisfy { $0.total(k) == 0 } }
+        func finishes(_ k: PayItemKind) -> Bool { took(b, k) > 0 && !rest.isEmpty && noneLater(k) }
+        func done(_ k: PayItemKind) -> Bool { took(a, k) > 0 && took(b, k) == 0 && noneLater(k) }
+        func restarts(_ k: PayItemKind) -> Bool { newYear && took(a, k) == 0 && took(b, k) > 0 }
+        func label(_ name: String, _ k: PayItemKind) -> String {
+            done(k) ? "\(name) done for the year" : finishes(k) ? "\(name) finishes this pay" : restarts(k) ? "\(name) starts again" : name
+        }
+        // Both stopped in December and start again: the year before's maximums were reached.
+        if newYear && took(a, .cpp) + took(a, .cpp2) == 0 && took(b, .cpp) > 0 && restarts(.ei) {
+            add("\(pension) and EI start again each January", -(cpp + ei))
+        } else {
+            add(cppLabel(a, b, finishes: finishes(.cpp), finishes2: finishes(.cpp2), done: done(.cpp), done2: done(.cpp2), name: pension), -cpp)
+            add(label("EI", .ei), -ei)
+        }
+        add(label("QPIP", .qpip), -qpip)
+        let tax = took(b, .incomeTax) - took(a, .incomeTax), rrsp = took(b, .rrsp) - took(a, .rrsp)
+        add(rrsp == 0 ? "Income tax" : tax == 0 ? "RRSP" : "Income tax and RRSP", -(tax + rrsp))
+        var names: [String] = []
+        for i in (a.items + b.items) where i.kind == .deduction && !names.contains(Catalog.key(i.name)) { names.append(Catalog.key(i.name)) }
+        for key in names {
+            let was = a.items.filter { $0.kind == .deduction && Catalog.key($0.name) == key }.reduce(0) { $0 + $1.amount }
+            let now = b.items.filter { $0.kind == .deduction && Catalog.key($0.name) == key }.reduce(0) { $0 + $1.amount }
+            let name = (b.items + a.items).first { $0.kind == .deduction && Catalog.key($0.name) == key }?.name ?? key
+            add(was == 0 ? "\(name) starts" : now == 0 ? "No \(name) this pay" : name, -(now - was))
+        }
+        return out.sorted { abs($0.amount) > abs($1.amount) }
+    }
+
+    static func cppLabel(_ a: PayStatement, _ b: PayStatement, finishes: Bool, finishes2: Bool, done: Bool, done2: Bool,
+                         name: String = "CPP") -> String {
+        let (c0, c1, s0, s1) = (a.total(.cpp), b.total(.cpp), a.total(.cpp2), b.total(.cpp2))
+        if b.payDate.year != a.payDate.year { return c0 + s0 == 0 && c1 > 0 ? "\(name) starts again" : name }
+        if done {
+            // The second amount can start on the pay that finishes the first: then it goes on, it doesn't start.
+            return s1 == 0 ? "\(name) done for the year"
+                : s0 == 0 ? "\(name) done; a second, smaller \(name) amount starts" : "\(name) done; the second, smaller amount goes on"
+        }
+        if finishes && c1 < c0 { return "\(name) finishes this pay" }
+        if s0 == 0 && s1 > 0 { return "A second, smaller \(name) amount starts" }
+        if done2 { return "The second \(name) amount is done" }
+        if finishes2 && s1 < s0 { return "The second \(name) amount finishes this pay" }
+        return name
+    }
+
+    static func pct(_ r: Double) -> String { trimmed(r * 100, 2) + "%" }
+
+    /// The year's taxable income as steps of tax a dollar, from the same formula with the same CPP and EI credits: the
+    /// credits show as dollars without tax at the start, a surtax or a premium as the steps they make. Each step's rate
+    /// is its tax over its width, so the area under the steps is the year's tax.
+    static func taxSteps(_ w: ForecastWorking) -> [PayStory.TaxStep] {
+        let s = w.statutory
+        guard s.taxable > 1, s.taxedBy == w.employment else { return [] }
+        let t = PayrollTables.withholding(on: w.pay.payDate, w.employment)
+        func tax(_ a: Double) -> Double {
+            let x = t.annualTax(taxable: a, cppBase: s.cppCredit, ei: s.eiCredit, employment: a)
+            return x.federal + x.provincial
+        }
+        func rate(_ a: Double, _ b: Double) -> Double { b > a ? ((tax(b) - tax(a)) / (b - a) * 2000).rounded() / 2000 : 0 }
+        // Each $100, then each dollar where the rate changes inside one, so a step starts on its dollar.
+        var edges: [Double] = [0]
+        var a = 0.0, last = rate(0, min(100, s.taxable))
+        while a < s.taxable {
+            let b = min(a + 100, s.taxable)
+            let r = rate(a, b)
+            if r != last {
+                var x = a
+                while x < b, rate(x, min(x + 1, b)) == last { x += 1 }
+                if x > edges.last! { edges.append(x) }
+                last = r
+            }
+            a = b
+        }
+        edges.append(s.taxable)
+        // Steps found by their rounded rate; the rate drawn is worked out at the end.
+        var steps: [PayStory.TaxStep] = []
+        var carried: Double?
+        for (from, to) in zip(edges, edges.dropFirst()) where to > from {
+            let r = rate(from, to), start = carried ?? from
+            // A dollar or two where two rates meet goes with the step before it, or with the one after where the step
+            // before is the dollars without tax, so those stay without.
+            if to - from < 5, let prev = steps.last, prev.rate != 0 {
+                steps[steps.count - 1] = .init(from: prev.from, to: to, rate: prev.rate, tax: tax(to) - tax(prev.from))
+                continue
+            }
+            if to - from < 5, to < s.taxable { carried = start; continue }
+            carried = nil
+            if let prev = steps.last, prev.rate == r {
+                steps[steps.count - 1] = .init(from: prev.from, to: to, rate: r, tax: tax(to) - tax(prev.from))
+            } else {
+                steps.append(.init(from: start, to: to, rate: r, tax: tax(to) - tax(start)))
+            }
+        }
+        return steps.map { .init(from: $0.from, to: $0.to, rate: abs($0.tax) < 0.005 ? 0 : $0.tax / ($0.to - $0.from), tax: $0.tax) }
+    }
+
+    /// This pay's income tax with your RRSP contribution changed by `rrspChange`: how much it saves (positive: less tax).
+    static func taxWith(_ w: ForecastWorking, rrspChange: Cents) -> (tax: Cents, saved: Cents) {
+        let pay = w.pay
+        let benefits = pay.items.filter { $0.kind == .benefit }
+        let rrsp = c(w.statutory.rrsp) + rrspChange
+        let s = statutoryWorking(gross: pay.gross, benefits: benefits.reduce(0) { $0 + $1.amount },
+                                 insurable: benefits.filter(\.isInsurable).reduce(0) { $0 + $1.amount },
+                                 rrsp: max(0, rrsp), ytd: w.yearToDate, periods: w.statutory.periods,
+                                 tables: PayrollTables.withholding(on: pay.payDate, w.employment))
+        return (s.tax, w.statutory.tax - s.tax)
+    }
+}

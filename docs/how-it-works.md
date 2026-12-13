@@ -134,12 +134,17 @@ Paths are from the repository's top folder.
     days (a bonus on its own, back pay) counts in the year and the budget (`allPays(of:through:)`), but isn't one of
     the scheduled pays (`pays(of:through:)`). The salary and RRSP rates come from the newest statement's regular pay:
     a line named as a bonus or back pay, in English or French, is one-time (`PayItem.isOneTimePay`) and isn't forecast
-    again. Any other name is regular pay. Checked against the 20 statements
+    again, and so is a negative earning (unpaid leave): it lowers that statement's gross, not the salary. Any other
+    name is regular pay. Checked against the 20 statements
     of 2026: tax, CPP, CPP2 and EI to the cent on 16, within a cent on the rest. A coming pay on the Pay screen
     opens as a projected pay stub (`AppData.payWorking(of:scheduled:)`, a `ForecastWorking`, found by the day the pay is scheduled for): the same pass as
-    `pays(of:through:)` with each line's working kept (`StatutoryWorking`), so it's always the row's pay. A raise you know of is recorded on Pay (`PayrollProfile.recordRaise(from:gross:)`, a
-    `SalaryStep` after the newest statement, listed by `raises`): pays from its day get its gross, the expected yearly raise
-    waits until it and goes on from it, and a statement from on or after its day takes over. The pay deposit's recurring item
+    `pays(of:through:)` with each line's working kept (`StatutoryWorking`), so it's always the row's pay. It's told plainly
+    (`AppData.payStory(of:scheduled:)`, a `PayStory`): what changed from the pay before, line by line so it adds up to the cent; where each
+    dollar goes; the year's taxable income as steps of tax a dollar, sampled from the same formula so the steps' tax is the year's; and the
+    year's pays, with when CPP, CPP2 and EI finish. The worksheet with every line's sum is behind "Show the math". A raise you know of is
+    recorded on Pay (`PayrollProfile.recordRaise(from:gross:)`, a `SalaryStep` after the newest statement, listed by `raises`): pays from
+    its day get its gross, the expected yearly raise waits until it and goes on from it, and a statement from on or after its day takes
+    over (`replacedRaise` says so when it's at another pay). The pay deposit's recurring item
     follows the forecast in the projection and matching, and the payroll categories are planned from it on the
     Budget screen. `taxEstimate(year:)` gives the year's tax against what's withheld, for the Pay screen, across every
     job: each employer withholds and takes CPP and EI as if it were your only job, so the estimate shows what's owing
@@ -281,14 +286,17 @@ tokens are kept in the Keychain (item "local.finances.app.wealthsimple"). The pr
 [ws-api](https://github.com/gboudreau/ws-api-python) (`Sources/FinanceCore/WealthsimpleClient.swift`); it's
 Wealthsimple's private web API, so it can change without notice. Only Wealthsimple hosts are called.
 
-A sync (Sync now, or at launch when it's been four hours) reads every account and the year's activity:
-- linked app accounts take Wealthsimple's value as their balance;
+A sync (Sync now, or at launch when it's been four hours) reads every account, closed ones too, and the year's activity:
+- linked app accounts take Wealthsimple's value as their balance (a card or line of credit that's owing is below zero);
+  a closed, empty account is left out of the list and its balance, but its activity still counts below;
 - activity in linked accounts from the "bring in activity from" day becomes transactions, deduplicated by
   Wealthsimple's id (`ext|ws:<id>`); bank transfers and moves between accounts are transfers, interest and dividends
   go under Income › Interest & dividends, and buying and selling is left out;
 - across all accounts, the calendar year's RRSP deposits (not ones through payroll) and interest and dividends outside
   registered accounts go to the Pay screen's tax estimate (`AppData.applyWealthsimple`, `Sources/FinanceCore/Wealthsimple.swift`).
   Dividends are counted as ordinary income (the dividend tax credit isn't modelled) and only CAD activity is counted.
+  Until the end of April the sync reads activity from January 1 of last year, so last year's figures take in what
+  happened after its last sync of December (`WealthsimpleSync.activityStart`).
 
 The Investments screen (`Sources/Financy/InvestmentsView.swift`, `Sources/FinanceCore/Investments.swift`) uses the same
 sync, which also reads each account's weekly value and net deposits (`FetchAccountHistoricalFinancials`) and its holdings

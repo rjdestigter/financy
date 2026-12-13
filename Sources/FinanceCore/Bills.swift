@@ -368,7 +368,18 @@ extension AppData {
     /// Adds or replaces a bill, refits the estimate, and brings its payment up to date if it's already recorded.
     /// Returns what happened to that payment, if anything.
     @discardableResult
-    public mutating func saveBill(_ bill: Bill, rule: UUID) -> String? {
+    public mutating func saveBill(_ bill: Bill, rule: UUID) -> String? { saveBillNoting(bill, rule: rule)?.text }
+
+    /// What happened to a bill's payment, said two ways: with its amounts, for the person's own screen, and without
+    /// them, for an assistant that hasn't been let see balances and transactions.
+    struct BillPaymentNote: Sendable {
+        var text: String
+        var withoutAmounts: String
+        init(_ text: String, withoutAmounts: String? = nil) { self.text = text; self.withoutAmounts = withoutAmounts ?? text }
+    }
+
+    /// `saveBill`, saying what happened to the payment both ways.
+    mutating func saveBillNoting(_ bill: Bill, rule: UUID) -> BillPaymentNote? {
         guard let i = rules.firstIndex(where: { $0.id == rule }) else { return nil }
         var bs = rules[i].bills ?? []
         if let k = bs.firstIndex(where: { $0.id == bill.id }) { bs[k] = bill } else { bs.append(bill) }
@@ -383,7 +394,7 @@ extension AppData {
     ///
     /// A payment from a statement that the import left unmatched, being too far off the estimate, is matched again
     /// now that the bill's amount is known, as it would have been had the bill come first.
-    mutating func applyBillToPayment(_ billID: UUID, rule: UUID) -> String? {
+    mutating func applyBillToPayment(_ billID: UUID, rule: UUID) -> BillPaymentNote? {
         guard let r = rules.first(where: { $0.id == rule }), let bill = r.bills?.first(where: { $0.id == billID }) else { return nil }
         let cal = BusinessCalendar(years: (bill.date.year - 1)...(bill.date.year + 1), settings: settings)
         guard let nominal = r.billsByPayment(calendar: cal).first(where: { $0.value.id == billID })?.key else { return nil }
@@ -393,7 +404,7 @@ extension AppData {
             transactions[k].ruleID = rule
             transactions[k].fulfills = nominal
             if transactions[k].categoryID == nil { transactions[k].categoryID = r.categoryID }
-            transactions[k].needsReview = transactions[k].needsReview && !transactions[k].isFiled
+            transactions[k].stopReviewIfFiled()
             found = k; linked = true
         }
         guard let k = found else { return nil }
@@ -404,25 +415,33 @@ extension AppData {
         let when = "the \(t.date.medium) payment from \(account)"
         if linked {
             guard paid == bill.total else {
-                return "Also matched \(when) to this bill. It was \(Money.format(paid)), not the bill's \(Money.format(bill.total)), so it's left as it is."
+                let matched = "Also matched \(when) to this bill. It was", bills = "the bill's \(Money.format(bill.total))"
+                return BillPaymentNote("\(matched) \(Money.format(paid)), not \(bills), so it's left as it is.",
+                                       withoutAmounts: "\(matched) a different amount from the bill, so it's left as it is.")
             }
             transactions[k].lines = lines
             // Lines that each have a category file it, as when it's imported after the bill.
-            transactions[k].needsReview = transactions[k].needsReview && !transactions[k].isFiled
-            return "Also matched \(when) to this bill and split it into the bill's \(lines.count) lines."
+            transactions[k].stopReviewIfFiled()
+            return BillPaymentNote("Also matched \(when) to this bill and split it into the bill's \(lines.count) lines.")
         }
         if paid == bill.total {
             guard t.lines != lines else { return nil }
             transactions[k].lines = lines
-            return "Also split \(when) into the bill's \(lines.count) lines."
+            transactions[k].stopReviewIfFiled()
+            return BillPaymentNote("Also split \(when) into the bill's \(lines.count) lines.")
         }
         let autoRecorded = t.isManual && (r.autoRecorded ?? []).contains(nominal)
         if autoRecorded {
             transactions[k].amount = -bill.total
             transactions[k].lines = lines
-            return "Also corrected \(when), which was recorded from the estimate: \(Money.format(paid)) → \(Money.format(bill.total)), split into the bill's lines."
+            transactions[k].stopReviewIfFiled()
+            let corrected = "Also corrected \(when), which was recorded from the estimate"
+            return BillPaymentNote("\(corrected): \(Money.format(paid)) → \(Money.format(bill.total)), split into the bill's lines.",
+                                   withoutAmounts: "\(corrected), to the bill's amount, split into the bill's lines.")
         }
-        return "\(when.prefix(1).uppercased() + when.dropFirst()) was \(Money.format(paid)), not the bill's \(Money.format(bill.total)), so it's left as it is."
+        let When = when.prefix(1).uppercased() + when.dropFirst()
+        return BillPaymentNote("\(When) was \(Money.format(paid)), not the bill's \(Money.format(bill.total)), so it's left as it is.",
+                               withoutAmounts: "\(When) was a different amount from the bill, so it's left as it is.")
     }
 
     /// A payment from a statement near the payment due on `nominal` that nothing is matched to and you haven't split,

@@ -89,8 +89,8 @@ run("PayeeRuleImportChecks.importMatchesAnyPartOfTheDescription") { PayeeRuleImp
 run("PayeeRuleImportChecks.importTransferHasNoCategory") { PayeeRuleImportChecks().importTransferHasNoCategory() }
 run("PayeeRuleImportChecks.importTypedInEntryKeepsItsFiling") { PayeeRuleImportChecks().importTypedInEntryKeepsItsFiling() }
 run("PayeeRuleImportChecks.reapplyFilesWhatImportLeft") { PayeeRuleImportChecks().reapplyFilesWhatImportLeft() }
-run("PayeeRuleImportChecks.knownDifferenceRuleWithNothingChosenStopsImport") { PayeeRuleImportChecks().knownDifferenceRuleWithNothingChosenStopsImport() }
-run("PayeeRuleImportChecks.knownDifferenceTypedInTransferTakesTheRulesCategory") { PayeeRuleImportChecks().knownDifferenceTypedInTransferTakesTheRulesCategory() }
+run("PayeeRuleImportChecks.importPassesOverARuleWithNothingChosen") { PayeeRuleImportChecks().importPassesOverARuleWithNothingChosen() }
+run("PayeeRuleImportChecks.importTypedInTransferKeepsItsFiling") { PayeeRuleImportChecks().importTypedInTransferKeepsItsFiling() }
 run("StatementChecks.readsTheTaggedForm") { try StatementChecks().readsTheTaggedForm() }
 run("StatementChecks.readsTheXMLForm") { try StatementChecks().readsTheXMLForm() }
 run("StatementChecks.importsAndSetsBalances") { try StatementChecks().importsAndSetsBalances() }
@@ -255,6 +255,7 @@ run("BillChecks.paymentBeforeTheBillCloseToTheEstimate") { try BillChecks().paym
 run("BillChecks.oneOffFeeLeavesTheGSTRate") { try BillChecks().oneOffFeeLeavesTheGSTRate() }
 run("BillChecks.useOnlyOnTheUsageLine") { try BillChecks().useOnlyOnTheUsageLine() }
 run("BillChecks.useFromUsageLinesThatDiffer") { try BillChecks().useFromUsageLinesThatDiffer() }
+run("BillChecks.paymentBeforeTheBillSplitByItsLines") { try BillChecks().paymentBeforeTheBillSplitByItsLines() }
 run("BillChecks.paymentBeforeTheBillFarFromTheEstimate") { try BillChecks().paymentBeforeTheBillFarFromTheEstimate() }
 run("BudgetFromBillsTests.plansFromBills") { BudgetFromBillsTests().plansFromBills() }
 run("JobChecks.risingAmounts") { JobChecks().risingAmounts() }
@@ -269,6 +270,16 @@ run("PayWorkingChecks.quebecEmployer") { PayWorkingChecks().quebecEmployer() }
 run("PayWorkingChecks.smallPay") { PayWorkingChecks().smallPay() }
 run("PayWorkingChecks.exactRates") { PayWorkingChecks().exactRates() }
 run("PayWorkingChecks.ontarioSurtax") { PayWorkingChecks().ontarioSurtax() }
+run("PayStoryChecks.addsUp") { PayStoryChecks().addsUp() }
+run("PayStoryChecks.firstPayOfTheYear") { PayStoryChecks().firstPayOfTheYear() }
+run("PayStoryChecks.finishingPays") { PayStoryChecks().finishingPays() }
+run("PayStoryChecks.quebecHasNoSteps") { PayStoryChecks().quebecHasNoSteps() }
+run("PayStoryChecks.bonusInTheYear") { try PayStoryChecks().bonusInTheYear() }
+run("PayStoryChecks.raiseOnlyWhenItsAllTheRaise") { try PayStoryChecks().raiseOnlyWhenItsAllTheRaise() }
+run("PayStoryChecks.januaryWithoutAReset") { PayStoryChecks().januaryWithoutAReset() }
+run("PayStoryChecks.aPauseIsntDone") { PayStoryChecks().aPauseIsntDone() }
+run("PayStoryChecks.raiseForALaterStart") { PayStoryChecks().raiseForALaterStart() }
+run("PayStoryChecks.secondAmountGoesOn") { PayStoryChecks().secondAmountGoesOn() }
 run("RaiseChecks.recordsOnlyAfterTheStatements") { RaiseChecks().recordsOnlyAfterTheStatements() }
 run("RaiseChecks.forecastFromTheRaise") { RaiseChecks().forecastFromTheRaise() }
 run("RaiseChecks.statementsTakeOver") { try RaiseChecks().statementsTakeOver() }
@@ -289,6 +300,7 @@ run("PayProvinceChecks.otherProvinces") { try PayProvinceChecks().otherProvinces
 run("PayProvinceChecks.worksInQuebec") { try PayProvinceChecks().worksInQuebec() }
 run("PayProvinceChecks.provinceInContext") { try PayProvinceChecks().provinceInContext() }
 run("PayProvinceChecks.taxEstimateByProvince") { try PayProvinceChecks().taxEstimateByProvince() }
+run("PayProvinceChecks.calculatorCheckCountsTheYearSoFar") { try PayProvinceChecks().calculatorCheckCountsTheYearSoFar() }
 run("ProvincialTaxChecks.tablesHoldTogether") { ProvincialTaxChecks().tablesHoldTogether() }
 run("ProvincialTaxChecks.ontario") { ProvincialTaxChecks().ontario() }
 run("ProvincialTaxChecks.britishColumbia") { ProvincialTaxChecks().britishColumbia() }
@@ -397,11 +409,19 @@ run("AssistantToolChecks.refusalsChangeNothing") { AssistantToolChecks().refusal
 run("AssistantToolChecks.sameCallTwiceIsSafe") { AssistantToolChecks().sameCallTwiceIsSafe() }
 run("AssistantToolChecks.undoTakesBackARunOfChanges") { AssistantToolChecks().undoTakesBackARunOfChanges() }
 run("AssistantToolChecks.amountsAreDollarsToTheCent") { AssistantToolChecks().amountsAreDollarsToTheCent() }
-run("AssistantToolChecks.knownDifferenceAddBillGivesThePaymentWithReadingOff") { AssistantToolChecks().knownDifferenceAddBillGivesThePaymentWithReadingOff() }
-run("AssistantToolChecks.knownDifferencePayrollRRSPStandsForThePay") { AssistantToolChecks().knownDifferencePayrollRRSPStandsForThePay() }
-run("AssistantToolChecks.knownDifferenceArchivedCategoryByPath") { AssistantToolChecks().knownDifferenceArchivedCategoryByPath() }
-run("AssistantToolChecks.knownDifferenceNegativePayLine") { AssistantToolChecks().knownDifferenceNegativePayLine() }
-run("AssistantToolChecks.knownDifferenceImpossibleDates") { AssistantToolChecks().knownDifferenceImpossibleDates() }
+run("AssistantToolChecks.addBillHoldsBackThePaymentWithReadingOff") { AssistantToolChecks().addBillHoldsBackThePaymentWithReadingOff() }
+run("AssistantToolChecks.payrollRRSPIsMarkedWithThePay") { AssistantToolChecks().payrollRRSPIsMarkedWithThePay() }
+run("AssistantToolChecks.archivedCategoriesAreNotFound") { AssistantToolChecks().archivedCategoriesAreNotFound() }
+run("AssistantToolChecks.negativePayLineIsOneTimePay") { AssistantToolChecks().negativePayLineIsOneTimePay() }
+run("AssistantToolChecks.negativePayLineIsTaxedOnItsGross") { AssistantToolChecks().negativePayLineIsTaxedOnItsGross() }
+run("AssistantToolChecks.negativePayLineRefiledKeepsSalary") { AssistantToolChecks().negativePayLineRefiledKeepsSalary() }
+run("AssistantToolChecks.negativePayLineRRSPRatesFromItsGross") { AssistantToolChecks().negativePayLineRRSPRatesFromItsGross() }
+run("AssistantToolChecks.cancellingOneTimePayKeepsRRSPRates") { AssistantToolChecks().cancellingOneTimePayKeepsRRSPRates() }
+run("AssistantToolChecks.negativePayLineCountsInProjectedGross") { AssistantToolChecks().negativePayLineCountsInProjectedGross() }
+run("AssistantToolChecks.negativeNetPayIsRefused") { AssistantToolChecks().negativeNetPayIsRefused() }
+run("AssistantToolChecks.correctionOnlyPayStatementIsRefused") { AssistantToolChecks().correctionOnlyPayStatementIsRefused() }
+run("AssistantToolChecks.impossibleDatesAreRefused") { AssistantToolChecks().impossibleDatesAreRefused() }
+run("AssistantToolChecks.hugeAmountsAreRefused") { AssistantToolChecks().hugeAmountsAreRefused() }
 run("MortgageSplitTests.addsTheCategories") { MortgageSplitTests().addsTheCategories() }
 run("MortgageSplitTests.futurePaymentsFollowTheSchedule") { MortgageSplitTests().futurePaymentsFollowTheSchedule() }
 run("MortgageSplitTests.pastPaymentsWorkBackFromTheBalance") { MortgageSplitTests().pastPaymentsWorkBackFromTheBalance() }
@@ -480,11 +500,12 @@ run("WealthsimpleSyncChecks.groupRRSPAndEmployerDepositsDontCount") { Wealthsimp
 run("WealthsimpleSyncChecks.thisYearFromJanuaryFirst") { WealthsimpleSyncChecks().thisYearFromJanuaryFirst() }
 run("WealthsimpleSyncChecks.tfsaInAndOut") { WealthsimpleSyncChecks().tfsaInAndOut() }
 run("WealthsimpleSyncChecks.rrspByCalendarYear") { try WealthsimpleSyncChecks().rrspByCalendarYear() }
-run("WealthsimpleSyncChecks.knownDifferenceLastYearStopsOnJanuaryFirst") { WealthsimpleSyncChecks().knownDifferenceLastYearStopsOnJanuaryFirst() }
-run("WealthsimpleSyncChecks.knownDifferenceClosedAccount") { WealthsimpleSyncChecks().knownDifferenceClosedAccount() }
-run("WealthsimpleSyncChecks.knownDifferenceCardInCredit") { WealthsimpleSyncChecks().knownDifferenceCardInCredit() }
-run("WealthsimpleSyncChecks.knownDifferencePendingCountsTowardRRSPAndInterest") { WealthsimpleSyncChecks().knownDifferencePendingCountsTowardRRSPAndInterest() }
-run("WealthsimpleSyncChecks.knownDifferenceFHSAToRRSP") { WealthsimpleSyncChecks().knownDifferenceFHSAToRRSP() }
+run("WealthsimpleSyncChecks.lastYearUpdatesUntilApril") { WealthsimpleSyncChecks().lastYearUpdatesUntilApril() }
+run("WealthsimpleSyncChecks.closedAccountStillCounts") { WealthsimpleSyncChecks().closedAccountStillCounts() }
+run("WealthsimpleSyncChecks.closedEmployerRRSPIsThroughPayroll") { WealthsimpleSyncChecks().closedEmployerRRSPIsThroughPayroll() }
+run("WealthsimpleSyncChecks.cardInCreditKeepsItsSign") { WealthsimpleSyncChecks().cardInCreditKeepsItsSign() }
+run("WealthsimpleSyncChecks.pendingDoesntCountYet") { WealthsimpleSyncChecks().pendingDoesntCountYet() }
+run("WealthsimpleSyncChecks.fhsaToRRSPIsNotAContribution") { WealthsimpleSyncChecks().fhsaToRRSPIsNotAContribution() }
 run("CardForecastChecks.inFullPaysTheStatement") { CardForecastChecks().inFullPaysTheStatement() }
 run("CardForecastChecks.purchasesAfterTheCloseGoOnTheNextStatement") { CardForecastChecks().purchasesAfterTheCloseGoOnTheNextStatement() }
 run("CardForecastChecks.payAsYouGo") { CardForecastChecks().payAsYouGo() }
@@ -752,9 +773,9 @@ run("StatementAccountAgreeChecks.twoAtTheSameBank") { try StatementAccountAgreeC
 run("StatementAccountAgreeChecks.cardsMadeByAddAccount") { try StatementAccountAgreeChecks().cardsMadeByAddAccount() }
 run("StatementAccountAgreeChecks.numberWithSpacesOrDashes") { try StatementAccountAgreeChecks().numberWithSpacesOrDashes() }
 run("StatementAccountAgreeChecks.accountWithNoNumber") { try StatementAccountAgreeChecks().accountWithNoNumber() }
-run("StatementAccountAgreeChecks.knownDifferenceDigitsInsideANumber") { try StatementAccountAgreeChecks().knownDifferenceDigitsInsideANumber() }
-run("StatementAccountAgreeChecks.knownDifferenceSameFourDigits") { try StatementAccountAgreeChecks().knownDifferenceSameFourDigits() }
-run("StatementAccountAgreeChecks.knownDifferenceNameOverDigits") { try StatementAccountAgreeChecks().knownDifferenceNameOverDigits() }
+run("StatementAccountAgreeChecks.digitsInsideANumber") { try StatementAccountAgreeChecks().digitsInsideANumber() }
+run("StatementAccountAgreeChecks.sameFourDigits") { try StatementAccountAgreeChecks().sameFourDigits() }
+run("StatementAccountAgreeChecks.digitsOverName") { try StatementAccountAgreeChecks().digitsOverName() }
 run("MonthCloseChecks.leftoverGoesToNextMonth") { MonthCloseChecks().leftoverGoesToNextMonth() }
 run("MonthCloseChecks.nothingIsMadeUp") { MonthCloseChecks().nothingIsMadeUp() }
 run("MonthCloseChecks.potStartsAtTheFirstTransaction") { MonthCloseChecks().potStartsAtTheFirstTransaction() }
@@ -763,6 +784,9 @@ run("MonthCloseChecks.renameChangesNothing") { MonthCloseChecks().renameChangesN
 run("MonthCloseChecks.refundNextMonthCountsWhenItArrives") { MonthCloseChecks().refundNextMonthCountsWhenItArrives() }
 run("MonthCloseChecks.latePurchaseInAClosedMonth") { MonthCloseChecks().latePurchaseInAClosedMonth() }
 run("MonthCloseChecks.closingOutOfOrder") { MonthCloseChecks().closingOutOfOrder() }
+run("ClosedRunChecks.readsCostTheSame") { ClosedRunChecks().readsCostTheSame() }
+run("ClosedRunChecks.chainPassesOnInOrder") { ClosedRunChecks().chainPassesOnInOrder() }
+run("ClosedRunChecks.latePurchaseConservesMoney") { ClosedRunChecks().latePurchaseConservesMoney() }
 run("PlanPlayChecks.previewsWorkOnACopy") { PlanPlayChecks().previewsWorkOnACopy() }
 run("PlanPlayChecks.pickingAppliesWhatWasPreviewed") { PlanPlayChecks().pickingAppliesWhatWasPreviewed() }
 run("PlanPlayChecks.knownDifferenceAnswerRestOnConservative") { PlanPlayChecks().knownDifferenceAnswerRestOnConservative() }

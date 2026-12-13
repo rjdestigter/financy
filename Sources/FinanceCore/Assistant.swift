@@ -362,7 +362,10 @@ extension AppData {
         ] as [String: Any])
     }
 
-    static func decode<T>(_ args: [String: Any], format: String, read: (Data) throws -> T) throws -> T {
+    /// Reads a receipt or bill from a tool's arguments with the file reader, checking its dates first: the reader
+    /// takes 2026-11-31 as 1 Dec. `field` names the object in the arguments it came from, for the refusal.
+    static func decode<T>(_ args: [String: Any], format: String, field: String? = nil, read: (Data) throws -> T) throws -> T {
+        for key in ["date", "from", "to"] { _ = try assistantDay(args[key], field.map { "\($0).\(key)" } ?? key) }
         var obj = args
         obj["format"] = format
         obj["version"] = 1
@@ -417,7 +420,9 @@ extension AppData {
         let f = try fileBill(b, document: doc)
         var s = "Filed the \(f.ruleName) bill dated \(b.date.medium): \(Money.format(b.totalCents))\(f.replaced ? ", replacing the copy with that date" : "")."
         if doc != nil { s += " Kept a copy of the document with it." }
-        if let p = f.payment { s += "\n" + p }
+        // The payment is a transaction the assistant hasn't been shown unless reading is on; the banner, on the
+        // person's own screen, keeps its amount.
+        if let p = settings.claudeReads == true ? f.payment : f.paymentWithoutAmounts { s += "\n" + p }
         if !f.unlinked.isEmpty {
             s += "\nNot on the template, so kept on this bill but left out of estimates: \(f.unlinked.joined(separator: ", ")). If one is a regular charge, it needs a line on the template (Bills screen) or the template line's name."
         }
@@ -461,7 +466,7 @@ extension AppData {
         var monthDay: MonthDay = .day(1)
         if existing == nil {
             if let n = args["paymentDay"] as? Int, (1...31).contains(n) { monthDay = .day(n) }
-            else if let n = args["paymentDay"] as? Double, n == n.rounded(), (1...31).contains(Int(n)) { monthDay = .day(Int(n)) }
+            else if let n = args["paymentDay"] as? Double, n == n.rounded(), (1...31).contains(n) { monthDay = .day(Int(n)) }
             else if (args["paymentDay"] as? String)?.lowercased() == "last" { monthDay = .last }
             else { throw AssistantError("paymentDay should be a day of the month (1–31) or \"last\".") }
         }
@@ -481,6 +486,11 @@ extension AppData {
         var problems: [String] = []
         for x in args["lines"] as? [[String: Any]] ?? [] {
             guard let n = x["name"] as? String, !n.isEmpty else { problems.append("A line has no name."); continue }
+            let ends: Day?
+            do { ends = try AppData.assistantDay(x["ends"], "ends") } catch {
+                problems.append("“\(n)”: \(error.localizedDescription)")
+                continue
+            }
             guard let basis = (x["charged"] as? String).flatMap(BillBasis.init(rawValue:)) else {
                 problems.append("“\(n)” needs charged: usage, daily, dailyAndUsage, fixed or tax."); continue
             }
@@ -491,7 +501,7 @@ extension AppData {
             }
             var l = BillLine(name: n, basis: basis, meterID: (m ?? (basis.needsMeter ? meters.first : nil))?.id,
                              rate: basis == .tax ? 0.05 : 0, isUsage: basis == .usage,
-                             ends: (x["ends"] as? String).flatMap { Day(iso: $0) })
+                             ends: ends)
             if x["untaxed"] as? Bool == true { l.untaxed = true }
             lines.append(l)
         }
@@ -501,7 +511,7 @@ extension AppData {
 
         guard var first = args["firstBill"] as? [String: Any] else { throw AssistantError("It needs firstBill.") }
         first["biller"] = name
-        let b = try AppData.decode(first, format: BillFile.formatName, read: BillFiles.read)
+        let b = try AppData.decode(first, format: BillFile.formatName, field: "firstBill", read: BillFiles.read)
         let match = (args["matchText"] as? [String])?.filter { !$0.isEmpty }.map { $0.lowercased() }
         var rule = existing ?? RecurringRule(name: name, direction: .expense, amount: .fixed(b.totalCents),
                                              schedule: Schedule(.monthly(monthDay), start: b.date), accountID: acct!.id,
@@ -549,11 +559,11 @@ extension AppData {
     }
 
     mutating func assistantRemoveReceipt(_ args: [String: Any]) throws -> AssistantResult {
-        guard let store = args["store"] as? String, let d = (args["date"] as? String).flatMap({ Day(iso: $0) }),
-              let total = (args["total"] as? Double) ?? (args["total"] as? Int).map(Double.init) else {
+        guard let store = args["store"] as? String, let d = try AppData.assistantDay(args["date"], "date"),
+              let total = (args["total"] as? Double) ?? (args["total"] as? Int).map(Double.init),
+              let cents = Money.cents(checking: total) else {
             throw AssistantError("It needs the receipt's store, date (yyyy-mm-dd) and total.")
         }
-        let cents = Receipts.cents(total)
         let k = Catalog.key(store)
         let found = (receipts ?? []).filter { $0.receipt.date == d && $0.receipt.totalCents == cents
             && (Catalog.key($0.receipt.store).contains(k) || k.contains(Catalog.key($0.receipt.store))) }
