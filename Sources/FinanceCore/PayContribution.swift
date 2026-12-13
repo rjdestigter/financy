@@ -51,6 +51,9 @@ extension PayStory {
         /// `yearExemption`.
         public var floor: Double, ceiling: Double, yearExemption: Double
         public var periods: Int
+        /// For CPP2: the year's pay was past the first ceiling before this pay, so taking none is a pause (no pay that
+        /// counts this pay), not a start still to come.
+        public var pastFloor: Bool
 
         /// What was paid this year before this pay, both kinds.
         public var before: Double { fromStatements + fromForecasts }
@@ -60,8 +63,9 @@ extension PayStory {
     /// so its box can say when.
     public var mathLines: [ForecastWorking.Line] {
         var lines = working.lines
-        if !lines.contains(where: { $0.kind == .cpp2 }), contribution(.cpp2)?.starts != nil {
-            let line = ForecastWorking.Line(name: working.employment == .quebec ? "QPP2" : "CPP2", kind: .cpp2, amount: 0, note: "not yet this year")
+        if !lines.contains(where: { $0.kind == .cpp2 }), let c = contribution(.cpp2), c.starts != nil {
+            let line = ForecastWorking.Line(name: working.employment == .quebec ? "QPP2" : "CPP2", kind: .cpp2, amount: 0,
+                                            note: c.pastFloor ? "none this pay" : "not yet this year")
             lines.insert(line, at: (lines.firstIndex { $0.kind == .cpp }).map { $0 + 1 } ?? lines.count)
         }
         return lines
@@ -80,16 +84,17 @@ extension PayStory {
         let i = year.firstIndex { $0.scheduled == scheduled && !$0.isStatement } ?? year.count
         let paidBefore = PayrollEngine.d(kind == .cpp ? y.cpp : kind == .cpp2 ? y.cpp2 : y.ei)
         // The year as payroll counts it, pay by pay: a statement's own year-to-date figures win over the sum before it.
-        var run = PayYearToDate(), onStatements = 0.0, reaches: Day?
+        // Statements on their own too: a statement without the figure adds its amount to theirs, not to the forecasts'.
+        var run = PayYearToDate(), statements = PayYearToDate(), reaches: Day?
         func value(_ y: PayYearToDate) -> Double { PayrollEngine.d(kind == .cpp ? y.cpp : kind == .cpp2 ? y.cpp2 : y.ei) }
         for (j, p) in year.enumerated() {
             run.add(p.pay)
-            if j < i, p.isStatement { onStatements = value(run) }
+            if j < i, p.isStatement { statements.add(p.pay) }
             // The pay that reaches the maximum; a later pay that still takes some means it wasn't reached there.
             if let r = reaches, p.pay.payDate > r, p.pay.total(kind) > 0 { reaches = nil }
             if reaches == nil, value(run) >= max - 0.005, p.pay.total(kind) > 0 { reaches = p.pay.payDate }
         }
-        let yearTotal = value(run)
+        let yearTotal = value(run), onStatements = value(statements)
         let how: Contribution.How = left < 0.005 ? .done : uncapped < 0.005 ? .nothing
             : PayrollEngine.c(uncapped) > amount ? .rest : .sum
         // The base part to the cent (what counts at its rate, or its share of what was left), the enhanced part the
@@ -109,6 +114,7 @@ extension PayStory {
                             yearTotal: yearTotal, reachesMax: reaches, starts: starts,
                             floor: kind == .cpp2 ? s.ympe : 0,
                             ceiling: kind == .cpp ? s.ympe : kind == .cpp2 ? s.yampe : (s.eiRate > 0 ? s.eiMax / s.eiRate : 0),
-                            yearExemption: kind == .cpp ? t.cppExemption : 0, periods: s.periods)
+                            yearExemption: kind == .cpp ? t.cppExemption : 0, periods: s.periods,
+                            pastFloor: kind == .cpp2 && PayrollEngine.d(y.pensionable) >= s.ympe)
     }
 }

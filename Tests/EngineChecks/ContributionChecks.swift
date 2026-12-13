@@ -66,6 +66,19 @@ struct ContributionChecks {
         expect(cpp.yearTotal >= 2_000 + PayrollEngine.d(cpp.amount), "the year counts from the statement's figure: \(cpp.yearTotal)")
     }
 
+    /// A statement without a year-to-date figure counts its own amount as on statements, and nothing forecast with it.
+    func statementWithoutYearToDate() throws {
+        let o = OneTimePayChecks()
+        var d = try o.filed()
+        var nov = o.pay(Day(2026, 11, 13), [("Regular", 300_000)], tax: 60_000)
+        nov.items += [PayItem(name: "CPP", kind: .cpp, amount: 15_000), PayItem(name: "EI", kind: .ei, amount: 4_900)]
+        nov.net -= 19_900
+        try o.file(nov, in: &d)
+        guard let s = p.story(d, paid: Day(2026, 11, 30)), let cpp = s.contribution(.cpp) else { return expect(false, "Nov 30's CPP") }
+        expect(cpp.fromStatements == 150 && abs(cpp.before - PayrollEngine.d(s.working.yearToDate.cpp)) < 0.005,
+               "on statements \(cpp.fromStatements), forecast \(cpp.fromForecasts)")
+    }
+
     /// Before CPP2 starts, "Show the math" has its line at nothing, after CPP's, so its box can say when it starts.
     func cpp2LineBeforeItStarts() {
         let d = Demo.make(today: p.today)
