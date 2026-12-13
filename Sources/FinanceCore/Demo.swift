@@ -17,9 +17,10 @@ public enum Demo {
                                lowBalanceAlert: c(500), importKey: "chq-4821")
         var savings = Account(name: "High-Interest Savings", kind: .savings, balance: c(12_640.18), balanceDate: today, importKey: "sav-0937")
         savings.interestRate = 0.0275
-        let visa = Account(name: "Rewards Visa", kind: .creditCard, balance: c(-1_286.44), balanceDate: today,
+        // The cards owe what their entries say; worked out once those are made, below.
+        var visa = Account(name: "Rewards Visa", kind: .creditCard, balance: 0, balanceDate: today,
                            cardHabit: .statementInFull(statementDay: 18, dueDay: 12), paidFrom: chequing.id, importKey: "4510")
-        let mastercard = Account(name: "Cashback Mastercard", kind: .creditCard, balance: c(-214.90), balanceDate: today,
+        var mastercard = Account(name: "Cashback Mastercard", kind: .creditCard, balance: 0, balanceDate: today,
                                  cardHabit: .payAsYouGo(lagDays: 3), paidFrom: chequing.id, importKey: "5287")
         let mortgageAcct = Account(name: "Mortgage", kind: .mortgage, balance: 0, balanceDate: today.firstOfMonth,
                                    importKey: "mtg-1", includeInCash: false)
@@ -275,6 +276,10 @@ public enum Demo {
             add(chequing, d, "Mastercard payment", -spent, transfer: true)
             add(mastercard, d, "Payment, thank you", spent, transfer: true)
         }
+        // Each card started the demo owing nothing, so it owes every purchase on it less every payment.
+        func owed(_ card: Account) -> Cents { tx.filter { $0.accountID == card.id }.reduce(0) { $0 + $1.amount } }
+        visa.balance = owed(visa)
+        mastercard.balance = owed(mastercard)
         // Savings interest
         for m in 0..<30 {
             let d = start.adding(months: m).lastOfMonth

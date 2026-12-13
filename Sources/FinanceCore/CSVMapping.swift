@@ -69,21 +69,42 @@ public struct CSVMapping: Codable, Hashable, Sendable {
         return abs(received) - abs(paid)
     }
 
+    /// What separates a date's numbers, or a time from it: a cell of digits and these is written as a date.
+    static let dateMarks: Set<Character> = ["/", "-", ".", " ", ":", "T"]
+
     /// The file's rows, when it's laid out the way this mapping says. Nil when it isn't: the header differs, the
-    /// rows have a different number of columns, or too few of them read as a date and an amount.
-    public func rows(from text: String) -> [ParsedRow]? {
+    /// rows have a different number of columns, or too few of them read as a date and an amount. Throws when it is
+    /// laid out that way but a row with an amount is dated on a day that doesn't exist.
+    public func rows(from text: String) throws -> [ParsedRow]? {
         guard let mark = separator.first else { return nil }
         var table = CSVText.table(text, separator: mark)
+        // Rows are named as the file counts them, its headings and anything above them included.
+        var above = 0
         if let header {
             guard let at = table.prefix(30).firstIndex(where: { $0.map(CSVText.tidy) == header }) else { return nil }
             table = Array(table[(at + 1)...])
+            above = at + 1
         }
         let used = Set([date] + description + [amount, debit, credit, balance, account].compactMap { $0 })
         let reach = used.max() ?? 0
         var out: [ParsedRow] = [], looked = 0, widest = 0
-        for row in table where row.count >= 3 {
+        var misdated: ImportError?
+        for (n, row) in table.enumerated() where row.count >= 3 {
+            guard let day = CSVText.day(cell(row, date), order: dateOrder) else {
+                // A row whose date is missing, or written as a date but not a day that exists. With an amount, it
+                // doesn't count against the layout; once the layout is known to fit, the file is refused for it.
+                let written = cell(row, date)
+                let meant = !written.isEmpty && written.allSatisfy { $0.isNumber || CSVMapping.dateMarks.contains($0) }
+                // With no header, a row like that of another width is laid out some other way, as a dated one is.
+                if header == nil, meant, row.count > width || row.count <= reach { return nil }
+                if written.isEmpty || meant, value(row) != nil, header != nil || (row.count <= width && row.count > reach) {
+                    misdated = misdated ?? .notADate(row: "Row \(above + n + 1)", date: written)
+                } else {
+                    looked += 1
+                }
+                continue
+            }
             looked += 1
-            guard let day = CSVText.day(cell(row, date), order: dateOrder) else { continue }
             // With no header to go by, a dated row that's wider than the layout, or stops short of a column the
             // layout reads, is laid out some other way. Reading it anyway would take the wrong cells for amounts.
             if header == nil, row.count > width || row.count <= reach { return nil }
@@ -108,8 +129,11 @@ public struct CSVMapping: Codable, Hashable, Sendable {
                                  amount: cents, balance: owing))
             widest = max(widest, row.count)
         }
+        // A file under the layout's own headings is laid out this way even when none of its rows has a real date.
+        if let misdated, header != nil, out.isEmpty { throw misdated }
         guard !out.isEmpty, out.count * 5 >= looked * 4 else { return nil }
         if header == nil, widest != width { return nil }
+        if let misdated { throw misdated }
 
         // Rows are numbered newest first, whichever way the bank wrote them, one account at a time: a file can hold
         // several, one after the other. An account's dates say which way its rows run; when they're all the same
