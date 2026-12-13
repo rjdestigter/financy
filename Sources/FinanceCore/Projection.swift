@@ -346,9 +346,15 @@ public enum ProjectionEngine {
         // 3. Credit card payments follow each card's habit.
         for card in data.accounts where card.kind == .creditCard {
             guard let payer = card.paidFrom, let habit = card.cardHabit else { continue }
-            // Charges and credits still to come on the card. A credit (a refund, cash back) comes off what's paid,
-            // as does a balance in credit today.
-            let moves = items.filter { $0.accountID == card.id && $0.amount != 0 }
+            // Charges and credits still to come on the card. A credit (a refund, cash back, a transfer you've
+            // scheduled into it) comes off what's paid, as does a balance in credit today.
+            let moves = items.compactMap { it -> ProjectedItem? in
+                if it.accountID == card.id { return it.amount != 0 ? it : nil }
+                guard it.toAccountID == card.id, it.amount != 0 else { return nil }
+                var m = it
+                m.amount = -it.amount
+                return m
+            }
             let balance = start[card.id] ?? card.balance
             switch habit {
             case .payAsYouGo(let lag):

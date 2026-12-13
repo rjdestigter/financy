@@ -294,6 +294,35 @@ struct CardForecastChecks {
         expect(mcEnd == 2_500, "Mastercard ends at \(String(describing: mcEnd)), should be 2500")
     }
 
+    /// A transfer scheduled into a card is a credit too, on both habits.
+    ///
+    /// Today is Thu 27 May 2027, both cards owing nothing. $25.00 moves from chequing to each card on Tue 1 Jun, and
+    /// Lamp $100.00 goes on each on Thu 3 Jun.
+    /// - The Mastercard, paid within 2 days: $75.00 on Sat 5 Jun, so Mon 7 Jun, "less $25.00 in credit".
+    /// - The Visa, paid in full (statement day 20, due day 15): both are on the statement closing Sun 20 Jun, $75.00,
+    ///   paid Thu 15 Jul.
+    /// Each card ends at $0.00, and chequing at $4,000.00 − 2 × ($25.00 + $75.00) = $3,800.00.
+    func transferIntoACardIsACredit() {
+        let today = Day(2027, 5, 27)
+        let cheq = chequing(today)
+        let mc = card("Mastercard", .payAsYouGo(lagDays: 2), owed: 0, asOf: today, from: cheq)
+        let visa = card("Visa", .statementInFull(statementDay: 20, dueDay: 15), owed: 0, asOf: today, from: cheq)
+        func toCard(_ c: Account) -> RecurringRule {
+            RecurringRule(name: "Top up", direction: .transfer, amount: .fixed(2_500),
+                          schedule: Schedule(.dates([Day(2027, 6, 1)]), start: Day(2027, 6, 1)), accountID: cheq.id, toAccountID: c.id)
+        }
+        let rules = [toCard(mc), toCard(visa), purchase("Lamp", 10_000, Day(2027, 6, 3), on: mc),
+                     purchase("Lamp", 10_000, Day(2027, 6, 3), on: visa)]
+        let p = ProjectionEngine.project(household([cheq, mc, visa], rules: rules), today: today, months: 3)
+        let mcPaid = payments(p, to: mc)
+        expect(mcPaid == [line(Day(2027, 6, 7), 7_500, "Covers lamp, less $25.00 in credit")], "\(mcPaid)")
+        let visaPaid = payments(p, to: visa)
+        expect(visaPaid == [line(Day(2027, 7, 15), 7_500, "Pays the statement closing Sun Jun 20")], "\(visaPaid)")
+        expect(p.daily[mc.id]?.last?.balance == 0 && p.daily[visa.id]?.last?.balance == 0, "both cards end at zero")
+        let end = p.daily[cheq.id]?.last?.balance
+        expect(end == 380_000, "chequing ends at \(String(describing: end)), should be 380000")
+    }
+
     /// When a due date moves back to the business day before a weekend or holiday, and today is between that day and
     /// the due date, the statement is still paid this month, dated today (#192).
     ///
