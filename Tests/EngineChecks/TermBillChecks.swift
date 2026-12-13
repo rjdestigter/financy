@@ -185,4 +185,63 @@ struct TermBillChecks {
         let back = try JSONDecoder().decode(AppData.self, from: data)
         expect(back == d && back.version == 5, "round trip, version \(back.version)")
     }
+
+    // MARK: From the first review (PR 296)
+
+    /// A payment already recorded for 15 Sep stays that year's payment when a corrected term moves the date to 17 Sep:
+    /// it moves with the schedule (`changeSchedule`), so the forecast doesn't expect it again.
+    func recordedPaymentMovesWithTheTerm() throws {
+        var d = household()
+        d.settings.claudeActs = true
+        _ = try call(&d, "set_up_biller", setUpArgs())
+        _ = try call(&d, "mark_paid", ["name": "Prairie Shield Auto", "due": "2026-09-15", "date": "2026-09-15"], today: Day(2026, 9, 16))
+        guard let id = insurer(d)?.id else { return expect(false, "set up") }
+        _ = try call(&d, "add_bill", bill("2026-09-16", from: "2026-09-17", to: "2027-09-17", [390, 146, 84, 16])
+                        .merging(["biller": "Prairie Shield Auto"]) { a, _ in a }, today: Day(2026, 9, 16))
+        expect(insurer(d)?.schedule.recurrence == .yearly(month: 9, .day(17)), "\(String(describing: insurer(d)?.schedule.recurrence))")
+        let paid = d.transactions.filter { $0.ruleID == id }
+        expect(paid.count == 1 && paid.first?.fulfills == Day(2026, 9, 17), "the payment stands for the new date: \(paid.map(\.fulfills))")
+        let p = ProjectionEngine.project(d, today: Day(2026, 9, 18), months: 13)
+        let its = p.items.filter { if case .rule(let r) = $0.source { return r == id }; return false }
+        expect(its.map(\.nominal) == [Day(2027, 9, 17)], "not expected again this year: \(its.map(\.nominal))")
+    }
+
+    /// A payment moved past a weekend: the next one is next year's, not the same payment found again on the Monday.
+    func nextAfterAWeekendMove() throws {
+        var d = household()
+        guard let chq = d.accounts.first(where: { $0.name == "Everyday Chequing" }) else { return expect(false, "demo") }
+        // Set up by hand, due Sunday 13 Sep 2026 and moved to the business day after; the biller is added to it.
+        d.rules.append(RecurringRule(name: "Prairie Shield Auto", direction: .expense, amount: .fixed(63_600),
+                                     schedule: Schedule(.yearly(month: 9, .day(13)), shift: .after, start: Day(2026, 1, 1)), accountID: chq.id,
+                                     categoryID: d.categoryID(fromText: "Irregular › Insurance"), matchText: ["prairie shield"]))
+        let r = try call(&d, "set_up_biller", setUpArgs([:]).merging(["firstBill": bill("2026-07-20", from: "2026-09-13", to: "2027-09-13", [390, 146, 84, 16])]) { _, b in b })
+        expect(r.text.contains("this bill is due Sep 13, 2026; the next Sep 13, 2027"), r.text)
+    }
+
+    /// Moving a quarterly payment to a renewal's day keeps the payments before it, so the earlier bill keeps its own.
+    func quarterlyRenewalKeepsEarlierPayments() throws {
+        var d = household()
+        _ = try call(&d, "set_up_biller", setUpArgs(["frequency": "quarterly", "paymentDate": "2026-09-15"])
+                        .merging(["firstBill": bill("2026-09-01", from: "2026-09-15", to: "2026-12-15", [97.5, 36.5, 21, 4])]) { _, b in b })
+        _ = try call(&d, "add_bill", bill("2026-12-01", from: "2026-12-20", to: "2027-03-20", [97.5, 36.5, 21, 4])
+                        .merging(["biller": "Prairie Shield Auto"]) { a, _ in a }, today: Day(2026, 12, 2))
+        guard let rule = insurer(d) else { return expect(false, "set up") }
+        expect(rule.schedule.recurrence == .everyMonths(months: 3, anchor: Day(2026, 12, 20)), "\(rule.schedule.recurrence)")
+        let due = rule.billPaymentDays(calendar: cal())
+        expect((rule.bills ?? []).map { due[$0.id] } == [Day(2026, 9, 20), Day(2026, 12, 20)], "each bill its own payment: \((rule.bills ?? []).map { due[$0.id] })")
+    }
+
+    /// Two monthly bills paid by one payment: the later one is that payment's bill, but both count as paid that month
+    /// for seasonal use.
+    func everyBillKeepsItsPaymentMonth() throws {
+        var d = household()
+        _ = try call(&d, "set_up_biller", ["name": "Bow River Water", "account": "Everyday Chequing", "category": "Utilities", "paymentDay": 15,
+                                           "lines": [["name": "Service", "charged": "fixed"]],
+                                           "firstBill": ["date": "2026-11-16", "lines": [["name": "Service", "amount": 40.0]], "total": 40.0]])
+        _ = try call(&d, "add_bill", ["biller": "Bow River Water", "date": "2026-12-01", "lines": [["name": "Service", "amount": 44.0]], "total": 44.0])
+        guard let r = d.rules.first(where: { $0.name == "Bow River Water" }) else { return expect(false, "set up") }
+        let all = r.billPaymentDays(calendar: cal(), laterWins: false), one = r.billPaymentDays(calendar: cal())
+        expect(Set(all.values) == [Day(2026, 12, 15)] && all.count == 2, "both paid 15 Dec: \(all)")
+        expect(one.count == 1 && one[r.bills!.last!.id] == Day(2026, 12, 15), "the later bill is the payment's: \(one)")
+    }
 }

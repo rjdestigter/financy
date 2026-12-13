@@ -408,7 +408,8 @@ public enum Recurrence: Codable, Hashable, Sendable {
     /// Explicit list of dates (e.g. a few one-off payments).
     case dates([Day])
     /// Every `months` months on `anchor`'s day of the month (the last day, in a shorter month), counting from
-    /// `anchor`: 3 is quarterly, 6 twice a year. Yearly is `yearly`. Added in file version 5.
+    /// `anchor` either way: 3 is quarterly, 6 twice a year. `months` divides a year (2, 3, 4 or 6), so it's paid a whole
+    /// number of times a year; yearly is `yearly`. Added in file version 5.
     case everyMonths(months: Int, anchor: Day)
 
     /// How many times a year, for a regular one.

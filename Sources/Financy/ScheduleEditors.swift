@@ -97,8 +97,11 @@ struct ScheduleEditor: View {
                     Field(label: "Day") { MonthDayPicker(value: Binding(get: { md }, set: { schedule.recurrence = .yearly(month: m, $0) })) }
                 case .everyMonths(let n, let anchor):
                     Field(label: "Every") {
-                        Stepper("\(n) months", value: Binding(get: { n }, set: { schedule.recurrence = .everyMonths(months: $0, anchor: anchor) }), in: 2...11)
-                            .monospacedDigit().fixedSize()
+                        // Only lengths that divide a year, so it's paid a whole number of times a year (`perYear`).
+                        Picker("Every", selection: Binding(get: { n }, set: { schedule.recurrence = .everyMonths(months: $0, anchor: anchor) })) {
+                            ForEach([2, 3, 4, 6], id: \.self) { Text("\($0) months").tag($0) }
+                        }
+                        .menuField()
                     }
                     Field(label: "Counting from", hint: "Any date it's due on") {
                         DayPicker(title: "From", day: Binding(get: { anchor }, set: { schedule.recurrence = .everyMonths(months: n, anchor: $0) }))

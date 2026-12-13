@@ -291,7 +291,7 @@ extension AppData {
         case "get_finance_context": return AssistantResult(text: assistantContext(today: today))
         case "get_setup_status": return AssistantResult(text: assistantSetupStatus(today: today))
         case "add_receipt": return try assistantAddReceipt(args, client: client)
-        case "add_bill": return try assistantAddBill(args, documents: documents)
+        case "add_bill": return try assistantAddBill(args, today: today, documents: documents)
         case "set_up_biller": return try assistantSetUpBiller(args, today: today, documents: documents)
         case "add_pay_statement": return try assistantAddPayStatement(args, documents: documents)
         case "set_tax_details": return try assistantSetTaxDetails(args)
@@ -418,7 +418,7 @@ extension AppData {
         return Dictionary(uniqueKeysWithValues: t.lines.map { ($0.id, ($0.name, $0.rateText(unit: t.meter($0.meterID)?.unit))) })
     }
 
-    mutating func assistantAddBill(_ args: [String: Any], documents: BillDocuments?) throws -> AssistantResult {
+    mutating func assistantAddBill(_ args: [String: Any], today: Day, documents: BillDocuments?) throws -> AssistantResult {
         let b = try AppData.decode(args, format: BillFile.formatName, read: BillFiles.read)
         let problems = billProblems(b)
         guard problems.isEmpty, let r = billRule(for: b.biller) else { throw AssistantError(problems.joined(separator: " ")) }
@@ -428,7 +428,7 @@ extension AppData {
         }
         let beforeRates = rateTexts(r.id)
         let beforeNext = nextEstimate(r.id, after: b.date)
-        let f = try fileBill(b, document: doc)
+        let f = try fileBill(b, document: doc, followTermOn: today)
         var s = "Filed the \(f.ruleName) bill dated \(b.date.medium): \(Money.format(b.totalCents))\(f.replaced ? ", replacing the copy with that date" : "")."
         if let r = rules.first(where: { $0.id == f.ruleID }), let n = termNote(r, bill: f.billID) {
             s += " It pays for \(b.from.map { f in b.to.map { "the term \(f.medium) to \($0.medium)" } ?? "the term from \(f.medium)" } ?? "a term"): \(n)."
@@ -551,7 +551,7 @@ extension AppData {
         let b = try AppData.decode(first, format: BillFile.formatName, field: "firstBill", read: BillFiles.read)
         let match = (args["matchText"] as? [String])?.filter { !$0.isEmpty }.map { $0.lowercased() }
         var rule = existing ?? RecurringRule(name: name, direction: .expense, amount: .fixed(b.totalCents),
-                                             schedule: Schedule(recurrence, start: min(b.date, firstPayment ?? b.date)), accountID: acct!.id,
+                                             schedule: Schedule(recurrence, start: firstPayment ?? b.date), accountID: acct!.id,
                                              categoryID: category, matchText: match?.isEmpty == false ? match! : [name.lowercased()])
         rule.setUpBill(BillTemplate(meters: meters, lines: lines, days: Double(b.from.flatMap { f in b.to.map { f.days(until: $0) + 1 } } ?? 30),
                                     followsBills: true))
@@ -565,7 +565,7 @@ extension AppData {
             doc = try documents.store(URL(fileURLWithPath: (path as NSString).expandingTildeInPath), biller: name, date: b.date)
         }
         // The payment date given is the one to keep: the first bill doesn't move it.
-        let f = try trial.fileBill(b, document: doc, followTerm: false)
+        let f = try trial.fileBill(b, document: doc)
         self = trial
         let t = rules.first { $0.id == f.ruleID }!.bill!
         let when: String = {
@@ -593,7 +593,7 @@ extension AppData {
         let cal = BusinessCalendar(years: (b.date.year - 1)...(b.date.year + 2), settings: settings)
         guard let due = r.billPaymentDays(calendar: cal)[b.id] else { return nil }
         var s = "this bill is due \(due.medium)"
-        if let next = r.nextPayment(onOrAfter: due.adding(days: 1), calendar: cal) { s += "; the next \(next.due.medium)" }
+        if let next = r.payment(after: due, calendar: cal) { s += "; the next \(next.due.medium)" }
         return s
     }
 

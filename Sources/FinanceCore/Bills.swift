@@ -243,7 +243,8 @@ extension RecurringRule {
 
     /// The payment month of each bill, for seasonal usage.
     func paymentMonths(calendar cal: BusinessCalendar) -> [UUID: Int] {
-        let days = billPaymentDays(calendar: cal)
+        // Every bill, even one a later bill took the payment from: its use belongs to the month it's paid in.
+        let days = billPaymentDays(calendar: cal, laterWins: false)
         var out: [UUID: Int] = [:]
         for b in bills ?? [] { out[b.id] = (days[b.id] ?? b.date).month }
         return out
@@ -371,16 +372,18 @@ extension AppData {
         init(_ text: String, withoutAmounts: String? = nil) { self.text = text; self.withoutAmounts = withoutAmounts ?? text }
     }
 
-    /// `saveBill`, saying what happened to the payment both ways. `followTerm`: the newest bill for a term moves the
-    /// payment to the day its term starts (`RecurringRule.startTerm`).
-    mutating func saveBillNoting(_ bill: Bill, rule: UUID, followTerm: Bool = true) -> BillPaymentNote? {
+    /// `saveBill`, saying what happened to the payment both ways. Given `followTermOn` (today), the newest bill for a
+    /// whole term moves the payment to the day its term starts (`RecurringRule.termSchedule`), by `changeSchedule`, so a
+    /// payment already recorded or skipped for the old date moves with it and isn't expected again.
+    mutating func saveBillNoting(_ bill: Bill, rule: UUID, followTermOn today: Day? = nil) -> BillPaymentNote? {
         guard let i = rules.firstIndex(where: { $0.id == rule }) else { return nil }
         var bs = rules[i].bills ?? []
         if let k = bs.firstIndex(where: { $0.id == bill.id }) { bs[k] = bill } else { bs.append(bill) }
         rules[i].bills = bs.sorted { $0.date < $1.date }
         // Only a bill for a whole term says when terms start: one for a change part way through doesn't.
-        if followTerm, let from = bill.from, rules[i].bills?.last?.id == bill.id, rules[i].coversWholeTerm(bill) {
-            rules[i].startTerm(on: from, calendar: BusinessCalendar(years: (from.year - 1)...(from.year + 1), settings: settings))
+        if let today, let from = bill.from, rules[i].bills?.last?.id == bill.id, rules[i].coversWholeTerm(bill),
+           let moved = rules[i].termSchedule(startingOn: from, calendar: BusinessCalendar(years: (from.year - 1)...(from.year + 1), settings: settings)) {
+            changeSchedule(of: rule, to: moved, today: today)
         }
         refreshBillEstimates()
         return applyBillToPayment(bill.id, rule: rule)
