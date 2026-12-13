@@ -360,6 +360,13 @@ struct CSVReaderChoiceChecks {
         let fr = try BankFormats.readOrGuess(french)
         expect(fr.layout?.separator == ";" && fr.layout?.amount == 2 && fr.layout?.balance == 3 && fr.doubts.isEmpty && lines(fr.rows) == signed, "\(lines(fr.rows))")
 
+        // Mostly money in: a positive amount could as well be a card's charge, and a balance that rises with it a
+        // card's balance owed, so which way the amounts go is asked, as for any single column. The file isn't misread.
+        let depositHeavy = "Date,Description,Debit/Credit,Balance\n2026-11-13,PAYROLL NORTHWIND,2480.12,3480.12\n"
+            + "2026-11-20,REFUND BOOK NOOK,100.00,3580.12\n2026-12-01,RENT MAPLE COURT,-1650.00,1930.12\n"
+        let heavy = try BankFormats.readOrGuess(depositHeavy)
+        expect(heavy.layout?.amount == 2 && heavy.doubts == [.sign], "\(String(describing: heavy.layout)) \(heavy.doubts)")
+
         // "Withdrawals/Deposits" is the same, and a column of each way, named one way each, is still a pair.
         let both = text.replacingOccurrences(of: "Debit/Credit", with: "Withdrawals / Deposits")
         let byBoth = try BankFormats.readOrGuess(both)
