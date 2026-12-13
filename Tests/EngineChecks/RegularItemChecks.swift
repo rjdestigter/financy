@@ -501,11 +501,14 @@ extension RegularItemChecks {
             let rule = data.schedule(item)
             expect(data.transactions.filter { $0.ruleID == rule.id }.reduce(0) { $0 + $1.amount } == -5_994)
         }
-        // A merchant's name after the mark isn't a code: two shops paid through the same till company stay two.
+        // A merchant's name after a mark in front isn't a code: shops paid through the same till company stay apart,
+        // digits in their names or not.
         var book = Book()
         book.monthly(book.visa, "SQ *TIMS KIOSK", -4.50, day: 3, months: 6...11)
         book.monthly(book.visa, "SQ *JAVA HUT", -6.00, day: 21, months: 6...11)
+        book.monthly(book.visa, "SQ *STUDIO54", -40.00, day: 12, months: 6...11)
+        book.monthly(book.visa, "SQ *CAFE7", -7.25, day: 26, months: 6...11)
         let shops = RegularItems.find(in: book.data)
-        expect(shops.map(\.amount).sorted() == [450, 600] && shops.allSatisfy { $0.timesSeen == 6 }, "\(shops.map(\.name))")
+        expect(shops.map(\.amount).sorted() == [450, 600, 725, 4_000] && shops.allSatisfy { $0.timesSeen == 6 }, "\(shops.map(\.name))")
     }
 }

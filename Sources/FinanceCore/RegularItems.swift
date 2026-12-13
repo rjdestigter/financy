@@ -279,8 +279,11 @@ public enum RegularItems {
         for token in payee.split(whereSeparator: \.isWhitespace) {
             guard let mark = token.firstIndex(where: { codeMarks.contains($0) }) else { kept.append(String(token)); continue }
             let code = token[token.index(after: mark)...]
-            guard code.contains(where: \.isLetter), code.contains(where: \.isNumber) else { kept.append(String(token)); continue }
-            if mark > token.startIndex { kept.append(String(token[..<mark])) }
+            // A mark in front ("SQ *STUDIO54") brings in the merchant's name, not a code.
+            guard mark > token.startIndex, code.contains(where: \.isLetter), code.contains(where: \.isNumber) else {
+                kept.append(String(token)); continue
+            }
+            kept.append(String(token[..<mark]))
             nameEnds = nameEnds ?? kept.count
         }
         return (kept, nameEnds)
