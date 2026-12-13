@@ -350,6 +350,8 @@ Mortgage screen changes a mortgage that's there, and has nothing yet for startin
 
 - `add_pay_statement`: one pay statement from any province or territory, in English or French (employer, pay date,
   every item with its kind and amount, net pay, and the PDF). Earnings less deductions must equal the net pay.
+  An earning printed negative (unpaid leave) keeps its sign and counts as one-time pay, so the salary ahead stays;
+  a statement whose earnings come to nothing or less is refused.
   A Quebec statement's lines each have a kind: its two income taxes (federal and Quebec's) are both `incomeTax`,
   QPP is `cpp`, and QPIP is `qpip`, which is filed with EI and carried into the pays ahead at what it was. The first one links the pay to the recurring income item whose
   name is in the employer's (or the one named in `deposit`). The answer says whether the pay calculator agrees with the

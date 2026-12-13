@@ -389,7 +389,10 @@ run("AssistantToolChecks.amountsAreDollarsToTheCent") { AssistantToolChecks().am
 run("AssistantToolChecks.addBillHoldsBackThePaymentWithReadingOff") { AssistantToolChecks().addBillHoldsBackThePaymentWithReadingOff() }
 run("AssistantToolChecks.payrollRRSPIsMarkedWithThePay") { AssistantToolChecks().payrollRRSPIsMarkedWithThePay() }
 run("AssistantToolChecks.archivedCategoriesAreNotFound") { AssistantToolChecks().archivedCategoriesAreNotFound() }
-run("AssistantToolChecks.knownDifferenceNegativePayLine") { AssistantToolChecks().knownDifferenceNegativePayLine() }
+run("AssistantToolChecks.negativePayLineIsOneTimePay") { AssistantToolChecks().negativePayLineIsOneTimePay() }
+run("AssistantToolChecks.negativePayLineIsTaxedOnItsGross") { AssistantToolChecks().negativePayLineIsTaxedOnItsGross() }
+run("AssistantToolChecks.negativePayLineRefiledKeepsSalary") { AssistantToolChecks().negativePayLineRefiledKeepsSalary() }
+run("AssistantToolChecks.correctionOnlyPayStatementIsRefused") { AssistantToolChecks().correctionOnlyPayStatementIsRefused() }
 run("AssistantToolChecks.impossibleDatesAreRefused") { AssistantToolChecks().impossibleDatesAreRefused() }
 run("AssistantToolChecks.hugeAmountsAreRefused") { AssistantToolChecks().hugeAmountsAreRefused() }
 run("MortgageSplitTests.addsTheCategories") { MortgageSplitTests().addsTheCategories() }

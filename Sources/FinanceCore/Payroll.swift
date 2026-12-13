@@ -55,7 +55,8 @@ public struct PayItem: Codable, Hashable, Sendable, Identifiable {
     public var id: UUID
     public var name: String
     public var kind: PayItemKind
-    /// This pay's amount, positive. Zero when the statement only shows a year-to-date figure.
+    /// This pay's amount, positive, except an earning taken back (unpaid leave), which is negative as printed.
+    /// Zero when the statement only shows a year-to-date figure.
     public var amount: Cents
     public var yearToDate: Cents?
     public var hours: Double?
@@ -71,11 +72,12 @@ public struct PayItem: Codable, Hashable, Sendable, Identifiable {
         return namesRRSP || namesBonus
     }
     var namesBonus: Bool { Catalog.key(name).contains("bonus") }
-    /// Pay that isn't expected again, going by its name: a bonus or back pay, in English or French. Any other name is
-    /// regular pay: sabbatical and vacation take the place of it, and overtime and commission come again.
+    /// Pay that isn't expected again: a bonus or back pay by its name, in English or French, or pay taken back (a negative
+    /// line, such as unpaid leave). Any other name is regular pay: sabbatical and vacation take the place of it, and
+    /// overtime and commission come again.
     public var isOneTimePay: Bool {
         guard kind == .earning else { return false }
-        if namesBonus { return true }
+        if amount < 0 || namesBonus { return true }
         let k = Catalog.key(name.folding(options: .diacriticInsensitive, locale: nil))
         let words = Set(k.split(separator: " ").map(String.init))
         if !words.isDisjoint(with: ["backpay", "retro", "boni", "bonis", "bonification", "bonifications"]) { return true }
