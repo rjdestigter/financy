@@ -143,6 +143,9 @@ public struct ContributionRoom: Hashable, Sendable {
 }
 
 public enum InvestmentMath {
+    /// Days in the year that "12 months", fees a year and a young account's scaling count over.
+    public static let yearDays = 365
+
     /// Growth over a period from weekly points: the change in value less the change in what was put in, against the
     /// starting value plus half the money put in during it (a simple Dietz return).
     public static func period(_ points: [WSHistoryPoint], from: Day, to: Day) -> PeriodReturn? {
@@ -169,22 +172,28 @@ public enum InvestmentMath {
 }
 
 extension AppData {
-    /// Each Wealthsimple account worth something, and all of them together (id "all"), best first.
+    /// Each Wealthsimple account worth something, and all of them together (id "all"), best first. "All accounts" also
+    /// counts an account now emptied, as the chart does: what it made or lost is still the household's.
     public func investmentPerformance(today: Day) -> [InvestmentPerformance] {
         guard let link = wealthsimple else { return [] }
-        let hist = Dictionary((link.history ?? []).map { ($0.accountID, $0.points) }, uniquingKeysWith: { a, _ in a })
+        let hist = Dictionary(investmentHistories().map { ($0.accountID, $0.points) }, uniquingKeysWith: { a, _ in a })
         func make(_ id: String, _ name: String, value: Cents, deposits: Cents, points: [WSHistoryPoint]) -> InvestmentPerformance {
             InvestmentPerformance(id: id, name: name, value: value, netDeposits: deposits,
                                   thisYear: InvestmentMath.period(points, from: Day(today.year, 1, 1), to: today),
-                                  lastYear: InvestmentMath.period(points, from: today.adding(days: -365), to: today))
+                                  lastYear: InvestmentMath.period(points, from: today.adding(days: -InvestmentMath.yearDays), to: today))
         }
-        let accts = link.accounts.filter { ($0.value ?? 0) != 0 && $0.currency == "CAD" && !$0.type.contains("CREDIT") }
+        func deposits(_ a: WSAccount) -> Cents { a.netDeposits ?? hist[a.id]?.last?.netDeposits ?? 0 }
+        let counted = link.accounts.filter { $0.currency == "CAD" && !$0.type.contains("CREDIT") }
+        let accts = counted.filter { ($0.value ?? 0) != 0 }
+        let emptied = counted.filter { $0.value == 0 && hist[$0.id] != nil }
         var out = accts.map { a in
-            make(a.id, linkedName(a), value: a.value ?? 0, deposits: a.netDeposits ?? hist[a.id]?.last?.netDeposits ?? 0, points: hist[a.id] ?? [])
+            make(a.id, linkedName(a), value: a.value ?? 0, deposits: deposits(a), points: hist[a.id] ?? [])
         }.sorted { $0.value > $1.value }
-        if out.count > 1 {
-            out.insert(make("all", "All accounts", value: out.reduce(0) { $0 + $1.value }, deposits: out.reduce(0) { $0 + $1.netDeposits },
-                            points: InvestmentMath.combine(accts.map { hist[$0.id] ?? [] })), at: 0)
+        let together = accts + emptied
+        // With an emptied account counted, the total differs from any one row's, even beside a single other.
+        if accts.count > 1 || !emptied.isEmpty {
+            out.insert(make("all", "All accounts", value: out.reduce(0) { $0 + $1.value }, deposits: together.reduce(0) { $0 + deposits($1) },
+                            points: InvestmentMath.combine(together.map { hist[$0.id] ?? [] })), at: 0)
         }
         return out
     }
@@ -193,26 +202,27 @@ extension AppData {
     public func linkedName(_ w: WSAccount) -> String { accounts.first { $0.wealthsimpleID == w.id }?.name ?? w.name }
 
     /// The value of everything over time, against what was put in.
+    public func investmentHistory() -> [WSHistoryPoint] { InvestmentMath.combine(investmentHistories().map(\.points)) }
+
+    /// Each account's weekly history, sorted, as the chart and "All accounts" count it.
     /// An account now worth nothing (emptied, or closed and gone from the sync) has no history after that, since the
     /// sync asks only for accounts worth something: it ends at 0 on the latest date, so it isn't carried forward.
-    /// When no other account has a later point to come (it was the last one), it ends at 0 on the day of the sync.
-    public func investmentHistory() -> [WSHistoryPoint] {
+    /// When no other account has a later point (its last is the latest of all), it ends at 0 on the day of the sync.
+    func investmentHistories() -> [WSHistory] {
         guard let link = wealthsimple else { return [] }
         let accounts = Dictionary(link.accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let all = link.history ?? []
         guard let end = all.flatMap({ $0.points.map(\.date) }).max() else { return [] }
-        let othersGoOn = all.contains { h in accounts[h.accountID].map { $0.value != 0 } ?? false }
-        return InvestmentMath.combine(all.map { h in
+        return all.map { h in
             let a = accounts[h.accountID]
+            let points = h.points.sorted { $0.date < $1.date }
             // A balance that's unknown (nil) isn't a zero one.
-            guard a == nil || a?.value == 0, let last = h.points.max(by: { $0.date < $1.date }), last.value != 0
-            else { return h.points }
-            let close: Day
-            if last.date < end { close = end }
-            else if !othersGoOn { close = max(link.lastSync.map { Day.today($0) } ?? last.date, last.date.adding(days: 1)) }
-            else { return h.points }
-            return h.points + [WSHistoryPoint(date: close, value: 0, netDeposits: a?.netDeposits ?? 0)]
-        })
+            guard a == nil || a?.value == 0, let last = points.last, last.value != 0
+            else { return WSHistory(accountID: h.accountID, points: points) }
+            // Its last point is the latest of all (it was emptied since): it ends after it, on the day of the sync.
+            let close = last.date < end ? end : max(link.lastSync.map { Day.today($0) } ?? last.date, last.date.adding(days: 1))
+            return WSHistory(accountID: h.accountID, points: points + [WSHistoryPoint(date: close, value: 0, netDeposits: a?.netDeposits ?? 0)])
+        }
     }
 
     /// Dividends, interest, fees and foreign tax in linked Wealthsimple accounts, from the synced activity.
@@ -233,10 +243,12 @@ extension AppData {
         return r
     }
 
-    /// Fees less rebates over the last 12 months, as a share of the account's average value.
+    /// Fees less rebates over the last 12 months, as a share of the account's average value. For an account open less
+    /// than that, what it paid since it opened is scaled up to a year, so it's still a yearly rate.
     public func feeRate(_ w: WSAccount, today: Day) -> Double? {
         guard let app = accounts.first(where: { $0.wealthsimpleID == w.id }) else { return nil }
-        let from = today.adding(days: -365)
+        let year = InvestmentMath.yearDays
+        let from = today.adding(days: -year)
         // Management fees, and what's paid back. Not other fees.
         func counts(_ t: Transaction) -> Bool {
             switch InvestmentActivity(payee: t.payee) {
@@ -245,12 +257,16 @@ extension AppData {
             default: false
             }
         }
-        let net = transactions.filter { $0.accountID == app.id && $0.date > from && $0.date <= today && counts($0) }
-            .reduce(0) { $0 + $1.amount }
-        let pts = (wealthsimple?.history ?? []).first { $0.accountID == w.id }?.points.filter { $0.date > from } ?? []
+        let mine = transactions.filter { $0.accountID == app.id }
+        let net = mine.filter { $0.date > from && $0.date <= today && counts($0) }.reduce(0) { $0 + $1.amount }
+        let all = (wealthsimple?.history ?? []).first { $0.accountID == w.id }?.points ?? []
+        let pts = all.filter { $0.date > from }
         let avg = pts.isEmpty ? Double(w.value ?? 0) : Double(pts.reduce(0) { $0 + $1.value }) / Double(pts.count)
         guard net < 0, avg > 0 else { return nil }
-        return Double(-net) / avg
+        // Open since its first weekly point or its first activity, whichever is earlier.
+        let opened = ([all.map(\.date).min(), mine.map(\.date).min()].compactMap { $0 }).min() ?? from
+        let days = max(1, min(year, opened.days(until: today)))
+        return Double(-net) / avg * Double(year) / Double(days)
     }
 
     /// RRSP room from your notice of assessment and TFSA room you entered, against this year's contributions.

@@ -56,16 +56,25 @@ public enum RegularItems {
         var ends: [UUID: Day] = [:]
         for t in data.transactions { ends[t.accountID] = max(ends[t.accountID] ?? t.date, t.date) }
 
-        // The account each transaction's other side is in, when it's a move between two of them.
-        let sides = otherSides(data.transactions)
+        // Each transaction's other side, and the account it's in, when it's a move between two of them.
+        let pairs = pairs(data.transactions)
+        let byID = Dictionary(data.transactions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let sides = pairs.compactMapValues { byID[$0]?.accountID }
 
         // What a scheduled item already stands for, though it was never tied to it.
         let spoken = spokenFor(in: data, calendar: calendar)
 
+        /// Bank accounts and cards: the ones whose transactions are looked through.
+        func looked(_ account: UUID) -> Bool { kinds[account].map { $0.isCash || $0 == .creditCard } ?? false }
+
         struct Key: Hashable { var account: UUID; var income: Bool; var words: String }
         var groups: [Key: [Transaction]] = [:]
         for t in data.transactions where t.ruleID == nil && t.amount != 0 && !spoken.contains(t.id) {
-            guard let kind = kinds[t.accountID], kind.isCash || kind == .creditCard else { continue }
+            // From another account (an investment, a loan), only money moved out into one of those: that side stands
+            // for the move, as it does between two bank accounts. Not when a scheduled item already counts what arrives.
+            guard looked(t.accountID) || (t.amount < 0 && pairs[t.id].flatMap { byID[$0] }.map { side in
+                looked(side.accountID) && side.ruleID == nil && !spoken.contains(side.id)
+            } == true) else { continue }
             let words = self.words(t.payee).joined(separator: " ")
             guard !words.isEmpty else { continue }
             groups[Key(account: t.accountID, income: t.amount > 0, words: words), default: []].append(t)
@@ -101,6 +110,8 @@ public enum RegularItems {
             let other = others.max { ($0.value, $0.key.uuidString) < ($1.value, $1.key.uuidString) }.flatMap { $0.value * 5 >= group.count * 3 ? $0.key : nil }
             // The side the money arrives on is the same transfer seen again; the side it leaves from stands for it.
             if other != nil && key.income { return nil }
+            // Out of an account that isn't looked through, only a move into one that is gets scheduled from there.
+            if other == nil && !looked(key.account) { return nil }
             // Paying a card that's in the app: the card's own settings say how it's paid, so it isn't scheduled too.
             if let other, kinds[other] == .creditCard { return nil }
             // Marked as a move between accounts, with no other account to show for it: nothing to schedule it to.
@@ -110,9 +121,9 @@ public enum RegularItems {
             var schedule = fit.schedule
             schedule.start = fit.first
             return RegularItem(
-                id: "\(key.account)|\(key.income ? "in" : "out")|\(key.words)\(tag)", name: name(last.payee),
+                id: "\(key.account)|\(key.income ? "in" : "out")|\(key.words)\(tag)", name: itemName(last.payee),
                 direction: other != nil ? .transfer : key.income ? .income : .expense, accountID: key.account, toAccountID: other,
-                amount: amount, varies: !settled, schedule: schedule, matchText: common(group.map(\.payee), numbers: other != nil).map { [$0] } ?? [],
+                amount: amount, varies: !settled, schedule: schedule, matchText: matchText(group.map(\.payee), numbers: other != nil).map { [$0] } ?? [],
                 categoryID: other == nil && (filed?.value.count ?? 0) * 2 > group.count ? filed?.key : nil,
                 transactionIDs: group.map(\.id), lastSeen: last.date)
         }
@@ -238,6 +249,12 @@ public enum RegularItems {
     /// same amount the other way, in another account, within a few days. A transaction is the other side of one
     /// at most, the nearest in time.
     static func otherSides(_ transactions: [Transaction]) -> [UUID: UUID] {
+        let accounts = Dictionary(transactions.map { ($0.id, $0.accountID) }, uniquingKeysWith: { a, _ in a })
+        return pairs(transactions).compactMapValues { accounts[$0] }
+    }
+
+    /// For each transaction that is one side of a move between accounts, its other side's id (see `otherSides`).
+    static func pairs(_ transactions: [Transaction]) -> [UUID: UUID] {
         var arriving: [Cents: [Transaction]] = [:]
         for t in transactions where t.amount > 0 { arriving[t.amount, default: []].append(t) }
         var used = Set<UUID>(), out: [UUID: UUID] = [:]
@@ -246,8 +263,8 @@ public enum RegularItems {
             let near = (arriving[-t.amount] ?? []).filter { $0.accountID != t.accountID && !used.contains($0.id) && away($0) <= 3 }
             guard let side = near.min(by: { (away($0), $0.date, $0.id.uuidString) < (away($1), $1.date, $1.id.uuidString) }) else { continue }
             used.insert(side.id)
-            out[t.id] = side.accountID
-            out[side.id] = t.accountID
+            out[t.id] = side.id
+            out[side.id] = t.id
         }
         return out
     }
@@ -255,11 +272,51 @@ public enum RegularItems {
     // MARK: Payees
 
     /// The words of a payee that stay the same from one time to the next, in lower case: reference numbers, card
-    /// and store numbers, phone numbers and dates are left out.
+    /// and store numbers, phone numbers and dates are left out, and so is a code joined to the merchant's name.
     static func words(_ payee: String) -> [String] {
-        payee.lowercased().split(whereSeparator: \.isWhitespace).filter { token in
+        tokens(payee).kept.map { $0.lowercased() }.filter { token in
             token.contains(where: \.isLetter) && token.filter(\.isNumber).count < 3
-        }.map(String.init)
+        }
+    }
+
+    /// Where a card statement joins a code to the merchant's name ("STREAMBOX*K7Q2WZ4R1").
+    static let codeMarks: Set<Character> = ["*", "#"]
+
+    /// A payee's words, with a code joined to the merchant's name cut off: what follows a `codeMarks` when it mixes
+    /// letters and digits, as a reference that changes with each charge does. `nameEnds` counts the words up to the first.
+    static func tokens(_ payee: String) -> (kept: [String], nameEnds: Int?) {
+        var kept: [String] = [], nameEnds: Int?
+        for token in payee.split(whereSeparator: \.isWhitespace) {
+            guard let mark = token.firstIndex(where: { codeMarks.contains($0) }) else { kept.append(String(token)); continue }
+            let code = token[token.index(after: mark)...]
+            // A mark in front ("SQ *STUDIO54") brings in the merchant's name, not a code.
+            guard mark > token.startIndex, code.contains(where: \.isLetter), code.contains(where: \.isNumber) else {
+                kept.append(String(token)); continue
+            }
+            kept.append(String(token[..<mark]))
+            nameEnds = nameEnds ?? kept.count
+        }
+        return (kept, nameEnds)
+    }
+
+    /// Text that finds the next one: `common`, or when codes joined to the merchant's name leave no whole word shared,
+    /// `common` of the payees without them, as long as every payee as printed has it.
+    static func matchText(_ payees: [String], numbers: Bool) -> String? {
+        if let text = common(payees, numbers: numbers) { return text }
+        let cut = payees.map { tokens($0).kept.joined(separator: " ") }
+        guard cut != payees, let text = common(cut, numbers: numbers) else { return nil }
+        if payees.allSatisfy({ $0.lowercased().contains(text) }) { return text }
+        // A code between its words ("STREAMBOX*K7Q2WZ4R1 ON"): the longest of them every payee has.
+        return text.split(separator: " ").map(String.init)
+            .filter { word in word.filter(\.isLetter).count >= matchLetters && payees.allSatisfy { $0.lowercased().contains(word) } }
+            .max { $0.count < $1.count }
+    }
+
+    /// A found item's name: the merchant's name before its code when the payee has one, else `name`.
+    static func itemName(_ payee: String) -> String {
+        let (kept, nameEnds) = tokens(payee)
+        let named = kept.prefix(nameEnds ?? kept.count)
+        return name((named.joined().filter(\.isLetter).count >= 3 ? named : kept[...]).joined(separator: " "))
     }
 
     /// What banks put in front of a payee's name.
@@ -298,6 +355,9 @@ public enum RegularItems {
         return out
     }
 
+    /// Letters text needs to tell one payee from another when it finds the next one.
+    static let matchLetters = 4
+
     /// The run of whole words every payee has that says the most about who it is, in lower case: what the next
     /// one will have too. The bank's own words ("POS PURCHASE") count for nothing beside the payee's, so a run
     /// of them isn't picked over the name. Nil when what's shared is too short, or only the bank's words, to
@@ -332,11 +392,11 @@ public enum RegularItems {
         while let word = run.last, !kept(word) { run.removeLast() }
         let text = run.joined(separator: " ")
         let bank = bankWords(run)
-        guard text.filter(\.isLetter).count >= 4, own(run[...], bank) > 0 else { return nil }
+        guard text.filter(\.isLetter).count >= matchLetters, own(run[...], bank) > 0 else { return nil }
         // The words are a run in every payee, but the space between them may not be the same: then the longest
         // word of the payee's own stands for it.
         if payees.allSatisfy({ $0.lowercased().contains(text) }) { return text }
-        return run.indices.filter { !bank.contains($0) && run[$0].filter(\.isLetter).count >= 4 }.map { run[$0] }.max { $0.count < $1.count }
+        return run.indices.filter { !bank.contains($0) && run[$0].filter(\.isLetter).count >= matchLetters }.map { run[$0] }.max { $0.count < $1.count }
     }
 
     // MARK: Fitting a schedule
