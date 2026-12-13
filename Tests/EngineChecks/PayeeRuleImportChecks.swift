@@ -7,16 +7,14 @@ import FinanceCore
 /// what it moved. Made-up payees and amounts only.
 ///
 /// How Import files a new row, which every result below follows:
-/// - The first rule in the list whose words appear anywhere in the row's description wins, ignoring case. A rule kept
-///   to one account is passed over for the others. The winner sets the category and the transfer mark, and its new
+/// - The first rule in the list whose words appear anywhere in the row's description and that says where it goes wins,
+///   ignoring case. A rule kept to one account is passed over for the others, and so is one with nothing chosen yet, as
+///   Re-apply passes over it. The winner sets the category and the transfer mark. The first rule that fits gives its new
 ///   name for the payee, if it has one, with the bank's description kept in the memo.
 /// - A transfer has no category. Only when no rule files the row does a synced row's own category count.
 /// - The statement's copy of an entry you typed in (same account and amount, within a week) replaces it and keeps how
 ///   you filed it, a transfer included. The rule fills in only what you left empty.
 /// - What's still unfiled is waiting, and counts in the import's "to file".
-///
-/// Known differences, pinned as they are today: a rule with nothing chosen stops the rules below it on Import, though
-/// Re-apply passes over it (#209).
 ///
 /// Rules already pinned elsewhere, so not copied here: a rule made from a payee, a new rule filing what's waiting,
 /// Re-apply's order and accounts with several rules, and that filing changes nothing else (`PayeeRuleChecks`).
@@ -198,21 +196,16 @@ struct PayeeRuleImportChecks {
                              line(5, "Chequing", "BAKERY 7", -1_200, "Dining out")], "\(filing(d))")
     }
 
-    // MARK: - Known differences
-
-    /// Known difference, see #209. Rules "corner" with nothing chosen (as Add a rule makes one), then "corner store" as
-    /// Groceries. Importing CORNER STORE 12 (−$20.00) leaves it waiting, 1 to file: the empty rule took it and filed it
-    /// nowhere. Re-apply straight after files it under Groceries, as it passes over a rule with nothing chosen.
-    ///
-    /// Right: the import files it under Groceries, as Re-apply does, with nothing to file and nothing left for
-    /// Re-apply to do.
-    func knownDifferenceRuleWithNothingChosenStopsImport() {
+    /// A rule with nothing chosen yet is passed over on Import, as Re-apply passes over it (#209). Rules "corner" with
+    /// nothing chosen (as Add a rule makes one), then "corner store" as Groceries. Importing CORNER STORE 12 (−$20.00)
+    /// files it under Groceries, with nothing to file, and Re-apply straight after has nothing left to do.
+    func importPassesOverARuleWithNothingChosen() {
         var d = household([PayeeRule(contains: ["corner"]), PayeeRule(contains: ["corner store"], categoryID: groceries.id)])
         let record = importing([row("CORNER STORE 12", -2_000, day: 5)], into: &d)
-        expect(filing(d) == [line(5, "Chequing", "CORNER STORE 12", -2_000, "no category, waiting")], "\(filing(d))")
-        expect(record.needsReview == 1, "\(record.needsReview)")
+        expect(filing(d) == [line(5, "Chequing", "CORNER STORE 12", -2_000, "Groceries")], "\(filing(d))")
+        expect(record.needsReview == 0, "\(record.needsReview)")
         let filed = d.fileWaiting()
-        expect(filed == 1, "\(filed)")
+        expect(filed == 0, "\(filed)")
         expect(filing(d) == [line(5, "Chequing", "CORNER STORE 12", -2_000, "Groceries")], "\(filing(d))")
     }
 

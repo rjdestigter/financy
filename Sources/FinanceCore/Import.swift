@@ -250,11 +250,14 @@ public enum Importer {
 
             var t = Transaction(accountID: acct.id, date: row.date, payee: row.description, amount: row.amount,
                                 bankBalance: row.balance, importHash: hash)
-            if let pr = data.payeeRules.first(where: { $0.matches(row.description, accountID: acct.id) }) {
+            // The first rule that fits and says where it goes files it, as Re-apply does: one with nothing chosen yet
+            // is passed over (#209). A new name for the payee still comes from the first that fits.
+            let fitting = data.payeeRules.filter { $0.matches(row.description, accountID: acct.id) }
+            if let pr = fitting.first(where: { $0.categoryID != nil || $0.isTransfer }) {
                 t.categoryID = pr.categoryID
                 t.isTransfer = pr.isTransfer
-                if let n = pr.renameTo { t.payee = n; t.memo = row.description }
             }
+            if let n = fitting.first?.renameTo { t.payee = n; t.memo = row.description }
             if t.categoryID == nil && !t.isTransfer { t.categoryID = row.categoryID; t.isTransfer = row.isTransfer }
             if acct.kind == .mortgage { t.isTransfer = true }
             // The statement's copy replaces one you typed in: same account and amount, within a week.

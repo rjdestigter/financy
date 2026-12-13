@@ -89,7 +89,7 @@ run("PayeeRuleImportChecks.importMatchesAnyPartOfTheDescription") { PayeeRuleImp
 run("PayeeRuleImportChecks.importTransferHasNoCategory") { PayeeRuleImportChecks().importTransferHasNoCategory() }
 run("PayeeRuleImportChecks.importTypedInEntryKeepsItsFiling") { PayeeRuleImportChecks().importTypedInEntryKeepsItsFiling() }
 run("PayeeRuleImportChecks.reapplyFilesWhatImportLeft") { PayeeRuleImportChecks().reapplyFilesWhatImportLeft() }
-run("PayeeRuleImportChecks.knownDifferenceRuleWithNothingChosenStopsImport") { PayeeRuleImportChecks().knownDifferenceRuleWithNothingChosenStopsImport() }
+run("PayeeRuleImportChecks.importPassesOverARuleWithNothingChosen") { PayeeRuleImportChecks().importPassesOverARuleWithNothingChosen() }
 run("PayeeRuleImportChecks.importTypedInTransferKeepsItsFiling") { PayeeRuleImportChecks().importTypedInTransferKeepsItsFiling() }
 run("StatementChecks.readsTheTaggedForm") { try StatementChecks().readsTheTaggedForm() }
 run("StatementChecks.readsTheXMLForm") { try StatementChecks().readsTheXMLForm() }
