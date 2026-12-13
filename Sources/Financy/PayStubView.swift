@@ -187,7 +187,7 @@ struct PayStubView<Math: View>: View {
     static func about(_ dollars: Double) -> String { Money.format(Cents((dollars / 100).rounded() * 100) * 100, decimals: false) }
     static func whole(_ dollars: Double) -> String { Money.format(PayrollEngine.c(dollars), decimals: false) }
     static func cents(_ rate: Double) -> String {
-        let c = rate * 100
+        let c = (rate * 1000).rounded() / 10
         return (c == c.rounded() ? String(Int(c)) : String(format: "%.1f", c)) + "¢"
     }
 
@@ -234,7 +234,8 @@ struct PayStubView<Math: View>: View {
             let days = second.map(\.pay.payDate)
             let when = days.count <= 3 ? ListFormatter.localizedString(byJoining: days.map(\.monthDay)) + " pays"
                 : "pays from \(days.first!.monthDay) to \(days.last!.monthDay)"
-            para("Because you earn more than \(Self.whole(s.ympe)) a year, a second, smaller \(name) amount follows: \(Self.whole(s.cpp2Max)) in all, on your \(when). Then \(name) stops until January.")
+            let total = second.reduce(0) { $0 + $1.pay.total(.cpp2) }
+            para("Because you earn more than \(Self.whole(s.ympe)) a year, a second, smaller \(name) amount follows: \(Money.format(total, decimals: false)) in all, on your \(when). Then \(name) stops until January.")
         } else if story.finishes(.cpp) != nil || s.cppLeft == 0 {
             para("Then \(name) stops until January.")
         }
@@ -290,7 +291,7 @@ struct PayStubView<Math: View>: View {
         if let d = story.finishes(.cpp) { out.append("\(name) done \(d.monthDay)") }
         let second = story.paying(.cpp2).map(\.pay.payDate)
         if let a = second.first, let b = second.last { out.append(a == b ? "second \(name) amount \(a.monthDay)" : "second \(name) amount \(a.monthDay) to \(b.monthDay)") }
-        if let done = story.doneForTheYear { out.append("from \(done.pay.payDate.monthDay): \(Money.format(done.pay.net)) a pay") }
+        if let done = story.doneForTheYear, let net = story.steadyNet { out.append("from \(done.pay.payDate.monthDay): \(Money.format(net)) a pay") }
         if story.nextYear != nil, !out.isEmpty { out.append("all of it starts again in January") }
         return out
     }
@@ -371,7 +372,7 @@ struct TaxStairs: View {
     }
 
     static func cents(_ rate: Double) -> String {
-        let c = rate * 100
+        let c = (rate * 1000).rounded() / 10
         return (c == c.rounded() ? String(Int(c)) : String(format: "%.1f", c)) + "¢"
     }
 
