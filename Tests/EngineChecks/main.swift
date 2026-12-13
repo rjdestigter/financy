@@ -467,6 +467,8 @@ run("InvestmentChecks.holdingsCombinedAcrossAccounts") { InvestmentChecks().hold
 run("InvestmentChecks.cashNotInAHolding") { InvestmentChecks().cashNotInAHolding() }
 run("InvestmentChecks.accountOpenLessThanAYear") { InvestmentChecks().accountOpenLessThanAYear() }
 run("InvestmentChecks.feeRateUnderAYearIsYearly") { InvestmentChecks().feeRateUnderAYearIsYearly() }
+run("InvestmentChecks.emptiedAccountCountsInAllAccounts") { InvestmentChecks().emptiedAccountCountsInAllAccounts() }
+run("InvestmentChecks.allAccountsAgreesWithTheChart") { InvestmentChecks().allAccountsAgreesWithTheChart() }
 run("InvestmentChecks.knownDifferenceEmptiedAccount") { InvestmentChecks().knownDifferenceEmptiedAccount() }
 run("WealthsimpleSyncChecks.pendingWaitsThenComesInOnce") { WealthsimpleSyncChecks().pendingWaitsThenComesInOnce() }
 run("WealthsimpleSyncChecks.cancelledOrRejectedDropped") { WealthsimpleSyncChecks().cancelledOrRejectedDropped() }

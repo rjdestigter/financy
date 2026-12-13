@@ -172,22 +172,27 @@ public enum InvestmentMath {
 }
 
 extension AppData {
-    /// Each Wealthsimple account worth something, and all of them together (id "all"), best first.
+    /// Each Wealthsimple account worth something, and all of them together (id "all"), best first. "All accounts" also
+    /// counts an account now emptied, as the chart does: what it made or lost is still the household's.
     public func investmentPerformance(today: Day) -> [InvestmentPerformance] {
         guard let link = wealthsimple else { return [] }
-        let hist = Dictionary((link.history ?? []).map { ($0.accountID, $0.points) }, uniquingKeysWith: { a, _ in a })
+        let hist = Dictionary(investmentHistories().map { ($0.accountID, $0.points) }, uniquingKeysWith: { a, _ in a })
         func make(_ id: String, _ name: String, value: Cents, deposits: Cents, points: [WSHistoryPoint]) -> InvestmentPerformance {
             InvestmentPerformance(id: id, name: name, value: value, netDeposits: deposits,
                                   thisYear: InvestmentMath.period(points, from: Day(today.year, 1, 1), to: today),
                                   lastYear: InvestmentMath.period(points, from: today.adding(days: -InvestmentMath.yearDays), to: today))
         }
-        let accts = link.accounts.filter { ($0.value ?? 0) != 0 && $0.currency == "CAD" && !$0.type.contains("CREDIT") }
+        func deposits(_ a: WSAccount) -> Cents { a.netDeposits ?? hist[a.id]?.last?.netDeposits ?? 0 }
+        let counted = link.accounts.filter { $0.currency == "CAD" && !$0.type.contains("CREDIT") }
+        let accts = counted.filter { ($0.value ?? 0) != 0 }
+        let emptied = counted.filter { $0.value == 0 && hist[$0.id] != nil }
         var out = accts.map { a in
-            make(a.id, linkedName(a), value: a.value ?? 0, deposits: a.netDeposits ?? hist[a.id]?.last?.netDeposits ?? 0, points: hist[a.id] ?? [])
+            make(a.id, linkedName(a), value: a.value ?? 0, deposits: deposits(a), points: hist[a.id] ?? [])
         }.sorted { $0.value > $1.value }
-        if out.count > 1 {
-            out.insert(make("all", "All accounts", value: out.reduce(0) { $0 + $1.value }, deposits: out.reduce(0) { $0 + $1.netDeposits },
-                            points: InvestmentMath.combine(accts.map { hist[$0.id] ?? [] })), at: 0)
+        let together = accts + emptied
+        if together.count > 1 {
+            out.insert(make("all", "All accounts", value: out.reduce(0) { $0 + $1.value }, deposits: together.reduce(0) { $0 + deposits($1) },
+                            points: InvestmentMath.combine(together.map { hist[$0.id] ?? [] })), at: 0)
         }
         return out
     }
@@ -196,26 +201,30 @@ extension AppData {
     public func linkedName(_ w: WSAccount) -> String { accounts.first { $0.wealthsimpleID == w.id }?.name ?? w.name }
 
     /// The value of everything over time, against what was put in.
+    public func investmentHistory() -> [WSHistoryPoint] { InvestmentMath.combine(investmentHistories().map(\.points)) }
+
+    /// Each account's weekly history, sorted, as the chart and "All accounts" count it.
     /// An account now worth nothing (emptied, or closed and gone from the sync) has no history after that, since the
     /// sync asks only for accounts worth something: it ends at 0 on the latest date, so it isn't carried forward.
     /// When no other account has a later point to come (it was the last one), it ends at 0 on the day of the sync.
-    public func investmentHistory() -> [WSHistoryPoint] {
+    func investmentHistories() -> [WSHistory] {
         guard let link = wealthsimple else { return [] }
         let accounts = Dictionary(link.accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let all = link.history ?? []
         guard let end = all.flatMap({ $0.points.map(\.date) }).max() else { return [] }
         let othersGoOn = all.contains { h in accounts[h.accountID].map { $0.value != 0 } ?? false }
-        return InvestmentMath.combine(all.map { h in
+        return all.map { h in
             let a = accounts[h.accountID]
+            let points = h.points.sorted { $0.date < $1.date }
             // A balance that's unknown (nil) isn't a zero one.
-            guard a == nil || a?.value == 0, let last = h.points.max(by: { $0.date < $1.date }), last.value != 0
-            else { return h.points }
+            guard a == nil || a?.value == 0, let last = points.last, last.value != 0
+            else { return WSHistory(accountID: h.accountID, points: points) }
             let close: Day
             if last.date < end { close = end }
             else if !othersGoOn { close = max(link.lastSync.map { Day.today($0) } ?? last.date, last.date.adding(days: 1)) }
-            else { return h.points }
-            return h.points + [WSHistoryPoint(date: close, value: 0, netDeposits: a?.netDeposits ?? 0)]
-        })
+            else { return WSHistory(accountID: h.accountID, points: points) }
+            return WSHistory(accountID: h.accountID, points: points + [WSHistoryPoint(date: close, value: 0, netDeposits: a?.netDeposits ?? 0)])
+        }
     }
 
     /// Dividends, interest, fees and foreign tax in linked Wealthsimple accounts, from the synced activity.
