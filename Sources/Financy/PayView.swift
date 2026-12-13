@@ -664,6 +664,7 @@ struct RaisesControl: View {
                     ? "A raise coming, or one that started after your newest statement: record it from the day it takes effect."
                     : "Pays from each day on get its gross. A statement from that day on takes over from it.") {
                 VStack(alignment: .leading, spacing: 8) {
+                    if let replaced = p.replacedRaise, !adding { replacedNotice(p, replaced) }
                     ForEach(raises, id: \.from) { r in
                         HStack(spacing: 12) {
                             Text(r.from.medium).font(Typo.body).frame(width: 110, alignment: .leading)
@@ -683,6 +684,23 @@ struct RaisesControl: View {
                 }
             }
         }
+    }
+
+    /// The newest statement took over from a raise you'd recorded, at another pay: say so, so the forecast going back
+    /// isn't a surprise, and offer to record it again or let the statement stand.
+    @ViewBuilder func replacedNotice(_ p: PayrollProfile, _ r: (raise: SalaryStep, statement: PayStatement)) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Your \(r.statement.payDate.medium) statement shows \(Money.format(r.statement.regularGross)) a pay, not the \(Money.format(r.raise.gross)) raise you recorded from \(r.raise.from.medium). Coming pays follow the statement. If the raise is still coming, record it again.")
+                .font(Typo.secondary).foregroundStyle(Palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 16) {
+                LinkButton(title: "Record it again") { start(p, gross: r.raise.gross) }
+                LinkButton(title: "Forget it") { store.data.updateJob(index) { $0.forgetReplacedRaise() } }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: 560, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Palette.hover))
     }
 
     @ViewBuilder func form(_ p: PayrollProfile) -> some View {
@@ -717,11 +735,11 @@ struct RaisesControl: View {
     }
 
     /// Starts on the first of next month (or the day after the newest statement, if that's later), at the gross then.
-    func start(_ p: PayrollProfile) {
+    func start(_ p: PayrollProfile, gross raised: Cents? = nil) {
         let t = store.today
         let earliest = (p.salaryKnownOn ?? t).adding(days: 1)
         day = max(Day(t.year, t.month, 1).adding(months: 1), earliest)
-        gross = p.gross(on: day)
+        gross = raised ?? p.gross(on: day)
         adding = true
     }
 
