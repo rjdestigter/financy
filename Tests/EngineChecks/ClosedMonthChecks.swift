@@ -320,12 +320,13 @@ struct ClosedMonthChecks {
         expect(past.allSatisfy { before[$0]?.yoursToSpend == now[$0]?.yoursToSpend }, "yours to spend stays")
     }
 
-    /// Whichever way round two day-to-day categories merge, and whichever of them has a plan history or a month planned
-    /// on its own, every past month's plan after is the two plans before added up, and what was yours to spend stays.
+    /// Whichever way round two day-to-day categories merge, and whichever of them has a plan history (both, changed in
+    /// different months, for Groceries and Home) or a month planned on its own, every past month's plan after is the
+    /// two plans before added up, and what was yours to spend stays.
     func mergingKeepsEachMonthsTotal() {
         let h = household()
         let pairs = [(h.takeout, h.groceries), (h.groceries, h.takeout), (h.groceries, h.gifts), (h.gifts, h.takeout),
-                     (h.home, h.gym), (h.gym, h.home)]
+                     (h.home, h.gym), (h.gym, h.home), (h.groceries, h.home), (h.home, h.groceries)]
         let before = seenPast(h.data)
         for (from, into) in pairs {
             var after = h.data
