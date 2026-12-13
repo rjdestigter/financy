@@ -98,7 +98,9 @@ public struct DataFile: Sendable {
     /// The file's data, or a `DataFileRefusal` saying why it wasn't read. A refused file isn't saved over afterwards.
     public func load() throws -> AppData {
         do { return try read() } catch let refusal as DataFileRefusal {
+            // Its backup too: it may be all that's left of the file before it was damaged.
             RefusedFiles.shared.refuse(url)
+            RefusedFiles.shared.refuse(backupURL)
             throw refusal
         }
     }
@@ -122,8 +124,12 @@ public struct DataFile: Sendable {
 
     private struct FileVersion: Decodable { var version: Int }
 
-    /// False when this run of the app couldn't read the file: `save` refuses it.
-    public var canSave: Bool { !RefusedFiles.shared.isRefused(url) }
+    /// Where `save` keeps the copy before each save.
+    public var backupURL: URL { url.deletingPathExtension().appendingPathExtension("backup.json") }
+
+    /// False when this run of the app couldn't read the file, or the file its backup goes to: `save` refuses it, as
+    /// saving replaces both.
+    public var canSave: Bool { !RefusedFiles.shared.isRefused(url) && !RefusedFiles.shared.isRefused(backupURL) }
 
     public func save(_ data: AppData) throws {
         guard canSave else { throw DataFileRefusal.notSaved }
@@ -134,7 +140,7 @@ public struct DataFile: Sendable {
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         let bytes = try enc.encode(data)
         if fm.fileExists(atPath: url.path) {
-            let backup = url.deletingPathExtension().appendingPathExtension("backup.json")
+            let backup = backupURL
             try? fm.removeItem(at: backup)
             try? fm.copyItem(at: url, to: backup)
         }

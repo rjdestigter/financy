@@ -57,6 +57,32 @@ struct RefusedFileChecks {
         expect(bytes(backup(url)) == kept, "its backup was replaced")
     }
 
+    /// The backup of a refused file isn't saved to either, and a readable file whose backup is a refused file isn't
+    /// saved, as that would delete it.
+    func backupsAreKeptToo() throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // A damaged file opened somehow (Open a Data File as a Profile…): its backup isn't a place to save a copy.
+        let damaged = dir.appendingPathComponent("other.json")
+        let kept = Data("{\"an\": \"older copy\"}".utf8)
+        try Data("not json".utf8).write(to: damaged)
+        try kept.write(to: backup(damaged))
+        openAndChange(damaged, changes: 1)
+        try? DataFile(url: backup(damaged)).save(changed(1))
+        expect(bytes(backup(damaged)) == kept, "a copy was saved over the refused file's backup")
+
+        // A readable file, and a refused one where its backup goes: saving it would replace that file.
+        let url = dir.appendingPathComponent("finances.json")
+        try DataFile(url: url).save(changed(0))
+        let newer = Data("{\"version\": 99}".utf8)
+        try newer.write(to: backup(url))
+        expect((try? DataFile(url: backup(url)).load()) == nil, "the newer backup was read")
+        let file = DataFile(url: url)
+        expect(!file.canSave, "the file whose backup is refused may save")
+        try? file.save(changed(1))
+        expect(bytes(backup(url)) == newer, "saving the readable file replaced the refused backup")
+    }
+
     /// A file a newer Financy wrote is refused by name, none of it read, and is left byte for byte as it was.
     func newerIsRefusedByName() throws {
         let dir = try scratch()
