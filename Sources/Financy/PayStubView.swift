@@ -275,7 +275,7 @@ struct PayStubView<Math: View>: View {
         let t = story.yearTotals
         VStack(alignment: .leading, spacing: 8) {
             Text("Every pay in \(String(y))").font(Typo.secondaryMedium).foregroundStyle(Palette.mute)
-            YearPaysChart(year: story.year, next: story.nextYear, current: pay.payDate, color: Self.deposited).frame(height: 120)
+            YearPaysChart(year: story.year, next: story.nextYear, current: story.scheduled, color: Self.deposited).frame(height: 120)
             let events = yearEvents
             if !events.isEmpty { Text(events.joined(separator: " · ")).font(Typo.secondary).foregroundStyle(Palette.mute) }
             Text("In \(String(y)) this job pays you \(Money.format(t.gross, decimals: false)) and you keep \(Money.format(t.net + t.rrsp, decimals: false))"
@@ -301,12 +301,13 @@ struct PayStubView<Math: View>: View {
     @ViewBuilder var footer: some View {
         let p = story.working
         let deductionNames = Set(pay.items.filter { $0.kind == .deduction }.map(\.name)).sorted()
-        let fromStatements = (story.basedOn == nil ? [] : ["your salary"]) + (pay.total(.rrsp) > 0 ? ["RRSP"] : []) + deductionNames
+        // Without statements, the salary and any RRSP are what was set for the job.
+        let fromStatements = story.basedOn == nil ? [] : ["your salary"] + (pay.total(.rrsp) > 0 ? ["RRSP"] : []) + deductionNames
         VStack(alignment: .leading, spacing: 8) {
             Hairline()
             Text("How sure is this? Income tax, CPP and EI are worked out from \(String(pay.payDate.year))'s government rates"
                  + (fromStatements.isEmpty ? "" : "; \(ListFormatter.localizedString(byJoining: fromStatements)) come from your pay statements")
-                 + (story.basedOn == nil ? "; your pay is the gross you set" : "")
+                 + (story.basedOn == nil ? (pay.total(.rrsp) > 0 ? "; your pay and RRSP are what you set" : "; your pay is the gross you set") : "")
                  + (story.raise.map { "; the \($0) is what you set" } ?? "")
                  + ". Your real pay can differ by a few dollars.")
                 .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
@@ -404,6 +405,7 @@ struct TaxStairs: View {
 struct YearPaysChart: View {
     let year: [PayStory.YearPay]
     let next: PayStory.YearPay?
+    /// The opened pay's scheduled day; only that forecast stands out.
     let current: Day
     var color: Color
 
@@ -430,7 +432,7 @@ struct YearPaysChart: View {
                 }
                 .stroke(color, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                 ForEach(Array(year.enumerated()), id: \.offset) { i, yp in
-                    let now = yp.pay.payDate == current
+                    let now = !yp.isStatement && yp.scheduled == current
                     Circle().fill(now || yp.isStatement ? color : Palette.bg).overlay(Circle().stroke(color, lineWidth: 2))
                         .frame(width: now ? 11 : 6, height: now ? 11 : 6)
                         .position(x: x(i), y: y(yp.pay.net))
