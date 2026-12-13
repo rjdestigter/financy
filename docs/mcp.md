@@ -70,7 +70,8 @@ the app can't have either.
   `Sources/FinanceCore/AssistantSetup.swift`).
 - `add_receipt`: a receipt (`docs/receipt-format.md`). Lines plus taxes must equal the total.
 - `add_bill`: a bill from a biller already set up (`docs/bill-format.md`), optionally with the path of its PDF,
-  which the app keeps a copy of. Returns the next estimate and any rate changes.
+  which the app keeps a copy of. Returns the next estimate and any rate changes. When the bill's payment is already
+  recorded for another amount, it says so, and gives that amount only when reading is on.
 - `set_up_biller`: a new biller: the recurring payment (account, day of the month, category), how each line is
   charged (per unit, per day, both, the same each bill, or tax), and its first bill, from which the rates are
   worked out.

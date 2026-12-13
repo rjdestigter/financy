@@ -420,7 +420,9 @@ extension AppData {
         let f = try fileBill(b, document: doc)
         var s = "Filed the \(f.ruleName) bill dated \(b.date.medium): \(Money.format(b.totalCents))\(f.replaced ? ", replacing the copy with that date" : "")."
         if doc != nil { s += " Kept a copy of the document with it." }
-        if let p = f.payment { s += "\n" + p }
+        // The payment is a transaction the assistant hasn't been shown unless reading is on; the banner, on the
+        // person's own screen, keeps its amount.
+        if let p = settings.claudeReads == true ? f.payment : f.paymentWithoutAmounts { s += "\n" + p }
         if !f.unlinked.isEmpty {
             s += "\nNot on the template, so kept on this bill but left out of estimates: \(f.unlinked.joined(separator: ", ")). If one is a regular charge, it needs a line on the template (Bills screen) or the template line's name."
         }

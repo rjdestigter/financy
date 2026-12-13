@@ -309,14 +309,13 @@ struct AssistantToolChecks {
         return d
     }
 
-    /// Known difference, see #222: with reading off, add_bill says what a recorded payment was.
+    /// #222: with reading off, add_bill doesn't say what a recorded payment was.
     ///
     /// Telus's 26 Nov bill comes in: Internet 1 Gbps $85.00, Mobile, 2 lines $115.00, Phone payment $33.50, GST $10.00
-    /// (5% of $200.00), $243.50. Its 8 Dec payment was $200.00, so it's left as it is, unsplit.
-    /// - Should be: with reading off, the answer says the 8 Dec payment was a different amount, without the $200.00,
-    ///   as set_balance holds back what an account showed. With reading on it can give it.
-    /// - Today: "The Dec 8, 2026 payment from Rewards Visa was $200.00, not the bill's $243.50", with reading off too.
-    func knownDifferenceAddBillGivesThePaymentWithReadingOff() {
+    /// (5% of $200.00), $243.50. Its 8 Dec payment was $200.00, so it's left as it is, unsplit. With reading off the
+    /// answer says it was a different amount, without the $200.00, as set_balance holds back what an account showed;
+    /// the banner, on the person's own screen, keeps it. With reading on the answer gives it.
+    func addBillHoldsBackThePaymentWithReadingOff() {
         let d = telusAwaitingItsBill()
         let bill: [String: Any] = ["biller": "Telus", "date": "2026-11-26", "total": 243.5,
                                    "lines": [["name": "Internet 1 Gbps", "amount": 85.0], ["name": "Mobile, 2 lines", "amount": 115.0],
@@ -325,8 +324,9 @@ struct AssistantToolChecks {
         guard let r = call(&off, "add_bill", bill).answer else { return expect(false, "the bill is filed") }
         let payment = off.transactions.first { $0.date == Day(2026, 12, 8) && $0.payee == "Telus" }
         expect(payment?.amount == -20_000 && payment?.isSplit == false, "the payment is left as it is")
-        // Should be false.
-        expect(r.text.contains(Money.format(20_000)), "with reading off: \(r.text)")
+        expect(!r.text.contains(Money.format(20_000)) && r.text.contains("Rewards Visa was a different amount from the bill, so it's left as it is"),
+               "with reading off: \(r.text)")
+        expect(r.banner?.contains(Money.format(20_000)) == true, "the banner keeps it: \(r.banner ?? "")")
         var on = withSwitches(d, reading: true, acting: false)
         expect(call(&on, "add_bill", bill).answer?.text.contains(Money.format(20_000)) == true, "with reading on it's given")
     }
