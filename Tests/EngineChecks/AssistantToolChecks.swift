@@ -1,0 +1,446 @@
+import Foundation
+import FinanceCore
+
+/// The AI-assistant tools as an assistant calls them (`runAssistantTool`), on the made-up household on Thu 10 Dec
+/// 2026: which switch each one needs, what it says with reading off, that a refusal changes nothing, that the same
+/// call twice is safe, and that Undo takes back a whole run of changes.
+struct AssistantToolChecks {
+    let today = Day(2026, 12, 10)
+
+    /// One call of a tool, and what it should need.
+    struct Call {
+        let tool: String
+        let args: [String: Any]
+        /// The switch it needs, or nil for none.
+        let needs: AssistantSwitch?
+        /// Only looks: the app doesn't save after it (`AssistantTools.readOnly`).
+        let readOnly: Bool
+    }
+
+    enum Outcome {
+        case answered(AssistantResult)
+        case switchOff(AssistantSwitch)
+        case refused(String)
+
+        var answer: AssistantResult? { if case .answered(let r) = self { return r }; return nil }
+        var refusal: String? { if case .refused(let m) = self { return m }; return nil }
+    }
+
+    func call(_ d: inout AppData, _ tool: String, _ args: [String: Any]) -> Outcome {
+        do { return .answered(try d.runAssistantTool(tool, args, today: today, documents: nil)) }
+        catch let off as AssistantSwitchOff { return .switchOff(off.which) }
+        catch { return .refused(error.localizedDescription) }
+    }
+    func call(_ d: inout AppData, _ c: Call) -> Outcome { call(&d, c.tool, c.args) }
+
+    func encoded(_ d: AppData) -> Data {
+        let e = JSONEncoder()
+        e.outputFormatting = [.sortedKeys]
+        return (try? e.encode(d)) ?? Data()
+    }
+
+    func withSwitches(_ d: AppData, reading: Bool, acting: Bool) -> AppData {
+        var d = d
+        d.settings.allow(.reading, reading)
+        d.settings.allow(.acting, acting)
+        return d
+    }
+
+    /// The demo with both switches off, a receipt from Corner Bakery ($6.25 on 9 Dec) waiting for its statement so
+    /// remove_receipt has one to remove, and its mortgage taken off so set_up_mortgage has one to set up.
+    func household() -> AppData {
+        var d = Demo.make(today: today)
+        let bread = Receipt(store: "Corner Bakery", date: Day(2026, 12, 9),
+                            lines: [ReceiptLine(text: "SOURDOUGH", name: "Sourdough loaf", quantity: 1, amount: 6.25)], total: 6.25)
+        _ = d.addReceipt(bread, fileName: "made-up.json")
+        d.mortgage = nil
+        return d
+    }
+
+    /// One call of every tool that works on `household()`, with the switch it needs worked out by hand from what it
+    /// shows or changes: the three that show balances, transactions and the budget need reading; the four chores
+    /// need acting; what files a document the person handed over, or only says what's set up, needs neither.
+    func calls(_ d: AppData) -> [Call] {
+        let gym = ProjectionEngine.project(d, today: today).items.first { $0.name == "Gym membership" && Manual.canConfirm($0) }
+        let telusLines: [[String: Any]] = [["name": "Internet 1 Gbps", "amount": 85.0], ["name": "Mobile, 2 lines", "amount": 115.0],
+                                           ["name": "Phone payment", "amount": 33.5], ["name": "GST", "amount": 10.0]]
+        return [
+            Call(tool: "get_finance_context", args: [:], needs: nil, readOnly: true),
+            Call(tool: "get_setup_status", args: [:], needs: nil, readOnly: true),
+            Call(tool: "add_receipt", args: ["store": "Riverside Market", "date": "2026-12-09", "total": 4.5,
+                                             "lines": [["text": "APPLES GALA", "name": "Gala apples", "amount": 4.5]]], needs: nil, readOnly: false),
+            Call(tool: "add_bill", args: ["biller": "Telus", "date": "2026-12-09", "lines": telusLines, "total": 243.5], needs: nil, readOnly: false),
+            Call(tool: "set_up_biller", args: ["name": "Bow River Water", "account": "Everyday Chequing", "category": "Utilities", "paymentDay": 20,
+                                               "lines": [["name": "Service", "charged": "fixed"]],
+                                               "firstBill": ["date": "2026-11-20", "lines": [["name": "Service", "amount": 40.0]], "total": 40.0]],
+                 needs: nil, readOnly: false),
+            Call(tool: "add_pay_statement", args: payStatement(net: 3_155.0, items: [("Regular", "earning", 4_000.0), ("Federal Tax", "incomeTax", 600.0),
+                                                                                   ("CPP", "cpp", 200.0), ("EI", "ei", 45.0)]),
+                 needs: nil, readOnly: false),
+            Call(tool: "set_tax_details", args: ["otherIncome": 500.0], needs: nil, readOnly: false),
+            Call(tool: "add_statement", args: ["account": ["name": "Credit Union Savings", "kind": "savings", "lastDigits": "4321"],
+                                               "from": "2026-11-01", "to": "2026-11-30", "openingBalance": 100.0, "closingBalance": 100.25,
+                                               "rows": [["date": "2026-11-30", "description": "INTEREST", "amount": 0.25]]],
+                 needs: nil, readOnly: false),
+            Call(tool: "add_account", args: ["name": "Line of credit", "kind": "loan"], needs: nil, readOnly: false),
+            Call(tool: "find_regular_items", args: [:], needs: nil, readOnly: true),
+            Call(tool: "schedule_regular_items", args: ["items": ["Indigo"]], needs: nil, readOnly: false),
+            Call(tool: "set_up_mortgage", args: ["balance": 318_000.0, "balanceDate": "2026-12-01", "interestRate": 4.29, "payment": 1_850.0,
+                                                 "frequency": "monthly", "paymentDate": "2026-12-01", "name": "Mortgage"],
+                 needs: nil, readOnly: false),
+            Call(tool: "list_receipts", args: [:], needs: nil, readOnly: true),
+            Call(tool: "remove_receipt", args: ["store": "Corner Bakery", "date": "2026-12-09", "total": 6.25], needs: nil, readOnly: false),
+            Call(tool: "get_balances", args: [:], needs: .reading, readOnly: true),
+            Call(tool: "get_calendar", args: ["from": "2026-12-10", "through": "2026-12-16"], needs: .reading, readOnly: true),
+            Call(tool: "get_budget", args: [:], needs: .reading, readOnly: true),
+            Call(tool: "mark_paid", args: ["id": gym?.id ?? "no gym membership"], needs: .acting, readOnly: false),
+            Call(tool: "skip_occurrence", args: ["id": gym?.id ?? "no gym membership"], needs: .acting, readOnly: false),
+            Call(tool: "categorize_transaction", args: ["payee": "Indigo", "date": "2026-12-06", "category": "Home › Household supplies"],
+                 needs: .acting, readOnly: false),
+            Call(tool: "set_balance", args: ["account": "TFSA", "balance": 43_000.0], needs: .acting, readOnly: false)
+        ]
+    }
+
+    /// add_pay_statement's arguments for Prairie Ridge Engineering's pay on 30 Nov 2026, or `payDate`.
+    func payStatement(net: Double, items: [(String, String, Double)], payDate: String = "2026-11-30") -> [String: Any] {
+        ["employer": "Prairie Ridge Engineering", "payDate": payDate, "net": net,
+         "items": items.map { ["name": $0.0, "kind": $0.1, "amount": $0.2] as [String: Any] }]
+    }
+
+    // MARK: Switches
+
+    /// Every tool is in the table, and each needs exactly the switch the table says: with it off the call is refused
+    /// for that switch and nothing changes, the other switch alone isn't enough, and with it on the same call goes
+    /// through. A tool that needs no switch goes through with both off.
+    func everyToolHonoursItsSwitch() {
+        let d = household()
+        let table = calls(d)
+        let listed = AssistantTools.list.compactMap { $0["name"] as? String }
+        expect(Set(table.map(\.tool)) == Set(listed) && table.count == listed.count,
+               "one row per listed tool: missing \(Set(listed).subtracting(table.map(\.tool)).sorted())")
+        let before = encoded(d)
+        for c in table {
+            var off = d
+            switch call(&off, c) {
+            case .switchOff(let which):
+                expect(c.needs == which, "\(c.tool) was refused for the \(which) switch")
+                expect(encoded(off) == before, "\(c.tool) refused for its switch, but changed something")
+            case .refused(let m):
+                expect(false, "\(c.tool) refused with both switches off: \(m)")
+            case .answered:
+                expect(c.needs == nil, "\(c.tool) answered with its switch off")
+            }
+            guard let needs = c.needs else { continue }
+            var other = withSwitches(d, reading: needs == .acting, acting: needs == .reading)
+            if case .switchOff(let which) = call(&other, c) {
+                expect(which == needs, "\(c.tool) with only the other switch on: refused for \(which)")
+            } else {
+                expect(false, "\(c.tool) went through with only the other switch on")
+            }
+            var on = withSwitches(d, reading: needs == .reading, acting: needs == .acting)
+            let m = call(&on, c)
+            expect(m.answer != nil, "\(c.tool) with its own switch on: \(m.refusal ?? "refused for a switch")")
+        }
+    }
+
+    /// A tool listed as only looking changes nothing, so the app is right not to save after it; every other tool in
+    /// the table changes the data, so the app saves it and offers Undo. Both switches on.
+    func readOnlyToolsChangeNothing() {
+        let d = withSwitches(household(), reading: true, acting: true)
+        let before = encoded(d)
+        for c in calls(d) {
+            expect(c.readOnly == AssistantTools.readOnly.contains(c.tool), "\(c.tool): read-only in the table and the tool list disagree")
+            var copy = d
+            guard let r = call(&copy, c).answer else { expect(false, "\(c.tool) didn't go through"); continue }
+            if c.readOnly {
+                expect(encoded(copy) == before, "\(c.tool) only looks, but changed the data")
+                expect(r.banner == nil, "\(c.tool) only looks, but has a banner: \(r.banner ?? "")")
+            } else {
+                expect(encoded(copy) != before, "\(c.tool) changed nothing: \(r.text)")
+            }
+        }
+    }
+
+    /// With reading off, no answer gives an account's balance: not the reading tools, which are refused, and not a
+    /// tool that goes through, such as set_balance, which says what an account showed only with reading on.
+    func noBalanceWithReadingOff() {
+        let d = household()
+        let p = ProjectionEngine.project(d, today: today)
+        // Each balance as an answer would write it, as a debt or not; the smallest are left out as too likely to
+        // turn up as some other amount.
+        let balances = d.accounts.map { abs(d.balanceToday($0, p, today: today)) }.filter { $0 >= 100_000 }.map { Money.format($0) }
+        expect(balances.count >= 8, "the demo's balances: \(balances)")
+        let acting = withSwitches(d, reading: false, acting: true)
+        for c in calls(d) {
+            var copy = acting
+            guard let r = call(&copy, c).answer else { expect(c.needs == .reading, "\(c.tool) didn't go through"); continue }
+            let shown = balances.filter { r.text.contains($0) }
+            expect(shown.isEmpty, "\(c.tool) gave \(shown) with reading off: \(r.text)")
+        }
+        // The same set_balance with reading on says what the TFSA showed, so a balance would be seen if it were given.
+        guard let tfsa = d.accounts.first(where: { $0.name == "TFSA" }) else { return expect(false, "the demo has a TFSA") }
+        var reading = withSwitches(d, reading: true, acting: true)
+        let r = call(&reading, "set_balance", ["account": "TFSA", "balance": 43_000.0]).answer
+        let was = Money.format(d.balanceToday(tfsa, p, today: today))
+        expect(r?.text.contains("It showed \(was)") == true, "with reading on: \(r?.text ?? "refused")")
+    }
+
+    // MARK: Refusals, repeats and Undo
+
+    /// What's refused changes nothing: a due date past the long forecast, an amount paid that's less than zero, a
+    /// date that isn't a day, an amount that isn't a number, and a category that's archived, by its path. Acting on,
+    /// reading off.
+    func refusalsChangeNothing() {
+        var d = withSwitches(Demo.make(today: today), reading: false, acting: true)
+        guard let coffee = d.categoryID(fromText: "Food › Coffee") else { return expect(false, "the demo has Food › Coffee") }
+        d.setArchived(coffee, true)
+        let refused: [(tool: String, args: [String: Any], says: String)] = [
+            ("mark_paid", ["name": "Telus", "due": "2060-01-26"], "isn't expected on Jan 26, 2060"),
+            ("mark_paid", ["name": "Telus", "amount": -5.0], "more than zero"),
+            ("mark_paid", ["name": "Telus", "amount": "lots"], "more than zero"),
+            ("skip_occurrence", ["name": "Telus", "due": "2026-13-08"], "should be a date like"),
+            ("categorize_transaction", ["payee": "Indigo", "date": "2026-11-31", "category": "Gifts & donations"], "should be a date like"),
+            ("categorize_transaction", ["payee": "Indigo", "date": "2026-12-06", "category": "Food › Coffee"], "isn't a category the app has"),
+            ("set_balance", ["account": "TFSA", "balance": "lots"], "needs the `balance`")
+        ]
+        let before = encoded(d)
+        for x in refused {
+            var copy = d
+            let m = call(&copy, x.tool, x.args).refusal ?? "not refused"
+            expect(m.contains(x.says), "\(x.tool) \(x.args): \(m)")
+            expect(encoded(copy) == before, "\(x.tool) was refused but changed something")
+        }
+    }
+
+    /// The same call sent twice leaves the data as it was after the first: refused (an id that's been used, a biller
+    /// or mortgage that's set up, a receipt that's gone, an item that's scheduled) or changing nothing more (an
+    /// account or statement that's there, a document filed again over its copy, a category or balance that's so).
+    /// Nothing is added twice, and nothing but the ids of a refiled document's lines differs.
+    /// mark_paid and skip_occurrence go by id here: by name the second call is for the next one, as asked.
+    func sameCallTwiceIsSafe() {
+        let d = withSwitches(household(), reading: false, acting: true)
+        for c in calls(d) where !c.readOnly {
+            var once = d
+            guard call(&once, c).answer != nil else { expect(false, "\(c.tool) didn't go through"); continue }
+            var twice = once
+            let second = call(&twice, c)
+            expect(withoutIDs(twice) == withoutIDs(once), "\(c.tool) sent again changed the data: \(second.answer?.text ?? second.refusal ?? "")")
+        }
+    }
+
+    /// The data as JSON with every `id` left blank: a bill or pay statement filed again over its copy gives its lines
+    /// new ids, and is otherwise the same.
+    func withoutIDs(_ d: AppData) -> String {
+        String(decoding: encoded(d), as: UTF8.self)
+            .replacingOccurrences(of: #""id":"[0-9A-F-]{36}""#, with: #""id":"""#, options: .regularExpression)
+    }
+
+    /// Undo puts back the data from before an assistant's first change, whatever it did since: the app keeps that
+    /// copy (`DataUndo`), and a tool changes only the data it's run on, so the copy is whole.
+    func undoTakesBackARunOfChanges() {
+        let d = withSwitches(household(), reading: true, acting: true)
+        let before = encoded(d)
+        var now = d
+        var changed: [String] = []
+        for c in calls(d) where !c.readOnly {
+            let was = encoded(now)
+            if call(&now, c).answer != nil && encoded(now) != was { changed.append(c.tool) }
+        }
+        expect(changed.count >= 10, "a run of changes: \(changed)")
+        expect(encoded(d) == before, "the data from before is untouched by the tools run on the copy")
+        let undo = DataUndo(before: d, after: now)
+        expect(undo.isSafe(on: now), "Undo is offered right after the run")
+        expect(encoded(undo.before) == before, "Undo puts back every byte from before the first change")
+    }
+
+    // MARK: Money
+
+    /// Amounts are dollars, written as a number or as text with a dollar sign and thousands commas, and kept to the
+    /// cent; a receipt's lines add up in cents, not in floating point.
+    ///
+    /// Not checked: an amount of 10^17 dollars or more, which overflows `Int` when it's turned into cents and stops
+    /// the program, so it would end this run rather than fail one check. See #226.
+    func amountsAreDollarsToTheCent() {
+        let d = withSwitches(Demo.make(today: today), reading: false, acting: true)
+        guard let tfsa = d.accounts.first(where: { $0.name == "TFSA" }) else { return expect(false, "the demo has a TFSA") }
+        let written: [(Any, Cents)] = [(1_250.5, 125_050), ("1,250.50", 125_050), ("$1,250.50", 125_050), (0.1 + 0.2, 30), (19.999, 2_000)]
+        for (given, cents) in written {
+            var copy = d
+            _ = call(&copy, "set_balance", ["account": "TFSA", "balance": given])
+            expect(copy.account(tfsa.id)?.balance == cents, "\(given) should be \(Money.format(cents)): \(copy.account(tfsa.id).map { Money.format($0.balance) } ?? "")")
+        }
+        // Ten cents and twenty cents come to thirty cents, though 0.1 + 0.2 isn't 0.3 in floating point.
+        var shop = d
+        let r = call(&shop, "add_receipt", ["store": "Corner Store", "date": "2026-12-09", "total": 0.3,
+                                            "lines": [["text": "GUM", "amount": 0.1], ["text": "MINTS", "amount": 0.2]]])
+        expect(r.answer?.text.contains(Money.format(30)) == true && shop.waitingReceipts.count == 1, r.answer?.text ?? r.refusal ?? "")
+    }
+
+    // MARK: Known differences
+
+    /// The demo with Telus's 26 Nov bill not filed yet, and its 8 Dec payment from Rewards Visa recorded as $200.00,
+    /// whole, as on an equal-payment plan.
+    func telusAwaitingItsBill() -> AppData {
+        var d = Demo.make(today: today)
+        guard let r = d.rules.firstIndex(where: { $0.name == "Telus" }) else { return d }
+        let telus = d.rules[r].id
+        d.rules[r].bills?.removeAll { $0.date == Day(2026, 11, 26) }
+        if let t = d.transactions.firstIndex(where: { $0.ruleID == telus && $0.date == Day(2026, 12, 8) }) {
+            d.transactions[t].amount = -20_000
+            d.transactions[t].lines = nil
+        }
+        return d
+    }
+
+    /// Known difference, see #222: with reading off, add_bill says what a recorded payment was.
+    ///
+    /// Telus's 26 Nov bill comes in: Internet 1 Gbps $85.00, Mobile, 2 lines $115.00, Phone payment $33.50, GST $10.00
+    /// (5% of $200.00), $243.50. Its 8 Dec payment was $200.00, so it's left as it is, unsplit.
+    /// - Should be: with reading off, the answer says the 8 Dec payment was a different amount, without the $200.00,
+    ///   as set_balance holds back what an account showed. With reading on it can give it.
+    /// - Today: "The Dec 8, 2026 payment from Rewards Visa was $200.00, not the bill's $243.50", with reading off too.
+    func knownDifferenceAddBillGivesThePaymentWithReadingOff() {
+        let d = telusAwaitingItsBill()
+        let bill: [String: Any] = ["biller": "Telus", "date": "2026-11-26", "total": 243.5,
+                                   "lines": [["name": "Internet 1 Gbps", "amount": 85.0], ["name": "Mobile, 2 lines", "amount": 115.0],
+                                             ["name": "Phone payment", "amount": 33.5], ["name": "GST", "amount": 10.0]]]
+        var off = d
+        guard let r = call(&off, "add_bill", bill).answer else { return expect(false, "the bill is filed") }
+        let payment = off.transactions.first { $0.date == Day(2026, 12, 8) && $0.payee == "Telus" }
+        expect(payment?.amount == -20_000 && payment?.isSplit == false, "the payment is left as it is")
+        // Should be false.
+        expect(r.text.contains(Money.format(20_000)), "with reading off: \(r.text)")
+        var on = withSwitches(d, reading: true, acting: false)
+        expect(call(&on, "add_bill", bill).answer?.text.contains(Money.format(20_000)) == true, "with reading on it's given")
+    }
+
+    /// Known difference, see #223: the payroll RRSP contribution stands for the pay, so marking or skipping it takes
+    /// the whole pay off the forecast.
+    ///
+    /// The 15 Dec pay from Prairie Ridge Engineering is expected as two items: the deposit into Everyday Chequing,
+    /// and "Payroll RRSP contribution" into Group RRSP, from the same scheduled pay.
+    /// - Should be: marking the contribution as received records it and leaves the deposit expected, so chequing on
+    ///   16 Dec is as before; skipping it leaves the pay's schedule alone. Or both are refused, as the contribution
+    ///   comes with the pay.
+    /// - Today: mark_paid records the contribution as that pay day's deposit, so the deposit leaves the forecast and
+    ///   chequing on 16 Dec is down by it; skip_occurrence skips the pay itself.
+    func knownDifferencePayrollRRSPStandsForThePay() {
+        let d = withSwitches(Demo.make(today: today), reading: false, acting: true)
+        let p = ProjectionEngine.project(d, today: today)
+        let dec15 = Day(2026, 12, 15), dec16 = Day(2026, 12, 16)
+        guard let rrsp = p.items.first(where: { $0.id.hasPrefix("payrollRRSP") && $0.date == dec15 }), case .rule(let payRule) = rrsp.source,
+              let pay = p.items.first(where: { $0.source == rrsp.source && $0.nominal == rrsp.nominal && !$0.id.hasPrefix("payrollRRSP") }) else {
+            return expect(false, "the demo expects the 15 Dec pay and its RRSP contribution")
+        }
+        let chequing = p.balance(pay.accountID, on: dec16) ?? 0
+
+        var marked = d
+        guard let r = call(&marked, "mark_paid", ["id": rrsp.id]).answer else { return expect(false, "marked") }
+        expect(r.text.contains("Marked \(rrsp.name) as received: \(Money.format(rrsp.amount, sign: true))"), r.text)
+        let after = ProjectionEngine.project(marked, today: today)
+        // Should be true, with chequing on 16 Dec unchanged.
+        expect(!after.items.contains { $0.id == pay.id }, "the \(Money.format(pay.amount)) deposit is still expected")
+        expect(after.balance(pay.accountID, on: dec16) == chequing - pay.amount, "chequing on 16 Dec: \(Money.format(after.balance(pay.accountID, on: dec16) ?? 0))")
+
+        var skipped = d
+        guard call(&skipped, "skip_occurrence", ["name": rrsp.name]).answer != nil else { return expect(false, "skipped") }
+        // Should be nil: the pay isn't skipped.
+        expect(skipped.rule(payRule)?.skipped == [dec15], "the pay's skipped days: \(skipped.rule(payRule)?.skipped ?? [])")
+        expect(!ProjectionEngine.project(skipped, today: today).items.contains { $0.id == pay.id }, "the deposit is still expected")
+    }
+
+    /// Known difference, see #224: a category's path is looked up among archived categories too, before the one name
+    /// in use.
+    ///
+    /// The Subscriptions group and Food › Coffee are archived, and Home › Subscriptions is added.
+    /// - Should be: "Subscriptions" is Home › Subscriptions, the only one in use with that name, so the 6 Dec Indigo
+    ///   purchase is filed there and Crave TV is set up under it. A receipt line under "Food › Coffee" goes under
+    ///   the transaction's category, and the answer lists it as not a category the app has.
+    /// - Today: categorize_transaction refuses "Subscriptions", set_up_biller puts Crave TV under the archived group,
+    ///   and the latte line (and the new catalogue item Latte) go under the archived Food › Coffee without a word.
+    func knownDifferenceArchivedCategoryByPath() {
+        var d = withSwitches(Demo.make(today: today), reading: false, acting: true)
+        guard let subs = d.categoryID(fromText: "Subscriptions"), let coffee = d.categoryID(fromText: "Food › Coffee"),
+              let home = d.categoryID(fromText: "Home") else { return expect(false, "the demo's categories") }
+        d.setArchived(subs, true)
+        d.setArchived(coffee, true)
+        guard let inUse = d.addCategory("Subscriptions", under: home, plan: 0, from: today.firstOfMonth) else { return expect(false, "Home › Subscriptions") }
+
+        var filed = d
+        let m = call(&filed, "categorize_transaction", ["payee": "Indigo", "date": "2026-12-06", "category": "Subscriptions"])
+        // Should be filed under Home › Subscriptions.
+        expect(m.refusal?.contains("isn't a category the app has") == true, m.answer?.text ?? "")
+
+        var biller = d
+        _ = call(&biller, "set_up_biller", ["name": "Crave TV", "account": "Rewards Visa", "category": "Subscriptions", "paymentDay": 3,
+                                            "lines": [["name": "Crave", "charged": "fixed"], ["name": "GST", "charged": "tax"]],
+                                            "firstBill": ["date": "2026-11-20", "total": 21.0,
+                                                          "lines": [["name": "Crave", "amount": 20.0], ["name": "GST", "amount": 1.0]]]])
+        let crave = biller.rules.first { $0.name == "Crave TV" }?.categoryID
+        // Should be inUse.
+        expect(crave == subs && crave != inUse, "Crave TV is under \(biller.path(of: crave))")
+
+        var shop = d
+        let r = call(&shop, "add_receipt", ["store": "Bean There Cafe", "date": "2026-12-09", "total": 7.35,
+                                            "lines": [["text": "LATTE", "name": "Latte", "amount": 5.5, "category": "Food › Coffee"],
+                                                      ["text": "MUFFIN", "name": "Muffin", "amount": 1.5, "category": "Food › Takeout"]],
+                                            "taxes": [["name": "GST", "amount": 0.35]]])
+        // Should be another category, and the answer should list Food › Coffee as not one the app has.
+        expect(shop.item(matching: "Latte")?.categoryID == coffee, "Latte is under \(shop.path(of: shop.item(matching: "Latte")?.categoryID))")
+        expect(r.answer?.text.contains("Not categories the app has") == false, r.answer?.text ?? r.refusal ?? "")
+    }
+
+    /// Known difference, see #225: add_pay_statement makes every amount positive, so a negative earning can't be given.
+    ///
+    /// Prairie Ridge Engineering's 30 Nov statement: Regular $4,000.00, Unpaid leave −$200.00, Federal Tax $600.00,
+    /// CPP $200.00, EI $45.00, net $2,955.00 ($4,000.00 − $200.00 − $845.00).
+    /// - Should be: filed, $3,800.00 gross and $2,955.00 deposited.
+    /// - Today: refused, as the earnings come to $4,200.00 less $845.00, $3,355.00, not the net; nothing changes.
+    func knownDifferenceNegativePayLine() {
+        let d = Demo.make(today: today)
+        var copy = d
+        let m = call(&copy, "add_pay_statement", payStatement(net: 2_955.0, items: [
+            ("Regular", "earning", 4_000.0), ("Unpaid leave", "earning", -200.0), ("Federal Tax", "incomeTax", 600.0),
+            ("CPP", "cpp", 200.0), ("EI", "ei", 45.0)]))
+        // Should be answered with "\(Money.format(380_000)) gross, \(Money.format(295_500)) deposited".
+        let says = "Its earnings (\(Money.format(420_000))) less deductions (\(Money.format(84_500))) come to \(Money.format(335_500))"
+        expect(m.refusal?.contains(says) == true, m.answer?.text ?? m.refusal ?? "")
+        expect(copy == d, "refused, so nothing changed")
+    }
+
+    /// Known difference, see #227: a date that doesn't exist is filed as another day by the tools that file a
+    /// document.
+    ///
+    /// add_account and categorize_transaction refuse 2026-11-31 (`refusalsChangeNothing`).
+    /// - Should be: each of these is refused, "… should be a date like 2026-12-15", and nothing changes.
+    /// - Today: a Telus bill dated 2026-11-31 is filed as 1 Dec, a pay statement for 2026-11-31 as 1 Dec, a receipt
+    ///   dated 2026-12-00 as 30 Nov, and a new biller's first bill dated 2026-02-29 as 1 Mar.
+    func knownDifferenceImpossibleDates() {
+        let d = Demo.make(today: today)
+        var bill = d
+        _ = call(&bill, "add_bill", ["biller": "Telus", "date": "2026-11-31", "total": 243.5,
+                                     "lines": [["name": "Internet 1 Gbps", "amount": 85.0], ["name": "Mobile, 2 lines", "amount": 115.0],
+                                               ["name": "Phone payment", "amount": 33.5], ["name": "GST", "amount": 10.0]]])
+        // Should be false: refused.
+        expect(bill.rules.first { $0.name == "Telus" }?.bills?.contains { $0.date == Day(2026, 12, 1) } == true, "a Telus bill dated 1 Dec")
+
+        var pay = d
+        _ = call(&pay, "add_pay_statement", payStatement(net: 3_155.0, items: [("Regular", "earning", 4_000.0), ("Federal Tax", "incomeTax", 600.0),
+                                                                               ("CPP", "cpp", 200.0), ("EI", "ei", 45.0)], payDate: "2026-11-31"))
+        // Should be false: refused.
+        expect(pay.jobs.first?.statements.contains { $0.payDate == Day(2026, 12, 1) } == true, "a pay statement for 1 Dec")
+
+        var shop = d
+        _ = call(&shop, "add_receipt", ["store": "Corner Bakery", "date": "2026-12-00", "total": 6.25,
+                                        "lines": [["text": "SOURDOUGH", "name": "Sourdough loaf", "amount": 6.25]]])
+        // Should be empty: refused.
+        expect(shop.waitingReceipts.map(\.receipt.date) == [Day(2026, 11, 30)], "\(shop.waitingReceipts.map(\.receipt.date))")
+
+        var biller = d
+        _ = call(&biller, "set_up_biller", ["name": "Bow River Water", "account": "Everyday Chequing", "paymentDay": 20,
+                                            "lines": [["name": "Service", "charged": "fixed"]],
+                                            "firstBill": ["date": "2026-02-29", "lines": [["name": "Service", "amount": 40.0]], "total": 40.0]])
+        // Should be nil: refused.
+        expect(biller.rules.first { $0.name == "Bow River Water" }?.bills?.map(\.date) == [Day(2026, 3, 1)], "Bow River Water's first bill")
+    }
+}
