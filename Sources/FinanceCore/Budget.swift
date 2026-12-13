@@ -349,39 +349,8 @@ public enum BudgetEngine {
             }
         }
         savings.sort { $0.date < $1.date }
-        // Categories bills are filed under are planned from the bills paid this month, not a budget.
-        let billCats = data.billCategories
-        let billPlan = data.billPlan(from: first, through: last)
-        // So are the parts of the mortgage payment, from its schedule.
-        let mortgageCats = data.mortgageCategories
-        let mortgagePlan = mortgageCats.isEmpty ? [:] : data.mortgagePlan(from: first, through: last)
-        // And what comes off your pay, from your pay statements and the pay calculator.
-        let payCats = data.payrollCategories
-        let payPlan = payCats.isEmpty ? [:] : data.payrollPlan(from: first, through: last)
-        let regularMonthly = data.regularMonthly(around: first)
-        // A past month shows each category where its plan then put it (#170); this month and later, where today's does.
-        let kindMonth: Day? = first < p.today.firstOfMonth ? first : nil
-        // Archived categories drop out unless something this month is still filed under them.
-        func node(_ c: Category) -> BudgetNode? {
-            let auto: BudgetNode.AutoPlan? = payCats.contains(c.id) ? .payroll : mortgageCats.contains(c.id) ? .mortgage
-                : billCats.contains(c.id) ? .bills : nil
-            let kind = data.budgetKind(c, auto: auto != nil, regularMonthly: regularMonthly[c.id] ?? 0, in: kindMonth)
-            let own = data.planned(c, in: first)
-            let base = data.basePlan(c, in: first)
-            let ownMonth = c.monthPlans?[AppData.monthKey(first)] != nil
-            let planned: Cents = switch auto {
-            case .payroll: payPlan[c.id] ?? 0
-            case .mortgage: mortgagePlan[c.id] ?? 0
-            case .bills: billPlan[c.id] ?? 0
-            case nil: kind == .fixed ? max(own, fromSchedule[c.id] ?? 0) : own
-            }
-            let n = BudgetNode(category: c, children: data.children(of: c.id).compactMap(node),
-                               ownSpent: spent[c.id] ?? 0, ownScheduled: sched[c.id] ?? 0,
-                               ownPlanned: planned, auto: auto, kind: kind,
-                               isPlanned: planned != 0 || (auto == nil && (base != 0 || ownMonth)))
-            return c.isArchived && !n.hasActivity ? nil : n
-        }
-        let groups = data.topCategories.filter { !$0.isIncome }.compactMap(node)
+        let groups = BudgetTree(data).groups(month: first, today: p.today,
+                                             activity: CategoryActivity(spent: spent, scheduled: sched, fromSchedule: fromSchedule))
         var b = BudgetMonth(month: first, groups: groups, incomeReceived: incomeIn, incomeExpected: incomeExp,
                             uncategorizedSpent: uncategorized, uncategorizedScheduled: uncategorizedSched, savings: savings,
                             carried: data.carried(into: first) + incoming)
@@ -396,6 +365,71 @@ public enum BudgetEngine {
         b.spentByDay = days
         return b
     }
+}
+
+/// What every month's categories on the Budget are built from: the tree, where plans come from other than a budget, and
+/// the regular payments that make a category fixed. Worked out once, so the forecast builds each later month cheaply.
+struct BudgetTree {
+    let data: AppData
+    private let billCats: Set<UUID>, mortgageCats: Set<UUID>, payCats: Set<UUID>
+    private let children: [UUID?: [Category]]
+    private let regular: [RecurringRule]
+
+    init(_ data: AppData) {
+        self.data = data
+        billCats = data.billCategories
+        mortgageCats = data.mortgageCategories
+        payCats = data.payrollCategories
+        children = Dictionary(grouping: data.categories, by: \.parentID)
+        regular = data.categoryRegularPayments
+    }
+
+    /// A month's categories as the Budget shows them: each one's kind and plan that month, with `a` under it. The
+    /// forecast plans its later months from these too. `dayToDayOnly` leaves the other kinds' plans at nothing.
+    func groups(month first: Day, today: Day, activity a: CategoryActivity, dayToDayOnly: Bool = false) -> [BudgetNode] {
+        let last = first.lastOfMonth
+        // Bills, the mortgage and your pay plan their categories, not a budget: each worked out once, when needed.
+        var autoPlans: [BudgetNode.AutoPlan: [UUID: Cents]] = [:]
+        func autoPlan(_ auto: BudgetNode.AutoPlan) -> [UUID: Cents] {
+            if let p = autoPlans[auto] { return p }
+            let p = switch auto {
+            case .payroll: data.payrollPlan(from: first, through: last)
+            case .mortgage: data.mortgagePlan(from: first, through: last)
+            case .bills: data.billPlan(from: first, through: last)
+            }
+            autoPlans[auto] = p
+            return p
+        }
+        let regularMonthly = AppData.regularMonthly(regular, around: first)
+        // A past month shows each category where its plan then put it; this month and later, where today's does.
+        let kindMonth: Day? = first < today.firstOfMonth ? first : nil
+        let key = AppData.monthKey(first)
+        // Archived categories drop out unless something this month is still filed under them.
+        func node(_ c: Category) -> BudgetNode? {
+            let auto: BudgetNode.AutoPlan? = payCats.contains(c.id) ? .payroll : mortgageCats.contains(c.id) ? .mortgage
+                : billCats.contains(c.id) ? .bills : nil
+            let kind = data.budgetKind(c, auto: auto != nil, regularMonthly: regularMonthly[c.id] ?? 0, in: kindMonth)
+            let own = data.planned(c, in: first, key: key)
+            let base = data.basePlan(c, key: key)
+            let ownMonth = c.monthPlans?[key] != nil
+            let planned: Cents = if dayToDayOnly && kind != .dayToDay { 0 } else if let auto { autoPlan(auto)[c.id] ?? 0 }
+                else { kind == .fixed ? max(own, a.fromSchedule[c.id] ?? 0) : own }
+            let n = BudgetNode(category: c, children: (children[c.id] ?? []).compactMap(node),
+                               ownSpent: a.spent[c.id] ?? 0, ownScheduled: a.scheduled[c.id] ?? 0,
+                               ownPlanned: planned, auto: auto, kind: kind,
+                               isPlanned: planned != 0 || (auto == nil && (base != 0 || ownMonth)))
+            return c.isArchived && !n.hasActivity ? nil : n
+        }
+        return (children[nil] ?? []).filter { !$0.isIncome }.compactMap(node)
+    }
+}
+
+/// What's filed under each category in a month, positive = money out: spent, still scheduled, and the part of both
+/// the schedule's regular payments make up.
+struct CategoryActivity {
+    var spent: [UUID: Cents] = [:]
+    var scheduled: [UUID: Cents] = [:]
+    var fromSchedule: [UUID: Cents] = [:]
 }
 
 extension AppData {
@@ -417,13 +451,21 @@ extension AppData {
         }.map(\.id))
     }
 
+    /// Those regular payments that are filed under a category and aren't moving money into savings.
+    var categoryRegularPayments: [RecurringRule] {
+        let ids = regularRuleIDs, savings = savingsRules
+        return rules.filter { ids.contains($0.id) && $0.categoryID != nil && savings[$0.id] == nil }
+    }
+
     /// What those regular payments come to in a typical month, by category, at the amounts of this month.
-    func regularMonthly(around month: Day) -> [UUID: Cents] {
-        let ids = regularRuleIDs
+    func regularMonthly(around month: Day) -> [UUID: Cents] { Self.regularMonthly(categoryRegularPayments, around: month) }
+
+    /// What `payments` (`categoryRegularPayments`) come to in a typical month, by category, at that month's amounts.
+    static func regularMonthly(_ payments: [RecurringRule], around month: Day) -> [UUID: Cents] {
         var out: [UUID: Cents] = [:]
         let mid = month.firstOfMonth.adding(days: 14)
-        for r in rules where ids.contains(r.id) {
-            guard let c = r.categoryID, savingsRules[r.id] == nil else { continue }
+        for r in payments {
+            guard let c = r.categoryID else { continue }
             let perYear = r.schedule.recurrence.perYear ?? 12
             out[c, default: 0] += r.amount.amount(on: mid) * perYear / 12
         }
@@ -448,14 +490,18 @@ extension AppData {
 
     /// A category's own plan for a month: that month's plan if it has one, otherwise its monthly budget, plus what
     /// covering overspending moved into or out of it.
-    public func planned(_ c: Category, in month: Day) -> Cents {
-        basePlan(c, in: month) + (budgetBook?.total(.plan(c.id), in: month) ?? 0)
+    public func planned(_ c: Category, in month: Day) -> Cents { planned(c, in: month, key: AppData.monthKey(month)) }
+
+    /// `planned(_:in:)` with the month's key (`monthKey`) worked out already.
+    func planned(_ c: Category, in month: Day, key: String) -> Cents {
+        basePlan(c, key: key) + (budgetBook?.total(.plan(c.id), in: month) ?? 0)
     }
 
     /// The plan you set for a month, before covering: its own plan, otherwise the plan in place then.
-    public func basePlan(_ c: Category, in month: Day) -> Cents {
-        c.monthPlans?[AppData.monthKey(month)] ?? standingPlan(c, in: month)
-    }
+    public func basePlan(_ c: Category, in month: Day) -> Cents { basePlan(c, key: AppData.monthKey(month)) }
+
+    /// `basePlan(_:in:)` for a month key.
+    func basePlan(_ c: Category, key: String) -> Cents { c.monthPlans?[key] ?? standingPlan(c, key: key) }
 
     /// The plan in place in a month, leaving out a plan set for that month alone: the monthly budget from `planSince`
     /// on, and before it the plan kept in `planHistory`. A plan for one month doesn't move where the category shows,
