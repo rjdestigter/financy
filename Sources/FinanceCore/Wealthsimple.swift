@@ -27,8 +27,7 @@ public struct WSAccount: Codable, Hashable, Sendable, Identifiable {
     }
 
     public var isOpen: Bool { status.lowercased() == "open" }
-    /// Kept in the list of accounts, given a balance and read for history and holdings: open, or worth something. A
-    /// closed, empty account's activity still counts toward the year's tax figures.
+    /// Kept in the list of accounts, given a balance and read for history and holdings: open, or worth something.
     public var isShown: Bool { isOpen || value != 0 }
     public var isRRSP: Bool { type.contains("RRSP") }
     public var isGroup: Bool { type.contains("GROUP") || id.hasPrefix("group-") }
@@ -309,18 +308,30 @@ public struct WealthsimpleLink: Codable, Hashable, Sendable {
     public func tax(_ year: Int) -> WSTaxYear? { tax.first { $0.year == year } }
 }
 
+/// What a sync reads from Wealthsimple: `WealthsimpleClient`, or a stand-in in the checks.
+public protocol WealthsimpleReading: Sendable {
+    func accounts() async throws -> [WSAccount]
+    func activities(in accounts: [WSAccount], from: Day, through: Day) async throws -> [WSActivity]
+    func history(of accountID: String, from: Day?) async throws -> [WSHistoryPoint]
+    func holdings(in account: WSAccount) async throws -> [WSHolding]
+}
+
+extension WealthsimpleClient: WealthsimpleReading {}
+
 public enum WealthsimpleSync {
-    /// The day a sync reads activity from: January 1 of this year, so the year's tax figures are whole, or the "bring
-    /// in activity from" day if that's earlier. Until the end of April (the filing deadline), January 1 of last year:
-    /// so what happened after the last sync of December, or settled after January 1, still reaches last year's figures.
+    /// Last year's tax figures keep being worked out until the end of this month: April, when returns are due.
+    public static let lastYearOpenThroughMonth = 4
+
+    /// The day a sync reads activity from: January 1 of this year (of last year until `lastYearOpenThroughMonth`),
+    /// or the "bring in activity from" day if that's earlier. So late December activity still reaches last year.
     public static func activityStart(importFrom: Day?, today: Day) -> Day {
-        let year = Day(today.month <= 4 ? today.year - 1 : today.year, 1, 1)
+        let year = Day(today.month <= lastYearOpenThroughMonth ? today.year - 1 : today.year, 1, 1)
         return min(year, importFrom ?? year)
     }
 
-    /// Reads every account, closed ones too, then activity in all of them from `activityStart` (for the tax estimate
-    /// and transactions): an account emptied and closed partway through the year still has that year's deposits.
-    public static func fetch(_ client: WealthsimpleClient, link: WealthsimpleLink, today: Day) async throws
+    /// Reads every account, closed ones too, then their activity from `activityStart`: an account emptied and closed
+    /// partway through the year still has that year's deposits.
+    public static func fetch(_ client: some WealthsimpleReading, link: WealthsimpleLink, today: Day) async throws
         -> (accounts: [WSAccount], activities: [WSActivity], from: Day, history: [WSHistory]?, holdings: [WSHolding]?) {
         let accounts = try await client.accounts()
         let wanted = accounts.filter(\.isShown)
@@ -420,11 +431,9 @@ extension AppData {
         }
     }
 
-    /// Brings a sync in: account values become balances, activity in linked accounts becomes transactions, and the
-    /// year's RRSP contributions and investment income go to the tax estimate. Returns a one-line summary.
-    ///
-    /// `ws` is every account Wealthsimple lists, closed ones too. Only those that are open or worth something are kept
-    /// and given balances; the rest, and any kept earlier that it no longer lists, still count for the tax figures.
+    /// Brings a sync in: values become balances, linked activity becomes transactions, and the year's RRSP deposits and
+    /// investment income go to the tax estimate. `ws` is every account listed: closed, empty ones (and ones kept
+    /// earlier but no longer listed) only count toward the tax figures. Returns a one-line summary.
     @discardableResult
     public mutating func applyWealthsimple(accounts ws: [WSAccount], activities: [WSActivity], from: Day, today: Day,
                                            history: [WSHistory]? = nil, holdings: [WSHolding]? = nil,

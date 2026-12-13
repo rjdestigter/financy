@@ -7,8 +7,8 @@ import FinanceCore
 /// engine as it is, so the next change here can tell what it moved. Every account and amount is made up, and every
 /// sync is built in code: nothing calls Wealthsimple.
 ///
-/// Each sync here passes what `WealthsimpleSync.fetch` would: every account, closed ones too, and their activity from
-/// `WealthsimpleSync.activityStart`.
+/// Each sync here runs `WealthsimpleSync.fetch` against a stand-in for Wealthsimple (`StandIn`), which answers as the
+/// server does: every account it lists, and the activity in the accounts asked for, between the days asked for.
 ///
 /// Rules already pinned elsewhere, so not copied here: reading accounts and activity from the API's JSON and a
 /// first sync's balances, transactions and tax figures (`WealthsimpleTests`), the words each kind of activity is saved
@@ -41,14 +41,38 @@ struct WealthsimpleSyncChecks {
         return (d, ws)
     }
 
-    /// A sync on `today`, given everything that happened: as `WealthsimpleSync.fetch` asks, every account listed and
-    /// their activity from `WealthsimpleSync.activityStart`. (`fetch` itself needs a live client and its HTTP session
-    /// can't be stubbed from here, so this restates it: a change to `fetch` needs the same change here.)
+    /// A sync on `today`, given everything that happened: `WealthsimpleSync.fetch` reads it from the stand-in, and
+    /// `applyWealthsimple` brings in what it read, as Settings › Wealthsimple does.
     func sync(_ d: inout AppData, _ ws: [WSAccount], _ all: [WSActivity], on today: Day) {
-        let ids = Set(ws.map(\.id))
-        let from = WealthsimpleSync.activityStart(importFrom: d.wealthsimple?.importFrom, today: today)
-        d.applyWealthsimple(accounts: ws, activities: all.filter { ids.contains($0.accountID) && $0.date >= from && $0.date <= today },
-                            from: from, today: today)
+        let link = d.wealthsimple ?? WealthsimpleLink()
+        let read = WealthsimpleSyncChecks.wait { try await WealthsimpleSync.fetch(StandIn(listed: ws, feed: all), link: link, today: today) }
+        guard let read else { expect(false, "fetch threw"); return }
+        d.applyWealthsimple(accounts: read.accounts, activities: read.activities, from: read.from, today: today,
+                            history: read.history, holdings: read.holdings)
+    }
+
+    /// Wealthsimple as the sync sees it, from made-up accounts and activity.
+    struct StandIn: WealthsimpleReading {
+        var listed: [WSAccount]
+        var feed: [WSActivity]
+        func accounts() async throws -> [WSAccount] { listed }
+        func activities(in accounts: [WSAccount], from: Day, through: Day) async throws -> [WSActivity] {
+            let ids = Set(accounts.map(\.id))
+            return feed.filter { ids.contains($0.accountID) && $0.date >= from && $0.date <= through }
+        }
+        func history(of accountID: String, from: Day?) async throws -> [WSHistoryPoint] { [] }
+        func holdings(in account: WSAccount) async throws -> [WSHolding] { [] }
+    }
+
+    /// Runs async work to the end from these synchronous checks; nil if it threw.
+    static func wait<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) -> T? {
+        let box = WaitBox<T>(), done = DispatchSemaphore(value: 0)
+        Task.detached {
+            box.value = try? await work()
+            done.signal()
+        }
+        done.wait()
+        return box.value
     }
 
     func linked(_ d: AppData, _ wsID: String) -> UUID? { d.accounts.first { $0.wealthsimpleID == wsID }?.id }
@@ -281,6 +305,7 @@ struct WealthsimpleSyncChecks {
     /// A linked credit card takes Wealthsimple's sign (#214): its value is what the account is worth, so owing is below
     /// zero and in credit above. Chequing $2,000.00 and a card linked to Wealthsimple, synced on 10 Dec 2026 at $25.00
     /// and then at −$25.00. In credit, the card adds $25.00: net worth $2,025.00. Owing, it takes $25.00 off: $1,975.00.
+    /// Paid off, at $0.00, net worth is $2,000.00.
     func cardInCreditKeepsItsSign() {
         let today = Day(2026, 12, 10)
         var d = AppData(accounts: [Account(name: "Chequing", kind: .chequing, balance: 200_000, balanceDate: today),
@@ -288,14 +313,14 @@ struct WealthsimpleSyncChecks {
                         categories: [])
         d.accounts[1].wealthsimpleID = "card"
         var saved: [Cents] = [], worth: [Cents] = []
-        for v: Cents in [2_500, -2_500] {
+        for v: Cents in [2_500, -2_500, 0] {
             d.applyWealthsimple(accounts: [WSAccount(id: "card", name: "Credit card", type: "CREDIT_CARD", value: v)], activities: [],
                                 from: Day(2026, 1, 1), today: today)
             saved.append(d.accounts[1].balance)
             worth.append(d.netWorth(ProjectionEngine.project(d, today: today), today: today))
         }
-        expect(saved == [2_500, -2_500], "\(saved.map { Money.format($0) })")
-        expect(worth == [202_500, 197_500], "\(worth.map { Money.format($0) })")
+        expect(saved == [2_500, -2_500, 0], "\(saved.map { Money.format($0) })")
+        expect(worth == [202_500, 197_500, 200_000], "\(worth.map { Money.format($0) })")
     }
 
     /// Last year's figures keep updating until the end of April (#212). Linked on 15 Nov 2026 (activity comes in from
@@ -320,6 +345,10 @@ struct WealthsimpleSyncChecks {
                && d.transactions.contains { $0.date == Day(2026, 12, 31) && $0.amount == 4_000 }, rows(d))
         expect(d.transactions.allSatisfy { $0.date >= Day(2026, 11, 1) }, rows(d))
 
+        // The boundary days, with no earlier "bring in activity from" day: January 1, the end of April, May 1.
+        expect(WealthsimpleSync.activityStart(importFrom: nil, today: Day(2027, 1, 1)) == Day(2026, 1, 1))
+        expect(WealthsimpleSync.activityStart(importFrom: nil, today: Day(2027, 4, 30)) == Day(2026, 1, 1))
+        expect(WealthsimpleSync.activityStart(importFrom: nil, today: Day(2027, 5, 1)) == Day(2027, 1, 1))
         expect(WealthsimpleSync.activityStart(importFrom: Day(2026, 11, 1), today: Day(2027, 5, 1)) == Day(2026, 11, 1))
         expect(WealthsimpleSync.activityStart(importFrom: Day(2027, 2, 1), today: Day(2027, 5, 1)) == Day(2027, 1, 1))
         sync(&d, ws, feed + [activity("late", "rrsp", "DEPOSIT", "EFT", 100_000, Day(2026, 12, 30))], on: Day(2027, 5, 10))
@@ -389,3 +418,6 @@ struct WealthsimpleSyncChecks {
         expect(unlisted?.tfsaContributions == nil && unlisted?.rrspContributions == 0, seen(unlisted))
     }
 }
+
+/// Carries a result out of `WealthsimpleSyncChecks.wait`, which reads it only after the work signals it's done.
+final class WaitBox<T>: @unchecked Sendable { var value: T? }
