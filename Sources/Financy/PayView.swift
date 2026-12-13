@@ -697,6 +697,11 @@ struct RaisesControl: View {
                                         set: { gross = Cents((Double(before) * (1 + $0)).rounded()) }), blankWhenZero: true)
                 .frame(width: 80)
             Text("more").font(Typo.secondary).foregroundStyle(Palette.mute)
+            let clash = p.oneTimePayClash(from: day, gross: gross)
+            if let clash {
+                Text("Your \(clash.payDate.medium) statement's bonus pay is this much: record it from the day after.")
+                    .font(Typo.secondary).foregroundStyle(Palette.mute)
+            }
             Button("Record") {
                 var recorded = false
                 store.data.updateJob(index) { recorded = $0.recordRaise(from: day, gross: gross) }
@@ -704,7 +709,7 @@ struct RaisesControl: View {
                 if recorded { adding = false }
             }
             .buttonStyle(.borderedProminent)
-            .disabled(gross <= 0 || day < earliest)
+            .disabled(gross <= 0 || day < earliest || clash != nil)
             Button("Cancel") { adding = false }
         }
     }
