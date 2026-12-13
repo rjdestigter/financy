@@ -49,4 +49,6 @@ Each line:
    had none: the one most of the receipt is under.
 3. If nothing matches yet, the receipt waits on the Import screen and is matched when the statement is imported,
    or you can record it as a transaction yourself (for cash).
-4. Reading the same receipt again (same store, date and total) replaces the earlier copy.
+4. Reading the same receipt again replaces the earlier copy: the same store, date and total, and the same `time` when
+   both have one, or else the same lines as printed (so a corrected amount replaces). Another purchase from the store
+   that day for the same total, at another time or with other lines, is a receipt of its own.

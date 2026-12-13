@@ -36,8 +36,18 @@ public struct Receipt: Codable, Hashable, Sendable {
     }
 
     public var totalCents: Cents { Receipts.cents(total) }
-    /// Store, date and total: the same purchase read twice has the same key.
+    /// Store, date and total: a purchase read twice has the same key, and so can two alike on one day.
     public var key: String { "\(Catalog.key(store))|\(date)|\(totalCents)" }
+
+    /// Whether this is `other` read again: the same key, and the same time when both print one, else the same lines
+    /// as printed (a corrected amount still counts). Two purchases alike in all of that can't be told apart.
+    public func isSameReceipt(as other: Receipt) -> Bool {
+        guard key == other.key else { return false }
+        if let a = time, let b = other.time { return a == b }
+        return printedLines == other.printedLines
+    }
+
+    var printedLines: [String] { lines.map { Catalog.key($0.text) }.sorted() }
 }
 
 public struct ReceiptLine: Codable, Hashable, Sendable {
@@ -224,13 +234,13 @@ extension AppData {
     }
 
     /// Adds a receipt: matches it now if its transaction is here, otherwise keeps it waiting.
-    /// The same receipt (store, date and total) read again replaces the earlier copy.
+    /// The same receipt read again (`isSameReceipt`) replaces the earlier copy.
     @discardableResult
     public mutating func addReceipt(_ r: Receipt, fileName: String, now: Date = Date()) -> ReceiptOutcome {
         // Its products join the catalogue now, so they show before the statement arrives.
         _ = lineItems(for: r)
         var list = receipts ?? []
-        if let i = list.firstIndex(where: { $0.receipt.key == r.key }) {
+        if let i = list.firstIndex(where: { $0.receipt.isSameReceipt(as: r) }) {
             list[i].receipt = r; list[i].fileName = fileName
             receipts = list
             if let t = list[i].transactionID { apply(r, to: t) }

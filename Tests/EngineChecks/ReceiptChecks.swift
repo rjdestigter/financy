@@ -9,9 +9,8 @@ import FinanceCore
 /// Where `docs/receipt-format.md` and the engine differ, these pin what the engine does and say so: the engine takes a
 /// transaction from the day before the receipt; the doc says from the receipt's own day.
 ///
-/// Known differences, pinned as they are today: a second purchase with the same store, day and total (#183), the card's
-/// last four digits not deciding between two rows on the store's name (#185), and a coupon counting as spending when
-/// the row's category is picked (#186).
+/// Known differences, pinned as they are today: the card's last four digits not deciding between two rows on the store's
+/// name (#185), and a coupon counting as spending when the row's category is picked (#186).
 ///
 /// Rules already pinned elsewhere, so not copied here: reading `docs/example-receipt.json` and matching it
 /// (`CatalogTests.readsAndChecksReceipts`, `.matchesAndSplits`), matching on import (`CatalogTests.waitsForTheStatement`),
@@ -69,6 +68,20 @@ struct ReceiptChecks {
                                     amount: 5.27, category: "Groceries")],
                 taxes: [ReceiptTax(name: "GST", amount: 0.25)], total: 14.00,
                 payment: last4.map { ReceiptPayment(method: "Visa", last4: $0) })
+    }
+
+    let dec7 = Day(2026, 12, 7)
+    /// Tim Hortons #4410 on Mon 7 Dec 2026 at 08:12: a large coffee $2.39 and a bagel BLT $3.12, GST $0.27, $5.78.
+    var morning: Receipt {
+        Receipt(store: "Tim Hortons #4410", date: dec7,
+                lines: [ReceiptLine(text: "LG COFFEE", name: "Large coffee", amount: 2.39),
+                        ReceiptLine(text: "BAGEL BLT", name: "Bagel BLT", amount: 3.12)],
+                taxes: [ReceiptTax(name: "GST", amount: 0.27)], total: 5.78, time: "08:12")
+    }
+    /// The same store and day at 15:40: ten Timbits $5.51, GST $0.27, also $5.78.
+    var afternoon: Receipt {
+        Receipt(store: "Tim Hortons #4410", date: dec7, lines: [ReceiptLine(text: "TIMBITS 10PK", name: "Timbits (10)", amount: 5.51)],
+                taxes: [ReceiptTax(name: "GST", amount: 0.27)], total: 5.78, time: "15:40")
     }
 
     // MARK: - Adding up
@@ -398,38 +411,85 @@ struct ReceiptChecks {
 
     // MARK: - Known difference
 
-    /// Known difference, see #183: a second receipt from the same store, on the same day, for the same total, is taken
-    /// as the first one read again, though its time and lines differ.
+    /// A second purchase from the same store, day and total is a receipt of its own when its time or its lines differ.
     ///
     /// Tim Hortons #4410 on Mon 7 Dec 2026, two Visa rows of −$5.78. At 08:12, a large coffee $2.39 and a bagel BLT $3.12,
-    /// GST $0.27; at 15:40, ten Timbits $5.51, GST $0.27. Both $5.78.
-    /// - Should be: two receipts kept. The morning one splits the first row into coffee, bagel and GST; the afternoon
-    ///   one splits the second row into Timbits and GST. Items shows each bought once.
-    /// - Today: the afternoon receipt is `updated` onto the first row, replacing the morning receipt. The first row's
-    ///   lines become Timbits and GST, the second row stays unsplit, and coffee and bagel show as never bought (their
-    ///   items stay in the catalogue).
-    func knownDifferenceSecondPurchaseSameStoreDayAndTotal() {
+    /// GST $0.27; at 15:40, ten Timbits $5.51, GST $0.27. Both $5.78. Two receipts are kept: the morning one splits the
+    /// first row, the afternoon one the second, and Items shows each thing bought once. The same while both wait.
+    func secondPurchaseSameStoreDayAndTotal() {
         var h = household()
-        let dec7 = Day(2026, 12, 7)
         let first = row(&h, "TIM HORTONS #4410", -578, on: dec7)
         let second = row(&h, "TIM HORTONS #4410", -578, on: dec7)
-        let morning = Receipt(store: "Tim Hortons #4410", date: dec7,
-                              lines: [ReceiptLine(text: "LG COFFEE", name: "Large coffee", amount: 2.39),
-                                      ReceiptLine(text: "BAGEL BLT", name: "Bagel BLT", amount: 3.12)],
-                              taxes: [ReceiptTax(name: "GST", amount: 0.27)], total: 5.78, time: "08:12")
-        let afternoon = Receipt(store: "Tim Hortons #4410", date: dec7,
-                                lines: [ReceiptLine(text: "TIMBITS 10PK", name: "Timbits (10)", amount: 5.51)],
-                                taxes: [ReceiptTax(name: "GST", amount: 0.27)], total: 5.78, time: "15:40")
         expect(h.data.addReceipt(morning, fileName: "morning.json") == .matched(first))
         let out = h.data.addReceipt(afternoon, fileName: "afternoon.json")
-        expect(out == .updated(first), "\(out), should be matched to the second row")
-        expect(h.data.receipts?.map(\.fileName) == ["afternoon.json"], "should keep morning.json and afternoon.json")
-        expect(seen(tx(h, first)?.lines) == "Timbits (10) 551, GST 27",
-               "\(seen(tx(h, first)?.lines)), should be Large coffee 239, Bagel BLT 312, GST 27")
-        expect(tx(h, second)?.isSplit == false, "the second row should be split into Timbits")
+        expect(out == .matched(second), "\(out)")
+        expect(h.data.receipts?.map(\.fileName) == ["morning.json", "afternoon.json"], "\(h.data.receipts?.map(\.fileName) ?? [])")
+        expect(seen(tx(h, first)?.lines) == "Large coffee 239, Bagel BLT 312, GST 27", seen(tx(h, first)?.lines))
+        expect(seen(tx(h, second)?.lines) == "Timbits (10) 551, GST 27", seen(tx(h, second)?.lines))
         let counts = ["Large coffee", "Bagel BLT", "Timbits (10)"].map { bought($0, in: h).count }
-        expect(counts == [0, 0, 1], "\(counts), should be [1, 1, 1]")
-        expect(h.data.catalog.count == 3)
+        expect(counts == [1, 1, 1], "\(counts)")
+
+        // Both before the statement: two wait, and the two rows go one each.
+        var w = household()
+        expect(w.data.addReceipt(morning, fileName: "morning.json") == .waiting)
+        expect(w.data.addReceipt(afternoon, fileName: "afternoon.json") == .waiting && w.data.waitingReceipts.count == 2)
+        let a = row(&w, "TIM HORTONS #4410", -578, on: dec7)
+        let b = row(&w, "TIM HORTONS #4410", -578, on: Day(2026, 12, 8))
+        expect(w.data.matchWaitingReceipts() == 2 && w.data.waitingReceipts.isEmpty)
+        expect(seen(tx(w, a)?.lines) == "Large coffee 239, Bagel BLT 312, GST 27" && tx(w, b)?.isSplit == true, seen(tx(w, a)?.lines))
+    }
+
+    /// When a receipt is the same one read again, and when it's another purchase. All Tim Hortons #4410, 7 Dec, $5.78.
+    /// - The morning receipt again at 08:12 with the bagel corrected to $3.02 and the coffee to $2.49: replaced.
+    /// - The same coffee and bagel at 15:40 (a second, identical order): its own receipt, on the second row.
+    /// - Without times, the same lines in another order or case: replaced. Other lines: its own.
+    /// - One with a time and one without, the same lines: replaced, as nothing tells them apart.
+    func sameReceiptOrAnotherPurchase() {
+        var corrected = morning
+        corrected.lines[0].amount = 2.49
+        corrected.lines[1].amount = 3.02
+        var again = morning
+        again.time = "15:40"
+        var untimed = morning
+        untimed.time = nil
+        var reordered = untimed
+        reordered.lines = [ReceiptLine(text: "bagel blt", amount: 3.12), ReceiptLine(text: "Lg Coffee", amount: 2.39)]
+        var timbits = afternoon
+        timbits.time = nil
+        expect(morning.isSameReceipt(as: corrected) && !morning.isSameReceipt(as: again) && !morning.isSameReceipt(as: afternoon))
+        expect(untimed.isSameReceipt(as: reordered) && !untimed.isSameReceipt(as: timbits) && morning.isSameReceipt(as: untimed))
+        var other = morning
+        other.total = 5.79
+        other.taxes = [ReceiptTax(name: "GST", amount: 0.28)]
+        expect(!morning.isSameReceipt(as: other), "another total isn't the same receipt")
+
+        var h = household()
+        let first = row(&h, "TIM HORTONS #4410", -578, on: dec7)
+        let second = row(&h, "TIM HORTONS #4410", -578, on: dec7)
+        expect(h.data.addReceipt(morning, fileName: "morning.json") == .matched(first))
+        expect(h.data.addReceipt(corrected, fileName: "fixed.json") == .updated(first))
+        expect(seen(tx(h, first)?.lines) == "Large coffee 249, Bagel BLT 302, GST 27", seen(tx(h, first)?.lines))
+        expect(h.data.addReceipt(again, fileName: "again.json") == .matched(second) && h.data.receipts?.count == 2)
+        expect(bought("Large coffee", in: h).map(\.unitPrice) == [249, 239], "\(bought("Large coffee", in: h).map(\.unitPrice))")
+    }
+
+    /// Money is conserved with two purchases alike: each row's lines cover it, and what counts by category across both
+    /// rows is the $11.56 that left the card. 31 Dec into 1 Jan (a year end) with no times: the second order's lines
+    /// differ, so it takes the 1 Jan row.
+    func twoPurchasesConserveMoney() {
+        var h = household()
+        let dec31 = Day(2026, 12, 31)
+        let a = row(&h, "TIM HORTONS #4410", -578, on: dec31)
+        let b = row(&h, "TIM HORTONS #4410", -578, on: Day(2027, 1, 1))
+        var m = morning, t = afternoon
+        m.date = dec31; m.time = nil
+        t.date = dec31; t.time = nil
+        expect(h.data.addReceipt(m, fileName: "m.json") == .matched(a))
+        expect(h.data.addReceipt(t, fileName: "t.json") == .matched(b))
+        let rows = [tx(h, a), tx(h, b)]
+        expect(rows.allSatisfy { $0?.unassigned == 0 }, "a row's lines don't cover it")
+        let counted = rows.reduce(0) { $0 + byCategory($1).values.reduce(0, +) }
+        expect(counted == -1_156 && counted == h.data.transactions.reduce(0) { $0 + $1.amount }, "\(counted)")
     }
 
     /// Known difference, see #185: the card's last four digits don't decide between two rows that both name the store.

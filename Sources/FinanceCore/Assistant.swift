@@ -196,7 +196,7 @@ public enum AssistantTools {
              "annotations": ["readOnlyHint": true]],
             setupTool,
             ["name": "add_receipt",
-             "description": "Adds a receipt. The app splits the matching card or bank transaction into its lines, or keeps the receipt until the statement with that purchase is imported, and adds new products to its item catalogue. Returns what happened. Adding the same receipt again (same store, date and total) replaces it.",
+             "description": "Adds a receipt. The app splits the matching card or bank transaction into its lines, or keeps the receipt until the statement with that purchase is imported, and adds new products to its item catalogue. Returns what happened. Adding the same receipt again (same store, date and total, and the same time or, without one, the same lines) replaces it; another purchase alike is added as its own.",
              "inputSchema": receiptSchema],
             ["name": "add_bill",
              "description": "Adds a utility bill to a biller set up in the app. Its lines link to the bill template by name, the estimate for future bills is refitted, and the payment it's due on uses its exact amount. Returns the next estimate and any price changes. A bill with the same date replaces the earlier copy.",
