@@ -270,6 +270,16 @@ run("PayWorkingChecks.quebecEmployer") { PayWorkingChecks().quebecEmployer() }
 run("PayWorkingChecks.smallPay") { PayWorkingChecks().smallPay() }
 run("PayWorkingChecks.exactRates") { PayWorkingChecks().exactRates() }
 run("PayWorkingChecks.ontarioSurtax") { PayWorkingChecks().ontarioSurtax() }
+run("PayStoryChecks.addsUp") { PayStoryChecks().addsUp() }
+run("PayStoryChecks.firstPayOfTheYear") { PayStoryChecks().firstPayOfTheYear() }
+run("PayStoryChecks.finishingPays") { PayStoryChecks().finishingPays() }
+run("PayStoryChecks.quebecHasNoSteps") { PayStoryChecks().quebecHasNoSteps() }
+run("PayStoryChecks.bonusInTheYear") { try PayStoryChecks().bonusInTheYear() }
+run("PayStoryChecks.raiseOnlyWhenItsAllTheRaise") { try PayStoryChecks().raiseOnlyWhenItsAllTheRaise() }
+run("PayStoryChecks.januaryWithoutAReset") { PayStoryChecks().januaryWithoutAReset() }
+run("PayStoryChecks.aPauseIsntDone") { PayStoryChecks().aPauseIsntDone() }
+run("PayStoryChecks.raiseForALaterStart") { PayStoryChecks().raiseForALaterStart() }
+run("PayStoryChecks.secondAmountGoesOn") { PayStoryChecks().secondAmountGoesOn() }
 run("PayProvinceChecks.quebecLinesFit") { try PayProvinceChecks().quebecLinesFit() }
 run("PayProvinceChecks.qpipStopsAtItsMaximum") { try PayProvinceChecks().qpipStopsAtItsMaximum() }
 run("PayProvinceChecks.employerMatchInFrench") { try PayProvinceChecks().employerMatchInFrench() }
@@ -389,7 +399,14 @@ run("AssistantToolChecks.amountsAreDollarsToTheCent") { AssistantToolChecks().am
 run("AssistantToolChecks.addBillHoldsBackThePaymentWithReadingOff") { AssistantToolChecks().addBillHoldsBackThePaymentWithReadingOff() }
 run("AssistantToolChecks.payrollRRSPIsMarkedWithThePay") { AssistantToolChecks().payrollRRSPIsMarkedWithThePay() }
 run("AssistantToolChecks.archivedCategoriesAreNotFound") { AssistantToolChecks().archivedCategoriesAreNotFound() }
-run("AssistantToolChecks.knownDifferenceNegativePayLine") { AssistantToolChecks().knownDifferenceNegativePayLine() }
+run("AssistantToolChecks.negativePayLineIsOneTimePay") { AssistantToolChecks().negativePayLineIsOneTimePay() }
+run("AssistantToolChecks.negativePayLineIsTaxedOnItsGross") { AssistantToolChecks().negativePayLineIsTaxedOnItsGross() }
+run("AssistantToolChecks.negativePayLineRefiledKeepsSalary") { AssistantToolChecks().negativePayLineRefiledKeepsSalary() }
+run("AssistantToolChecks.negativePayLineRRSPRatesFromItsGross") { AssistantToolChecks().negativePayLineRRSPRatesFromItsGross() }
+run("AssistantToolChecks.cancellingOneTimePayKeepsRRSPRates") { AssistantToolChecks().cancellingOneTimePayKeepsRRSPRates() }
+run("AssistantToolChecks.negativePayLineCountsInProjectedGross") { AssistantToolChecks().negativePayLineCountsInProjectedGross() }
+run("AssistantToolChecks.negativeNetPayIsRefused") { AssistantToolChecks().negativeNetPayIsRefused() }
+run("AssistantToolChecks.correctionOnlyPayStatementIsRefused") { AssistantToolChecks().correctionOnlyPayStatementIsRefused() }
 run("AssistantToolChecks.impossibleDatesAreRefused") { AssistantToolChecks().impossibleDatesAreRefused() }
 run("AssistantToolChecks.hugeAmountsAreRefused") { AssistantToolChecks().hugeAmountsAreRefused() }
 run("MortgageSplitTests.addsTheCategories") { MortgageSplitTests().addsTheCategories() }

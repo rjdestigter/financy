@@ -134,10 +134,14 @@ Paths are from the repository's top folder.
     days (a bonus on its own, back pay) counts in the year and the budget (`allPays(of:through:)`), but isn't one of
     the scheduled pays (`pays(of:through:)`). The salary and RRSP rates come from the newest statement's regular pay:
     a line named as a bonus or back pay, in English or French, is one-time (`PayItem.isOneTimePay`) and isn't forecast
-    again. Any other name is regular pay. Checked against the 20 statements
+    again, and so is a negative earning (unpaid leave): it lowers that statement's gross, not the salary. Any other
+    name is regular pay. Checked against the 20 statements
     of 2026: tax, CPP, CPP2 and EI to the cent on 16, within a cent on the rest. A coming pay on the Pay screen
     opens as a projected pay stub (`AppData.payWorking(of:scheduled:)`, a `ForecastWorking`, found by the day the pay is scheduled for): the same pass as
-    `pays(of:through:)` with each line's working kept (`StatutoryWorking`), so it's always the row's pay. The pay deposit's recurring item
+    `pays(of:through:)` with each line's working kept (`StatutoryWorking`), so it's always the row's pay. It's told plainly
+    (`AppData.payStory(of:scheduled:)`, a `PayStory`): what changed from the pay before, line by line so it adds up to the cent; where each
+    dollar goes; the year's taxable income as steps of tax a dollar, sampled from the same formula so the steps' tax is the year's; and the
+    year's pays, with when CPP, CPP2 and EI finish. The worksheet with every line's sum is behind "Show the math". The pay deposit's recurring item
     follows the forecast in the projection and matching, and the payroll categories are planned from it on the
     Budget screen. `taxEstimate(year:)` gives the year's tax against what's withheld, for the Pay screen, across every
     job: each employer withholds and takes CPP and EI as if it were your only job, so the estimate shows what's owing

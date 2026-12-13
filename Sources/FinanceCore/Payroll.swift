@@ -55,7 +55,8 @@ public struct PayItem: Codable, Hashable, Sendable, Identifiable {
     public var id: UUID
     public var name: String
     public var kind: PayItemKind
-    /// This pay's amount, positive. Zero when the statement only shows a year-to-date figure.
+    /// This pay's amount, positive, except an earning taken back (unpaid leave), which is negative as printed.
+    /// Zero when the statement only shows a year-to-date figure.
     public var amount: Cents
     public var yearToDate: Cents?
     public var hours: Double?
@@ -71,11 +72,12 @@ public struct PayItem: Codable, Hashable, Sendable, Identifiable {
         return namesRRSP || namesBonus
     }
     var namesBonus: Bool { Catalog.key(name).contains("bonus") }
-    /// Pay that isn't expected again, going by its name: a bonus or back pay, in English or French. Any other name is
-    /// regular pay: sabbatical and vacation take the place of it, and overtime and commission come again.
+    /// Pay that isn't expected again: a bonus or back pay by its name, in English or French, or pay taken back (a negative
+    /// line, such as unpaid leave). Any other name is regular pay: sabbatical and vacation take the place of it, and
+    /// overtime and commission come again.
     public var isOneTimePay: Bool {
         guard kind == .earning else { return false }
-        if namesBonus { return true }
+        if amount < 0 || namesBonus { return true }
         let k = Catalog.key(name.folding(options: .diacriticInsensitive, locale: nil))
         let words = Set(k.split(separator: " ").map(String.init))
         if !words.isDisjoint(with: ["backpay", "retro", "boni", "bonis", "bonification", "bonifications"]) { return true }
@@ -121,6 +123,10 @@ public struct PayStatement: Codable, Hashable, Sendable, Identifiable {
     public var gross: Cents { total(.earning) }
     /// Gross pay without a bonus or back pay: what the next pay can be expected to have.
     public var regularGross: Cents { items.filter { $0.kind == .earning && !$0.isOneTimePay }.reduce(0) { $0 + $1.amount } }
+    /// Regular pay less any taken back (unpaid leave): what RRSP taken off this pay is a share of.
+    var contributionBase: Cents { items.filter { $0.kind == .earning && (!$0.isOneTimePay || $0.amount < 0) }.reduce(0) { $0 + $1.amount } }
+    /// Has a bonus, back pay or pay taken back, even when they cancel out: its RRSP isn't a share of regular pay alone.
+    var hasOneTimePay: Bool { items.contains { $0.isOneTimePay && $0.amount != 0 } }
     /// Only a bonus or back pay: it says nothing about a regular pay.
     var isOnlyOneTime: Bool { gross > 0 && regularGross == 0 }
     public var deductions: Cents { items.filter(\.kind.isDeduction).reduce(0) { $0 + $1.amount } }
@@ -220,9 +226,11 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
             salary.append(SalaryStep(from: s.payDate, gross: regular))
             salary.sort { $0.from < $1.from }
         }
-        let r = paid.first { $0.gross == $0.regularGross } ?? s
-        rrspRate = Double(r.total(.rrsp)) / Double(r.regularGross)
-        employerRRSPRate = Double(r.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }) / Double(r.regularGross)
+        let r = paid.first { !$0.hasOneTimePay } ?? s
+        // Pay taken back lowers what RRSP was taken on; a bonus or back pay doesn't add to it.
+        let base = Double(r.contributionBase > 0 ? r.contributionBase : r.regularGross)
+        rrspRate = Double(r.total(.rrsp)) / base
+        employerRRSPRate = Double(r.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }) / base
     }
 
     /// Puts right a job saved when a bonus or back pay was still taken for salary. Filing such a statement left a salary
@@ -1012,7 +1020,7 @@ extension AppData {
         return Array(all.scheduled.values) + all.between.map { ($0, true) }
     }
 
-    private func payrollPays(_ p: PayrollProfile, through: Day) -> (scheduled: [Day: (pay: PayStatement, isStatement: Bool)], between: [PayStatement]) {
+    func payrollPays(_ p: PayrollProfile, through: Day) -> (scheduled: [Day: (pay: PayStatement, isStatement: Bool)], between: [PayStatement]) {
         guard let r = rule(p.ruleID) else { return ([:], []) }
         return PayrollEngine.pays(p, schedule: r.schedule, through: through, calendar: payCalendar(p, r, through: through), province: settings.home)
     }
@@ -1049,6 +1057,12 @@ extension AppData {
             let cat = i.kind.role.flatMap { categoryID(role: $0) }
             return LineItem(name: i.name, amount: i.kind.isDeduction ? -i.amount : i.amount, categoryID: cat)
         }
+    }
+
+    /// Gross pay in a pay deposit's lines (`payLines`): what was paid, less any taken back (unpaid leave) under Salary.
+    /// `salary` is `categoryID(role: .salary)`, looked up once by a caller going through many deposits.
+    public static func payGross(_ lines: [LineItem], salary: UUID?) -> Cents {
+        lines.filter { $0.amount > 0 || ($0.categoryID != nil && $0.categoryID == salary) }.reduce(0) { $0 + $1.amount }
     }
 
     /// Lines the app made from a pay statement (rather than lines you wrote yourself).

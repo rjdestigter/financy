@@ -475,7 +475,7 @@ public enum ProjectionEngine {
         // sets the bracket before then.
         if let plan = r.plan {
             let pots = Set(data.retirementAccounts(plan).map(\.id)), jobRules = data.jobRuleIDs
-            let takeHome = data.takeHomePayIDs
+            let takeHome = data.takeHomePayIDs, salary = data.categoryID(role: .salary)
             let owners = Dictionary(data.rules.map { ($0.id, $0.owner) }, uniquingKeysWith: { a, _ in a })
             for it in items where it.amount > 0 && !it.isTransfer && !pots.contains(it.accountID) && !it.id.hasPrefix("payrollRRSP|") {
                 guard case .rule(let id) = it.source else { continue }
@@ -483,7 +483,7 @@ public enum ProjectionEngine {
                 for (who, share) in plan.returns(owners[id] ?? nil) {
                     func part(_ c: Cents) -> Cents { share == 1 ? c : Cents((Double(c) * share).rounded()) }
                     if jobRules.contains(id), let lines = it.lines, !lines.isEmpty {
-                        let gross = part(lines.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount })
+                        let gross = part(AppData.payGross(lines, salary: salary))
                         r.add(who, y) { $0.pay += gross }
                     } else if takeHome.contains(id) {
                         r.add(who, y) { $0.pay += part(it.amount) }

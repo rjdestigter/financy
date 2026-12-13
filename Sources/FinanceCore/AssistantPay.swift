@@ -23,8 +23,8 @@ extension AssistantTools {
                         "name": ["type": "string", "description": "As printed, in the statement's own language, e.g. “Regular”, “Federal Tax”, “Impôt provincial”, “EE RRSP $”, “Ltd”, “Er Rrsp”."],
                         "kind": ["type": "string", "enum": payItemKinds, "description":
                             "earning: pay (regular, vacation, sabbatical, overtime, cash bonus). incomeTax: income tax withheld. Most statements have one line, federal and provincial together, often just called “Federal Tax”; a Quebec statement has two, federal and Quebec's own, and each is its own item of this kind. cpp: Canada Pension Plan, or the Quebec Pension Plan (QPP, RRQ) on a Quebec statement. cpp2: the second, additional contribution (CPP2, QPP2). ei: Employment Insurance (AE). qpip: Quebec Parental Insurance Plan (RQAP), on Quebec statements only. rrsp: your own RRSP (REER) contribution taken off. deduction: anything else taken off (benefit premiums, union dues, co-pay, LTD, a territory's payroll tax). benefit: a taxable benefit you don't get as cash (employer RRSP match, life insurance, gift cards)."],
-                        "amount": ["type": "number", "description": "This pay, in dollars, positive (also for deductions). 0 when only a year-to-date figure is shown."],
-                        "yearToDate": ["type": "number", "description": "The year-to-date figure, in dollars, positive."],
+                        "amount": ["type": "number", "description": "This pay, in dollars, positive (also for deductions), except an earning printed negative (unpaid leave, pay taken back), which stays negative. 0 when only a year-to-date figure is shown."],
+                        "yearToDate": ["type": "number", "description": "The year-to-date figure, in dollars, positive, except a negative earning's."],
                         "hours": ["type": "number"]
                     ]
                 ]
@@ -84,12 +84,23 @@ extension AppData {
             let toDate: Cents?
             do { toDate = try optionalCents(x["yearToDate"], "yearToDate") } catch { problems.append(unread); continue }
             guard let amount = cents(x["amount"]) else { problems.append(unread); continue }
-            items.append(PayItem(name: name, kind: kind, amount: abs(amount), yearToDate: toDate.map(abs),
+            // An earning keeps its sign: a negative one is pay taken back (unpaid leave). Anything else is taken as positive.
+            let sign: (Cents) -> Cents = kind == .earning ? { $0 } : { abs($0) }
+            items.append(PayItem(name: name, kind: kind, amount: sign(amount), yearToDate: toDate.map(sign),
                                  hours: (x["hours"] as? NSNumber)?.doubleValue))
         }
         if !problems.isEmpty { throw AssistantError(problems.joined(separator: " ")) }
         let s = PayStatement(payDate: d, from: from, to: to, items: items, net: net)
+        if s.gross <= 0 && s.items.contains(where: { $0.kind == .earning && $0.amount < 0 }) {
+            throw AssistantError("Its earnings come to \(Money.format(s.gross)), so there's no pay to file. A correction that only takes "
+                                 + "pay back can't be filed on its own: give its lines with the pay statement they adjust.")
+        }
         if s.gross <= 0 { throw AssistantError("It has no earnings.") }
+        // A deposit that's money going out can't be split into the pay's lines, so it isn't filed.
+        if net < 0 {
+            throw AssistantError("Its net pay is \(Money.format(net)): a pay that takes money back can't be filed. Give its lines with the "
+                                 + "pay statement they adjust.")
+        }
         if s.computedNet != net {
             throw AssistantError("Its earnings (\(Money.format(s.gross))) less deductions (\(Money.format(s.deductions))) come to \(Money.format(s.computedNet)), not the net pay of \(Money.format(net)). Check each item's kind and amount.")
         }
