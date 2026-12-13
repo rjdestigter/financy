@@ -273,6 +273,13 @@ struct StatementAccountAgreeChecks {
         let data = try made([("Visa ••1234", "creditCard", "1234"), ("Mastercard ••5678", "creditCard", "5678")])
         expect(try byFile(mastercard.ofx, into: data) == .into("Mastercard ••5678"))
         expect(byAssistant(mastercard.read(name: "Mastercard ••5678", lastDigits: "5678"), into: data) == .into("Mastercard ••5678"))
+
+        // Written in groups, with spaces or dashes, it's still one number that ends in 5678.
+        for written in ["5200 1234 0000 5678", "5200-1234-0000-5678"] {
+            expect(try byFile(card(written).ofx, into: data) == .into("Mastercard ••5678"), written)
+            let visaOnly = try made([("Visa ••1234", "creditCard", "1234")])
+            expect(try byFile(card(written).ofx, into: visaOnly) == .asks, written)
+        }
     }
 
     /// A savings and a chequing account under one number, both made by add_account: both go by the same four digits.
@@ -299,5 +306,6 @@ struct StatementAccountAgreeChecks {
         expect(byAssistant(infinite.read(name: "Visa ••7788", lastDigits: "7788"), into: data) == .into("Visa Infinite"), "by its digits alone")
         expect(byAssistant(infinite.read(name: "Visa", lastDigits: "9999"), into: data) == .asks)
         expect(byAssistant(infinite.read(name: "Visa", lastDigits: "5560"), into: data) == .into("Visa"))
+
     }
 }

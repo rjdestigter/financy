@@ -371,17 +371,26 @@ public enum Importer {
     }
 
     /// Whether a file's account name carries this import key: anywhere in it, ignoring case, or for a key of digits
-    /// alone, only where it ends a run of digits.
+    /// alone, only where it ends a number, its groups ("5200 1234", "000-444") counted as one number.
     static func carries(_ name: String, key: String) -> Bool {
         guard !key.isEmpty else { return false }
         guard key.allSatisfy(\.isNumber) else { return name.localizedCaseInsensitiveContains(key) }
-        var rest = name[...]
-        while let found = rest.range(of: key) {
-            if found.upperBound == rest.endIndex || !rest[found.upperBound].isNumber { return true }
-            rest = rest[rest.index(after: found.lowerBound)...]
+        func endsNumber(at i: String.Index) -> Bool {
+            guard i < name.endIndex else { return true }
+            if name[i].isNumber { return false }
+            let next = name.index(after: i)
+            return !(digitGroupSeparators.contains(name[i]) && next < name.endIndex && name[next].isNumber)
+        }
+        var from = name.startIndex
+        while let found = name.range(of: key, range: from..<name.endIndex) {
+            if endsNumber(at: found.upperBound) { return true }
+            from = name.index(after: found.lowerBound)
         }
         return false
     }
+
+    /// What a bank writes between a number's groups of digits.
+    static let digitGroupSeparators: Set<Character> = [" ", "-"]
 
     /// The day a row's balance is as of: the balance's own date when the statement gives one, but never before
     /// the row and never a day that hasn't come yet.
