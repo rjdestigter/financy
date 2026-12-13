@@ -3,8 +3,9 @@ import FinanceCore
 
 /// A statement lands in the same account whichever way it comes in. There are two ways to work out which account a
 /// statement is for:
-/// - a bank's file dropped on the app: `BankFormats.read`, then `makeFirstAccounts` for a household with no import
-///   keys yet, then `Importer.apply`, which finds the account by its import key (the calls `Store.importFile` makes);
+/// - a bank's file dropped on the app: `importStatement`, which reads it, makes its accounts for a household with no
+///   import keys yet (`makeFirstAccounts`), and imports it with `Importer.apply`, which finds the account by its
+///   import key (what `Store.importFile` does);
 /// - an assistant's `add_statement`: `existingAccount`, by the account's name, or else the only one of its kind whose
 ///   number ends in the statement's last four digits.
 ///
@@ -163,9 +164,8 @@ struct StatementAccountAgreeChecks {
     /// Where a dropped file goes, as `Store.importFile` takes it.
     func byFile(_ text: String, into data: AppData) throws -> Pick {
         var copy = data
-        let read = try BankFormats.read(text, accounts: copy.accounts).rows
-        let rows = try copy.makeFirstAccounts(for: read, today: today).rows
-        _ = Importer.apply(rows, fileName: "november.ofx", to: &copy, today: today)
+        let read = try BankFormats.readOrGuess(text, accounts: copy.accounts).rows
+        _ = try copy.importStatement(text, fileName: "november.ofx", today: today)
         return pick(copy, from: data, rows: read.count)
     }
 

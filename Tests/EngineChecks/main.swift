@@ -139,6 +139,9 @@ run("RefusedFileChecks.backupsAreKeptToo") { try RefusedFileChecks().backupsAreK
 run("RefusedFileChecks.newerIsRefusedByName") { try RefusedFileChecks().newerIsRefusedByName() }
 run("RefusedFileChecks.readableStillSaves") { try RefusedFileChecks().readableStillSaves() }
 run("RefusedFileChecks.missingIsMade") { try RefusedFileChecks().missingIsMade() }
+run("ImportAfterSetupChecks.unknownHeadingsAfterSetup") { try ImportAfterSetupChecks().unknownHeadingsAfterSetup() }
+run("ImportAfterSetupChecks.unsureLayoutIsRefused") { try ImportAfterSetupChecks().unsureLayoutIsRefused() }
+run("ImportAfterSetupChecks.fileNameSaysTheKind") { try ImportAfterSetupChecks().fileNameSaysTheKind() }
 run("UnnamedFileChecks.newerDownloadAfterSetup") { try UnnamedFileChecks().newerDownloadAfterSetup() }
 run("UnnamedFileChecks.twoAccountsStayApart") { try UnnamedFileChecks().twoAccountsStayApart() }
 run("UnnamedFileChecks.noDaysInCommon") { try UnnamedFileChecks().noDaysInCommon() }

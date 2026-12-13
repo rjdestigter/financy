@@ -135,19 +135,9 @@ public extension AppData {
             let kind = statement.kind ?? .chequing
             // One just given rows that name no account has no import key to show for it.
             let given = Set(rows.compactMap(\.accountID))
-            let empty = accounts.indices.filter { i in
-                accounts[i].kind == kind && (accounts[i].importKey ?? "").isEmpty && !given.contains(accounts[i].id)
-                    && !transactions.contains { $0.accountID == accounts[i].id }
-            }
             let account: Account
-            if empty.count == 1 {
-                let i = empty[0]
-                attach(statement, to: accounts[i].id)
-                if let balance = statement.balance {
-                    accounts[i].balance = balance
-                    accounts[i].balanceDate = min(statement.balanceDate ?? statement.to, today)
-                    accounts[i].waitingForBalance = nil
-                }
+            if let i = emptyAccount(of: kind, besides: given) {
+                fill(i, with: statement, today: today)
                 account = accounts[i]
                 filled.append(account.name)
             } else {

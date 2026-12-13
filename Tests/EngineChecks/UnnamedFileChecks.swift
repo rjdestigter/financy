@@ -10,9 +10,7 @@ struct UnnamedFileChecks {
     /// What the app does with a bank file dropped on Import (`Store.importFile`).
     @discardableResult
     func importFile(_ text: String, _ name: String, into d: inout AppData) throws -> ImportRecord {
-        let read = try BankFormats.read(text, accounts: d.accounts).rows
-        let rows = try d.makeFirstAccounts(for: read, today: today).rows
-        return Importer.apply(rows, fileName: name, to: &d, today: today).record
+        try d.importStatement(text, fileName: name, today: today).outcome.record
     }
 
     /// A household as the setup leaves it after these files.

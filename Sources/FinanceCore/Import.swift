@@ -33,9 +33,12 @@ public enum ImportError: Error, LocalizedError {
     case empty
     /// The file is laid out the way several accounts' statements are, and doesn't say which it's for.
     case severalAccounts([String])
+    /// The file is a CSV whose layout was worked out, but not for certain: these are what couldn't be settled.
+    case unsure(Set<CSVMapping.Doubt>)
     public var errorDescription: String? {
         switch self {
         case .unrecognized(let why): "This file isn't a format the app knows yet. \(why)"
+        case .unsure(let doubts): SetupDraft.problem(for: doubts)
         case .empty: "The file has no transactions in it."
         case .severalAccounts(let names): "This file could be for \(names.joined(separator: " or ")): their statements are laid out the same way, and it doesn't say which account it's from."
         }
