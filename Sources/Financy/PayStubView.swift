@@ -14,6 +14,8 @@ struct PayStubView<Math: View>: View {
     private var opened: Set<String> { get { openState.wrappedValue } nonmutating set { openState.wrappedValue = newValue } }
     private let mathState = State<Bool>(initialValue: false)
     private var showMath: Bool { get { mathState.wrappedValue } nonmutating set { mathState.wrappedValue = newValue } }
+    /// The what-if on the tax steps, in dollars a year: negative for more RRSP, positive for a raise.
+    private let whatIfState = State<Double>(initialValue: 0)
 
     static var deposited: Color { Palette.acc }
     /// A lighter shade of what's deposited: still yours.
@@ -191,6 +193,31 @@ struct PayStubView<Math: View>: View {
         return (c == c.rounded() ? String(Int(c)) : String(format: "%.1f", c)) + "¢"
     }
 
+    /// A slider from more RRSP to a raise, and what it would do, in a sentence.
+    func whatIfControl(_ what: PayStory.WhatIf) -> some View {
+        let range = story.whatIfRange, p = Double(w.statutory.periods)
+        func m(_ d: Double) -> String { Self.whole(abs(d)) }
+        let perPay = Self.whole(abs(what.net) / p)
+        let sentence = what.change < 0
+            ? "Put \(m(what.change)) more a year into your RRSP and you'd pay \(m(what.tax)) less income tax, so your deposits go down by only \(m(what.net)) (about \(perPay) a pay)."
+            : what.change > 0
+            ? "With a \(m(what.change)) raise you'd keep \(m(what.net)) of it (about \(perPay) more a pay): \(m(what.tax)) goes to income tax"
+                + (what.cppAndEI >= 0.5 ? " and \(m(what.cppAndEI)) to CPP and EI." : ".")
+            : "Slide to see what putting more into your RRSP, or a raise, would do."
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                Text("More RRSP").font(Typo.secondary).foregroundStyle(Palette.mute)
+                // Rounded as it moves rather than with a step, which would draw a tick mark at every one.
+                let unit = range >= 10_000 ? 500.0 : 100.0
+                Slider(value: Binding(get: { whatIfState.wrappedValue }, set: { whatIfState.wrappedValue = ($0 / unit).rounded() * unit }), in: -range...range)
+                Text("A raise").font(Typo.secondary).foregroundStyle(Palette.mute)
+                if what.change != 0 { LinkButton(title: "Reset") { whatIfState.wrappedValue = 0 } }
+            }
+            Text(sentence).font(Typo.body).foregroundStyle(Palette.ink).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 4)
+    }
+
     @ViewBuilder var taxDetail: some View {
         let s = w.statutory, p = s.periods
         if borrowedRules {
@@ -205,7 +232,11 @@ struct PayStubView<Math: View>: View {
                 : " Benefits your employer pays for you add about \(Self.about(-notTaxed)) to it for income tax."
             para("Your pay comes to about \(Self.about(yearPay)) a year.\(why) Tax on \(abs(notTaxed) < 50 ? "that" : "the rest"), \(Self.whole(s.taxable)), comes to \(Self.whole(s.federal + s.provincial)) a year at this rate. Each of your \(p) pays takes an equal share: \(Money.format(pay.total(.incomeTax))).")
             if story.taxSteps.count > 1 {
-                TaxStairs(steps: story.taxSteps, color: Self.tax).frame(height: 132).padding(.vertical, 4)
+                let what = story.whatIf(whatIfState.wrappedValue)
+                whatIfControl(what)
+                TaxStairs(steps: story.taxSteps + story.stepsAbove, taxable: s.taxable, change: what.change, yearTax: s.federal + s.provincial + what.tax,
+                          color: Self.tax, saved: Self.deposited, raised: Palette.warn)
+                    .frame(height: 210).padding(.bottom, 4)
                 if let first = story.taxSteps.first, let last = story.taxSteps.last {
                     para("The more you earn in a year, the more tax each extra dollar pays."
                          + (first.rate == 0 ? " Your first \(Self.whole(first.to)) pays none: most of that is an amount nearly everyone gets, and the CPP and EI you pay add the rest." : "")
@@ -328,75 +359,193 @@ extension Day {
     var monthDay: String { "\(Day.monthNames[month - 1]) \(day)" }
 }
 
-/// The year's taxable income as steps of tax a dollar: the shaded area is the year's tax. The steps are labelled in
-/// three blocks: the dollars with no tax, the middle ones, and the top step, each with the tax on it.
+/// The year's taxable income as steps of tax a dollar: the shaded area is the year's tax. The axes give the cents a
+/// dollar and the income; point at a step for its range, rate and tax; drag across the steps, or pinch, to zoom in.
+/// With a what-if, the dollars more RRSP takes off are shaded as the tax they save, and a raise's as the tax it pays.
 struct TaxStairs: View {
+    /// From $0 to past the year's taxable income, as far as the what-if goes.
     let steps: [PayStory.TaxStep]
+    /// The year's taxable income, and the what-if's change to it in dollars.
+    let taxable: Double
+    var change: Double = 0
+    /// The year's income tax with the change.
+    let yearTax: Double
     var color: Color
+    var saved: Color
+    var raised: Color
+
+    private let zoomState = State<ClosedRange<Double>?>(initialValue: nil)
+    private var zoom: ClosedRange<Double>? { get { zoomState.wrappedValue } nonmutating set { zoomState.wrappedValue = newValue } }
+    private let hoverState = State<Double?>(initialValue: nil)
+    /// The income under the pointer.
+    private var hover: Double? { get { hoverState.wrappedValue } nonmutating set { hoverState.wrappedValue = newValue } }
+    private let dragState = State<ClosedRange<CGFloat>?>(initialValue: nil)
+    private var drag: ClosedRange<CGFloat>? { get { dragState.wrappedValue } nonmutating set { dragState.wrappedValue = newValue } }
+    private let pinchState = State<ClosedRange<Double>?>(initialValue: nil)
+    /// What was shown when a pinch started.
+    private var pinchFrom: ClosedRange<Double>? { get { pinchState.wrappedValue } nonmutating set { pinchState.wrappedValue = newValue } }
+
+    static let left: CGFloat = 42, right: CGFloat = 8, top: CGFloat = 22, bottom: CGFloat = 22
+
+    var end: Double { steps.last?.to ?? taxable }
+    var now: Double { taxable + change }
+    var domain: ClosedRange<Double> { zoom ?? 0...end }
+    /// The top of the rate axis: a round 10¢ above the highest step.
+    var topRate: Double { ((steps.map(\.rate).max() ?? 0.3) * 10 + 0.2).rounded(.up) / 10 }
 
     var body: some View {
-        GeometryReader { geo in
-            let top = steps.last?.to ?? 1
-            let maxRate = max(steps.map(\.rate).max() ?? 0.3, 0.01)
-            let left: CGFloat = 0, base = geo.size.height - 20, height = base - 26
-            let x = { (v: Double) in left + CGFloat(v / top) * (geo.size.width - left) }
-            let y = { (r: Double) in base - CGFloat(r / maxRate) * height }
+        VStack(alignment: .leading, spacing: 6) {
+            Text(readout).font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
+            GeometryReader { geo in
+                let size = geo.size
+                Canvas { ctx, size in draw(&ctx, size) }
+                    .contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let p): hover = drag == nil && inPlot(p.x, size) ? value(p.x, size) : nil
+                        case .ended: hover = nil
+                        }
+                    }
+                    .gesture(DragGesture(minimumDistance: 4)
+                        .onChanged { g in
+                            let a = clamp(g.startLocation.x, size), b = clamp(g.location.x, size)
+                            drag = min(a, b)...max(a, b)
+                            hover = nil
+                        }
+                        .onEnded { _ in
+                            if let d = drag, d.upperBound - d.lowerBound > 12 { show(value(d.lowerBound, size), value(d.upperBound, size)) }
+                            drag = nil
+                        })
+                    .simultaneousGesture(MagnifyGesture()
+                        .onChanged { g in
+                            let from = pinchFrom ?? domain
+                            if pinchFrom == nil { pinchFrom = from }
+                            let share = Double((clamp(g.startLocation.x, size) - Self.left) / plotWidth(size))
+                            let at = from.lowerBound + (from.upperBound - from.lowerBound) * share
+                            let span = (from.upperBound - from.lowerBound) / max(g.magnification, 0.05)
+                            show(at - span * share, at + span * (1 - share))
+                        }
+                        .onEnded { _ in pinchFrom = nil })
+                    .onTapGesture(count: 2) { zoom = nil }
+                    .help("Drag across the steps, or pinch, to zoom in; double-click to zoom out")
+            }
+            HStack {
+                Text("Drag across the steps to zoom in").font(Typo.label).foregroundStyle(Palette.faint)
+                Spacer()
+                if zoom != nil { LinkButton(title: "Zoom out") { zoom = nil } }
+            }
+        }
+    }
+
+    func plotWidth(_ size: CGSize) -> CGFloat { max(1, size.width - Self.left - Self.right) }
+    func inPlot(_ x: CGFloat, _ size: CGSize) -> Bool { x >= Self.left && x <= Self.left + plotWidth(size) }
+    func clamp(_ x: CGFloat, _ size: CGSize) -> CGFloat { min(max(x, Self.left), Self.left + plotWidth(size)) }
+    func value(_ x: CGFloat, _ size: CGSize) -> Double {
+        domain.lowerBound + Double((x - Self.left) / plotWidth(size)) * (domain.upperBound - domain.lowerBound)
+    }
+
+    /// Shows from `a` to `b`, at least $200 wide, inside the steps; all of them is no zoom.
+    func show(_ a: Double, _ b: Double) {
+        var lo = max(0, a), hi = min(end, b)
+        if hi - lo < 200 { let mid = (lo + hi) / 2; lo = max(0, mid - 100); hi = min(end, lo + 200) }
+        zoom = lo <= 0 && hi >= end ? nil : lo...hi
+    }
+
+    /// The step under the pointer, up to the year's income (with the change).
+    var hovered: PayStory.TaxStep? {
+        guard let v = hover, v <= max(taxable, now) else { return nil }
+        return steps.first { v >= $0.from && v < $0.to }
+    }
+
+    var readout: String {
+        func m(_ d: Double) -> String { Money.format(PayrollEngine.c(d), decimals: false) }
+        guard let s = hovered else { return "Your \(m(now)) taxed: \(m(yearTax)) income tax for the year" }
+        let e = min(s.to, max(taxable, now))
+        return s.rate == 0 ? "Your first \(m(e)): no income tax" : "\(m(s.from)) to \(m(e)): \(Self.cents(s.rate)) on each dollar, \(m((e - s.from) * s.rate)) tax"
+    }
+
+    func draw(_ ctx: inout GraphicsContext, _ size: CGSize) {
+        let w = plotWidth(size), base = size.height - Self.bottom, height = base - Self.top
+        let (d0, d1) = (domain.lowerBound, domain.upperBound)
+        let x = { (v: Double) in Self.left + CGFloat((v - d0) / (d1 - d0)) * w }
+        let y = { (r: Double) in base - CGFloat(r / topRate) * height }
+        let hi = max(taxable, now)
+        func label(_ s: String, _ p: CGPoint, _ anchor: UnitPoint, ink: Color = Palette.mute) {
+            ctx.draw(Text(s).font(Typo.label).foregroundColor(ink), at: p, anchor: anchor)
+        }
+        // The rate up the side, every 10¢.
+        for r in stride(from: 0.0, through: topRate + 0.0001, by: 0.1) {
+            ctx.stroke(Path { $0.move(to: CGPoint(x: Self.left, y: y(r))); $0.addLine(to: CGPoint(x: Self.left + w, y: y(r))) }, with: .color(Palette.line))
+            label(r == 0 ? "0" : "\(Int((r * 100).rounded()))¢", CGPoint(x: Self.left - 6, y: y(r)), .trailing)
+        }
+        label("a dollar", CGPoint(x: 0, y: 6), .leading)
+        // The income along the bottom, finer as it zooms in.
+        let span = d1 - d0
+        let step = [100.0, 200, 250, 500, 1_000, 2_000, 2_500, 5_000, 10_000, 20_000, 25_000, 50_000, 100_000].first { span / $0 <= 7 } ?? 100_000
+        var v = (d0 / step).rounded(.up) * step
+        while v <= d1 + 0.5 {
+            ctx.stroke(Path { $0.move(to: CGPoint(x: x(v), y: base)); $0.addLine(to: CGPoint(x: x(v), y: base + 4)) }, with: .color(Palette.faint))
+            let text = v == 0 ? "$0" : step >= 1_000 ? "$\(Int(v / 1_000))k" : Money.format(PayrollEngine.c(v), decimals: false)
+            // One at an edge is set inside it, so it isn't cut off.
+            label(text, CGPoint(x: x(v), y: base + 6), x(v) > Self.left + w - 24 ? .topTrailing : x(v) < Self.left + 24 && v > 0 ? .topLeading : .top)
+            v += step
+        }
+        // The steps, inside the plot.
+        ctx.drawLayer { c in
+            c.clip(to: Path(CGRect(x: Self.left, y: 0, width: w, height: base)))
+            func fill(_ a: Double, _ b: Double, _ shade: Color) {
+                for s in steps {
+                    let u = max(a, s.from), e = min(b, s.to)
+                    if e > u { c.fill(Path(CGRect(x: x(u), y: y(s.rate), width: x(e) - x(u), height: base - y(s.rate))), with: .color(shade)) }
+                }
+            }
+            fill(0, min(taxable, now), color.opacity(0.16))
+            if change < 0 { fill(now, taxable, saved.opacity(0.5)) }
+            if change > 0 { fill(taxable, now, raised.opacity(0.4)) }
+            if let s = hovered { fill(s.from, min(s.to, hi), color.opacity(0.3)) }
             let outline = Path { p in
                 p.move(to: CGPoint(x: x(0), y: base))
-                for s in steps { p.addLine(to: CGPoint(x: x(s.from), y: y(s.rate))); p.addLine(to: CGPoint(x: x(s.to), y: y(s.rate))) }
-            }
-            var area = outline
-            let _ = area.addLine(to: CGPoint(x: x(top), y: base))
-            let _ = area.closeSubpath()
-            ZStack(alignment: .topLeading) {
-                area.fill(color.opacity(0.16))
-                outline.stroke(color, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
-                Path { p in p.move(to: CGPoint(x: 0, y: base)); p.addLine(to: CGPoint(x: geo.size.width, y: base)) }.stroke(Palette.line)
-                ForEach(Array(blocks.enumerated()), id: \.offset) { _, b in
-                    VStack(spacing: 1) {
-                        Text(b.title).font(Typo.secondaryMedium).foregroundStyle(Palette.ink)
-                        Text(b.sub).font(Typo.label).foregroundStyle(Palette.mute)
-                    }
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                    .frame(width: max(0, x(b.to) - x(b.from) - 4))
-                    .position(x: (x(b.from) + x(b.to)) / 2, y: base - 22)
-                    if let r = b.rate {
-                        Text("\(TaxStairs.cents(r)) a dollar").font(Typo.label).foregroundStyle(Palette.mute)
-                            .position(x: (x(b.from) + x(b.to)) / 2, y: y(r) - 9)
-                    }
+                for s in steps where s.from < hi {
+                    p.addLine(to: CGPoint(x: x(s.from), y: y(s.rate)))
+                    p.addLine(to: CGPoint(x: x(min(s.to, hi)), y: y(s.rate)))
                 }
-                Text("$0").font(Typo.label).foregroundStyle(Palette.faint).position(x: 8, y: base + 11)
-                Text("\(Money.format(PayrollEngine.c(top), decimals: false)), the taxed part of your year").font(Typo.label).foregroundStyle(Palette.faint)
-                    .fixedSize().frame(width: geo.size.width, alignment: .trailing).position(x: geo.size.width / 2, y: base + 11)
             }
+            c.stroke(outline, with: .color(color), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+            if now > 0 {
+                let avg = yearTax / now
+                c.stroke(Path { $0.move(to: CGPoint(x: x(0), y: y(avg))); $0.addLine(to: CGPoint(x: x(now), y: y(avg))) },
+                         with: .color(Palette.mute), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+            }
+            if let top = steps.first(where: { now > $0.from && now <= $0.to }) {
+                c.stroke(Path { $0.move(to: CGPoint(x: x(now), y: y(top.rate))); $0.addLine(to: CGPoint(x: x(now), y: base)) },
+                         with: .color(Palette.ink), lineWidth: 1.5)
+            }
+            if let d = drag {
+                let r = CGRect(x: d.lowerBound, y: Self.top, width: d.upperBound - d.lowerBound, height: height)
+                c.fill(Path(r), with: .color(color.opacity(0.12)))
+                c.stroke(Path(r), with: .color(color), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
+        }
+        ctx.stroke(Path { $0.move(to: CGPoint(x: Self.left, y: base)); $0.addLine(to: CGPoint(x: Self.left + w, y: base)) }, with: .color(Palette.faint))
+        // Labels on the steps, where they fit.
+        if let first = steps.first, first.rate == 0 {
+            let a = max(x(first.from), Self.left), b = min(x(first.to), Self.left + w)
+            if b - a > 84 { label("No income tax", CGPoint(x: (a + b) / 2, y: base - 12), .center, ink: Palette.ink) }
+        }
+        if now > 0, d0 < now {
+            // Past the steps and what the what-if shades, where there's room; else at the start.
+            let avg = yearTax / now, text = "average \(Self.cents(avg))"
+            if x(hi) + 96 < Self.left + w { label(text, CGPoint(x: x(hi) + 6, y: y(avg)), .leading) }
+            else { label(text, CGPoint(x: max(Self.left, x(0)) + 4, y: y(avg) + 3), .topLeading) }
+        }
+        if let top = steps.first(where: { now > $0.from && now <= $0.to }), now > d0, now <= d1 {
+            label("last dollar \(Self.cents(top.rate))", CGPoint(x: x(now) - 4, y: y(top.rate) - 3), .bottomTrailing)
         }
     }
 
     static func cents(_ rate: Double) -> String {
         let c = (rate * 1000).rounded() / 10
         return (c == c.rounded() ? String(Int(c)) : String(format: "%.1f", c)) + "¢"
-    }
-
-    /// No tax first (if any), the top step last, and what's between in one block.
-    var blocks: [(from: Double, to: Double, title: String, sub: String, rate: Double?)] {
-        guard let first = steps.first, let last = steps.last else { return [] }
-        func m(_ d: Double) -> String { Money.format(PayrollEngine.c(d), decimals: false) }
-        var out: [(from: Double, to: Double, title: String, sub: String, rate: Double?)] = []
-        var middleFrom = first.from
-        if first.rate == 0 {
-            out.append((first.from, first.to, "No income tax", "first \(m(first.to - first.from))", nil))
-            middleFrom = first.to
-        }
-        let middle = steps.filter { $0.from >= middleFrom && $0.to <= last.from }
-        if !middle.isEmpty {
-            let tax = middle.reduce(0) { $0 + $1.tax }
-            let rate = middle.max { ($0.to - $0.from) < ($1.to - $1.from) }?.rate
-            out.append((middleFrom, last.from, "\(m(tax)) tax", "on the next \(m(last.from - middleFrom))", rate))
-        }
-        if last.rate > 0 {
-            out.append((last.from, last.to, "\(m(last.tax)) tax", "on the last \(m(last.to - last.from))", last.rate))
-        }
-        return out
     }
 }
 
