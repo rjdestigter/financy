@@ -16,6 +16,9 @@ struct PayView: View {
     private let addingState = State<Bool>(initialValue: false)
     private var adding: Bool { get { addingState.wrappedValue } nonmutating set { addingState.wrappedValue = newValue } }
     private let confirmRemoveState = State<Bool>(initialValue: false)
+    /// Coming pays past the first ten, to the end of the tenth one's year.
+    private let allPaysState = State<Bool>(initialValue: false)
+    private var allPays: Bool { get { allPaysState.wrappedValue } nonmutating set { allPaysState.wrappedValue = newValue } }
 
     var body: some View {
         let jobs = store.data.jobs
@@ -126,12 +129,23 @@ struct PayView: View {
                     Text(rule == nil ? "Choose the scheduled item this pay is deposited by, above." : "No pays ahead: the job has ended, or it has no gross pay yet.")
                         .font(Typo.secondary).foregroundStyle(Palette.mute).padding(.vertical, 10)
                 }
-                ForEach(Array(scheduled.prefix(10).enumerated()), id: \.offset) { i, row in
+                // The first ten, then the rest of the tenth one's year on asking.
+                let lastYear = scheduled.prefix(10).last?.pay.payDate.year ?? today.year
+                let rest = scheduled.dropFirst(10).filter { $0.pay.payDate.year == lastYear }.count
+                ForEach(Array(scheduled.prefix(allPays ? 10 + rest : 10).enumerated()), id: \.offset) { i, row in
                     let before = i > 0 ? coming[i - 1] : thisYear.max { $0.payDate < $1.payDate }
                     payRow(row.pay, note: change(from: before, to: row.pay), opens: .forecast(row.day))
                     if open == .forecast(row.day), let story = store.data.payStory(of: p, scheduled: row.day) {
                         PayStubView(story: story, depositTo: store.data.account(rule?.accountID)?.name) { forecastMath(story.working) }
                     }
+                }
+                if rest > 0 {
+                    HStack {
+                        LinkButton(title: allPays ? "Show fewer" : "Show the rest of \(String(lastYear)) (\(rest) more \(rest == 1 ? "pay" : "pays"))",
+                                   systemImage: allPays ? "chevron.up" : "chevron.down") { allPays.toggle() }
+                        Spacer()
+                    }
+                    .padding(.top, 10)
                 }
             }
         }
