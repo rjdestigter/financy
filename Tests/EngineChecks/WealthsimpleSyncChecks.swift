@@ -7,13 +7,8 @@ import FinanceCore
 /// engine as it is, so the next change here can tell what it moved. Every account and amount is made up, and every
 /// sync is built in code: nothing calls Wealthsimple.
 ///
-/// Each sync here passes what `WealthsimpleSync.fetch` would: only accounts that are open or worth something, and their
-/// activity from January 1 of this year, or the "bring in activity from" day if that's earlier (`sync` below restates
-/// that rule, since `fetch` itself needs a live client).
-///
-/// Known differences, pinned as they are today: last year's figures stop on January 1 (#212), a closed account's
-/// activity drops out (#213), a card in credit is saved as owing (#214), a move from an FHSA into an RRSP counts as an
-/// RRSP contribution (#215), and pending activity counts toward RRSP contributions and interest (#217).
+/// Each sync here runs `WealthsimpleSync.fetch` against a stand-in for Wealthsimple (`StandIn`), which answers as the
+/// server does: every account it lists, and the activity in the accounts asked for, between the days asked for.
 ///
 /// Rules already pinned elsewhere, so not copied here: reading accounts and activity from the API's JSON and a
 /// first sync's balances, transactions and tax figures (`WealthsimpleTests`), the words each kind of activity is saved
@@ -46,18 +41,38 @@ struct WealthsimpleSyncChecks {
         return (d, ws)
     }
 
-    /// A sync on `today`, given everything that happened: as `WealthsimpleSync.fetch` asks, only accounts that are open or
-    /// worth something, and their activity from the earlier of January 1 and the "bring in activity from" day.
-    ///
-    /// This restates `fetch`'s choice of accounts and start day, since `fetch` itself needs a live client and its HTTP
-    /// session can't be stubbed from here. So a fix to #212 or #213 that changes `fetch` won't turn their checks red on
-    /// its own: change this helper to match `fetch` in the same commit, and those checks then fail until updated.
+    /// A sync on `today`, given everything that happened: `WealthsimpleSync.fetch` reads it from the stand-in, and
+    /// `applyWealthsimple` brings in what it read, as Settings › Wealthsimple does.
     func sync(_ d: inout AppData, _ ws: [WSAccount], _ all: [WSActivity], on today: Day) {
-        let wanted = ws.filter { $0.isOpen || $0.value != 0 }
-        let ids = Set(wanted.map(\.id))
-        let from = min(Day(today.year, 1, 1), d.wealthsimple?.importFrom ?? Day(today.year, 1, 1))
-        d.applyWealthsimple(accounts: wanted, activities: all.filter { ids.contains($0.accountID) && $0.date >= from && $0.date <= today },
-                            from: from, today: today)
+        let link = d.wealthsimple ?? WealthsimpleLink()
+        let read = WealthsimpleSyncChecks.wait { try await WealthsimpleSync.fetch(StandIn(listed: ws, feed: all), link: link, today: today) }
+        guard let read else { expect(false, "fetch threw"); return }
+        d.applyWealthsimple(accounts: read.accounts, activities: read.activities, from: read.from, today: today,
+                            history: read.history, holdings: read.holdings)
+    }
+
+    /// Wealthsimple as the sync sees it, from made-up accounts and activity.
+    struct StandIn: WealthsimpleReading {
+        var listed: [WSAccount]
+        var feed: [WSActivity]
+        func accounts() async throws -> [WSAccount] { listed }
+        func activities(in accounts: [WSAccount], from: Day, through: Day) async throws -> [WSActivity] {
+            let ids = Set(accounts.map(\.id))
+            return feed.filter { ids.contains($0.accountID) && $0.date >= from && $0.date <= through }
+        }
+        func history(of accountID: String, from: Day?) async throws -> [WSHistoryPoint] { [] }
+        func holdings(in account: WSAccount) async throws -> [WSHolding] { [] }
+    }
+
+    /// Runs async work to the end from these synchronous checks; nil if it threw.
+    static func wait<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) -> T? {
+        let box = WaitBox<T>(), done = DispatchSemaphore(value: 0)
+        Task.detached {
+            box.value = try? await work()
+            done.signal()
+        }
+        done.wait()
+        return box.value
     }
 
     func linked(_ d: AppData, _ wsID: String) -> UUID? { d.accounts.first { $0.wealthsimpleID == wsID }?.id }
@@ -255,44 +270,105 @@ struct WealthsimpleSyncChecks {
                "deducts \(e.map { Money.format($0.rrspDeduction) } ?? "nothing"), should be \(Money.format(450_000))")
     }
 
-    // MARK: - Known differences
+    /// Activity that's still pending doesn't count toward the year's figures until it settles, as with the
+    /// transactions (#217). Synced on 5 Dec 2026 with three pending items: $2,000.00 into the RRSP, $1,000.00 into the
+    /// TFSA and $40.00 of interest in Cash. None of them counts yet: nothing to RRSPs, no interest, none into TFSAs.
+    func pendingDoesntCountYet() {
+        var (d, ws) = household()
+        let feed = [activity("r1", "rrsp", "DEPOSIT", "EFT", 200_000, Day(2026, 12, 4), status: "pending"),
+                    activity("t1", "tfsa", "DEPOSIT", "EFT", 100_000, Day(2026, 12, 4), status: "pending"),
+                    activity("i1", "cash", "INTEREST", "", 4_000, Day(2026, 12, 4), status: "pending")]
+        sync(&d, ws, feed, on: Day(2026, 12, 5))
+        expect(d.transactions.isEmpty, rows(d))
+        let t = d.wealthsimple?.tax(2026)
+        expect(t?.tfsaContributions == nil, seen(t))
+        expect(t?.rrspContributions == 0, "\(seen(t)); RRSP should be \(Money.format(0))")
+        expect(t?.interest == 0, "\(seen(t)); interest should be \(Money.format(0))")
+    }
 
-    /// Known difference, see #212: last year's figures stop at the last sync before January 1.
-    ///
-    /// Linked on 15 Nov 2026 (activity comes in from 1 Nov). Cash pays $40.00 interest at each month end of 2026; the RRSP
-    /// gets $3,000.00 on 10 Jun and $2,000.00 on 28 Dec. Synced 15 Nov, 20 Dec, 5 Jan 2027 and 15 Feb 2027.
-    /// - Should be, after the 2027 syncs: all of 2026, 3,000 + 2,000 = $5,000.00 to RRSPs and 12 × 40 = $480.00 interest.
-    /// - Today: 2026 stays as of 20 Dec, $3,000.00 and 11 × 40 = $440.00. From January the sync reads from 1 Nov 2026,
-    ///   which isn't a January 1, so 2026 isn't worked out again. The 28 Dec deposit and 31 Dec interest still come in
-    ///   as transactions.
-    func knownDifferenceLastYearStopsOnJanuaryFirst() {
+    /// Money moved from an FHSA into an RRSP isn't an RRSP contribution (#215): the transfer is tax-free, isn't
+    /// deductible and uses no RRSP room, like a move between RRSPs. $8,000.00 moved from the FHSA to the RRSP on
+    /// 1 Jun 2026, both listed: nothing to RRSPs. $1,000.00 moved in from a TFSA the same day still counts.
+    func fhsaToRRSPIsNotAContribution() {
+        let ws = [WSAccount(id: "fhsa", name: "FHSA", type: "SELF_DIRECTED_FHSA"), WSAccount(id: "rrsp", name: "RRSP", type: "SELF_DIRECTED_RRSP"),
+                  WSAccount(id: "tfsa", name: "TFSA", type: "SELF_DIRECTED_TFSA")]
+        let feed = [activity("f-out", "fhsa", "INTERNAL_TRANSFER", "SOURCE", -800_000, Day(2026, 6, 1), opposing: "rrsp"),
+                    activity("f-in", "rrsp", "INTERNAL_TRANSFER", "DESTINATION", 800_000, Day(2026, 6, 1), opposing: "fhsa")]
+        let t = AppData().wealthsimpleTax(feed, accounts: ws, from: Day(2026, 1, 1), through: Day(2026, 12, 5)).first { $0.year == 2026 }
+        expect(t?.rrspContributions == 0, "\(seen(t)); should be \(Money.format(0))")
+        let fromTFSA = feed + [activity("t-out", "tfsa", "INTERNAL_TRANSFER", "SOURCE", -100_000, Day(2026, 6, 1), opposing: "rrsp"),
+                               activity("t-in", "rrsp", "INTERNAL_TRANSFER", "DESTINATION", 100_000, Day(2026, 6, 1), opposing: "tfsa")]
+        let u = AppData().wealthsimpleTax(fromTFSA, accounts: ws, from: Day(2026, 1, 1), through: Day(2026, 12, 5)).first { $0.year == 2026 }
+        expect(u?.rrspContributions == 100_000, "\(seen(u)); should be \(Money.format(100_000))")
+    }
+
+    /// A linked credit card takes Wealthsimple's sign (#214): its value is what the account is worth, so owing is below
+    /// zero and in credit above. Chequing $2,000.00 and a card linked to Wealthsimple, synced on 10 Dec 2026 at $25.00
+    /// and then at −$25.00. In credit, the card adds $25.00: net worth $2,025.00. Owing, it takes $25.00 off: $1,975.00.
+    /// Paid off, at $0.00, net worth is $2,000.00.
+    func cardInCreditKeepsItsSign() {
+        let today = Day(2026, 12, 10)
+        var d = AppData(accounts: [Account(name: "Chequing", kind: .chequing, balance: 200_000, balanceDate: today),
+                                   Account(name: "WS Visa", kind: .creditCard, balance: 0, balanceDate: Day(2026, 12, 1))],
+                        categories: [])
+        d.accounts[1].wealthsimpleID = "card"
+        var saved: [Cents] = [], worth: [Cents] = []
+        for v: Cents in [2_500, -2_500, 0] {
+            d.applyWealthsimple(accounts: [WSAccount(id: "card", name: "Credit card", type: "CREDIT_CARD", value: v)], activities: [],
+                                from: Day(2026, 1, 1), today: today)
+            saved.append(d.accounts[1].balance)
+            worth.append(d.netWorth(ProjectionEngine.project(d, today: today), today: today))
+        }
+        expect(saved == [2_500, -2_500, 0], "\(saved.map { Money.format($0) })")
+        expect(worth == [202_500, 197_500, 200_000], "\(worth.map { Money.format($0) })")
+    }
+
+    /// Last year's figures keep updating until the end of April (#212). Linked on 15 Nov 2026 (activity comes in from
+    /// 1 Nov). Cash pays $40.00 interest at each month end of 2026; the RRSP gets $3,000.00 on 10 Jun and $2,000.00 on
+    /// 28 Dec. Synced 15 Nov and 20 Dec 2026, when 2026 has $3,000.00 to RRSPs and 11 × 40 = $440.00 interest.
+    /// After the syncs of 5 Jan, 15 Feb and 30 Apr 2027, 2026 is whole: 3,000 + 2,000 = $5,000.00 to RRSPs and
+    /// 12 × 40 = $480.00 interest. From May the sync reads from January 1 of 2027 again, and 2026 stays as it is.
+    func lastYearUpdatesUntilApril() {
         var (d, ws) = household()
         var feed = (1...12).map { activity("i\($0)", "cash", "INTEREST", "", 4_000, Day(2026, $0, 1).lastOfMonth) }
         feed += [activity("r1", "rrsp", "DEPOSIT", "EFT", 300_000, Day(2026, 6, 10)),
                  activity("r2", "rrsp", "DEPOSIT", "EFT", 200_000, Day(2026, 12, 28))]
-        for day in [Day(2026, 11, 15), Day(2026, 12, 20), Day(2027, 1, 5), Day(2027, 2, 15)] { sync(&d, ws, feed, on: day) }
-        let t = d.wealthsimple?.tax(2026)
-        expect(t?.rrspContributions == 300_000, "\(seen(t)); RRSP should be \(Money.format(500_000))")
-        expect(t?.interest == 44_000, "\(seen(t)); interest should be \(Money.format(48_000))")
+        for day in [Day(2026, 11, 15), Day(2026, 12, 20)] { sync(&d, ws, feed, on: day) }
+        let december = d.wealthsimple?.tax(2026)
+        expect(december?.rrspContributions == 300_000 && december?.interest == 44_000, seen(december))
+        for day in [Day(2027, 1, 5), Day(2027, 2, 15), Day(2027, 4, 30)] {
+            sync(&d, ws, feed, on: day)
+            let t = d.wealthsimple?.tax(2026)
+            expect(t?.rrspContributions == 500_000 && t?.interest == 48_000, "\(day): \(seen(t))")
+        }
         expect(d.transactions.contains { $0.date == Day(2026, 12, 28) && $0.amount == 200_000 }
                && d.transactions.contains { $0.date == Day(2026, 12, 31) && $0.amount == 4_000 }, rows(d))
+        expect(d.transactions.allSatisfy { $0.date >= Day(2026, 11, 1) }, rows(d))
+
+        // The boundary days, with no earlier "bring in activity from" day: January 1, the end of April, May 1.
+        expect(WealthsimpleSync.activityStart(importFrom: nil, today: Day(2027, 1, 1)) == Day(2026, 1, 1))
+        expect(WealthsimpleSync.activityStart(importFrom: nil, today: Day(2027, 4, 30)) == Day(2026, 1, 1))
+        expect(WealthsimpleSync.activityStart(importFrom: nil, today: Day(2027, 5, 1)) == Day(2027, 1, 1))
+        expect(WealthsimpleSync.activityStart(importFrom: Day(2026, 11, 1), today: Day(2027, 5, 1)) == Day(2026, 11, 1))
+        expect(WealthsimpleSync.activityStart(importFrom: Day(2027, 2, 1), today: Day(2027, 5, 1)) == Day(2027, 1, 1))
+        sync(&d, ws, feed + [activity("late", "rrsp", "DEPOSIT", "EFT", 100_000, Day(2026, 12, 30))], on: Day(2027, 5, 10))
+        expect(d.wealthsimple?.tax(2026)?.rrspContributions == 500_000, seen(d.wealthsimple?.tax(2026)))
     }
 
-    /// Known difference, see #213: once an emptied account is closed, the sync stops reading it, and its activity drops
-    /// out of the year's figures.
+    /// Closing an emptied account doesn't change the year's figures (#213): the sync still reads its activity, and a
+    /// move out of it is still a move between TFSAs or RRSPs.
     ///
     /// Emptied out of Wealthsimple: $7,000.00 into TFSA A on 3 Feb, $5,000.00 into RRSP A on 20 Feb and a $120.00 dividend
     /// in Non-registered A on 15 Mar; on 1 Jun the TFSA goes to the bank, the RRSP to another institution, the
     /// non-registered account to the bank. Synced 10 Jun (worth nothing, still open), then closed and synced 10 Jul.
-    /// - Should be, both times: TFSA $7,000.00 in and $7,000.00 out, $5,000.00 to RRSPs, $120.00 of dividends.
-    /// - Today, on 10 Jul: none in or out of TFSAs, nothing to RRSPs, no dividends.
+    /// Both times: TFSA $7,000.00 in and $7,000.00 out, $5,000.00 to RRSPs, $120.00 of dividends. The closed accounts
+    /// drop out of the list kept.
     ///
     /// Moved inside Wealthsimple: TFSA A ($7,000.00) and RRSP A ($5,000.00), both put in before 2026, are moved to TFSA B
-    /// and RRSP B on 1 Jun. Synced 10 Jun, then A closed and synced 10 Jul.
-    /// - Should be, both times: none into TFSAs, nothing to RRSPs.
-    /// - Today, on 10 Jul: the moves into B no longer look like they came from a TFSA or an RRSP, so $7,000.00 into
-    ///   TFSAs and $5,000.00 to RRSPs.
-    func knownDifferenceClosedAccount() {
+    /// and RRSP B on 1 Jun. Synced 10 Jun, then A closed and synced 10 Jul: none into TFSAs, nothing to RRSPs. If
+    /// Wealthsimple then stopped listing A (synced 10 Aug), A was kept on 10 Jun while it was open, so the moves into B
+    /// are still known to have come from a TFSA and an RRSP.
+    func closedAccountStillCounts() {
         var (d, _) = household()
         var ws = [WSAccount(id: "tfsaA", name: "TFSA A", type: "SELF_DIRECTED_TFSA", value: 700_000),
                   WSAccount(id: "rrspA", name: "RRSP A", type: "SELF_DIRECTED_RRSP", value: 500_000),
@@ -312,8 +388,8 @@ struct WealthsimpleSyncChecks {
         for i in 0..<3 { ws[i].status = "closed" }
         sync(&d, ws, feed, on: Day(2026, 7, 10))
         let closed = d.wealthsimple?.tax(2026)
-        expect(closed?.tfsaContributions == nil && closed?.tfsaWithdrawals == nil && closed?.rrspContributions == 0
-               && closed?.dividends == 0, "\(seen(closed)); should be \(seen(open))")
+        expect(closed == open, "\(seen(closed)); should be \(seen(open))")
+        expect(d.wealthsimple?.accounts.map(\.id) == ["cash"], "\(d.wealthsimple?.accounts.map(\.id) ?? [])")
 
         var (m, _) = household()
         var moved = [WSAccount(id: "tfsaA", name: "TFSA A", type: "SELF_DIRECTED_TFSA", value: 0),
@@ -330,63 +406,31 @@ struct WealthsimpleSyncChecks {
         moved[0].status = "closed"; moved[2].status = "closed"
         sync(&m, moved, moves, on: Day(2026, 7, 10))
         let after = m.wealthsimple?.tax(2026)
-        expect(after?.tfsaContributions == 700_000 && after?.rrspContributions == 500_000, "\(seen(after)); should be \(seen(before))")
+        expect(after == before, "\(seen(after)); should be \(seen(before))")
+
+        var (u, _) = household()
+        var listed = moved
+        listed[0].status = "open"; listed[2].status = "open"
+        listed[0].value = 700_000; listed[2].value = 500_000
+        sync(&u, listed, [], on: Day(2026, 5, 10))
+        sync(&u, [moved[1], moved[3]], moves.filter { $0.accountID.hasSuffix("B") }, on: Day(2026, 8, 10))
+        let unlisted = u.wealthsimple?.tax(2026)
+        expect(unlisted?.tfsaContributions == nil && unlisted?.rrspContributions == 0, seen(unlisted))
     }
 
-    /// Known difference, see #214: a linked credit card always comes out as owing, whichever sign Wealthsimple gives.
-    ///
-    /// Chequing $2,000.00 and a card linked to Wealthsimple, synced on 10 Dec 2026 at $25.00 and then at −$25.00.
-    /// - Should be: one sign is owing and the other in credit, so the two come out differently. In credit, the card
-    ///   adds $25.00: net worth $2,025.00.
-    /// - Today: both are saved as −$25.00, net worth $1,975.00.
-    func knownDifferenceCardInCredit() {
-        let today = Day(2026, 12, 10)
-        var d = AppData(accounts: [Account(name: "Chequing", kind: .chequing, balance: 200_000, balanceDate: today),
-                                   Account(name: "WS Visa", kind: .creditCard, balance: 0, balanceDate: Day(2026, 12, 1))],
-                        categories: [])
-        d.accounts[1].wealthsimpleID = "card"
-        var saved: [Cents] = [], worth: [Cents] = []
-        for v: Cents in [2_500, -2_500] {
-            d.applyWealthsimple(accounts: [WSAccount(id: "card", name: "Credit card", type: "CREDIT_CARD", value: v)], activities: [],
-                                from: Day(2026, 1, 1), today: today)
-            saved.append(d.accounts[1].balance)
-            worth.append(d.netWorth(ProjectionEngine.project(d, today: today), today: today))
-        }
-        expect(saved == [-2_500, -2_500], "\(saved.map { Money.format($0) }); one should be \(Money.format(2_500))")
-        expect(worth == [197_500, 197_500], "\(worth.map { Money.format($0) }); in credit should be \(Money.format(202_500))")
-    }
-
-    /// Known difference, see #217: activity that's still pending already counts toward the year's RRSP contributions and
-    /// interest, while the transactions and the TFSA figures wait for it to settle.
-    ///
-    /// Synced on 5 Dec 2026 with three pending items: $2,000.00 into the RRSP, $1,000.00 into the TFSA and $40.00 of
-    /// interest in Cash.
-    /// - Should be: none of them counts yet, as with the transactions: nothing to RRSPs, no interest, none into TFSAs.
-    /// - Today: $2,000.00 to RRSPs and $40.00 of interest; none into TFSAs.
-    func knownDifferencePendingCountsTowardRRSPAndInterest() {
+    /// An RRSP named for the employer that's already closed and empty on the first sync is still through payroll, so its
+    /// deposits aren't counted again: $400.00 into "Maple Widgets RRSP" on 15 Apr 2026, closed by the 5 Dec sync.
+    /// Only the $1,000.00 sent to the RRSP from the bank counts.
+    func closedEmployerRRSPIsThroughPayroll() {
         var (d, ws) = household()
-        let feed = [activity("r1", "rrsp", "DEPOSIT", "EFT", 200_000, Day(2026, 12, 4), status: "pending"),
-                    activity("t1", "tfsa", "DEPOSIT", "EFT", 100_000, Day(2026, 12, 4), status: "pending"),
-                    activity("i1", "cash", "INTEREST", "", 4_000, Day(2026, 12, 4), status: "pending")]
+        ws.append(WSAccount(id: "mw", name: "Maple Widgets RRSP", type: "MANAGED_RRSP", status: "closed", value: 0))
+        let feed = [activity("w1", "mw", "DEPOSIT", "AFT", 40_000, Day(2026, 4, 15)),
+                    activity("b1", "rrsp", "DEPOSIT", "EFT", 100_000, Day(2026, 6, 1))]
         sync(&d, ws, feed, on: Day(2026, 12, 5))
-        expect(d.transactions.isEmpty, rows(d))
-        let t = d.wealthsimple?.tax(2026)
-        expect(t?.tfsaContributions == nil, seen(t))
-        expect(t?.rrspContributions == 200_000, "\(seen(t)); RRSP should be \(Money.format(0))")
-        expect(t?.interest == 4_000, "\(seen(t)); interest should be \(Money.format(0))")
-    }
-
-    /// Known difference, see #215: money moved from an FHSA into an RRSP counts as an RRSP contribution.
-    ///
-    /// $8,000.00 moved from the FHSA to the RRSP on 1 Jun 2026, both listed. A transfer from an FHSA to an RRSP is tax-free:
-    /// it isn't deductible and uses no RRSP room, like a move between RRSPs.
-    /// - Should be: nothing to RRSPs.
-    /// - Today: $8,000.00 to RRSPs, so the tax estimate deducts it and RRSP room looks used.
-    func knownDifferenceFHSAToRRSP() {
-        let ws = [WSAccount(id: "fhsa", name: "FHSA", type: "SELF_DIRECTED_FHSA"), WSAccount(id: "rrsp", name: "RRSP", type: "SELF_DIRECTED_RRSP")]
-        let feed = [activity("f-out", "fhsa", "INTERNAL_TRANSFER", "SOURCE", -800_000, Day(2026, 6, 1), opposing: "rrsp"),
-                    activity("f-in", "rrsp", "INTERNAL_TRANSFER", "DESTINATION", 800_000, Day(2026, 6, 1), opposing: "fhsa")]
-        let t = AppData().wealthsimpleTax(feed, accounts: ws, from: Day(2026, 1, 1), through: Day(2026, 12, 5)).first { $0.year == 2026 }
-        expect(t?.rrspContributions == 800_000, "\(seen(t)); should be \(Money.format(0))")
+        expect(d.wealthsimple?.throughPayroll == ["mw"], "\(d.wealthsimple?.throughPayroll ?? [])")
+        expect(d.wealthsimple?.tax(2026)?.rrspContributions == 100_000, seen(d.wealthsimple?.tax(2026)))
     }
 }
+
+/// Carries a result out of `WealthsimpleSyncChecks.wait`, which reads it only after the work signals it's done.
+final class WaitBox<T>: @unchecked Sendable { var value: T? }

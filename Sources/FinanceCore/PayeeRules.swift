@@ -8,6 +8,14 @@ extension PayeeRule {
         self.init(contains: [payee.split(separator: " ").prefix(2).joined(separator: " ").lowercased()],
                   categoryID: categoryID, isTransfer: isTransfer)
     }
+
+    /// Says where what it fits goes: a category, or a transfer. One with nothing chosen yet files nothing.
+    public var files: Bool { categoryID != nil || isTransfer }
+}
+
+extension Transaction {
+    /// Off Needs a category once it's filed, by a category or by lines that each have one.
+    mutating func stopReviewIfFiled() { needsReview = needsReview && !isFiled }
 }
 
 extension AppData {
@@ -19,7 +27,7 @@ extension AppData {
 
     /// Files everything waiting by the first rule that fits it and says where it goes. Returns how many it filed.
     public mutating func fileWaiting() -> Int {
-        fileWaiting(by: payeeRules.filter { $0.categoryID != nil || $0.isTransfer })
+        fileWaiting(by: payeeRules.filter(\.files))
     }
 
     private mutating func fileWaiting(by rules: [PayeeRule]) -> Int {

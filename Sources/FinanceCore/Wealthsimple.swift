@@ -27,6 +27,8 @@ public struct WSAccount: Codable, Hashable, Sendable, Identifiable {
     }
 
     public var isOpen: Bool { status.lowercased() == "open" }
+    /// Kept in the list of accounts, given a balance and read for history and holdings: open, or worth something.
+    public var isShown: Bool { isOpen || value != 0 }
     public var isRRSP: Bool { type.contains("RRSP") }
     public var isGroup: Bool { type.contains("GROUP") || id.hasPrefix("group-") }
     /// Interest and dividends here are taxed: not an RRSP, TFSA, FHSA, RRIF, LIRA, LIF or RESP.
@@ -306,14 +308,35 @@ public struct WealthsimpleLink: Codable, Hashable, Sendable {
     public func tax(_ year: Int) -> WSTaxYear? { tax.first { $0.year == year } }
 }
 
+/// What a sync reads from Wealthsimple: `WealthsimpleClient`, or a stand-in in the checks.
+public protocol WealthsimpleReading: Sendable {
+    func accounts() async throws -> [WSAccount]
+    func activities(in accounts: [WSAccount], from: Day, through: Day) async throws -> [WSActivity]
+    func history(of accountID: String, from: Day?) async throws -> [WSHistoryPoint]
+    func holdings(in account: WSAccount) async throws -> [WSHolding]
+}
+
+extension WealthsimpleClient: WealthsimpleReading {}
+
 public enum WealthsimpleSync {
-    /// Reads accounts, then the year's activity in all of them (for the tax estimate) and back to `importFrom`.
-    public static func fetch(_ client: WealthsimpleClient, link: WealthsimpleLink, today: Day) async throws
+    /// Last year's tax figures keep being worked out until the end of this month: April, when returns are due.
+    public static let lastYearOpenThroughMonth = 4
+
+    /// The day a sync reads activity from: January 1 of this year (of last year until `lastYearOpenThroughMonth`),
+    /// or the "bring in activity from" day if that's earlier. So late December activity still reaches last year.
+    public static func activityStart(importFrom: Day?, today: Day) -> Day {
+        let year = Day(today.month <= lastYearOpenThroughMonth ? today.year - 1 : today.year, 1, 1)
+        return min(year, importFrom ?? year)
+    }
+
+    /// Reads every account, closed ones too, then their activity from `activityStart`: an account emptied and closed
+    /// partway through the year still has that year's deposits.
+    public static func fetch(_ client: some WealthsimpleReading, link: WealthsimpleLink, today: Day) async throws
         -> (accounts: [WSAccount], activities: [WSActivity], from: Day, history: [WSHistory]?, holdings: [WSHolding]?) {
         let accounts = try await client.accounts()
-        let wanted = accounts.filter { $0.isOpen || $0.value != 0 }
-        let from = min(Day(today.year, 1, 1), link.importFrom ?? Day(today.year, 1, 1))
-        let activities = try await client.activities(in: wanted, from: from, through: today)
+        let wanted = accounts.filter(\.isShown)
+        let from = activityStart(importFrom: link.importFrom, today: today)
+        let activities = try await client.activities(in: accounts, from: from, through: today)
         // History and holdings are extras: if they fail, the rest of the sync still counts.
         let invested = wanted.filter { ($0.value ?? 0) != 0 && !$0.type.contains("CREDIT") && $0.currency == "CAD" }
         var history: [WSHistory]? = []
@@ -327,7 +350,7 @@ public enum WealthsimpleSync {
             do { holdings? += try await client.holdings(in: a) }
             catch { WealthsimpleLog.write("holdings for \(a.type): \(error.localizedDescription)"); holdings = nil; break }
         }
-        return (wanted, activities, from, history, holdings)
+        return (accounts, activities, from, history, holdings)
     }
 }
 
@@ -361,11 +384,13 @@ extension AppData {
         for y in (from.month == 1 && from.day == 1 ? from.year : from.year + 1)...max(from.year, through.year) {
             years[y] = WSTaxYear(year: y)
         }
-        for a in activities where a.currency == "CAD" && years[a.date.year] != nil {
+        // Activity that's left out of the transactions is left out here too: still pending, in another currency, or
+        // buying and selling inside an account.
+        for a in activities where a.currency == "CAD" && a.use != .skip && years[a.date.year] != nil {
             guard let acct = byID[a.accountID] else { continue }
             // TFSA: money in from outside your TFSAs uses room; money out gives it back next year. Moves between TFSAs
             // and transfers from another institution's TFSA don't count.
-            if acct.registration == .tfsa && a.use != .skip {
+            if acct.registration == .tfsa {
                 let otherTFSA = byID[a.opposingAccountID ?? ""]?.registration == .tfsa
                 let isMove = ["INTERNAL_TRANSFER", "ASSET_MOVEMENT"].contains(a.type)
                 if (a.type == "DEPOSIT" || a.type == "P2P_PAYMENT" || (isMove && !otherTFSA)) && a.amount > 0 {
@@ -378,9 +403,11 @@ extension AppData {
             guard a.amount > 0 else { continue }
             if acct.isRRSP && !acct.isGroup && !isThroughPayroll(acct) {
                 let fromPayroll = !employer.isEmpty && Catalog.key(a.originator ?? "").contains(employer)
-                let internalFromRRSP = byID[a.opposingAccountID ?? ""]?.isRRSP == true
+                // A move from another RRSP, or a tax-free transfer from an FHSA, uses no RRSP room and isn't deducted.
+                let from = byID[a.opposingAccountID ?? ""]
+                let directTransfer = from?.isRRSP == true || from?.registration == .fhsa
                 let isContribution = (a.type == "DEPOSIT" && !fromPayroll)
-                    || (["INTERNAL_TRANSFER", "ASSET_MOVEMENT"].contains(a.type) && a.subType != "SOURCE" && !internalFromRRSP)
+                    || (["INTERNAL_TRANSFER", "ASSET_MOVEMENT"].contains(a.type) && a.subType != "SOURCE" && !directTransfer)
                 if isContribution { years[a.date.year]!.rrspContributions += a.amount }
             }
             if acct.isTaxable {
@@ -404,14 +431,17 @@ extension AppData {
         }
     }
 
-    /// Brings a sync in: account values become balances, activity in linked accounts becomes transactions, and the
-    /// year's RRSP contributions and investment income go to the tax estimate. Returns a one-line summary.
+    /// Brings a sync in: values become balances, linked activity becomes transactions, and the year's RRSP deposits and
+    /// investment income go to the tax estimate. `ws` is every account listed: closed, empty ones (and ones kept
+    /// earlier but no longer listed) only count toward the tax figures. Returns a one-line summary.
     @discardableResult
     public mutating func applyWealthsimple(accounts ws: [WSAccount], activities: [WSActivity], from: Day, today: Day,
                                            history: [WSHistory]? = nil, holdings: [WSHolding]? = nil,
                                            now: Date = Date()) -> String {
         var link = wealthsimple ?? WealthsimpleLink()
-        link.accounts = ws
+        let everyAccount = ws + link.accounts.filter { a in !ws.contains { $0.id == a.id } }
+        let shown = ws.filter(\.isShown)
+        link.accounts = shown
         // Weekly history: new points replace ones with the same date.
         for h in history ?? [] {
             var all = link.history ?? []
@@ -470,15 +500,17 @@ extension AppData {
         // Balances: what Wealthsimple says each linked account is worth now.
         var updated = 0
         for i in accounts.indices {
-            guard let id = accounts[i].wealthsimpleID, let w = ws.first(where: { $0.id == id }), let v = w.value, w.currency == "CAD" else { continue }
-            accounts[i].balance = accounts[i].kind.isDebt ? -abs(v) : v
+            guard let id = accounts[i].wealthsimpleID, let w = shown.first(where: { $0.id == id }), let v = w.value, w.currency == "CAD" else { continue }
+            // Wealthsimple's value is what the account is worth, so a card or line of credit that's owing is below
+            // zero, as the app keeps it, and one in credit is above.
+            accounts[i].balance = v
             accounts[i].balanceDate = today
             accounts[i].balanceSetAt = now
             updated += 1
         }
 
         // Tax figures.
-        let years = wealthsimpleTax(activities, accounts: ws, from: from, through: today)
+        let years = wealthsimpleTax(activities, accounts: everyAccount, from: from, through: today)
         var cleared: Cents = 0
         if var l = wealthsimple {
             l.tax = l.tax.filter { t in !years.contains { $0.year == t.year } } + years

@@ -279,7 +279,9 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_recei
 
 - **Which account.** The one with that name in the app, else the only account of that kind whose name or
   statement key ends in those four digits (the end of the number, not four digits inside a longer one). Two that
-  fit is a refusal that names them, and so is a name two accounts share that the kind and digits don't settle. None is a new account, made
+  fit is a refusal that names them, and so is a name two accounts share that the kind and digits don't settle. A
+  name whose account ends in other digits goes by the digits, as the bank's file would, and is refused when they
+  don't pick out one: "Visa" ending in 7788 is the Visa Infinite when the Visa ends in 5560. None is a new account, made
   with the statement's closing balance; the answer says so, and names the accounts that were there in case it
   should have been one of them. Only the last four digits are kept, whatever was sent.
 - **The balance.** The closing balance becomes the account's balance as of the statement's last day, unless the
