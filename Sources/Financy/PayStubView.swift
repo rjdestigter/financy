@@ -233,13 +233,14 @@ struct PayStubView<Math: View>: View {
                 : notTaxed > 0 ? " About \(Self.about(notTaxed)) of it doesn't count for income tax, \(rrspYear > notTaxed / 2 ? "mostly your RRSP" : "mostly part of your CPP")."
                 : " Benefits your employer pays for you add about \(Self.about(-notTaxed)) to it for income tax."
             para("Your pay comes to about \(Self.about(yearPay)) a year.\(why) Tax on \(abs(notTaxed) < 50 ? "that" : "the rest"), \(Self.whole(s.taxable)), comes to \(Self.whole(s.federal + s.provincial)) a year at this rate. Each of your \(p) pays takes an equal share: \(Money.format(pay.total(.incomeTax))).")
-            if story.taxSteps.count > 1 {
+            // With no income tax yet there's one step, still worth the chart: a raise may bring some.
+            if !story.taxSteps.isEmpty {
                 let what = story.whatIf(whatIfState.wrappedValue)
                 whatIfControl(what)
                 TaxStairs(steps: story.taxSteps + story.stepsAbove, taxable: s.taxable, change: what.change, yearTax: s.federal + s.provincial + what.tax,
                           color: Self.tax, saved: Self.deposited, raised: Palette.warn)
                     .frame(height: 210).padding(.bottom, 4)
-                if let first = story.taxSteps.first, let last = story.taxSteps.last {
+                if story.taxSteps.count > 1, let first = story.taxSteps.first, let last = story.taxSteps.last {
                     para("The more you earn in a year, the more tax each extra dollar pays."
                          + (first.rate == 0 ? " Your first \(Self.whole(first.to)) pays none: most of that is an amount nearly everyone gets, and the CPP and EI you pay add the rest." : "")
                          + " Your last \(Self.whole(last.to - last.from)) pays \(Self.cents(last.rate)) a dollar.")
