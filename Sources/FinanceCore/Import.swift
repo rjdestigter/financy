@@ -33,9 +33,12 @@ public enum ImportError: Error, LocalizedError {
     case empty
     /// The file is laid out the way several accounts' statements are, and doesn't say which it's for.
     case severalAccounts([String])
+    /// The file is a CSV whose layout was worked out, but not for certain: these are what couldn't be settled.
+    case unsure(Set<CSVMapping.Doubt>)
     public var errorDescription: String? {
         switch self {
         case .unrecognized(let why): "This file isn't a format the app knows yet. \(why)"
+        case .unsure(let doubts): SetupDraft.problem(for: doubts)
         case .empty: "The file has no transactions in it."
         case .severalAccounts(let names): "This file could be for \(names.joined(separator: " or ")): their statements are laid out the same way, and it doesn't say which account it's from."
         }
@@ -95,7 +98,7 @@ public enum BankFormats {
         // A layout someone confirmed for one of their accounts comes before the reader for files with no headings, which takes any file
         // that starts with a date.
         if let rows = try saved(text, accounts) { return ("CSV", rows) }
-        if first.count >= 4, Day(iso: first[0]) != nil {
+        if first.count >= 4, Day(iso: first[0]) != nil, fitsHeaderless(table) {
             return (headerlessFormat, headerless(table))
         }
         throw ImportError.unrecognized("Supported now: OFX or QFX from any bank (often called a Money, Quicken or Quickbooks download), and CSV downloads.")
@@ -143,6 +146,32 @@ public enum BankFormats {
     /// one: a chequing or savings download. It stands in for a name, and two accounts' files both get it, so it's
     /// never kept as an account's import key.
     static let headerlessUnnamed = "Bank download"
+
+    /// Whether a file with no headings is laid out the way `headerless` reads it, every row of it: a real date
+    /// written year first, words for the description, money out and money in with at most one of them filled and
+    /// neither negative, and in a fifth column, if any, the account, which isn't an amount or a running balance. A
+    /// file laid out another way (a running balance, one signed amount, the day first) is left to the guess, which
+    /// reads each of those right. So is one with any row the reader would pass over or misread.
+    static func fitsHeaderless(_ table: [[String]]) -> Bool {
+        func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespaces) }
+        // A money cell as the reader reads it: 0 when empty, nil when it holds anything but an amount that isn't negative.
+        func money(_ s: String) -> Cents? { trimmed(s).isEmpty ? 0 : Money.parse(s).flatMap { $0 >= 0 ? $0 : nil } }
+        var amounts: [Cents?] = [], fifths: [String] = []
+        for r in table {
+            // `Day(iso:)` takes any three numbers split by dashes; a real date reads the same as one.
+            guard (4...5).contains(r.count), let day = Day(iso: r[0]), CSVText.day(r[0]) == day, CSVText.number(r[1]) == nil,
+                  let out = money(r[2]), let into = money(r[3]), out == 0 || into == 0 else { return false }
+            amounts.append(into - out)
+            let fifth = r.count == 5 ? trimmed(r[4]) : ""
+            // An account is a name or a number, never an amount with a decimal point.
+            if let n = CSVText.number(fifth), n.decimals > 0 { return false }
+            fifths.append(fifth)
+        }
+        guard !amounts.isEmpty else { return false }
+        // Whole numbers that run with the amounts are a balance, not an account.
+        let numbers = fifths.map { CSVText.amount($0) }
+        return numbers.contains(nil) || CSVMapping.run(amounts, numbers, oldestFirst: nil) == nil
+    }
 
     /// No headings: 2026-12-04,COFFEE SHOP,12.00,,4000********1234  (debit = charge, credit = payment)
     static func headerless(_ table: [[String]]) -> [ParsedRow] {

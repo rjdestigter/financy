@@ -501,15 +501,13 @@ final class Store {
             guard let text = BankFormats.text(from: raw) else {
                 throw ImportError.unrecognized("It isn't a text file.")
             }
-            let (format, read) = try BankFormats.read(text, accounts: data.accounts)
-            guard !read.isEmpty else { throw ImportError.empty }
             var copy = data
-            let (rows, made, filled) = try copy.makeFirstAccounts(for: read, today: today)
-            let outcome = Importer.apply(rows, fileName: url.lastPathComponent, to: &copy, today: today)
+            let taken = try copy.importStatement(text, fileName: url.lastPathComponent, today: today)
+            let outcome = taken.outcome, made = taken.made
             data = copy
             lastImport = outcome
-            var s = "\(url.lastPathComponent) (\(format)): \(outcome.record.added) added"
-            if !filled.isEmpty { s += " to \(filled.joined(separator: " and "))" }
+            var s = "\(url.lastPathComponent) (\(taken.format)): \(outcome.record.added) added"
+            if !taken.into.isEmpty { s += " to \(taken.into.joined(separator: " and "))" }
             if !made.isEmpty { s += ", in the new account\(made.count == 1 ? "" : "s") \(made.joined(separator: " and "))" }
             if outcome.record.duplicates > 0 { s += ", \(outcome.record.duplicates) already here" }
             if outcome.record.matched > 0 { s += ", \(outcome.record.matched) matched scheduled items" }

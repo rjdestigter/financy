@@ -120,10 +120,12 @@ run("CSVReaderChoiceChecks.fileWithHeadingsGoesToTheGuess") { try CSVReaderChoic
 run("CSVReaderChoiceChecks.filesTheHeaderlessReaderLeavesToTheGuess") { try CSVReaderChoiceChecks().filesTheHeaderlessReaderLeavesToTheGuess() }
 run("CSVReaderChoiceChecks.dateOrderFromOneDate") { try CSVReaderChoiceChecks().dateOrderFromOneDate() }
 run("CSVReaderChoiceChecks.keptLayoutComesBeforeTheHeaderlessReader") { try CSVReaderChoiceChecks().keptLayoutComesBeforeTheHeaderlessReader() }
-run("CSVReaderChoiceChecks.knownDifferenceHeadlessWithBalance") { try CSVReaderChoiceChecks().knownDifferenceHeadlessWithBalance() }
-run("CSVReaderChoiceChecks.knownDifferenceHeadlessSignedAmount") { try CSVReaderChoiceChecks().knownDifferenceHeadlessSignedAmount() }
-run("CSVReaderChoiceChecks.knownDifferenceAmountInTheSecondColumn") { try CSVReaderChoiceChecks().knownDifferenceAmountInTheSecondColumn() }
-run("CSVReaderChoiceChecks.knownDifferenceDebitCreditColumn") { try CSVReaderChoiceChecks().knownDifferenceDebitCreditColumn() }
+run("CSVReaderChoiceChecks.headerlessWithBalanceGoesToTheGuess") { try CSVReaderChoiceChecks().headerlessWithBalanceGoesToTheGuess() }
+run("CSVReaderChoiceChecks.headerlessSignedAmountGoesToTheGuess") { try CSVReaderChoiceChecks().headerlessSignedAmountGoesToTheGuess() }
+run("CSVReaderChoiceChecks.amountInTheSecondColumnGoesToTheGuess") { try CSVReaderChoiceChecks().amountInTheSecondColumnGoesToTheGuess() }
+run("CSVReaderChoiceChecks.headerlessReaderKeepsItsOwnFiles") { try CSVReaderChoiceChecks().headerlessReaderKeepsItsOwnFiles() }
+run("CSVReaderChoiceChecks.headerlessReaderLeavesFilesItWouldMisread") { try CSVReaderChoiceChecks().headerlessReaderLeavesFilesItWouldMisread() }
+run("CSVReaderChoiceChecks.debitCreditColumnIsSigned") { try CSVReaderChoiceChecks().debitCreditColumnIsSigned() }
 run("StatementAccountChecks.fromAStatementThatSaysWhatItIs") { try StatementAccountChecks().fromAStatementThatSaysWhatItIs() }
 run("StatementAccountChecks.starredOutCards") { StatementAccountChecks().starredOutCards() }
 run("StatementAccountChecks.balanceDatedAhead") { try StatementAccountChecks().balanceDatedAhead() }
@@ -139,6 +141,15 @@ run("RefusedFileChecks.backupsAreKeptToo") { try RefusedFileChecks().backupsAreK
 run("RefusedFileChecks.newerIsRefusedByName") { try RefusedFileChecks().newerIsRefusedByName() }
 run("RefusedFileChecks.readableStillSaves") { try RefusedFileChecks().readableStillSaves() }
 run("RefusedFileChecks.missingIsMade") { try RefusedFileChecks().missingIsMade() }
+run("ImportAfterSetupChecks.unknownHeadingsAfterSetup") { try ImportAfterSetupChecks().unknownHeadingsAfterSetup() }
+run("ImportAfterSetupChecks.unsureLayoutIsRefused") { try ImportAfterSetupChecks().unsureLayoutIsRefused() }
+run("ImportAfterSetupChecks.fileNameSaysTheKind") { try ImportAfterSetupChecks().fileNameSaysTheKind() }
+run("ImportAfterSetupChecks.secondAccountWithTheSameHeadings") { try ImportAfterSetupChecks().secondAccountWithTheSameHeadings() }
+run("ImportAfterSetupChecks.secondAccountFillsAnEmptyOne") { try ImportAfterSetupChecks().secondAccountFillsAnEmptyOne() }
+run("ImportAfterSetupChecks.moreOfTheSameAccount") { try ImportAfterSetupChecks().moreOfTheSameAccount() }
+run("ImportAfterSetupChecks.laidOutLikeTwoAccounts") { try ImportAfterSetupChecks().laidOutLikeTwoAccounts() }
+run("ImportAfterSetupChecks.knownDifferenceLaterFileWithAnotherBalance") { try ImportAfterSetupChecks().knownDifferenceLaterFileWithAnotherBalance() }
+run("ImportAfterSetupChecks.tiedAccountsAreRefused") { try ImportAfterSetupChecks().tiedAccountsAreRefused() }
 run("UnnamedFileChecks.newerDownloadAfterSetup") { try UnnamedFileChecks().newerDownloadAfterSetup() }
 run("UnnamedFileChecks.twoAccountsStayApart") { try UnnamedFileChecks().twoAccountsStayApart() }
 run("UnnamedFileChecks.noDaysInCommon") { try UnnamedFileChecks().noDaysInCommon() }

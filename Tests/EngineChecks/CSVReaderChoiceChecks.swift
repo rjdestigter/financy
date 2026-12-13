@@ -7,14 +7,13 @@ import FinanceCore
 /// The order a CSV is offered to the readers, which every check below follows:
 /// 1. A first row naming the columns "FullAccount" and "DebitAmount": the reader for that bank's layout ("Bank CSV").
 /// 2. A layout kept with one of the accounts that reads the file ("CSV").
-/// 3. A first row with four cells or more whose first cell is three numbers split by dashes (`Day(iso:)`): the reader
-///    for files with no headings ("Bank CSV without headings"). It always reads date, description, money out, money
-///    in, then the account in a fifth column, or "Bank download" when there's none.
+/// 3. A first row with four cells or more whose first cell is three numbers split by dashes (`Day(iso:)`), when
+///    every such row fits its layout (`fitsHeaderless`): the reader for files with no headings ("Bank CSV without
+///    headings"). It always reads date, description, money out, money in, then the account in a fifth column, or
+///    "Bank download" when there's none.
 /// 4. Anything else is refused by `read`. `readOrGuess`, which setup uses, then works out the layout
 ///    (`CSVMapping.guess`, "CSV", with the layout and its doubts).
 ///
-/// Known differences, pinned as they are today: files with no headings laid out another way are taken by step 3
-/// (#194), and a single signed column headed "Debit/Credit" is read as money out (#195).
 ///
 /// Rules already pinned elsewhere, so not copied here: how the guess finds each column (`CSVChecks`), two accounts
 /// keeping the same layout (`CSVChecks.sameLayoutOnTwoAccounts`), and OFX and QFX (`StatementChecks`).
@@ -124,7 +123,7 @@ struct CSVReaderChoiceChecks {
     /// - dates written with slashes;
     /// - three columns: date, description, one signed amount;
     /// - dates written with dashes and a time after them. `Day(iso:)` can't read "2026-12-01 09:30:00". The same file
-    ///   without the times is taken by the reader for files with no headings, and read wrong (#194).
+    ///   without the times goes to the guess too, as its fifth column is a balance (#194).
     func filesTheHeaderlessReaderLeavesToTheGuess() throws {
         let slashes = """
         11/13/2026,PAYROLL NORTHWIND LOGISTICS,,2480.12,3480.12
@@ -183,9 +182,10 @@ struct CSVReaderChoiceChecks {
 
     // MARK: - A kept layout
 
-    /// A layout kept with an account comes before the reader for files with no headings, so a file with a running
-    /// balance and dashed dates is read right once its layout is kept (the way out of #194 for a second file). The
-    /// bank layout with an account column still comes first, even when a kept layout reads its file too.
+    /// A layout kept with an account comes before the reader for files with no headings: a file with a running
+    /// balance and dashed dates is read by it, into that account. With no layout kept, the reader leaves that file to
+    /// the guess (#194). The bank layout with an account column still comes first, even when a kept layout reads its
+    /// file too.
     func keptLayoutComesBeforeTheHeaderlessReader() throws {
         let text = """
         2026-11-13,PAYROLL NORTHWIND LOGISTICS,,2480.12,3480.12
@@ -202,7 +202,7 @@ struct CSVReaderChoiceChecks {
                                row(Day(2026, 12, 1), -165_000, "RENT MAPLE COURT", balance: 183_012),
                                row(Day(2026, 12, 2), -20_000, "TFR-TO 9990001", balance: 163_012),
                                row(Day(2026, 12, 4), -1_699, "STREAMING CO", balance: 161_313)], "\(lines(rows))")
-        expect(try BankFormats.read(text).format == "Bank CSV without headings", "with no layout kept")
+        expect(refused(text), "with no layout kept, it's left to the guess (#194)")
 
         // A layout kept for the bank's own file, which reads it, still comes after that bank's reader.
         var savings = Account(name: "Savings", kind: .savings, balance: 0, balanceDate: Day(2026, 10, 1))
@@ -212,114 +212,128 @@ struct CSVReaderChoiceChecks {
         expect(try BankFormats.read(accountColumn, accounts: [chequing, savings]).format == "Bank CSV")
     }
 
-    // MARK: - Known differences
+    // MARK: - Files the reader for files with no headings doesn't fit
 
-    /// Known difference, see #194. No headings, dashed dates, and a running balance in the fifth column: date,
-    /// description, money out, money in, balance. The reader for files with no headings takes it and reads the
-    /// balance as the account, so each row is an account of its own and none has a balance.
+    /// Four rows read the same way whatever the file's layout: pay +$2,480.12, rent −$1,650.00, transfer −$200.00 and
+    /// streaming −$16.99, with balances $3,480.12, $1,830.12, $1,630.12 and $1,613.13, in one account the file doesn't
+    /// name.
+    var withBalances: [String] {
+        [row(Day(2026, 11, 13), 248_012, "PAYROLL NORTHWIND LOGISTICS", balance: 348_012),
+         row(Day(2026, 12, 1), -165_000, "RENT MAPLE COURT", balance: 183_012),
+         row(Day(2026, 12, 2), -20_000, "TFR-TO 9990001", balance: 163_012),
+         row(Day(2026, 12, 4), -1_699, "STREAMING CO", balance: 161_313)]
+    }
+
+    /// #194. No headings, dashed dates, and a running balance in the fifth column: date, description, money out,
+    /// money in, balance. A fifth column of amounts isn't an account, so the reader for files with no headings
+    /// leaves it, and the guess reads it: one account, with its balances.
     ///
-    /// The right result, which the guess reads: one account, pay +$2,480.12, rent −$1,650.00, transfer −$200.00,
-    /// streaming −$16.99, with balances $3,480.12, $1,830.12, $1,630.12 and $1,613.13.
-    ///
-    /// With the dates written day first ("13-11-2026"), `Day(iso:)` takes the day for the year and the year for the
-    /// day, and the days run on past the month's end: 13-11-2026 is 1 Nov 0013 plus 2,025 days, 19 May 0019.
-    func knownDifferenceHeadlessWithBalance() throws {
+    /// With the dates written day first ("13-11-2026"), `Day(iso:)` would take the day for the year. A date that
+    /// isn't one written year first leaves the file to the guess too, which reads the day first: the same rows.
+    func headerlessWithBalanceGoesToTheGuess() throws {
         let text = """
         2026-11-13,PAYROLL NORTHWIND LOGISTICS,,2480.12,3480.12
         2026-12-01,RENT MAPLE COURT,1650.00,,1830.12
         2026-12-02,TFR-TO 9990001,200.00,,1630.12
         2026-12-04,STREAMING CO,16.99,,1613.13
         """
+        expect(refused(text), "the reader for files with no headings leaves it")
         let read = try BankFormats.readOrGuess(text)
-        expect(read.format == "Bank CSV without headings" && read.layout == nil && read.doubts.isEmpty, "\(read.format)")
-        expect(lines(read.rows) == [row(Day(2026, 11, 13), 248_012, "PAYROLL NORTHWIND LOGISTICS", account: "3480.12"),
-                                    row(Day(2026, 12, 1), -165_000, "RENT MAPLE COURT", account: "1830.12"),
-                                    row(Day(2026, 12, 2), -20_000, "TFR-TO 9990001", account: "1630.12"),
-                                    row(Day(2026, 12, 4), -1_699, "STREAMING CO", account: "1613.13")], "\(lines(read.rows))")
-
-        let right = [row(Day(2026, 11, 13), 248_012, "PAYROLL NORTHWIND LOGISTICS", balance: 348_012),
-                     row(Day(2026, 12, 1), -165_000, "RENT MAPLE COURT", balance: 183_012),
-                     row(Day(2026, 12, 2), -20_000, "TFR-TO 9990001", balance: 163_012),
-                     row(Day(2026, 12, 4), -1_699, "STREAMING CO", balance: 161_313)]
-        let guess = CSVMapping.guess(text)
-        expect(guess?.doubts.isEmpty == true && lines(guess?.mapping.rows(from: text) ?? []) == right, "the guess reads it right")
+        expect(read.format == "CSV" && read.layout?.debit == 2 && read.layout?.credit == 3 && read.layout?.balance == 4 && read.doubts.isEmpty,
+               "\(read.format) \(String(describing: read.layout)) \(read.doubts)")
+        expect(lines(read.rows) == withBalances, "\(lines(read.rows))")
 
         let dayFirst = text.replacingOccurrences(of: "2026-11-13", with: "13-11-2026").replacingOccurrences(of: "2026-12-01", with: "01-12-2026")
             .replacingOccurrences(of: "2026-12-02", with: "02-12-2026").replacingOccurrences(of: "2026-12-04", with: "04-12-2026")
+        expect(refused(dayFirst), "a date written day first isn't the reader's")
         let byDay = try BankFormats.readOrGuess(dayFirst)
-        expect(byDay.format == "Bank CSV without headings", byDay.format)
-        expect(byDay.rows.map(\.date) == [Day(19, 5, 19), Day(7, 6, 18), Day(8, 6, 17), Day(10, 6, 18)], "\(byDay.rows.map(\.date))")
-        let dayGuess = CSVMapping.guess(dayFirst)
-        expect(dayGuess?.mapping.dateOrder == .dayFirst && lines(dayGuess?.mapping.rows(from: dayFirst) ?? []) == right, "the guess reads it right")
+        expect(byDay.format == "CSV" && byDay.layout?.dateOrder == .dayFirst && byDay.doubts.isEmpty, "\(byDay.format) \(byDay.doubts)")
+        expect(lines(byDay.rows) == withBalances, "\(lines(byDay.rows))")
+
+        // Dropped on a new household's setup, each makes one account with the four rows and a balance of $1,613.13
+        // on 4 Dec, where it made four accounts with one row each.
+        for file in [text, dayFirst] {
+            var empty = Seed.blank(today: Day(2026, 12, 7))
+            empty.accounts = []
+            var draft = SetupDraft()
+            draft.drops = [SetupDraft.Drop(fileName: "download.csv", text: file)]
+            let built = draft.build(on: empty, today: Day(2026, 12, 7))
+            let account = built.data.accounts.first
+            expect(built.accounts.count == 1 && built.files.first?.problem == nil && built.data.transactions.count == 4, "\(built.accounts.map(\.name))")
+            expect(account?.balance == 161_313 && account?.balanceDate == Day(2026, 12, 4), "\(String(describing: account))")
+        }
     }
 
-    /// Known difference, see #194. No headings, dashed dates, one signed amount and a running balance. The reader
-    /// for files with no headings takes the signed amount for money out and the balance for money in, so each row
-    /// is its balance less its amount: $3,480.12 − $2,480.12 = +$1,000.00, $1,830.12 − (−$1,650.00) = +$3,480.12,
-    /// $1,630.12 − (−$200.00) = +$1,830.12, $1,613.13 − (−$16.99) = +$1,630.12.
-    ///
-    /// The right result, which the guess reads: the same four transactions and balances as with two money columns.
-    func knownDifferenceHeadlessSignedAmount() throws {
+    /// #194. No headings, dashed dates, one signed amount and a running balance. Money out and money in both filled
+    /// on a row, and a negative one, isn't the reader's layout, so the guess reads it: the signed amount, and the
+    /// balance moving by it ($3,480.12 − $1,650.00 = $1,830.12).
+    func headerlessSignedAmountGoesToTheGuess() throws {
         let text = """
         2026-11-13,PAYROLL NORTHWIND LOGISTICS,2480.12,3480.12
         2026-12-01,RENT MAPLE COURT,-1650.00,1830.12
         2026-12-02,TFR-TO 9990001,-200.00,1630.12
         2026-12-04,STREAMING CO,-16.99,1613.13
         """
+        expect(refused(text), "the reader for files with no headings leaves it")
         let read = try BankFormats.readOrGuess(text)
-        expect(read.format == "Bank CSV without headings" && read.doubts.isEmpty, read.format)
-        expect(lines(read.rows) == [row(Day(2026, 11, 13), 100_000, "PAYROLL NORTHWIND LOGISTICS", account: "Bank download"),
-                                    row(Day(2026, 12, 1), 348_012, "RENT MAPLE COURT", account: "Bank download"),
-                                    row(Day(2026, 12, 2), 183_012, "TFR-TO 9990001", account: "Bank download"),
-                                    row(Day(2026, 12, 4), 163_012, "STREAMING CO", account: "Bank download")], "\(lines(read.rows))")
-
-        let guess = CSVMapping.guess(text)
-        expect(guess?.mapping.amount == 2 && guess?.mapping.balance == 3 && guess?.mapping.amountFlipped == false && guess?.doubts.isEmpty == true,
-               "\(String(describing: guess?.mapping))")
-        expect(lines(guess?.mapping.rows(from: text) ?? []) == [row(Day(2026, 11, 13), 248_012, "PAYROLL NORTHWIND LOGISTICS", balance: 348_012),
-                                                                 row(Day(2026, 12, 1), -165_000, "RENT MAPLE COURT", balance: 183_012),
-                                                                 row(Day(2026, 12, 2), -20_000, "TFR-TO 9990001", balance: 163_012),
-                                                                 row(Day(2026, 12, 4), -1_699, "STREAMING CO", balance: 161_313)],
-               "the guess reads it right")
+        expect(read.format == "CSV" && read.layout?.amount == 2 && read.layout?.balance == 3 && read.layout?.amountFlipped == false && read.doubts.isEmpty,
+               "\(String(describing: read.layout)) \(read.doubts)")
+        expect(lines(read.rows) == withBalances, "\(lines(read.rows))")
     }
 
-    /// Known difference, see #194. No headings, dashed dates, and the signed amount second: date, amount, a dash,
-    /// the kind of transaction, the payee. The reader for files with no headings takes the amount for the
-    /// description, the dash and the kind for money out and in (neither a number, so $0.00), and the payee for the
-    /// account.
-    ///
-    /// The right result, which the guess reads: one account, coffee −$4.50, transfer −$200.00, rent −$1,650.00
-    /// and pay +$2,480.12, each described by its payee.
-    func knownDifferenceAmountInTheSecondColumn() throws {
+    /// #194. No headings, dashed dates, and the signed amount second: date, amount, a dash, the kind of transaction,
+    /// the payee. A number for a description isn't the reader's layout, so the guess reads it: coffee −$4.50,
+    /// transfer −$200.00, rent −$1,650.00 and pay +$2,480.12, each described by its payee.
+    func amountInTheSecondColumnGoesToTheGuess() throws {
         let text = """
         2026-12-04,-4.50,-,POS Purchase,COFFEE SHOP
         2026-12-02,-200.00,-,Transfer,TO SAVINGS 9990001
         2026-12-01,-1650.00,-,Bill Payment,RENT MAPLE COURT
         2026-11-13,2480.12,-,Payroll Deposit,NORTHWIND LOGISTICS
         """
+        expect(refused(text), "the reader for files with no headings leaves it")
         let read = try BankFormats.readOrGuess(text)
-        expect(read.format == "Bank CSV without headings", read.format)
-        expect(lines(read.rows) == [row(Day(2026, 12, 4), 0, "-4.50", account: "COFFEE SHOP"),
-                                    row(Day(2026, 12, 2), 0, "-200.00", account: "TO SAVINGS 9990001"),
-                                    row(Day(2026, 12, 1), 0, "-1650.00", account: "RENT MAPLE COURT"),
-                                    row(Day(2026, 11, 13), 0, "2480.12", account: "NORTHWIND LOGISTICS")], "\(lines(read.rows))")
-
-        let guess = CSVMapping.guess(text)
-        expect(guess?.mapping.amount == 1 && guess?.mapping.description == [4] && guess?.doubts.isEmpty == true, "\(String(describing: guess?.mapping))")
-        expect(lines(guess?.mapping.rows(from: text) ?? []) == [row(Day(2026, 12, 4), -450, "COFFEE SHOP"),
-                                                                 row(Day(2026, 12, 2), -20_000, "TO SAVINGS 9990001"),
-                                                                 row(Day(2026, 12, 1), -165_000, "RENT MAPLE COURT"),
-                                                                 row(Day(2026, 11, 13), 248_012, "NORTHWIND LOGISTICS")],
-               "the guess reads it right")
+        expect(read.format == "CSV" && read.layout?.amount == 1 && read.layout?.description == [4] && read.doubts.isEmpty, "\(String(describing: read.layout))")
+        expect(lines(read.rows) == [row(Day(2026, 12, 4), -450, "COFFEE SHOP"),
+                                    row(Day(2026, 12, 2), -20_000, "TO SAVINGS 9990001"),
+                                    row(Day(2026, 12, 1), -165_000, "RENT MAPLE COURT"),
+                                    row(Day(2026, 11, 13), 248_012, "NORTHWIND LOGISTICS")], "\(lines(read.rows))")
     }
 
-    /// Known difference, see #195. One amount column headed "Debit/Credit", with a minus on what went out, beside a
-    /// balance. The name has "debit" in it, so the guess takes it for a money-out column and reads every row as money
-    /// out, pay included, with nothing to ask. The French download, headed "Débit/Crédit", is read the same.
-    ///
-    /// The right result: pay +$2,480.12, rent −$1,650.00, transfer −$200.00, streaming −$16.99. The balance moves
-    /// by each signed amount: $3,480.12 − $1,650.00 = $1,830.12.
-    func knownDifferenceDebitCreditColumn() throws {
+    /// The reader's own files still go to it: a card number of digits alone in the fifth column is an account, not
+    /// an amount, and a money-out column with nothing in it is fine.
+    func headerlessReaderKeepsItsOwnFiles() throws {
+        let card = "2026-12-05,IRON GYM,42.00,,4500000000005560\n2026-11-20,PAYMENT THANK YOU,,500.00,4500000000005560\n"
+        let read = try BankFormats.readOrGuess(card)
+        expect(read.format == "Bank CSV without headings" && read.rows.map(\.amount) == [-4_200, 50_000], "\(read.format) \(lines(read.rows))")
+        let deposits = "2026-12-03,INTEREST PAID,,3.10\n2026-11-30,TRANSFER IN,,200.00\n"
+        expect(try BankFormats.readOrGuess(deposits).format == "Bank CSV without headings")
+    }
+
+    /// Files the reader for files with no headings would read wrong in part, so it leaves them, every row and not just
+    /// the first: an amount its own reading can't parse ("1 234.56" would come out $0.00), a row with its date written
+    /// another way (it would be passed over), and a fifth column of whole numbers that run with the amounts (a balance,
+    /// not an account; it was four accounts with one row each).
+    func headerlessReaderLeavesFilesItWouldMisread() throws {
+        let spaced = "2026-12-05,IRON GYM,42.00,,4500********5560\n2026-12-03,FURNITURE BARN,\"1 234.56\",,4500********5560\n"
+        expect(refused(spaced), "an amount with a space in it")
+        let mixed = "2026-12-05,IRON GYM,42.00,,4500********5560\n2026/12/03,FURNITURE BARN,1234.56,,4500********5560\n"
+        expect(refused(mixed), "a later row's date written with slashes")
+        let short = "2026-12-05,IRON GYM,42.00,,4500********5560\n2026-12-03,FURNITURE BARN,1234.56\n"
+        expect(refused(short), "a later row with three cells")
+        let whole = "2026-11-13,PAYROLL NORTHWIND,,2480,3480\n2026-12-01,RENT MAPLE COURT,1650,,1830\n2026-12-04,STREAMING CO,17,,1813\n"
+        expect(refused(whole), "whole-number balances")
+        // The guess wants amounts written with cents, so the file is refused rather than read with its balances as accounts.
+        var guessed = true
+        do { _ = try BankFormats.readOrGuess(whole) } catch ImportError.unrecognized { guessed = false }
+        expect(!guessed, "refused, not misread")
+    }
+
+    /// One amount column headed "Debit/Credit", with a minus on what went out, beside a balance (#195). A name with a
+    /// word each way is one column of signed amounts: pay +$2,480.12, rent −$1,650.00, transfer −$200.00, streaming
+    /// −$16.99, with nothing to ask. The balance moves by each signed amount: $3,480.12 − $1,650.00 = $1,830.12. The
+    /// French download, headed "Débit/Crédit", is read the same.
+    func debitCreditColumnIsSigned() throws {
         let text = """
         Date,Description,Debit/Credit,Balance
         2026-11-13,PAYROLL NORTHWIND,2480.12,3480.12
@@ -327,13 +341,14 @@ struct CSVReaderChoiceChecks {
         2026-12-02,TFR-TO 9990001,-200.00,1630.12
         2026-12-04,STREAMING CO,-16.99,1613.13
         """
-        let asRead = [row(Day(2026, 11, 13), -248_012, "PAYROLL NORTHWIND", balance: 348_012),
+        let signed = [row(Day(2026, 11, 13), 248_012, "PAYROLL NORTHWIND", balance: 348_012),
                       row(Day(2026, 12, 1), -165_000, "RENT MAPLE COURT", balance: 183_012),
                       row(Day(2026, 12, 2), -20_000, "TFR-TO 9990001", balance: 163_012),
                       row(Day(2026, 12, 4), -1_699, "STREAMING CO", balance: 161_313)]
         let read = try BankFormats.readOrGuess(text)
-        expect(read.format == "CSV" && read.layout?.debit == 2 && read.layout?.credit == nil && read.layout?.amount == nil, "\(String(describing: read.layout))")
-        expect(read.doubts.isEmpty && lines(read.rows) == asRead, "\(read.doubts) \(lines(read.rows))")
+        expect(read.format == "CSV" && read.layout?.amount == 2 && read.layout?.debit == nil && read.layout?.credit == nil
+               && read.layout?.balance == 3 && read.layout?.amountFlipped == false, "\(String(describing: read.layout))")
+        expect(read.doubts.isEmpty && lines(read.rows) == signed, "\(read.doubts) \(lines(read.rows))")
 
         let french = """
         Date;Description;Débit/Crédit;Solde
@@ -343,6 +358,21 @@ struct CSVReaderChoiceChecks {
         2026-12-04;STREAMING CO;-16,99;1 613,13
         """
         let fr = try BankFormats.readOrGuess(french)
-        expect(fr.layout?.separator == ";" && fr.layout?.debit == 2 && fr.doubts.isEmpty && lines(fr.rows) == asRead, "\(lines(fr.rows))")
+        expect(fr.layout?.separator == ";" && fr.layout?.amount == 2 && fr.layout?.balance == 3 && fr.doubts.isEmpty && lines(fr.rows) == signed, "\(lines(fr.rows))")
+
+        // Mostly money in: a positive amount could as well be a card's charge, and a balance that rises with it a
+        // card's balance owed, so which way the amounts go is asked, as for any single column. The file isn't misread.
+        let depositHeavy = "Date,Description,Debit/Credit,Balance\n2026-11-13,PAYROLL NORTHWIND,2480.12,3480.12\n"
+            + "2026-11-20,REFUND BOOK NOOK,100.00,3580.12\n2026-12-01,RENT MAPLE COURT,-1650.00,1930.12\n"
+        let heavy = try BankFormats.readOrGuess(depositHeavy)
+        expect(heavy.layout?.amount == 2 && heavy.doubts == [.sign], "\(String(describing: heavy.layout)) \(heavy.doubts)")
+
+        // "Withdrawals/Deposits" is the same, and a column of each way, named one way each, is still a pair.
+        let both = text.replacingOccurrences(of: "Debit/Credit", with: "Withdrawals / Deposits")
+        let byBoth = try BankFormats.readOrGuess(both)
+        expect(byBoth.layout?.amount == 2 && byBoth.doubts.isEmpty && lines(byBoth.rows) == signed, "\(lines(byBoth.rows))")
+        let pair = "Date,Description,Debit,Credit,Balance\n2026-11-13,PAYROLL NORTHWIND,,2480.12,3480.12\n2026-12-01,RENT MAPLE COURT,1650.00,,1830.12\n"
+        let byPair = try BankFormats.readOrGuess(pair)
+        expect(byPair.layout?.debit == 2 && byPair.layout?.credit == 3 && byPair.rows.map(\.amount) == [248_012, -165_000], "\(String(describing: byPair.layout))")
     }
 }
