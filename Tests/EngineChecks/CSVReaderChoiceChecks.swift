@@ -310,6 +310,25 @@ struct CSVReaderChoiceChecks {
         expect(try BankFormats.readOrGuess(deposits).format == "Bank CSV without headings")
     }
 
+    /// Files the reader for files with no headings would read wrong in part, so it leaves them, every row and not just
+    /// the first: an amount its own reading can't parse ("1 234.56" would come out $0.00), a row with its date written
+    /// another way (it would be passed over), and a fifth column of whole numbers that run with the amounts (a balance,
+    /// not an account; it was four accounts with one row each).
+    func headerlessReaderLeavesFilesItWouldMisread() throws {
+        let spaced = "2026-12-05,IRON GYM,42.00,,4500********5560\n2026-12-03,FURNITURE BARN,\"1 234.56\",,4500********5560\n"
+        expect(refused(spaced), "an amount with a space in it")
+        let mixed = "2026-12-05,IRON GYM,42.00,,4500********5560\n2026/12/03,FURNITURE BARN,1234.56,,4500********5560\n"
+        expect(refused(mixed), "a later row's date written with slashes")
+        let short = "2026-12-05,IRON GYM,42.00,,4500********5560\n2026-12-03,FURNITURE BARN,1234.56\n"
+        expect(refused(short), "a later row with three cells")
+        let whole = "2026-11-13,PAYROLL NORTHWIND,,2480,3480\n2026-12-01,RENT MAPLE COURT,1650,,1830\n2026-12-04,STREAMING CO,17,,1813\n"
+        expect(refused(whole), "whole-number balances")
+        // The guess wants amounts written with cents, so the file is refused rather than read with its balances as accounts.
+        var guessed = true
+        do { _ = try BankFormats.readOrGuess(whole) } catch ImportError.unrecognized { guessed = false }
+        expect(!guessed, "refused, not misread")
+    }
+
     /// One amount column headed "Debit/Credit", with a minus on what went out, beside a balance (#195). A name with a
     /// word each way is one column of signed amounts: pay +$2,480.12, rent −$1,650.00, transfer −$200.00, streaming
     /// −$16.99, with nothing to ask. The balance moves by each signed amount: $3,480.12 − $1,650.00 = $1,830.12. The

@@ -147,21 +147,30 @@ public enum BankFormats {
     /// never kept as an account's import key.
     static let headerlessUnnamed = "Bank download"
 
-    /// Whether a file with no headings is laid out the way `headerless` reads it, row by row: a real date written
-    /// year first, words for the description, money out and money in with at most one of them filled and neither
-    /// negative, and in a fifth column, if any, the account, which isn't an amount. A file laid out another way (a
-    /// running balance, one signed amount, the day first) is left to the guess, which reads each of those right.
+    /// Whether a file with no headings is laid out the way `headerless` reads it, every row of it: a real date
+    /// written year first, words for the description, money out and money in with at most one of them filled and
+    /// neither negative, and in a fifth column, if any, the account, which isn't an amount or a running balance. A
+    /// file laid out another way (a running balance, one signed amount, the day first) is left to the guess, which
+    /// reads each of those right. So is one with any row the reader would pass over or misread.
     static func fitsHeaderless(_ table: [[String]]) -> Bool {
         func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespaces) }
-        // Whether a money cell is filled: nil when it holds something other than an amount that isn't negative.
-        func money(_ s: String) -> Bool? { trimmed(s).isEmpty ? false : CSVText.number(s).flatMap { $0.cents >= 0 ? true : nil } }
-        let rows = table.filter { $0.count >= 4 && Day(iso: $0[0]) != nil }
-        return !rows.isEmpty && rows.allSatisfy { r in
+        // A money cell as the reader reads it: 0 when empty, nil when it holds anything but an amount that isn't negative.
+        func money(_ s: String) -> Cents? { trimmed(s).isEmpty ? 0 : Money.parse(s).flatMap { $0 >= 0 ? $0 : nil } }
+        var amounts: [Cents?] = [], fifths: [String] = []
+        for r in table {
             // `Day(iso:)` takes any three numbers split by dashes; a real date reads the same as one.
-            guard r.count <= 5, let day = Day(iso: r[0]), CSVText.day(r[0]) == day, CSVText.number(r[1]) == nil,
-                  let out = money(r[2]), let into = money(r[3]), !(out && into) else { return false }
-            return r.count < 5 || CSVText.number(r[4]).map { $0.decimals != 2 } ?? true
+            guard (4...5).contains(r.count), let day = Day(iso: r[0]), CSVText.day(r[0]) == day, CSVText.number(r[1]) == nil,
+                  let out = money(r[2]), let into = money(r[3]), out == 0 || into == 0 else { return false }
+            amounts.append(into - out)
+            let fifth = r.count == 5 ? trimmed(r[4]) : ""
+            // An account is a name or a number, never an amount with a decimal point.
+            if let n = CSVText.number(fifth), n.decimals > 0 { return false }
+            fifths.append(fifth)
         }
+        guard !amounts.isEmpty else { return false }
+        // Whole numbers that run with the amounts are a balance, not an account.
+        let numbers = fifths.map { CSVText.amount($0) }
+        return numbers.contains(nil) || CSVMapping.run(amounts, numbers, oldestFirst: nil) == nil
     }
 
     /// No headings: 2026-12-04,COFFEE SHOP,12.00,,4000********1234  (debit = charge, credit = payment)

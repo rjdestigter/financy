@@ -124,6 +124,7 @@ run("CSVReaderChoiceChecks.headerlessWithBalanceGoesToTheGuess") { try CSVReader
 run("CSVReaderChoiceChecks.headerlessSignedAmountGoesToTheGuess") { try CSVReaderChoiceChecks().headerlessSignedAmountGoesToTheGuess() }
 run("CSVReaderChoiceChecks.amountInTheSecondColumnGoesToTheGuess") { try CSVReaderChoiceChecks().amountInTheSecondColumnGoesToTheGuess() }
 run("CSVReaderChoiceChecks.headerlessReaderKeepsItsOwnFiles") { try CSVReaderChoiceChecks().headerlessReaderKeepsItsOwnFiles() }
+run("CSVReaderChoiceChecks.headerlessReaderLeavesFilesItWouldMisread") { try CSVReaderChoiceChecks().headerlessReaderLeavesFilesItWouldMisread() }
 run("CSVReaderChoiceChecks.debitCreditColumnIsSigned") { try CSVReaderChoiceChecks().debitCreditColumnIsSigned() }
 run("StatementAccountChecks.fromAStatementThatSaysWhatItIs") { try StatementAccountChecks().fromAStatementThatSaysWhatItIs() }
 run("StatementAccountChecks.starredOutCards") { StatementAccountChecks().starredOutCards() }
