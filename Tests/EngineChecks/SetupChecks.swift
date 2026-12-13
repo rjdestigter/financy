@@ -218,11 +218,13 @@ struct SetupChecks {
         // Lowest once hydro is paid, and it stays there until pay lands.
         expect(forecast.tightest.day == Day(2026, 12, 12) && forecast.relief == Day(2026, 12, 18), "tightest on \(forecast.tightest.day)")
         // The card is taken as paid in full from chequing, on the day its statement shows it was paid: the 20th,
-        // a Sunday, so the Friday before, the day pay lands.
+        // a Sunday, so the Friday before, the day pay lands. That pays the statement that closed Sun 29 Nov: the
+        // $1,286.44 owed less what's been bought since (Furniture $1,234.56 and Gym $42.00), so $9.88. The two
+        // purchases are on the statement closing Tue 29 Dec, due Wed 20 Jan, after the forecast's 43 days.
         expect(forecast.unpaidCards.isEmpty, "\(forecast.unpaidCards)")
         expect(data.accounts[1].cardHabit == .statementInFull(statementDay: 29, dueDay: 20) && data.accounts[1].paidFrom == built.accounts[0].id)
         let day: (Day) -> Cents = { d in forecast.days.first { $0.day == d }?.balance ?? 0 }
-        expect(day(Day(2026, 12, 18)) - day(Day(2026, 12, 17)) == 248_012 - 128_644, "\(day(Day(2026, 12, 18)) - day(Day(2026, 12, 17)))")
+        expect(day(Day(2026, 12, 18)) - day(Day(2026, 12, 17)) == 248_012 - 988, "\(day(Day(2026, 12, 18)) - day(Day(2026, 12, 17)))")
 
         // Nothing kept: only the card's payment moves the line; with that left out too, it's flat, and it says so.
         // Nothing made: the profile keeps its starting account.

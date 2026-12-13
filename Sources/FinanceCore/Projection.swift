@@ -346,44 +346,81 @@ public enum ProjectionEngine {
         // 3. Credit card payments follow each card's habit.
         for card in data.accounts where card.kind == .creditCard {
             guard let payer = card.paidFrom, let habit = card.cardHabit else { continue }
-            let charges = items.filter { $0.accountID == card.id && $0.amount < 0 }
-            let owing = -min(start[card.id] ?? card.balance, 0)
+            // Charges and credits still to come on the card. A credit (a refund, cash back, a transfer you've
+            // scheduled into it) comes off what's paid, as does a balance in credit today.
+            let moves = items.compactMap { it -> ProjectedItem? in
+                if it.accountID == card.id { return it.amount != 0 ? it : nil }
+                guard it.toAccountID == card.id, it.amount != 0 else { return nil }
+                var m = it
+                m.amount = -it.amount
+                return m
+            }
+            let balance = start[card.id] ?? card.balance
             switch habit {
             case .payAsYouGo(let lag):
-                if owing > 0 {
+                var credit = max(balance, 0)
+                if balance < 0 {
                     let d = cal.adjust(today.adding(days: lag), .after, .bank)
-                    items.append(cardPayment(card, payer, d, owing, "Pays off today's balance"))
+                    items.append(cardPayment(card, payer, d, -balance, "Pays off today's balance"))
                 }
-                for c in charges {
-                    let d = cal.adjust(c.date.adding(days: lag), .after, .bank)
-                    guard d <= through else { continue }
-                    items.append(cardPayment(card, payer, d, -c.amount, "Covers \(c.name.lowercased())"))
+                // In order, a credit first on a day: each comes off the next charge.
+                for m in moves.sorted(by: { ($0.date, $0.amount > 0 ? 0 : 1, $0.id) < ($1.date, $1.amount > 0 ? 0 : 1, $1.id) }) {
+                    if m.amount > 0 { credit += m.amount; continue }
+                    let used = min(credit, -m.amount)
+                    credit -= used
+                    let d = cal.adjust(m.date.adding(days: lag), .after, .bank)
+                    guard -m.amount > used, d <= through else { continue }
+                    let less = used > 0 ? ", less \(Money.format(used)) in credit" : ""
+                    items.append(cardPayment(card, payer, d, -m.amount - used, "Covers \(m.name.lowercased())\(less)"))
                 }
             case .statementInFull(let stmtDay, let dueDay):
-                // Group charges by statement period; pay each on the following due date.
+                // Group charges and credits by statement period; pay each on the following due date.
                 func statementDate(after d: Day) -> Day {
                     var s = Day(d.year, d.month, min(stmtDay, Day.daysIn(d.year, d.month)))
                     if s < d { s = s.adding(months: 1) }
                     return s
                 }
-                func dueDate(after s: Day) -> Day {
+                // The due date itself, before it moves to a business day.
+                func statedDue(after s: Day) -> Day {
                     var x = Day(s.year, s.month, min(dueDay, Day.daysIn(s.year, s.month)))
                     if x <= s { x = Day(s.adding(months: 1).year, s.adding(months: 1).month, min(dueDay, Day.daysIn(s.adding(months: 1).year, s.adding(months: 1).month))) }
-                    return cal.adjust(x, .before, .bank)
+                    return x
                 }
-                if owing > 0 {
-                    // Treat what's owed now as the current statement.
-                    let firstStmt = statementDate(after: today)
-                    let lastStmt = firstStmt.adding(months: -1)
-                    let due = dueDate(after: lastStmt) >= today ? dueDate(after: lastStmt) : dueDate(after: firstStmt)
-                    items.append(cardPayment(card, payer, due, owing, "Pays the current statement"))
+                func dueDate(after s: Day) -> Day { cal.adjust(statedDue(after: s), .before, .bank) }
+                let firstStmt = statementDate(after: today)
+                let before = firstStmt.adding(months: -1)
+                let lastStmt = Day(before.year, before.month, min(stmtDay, Day.daysIn(before.year, before.month)))
+                // What's owed now splits at the last statement. What was owed when it closed, less what's been paid
+                // or credited since, is the current statement. Purchases recorded since go on the next one. A balance
+                // already includes what's dated on or before its day, so every recorded entry since the close is in
+                // today's balance.
+                let since = data.transactions.filter { $0.accountID == card.id && $0.date > lastStmt && $0.date <= today }
+                let atClose = balance - since.reduce(0) { $0 + $1.amount }
+                let creditedSince = since.reduce(0) { $0 + max($1.amount, 0) }
+                // Credits still to come after a statement closes, up to the day it's paid, come off its payment too.
+                func creditsComing(after s: Day, through d: Day) -> Cents {
+                    moves.reduce(0) { $1.date > s && $1.date <= d ? $0 + max($1.amount, 0) : $0 }
                 }
+                let currentDue = max(dueDate(after: lastStmt), today)
+                var current = max(-atClose - creditedSince - creditsComing(after: lastStmt, through: currentDue), 0)
+                // It's still due on the last statement's due date until that date itself has gone by, even when it
+                // moved back to a business day before today. After that it's part of the next statement.
+                if current > 0 && statedDue(after: lastStmt) < today { current = 0 }
+                if current > 0 { items.append(cardPayment(card, payer, currentDue, current, "Pays the current statement")) }
+                // Each statement after that: the balance when it closes, what's left over from the one before
+                // included, credit carried forward, less credits before it's paid. One that's in credit or at zero
+                // isn't paid.
                 var byStatement: [Day: Cents] = [:]
-                for c in charges { byStatement[statementDate(after: c.date), default: 0] += -c.amount }
-                for (s, total) in byStatement {
-                    let d = dueDate(after: s)
-                    guard d <= through else { continue }
-                    items.append(cardPayment(card, payer, d, total, "Pays the statement closing \(s.short)"))
+                for m in moves { byStatement[statementDate(after: m.date), default: 0] += m.amount }
+                var running = balance + current
+                for s in Set(byStatement.keys).union([firstStmt]).sorted() {
+                    running += byStatement[s] ?? 0
+                    guard running < 0 else { continue }
+                    // A due date moved back to a business day can be before today when the statement closes today.
+                    let d = max(dueDate(after: s), today)
+                    let pay = max(-running - creditsComing(after: s, through: d), 0)
+                    if pay > 0 && d <= through { items.append(cardPayment(card, payer, d, pay, "Pays the statement closing \(s.short)")) }
+                    running += pay
                 }
             }
         }

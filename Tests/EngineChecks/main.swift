@@ -455,11 +455,14 @@ run("CardForecastChecks.purchasesAfterTheCloseGoOnTheNextStatement") { CardForec
 run("CardForecastChecks.payAsYouGo") { CardForecastChecks().payAsYouGo() }
 run("CardForecastChecks.statementAndDueDaysAtMonthEnds") { CardForecastChecks().statementAndDueDaysAtMonthEnds() }
 run("CardForecastChecks.dueDateOnAWeekendOrHoliday") { CardForecastChecks().dueDateOnAWeekendOrHoliday() }
+run("CardForecastChecks.statementClosingTodayDueBeforeToday") { CardForecastChecks().statementClosingTodayDueBeforeToday() }
 run("CardForecastChecks.twoCardsFromOneAccount") { CardForecastChecks().twoCardsFromOneAccount() }
 run("CardForecastChecks.cardWithNoHabitIsLeftOut") { CardForecastChecks().cardWithNoHabitIsLeftOut() }
-run("CardForecastChecks.knownDifferenceInFullPaysTodaysWholeBalance") { CardForecastChecks().knownDifferenceInFullPaysTodaysWholeBalance() }
-run("CardForecastChecks.knownDifferenceCreditsNeverReduceWhatsPaid") { CardForecastChecks().knownDifferenceCreditsNeverReduceWhatsPaid() }
-run("CardForecastChecks.knownDifferenceDueDateMovedBeforeToday") { CardForecastChecks().knownDifferenceDueDateMovedBeforeToday() }
+run("CardForecastChecks.inFullSplitsAtTheLastStatement") { CardForecastChecks().inFullSplitsAtTheLastStatement() }
+run("CardForecastChecks.creditsReduceWhatsPaid") { CardForecastChecks().creditsReduceWhatsPaid() }
+run("CardForecastChecks.transferIntoACardIsACredit") { CardForecastChecks().transferIntoACardIsACredit() }
+run("CardForecastChecks.creditBeforeTheDueDateComesOffThatStatement") { CardForecastChecks().creditBeforeTheDueDateComesOffThatStatement() }
+run("CardForecastChecks.dueDateMovedBeforeTodayIsPaidToday") { CardForecastChecks().dueDateMovedBeforeTodayIsPaidToday() }
 run("ProfileTests.listCreateSwitchRemove") { ProfileTests().listCreateSwitchRemove() }
 run("ProfileTests.nothingOfYours") { ProfileTests().nothingOfYours() }
 run("ProfileTests.demoIsRealistic") { ProfileTests().demoIsRealistic() }
