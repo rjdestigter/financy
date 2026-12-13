@@ -56,19 +56,40 @@ extension PayStory {
         public var before: Double { fromStatements + fromForecasts }
     }
 
+    /// The stub's lines for "Show the math": with a CPP2 line at nothing after CPP's when CPP2 starts later this year,
+    /// so its box can say when.
+    public var mathLines: [ForecastWorking.Line] {
+        var lines = working.lines
+        if !lines.contains(where: { $0.kind == .cpp2 }), contribution(.cpp2)?.starts != nil {
+            let line = ForecastWorking.Line(name: working.employment == .quebec ? "QPP2" : "CPP2", kind: .cpp2, amount: 0, note: "not yet this year")
+            lines.insert(line, at: (lines.firstIndex { $0.kind == .cpp }).map { $0 + 1 } ?? lines.count)
+        }
+        return lines
+    }
+
     /// How this pay's CPP, CPP2 or EI is worked out; nil for any other kind.
     public func contribution(_ kind: PayItemKind) -> Contribution? {
         guard [.cpp, .cpp2, .ei].contains(kind) else { return nil }
         let s = working.statutory, pay = working.pay, y = working.yearToDate
-        let amount = pay.total(kind)
-        let i = year.firstIndex { $0.scheduled == scheduled && !$0.isStatement } ?? year.count
-        let paidBefore = PayrollEngine.d(kind == .cpp ? y.cpp : kind == .cpp2 ? y.cpp2 : y.ei)
-        let onStatements = PayrollEngine.d(year[..<i].filter(\.isStatement).reduce(0) { $0 + $1.pay.total(kind) })
         let (base, less, rate, uncapped, max, left): (Double, Double, Double, Double, Double, Double) = switch kind {
         case .cpp: (s.pensionable, s.cppExemption, s.cppRate, s.cppUncapped, s.cppMax, s.cppLeft)
         case .cpp2: (s.cpp2Earnings, 0, s.cpp2Rate, s.cpp2Earnings * s.cpp2Rate, s.cpp2Max, s.cpp2Left)
         default: (s.insurable, 0, s.eiRate, s.eiRate * s.insurable, s.eiMax, s.eiLeft)
         }
+        let amount = pay.total(kind)
+        let i = year.firstIndex { $0.scheduled == scheduled && !$0.isStatement } ?? year.count
+        let paidBefore = PayrollEngine.d(kind == .cpp ? y.cpp : kind == .cpp2 ? y.cpp2 : y.ei)
+        // The year as payroll counts it, pay by pay: a statement's own year-to-date figures win over the sum before it.
+        var run = PayYearToDate(), onStatements = 0.0, reaches: Day?
+        func value(_ y: PayYearToDate) -> Double { PayrollEngine.d(kind == .cpp ? y.cpp : kind == .cpp2 ? y.cpp2 : y.ei) }
+        for (j, p) in year.enumerated() {
+            run.add(p.pay)
+            if j < i, p.isStatement { onStatements = value(run) }
+            // The pay that reaches the maximum; a later pay that still takes some means it wasn't reached there.
+            if let r = reaches, p.pay.payDate > r, p.pay.total(kind) > 0 { reaches = nil }
+            if reaches == nil, value(run) >= max - 0.005, p.pay.total(kind) > 0 { reaches = p.pay.payDate }
+        }
+        let yearTotal = value(run)
         let how: Contribution.How = left < 0.005 ? .done : uncapped < 0.005 ? .nothing
             : PayrollEngine.c(uncapped) > amount ? .rest : .sum
         // The base part to the cent (what counts at its rate, or its share of what was left), the enhanced part the
@@ -80,18 +101,12 @@ extension PayStory {
             parts = [.init(rate: s.cppBaseRate, amount: basePart, enhanced: false),
                      .init(rate: s.cppRate - s.cppBaseRate, amount: amount - basePart, enhanced: true)]
         }
-        // The pay whose running total reaches the maximum, this pay's year's pays in order.
-        var total: Cents = 0, reaches: Day?
-        for p in year {
-            total += p.pay.total(kind)
-            if p.pay.total(kind) > 0, PayrollEngine.d(total) >= max - 0.005 { reaches = p.pay.payDate; break }
-        }
         let starts = amount > 0 ? nil : year[i...].dropFirst().first { $0.pay.total(kind) > 0 }?.pay.payDate
         let t = PayrollTables.withholding(on: pay.payDate, working.employment)
         return Contribution(kind: kind, payDate: pay.payDate, how: how, amount: amount, base: base, less: less, rate: rate, parts: parts, uncapped: uncapped,
                             max: max, left: left, fromStatements: min(onStatements, paidBefore),
                             fromForecasts: Swift.max(0, paidBefore - onStatements),
-                            yearTotal: PayrollEngine.d(year.reduce(0) { $0 + $1.pay.total(kind) }), reachesMax: reaches, starts: starts,
+                            yearTotal: yearTotal, reachesMax: reaches, starts: starts,
                             floor: kind == .cpp2 ? s.ympe : 0,
                             ceiling: kind == .cpp ? s.ympe : kind == .cpp2 ? s.yampe : (s.eiRate > 0 ? s.eiMax / s.eiRate : 0),
                             yearExemption: kind == .cpp ? t.cppExemption : 0, periods: s.periods)

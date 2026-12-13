@@ -49,6 +49,32 @@ struct ContributionChecks {
                "before Dec 31: EI \(ei.fromStatements) on statements, \(ei.fromForecasts) forecast")
     }
 
+    /// A statement's own year-to-date figures count for the year, not just its amounts: $2,000 of CPP on a statement
+    /// that took $150 of it is $2,000 on statements, none forecast.
+    func statementsYearToDate() throws {
+        let o = OneTimePayChecks()
+        var d = try o.filed()
+        var nov = o.pay(Day(2026, 11, 13), [("Regular", 300_000)], tax: 60_000)
+        nov.items += [PayItem(name: "CPP", kind: .cpp, amount: 15_000, yearToDate: 200_000),
+                      PayItem(name: "EI", kind: .ei, amount: 4_900, yearToDate: 60_000)]
+        nov.net -= 19_900
+        try o.file(nov, in: &d)
+        guard let s = p.story(d, paid: Day(2026, 11, 30)), let cpp = s.contribution(.cpp), let ei = s.contribution(.ei)
+        else { return expect(false, "Nov 30's CPP and EI") }
+        expect(cpp.fromStatements == 2_000 && cpp.fromForecasts == 0 && ei.fromStatements == 600,
+               "the statement's year to date: CPP \(cpp.fromStatements) + \(cpp.fromForecasts), EI \(ei.fromStatements)")
+        expect(cpp.yearTotal >= 2_000 + PayrollEngine.d(cpp.amount), "the year counts from the statement's figure: \(cpp.yearTotal)")
+    }
+
+    /// Before CPP2 starts, "Show the math" has its line at nothing, after CPP's, so its box can say when it starts.
+    func cpp2LineBeforeItStarts() {
+        let d = Demo.make(today: p.today)
+        guard let s = p.story(d, paid: Day(2027, 1, 15)) else { return expect(false, "Jan 15's story") }
+        let kinds = s.mathLines.map(\.kind)
+        expect(!s.working.lines.contains { $0.kind == .cpp2 } && kinds.firstIndex(of: .cpp2) == kinds.firstIndex(of: .cpp).map { $0 + 1 }
+               && s.mathLines.first { $0.kind == .cpp2 }?.amount == 0, "a CPP2 line after CPP's: \(kinds)")
+    }
+
     /// Pay under the part of each pay CPP skips takes no CPP, and says why.
     func underTheExemption() {
         let d = p.plainJob([SalaryStep(from: Day(2026, 1, 1), gross: 12_000)])

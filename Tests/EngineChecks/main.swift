@@ -288,6 +288,8 @@ run("ContributionChecks.firstPayOfTheYear") { ContributionChecks().firstPayOfThe
 run("ContributionChecks.reachingTheMaximum") { ContributionChecks().reachingTheMaximum() }
 run("ContributionChecks.statementsAndForecasts") { ContributionChecks().statementsAndForecasts() }
 run("ContributionChecks.underTheExemption") { ContributionChecks().underTheExemption() }
+run("ContributionChecks.statementsYearToDate") { try ContributionChecks().statementsYearToDate() }
+run("ContributionChecks.cpp2LineBeforeItStarts") { ContributionChecks().cpp2LineBeforeItStarts() }
 run("RaiseChecks.recordsOnlyAfterTheStatements") { RaiseChecks().recordsOnlyAfterTheStatements() }
 run("RaiseChecks.forecastFromTheRaise") { RaiseChecks().forecastFromTheRaise() }
 run("RaiseChecks.statementsTakeOver") { try RaiseChecks().statementsTakeOver() }
