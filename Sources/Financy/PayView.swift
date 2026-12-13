@@ -72,14 +72,17 @@ struct PayView: View {
         let today = store.today
         let rule = store.data.rule(p.ruleID)
         let horizon = max(today, rule?.schedule.start ?? today).adding(months: 14)
-        let all = store.data.allPays(of: p, through: max(horizon, Day(today.year + 1, 12, 31)))
-        let coming = all.filter { !$0.isStatement && $0.pay.payDate >= today }.map(\.pay).sorted { $0.payDate < $1.payDate }
+        // Keyed by the day each is scheduled for, which tells two pays moved onto the same business day apart.
+        let scheduled = store.data.pays(of: p, through: max(horizon, Day(today.year + 1, 12, 31)))
+            .filter { !$0.value.isStatement && $0.value.pay.payDate >= today }.map { (day: $0.key, pay: $0.value.pay) }
+            .sorted { ($0.pay.payDate, $0.day) < ($1.pay.payDate, $1.day) }
+        let coming = scheduled.map(\.pay)
         // A job that hasn't started yet: its taxes are from the year it starts, not this one.
         let starts = rule.map(\.schedule.start).flatMap { $0 > today && p.statements.isEmpty ? $0 : nil }
         let taxYears = starts.map { [$0.year, $0.year + 1] } ?? [today.year, today.year + 1]
         let y = year.flatMap { taxYears.contains($0) ? $0 : nil } ?? taxYears[0]
         let est = store.data.taxEstimate(year: y)
-        let thisYear = all.filter { $0.isStatement && $0.pay.payDate.year == today.year }.map(\.pay)
+        let thisYear = p.statements.filter { $0.payDate.year == today.year }
         let others = store.data.jobs.count > 1
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 3) {
@@ -123,10 +126,10 @@ struct PayView: View {
                     Text(rule == nil ? "Choose the scheduled item this pay is deposited by, above." : "No pays ahead: the job has ended, or it has no gross pay yet.")
                         .font(Typo.secondary).foregroundStyle(Palette.mute).padding(.vertical, 10)
                 }
-                ForEach(Array(coming.prefix(10).enumerated()), id: \.offset) { i, s in
+                ForEach(Array(scheduled.prefix(10).enumerated()), id: \.offset) { i, row in
                     let before = i > 0 ? coming[i - 1] : thisYear.max { $0.payDate < $1.payDate }
-                    payRow(s, note: change(from: before, to: s), opens: .forecast(s.payDate))
-                    if open == .forecast(s.payDate), let w = store.data.payWorking(of: p, on: s.payDate) { forecastDetail(w) }
+                    payRow(row.pay, note: change(from: before, to: row.pay), opens: .forecast(row.day))
+                    if open == .forecast(row.day), let w = store.data.payWorking(of: p, scheduled: row.day) { forecastDetail(w) }
                 }
             }
         }
@@ -269,7 +272,8 @@ struct PayView: View {
             ("Taxable benefits, not paid to you", w.lines.filter { $0.kind == .benefit }),
             ("Taken off", w.lines.filter(\.kind.isDeduction))
         ].filter { !$0.1.isEmpty }
-        let cppDone = w.lines.contains { $0.kind == .cpp && $0.base == nil }
+        // Only once the maximum was paid before this pay: the pay that reaches it still takes enhanced CPP off.
+        let cppDone = w.statutory.cppLeft == 0
         VStack(alignment: .leading, spacing: 0) {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 7) {
                 ForEach(groups, id: \.0) { g in
@@ -319,7 +323,8 @@ struct PayView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Group {
                 if let b = l.base {
-                    Text(Money.format(b) + (l.less.map { " − \(Money.format($0))" } ?? ""))
+                    // The exemption comes off before the rate: (pay − exemption) × rate.
+                    Text(l.less.map { "(\(Money.format(b)) − \(Money.format($0)))" } ?? Money.format(b))
                 } else { Text("") }
             }
             .font(Typo.body).monospacedDigit().foregroundStyle(Palette.mute).frame(width: 170, alignment: .trailing)

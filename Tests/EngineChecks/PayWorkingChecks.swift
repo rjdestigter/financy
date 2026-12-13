@@ -11,6 +11,13 @@ struct PayWorkingChecks {
             && a.items.map { "\($0.name)|\($0.kind)|\($0.amount)" } == b.items.map { "\($0.name)|\($0.kind)|\($0.amount)" }
     }
 
+    /// The stub for a coming pay the way the Pay screen opens it: by the day it's scheduled for.
+    func stub(_ d: AppData, _ p: PayrollProfile, _ row: PayStatement) -> ForecastWorking? {
+        let days = d.pays(of: p, through: row.payDate.adding(days: 10)).filter { !$0.value.isStatement && $0.value.pay.payDate == row.payDate }.map(\.key)
+        expect(days.count == 1, "one pay scheduled for the row paid \(row.payDate)")
+        return days.first.flatMap { d.payWorking(of: p, scheduled: $0) }
+    }
+
     func forecasts(_ d: AppData, _ p: PayrollProfile, through: Day) -> [PayStatement] {
         d.allPays(of: p, through: through).filter { !$0.isStatement && $0.pay.payDate >= today }.map(\.pay).sorted { $0.payDate < $1.payDate }
     }
@@ -23,7 +30,7 @@ struct PayWorkingChecks {
         let rows = forecasts(d, p, through: Day(2027, 12, 31))
         expect(rows.count >= 20, "a year of forecast pays: \(rows.count)")
         for row in rows {
-            guard let w = d.payWorking(of: p, on: row.payDate) else { expect(false, "a stub for \(row.payDate)"); continue }
+            guard let w = stub(d, p, row) else { expect(false, "a stub for \(row.payDate)"); continue }
             expect(same(w.pay, row), "the stub is the row's pay on \(row.payDate)")
             expect(w.pay.net == w.pay.gross - w.pay.deductions, "net is gross less what's taken off")
             expect(w.lines.allSatisfy { !$0.note.isEmpty }, "every line explained on \(row.payDate): \(w.lines.filter { $0.note.isEmpty }.map(\.name))")
@@ -36,10 +43,12 @@ struct PayWorkingChecks {
         let scheduled = d.pays(of: p, through: Day(2027, 12, 31)).filter { !$0.value.isStatement && $0.key >= today }
         let moved = scheduled.filter { $0.key != $0.value.pay.payDate }
         expect(!moved.isEmpty, "the demo has a pay moved off a weekend")
-        for m in moved { expect(d.payWorking(of: p, on: m.value.pay.payDate) != nil, "a moved pay's stub, on \(m.value.pay.payDate)") }
-        expect(d.payWorking(of: p, on: Day(2027, 1, 3)) == nil, "no stub on a day without a pay")
+        for m in moved {
+            expect(d.payWorking(of: p, scheduled: m.key)?.pay.payDate == m.value.pay.payDate, "a moved pay's stub, paid \(m.value.pay.payDate)")
+        }
+        expect(d.payWorking(of: p, scheduled: Day(2027, 1, 3)) == nil, "no stub on a day without a pay")
         let statement = p.statements.max { $0.payDate < $1.payDate }!
-        expect(d.payWorking(of: p, on: statement.payDate) == nil, "no projected stub for a pay with its statement")
+        expect(d.payWorking(of: p, scheduled: statement.payDate) == nil, "no projected stub for a pay with its statement")
     }
 
     /// The income tax note's parts give the taxable income it says, and its two taxes give the line.
@@ -47,7 +56,7 @@ struct PayWorkingChecks {
         let d = Demo.make(today: today)
         let p = d.payroll!
         for row in forecasts(d, p, through: Day(2027, 6, 30)) {
-            guard let w = d.payWorking(of: p, on: row.payDate) else { continue }
+            guard let w = stub(d, p, row) else { continue }
             let s = w.statutory
             func sum(_ f: (ForecastWorking.Line) -> Bool) -> Double { Double(w.lines.filter(f).reduce(0) { $0 + $1.amount }) / 100 }
             let gross = sum { $0.kind == .earning }, benefits = sum { $0.kind == .benefit }
@@ -88,7 +97,7 @@ struct PayWorkingChecks {
         let d = Demo.make(today: today)
         let p = d.payroll!
         let year = forecasts(d, p, through: Day(2027, 12, 31)).filter { $0.payDate.year == 2027 }
-        let stubs = year.compactMap { d.payWorking(of: p, on: $0.payDate) }
+        let stubs = year.compactMap { stub(d, p, $0) }
         expect(stubs.count == year.count, "a stub for each 2027 pay")
         for (kind, label) in [(PayItemKind.ei, "EI"), (.cpp, "CPP")] {
             guard let i = stubs.firstIndex(where: { $0.lines.first { $0.kind == kind }?.amount == 0 }), i > 0 else {
@@ -117,11 +126,11 @@ struct PayWorkingChecks {
         d.addJob(job)
         let p = d.payroll!
         let row = forecasts(d, p, through: Day(2028, 3, 31)).first { $0.payDate == Day(2028, 2, 15) }!
-        guard let w = d.payWorking(of: p, on: row.payDate) else { return expect(false, "a stub") }
+        guard let w = stub(d, p, row) else { return expect(false, "a stub") }
         expect(same(w.pay, row) && row.gross == 412_000, "a raise after the job starts: \(row.gross)")
         let pay = w.lines.first { $0.kind == .earning }!
         expect(pay.note == "the gross set for this job, raised in January" && pay.base == 400_000 && pay.rate == "1.03", "\(pay.note) \(pay.rate ?? "")")
-        let first = d.payWorking(of: p, on: Day(2027, 3, 15))
+        let first = d.payWorking(of: p, scheduled: Day(2027, 3, 15))
         expect(first?.pay.gross == 400_000 && first?.lines.first { $0.kind == .earning }?.note == "the gross set for this job", "no raise before it starts")
     }
 
@@ -142,11 +151,26 @@ struct PayWorkingChecks {
         var job = PayrollProfile(employer: "Atelier Nord", ruleID: rule.id, periodsPerYear: 24, statements: [s])
         job.learn()
         d.addJob(job)
-        guard let w = d.payWorking(of: d.payroll!, on: Day(2027, 1, 15)) else { return expect(false, "a stub") }
+        guard let w = d.payWorking(of: d.payroll!, scheduled: Day(2027, 1, 15)) else { return expect(false, "a stub") }
         let tax = w.lines.first { $0.kind == .incomeTax }!
         expect(w.employment == .quebec && tax.note == "federal and Alberta's: Quebec's own aren't built yet", tax.note)
         let qpip = w.lines.first { $0.kind == .qpip }
         expect(qpip?.amount == 1_482 && qpip?.note.contains("carried") == true, qpip?.note ?? "no QPIP line")
         expect(w.lines.first { $0.kind == .earning }?.note == "salary on your Nov 30, 2026 statement", "the salary's statement")
+    }
+
+    /// A small pay: CPP is nothing because it's under the exemption, and EI rounds to nothing, with nothing paid yet
+    /// this year. Neither says the year's maximum is paid.
+    func smallPay() {
+        var d = Seed.blank(today: today)
+        let rule = RecurringRule(name: "Corner Bakery", direction: .income, amount: .fixed(25),
+                                 schedule: Schedule(.twiceMonthly(.day(15), .last), start: Day(2026, 1, 1)), accountID: d.accounts[0].id)
+        d.rules.append(rule)
+        d.addJob(PayrollProfile(employer: "Corner Bakery", ruleID: rule.id, periodsPerYear: 24, salary: [SalaryStep(from: Day(2026, 1, 1), gross: 25)]))
+        guard let w = d.payWorking(of: d.payroll!, scheduled: Day(2027, 1, 15)) else { return expect(false, "a stub") }
+        let cpp = w.lines.first { $0.kind == .cpp }!, ei = w.lines.first { $0.kind == .ei }!
+        expect(cpp.amount == 0 && cpp.note.contains("under it") && !cpp.note.contains("maximum") && cpp.less != nil, cpp.note)
+        expect(ei.amount == 0 && !ei.note.contains("maximum") && ei.base == 25, ei.note)
+        expect(w.statutory.cppLeft > 0 && w.statutory.eiLeft > 0, "nothing paid yet this year")
     }
 }

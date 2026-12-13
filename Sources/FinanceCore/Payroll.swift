@@ -735,18 +735,18 @@ public enum PayrollEngine {
                 let at = p.employment(province)
                 l.note = at == s.taxedBy ? "federal and \(s.taxedBy.name)" : "federal and \(s.taxedBy.name)'s: \(at.name)'s own aren't built yet"
             case .cpp:
-                if i.amount == 0 { l.note = "this year's \(m(s.cppMax)) maximum is paid" }
+                if i.amount == 0 && s.cppLeft == 0 { l.note = "this year's \(m(s.cppMax)) maximum is paid" }
                 else if c(s.cppUncapped) > i.amount { l.note = "the rest of this year's \(m(s.cppMax)) maximum" }
                 else {
-                    l.note = (benefits > 0.004 ? "pay and benefits" : "pay") + ", less the exemption"
+                    l.note = (benefits > 0.004 ? "pay and benefits" : "pay") + ", less the exemption" + (i.amount == 0 ? ": under it, so none" : "")
                     l.base = c(s.pensionable); l.less = c(s.cppExemption); l.rate = pct(s.cppRate)
                 }
             case .cpp2:
-                if i.amount == 0 { l.note = "this year's \(m(s.cpp2Max)) maximum is paid" }
+                if i.amount == 0 && s.cpp2Left == 0 { l.note = "this year's \(m(s.cpp2Max)) maximum is paid" }
                 else if c(s.cpp2Earnings * s.cpp2Rate) > i.amount { l.note = "the rest of this year's \(m(s.cpp2Max)) maximum" }
                 else { l.note = "this year's pay past \(m(s.ympe))"; l.base = c(s.cpp2Earnings); l.rate = pct(s.cpp2Rate) }
             case .ei:
-                if i.amount == 0 { l.note = "this year's \(m(s.eiMax)) maximum is paid" }
+                if i.amount == 0 && s.eiLeft == 0 { l.note = "this year's \(m(s.eiMax)) maximum is paid" }
                 else if c(s.eiRate * s.insurable) > i.amount { l.note = "the rest of this year's \(m(s.eiMax)) maximum" }
                 else { l.note = s.insurable > d(pay.gross) + 0.004 ? "pay and insurable benefits" : "pay"; l.base = c(s.insurable); l.rate = pct(s.eiRate) }
             case .qpip:
@@ -822,12 +822,13 @@ public enum PayrollEngine {
         return (all.scheduled, all.between)
     }
 
-    /// The projected pay stub for the forecast pay paid on `day` (its actual date, after any move off a weekend or
-    /// holiday), worked out in the same pass as `pays`, so it's the same pay. Nil when a statement is in for that day,
-    /// or no pay is forecast on it.
-    public static func working(_ p: PayrollProfile, schedule: Schedule, on day: Day, calendar cal: BusinessCalendar,
+    /// The projected pay stub for the forecast pay scheduled for `day` (its date before any move off a weekend or
+    /// holiday: the key `pays` has it under), worked out in the same pass as `pays`, so it's the same pay. Nil when a
+    /// statement is in for that pay, or none is scheduled that day.
+    public static func working(_ p: PayrollProfile, schedule: Schedule, scheduled day: Day, calendar cal: BusinessCalendar,
                                province: Province) -> ForecastWorking? {
-        walk(p, schedule: schedule, through: day, calendar: cal, province: province, explaining: day).working
+        // A week past it: a pay moved off a weekend or holiday is paid within a few days of when it's scheduled.
+        walk(p, schedule: schedule, through: day.adding(days: 7), calendar: cal, province: province, explaining: day).working
     }
 
     private static func walk(_ p: PayrollProfile, schedule: Schedule, through: Day, calendar cal: BusinessCalendar, province: Province,
@@ -859,7 +860,7 @@ public enum PayrollEngine {
             let pay: PayStatement
             if let s = d.statement { pay = s }
             else if p.salary.isEmpty { continue }
-            else if d.nominal != nil && d.date == explaining {
+            else if let nominal = d.nominal, nominal == explaining {
                 let parts = forecastParts(p, past: past, payDate: d.date, ytd: ytd, startsOn: schedule.start, province: province)
                 working = self.working(parts, p, ytd: ytd, province: province)
                 pay = parts.pay
@@ -987,11 +988,13 @@ extension AppData {
         return BusinessCalendar(years: (min(first, through.year) - 1)...(through.year + 1), settings: settings)
     }
 
-    /// The projected pay stub for a job's forecast pay paid on `day` (its pay date as `allPays` has it): each line
-    /// with how it was worked out. Nil when that pay has its statement, or there's no pay that day.
-    public func payWorking(of p: PayrollProfile, on day: Day) -> ForecastWorking? {
+    /// The projected pay stub for a job's forecast pay scheduled for `day` (its key in `pays(of:through:)`, so two pays
+    /// moved onto the same business day stay apart): each line with how it was worked out. Nil when that pay has its
+    /// statement, or none is scheduled that day.
+    public func payWorking(of p: PayrollProfile, scheduled day: Day) -> ForecastWorking? {
         guard let r = rule(p.ruleID) else { return nil }
-        return PayrollEngine.working(p, schedule: r.schedule, on: day, calendar: payCalendar(p, r, through: day), province: settings.home)
+        return PayrollEngine.working(p, schedule: r.schedule, scheduled: day, calendar: payCalendar(p, r, through: day.adding(days: 7)),
+                                     province: settings.home)
     }
 
     /// For an item that deposits a job's pay, the net pay of its first deposit scheduled on or after `day` (the
