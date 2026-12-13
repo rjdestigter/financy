@@ -132,7 +132,12 @@ struct NearestRowChecks {
             var pairedDates: [String: Day]?
             for order in 0..<4 {
                 var d = base
-                let file = order == 0 ? rows : rows.shuffled(using: &rng)
+                // Numbered in their new order, as a bank's file would be, so same-day rows really swap places.
+                let file = (order == 0 ? rows : rows.shuffled(using: &rng)).enumerated().map { k, r in
+                    var r = r
+                    r.index = k
+                    return r
+                }
                 let out = s.importRows(file, &d, today: first.adding(days: 30))
                 let what = "trial \(trial) order \(order)"
                 // No row is lost: each comes in once, and money adds up.
