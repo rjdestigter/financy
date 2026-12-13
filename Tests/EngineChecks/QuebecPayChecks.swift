@@ -74,6 +74,15 @@ struct QuebecPayChecks {
         expect(middling.allSatisfy { $0.computedNet == $0.net }, "every pay adds up")
     }
 
+    /// The year-end estimate holds a Quebec job to QPP's and Quebec's EI maximums, so a full year at them isn't
+    /// counted as paid twice over and refunded.
+    func estimateHoldsToQuebecsMaximums() {
+        let d = household(gross: 900_000, qpip: true)
+        guard let e = d.taxEstimate(year: 2027) else { return expect(false, "an estimate") }
+        expect(e.overpaid == 0 && e.cpp == 461_160 && e.cpp2 == 42_800 && e.ei == 91_332, "\(e.overpaid) \(e.cpp) \(e.ei)")
+        expect(e.cppDeduction == PayrollEngine.c(4_611.60 / 6.3) + 42_800, "enhanced QPP and QPP2 deducted: \(e.cppDeduction)")
+    }
+
     /// The same job without QPIP is in Ontario: CPP at 5.75% and EI at $1.64 per $100, as before; every province but
     /// Quebec keeps the CPP and EI figures.
     func elsewhereKeepsCPP() {

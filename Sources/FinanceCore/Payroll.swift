@@ -1260,16 +1260,20 @@ extension AppData {
         var all: [(pay: PayStatement, isStatement: Bool)] = []
         var paying = 0
         var cpp: Cents = 0, cpp2: Cents = 0, ei: Cents = 0
+        var places: Set<Province> = []
         for j in jobs {
             let these = allPays(of: j, through: Day(year, 12, 31)).filter { $0.pay.payDate.year == year }
-            if !these.isEmpty { paying += 1 }
+            if !these.isEmpty { paying += 1; places.insert(j.employment(settings.home)) }
             all += these
-            // One employer stops at the maximums. Pays worked out before a statement can add up to more than its
-            // year-to-date says, and that isn't paid.
-            cpp += min(these.reduce(0) { $0 + $1.pay.total(.cpp) }, PayrollEngine.c(t.cppMax))
-            cpp2 += min(these.reduce(0) { $0 + $1.pay.total(.cpp2) }, PayrollEngine.c(t.cpp2Max))
-            ei += min(these.reduce(0) { $0 + $1.pay.total(.ei) }, PayrollEngine.c(t.eiMax))
+            // One employer stops at its maximums (QPP's and Quebec's EI for a job there). Pays worked out before a
+            // statement can add up to more than its year-to-date says, and that isn't paid.
+            let jt = PayrollTables.year(year, j.employment(settings.home))
+            cpp += min(these.reduce(0) { $0 + $1.pay.total(.cpp) }, PayrollEngine.c(jt.cppMax))
+            cpp2 += min(these.reduce(0) { $0 + $1.pay.total(.cpp2) }, PayrollEngine.c(jt.cpp2Max))
+            ei += min(these.reduce(0) { $0 + $1.pay.total(.ei) }, PayrollEngine.c(jt.eiMax))
         }
+        // Whose maximums and base part the year's contributions are held to: the jobs' when they're all in one place.
+        let ct = places.count == 1 ? PayrollTables.year(year, places.first!) : t
         guard !all.isEmpty else { return nil }
         var employment: Cents = 0, rrsp: Cents = 0, withheld: Cents = 0
         for (s, _) in all {
@@ -1279,14 +1283,14 @@ extension AppData {
         }
         // Past the maximums with two employers: the credits stop there and the rest is refunded.
         let paidCPP = cpp, paidCPP2 = cpp2, paidEI = ei
-        cpp = min(cpp, PayrollEngine.c(t.cppMax)); cpp2 = min(cpp2, PayrollEngine.c(t.cpp2Max)); ei = min(ei, PayrollEngine.c(t.eiMax))
+        cpp = min(cpp, PayrollEngine.c(ct.cppMax)); cpp2 = min(cpp2, PayrollEngine.c(ct.cpp2Max)); ei = min(ei, PayrollEngine.c(ct.eiMax))
         let overpaid = (paidCPP - cpp) + (paidCPP2 - cpp2) + (paidEI - ei)
         let ws = wealthsimple?.tax(year)
         rrsp += p.extraRRSP + (ws?.rrspContributions ?? 0)
         let other = p.otherIncome + (ws?.income ?? 0)
-        let enhanced = PayrollEngine.c(PayrollEngine.d(cpp) * ((t.cppRate - t.cppBaseRate) / t.cppRate)) + cpp2
+        let enhanced = PayrollEngine.c(PayrollEngine.d(cpp) * ((ct.cppRate - ct.cppBaseRate) / ct.cppRate)) + cpp2
         let taxable = max(0, employment + other - rrsp - enhanced)
-        let cppBase = PayrollEngine.d(cpp) * (t.cppBaseRate / t.cppRate)
+        let cppBase = PayrollEngine.d(cpp) * (ct.cppBaseRate / ct.cppRate)
         let (fed, prov) = t.annualTax(taxable: PayrollEngine.d(taxable), cppBase: cppBase, ei: PayrollEngine.d(ei),
                                     employment: PayrollEngine.d(employment))
         return TaxYearEstimate(year: year, employment: employment, otherIncome: p.otherIncome, rrspDeduction: rrsp,

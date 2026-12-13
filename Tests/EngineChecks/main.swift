@@ -315,6 +315,7 @@ run("PayProvinceChecks.calculatorCheckCountsTheYearSoFar") { try PayProvinceChec
 run("QuebecPayChecks.takesQPPAndQuebecEI") { QuebecPayChecks().takesQPPAndQuebecEI() }
 run("QuebecPayChecks.takesThe2026Figures") { QuebecPayChecks().takesThe2026Figures() }
 run("QuebecPayChecks.stopsAtQuebecsMaximums") { QuebecPayChecks().stopsAtQuebecsMaximums() }
+run("QuebecPayChecks.estimateHoldsToQuebecsMaximums") { QuebecPayChecks().estimateHoldsToQuebecsMaximums() }
 run("QuebecPayChecks.elsewhereKeepsCPP") { QuebecPayChecks().elsewhereKeepsCPP() }
 run("ProvincialTaxChecks.tablesHoldTogether") { ProvincialTaxChecks().tablesHoldTogether() }
 run("ProvincialTaxChecks.ontario") { ProvincialTaxChecks().ontario() }
