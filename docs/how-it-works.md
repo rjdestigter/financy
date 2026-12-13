@@ -278,7 +278,7 @@ tokens are kept in the Keychain (item "local.finances.app.wealthsimple"). The pr
 Wealthsimple's private web API, so it can change without notice. Only Wealthsimple hosts are called.
 
 A sync (Sync now, or at launch when it's been four hours) reads every account, closed ones too, and the year's activity:
-- linked app accounts take Wealthsimple's value as their balance;
+- linked app accounts take Wealthsimple's value as their balance (a card or line of credit that's owing is below zero);
   a closed, empty account is left out of the list and its balance, but its activity still counts below;
 - activity in linked accounts from the "bring in activity from" day becomes transactions, deduplicated by
   Wealthsimple's id (`ext|ws:<id>`); bank transfers and moves between accounts are transfers, interest and dividends
