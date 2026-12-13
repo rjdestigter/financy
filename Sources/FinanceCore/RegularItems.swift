@@ -56,8 +56,10 @@ public enum RegularItems {
         var ends: [UUID: Day] = [:]
         for t in data.transactions { ends[t.accountID] = max(ends[t.accountID] ?? t.date, t.date) }
 
-        // The account each transaction's other side is in, when it's a move between two of them.
-        let sides = otherSides(data.transactions)
+        // Each transaction's other side, and the account it's in, when it's a move between two of them.
+        let pairs = pairs(data.transactions)
+        let byID = Dictionary(data.transactions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let sides = pairs.compactMapValues { byID[$0]?.accountID }
 
         // What a scheduled item already stands for, though it was never tied to it.
         let spoken = spokenFor(in: data, calendar: calendar)
@@ -69,8 +71,10 @@ public enum RegularItems {
         var groups: [Key: [Transaction]] = [:]
         for t in data.transactions where t.ruleID == nil && t.amount != 0 && !spoken.contains(t.id) {
             // From another account (an investment, a loan), only money moved out into one of those: that side stands
-            // for the move, as it does between two bank accounts.
-            guard looked(t.accountID) || (t.amount < 0 && sides[t.id].map(looked) == true) else { continue }
+            // for the move, as it does between two bank accounts. Not when a scheduled item already counts what arrives.
+            guard looked(t.accountID) || (t.amount < 0 && pairs[t.id].flatMap { byID[$0] }.map { side in
+                looked(side.accountID) && side.ruleID == nil && !spoken.contains(side.id)
+            } == true) else { continue }
             let words = self.words(t.payee).joined(separator: " ")
             guard !words.isEmpty else { continue }
             groups[Key(account: t.accountID, income: t.amount > 0, words: words), default: []].append(t)
@@ -245,6 +249,12 @@ public enum RegularItems {
     /// same amount the other way, in another account, within a few days. A transaction is the other side of one
     /// at most, the nearest in time.
     static func otherSides(_ transactions: [Transaction]) -> [UUID: UUID] {
+        let accounts = Dictionary(transactions.map { ($0.id, $0.accountID) }, uniquingKeysWith: { a, _ in a })
+        return pairs(transactions).compactMapValues { accounts[$0] }
+    }
+
+    /// For each transaction that is one side of a move between accounts, its other side's id (see `otherSides`).
+    static func pairs(_ transactions: [Transaction]) -> [UUID: UUID] {
         var arriving: [Cents: [Transaction]] = [:]
         for t in transactions where t.amount > 0 { arriving[t.amount, default: []].append(t) }
         var used = Set<UUID>(), out: [UUID: UUID] = [:]
@@ -253,8 +263,8 @@ public enum RegularItems {
             let near = (arriving[-t.amount] ?? []).filter { $0.accountID != t.accountID && !used.contains($0.id) && away($0) <= 3 }
             guard let side = near.min(by: { (away($0), $0.date, $0.id.uuidString) < (away($1), $1.date, $1.id.uuidString) }) else { continue }
             used.insert(side.id)
-            out[t.id] = side.accountID
-            out[side.id] = t.accountID
+            out[t.id] = side.id
+            out[side.id] = t.id
         }
         return out
     }

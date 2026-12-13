@@ -461,6 +461,15 @@ extension RegularItemChecks {
                "\(String(describing: draw))")
         // An investment account's own activity (its fee) isn't looked through.
         expect(!items.contains { $0.direction != .transfer }, "\(items.map(\.direction))")
+
+        // Already scheduled as income from chequing's statement alone: the RRIF's statement adds nothing to count twice.
+        guard let income = alone.first else { return }
+        onlyChequing.data.schedule(income)
+        onlyChequing.data.accounts.append(rrif)
+        onlyChequing.add(rrif, Day(2026, 12, 4), "MANAGEMENT FEE", -12)
+        for day in paydays { onlyChequing.add(rrif, day, "RRIF PAYMENT TO 5551234", -1500) }
+        let again = RegularItems.find(in: onlyChequing.data)
+        expect(again.isEmpty, "\(again.map(\.name))")
     }
 
     /// Scheduling the RRIF's transfer: what left the RRIF is what reached chequing, every side of it is a move, and
