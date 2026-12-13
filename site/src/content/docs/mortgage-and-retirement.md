@@ -23,11 +23,14 @@ A mortgage can also be set up from its statement through an [AI assistant](../ai
 
 ![The Investments screen: value and money put in over time, and a table by account](../../assets/screens/investments.jpg)
 
-What each account is worth, set against what you've put in, over one year, three, five, or all of it.
+Your Wealthsimple accounts, once you sign in under **Settings › Wealthsimple**: what each is worth, set against what
+you've put in, over one year, three, five, or all of it. Until then, the screen asks you to connect. The connection
+is read-only; see [Your data](../your-data/).
 
-- Growth by account, in dollars and per cent.
-- For Wealthsimple accounts, returns and holdings once you sign in under Settings. That connection is read-only;
-  see [Your data](../your-data/).
+- Growth and returns by account, and the fees each charges a year.
+- Dividends and interest paid to you, and fees charged.
+- This year's RRSP and TFSA contribution room, from the limits you enter.
+- What you hold.
 
 ## Plan
 
@@ -37,8 +40,8 @@ One forecast of all your money through retirement, in today's dollars, across ev
 
 - CPP, OAS, pensions, tax and a home sale included, and GIS for modest incomes, with Alberta's, Ontario's or
   Saskatchewan's own benefit for seniors.
-- RRSPs, RRIFs, LIFs and FHSAs taxed as they come out, with each year's RRIF minimum from 72 and no more out of a
-  LIF than its yearly maximum. A LIRA is left alone until it's a LIF.
+- RRSPs, RRIFs, LIFs and FHSAs taxed as they come out, with each RRIF's and LIF's yearly minimum (an RRSP's from the
+  year you turn 72) and no more out of a LIF than its yearly maximum. A LIRA is left alone until it's a LIF.
 - A partner with their own CPP, OAS, pensions and tax return. Mark which accounts and income are theirs, and pension
   income is split between you when it lowers your tax.
 - Conservative, expected and optimistic returns side by side.
