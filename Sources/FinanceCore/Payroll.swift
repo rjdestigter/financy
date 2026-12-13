@@ -593,6 +593,8 @@ public struct StatutoryWorking: Hashable, Sendable {
     /// RRSP taken off and your employer's match: they come off taxable income.
     public var rrsp: Double
     public var cppRate: Double
+    /// The base part of `cppRate`, whose year counts for a tax credit; the rest is the enhanced part.
+    public var cppBaseRate: Double
     /// The year's basic exemption, spread over its pays.
     public var cppExemption: Double
     /// CPP at its rate, before the year's maximum.
@@ -603,6 +605,8 @@ public struct StatutoryWorking: Hashable, Sendable {
     /// What this pay brings the year past the first ceiling (`ympe`): what CPP2 is on.
     public var cpp2Earnings: Double
     public var cpp2Left: Double, cpp2Max: Double, ympe: Double
+    /// The second ceiling: CPP2 is on the year's pay between `ympe` and this.
+    public var yampe: Double
     public var eiRate: Double
     /// Pay and the benefits EI counts.
     public var insurable: Double
@@ -716,10 +720,11 @@ public enum PayrollEngine {
         // Each year's tax is cut to the cent, then each part spread over the year's pays: this matches the statements
         // more often than rounding the total (16 of the 20 in 2026 to the cent, the rest within a cent).
         let fedYear = (fed * 100).rounded(.down) / 100, provYear = (prov * 100).rounded(.down) / 100
-        return StatutoryWorking(periods: periods, pensionable: pi, rrsp: d(rrsp), cppRate: t.cppRate, cppExemption: t.cppExemption / p,
+        return StatutoryWorking(periods: periods, pensionable: pi, rrsp: d(rrsp), cppRate: t.cppRate, cppBaseRate: t.cppBaseRate,
+                                cppExemption: t.cppExemption / p,
                                 cppUncapped: max(0, cppUncapped), cppLeft: max(0, t.cppMax - d(ytd.cpp)), cppMax: t.cppMax,
                                 cpp2Rate: t.cpp2Rate, cpp2Earnings: cpp2Earnings, cpp2Left: max(0, t.cpp2Max - d(ytd.cpp2)),
-                                cpp2Max: t.cpp2Max, ympe: t.ympe, eiRate: t.eiRate, insurable: insured,
+                                cpp2Max: t.cpp2Max, ympe: t.ympe, yampe: t.yampe, eiRate: t.eiRate, insurable: insured,
                                 eiLeft: max(0, t.eiMax - d(ytd.ei)), eiMax: t.eiMax, enhancedCPP: f5, taxable: a,
                                 cppCredit: cppBase, eiCredit: eiYear, federal: fedYear, provincial: provYear, taxedBy: t.taxedBy,
                                 tax: c(fedYear / p) + c(provYear / p), cpp: c(cppC), cpp2: c(cpp2C), ei: c(eiC))
