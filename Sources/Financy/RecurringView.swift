@@ -47,8 +47,9 @@ struct RecurringView: View {
         .onDeleteCommand { if picked.count > 1 { confirmDelete = true } }
         .confirmationDialog("Delete \(picked.count) scheduled items?", isPresented: confirmDeleteState.projectedValue) {
             Button("Delete \(picked.count) Items", role: .destructive) {
-                let gone = picked
+                let gone = picked, before = store.data
                 store.data.deleteRules(gone)
+                store.notify("Deleted \(gone.count) scheduled items.", undoingTo: before)
                 picked = []
                 selection = store.data.rules.first?.id
             }
@@ -688,7 +689,9 @@ struct RuleEditor: View {
             }
             .confirmationDialog("Delete “\(r.name)”?", isPresented: confirmDeleteState.projectedValue) {
                 Button("Delete", role: .destructive) {
+                    let before = store.data
                     store.data.deleteRules([ruleID])
+                    store.notify("Deleted “\(r.name)”.", undoingTo: before)
                     onDelete()
                 }
             } message: {
