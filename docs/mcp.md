@@ -153,7 +153,7 @@ movement in `get_calendar` has an `id`, which the tools below take.
 
 ### Chores (off until you turn them on)
 
-Four tools make one change each, the same as the app's own button (`Manual`). Like the reading tools they're
+Five tools make one change each, the same as the app's own button (`Manual`, or Scheduled's New item). Like the reading tools they're
 always listed, but each is refused, changing nothing, until you turn on **Settings → AI assistants → Let assistants
 make changes you ask for** (`Settings.claudeActs`). The two switches are separate: either can be on without the other.
 Adding receipts, bills and pay statements needs neither.
@@ -175,6 +175,11 @@ it. When what's meant isn't clear
 - `categorize_transaction`: files a recorded transaction under a category, by `id` or by `payee`, `date` and, if
   needed, `amount`. One split into lines, or a move between accounts, is left alone.
 - `set_balance`: what an account shows now, like "Update balance". A debt is given as the amount owed.
+- `add_scheduled_item`: a repeating payment or income (`kind`) with a fixed `amount`, `account`, `category`,
+  `frequency` (weekly, biweekly, monthly, quarterly, semiannual or yearly), `startDate`, and optionally `endDate`
+  and `matchText`, the words that match its bank transactions on import (the name, without). Refused when an item
+  with that name is already scheduled, or the category is income for a payment or the other way round
+  (`Sources/FinanceCore/AssistantSchedule.swift`).
 
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
 still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many. Once

@@ -833,6 +833,10 @@ run("TermBillChecks.renewalMovesTheDueDateAYear") { try TermBillChecks().renewal
 run("TermBillChecks.monthlyBillerAsBefore") { try TermBillChecks().monthlyBillerAsBefore() }
 run("TermBillChecks.forecastOnlyOnTheDueDate") { try TermBillChecks().forecastOnlyOnTheDueDate() }
 run("TermBillChecks.everyFewMonths") { try TermBillChecks().everyFewMonths() }
+run("ScheduledItemChecks.yearlyOnceAYear") { try ScheduledItemChecks().yearlyOnceAYear() }
+run("ScheduledItemChecks.matchTextLinksTheTransaction") { try ScheduledItemChecks().matchTextLinksTheTransaction() }
+run("ScheduledItemChecks.undoRemovesIt") { try ScheduledItemChecks().undoRemovesIt() }
+run("ScheduledItemChecks.refusals") { try ScheduledItemChecks().refusals() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }
