@@ -505,6 +505,7 @@ run("CoupleChecks.jointRegistered") { CoupleChecks().jointRegistered() }
 run("CoupleChecks.partnerTurns65") { CoupleChecks().partnerTurns65() }
 run("MoneyOutChecks.taxHeldBack") { MoneyOutChecks().taxHeldBack() }
 run("MoneyOutChecks.minimumIsNotHeldBack") { MoneyOutChecks().minimumIsNotHeldBack() }
+run("MoneyOutChecks.canTake") { MoneyOutChecks().canTake() }
 run("MoneyOutChecks.maximumIsShared") { MoneyOutChecks().maximumIsShared() }
 run("MoneyOutChecks.minimumDue") { MoneyOutChecks().minimumDue() }
 run("MoneyOutChecks.lookingAhead") { MoneyOutChecks().lookingAhead() }

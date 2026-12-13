@@ -23,6 +23,23 @@ struct MoneyOutChecks {
         }
     }
 
+    /// What a LIF can still give toward spending this year is what's left of its maximum as it would arrive: less the
+    /// tax held back on what's beyond the year's minimum. Other accounts count in full.
+    func canTake() {
+        let lif = account(.lif)
+        var out = MoneyOut()
+        out.setMaximum(of: lif, holding: 10_000_000, on: newYear, plan: plan)
+        let most = Cents((10_000_000 * RetirementRules.lifMaximumFactor(age: 71)).rounded())
+        expect(out.canTake(from: lif, holding: 10_000_000, year: 2027) == most - RetirementDrawdown.withholding(most), "all of it held back on")
+        out.setMinimum(of: lif, holding: 10_000_000, on: newYear, plan: plan)
+        let minimum = Cents((10_000_000 * RetirementRules.rrifFactor(age: 71)).rounded())
+        expect(out.canTake(from: lif, holding: 10_000_000, year: 2027) == most - RetirementDrawdown.withholding(most - minimum), "the minimum isn't")
+        let taken = out.take(1_000_000_000, from: lif, to: chequing, holding: 10_000_000, year: 2027)
+        expect(taken.gross == most && out.canTake(from: lif, holding: 10_000_000 - most, year: 2027) == 0, "nothing once the maximum's out")
+        expect(out.canTake(from: lif, holding: 500_000, year: 2028) == 500_000 && out.canTake(from: account(.rrif), holding: 700_000, year: 2027) == 700_000,
+               "no maximum set, all of it")
+    }
+
     /// Nothing's held back on a year's minimum, only on what's taken beyond it, and what to take for an amount to
     /// arrive allows for that.
     func minimumIsNotHeldBack() {
