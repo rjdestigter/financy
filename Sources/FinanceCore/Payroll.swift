@@ -597,9 +597,12 @@ public enum PayrollEngine {
         let firstYear = p.statements.map(\.payDate.year).min() ?? schedule.start.year
         // Which statement is which pay day's comes first, so the ones left over are known.
         var days: [(date: Day, nominal: Day?, statement: PayStatement?)] = []
+        // One with only a bonus or back pay is never a pay day's, even a few days from one: that pay day's regular pay
+        // is still to come (#203).
+        let oneTime = Set(p.statements.filter(\.isOnlyOneTime).map(\.id))
         var used = Set<UUID>()
         for o in schedule.occurrences(from: Day(firstYear, 1, 1), through: through, calendar: cal) {
-            let s = p.statement(near: o.actual, except: used)
+            let s = p.statement(near: o.actual, except: used.union(oneTime))
             if let s { used.insert(s.id) }
             days.append((s?.payDate ?? o.actual, o.nominal, s))
         }
@@ -767,21 +770,24 @@ extension AppData {
 
     mutating func applyPayStatements(_ p: PayrollProfile) {
         guard let r = rule(p.ruleID), !p.statements.isEmpty else { return }
+        lazy var oneTime = Set(p.statements.filter(\.isOnlyOneTime).map(\.id))
         for i in transactions.indices {
             let t = transactions[i]
-            guard t.amount > 0, t.accountID == r.accountID, t.ruleID == r.id || t.ruleID == nil,
-                  isPayLines(t.lines), let s = p.statement(near: t.date) else { continue }
-            // A deposit the app recorded from the forecast takes the statement's amount.
+            guard t.amount > 0, t.accountID == r.accountID, t.ruleID == r.id || t.ruleID == nil, isPayLines(t.lines) else { continue }
+            // A deposit the app recorded from the forecast takes the statement's amount. It's a pay day's, so never a
+            // bonus or back pay paid on its own (#203).
             let estimated = t.isManual && t.ruleID == r.id && t.memo == "Recorded automatically"
-            guard s.net == t.amount || estimated else { continue }
+            guard let s = p.statement(near: t.date, except: estimated ? oneTime : []), s.net == t.amount || estimated else { continue }
             transactions[i].amount = s.net
             transactions[i].lines = payLines(s)
             if transactions[i].categoryID == nil { transactions[i].categoryID = categoryID(role: .salary) ?? r.categoryID }
             if t.ruleID == nil {
                 transactions[i].ruleID = r.id
-                transactions[i].fulfills = r.schedule.occurrences(from: s.payDate.adding(days: -7), through: s.payDate.adding(days: 7),
+                // A bonus or back pay paid on its own is no pay day's (`PayrollEngine.pays`): its deposit leaves the
+                // nearest pay day for that day's regular pay (#203).
+                if !s.isOnlyOneTime { transactions[i].fulfills = r.schedule.occurrences(from: s.payDate.adding(days: -7), through: s.payDate.adding(days: 7),
                                                                   calendar: BusinessCalendar(years: (s.payDate.year - 1)...(s.payDate.year + 1), settings: settings))
-                    .min { abs($0.actual.days(until: s.payDate)) < abs($1.actual.days(until: s.payDate)) }?.nominal
+                    .min { abs($0.actual.days(until: s.payDate)) < abs($1.actual.days(until: s.payDate)) }?.nominal }
             }
             transactions[i].needsReview = transactions[i].needsReview && !transactions[i].isFiled
         }

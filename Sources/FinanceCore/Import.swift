@@ -394,6 +394,9 @@ public enum Importer {
             if r.amountFromBills { loose = true }
             let pays = jobPays[r.id] ?? [:]
             let isPay = !pays.isEmpty
+            // A bonus or back pay paid on its own, deposited at its statement's net, is no pay day's (#203).
+            if isPay, let job = data.jobs.first(where: { $0.ruleID == r.id }),
+               job.statements.contains(where: { $0.net == t.amount && abs($0.payDate.days(until: t.date)) <= 4 && $0.isOnlyOneTime }) { continue }
             let expected: (Day) -> Cents = { d in
                 let a = isPay ? (pays[d]?.pay.net ?? r.amount.amount(on: d)) : r.expectedPayment(on: d, received: received).amount
                 return r.direction == .income ? a : -a

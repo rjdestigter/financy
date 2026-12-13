@@ -69,6 +69,74 @@ struct OneTimePayChecks {
         }
     }
 
+    /// A bonus on a run of its own, Fri 11 Dec 2026, four days before the Tue 15 Dec pay day, whose statement isn't in
+    /// yet, with the statements for 15 and 30 Oct and 13 and 30 Nov filed (#203). It's a statement between pay days: 15 Dec
+    /// is still forecast as a regular pay, the year has the bonus's $10,000.00 on top of what it had, one more statement
+    /// and as many pays forecast. The forecast from Sat 12 Dec has the regular pay's deposit on 15 Dec.
+    ///
+    /// The bonus's deposit, +$6,000.00 on 11 Dec from the bank's statement, is split into the bonus's lines and kept with
+    /// the pay, but takes no pay day, so the forecast still has 15 Dec's regular pay.
+    func bonusOnItsOwnBeforeAPayDay() throws {
+        var d = try filed()
+        for day in [Day(2026, 11, 13), Day(2026, 11, 30)] { try file(pay(day, [("Regular", 300_000)], tax: 60_000), in: &d) }
+        let before = d.taxEstimate(year: 2026)!
+        let regular = d.pays(through: Day(2026, 12, 31))[Day(2026, 12, 15)]
+        let bonus = pay(Day(2026, 12, 11), [("Bonus", 1_000_000)], tax: 400_000, rrsp: 0, premiums: 0)
+        try file(bonus, in: &d)
+        let dec15 = d.pays(through: Day(2026, 12, 31))[Day(2026, 12, 15)]
+        expect(dec15?.isStatement == false && dec15?.pay.gross == 300_000 && regular?.pay.gross == 300_000,
+               "15 Dec: \(dec15.map { Money.format($0.pay.gross) } ?? "none"), statement \(dec15?.isStatement ?? false)")
+        expectRegular(d, after: Day(2026, 12, 11), "after the bonus")
+        let after = d.taxEstimate(year: 2026)!
+        expect(after.employment - before.employment == 1_000_000 && after.paysCounted == before.paysCounted + 1
+               && after.paysForecast == before.paysForecast,
+               "employment \(Money.format(before.employment)) -> \(Money.format(after.employment)), counted \(after.paysCounted), forecast \(after.paysForecast)")
+        expect(deposit(d, on: Day(2026, 12, 15)) == dec15?.pay.net, "15 Dec in the forecast: \(deposit(d, on: Day(2026, 12, 15)).map { Money.format($0) } ?? "none")")
+
+        let row = ParsedRow(accountText: "cheq-0", date: Day(2026, 12, 11), description: "ACME ROBOTICS PAYROLL", amount: bonus.net, index: 0)
+        _ = Importer.apply([row], fileName: "chq.csv", to: &d, today: Day(2026, 12, 12))
+        let paid = d.transactions.first { $0.payee == "ACME ROBOTICS PAYROLL" }
+        expect(paid?.ruleID == d.rules.first { $0.direction == .income }!.id && paid?.fulfills == nil && paid?.lines?.isEmpty == false,
+               "the bonus's deposit: \(String(describing: paid?.fulfills)), \(paid?.lines?.count ?? 0) lines")
+        expect(deposit(d, on: Day(2026, 12, 15)) == dec15?.pay.net, "15 Dec after the deposit: \(deposit(d, on: Day(2026, 12, 15)).map { Money.format($0) } ?? "none")")
+    }
+
+    /// The same household with a smaller bonus on its own on Fri 11 Dec: Bonus $3,000.00, income tax $700.00, $2,300.00
+    /// deposited, close to a regular pay's net. Its deposit from the bank's statement on 11 Dec is still no pay day's, so
+    /// the forecast from Sat 12 Dec keeps 15 Dec's regular pay.
+    ///
+    /// Then with the pay set to record itself from 1 Dec: on Tue 15 Dec the app records that day's regular pay from the
+    /// forecast. It keeps the regular pay's amount, rather than taking the 11 Dec bonus's, four days away.
+    func bonusDepositNearTheRegularPay() throws {
+        var d = try filed()
+        for day in [Day(2026, 11, 13), Day(2026, 11, 30)] { try file(pay(day, [("Regular", 300_000)], tax: 60_000), in: &d) }
+        let small = pay(Day(2026, 12, 11), [("Bonus", 300_000)], tax: 70_000, rrsp: 0, premiums: 0)
+        try file(small, in: &d)
+        let regular = d.pays(through: Day(2026, 12, 31))[Day(2026, 12, 15)]?.pay.net
+        let row = ParsedRow(accountText: "cheq-0", date: Day(2026, 12, 11), description: "ACME ROBOTICS PAYROLL", amount: small.net, index: 0)
+        _ = Importer.apply([row], fileName: "chq.csv", to: &d, today: Day(2026, 12, 12))
+        let paid = d.transactions.first { $0.payee == "ACME ROBOTICS PAYROLL" }
+        expect(paid?.fulfills == nil && paid?.lines?.isEmpty == false, "the bonus's deposit: \(String(describing: paid?.fulfills))")
+        expect(regular != nil && deposit(d, on: Day(2026, 12, 15)) == regular, "15 Dec: \(deposit(d, on: Day(2026, 12, 15)).map { Money.format($0) } ?? "none")")
+
+        var auto = try filed()
+        for day in [Day(2026, 11, 13), Day(2026, 11, 30)] { try file(pay(day, [("Regular", 300_000)], tax: 60_000), in: &auto) }
+        try file(pay(Day(2026, 12, 11), [("Bonus", 1_000_000)], tax: 400_000, rrsp: 0, premiums: 0), in: &auto)
+        let i = auto.rules.firstIndex { $0.direction == .income }!
+        let expected = auto.pays(through: Day(2026, 12, 31))[Day(2026, 12, 15)]?.pay.net
+        auto.rules[i].autoRecordFrom = Day(2026, 12, 1)
+        Manual.recordDue(in: &auto, today: Day(2026, 12, 15))
+        auto.applyPayStatements()
+        let recorded = auto.transactions.first { $0.memo == "Recorded automatically" && $0.fulfills == Day(2026, 12, 15) }
+        expect(expected != nil && recorded?.amount == expected, "recorded 15 Dec: \(recorded.map { Money.format($0.amount) } ?? "none") for \(expected.map { Money.format($0) } ?? "none")")
+    }
+
+    /// The pay's deposit in the forecast from Sat 12 Dec 2026 on `day`.
+    func deposit(_ d: AppData, on day: Day) -> Cents? {
+        let rule = d.rules.first { $0.direction == .income }!.id
+        return ProjectionEngine.project(d, today: Day(2026, 12, 12), months: 1).items.first { $0.source == .rule(rule) && $0.date == day }?.amount
+    }
+
     /// Which names are one-time, in English and French, whatever the case and accents; the rest is regular pay.
     func goesByTheName() throws {
         func learned(_ name: String) throws -> Cents {
