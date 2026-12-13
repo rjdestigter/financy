@@ -625,7 +625,8 @@ struct JobControls: View {
                 .menuField(width: 200)
             }
         }
-        RaisesControl(index: index)
+        // Keyed by the job, so a raise half-entered for one job isn't recorded against the next one shown.
+        RaisesControl(index: index).id(index)
     }
 
     /// The job's last day is its deposit item's end date.
@@ -654,7 +655,11 @@ struct RaisesControl: View {
         if jobs.indices.contains(index) {
             let p = jobs[index]
             let raises = p.raises
-            Field(label: "Raises you know of", hint: raises.isEmpty && !adding
+            let known = p.salaryKnownOn
+            Field(label: "Raises you know of", hint: known == nil
+                    ? (p.statements.isEmpty ? "Set the gross a pay first: a raise is on top of it."
+                       : "A statement with regular pay sets the salary first: a raise is on top of it.")
+                    : raises.isEmpty && !adding
                     ? "A raise coming, or one that started after your newest statement: record it from the day it takes effect."
                     : "Pays from each day on get its gross. A statement from that day on takes over from it.") {
                 VStack(alignment: .leading, spacing: 8) {
@@ -669,8 +674,10 @@ struct RaisesControl: View {
                             .buttonStyle(.plain).help("Remove this raise")
                         }
                     }
-                    if adding { form(p) } else {
-                        LinkButton(title: "Record a raise", systemImage: "plus") { start(p) }
+                    if known != nil {
+                        if adding { form(p) } else {
+                            LinkButton(title: "Record a raise", systemImage: "plus") { start(p) }
+                        }
                     }
                 }
             }
@@ -690,8 +697,10 @@ struct RaisesControl: View {
                 .frame(width: 80)
             Text("more").font(Typo.secondary).foregroundStyle(Palette.mute)
             Button("Record") {
-                store.data.updateJob(index) { $0.recordRaise(from: day, gross: gross) }
-                adding = false
+                var recorded = false
+                store.data.updateJob(index) { recorded = $0.recordRaise(from: day, gross: gross) }
+                // Refused (nothing to raise from, or a day a statement covers by now): the entry stays to put right.
+                if recorded { adding = false }
             }
             .buttonStyle(.borderedProminent)
             .disabled(gross <= 0 || day < earliest)
