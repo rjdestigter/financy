@@ -95,8 +95,23 @@ extension RecurringRule {
         case .everyMonths(let m, _): moved.recurrence = .everyMonths(months: m, anchor: from)
         default: return nil
         }
-        moved.start = min(moved.start, from)
+        // Back far enough that the new date's payment in the first term stays when the renewal moves it earlier (15 Sep
+        // to 10 Sep keeps 10 Sep that first year), but not so far that a term before it appears.
+        let halfTerm = (schedule.recurrence.monthsApart ?? 12) * 31 / 2
+        moved.start = min(from, schedule.start.adding(days: -halfTerm))
         return moved
+    }
+
+    /// The day of the payment after the one a bill for a term pays: the next bill's, for its estimate. The bill pays the
+    /// first payment on or after its term's start (give or take `termSlackDays`), or its date without one.
+    public func nextBillDay(after date: Day, from: Day?, calendar cal: BusinessCalendar) -> Day? {
+        let months = schedule.recurrence.monthsApart ?? 12
+        let key = from.map { $0.adding(days: -Self.termSlackDays) } ?? date
+        var s = schedule
+        s.end = .never
+        guard let pays = s.occurrences(from: key, through: key.adding(months: months).adding(days: 14), calendar: cal)
+            .first(where: { $0.nominal >= key })?.nominal else { return nil }
+        return payment(after: pays, calendar: cal)?.due
     }
 
     /// The payment after the one due on `nominal`, by its scheduled date: a payment moved past a weekend isn't found
@@ -110,7 +125,8 @@ extension RecurringRule {
     /// The next payment on or after `day`, nominal date and what's expected, within the next term.
     public func nextPayment(onOrAfter day: Day, calendar cal: BusinessCalendar) -> (due: Day, actual: Day, amount: Cents)? {
         let months = schedule.recurrence.monthsApart ?? 12
-        guard let o = schedule.occurrences(from: day, through: day.adding(months: months).adding(days: 7), calendar: cal).first else { return nil }
+        // From the later of `day` and the start, so an item that starts a while from now still has its first payment.
+        guard let o = schedule.occurrences(from: day, through: max(day, schedule.start).adding(months: months).adding(days: 7), calendar: cal).first else { return nil }
         let received = billsByPayment(calendar: cal)
         return (o.nominal, o.actual, expectedPayment(on: o.nominal, received: received).amount)
     }

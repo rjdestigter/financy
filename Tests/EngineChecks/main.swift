@@ -837,6 +837,9 @@ run("TermBillChecks.recordedPaymentMovesWithTheTerm") { try TermBillChecks().rec
 run("TermBillChecks.nextAfterAWeekendMove") { try TermBillChecks().nextAfterAWeekendMove() }
 run("TermBillChecks.quarterlyRenewalKeepsEarlierPayments") { try TermBillChecks().quarterlyRenewalKeepsEarlierPayments() }
 run("TermBillChecks.everyBillKeepsItsPaymentMonth") { try TermBillChecks().everyBillKeepsItsPaymentMonth() }
+run("TermBillChecks.nextEstimateOnTheNextPayment") { try TermBillChecks().nextEstimateOnTheNextPayment() }
+run("TermBillChecks.earlierRenewalKeepsTheFirstPayment") { try TermBillChecks().earlierRenewalKeepsTheFirstPayment() }
+run("TermBillChecks.laterStartStillHasANextPayment") { try TermBillChecks().laterStartStillHasANextPayment() }
 run("ScheduledItemChecks.yearlyOnceAYear") { try ScheduledItemChecks().yearlyOnceAYear() }
 run("ScheduledItemChecks.matchTextLinksTheTransaction") { try ScheduledItemChecks().matchTextLinksTheTransaction() }
 run("ScheduledItemChecks.undoRemovesIt") { try ScheduledItemChecks().undoRemovesIt() }

@@ -244,4 +244,42 @@ struct TermBillChecks {
         expect(Set(all.values) == [Day(2026, 12, 15)] && all.count == 2, "both paid 15 Dec: \(all)")
         expect(one.count == 1 && one[r.bills!.last!.id] == Day(2026, 12, 15), "the later bill is the payment's: \(one)")
     }
+
+    // MARK: From the second review (PR 296)
+
+    /// The next bill's estimate is on next 15 Sep, the payment after this bill's, not a year after the bill's date: a
+    /// line that ends on 31 Aug 2027 is left out, as the forecast leaves it out.
+    func nextEstimateOnTheNextPayment() throws {
+        var d = household()
+        var a = setUpArgs()
+        a["lines"] = Self.lineNames.map { n -> [String: Any] in n == "Endorsement" ? ["name": n, "charged": "fixed", "ends": "2027-08-31"] : ["name": n, "charged": "fixed"] }
+        let r = try call(&d, "set_up_biller", a)
+        expect(r.text.contains("Estimate for the next bill: $620.00."), r.text)
+    }
+
+    /// A quarterly renewal that moves the payment earlier, 15 Sep to 10 Dec: the first term's payment is 10 Sep and
+    /// stays the first bill's.
+    func earlierRenewalKeepsTheFirstPayment() throws {
+        var d = household()
+        _ = try call(&d, "set_up_biller", setUpArgs(["frequency": "quarterly", "paymentDate": "2026-09-15"])
+                        .merging(["firstBill": bill("2026-09-01", from: "2026-09-15", to: "2026-12-15", [97.5, 36.5, 21, 4])]) { _, b in b })
+        _ = try call(&d, "add_bill", bill("2026-11-25", from: "2026-12-10", to: "2027-03-10", [97.5, 36.5, 21, 4])
+                        .merging(["biller": "Prairie Shield Auto"]) { a, _ in a }, today: Day(2026, 11, 26))
+        guard let rule = insurer(d) else { return expect(false, "set up") }
+        let due = rule.billPaymentDays(calendar: cal())
+        expect((rule.bills ?? []).map { due[$0.id] } == [Day(2026, 9, 10), Day(2026, 12, 10)], "\((rule.bills ?? []).map { due[$0.id] })")
+        let dates = rule.schedule.occurrences(from: Day(2026, 1, 1), through: Day(2027, 3, 31), calendar: cal()).map(\.nominal)
+        expect(dates == [Day(2026, 9, 10), Day(2026, 12, 10), Day(2027, 3, 10)], "no term before the first: \(dates)")
+    }
+
+    /// A quarterly item that starts more than a term from today still has its next payment: in termBills and nextDue.
+    func laterStartStillHasANextPayment() throws {
+        var d = household()
+        d.settings.claudeActs = true
+        _ = try d.runAssistantTool("add_scheduled_item", ["name": "Boat storage", "amount": 300, "account": "Everyday Chequing",
+                                                          "category": "Irregular › Insurance", "frequency": "quarterly", "startDate": "2026-11-15"],
+                                   today: today, documents: nil)
+        let t = d.termPayments(from: today).first { $0.name == "Boat storage" }
+        expect(t?.due == Day(2026, 11, 15) && t?.perMonth == 10_000, "\(String(describing: t))")
+    }
 }

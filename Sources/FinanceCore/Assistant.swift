@@ -408,9 +408,14 @@ extension AppData {
     }
 
     /// The next bill's estimate, for saying how a new bill changed it.
-    func nextEstimate(_ rule: UUID, after day: Day) -> Cents? {
+    /// For a bill paid for a term, the estimate on the payment after the one the bill pays (`RecurringRule.nextBillDay`),
+    /// so a line that ends before then is left out, as the forecast leaves it out. Otherwise a month after the bill.
+    func nextEstimate(_ rule: UUID, after b: BillFile) -> Cents? {
         guard let r = rules.first(where: { $0.id == rule }), let t = r.bill else { return nil }
-        return t.estimate(on: day.adding(months: r.schedule.recurrence.monthsApart ?? 1)).reduce(0) { $0 + $1.amount }
+        let day = r.paysForATerm
+            ? r.nextBillDay(after: b.date, from: b.from, calendar: BusinessCalendar(years: (b.date.year - 1)...(b.date.year + 3), settings: settings))
+            : nil
+        return t.estimate(on: day ?? b.date.adding(months: 1)).reduce(0) { $0 + $1.amount }
     }
 
     func rateTexts(_ rule: UUID) -> [UUID: (String, String)] {
@@ -427,7 +432,7 @@ extension AppData {
             doc = try documents.store(URL(fileURLWithPath: (path as NSString).expandingTildeInPath), biller: r.name, date: b.date)
         }
         let beforeRates = rateTexts(r.id)
-        let beforeNext = nextEstimate(r.id, after: b.date)
+        let beforeNext = nextEstimate(r.id, after: b)
         let f = try fileBill(b, document: doc, followTermOn: today)
         var s = "Filed the \(f.ruleName) bill dated \(b.date.medium): \(Money.format(b.totalCents))\(f.replaced ? ", replacing the copy with that date" : "")."
         if let r = rules.first(where: { $0.id == f.ruleID }), let n = termNote(r, bill: f.billID) {
@@ -445,7 +450,7 @@ extension AppData {
             return "\(now.0): \(was.1) → \(now.1)"
         }.sorted()
         if !changes.isEmpty { s += "\nRates refitted from this bill: \(changes.joined(separator: "; "))." }
-        if let n = nextEstimate(r.id, after: b.date) {
+        if let n = nextEstimate(r.id, after: b) {
             s += "\nEstimate for the next bill: \(Money.format(n))" + (beforeNext.map { $0 != n ? " (was \(Money.format($0)))" : "" } ?? "") + "."
         }
         return AssistantResult(text: s, banner: "filed the \(f.ruleName) bill dated \(b.date.medium) (\(Money.format(b.totalCents)))." + (f.payment.map { " " + $0 } ?? ""))
@@ -582,7 +587,7 @@ extension AppData {
         s += "\nRates from that bill: " + t.lines.map { "\($0.name) \($0.rateText(unit: t.meter($0.meterID)?.unit))" }.joined(separator: "; ") + "."
         if !f.unlinked.isEmpty { s += "\nNot matched to a line, so left out of estimates: \(f.unlinked.joined(separator: ", "))." }
         if !meters.isEmpty { s += "\nUse is the same every month until more bills arrive; each new bill refines the seasons and rates." }
-        if let n = nextEstimate(f.ruleID, after: b.date) { s += "\nEstimate for the next bill: \(Money.format(n))." }
+        if let n = nextEstimate(f.ruleID, after: b) { s += "\nEstimate for the next bill: \(Money.format(n))." }
         return AssistantResult(text: s, banner: "set up \(name) and filed its \(b.date.medium) bill.")
     }
 
