@@ -92,7 +92,9 @@ struct ContributionWorking: View {
     }
 
     var nothing: String {
-        switch c.kind {
+        // Something counts, but too little to come to a cent.
+        if c.uncapped > 0 { return "\(name) on this pay comes to less than half a cent, so it takes none." }
+        return switch c.kind {
         case .cpp: "Your pay and taxable benefits, \(m(c.base)), are under the \(m(c.less)) of each pay \(name) skips (the first \(whole(c.yearExemption)) a year), so this pay takes none."
         case .cpp2: c.pastFloor
             ? "Your pay this year is already past \(whole(c.floor)), but this pay has no pay for \(name) to count, so none." + (c.starts.map { " It goes on with your \($0.monthDay) pay." } ?? "")
@@ -107,7 +109,7 @@ struct ContributionWorking: View {
         switch c.kind {
         case .cpp: "\(name) is on pay up to \(whole(c.ceiling)) a year, up to \(whole(c.max)). For income tax, the base part lowers your tax as a credit and the enhanced part comes off your taxable pay."
         case .cpp2: "\(name) is a second, smaller contribution on pay between \(whole(c.floor)) and \(whole(c.ceiling)) a year, up to \(whole(c.max)), for a bigger pension later. It comes off your taxable pay."
-        default: "EI is on the first \(whole(c.ceiling)) of pay a year, up to \(whole(c.max)). It pays you if you lose your job, or during sick, caregiving or parental leave. What you pay lowers your income tax as a credit."
+        default: "EI is on the first \(whole(c.ceiling)) of pay a year, up to \(whole(c.max)). It pays you if you lose your job, or during sick, caregiving\(quebec ? "" : " or parental") leave\(quebec ? "; in Quebec, parental leave is paid by QPIP instead" : ""). What you pay lowers your income tax as a credit."
         }
     }
 
