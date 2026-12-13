@@ -380,9 +380,11 @@ extension AppData {
             guard a.amount > 0 else { continue }
             if acct.isRRSP && !acct.isGroup && !isThroughPayroll(acct) {
                 let fromPayroll = !employer.isEmpty && Catalog.key(a.originator ?? "").contains(employer)
-                let internalFromRRSP = byID[a.opposingAccountID ?? ""]?.isRRSP == true
+                // A move from another RRSP, or a tax-free transfer from an FHSA, uses no RRSP room and isn't deducted.
+                let from = byID[a.opposingAccountID ?? ""]
+                let directTransfer = from?.isRRSP == true || from?.registration == .fhsa
                 let isContribution = (a.type == "DEPOSIT" && !fromPayroll)
-                    || (["INTERNAL_TRANSFER", "ASSET_MOVEMENT"].contains(a.type) && a.subType != "SOURCE" && !internalFromRRSP)
+                    || (["INTERNAL_TRANSFER", "ASSET_MOVEMENT"].contains(a.type) && a.subType != "SOURCE" && !directTransfer)
                 if isContribution { years[a.date.year]!.rrspContributions += a.amount }
             }
             if acct.isTaxable {

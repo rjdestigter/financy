@@ -12,8 +12,7 @@ import FinanceCore
 /// that rule, since `fetch` itself needs a live client).
 ///
 /// Known differences, pinned as they are today: last year's figures stop on January 1 (#212), a closed account's
-/// activity drops out (#213), a card in credit is saved as owing (#214), and a move from an FHSA into an RRSP counts
-/// as an RRSP contribution (#215).
+/// activity drops out (#213), and a card in credit is saved as owing (#214).
 ///
 /// Rules already pinned elsewhere, so not copied here: reading accounts and activity from the API's JSON and a
 /// first sync's balances, transactions and tax figures (`WealthsimpleTests`), the words each kind of activity is saved
@@ -271,6 +270,22 @@ struct WealthsimpleSyncChecks {
         expect(t?.interest == 0, "\(seen(t)); interest should be \(Money.format(0))")
     }
 
+    /// Money moved from an FHSA into an RRSP isn't an RRSP contribution (#215): the transfer is tax-free, isn't
+    /// deductible and uses no RRSP room, like a move between RRSPs. $8,000.00 moved from the FHSA to the RRSP on
+    /// 1 Jun 2026, both listed: nothing to RRSPs. $1,000.00 moved in from a TFSA the same day still counts.
+    func fhsaToRRSPIsNotAContribution() {
+        let ws = [WSAccount(id: "fhsa", name: "FHSA", type: "SELF_DIRECTED_FHSA"), WSAccount(id: "rrsp", name: "RRSP", type: "SELF_DIRECTED_RRSP"),
+                  WSAccount(id: "tfsa", name: "TFSA", type: "SELF_DIRECTED_TFSA")]
+        let feed = [activity("f-out", "fhsa", "INTERNAL_TRANSFER", "SOURCE", -800_000, Day(2026, 6, 1), opposing: "rrsp"),
+                    activity("f-in", "rrsp", "INTERNAL_TRANSFER", "DESTINATION", 800_000, Day(2026, 6, 1), opposing: "fhsa")]
+        let t = AppData().wealthsimpleTax(feed, accounts: ws, from: Day(2026, 1, 1), through: Day(2026, 12, 5)).first { $0.year == 2026 }
+        expect(t?.rrspContributions == 0, "\(seen(t)); should be \(Money.format(0))")
+        let fromTFSA = feed + [activity("t-out", "tfsa", "INTERNAL_TRANSFER", "SOURCE", -100_000, Day(2026, 6, 1), opposing: "rrsp"),
+                               activity("t-in", "rrsp", "INTERNAL_TRANSFER", "DESTINATION", 100_000, Day(2026, 6, 1), opposing: "tfsa")]
+        let u = AppData().wealthsimpleTax(fromTFSA, accounts: ws, from: Day(2026, 1, 1), through: Day(2026, 12, 5)).first { $0.year == 2026 }
+        expect(u?.rrspContributions == 100_000, "\(seen(u)); should be \(Money.format(100_000))")
+    }
+
     // MARK: - Known differences
 
     /// Known difference, see #212: last year's figures stop at the last sync before January 1.
@@ -370,19 +385,5 @@ struct WealthsimpleSyncChecks {
         }
         expect(saved == [-2_500, -2_500], "\(saved.map { Money.format($0) }); one should be \(Money.format(2_500))")
         expect(worth == [197_500, 197_500], "\(worth.map { Money.format($0) }); in credit should be \(Money.format(202_500))")
-    }
-
-    /// Known difference, see #215: money moved from an FHSA into an RRSP counts as an RRSP contribution.
-    ///
-    /// $8,000.00 moved from the FHSA to the RRSP on 1 Jun 2026, both listed. A transfer from an FHSA to an RRSP is tax-free:
-    /// it isn't deductible and uses no RRSP room, like a move between RRSPs.
-    /// - Should be: nothing to RRSPs.
-    /// - Today: $8,000.00 to RRSPs, so the tax estimate deducts it and RRSP room looks used.
-    func knownDifferenceFHSAToRRSP() {
-        let ws = [WSAccount(id: "fhsa", name: "FHSA", type: "SELF_DIRECTED_FHSA"), WSAccount(id: "rrsp", name: "RRSP", type: "SELF_DIRECTED_RRSP")]
-        let feed = [activity("f-out", "fhsa", "INTERNAL_TRANSFER", "SOURCE", -800_000, Day(2026, 6, 1), opposing: "rrsp"),
-                    activity("f-in", "rrsp", "INTERNAL_TRANSFER", "DESTINATION", 800_000, Day(2026, 6, 1), opposing: "fhsa")]
-        let t = AppData().wealthsimpleTax(feed, accounts: ws, from: Day(2026, 1, 1), through: Day(2026, 12, 5)).first { $0.year == 2026 }
-        expect(t?.rrspContributions == 800_000, "\(seen(t)); should be \(Money.format(0))")
     }
 }
