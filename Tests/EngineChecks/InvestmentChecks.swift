@@ -398,6 +398,17 @@ struct InvestmentChecks {
         sync(&d, emptyingAccounts(rrsp: 2_300_000, cash: 500_000, tfsa: 0, tfsaPut: 100_000), on: Day(2026, 12, 4))
         let loss = d.investmentPerformance(today: today).first
         expect(loss?.netDeposits == 2_600_000 && loss?.growth == 200_000, "\(String(describing: loss))")
+
+        // Beside a single account still worth something, the total is still shown: it's not that account's figures.
+        var one = AppData(accounts: [], categories: [])
+        func pair(_ rrsp: Cents, _ tfsa: Cents, _ put: Cents) -> [WSAccount] {
+            emptyingAccounts(rrsp: rrsp, cash: 0, tfsa: tfsa, tfsaPut: put).filter { $0.id != "cash" }
+        }
+        sync(&one, pair(2_000_000, 1_000_000, 1_000_000), on: Day(2026, 1, 2))
+        sync(&one, pair(2_300_000, 0, -100_000), on: Day(2026, 12, 4))
+        let alone = one.investmentPerformance(today: today)
+        expect(alone.map(\.id) == ["all", "rrsp"] && alone.first?.netDeposits == 1_900_000 && alone.first?.growth == 400_000,
+               "\(alone.map { "\($0.id) \($0.netDeposits) \($0.growth)" })")
     }
 
     /// Whatever the emptied TFSA made or lost, and whatever was taken out, "All accounts" puts in what the chart's last

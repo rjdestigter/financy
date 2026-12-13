@@ -190,7 +190,8 @@ extension AppData {
             make(a.id, linkedName(a), value: a.value ?? 0, deposits: deposits(a), points: hist[a.id] ?? [])
         }.sorted { $0.value > $1.value }
         let together = accts + emptied
-        if together.count > 1 {
+        // With an emptied account counted, the total differs from any one row's, even beside a single other.
+        if accts.count > 1 || !emptied.isEmpty {
             out.insert(make("all", "All accounts", value: out.reduce(0) { $0 + $1.value }, deposits: together.reduce(0) { $0 + deposits($1) },
                             points: InvestmentMath.combine(together.map { hist[$0.id] ?? [] })), at: 0)
         }
