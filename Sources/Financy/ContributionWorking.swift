@@ -41,7 +41,12 @@ struct ContributionWorking: View {
     var places: Int {
         let target = c.how == .sum ? c.amount : PayrollEngine.c(c.uncapped)
         func r(_ x: Double, _ k: Int) -> Double { (x * pow(10, Double(k))).rounded() / pow(10, Double(k)) }
-        return (2...4).first { k in PayrollEngine.c(r(c.base - r(c.less, k), k) * c.rate) == target } ?? 4
+        // The base part's sum too, when it's shown as one.
+        let basePart = c.how == .sum ? c.parts.first { !$0.enhanced } : nil
+        return (2...4).first { k in
+            let counted = r(c.base - r(c.less, k), k)
+            return PayrollEngine.c(counted * c.rate) == target && basePart.map { PayrollEngine.c(counted * $0.rate) == $0.amount } ?? true
+        } ?? 4
     }
 
     @ViewBuilder var sums: some View {
@@ -85,8 +90,10 @@ struct ContributionWorking: View {
     var nothing: String {
         switch c.kind {
         case .cpp: "Your pay and taxable benefits, \(m(c.base)), are under the \(m(c.less)) of each pay \(name) skips (the first \(whole(c.yearExemption)) a year), so this pay takes none."
-        case .cpp2: "\(name) is on your year's pay between \(whole(c.floor)) and \(whole(c.ceiling)), and your pay this year hasn't passed \(whole(c.floor)) yet"
-            + (c.starts.map { ". It starts with your \($0.monthDay) pay." } ?? ", so none this year.")
+        case .cpp2: c.pastFloor
+            ? "Your pay this year is already past \(whole(c.floor)), but this pay has no pay for \(name) to count, so none." + (c.starts.map { " It goes on with your \($0.monthDay) pay." } ?? "")
+            : "\(name) is on your year's pay between \(whole(c.floor)) and \(whole(c.ceiling)), and your pay this year hasn't passed \(whole(c.floor)) yet"
+                + (c.starts.map { ". It starts with your \($0.monthDay) pay." } ?? ", so none this year.")
         default: "No insurable pay this pay, so none."
         }
     }
