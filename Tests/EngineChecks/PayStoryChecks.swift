@@ -184,4 +184,52 @@ struct PayStoryChecks {
         }
         expect(seen > 0, "a salary where both amounts come off the same pay")
     }
+
+    /// The tax under the steps between two amounts of taxable income: what the chart shades.
+    func area(_ steps: [PayStory.TaxStep], _ a: Double, _ b: Double) -> Double {
+        steps.reduce(0) { $0 + $1.rate * max(0, min(b, $1.to) - max(a, $1.from)) }
+    }
+
+    /// More RRSP or a raise, as the chart's slider shows it: the tax it saves or takes is the area the chart shades,
+    /// $100 more RRSP a pay costs what the stub says, and a raise below the maximums pays CPP and EI on it.
+    func whatIf() {
+        let d = Demo.make(today: today)
+        guard let s = story(d, paid: Day(2027, 1, 15)) else { return expect(false, "a story for Jan 15") }
+        let t = s.working.statutory.taxable
+        expect(s.whatIfRange == 20_000, "the slider goes $20,000 either way: \(s.whatIfRange)")
+        expect(s.stepsAbove.first?.from == t && s.stepsAbove.last?.to == t + 20_000
+               && zip(s.stepsAbove, s.stepsAbove.dropFirst()).allSatisfy { $0.to == $1.from }, "steps above: \(s.stepsAbove)")
+        let none = s.whatIf(0)
+        expect(none.change == 0 && none.tax == 0 && none.cppAndEI == 0 && none.net == 0, "no change, nothing")
+        let hundred = s.whatIf(-2_400)
+        expect(abs(hundred.net / 24 - Double(s.hundredMoreRRSPCosts) / 100) < 0.05,
+               "$100 more a pay: \(hundred.net / 24) a pay, the stub says \(s.hundredMoreRRSPCosts)")
+        // A step is drawn at its average rate, so part of one holds the tax within cents, not to the cent.
+        let rrsp = s.whatIf(-5_000)
+        expect(abs(-rrsp.tax - area(s.taxSteps, t - 5_000, t)) < 0.5 && rrsp.net == 5_000 + rrsp.tax,
+               "$5,000 more RRSP: saves \(-rrsp.tax), shaded \(area(s.taxSteps, t - 5_000, t))")
+        let raise = s.whatIf(5_000)
+        expect(raise.cppAndEI == 0 && abs(raise.tax - area(s.stepsAbove, t, t + 5_000)) < 0.5
+               && abs(raise.net - (5_000 - raise.tax - raise.rrsp)) < 1e-9,
+               "a $5,000 raise past the maximums: \(raise)")
+        // The demo job puts 4% in its RRSP, matched 4%: a raise puts 4% more in, which isn't taxed, and the match comes in
+        // and goes out again.
+        let withoutRRSP = PayrollTables.withholding(on: s.working.pay.payDate, s.working.employment)
+            .annualTax(taxable: t + 5_000, cppBase: s.working.statutory.cppCredit, ei: s.working.statutory.eiCredit, employment: t + 5_000)
+        let base = s.working.statutory.federal + s.working.statutory.provincial
+        expect(abs(raise.rrsp - 200) < 0.01 && abs(raise.matched - 200) < 0.01
+               && raise.tax < withoutRRSP.federal + withoutRRSP.provincial - base - 1,
+               "a $5,000 raise puts $200 more in the RRSP, and $200 matched: \(raise)")
+        expect(s.whatIf(-1e9).change == -t, "no more RRSP than the taxable year")
+
+        let small = plainJob([SalaryStep(from: Day(2026, 1, 1), gross: 200_000)])
+        guard let m = story(small, paid: Day(2027, 1, 15)) else { return expect(false, "a story for a $48,000 job") }
+        let r = m.whatIf(1_000)
+        expect(abs(r.cppAndEI - 73.9) < 0.01 && abs(r.net - (1_000 - r.tax - r.cppAndEI)) < 1e-9 && r.tax > 0,
+               "a $1,000 raise on $48,000: \(r)")
+        // Below the maximums a raise also raises the credits and takes off enhanced CPP: the shading says so too.
+        let mt = m.working.statutory.taxable
+        expect(abs(r.tax - area(m.stepsAbove, mt, mt + 1_000)) < 0.5,
+               "a $1,000 raise on $48,000 shades its tax: \(r.tax), shaded \(area(m.stepsAbove, mt, mt + 1_000))")
+    }
 }

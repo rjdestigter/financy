@@ -200,6 +200,9 @@ run("RegularItemChecks.transfers") { RegularItemChecks().transfers() }
 run("RegularItemChecks.transfersToTwoAccounts") { RegularItemChecks().transfersToTwoAccounts() }
 run("RegularItemChecks.schedulingOne") { RegularItemChecks().schedulingOne() }
 run("RegularItemChecks.importingAScheduledTransfer") { RegularItemChecks().importingAScheduledTransfer() }
+run("RegularItemChecks.transferOutOfAnInvestmentOrLoan") { RegularItemChecks().transferOutOfAnInvestmentOrLoan() }
+run("RegularItemChecks.transferOutOfAnInvestmentAddsUp") { RegularItemChecks().transferOutOfAnInvestmentAddsUp() }
+run("RegularItemChecks.codeJoinedToTheMerchant") { RegularItemChecks().codeJoinedToTheMerchant() }
 run("ProjectionTests.projectsAndFindsLowPoint") { ProjectionTests().projectsAndFindsLowPoint() }
 run("ManualTests.cardPaymentClearsCard") { ManualTests().cardPaymentClearsCard() }
 run("ManualTests.markAsPaidTakesItOffTheForecast") { ManualTests().markAsPaidTakesItOffTheForecast() }
@@ -280,6 +283,7 @@ run("PayStoryChecks.januaryWithoutAReset") { PayStoryChecks().januaryWithoutARes
 run("PayStoryChecks.aPauseIsntDone") { PayStoryChecks().aPauseIsntDone() }
 run("PayStoryChecks.raiseForALaterStart") { PayStoryChecks().raiseForALaterStart() }
 run("PayStoryChecks.secondAmountGoesOn") { PayStoryChecks().secondAmountGoesOn() }
+run("PayStoryChecks.whatIf") { PayStoryChecks().whatIf() }
 run("RaiseChecks.recordsOnlyAfterTheStatements") { RaiseChecks().recordsOnlyAfterTheStatements() }
 run("RaiseChecks.forecastFromTheRaise") { RaiseChecks().forecastFromTheRaise() }
 run("RaiseChecks.statementsTakeOver") { try RaiseChecks().statementsTakeOver() }
@@ -495,8 +499,9 @@ run("InvestmentChecks.contributionRoom") { InvestmentChecks().contributionRoom()
 run("InvestmentChecks.holdingsCombinedAcrossAccounts") { InvestmentChecks().holdingsCombinedAcrossAccounts() }
 run("InvestmentChecks.cashNotInAHolding") { InvestmentChecks().cashNotInAHolding() }
 run("InvestmentChecks.accountOpenLessThanAYear") { InvestmentChecks().accountOpenLessThanAYear() }
-run("InvestmentChecks.knownDifferenceFeeRateUnderAYear") { InvestmentChecks().knownDifferenceFeeRateUnderAYear() }
-run("InvestmentChecks.knownDifferenceEmptiedAccount") { InvestmentChecks().knownDifferenceEmptiedAccount() }
+run("InvestmentChecks.feeRateUnderAYearIsYearly") { InvestmentChecks().feeRateUnderAYearIsYearly() }
+run("InvestmentChecks.emptiedAccountCountsInAllAccounts") { InvestmentChecks().emptiedAccountCountsInAllAccounts() }
+run("InvestmentChecks.allAccountsAgreesWithTheChart") { InvestmentChecks().allAccountsAgreesWithTheChart() }
 run("WealthsimpleSyncChecks.pendingWaitsThenComesInOnce") { WealthsimpleSyncChecks().pendingWaitsThenComesInOnce() }
 run("WealthsimpleSyncChecks.cancelledOrRejectedDropped") { WealthsimpleSyncChecks().cancelledOrRejectedDropped() }
 run("WealthsimpleSyncChecks.conversionsAndOtherCurrenciesLeftOut") { WealthsimpleSyncChecks().conversionsAndOtherCurrenciesLeftOut() }
@@ -797,7 +802,9 @@ run("ClosedRunChecks.chainPassesOnInOrder") { ClosedRunChecks().chainPassesOnInO
 run("ClosedRunChecks.latePurchaseConservesMoney") { ClosedRunChecks().latePurchaseConservesMoney() }
 run("PlanPlayChecks.previewsWorkOnACopy") { PlanPlayChecks().previewsWorkOnACopy() }
 run("PlanPlayChecks.pickingAppliesWhatWasPreviewed") { PlanPlayChecks().pickingAppliesWhatWasPreviewed() }
-run("PlanPlayChecks.knownDifferenceAnswerRestOnConservative") { PlanPlayChecks().knownDifferenceAnswerRestOnConservative() }
+run("PlanPlayChecks.answerRestInTheScenarioOnScreen") { PlanPlayChecks().answerRestInTheScenarioOnScreen() }
+run("PlanPlayChecks.removedTransfersLoseTheirMatches") { PlanPlayChecks().removedTransfersLoseTheirMatches() }
+run("PlanPlayChecks.removingTransfersKeepsEveryPayment") { PlanPlayChecks().removingTransfersKeepsEveryPayment() }
 run("PlanPlayChecks.knownDifferenceStartOverTakesYourAsNeededTransfer") { PlanPlayChecks().knownDifferenceStartOverTakesYourAsNeededTransfer() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }

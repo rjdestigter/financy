@@ -101,7 +101,10 @@ use: an archived one is like one the app doesn't have.
 - `find_regular_items`: what repeats in the transactions and isn't scheduled yet (pay, rent, subscriptions, bills,
   regular transfers), from the same finder as the first-run setup's "What repeats" step (`RegularItems.find`).
   For each: a name, whether it's income, a bill or payment, or a transfer, the account, how often, how many times
-  it was seen and when last, and whether that's enough to be sure (three times or more). It changes nothing.
+  it was seen and when last, and whether that's enough to be sure (three times or more). Money moved out of an
+  investment or a loan into a bank account is a transfer from there, once both statements are in. A code a card
+  statement joins to the merchant's name ("STREAMBOX*K7Q2WZ4R1") is left out, so each charge is the same payee.
+  It changes nothing.
   **It gives payees' names and how often, with neither switch on; amounts only when reading is on.** The `id`
   it gives each is made from the oldest transaction the item was found in (`AppData.foundID`), not the finder's
   own id, which can carry an amount: nothing can be read from it, and an item keeps it when another like it is

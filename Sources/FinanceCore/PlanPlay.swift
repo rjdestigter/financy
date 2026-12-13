@@ -194,13 +194,14 @@ extension AppData {
         }
     }
 
-    /// Answers every question that's left by a plain rule: when short, the account with the most in it; extra and
-    /// lumps go to the first account offered. Returns how many it answered.
+    /// Answers every question that's left in a rates scenario by a plain rule: when short, the account with the most
+    /// in it; extra and lumps go to the first account offered. Returns how many it answered.
     @discardableResult
-    public mutating func answerRestOfPlay(today: Day) -> Int {
+    public mutating func answerRestOfPlay(today: Day, scenario: RateScenario = .expected) -> Int {
         var n = 0, last: PlayQuestion?
         for _ in 0..<40 {
-            guard let p = playProjection(today: today), let q = nextPlayQuestion(today: today, projection: p) else { break }
+            guard let p = playProjection(today: today, scenario: scenario),
+                  let q = nextPlayQuestion(today: today, projection: p) else { break }
             // The same question again means the answer didn't take: stop, and leave it to you.
             if let l = last, l == q { break }
             last = q
@@ -213,10 +214,10 @@ extension AppData {
         return n
     }
 
-    /// Takes away every transfer the app made, so the plan plays from the start. Yours stay.
+    /// Takes away every transfer the app made, so the plan plays from the start. Yours stay. Payments matched to one
+    /// lose the tie, as when you delete an item.
     public mutating func startPlayOver() {
-        let made = Set(rules.filter { isAppMadeTransfer($0) }.map(\.id))
-        rules.removeAll { made.contains($0.id) }
+        deleteRules(Set(rules.filter { isAppMadeTransfer($0) }.map(\.id)))
     }
 
     /// Takes away one played transfer and every app-made one that starts after it, so its question comes up again.
@@ -234,11 +235,12 @@ extension AppData {
     }
 
     /// Removes transfers, and gives the ones they took over from back the ends they had, newest answer first.
+    /// Payments matched to a removed one lose the tie.
     private mutating func takeAway(_ gone: Set<UUID>) {
         for t in rules.filter({ gone.contains($0.id) }).reversed().flatMap({ $0.tookOver ?? [] }) {
             if let i = rules.firstIndex(where: { $0.id == t.id }) { rules[i].schedule.end = t.end }
         }
-        rules.removeAll { gone.contains($0.id) }
+        deleteRules(gone)
     }
 
     /// A one-time transfer between two accounts: a set amount in today's dollars, or everything that's in the account.

@@ -340,59 +340,102 @@ struct InvestmentChecks {
         expect(perf.first?.thisYear == r, seen(perf.first?.thisYear))
     }
 
-    // MARK: - Known differences
+    // MARK: - Fees a year and an emptied account
 
-    /// Known difference, see #188: "Fees a year" for an account open less than a year is the fees since it opened
-    /// against its average value then, not a yearly rate.
+    /// "Fees a year" for an account open less than a year is still a yearly rate (#188).
     ///
-    /// The new managed account paid 6 × $4.00 = $24.00 in about six months (5 Jun to 4 Dec, 182 days), on an average of
-    /// (10,000 + 10,300 + 10,500) / 3 = $10,266.67.
-    /// - Should be: about a year's fees on that average, 24 × 365 / 182 = 48.13… → 0.47%.
-    /// - Today: 24 / 10,266.67 = 0.23%, half the yearly rate.
-    func knownDifferenceFeeRateUnderAYear() {
+    /// The new managed account paid 6 × $4.00 = $24.00 from 5 Jun to 5 Dec (183 days), on an average of
+    /// (10,000 + 10,300 + 10,500) / 3 = $10,266.67: a year's fees are 24 × 365 / 183 = $47.87, so 0.47%. Before, it was
+    /// 24 / 10,266.67 = 0.23%, half the yearly rate.
+    func feeRateUnderAYearIsYearly() {
         let (d, w) = newAccount()
         let rate = d.feeRate(w, today: today)
-        expect(close(rate, 2_400.0 / (3_080_000.0 / 3.0)), "\(String(describing: rate)), should be about 0.0047")
+        expect(close(rate, 2_400.0 / (3_080_000.0 / 3.0) * 365.0 / 183.0), "\(String(describing: rate)), should be about 0.0047")
     }
 
-    /// Known difference, see #184: "All accounts" (the Investments screen's top strip) leaves out an account that's been
-    /// emptied, while the chart counts it.
+    /// The RRSP, cash and TFSA of the emptied-account checks, each worth `value` with `put` put in.
+    func emptyingAccounts(rrsp: Cents, cash: Cents, tfsa: Cents, tfsaPut: Cents) -> [WSAccount] {
+        [WSAccount(id: "rrsp", name: "RRSP", type: "SELF_DIRECTED_RRSP", value: rrsp, netDeposits: 2_000_000),
+         WSAccount(id: "cash", name: "Cash", type: "CASH", value: cash, netDeposits: 500_000),
+         WSAccount(id: "tfsa", name: "TFSA", type: "SELF_DIRECTED_TFSA", value: tfsa, netDeposits: tfsaPut)]
+    }
+
+    /// A sync on `day`, with history only for accounts worth something, as `WealthsimpleSync.fetch` asks.
+    func sync(_ d: inout AppData, _ ws: [WSAccount], on day: Day) {
+        let history = ws.filter { ($0.value ?? 0) != 0 }.map {
+            WSHistory(accountID: $0.id, points: [WSHistoryPoint(date: day, value: $0.value!, netDeposits: $0.netDeposits!)])
+        }
+        d.applyWealthsimple(accounts: ws, activities: [], from: Day(2026, 1, 1), today: day, history: history)
+    }
+
+    /// "All accounts" (the Investments screen's top strip) counts an account that's been emptied, as the chart does (#184).
     ///
     /// Three accounts synced on 2 Jan 2026: RRSP, cash and TFSA, worth what was put in ($20,000.00, $5,000.00 and
     /// $10,000.00). By 12 Jun the RRSP is worth $21,500.00 and the TFSA $11,000.00; then all $11,000.00 is taken out of
-    /// the TFSA. On 5 Dec the RRSP is worth $23,000.00, the cash $5,000.00, the TFSA nothing, with net deposits of
+    /// the TFSA. On 4 Dec the RRSP is worth $23,000.00, the cash $5,000.00, the TFSA nothing, with net deposits of
     /// −$1,000.00 ($10,000.00 in, $11,000.00 out); no history comes for it, as the sync asks only for accounts worth
-    /// something.
-    /// - Should be: $35,000.00 in and $11,000.00 out, so $24,000.00 put in, worth $28,000.00: $4,000.00 growth ($3,000.00
-    ///   in the RRSP, $1,000.00 in the TFSA), and the same for 2026 so far. That's where the chart ends.
-    /// - Today: the strip counts only the RRSP and cash: $25,000.00 put in, $3,000.00 growth, $3,000.00 in 2026. The
-    ///   TFSA's row isn't listed, which is right; its growth should still count in the total.
-    func knownDifferenceEmptiedAccount() {
-        func accounts(rrsp: Cents, cash: Cents, tfsa: Cents, tfsaPut: Cents) -> [WSAccount] {
-            [WSAccount(id: "rrsp", name: "RRSP", type: "SELF_DIRECTED_RRSP", value: rrsp, netDeposits: 2_000_000),
-             WSAccount(id: "cash", name: "Cash", type: "CASH", value: cash, netDeposits: 500_000),
-             WSAccount(id: "tfsa", name: "TFSA", type: "SELF_DIRECTED_TFSA", value: tfsa, netDeposits: tfsaPut)]
-        }
-        func sync(_ d: inout AppData, _ ws: [WSAccount], on day: Day) {
-            let history = ws.filter { ($0.value ?? 0) != 0 }.map {
-                WSHistory(accountID: $0.id, points: [WSHistoryPoint(date: day, value: $0.value!, netDeposits: $0.netDeposits!)])
-            }
-            d.applyWealthsimple(accounts: ws, activities: [], from: Day(2026, 1, 1), today: day, history: history)
-        }
+    /// something. $35,000.00 in and $11,000.00 out is $24,000.00 put in, worth $28,000.00: $4,000.00 growth ($3,000.00 in
+    /// the RRSP, $1,000.00 in the TFSA), and the same for 2026 so far. Before, the strip said $25,000.00 and $3,000.00.
+    /// The TFSA's own row isn't listed.
+    func emptiedAccountCountsInAllAccounts() {
         var d = AppData(accounts: [], categories: [])
-        sync(&d, accounts(rrsp: 2_000_000, cash: 500_000, tfsa: 1_000_000, tfsaPut: 1_000_000), on: Day(2026, 1, 2))
-        sync(&d, accounts(rrsp: 2_150_000, cash: 500_000, tfsa: 1_100_000, tfsaPut: 1_000_000), on: Day(2026, 6, 12))
-        sync(&d, accounts(rrsp: 2_300_000, cash: 500_000, tfsa: 0, tfsaPut: -100_000), on: Day(2026, 12, 4))
+        sync(&d, emptyingAccounts(rrsp: 2_000_000, cash: 500_000, tfsa: 1_000_000, tfsaPut: 1_000_000), on: Day(2026, 1, 2))
+        sync(&d, emptyingAccounts(rrsp: 2_150_000, cash: 500_000, tfsa: 1_100_000, tfsaPut: 1_000_000), on: Day(2026, 6, 12))
+        sync(&d, emptyingAccounts(rrsp: 2_300_000, cash: 500_000, tfsa: 0, tfsaPut: -100_000), on: Day(2026, 12, 4))
 
         let perf = d.investmentPerformance(today: today)
         expect(perf.map(\.id) == ["all", "rrsp", "cash"], "\(perf.map(\.id))")
         let all = perf.first
         expect(all?.value == 2_800_000, "worth now \(String(describing: all?.value))")
-        expect(all?.netDeposits == 2_500_000, "put in \(String(describing: all?.netDeposits)), should be 2400000")
-        expect(all?.growth == 300_000, "growth \(String(describing: all?.growth)), should be 400000")
-        expect(all?.thisYear?.gain == 300_000, "2026 so far \(seen(all?.thisYear)), should be 400000")
-        // The chart already counts it.
+        expect(all?.netDeposits == 2_400_000, "put in \(String(describing: all?.netDeposits))")
+        expect(all?.growth == 400_000, "growth \(String(describing: all?.growth))")
+        expect(all?.thisYear?.gain == 400_000 && all?.thisYear?.to == Day(2026, 12, 4), "2026 so far \(seen(all?.thisYear))")
+        // The chart ends at the same: what's put in and the gap between the lines.
         let end = d.investmentHistory().last
         expect(end?.date == Day(2026, 12, 4) && end?.value == 2_800_000 && end?.netDeposits == 2_400_000, "\(String(describing: end))")
+
+        // Emptied at a loss ($9,000.00 taken out of the $10,000.00 put in): the loss counts, so growth is lower.
+        sync(&d, emptyingAccounts(rrsp: 2_300_000, cash: 500_000, tfsa: 0, tfsaPut: 100_000), on: Day(2026, 12, 4))
+        let loss = d.investmentPerformance(today: today).first
+        expect(loss?.netDeposits == 2_600_000 && loss?.growth == 200_000, "\(String(describing: loss))")
+
+        // Emptied after its last weekly point, which falls on the same day as the others' last: it still ends at $0.
+        var same = AppData(accounts: [], categories: [])
+        sync(&same, emptyingAccounts(rrsp: 2_000_000, cash: 500_000, tfsa: 1_000_000, tfsaPut: 1_000_000), on: Day(2026, 1, 2))
+        let points = [("rrsp", 2_300_000, 2_000_000), ("cash", 500_000, 500_000), ("tfsa", 1_100_000, 1_000_000)].map {
+            WSHistory(accountID: $0.0, points: [WSHistoryPoint(date: Day(2026, 12, 4), value: $0.1, netDeposits: $0.2)])
+        }
+        same.applyWealthsimple(accounts: emptyingAccounts(rrsp: 2_300_000, cash: 500_000, tfsa: 0, tfsaPut: -100_000), activities: [],
+                               from: Day(2026, 1, 1), today: Day(2026, 12, 4), history: points)
+        let sameAll = same.investmentPerformance(today: today).first, sameEnd = same.investmentHistory().last
+        expect(sameAll?.netDeposits == 2_400_000 && sameAll?.growth == 400_000 && sameEnd?.value == 2_800_000 && sameEnd?.netDeposits == 2_400_000,
+               "strip \(String(describing: sameAll)), chart \(String(describing: sameEnd))")
+
+        // Beside a single account still worth something, the total is still shown: it's not that account's figures.
+        var one = AppData(accounts: [], categories: [])
+        func pair(_ rrsp: Cents, _ tfsa: Cents, _ put: Cents) -> [WSAccount] {
+            emptyingAccounts(rrsp: rrsp, cash: 0, tfsa: tfsa, tfsaPut: put).filter { $0.id != "cash" }
+        }
+        sync(&one, pair(2_000_000, 1_000_000, 1_000_000), on: Day(2026, 1, 2))
+        sync(&one, pair(2_300_000, 0, -100_000), on: Day(2026, 12, 4))
+        let alone = one.investmentPerformance(today: today)
+        expect(alone.map(\.id) == ["all", "rrsp"] && alone.first?.netDeposits == 1_900_000 && alone.first?.growth == 400_000,
+               "\(alone.map { "\($0.id) \($0.netDeposits) \($0.growth)" })")
+    }
+
+    /// Whatever the emptied TFSA made or lost, and whatever was taken out, "All accounts" puts in what the chart's last
+    /// point does, and its growth is the chart's gap: nothing is lost between the two.
+    func allAccountsAgreesWithTheChart() {
+        for (grownTo, takenOut) in [(1_100_000, 1_100_000), (900_000, 900_000), (1_000_000, 1_000_000), (1_100_000, 0)] {
+            var d = AppData(accounts: [], categories: [])
+            sync(&d, emptyingAccounts(rrsp: 2_000_000, cash: 500_000, tfsa: 1_000_000, tfsaPut: 1_000_000), on: Day(2026, 1, 2))
+            sync(&d, emptyingAccounts(rrsp: 2_150_000, cash: 500_000, tfsa: grownTo, tfsaPut: 1_000_000), on: Day(2026, 6, 12))
+            let left = grownTo - takenOut
+            sync(&d, emptyingAccounts(rrsp: 2_300_000, cash: 500_000, tfsa: left, tfsaPut: 1_000_000 - takenOut), on: Day(2026, 12, 4))
+            let all = d.investmentPerformance(today: today).first { $0.id == "all" }
+            let end = d.investmentHistory().last
+            expect(all != nil && all?.value == end?.value && all?.netDeposits == end?.netDeposits && all?.growth == (end.map { $0.value - $0.netDeposits }),
+                   "\(grownTo)/\(takenOut): strip \(String(describing: all)), chart \(String(describing: end))")
+        }
     }
 }

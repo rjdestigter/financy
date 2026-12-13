@@ -12,4 +12,29 @@ extension AppData {
             transactions[i].fulfills = nil
         }
     }
+
+    /// Every transaction's tie to the scheduled item it paid, by transaction id: kept before a change you can put back.
+    public var ruleLinks: [UUID: RuleLink] {
+        Dictionary(transactions.compactMap { t in t.ruleID.map { (t.id, RuleLink(ruleID: $0, fulfills: t.fulfills)) } },
+                   uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Sets the scheduled items to `new`. Items that go are deleted as `deleteRules` does; a transaction with no tie
+    /// gets back the one `links` kept for it, when that item is among `new`.
+    public mutating func replaceRules(_ new: [RecurringRule], restoring links: [UUID: RuleLink] = [:]) {
+        deleteRules(Set(rules.map(\.id)).subtracting(new.map(\.id)))
+        rules = new
+        let ids = Set(new.map(\.id))
+        for i in transactions.indices where transactions[i].ruleID == nil {
+            guard let l = links[transactions[i].id], ids.contains(l.ruleID) else { continue }
+            transactions[i].ruleID = l.ruleID
+            transactions[i].fulfills = l.fulfills
+        }
+    }
+}
+
+/// A transaction's tie to the scheduled item it paid: the item, and the date of the turn it paid.
+public struct RuleLink: Hashable, Sendable {
+    public var ruleID: UUID
+    public var fulfills: Day?
 }
