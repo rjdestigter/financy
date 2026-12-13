@@ -327,7 +327,14 @@ extension RecurringRule {
                     guard let lid = x.billLineID, let tl = t.lines.first(where: { $0.id == lid }), tl.isTaxed else { return false }
                     return l.meterID == nil || tl.meterID == l.meterID
                 }.reduce(0) { $0 + $1.amount }
-                if base > 0 { t.lines[i].rate = (Double(amt) / Double(base) * 1000).rounded() / 1000 }
+                func rate(_ b: Cents) -> Double? { b > 0 ? (Double(amt) / Double(b) * 1000).rounded() / 1000 : nil }
+                // A line not on the template (a one-off fee) may or may not have been taxed: the bill doesn't say. The
+                // rate that's nearer the one it had is taken, so a one-off line doesn't move it (#201). With no rate
+                // yet, the line counts as taxed, as most such fees on a utility bill are.
+                let oneOff = l.meterID != nil ? 0 : latest.lines.filter { $0.billLineID == nil }.reduce(0) { $0 + $1.amount }
+                let rates = [rate(base), oneOff == 0 ? nil : rate(base + oneOff)].compactMap { $0 }
+                let was = l.rate
+                if let r = was > 0 ? rates.min(by: { abs($0 - was) < abs($1 - was) }) : rates.last { t.lines[i].rate = r }
             }
         }
         return t

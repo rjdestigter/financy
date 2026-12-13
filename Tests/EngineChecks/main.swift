@@ -252,7 +252,7 @@ run("BillChecks.correctedCopySameDate") { try BillChecks().correctedCopySameDate
 run("BillChecks.billOnThePaymentDayAndMonthEnd") { try BillChecks().billOnThePaymentDayAndMonthEnd() }
 run("BillChecks.paymentAfterTheBillLinksAndSplits") { try BillChecks().paymentAfterTheBillLinksAndSplits() }
 run("BillChecks.paymentBeforeTheBillCloseToTheEstimate") { try BillChecks().paymentBeforeTheBillCloseToTheEstimate() }
-run("BillChecks.knownDifferenceOneOffFeeRaisesTheGSTRate") { try BillChecks().knownDifferenceOneOffFeeRaisesTheGSTRate() }
+run("BillChecks.oneOffFeeLeavesTheGSTRate") { try BillChecks().oneOffFeeLeavesTheGSTRate() }
 run("BillChecks.knownDifferenceUseOnlyOnTheUsageLine") { try BillChecks().knownDifferenceUseOnlyOnTheUsageLine() }
 run("BillChecks.paymentBeforeTheBillFarFromTheEstimate") { try BillChecks().paymentBeforeTheBillFarFromTheEstimate() }
 run("BudgetFromBillsTests.plansFromBills") { BudgetFromBillsTests().plansFromBills() }

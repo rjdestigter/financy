@@ -16,13 +16,13 @@ import FinanceCore
 /// - Refitting from the bills: use for each payment month is the average of the bills paid that month, and a month
 ///   with no bill sits between the nearest months with one, weighted towards the nearer; per-unit and per-day rates
 ///   are the latest bill's; a line the same each bill is the average of the last three; a tax is the latest bill's tax
-///   over its lines tied to a taxed template line, to a tenth of a percent; the days a bill covers are the average.
+///   over its lines tied to a taxed template line, to a tenth of a percent, or over those and its lines not on the
+///   template when that's nearer the rate it had; the days a bill covers are the average.
 /// - An estimate prices each line from the template, and the tax on the unrounded lines, each rounded to the cent.
 /// - The forecast takes a received bill's lines for the payment it's due on, and the estimate for the rest.
 /// - A bill's payment from a statement that the import left unmatched is matched again when the bill is filed.
 ///
-/// Known differences, pinned as they are today: a one-off charge's GST raises the fitted GST rate (#201), and use given
-/// only as the usage line's quantity is fitted at 0¢ a unit (#202).
+/// Known difference, pinned as it is today: use given only as the usage line's quantity is fitted at 0¢ a unit (#202).
 ///
 /// Rules already pinned elsewhere, so not copied here: estimating each kind of line (`BillTests.estimatesEachLine`),
 /// fitting a daily-and-usage line (`BillTests.fitsTheTemplateToBills`), untaxed lines (`BillTests.untaxedLinesStayOutOfTax`),
@@ -383,29 +383,38 @@ struct BillChecks {
                + "not the bill's \(Money.format(15_750)), so it's left as it is.", other.payment ?? "nil")
     }
 
-    // MARK: - Known differences
+    // MARK: - A one-off line
 
-    /// Known difference, see #201: a one-off charge's GST raises the fitted GST rate.
+    /// Power with its 20 Oct bill ($105.00), GST at 5%. Its 20 Nov bill has a $50.00 reconnection fee that isn't on the
+    /// template: Energy $100.00, Reconnection fee $50.00, GST $7.50 (5% of $150.00), $157.50 (#201). Over the template's
+    /// line alone the GST would be 750 / 10,000 = 7.5%; with the fee, 750 / 15,000 = 5%, nearer the 5% it had, so GST stays
+    /// 5%. Today is Sat 5 Dec 2026: the 15 Dec payment is the bill's $157.50, and the fee is left out of later estimates,
+    /// $100.00 + $5.00 = $105.00 on Fri 15 Jan and Mon 15 Feb.
     ///
-    /// Power with its 20 Oct bill ($105.00). Its 20 Nov bill has a $50.00 reconnection fee that isn't on the template:
-    /// Energy $100.00, Reconnection fee $50.00, GST $7.50 (5% of $150.00), $157.50. Today is Sat 5 Dec 2026.
-    /// - Should be: GST stays 5%. The 15 Dec payment is the bill's $157.50, and the fee is left out of later estimates:
-    ///   $100.00 + $5.00 = $105.00 on Fri 15 Jan and Mon 15 Feb.
-    /// - Today: the fee's GST is counted but the fee isn't, 750 / 10,000, so GST is 7.5% and each later estimate is
-    ///   $100.00 + $7.50 = $107.50.
-    func knownDifferenceOneOffFeeRaisesTheGSTRate() throws {
+    /// The same bill as a new biller's first, with no GST rate yet: the fee counts as taxed, so GST is 5% too.
+    func oneOffFeeLeavesTheGSTRate() throws {
         var d = try power()
-        let filed = try d.fileBill(powerBill(Day(2026, 11, 20), energy: 100.00, gst: 7.50,
-                                             extra: [BillFileLine(name: "Reconnection fee", amount: 50.00)]))
+        let nov = powerBill(Day(2026, 11, 20), energy: 100.00, gst: 7.50, extra: [BillFileLine(name: "Reconnection fee", amount: 50.00)])
+        let filed = try d.fileBill(nov)
         expect(filed.unlinked == ["Reconnection fee"], "\(filed.unlinked)")
         let gst = d.rules[0].bill?.lines.last?.rate
-        // Should be 0.05.
-        expect(gst == 0.075, "GST \(gst ?? 0)")
+        expect(gst == 0.05, "GST \(gst ?? 0)")
         let paid = payments(d, today: Day(2026, 12, 5), through: Day(2027, 2, 28))
-        // Should be $157.50 bill, then $105.00 and $105.00.
-        expect(paid == [pay(Day(2026, 12, 15), 15_750, "bill"), pay(Day(2027, 1, 15), 10_750, "estimate"),
-                        pay(Day(2027, 2, 15), 10_750, "estimate")], "\(paid)")
+        expect(paid == [pay(Day(2026, 12, 15), 15_750, "bill"), pay(Day(2027, 1, 15), 10_500, "estimate"),
+                        pay(Day(2027, 2, 15), 10_500, "estimate")], "\(paid)")
+
+        var fresh = household { chq, cat in
+            var r = RecurringRule(name: "Power", direction: .expense, amount: .fixed(10_500),
+                                  schedule: Schedule(.monthly(.day(15)), start: Day(2026, 1, 1)), accountID: chq, categoryID: cat)
+            r.setUpBill(BillTemplate(lines: [BillLine(name: "Energy", basis: .fixed), BillLine(name: "GST", basis: .tax)]))
+            return r
+        }
+        _ = try fresh.fileBill(nov)
+        expect(fresh.rules[0].bill?.lines.last?.rate == 0.05, "first bill's GST \(fresh.rules[0].bill?.lines.last?.rate ?? 0)")
     }
+
+    // MARK: - Known differences
+
 
     /// Known difference, see #202: use given only as the usage line's quantity, with no reading, is fitted at 0¢ a unit.
     ///
