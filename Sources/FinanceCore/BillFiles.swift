@@ -84,6 +84,8 @@ public struct BillFiling: Equatable, Sendable {
     public var unlinked: [String]
     /// What happened to its payment, when that was already recorded.
     public var payment: String? = nil
+    /// The same without the payment's amount, for an assistant that hasn't been let see transactions.
+    public var paymentWithoutAmounts: String? = nil
 }
 
 public enum BillFiles {
@@ -99,6 +101,7 @@ public enum BillFiles {
         do { b = try JSONDecoder().decode(BillFile.self, from: data) }
         catch { throw BillFileError.problems(["It couldn't be read: \(Receipts.describe(error))"]) }
         guard b.version == 1 else { throw BillFileError.unsupportedVersion(b.version) }
+        if let past = Receipts.pastLargest([b.total] + b.lines.map(\.amount)) { throw BillFileError.problems([past]) }
         var problems: [String] = []
         if b.biller.trimmingCharacters(in: .whitespaces).isEmpty { problems.append("It has no biller.") }
         if b.lines.isEmpty { problems.append("It has no lines.") }
@@ -210,8 +213,8 @@ extension AppData {
                         note: [b.note, b.source.map { "From \($0)" }].compactMap { $0 }.joined(separator: " · "))
         if bill.note.isEmpty, let n = existing?.note { bill.note = n }
         bill.document = document ?? existing?.document
-        let payment = saveBill(bill, rule: r.id)
+        let payment = saveBillNoting(bill, rule: r.id)
         return BillFiling(ruleID: r.id, ruleName: r.name, billID: bill.id, replaced: existing != nil, unlinked: unlinked,
-                          payment: payment)
+                          payment: payment?.text, paymentWithoutAmounts: payment?.withoutAmounts)
     }
 }

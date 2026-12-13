@@ -44,9 +44,20 @@ extension AssistantTools {
 
 extension AppData {
     static func cents(_ v: Any?) -> Cents? {
-        if let n = v as? NSNumber { return Receipts.cents(n.doubleValue) }
-        if let s = v as? String, let d = Double(s.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "$", with: "")) { return Receipts.cents(d) }
+        // Past `Money.largestDollars` it isn't a figure the app can hold, so it's refused like one that isn't a number.
+        if let n = v as? NSNumber { return Money.cents(checking: n.doubleValue) }
+        if let s = v as? String, let d = Double(s.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "$", with: "")) {
+            return Money.cents(checking: d)
+        }
         return nil
+    }
+
+    /// A dollar figure the arguments may leave out: nil when it's absent or null, refused when it's given but isn't
+    /// one the app can hold, so a figure that can't be read is never taken as one that wasn't given.
+    static func optionalCents(_ v: Any?, _ field: String) throws -> Cents? {
+        guard let v, !(v is NSNull) else { return nil }
+        guard let c = cents(v) else { throw AssistantError("`\(field)` should be in dollars, e.g. 1250.00. Nothing was changed.") }
+        return c
     }
 
     /// Reads add_pay_statement's arguments.
@@ -54,7 +65,9 @@ extension AppData {
         guard let employer = (args["employer"] as? String)?.trimmingCharacters(in: .whitespaces), !employer.isEmpty else {
             throw AssistantError("It needs the employer.")
         }
-        guard let d = (args["payDate"] as? String).flatMap(Day.init(iso:)) else { throw AssistantError("payDate should be yyyy-mm-dd.") }
+        // A date that doesn't exist (2026-11-31) is refused, not taken as another day.
+        guard let d = try assistantDay(args["payDate"], "payDate") else { throw AssistantError("payDate should be yyyy-mm-dd.") }
+        let from = try assistantDay(args["from"], "from"), to = try assistantDay(args["to"], "to")
         guard let net = cents(args["net"]) else { throw AssistantError("It needs the net pay.") }
         guard let raw = args["items"] as? [[String: Any]], !raw.isEmpty else { throw AssistantError("It has no items.") }
         var items: [PayItem] = []
@@ -66,13 +79,16 @@ extension AppData {
                 problems.append("“\(name)” needs a kind: one of \(AssistantTools.payItemKinds.joined(separator: ", ")).")
                 continue
             }
-            let amount = abs(cents(x["amount"]) ?? 0)
-            items.append(PayItem(name: name, kind: kind, amount: amount, yearToDate: cents(x["yearToDate"]).map(abs),
+            // The amount is required (0 when only a year-to-date figure is shown); the year-to-date figure isn't.
+            let unread = "“\(name)” needs its amount in dollars, e.g. 1250.00."
+            let toDate: Cents?
+            do { toDate = try optionalCents(x["yearToDate"], "yearToDate") } catch { problems.append(unread); continue }
+            guard let amount = cents(x["amount"]) else { problems.append(unread); continue }
+            items.append(PayItem(name: name, kind: kind, amount: abs(amount), yearToDate: toDate.map(abs),
                                  hours: (x["hours"] as? NSNumber)?.doubleValue))
         }
         if !problems.isEmpty { throw AssistantError(problems.joined(separator: " ")) }
-        let s = PayStatement(payDate: d, from: (args["from"] as? String).flatMap(Day.init(iso:)),
-                             to: (args["to"] as? String).flatMap(Day.init(iso:)), items: items, net: net)
+        let s = PayStatement(payDate: d, from: from, to: to, items: items, net: net)
         if s.gross <= 0 { throw AssistantError("It has no earnings.") }
         if s.computedNet != net {
             throw AssistantError("Its earnings (\(Money.format(s.gross))) less deductions (\(Money.format(s.deductions))) come to \(Money.format(s.computedNet)), not the net pay of \(Money.format(net)). Check each item's kind and amount.")
@@ -148,8 +164,20 @@ extension AppData {
         let all = jobs
         guard all.indices.contains(job) else { return [] }
         let p = all[job]
+        // The year so far as the forecast has it (`pays`): the statements before this one and the pays before it
+        // with none, which count too. Without a scheduled deposit item there are only the statements.
+        let paid = allPays(of: p, through: s.payDate).map(\.pay)
+        let earlier = (paid.isEmpty ? p.statements : paid)
+            .filter { $0.id != s.id && $0.payDate.year == s.payDate.year && $0.payDate < s.payDate }
         var ytd = PayYearToDate()
-        for x in p.statements where x.payDate.year == s.payDate.year && x.payDate < s.payDate { ytd.add(x) }
+        for x in earlier.sorted(by: { $0.payDate < $1.payDate }) { ytd.add(x) }
+        // The statement's own year-to-date figures win, as they do there: what came before it is them less this pay.
+        var through = ytd
+        through.add(s)
+        ytd.cpp = through.cpp - s.total(.cpp)
+        ytd.cpp2 = through.cpp2 - s.total(.cpp2)
+        ytd.ei = through.ei - s.total(.ei)
+        ytd.pensionable = through.pensionable - (s.gross + s.benefits)
         let benefits = s.items.filter { $0.kind == .benefit }
         let rrsp = s.total(.rrsp) + benefits.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
         let c = PayrollEngine.statutory(gross: s.gross, benefits: s.benefits, insurable: benefits.filter(\.isInsurable).reduce(0) { $0 + $1.amount },
@@ -226,10 +254,14 @@ extension AssistantTools {
 extension AppData {
     mutating func assistantSetTaxDetails(_ args: [String: Any]) throws -> AssistantResult {
         guard payroll != nil else { throw AssistantError("There are no pay statements yet; add one with add_pay_statement first.") }
+        // All read before any is set, so one that can't be read leaves the others unchanged too.
+        let otherIncome = try AppData.optionalCents(args["otherIncome"], "otherIncome")
+        let extraRRSP = try AppData.optionalCents(args["extraRRSP"], "extraRRSP")
+        let rrspRoom = try AppData.optionalCents(args["rrspRoom"], "rrspRoom")
         var changed: [String] = []
-        if let v = AppData.cents(args["otherIncome"]) { payroll!.otherIncome = v; changed.append("other income \(Money.format(v))") }
-        if let v = AppData.cents(args["extraRRSP"]) { payroll!.extraRRSP = v; changed.append("RRSP outside payroll \(Money.format(v))") }
-        if let v = AppData.cents(args["rrspRoom"]) {
+        if let v = otherIncome { payroll!.otherIncome = v; changed.append("other income \(Money.format(v))") }
+        if let v = extraRRSP { payroll!.extraRRSP = v; changed.append("RRSP outside payroll \(Money.format(v))") }
+        if let v = rrspRoom {
             payroll!.rrspRoom = v
             payroll!.rrspRoomYear = (args["rrspRoomYear"] as? NSNumber)?.intValue ?? payroll!.rrspRoomYear
             changed.append("RRSP limit \(Money.format(v, decimals: false))" + (payroll!.rrspRoomYear.map { " for \($0)" } ?? ""))

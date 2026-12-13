@@ -277,6 +277,7 @@ run("PayProvinceChecks.otherProvinces") { try PayProvinceChecks().otherProvinces
 run("PayProvinceChecks.worksInQuebec") { try PayProvinceChecks().worksInQuebec() }
 run("PayProvinceChecks.provinceInContext") { try PayProvinceChecks().provinceInContext() }
 run("PayProvinceChecks.taxEstimateByProvince") { try PayProvinceChecks().taxEstimateByProvince() }
+run("PayProvinceChecks.calculatorCheckCountsTheYearSoFar") { try PayProvinceChecks().calculatorCheckCountsTheYearSoFar() }
 run("ProvincialTaxChecks.tablesHoldTogether") { ProvincialTaxChecks().tablesHoldTogether() }
 run("ProvincialTaxChecks.ontario") { ProvincialTaxChecks().ontario() }
 run("ProvincialTaxChecks.britishColumbia") { ProvincialTaxChecks().britishColumbia() }
@@ -385,11 +386,12 @@ run("AssistantToolChecks.refusalsChangeNothing") { AssistantToolChecks().refusal
 run("AssistantToolChecks.sameCallTwiceIsSafe") { AssistantToolChecks().sameCallTwiceIsSafe() }
 run("AssistantToolChecks.undoTakesBackARunOfChanges") { AssistantToolChecks().undoTakesBackARunOfChanges() }
 run("AssistantToolChecks.amountsAreDollarsToTheCent") { AssistantToolChecks().amountsAreDollarsToTheCent() }
-run("AssistantToolChecks.knownDifferenceAddBillGivesThePaymentWithReadingOff") { AssistantToolChecks().knownDifferenceAddBillGivesThePaymentWithReadingOff() }
-run("AssistantToolChecks.knownDifferencePayrollRRSPStandsForThePay") { AssistantToolChecks().knownDifferencePayrollRRSPStandsForThePay() }
-run("AssistantToolChecks.knownDifferenceArchivedCategoryByPath") { AssistantToolChecks().knownDifferenceArchivedCategoryByPath() }
+run("AssistantToolChecks.addBillHoldsBackThePaymentWithReadingOff") { AssistantToolChecks().addBillHoldsBackThePaymentWithReadingOff() }
+run("AssistantToolChecks.payrollRRSPIsMarkedWithThePay") { AssistantToolChecks().payrollRRSPIsMarkedWithThePay() }
+run("AssistantToolChecks.archivedCategoriesAreNotFound") { AssistantToolChecks().archivedCategoriesAreNotFound() }
 run("AssistantToolChecks.knownDifferenceNegativePayLine") { AssistantToolChecks().knownDifferenceNegativePayLine() }
-run("AssistantToolChecks.knownDifferenceImpossibleDates") { AssistantToolChecks().knownDifferenceImpossibleDates() }
+run("AssistantToolChecks.impossibleDatesAreRefused") { AssistantToolChecks().impossibleDatesAreRefused() }
+run("AssistantToolChecks.hugeAmountsAreRefused") { AssistantToolChecks().hugeAmountsAreRefused() }
 run("MortgageSplitTests.addsTheCategories") { MortgageSplitTests().addsTheCategories() }
 run("MortgageSplitTests.futurePaymentsFollowTheSchedule") { MortgageSplitTests().futurePaymentsFollowTheSchedule() }
 run("MortgageSplitTests.pastPaymentsWorkBackFromTheBalance") { MortgageSplitTests().pastPaymentsWorkBackFromTheBalance() }

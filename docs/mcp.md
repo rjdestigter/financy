@@ -54,6 +54,11 @@ turn the Financy connector off and on in it.
 
 ## Tools
 
+Every tool refuses, changing nothing, a date that doesn't exist (2026-11-31: "`date` should be a date like
+2026-12-15") and an amount past a billion dollars (`Money.cents(checking:)`), which a receipt or bill file dropped on
+the app can't have either. A category is found by its path or a name only one category has, among the ones in
+use: an archived one is like one the app doesn't have.
+
 - `get_finance_context`: today's date, the province (and whether pay and tax are worked out with its own rules
   yet), categories, catalogue items, billers with their meters, template lines and
   rates, account names and kinds, and receipts waiting for their statement.
@@ -66,7 +71,8 @@ turn the Financy connector off and on in it.
   `Sources/FinanceCore/AssistantSetup.swift`).
 - `add_receipt`: a receipt (`docs/receipt-format.md`). Lines plus taxes must equal the total.
 - `add_bill`: a bill from a biller already set up (`docs/bill-format.md`), optionally with the path of its PDF,
-  which the app keeps a copy of. Returns the next estimate and any rate changes.
+  which the app keeps a copy of. Returns the next estimate and any rate changes. When the bill's payment is already
+  recorded for another amount, it says so, and gives that amount only when reading is on.
 - `set_up_biller`: a new biller: the recurring payment (account, day of the month, category), how each line is
   charged (per unit, per day, both, the same each bill, or tax), and its first bill, from which the rates are
   worked out.
@@ -151,9 +157,10 @@ it. When what's meant isn't clear
 
 - `mark_paid`: records something expected (a bill, a card payment, a transfer, pay coming in) as having happened:
   "Mark as paid". By `id`, or by `name` (its next occurrence, an overdue one first) and optionally `due`. `amount`
-  and `date` only when they differed from what was expected. Not interest or growth.
+  and `date` only when they differed from what was expected. Not interest or growth, and not the payroll RRSP
+  contribution, which comes with the pay: the answer says to mark the pay itself.
 - `skip_occurrence`: skips one occurrence of a recurring item, or puts it back with `restore`. Not an overdue one,
-  and not what the app works out itself (card payments, the mortgage).
+  not what the app works out itself (card payments, the mortgage), and not the payroll RRSP contribution.
 - `categorize_transaction`: files a recorded transaction under a category, by `id` or by `payee`, `date` and, if
   needed, `amount`. One split into lines, or a move between accounts, is left alone.
 - `set_balance`: what an account shows now, like "Update balance". A debt is given as the amount owed.
@@ -346,7 +353,9 @@ Mortgage screen changes a mortgage that's there, and has nothing yet for startin
   A Quebec statement's lines each have a kind: its two income taxes (federal and Quebec's) are both `incomeTax`,
   QPP is `cpp`, and QPIP is `qpip`, which is filed with EI and carried into the pays ahead at what it was. The first one links the pay to the recurring income item whose
   name is in the employer's (or the one named in `deposit`). The answer says whether the pay calculator agrees with the
-  statement and what the next pay should be. The calculator has every province's and territory's tax but
+  statement and what the next pay should be. The calculator starts from the year so far as the forecast has it (the
+  statement's own year-to-date figures, or the pays before it), so a pay past the CPP and EI maximums agrees.
+  The calculator has every province's and territory's tax but
   Quebec's (`Province.payChecks`): on a Quebec statement it compares nothing, and says so instead of calling the
   statement's figures wrong.
 - `set_tax_details`: other income for the year, RRSP contributions outside payroll and the RRSP limit, for the Pay

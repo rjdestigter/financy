@@ -293,7 +293,7 @@ struct AssistantToolChecks {
         expect(r.answer?.text.contains(Money.format(30)) == true && shop.waitingReceipts.count == 1, r.answer?.text ?? r.refusal ?? "")
     }
 
-    // MARK: Known differences
+    // MARK: Fixed, and one known difference
 
     /// The demo with Telus's 26 Nov bill not filed yet, and its 8 Dec payment from Rewards Visa recorded as $200.00,
     /// whole, as on an equal-payment plan.
@@ -309,14 +309,13 @@ struct AssistantToolChecks {
         return d
     }
 
-    /// Known difference, see #222: with reading off, add_bill says what a recorded payment was.
+    /// #222: with reading off, add_bill doesn't say what a recorded payment was.
     ///
     /// Telus's 26 Nov bill comes in: Internet 1 Gbps $85.00, Mobile, 2 lines $115.00, Phone payment $33.50, GST $10.00
-    /// (5% of $200.00), $243.50. Its 8 Dec payment was $200.00, so it's left as it is, unsplit.
-    /// - Should be: with reading off, the answer says the 8 Dec payment was a different amount, without the $200.00,
-    ///   as set_balance holds back what an account showed. With reading on it can give it.
-    /// - Today: "The Dec 8, 2026 payment from Rewards Visa was $200.00, not the bill's $243.50", with reading off too.
-    func knownDifferenceAddBillGivesThePaymentWithReadingOff() {
+    /// (5% of $200.00), $243.50. Its 8 Dec payment was $200.00, so it's left as it is, unsplit. With reading off the
+    /// answer says it was a different amount, without the $200.00, as set_balance holds back what an account showed;
+    /// the banner, on the person's own screen, keeps it. With reading on the answer gives it.
+    func addBillHoldsBackThePaymentWithReadingOff() {
         let d = telusAwaitingItsBill()
         let bill: [String: Any] = ["biller": "Telus", "date": "2026-11-26", "total": 243.5,
                                    "lines": [["name": "Internet 1 Gbps", "amount": 85.0], ["name": "Mobile, 2 lines", "amount": 115.0],
@@ -325,68 +324,60 @@ struct AssistantToolChecks {
         guard let r = call(&off, "add_bill", bill).answer else { return expect(false, "the bill is filed") }
         let payment = off.transactions.first { $0.date == Day(2026, 12, 8) && $0.payee == "Telus" }
         expect(payment?.amount == -20_000 && payment?.isSplit == false, "the payment is left as it is")
-        // Should be false.
-        expect(r.text.contains(Money.format(20_000)), "with reading off: \(r.text)")
+        expect(!r.text.contains(Money.format(20_000)) && r.text.contains("Rewards Visa was a different amount from the bill, so it's left as it is"),
+               "with reading off: \(r.text)")
+        expect(r.banner?.contains(Money.format(20_000)) == true, "the banner keeps it: \(r.banner ?? "")")
         var on = withSwitches(d, reading: true, acting: false)
         expect(call(&on, "add_bill", bill).answer?.text.contains(Money.format(20_000)) == true, "with reading on it's given")
     }
 
-    /// Known difference, see #223: the payroll RRSP contribution stands for the pay, so marking or skipping it takes
-    /// the whole pay off the forecast.
-    ///
-    /// The 15 Dec pay from Prairie Ridge Engineering is expected as two items: the deposit into Everyday Chequing,
-    /// and "Payroll RRSP contribution" into Group RRSP, from the same scheduled pay.
-    /// - Should be: marking the contribution as received records it and leaves the deposit expected, so chequing on
-    ///   16 Dec is as before; skipping it leaves the pay's schedule alone. Or both are refused, as the contribution
-    ///   comes with the pay.
-    /// - Today: mark_paid records the contribution as that pay day's deposit, so the deposit leaves the forecast and
-    ///   chequing on 16 Dec is down by it; skip_occurrence skips the pay itself.
-    func knownDifferencePayrollRRSPStandsForThePay() {
+    /// #223: the payroll RRSP contribution stands for the pay, so mark_paid and skip_occurrence refuse it and say to
+    /// mark or skip the pay itself; nothing changes, and the 15 Dec deposit into Everyday Chequing is still expected.
+    func payrollRRSPIsMarkedWithThePay() {
         let d = withSwitches(Demo.make(today: today), reading: false, acting: true)
         let p = ProjectionEngine.project(d, today: today)
-        let dec15 = Day(2026, 12, 15), dec16 = Day(2026, 12, 16)
-        guard let rrsp = p.items.first(where: { $0.id.hasPrefix("payrollRRSP") && $0.date == dec15 }), case .rule(let payRule) = rrsp.source,
-              let pay = p.items.first(where: { $0.source == rrsp.source && $0.nominal == rrsp.nominal && !$0.id.hasPrefix("payrollRRSP") }) else {
+        let dec15 = Day(2026, 12, 15)
+        let dec16 = Day(2026, 12, 16)
+        guard let rrsp = p.items.first(where: { $0.comesWithPay && $0.date == dec15 }), case .rule(let payRule) = rrsp.source,
+              let pay = p.items.first(where: { $0.source == rrsp.source && $0.nominal == rrsp.nominal && !$0.comesWithPay }) else {
             return expect(false, "the demo expects the 15 Dec pay and its RRSP contribution")
         }
-        let chequing = p.balance(pay.accountID, on: dec16) ?? 0
-
+        let chequing = p.balance(pay.accountID, on: dec16)
+        for (tool, args) in [("mark_paid", ["id": rrsp.id]), ("mark_paid", ["name": rrsp.name]), ("skip_occurrence", ["name": rrsp.name])] {
+            var copy = d
+            let m = call(&copy, tool, args)
+            expect(m.refusal != nil, "\(tool) \(args): \(m.answer?.text ?? "")")
+            expect(encoded(copy) == encoded(d) && copy.rule(payRule)?.skipped == d.rule(payRule)?.skipped, "\(tool) changed nothing")
+            let after = ProjectionEngine.project(copy, today: today)
+            expect(after.items.contains { $0.id == pay.id } && after.balance(pay.accountID, on: dec16) == chequing,
+                   "the \(Money.format(pay.amount)) deposit is still expected on \(pay.date.medium)")
+        }
+        // The pay itself is still marked as it was.
         var marked = d
-        guard let r = call(&marked, "mark_paid", ["id": rrsp.id]).answer else { return expect(false, "marked") }
-        expect(r.text.contains("Marked \(rrsp.name) as received: \(Money.format(rrsp.amount, sign: true))"), r.text)
-        let after = ProjectionEngine.project(marked, today: today)
-        // Should be true, with chequing on 16 Dec unchanged.
-        expect(!after.items.contains { $0.id == pay.id }, "the \(Money.format(pay.amount)) deposit is still expected")
-        expect(after.balance(pay.accountID, on: dec16) == chequing - pay.amount, "chequing on 16 Dec: \(Money.format(after.balance(pay.accountID, on: dec16) ?? 0))")
-
-        var skipped = d
-        guard call(&skipped, "skip_occurrence", ["name": rrsp.name]).answer != nil else { return expect(false, "skipped") }
-        // Should be nil: the pay isn't skipped.
-        expect(skipped.rule(payRule)?.skipped == [dec15], "the pay's skipped days: \(skipped.rule(payRule)?.skipped ?? [])")
-        expect(!ProjectionEngine.project(skipped, today: today).items.contains { $0.id == pay.id }, "the deposit is still expected")
+        expect(call(&marked, "mark_paid", ["id": pay.id]).answer != nil, "the pay can be marked")
     }
 
-    /// Known difference, see #224: a category's path is looked up among archived categories too, before the one name
-    /// in use.
+    /// #224: an archived category isn't found by its path either, so it can't shadow one in use.
     ///
-    /// The Subscriptions group and Food › Coffee are archived, and Home › Subscriptions is added.
-    /// - Should be: "Subscriptions" is Home › Subscriptions, the only one in use with that name, so the 6 Dec Indigo
-    ///   purchase is filed there and Crave TV is set up under it. A receipt line under "Food › Coffee" goes under
-    ///   the transaction's category, and the answer lists it as not a category the app has.
-    /// - Today: categorize_transaction refuses "Subscriptions", set_up_biller puts Crave TV under the archived group,
-    ///   and the latte line (and the new catalogue item Latte) go under the archived Food › Coffee without a word.
-    func knownDifferenceArchivedCategoryByPath() {
+    /// The Subscriptions group and Food › Coffee are archived, and Home › Subscriptions is added. "Subscriptions" is
+    /// Home › Subscriptions, the only one in use with that name: the 6 Dec Indigo purchase is filed there and Crave TV
+    /// is set up under it. A receipt line under "Food › Coffee" goes under the transaction's category, and the answer
+    /// lists it as not a category the app has.
+    func archivedCategoriesAreNotFound() {
         var d = withSwitches(Demo.make(today: today), reading: false, acting: true)
         guard let subs = d.categoryID(fromText: "Subscriptions"), let coffee = d.categoryID(fromText: "Food › Coffee"),
               let home = d.categoryID(fromText: "Home") else { return expect(false, "the demo's categories") }
+        let flatWhite = d.addItem(name: "Flat white", categoryID: coffee, aliases: ["FLAT WHITE"])
         d.setArchived(subs, true)
         d.setArchived(coffee, true)
         guard let inUse = d.addCategory("Subscriptions", under: home, plan: 0, from: today.firstOfMonth) else { return expect(false, "Home › Subscriptions") }
+        expect(d.categoryID(fromText: "Subscriptions") == inUse && d.categoryID(fromText: "Home › Subscriptions") == inUse)
+        expect(d.categoryID(fromText: "Food › Coffee") == nil, "an archived path isn't found")
 
         var filed = d
         let m = call(&filed, "categorize_transaction", ["payee": "Indigo", "date": "2026-12-06", "category": "Subscriptions"])
-        // Should be filed under Home › Subscriptions.
-        expect(m.refusal?.contains("isn't a category the app has") == true, m.answer?.text ?? "")
+        expect(m.answer != nil, m.refusal ?? "")
+        expect(filed.transactions.first { $0.payee.contains("Indigo") && $0.date == Day(2026, 12, 6) }?.categoryID == inUse, "the Indigo purchase is under Home › Subscriptions")
 
         var biller = d
         _ = call(&biller, "set_up_biller", ["name": "Crave TV", "account": "Rewards Visa", "category": "Subscriptions", "paymentDay": 3,
@@ -394,17 +385,27 @@ struct AssistantToolChecks {
                                             "firstBill": ["date": "2026-11-20", "total": 21.0,
                                                           "lines": [["name": "Crave", "amount": 20.0], ["name": "GST", "amount": 1.0]]]])
         let crave = biller.rules.first { $0.name == "Crave TV" }?.categoryID
-        // Should be inUse.
-        expect(crave == subs && crave != inUse, "Crave TV is under \(biller.path(of: crave))")
+        expect(crave == inUse, "Crave TV is under \(biller.path(of: crave))")
+        // A path to an archived one is refused, as one the app doesn't have.
+        var archived = d
+        let refused = call(&archived, "set_up_biller", ["name": "Crave TV", "account": "Rewards Visa", "category": "Food › Coffee", "paymentDay": 3,
+                                                        "lines": [["name": "Crave", "charged": "fixed"]],
+                                                        "firstBill": ["date": "2026-11-20", "total": 20.0, "lines": [["name": "Crave", "amount": 20.0]]]])
+        expect(refused.refusal?.contains("No category is called “Food › Coffee”") == true && archived == d, refused.answer?.text ?? refused.refusal ?? "")
 
         var shop = d
         let r = call(&shop, "add_receipt", ["store": "Bean There Cafe", "date": "2026-12-09", "total": 7.35,
                                             "lines": [["text": "LATTE", "name": "Latte", "amount": 5.5, "category": "Food › Coffee"],
                                                       ["text": "MUFFIN", "name": "Muffin", "amount": 1.5, "category": "Food › Takeout"]],
                                             "taxes": [["name": "GST", "amount": 0.35]]])
-        // Should be another category, and the answer should list Food › Coffee as not one the app has.
-        expect(shop.item(matching: "Latte")?.categoryID == coffee, "Latte is under \(shop.path(of: shop.item(matching: "Latte")?.categoryID))")
-        expect(r.answer?.text.contains("Not categories the app has") == false, r.answer?.text ?? r.refusal ?? "")
+        expect(shop.item(matching: "Latte").map { $0.categoryID != coffee } == true, "Latte is under \(shop.path(of: shop.item(matching: "Latte")?.categoryID))")
+        expect(r.answer?.text.contains("Not categories the app has, so those lines go under the transaction's category: Food › Coffee.") == true,
+               r.answer?.text ?? r.refusal ?? "")
+        // A catalogue item already under the archived category doesn't take its line there either.
+        var lines = d
+        let items = lines.lineItems(for: Receipt(store: "Bean There Cafe", date: Day(2026, 12, 9),
+                                                 lines: [ReceiptLine(text: "FLAT WHITE", amount: 5.25, category: "Food › Coffee")], total: 5.25))
+        expect(items.first?.itemID == flatWhite && items.first?.categoryID == nil, "the line is under \(lines.path(of: items.first?.categoryID))")
     }
 
     /// Known difference, see #225: add_pay_statement makes every amount positive, so a negative earning can't be given.
@@ -413,6 +414,8 @@ struct AssistantToolChecks {
     /// CPP $200.00, EI $45.00, net $2,955.00 ($4,000.00 − $200.00 − $845.00).
     /// - Should be: filed, $3,800.00 gross and $2,955.00 deposited.
     /// - Today: refused, as the earnings come to $4,200.00 less $845.00, $3,355.00, not the net; nothing changes.
+    ///   Keeping the sign files it, but the pays ahead are then worked out from $3,800.00 of salary: that's the
+    ///   owner's call.
     func knownDifferenceNegativePayLine() {
         let d = Demo.make(today: today)
         var copy = d
@@ -425,39 +428,95 @@ struct AssistantToolChecks {
         expect(copy == d, "refused, so nothing changed")
     }
 
-    /// Known difference, see #227: a date that doesn't exist is filed as another day by the tools that file a
-    /// document.
-    ///
-    /// add_account and categorize_transaction refuse 2026-11-31 (`refusalsChangeNothing`).
-    /// - Should be: each of these is refused, "… should be a date like 2026-12-15", and nothing changes.
-    /// - Today: a Telus bill dated 2026-11-31 is filed as 1 Dec, a pay statement for 2026-11-31 as 1 Dec, a receipt
-    ///   dated 2026-12-00 as 30 Nov, and a new biller's first bill dated 2026-02-29 as 1 Mar.
-    func knownDifferenceImpossibleDates() {
-        let d = Demo.make(today: today)
-        var bill = d
-        _ = call(&bill, "add_bill", ["biller": "Telus", "date": "2026-11-31", "total": 243.5,
-                                     "lines": [["name": "Internet 1 Gbps", "amount": 85.0], ["name": "Mobile, 2 lines", "amount": 115.0],
-                                               ["name": "Phone payment", "amount": 33.5], ["name": "GST", "amount": 10.0]]])
-        // Should be false: refused.
-        expect(bill.rules.first { $0.name == "Telus" }?.bills?.contains { $0.date == Day(2026, 12, 1) } == true, "a Telus bill dated 1 Dec")
+    /// #227: a date that doesn't exist is refused by the tools that file a document, as the others refuse it, and
+    /// nothing changes: a Telus bill dated 2026-11-31 or 2026-13-26, a pay statement for 2026-11-31, a receipt dated
+    /// 2026-12-00, a new biller's first bill dated 2026-02-29 or a line ending 2026-04-31, and removing a receipt
+    /// dated 2026-12-32.
+    func impossibleDatesAreRefused() {
+        let d = withSwitches(household(), reading: false, acting: true)
+        let telus: ([String: Any]) -> [String: Any] = { extra in
+            ["biller": "Telus", "date": "2026-11-26", "total": 243.5,
+             "lines": [["name": "Internet 1 Gbps", "amount": 85.0], ["name": "Mobile, 2 lines", "amount": 115.0],
+                       ["name": "Phone payment", "amount": 33.5], ["name": "GST", "amount": 10.0]]].merging(extra) { $1 }
+        }
+        let biller: (String, String?) -> [String: Any] = { date, ends in
+            var line: [String: Any] = ["name": "Service", "charged": "fixed"]
+            if let ends { line["ends"] = ends }
+            return ["name": "Bow River Water", "account": "Everyday Chequing", "paymentDay": 20, "lines": [line],
+                    "firstBill": ["date": date, "lines": [["name": "Service", "amount": 40.0]], "total": 40.0]]
+        }
+        let cases: [(String, [String: Any], String)] = [
+            ("add_bill", telus(["date": "2026-11-31"]), "`date` should be a date like 2026-12-15."),
+            ("add_bill", telus(["date": "2026-13-26"]), "`date` should be a date like 2026-12-15."),
+            ("add_bill", telus(["from": "2026-10-32"]), "`from` should be a date like 2026-12-15."),
+            ("add_pay_statement", payStatement(net: 3_155.0, items: [("Regular", "earning", 4_000.0), ("Federal Tax", "incomeTax", 600.0),
+                                                                     ("CPP", "cpp", 200.0), ("EI", "ei", 45.0)], payDate: "2026-11-31"),
+             "`payDate` should be a date like 2026-12-15."),
+            ("add_receipt", ["store": "Corner Bakery", "date": "2026-12-00", "total": 6.25,
+                             "lines": [["text": "SOURDOUGH", "name": "Sourdough loaf", "amount": 6.25]]], "`date` should be a date like 2026-12-15."),
+            ("set_up_biller", biller("2026-02-29", nil), "`firstBill.date` should be a date like 2026-12-15."),
+            ("set_up_biller", biller("2026-02-20", "2026-04-31"), "“Service”: `ends` should be a date like 2026-12-15."),
+            ("remove_receipt", ["store": "Corner Bakery", "date": "2026-12-32", "total": 6.25], "`date` should be a date like 2026-12-15."),
+        ]
+        for (tool, args, says) in cases {
+            var copy = d
+            let m = call(&copy, tool, args)
+            expect(m.refusal?.hasPrefix(says) == true, "\(tool): \(m.answer?.text ?? m.refusal ?? "")")
+            expect(encoded(copy) == encoded(d), "\(tool) refused, so nothing changed")
+        }
+        // The same calls with real dates go through.
+        var ok = d
+        expect(call(&ok, "set_up_biller", biller("2026-02-28", "2026-04-30")).answer != nil, "a real date goes through")
+    }
 
-        var pay = d
-        _ = call(&pay, "add_pay_statement", payStatement(net: 3_155.0, items: [("Regular", "earning", 4_000.0), ("Federal Tax", "incomeTax", 600.0),
-                                                                               ("CPP", "cpp", 200.0), ("EI", "ei", 45.0)], payDate: "2026-11-31"))
-        // Should be false: refused.
-        expect(pay.jobs.first?.statements.contains { $0.payDate == Day(2026, 12, 1) } == true, "a pay statement for 1 Dec")
-
-        var shop = d
-        _ = call(&shop, "add_receipt", ["store": "Corner Bakery", "date": "2026-12-00", "total": 6.25,
-                                        "lines": [["text": "SOURDOUGH", "name": "Sourdough loaf", "amount": 6.25]]])
-        // Should be empty: refused.
-        expect(shop.waitingReceipts.map(\.receipt.date) == [Day(2026, 11, 30)], "\(shop.waitingReceipts.map(\.receipt.date))")
-
-        var biller = d
-        _ = call(&biller, "set_up_biller", ["name": "Bow River Water", "account": "Everyday Chequing", "paymentDay": 20,
-                                            "lines": [["name": "Service", "charged": "fixed"]],
-                                            "firstBill": ["date": "2026-02-29", "lines": [["name": "Service", "amount": 40.0]], "total": 40.0]])
-        // Should be nil: refused.
-        expect(biller.rules.first { $0.name == "Bow River Water" }?.bills?.map(\.date) == [Day(2026, 3, 1)], "Bow River Water's first bill")
+    /// #226: an amount past a billion dollars is refused, as one that isn't a number is, instead of stopping the app
+    /// where its cents don't fit in an `Int` ($92 quadrillion). A billion itself goes through.
+    func hugeAmountsAreRefused() {
+        let d = withSwitches(household(), reading: false, acting: true)
+        for big in [1e17, 1e300, -1e17, 1_000_000_000.01] {
+            let cases: [(String, [String: Any])] = [
+                ("add_account", ["name": "Big", "kind": "savings", "balance": big]),
+                ("add_receipt", ["store": "X", "date": "2026-12-09", "total": big, "lines": [["text": "A", "amount": big]]]),
+                ("add_receipt", ["store": "X", "date": "2026-12-09", "total": 1.0, "lines": [["text": "A", "amount": big], ["text": "B", "amount": -big + 1]]]),
+                ("add_bill", ["biller": "Telus", "date": "2026-11-26", "total": big, "lines": [["name": "Internet 1 Gbps", "amount": big]]]),
+                ("remove_receipt", ["store": "Corner Bakery", "date": "2026-12-09", "total": big]),
+                ("set_balance", ["account": "TFSA", "balance": big]),
+                ("add_pay_statement", payStatement(net: big, items: [("Regular", "earning", big)])),
+                ("add_pay_statement", ["employer": "Prairie Ridge Engineering", "payDate": "2026-11-30", "net": 1.0,
+                                       "items": [["name": "Regular", "kind": "earning", "amount": 1.0, "yearToDate": big]]]),
+                ("set_up_biller", ["name": "Bow River Water", "account": "Everyday Chequing", "paymentDay": big, "lines": [["name": "Service", "charged": "fixed"]],
+                                   "firstBill": ["date": "2026-11-20", "lines": [["name": "Service", "amount": 40.0]], "total": 40.0]]),
+            ]
+            for (tool, args) in cases {
+                var copy = d
+                let m = call(&copy, tool, args)
+                expect(m.refusal != nil, "\(tool) with \(big): \(m.answer?.text ?? "")")
+                expect(encoded(copy) == encoded(d), "\(tool) refused, so nothing changed")
+            }
+        }
+        // A pay item with no amount is refused, not taken as zero.
+        for missing in [["name": "CPP", "kind": "cpp", "amount": NSNull()], ["name": "CPP", "kind": "cpp"]] as [[String: Any]] {
+            var copy = d
+            let m = call(&copy, "add_pay_statement", ["employer": "Prairie Ridge Engineering", "payDate": "2026-11-30", "net": 1_000.0,
+                                                      "items": [["name": "Regular", "kind": "earning", "amount": 1_000.0], missing]])
+            expect(m.refusal != nil && encoded(copy) == encoded(d), "a CPP line with no amount: \(m.answer?.text ?? "")")
+        }
+        // An optional amount that can't be read is refused, not taken as one that wasn't given.
+        var withPay = withSwitches(Demo.make(today: today), reading: false, acting: true)
+        _ = call(&withPay, "set_tax_details", ["extraRRSP": 100.0])
+        for (tool, args) in [("categorize_transaction", ["payee": "Indigo", "date": "2026-12-06", "category": "Food › Takeout", "amount": 1e17]),
+                             ("set_tax_details", ["otherIncome": 1e17, "extraRRSP": 200.0])] as [(String, [String: Any])] {
+            var copy = withPay
+            let m = call(&copy, tool, args)
+            expect(m.refusal != nil && encoded(copy) == encoded(withPay), "\(tool): \(m.answer?.text ?? "")")
+        }
+        var billion = d
+        let m = call(&billion, "add_account", ["name": "Big", "kind": "savings", "balance": 1e9])
+        expect(m.answer != nil && billion.accounts.first { $0.name == "Big" }?.balance == 100_000_000_000, m.answer?.text ?? m.refusal ?? "")
+        // A receipt or bill file dropped on the app goes through the same readers.
+        let file = Data(#"{"format": "\#(Receipt.formatName)", "version": 1, "store": "X", "date": "2026-12-09", "total": 1e17, "lines": [{"text": "A", "amount": 1e17}]}"#.utf8)
+        expect((try? Receipts.read(file)) == nil, "a receipt file with 1e17 is refused")
+        let bill = Data(#"{"format": "\#(BillFile.formatName)", "version": 1, "biller": "X", "date": "2026-12-09", "total": 1e17, "lines": [{"name": "A", "amount": 1e17}]}"#.utf8)
+        expect((try? BillFiles.read(bill)) == nil, "a bill file with 1e17 is refused")
     }
 }
