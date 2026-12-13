@@ -11,18 +11,17 @@ import FinanceCore
 /// - A bill file's line is the template line with its `line` name, or failing that its own name, ignoring case and
 ///   punctuation; "Meter › Line" picks among lines of the same name. It takes the template line's name. A line with a
 ///   quantity and no unit takes its meter's unit. A line that matches nothing is kept on the bill under its own name.
+///   A meter with no reading takes its use from the quantity on its usage lines.
 /// - A bill is due on the first payment on or after its statement date (the nominal day, before any weekend move). A
 ///   payment day past a month's end is that month's last day. When two bills fall on one payment, the later one wins.
 /// - Refitting from the bills: use for each payment month is the average of the bills paid that month, and a month
 ///   with no bill sits between the nearest months with one, weighted towards the nearer; per-unit and per-day rates
 ///   are the latest bill's; a line the same each bill is the average of the last three; a tax is the latest bill's tax
-///   over its lines tied to a taxed template line, to a tenth of a percent; the days a bill covers are the average.
+///   over its lines tied to a taxed template line, to a tenth of a percent, or over those and its lines not on the
+///   template when that's nearer the rate it had; the days a bill covers are the average.
 /// - An estimate prices each line from the template, and the tax on the unrounded lines, each rounded to the cent.
 /// - The forecast takes a received bill's lines for the payment it's due on, and the estimate for the rest.
-///
-/// Known differences, pinned as they are today: a one-off charge's GST raises the fitted GST rate (#201), use given
-/// only as the usage line's quantity is fitted at 0¢ a unit (#202), and a payment imported before its bill, far off the
-/// estimate, is never linked (#205).
+/// - A bill's payment from a statement that the import left unmatched is matched again when the bill is filed.
 ///
 /// Rules already pinned elsewhere, so not copied here: estimating each kind of line (`BillTests.estimatesEachLine`),
 /// fitting a daily-and-usage line (`BillTests.fitsTheTemplateToBills`), untaxed lines (`BillTests.untaxedLinesStayOutOfTax`),
@@ -351,69 +350,147 @@ struct BillChecks {
         expect(paid.isEmpty, "\(paid)")
     }
 
-    // MARK: - Known differences
-
-    /// Known difference, see #201: a one-off charge's GST raises the fitted GST rate.
+    /// Power, estimated at $105.00. The statement imported on Sat 12 Dec has "POWER CO PAYMENT" for $157.50 on Fri 11 Dec,
+    /// $52.50 off the estimate, past 45% ($47.25), so the import leaves it unmatched. Then the 20 Nov bill comes in:
+    /// Energy $150.00, GST $7.50, $157.50, due Tue 15 Dec (#205). As in the other order
+    /// (`paymentAfterTheBillLinksAndSplits`), the payment now pays the 15 Dec payment, split into the bill's two lines
+    /// under Utilities, and filing the bill says so. The forecast from 12 Dec has nothing more on 15 Dec.
     ///
-    /// Power with its 20 Oct bill ($105.00). Its 20 Nov bill has a $50.00 reconnection fee that isn't on the template:
-    /// Energy $100.00, Reconnection fee $50.00, GST $7.50 (5% of $150.00), $157.50. Today is Sat 5 Dec 2026.
-    /// - Should be: GST stays 5%. The 15 Dec payment is the bill's $157.50, and the fee is left out of later estimates:
-    ///   $100.00 + $5.00 = $105.00 on Fri 15 Jan and Mon 15 Feb.
-    /// - Today: the fee's GST is counted but the fee isn't, 750 / 10,000, so GST is 7.5% and each later estimate is
-    ///   $100.00 + $7.50 = $107.50.
-    func knownDifferenceOneOffFeeRaisesTheGSTRate() throws {
+    /// At $160.00 instead, also past 45% of the estimate, it's matched again: $2.50 off the bill, as the import would have
+    /// matched it had the bill come first. It isn't the bill's amount, so it's left as it is, not split.
+    ///
+    /// With no category on Power, but one on each template line, the $157.50 payment needs a category until it's split;
+    /// split into the lines, it doesn't any more, as when it's imported after the bill.
+    func paymentBeforeTheBillFarFromTheEstimate() throws {
         var d = try power()
-        let filed = try d.fileBill(powerBill(Day(2026, 11, 20), energy: 100.00, gst: 7.50,
-                                             extra: [BillFileLine(name: "Reconnection fee", amount: 50.00)]))
-        expect(filed.unlinked == ["Reconnection fee"], "\(filed.unlinked)")
-        let gst = d.rules[0].bill?.lines.last?.rate
-        // Should be 0.05.
-        expect(gst == 0.075, "GST \(gst ?? 0)")
-        let paid = payments(d, today: Day(2026, 12, 5), through: Day(2027, 2, 28))
-        // Should be $157.50 bill, then $105.00 and $105.00.
-        expect(paid == [pay(Day(2026, 12, 15), 15_750, "bill"), pay(Day(2027, 1, 15), 10_750, "estimate"),
-                        pay(Day(2027, 2, 15), 10_750, "estimate")], "\(paid)")
+        importPayment(15_750, into: &d)
+        guard d.transactions.count == 1 else { expect(false, "one payment: \(d.transactions)"); return }
+        expect(d.transactions[0].ruleID == nil, "the import leaves it unmatched: \(d.transactions[0])")
+        let filed = try d.fileBill(powerBill(Day(2026, 11, 20), energy: 150.00, gst: 7.50))
+        let t = d.transactions[0]
+        expect(t.ruleID == d.rules[0].id && t.fulfills == Day(2026, 12, 15), "\(String(describing: t.fulfills))")
+        expect(t.lines?.map(\.name) == ["Energy", "GST"] && t.lines?.map(\.amount) == [15_000, 750] && t.unassigned == 0
+               && t.categoryID == d.categories[0].id && !t.needsReview, "\(t)")
+        expect(filed.payment == "Also matched the Dec 11, 2026 payment from Chq to this bill and split it into the bill's 2 lines.",
+               filed.payment ?? "nil")
+        let paid = payments(d, today: Day(2026, 12, 12), through: Day(2026, 12, 31))
+        expect(paid.isEmpty, "\(paid)")
+
+        var e = try power()
+        importPayment(16_000, into: &e)
+        expect(e.transactions.first?.ruleID == nil, "\(e.transactions)")
+        let other = try e.fileBill(powerBill(Day(2026, 11, 20), energy: 150.00, gst: 7.50))
+        expect(e.transactions.first?.fulfills == Day(2026, 12, 15) && e.transactions.first?.lines == nil, "\(e.transactions)")
+        expect(other.payment == "Also matched the Dec 11, 2026 payment from Chq to this bill. It was \(Money.format(16_000)), "
+               + "not the bill's \(Money.format(15_750)), so it's left as it is.", other.payment ?? "nil")
+
+        var lines = try power()
+        let utilities = lines.categories[0].id
+        lines.rules[0].categoryID = nil
+        for i in lines.rules[0].bill!.lines.indices { lines.rules[0].bill!.lines[i].categoryID = utilities }
+        importPayment(15_750, into: &lines)
+        expect(lines.transactions.first?.needsReview == true, "uncategorized at first: \(lines.transactions)")
+        _ = try lines.fileBill(powerBill(Day(2026, 11, 20), energy: 150.00, gst: 7.50))
+        let split = lines.transactions.first
+        expect(split?.lines?.allSatisfy { $0.categoryID == utilities } == true && split?.isFiled == true && split?.needsReview == false,
+               "\(String(describing: split))")
     }
 
-    /// Known difference, see #202: use given only as the usage line's quantity, with no reading, is fitted at 0¢ a unit.
+    // MARK: - A one-off line, and use without a reading
+
+    /// Power with its 20 Oct bill ($105.00), GST at 5%. Its 20 Nov bill has a $50.00 reconnection fee that isn't on the
+    /// template: Energy $100.00, Reconnection fee $50.00, GST $7.50 (5% of $150.00), $157.50 (#201). Over the template's
+    /// line alone the GST would be 750 / 10,000 = 7.5%; with the fee, 750 / 15,000 = 5%, nearer the 5% it had, so GST stays
+    /// 5%. Today is Sat 5 Dec 2026: the 15 Dec payment is the bill's $157.50, and the fee is left out of later estimates,
+    /// $100.00 + $5.00 = $105.00 on Fri 15 Jan and Mon 15 Feb.
     ///
-    /// Bright Power's November bill without its reading: the Energy line still says 640 kWh. Today is Mon 9 Nov 2026.
-    /// - Should be: as with the reading (`ratesAndNextEstimateFromReadings`), Energy 10¢/kWh and 640 kWh a month, so
-    ///   $97.65 on Fri 25 Dec and Mon 25 Jan, like November's bill.
-    /// - Today: Energy stays at 0¢/kWh and use at 0, so each estimate is Admin $9.00 + Delivery $20.00 + GST 5% of
-    ///   $29.00 ($1.45) = $30.45, and Energy's $64.00 drops out.
-    func knownDifferenceUseOnlyOnTheUsageLine() throws {
+    /// The same bill as a new biller's first, with no GST rate yet: the fee counts as taxed, so GST is 5% too. And with
+    /// GST on the lines of the template's only meter, as Bright Power's would be, it's 5% as well.
+    func oneOffFeeLeavesTheGSTRate() throws {
+        var d = try power()
+        let nov = powerBill(Day(2026, 11, 20), energy: 100.00, gst: 7.50, extra: [BillFileLine(name: "Reconnection fee", amount: 50.00)])
+        let filed = try d.fileBill(nov)
+        expect(filed.unlinked == ["Reconnection fee"], "\(filed.unlinked)")
+        let gst = d.rules[0].bill?.lines.last?.rate
+        expect(gst == 0.05, "GST \(gst ?? 0)")
+        let paid = payments(d, today: Day(2026, 12, 5), through: Day(2027, 2, 28))
+        expect(paid == [pay(Day(2026, 12, 15), 15_750, "bill"), pay(Day(2027, 1, 15), 10_500, "estimate"),
+                        pay(Day(2027, 2, 15), 10_500, "estimate")], "\(paid)")
+
+        var fresh = household { chq, cat in
+            var r = RecurringRule(name: "Power", direction: .expense, amount: .fixed(10_500),
+                                  schedule: Schedule(.monthly(.day(15)), start: Day(2026, 1, 1)), accountID: chq, categoryID: cat)
+            r.setUpBill(BillTemplate(lines: [BillLine(name: "Energy", basis: .fixed), BillLine(name: "GST", basis: .tax)]))
+            return r
+        }
+        _ = try fresh.fileBill(nov)
+        expect(fresh.rules[0].bill?.lines.last?.rate == 0.05, "first bill's GST \(fresh.rules[0].bill?.lines.last?.rate ?? 0)")
+
+        var metered = household { chq, cat in
+            let meter = BillMeter(name: "Electricity", unit: "kWh")
+            var r = RecurringRule(name: "Power", direction: .expense, amount: .fixed(10_500),
+                                  schedule: Schedule(.monthly(.day(15)), start: Day(2026, 1, 1)), accountID: chq, categoryID: cat)
+            r.setUpBill(BillTemplate(meters: [meter], lines: [BillLine(name: "Energy", basis: .fixed, meterID: meter.id),
+                                                              BillLine(name: "GST", basis: .tax, meterID: meter.id, rate: 0.05)]))
+            return r
+        }
+        _ = try metered.fileBill(nov)
+        expect(metered.rules[0].bill?.lines.last?.rate == 0.05, "GST on the one meter \(metered.rules[0].bill?.lines.last?.rate ?? 0)")
+    }
+
+    /// Bright Power's November bill without its reading: the Energy line still says 640 kWh, so that's the meter's use
+    /// (#202). As with the reading (`ratesAndNextEstimateFromReadings`), Energy is 10¢/kWh and use 640 kWh a month. Today
+    /// is Mon 9 Nov 2026: the bill's $97.65 on Wed 25 Nov, and estimates like it, $97.65, on Fri 25 Dec and Mon 25 Jan.
+    func useOnlyOnTheUsageLine() throws {
         var d = brightPower()
         _ = try d.fileBill(november(readings: false))
         let t = d.rules[0].bill
-        expect(d.rules[0].bills?.first?.lines.first?.quantity == 640, "the bill keeps the 640 kWh")
-        // Should be 10 and 640 a month.
-        expect(t?.lines.first?.perUnit == 0 && t?.meters.first?.usage == Array(repeating: 0, count: 12), "\(t?.lines.first?.perUnit ?? -1)")
+        let bill = d.rules[0].bills?.first
+        expect(bill?.lines.first?.quantity == 640 && bill?.readings == [MeterReading(meterID: t!.meters[0].id, amount: 640)],
+               "\(bill?.readings ?? [])")
+        expect(t?.lines.first?.perUnit == 10 && t?.meters.first?.usage == Array(repeating: 640, count: 12), "\(t?.lines.first?.perUnit ?? -1)")
         let paid = payments(d, today: Day(2026, 11, 9), through: Day(2027, 1, 31))
-        // Should be $97.65 bill on 25 Nov, then $97.65 and $97.65.
-        expect(paid == [pay(Day(2026, 11, 25), 9_765, "bill"), pay(Day(2026, 12, 25), 3_045, "estimate"),
-                        pay(Day(2027, 1, 25), 3_045, "estimate")], "\(paid)")
+        expect(paid == [pay(Day(2026, 11, 25), 9_765, "bill"), pay(Day(2026, 12, 25), 9_765, "estimate"),
+                        pay(Day(2027, 1, 25), 9_765, "estimate")], "\(paid)")
     }
 
-    /// Known difference, see #205: a payment imported before its bill, more than 45% off the estimate, is never linked.
-    ///
-    /// Power, estimated at $105.00. The statement imported on Sat 12 Dec has "POWER CO PAYMENT" for $157.50 on Fri 11 Dec,
-    /// $52.50 off the estimate, past 45% ($47.25). Then the 20 Nov bill comes in: Energy $150.00, GST $7.50, $157.50, due
-    /// Tue 15 Dec.
-    /// - Should be: as in the other order (`paymentAfterTheBillLinksAndSplits`), the payment pays the 15 Dec payment,
-    ///   split into the bill's two lines, and the forecast has nothing more on 15 Dec.
-    /// - Today: the payment stays unlinked and unsplit, filing the bill says nothing about it, and the forecast takes the
-    ///   bill's $157.50 again on 15 Dec.
-    func knownDifferencePaymentBeforeTheBillFarFromTheEstimate() throws {
-        var d = try power()
-        importPayment(15_750, into: &d)
-        let filed = try d.fileBill(powerBill(Day(2026, 11, 20), energy: 150.00, gst: 7.50))
-        guard d.transactions.count == 1 else { expect(false, "one payment: \(d.transactions)"); return }
-        let t = d.transactions[0]
-        // Should be linked to 15 Dec and split into [15000, 750], with a word about it.
-        expect(t.ruleID == nil && t.fulfills == nil && t.lines == nil && filed.payment == nil, "\(t) \(filed.payment ?? "nil")")
-        let paid = payments(d, today: Day(2026, 12, 12), through: Day(2026, 12, 31))
-        // Should be none.
-        expect(paid == [pay(Day(2026, 12, 15), 15_750, "bill")], "\(paid)")
+    /// Use from usage lines' quantities that differ, still with no reading. Sunny Power, paid on the 25th, charges Energy
+    /// in two tiers (what you use) and Delivery per kWh on the whole use, on one meter:
+    /// - tiers of 500 and 140 kWh and Delivery on 640: the tiers add up to Delivery's 640, so 640;
+    /// - the two tiers alone: 500 + 140 = 640;
+    /// - tiers of 500 and 140 and Delivery on 600: they don't agree, so no use is taken, rather than a wrong one.
+    /// Bright Power's November bill, then a December bill whose Energy line says 0 kWh ($0.00; Admin $9.30, Delivery
+    /// $23.50, GST 5% of $32.80, $1.64): its use is 0, as with a reading of 0, so December's use is 0.
+    func useFromUsageLinesThatDiffer() throws {
+        func filed(_ quantities: [Double]) throws -> [MeterReading] {
+            var d = household { chq, cat in
+                let meter = BillMeter(name: "Electricity", unit: "kWh")
+                var r = RecurringRule(name: "Sunny Power", direction: .expense, amount: .fixed(10_000),
+                                      schedule: Schedule(.monthly(.day(25)), start: Day(2026, 1, 1)), accountID: chq, categoryID: cat)
+                r.setUpBill(BillTemplate(meters: [meter], lines: [
+                    BillLine(name: "Energy tier 1", basis: .usage, meterID: meter.id, isUsage: true),
+                    BillLine(name: "Energy tier 2", basis: .usage, meterID: meter.id, isUsage: true),
+                    BillLine(name: "Delivery", basis: .usage, meterID: meter.id),
+                ], days: 30))
+                return r
+            }
+            let names = ["Energy tier 1", "Energy tier 2", "Delivery"]
+            let lines = quantities.enumerated().map { BillFileLine(name: names[$0.offset], amount: 10.00, quantity: $0.element) }
+            _ = try d.fileBill(BillFile(biller: "Sunny Power", date: Day(2026, 11, 5), lines: lines, total: Double(lines.count) * 10))
+            return d.rules[0].bills?.first?.readings ?? []
+        }
+        let withDelivery = try filed([500, 140, 640]), tiers = try filed([500, 140]), neither = try filed([500, 140, 600])
+        expect(withDelivery.map(\.amount) == [640], "tiers and delivery: \(withDelivery)")
+        expect(tiers.map(\.amount) == [640], "tiers alone: \(tiers)")
+        expect(neither.isEmpty, "500, 140 and 600: \(neither)")
+
+        var d = brightPower()
+        _ = try d.fileBill(november(readings: false))
+        _ = try d.fileBill(BillFile(biller: "Bright Power", date: Day(2026, 12, 5), from: Day(2026, 11, 5), to: Day(2026, 12, 4),
+                                    lines: [BillFileLine(name: "Energy", amount: 0, quantity: 0), BillFileLine(name: "Admin", amount: 9.30),
+                                            BillFileLine(name: "Delivery", amount: 23.50), BillFileLine(name: "GST", amount: 1.64)],
+                                    total: 34.44))
+        expect(d.rules[0].bills?.last?.readings.map(\.amount) == [0], "\(d.rules[0].bills?.last?.readings ?? [])")
+        expect(d.rules[0].bill?.meters.first?.usage[11] == 0, "December's use \(d.rules[0].bill?.meters.first?.usage ?? [])")
     }
 }

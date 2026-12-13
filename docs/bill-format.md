@@ -14,7 +14,7 @@ template line with the same name, and the template's estimate is refitted from t
 | `biller` | yes | The recurring item's name, e.g. `"Enmax"`. Case and punctuation don't matter. |
 | `date` | yes | Statement date, `yyyy-mm-dd`. A bill with the same date replaces the earlier copy. |
 | `from`, `to` | no | The days it covers (needed for per-day charges to be refitted). |
-| `readings` | no | Use on each meter: `{"meter": "Electricity", "amount": 640}`. `meter` can be left out when the template has one meter. |
+| `readings` | no | Use on each meter: `{"meter": "Electricity", "amount": 640}`. `meter` can be left out when the template has one meter. Left out, a meter's use is the `quantity` on its usage lines: the one they agree on, or the tiers of what you use added up, when delivery-type lines on the whole use agree with that. Otherwise give `readings`. |
 | `lines` | yes | This bill's charges and credits, in dollars (below). |
 | `total` | yes | The new charges on this bill. The lines must add up to it to the cent. Not a balance carried forward. |
 | `source`, `note` | no | Where it came from, and anything worth keeping. |

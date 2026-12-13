@@ -111,6 +111,27 @@ public enum BillFiles {
         return b
     }
 
+    /// A meter's use from the quantities on a bill's lines charged by what it used, in its unit, zero included:
+    /// - all the same (energy and delivery both per kWh): that quantity;
+    /// - otherwise the lines for what you use (`isUsage`) are prices in tiers, added up, and the others (delivery,
+    ///   transmission) charge on the whole use. Those must agree.
+    /// Nil when no line gives one, or when they don't agree: then only a reading says.
+    static func use(of m: BillMeter, in lines: [LineItem], template t: BillTemplate) -> Double? {
+        let metered = lines.compactMap { x -> (q: Double, tier: Bool)? in
+            guard let q = x.quantity, q >= 0, let tl = t.lines.first(where: { $0.id == x.billLineID }), tl.basis.needsMeter,
+                  tl.meterID == m.id, x.unit.map({ Catalog.key($0) == Catalog.key(m.unit) }) ?? true else { return nil }
+            return (q, tl.isUsage)
+        }
+        func same(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.005 }
+        guard let first = metered.first else { return nil }
+        if metered.allSatisfy({ same($0.q, first.q) }) { return first.q }
+        let tiers = metered.filter(\.tier).map(\.q), whole = metered.filter { !$0.tier }.map(\.q)
+        let tiered = tiers.isEmpty ? nil : tiers.reduce(0, +)
+        guard let w = whole.first else { return tiered }
+        guard whole.allSatisfy({ same($0, w) }), tiered.map({ same($0, w) }) ?? true else { return nil }
+        return w
+    }
+
     public static func encode(_ b: BillFile) throws -> Data {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -172,13 +193,17 @@ extension AppData {
     public mutating func fileBill(_ b: BillFile, document: String? = nil) throws -> BillFiling {
         let problems = billProblems(b)
         guard problems.isEmpty, let r = billRule(for: b.biller), let t = r.bill else { throw BillFileError.problems(problems) }
-        let readings = (b.readings ?? []).compactMap { x in meter(for: x, in: t).map { MeterReading(meterID: $0.id, amount: x.amount) } }
+        var readings = (b.readings ?? []).compactMap { x in meter(for: x, in: t).map { MeterReading(meterID: $0.id, amount: x.amount) } }
         var unlinked: [String] = []
         let lines = b.lines.map { l -> LineItem in
             let tl = templateLine(for: l, in: t)
             if tl == nil { unlinked.append(l.name) }
             let unit = l.unit ?? (l.quantity != nil ? tl?.meterID.flatMap { id in t.meters.first { $0.id == id }?.unit } : nil)
             return LineItem(name: tl?.name ?? l.name, amount: Receipts.cents(l.amount), quantity: l.quantity, unit: unit, billLineID: tl?.id)
+        }
+        // A meter the bill gives no reading for: its use is what its usage lines say they charged for (#202).
+        for m in t.meters where !readings.contains(where: { $0.meterID == m.id }) {
+            if let used = BillFiles.use(of: m, in: lines, template: t) { readings.append(MeterReading(meterID: m.id, amount: used)) }
         }
         let existing = (r.bills ?? []).first { $0.date == b.date }
         var bill = Bill(id: existing?.id ?? UUID(), date: b.date, from: b.from, to: b.to, readings: readings, lines: lines,

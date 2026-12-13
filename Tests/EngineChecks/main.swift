@@ -252,9 +252,10 @@ run("BillChecks.correctedCopySameDate") { try BillChecks().correctedCopySameDate
 run("BillChecks.billOnThePaymentDayAndMonthEnd") { try BillChecks().billOnThePaymentDayAndMonthEnd() }
 run("BillChecks.paymentAfterTheBillLinksAndSplits") { try BillChecks().paymentAfterTheBillLinksAndSplits() }
 run("BillChecks.paymentBeforeTheBillCloseToTheEstimate") { try BillChecks().paymentBeforeTheBillCloseToTheEstimate() }
-run("BillChecks.knownDifferenceOneOffFeeRaisesTheGSTRate") { try BillChecks().knownDifferenceOneOffFeeRaisesTheGSTRate() }
-run("BillChecks.knownDifferenceUseOnlyOnTheUsageLine") { try BillChecks().knownDifferenceUseOnlyOnTheUsageLine() }
-run("BillChecks.knownDifferencePaymentBeforeTheBillFarFromTheEstimate") { try BillChecks().knownDifferencePaymentBeforeTheBillFarFromTheEstimate() }
+run("BillChecks.oneOffFeeLeavesTheGSTRate") { try BillChecks().oneOffFeeLeavesTheGSTRate() }
+run("BillChecks.useOnlyOnTheUsageLine") { try BillChecks().useOnlyOnTheUsageLine() }
+run("BillChecks.useFromUsageLinesThatDiffer") { try BillChecks().useFromUsageLinesThatDiffer() }
+run("BillChecks.paymentBeforeTheBillFarFromTheEstimate") { try BillChecks().paymentBeforeTheBillFarFromTheEstimate() }
 run("BudgetFromBillsTests.plansFromBills") { BudgetFromBillsTests().plansFromBills() }
 run("JobChecks.risingAmounts") { JobChecks().risingAmounts() }
 run("JobChecks.secondJobPays") { JobChecks().secondJobPays() }
