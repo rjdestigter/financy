@@ -407,12 +407,12 @@ public struct PayrollTables: Sendable {
     }
 
     /// The tables for a year's tax, for a household or job in `province`; a later year uses the newest published
-    /// ones. In Quebec the pension and EI figures are QPP's and Quebec's EI; the exemption and YMPEs are the same.
-    public static func year(_ y: Int, _ province: Province) -> PayrollTables {
+    /// ones. Where the jobs are in Quebec (`contributions`), the pension and EI figures are QPP's and Quebec's EI.
+    public static func year(_ y: Int, _ province: Province, contributions: Province? = nil) -> PayrollTables {
         var t = y <= 2026 ? y2026 : y2027
         t.province = province
         t.isCarriedForward = y > 2027
-        if province == .quebec {
+        if (contributions ?? province) == .quebec {
             let q = t.quebec
             (t.cppRate, t.cppBaseRate, t.cppMax, t.cppBaseMax) = (q.qppRate, q.qppBaseRate, q.qppMax, q.qppBaseMax)
             (t.cpp2Rate, t.cpp2Max, t.eiRate, t.eiMax) = (q.qpp2Rate, q.qpp2Max, q.eiRate, q.eiMax)
@@ -1272,8 +1272,8 @@ extension AppData {
             cpp2 += min(these.reduce(0) { $0 + $1.pay.total(.cpp2) }, PayrollEngine.c(jt.cpp2Max))
             ei += min(these.reduce(0) { $0 + $1.pay.total(.ei) }, PayrollEngine.c(jt.eiMax))
         }
-        // Whose maximums and base part the year's contributions are held to: the jobs' when they're all in one place.
-        let ct = places.count == 1 ? PayrollTables.year(year, places.first!) : t
+        // The household's tax, with the maximums, base part and credits of where the jobs are when that's one place.
+        let ct = PayrollTables.year(year, settings.home, contributions: places.count == 1 ? places.first : nil)
         guard !all.isEmpty else { return nil }
         var employment: Cents = 0, rrsp: Cents = 0, withheld: Cents = 0
         for (s, _) in all {
@@ -1291,7 +1291,7 @@ extension AppData {
         let enhanced = PayrollEngine.c(PayrollEngine.d(cpp) * ((ct.cppRate - ct.cppBaseRate) / ct.cppRate)) + cpp2
         let taxable = max(0, employment + other - rrsp - enhanced)
         let cppBase = PayrollEngine.d(cpp) * (ct.cppBaseRate / ct.cppRate)
-        let (fed, prov) = t.annualTax(taxable: PayrollEngine.d(taxable), cppBase: cppBase, ei: PayrollEngine.d(ei),
+        let (fed, prov) = ct.annualTax(taxable: PayrollEngine.d(taxable), cppBase: cppBase, ei: PayrollEngine.d(ei),
                                     employment: PayrollEngine.d(employment))
         return TaxYearEstimate(year: year, employment: employment, otherIncome: p.otherIncome, rrspDeduction: rrsp,
                                cppDeduction: enhanced, taxable: taxable, federal: PayrollEngine.c(fed), provincial: PayrollEngine.c(prov), province: t.taxedBy,

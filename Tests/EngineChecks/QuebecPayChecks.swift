@@ -81,6 +81,12 @@ struct QuebecPayChecks {
         guard let e = d.taxEstimate(year: 2027) else { return expect(false, "an estimate") }
         expect(e.overpaid == 0 && e.cpp == 461_160 && e.cpp2 == 42_800 && e.ei == 91_332, "\(e.overpaid) \(e.cpp) \(e.ei)")
         expect(e.cppDeduction == PayrollEngine.c(4_611.60 / 6.3) + 42_800, "enhanced QPP and QPP2 deducted: \(e.cppDeduction)")
+        // Ontario's tax, crediting QPP's whole base part ($3,879.60), not clipped to CPP's ($3,477): 14% of the
+        // $402.60 between them less federal tax.
+        let on = PayrollTables.year(2027, .ontario)
+        let clipped = on.annualTax(taxable: PayrollEngine.d(e.taxable), cppBase: 3_879.60, ei: 913.32, employment: PayrollEngine.d(e.employment))
+        expect(e.province == .ontario && on.cppBaseMax == 3_477, "Ontario's brackets")
+        expect(abs(PayrollEngine.c(clipped.federal) - e.federal - 5_636) <= 1, "federal \(e.federal) vs \(PayrollEngine.c(clipped.federal))")
     }
 
     /// The same job without QPIP is in Ontario: CPP at 5.75% and EI at $1.64 per $100, as before; every province but
