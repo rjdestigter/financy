@@ -6,8 +6,10 @@ struct PayView: View {
     @Environment(Store.self) private var store
     private let yearState = State<Int?>(initialValue: nil)
     private var year: Int? { get { yearState.wrappedValue } nonmutating set { yearState.wrappedValue = newValue } }
-    private let openState = State<UUID?>(initialValue: nil)
-    private var open: UUID? { get { openState.wrappedValue } nonmutating set { openState.wrappedValue = newValue } }
+    /// The row that's open: a statement's lines, or how a coming pay is worked out.
+    enum Opened: Hashable { case statement(UUID), forecast(Day) }
+    private let openState = State<Opened?>(initialValue: nil)
+    private var open: Opened? { get { openState.wrappedValue } nonmutating set { openState.wrappedValue = newValue } }
     /// Which job: 0 is the main one.
     private let jobState = State<Int>(initialValue: 0)
     private var job: Int { get { jobState.wrappedValue } nonmutating set { jobState.wrappedValue = newValue } }
@@ -47,14 +49,14 @@ struct PayView: View {
 
     func focus() {
         guard let id = store.focusJob else { return }
-        if let i = store.data.jobs.firstIndex(where: { $0.ruleID == id }) { job = i; adding = false }
+        if let i = store.data.jobs.firstIndex(where: { $0.ruleID == id }) { job = i; adding = false; open = nil }
         store.focusJob = nil
     }
 
     @ViewBuilder func switcher(_ jobs: [PayrollProfile]) -> some View {
         HStack(spacing: 14) {
             if jobs.count > 1 {
-                Picker("Job", selection: Binding(get: { adding ? -1 : min(job, jobs.count - 1) }, set: { job = $0; adding = false })) {
+                Picker("Job", selection: Binding(get: { adding ? -1 : min(job, jobs.count - 1) }, set: { job = $0; adding = false; open = nil })) {
                     ForEach(jobs.indices, id: \.self) { Text(jobs[$0].employer).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -70,14 +72,17 @@ struct PayView: View {
         let today = store.today
         let rule = store.data.rule(p.ruleID)
         let horizon = max(today, rule?.schedule.start ?? today).adding(months: 14)
-        let all = store.data.allPays(of: p, through: max(horizon, Day(today.year + 1, 12, 31)))
-        let coming = all.filter { !$0.isStatement && $0.pay.payDate >= today }.map(\.pay).sorted { $0.payDate < $1.payDate }
+        // Keyed by the day each is scheduled for, which tells two pays moved onto the same business day apart.
+        let scheduled = store.data.pays(of: p, through: max(horizon, Day(today.year + 1, 12, 31)))
+            .filter { !$0.value.isStatement && $0.value.pay.payDate >= today }.map { (day: $0.key, pay: $0.value.pay) }
+            .sorted { ($0.pay.payDate, $0.day) < ($1.pay.payDate, $1.day) }
+        let coming = scheduled.map(\.pay)
         // A job that hasn't started yet: its taxes are from the year it starts, not this one.
         let starts = rule.map(\.schedule.start).flatMap { $0 > today && p.statements.isEmpty ? $0 : nil }
         let taxYears = starts.map { [$0.year, $0.year + 1] } ?? [today.year, today.year + 1]
         let y = year.flatMap { taxYears.contains($0) ? $0 : nil } ?? taxYears[0]
         let est = store.data.taxEstimate(year: y)
-        let thisYear = all.filter { $0.isStatement && $0.pay.payDate.year == today.year }.map(\.pay)
+        let thisYear = p.statements.filter { $0.payDate.year == today.year }
         let others = store.data.jobs.count > 1
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 3) {
@@ -114,16 +119,17 @@ struct PayView: View {
             JobControls(index: j)
         }
 
-        PageSection(title: "Coming pays", subtitle: "Worked out the way payroll does it, with this year's rates (later years use the latest tables). Light rows change from the pay before.") {
+        PageSection(title: "Coming pays", subtitle: "Worked out the way payroll does it, with this year's rates (later years use the latest tables). Light rows change from the pay before. Click a pay to see how it's worked out.") {
             VStack(spacing: 0) {
                 payHeader
                 if coming.isEmpty {
                     Text(rule == nil ? "Choose the scheduled item this pay is deposited by, above." : "No pays ahead: the job has ended, or it has no gross pay yet.")
                         .font(Typo.secondary).foregroundStyle(Palette.mute).padding(.vertical, 10)
                 }
-                ForEach(Array(coming.prefix(10).enumerated()), id: \.offset) { i, s in
+                ForEach(Array(scheduled.prefix(10).enumerated()), id: \.offset) { i, row in
                     let before = i > 0 ? coming[i - 1] : thisYear.max { $0.payDate < $1.payDate }
-                    payRow(s, note: change(from: before, to: s), statement: false)
+                    payRow(row.pay, note: change(from: before, to: row.pay), opens: .forecast(row.day))
+                    if open == .forecast(row.day), let w = store.data.payWorking(of: p, scheduled: row.day) { forecastDetail(w) }
                 }
             }
         }
@@ -147,8 +153,8 @@ struct PayView: View {
                 VStack(spacing: 0) {
                     payHeader
                     ForEach(p.statements.sorted { $0.payDate > $1.payDate }) { s in
-                        payRow(s, note: nil, statement: true)
-                        if open == s.id { detail(s) }
+                        payRow(s, note: nil, opens: .statement(s.id))
+                        if open == .statement(s.id) { detail(s) }
                     }
                 }
             }
@@ -186,10 +192,10 @@ struct PayView: View {
         .padding(.vertical, 6)
     }
 
-    @ViewBuilder func payRow(_ s: PayStatement, note: String?, statement: Bool) -> some View {
+    @ViewBuilder func payRow(_ s: PayStatement, note: String?, opens: Opened) -> some View {
         let other = s.deductions - s.statutory
         Button {
-            if statement { withAnimation(.easeOut(duration: 0.15)) { open = open == s.id ? nil : s.id } }
+            withAnimation(.easeOut(duration: 0.15)) { open = open == opens ? nil : opens }
         } label: {
             HStack(spacing: 12) {
                 HStack(spacing: 6) {
@@ -210,7 +216,7 @@ struct PayView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(statement ? "Show the statement's lines" : "Forecast")
+        .help(opens == .statement(s.id) ? "Show the statement's lines" : "Show how this pay is worked out")
         Hairline()
     }
 
@@ -255,6 +261,173 @@ struct PayView: View {
         }
         .padding(.vertical, 10).padding(.leading, 12)
         Hairline()
+    }
+
+    /// A coming pay as a projected pay stub laid out as a worksheet: each line as its sum (what it's on × its rate =
+    /// the amount), income tax worked step by step down to its brackets, and the net as gross less what's taken off.
+    @ViewBuilder func forecastDetail(_ w: ForecastWorking) -> some View {
+        let pay = w.pay
+        let groups: [(String, [ForecastWorking.Line])] = [
+            ("Pay", w.lines.filter { $0.kind == .earning }),
+            ("Taxable benefits, not paid to you", w.lines.filter { $0.kind == .benefit }),
+            ("Taken off", w.lines.filter(\.kind.isDeduction))
+        ].filter { !$0.1.isEmpty }
+        // Only once the maximum was paid before this pay: the pay that reaches it still takes enhanced CPP off.
+        let cppDone = w.statutory.cppLeft == 0
+        VStack(alignment: .leading, spacing: 0) {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 7) {
+                ForEach(groups, id: \.0) { g in
+                    GridRow { ColumnHeader(text: g.0).gridCellColumns(6) }
+                        .padding(.top, 8)
+                    ForEach(Array(g.1.enumerated()), id: \.offset) { _, l in
+                        sumRow(l)
+                        if l.kind == .incomeTax {
+                            GridRow { taxWorking(w).gridCellColumns(6) }
+                        }
+                    }
+                }
+                GridRow { Hairline().gridCellColumns(6) }
+                GridRow {
+                    (Text("Net").font(Typo.bodySemibold).foregroundColor(Palette.ink)
+                     + Text("  what's deposited").font(Typo.secondary).foregroundColor(Palette.faint))
+                    figure(pay.gross)
+                    op("−")
+                    figure(pay.deductions, width: 84)
+                    op("=")
+                    MoneyText(cents: pay.net).frame(width: 100, alignment: .trailing)
+                }
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("This year before this pay: CPP \(Money.format(w.yearToDate.cpp, decimals: false)) of its \(Money.format(PayrollEngine.c(w.statutory.cppMax), decimals: false)) maximum, EI \(Money.format(w.yearToDate.ei, decimals: false)) of \(Money.format(PayrollEngine.c(w.statutory.eiMax), decimals: false)), counting your statements and the forecast for pays without one.")
+                if cppDone {
+                    Text("With CPP done for the year, its enhanced part no longer comes off taxable income"
+                         + (pay.total(.cpp2) > 0 ? "; CPP2, which comes in after it, does." : ", so income tax goes up a little."))
+                }
+                Text("An estimate: income tax is worked out as if every pay this year were like this one, the way payroll does it.")
+                if w.tablesCarriedForward {
+                    Text("\(String(pay.payDate.year))'s tax tables aren't published yet; this uses the latest ones.").foregroundStyle(Palette.warn)
+                }
+            }
+            .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
+        }
+        .padding(.vertical, 10).padding(.horizontal, 12)
+        Hairline()
+    }
+
+    /// One line as its sum: name and where it comes from, then base (less any exemption) × rate = amount.
+    @ViewBuilder func sumRow(_ l: ForecastWorking.Line) -> some View {
+        let quiet = l.kind == .benefit
+        GridRow {
+            (Text(l.name).font(l.kind == .incomeTax ? Typo.bodySemibold : Typo.body).foregroundColor(quiet ? Palette.mute : Palette.ink)
+             + Text(l.note.isEmpty ? "" : "  \(l.note)").font(Typo.secondary).foregroundColor(Palette.faint))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if let b = l.base {
+                    // The exemption comes off before the rate: (pay − exemption) × rate.
+                    Text(l.less.map { "(\(Money.format(b)) − \(Money.format($0)))" } ?? Money.format(b))
+                } else { Text("") }
+            }
+            .font(Typo.body).monospacedDigit().foregroundStyle(Palette.mute).frame(width: 170, alignment: .trailing)
+            op(l.rate == nil ? "" : "×")
+            Text(l.rate ?? "").font(Typo.body).monospacedDigit().foregroundStyle(Palette.mute).frame(width: 84, alignment: .trailing)
+            op("=")
+            // Positive, as the sum gives it: the section says it's taken off, and the net subtracts it.
+            MoneyText(cents: l.amount, weight: .regular, muted: quiet || l.amount == 0)
+                .frame(width: 100, alignment: .trailing)
+        }
+    }
+
+    func op(_ s: String) -> some View {
+        Text(s).font(Typo.body).foregroundStyle(Palette.faint).frame(width: 14)
+    }
+
+    func figure(_ c: Cents, width: CGFloat = 170) -> some View {
+        Text(Money.format(c)).font(Typo.body).monospacedDigit().foregroundStyle(Palette.mute).frame(width: width, alignment: .trailing)
+    }
+
+    /// Income tax step by step: taxable pay, the year's, each tax on its brackets after credits, back to one pay.
+    @ViewBuilder func taxWorking(_ w: ForecastWorking) -> some View {
+        let s = w.statutory, pay = w.pay
+        let match = pay.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
+        let p = String(s.periods)
+        VStack(alignment: .leading, spacing: 10) {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 5) {
+                step(pay.benefits > 0 ? "Pay and taxable benefits" : "Pay", PayrollEngine.c(s.pensionable))
+                if s.rrsp > 0.004 { step("− RRSP" + (match > 0 ? ", yours and the match" : ""), PayrollEngine.c(s.rrsp)) }
+                if s.enhancedCPP > 0.004 {
+                    let (cpp, cpp2) = (pay.total(.cpp) > 0, pay.total(.cpp2) > 0)
+                    step(cpp && cpp2 ? "− Enhanced part of CPP, and CPP2" : cpp ? "− Enhanced part of CPP" : "− CPP2", PayrollEngine.c(s.enhancedCPP))
+                }
+                GridRow {
+                    Text("Taxable this pay").font(Typo.secondaryMedium).foregroundStyle(Palette.ink).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(Money.format(PayrollEngine.c(w.taxablePerPay))).font(Typo.secondaryMedium).monospacedDigit().foregroundStyle(Palette.ink).frame(width: 170, alignment: .trailing)
+                    op("×")
+                    Text("\(p) pays").font(Typo.secondary).foregroundStyle(Palette.mute).frame(width: 84, alignment: .trailing)
+                    op("=")
+                    Text(Money.format(PayrollEngine.c(s.taxable), decimals: false) + " a year").font(Typo.secondaryMedium).monospacedDigit()
+                        .foregroundStyle(Palette.ink).fixedSize().frame(width: 88, alignment: .trailing)
+                }
+            }
+            ForEach([w.federal, w.provincial], id: \.self) { b in
+                let name = b.province.map(\.name) ?? "Federal"
+                VStack(alignment: .leading, spacing: 5) {
+                    bracketBar(b)
+                    Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8) {
+                        GridRow {
+                            Text("\(name): about \(Money.format(PayrollEngine.c(b.onBrackets), decimals: false)) on the brackets, "
+                                 + (b.ownRules ? "then credits and \(name)'s own rules, below" : "less credits"))
+                                .font(Typo.secondary).foregroundStyle(Palette.mute).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(Money.format(PayrollEngine.c(b.tax))).font(Typo.secondary).monospacedDigit().foregroundStyle(Palette.mute).frame(width: 170, alignment: .trailing)
+                            op("÷")
+                            Text(p).font(Typo.secondary).foregroundStyle(Palette.mute).frame(width: 84, alignment: .trailing)
+                            op("=")
+                            Text(Money.format(PayrollEngine.c(b.tax / Double(s.periods)))).font(Typo.secondaryMedium).monospacedDigit()
+                                .foregroundStyle(Palette.ink).frame(width: 88, alignment: .trailing)
+                        }
+                    }
+                }
+            }
+            Text("The next dollar of taxable income is taxed at \(pct(w.marginalRate)) (\(pct(w.federal.marginal)) federal, \(pct(w.provincial.marginal)) \(s.taxedBy.name)), credits and \(s.taxedBy.name)'s own rules included; on average it's \(pct(w.averageRate)). Credits: the basic personal amount, CPP, EI and the Canada employment amount\(s.taxedBy.taxExtras).")
+                .font(Typo.secondary).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Palette.hover))
+        .padding(.vertical, 2)
+    }
+
+    func step(_ label: String, _ c: Cents) -> some View {
+        GridRow {
+            Text(label).font(Typo.secondary).foregroundStyle(Palette.mute).frame(maxWidth: .infinity, alignment: .leading)
+            Text(Money.format(c)).font(Typo.secondary).monospacedDigit().foregroundStyle(Palette.mute).frame(width: 170, alignment: .trailing)
+            Color.clear.frame(width: 14, height: 1)
+            Color.clear.frame(width: 84, height: 1)
+            Color.clear.frame(width: 14, height: 1)
+            Color.clear.frame(width: 88, height: 1)
+        }
+    }
+
+    /// The year's taxable income cut into one tax's brackets, each slice as wide as the income in it, with its rate
+    /// and about how much it's taxed. The top one, the rate on the next dollar, stands out.
+    func bracketBar(_ b: ForecastWorking.Brackets) -> some View {
+        GeometryReader { geo in
+            let total = max(b.slices.last?.to ?? 1, 1)
+            HStack(spacing: 1) {
+                ForEach(Array(b.slices.enumerated()), id: \.offset) { i, sl in
+                    let top = i == b.slices.count - 1 && sl.rate == b.topRate
+                    VStack(spacing: 1) {
+                        Text(pct(sl.rate)).font(Typo.label).foregroundStyle(top ? Palette.acc : Palette.ink)
+                        Text(Money.format(PayrollEngine.c(sl.tax), decimals: false)).font(Typo.micro).monospacedDigit().foregroundStyle(top ? Palette.acc : Palette.mute)
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .frame(width: max(0, geo.size.width * (sl.to - sl.from) / total - 1), height: 34)
+                    .background(top ? Palette.accSoft : Palette.soft)
+                    .help("\(Money.format(PayrollEngine.c(sl.from), decimals: false)) to \(Money.format(PayrollEngine.c(sl.to), decimals: false)) at \(pct(sl.rate))")
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .frame(height: 34)
     }
 
     func estimateRows(_ e: TaxYearEstimate, _ ws: WSTaxYear?) -> [(String, Cents, String?)] {
