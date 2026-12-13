@@ -278,6 +278,7 @@ run("RaiseChecks.statementStepsDontHoldRaises") { try RaiseChecks().statementSte
 run("RaiseChecks.needsASalary") { RaiseChecks().needsASalary() }
 run("RaiseChecks.firstStatementReplacesTheGrossSet") { try RaiseChecks().firstStatementReplacesTheGrossSet() }
 run("RaiseChecks.notWhereABonusWas") { try RaiseChecks().notWhereABonusWas() }
+run("RaiseChecks.bonusAfterARaise") { try RaiseChecks().bonusAfterARaise() }
 run("RaiseChecks.statementStepUnderARaise") { try RaiseChecks().statementStepUnderARaise() }
 run("RaiseChecks.replacedRaiseIsSaid") { try RaiseChecks().replacedRaiseIsSaid() }
 run("RaiseChecks.onlyRecordedRaisesAreSaid") { try RaiseChecks().onlyRecordedRaisesAreSaid() }

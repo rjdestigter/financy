@@ -129,6 +129,19 @@ struct RaiseChecks {
         expect(d.payroll!.raises == [SalaryStep(from: Day(2026, 12, 15), gross: 421_000)], "kept on opening: \(d.payroll!.raises)")
     }
 
+    /// A bonus statement filed after a raise, on its day at its gross, from after an older Financy stopped taking bonuses
+    /// for salary: opening the file keeps the raise.
+    func bonusAfterARaise() throws {
+        var d = household()
+        d.updateJob(0) { $0.recordRaise(from: Day(2027, 1, 15), gross: 420_000) }
+        var bonus = PayStatement(payDate: Day(2027, 1, 15), items: [PayItem(name: "Bonus", kind: .earning, amount: 420_000),
+                                                                    PayItem(name: "Income tax", kind: .incomeTax, amount: 120_000)], net: 0)
+        bonus.net = bonus.computedNet
+        try d.filePayStatement(bonus, employer: employer)
+        _ = d.bringUpToDate(today: today)
+        expect(d.payroll!.raises == [SalaryStep(from: Day(2027, 1, 15), gross: 420_000)], "kept on opening: \(d.payroll!.salary)")
+    }
+
     /// A first statement at a recorded raise's gross still gets its own salary step: the raise, removed later, leaves the
     /// statement's gross, not nothing.
     func statementStepUnderARaise() throws {

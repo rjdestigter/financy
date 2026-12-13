@@ -325,10 +325,15 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
         if relearn { learn() }
     }
 
+    /// Pay days before which an older Financy could have taken a statement's bonus or back pay for salary. It stopped
+    /// on 2026-12-10; a week on covers a statement filed before its pay day. From then, a salary step on a bonus's day
+    /// at its gross is a raise you recorded, and opening the file leaves it.
+    static let oneTimePayTakenForSalaryBefore = Day(2026, 12, 18)
+
     /// The salary step an older Financy left when it took a statement's bonus or back pay for salary: on its pay day,
-    /// at its whole gross.
+    /// at its whole gross, from before it stopped.
     static func leftByOneTimePay(_ step: SalaryStep, _ s: PayStatement) -> Bool {
-        s.gross != s.regularGross && step.from == s.payDate && step.gross == s.gross
+        s.payDate < oneTimePayTakenForSalaryBefore && s.gross != s.regularGross && step.from == s.payDate && step.gross == s.gross
     }
 
     /// The statement with a bonus or back pay that a raise from `day` at `gross` would look like pay taken for salary
