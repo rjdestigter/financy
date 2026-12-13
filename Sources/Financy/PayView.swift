@@ -625,8 +625,9 @@ struct JobControls: View {
                 .menuField(width: 200)
             }
         }
-        // Keyed by the job, so a raise half-entered for one job isn't recorded against the next one shown.
-        RaisesControl(index: index).id(index)
+        // Keyed by the job (its deposit item, and how many jobs there are: removing one moves the next into its
+        // place), so a raise half-entered for one job isn't recorded against another.
+        RaisesControl(index: index).id("\(p.ruleID?.uuidString ?? p.employer)|\(store.data.jobs.count)")
     }
 
     /// The job's last day is its deposit item's end date.
