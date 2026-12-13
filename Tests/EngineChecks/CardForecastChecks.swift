@@ -252,7 +252,9 @@ struct CardForecastChecks {
     ///
     /// Cash back on a card paid as you go. Today is Fri 22 Jan 2027. The Mastercard owes nothing, paid within 2 days;
     /// Phone is $200.00 on the 3rd and $25.00 cash back comes onto the card on the 10th. Three months, through 22 Apr.
-    /// - Should be: $175.00 a month, and the card stays at $0.00.
+    /// - Should be: each cash back comes off the next payment. February's phone bill is paid before the first cash back
+    ///   comes on 10 Feb, so $200.00 on 5 Feb, then $175.00 on 5 Mar and 5 Apr. The card ends $25.00 in credit, April's
+    ///   cash back, waiting for May's phone bill.
     /// - Today: $200.00 a month (Fri 5 Feb, Fri 5 Mar, Mon 5 Apr), $600.00 in all, and the card ends $75.00 in credit.
     func knownDifferenceCreditsNeverReduceWhatsPaid() {
         let today = Day(2027, 1, 22)
@@ -276,11 +278,11 @@ struct CardForecastChecks {
                      monthly("Cash back", 2_500, day: 10, from: Day(2027, 2, 10), on: mc, .income)]
         let q = ProjectionEngine.project(household([cheq, mc], rules: rules), today: today, months: 3)
         let mcPaid = payments(q, to: mc)
-        // Should be $175.00 each.
+        // Should be $200.00 on 5 Feb, then $175.00 on 5 Mar and 5 Apr.
         expect(mcPaid == [line(Day(2027, 2, 5), 20_000, "Covers phone"), line(Day(2027, 3, 5), 20_000, "Covers phone"),
                           line(Day(2027, 4, 5), 20_000, "Covers phone")], "\(mcPaid)")
         let mcEnd: Cents? = q.daily[mc.id]?.last?.balance
-        expect(mcEnd == 7_500, "Mastercard ends at \(String(describing: mcEnd)), should be 0")
+        expect(mcEnd == 7_500, "Mastercard ends at \(String(describing: mcEnd)), should be 2500")
     }
 
     /// Known difference, see #192: when a due date moves back to the business day before a weekend or holiday, and
