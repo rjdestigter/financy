@@ -1020,7 +1020,7 @@ extension AppData {
         return Array(all.scheduled.values) + all.between.map { ($0, true) }
     }
 
-    private func payrollPays(_ p: PayrollProfile, through: Day) -> (scheduled: [Day: (pay: PayStatement, isStatement: Bool)], between: [PayStatement]) {
+    func payrollPays(_ p: PayrollProfile, through: Day) -> (scheduled: [Day: (pay: PayStatement, isStatement: Bool)], between: [PayStatement]) {
         guard let r = rule(p.ruleID) else { return ([:], []) }
         return PayrollEngine.pays(p, schedule: r.schedule, through: through, calendar: payCalendar(p, r, through: through), province: settings.home)
     }

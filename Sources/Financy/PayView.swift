@@ -129,7 +129,9 @@ struct PayView: View {
                 ForEach(Array(scheduled.prefix(10).enumerated()), id: \.offset) { i, row in
                     let before = i > 0 ? coming[i - 1] : thisYear.max { $0.payDate < $1.payDate }
                     payRow(row.pay, note: change(from: before, to: row.pay), opens: .forecast(row.day))
-                    if open == .forecast(row.day), let w = store.data.payWorking(of: p, scheduled: row.day) { forecastDetail(w) }
+                    if open == .forecast(row.day), let story = store.data.payStory(of: p, scheduled: row.day) {
+                        PayStubView(story: story, depositTo: store.data.account(rule?.accountID)?.name) { forecastMath(story.working) }
+                    }
                 }
             }
         }
@@ -263,9 +265,9 @@ struct PayView: View {
         Hairline()
     }
 
-    /// A coming pay as a projected pay stub laid out as a worksheet: each line as its sum (what it's on × its rate =
-    /// the amount), income tax worked step by step down to its brackets, and the net as gross less what's taken off.
-    @ViewBuilder func forecastDetail(_ w: ForecastWorking) -> some View {
+    /// The math behind a coming pay's stub, laid out as a worksheet: each line as its sum (what it's on × its rate =
+    /// the amount), income tax worked step by step, and the net as gross less what's taken off. Exact to the cent.
+    @ViewBuilder func forecastMath(_ w: ForecastWorking) -> some View {
         let pay = w.pay
         let groups: [(String, [ForecastWorking.Line])] = [
             ("Pay", w.lines.filter { $0.kind == .earning }),
@@ -310,8 +312,8 @@ struct PayView: View {
             }
             .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
         }
-        .padding(.vertical, 10).padding(.horizontal, 12)
-        Hairline()
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 8).stroke(Palette.line))
     }
 
     /// One line as its sum: name and where it comes from, then base (less any exemption) × rate = amount.
@@ -372,7 +374,6 @@ struct PayView: View {
             ForEach([w.federal, w.provincial], id: \.self) { b in
                 let name = b.province.map(\.name) ?? "Federal"
                 VStack(alignment: .leading, spacing: 5) {
-                    bracketBar(b)
                     Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8) {
                         GridRow {
                             Text("\(name): about \(Money.format(PayrollEngine.c(b.onBrackets), decimals: false)) on the brackets, "
@@ -405,29 +406,6 @@ struct PayView: View {
             Color.clear.frame(width: 14, height: 1)
             Color.clear.frame(width: 88, height: 1)
         }
-    }
-
-    /// The year's taxable income cut into one tax's brackets, each slice as wide as the income in it, with its rate
-    /// and about how much it's taxed. The top one, the rate on the next dollar, stands out.
-    func bracketBar(_ b: ForecastWorking.Brackets) -> some View {
-        GeometryReader { geo in
-            let total = max(b.slices.last?.to ?? 1, 1)
-            HStack(spacing: 1) {
-                ForEach(Array(b.slices.enumerated()), id: \.offset) { i, sl in
-                    let top = i == b.slices.count - 1 && sl.rate == b.topRate
-                    VStack(spacing: 1) {
-                        Text(pct(sl.rate)).font(Typo.label).foregroundStyle(top ? Palette.acc : Palette.ink)
-                        Text(Money.format(PayrollEngine.c(sl.tax), decimals: false)).font(Typo.micro).monospacedDigit().foregroundStyle(top ? Palette.acc : Palette.mute)
-                    }
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                    .frame(width: max(0, geo.size.width * (sl.to - sl.from) / total - 1), height: 34)
-                    .background(top ? Palette.accSoft : Palette.soft)
-                    .help("\(Money.format(PayrollEngine.c(sl.from), decimals: false)) to \(Money.format(PayrollEngine.c(sl.to), decimals: false)) at \(pct(sl.rate))")
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-        }
-        .frame(height: 34)
     }
 
     func estimateRows(_ e: TaxYearEstimate, _ ws: WSTaxYear?) -> [(String, Cents, String?)] {
