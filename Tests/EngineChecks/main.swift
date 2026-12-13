@@ -284,6 +284,10 @@ run("PayStoryChecks.aPauseIsntDone") { PayStoryChecks().aPauseIsntDone() }
 run("PayStoryChecks.raiseForALaterStart") { PayStoryChecks().raiseForALaterStart() }
 run("PayStoryChecks.secondAmountGoesOn") { PayStoryChecks().secondAmountGoesOn() }
 run("PayStoryChecks.whatIf") { PayStoryChecks().whatIf() }
+run("ContributionChecks.firstPayOfTheYear") { ContributionChecks().firstPayOfTheYear() }
+run("ContributionChecks.reachingTheMaximum") { ContributionChecks().reachingTheMaximum() }
+run("ContributionChecks.statementsAndForecasts") { ContributionChecks().statementsAndForecasts() }
+run("ContributionChecks.underTheExemption") { ContributionChecks().underTheExemption() }
 run("RaiseChecks.recordsOnlyAfterTheStatements") { RaiseChecks().recordsOnlyAfterTheStatements() }
 run("RaiseChecks.forecastFromTheRaise") { RaiseChecks().forecastFromTheRaise() }
 run("RaiseChecks.statementsTakeOver") { try RaiseChecks().statementsTakeOver() }
