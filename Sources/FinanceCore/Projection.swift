@@ -585,7 +585,8 @@ public enum ProjectionEngine {
             for o in rule.schedule.occurrences(from: today, through: through, calendar: cal) { days[today.days(until: o.actual)] = o.nominal }
             if !days.isEmpty { wholes.append(Need(rule: rule, from: f, to: t, days: days)) }
         }
-        // The money's gone on a day everything you could spend adds up to less than zero.
+        // The money's gone on a day everything you could spend adds up to less than zero. A LIF counts only up to what's
+        // left of the year's maximum, which is all that can come out of it before January.
         let spendable = plan == nil ? [] : list.indices.filter {
             [.chequing, .savings, .cash, .investment, .creditCard].contains(list[$0].kind) && list[$0].registration?.isLockedIn != true
         }
@@ -885,7 +886,7 @@ public enum ProjectionEngine {
                     }
                 }
             }
-            if unpaid || spendable.reduce(0, { $0 + bal[$1] }) < 0 { shortDays.append(d) }
+            if unpaid || spendable.reduce(0, { $0 + r.out.canTake(from: list[$1], holding: bal[$1], year: d.year) }) < 0 { shortDays.append(d) }
             // Interest, and the day's closing balances.
             let monthEnd = d.day == Day.daysIn(d.year, d.month)
             for k in list.indices {

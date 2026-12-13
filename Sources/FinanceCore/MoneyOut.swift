@@ -97,6 +97,12 @@ public struct MoneyOut {
         return min(balance, wanted, room(a, year) ?? balance)
     }
 
+    /// What could still come out of `a` with `balance` in it this year: all of it, or no more than what's left of a
+    /// LIF's yearly maximum. The rest of a LIF can't be spent until the next maximum is set on January 1.
+    public func canTake(from a: Account, holding balance: Cents, year: Int) -> Cents {
+        room(a, year).map { min(balance, $0) } ?? balance
+    }
+
     /// What can still come out of `a` this year: what's left of a LIF's yearly maximum. Nil: no limit.
     private func room(_ a: Account, _ year: Int) -> Cents? {
         maximum[a.id]?[year].map { max(0, $0 - (drawn[a.id]?[year] ?? 0)) }

@@ -522,6 +522,7 @@ run("WithdrawalChecks.topUpLowersGIS") { WithdrawalChecks().topUpLowersGIS() }
 run("WithdrawalChecks.budgetFromAnRRSP") { WithdrawalChecks().budgetFromAnRRSP() }
 run("RetirementLimitsChecks.lifMaximum") { RetirementLimitsChecks().lifMaximum() }
 run("RetirementLimitsChecks.lockedIn") { RetirementLimitsChecks().lockedIn() }
+run("RetirementLimitsChecks.lifPastMaximum") { RetirementLimitsChecks().lifPastMaximum() }
 run("RetirementLimitsChecks.ownWithdrawals") { RetirementLimitsChecks().ownWithdrawals() }
 run("RetirementLimitsChecks.grossUpPastMinimum") { RetirementLimitsChecks().grossUpPastMinimum() }
 run("RetirementLimitsChecks.shortDays") { RetirementLimitsChecks().shortDays() }
