@@ -725,6 +725,12 @@ run("SettlementChecks.skipsUpToWhatsLeft") { SettlementChecks().skipsUpToWhatsLe
 run("SettlementChecks.dayTransfersGoByDate") { SettlementChecks().dayTransfersGoByDate() }
 run("SettlementChecks.importSeesPastTypedIn") { SettlementChecks().importSeesPastTypedIn() }
 run("SettlementChecks.rowReplacesTypedIn") { SettlementChecks().rowReplacesTypedIn() }
+run("NearestRowChecks.earlierRowLeavesMarkedPaid") { NearestRowChecks().earlierRowLeavesMarkedPaid() }
+run("NearestRowChecks.earlierRowLeavesTypedIn") { NearestRowChecks().earlierRowLeavesTypedIn() }
+run("NearestRowChecks.pairedRowKeepsItsPayment") { NearestRowChecks().pairedRowKeepsItsPayment() }
+run("NearestRowChecks.mortgageTextWinsATie") { NearestRowChecks().mortgageTextWinsATie() }
+run("NearestRowChecks.namedRowWinsATie") { NearestRowChecks().namedRowWinsATie() }
+run("NearestRowChecks.shuffledFilesPairNearest") { NearestRowChecks().shuffledFilesPairNearest() }
 run("SettlementChecks.workedOutItemsHaveNoKey") { SettlementChecks().workedOutItemsHaveNoKey() }
 run("SettlementChecks.marksAreByDate") { SettlementChecks().marksAreByDate() }
 run("SettlementChecks.deletedStaysDeleted") { SettlementChecks().deletedStaysDeleted() }
