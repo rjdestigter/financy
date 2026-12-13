@@ -6,8 +6,10 @@ struct PayView: View {
     @Environment(Store.self) private var store
     private let yearState = State<Int?>(initialValue: nil)
     private var year: Int? { get { yearState.wrappedValue } nonmutating set { yearState.wrappedValue = newValue } }
-    private let openState = State<UUID?>(initialValue: nil)
-    private var open: UUID? { get { openState.wrappedValue } nonmutating set { openState.wrappedValue = newValue } }
+    /// The row that's open: a statement's lines, or how a coming pay is worked out.
+    enum Opened: Hashable { case statement(UUID), forecast(Day) }
+    private let openState = State<Opened?>(initialValue: nil)
+    private var open: Opened? { get { openState.wrappedValue } nonmutating set { openState.wrappedValue = newValue } }
     /// Which job: 0 is the main one.
     private let jobState = State<Int>(initialValue: 0)
     private var job: Int { get { jobState.wrappedValue } nonmutating set { jobState.wrappedValue = newValue } }
@@ -47,14 +49,14 @@ struct PayView: View {
 
     func focus() {
         guard let id = store.focusJob else { return }
-        if let i = store.data.jobs.firstIndex(where: { $0.ruleID == id }) { job = i; adding = false }
+        if let i = store.data.jobs.firstIndex(where: { $0.ruleID == id }) { job = i; adding = false; open = nil }
         store.focusJob = nil
     }
 
     @ViewBuilder func switcher(_ jobs: [PayrollProfile]) -> some View {
         HStack(spacing: 14) {
             if jobs.count > 1 {
-                Picker("Job", selection: Binding(get: { adding ? -1 : min(job, jobs.count - 1) }, set: { job = $0; adding = false })) {
+                Picker("Job", selection: Binding(get: { adding ? -1 : min(job, jobs.count - 1) }, set: { job = $0; adding = false; open = nil })) {
                     ForEach(jobs.indices, id: \.self) { Text(jobs[$0].employer).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -114,7 +116,7 @@ struct PayView: View {
             JobControls(index: j)
         }
 
-        PageSection(title: "Coming pays", subtitle: "Worked out the way payroll does it, with this year's rates (later years use the latest tables). Light rows change from the pay before.") {
+        PageSection(title: "Coming pays", subtitle: "Worked out the way payroll does it, with this year's rates (later years use the latest tables). Light rows change from the pay before. Click a pay to see how it's worked out.") {
             VStack(spacing: 0) {
                 payHeader
                 if coming.isEmpty {
@@ -123,7 +125,8 @@ struct PayView: View {
                 }
                 ForEach(Array(coming.prefix(10).enumerated()), id: \.offset) { i, s in
                     let before = i > 0 ? coming[i - 1] : thisYear.max { $0.payDate < $1.payDate }
-                    payRow(s, note: change(from: before, to: s), statement: false)
+                    payRow(s, note: change(from: before, to: s), opens: .forecast(s.payDate))
+                    if open == .forecast(s.payDate), let w = store.data.payWorking(of: p, on: s.payDate) { forecastDetail(w) }
                 }
             }
         }
@@ -147,8 +150,8 @@ struct PayView: View {
                 VStack(spacing: 0) {
                     payHeader
                     ForEach(p.statements.sorted { $0.payDate > $1.payDate }) { s in
-                        payRow(s, note: nil, statement: true)
-                        if open == s.id { detail(s) }
+                        payRow(s, note: nil, opens: .statement(s.id))
+                        if open == .statement(s.id) { detail(s) }
                     }
                 }
             }
@@ -186,10 +189,10 @@ struct PayView: View {
         .padding(.vertical, 6)
     }
 
-    @ViewBuilder func payRow(_ s: PayStatement, note: String?, statement: Bool) -> some View {
+    @ViewBuilder func payRow(_ s: PayStatement, note: String?, opens: Opened) -> some View {
         let other = s.deductions - s.statutory
         Button {
-            if statement { withAnimation(.easeOut(duration: 0.15)) { open = open == s.id ? nil : s.id } }
+            withAnimation(.easeOut(duration: 0.15)) { open = open == opens ? nil : opens }
         } label: {
             HStack(spacing: 12) {
                 HStack(spacing: 6) {
@@ -210,7 +213,7 @@ struct PayView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(statement ? "Show the statement's lines" : "Forecast")
+        .help(opens == .statement(s.id) ? "Show the statement's lines" : "Show how this pay is worked out")
         Hairline()
     }
 
@@ -252,6 +255,52 @@ struct PayView: View {
                 }
             }
             .padding(.top, 6)
+        }
+        .padding(.vertical, 10).padding(.leading, 12)
+        Hairline()
+    }
+
+    /// A coming pay as a projected pay stub: each line with how it's worked out, and the net as what's left of gross.
+    @ViewBuilder func forecastDetail(_ w: ForecastWorking) -> some View {
+        let s = w.statutory, pay = w.pay
+        let groups: [(String, [ForecastWorking.Line])] = [
+            ("Pay", w.lines.filter { $0.kind == .earning }),
+            ("Taken off", w.lines.filter(\.kind.isDeduction)),
+            ("Taxable benefits, not paid to you", w.lines.filter { $0.kind == .benefit })
+        ].filter { !$0.1.isEmpty }
+        let cppDone = w.lines.contains { $0.kind == .cpp && ($0.amount == 0 || PayrollEngine.c(s.cppUncapped) > $0.amount) }
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(groups, id: \.0) { g in
+                ColumnHeader(text: g.0).padding(.top, 6)
+                ForEach(Array(g.1.enumerated()), id: \.offset) { _, l in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(l.name).font(Typo.body).foregroundStyle(Palette.ink).frame(width: 180, alignment: .leading)
+                        MoneyText(cents: l.kind.isDeduction ? -l.amount : l.amount, weight: .regular, muted: l.kind == .benefit || l.amount == 0)
+                            .frame(width: 100, alignment: .trailing)
+                        Text(l.note).font(Typo.secondary).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            Hairline().padding(.vertical, 4)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text("Net").font(Typo.bodySemibold).foregroundStyle(Palette.ink).frame(width: 180, alignment: .leading)
+                MoneyText(cents: pay.net).frame(width: 100, alignment: .trailing)
+                Text("\(Money.format(pay.gross)) pay − \(Money.format(pay.deductions)) taken off: what's deposited")
+                    .font(Typo.secondary).foregroundStyle(Palette.faint)
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Before this pay, \(String(pay.payDate.year)) has had \(Money.format(w.yearToDate.cpp)) of CPP's \(Money.format(PayrollEngine.c(s.cppMax))) maximum and \(Money.format(w.yearToDate.ei)) of EI's \(Money.format(PayrollEngine.c(s.eiMax))): from your statements, and the forecast for pays without one.")
+                if cppDone {
+                    Text("With CPP done for the year, its enhanced part no longer comes off taxable income, so income tax goes up a little. The CPP and EI credits already count the year's whole amounts.")
+                }
+                Text("An estimate: income tax is worked out as if every pay this year were like this one, the way payroll does it, so a bonus or a change of pay isn't in it.")
+            }
+            .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+            if w.tablesCarriedForward {
+                Text("\(String(pay.payDate.year))'s tax tables aren't published yet; this uses the latest ones.").font(Typo.secondary).foregroundStyle(Palette.warn)
+            }
         }
         .padding(.vertical, 10).padding(.leading, 12)
         Hairline()
