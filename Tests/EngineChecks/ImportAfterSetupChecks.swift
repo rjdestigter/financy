@@ -164,4 +164,27 @@ struct ImportAfterSetupChecks {
         expect(taken.into == ["Chequing"] && taken.made.isEmpty, "\(taken.into) \(taken.made)")
         expect(data.account(chequing)?.balance == 860_820, "\(String(describing: data.account(chequing)?.balance))")
     }
+
+    /// Two accounts keep the same layout and both already have the same fee, which has no balance. A file with that
+    /// fee and new rows is as much more of one as of the other, so it's refused, naming both, rather than read into
+    /// whichever comes first.
+    func tiedAccountsAreRefused() throws {
+        var data = Seed.blank(today: today)
+        let mapping = CSVMapping.guess(otherBank)?.mapping
+        var chequing = Account(name: "Chequing", kind: .chequing, balance: 0, balanceDate: Day(2026, 11, 1))
+        var savings = Account(name: "Savings", kind: .savings, balance: 0, balanceDate: Day(2026, 11, 1))
+        chequing.csvMapping = mapping
+        savings.csvMapping = mapping
+        data.accounts = [chequing, savings]
+        let fee = "Date,Description,Withdrawals,Deposits,Balance\n2026-12-03,MONTHLY FEE,4.00,,\n"
+        for account in [chequing, savings] {
+            let rows = (mapping?.rows(from: fee) ?? []).map { var row = $0; row.accountID = account.id; return row }
+            _ = Importer.apply(rows, fileName: "fee.csv", to: &data, today: today)
+        }
+        let before = data
+        var said = ""
+        do { _ = try data.importStatement(fee + "2026-12-05,COFFEE SHOP,4.50,,\n", fileName: "download.csv", today: today) } catch { said = error.localizedDescription }
+        expect(said.contains("Chequing") && said.contains("Savings"), said)
+        expect(data.transactions == before.transactions, "nothing changes")
+    }
 }

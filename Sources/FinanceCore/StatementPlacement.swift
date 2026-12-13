@@ -21,6 +21,8 @@ public struct StatementPlacement: Sendable {
     public var alongside: UUID?
     /// The accounts whose kept layout reads it, when it was compared with them: those it could be more of.
     public var couldBe: [UUID] = []
+    /// More than one of them is as likely as `alongside`: nothing in the file tells them apart.
+    public var tied = false
 
     /// An account the file could be more of, and the file's rows as that account's.
     private typealias Fit = (account: Account, rows: [ParsedRow])
@@ -54,6 +56,7 @@ public struct StatementPlacement: Sendable {
             let scored = fits.map { (fit: $0, like: likeness($0, alone: fits.count == 1, in: data)) }
             let best = scored.reduce(scored[0]) { $1.like > $0.like ? $1 : $0 }
             let isApart = apart ?? (best.like == 0)
+            place.tied = scored.filter { $0.like == best.like }.count > 1
             place.apart = isApart
             place.alongside = best.fit.account.id
             if !isApart {

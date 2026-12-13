@@ -22,13 +22,14 @@ public extension AppData {
     ///   may ("savings.csv").
     mutating func importStatement(_ text: String, fileName: String, today: Day) throws -> StatementImport {
         let place = try StatementPlacement.of(text, in: self, unnamed: [])
-        guard place.doubts.isEmpty else { throw ImportError.unsure(place.doubts) }
         // Laid out like several accounts' files, and nothing says it's more of any of them: it could be either, or
         // another account at the same bank. Setup takes it for another account; after setup, with no way to say
-        // otherwise, it's refused rather than read into a new one.
-        if place.apart == true, place.couldBe.count > 1 {
+        // otherwise, it's refused rather than read into a new one. So is one that's as much more of one of them as
+        // of another.
+        if place.couldBe.count > 1, place.apart == true || place.tied {
             throw ImportError.severalAccounts(accounts.filter { place.couldBe.contains($0.id) }.map(\.name))
         }
+        guard place.doubts.isEmpty else { throw ImportError.unsure(place.doubts) }
         // A file with no headings and no account in it goes to the account it's more of as it did before setup
         // compared files (`accountForUnnamed`, in `makeFirstAccounts`), which reads the reader's own stand-in name.
         let read = place.isUnnamed ? try BankFormats.read(text, accounts: accounts).rows : place.rows

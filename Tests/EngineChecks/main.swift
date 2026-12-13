@@ -148,6 +148,7 @@ run("ImportAfterSetupChecks.secondAccountFillsAnEmptyOne") { try ImportAfterSetu
 run("ImportAfterSetupChecks.moreOfTheSameAccount") { try ImportAfterSetupChecks().moreOfTheSameAccount() }
 run("ImportAfterSetupChecks.laidOutLikeTwoAccounts") { try ImportAfterSetupChecks().laidOutLikeTwoAccounts() }
 run("ImportAfterSetupChecks.knownDifferenceLaterFileWithAnotherBalance") { try ImportAfterSetupChecks().knownDifferenceLaterFileWithAnotherBalance() }
+run("ImportAfterSetupChecks.tiedAccountsAreRefused") { try ImportAfterSetupChecks().tiedAccountsAreRefused() }
 run("UnnamedFileChecks.newerDownloadAfterSetup") { try UnnamedFileChecks().newerDownloadAfterSetup() }
 run("UnnamedFileChecks.twoAccountsStayApart") { try UnnamedFileChecks().twoAccountsStayApart() }
 run("UnnamedFileChecks.noDaysInCommon") { try UnnamedFileChecks().noDaysInCommon() }
