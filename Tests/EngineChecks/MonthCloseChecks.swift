@@ -9,9 +9,8 @@ import FinanceCore
 /// category (`BudgetPlanChecks.covering`, `.closing`), a pot closed into keeping its money when merged
 /// (`BudgetPlanChecks.mergingKeepsTheBook`), and a plan change leaving closed months alone (`ClosedMonthChecks`).
 ///
-/// What changes in a closed month after it's closed moves on to the first month still open (#229).
-///
-/// Known difference, pinned as it is today: closing a month after a later one is closed (#230).
+/// What changes in a closed month after it's closed moves on to the first month still open (#229), and closing a month
+/// after a later one is closed sends its "next month" money to the first month still open too (#230).
 struct MonthCloseChecks {
     let today = Day(2026, 12, 7)
     let aug = Day(2026, 8, 1), sep = Day(2026, 9, 1), oct = Day(2026, 10, 1), nov = Day(2026, 11, 1), dec = Day(2026, 12, 1)
@@ -290,26 +289,35 @@ struct MonthCloseChecks {
                "December carries \(Money.format(ix.carried)), money \(Money.format(money(inOrder)))")
     }
 
-    /// Known difference, see #230: closing a month after a later one is closed sends its leftover into the closed one.
+    /// Closing a month after a later one is closed sends its leftover to the first month still open (#230).
     ///
-    /// November closed first, its $400 into December's day to day. Then October, still $400 under plan, closed with the
-    /// Close sheet's offer, "November's day to day".
-    /// - Should be: October's $400 goes straight to December, the first month still open: December carries $800 and
-    ///   has $1,700 to spend, and November is as it was when it closed.
-    /// - Today: the $400 lands in November, which is closed, so it passes on to December as a change since November
-    ///   closed (#229): December gets it, but November says $400 came back since you closed it.
-    func knownDifferenceClosingOutOfOrder() {
+    /// November closed first, its $400 into December's day to day. Then October, still $400 under plan, closed into
+    /// "next month", which the Close sheet now names as December. October's $400 goes straight to December: it carries
+    /// $800 and has $1,700 to spend, November is as it was when it closed, and the five months' money stays $5,000.
+    /// Into a category the same way: October's $400 into December's Fun takes it to $600.
+    func closingOutOfOrder() {
         let h = household()
+        func money(_ d: AppData) -> Cents { months.reduce(0) { $0 + budget(d, $1).yoursToSpend } + (pot(d, h.insurance, jan) ?? 0) }
         var d = h.data
         d.closeMonth(nov, leftover: budget(d, nov).left, to: .nextMonth, label: "December's day to day")
         let octLeft = budget(d, oct).left
         expect(octLeft == 40_000 && !d.isClosed(oct), "October before: \(Money.format(octLeft)), open")
-        d.closeMonth(oct, leftover: octLeft, to: .nextMonth, label: "November's day to day")
+        expect(d.firstOpenMonth(after: oct) == dec, "first open month after October: \(d.firstOpenMonth(after: oct))")
+        var cat = d
+        d.closeMonth(oct, leftover: octLeft, to: .nextMonth, label: "December's day to day")
         let n = budget(d, nov), x = budget(d, dec)
         expect(budget(d, oct).left == 0 && d.isClosed(oct), "October closed on plan")
-        // Should be 0: nothing arrives in a closed month.
-        expect(n.left == 0 && n.sinceClosing == 40_000, "November: \(Money.format(n.sinceClosing)) since closing")
+        expect(n.left == 0 && n.sinceClosing == 0 && n.yoursToSpend == 50_000,
+               "November: \(Money.format(n.sinceClosing)) since closing, \(Money.format(n.yoursToSpend)) to spend")
+        expect(d.budgetBook?.adjustments.contains { $0.month == nov } == true
+               && d.budgetBook?.adjustments.filter { $0.month == nov }.count == 1, "only November's own close is in November")
         expect(x.carried == 80_000 && x.yoursToSpend == 170_000,
                "December: carried \(Money.format(x.carried)), \(Money.format(x.yoursToSpend)) to spend")
+        expect(money(d) == 500_000, "money: \(Money.format(money(d)))")
+
+        cat.closeMonth(oct, leftover: octLeft, to: .category(h.fun), label: "December's Fun")
+        expect(plan(cat, h.fun, dec) == 60_000 && plan(cat, h.fun, nov) == 20_000 && budget(cat, nov).sinceClosing == 0,
+               "Fun: December \(plan(cat, h.fun, dec) ?? -1), November \(plan(cat, h.fun, nov) ?? -1)")
+        expect(money(cat) == 500_000, "money into Fun: \(Money.format(money(cat)))")
     }
 }

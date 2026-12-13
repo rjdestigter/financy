@@ -62,9 +62,9 @@ public enum CoverSource: Hashable, Sendable {
 public enum CloseDestination: Hashable, Sendable {
     /// Into a pot (leftover only).
     case pot(UUID)
-    /// Into, or out of, a category's plan next month.
+    /// Into, or out of, a category's plan next month: the first month after it that isn't closed.
     case category(UUID)
-    /// Into, or out of, next month's day-to-day money.
+    /// Into, or out of, next month's day-to-day money: the first month after it that isn't closed.
     case nextMonth
 }
 
@@ -103,9 +103,11 @@ extension AppData {
     }
 
     /// Closes a month: its leftover (positive) or overspending (negative) leaves it, so it ends on plan, and goes to
-    /// a pot, a category's plan next month, or next month's day-to-day money. `label` says where, in words.
+    /// a pot, a category's plan next month, or next month's day-to-day money. `label` says where, in words. "Next
+    /// month" is the first month after it that isn't closed, so money closed out of order still reaches a month you
+    /// can spend from (#230).
     public mutating func closeMonth(_ month: Day, leftover: Cents, to destination: CloseDestination, label: String) {
-        let a = UUID(), m = month.firstOfMonth, next = m.adding(months: 1)
+        let a = UUID(), m = month.firstOfMonth, next = firstOpenMonth(after: m)
         let closing = ClosedMonth(month: m, leftover: leftover, destination: label)
         guard leftover != 0 else { record([], closing: closing); return }
         var adj = [BudgetAdjustment(action: a, month: m, target: .room, amount: -leftover)]

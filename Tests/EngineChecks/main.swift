@@ -733,7 +733,7 @@ run("MonthCloseChecks.mergingCarriesWhatMoved") { MonthCloseChecks().mergingCarr
 run("MonthCloseChecks.renameChangesNothing") { MonthCloseChecks().renameChangesNothing() }
 run("MonthCloseChecks.refundNextMonthCountsWhenItArrives") { MonthCloseChecks().refundNextMonthCountsWhenItArrives() }
 run("MonthCloseChecks.latePurchaseInAClosedMonth") { MonthCloseChecks().latePurchaseInAClosedMonth() }
-run("MonthCloseChecks.knownDifferenceClosingOutOfOrder") { MonthCloseChecks().knownDifferenceClosingOutOfOrder() }
+run("MonthCloseChecks.closingOutOfOrder") { MonthCloseChecks().closingOutOfOrder() }
 run("PlanPlayChecks.previewsWorkOnACopy") { PlanPlayChecks().previewsWorkOnACopy() }
 run("PlanPlayChecks.pickingAppliesWhatWasPreviewed") { PlanPlayChecks().pickingAppliesWhatWasPreviewed() }
 run("PlanPlayChecks.knownDifferenceAnswerRestOnConservative") { PlanPlayChecks().knownDifferenceAnswerRestOnConservative() }
