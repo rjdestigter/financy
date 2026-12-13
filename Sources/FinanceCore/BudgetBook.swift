@@ -71,6 +71,13 @@ public enum CloseDestination: Hashable, Sendable {
 extension AppData {
     public func isClosed(_ month: Day) -> Bool { budgetBook?.closing(month) != nil }
 
+    /// The first month after `month` that isn't closed: where what moves on from a closed month ends up.
+    public func firstOpenMonth(after month: Day) -> Day {
+        var m = month.firstOfMonth.adding(months: 1)
+        while isClosed(m) { m = m.adding(months: 1) }
+        return m
+    }
+
     private mutating func record(_ adjustments: [BudgetAdjustment], closing: ClosedMonth? = nil) {
         var book = budgetBook ?? BudgetBook()
         book.adjustments += adjustments
