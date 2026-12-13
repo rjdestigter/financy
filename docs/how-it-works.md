@@ -279,14 +279,17 @@ tokens are kept in the Keychain (item "local.finances.app.wealthsimple"). The pr
 [ws-api](https://github.com/gboudreau/ws-api-python) (`Sources/FinanceCore/WealthsimpleClient.swift`); it's
 Wealthsimple's private web API, so it can change without notice. Only Wealthsimple hosts are called.
 
-A sync (Sync now, or at launch when it's been four hours) reads every account and the year's activity:
-- linked app accounts take Wealthsimple's value as their balance;
+A sync (Sync now, or at launch when it's been four hours) reads every account, closed ones too, and the year's activity:
+- linked app accounts take Wealthsimple's value as their balance (a card or line of credit that's owing is below zero);
+  a closed, empty account is left out of the list and its balance, but its activity still counts below;
 - activity in linked accounts from the "bring in activity from" day becomes transactions, deduplicated by
   Wealthsimple's id (`ext|ws:<id>`); bank transfers and moves between accounts are transfers, interest and dividends
   go under Income › Interest & dividends, and buying and selling is left out;
 - across all accounts, the calendar year's RRSP deposits (not ones through payroll) and interest and dividends outside
   registered accounts go to the Pay screen's tax estimate (`AppData.applyWealthsimple`, `Sources/FinanceCore/Wealthsimple.swift`).
   Dividends are counted as ordinary income (the dividend tax credit isn't modelled) and only CAD activity is counted.
+  Until the end of April the sync reads activity from January 1 of last year, so last year's figures take in what
+  happened after its last sync of December (`WealthsimpleSync.activityStart`).
 
 The Investments screen (`Sources/Financy/InvestmentsView.swift`, `Sources/FinanceCore/Investments.swift`) uses the same
 sync, which also reads each account's weekly value and net deposits (`FetchAccountHistoricalFinancials`) and its holdings

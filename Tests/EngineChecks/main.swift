@@ -468,11 +468,12 @@ run("WealthsimpleSyncChecks.groupRRSPAndEmployerDepositsDontCount") { Wealthsimp
 run("WealthsimpleSyncChecks.thisYearFromJanuaryFirst") { WealthsimpleSyncChecks().thisYearFromJanuaryFirst() }
 run("WealthsimpleSyncChecks.tfsaInAndOut") { WealthsimpleSyncChecks().tfsaInAndOut() }
 run("WealthsimpleSyncChecks.rrspByCalendarYear") { try WealthsimpleSyncChecks().rrspByCalendarYear() }
-run("WealthsimpleSyncChecks.knownDifferenceLastYearStopsOnJanuaryFirst") { WealthsimpleSyncChecks().knownDifferenceLastYearStopsOnJanuaryFirst() }
-run("WealthsimpleSyncChecks.knownDifferenceClosedAccount") { WealthsimpleSyncChecks().knownDifferenceClosedAccount() }
-run("WealthsimpleSyncChecks.knownDifferenceCardInCredit") { WealthsimpleSyncChecks().knownDifferenceCardInCredit() }
-run("WealthsimpleSyncChecks.knownDifferencePendingCountsTowardRRSPAndInterest") { WealthsimpleSyncChecks().knownDifferencePendingCountsTowardRRSPAndInterest() }
-run("WealthsimpleSyncChecks.knownDifferenceFHSAToRRSP") { WealthsimpleSyncChecks().knownDifferenceFHSAToRRSP() }
+run("WealthsimpleSyncChecks.lastYearUpdatesUntilApril") { WealthsimpleSyncChecks().lastYearUpdatesUntilApril() }
+run("WealthsimpleSyncChecks.closedAccountStillCounts") { WealthsimpleSyncChecks().closedAccountStillCounts() }
+run("WealthsimpleSyncChecks.closedEmployerRRSPIsThroughPayroll") { WealthsimpleSyncChecks().closedEmployerRRSPIsThroughPayroll() }
+run("WealthsimpleSyncChecks.cardInCreditKeepsItsSign") { WealthsimpleSyncChecks().cardInCreditKeepsItsSign() }
+run("WealthsimpleSyncChecks.pendingDoesntCountYet") { WealthsimpleSyncChecks().pendingDoesntCountYet() }
+run("WealthsimpleSyncChecks.fhsaToRRSPIsNotAContribution") { WealthsimpleSyncChecks().fhsaToRRSPIsNotAContribution() }
 run("CardForecastChecks.inFullPaysTheStatement") { CardForecastChecks().inFullPaysTheStatement() }
 run("CardForecastChecks.purchasesAfterTheCloseGoOnTheNextStatement") { CardForecastChecks().purchasesAfterTheCloseGoOnTheNextStatement() }
 run("CardForecastChecks.payAsYouGo") { CardForecastChecks().payAsYouGo() }
