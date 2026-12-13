@@ -393,6 +393,16 @@ run("InvestmentChecks.cashNotInAHolding") { InvestmentChecks().cashNotInAHolding
 run("InvestmentChecks.accountOpenLessThanAYear") { InvestmentChecks().accountOpenLessThanAYear() }
 run("InvestmentChecks.knownDifferenceFeeRateUnderAYear") { InvestmentChecks().knownDifferenceFeeRateUnderAYear() }
 run("InvestmentChecks.knownDifferenceEmptiedAccount") { InvestmentChecks().knownDifferenceEmptiedAccount() }
+run("CardForecastChecks.inFullPaysTheStatement") { CardForecastChecks().inFullPaysTheStatement() }
+run("CardForecastChecks.purchasesAfterTheCloseGoOnTheNextStatement") { CardForecastChecks().purchasesAfterTheCloseGoOnTheNextStatement() }
+run("CardForecastChecks.payAsYouGo") { CardForecastChecks().payAsYouGo() }
+run("CardForecastChecks.statementAndDueDaysAtMonthEnds") { CardForecastChecks().statementAndDueDaysAtMonthEnds() }
+run("CardForecastChecks.dueDateOnAWeekendOrHoliday") { CardForecastChecks().dueDateOnAWeekendOrHoliday() }
+run("CardForecastChecks.twoCardsFromOneAccount") { CardForecastChecks().twoCardsFromOneAccount() }
+run("CardForecastChecks.cardWithNoHabitIsLeftOut") { CardForecastChecks().cardWithNoHabitIsLeftOut() }
+run("CardForecastChecks.knownDifferenceInFullPaysTodaysWholeBalance") { CardForecastChecks().knownDifferenceInFullPaysTodaysWholeBalance() }
+run("CardForecastChecks.knownDifferenceCreditsNeverReduceWhatsPaid") { CardForecastChecks().knownDifferenceCreditsNeverReduceWhatsPaid() }
+run("CardForecastChecks.knownDifferenceDueDateMovedBeforeToday") { CardForecastChecks().knownDifferenceDueDateMovedBeforeToday() }
 run("ProfileTests.listCreateSwitchRemove") { ProfileTests().listCreateSwitchRemove() }
 run("ProfileTests.nothingOfYours") { ProfileTests().nothingOfYours() }
 run("ProfileTests.demoIsRealistic") { ProfileTests().demoIsRealistic() }
