@@ -218,7 +218,8 @@ public enum AssistantTools {
             ["name": "remove_receipt",
              "description": "Removes a receipt, e.g. one added by mistake. A transaction it split keeps its lines; a transaction it created (recorded as cash) is left for the user to delete.",
              "inputSchema": ["type": "object", "required": ["store", "date", "total"],
-                             "properties": ["store": ["type": "string"], "date": day, "total": money]]]
+                             "properties": ["store": ["type": "string"], "date": day, "total": money,
+                                            "time": ["type": "string", "description": "As list_receipts gives it, when two receipts are alike otherwise"]]]]
         ] + readingTools + actionTools
     }
 
@@ -549,6 +550,7 @@ extension AppData {
         func o(_ s: StoredReceipt) -> [String: Any] {
             var x: [String: Any] = ["store": s.receipt.store, "date": s.receipt.date.description, "total": AppData.dollars(s.receipt.totalCents),
                                     "lines": s.receipt.lines.count]
+            if let t = s.receipt.time { x["time"] = t }
             if let t = s.transactionID, ids.contains(t), let tx = transactions.first(where: { $0.id == t }) {
                 x["transaction"] = "\(tx.payee) on \(tx.date) in \(account(tx.accountID)?.name ?? "?")"
             }
@@ -564,11 +566,14 @@ extension AppData {
               let cents = Money.cents(checking: total) else {
             throw AssistantError("It needs the receipt's store, date (yyyy-mm-dd) and total.")
         }
+        let time = (args["time"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         let k = Catalog.key(store)
         let found = (receipts ?? []).filter { $0.receipt.date == d && $0.receipt.totalCents == cents
-            && (Catalog.key($0.receipt.store).contains(k) || k.contains(Catalog.key($0.receipt.store))) }
+            && (Catalog.key($0.receipt.store).contains(k) || k.contains(Catalog.key($0.receipt.store)))
+            && (time == nil || $0.receipt.time == time) }
         guard found.count == 1, let s = found.first else {
-            throw AssistantError(found.isEmpty ? "No receipt from \(store) on \(d) for \(Money.format(cents))." : "More than one receipt fits; give the store's full name.")
+            throw AssistantError(found.isEmpty ? "No receipt from \(store) on \(d) for \(Money.format(cents))\(time.map { " at \($0)" } ?? "")."
+                                 : "More than one receipt fits; give the store's full name, or the time list_receipts shows.")
         }
         deleteReceipt(s.id)
         var text = "Removed the receipt from \(s.receipt.store) on \(d.medium)."

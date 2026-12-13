@@ -448,6 +448,13 @@ struct ReceiptChecks {
         }
         expect(t.data.receipts?.count == 2 && tx(t, r1)?.lines?.count == 3 && tx(t, r2)?.lines?.count == 2,
                "\(t.data.receipts?.count ?? 0) receipts")
+        // remove_receipt can't tell them apart by store, day and total; with the time, it removes just the one.
+        let which: [String: Any] = ["store": "Tim Hortons #4410", "date": "2026-12-07", "total": 5.78]
+        expect((try? t.data.runAssistantTool("remove_receipt", which, today: dec10, documents: nil)) == nil && t.data.receipts?.count == 2)
+        var at = which
+        at["time"] = "15:40"
+        _ = try? t.data.runAssistantTool("remove_receipt", at, today: dec10, documents: nil)
+        expect(t.data.receipts?.map(\.receipt.time) == ["08:12"], "\(t.data.receipts?.map(\.receipt.time) ?? [])")
     }
 
     /// When a receipt is the same one read again, and when it's another purchase. All Tim Hortons #4410, 7 Dec, $5.78.
@@ -491,6 +498,7 @@ struct ReceiptChecks {
         expect(k.data.addReceipt(morning, fileName: "morning.json") == .matched(k1))
         expect(k.data.addReceipt(untimed, fileName: "rescan.json") == .updated(k1) && k.data.receipts?.first?.receipt.time == "08:12")
         expect(k.data.addReceipt(again, fileName: "again.json") == .matched(k2) && k.data.receipts?.count == 2)
+
     }
 
     /// Money is conserved with two purchases alike: each row's lines cover it, and what counts by category across both
@@ -591,6 +599,7 @@ struct ReceiptChecks {
                                           ReceiptLine(text: "COUPON 0877", amount: -6.00, category: "Household")],
                                   total: 19.00), fileName: "coupon.json")
         expect(tx(u, only)?.categoryID == nil && tx(u, only)?.needsReview == true)
+
     }
 
     /// Turkey $25.00 (Groceries), detergent $20.00 and a −$6.00 coupon (Household), GST $0.70: $39.70.
