@@ -150,7 +150,8 @@ public enum BankFormats {
             let date = try ImportError.day(read, written: dateText, row: "Row \(i + 2)")
             out.append(ParsedRow(accountText: r[ia], date: date,
                                  description: r[ides].split(whereSeparator: \.isWhitespace).joined(separator: " "),
-                                 amount: (credit ?? 0) - (debit ?? 0), balance: ib.flatMap { r.count > $0 ? Money.parse(r[$0]) : nil }, index: i))
+                                 amount: (credit ?? 0) - (debit ?? 0),
+                                 balance: ib.flatMap { r.count > $0 ? Money.parse(r[$0]) : nil }, index: i))
         }
         return out
     }

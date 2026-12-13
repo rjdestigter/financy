@@ -97,12 +97,14 @@ public enum OFX {
             let account = [type, s.accountID].filter { !$0.isEmpty }.joined(separator: " ")
             var seen: [String: Int] = [:]
             var mine: [ParsedRow] = []
-            let balanceDate = try s.balance == nil ? nil : s.balanceDate.map { try ImportError.day(day($0), written: $0, row: "The balance") }
+            let balanceDate = try s.balance == nil ? nil
+                : s.balanceDate.map { try ImportError.day(day($0), written: $0, row: "The balance") }
             for t in s.transactions {
                 guard let cents = t["TRNAMT"].flatMap(amount) else { continue }
                 let words = (t["NAME"] ?? t["MEMO"] ?? t["TRNTYPE"] ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
                 let written = t["DTPOSTED"] ?? t["DTUSER"] ?? ""
-                let date = try ImportError.day(day(written), written: written, row: words.isEmpty ? "A transaction" : "The \(words) transaction")
+                let named = words.isEmpty ? "A transaction" : "The \(words) transaction"
+                let date = try ImportError.day(day(written), written: written, row: named)
                 var row = ParsedRow(accountText: account.isEmpty ? "OFX" : account, date: date, description: words, amount: cents)
                 // The bank's id keeps a transaction from being added twice. Without one, the row's own details do.
                 let own = t["FITID"] ?? "\(date)|\(cents)|\(words)"

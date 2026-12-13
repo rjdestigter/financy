@@ -82,6 +82,10 @@ struct BankFileDateChecks {
         expect(b.map(\.date) == [Day(2026, 12, 2), Day(2026, 12, 3)] && b.map(\.amount) == [-1_699, -4_200], "\(b.map(\.date))")
         let c = try BankFormats.readOrGuess(guessed("2026-12-03")).rows
         expect(c.count == 5 && c.contains { $0.date == Day(2026, 12, 3) && $0.amount == -4_200 }, "\(c.map(\.date))")
+        // 29 February in a leap year is a real date in each reader.
+        expect(try BankFormats.read(fullAccount("02/29/2028")).rows.last?.date == Day(2028, 2, 29))
+        expect(try BankFormats.read(ofx("20280229")).rows.last?.date == Day(2028, 2, 29))
+        expect(try BankFormats.readOrGuess(guessed("2028-02-29")).rows.contains { $0.date == Day(2028, 2, 29) })
         // A row with no date and no amount is still passed over; one with an amount and no date isn't.
         let blank = fullAccount("12/03/2026") + "\n\"9990001\",,\"NOTE\",,,,"
         expect(try BankFormats.read(blank).rows.count == 2)

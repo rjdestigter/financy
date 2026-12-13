@@ -193,6 +193,16 @@ struct ImportAfterSetupChecks {
         let taken = try data.importStatement(gapFile, fileName: "chequing (1).csv", today: Day(2027, 1, 20))
         expect(taken.into == ["Chequing"] && taken.made.isEmpty && taken.outcome.record.added == 2, "\(taken.into) \(taken.made)")
         expect(data.account(chequing)?.balance == 152_300, "\(String(describing: data.account(chequing)?.balance))")
+
+        // On the boundary: starting `carriesOnWithin` days after the last row, 4 Dec, it's an account of its own;
+        // a day later, it's more of Chequing.
+        for (start, apart) in [(Day(2026, 12, 11), true), (Day(2026, 12, 12), false)] {
+            var (data, chequing) = setUpFromCSV()
+            let file = "Date,Description,Withdrawals,Deposits,Balance\n\(start),INTEREST,,4.10,8408.20\n"
+            let taken = try data.importStatement(file, fileName: "download.csv", today: Day(2026, 12, 14))
+            expect((taken.made.count == 1) == apart && (taken.into == ["Chequing"]) == !apart, "\(start): \(taken.made) \(taken.into)")
+            expect(data.account(chequing)?.balance == (apart ? 161_313 : 840_820), "\(start)")
+        }
     }
 
     /// #236: setup gives the later savings download the same answer, an account of its own, which the person can
@@ -201,16 +211,20 @@ struct ImportAfterSetupChecks {
         var empty = Seed.blank(today: today)
         empty.accounts = []
         var draft = SetupDraft()
-        draft.drops = [SetupDraft.Drop(fileName: "chequing.csv", text: otherBank), SetupDraft.Drop(fileName: "savings.csv", text: laterSavings)]
+        draft.drops = [SetupDraft.Drop(fileName: "chequing.csv", text: otherBank),
+                       SetupDraft.Drop(fileName: "savings.csv", text: laterSavings)]
         let built = draft.build(on: empty, today: today)
         let savings = built.files.last
-        expect(savings?.apart == true && built.data.accounts.count == 2, "\(String(describing: savings?.apart)) \(built.data.accounts.map(\.name))")
+        expect(savings?.apart == true && built.data.accounts.count == 2,
+               "\(String(describing: savings?.apart)) \(built.data.accounts.map(\.name))")
     }
 
     /// The same bank's savings download, starting the day after Chequing's last row with a balance of its own.
-    let laterSavings = "Date,Description,Withdrawals,Deposits,Balance\n2026-12-05,INTEREST,,4.10,8408.20\n2026-12-06,TFR-FROM 1112223,,200.00,8608.20\n"
+    let laterSavings = "Date,Description,Withdrawals,Deposits,Balance\n"
+        + "2026-12-05,INTEREST,,4.10,8408.20\n2026-12-06,TFR-FROM 1112223,,200.00,8608.20\n"
     /// Chequing's download for mid-January, 38 days after its last row: December's file was never added.
-    let gapFile = "Date,Description,Withdrawals,Deposits,Balance\n2027-01-11,COFFEE SHOP,4.50,,1540.50\n2027-01-12,BOOK NOOK,17.50,,1523.00\n"
+    let gapFile = "Date,Description,Withdrawals,Deposits,Balance\n"
+        + "2027-01-11,COFFEE SHOP,4.50,,1540.50\n2027-01-12,BOOK NOOK,17.50,,1523.00\n"
 
     /// Two accounts keep the same layout and both already have the same fee, which has no balance. A file with that
     /// fee and new rows is as much more of one as of the other, so it's refused, naming both, rather than read into
