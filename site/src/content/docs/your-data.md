@@ -18,8 +18,8 @@ If the data file is damaged, or was edited by hand, Financy says "Financy couldn
 version of Financy saved it, it says "This data file is from a newer Financy", and that updating the app opens it.
 Either way, that notice is all you see: none of the file is shown, and Financy doesn't change the file or its backup,
 and won't, until it's opened on a file it can read. Files in the Inbox folder wait there, and an AI assistant is told
-why it can't help. **Show in Finder** shows the file, **Open Another Profile** switches to another set of finances,
-and **Quit Financy** quits.
+why it can't help. **Show in Finder** shows the file, **Open Another Profile** (when you have more than one) switches
+to another set of finances, and **Quit Financy** quits.
 
 ## Back up or move to another Mac
 

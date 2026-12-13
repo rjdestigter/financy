@@ -6,8 +6,8 @@ description: Overview, Cash flow, Calendar, Scheduled and Budget.
 Every screen works from the same forecast: your balances today, plus everything scheduled, carried forward one day
 at a time.
 
-A change you make says what it did in a banner at the top, with **Undo**. Undo goes as soon as anything else changes
-your data, so it never takes back what you did after it.
+Many changes say what they did in a banner at the top, most with **Undo**. Undo never takes back what you did after
+it: one that would goes as soon as anything else changes your data.
 
 ## Overview
 
