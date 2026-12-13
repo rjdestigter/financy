@@ -358,6 +358,9 @@ struct BillChecks {
     ///
     /// At $160.00 instead, also past 45% of the estimate, it's matched again: $2.50 off the bill, as the import would have
     /// matched it had the bill come first. It isn't the bill's amount, so it's left as it is, not split.
+    ///
+    /// With no category on Power, but one on each template line, the $157.50 payment needs a category until it's split;
+    /// split into the lines, it doesn't any more, as when it's imported after the bill.
     func paymentBeforeTheBillFarFromTheEstimate() throws {
         var d = try power()
         importPayment(15_750, into: &d)
@@ -380,6 +383,17 @@ struct BillChecks {
         expect(e.transactions.first?.fulfills == Day(2026, 12, 15) && e.transactions.first?.lines == nil, "\(e.transactions)")
         expect(other.payment == "Also matched the Dec 11, 2026 payment from Chq to this bill. It was \(Money.format(16_000)), "
                + "not the bill's \(Money.format(15_750)), so it's left as it is.", other.payment ?? "nil")
+
+        var lines = try power()
+        let utilities = lines.categories[0].id
+        lines.rules[0].categoryID = nil
+        for i in lines.rules[0].bill!.lines.indices { lines.rules[0].bill!.lines[i].categoryID = utilities }
+        importPayment(15_750, into: &lines)
+        expect(lines.transactions.first?.needsReview == true, "uncategorized at first: \(lines.transactions)")
+        _ = try lines.fileBill(powerBill(Day(2026, 11, 20), energy: 150.00, gst: 7.50))
+        let split = lines.transactions.first
+        expect(split?.lines?.allSatisfy { $0.categoryID == utilities } == true && split?.isFiled == true && split?.needsReview == false,
+               "\(String(describing: split))")
     }
 
     // MARK: - A one-off line, and use without a reading

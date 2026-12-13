@@ -393,7 +393,7 @@ extension AppData {
             transactions[k].ruleID = rule
             transactions[k].fulfills = nominal
             if transactions[k].categoryID == nil { transactions[k].categoryID = r.categoryID }
-            transactions[k].needsReview = !transactions[k].isFiled
+            transactions[k].needsReview = transactions[k].needsReview && !transactions[k].isFiled
             found = k; linked = true
         }
         guard let k = found else { return nil }
@@ -407,6 +407,8 @@ extension AppData {
                 return "Also matched \(when) to this bill. It was \(Money.format(paid)), not the bill's \(Money.format(bill.total)), so it's left as it is."
             }
             transactions[k].lines = lines
+            // Lines that each have a category file it, as when it's imported after the bill.
+            transactions[k].needsReview = transactions[k].needsReview && !transactions[k].isFiled
             return "Also matched \(when) to this bill and split it into the bill's \(lines.count) lines."
         }
         if paid == bill.total {
