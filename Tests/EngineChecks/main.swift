@@ -254,7 +254,7 @@ run("BillChecks.paymentAfterTheBillLinksAndSplits") { try BillChecks().paymentAf
 run("BillChecks.paymentBeforeTheBillCloseToTheEstimate") { try BillChecks().paymentBeforeTheBillCloseToTheEstimate() }
 run("BillChecks.knownDifferenceOneOffFeeRaisesTheGSTRate") { try BillChecks().knownDifferenceOneOffFeeRaisesTheGSTRate() }
 run("BillChecks.knownDifferenceUseOnlyOnTheUsageLine") { try BillChecks().knownDifferenceUseOnlyOnTheUsageLine() }
-run("BillChecks.knownDifferencePaymentBeforeTheBillFarFromTheEstimate") { try BillChecks().knownDifferencePaymentBeforeTheBillFarFromTheEstimate() }
+run("BillChecks.paymentBeforeTheBillFarFromTheEstimate") { try BillChecks().paymentBeforeTheBillFarFromTheEstimate() }
 run("BudgetFromBillsTests.plansFromBills") { BudgetFromBillsTests().plansFromBills() }
 run("JobChecks.risingAmounts") { JobChecks().risingAmounts() }
 run("JobChecks.secondJobPays") { JobChecks().secondJobPays() }

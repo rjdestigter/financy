@@ -372,17 +372,35 @@ extension AppData {
     /// The payment a bill is due on, when it's already been recorded (from a statement, by itself or by you), takes
     /// the bill's lines. If its amount isn't the bill's, it's corrected only when the app recorded it from the
     /// estimate; a payment from a statement or typed in by you keeps its amount, and then its lines too.
+    ///
+    /// A payment from a statement that the import left unmatched, being too far off the estimate, is matched again
+    /// now that the bill's amount is known, as it would have been had the bill come first.
     mutating func applyBillToPayment(_ billID: UUID, rule: UUID) -> String? {
         guard let r = rules.first(where: { $0.id == rule }), let bill = r.bills?.first(where: { $0.id == billID }) else { return nil }
         let cal = BusinessCalendar(years: (bill.date.year - 1)...(bill.date.year + 1), settings: settings)
-        guard let nominal = r.billsByPayment(calendar: cal).first(where: { $0.value.id == billID })?.key,
-              let k = transactions.firstIndex(where: { $0.ruleID == rule && $0.fulfills == nominal && !$0.isTransfer })
-        else { return nil }
+        guard let nominal = r.billsByPayment(calendar: cal).first(where: { $0.value.id == billID })?.key else { return nil }
+        var linked = false
+        var found = transactions.firstIndex(where: { $0.ruleID == rule && $0.fulfills == nominal && !$0.isTransfer })
+        if found == nil, let k = unmatchedPayment(of: r, due: nominal, calendar: cal) {
+            transactions[k].ruleID = rule
+            transactions[k].fulfills = nominal
+            if transactions[k].categoryID == nil { transactions[k].categoryID = r.categoryID }
+            transactions[k].needsReview = !transactions[k].isFiled
+            found = k; linked = true
+        }
+        guard let k = found else { return nil }
         let t = transactions[k]
         let lines = r.filed(bill.lines)
         let paid = -t.amount
         let account = self.account(t.accountID)?.name ?? "the account"
         let when = "the \(t.date.medium) payment from \(account)"
+        if linked {
+            guard paid == bill.total else {
+                return "Also matched \(when) to this bill. It was \(Money.format(paid)), not the bill's \(Money.format(bill.total)), so it's left as it is."
+            }
+            transactions[k].lines = lines
+            return "Also matched \(when) to this bill and split it into the bill's \(lines.count) lines."
+        }
         if paid == bill.total {
             guard t.lines != lines else { return nil }
             transactions[k].lines = lines
@@ -395,6 +413,23 @@ extension AppData {
             return "Also corrected \(when), which was recorded from the estimate: \(Money.format(paid)) → \(Money.format(bill.total)), split into the bill's lines."
         }
         return "\(when.prefix(1).uppercased() + when.dropFirst()) was \(Money.format(paid)), not the bill's \(Money.format(bill.total)), so it's left as it is."
+    }
+
+    /// A payment from a statement near the payment due on `nominal` that nothing is matched to and you haven't split,
+    /// which the import's matching (`Importer.match`) now gives to that payment, the nearest first.
+    func unmatchedPayment(of r: RecurringRule, due nominal: Day, calendar cal: BusinessCalendar) -> Int? {
+        let reach = ProjectionEngine.matchWindowDays + 10
+        let near = transactions.indices.filter { i in
+            let t = transactions[i]
+            return t.accountID == r.accountID && t.ruleID == nil && !t.isTransfer && !t.isManual && !t.isSplit
+                && abs(t.date.days(until: nominal)) <= reach
+        }.sorted { abs(transactions[$0].date.days(until: nominal)) < abs(transactions[$1].date.days(until: nominal)) }
+        for i in near {
+            var t = transactions[i]
+            Importer.match(&t, in: self, calendar: cal, already: transactions.filter { !$0.isManual && $0.id != t.id })
+            if t.ruleID == r.id && t.fulfills == nominal { return i }
+        }
+        return nil
     }
 
     public mutating func deleteBill(_ id: UUID, rule: UUID) {

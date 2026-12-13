@@ -19,10 +19,10 @@ import FinanceCore
 ///   over its lines tied to a taxed template line, to a tenth of a percent; the days a bill covers are the average.
 /// - An estimate prices each line from the template, and the tax on the unrounded lines, each rounded to the cent.
 /// - The forecast takes a received bill's lines for the payment it's due on, and the estimate for the rest.
+/// - A bill's payment from a statement that the import left unmatched is matched again when the bill is filed.
 ///
-/// Known differences, pinned as they are today: a one-off charge's GST raises the fitted GST rate (#201), use given
-/// only as the usage line's quantity is fitted at 0¢ a unit (#202), and a payment imported before its bill, far off the
-/// estimate, is never linked (#205).
+/// Known differences, pinned as they are today: a one-off charge's GST raises the fitted GST rate (#201), and use given
+/// only as the usage line's quantity is fitted at 0¢ a unit (#202).
 ///
 /// Rules already pinned elsewhere, so not copied here: estimating each kind of line (`BillTests.estimatesEachLine`),
 /// fitting a daily-and-usage line (`BillTests.fitsTheTemplateToBills`), untaxed lines (`BillTests.untaxedLinesStayOutOfTax`),
@@ -351,6 +351,38 @@ struct BillChecks {
         expect(paid.isEmpty, "\(paid)")
     }
 
+    /// Power, estimated at $105.00. The statement imported on Sat 12 Dec has "POWER CO PAYMENT" for $157.50 on Fri 11 Dec,
+    /// $52.50 off the estimate, past 45% ($47.25), so the import leaves it unmatched. Then the 20 Nov bill comes in:
+    /// Energy $150.00, GST $7.50, $157.50, due Tue 15 Dec (#205). As in the other order
+    /// (`paymentAfterTheBillLinksAndSplits`), the payment now pays the 15 Dec payment, split into the bill's two lines
+    /// under Utilities, and filing the bill says so. The forecast from 12 Dec has nothing more on 15 Dec.
+    ///
+    /// At $160.00 instead, also past 45% of the estimate, it's matched again: $2.50 off the bill, as the import would have
+    /// matched it had the bill come first. It isn't the bill's amount, so it's left as it is, not split.
+    func paymentBeforeTheBillFarFromTheEstimate() throws {
+        var d = try power()
+        importPayment(15_750, into: &d)
+        guard d.transactions.count == 1 else { expect(false, "one payment: \(d.transactions)"); return }
+        expect(d.transactions[0].ruleID == nil, "the import leaves it unmatched: \(d.transactions[0])")
+        let filed = try d.fileBill(powerBill(Day(2026, 11, 20), energy: 150.00, gst: 7.50))
+        let t = d.transactions[0]
+        expect(t.ruleID == d.rules[0].id && t.fulfills == Day(2026, 12, 15), "\(String(describing: t.fulfills))")
+        expect(t.lines?.map(\.name) == ["Energy", "GST"] && t.lines?.map(\.amount) == [15_000, 750] && t.unassigned == 0
+               && t.categoryID == d.categories[0].id && !t.needsReview, "\(t)")
+        expect(filed.payment == "Also matched the Dec 11, 2026 payment from Chq to this bill and split it into the bill's 2 lines.",
+               filed.payment ?? "nil")
+        let paid = payments(d, today: Day(2026, 12, 12), through: Day(2026, 12, 31))
+        expect(paid.isEmpty, "\(paid)")
+
+        var e = try power()
+        importPayment(16_000, into: &e)
+        expect(e.transactions.first?.ruleID == nil, "\(e.transactions)")
+        let other = try e.fileBill(powerBill(Day(2026, 11, 20), energy: 150.00, gst: 7.50))
+        expect(e.transactions.first?.fulfills == Day(2026, 12, 15) && e.transactions.first?.lines == nil, "\(e.transactions)")
+        expect(other.payment == "Also matched the Dec 11, 2026 payment from Chq to this bill. It was \(Money.format(16_000)), "
+               + "not the bill's \(Money.format(15_750)), so it's left as it is.", other.payment ?? "nil")
+    }
+
     // MARK: - Known differences
 
     /// Known difference, see #201: a one-off charge's GST raises the fitted GST rate.
@@ -395,25 +427,4 @@ struct BillChecks {
                         pay(Day(2027, 1, 25), 3_045, "estimate")], "\(paid)")
     }
 
-    /// Known difference, see #205: a payment imported before its bill, more than 45% off the estimate, is never linked.
-    ///
-    /// Power, estimated at $105.00. The statement imported on Sat 12 Dec has "POWER CO PAYMENT" for $157.50 on Fri 11 Dec,
-    /// $52.50 off the estimate, past 45% ($47.25). Then the 20 Nov bill comes in: Energy $150.00, GST $7.50, $157.50, due
-    /// Tue 15 Dec.
-    /// - Should be: as in the other order (`paymentAfterTheBillLinksAndSplits`), the payment pays the 15 Dec payment,
-    ///   split into the bill's two lines, and the forecast has nothing more on 15 Dec.
-    /// - Today: the payment stays unlinked and unsplit, filing the bill says nothing about it, and the forecast takes the
-    ///   bill's $157.50 again on 15 Dec.
-    func knownDifferencePaymentBeforeTheBillFarFromTheEstimate() throws {
-        var d = try power()
-        importPayment(15_750, into: &d)
-        let filed = try d.fileBill(powerBill(Day(2026, 11, 20), energy: 150.00, gst: 7.50))
-        guard d.transactions.count == 1 else { expect(false, "one payment: \(d.transactions)"); return }
-        let t = d.transactions[0]
-        // Should be linked to 15 Dec and split into [15000, 750], with a word about it.
-        expect(t.ruleID == nil && t.fulfills == nil && t.lines == nil && filed.payment == nil, "\(t) \(filed.payment ?? "nil")")
-        let paid = payments(d, today: Day(2026, 12, 12), through: Day(2026, 12, 31))
-        // Should be none.
-        expect(paid == [pay(Day(2026, 12, 15), 15_750, "bill")], "\(paid)")
-    }
 }
