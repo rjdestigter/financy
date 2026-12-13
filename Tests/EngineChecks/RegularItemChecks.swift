@@ -483,4 +483,29 @@ extension RegularItemChecks {
         expect(moves.allSatisfy(\.isTransfer) && data.transactions.filter { $0.ruleID != nil }.allSatisfy { $0.accountID == rrif.id })
         expect(RegularItems.find(in: data).isEmpty, "\(RegularItems.find(in: data).map(\.name))")
     }
+
+    /// A subscription charged with a new code each time, joined to the merchant's name, is found whatever the code
+    /// (#197). Two of the six codes have fewer than three digits; before, the subscription wasn't found at all.
+    func codeJoinedToTheMerchant() {
+        for codes in [["K7Q2WZ4R1", "4R8T2W6ZQ", "ABXQ1MNTP", "9H7J5K3LM", "QXLMN2OPA", "P3L5K7J9H"],
+                      ["K7Q2WZ4R1", "4R8T2W6ZQ", "ABXQ1MNTP", "9H7J5K3LM", "Q8W4E2R7T", "P3L5K7J9H"]] {
+            var book = Book()
+            for (i, code) in codes.enumerated() { book.add(book.visa, Day(2026, 6 + i, 9), "STREAMBOX*\(code) STREAMBOX.CA/BILL ON", -9.99) }
+            let items = RegularItems.find(in: book.data)
+            let item = items.first
+            expect(items.count == 1 && item?.name == "Streambox" && item?.timesSeen == 6 && item?.amount == 999
+                   && item?.schedule.recurrence == .monthly(.day(9)), "\(codes): \(items.map { "\($0.name) \($0.timesSeen)" })")
+            // Scheduled, it takes all six charges: $59.94.
+            guard let item else { continue }
+            var data = book.data
+            let rule = data.schedule(item)
+            expect(data.transactions.filter { $0.ruleID == rule.id }.reduce(0) { $0 + $1.amount } == -5_994)
+        }
+        // A merchant's name after the mark isn't a code: two shops paid through the same till company stay two.
+        var book = Book()
+        book.monthly(book.visa, "SQ *TIMS KIOSK", -4.50, day: 3, months: 6...11)
+        book.monthly(book.visa, "SQ *JAVA HUT", -6.00, day: 21, months: 6...11)
+        let shops = RegularItems.find(in: book.data)
+        expect(shops.map(\.amount).sorted() == [450, 600] && shops.allSatisfy { $0.timesSeen == 6 }, "\(shops.map(\.name))")
+    }
 }

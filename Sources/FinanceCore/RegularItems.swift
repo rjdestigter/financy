@@ -117,7 +117,7 @@ public enum RegularItems {
             var schedule = fit.schedule
             schedule.start = fit.first
             return RegularItem(
-                id: "\(key.account)|\(key.income ? "in" : "out")|\(key.words)\(tag)", name: name(last.payee),
+                id: "\(key.account)|\(key.income ? "in" : "out")|\(key.words)\(tag)", name: itemName(last.payee),
                 direction: other != nil ? .transfer : key.income ? .income : .expense, accountID: key.account, toAccountID: other,
                 amount: amount, varies: !settled, schedule: schedule, matchText: common(group.map(\.payee), numbers: other != nil).map { [$0] } ?? [],
                 categoryID: other == nil && (filed?.value.count ?? 0) * 2 > group.count ? filed?.key : nil,
@@ -262,11 +262,35 @@ public enum RegularItems {
     // MARK: Payees
 
     /// The words of a payee that stay the same from one time to the next, in lower case: reference numbers, card
-    /// and store numbers, phone numbers and dates are left out.
+    /// and store numbers, phone numbers and dates are left out, and so is a code joined to the merchant's name.
     static func words(_ payee: String) -> [String] {
-        payee.lowercased().split(whereSeparator: \.isWhitespace).filter { token in
+        tokens(payee).kept.map { $0.lowercased() }.filter { token in
             token.contains(where: \.isLetter) && token.filter(\.isNumber).count < 3
-        }.map(String.init)
+        }
+    }
+
+    /// Where a card statement joins a code to the merchant's name ("STREAMBOX*K7Q2WZ4R1").
+    static let codeMarks: Set<Character> = ["*", "#"]
+
+    /// A payee's words, with a code joined to the merchant's name cut off: what follows a `codeMarks` when it mixes
+    /// letters and digits, as a reference that changes with each charge does. `nameEnds` counts the words up to the first.
+    static func tokens(_ payee: String) -> (kept: [String], nameEnds: Int?) {
+        var kept: [String] = [], nameEnds: Int?
+        for token in payee.split(whereSeparator: \.isWhitespace) {
+            guard let mark = token.firstIndex(where: { codeMarks.contains($0) }) else { kept.append(String(token)); continue }
+            let code = token[token.index(after: mark)...]
+            guard code.contains(where: \.isLetter), code.contains(where: \.isNumber) else { kept.append(String(token)); continue }
+            if mark > token.startIndex { kept.append(String(token[..<mark])) }
+            nameEnds = nameEnds ?? kept.count
+        }
+        return (kept, nameEnds)
+    }
+
+    /// A found item's name: the merchant's name before its code when the payee has one, else `name`.
+    static func itemName(_ payee: String) -> String {
+        let (kept, nameEnds) = tokens(payee)
+        let named = kept.prefix(nameEnds ?? kept.count)
+        return name((named.joined().filter(\.isLetter).count >= 3 ? named : kept[...]).joined(separator: " "))
     }
 
     /// What banks put in front of a payee's name.
