@@ -236,7 +236,8 @@ struct PayStubView<Math: View>: View {
             para("Your pay comes to about \(Self.about(yearPay)) a year.\(why) Tax on \(abs(notTaxed) < 50 ? "that" : "the rest"), \(Self.whole(s.taxable)), comes to \(Self.whole(s.federal + s.provincial)) a year at this rate. Each of your \(p) pays takes an equal share: \(Money.format(pay.total(.incomeTax))).")
             // With no income tax yet there's one step, still worth the chart: a raise may bring some.
             if !story.taxSteps.isEmpty {
-                let what = story.whatIf(whatIfState.wrappedValue)
+                // Inside the slider's range as it is now: a lower pay narrows it, and the steps go only that far.
+                let what = story.whatIf(min(max(whatIfState.wrappedValue, -story.whatIfRange), story.whatIfRange))
                 whatIfControl(what)
                 TaxStairs(steps: story.taxSteps + story.stepsAbove, taxable: s.taxable, change: what.change, yearTax: s.federal + s.provincial + what.tax,
                           color: Self.tax, saved: Self.deposited, raised: Palette.warn)
