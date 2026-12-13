@@ -371,6 +371,8 @@ public struct PayrollTables: Sendable {
     public var cppRate: Double, cppBaseRate: Double, cppMax: Double, cppBaseMax: Double
     public var cpp2Rate: Double, cpp2Max: Double
     public var eiRate: Double, eiMax: Double
+    /// QPP and Quebec's lower EI premium, which a job in Quebec pays in place of the CPP and EI figures above.
+    public var quebec: QuebecContributions
     /// Each province's and territory's income tax for the year. Quebec isn't here: Revenu Québec has its own.
     public var provinces: [Province: ProvincialTables]
     /// The amounts people 65 or older and pensioners claim, which payroll leaves to the TD1 forms but a return counts.
@@ -396,11 +398,25 @@ public struct PayrollTables: Sendable {
         public var provinces: [Province: ProvincialTables]
     }
 
-    /// The tables for a year's tax, for a household in `province`; a later year uses the newest published ones.
-    public static func year(_ y: Int, _ province: Province) -> PayrollTables {
+    /// Retraite Québec's QPP figures and the Canada Employment Insurance Commission's Quebec EI premium for a year.
+    /// QPP's first additional contribution is the enhanced part, as CPP's is; its second is QPP2, like CPP2.
+    public struct QuebecContributions: Sendable {
+        public var qppRate: Double, qppBaseRate: Double, qppMax: Double, qppBaseMax: Double
+        public var qpp2Rate: Double, qpp2Max: Double
+        public var eiRate: Double, eiMax: Double
+    }
+
+    /// The tables for a year's tax, for a household or job in `province`; a later year uses the newest published
+    /// ones. Where the jobs are in Quebec (`contributions`), the pension and EI figures are QPP's and Quebec's EI.
+    public static func year(_ y: Int, _ province: Province, contributions: Province? = nil) -> PayrollTables {
         var t = y <= 2026 ? y2026 : y2027
         t.province = province
         t.isCarriedForward = y > 2027
+        if (contributions ?? province) == .quebec {
+            let q = t.quebec
+            (t.cppRate, t.cppBaseRate, t.cppMax, t.cppBaseMax) = (q.qppRate, q.qppBaseRate, q.qppMax, q.qppBaseMax)
+            (t.cpp2Rate, t.cpp2Max, t.eiRate, t.eiMax) = (q.qpp2Rate, q.qpp2Max, q.eiRate, q.eiMax)
+        }
         return t
     }
 
@@ -1244,16 +1260,20 @@ extension AppData {
         var all: [(pay: PayStatement, isStatement: Bool)] = []
         var paying = 0
         var cpp: Cents = 0, cpp2: Cents = 0, ei: Cents = 0
+        var places: Set<Province> = []
         for j in jobs {
             let these = allPays(of: j, through: Day(year, 12, 31)).filter { $0.pay.payDate.year == year }
-            if !these.isEmpty { paying += 1 }
+            if !these.isEmpty { paying += 1; places.insert(j.employment(settings.home)) }
             all += these
-            // One employer stops at the maximums. Pays worked out before a statement can add up to more than its
-            // year-to-date says, and that isn't paid.
-            cpp += min(these.reduce(0) { $0 + $1.pay.total(.cpp) }, PayrollEngine.c(t.cppMax))
-            cpp2 += min(these.reduce(0) { $0 + $1.pay.total(.cpp2) }, PayrollEngine.c(t.cpp2Max))
-            ei += min(these.reduce(0) { $0 + $1.pay.total(.ei) }, PayrollEngine.c(t.eiMax))
+            // One employer stops at its maximums (QPP's and Quebec's EI for a job there). Pays worked out before a
+            // statement can add up to more than its year-to-date says, and that isn't paid.
+            let jt = PayrollTables.year(year, j.employment(settings.home))
+            cpp += min(these.reduce(0) { $0 + $1.pay.total(.cpp) }, PayrollEngine.c(jt.cppMax))
+            cpp2 += min(these.reduce(0) { $0 + $1.pay.total(.cpp2) }, PayrollEngine.c(jt.cpp2Max))
+            ei += min(these.reduce(0) { $0 + $1.pay.total(.ei) }, PayrollEngine.c(jt.eiMax))
         }
+        // The household's tax, with the maximums, base part and credits of where the jobs are when that's one place.
+        let ct = PayrollTables.year(year, settings.home, contributions: places.count == 1 ? places.first : nil)
         guard !all.isEmpty else { return nil }
         var employment: Cents = 0, rrsp: Cents = 0, withheld: Cents = 0
         for (s, _) in all {
@@ -1263,15 +1283,15 @@ extension AppData {
         }
         // Past the maximums with two employers: the credits stop there and the rest is refunded.
         let paidCPP = cpp, paidCPP2 = cpp2, paidEI = ei
-        cpp = min(cpp, PayrollEngine.c(t.cppMax)); cpp2 = min(cpp2, PayrollEngine.c(t.cpp2Max)); ei = min(ei, PayrollEngine.c(t.eiMax))
+        cpp = min(cpp, PayrollEngine.c(ct.cppMax)); cpp2 = min(cpp2, PayrollEngine.c(ct.cpp2Max)); ei = min(ei, PayrollEngine.c(ct.eiMax))
         let overpaid = (paidCPP - cpp) + (paidCPP2 - cpp2) + (paidEI - ei)
         let ws = wealthsimple?.tax(year)
         rrsp += p.extraRRSP + (ws?.rrspContributions ?? 0)
         let other = p.otherIncome + (ws?.income ?? 0)
-        let enhanced = PayrollEngine.c(PayrollEngine.d(cpp) * ((t.cppRate - t.cppBaseRate) / t.cppRate)) + cpp2
+        let enhanced = PayrollEngine.c(PayrollEngine.d(cpp) * ((ct.cppRate - ct.cppBaseRate) / ct.cppRate)) + cpp2
         let taxable = max(0, employment + other - rrsp - enhanced)
-        let cppBase = PayrollEngine.d(cpp) * (t.cppBaseRate / t.cppRate)
-        let (fed, prov) = t.annualTax(taxable: PayrollEngine.d(taxable), cppBase: cppBase, ei: PayrollEngine.d(ei),
+        let cppBase = PayrollEngine.d(cpp) * (ct.cppBaseRate / ct.cppRate)
+        let (fed, prov) = ct.annualTax(taxable: PayrollEngine.d(taxable), cppBase: cppBase, ei: PayrollEngine.d(ei),
                                     employment: PayrollEngine.d(employment))
         return TaxYearEstimate(year: year, employment: employment, otherIncome: p.otherIncome, rrspDeduction: rrsp,
                                cppDeduction: enhanced, taxable: taxable, federal: PayrollEngine.c(fed), provincial: PayrollEngine.c(prov), province: t.taxedBy,

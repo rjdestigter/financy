@@ -18,10 +18,6 @@ struct ContributionWorking: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if quebec {
-                Text("QPP and Quebec's lower EI rate aren't built in yet. This uses CPP's and EI's rates for the rest of Canada, so it will be off.")
-                    .font(Typo.secondary).foregroundStyle(Palette.warn).fixedSize(horizontal: false, vertical: true)
-            }
             sums
             YearBar(c: c, color: color, name: name)
             Text(about).font(Typo.secondary).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
