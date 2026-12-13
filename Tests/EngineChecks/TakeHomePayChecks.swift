@@ -173,4 +173,19 @@ struct TakeHomePayChecks {
         expect(bill.map { -$0.amount < whole / 2 } ?? false, "well under the tax on the pay and the OAS together (\(whole))")
         expect(!r.p.items.contains { $0.id == "retire|tax|2028" }, "nothing is billed for a year before work stops")
     }
+    /// Retired on a tenant's rent alone, with no CPP, OAS, pension or withdrawal yet: that rent is still taxed, and each
+    /// retired year's tax is billed on April 30 as the year-by-year table shows it (#221).
+    func otherIncomeAlone() {
+        var (d, chq, _) = household()
+        d.rules.append(income("Maple Court tenant", 400_000, .monthly(.day(1)), into: chq))
+        _ = start(&d, endPay: true)
+        let r = run(d)
+        for age in [60, 61, 64] {
+            let year = 1970 + age, shown = r.f.years.first { $0.age == age }?.tax ?? 0
+            let bill = r.p.items.first { $0.id == "retire|tax|\(year)" }
+            expect(shown > 0 && bill.map { abs(-$0.amount - shown) <= 2 } ?? false,
+                   "billed for \(year), at \(age): \(String(describing: bill?.amount)) against \(shown) on the table")
+        }
+        expect(!r.p.items.contains { $0.id == "retire|tax|2028" }, "nothing is billed for a year before you retire")
+    }
 }

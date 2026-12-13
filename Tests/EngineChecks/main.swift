@@ -536,6 +536,7 @@ run("TakeHomePayChecks.recognising") { TakeHomePayChecks().recognising() }
 run("TakeHomePayChecks.endsWithWork") { TakeHomePayChecks().endsWithWork() }
 run("TakeHomePayChecks.taxedAlready") { TakeHomePayChecks().taxedAlready() }
 run("TakeHomePayChecks.billedOnTop") { TakeHomePayChecks().billedOnTop() }
+run("TakeHomePayChecks.otherIncomeAlone") { TakeHomePayChecks().otherIncomeAlone() }
 run("PlanStartChecks.startsWithAFewTransfers") { PlanStartChecks().startsWithAFewTransfers() }
 run("PlanStartChecks.opensAnOldPlan") { try PlanStartChecks().opensAnOldPlan() }
 run("PlanStartChecks.endsWork") { PlanStartChecks().endsWork() }

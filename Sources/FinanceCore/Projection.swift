@@ -484,7 +484,9 @@ public enum ProjectionEngine {
                     } else if takeHome.contains(id) {
                         r.add(who, y) { $0.pay += part(it.amount) }
                     } else {
-                        r.add(who, y) { $0.other += part(it.amount) }
+                        // Taxed in full from the year you retire (see `settleTax`), so that year is settled even with
+                        // nothing else in it: no CPP, OAS, pension or withdrawal yet.
+                        r.add(who, y, taxed: Day(y, 12, 31) >= plan.retireDay) { $0.other += part(it.amount) }
                     }
                 }
             }
@@ -982,7 +984,8 @@ struct RetirementForecastState {
     }
     /// Each year's income: yours, then your partner's.
     var income: [Int: [Income]] = [:]
-    /// Years with retirement income to settle: from the plan's pensions or what's taken out of savings.
+    /// Years with retirement income to settle: from the plan's pensions, what's taken out of savings, or other income
+    /// once you've retired.
     var taxedYears: Set<Int> = []
     var withheld: [Int: Cents] = [:]
     /// What has come out of each account, against its yearly minimum and maximum.
