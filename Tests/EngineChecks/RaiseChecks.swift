@@ -185,6 +185,16 @@ struct RaiseChecks {
         expect(d.payroll!.replacedRaise == nil && !d.payroll!.salary.contains { $0.from == Day(2027, 3, 1) } && gross(d, near: Day(2027, 3, 31)) == 400_000,
                "forgotten, the statement stands: \(d.payroll!.salary)")
 
+        // The statement that replaced the raise put right as only a bonus: the raise counts again.
+        var refiled = household()
+        refiled.updateJob(0) { $0.recordRaise(from: Day(2027, 3, 1), gross: 420_000) }
+        try refiled.filePayStatement(statement(Day(2027, 3, 15), gross: 418_000), employer: employer)
+        var asBonus = PayStatement(payDate: Day(2027, 3, 15), items: [PayItem(name: "Bonus", kind: .earning, amount: 418_000)], net: 0)
+        asBonus.net = asBonus.computedNet
+        try refiled.filePayStatement(asBonus, employer: employer)
+        expect(refiled.payroll!.raises == [SalaryStep(from: Day(2027, 3, 1), gross: 420_000)] && gross(refiled, near: Day(2027, 3, 31)) == 420_000,
+               "refiled as a bonus, the raise is back: \(refiled.payroll!.salary)")
+
         var same = household()
         same.updateJob(0) { $0.recordRaise(from: Day(2027, 3, 1), gross: 420_000) }
         try same.filePayStatement(statement(Day(2027, 3, 15), gross: 420_000), employer: employer)
