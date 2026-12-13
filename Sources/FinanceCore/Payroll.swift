@@ -254,11 +254,13 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
     /// A raise you'd recorded that the newest statement took over from at another gross: payroll may not have put it
     /// through yet. It's still in the salary, before the statement: a salary change dated after the statement before
     /// (or after the gross first set, for a job's first statement) and on no statement's day. Only the newest
-    /// statement's, so the next one puts it away; and only once the statement's pay is the salary from its day, as
-    /// filing it makes it.
+    /// statement's, so the next one (a bonus on its own too) puts it away; and only once the statement's pay is the
+    /// salary from its day, as filing it makes it. A raise from the statement's own day can't be told: the salary
+    /// keeps one amount a day, and the statement's is it.
     public var replacedRaise: (raise: SalaryStep, statement: PayStatement)? {
         let paid = statements.filter { $0.regularGross > 0 }.sorted { $0.payDate < $1.payDate }
-        guard let newest = paid.last, let before = paid.dropLast().last?.payDate ?? salary.map(\.from).min() else { return nil }
+        guard let newest = paid.last, !statements.contains(where: { $0.payDate > newest.payDate }),
+              let before = paid.dropLast().last?.payDate ?? salary.map(\.from).min() else { return nil }
         let days = Set(paid.map(\.payDate))
         guard let raise = salary.filter({ $0.from > before && $0.from <= newest.payDate && !days.contains($0.from) }).max(by: { $0.from < $1.from }),
               raise.gross != newest.regularGross, gross(on: newest.payDate) == newest.regularGross else { return nil }

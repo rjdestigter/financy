@@ -56,6 +56,9 @@ struct RaiseChecks {
         d.updateJob(0) { $0.recordRaise(from: Day(2027, 3, 1), gross: 420_000) }
         expect(gross(d, near: Day(2027, 1, 15)) == 400_000 && gross(d, near: Day(2027, 2, 26)) == 400_000, "before the raise: the statement's gross")
         expect(gross(d, near: Day(2027, 3, 15)) == 420_000 && gross(d, near: Day(2027, 12, 31)) == 420_000, "from the raise: its gross")
+        let story = d.payStory(of: d.payroll!, scheduled: Day(2027, 3, 15))
+        expect(story?.changes.contains { $0.label == "The raise you recorded from Mar 1, 2027" && $0.amount == 20_000 } == true,
+               "the stub names it: \(story?.changes.map(\.label) ?? [])")
         expect(gross(d, near: Day(2028, 1, 14)) == 432_600, "the January after: 3% on it, \(gross(d, near: Day(2028, 1, 14)) ?? 0)")
         let w = d.payWorking(of: d.payroll!, scheduled: Day(2027, 3, 15))
         expect(w?.lines.first { $0.kind == .earning }?.note == "the raise you recorded from Mar 1, 2027", w?.lines.first { $0.kind == .earning }?.note ?? "no stub")
@@ -170,6 +173,11 @@ struct RaiseChecks {
         var later = d
         try later.filePayStatement(statement(Day(2027, 3, 31), gross: 400_000), employer: employer)
         expect(later.payroll!.replacedRaise == nil, "the next statement puts it away")
+        var bonusLater = d
+        var bonus = PayStatement(payDate: Day(2027, 3, 20), items: [PayItem(name: "Bonus", kind: .earning, amount: 100_000)], net: 0)
+        bonus.net = bonus.computedNet
+        try bonusLater.filePayStatement(bonus, employer: employer)
+        expect(bonusLater.payroll!.replacedRaise == nil, "a bonus statement after it puts it away too")
         d.updateJob(0) { $0.forgetReplacedRaise() }
         expect(d.payroll!.replacedRaise == nil && !d.payroll!.salary.contains { $0.from == Day(2027, 3, 1) } && gross(d, near: Day(2027, 3, 31)) == 400_000,
                "forgotten, the statement stands: \(d.payroll!.salary)")
