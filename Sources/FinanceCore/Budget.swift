@@ -334,11 +334,13 @@ public enum BudgetEngine {
         let payCats = data.payrollCategories
         let payPlan = payCats.isEmpty ? [:] : data.payrollPlan(from: first, through: last)
         let regularMonthly = data.regularMonthly(around: first)
+        // A past month shows each category where its plan then put it (#170); this month and later, where today's does.
+        let kindMonth: Day? = first < p.today.firstOfMonth ? first : nil
         // Archived categories drop out unless something this month is still filed under them.
         func node(_ c: Category) -> BudgetNode? {
             let auto: BudgetNode.AutoPlan? = payCats.contains(c.id) ? .payroll : mortgageCats.contains(c.id) ? .mortgage
                 : billCats.contains(c.id) ? .bills : nil
-            let kind = data.budgetKind(c, auto: auto != nil, regularMonthly: regularMonthly[c.id] ?? 0, in: first)
+            let kind = data.budgetKind(c, auto: auto != nil, regularMonthly: regularMonthly[c.id] ?? 0, in: kindMonth)
             let own = data.planned(c, in: first)
             let base = data.basePlan(c, in: first)
             let ownMonth = c.monthPlans?[AppData.monthKey(first)] != nil
