@@ -564,6 +564,15 @@ run("FieldNumberChecks.rates") { FieldNumberChecks().rates() }
 run("FieldNumberChecks.notANumber") { FieldNumberChecks().notANumber() }
 run("FieldNumberChecks.everyRegionReadsWhatItShows") { FieldNumberChecks().everyRegionReadsWhatItShows() }
 run("FieldNumberChecks.unchangedKeepsEveryDecimal") { FieldNumberChecks().unchangedKeepsEveryDecimal() }
+run("BudgetForecastAgreeChecks.thisMonth") { BudgetForecastAgreeChecks().thisMonth() }
+run("BudgetForecastAgreeChecks.laterMonths") { BudgetForecastAgreeChecks().laterMonths() }
+run("BudgetForecastAgreeChecks.groupSharesOnePlan") { BudgetForecastAgreeChecks().groupSharesOnePlan() }
+run("BudgetForecastAgreeChecks.zeroOnPurposeKeepsItsOwnRow") { BudgetForecastAgreeChecks().zeroOnPurposeKeepsItsOwnRow() }
+run("BudgetForecastAgreeChecks.monthAtNothingOnPurpose") { BudgetForecastAgreeChecks().monthAtNothingOnPurpose() }
+run("BudgetForecastAgreeChecks.noCategoryCounts") { BudgetForecastAgreeChecks().noCategoryCounts() }
+run("BudgetForecastAgreeChecks.savingsIsNotDayToDay") { BudgetForecastAgreeChecks().savingsIsNotDayToDay() }
+run("BudgetForecastAgreeChecks.classesFromJanuaryAgree") { BudgetForecastAgreeChecks().classesFromJanuaryAgree() }
+run("BudgetForecastAgreeChecks.knownDifferenceKindsByMonth") { BudgetForecastAgreeChecks().knownDifferenceKindsByMonth() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }
