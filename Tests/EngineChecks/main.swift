@@ -332,6 +332,16 @@ run("MortgageSplitTests.pastPaymentsWorkBackFromTheBalance") { MortgageSplitTest
 run("MortgageSplitTests.usesTheBanksNumbers") { MortgageSplitTests().usesTheBanksNumbers() }
 run("MortgageSplitTests.skipsAGapInTheStatement") { MortgageSplitTests().skipsAGapInTheStatement() }
 run("MortgageSplitTests.markingAPaymentSplitsIt") { MortgageSplitTests().markingAPaymentSplitsIt() }
+run("MortgageChecks.firstPayment") { MortgageChecks().firstPayment() }
+run("MortgageChecks.laterPayment") { MortgageChecks().laterPayment() }
+run("MortgageChecks.balanceAfterAYear") { MortgageChecks().balanceAfterAYear() }
+run("MortgageChecks.finalPaymentIsSmaller") { MortgageChecks().finalPaymentIsSmaller() }
+run("MortgageChecks.forecastEachPaymentDay") { MortgageChecks().forecastEachPaymentDay() }
+run("MortgageChecks.budgetPlanForAMonth") { MortgageChecks().budgetPlanForAMonth() }
+run("MortgageChecks.propertyTaxCarried") { MortgageChecks().propertyTaxCarried() }
+run("MortgageChecks.prepayment") { MortgageChecks().prepayment() }
+run("MortgageChecks.splitsRecordedPayments") { MortgageChecks().splitsRecordedPayments() }
+run("MortgageChecks.knownDifferencePayoffByLumpSum") { MortgageChecks().knownDifferencePayoffByLumpSum() }
 run("PayrollTests.matchesTheStatements") { PayrollTests().matchesTheStatements() }
 run("PayrollTests.filesAndForecasts") { try PayrollTests().filesAndForecasts() }
 run("PayrollTests.earlierPaysAreForecast") { try PayrollTests().earlierPaysAreForecast() }
