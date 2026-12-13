@@ -52,6 +52,14 @@ extension AppData {
         return nil
     }
 
+    /// A dollar figure the arguments may leave out: nil when it's absent or null, refused when it's given but isn't
+    /// one the app can hold, so a figure that can't be read is never taken as one that wasn't given.
+    static func optionalCents(_ v: Any?, _ field: String) throws -> Cents? {
+        guard let v, !(v is NSNull) else { return nil }
+        guard let c = cents(v) else { throw AssistantError("`\(field)` should be in dollars, e.g. 1250.00. Nothing was changed.") }
+        return c
+    }
+
     /// Reads add_pay_statement's arguments.
     public static func payStatement(_ args: [String: Any]) throws -> (employer: String, statement: PayStatement, deposit: String?) {
         guard let employer = (args["employer"] as? String)?.trimmingCharacters(in: .whitespaces), !employer.isEmpty else {
@@ -71,13 +79,12 @@ extension AppData {
                 problems.append("“\(name)” needs a kind: one of \(AssistantTools.payItemKinds.joined(separator: ", ")).")
                 continue
             }
-            let given = x["amount"].flatMap { $0 is NSNull ? nil : $0 }
-            let toDate = x["yearToDate"].flatMap { $0 is NSNull ? nil : $0 }
-            guard given == nil || cents(given) != nil, toDate == nil || cents(toDate) != nil else {
+            let amount: Cents?, toDate: Cents?
+            do { (amount, toDate) = (try optionalCents(x["amount"], "amount"), try optionalCents(x["yearToDate"], "yearToDate")) } catch {
                 problems.append("“\(name)” needs its amount in dollars, e.g. 1250.00.")
                 continue
             }
-            items.append(PayItem(name: name, kind: kind, amount: abs(cents(given) ?? 0), yearToDate: cents(toDate).map(abs),
+            items.append(PayItem(name: name, kind: kind, amount: abs(amount ?? 0), yearToDate: toDate.map(abs),
                                  hours: (x["hours"] as? NSNumber)?.doubleValue))
         }
         if !problems.isEmpty { throw AssistantError(problems.joined(separator: " ")) }
@@ -247,10 +254,14 @@ extension AssistantTools {
 extension AppData {
     mutating func assistantSetTaxDetails(_ args: [String: Any]) throws -> AssistantResult {
         guard payroll != nil else { throw AssistantError("There are no pay statements yet; add one with add_pay_statement first.") }
+        // All read before any is set, so one that can't be read leaves the others unchanged too.
+        let otherIncome = try AppData.optionalCents(args["otherIncome"], "otherIncome")
+        let extraRRSP = try AppData.optionalCents(args["extraRRSP"], "extraRRSP")
+        let rrspRoom = try AppData.optionalCents(args["rrspRoom"], "rrspRoom")
         var changed: [String] = []
-        if let v = AppData.cents(args["otherIncome"]) { payroll!.otherIncome = v; changed.append("other income \(Money.format(v))") }
-        if let v = AppData.cents(args["extraRRSP"]) { payroll!.extraRRSP = v; changed.append("RRSP outside payroll \(Money.format(v))") }
-        if let v = AppData.cents(args["rrspRoom"]) {
+        if let v = otherIncome { payroll!.otherIncome = v; changed.append("other income \(Money.format(v))") }
+        if let v = extraRRSP { payroll!.extraRRSP = v; changed.append("RRSP outside payroll \(Money.format(v))") }
+        if let v = rrspRoom {
             payroll!.rrspRoom = v
             payroll!.rrspRoomYear = (args["rrspRoomYear"] as? NSNumber)?.intValue ?? payroll!.rrspRoomYear
             changed.append("RRSP limit \(Money.format(v, decimals: false))" + (payroll!.rrspRoomYear.map { " for \($0)" } ?? ""))

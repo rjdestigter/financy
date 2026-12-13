@@ -115,7 +115,7 @@ extension AppData {
               let date = try AppData.assistantDay(args["date"], "date") else {
             throw AssistantError("It needs an `id` from get_calendar, or the transaction's `payee` and `date`.")
         }
-        let amount = AppData.cents(args["amount"]).map(abs)
+        let amount = try AppData.optionalCents(args["amount"], "amount").map(abs)
         let found = transactions.indices.filter { i in
             let t = transactions[i]
             // The side a transfer arrives on isn't filed.

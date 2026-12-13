@@ -488,6 +488,15 @@ struct AssistantToolChecks {
                 expect(encoded(copy) == encoded(d), "\(tool) refused, so nothing changed")
             }
         }
+        // An optional amount that can't be read is refused, not taken as one that wasn't given.
+        var withPay = withSwitches(Demo.make(today: today), reading: false, acting: true)
+        _ = call(&withPay, "set_tax_details", ["extraRRSP": 100.0])
+        for (tool, args) in [("categorize_transaction", ["payee": "Indigo", "date": "2026-12-06", "category": "Food › Takeout", "amount": 1e17]),
+                             ("set_tax_details", ["otherIncome": 1e17, "extraRRSP": 200.0])] as [(String, [String: Any])] {
+            var copy = withPay
+            let m = call(&copy, tool, args)
+            expect(m.refusal != nil && encoded(copy) == encoded(withPay), "\(tool): \(m.answer?.text ?? "")")
+        }
         var billion = d
         let m = call(&billion, "add_account", ["name": "Big", "kind": "savings", "balance": 1e9])
         expect(m.answer != nil && billion.accounts.first { $0.name == "Big" }?.balance == 100_000_000_000, m.answer?.text ?? m.refusal ?? "")
