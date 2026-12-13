@@ -459,7 +459,7 @@ run("CardForecastChecks.twoCardsFromOneAccount") { CardForecastChecks().twoCards
 run("CardForecastChecks.cardWithNoHabitIsLeftOut") { CardForecastChecks().cardWithNoHabitIsLeftOut() }
 run("CardForecastChecks.knownDifferenceInFullPaysTodaysWholeBalance") { CardForecastChecks().knownDifferenceInFullPaysTodaysWholeBalance() }
 run("CardForecastChecks.knownDifferenceCreditsNeverReduceWhatsPaid") { CardForecastChecks().knownDifferenceCreditsNeverReduceWhatsPaid() }
-run("CardForecastChecks.knownDifferenceDueDateMovedBeforeToday") { CardForecastChecks().knownDifferenceDueDateMovedBeforeToday() }
+run("CardForecastChecks.dueDateMovedBeforeTodayIsPaidToday") { CardForecastChecks().dueDateMovedBeforeTodayIsPaidToday() }
 run("ProfileTests.listCreateSwitchRemove") { ProfileTests().listCreateSwitchRemove() }
 run("ProfileTests.nothingOfYours") { ProfileTests().nothingOfYours() }
 run("ProfileTests.demoIsRealistic") { ProfileTests().demoIsRealistic() }

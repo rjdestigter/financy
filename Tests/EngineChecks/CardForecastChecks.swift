@@ -9,8 +9,9 @@ import FinanceCore
 ///
 /// How the engine pays a card, which every figure below follows:
 /// - Paid in full: everything owed today is paid on the last statement's due date, or the next statement's once that
-///   has gone by. Each purchase still to come goes on the first statement closing on or after its day, and each
-///   statement is paid on the next due date after it. A statement or due day past a month's end is that month's last
+///   due date itself has gone by; if it moved back to a business day that's before today, it's paid today. Each
+///   purchase still to come goes on the first statement closing on or after its day, and each statement is paid on
+///   the next due date after it. A statement or due day past a month's end is that month's last
 ///   day, and a due date on a weekend or bank holiday moves to the business day before.
 /// - Pay as you go: what's owed today is paid that many days from today, and each purchase that many days after it,
 ///   moved to the next business day.
@@ -18,8 +19,7 @@ import FinanceCore
 /// There's no habit for a fixed amount each month (`CardHabit`), so nothing here checks one.
 ///
 /// Known differences, pinned as they are today: paid in full pays today's whole balance on the statement's due date
-/// (#190), credits never reduce what's paid (#191), and a due date moved back before today passes to the next month
-/// (#192).
+/// (#190), and credits never reduce what's paid (#191).
 ///
 /// Rules already pinned elsewhere, so not copied here: a payment recorded from chequing clearing the card
 /// (`ManualTests.cardPaymentClearsCard`), and the habit each card gets in setup (`SetupChecks`).
@@ -285,15 +285,15 @@ struct CardForecastChecks {
         expect(mcEnd == 7_500, "Mastercard ends at \(String(describing: mcEnd)), should be 2500")
     }
 
-    /// Known difference, see #192: when a due date moves back to the business day before a weekend or holiday, and
-    /// today is between that day and the due date, the statement is paid a month late.
+    /// When a due date moves back to the business day before a weekend or holiday, and today is between that day and
+    /// the due date, the statement is still paid this month, dated today (#192).
     ///
     /// The Visa owes $800.00 from its statement that closed Wed 20 Jan 2027 (statement day 20, due day 15). It's due
     /// Mon 15 Feb, Family Day, so the forecast pays it Fri 12 Feb.
-    /// - Today Fri 12 Feb: paid Fri 12 Feb. Right.
-    /// - Today Sat 13 Feb: should be paid in February, dated today as other payments whose day has gone by are. Today
-    ///   it's paid Mon 15 Mar, the next statement's due date, so chequing looks $800.00 richer for a month.
-    func knownDifferenceDueDateMovedBeforeToday() {
+    /// - Today Fri 12 Feb: paid Fri 12 Feb.
+    /// - Today Sat 13 Feb, or Mon 15 Feb, the due date itself: the day it moved to has gone by, so it's paid today, as
+    ///   other payments whose day has gone by are. Not Mon 15 Mar, the next statement's due date.
+    func dueDateMovedBeforeTodayIsPaidToday() {
         func paid(today: Day) -> [String] {
             let cheq = chequing(today)
             let visa = card("Visa", .statementInFull(statementDay: 20, dueDay: 15), owed: 80_000, asOf: Day(2027, 1, 20), from: cheq)
@@ -302,7 +302,8 @@ struct CardForecastChecks {
         let friday = paid(today: Day(2027, 2, 12))
         expect(friday == [line(Day(2027, 2, 12), 80_000, "Pays the current statement")], "\(friday)")
         let saturday = paid(today: Day(2027, 2, 13))
-        // Should be [Sat Feb 13 $800.00 Pays the current statement].
-        expect(saturday == [line(Day(2027, 3, 15), 80_000, "Pays the current statement")], "\(saturday)")
+        expect(saturday == [line(Day(2027, 2, 13), 80_000, "Pays the current statement")], "\(saturday)")
+        let monday = paid(today: Day(2027, 2, 15))
+        expect(monday == [line(Day(2027, 2, 15), 80_000, "Pays the current statement")], "\(monday)")
     }
 }

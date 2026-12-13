@@ -366,16 +366,19 @@ public enum ProjectionEngine {
                     if s < d { s = s.adding(months: 1) }
                     return s
                 }
-                func dueDate(after s: Day) -> Day {
+                // The due date itself, before it moves to a business day.
+                func statedDue(after s: Day) -> Day {
                     var x = Day(s.year, s.month, min(dueDay, Day.daysIn(s.year, s.month)))
                     if x <= s { x = Day(s.adding(months: 1).year, s.adding(months: 1).month, min(dueDay, Day.daysIn(s.adding(months: 1).year, s.adding(months: 1).month))) }
-                    return cal.adjust(x, .before, .bank)
+                    return x
                 }
+                func dueDate(after s: Day) -> Day { cal.adjust(statedDue(after: s), .before, .bank) }
                 if owing > 0 {
-                    // Treat what's owed now as the current statement.
+                    // Treat what's owed now as the current statement. It's still due on the last statement's due
+                    // date until that date itself has gone by, even when it moved back to a business day before today.
                     let firstStmt = statementDate(after: today)
                     let lastStmt = firstStmt.adding(months: -1)
-                    let due = dueDate(after: lastStmt) >= today ? dueDate(after: lastStmt) : dueDate(after: firstStmt)
+                    let due = statedDue(after: lastStmt) >= today ? max(dueDate(after: lastStmt), today) : dueDate(after: firstStmt)
                     items.append(cardPayment(card, payer, due, owing, "Pays the current statement"))
                 }
                 var byStatement: [Day: Cents] = [:]
