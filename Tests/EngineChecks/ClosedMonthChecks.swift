@@ -19,8 +19,7 @@ import FinanceCore
 /// Not here: closing a month (`closeMonth`) and covering into a past month change that month on purpose, and moving a
 /// category to another part of the Budget (`setBudgetKind`) isn't a plan.
 ///
-/// Known differences, pinned as they are today: merging categories (#166), and where a past month shows a category
-/// judged on today's plan (#170).
+/// Known difference, pinned as it is today: merging categories (#166).
 ///
 /// Rules already pinned elsewhere, so not copied here: what one plan change does to this month and later
 /// (`BudgetPlanChecks`, `SettingsPlanChecks`, `ClearBudgetChecks`), and a lowered plan keeping its category day to day
@@ -207,7 +206,7 @@ struct ClosedMonthChecks {
 
     /// A plan from this month on: raised, lowered, taken to nothing, and set on a category planned before only for one
     /// month. Gym lowered to $70, where its $60 membership is more than three quarters of it, stays day to day (#126),
-    /// in December and in the months before. A bill's plan raised is the known difference below.
+    /// in December and in the months before. A bill's plan raised is `kindOnThatMonthsPlan`.
     func planFromThisMonthOn() {
         expect(movedBy { h in
             h.data.setPlan(h.groceries, to: 80_000, month: dec, onlyThisMonth: false)
@@ -323,23 +322,19 @@ struct ClosedMonthChecks {
         expect(moved(before, now, names: h.data) == want, "\(moved(before, now, names: h.data))")
     }
 
-    /// Known difference, see #170: where a past month shows a category is judged on the plan it has now
-    /// (`AppData.budgetKind` reads `monthlyBudget`), not the plan that month had. Phone, an $80 bill with no plan, is
-    /// Bills and fixed in every past month. Planned at $200 from December, in Settings or on the Budget, the bill is now
-    /// less than three quarters of the plan, so September to November show it under Day to day at their own plan, $0,
-    /// and what was yours to spend in each goes up by the $80. Pinned as it is today: when it's fixed, the past months
-    /// stay as they were and this check changes.
-    func knownDifferenceKindOnTodaysPlan() {
-        let h = household()
-        let yours = past.map { seenPast(h.data)[$0]!.yoursToSpend }
-        let want = zip(past, yours).flatMap { m, y in
-            ["\(m) Phone: Bills and fixed, now Day to day", "\(m) Phone: planned 8000, now 0",
-             "\(m) yours to spend: \(y), now \(y + 8_000)"]
-        }
+    /// Where a past month shows a category is judged on the plan that month had, not the plan it has now (#170). Phone,
+    /// an $80 bill with no plan, is Bills and fixed in every past month. Planned at $200 from December, in Settings or
+    /// on the Budget, September to November still show it under Bills and fixed at $80, and what was yours to spend in
+    /// each stays as it was. December, judged on the $200, shows it under Day to day.
+    func kindOnThatMonthsPlan() {
         let settings = movedBy { h in h.data.setMonthlyBudget(h.phone, to: 20_000, today: today) }
         let budget = movedBy { h in h.data.setPlan(h.phone, to: 20_000, month: dec, onlyThisMonth: false) }
-        expect(settings == want, "\(settings)")
-        expect(budget == want, "\(budget)")
+        expect(settings == [], "\(settings)")
+        expect(budget == [], "\(budget)")
+        var h = household()
+        h.data.setPlan(h.phone, to: 20_000, month: dec, onlyThisMonth: false)
+        let phone = self.budget(h.data, dec).allNodes.first { $0.id == h.phone }
+        expect(phone?.kind == .dayToDay && phone?.ownPlanned == 20_000, "December: \(String(describing: phone?.kind))")
     }
 
     /// Build your budget with a cushion when there's no Cushion category yet (#171): the new Cushion is planned from

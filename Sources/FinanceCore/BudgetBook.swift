@@ -228,7 +228,7 @@ extension AppData {
         let auto = billCategories.union(mortgageCategories).union(payrollCategories)
         let regular = regularMonthly(around: month.firstOfMonth)
         return categories.filter {
-            !$0.isIncome && budgetKind($0, auto: auto.contains($0.id), regularMonthly: regular[$0.id] ?? 0) == .dayToDay
+            !$0.isIncome && budgetKind($0, auto: auto.contains($0.id), regularMonthly: regular[$0.id] ?? 0, in: month) == .dayToDay
         }.map(\.id)
     }
 
