@@ -337,6 +337,17 @@ struct ClosedMonthChecks {
         expect(phone?.kind == .dayToDay && phone?.ownPlanned == 20_000, "December: \(String(describing: phone?.kind))")
     }
 
+    /// Phone planned at $200 from January: September to November stay as they were, and December, this month, shows
+    /// Phone where today's plan puts it, under Day to day, as before #170. The forecast works later months out with
+    /// this month's kinds (#168), so judging December on its own plan would drop Phone's January plan from it.
+    func planFromALaterMonth() {
+        let got = movedBy { h in h.data.setPlan(h.phone, to: 20_000, month: Day(2027, 1, 1), onlyThisMonth: false) }
+        expect(got == [], "\(got)")
+        var h = household()
+        h.data.setPlan(h.phone, to: 20_000, month: Day(2027, 1, 1), onlyThisMonth: false)
+        expect(budget(h.data, dec).allNodes.first { $0.id == h.phone }?.kind == .dayToDay, "Day to day in December")
+    }
+
     /// The other way (#170): Gym lowered to $70 from December stays day to day because it's kept there (#126). Undone
     /// with "Where Financy puts it", December is judged on the $70, which its $60 membership makes up most of, so it
     /// moves to Bills and fixed. September to November, judged on their $100, stay day to day.

@@ -595,6 +595,7 @@ run("ClosedMonthChecks.settingsMonthlyBudget") { ClosedMonthChecks().settingsMon
 run("ClosedMonthChecks.knownDifferenceMerging") { ClosedMonthChecks().knownDifferenceMerging() }
 run("ClosedMonthChecks.kindOnThatMonthsPlan") { ClosedMonthChecks().kindOnThatMonthsPlan() }
 run("ClosedMonthChecks.keptPlacementUndone") { ClosedMonthChecks().keptPlacementUndone() }
+run("ClosedMonthChecks.planFromALaterMonth") { ClosedMonthChecks().planFromALaterMonth() }
 run("ClosedMonthChecks.buildPlansWithANewCushion") { ClosedMonthChecks().buildPlansWithANewCushion() }
 run("StatementAccountAgreeChecks.chequingAtTwoBanks") { try StatementAccountAgreeChecks().chequingAtTwoBanks() }
 run("StatementAccountAgreeChecks.twoCards") { try StatementAccountAgreeChecks().twoCards() }
