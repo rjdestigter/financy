@@ -236,8 +236,9 @@ struct InvestmentChecks {
                "fees \(y.fees), rebates \(y.rebates), foreign tax \(y.foreignTax)")
         let last = d.investmentIncome(year: 2025)
         expect(last.dividends == [12: 3_000] && last.totalInterest == 0 && last.fees == 0, "\(last)")
-        let tfsa = d.wealthsimple!.accounts.first { $0.id == "tfsa" }!
-        expect(d.feeRate(tfsa, today: today) == nil, "\(String(describing: d.feeRate(tfsa, today: today)))")
+        let tfsa = d.wealthsimple?.accounts.first { $0.id == "tfsa" }
+        expect(tfsa != nil && tfsa.flatMap { d.feeRate($0, today: today) } == nil,
+               "\(String(describing: tfsa.flatMap { d.feeRate($0, today: today) }))")
     }
 
     // MARK: - Tax figures and contribution room
@@ -292,6 +293,8 @@ struct InvestmentChecks {
         let h = household().combinedHoldings()
         expect(h.map(\.holding.symbol) == ["VEQT", "VTI", "XBB"], "\(h.map(\.holding.symbol))")
         expect(h.allSatisfy { $0.accounts == ["Retirement", "TFSA"] && $0.holding.accountID == "all" }, "\(h.map(\.accounts))")
+        // Fewer than three is already a failure above; stop here rather than trap on the index.
+        guard h.count == 3 else { return }
         let veqt = h[0].holding, vti = h[1].holding, xbb = h[2].holding
         expect(veqt.quantity == 800 && veqt.value == 2_400_000 && veqt.bookValue == 2_010_000 && veqt.gain == 390_000, "\(veqt)")
         expect(vti.quantity == 15 && vti.value == 827_000 && vti.bookValue == 698_297 && vti.currency == "USD" && vti.kind == "Funds (ETFs)",
