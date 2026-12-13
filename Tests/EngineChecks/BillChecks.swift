@@ -353,7 +353,8 @@ struct BillChecks {
     /// Power with no category of its own, but Utilities on each template line. Its $147.00 payment, imported before
     /// the bill and matched to the 15 Dec payment, has no category, so it needs one. The bill comes in at the
     /// payment's amount and splits it into its two lines, each under Utilities: it doesn't need a category any more,
-    /// as when it's imported after the bill (#244).
+    /// as when it's imported after the bill (#244). The same for a payment the app recorded from the estimate, which
+    /// the bill corrects to $147.00.
     func paymentBeforeTheBillSplitByItsLines() throws {
         var d = try power()
         let utilities = d.categories[0].id
@@ -366,6 +367,21 @@ struct BillChecks {
         expect(filed.payment == "Also split the Dec 11, 2026 payment from Chq into the bill's 2 lines.", filed.payment ?? "nil")
         let t = d.transactions[0]
         expect(t.lines?.allSatisfy { $0.categoryID == utilities } == true && t.isFiled && !t.needsReview, "\(t)")
+
+        // Recorded by the app from the $105.00 estimate instead, with no category: the bill corrects it to $147.00 and
+        // splits it, and it doesn't need a category any more either.
+        var e = try power()
+        e.rules[0].categoryID = nil
+        for i in e.rules[0].bill!.lines.indices { e.rules[0].bill!.lines[i].categoryID = utilities }
+        let due = Day(2026, 12, 15)
+        var recorded = FinanceCore.Transaction(accountID: e.accounts[0].id, date: due, payee: "Power", amount: -10_500)
+        recorded.ruleID = e.rules[0].id; recorded.fulfills = due; recorded.needsReview = true
+        e.transactions = [recorded]
+        e.rules[0].autoRecorded = [due]
+        _ = try e.fileBill(powerBill(Day(2026, 11, 20), energy: 140.00, gst: 7.00))
+        let c = e.transactions.first
+        expect(c?.amount == -14_700 && c?.lines?.map(\.amount) == [14_000, 700] && c?.isFiled == true && c?.needsReview == false,
+               "\(String(describing: c))")
     }
 
     /// Power, estimated at $105.00. The statement imported on Sat 12 Dec has "POWER CO PAYMENT" for $157.50 on Fri 11 Dec,
