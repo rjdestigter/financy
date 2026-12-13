@@ -91,6 +91,8 @@ struct BankFileDateChecks {
         expect(try BankFormats.read(blank).rows.count == 2)
         let r = refusal { try BankFormats.read(fullAccount("")) }
         expect(r?.row == "Row 3" && r?.date == "", "\(String(describing: r))")
+        let undated = refusal { try BankFormats.readOrGuess(guessed("")) }
+        expect(undated?.row == "Row 5" && undated?.date == "", "\(String(describing: undated))")
     }
 
     /// Invariant: a refused file changes nothing. After setup and in setup, the household's transactions and

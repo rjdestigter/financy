@@ -88,10 +88,10 @@ public struct CSVMapping: Codable, Hashable, Sendable {
         var misdated: ImportError?
         for (n, row) in table.enumerated() where row.count >= 3 {
             guard let day = CSVText.day(cell(row, date), order: dateOrder) else {
-                // A row with an amount whose date was meant to be one, but isn't a day that exists. It doesn't
-                // count against the layout; once the layout is known to fit, the file is refused for it.
+                // A row with an amount whose date is missing, or isn't a day that exists. It doesn't count against
+                // the layout; once the layout is known to fit, the file is refused for it.
                 let written = cell(row, date)
-                if written.contains(where: \.isNumber), value(row) != nil, header != nil || (row.count <= width && row.count > reach) {
+                if written.isEmpty || written.contains(where: \.isNumber), value(row) != nil, header != nil || (row.count <= width && row.count > reach) {
                     misdated = misdated ?? .notADate(row: "Row \(above + n + 1)", date: written)
                 } else {
                     looked += 1
