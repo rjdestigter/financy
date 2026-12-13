@@ -112,4 +112,54 @@ struct ScheduleChangeChecks {
         let moves = d.changeSchedule(of: rent, to: Schedule(.monthly(.day(5)), start: Day(2026, 1, 1)), today: Day(2026, 12, 2))
         expect(moves.isEmpty && d.transactions.map(\.fulfills) == [Day(2026, 12, 1), Day(2026, 12, 5)], "\(moves)")
     }
+
+    /// Two payments on one date move one by one: twice a month on the 30th and the last day pays twice on 30 Nov.
+    func twoOnOneDateMoveOneByOne() {
+        func paidBoth() -> (AppData, UUID) {
+            var (d, _, rent) = household()
+            d.rules[0].schedule = Schedule(.twiceMonthly(.day(30), .last), start: Day(2026, 1, 1))
+            d.rules[0].amount = .fixed(90_000)
+            markPaid(&d, rule: rent, nominal: Day(2026, 11, 30), today: Day(2026, 11, 30))
+            markPaid(&d, rule: rent, nominal: Day(2026, 11, 30), today: Day(2026, 11, 30))
+            return (d, rent)
+        }
+        func lateInNovember(_ d: AppData) -> [Day] {
+            forecast(d, Day(2026, 12, 1)).items.filter { $0.name == "Rent" && $0.nominal.month == 11 }.map(\.nominal)
+        }
+        // The first moves to the 28th; the other stays on the 30th, which the new schedule still has once.
+        var (d, rent) = paidBoth()
+        var moves = d.changeSchedule(of: rent, to: Schedule(.twiceMonthly(.day(28), .last), start: Day(2026, 1, 1)), today: Day(2026, 12, 1))
+        expect(moves.map(\.to) == [Day(2026, 11, 28)], "\(moves)")
+        expect(d.transactions.compactMap(\.fulfills).sorted() == [Day(2026, 11, 28), Day(2026, 11, 30)])
+        expect(lateInNovember(d).isEmpty, "\(lateInNovember(d))")
+        // Both dates new: one each.
+        (d, rent) = paidBoth()
+        moves = d.changeSchedule(of: rent, to: Schedule(.twiceMonthly(.day(14), .day(28)), start: Day(2026, 1, 1)), today: Day(2026, 12, 1))
+        expect(moves.map(\.to) == [Day(2026, 11, 14), Day(2026, 11, 28)], "\(moves)")
+        expect(lateInNovember(d).isEmpty, "\(lateInNovember(d))")
+    }
+
+    /// Twice a month looks at the whole month: the first payment moves late in the month, and to a date weeks away.
+    func twiceAMonthWholeMonth() {
+        var (d, _, rent) = household()
+        d.rules[0].schedule = Schedule(.twiceMonthly(.day(1), .last), start: Day(2026, 1, 1))
+        d.rules[0].amount = .fixed(90_000)
+        markPaid(&d, rule: rent, nominal: Day(2026, 12, 1), today: Day(2026, 12, 1))
+        var moves = d.changeSchedule(of: rent, to: Schedule(.twiceMonthly(.day(28), .last), start: Day(2026, 1, 1)), today: Day(2026, 12, 2))
+        expect(moves.map(\.to) == [Day(2026, 12, 28)], "1 Dec to the 28th: \(moves)")
+        // (November's last-day payment was never paid in this household, so it's left out here.)
+        var due = forecast(d, Day(2026, 12, 2)).items.filter { $0.name == "Rent" && $0.nominal.month == 12 }.map(\.nominal)
+        expect(due == [Day(2026, 12, 31)], "\(due)")
+
+        // Both of December's paid, then changed on the 28th: the 1st's payment is still in reach.
+        (d, _, rent) = household()
+        d.rules[0].schedule = Schedule(.twiceMonthly(.day(1), .day(15)), start: Day(2026, 1, 1))
+        d.rules[0].amount = .fixed(90_000)
+        markPaid(&d, rule: rent, nominal: Day(2026, 12, 1), today: Day(2026, 12, 1))
+        markPaid(&d, rule: rent, nominal: Day(2026, 12, 15), today: Day(2026, 12, 15))
+        moves = d.changeSchedule(of: rent, to: Schedule(.twiceMonthly(.day(5), .day(25)), start: Day(2026, 1, 1)), today: Day(2026, 12, 28))
+        expect(moves.map(\.to) == [Day(2026, 12, 5), Day(2026, 12, 25)], "\(moves)")
+        due = forecast(d, Day(2026, 12, 28)).items.filter { $0.name == "Rent" && $0.nominal.month == 12 }.map(\.nominal)
+        expect(due.isEmpty, "nothing late in December: \(due)")
+    }
 }
