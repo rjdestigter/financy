@@ -185,7 +185,7 @@ struct CSVReaderChoiceChecks {
 
     /// A layout kept with an account comes before the reader for files with no headings, so a file with a running
     /// balance and dashed dates is read right once its layout is kept (the way out of #194 for a second file). The
-    /// bank layout with an account column still comes first.
+    /// bank layout with an account column still comes first, even when a kept layout reads its file too.
     func keptLayoutComesBeforeTheHeaderlessReader() throws {
         let text = """
         2026-11-13,PAYROLL NORTHWIND LOGISTICS,,2480.12,3480.12
@@ -203,7 +203,13 @@ struct CSVReaderChoiceChecks {
                                row(Day(2026, 12, 2), -20_000, "TFR-TO 9990001", balance: 163_012),
                                row(Day(2026, 12, 4), -1_699, "STREAMING CO", balance: 161_313)], "\(lines(rows))")
         expect(try BankFormats.read(text).format == "Bank CSV without headings", "with no layout kept")
-        expect(try BankFormats.read(accountColumn, accounts: [chequing]).format == "Bank CSV")
+
+        // A layout kept for the bank's own file, which reads it, still comes after that bank's reader.
+        var savings = Account(name: "Savings", kind: .savings, balance: 0, balanceDate: Day(2026, 10, 1))
+        savings.csvMapping = CSVMapping.guess(accountColumn)?.mapping
+        let byKept = savings.csvMapping?.rows(from: accountColumn) ?? []
+        expect(byKept.count == 5 && byKept.map(\.amount) == [-450, -20_000, -165_000, 248_012, 20_000], "the kept layout reads it: \(lines(byKept))")
+        expect(try BankFormats.read(accountColumn, accounts: [chequing, savings]).format == "Bank CSV")
     }
 
     // MARK: - Known differences
