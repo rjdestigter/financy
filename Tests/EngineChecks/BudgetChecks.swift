@@ -256,6 +256,10 @@ struct BudgetPlanChecks {
         expect(dec.months.isEmpty && dec.lastThreeAverage == nil, "\(dec.months.map(\.spent))")
         expect(food(short.data, jan, ProjectionEngine.project(short.data, today: today)) == 0)
 
+        expect(BudgetEngine.historyEnd(before: jan, today: today) == Day(2026, 12, 1)
+               && BudgetEngine.historyEnd(before: today, today: today) == Day(2026, 12, 1)
+               && BudgetEngine.historyEnd(before: Day(2026, 11, 1), today: today) == Day(2026, 11, 1))
+
         let newYear = Day(2027, 1, 1)
         let after = BudgetEngine.history(h.data, categories: [h.groceries], before: jan, today: newYear)
         expect(after.months.suffix(3).map(\.spent) == [62_000, 55_000, 15_000], "\(after.months.map(\.spent))")

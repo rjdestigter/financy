@@ -274,11 +274,16 @@ extension BudgetEngine {
         return out
     }
 
-    /// What was spent under these categories in up to `n` full months before `month`, back as far as there's data.
-    /// The month `today` is in isn't over, so a later month plans from the months before it.
+    /// The first month planning `month` can't plan from: the month today is in isn't over, so a later month plans
+    /// from the months before it.
+    public static func historyEnd(before month: Day, today: Day) -> Day {
+        min(month.firstOfMonth, today.firstOfMonth)
+    }
+
+    /// What was spent under these categories in up to `n` full months before `historyEnd`, back as far as there's data.
     public static func history(_ data: AppData, categories: Set<UUID>, before month: Day, today: Day,
                                months n: Int = 12) -> SpendingHistory {
-        let m = min(month.firstOfMonth, today.firstOfMonth)
+        let m = historyEnd(before: month, today: today)
         let from = m.adding(months: -n)
         let (firstMonth, spent) = spentByMonth(data, categories: categories) { $0 >= from && $0 < m }
         guard let firstMonth else { return SpendingHistory(months: []) }

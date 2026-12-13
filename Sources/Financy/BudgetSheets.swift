@@ -541,7 +541,8 @@ struct BuildBudgetSheet: View {
         let cushionNow = cushion ?? existing.map { store.data.basePlan($0, in: month) } ?? defaultCushion
         let total = current.values.reduce(0, +) + cushionNow
         let fixedCount = b.allNodes.filter { $0.kind == .fixed && $0.hasOwnActivity }.count
-        let from = month.adding(months: -3), to = month.adding(months: -1)
+        let end = BudgetEngine.historyEnd(before: month, today: store.projection.today)
+        let from = end.adding(months: -3), to = end.adding(months: -1)
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
