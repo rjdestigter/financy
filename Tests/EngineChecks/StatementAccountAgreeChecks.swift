@@ -147,14 +147,16 @@ struct StatementAccountAgreeChecks {
         return data
     }
 
-    /// Where the rows that weren't in `before` went.
-    func pick(_ after: AppData, from before: AppData) -> Pick {
+    /// Where the rows that weren't in `before` went. A statement that went in at all went in whole: all `rows` of it.
+    func pick(_ after: AppData, from before: AppData, rows: Int) -> Pick {
         let had = Set(before.transactions.map(\.id))
-        let landed = Set(after.transactions.filter { !had.contains($0.id) }.map(\.accountID))
+        let added = after.transactions.filter { !had.contains($0.id) }
+        let landed = Set(added.map(\.accountID))
         guard landed.count == 1, let id = landed.first, let account = after.account(id) else {
             if landed.count > 1 { expect(false, "one statement went into \(landed.count) accounts") }
             return .asks
         }
+        expect(added.count == rows, "\(added.count) of the statement's \(rows) rows went into \(account.name)")
         return before.account(id) == nil ? .new(account.name) : .into(account.name)
     }
 
@@ -164,14 +166,14 @@ struct StatementAccountAgreeChecks {
         let read = try BankFormats.read(text, accounts: copy.accounts).rows
         let rows = try copy.makeFirstAccounts(for: read, today: today).rows
         _ = Importer.apply(rows, fileName: "november.ofx", to: &copy, today: today)
-        return pick(copy, from: data)
+        return pick(copy, from: data, rows: read.count)
     }
 
     /// Where add_statement files the same statement.
     func byAssistant(_ args: [String: Any], into data: AppData) -> Pick {
         var copy = data
         do { _ = try copy.runAssistantTool("add_statement", args, today: today, documents: nil, client: "Claude") } catch { return .asks }
-        return pick(copy, from: data)
+        return pick(copy, from: data, rows: (args["rows"] as? [Any])?.count ?? 0)
     }
 
     /// Two chequing accounts at different banks, each made from its bank's file: each statement finds its own
