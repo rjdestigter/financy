@@ -32,8 +32,8 @@ struct ProvinceChecks {
         expect(Province.allCases.filter { $0 != .quebec }.allSatisfy { $0.rulesNotice == nil }, "pay and tax are their own")
         expect(Province.allCases.filter { $0 != .quebec }.allSatisfy { $0.planNotice == nil && $0.notices == nil }, "retirement is their own too")
         expect(Province.quebec.planNotice?.contains("retirement plan") == true && Province.quebec.notices?.contains("retirement plan") == true)
-        expect(Province.quebec.rulesNotice?.contains("Alberta's rules") == true && Province.quebec.rulesNotice?.contains("QPP") == true,
-               "Quebec's notice names what's missing")
+        expect(Province.quebec.rulesNotice?.contains("Alberta's rules") == true && Province.quebec.rulesNotice?.contains("Quebec's rates") == true,
+               "Quebec's notice names what's missing and what isn't")
         expect(Settings().home == .alberta && Seed.blank(today: Day(2027, 1, 4)).settings.province == .alberta)
     }
 

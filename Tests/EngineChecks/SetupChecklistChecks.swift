@@ -32,7 +32,7 @@ struct SetupChecklistChecks {
         expect(ontario == "Ontario.", ontario)
         d.settings.home = .quebec
         let quebec = d.setupChecklist(today: today, found: 0).row("province")?.detail ?? ""
-        expect(quebec.hasPrefix("Quebec.") && quebec.contains("retirement plan") && quebec.contains("Pay and tax"), quebec)
+        expect(quebec.hasPrefix("Quebec.") && quebec.contains("retirement plan") && quebec.contains("Income tax"), quebec)
     }
 
     /// Statements are in: the accounts are there, and what repeats waits to be ticked until it's all scheduled.
