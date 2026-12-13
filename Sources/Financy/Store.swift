@@ -48,6 +48,14 @@ final class Store {
         }
         lastChange = (DataUndo(before: before, after: data), text)
     }
+
+    /// Changes the days off (the province, a holiday's boxes) so that payments already dealt with keep up with the
+    /// dates they move (#147), and says what moved, with Undo.
+    func changeDaysOff(_ change: (inout FinanceCore.Settings) -> Void) {
+        let before = data
+        let moves = data.changeDaysOff(today: today, change)
+        if let text = data.text(for: moves) { notify(text, undoingTo: before) }
+    }
     var lastImport: ImportOutcome?
     /// What an assistant last read through the connector, which one (nil if it gave no name) and when, shown in
     /// Settings. Not kept between launches.

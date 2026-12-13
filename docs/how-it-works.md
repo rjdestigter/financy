@@ -235,6 +235,13 @@ so it isn't expected again. Each payment moves on its own, so two on one date go
 Only recent ones move (the forecast's week of late payments and one period before it, a whole month for one paid by
 the month), and only onto a payment nothing stands for yet. The Scheduled editor says what moved, with Undo.
 
+The days off change an item's dates too, when it's paid on the last business day: once the 31st is a day off, the
+last business day is the 30th, and pay recorded for the 31st would stand for a date the item no longer has. So every
+change to the days off (the province, in Settings or in the first-run setup, and a holiday's "Banks closed" and "No
+payroll" boxes) goes through `AppData.changeDaysOff`. It moves each such item's payments as `changeSchedule` does,
+comparing its dates under the old days off and the new ones, and only those that stood for one of its old dates. Other
+items keep theirs: a day off moves their payment, not the date it stands for. Settings says what moved, with Undo.
+
 ## Profiles
 
 The **Profile** menu keeps separate sets of finances. Each profile has its own data file, documents, assistant socket and Wealthsimple sign-in (its own Keychain item). The app opens one profile at a time; switching saves, quits and reopens on the other one.

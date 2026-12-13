@@ -140,7 +140,7 @@ struct SettingsView: View {
     @ViewBuilder var province: some View {
         VStack(alignment: .leading, spacing: 10) {
             Picker("Province or territory", selection: Binding(get: { store.data.settings.home },
-                                                               set: { store.data.settings.home = $0 })) {
+                                                               set: { p in store.changeDaysOff { $0.home = p } })) {
                 ForEach(Province.allCases) { Text($0.name).tag($0) }
             }
             .menuField(width: 280)
@@ -194,10 +194,12 @@ struct SettingsView: View {
     }
 
     func setOverride(_ id: String, bank: Bool? = nil, payroll: Bool? = nil) {
-        var o = store.data.settings.holidayOverrides[id] ?? HolidayOverride()
-        if let bank { o.bank = bank }
-        if let payroll { o.payroll = payroll }
-        store.data.settings.holidayOverrides[id] = o
+        store.changeDaysOff { s in
+            var o = s.holidayOverrides[id] ?? HolidayOverride()
+            if let bank { o.bank = bank }
+            if let payroll { o.payroll = payroll }
+            s.holidayOverrides[id] = o
+        }
     }
 
     // MARK: Data

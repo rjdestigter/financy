@@ -3,7 +3,8 @@ import Foundation
 /// A payment already dealt with that kept up with its item's new dates: recorded (or skipped) for `from`, it now
 /// stands for `to`, the new date in the same period (#144).
 public struct SettledMove: Hashable, Sendable {
-    public enum Kind: Hashable, Sendable { case recorded, skipped }
+    /// `notRecorded`: one the app recorded and that was deleted since. Its note moves, so the app doesn't record it again.
+    public enum Kind: Hashable, Sendable { case recorded, skipped, notRecorded }
     public var kind: Kind
     public var from: Day
     public var to: Day
@@ -27,6 +28,41 @@ public extension AppData {
         rules[i].schedule = schedule
         return keepSettled(rule: i, from: old, to: schedule, today: today)
     }
+
+    /// Changes the days off: the province, which holidays banks close or payroll takes off for, or the extra days off.
+    /// An item paid on the last business day gets its date from them, so this month's pay, recorded for the 31st, would
+    /// stand for a date the item no longer has once the 31st is a day off, and the forecast would expect it again
+    /// (#147). Each item's recent matches, skips and dates recorded by the app move to its new date in the same period,
+    /// as `changeSchedule` does for an item's own dates. Every place that changes the days off calls this, and says
+    /// what moved, with Undo.
+    /// - Returns: what moved, item by item, for the message.
+    @discardableResult
+    mutating func changeDaysOff(today: Day, _ change: (inout Settings) -> Void) -> [DaysOffMove] {
+        let was = settings
+        change(&settings)
+        guard settings.holidayOverrides != was.holidayOverrides || settings.extraDaysOff != was.extraDaysOff
+              || settings.home != was.home else { return [] }
+        return rules.indices.filter { rules[$0].schedule.followsDaysOff }.flatMap { i in
+            let s = rules[i].schedule
+            return keepSettled(rule: i, from: s, to: s, today: today, wasSettings: was).map { DaysOffMove(rule: rules[i].id, move: $0) }
+        }
+    }
+}
+
+/// An item's payment that kept up with new days off (#147).
+public struct DaysOffMove: Hashable, Sendable {
+    public var rule: UUID
+    public var move: SettledMove
+    public init(rule: UUID, move: SettledMove) { self.rule = rule; self.move = move }
+}
+
+public extension AppData {
+    /// What Settings says when new days off moved payments: one line an item, "December's Pay stays received: the one
+    /// recorded for Dec 31, 2026 now counts for Dec 30, 2026." Nil when nothing moved.
+    func text(for moves: [DaysOffMove]) -> String? {
+        let lines = moves.compactMap { m in rule(m.rule).map { m.move.text(for: $0, named: true) } }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
 }
 
 extension AppData {
@@ -34,7 +70,13 @@ extension AppData {
     /// payments on) to `new`'s free payment in the same period. Each payment moves on its own: two on one date (twice a month on the 30th and the
     /// last day, in a month of 30 days) are the first and the second of their month. A date takes no more than the
     /// new schedule's payments on it.
-    mutating func keepSettled(rule i: Int, from old: Schedule, to new: Schedule, today: Day) -> [SettledMove] {
+    ///
+    /// `wasSettings` is the days off `old` was worked out with, when they've just changed (#147); nil is today's. Then
+    /// only what stood for one of `old`'s payments moves. One for a date neither calendar has is left where it is, since
+    /// the days off didn't put it there, and so is one more than `old` had payments on its date (a skip left behind a
+    /// payment recorded for the same date stands for nothing).
+    mutating func keepSettled(rule i: Int, from old: Schedule, to new: Schedule, today: Day,
+                              wasSettings: Settings? = nil) -> [SettledMove] {
         let r = rules[i]
         let gap = max(old.periodDays, new.periodDays)
         let from = today.adding(days: -(ProjectionEngine.matchWindowDays + max(old.windowDays, new.windowDays)))
@@ -49,9 +91,12 @@ extension AppData {
         let dates = refs.map(\.date) + autoOnly
         guard let first = dates.min(), let last = dates.max() else { return [] }
         let through = last.adding(days: max(old.windowDays, new.windowDays) + 7)
-        let cal = BusinessCalendar(years: (min(first, from).year - 1)...(through.year + 1), settings: settings)
-        let oldDates = old.nominalDates(through: through, calendar: cal)
+        let years = (min(first, from).year - 1)...(through.year + 1)
+        let cal = BusinessCalendar(years: years, settings: settings)
+        let oldDates = old.nominalDates(through: through, calendar: wasSettings.map { BusinessCalendar(years: years, settings: $0) } ?? cal)
         let newDates = new.nominalDates(through: through, calendar: cal).filter { $0 >= from.adding(days: -gap) }
+        let oldCount = Dictionary(oldDates.map { ($0, 1) }, uniquingKeysWith: +)
+        func movable(_ d: Day, turn: Int = 0) -> Bool { wasSettings == nil || turn < oldCount[d, default: 0] }
         var room = Dictionary(newDates.map { ($0, 1) }, uniquingKeysWith: +)
 
         // One whose date the new schedule still has stays, as many as it has payments there. The rest go to a free
@@ -61,7 +106,7 @@ extension AppData {
         for (k, ref) in refs.enumerated() {
             let turn = turns[ref.date, default: 0]
             turns[ref.date] = turn + 1
-            if room[ref.date, default: 0] > 0 { room[ref.date, default: 0] -= 1 } else { pending.append((k, turn)) }
+            if room[ref.date, default: 0] > 0 { room[ref.date, default: 0] -= 1 } else if movable(ref.date, turn: turn) { pending.append((k, turn)) }
         }
         var moved: [(k: Int, to: Day)] = []
         for (k, turn) in pending.sorted(by: { (refs[$0.k].date, $0.turn) < (refs[$1.k].date, $1.turn) }) {
@@ -72,7 +117,7 @@ extension AppData {
         }
         // A date recorded by the app whose transaction is gone moves like its first payment would.
         var autoMoves: [Day: Day] = [:]
-        for d in autoOnly where !newDates.contains(d) {
+        for d in autoOnly where !newDates.contains(d) && movable(d) {
             if let n = Self.counterpart(of: d, turn: 0, old: old, oldDates: oldDates, new: new, newDates: newDates,
                                                gap: gap, free: { _ in true }) {
                 autoMoves[d] = n
@@ -101,7 +146,7 @@ extension AppData {
             let ref = refs[k]
             if case .transaction = ref.ref { return SettledMove(kind: .recorded, from: ref.date, to: to) }
             return SettledMove(kind: .skipped, from: ref.date, to: to)
-        }
+        } + autoMoves.sorted { $0.key < $1.key }.map { SettledMove(kind: .notRecorded, from: $0.key, to: $0.value) }
     }
 
     /// A free payment of the new schedule in the same period as `d`. Monthly and twice a month: the same month,
@@ -138,6 +183,17 @@ extension Schedule {
     /// How far back a period reaches: a whole month for one paid by the month.
     var windowDays: Int { isByMonth ? 31 : periodDays }
 
+    /// Its dates come from the days off: one of them is the last business day. A day off moves only the other
+    /// schedules' payments, not the date they stand for.
+    var followsDaysOff: Bool {
+        func last(_ md: MonthDay) -> Bool { md == .lastBusinessDay }
+        switch recurrence {
+        case .monthly(let a), .yearly(_, let a): return last(a)
+        case .twiceMonthly(let a, let b): return last(a) || last(b)
+        case .weekly, .once, .dates: return false
+        }
+    }
+
     /// Paid by the month: monthly or twice a month.
     var isByMonth: Bool {
         switch recurrence {
@@ -148,15 +204,18 @@ extension Schedule {
 }
 
 public extension SettledMove {
-    /// What the editor says: "December's payment stays paid: it now counts for Dec 5, 2026."
-    func text(for r: RecurringRule) -> String {
-        let month = "\(from.monthName)'s"
+    /// What the editor says: "December's payment stays paid: the one recorded for Dec 1, 2026 now counts for Dec 5,
+    /// 2026." `named` says the item's name for "payment", where the message isn't on the item's own page.
+    func text(for r: RecurringRule, named: Bool = false) -> String {
+        let month = "\(from.monthName)'s \(named ? r.name : "payment")"
         switch kind {
         case .recorded:
             let verb = r.direction == .income ? "received" : r.direction == .transfer ? "done" : "paid"
-            return "\(month) payment stays \(verb): the one recorded for \(from.medium) now counts for \(to.medium)."
+            return "\(month) stays \(verb): the one recorded for \(from.medium) now counts for \(to.medium)."
         case .skipped:
-            return "\(month) payment stays skipped: the skip on \(from.medium) moved to \(to.medium)."
+            return "\(month) stays skipped: the skip on \(from.medium) moved to \(to.medium)."
+        case .notRecorded:
+            return "\(month) isn't recorded again: the one recorded for \(from.medium) and deleted now counts for \(to.medium)."
         }
     }
 }

@@ -99,7 +99,7 @@ final class SetupModel {
         get { store?.data.settings.home ?? .alberta }
         set {
             guard let store, store.data.settings.home != newValue else { return }
-            store.data.settings.home = newValue
+            store.changeDaysOff { $0.home = newValue }
             if built != nil { rebuild() }
         }
     }
