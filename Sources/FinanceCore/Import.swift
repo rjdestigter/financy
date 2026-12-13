@@ -295,7 +295,10 @@ public enum Importer {
             }
             if t.ruleID == nil {
                 // Entries you or the app recorded don't hold their payment against the statement: its copy is the real one.
-                match(&t, in: data, calendar: cal, already: data.transactions.filter { !replaced.contains($0.id) && !$0.isManual } + newTx)
+                // Entries paired with a later row still hold their payment: that row takes it over.
+                let waiting = typedIn.filter { $0.key > i }.map(\.value)
+                match(&t, in: data, calendar: cal,
+                      already: data.transactions.filter { !replaced.contains($0.id) && !$0.isManual } + newTx + waiting)
                 // The statement's copy of a payment already recorded (by you, or by the app from the estimate) replaces
                 // it even when the amount differs, so it isn't counted twice.
                 if let rid = t.ruleID, let due = t.fulfills,

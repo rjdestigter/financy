@@ -722,6 +722,7 @@ run("SettlementChecks.importSeesPastTypedIn") { SettlementChecks().importSeesPas
 run("SettlementChecks.rowReplacesTypedIn") { SettlementChecks().rowReplacesTypedIn() }
 run("NearestRowChecks.earlierRowLeavesMarkedPaid") { NearestRowChecks().earlierRowLeavesMarkedPaid() }
 run("NearestRowChecks.earlierRowLeavesTypedIn") { NearestRowChecks().earlierRowLeavesTypedIn() }
+run("NearestRowChecks.pairedRowKeepsItsPayment") { NearestRowChecks().pairedRowKeepsItsPayment() }
 run("NearestRowChecks.namedRowWinsATie") { NearestRowChecks().namedRowWinsATie() }
 run("NearestRowChecks.shuffledFilesPairNearest") { NearestRowChecks().shuffledFilesPairNearest() }
 run("SettlementChecks.workedOutItemsHaveNoKey") { SettlementChecks().workedOutItemsHaveNoKey() }

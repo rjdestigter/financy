@@ -38,6 +38,19 @@ struct NearestRowChecks {
         expect(!s.forecast(d, today.adding(days: 1)).items.contains { $0.name == "Prairie Mutual" && $0.nominal == due })
     }
 
+    /// Two Prairie Mutual rows, on 11 and 14 Dec, with the 14th's marked paid: the 14 Dec row takes the 12 Dec
+    /// payment over, and the 11 Dec row can't match it first. One transaction stands for the 12th.
+    func pairedRowKeepsItsPayment() {
+        let today = Day(2026, 12, 14), due = Day(2026, 12, 12)
+        var (d, rule, _) = prairieMutual()
+        s.markPaid(s.forecast(d, today).items.first { $0.name == "Prairie Mutual" && $0.nominal == due }, &d, today: today)
+        s.importRows([s.row(Day(2026, 12, 11), "PRAIRIE MUTUAL INS", -14_000, index: 1),
+                      s.row(today, "PRAIRIE MUTUAL INS", -14_000, index: 0)], &d, today: today.adding(days: 1))
+        let holders = d.transactions.filter { $0.ruleID == rule && $0.fulfills == due }
+        expect(d.transactions.count == 2 && holders.count == 1 && holders.first?.date == today && holders.first?.isManual == false,
+               "\(s.seen(d.transactions))")
+    }
+
     /// The issue's second example: $64.20 at the farmers market on 9 Dec under Groceries, with a memo and a receipt.
     /// A $64.20 hardware store row on 3 Dec doesn't take them from the 9 Dec farmers market row.
     func earlierRowLeavesTypedIn() {
