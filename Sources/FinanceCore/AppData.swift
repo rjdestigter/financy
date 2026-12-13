@@ -80,7 +80,7 @@ public struct ImportRecord: Codable, Hashable, Sendable, Identifiable {
 
 /// Reads and writes the data file in Application Support, keeping the previous copy as a backup.
 ///
-/// A file this run of the app couldn't read is never saved over: `load` throws a
+/// A file this run of the app couldn't read, or that a newer Financy wrote, is never saved over: `load` throws a
 /// `DataFileRefusal` for it, and from then on `save` to that file throws `.notSaved` and leaves the file and its backup
 /// as they are, until the app is opened again (`RefusedFiles`). A file that isn't there isn't refused.
 public struct DataFile: Sendable {
@@ -110,10 +110,17 @@ public struct DataFile: Sendable {
             guard exists else { throw error }
             throw DataFileRefusal.unreadable(detail: error.localizedDescription)
         }
+        // A newer Financy's file is refused by name, before any of it is read: read in part, it would be saved without
+        // the rest.
+        if let v = try? JSONDecoder().decode(FileVersion.self, from: raw).version, v > AppData.currentVersion {
+            throw DataFileRefusal.newer(version: v)
+        }
         do { return try JSONDecoder().decode(AppData.self, from: raw) } catch {
             throw DataFileRefusal.unreadable(detail: error.localizedDescription)
         }
     }
+
+    private struct FileVersion: Decodable { var version: Int }
 
     /// False when this run of the app couldn't read the file: `save` refuses it.
     public var canSave: Bool { !RefusedFiles.shared.isRefused(url) }

@@ -1,7 +1,7 @@
 import FinanceCore
 import Foundation
 
-/// A data file the app can't read is never saved over (`DataFile`, `RefusedFiles`).
+/// A data file the app can't read, or one a newer Financy wrote, is never saved over (`DataFile`, `RefusedFiles`).
 /// Every file here is in a scratch folder of its own.
 struct RefusedFileChecks {
     let today = Day(2026, 12, 7)
@@ -55,6 +55,26 @@ struct RefusedFileChecks {
         catch { expect(error as? DataFileRefusal == .notSaved, "threw \(error)") }
         expect(bytes(url) == damaged, "the damaged file was written")
         expect(bytes(backup(url)) == kept, "its backup was replaced")
+    }
+
+    /// A file a newer Financy wrote is refused by name, none of it read, and is left byte for byte as it was.
+    func newerIsRefusedByName() throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("finances.json")
+        // Readable by this version, but for its number: read in part, it would lose `somethingNew` on the next save.
+        var fromNewer = String(decoding: try JSONEncoder().encode(changed(0)), as: UTF8.self)
+        fromNewer = fromNewer.replacingOccurrences(of: "\"version\":\(AppData.currentVersion)", with: "\"version\":99,\"somethingNew\":[1,2]")
+        expect(fromNewer.contains("\"version\":99"), "the made-up newer file has no version 99")
+        let original = Data(fromNewer.utf8)
+        try original.write(to: url)
+
+        let refusal = openAndChange(url, changes: 3)
+        expect(refusal == .newer(version: 99), "refused as \(String(describing: refusal))")
+        expect(refusal?.localizedDescription.contains("newer Financy") == true && refusal?.localizedDescription.contains("Update") == true,
+               refusal?.localizedDescription ?? "no words")
+        expect(bytes(url) == original, "the newer file was written")
+        expect(!FileManager.default.fileExists(atPath: backup(url).path), "a backup was made from it")
     }
 
     /// A file this version reads still saves, and the copy before each save is its backup, as before.

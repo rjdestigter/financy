@@ -4,6 +4,8 @@ import Foundation
 public enum DataFileRefusal: Error, Equatable, Sendable, LocalizedError {
     /// The file couldn't be read: damaged, edited by hand, or not a Financy data file.
     case unreadable(detail: String)
+    /// A newer Financy saved it, in a version this one doesn't know.
+    case newer(version: Int)
     /// A save to a file the app couldn't read when it opened it. Nothing was written.
     case notSaved
 
@@ -11,6 +13,8 @@ public enum DataFileRefusal: Error, Equatable, Sendable, LocalizedError {
         switch self {
         case .unreadable(let detail):
             "Financy couldn't read this data file. It may be damaged, or edited by hand. (\(detail))"
+        case .newer(let v):
+            "This data file was made by a newer Financy (file version \(v); this one reads up to \(AppData.currentVersion)). Update the app to open it."
         case .notSaved:
             "Not saved: Financy couldn't read this data file when it opened it, so it doesn't change the file or its backup."
         }
