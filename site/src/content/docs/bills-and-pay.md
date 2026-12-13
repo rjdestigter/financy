@@ -13,8 +13,9 @@ Utility bills line by line: energy, delivery, fees and tax.
 - How much you used, and the price per unit over time.
 - An estimate of the next bill, worked out from your own usage and prices.
 
-Bills are added from their PDF through an [AI assistant](../ai-assistants/), or as a small bill file (see
-[bill files](https://github.com/rjdestigter/financy/blob/main/docs/bill-format.md)).
+Bills are added from their PDF through an [AI assistant](../ai-assistants/), as a small bill file (see
+[bill files](https://github.com/rjdestigter/financy/blob/main/docs/bill-format.md)), or typed in with **Add a bill…**,
+whose lines start as the estimate. **Set up another bill** gives another scheduled bill a breakdown of its own.
 
 ## Pay
 
