@@ -671,7 +671,7 @@ struct BudgetView: View {
 
     /// What a category added back starts at: its last three months on average, rounded up to the next $10.
     func suggestedPlan(_ c: FinanceCore.Category, before month: Day) -> Cents {
-        let avg = BudgetEngine.history(store.data, categories: [c.id], before: month).lastThreeAverage ?? 0
+        let avg = BudgetEngine.history(store.data, categories: [c.id], before: month, today: store.today).lastThreeAverage ?? 0
         return max(0, (avg + 999) / 1_000 * 1_000)
     }
 

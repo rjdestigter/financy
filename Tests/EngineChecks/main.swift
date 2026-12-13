@@ -600,6 +600,7 @@ run("BudgetPlanChecks.closing") { BudgetPlanChecks().closing() }
 run("BudgetPlanChecks.pots") { BudgetPlanChecks().pots() }
 run("BudgetPlanChecks.planning") { BudgetPlanChecks().planning() }
 run("BudgetPlanChecks.fromHistory") { BudgetPlanChecks().fromHistory() }
+run("BudgetPlanChecks.planningAMonthAhead") { BudgetPlanChecks().planningAMonthAhead() }
 run("BudgetPlanChecks.datedPlans") { BudgetPlanChecks().datedPlans() }
 run("BudgetPlanChecks.potFunding") { BudgetPlanChecks().potFunding() }
 run("BudgetPlanChecks.mergingKeepsTheBook") { BudgetPlanChecks().mergingKeepsTheBook() }
@@ -610,7 +611,8 @@ run("BudgetPlanChecks.billsOver") { BudgetPlanChecks().billsOver() }
 run("BudgetPlanChecks.planKeepsItsPlace") { BudgetPlanChecks().planKeepsItsPlace() }
 run("PotChecks.balanceAndMonthlyNeeded") { PotChecks().balanceAndMonthlyNeeded() }
 run("PotChecks.paymentLaterThisMonth") { PotChecks().paymentLaterThisMonth() }
-run("PotChecks.knownDifferencePaymentDueTodayOrOverdue") { PotChecks().knownDifferencePaymentDueTodayOrOverdue() }
+run("PotChecks.paymentDueTodayOrOverdue") { PotChecks().paymentDueTodayOrOverdue() }
+run("PotChecks.dueThisMonthAddsUp") { PotChecks().dueThisMonthAddsUp() }
 run("AddCategoryChecks.whereItShows") { AddCategoryChecks().whereItShows() }
 run("AddCategoryChecks.refusesNames") { AddCategoryChecks().refusesNames() }
 run("BudgetCountsChecks.mortgageSideIsLeftOut") { BudgetCountsChecks().mortgageSideIsLeftOut() }

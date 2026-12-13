@@ -215,7 +215,7 @@ struct BudgetPlanChecks {
     /// Past spending suggests plans, and last time's category for a payee.
     func fromHistory() {
         var h = household()
-        let hist = BudgetEngine.history(h.data, categories: [h.groceries], before: today)
+        let hist = BudgetEngine.history(h.data, categories: [h.groceries], before: today, today: today)
         expect(hist.months.count == 3 && hist.median == 58_000 && hist.lastThreeAverage == 58_333, "\(hist.months.map(\.spent))")
         let p = ProjectionEngine.project(h.data, today: today)
         let s = BudgetEngine.suggestions(h.data, projection: p, month: today)
@@ -228,6 +228,41 @@ struct BudgetPlanChecks {
         expect(unfiled.count == 1 && unfiled[0].suggestion == h.groceries, "\(unfiled.map(\.suggestion))")
         h.data.file(unfiled[0].transaction.id, under: h.groceries)
         expect(BudgetEngine.unfiled(h.data, month: today).isEmpty)
+    }
+
+    /// Planning a month ahead goes by full months only: December isn't over on Wed 9 Dec, so January plans from
+    /// September to November, $580.00, $620.00 and $550.00: $583.33 on average, and Build from what you spend starts
+    /// Food at the middle one, $580.00. February plans from the same three. With only November's $550.00 and the $150.00
+    /// so far in December, January suggests $550.00; with only December's, there's nothing to go on. On Fri 1 Jan 2027,
+    /// December is over, and January plans from October to December.
+    func planningAMonthAhead() {
+        let h = household()
+        let jan = Day(2027, 1, 1), feb = Day(2027, 2, 1)
+        let p = ProjectionEngine.project(h.data, today: today)
+        func food(_ d: AppData, _ m: Day, _ p: Projection) -> Cents? {
+            BudgetEngine.suggestions(d, projection: p, month: m).first { $0.category.name == "Food" }?.typical
+        }
+        for m in [jan, feb] {
+            let hist = BudgetEngine.history(h.data, categories: [h.groceries], before: m, today: today)
+            expect(hist.months.map(\.month) == [Day(2026, 9, 1), Day(2026, 10, 1), Day(2026, 11, 1)]
+                   && hist.lastThreeAverage == 58_333, "\(m): \(hist.months.map { "\($0.month) \($0.spent)" })")
+            expect(food(h.data, m, p) == 58_000, "\(m): \(String(describing: food(h.data, m, p)))")
+        }
+        var short = h
+        short.data.transactions.removeAll { $0.date < Day(2026, 11, 1) }
+        expect(food(short.data, jan, ProjectionEngine.project(short.data, today: today)) == 55_000)
+        short.data.transactions.removeAll { $0.date < Day(2026, 12, 1) }
+        let dec = BudgetEngine.history(short.data, categories: [h.groceries], before: jan, today: today)
+        expect(dec.months.isEmpty && dec.lastThreeAverage == nil, "\(dec.months.map(\.spent))")
+        expect(food(short.data, jan, ProjectionEngine.project(short.data, today: today)) == 0)
+
+        expect(BudgetEngine.historyEnd(before: jan, today: today) == Day(2026, 12, 1)
+               && BudgetEngine.historyEnd(before: today, today: today) == Day(2026, 12, 1)
+               && BudgetEngine.historyEnd(before: Day(2026, 11, 1), today: today) == Day(2026, 11, 1))
+
+        let newYear = Day(2027, 1, 1)
+        let after = BudgetEngine.history(h.data, categories: [h.groceries], before: jan, today: newYear)
+        expect(after.months.suffix(3).map(\.spent) == [62_000, 55_000, 15_000], "\(after.months.map(\.spent))")
     }
 
     /// Changing a plan from a month on leaves the months before it as they were.
@@ -265,7 +300,7 @@ struct BudgetPlanChecks {
         var p = ProjectionEngine.project(h.data, today: today)
         var pot = BudgetEngine.pots(h.data, projection: p, month: today).first { $0.id == h.insurance }!
         expect(pot.balance == 40_000, "savings aren't spent from the pot: \(pot.balance)")
-        expect(BudgetEngine.history(h.data, categories: [h.insurance], before: today).months.allSatisfy { $0.spent == 0 })
+        expect(BudgetEngine.history(h.data, categories: [h.insurance], before: today, today: today).months.allSatisfy { $0.spent == 0 })
         expect(BudgetEngine.entries(h.data, projection: p, month: Day(2026, 11, 1), categories: [h.insurance]).isEmpty)
         // A one-month plan in January counts toward what's due in March.
         h.data.setPlan(h.insurance, to: 70_000, month: jan, onlyThisMonth: true)
