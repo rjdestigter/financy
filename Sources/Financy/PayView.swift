@@ -137,7 +137,7 @@ struct PayView: View {
                     let before = i > 0 ? coming[i - 1] : thisYear.max { $0.payDate < $1.payDate }
                     payRow(row.pay, note: change(from: before, to: row.pay), opens: .forecast(row.day))
                     if open == .forecast(row.day), let story = store.data.payStory(of: p, scheduled: row.day) {
-                        PayStubView(story: story, depositTo: store.data.account(rule?.accountID)?.name) { forecastMath(story.working) }
+                        PayStubView(story: story, depositTo: store.data.account(rule?.accountID)?.name) { forecastMath(story) }
                     }
                 }
                 if rest > 0 {
@@ -282,8 +282,8 @@ struct PayView: View {
 
     /// The math behind a coming pay's stub, laid out as a worksheet: each line as its sum (what it's on × its rate =
     /// the amount), income tax worked step by step, and the net as gross less what's taken off. Exact to the cent.
-    @ViewBuilder func forecastMath(_ w: ForecastWorking) -> some View {
-        let pay = w.pay
+    @ViewBuilder func forecastMath(_ story: PayStory) -> some View {
+        let w = story.working, pay = w.pay
         let groups: [(String, [ForecastWorking.Line])] = [
             ("Pay", w.lines.filter { $0.kind == .earning }),
             ("Taxable benefits, not paid to you", w.lines.filter { $0.kind == .benefit }),
@@ -297,9 +297,12 @@ struct PayView: View {
                     GridRow { ColumnHeader(text: g.0).gridCellColumns(6) }
                         .padding(.top, 8)
                     ForEach(Array(g.1.enumerated()), id: \.offset) { _, l in
-                        sumRow(l)
+                        sumRow(l, sum: story.contribution(l.kind) == nil)
                         if l.kind == .incomeTax {
                             GridRow { taxWorking(w).gridCellColumns(6) }
+                        }
+                        if let c = story.contribution(l.kind) {
+                            GridRow { ContributionWorking(c: c, quebec: w.employment == .quebec).gridCellColumns(6) }
                         }
                     }
                 }
@@ -315,7 +318,9 @@ struct PayView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text("This year before this pay: CPP \(Money.format(w.yearToDate.cpp, decimals: false)) of its \(Money.format(PayrollEngine.c(w.statutory.cppMax), decimals: false)) maximum, EI \(Money.format(w.yearToDate.ei, decimals: false)) of \(Money.format(PayrollEngine.c(w.statutory.eiMax), decimals: false)), counting your statements and the forecast for pays without one.")
+                if store.data.jobs.count > 1 {
+                    Text("Each of your jobs takes its own CPP and EI, up to each maximum. What's taken past the year's maximum for all of them together comes back when you file your taxes.")
+                }
                 if cppDone {
                     Text("With CPP done for the year, its enhanced part no longer comes off taxable income"
                          + (pay.total(.cpp2) > 0 ? "; CPP2, which comes in after it, does." : ", so income tax goes up a little."))
@@ -332,7 +337,8 @@ struct PayView: View {
     }
 
     /// One line as its sum: name and where it comes from, then base (less any exemption) × rate = amount.
-    @ViewBuilder func sumRow(_ l: ForecastWorking.Line) -> some View {
+    /// Without `sum`, the name and amount only: CPP, CPP2 and EI have their sums in a box under them.
+    @ViewBuilder func sumRow(_ l: ForecastWorking.Line, sum: Bool = true) -> some View {
         let quiet = l.kind == .benefit
         GridRow {
             (Text(l.name).font(l.kind == .incomeTax ? Typo.bodySemibold : Typo.body).foregroundColor(quiet ? Palette.mute : Palette.ink)
@@ -340,14 +346,14 @@ struct PayView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Group {
-                if let b = l.base {
+                if sum, let b = l.base {
                     // The exemption comes off before the rate: (pay − exemption) × rate.
                     Text(l.less.map { "(\(Money.format(b)) − \(Money.format($0)))" } ?? Money.format(b))
                 } else { Text("") }
             }
             .font(Typo.body).monospacedDigit().foregroundStyle(Palette.mute).frame(width: 170, alignment: .trailing)
-            op(l.rate == nil ? "" : "×")
-            Text(l.rate ?? "").font(Typo.body).monospacedDigit().foregroundStyle(Palette.mute).frame(width: 84, alignment: .trailing)
+            op(l.rate == nil || !sum ? "" : "×")
+            Text(sum ? l.rate ?? "" : "").font(Typo.body).monospacedDigit().foregroundStyle(Palette.mute).frame(width: 84, alignment: .trailing)
             op("=")
             // Positive, as the sum gives it: the section says it's taken off, and the net subtracts it.
             MoneyText(cents: l.amount, weight: .regular, muted: quiet || l.amount == 0)
