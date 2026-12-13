@@ -742,6 +742,16 @@ extension AppData {
                 (pen, Double(pen.annual) / 100 * pow((1 + plan.inflation * pen.indexation) / (1 + plan.inflation), Double(age - now)))
             }
         }
+
+        /// A plan income paid on a day, in today's dollars, for the forecast to put inflation back on by exact time: what
+        /// it pays at that day's age, less the part of inflation it misses from today to that day. That's `pensions` by
+        /// exact time rather than whole years of age, so one that isn't indexed pays the same dollars every month.
+        public func pension(_ pen: RetirementIncome, on d: Day) -> Double {
+            let age = plan.age(on: d)
+            guard age >= pen.fromAge, pen.toAge.map({ age <= $0 }) ?? true else { return 0 }
+            let years = max(0, Double(today.days(until: d)) / 365.25)
+            return Double(pen.annual) / 100 * pow((1 + plan.inflation * pen.indexation) / (1 + plan.inflation), years)
+        }
     }
 
     /// Your partner's CPP, OAS and pensions, from what's typed in for them. Nil without a partner.
@@ -893,9 +903,10 @@ extension AppData {
         // Take-home pay with no job behind it: its tax is off already, so it only sets the bracket the rest falls in.
         var settledPay = taxable
         let takeHomeRules = takeHomePayIDs
-        var pensionTaxed = Dictionary(plan.pensions.map { ($0.name, (taxed: $0.taxable, pension: $0.isPension)) }, uniquingKeysWith: { a, _ in a })
-        for pen in plan.partner?.pensions ?? [] where pensionTaxed[plan.partnerItem(pen.name)] == nil {
-            pensionTaxed[plan.partnerItem(pen.name)] = (pen.taxable, pen.isPension)
+        // Plan incomes by the start of their items' ids, yours and your partner's, whatever they're named.
+        var pensionTaxed: [String: (taxed: Bool, pension: Bool)] = [:]
+        for pen in plan.pensions + (plan.partner?.pensions ?? []) {
+            pensionTaxed["retire|\(RetirementForecastState.planIncomeKey(pen.id))|"] = (pen.taxable, pen.isPension)
         }
         let ruleOwners = Dictionary(self.rules.map { ($0.id, $0.owner) }, uniquingKeysWith: { a, _ in a })
         let byID = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -951,7 +962,8 @@ extension AppData {
                     sold = it
                 } else if it.id.hasPrefix("retire|HomeSale|") {
                     proceeds = it
-                } else if let kind = pensionTaxed[it.name], it.amount > 0 {
+                } else if it.id.hasPrefix("retire|pension|"), let kind = pensionTaxed[String(it.id.prefix("retire|pension|".count + 37))],
+                          it.amount > 0 {
                     years[i].pensions += real
                     if kind.taxed { taxable[i][who] += Double(real) }
                     if kind.pension { pensionIncome[i][who] += Double(real) }

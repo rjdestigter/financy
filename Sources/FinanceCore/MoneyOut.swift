@@ -97,6 +97,15 @@ public struct MoneyOut {
         return min(balance, wanted, room(a, year) ?? balance)
     }
 
+    /// What could still be spent from `a` with `balance` in it this year: all of it, or for a LIF what's left of its
+    /// yearly maximum as it would arrive, less the tax held back beyond what's still owing of the year's minimum. The
+    /// rest of a LIF can't be spent until the next maximum is set on January 1.
+    public func canTake(from a: Account, holding balance: Cents, year: Int) -> Cents {
+        guard let room = room(a, year) else { return balance }
+        let gross = max(0, min(balance, room))
+        return gross - RetirementDrawdown.withholding(gross - min(gross, stillOwing(a, year)))
+    }
+
     /// What can still come out of `a` this year: what's left of a LIF's yearly maximum. Nil: no limit.
     private func room(_ a: Account, _ year: Int) -> Cents? {
         maximum[a.id]?[year].map { max(0, $0 - (drawn[a.id]?[year] ?? 0)) }

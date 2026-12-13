@@ -49,6 +49,34 @@ struct RetirementLimitsChecks {
         expect(first < Day(2032, 1, 1), "once the rest is gone, not years later: \(first)")
     }
 
+    /// A LIF is money that can be spent only up to the year's maximum: with nothing else left, the plan is short once
+    /// that's used up, not years later when the overdraft passes what's still in it (#220).
+    func lifPastMaximum() {
+        var d = Seed.blank(today: today)
+        let chq = d.accounts[0].id
+        d.accounts[0].balance = 500_000
+        d.accounts[0].balanceDate = today
+        d.accounts[0].interestRate = 0
+        var a = Account(name: "LIF", kind: .investment, balance: 50_000_000, balanceDate: today)
+        a.registration = .lif
+        a.interestRate = 0
+        d.accounts.append(a)
+        d.addLivingCosts(600_000, from: Day(2027, 1, 1), account: chq, today: today)
+        d.addAsNeeded(into: chq, from: [a.id], extra: nil, start: Day(2027, 1, 1))
+        var plan = RetirementPlan(birth: Day(1956, 1, 1), retireAge: 65, lifeExpectancy: 90, cppAt65: 0, cppStartAge: 70, oasStartAge: 70, yearsInCanada: 0)
+        plan.inflation = 0
+        plan.moves = AutoMoves(cushion: 300_000)
+        d.retirement = plan
+        let (_, p, f) = auto.run(d)
+        // At 71 the maximum is 8.45% of $500,000, about $42,274: with $5,000 in Chequing, $6,000 a month lasts to August.
+        let first = p.shortfalls.first
+        let overdrawn = p.daily[chq]!.first { $0.balance < 0 }?.day
+        expect(overdrawn.map { $0 < Day(2027, 9, 1) } ?? false, "Chequing overdrawn in 2027: \(String(describing: overdrawn))")
+        expect(first != nil && first == overdrawn, "short the day Chequing is overdrawn: \(String(describing: first))")
+        expect(first.map { (p.balance(a.id, on: $0) ?? 0) > 40_000_000 } ?? false, "with most of the LIF still in it")
+        expect(f.runsOut.map { $0 < Day(2027, 9, 1) } ?? false, "and the plan runs out then: \(String(describing: f.runsOut))")
+    }
+
     /// With nothing moved by rule, your own withdrawals from a RRIF count toward the year's minimum whenever they
     /// fall: the plan spreads only the rest over the months, and nothing's held back on what the minimum still owes.
     func ownWithdrawals() {

@@ -487,6 +487,8 @@ run("RetirementTests.skippedPayAddsNoRRSP") { RetirementTests().skippedPayAddsNo
 run("RetirementTests.yearlyRaises") { RetirementTests().yearlyRaises() }
 run("RetirementTests.homeSale") { RetirementTests().homeSale() }
 run("RetirementTests.partlyIndexedPension") { RetirementTests().partlyIndexedPension() }
+run("RetirementTests.flatPension") { RetirementTests().flatPension() }
+run("RetirementTests.planIncomeNames") { RetirementTests().planIncomeNames() }
 run("RetirementTests.savesAndLoads") { try RetirementTests().savesAndLoads() }
 run("AutoPlanChecks.runsOut") { AutoPlanChecks().runsOut() }
 run("AutoPlanChecks.registeredAccounts") { AutoPlanChecks().registeredAccounts() }
@@ -503,6 +505,7 @@ run("CoupleChecks.jointRegistered") { CoupleChecks().jointRegistered() }
 run("CoupleChecks.partnerTurns65") { CoupleChecks().partnerTurns65() }
 run("MoneyOutChecks.taxHeldBack") { MoneyOutChecks().taxHeldBack() }
 run("MoneyOutChecks.minimumIsNotHeldBack") { MoneyOutChecks().minimumIsNotHeldBack() }
+run("MoneyOutChecks.canTake") { MoneyOutChecks().canTake() }
 run("MoneyOutChecks.maximumIsShared") { MoneyOutChecks().maximumIsShared() }
 run("MoneyOutChecks.minimumDue") { MoneyOutChecks().minimumDue() }
 run("MoneyOutChecks.lookingAhead") { MoneyOutChecks().lookingAhead() }
@@ -522,6 +525,7 @@ run("WithdrawalChecks.topUpLowersGIS") { WithdrawalChecks().topUpLowersGIS() }
 run("WithdrawalChecks.budgetFromAnRRSP") { WithdrawalChecks().budgetFromAnRRSP() }
 run("RetirementLimitsChecks.lifMaximum") { RetirementLimitsChecks().lifMaximum() }
 run("RetirementLimitsChecks.lockedIn") { RetirementLimitsChecks().lockedIn() }
+run("RetirementLimitsChecks.lifPastMaximum") { RetirementLimitsChecks().lifPastMaximum() }
 run("RetirementLimitsChecks.ownWithdrawals") { RetirementLimitsChecks().ownWithdrawals() }
 run("RetirementLimitsChecks.grossUpPastMinimum") { RetirementLimitsChecks().grossUpPastMinimum() }
 run("RetirementLimitsChecks.shortDays") { RetirementLimitsChecks().shortDays() }
@@ -536,6 +540,7 @@ run("TakeHomePayChecks.recognising") { TakeHomePayChecks().recognising() }
 run("TakeHomePayChecks.endsWithWork") { TakeHomePayChecks().endsWithWork() }
 run("TakeHomePayChecks.taxedAlready") { TakeHomePayChecks().taxedAlready() }
 run("TakeHomePayChecks.billedOnTop") { TakeHomePayChecks().billedOnTop() }
+run("TakeHomePayChecks.otherIncomeAlone") { TakeHomePayChecks().otherIncomeAlone() }
 run("PlanStartChecks.startsWithAFewTransfers") { PlanStartChecks().startsWithAFewTransfers() }
 run("PlanStartChecks.opensAnOldPlan") { try PlanStartChecks().opensAnOldPlan() }
 run("PlanStartChecks.endsWork") { PlanStartChecks().endsWork() }

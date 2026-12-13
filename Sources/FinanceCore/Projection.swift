@@ -437,15 +437,17 @@ public enum ProjectionEngine {
             let otherIncome = data.categories.first { $0.isIncome && $0.name == "Other income" }?.id
             var m = today.firstOfMonth
             while m <= through {
-                // Paid by their age on the day it's paid.
-                func pay(_ who: Int, _ name: String, _ detail: String, _ amountAt: (Int) -> Double, _ day: Int, _ taxable: Bool,
+                // Paid by their age on the day it's paid, in today's dollars, and inflation put back on by exact time.
+                // `key`: what the item's id is known by, a benefit's name or a plan income's own id, so no name a
+                // plan income is given can be taken for CPP, OAS or rent, or for another income of the same name.
+                func pay(_ who: Int, _ key: String, _ name: String, _ detail: String, _ amountOn: (Day) -> Double, _ day: Int, _ taxable: Bool,
                          pension: Bool, oas: Bool = false) {
                     let date = Day(m.year, m.month, min(day, Day.daysIn(m.year, m.month)))
                     guard date >= today, date <= through else { return }
-                    let yearly = amountAt(everyone[who].plan.age(on: date))
+                    let yearly = amountOn(date)
                     guard yearly > 0 else { return }
                     let amount = Cents((yearly * 100 / 12 * r.inflated(date, today)).rounded())
-                    items.append(ProjectedItem(id: "retire|\(name)|\(who == 1 ? "partner|" : "")\(date)", date: date, nominal: date,
+                    items.append(ProjectedItem(id: "retire|\(key)|\(who == 1 ? "partner|" : "")\(date)", date: date, nominal: date,
                                                name: who == 1 ? plan.partnerItem(name) : name, detail: detail,
                                                accountID: into.id, amount: amount, toAccountID: nil, categoryID: otherIncome,
                                                source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
@@ -454,11 +456,11 @@ public enum ProjectionEngine {
                     if oas { r.add(who, date.year) { $0.oas += amount } }
                 }
                 for (who, benefits) in everyone.enumerated() {
-                    pay(who, "CPP", "Canada Pension Plan, from your retirement plan", { benefits.cpp($0) }, 27, true, pension: false)
-                    pay(who, "OAS", "Old Age Security, from your retirement plan", { benefits.oas($0) }, 27, true, pension: false, oas: true)
+                    pay(who, "CPP", "CPP", "Canada Pension Plan, from your retirement plan", { benefits.cpp(benefits.plan.age(on: $0)) }, 27, true, pension: false)
+                    pay(who, "OAS", "OAS", "Old Age Security, from your retirement plan", { benefits.oas(benefits.plan.age(on: $0)) }, 27, true, pension: false, oas: true)
                     for pen in benefits.plan.pensions {
-                        pay(who, pen.name, "Pension, from your retirement plan",
-                            { a in benefits.pensions(a).first { $0.income.id == pen.id }?.amount ?? 0 }, 25, pen.taxable, pension: pen.isPension)
+                        pay(who, RetirementForecastState.planIncomeKey(pen.id), pen.name, "Pension, from your retirement plan",
+                            { benefits.pension(pen, on: $0) }, 25, pen.taxable, pension: pen.isPension)
                     }
                 }
                 m = m.adding(months: 1)
@@ -484,7 +486,9 @@ public enum ProjectionEngine {
                     } else if takeHome.contains(id) {
                         r.add(who, y) { $0.pay += part(it.amount) }
                     } else {
-                        r.add(who, y) { $0.other += part(it.amount) }
+                        // Taxed in full from the year you retire (see `settleTax`), so that year is settled even with
+                        // nothing else in it: no CPP, OAS, pension or withdrawal yet.
+                        r.add(who, y, taxed: Day(y, 12, 31) >= plan.retireDay) { $0.other += part(it.amount) }
                     }
                 }
             }
@@ -583,7 +587,8 @@ public enum ProjectionEngine {
             for o in rule.schedule.occurrences(from: today, through: through, calendar: cal) { days[today.days(until: o.actual)] = o.nominal }
             if !days.isEmpty { wholes.append(Need(rule: rule, from: f, to: t, days: days)) }
         }
-        // The money's gone on a day everything you could spend adds up to less than zero.
+        // The money's gone on a day everything you could spend adds up to less than zero. A LIF counts only up to what's
+        // left of the year's maximum, which is all that can come out of it before January.
         let spendable = plan == nil ? [] : list.indices.filter {
             [.chequing, .savings, .cash, .investment, .creditCard].contains(list[$0].kind) && list[$0].registration?.isLockedIn != true
         }
@@ -883,7 +888,7 @@ public enum ProjectionEngine {
                     }
                 }
             }
-            if unpaid || spendable.reduce(0, { $0 + bal[$1] }) < 0 { shortDays.append(d) }
+            if unpaid || spendable.reduce(0, { $0 + r.out.canTake(from: list[$1], holding: bal[$1], year: d.year) }) < 0 { shortDays.append(d) }
             // Interest, and the day's closing balances.
             let monthEnd = d.day == Day.daysIn(d.year, d.month)
             for k in list.indices {
@@ -982,7 +987,8 @@ struct RetirementForecastState {
     }
     /// Each year's income: yours, then your partner's.
     var income: [Int: [Income]] = [:]
-    /// Years with retirement income to settle: from the plan's pensions or what's taken out of savings.
+    /// Years with retirement income to settle: from the plan's pensions, what's taken out of savings, or other income
+    /// once you've retired.
     var taxedYears: Set<Int> = []
     var withheld: [Int: Cents] = [:]
     /// What has come out of each account, against its yearly minimum and maximum.
@@ -990,6 +996,9 @@ struct RetirementForecastState {
 
     init() {}
     init(plan: RetirementPlan, into: UUID) { self.plan = plan; self.into = into }
+
+    /// What a plan income's forecast items are known by in their ids, `retire|pension|<id>|…`: its own id, not its name.
+    static func planIncomeKey(_ id: UUID) -> String { "pension|\(id)" }
 
     /// A year's income for GIS and the provincial supplements, in today's dollars, for each person: income for tax
     /// less OAS, and pay.
