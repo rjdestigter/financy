@@ -293,7 +293,7 @@ struct AssistantToolChecks {
         expect(r.answer?.text.contains(Money.format(30)) == true && shop.waitingReceipts.count == 1, r.answer?.text ?? r.refusal ?? "")
     }
 
-    // MARK: Known differences
+    // MARK: Fixed, and one known difference
 
     /// The demo with Telus's 26 Nov bill not filed yet, and its 8 Dec payment from Rewards Visa recorded as $200.00,
     /// whole, as on an equal-payment plan.
@@ -331,39 +331,30 @@ struct AssistantToolChecks {
         expect(call(&on, "add_bill", bill).answer?.text.contains(Money.format(20_000)) == true, "with reading on it's given")
     }
 
-    /// Known difference, see #223: the payroll RRSP contribution stands for the pay, so marking or skipping it takes
-    /// the whole pay off the forecast.
-    ///
-    /// The 15 Dec pay from Prairie Ridge Engineering is expected as two items: the deposit into Everyday Chequing,
-    /// and "Payroll RRSP contribution" into Group RRSP, from the same scheduled pay.
-    /// - Should be: marking the contribution as received records it and leaves the deposit expected, so chequing on
-    ///   16 Dec is as before; skipping it leaves the pay's schedule alone. Or both are refused, as the contribution
-    ///   comes with the pay.
-    /// - Today: mark_paid records the contribution as that pay day's deposit, so the deposit leaves the forecast and
-    ///   chequing on 16 Dec is down by it; skip_occurrence skips the pay itself.
-    func knownDifferencePayrollRRSPStandsForThePay() {
+    /// #223: the payroll RRSP contribution stands for the pay, so mark_paid and skip_occurrence refuse it and say to
+    /// mark or skip the pay itself; nothing changes, and the 15 Dec deposit into Everyday Chequing is still expected.
+    func payrollRRSPIsMarkedWithThePay() {
         let d = withSwitches(Demo.make(today: today), reading: false, acting: true)
         let p = ProjectionEngine.project(d, today: today)
-        let dec15 = Day(2026, 12, 15), dec16 = Day(2026, 12, 16)
-        guard let rrsp = p.items.first(where: { $0.id.hasPrefix("payrollRRSP") && $0.date == dec15 }), case .rule(let payRule) = rrsp.source,
-              let pay = p.items.first(where: { $0.source == rrsp.source && $0.nominal == rrsp.nominal && !$0.id.hasPrefix("payrollRRSP") }) else {
+        let dec15 = Day(2026, 12, 15)
+        let dec16 = Day(2026, 12, 16)
+        guard let rrsp = p.items.first(where: { $0.comesWithPay && $0.date == dec15 }), case .rule(let payRule) = rrsp.source,
+              let pay = p.items.first(where: { $0.source == rrsp.source && $0.nominal == rrsp.nominal && !$0.comesWithPay }) else {
             return expect(false, "the demo expects the 15 Dec pay and its RRSP contribution")
         }
-        let chequing = p.balance(pay.accountID, on: dec16) ?? 0
-
+        let chequing = p.balance(pay.accountID, on: dec16)
+        for (tool, args) in [("mark_paid", ["id": rrsp.id]), ("mark_paid", ["name": rrsp.name]), ("skip_occurrence", ["name": rrsp.name])] {
+            var copy = d
+            let m = call(&copy, tool, args)
+            expect(m.refusal != nil, "\(tool) \(args): \(m.answer?.text ?? "")")
+            expect(encoded(copy) == encoded(d) && copy.rule(payRule)?.skipped == d.rule(payRule)?.skipped, "\(tool) changed nothing")
+            let after = ProjectionEngine.project(copy, today: today)
+            expect(after.items.contains { $0.id == pay.id } && after.balance(pay.accountID, on: dec16) == chequing,
+                   "the \(Money.format(pay.amount)) deposit is still expected on \(pay.date.medium)")
+        }
+        // The pay itself is still marked as it was.
         var marked = d
-        guard let r = call(&marked, "mark_paid", ["id": rrsp.id]).answer else { return expect(false, "marked") }
-        expect(r.text.contains("Marked \(rrsp.name) as received: \(Money.format(rrsp.amount, sign: true))"), r.text)
-        let after = ProjectionEngine.project(marked, today: today)
-        // Should be true, with chequing on 16 Dec unchanged.
-        expect(!after.items.contains { $0.id == pay.id }, "the \(Money.format(pay.amount)) deposit is still expected")
-        expect(after.balance(pay.accountID, on: dec16) == chequing - pay.amount, "chequing on 16 Dec: \(Money.format(after.balance(pay.accountID, on: dec16) ?? 0))")
-
-        var skipped = d
-        guard call(&skipped, "skip_occurrence", ["name": rrsp.name]).answer != nil else { return expect(false, "skipped") }
-        // Should be nil: the pay isn't skipped.
-        expect(skipped.rule(payRule)?.skipped == [dec15], "the pay's skipped days: \(skipped.rule(payRule)?.skipped ?? [])")
-        expect(!ProjectionEngine.project(skipped, today: today).items.contains { $0.id == pay.id }, "the deposit is still expected")
+        expect(call(&marked, "mark_paid", ["id": pay.id]).answer != nil, "the pay can be marked")
     }
 
     /// #224: an archived category isn't found by its path either, so it can't shadow one in use.

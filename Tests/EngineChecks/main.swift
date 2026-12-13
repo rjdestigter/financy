@@ -378,7 +378,7 @@ run("AssistantToolChecks.sameCallTwiceIsSafe") { AssistantToolChecks().sameCallT
 run("AssistantToolChecks.undoTakesBackARunOfChanges") { AssistantToolChecks().undoTakesBackARunOfChanges() }
 run("AssistantToolChecks.amountsAreDollarsToTheCent") { AssistantToolChecks().amountsAreDollarsToTheCent() }
 run("AssistantToolChecks.addBillHoldsBackThePaymentWithReadingOff") { AssistantToolChecks().addBillHoldsBackThePaymentWithReadingOff() }
-run("AssistantToolChecks.knownDifferencePayrollRRSPStandsForThePay") { AssistantToolChecks().knownDifferencePayrollRRSPStandsForThePay() }
+run("AssistantToolChecks.payrollRRSPIsMarkedWithThePay") { AssistantToolChecks().payrollRRSPIsMarkedWithThePay() }
 run("AssistantToolChecks.archivedCategoriesAreNotFound") { AssistantToolChecks().archivedCategoriesAreNotFound() }
 run("AssistantToolChecks.knownDifferenceNegativePayLine") { AssistantToolChecks().knownDifferenceNegativePayLine() }
 run("AssistantToolChecks.impossibleDatesAreRefused") { AssistantToolChecks().impossibleDatesAreRefused() }

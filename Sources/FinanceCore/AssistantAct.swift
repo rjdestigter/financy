@@ -152,8 +152,17 @@ extension AppData {
 
     // MARK: Mark as paid
 
+    /// What comes off a pay into the group RRSP is shown as its own item, but it stands for the pay: marking or
+    /// skipping it would mark or skip the whole pay.
+    func refusePayrollRRSP(_ it: ProjectedItem) throws {
+        guard it.comesWithPay else { return }
+        let pay: String = { if case .rule(let id) = it.source, let r = rule(id) { return " (\(r.name))" }; return "" }()
+        throw AssistantError("The payroll RRSP contribution comes with the pay\(pay): mark or skip the pay itself. Nothing was changed.")
+    }
+
     mutating func assistantMarkPaid(_ args: [String: Any], _ f: AssistantForecast, today: Day) throws -> AssistantResult {
         let it = try assistantExpected(args, f)
+        try refusePayrollRRSP(it)
         guard let expected = Manual.entry(for: it, in: self, today: today) else {
             throw AssistantError("\(it.name) is interest or growth: it arrives with the statement and can't be marked.")
         }
@@ -182,6 +191,7 @@ extension AppData {
     mutating func assistantSkip(_ args: [String: Any], _ f: AssistantForecast, today: Day) throws -> AssistantResult {
         let restore = args["restore"] as? Bool == true
         let it = try assistantExpected(args, f, skipped: restore)
+        try refusePayrollRRSP(it)
         guard case .rule(let rule) = it.source else {
             throw AssistantError("Only scheduled items can be skipped. \(it.name) is worked out by the app (a card payment, the mortgage or the retirement plan).")
         }

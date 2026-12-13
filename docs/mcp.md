@@ -157,9 +157,10 @@ it. When what's meant isn't clear
 
 - `mark_paid`: records something expected (a bill, a card payment, a transfer, pay coming in) as having happened:
   "Mark as paid". By `id`, or by `name` (its next occurrence, an overdue one first) and optionally `due`. `amount`
-  and `date` only when they differed from what was expected. Not interest or growth.
+  and `date` only when they differed from what was expected. Not interest or growth, and not the payroll RRSP
+  contribution, which comes with the pay: the answer says to mark the pay itself.
 - `skip_occurrence`: skips one occurrence of a recurring item, or puts it back with `restore`. Not an overdue one,
-  and not what the app works out itself (card payments, the mortgage).
+  not what the app works out itself (card payments, the mortgage), and not the payroll RRSP contribution.
 - `categorize_transaction`: files a recorded transaction under a category, by `id` or by `payee`, `date` and, if
   needed, `amount`. One split into lines, or a move between accounts, is left alone.
 - `set_balance`: what an account shows now, like "Update balance". A debt is given as the amount owed.

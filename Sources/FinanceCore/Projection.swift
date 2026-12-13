@@ -33,6 +33,8 @@ public struct ProjectedItem: Identifiable, Hashable, Sendable {
     public var lines: [LineItem]? = nil
     /// The bill received for this payment, when there is one.
     public var billID: UUID? = nil
+    /// What comes off a pay into the group RRSP: it stands for that pay, not a payment of its own.
+    public var comesWithPay: Bool = false
 }
 
 public struct BalancePoint: Hashable, Sendable {
@@ -246,7 +248,7 @@ public enum ProjectionEngine {
                                                    accountID: a.id, amount: into, toAccountID: nil,
                                                    categoryID: data.categoryID(role: .rrspContribution),
                                                    source: .rule(r.id), isEstimate: false, isTransfer: false, isLate: false,
-                                                   movedReason: o.movedReason))
+                                                   movedReason: o.movedReason, comesWithPay: true))
                     }
                 }
                 let amt = e.amount, lines = e.lines, billID = e.billID
