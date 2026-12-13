@@ -597,9 +597,12 @@ public enum PayrollEngine {
         let firstYear = p.statements.map(\.payDate.year).min() ?? schedule.start.year
         // Which statement is which pay day's comes first, so the ones left over are known.
         var days: [(date: Day, nominal: Day?, statement: PayStatement?)] = []
+        // One with only a bonus or back pay is never a pay day's, even a few days from one: that pay day's regular pay
+        // is still to come (#203).
+        let oneTime = Set(p.statements.filter(\.isOnlyOneTime).map(\.id))
         var used = Set<UUID>()
         for o in schedule.occurrences(from: Day(firstYear, 1, 1), through: through, calendar: cal) {
-            let s = p.statement(near: o.actual, except: used)
+            let s = p.statement(near: o.actual, except: used.union(oneTime))
             if let s { used.insert(s.id) }
             days.append((s?.payDate ?? o.actual, o.nominal, s))
         }
