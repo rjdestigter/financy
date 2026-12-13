@@ -245,11 +245,14 @@ extension ProjectionEngine {
               let account = accounts[accountID] else { return nil }
 
         // Spending already scheduled in later months (classes, a membership), by month and category, and with no
-        // category, which the Budget counts as day to day. Money moved into savings isn't spending.
+        // category, which the Budget counts as day to day. Money moved into savings isn't spending. An estimate the
+        // plans don't replace stays in the forecast, so it's scheduled too, as that month's Budget sees it.
         let scope = BudgetScope(data)
+        let replacedIDs = Set(replaced.map(\.id))
         var scheduled: [Day: [UUID: Cents]] = [:]
         var noCategory: [Day: Cents] = [:]
-        for it in rest where it.date > month.lastOfMonth && scope.savingsTransfer(it) == nil {
+        for it in items where it.date > month.lastOfMonth && scope.savingsTransfer(it) == nil {
+            if case .rule(let r) = it.source, replacedIDs.contains(r) { continue }
             for a in it.allocations {
                 if let c = a.categoryID {
                     scheduled[it.date.firstOfMonth, default: [:]][c, default: 0] += -a.amount

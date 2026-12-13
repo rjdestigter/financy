@@ -271,13 +271,46 @@ struct BudgetForecastAgreeChecks {
         expect(differences(h.data, p).isEmpty, "\(differences(h.data, p))")
     }
 
+    /// The kids' household with Classes planned at $200 on its own, $180 classes in December only (monthly, $0 the rest
+    /// of the year) and a $100 monthly spending estimate filed under Classes. Classes is Bills and fixed in December, so
+    /// the plans don't replace the estimate, and day to day from January.
+    func keptEstimateHousehold() -> Household {
+        var h = household()
+        h.data.setPlan(h.classes, to: 20_000, month: dec, onlyThisMonth: false)
+        let chq = h.data.accounts[0].id, start = Day(2026, 9, 1)
+        let december = SeasonPeriod(12, 12, 18_000), rest = SeasonPeriod(1, 11, 0)
+        h.data.rules += [
+            RecurringRule(name: "Holiday classes", direction: .expense, amount: .seasonal([rest, december]),
+                          schedule: Schedule(.monthly(.day(10)), start: start), accountID: chq, categoryID: h.classes),
+            RecurringRule(name: "Class extras", direction: .expense, amount: .fixed(10_000),
+                          schedule: Schedule(.monthly(.day(1)), start: start), accountID: chq, categoryID: h.classes,
+                          isEstimate: true)]
+        return h
+    }
+
+    /// An estimate the plans don't replace stays in the forecast, and a later month's plan spends only what it leaves:
+    /// January's Classes plan of $200 has the $100 estimate scheduled against it, so both sides spend $100 more.
+    func keptEstimateComesOffItsPlan() {
+        let h = keptEstimateHousehold()
+        let p = forecast(h.data)
+        let dec = budget(h.data, p, self.dec), jan = budget(h.data, p, self.jan)
+        expect(dec.allNodes.first { $0.id == h.classes }?.kind == .fixed, "Bills and fixed in December")
+        let plan = jan.envelopes.first { $0.id == h.classes }
+        expect(plan?.planned == 20_000 && plan?.scheduled == 10_000, "the Budget: \(String(describing: plan))")
+        let extras = p.items.filter { $0.name == "Class extras" && $0.date.firstOfMonth == self.jan }.reduce(0) { $0 - $1.amount }
+        let classes = forecastSpends(p, self.jan).plans[h.classes] ?? 0
+        expect(extras == 10_000 && classes == 10_000, "the forecast: the estimate \(extras), the plan \(classes)")
+        expect(differences(h.data, p).isEmpty, "\(differences(h.data, p))")
+    }
+
     /// For every later month an 11-month forecast covers in full (plans don't rise with inflation yet), what it spends of
     /// each plan is what that month's Budget has left of it, and what's not planned yet agrees too: with classes from
-    /// January, with classes for the school term only (kinds that change in January and again in July), and with neither.
+    /// January, with classes for the school term only (kinds that change in January and again in July), with neither, and
+    /// with an estimate the plans don't replace (`keptEstimateHousehold`).
     func everyMonthsPlansAreTheBudgets() {
         let later = (1...10).map { dec.adding(months: $0) }
         for (name, h) in [("no classes", household()), ("classes", household(classes: true)),
-                          ("term only", household(classes: true, termOnly: true))] {
+                          ("term only", household(classes: true, termOnly: true)), ("kept estimate", keptEstimateHousehold())] {
             let p = forecast(h.data, months: 11)
             expect(differences(h.data, p, months: later).isEmpty, "\(name): \(differences(h.data, p, months: later))")
         }
