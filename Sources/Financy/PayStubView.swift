@@ -8,6 +8,8 @@ struct PayStubView<Math: View>: View {
     let story: PayStory
     /// The account the pay is deposited to.
     var depositTo: String?
+    /// Whether an RRSP deduction limit for this pay's year can be entered (on Investments): then the slider says where.
+    var canEnterRoom = false
     @ViewBuilder var math: () -> Math
 
     private let openState = State<Set<String>>(initialValue: ["tax"])
@@ -195,7 +197,8 @@ struct PayStubView<Math: View>: View {
 
     /// A slider from more RRSP to a raise, and what it would do, in a sentence.
     func whatIfControl(_ what: PayStory.WhatIf) -> some View {
-        let range = story.whatIfRange, p = Double(w.statutory.periods)
+        let range = story.whatIfRange, more = story.moreRRSPRange, p = Double(w.statutory.periods)
+        let year = String(pay.payDate.year)
         func m(_ d: Double) -> String { Self.whole(abs(d)) }
         let perPay = Self.whole(abs(what.net) / p)
         let sentence = what.change < 0
@@ -204,21 +207,38 @@ struct PayStubView<Math: View>: View {
             ? "With a \(m(what.change)) raise your deposits go up by \(m(what.net)) a year (about \(perPay) a pay)"
                 + (what.rrsp >= 0.5 ? ", and \(m(what.rrsp)) more goes into your RRSP" + (what.matched >= 0.5 ? ", with \(m(what.matched)) more from your employer" : "") : "")
                 + ". \(m(what.tax)) goes to income tax" + (what.cppAndEI >= 0.5 ? " and \(m(what.cppAndEI)) to \(cppAndEI)." : ".")
+            : more == 0 ? "You've used your RRSP room for \(year). Slide to see what a raise would do."
             : "Slide to see what putting more into your RRSP, or a raise, would do."
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
                 Text("More RRSP").font(Typo.secondary).foregroundStyle(Palette.mute)
                 // Rounded as it moves rather than with a step, which would draw a tick mark at every one.
-                let unit = range >= 10_000 ? 500.0 : 100.0
-                Slider(value: Binding(get: { whatIfState.wrappedValue }, set: { whatIfState.wrappedValue = ($0 / unit).rounded() * unit }), in: -range...range)
+                // The RRSP end is your room left, to the dollar: rounding stops there.
+                Slider(value: Binding(get: { whatIfState.wrappedValue }, set: {
+                    let unit = ($0 < 0 ? more : range) >= 10_000 ? 500.0 : 100.0
+                    whatIfState.wrappedValue = story.inRange(($0 / unit).rounded() * unit)
+                }), in: -more...range)
                     .accessibilityLabel("More RRSP or a raise")
                     .accessibilityValue(what.change < 0 ? "\(m(what.change)) more RRSP a year" : what.change > 0 ? "A \(m(what.change)) raise a year" : "No change")
                 Text("A raise").font(Typo.secondary).foregroundStyle(Palette.mute)
                 if what.change != 0 { LinkButton(title: "Reset") { whatIfState.wrappedValue = 0 } }
             }
             Text(sentence).font(Typo.body).foregroundStyle(Palette.ink).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+            if let note = roomNote(year) {
+                Text(note).font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.top, 4)
+    }
+
+    /// Where the slider's RRSP end comes from: the room you have left, or where to enter your limit to get it.
+    func roomNote(_ year: String) -> String? {
+        guard let left = story.rrspRoomLeft else {
+            return canEnterRoom ? "Enter your RRSP deduction limit under Investments and this stops at the room you have left." : nil
+        }
+        if left < 0 { return "You've put \(Self.whole(-left)) more into your RRSP for \(year) than your room allows." }
+        if left > story.moreRRSPRange { return "You have \(Self.whole(left)) of RRSP room left for \(year); this goes as far as your taxable income." }
+        return left > 0 ? "This goes as far as the \(Self.whole(left)) of RRSP room you have left for \(year)." : nil
     }
 
     @ViewBuilder var taxDetail: some View {
@@ -237,7 +257,7 @@ struct PayStubView<Math: View>: View {
             // With no income tax yet there's one step, still worth the chart: a raise may bring some.
             if !story.taxSteps.isEmpty {
                 // Inside the slider's range as it is now: a lower pay narrows it, and the steps go only that far.
-                let what = story.whatIf(min(max(whatIfState.wrappedValue, -story.whatIfRange), story.whatIfRange))
+                let what = story.whatIf(story.inRange(whatIfState.wrappedValue))
                 whatIfControl(what)
                 TaxStairs(steps: story.taxSteps + story.stepsAbove, taxable: s.taxable, change: what.change, yearTax: s.federal + s.provincial + what.tax,
                           color: Self.tax, saved: Self.deposited, raised: Palette.warn)
