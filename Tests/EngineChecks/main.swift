@@ -541,6 +541,7 @@ run("DaysOffChangeChecks.holidayUnticked") { DaysOffChangeChecks().holidayUntick
 run("DaysOffChangeChecks.fixedDayUnaffected") { DaysOffChangeChecks().fixedDayUnaffected() }
 run("DaysOffChangeChecks.recordsItselfOnce") { DaysOffChangeChecks().recordsItselfOnce() }
 run("DaysOffChangeChecks.leftoverSkipStays") { DaysOffChangeChecks().leftoverSkipStays() }
+run("DaysOffChangeChecks.deletedStaysDeleted") { DaysOffChangeChecks().deletedStaysDeleted() }
 run("SettlementChecks.replay4") { SettlementChecks().replay(part: 4) }
 run("NoCategoryScheduledChecks.fixedPaymentCounts") { NoCategoryScheduledChecks().fixedPaymentCounts() }
 run("NoCategoryScheduledChecks.paceCountsIt") { NoCategoryScheduledChecks().paceCountsIt() }

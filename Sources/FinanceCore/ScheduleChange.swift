@@ -3,7 +3,8 @@ import Foundation
 /// A payment already dealt with that kept up with its item's new dates: recorded (or skipped) for `from`, it now
 /// stands for `to`, the new date in the same period (#144).
 public struct SettledMove: Hashable, Sendable {
-    public enum Kind: Hashable, Sendable { case recorded, skipped }
+    /// `notRecorded`: one the app recorded and that was deleted since. Its note moves, so the app doesn't record it again.
+    public enum Kind: Hashable, Sendable { case recorded, skipped, notRecorded }
     public var kind: Kind
     public var from: Day
     public var to: Day
@@ -145,7 +146,7 @@ extension AppData {
             let ref = refs[k]
             if case .transaction = ref.ref { return SettledMove(kind: .recorded, from: ref.date, to: to) }
             return SettledMove(kind: .skipped, from: ref.date, to: to)
-        }
+        } + autoMoves.sorted { $0.key < $1.key }.map { SettledMove(kind: .notRecorded, from: $0.key, to: $0.value) }
     }
 
     /// A free payment of the new schedule in the same period as `d`. Monthly and twice a month: the same month,
@@ -213,6 +214,8 @@ public extension SettledMove {
             return "\(month) stays \(verb): the one recorded for \(from.medium) now counts for \(to.medium)."
         case .skipped:
             return "\(month) stays skipped: the skip on \(from.medium) moved to \(to.medium)."
+        case .notRecorded:
+            return "\(month) isn't recorded again: the one recorded for \(from.medium) and deleted now counts for \(to.medium)."
         }
     }
 }

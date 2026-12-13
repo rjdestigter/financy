@@ -137,4 +137,19 @@ struct DaysOffChangeChecks {
                "skips \(d.rule(pay)?.skipped ?? []), fulfils \(d.transactions.map(\.fulfills))")
         expect(due(d, dec16).first == "2026-12-30 on 2026-12-30", "the month's last pay is still expected: \(due(d, dec16))")
     }
+
+    /// Pay the app recorded and that was then deleted isn't recorded again on its new date, and Settings says so.
+    func deletedStaysDeleted() {
+        var (d, _, pay) = household()
+        d.rules[0].autoRecordFrom = Day(2026, 12, 20)
+        Manual.recordDue(in: &d, today: dec31, now: Self.at)
+        d.transactions.removeAll()
+        let moves = d.changeDaysOff(today: dec31) { $0.extraDaysOff.append(dec31) }
+        expect(moves == [DaysOffMove(rule: pay, move: SettledMove(kind: .notRecorded, from: dec31, to: dec30))], "\(moves)")
+        expect(d.rule(pay)?.autoRecorded == [dec30], "\(d.rule(pay)?.autoRecorded ?? [])")
+        Manual.recordDue(in: &d, today: Day(2027, 1, 2), now: Self.at)
+        expect(d.transactions.isEmpty, "recorded again: \(d.transactions.map(\.fulfills))")
+        expect(d.text(for: moves) == "December's Pay isn't recorded again: the one recorded for Dec 31, 2026 and deleted now counts for Dec 30, 2026.",
+               d.text(for: moves) ?? "")
+    }
 }
