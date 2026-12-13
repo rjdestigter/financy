@@ -71,10 +71,11 @@ extension AppData {
     /// last day, in a month of 30 days) are the first and the second of their month. A date takes no more than the
     /// new schedule's payments on it.
     ///
-    /// `wasSettings` is the days off `old` was worked out with, when they've just changed (#147); nil is today's. Then
-    /// only what stood for one of `old`'s payments moves. One for a date neither calendar has is left where it is, since
-    /// the days off didn't put it there, and so is one more than `old` had payments on its date (a skip left behind a
-    /// payment recorded for the same date stands for nothing).
+    /// Only what stood for one of `old`'s payments moves. One for a date `old` doesn't have is left where it is, and so
+    /// is one more than `old` had payments on its date: a skip left behind a payment recorded for the same date stands
+    /// for nothing, and moved, it would skip the period's other payment.
+    ///
+    /// `wasSettings` is the days off `old` was worked out with, when they've just changed; nil is today's.
     mutating func keepSettled(rule i: Int, from old: Schedule, to new: Schedule, today: Day,
                               wasSettings: Settings? = nil) -> [SettledMove] {
         let r = rules[i]
@@ -96,7 +97,7 @@ extension AppData {
         let oldDates = old.nominalDates(through: through, calendar: wasSettings.map { BusinessCalendar(years: years, settings: $0) } ?? cal)
         let newDates = new.nominalDates(through: through, calendar: cal).filter { $0 >= from.adding(days: -gap) }
         let oldCount = Dictionary(oldDates.map { ($0, 1) }, uniquingKeysWith: +)
-        func movable(_ d: Day, turn: Int = 0) -> Bool { wasSettings == nil || turn < oldCount[d, default: 0] }
+        func movable(_ d: Day, turn: Int = 0) -> Bool { turn < oldCount[d, default: 0] }
         var room = Dictionary(newDates.map { ($0, 1) }, uniquingKeysWith: +)
 
         // One whose date the new schedule still has stays, as many as it has payments there. The rest go to a free

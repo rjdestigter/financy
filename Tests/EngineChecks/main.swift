@@ -722,6 +722,8 @@ run("ScheduleChangeChecks.twiceAMonthKeepsWhichOne") { ScheduleChangeChecks().tw
 run("ScheduleChangeChecks.nothingDoublesUp") { ScheduleChangeChecks().nothingDoublesUp() }
 run("ScheduleChangeChecks.twoOnOneDateMoveOneByOne") { ScheduleChangeChecks().twoOnOneDateMoveOneByOne() }
 run("ScheduleChangeChecks.twiceAMonthWholeMonth") { ScheduleChangeChecks().twiceAMonthWholeMonth() }
+run("ScheduleChangeChecks.leftoverSkipStays") { ScheduleChangeChecks().leftoverSkipStays() }
+run("ScheduleChangeChecks.leftoverSkipKeepsTheMonthsPay") { ScheduleChangeChecks().leftoverSkipKeepsTheMonthsPay() }
 run("DaysOffChangeChecks.dayOffAfterPay") { DaysOffChangeChecks().dayOffAfterPay() }
 run("DaysOffChangeChecks.dayOffRemoved") { DaysOffChangeChecks().dayOffRemoved() }
 run("DaysOffChangeChecks.holidayUnticked") { DaysOffChangeChecks().holidayUnticked() }
