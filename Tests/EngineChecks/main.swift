@@ -457,7 +457,7 @@ run("CardForecastChecks.statementAndDueDaysAtMonthEnds") { CardForecastChecks().
 run("CardForecastChecks.dueDateOnAWeekendOrHoliday") { CardForecastChecks().dueDateOnAWeekendOrHoliday() }
 run("CardForecastChecks.twoCardsFromOneAccount") { CardForecastChecks().twoCardsFromOneAccount() }
 run("CardForecastChecks.cardWithNoHabitIsLeftOut") { CardForecastChecks().cardWithNoHabitIsLeftOut() }
-run("CardForecastChecks.knownDifferenceInFullPaysTodaysWholeBalance") { CardForecastChecks().knownDifferenceInFullPaysTodaysWholeBalance() }
+run("CardForecastChecks.inFullSplitsAtTheLastStatement") { CardForecastChecks().inFullSplitsAtTheLastStatement() }
 run("CardForecastChecks.knownDifferenceCreditsNeverReduceWhatsPaid") { CardForecastChecks().knownDifferenceCreditsNeverReduceWhatsPaid() }
 run("CardForecastChecks.dueDateMovedBeforeTodayIsPaidToday") { CardForecastChecks().dueDateMovedBeforeTodayIsPaidToday() }
 run("ProfileTests.listCreateSwitchRemove") { ProfileTests().listCreateSwitchRemove() }

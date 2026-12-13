@@ -373,15 +373,28 @@ public enum ProjectionEngine {
                     return x
                 }
                 func dueDate(after s: Day) -> Day { cal.adjust(statedDue(after: s), .before, .bank) }
-                if owing > 0 {
-                    // Treat what's owed now as the current statement. It's still due on the last statement's due
-                    // date until that date itself has gone by, even when it moved back to a business day before today.
-                    let firstStmt = statementDate(after: today)
-                    let lastStmt = firstStmt.adding(months: -1)
-                    let due = statedDue(after: lastStmt) >= today ? max(dueDate(after: lastStmt), today) : dueDate(after: firstStmt)
-                    items.append(cardPayment(card, payer, due, owing, "Pays the current statement"))
-                }
+                let firstStmt = statementDate(after: today)
+                let before = firstStmt.adding(months: -1)
+                let lastStmt = Day(before.year, before.month, min(stmtDay, Day.daysIn(before.year, before.month)))
                 var byStatement: [Day: Cents] = [:]
+                if owing > 0 {
+                    // What's owed now splits at the last statement. What was owed when it closed, less what's been
+                    // paid since, is the current statement. Purchases recorded since go on the next one. A balance
+                    // already includes what's dated on or before its day, so every recorded entry since the close is
+                    // in today's balance.
+                    let since = data.transactions.filter { $0.accountID == card.id && $0.date > lastStmt && $0.date <= today }
+                    let atClose = (start[card.id] ?? card.balance) - since.reduce(0) { $0 + $1.amount }
+                    let paidSince = since.reduce(0) { $0 + max($1.amount, 0) }
+                    var current = min(max(-atClose - paidSince, 0), owing)
+                    // It's still due on the last statement's due date until that date itself has gone by, even when
+                    // it moved back to a business day before today. After that it's part of the next statement.
+                    if current > 0 && statedDue(after: lastStmt) < today { current = 0 }
+                    if current > 0 {
+                        items.append(cardPayment(card, payer, max(dueDate(after: lastStmt), today), current,
+                                                 "Pays the current statement"))
+                    }
+                    if owing > current { byStatement[firstStmt] = owing - current }
+                }
                 for c in charges { byStatement[statementDate(after: c.date), default: 0] += -c.amount }
                 for (s, total) in byStatement {
                     let d = dueDate(after: s)

@@ -8,8 +8,10 @@ import FinanceCore
 /// only, in Alberta.
 ///
 /// How the engine pays a card, which every figure below follows:
-/// - Paid in full: everything owed today is paid on the last statement's due date, or the next statement's once that
-///   due date itself has gone by; if it moved back to a business day that's before today, it's paid today. Each
+/// - Paid in full: what's owed today splits at the last statement. What was owed when it closed, less what's been paid
+///   since, is paid on its due date, or goes on the next statement once that due date itself has gone by; if it moved
+///   back to a business day that's before today, it's paid today. Purchases recorded since it closed go on the next
+///   statement. Each
 ///   purchase still to come goes on the first statement closing on or after its day, and each statement is paid on
 ///   the next due date after it. A statement or due day past a month's end is that month's last
 ///   day, and a due date on a weekend or bank holiday moves to the business day before.
@@ -18,8 +20,7 @@ import FinanceCore
 /// - A card with no habit, or with nobody paying it, is left out.
 /// There's no habit for a fixed amount each month (`CardHabit`), so nothing here checks one.
 ///
-/// Known differences, pinned as they are today: paid in full pays today's whole balance on the statement's due date
-/// (#190), and credits never reduce what's paid (#191).
+/// Known difference, pinned as it is today: credits never reduce what's paid (#191).
 ///
 /// Rules already pinned elsewhere, so not copied here: a payment recorded from chequing clearing the card
 /// (`ManualTests.cardPaymentClearsCard`), and the habit each card gets in setup (`SetupChecks`).
@@ -216,27 +217,45 @@ struct CardForecastChecks {
 
     // MARK: - Known differences
 
-    /// Known difference, see #190: paid in full pays everything owed today on the last statement's due date, purchases
-    /// made since that statement closed included.
+    /// Paid in full splits what's owed today at the last statement: purchases made since it closed go on the next one
+    /// (#190).
     ///
     /// Today is Tue 12 Jan 2027. The Visa owed nothing on 30 Nov 2026 (statement day 20, due day 15); Grocer $600.00 on
-    /// 4 Dec and Hardware $400.00 on 28 Dec are recorded on it.
-    /// - Should be: the statement that closed Sun 20 Dec has only the Grocer purchase, $600.00, due Fri 15 Jan. The
-    ///   Hardware purchase is on the statement closing Wed 20 Jan, $400.00, due Mon 15 Feb (Family Day), so Fri 12 Feb.
-    /// - Today: $1,000.00 on Fri 15 Jan, "Pays the current statement", and nothing on 12 Feb. Chequing is $400.00 too low
-    ///   from 15 Jan to 12 Feb.
-    func knownDifferenceInFullPaysTodaysWholeBalance() {
-        let today = Day(2027, 1, 12)
-        let cheq = chequing(today)
-        let visa = card("Visa", .statementInFull(statementDay: 20, dueDay: 15), owed: 0, asOf: Day(2026, 11, 30), from: cheq)
-        let bought = [Transaction(accountID: visa.id, date: Day(2026, 12, 4), payee: "Grocer", amount: -60_000),
-                      Transaction(accountID: visa.id, date: Day(2026, 12, 28), payee: "Hardware", amount: -40_000)]
-        let p = ProjectionEngine.project(household([cheq, visa], transactions: bought), today: today, months: 2)
-        let paid = payments(p, to: visa)
-        // Should be [Fri Jan 15 $600.00, Fri Feb 12 $400.00], each paying its own statement.
-        expect(paid == [line(Day(2027, 1, 15), 100_000, "Pays the current statement")], "\(paid)")
+    /// 4 Dec and Hardware $400.00 on 28 Dec are recorded on it. The statement that closed Sun 20 Dec has only the Grocer
+    /// purchase, $600.00, due Fri 15 Jan. The Hardware purchase is on the statement closing Wed 20 Jan, $400.00, due
+    /// Mon 15 Feb (Family Day), so Fri 12 Feb. Chequing is $4,000.00 − $600.00 = $3,400.00 on 20 Jan.
+    ///
+    /// Ten days later, Fri 22 Jan, nothing's been paid and Bakery $75.00 is recorded on 21 Jan. The statement closing
+    /// 20 Jan now owes $1,000.00, the unpaid $600.00 with it, due Fri 12 Feb. The $75.00 is on the statement closing
+    /// Sat 20 Feb, due Mon 15 Mar.
+    ///
+    /// A payment since the close comes off the current statement: with $600.00 paid on Sun 10 Jan, nothing more is due
+    /// on 15 Jan, and the $400.00 is paid Fri 12 Feb.
+    func inFullSplitsAtTheLastStatement() {
+        let visaHabit = CardHabit.statementInFull(statementDay: 20, dueDay: 15)
+        func paid(today: Day, _ more: [Transaction] = []) -> (Projection, Account, [String]) {
+            let cheq = chequing(today)
+            let visa = card("Visa", visaHabit, owed: 0, asOf: Day(2026, 11, 30), from: cheq)
+            let bought = [Transaction(accountID: visa.id, date: Day(2026, 12, 4), payee: "Grocer", amount: -60_000),
+                          Transaction(accountID: visa.id, date: Day(2026, 12, 28), payee: "Hardware", amount: -40_000)]
+                + more.map { var t = $0; t.accountID = visa.id; return t }
+            let p = ProjectionEngine.project(household([cheq, visa], transactions: bought), today: today, months: 2)
+            return (p, cheq, payments(p, to: visa))
+        }
+        let (p, cheq, jan12) = paid(today: Day(2027, 1, 12))
+        expect(jan12 == [line(Day(2027, 1, 15), 60_000, "Pays the current statement"),
+                         line(Day(2027, 2, 12), 40_000, "Pays the statement closing Wed Jan 20")], "\(jan12)")
         let jan20 = balance(p, cheq, on: Day(2027, 1, 20))
-        expect(jan20 == 300_000, "chequing on 20 Jan \(String(describing: jan20)), should be 340000")
+        expect(jan20 == 340_000, "chequing on 20 Jan \(String(describing: jan20)), should be 340000")
+
+        let bakery = Transaction(accountID: UUID(), date: Day(2027, 1, 21), payee: "Bakery", amount: -7_500)
+        let (_, _, jan22) = paid(today: Day(2027, 1, 22), [bakery])
+        expect(jan22 == [line(Day(2027, 2, 12), 100_000, "Pays the current statement"),
+                         line(Day(2027, 3, 15), 7_500, "Pays the statement closing Sat Feb 20")], "\(jan22)")
+
+        let payment = Transaction(accountID: UUID(), date: Day(2027, 1, 10), payee: "Payment", amount: 60_000)
+        let (_, _, paidUp) = paid(today: Day(2027, 1, 12), [payment])
+        expect(paidUp == [line(Day(2027, 2, 12), 40_000, "Pays the statement closing Wed Jan 20")], "\(paidUp)")
     }
 
     /// Known difference, see #191: a card's credits never reduce what the forecast pays it.
