@@ -322,6 +322,24 @@ struct BudgetPlanChecks {
         expect(s2.contains { $0.id == h2.groceries } && !s2.contains { $0.id == food2 }, "\(s2.map(\.category.name))")
     }
 
+    /// Building a budget with a cushion, when there's no Cushion category yet, adds one planned from the chosen month
+    /// on, like the other plans: the months before it plan nothing for it (#171).
+    func buildingANewCushion() {
+        var h = household()
+        let nov = Day(2026, 11, 1), jan = Day(2027, 1, 1)
+        expect(!h.data.categories.contains { $0.name == "Cushion" }, "no Cushion to start with")
+        let s = BudgetEngine.suggestions(h.data, projection: ProjectionEngine.project(h.data, today: today), month: today)
+        BudgetEngine.apply(s.map { ($0, $0.typical) }, cushion: 15_000, from: today, to: &h.data)
+        guard let c = h.data.categories.first(where: { $0.name == "Cushion" && $0.parentID == nil }) else {
+            return expect(false, "Build added a Cushion")
+        }
+        expect(h.data.planned(c, in: nov) == 0 && h.data.planned(c, in: today) == 15_000 && h.data.planned(c, in: jan) == 15_000,
+               "planned \(h.data.planned(c, in: nov)), \(h.data.planned(c, in: today)), \(h.data.planned(c, in: jan))")
+        expect(c.budgetKind == .dayToDay, "the Cushion is day to day")
+        expect(!month(h, nov).inBudget.contains { $0.id == c.id }, "November has no Cushion plan")
+        expect(month(h).inBudget.first { $0.id == c.id }?.planned == 15_000, "December plans the cushion")
+    }
+
     /// Only the part of a split transaction with no category needs one.
     func partlyFiled() {
         var h = household()
