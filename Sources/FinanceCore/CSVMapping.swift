@@ -69,6 +69,9 @@ public struct CSVMapping: Codable, Hashable, Sendable {
         return abs(received) - abs(paid)
     }
 
+    /// What separates a date's numbers, or a time from it: a cell of digits and these is written as a date.
+    static let dateMarks: Set<Character> = ["/", "-", ".", " ", ":", "T"]
+
     /// The file's rows, when it's laid out the way this mapping says. Nil when it isn't: the header differs, the
     /// rows have a different number of columns, or too few of them read as a date and an amount. Throws when it is
     /// laid out that way but a row with an amount is dated on a day that doesn't exist.
@@ -88,10 +91,13 @@ public struct CSVMapping: Codable, Hashable, Sendable {
         var misdated: ImportError?
         for (n, row) in table.enumerated() where row.count >= 3 {
             guard let day = CSVText.day(cell(row, date), order: dateOrder) else {
-                // A row with an amount whose date is missing, or isn't a day that exists. It doesn't count against
-                // the layout; once the layout is known to fit, the file is refused for it.
+                // A row whose date is missing, or written as a date but not a day that exists. With an amount, it
+                // doesn't count against the layout; once the layout is known to fit, the file is refused for it.
                 let written = cell(row, date)
-                if written.isEmpty || written.contains(where: \.isNumber), value(row) != nil, header != nil || (row.count <= width && row.count > reach) {
+                let meant = !written.isEmpty && written.allSatisfy { $0.isNumber || CSVMapping.dateMarks.contains($0) }
+                // With no header, a row like that of another width is laid out some other way, as a dated one is.
+                if header == nil, meant, row.count > width || row.count <= reach { return nil }
+                if written.isEmpty || meant, value(row) != nil, header != nil || (row.count <= width && row.count > reach) {
                     misdated = misdated ?? .notADate(row: "Row \(above + n + 1)", date: written)
                 } else {
                     looked += 1
@@ -123,6 +129,8 @@ public struct CSVMapping: Codable, Hashable, Sendable {
                                  amount: cents, balance: owing))
             widest = max(widest, row.count)
         }
+        // A file under the layout's own headings is laid out this way even when none of its rows has a real date.
+        if let misdated, header != nil, out.isEmpty { throw misdated }
         guard !out.isEmpty, out.count * 5 >= looked * 4 else { return nil }
         if header == nil, widest != width { return nil }
         if let misdated { throw misdated }

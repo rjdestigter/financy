@@ -156,6 +156,7 @@ run("BankFileDateChecks.impossibleDatesAreRefused") { BankFileDateChecks().impos
 run("BankFileDateChecks.ofxOtherDates") { BankFileDateChecks().ofxOtherDates() }
 run("BankFileDateChecks.realDatesStillRead") { try BankFileDateChecks().realDatesStillRead() }
 run("BankFileDateChecks.refusedFileChangesNothing") { BankFileDateChecks().refusedFileChangesNothing() }
+run("BankFileDateChecks.keptLayoutEdges") { try BankFileDateChecks().keptLayoutEdges() }
 run("BankFileDateChecks.refusalWording") { BankFileDateChecks().refusalWording() }
 run("DemoCardChecks.visaOwesItsStatementAndSince") { DemoCardChecks().visaOwesItsStatementAndSince() }
 run("DemoCardChecks.cardsOweTheirEntries") { DemoCardChecks().cardsOweTheirEntries() }

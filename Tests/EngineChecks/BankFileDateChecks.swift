@@ -113,6 +113,25 @@ struct BankFileDateChecks {
         expect(built.files.first?.problem != nil && built.data.transactions.isEmpty, "\(String(describing: built.files.first?.problem))")
     }
 
+    /// A layout kept with an account: a misdated row of another width in a file with no headings means the file is
+    /// laid out some other way (nil), never that the row is passed over. Under the layout's own headings, a file
+    /// whose every row is misdated is still refused rather than left to be guessed again.
+    func keptLayoutEdges() throws {
+        let plain = CSVChecks().chequingNoHeader
+        guard let noHeader = CSVMapping.guess(plain)?.mapping, let headed = CSVMapping.guess(guessed("2026-12-03"))?.mapping else {
+            expect(false, "no layouts"); return
+        }
+        let wideFile = plain + "\n11/31/2026,REFUND,,25.00,1638.13,EXTRA\n"
+        let wide = refusal { try noHeader.rows(from: wideFile) as Any }
+        let wideRows = try noHeader.rows(from: wideFile)
+        expect(wide == nil && wideRows == nil, "\(String(describing: wide)) \(String(describing: wideRows?.count))")
+        let fits = refusal { try noHeader.rows(from: plain + "\n11/31/2026,REFUND,,25.00,1638.13\n") as Any }
+        expect(fits?.row == "Row 6" && fits?.date == "11/31/2026", "\(String(describing: fits))")
+        let allBad = "Date,Description,Amount,Balance\n2026-11-31,CORNER BAKERY,-42.00,1588.12\n2026-02-30,BOOK NOOK,-17.50,1570.62\n"
+        let r = refusal { try headed.rows(from: allBad) as Any }
+        expect(r?.row == "Row 2" && r?.date == "2026-11-31", "\(String(describing: r))")
+    }
+
     /// Wording: the refusal names the row and the date as the file writes it.
     func refusalWording() {
         let said = ImportError.notADate(row: "Row 3", date: "11/31/2026").localizedDescription
