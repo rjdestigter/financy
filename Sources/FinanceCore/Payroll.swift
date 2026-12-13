@@ -263,10 +263,12 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
 
     /// Learns the salary and RRSP rates from the newest statement with regular pay. A bonus or back pay isn't part of
     /// the salary. RRSP taken off one is in the same line as the rest, so a statement without any sets the rates, when
-    /// there is one.
-    public mutating func learn() {
+    /// there is one. `recorded` are the raises you'd recorded before the statement came in (`raises` then): salary
+    /// changes after it that aren't one of them, such as the gross set for a job before its first statement, go.
+    public mutating func learn(keeping recorded: [SalaryStep]? = nil) {
         let paid = statements.filter { $0.regularGross > 0 }.sorted { $0.payDate > $1.payDate }
         guard let s = paid.first else { return }
+        if let recorded { salary.removeAll { $0.from > s.payDate && !recorded.contains($0) } }
         let regular = s.regularGross
         if gross(on: s.payDate) != regular {
             // Raises recorded for after it stay: a statement from on or after one's day takes over from it.

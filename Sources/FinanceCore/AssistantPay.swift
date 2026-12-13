@@ -123,6 +123,7 @@ extension AppData {
         var s = s
         var replaced = false
         updateJob(j) { p in
+            let recorded = p.raises
             if let old = p.statements.firstIndex(where: { $0.payDate == s.payDate }) {
                 replaced = true
                 let was = p.statements[old]
@@ -135,7 +136,7 @@ extension AppData {
                 p.statements.append(s)
                 p.statements.sort { $0.payDate < $1.payDate }
             }
-            p.learn()
+            p.learn(keeping: recorded)
         }
         applyPayStatements()
         let ruleID = jobs[j].ruleID

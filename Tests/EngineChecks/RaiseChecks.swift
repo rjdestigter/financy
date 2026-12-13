@@ -98,6 +98,21 @@ struct RaiseChecks {
         expect(gross(d, near: Day(2027, 1, 15)) == 412_000, "January's raise before it: \(gross(d, near: Day(2027, 1, 15)) ?? 0)")
     }
 
+    /// The gross set for a job before its first statement isn't a raise: a statement from before that day takes over
+    /// from it, and raises recorded on top of it stay.
+    func firstStatementReplacesTheGrossSet() throws {
+        var d = Seed.blank(today: today)
+        let rule = RecurringRule(name: employer, direction: .income, amount: .fixed(300_000),
+                                 schedule: Schedule(.twiceMonthly(.day(15), .last), start: Day(2026, 1, 1)), accountID: d.accounts[0].id)
+        d.rules.append(rule)
+        d.addJob(PayrollProfile(employer: employer, ruleID: rule.id, periodsPerYear: 24, salary: [SalaryStep(from: today, gross: 400_000)]))
+        d.updateJob(0) { $0.recordRaise(from: Day(2027, 6, 1), gross: 450_000) }
+        try d.filePayStatement(statement(Day(2026, 11, 30), gross: 430_000), employer: employer)
+        let p = d.payroll!
+        expect(p.raises == [SalaryStep(from: Day(2027, 6, 1), gross: 450_000)], "only the raise you recorded: \(p.raises)")
+        expect(gross(d, near: Day(2026, 12, 15)) == 430_000 && gross(d, near: Day(2027, 6, 15)) == 450_000, "the statement's gross, then the raise: \(p.salary)")
+    }
+
     /// No salary to raise from (a job whose only statement is a bonus): nothing is recorded.
     func needsASalary() {
         var job = PayrollProfile(employer: employer, periodsPerYear: 24)
