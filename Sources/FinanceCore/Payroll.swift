@@ -187,10 +187,12 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
     public func forecastGross(on d: Day, startsOn: Day? = nil) -> Cents { forecastSalary(on: d, startsOn: startsOn).gross }
 
     /// The same, with where it comes from: the salary as set (`base`, from `set`) and how many raises are on it.
+    /// Before a raise you've recorded, pays stay at the salary they're on: the one you know of takes the place of the
+    /// yearly ones expected until it. From it, the yearly raise goes on.
     func forecastSalary(on d: Day, startsOn: Day? = nil) -> (gross: Cents, base: Cents, set: Day?, raises: Int) {
         let base = gross(on: d)
         let set = salary.sorted { $0.from < $1.from }.last { $0.from <= d }?.from ?? salary.first?.from
-        guard let raise = yearlyRaise, raise != 0 else { return (base, base, set, 0) }
+        guard let raise = yearlyRaise, raise != 0, !salary.contains(where: { $0.from > d }) else { return (base, base, set, 0) }
         let start = set ?? d
         let from = max(start, startsOn ?? start)
         let month = min(max(raiseMonth ?? 1, 1), 12)
@@ -200,6 +202,42 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
             if r > from && r <= d { n += 1 }
         }
         return (n == 0 ? base : Cents((Double(base) * pow(1 + raise, Double(n))).rounded()), base, set, n)
+    }
+
+    /// Where what's known of the salary ends and raises you've recorded begin: the newest statement with regular pay,
+    /// or for a job without statements the gross set for it.
+    public var salaryKnownOn: Day? {
+        statements.filter { $0.regularGross > 0 }.map(\.payDate).max() ?? salary.map(\.from).min()
+    }
+
+    /// Raises you've recorded: salary changes after the newest statement with regular pay (for a job without
+    /// statements, after the gross set for it), oldest first. A statement from on or after one's day takes over from it.
+    public var raises: [SalaryStep] {
+        guard let known = salaryKnownOn else { return [] }
+        return salary.filter { $0.from > known }.sorted { $0.from < $1.from }
+    }
+
+    /// Records a raise: the gross a pay from the day it takes effect. One already on that day is replaced. A day on or
+    /// before what's known of the salary isn't a raise to record: a statement from then says what it was.
+    @discardableResult
+    public mutating func recordRaise(from day: Day, gross: Cents) -> Bool {
+        guard gross > 0, let known = salaryKnownOn, day > known else { return false }
+        salary.removeAll { $0.from == day }
+        salary.append(SalaryStep(from: day, gross: gross))
+        salary.sort { $0.from < $1.from }
+        return true
+    }
+
+    public mutating func removeRaise(from day: Day) {
+        guard let known = salaryKnownOn, day > known else { return }
+        salary.removeAll { $0.from == day }
+    }
+
+    /// Sets the gross a pay of a job without statements, from today: what it was paid before goes, raises you've
+    /// recorded for later stay.
+    public mutating func setGross(_ gross: Cents, today: Day) {
+        salary.removeAll { $0.from <= today }
+        salary.insert(SalaryStep(from: today, gross: gross), at: 0)
     }
 
     /// The statement for a pay day: on it, or within a few days (a pay moved off a weekend). `taken` are other pay
@@ -216,7 +254,8 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
         guard let s = paid.first else { return }
         let regular = s.regularGross
         if gross(on: s.payDate) != regular {
-            salary.removeAll { $0.from >= s.payDate }
+            // Raises recorded for after it stay: a statement from on or after one's day takes over from it.
+            salary.removeAll { $0.from == s.payDate }
             salary.append(SalaryStep(from: s.payDate, gross: regular))
             salary.sort { $0.from < $1.from }
         }
@@ -729,6 +768,8 @@ public enum PayrollEngine {
                 if none { l.note = "the gross set for this job" }
                 else if let set = f.salary.set, p.statements.contains(where: { $0.payDate == set && $0.regularGross > 0 }) {
                     l.note = "salary on your \(set.medium) statement"
+                } else if let set = f.salary.set, p.raises.contains(where: { $0.from == set }) {
+                    l.note = "the raise you recorded from \(set.medium)"
                 } else { l.note = "salary" + (f.salary.set.map { " from \($0.medium)" } ?? "") }
                 if f.salary.raises > 0, let raise = p.yearlyRaise {
                     let month = Day(2000, min(max(p.raiseMonth ?? 1, 1), 12), 1).monthName

@@ -269,6 +269,10 @@ run("PayWorkingChecks.quebecEmployer") { PayWorkingChecks().quebecEmployer() }
 run("PayWorkingChecks.smallPay") { PayWorkingChecks().smallPay() }
 run("PayWorkingChecks.exactRates") { PayWorkingChecks().exactRates() }
 run("PayWorkingChecks.ontarioSurtax") { PayWorkingChecks().ontarioSurtax() }
+run("RaiseChecks.recordsOnlyAfterTheStatements") { RaiseChecks().recordsOnlyAfterTheStatements() }
+run("RaiseChecks.forecastFromTheRaise") { RaiseChecks().forecastFromTheRaise() }
+run("RaiseChecks.statementsTakeOver") { try RaiseChecks().statementsTakeOver() }
+run("RaiseChecks.grossSetKeepsRaises") { RaiseChecks().grossSetKeepsRaises() }
 run("PayProvinceChecks.quebecLinesFit") { try PayProvinceChecks().quebecLinesFit() }
 run("PayProvinceChecks.qpipStopsAtItsMaximum") { try PayProvinceChecks().qpipStopsAtItsMaximum() }
 run("PayProvinceChecks.employerMatchInFrench") { try PayProvinceChecks().employerMatchInFrench() }

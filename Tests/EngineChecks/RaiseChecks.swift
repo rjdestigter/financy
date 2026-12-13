@@ -1,0 +1,96 @@
+import Foundation
+import FinanceCore
+
+/// Raises you record on Pay: the gross a pay from the day each takes effect, kept until a statement from then on takes
+/// over. Made-up figures throughout (the jobs built here).
+struct RaiseChecks {
+    let today = Day(2026, 12, 5)
+    let employer = "Harbour Design"
+
+    func statement(_ day: Day, gross: Cents) -> PayStatement {
+        var s = PayStatement(payDate: day, items: [PayItem(name: "Regular", kind: .earning, amount: gross),
+                                                   PayItem(name: "Income tax", kind: .incomeTax, amount: gross * 15 / 100),
+                                                   PayItem(name: "CPP", kind: .cpp, amount: gross * 5 / 100),
+                                                   PayItem(name: "EI", kind: .ei, amount: gross * 16 / 1000)], net: 0)
+        s.net = s.computedNet
+        return s
+    }
+
+    /// A job paid twice a month, with a Nov 30 statement at $4,000 and a 3% raise expected each January.
+    func household() -> AppData {
+        var d = Seed.blank(today: today)
+        d.settings.home = .alberta
+        let rule = RecurringRule(name: employer, direction: .income, amount: .fixed(300_000),
+                                 schedule: Schedule(.twiceMonthly(.day(15), .last), start: Day(2026, 1, 1)), accountID: d.accounts[0].id)
+        d.rules.append(rule)
+        var job = PayrollProfile(employer: employer, ruleID: rule.id, periodsPerYear: 24, statements: [statement(Day(2026, 11, 30), gross: 400_000)])
+        job.learn()
+        job.yearlyRaise = 0.03
+        d.addJob(job)
+        return d
+    }
+
+    /// The forecast pay's gross on or just after a pay day (one on a weekend moves).
+    func gross(_ d: AppData, near day: Day) -> Cents? {
+        d.allPays(of: d.payroll!, through: day.adding(days: 10)).filter { !$0.isStatement && abs($0.pay.payDate.days(until: day)) <= 3 }.first?.pay.gross
+    }
+
+    /// A raise is from a day after the newest statement, at a gross above nothing; one on the same day is replaced.
+    func recordsOnlyAfterTheStatements() {
+        var d = household()
+        var results: [Bool] = []
+        d.updateJob(0) { p in
+            results = [p.recordRaise(from: Day(2026, 11, 30), gross: 420_000), p.recordRaise(from: Day(2026, 11, 1), gross: 420_000),
+                       p.recordRaise(from: Day(2027, 3, 1), gross: 0), p.recordRaise(from: Day(2027, 3, 1), gross: 415_000),
+                       p.recordRaise(from: Day(2027, 3, 1), gross: 420_000)]
+        }
+        expect(results == [false, false, false, true, true], "refused on or before the statement, or at nothing: \(results)")
+        expect(d.payroll!.raises == [SalaryStep(from: Day(2027, 3, 1), gross: 420_000)], "one raise, the second replacing the first: \(d.payroll!.raises)")
+    }
+
+    /// Before the raise, pays stay at the statement's gross: the raise takes the place of January's expected one. From it,
+    /// its gross; the January after, the yearly raise on it.
+    func forecastFromTheRaise() {
+        var d = household()
+        expect(gross(d, near: Day(2027, 1, 15)) == 412_000, "without a raise recorded, January's expected one")
+        d.updateJob(0) { $0.recordRaise(from: Day(2027, 3, 1), gross: 420_000) }
+        expect(gross(d, near: Day(2027, 1, 15)) == 400_000 && gross(d, near: Day(2027, 2, 26)) == 400_000, "before the raise: the statement's gross")
+        expect(gross(d, near: Day(2027, 3, 15)) == 420_000 && gross(d, near: Day(2027, 12, 31)) == 420_000, "from the raise: its gross")
+        expect(gross(d, near: Day(2028, 1, 14)) == 432_600, "the January after: 3% on it, \(gross(d, near: Day(2028, 1, 14)) ?? 0)")
+        let w = d.payWorking(of: d.payroll!, scheduled: Day(2027, 3, 15))
+        expect(w?.lines.first { $0.kind == .earning }?.note == "the raise you recorded from Mar 1, 2027", w?.lines.first { $0.kind == .earning }?.note ?? "no stub")
+        d.updateJob(0) { $0.removeRaise(from: Day(2027, 3, 1)) }
+        expect(d.payroll!.raises.isEmpty && gross(d, near: Day(2027, 3, 15)) == 412_000, "removed: back to the expected raise")
+    }
+
+    /// A statement from before the raise's day leaves it, whatever its gross; one from on or after it takes over, at the
+    /// gross it shows.
+    func statementsTakeOver() throws {
+        var d = household()
+        d.updateJob(0) { $0.recordRaise(from: Day(2027, 3, 1), gross: 420_000) }
+        try d.filePayStatement(statement(Day(2026, 12, 15), gross: 400_000), employer: employer)
+        expect(d.payroll!.raises.map(\.from) == [Day(2027, 3, 1)], "a statement the same as before leaves it")
+        try d.filePayStatement(statement(Day(2026, 12, 31), gross: 405_000), employer: employer)
+        expect(d.payroll!.raises.map(\.from) == [Day(2027, 3, 1)] && gross(d, near: Day(2027, 1, 15)) == 405_000,
+               "a new gross before the raise leaves it: \(d.payroll!.salary)")
+        expect(gross(d, near: Day(2027, 3, 15)) == 420_000, "and the raise still sets the pays from its day")
+        try d.filePayStatement(statement(Day(2027, 3, 15), gross: 418_000), employer: employer)
+        expect(d.payroll!.raises.isEmpty && d.payroll!.gross(on: Day(2027, 3, 15)) == 418_000, "the statement on the raise's pay takes over")
+        expect(gross(d, near: Day(2027, 3, 31)) == 418_000, "the pays after it at the statement's gross")
+    }
+
+    /// The gross set for a job without statements is from today: raises recorded for later stay.
+    func grossSetKeepsRaises() {
+        var d = Seed.blank(today: today)
+        let rule = RecurringRule(name: "Northwind Logistics", direction: .income, amount: .fixed(300_000),
+                                 schedule: Schedule(.twiceMonthly(.day(15), .last), start: Day(2026, 1, 1)), accountID: d.accounts[0].id)
+        d.rules.append(rule)
+        d.addJob(PayrollProfile(employer: "Northwind Logistics", ruleID: rule.id, periodsPerYear: 24, salary: [SalaryStep(from: Day(2026, 6, 1), gross: 400_000)]))
+        var recorded = false
+        d.updateJob(0) { recorded = $0.recordRaise(from: Day(2027, 6, 1), gross: 440_000) }
+        d.updateJob(0) { $0.setGross(410_000, today: today) }
+        let p = d.payroll!
+        expect(recorded && p.raises == [SalaryStep(from: Day(2027, 6, 1), gross: 440_000)], "the raise stays: \(p.salary)")
+        expect(p.gross(on: today) == 410_000 && p.salary.count == 2, "the gross set from today, the old one gone: \(p.salary)")
+    }
+}
