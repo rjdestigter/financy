@@ -528,6 +528,11 @@ run("SettlementChecks.sumOfAccounts") { SettlementChecks().sumOfAccounts() }
 run("SettlementChecks.replay1") { SettlementChecks().replay(part: 1) }
 run("SettlementChecks.replay2") { SettlementChecks().replay(part: 2) }
 run("SettlementChecks.replay3") { SettlementChecks().replay(part: 3) }
+run("DeleteItemChecks.deletingOffersItAgain") { DeleteItemChecks().deletingOffersItAgain() }
+run("DeleteItemChecks.paymentsKeepTheirFigures") { DeleteItemChecks().paymentsKeepTheirFigures() }
+run("DeleteItemChecks.otherItemsKeepTheirMatches") { DeleteItemChecks().otherItemsKeepTheirMatches() }
+run("DeleteItemChecks.pausingOrEndingKeepsLinks") { DeleteItemChecks().pausingOrEndingKeepsLinks() }
+run("DeleteItemChecks.undoBringsTheLinksBack") { DeleteItemChecks().undoBringsTheLinksBack() }
 run("ScheduleChangeChecks.dayChangedAfterPaying") { ScheduleChangeChecks().dayChangedAfterPaying() }
 run("ScheduleChangeChecks.recordsItselfOnce") { ScheduleChangeChecks().recordsItselfOnce() }
 run("ScheduleChangeChecks.skipsMoveOldPaymentsStay") { ScheduleChangeChecks().skipsMoveOldPaymentsStay() }
