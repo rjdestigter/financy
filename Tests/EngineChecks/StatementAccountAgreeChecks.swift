@@ -307,5 +307,11 @@ struct StatementAccountAgreeChecks {
         expect(byAssistant(infinite.read(name: "Visa", lastDigits: "9999"), into: data) == .asks)
         expect(byAssistant(infinite.read(name: "Visa", lastDigits: "5560"), into: data) == .into("Visa"))
 
+        // A name whose digits are out of date: "Visa ••7788" now goes by 5560. The statement ending in 7788 is still
+        // the Visa Infinite's, not brought back to the account its old name points at.
+        var renumbered = try made([("Visa ••7788", "creditCard", "7788"), ("Visa Infinite", "creditCard", "1111")])
+        renumbered.accounts[0].importKey = "5560"
+        renumbered.accounts[1].importKey = "7788"
+        expect(byAssistant(infinite.read(name: "Visa ••7788", lastDigits: "7788"), into: renumbered) == .into("Visa Infinite"))
     }
 }

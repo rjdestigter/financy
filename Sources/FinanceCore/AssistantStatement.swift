@@ -141,8 +141,10 @@ extension AppData {
                 throw AssistantError("\(found.name) is \(found.kind.label.lowercased()) in the app, not \(kind.label.lowercased()). Give the kind it has, or another name if this is a different account. Nothing was added.")
             }
             // Its number ends in other digits: the digits say which account it is, as a bank's file would.
-            if let digits, let own = AppData.ending(found.importKey) ?? AppData.ending(found.name), own != digits {
-                let near = accounts.filter { $0.kind == kind && ends($0, in: digits) }
+            func number(_ a: Account) -> String? { AppData.ending(a.importKey) ?? AppData.ending(a.name) }
+            if let digits, let own = number(found), own != digits {
+                // By the number each account goes by, so a name's old digits can't bring this one back.
+                let near = accounts.filter { $0.id != found.id && $0.kind == kind && number($0) == digits }
                 if near.count == 1 { return near[0] }
                 throw AssistantError("\(found.name)'s number ends in \(own) in the app, not \(digits). Check the digits; "
                     + "if it's another account, give it a name of its own in `\(nameField)`. Nothing was added.")
