@@ -377,7 +377,7 @@ public enum Importer {
         let typed = Array(data.transactions.enumerated().filter { $0.element.isManual })
         let byKey = Dictionary(grouping: typed) { Key(account: $0.element.accountID, amount: $0.element.amount) }
         func names(_ m: Transaction, _ text: String) -> Bool {
-            let words = [m.payee] + (data.rule(m.ruleID)?.matchText ?? [])
+            let words = [m.payee] + matchText(of: m.ruleID, in: data)
             return words.contains { !$0.isEmpty && text.localizedCaseInsensitiveContains($0) }
         }
         var options: [(days: Int, unnamed: Bool, row: Int, entry: Int)] = []
@@ -394,6 +394,16 @@ public enum Importer {
             taken.insert(o.entry)
         }
         return out
+    }
+
+    /// The words a statement row is matched to a scheduled item by: a recurring item's, or the mortgage's payment or
+    /// extra payment's, as `match` reads them.
+    static func matchText(of item: UUID?, in data: AppData) -> [String] {
+        guard let item else { return [] }
+        if let r = data.rule(item) { return r.matchText }
+        guard let m = data.mortgage else { return [] }
+        if item == m.paymentRuleID { return m.paymentMatchText }
+        return m.extras.first { $0.id == item }?.matchText ?? []
     }
 
     /// The account each account name in these rows goes to: the one whose import key it carries, the longer key first,

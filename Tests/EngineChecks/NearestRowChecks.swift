@@ -51,6 +51,19 @@ struct NearestRowChecks {
                "\(s.seen(d.transactions))")
     }
 
+    /// The mortgage payment marked paid on 1 Dec, then rows 3 days either side: the one the mortgage's match text
+    /// names (4 Dec) replaces it, not the earlier e-transfer.
+    func mortgageTextWinsATie() {
+        let due = Day(2026, 12, 1)
+        var (d, _, _, cfg) = s.mortgage()
+        s.markPaid(s.forecast(d, due).items.first { $0.source == .mortgagePayment && $0.nominal == due }, &d, today: due)
+        let out = s.importRows([s.row(Day(2026, 11, 28), "E-TRANSFER", -160_000, index: 1),
+                                s.row(Day(2026, 12, 4), "TRANSFER OUT TO LOAN", -160_000, index: 0)], &d, today: Day(2026, 12, 5))
+        let mine = d.transactions.filter { $0.ruleID == cfg.paymentRuleID && $0.fulfills == due }
+        expect(out.replacedManual == 1 && mine.count == 1 && mine.first?.date == Day(2026, 12, 4) && mine.first?.isManual == false,
+               "\(s.seen(d.transactions))")
+    }
+
     /// The issue's second example: $64.20 at the farmers market on 9 Dec under Groceries, with a memo and a receipt.
     /// A $64.20 hardware store row on 3 Dec doesn't take them from the 9 Dec farmers market row.
     func earlierRowLeavesTypedIn() {
