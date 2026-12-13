@@ -210,6 +210,8 @@ struct PayStubView<Math: View>: View {
                 // Rounded as it moves rather than with a step, which would draw a tick mark at every one.
                 let unit = range >= 10_000 ? 500.0 : 100.0
                 Slider(value: Binding(get: { whatIfState.wrappedValue }, set: { whatIfState.wrappedValue = ($0 / unit).rounded() * unit }), in: -range...range)
+                    .accessibilityLabel("More RRSP or a raise")
+                    .accessibilityValue(what.change < 0 ? "\(m(what.change)) more RRSP a year" : what.change > 0 ? "A \(m(what.change)) raise a year" : "No change")
                 Text("A raise").font(Typo.secondary).foregroundStyle(Palette.mute)
                 if what.change != 0 { LinkButton(title: "Reset") { whatIfState.wrappedValue = 0 } }
             }
@@ -428,6 +430,12 @@ struct TaxStairs: View {
                         .onEnded { _ in pinchFrom = nil })
                     .onTapGesture(count: 2) { zoom = nil }
                     .help("Drag across the steps, or pinch, to zoom in; double-click to zoom out")
+                    // What's drawn isn't read out: each step, as pointing at it says.
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Tax on each dollar of your year")
+                    .accessibilityChildren {
+                        ForEach(Array(steps.filter { $0.from < max(taxable, now) }.enumerated()), id: \.offset) { _, s in Text(summary(s)) }
+                    }
             }
             HStack {
                 Text("Drag across the steps to zoom in").font(Typo.label).foregroundStyle(Palette.faint)
@@ -458,9 +466,19 @@ struct TaxStairs: View {
     }
 
     var readout: String {
-        func m(_ d: Double) -> String { Money.format(PayrollEngine.c(d), decimals: false) }
-        guard let s = hovered else { return "Your \(m(now)) taxed: \(m(yearTax)) income tax for the year" }
-        let e = min(s.to, max(taxable, now))
+        guard let s = hovered else {
+            // Past the year's income the dollars are a raise's, some of which isn't taxed (enhanced CPP), so no total of them.
+            return change > 0 ? "With the raise: \(Self.m(yearTax)) income tax for the year"
+                : "Your \(Self.m(now)) taxed: \(Self.m(yearTax)) income tax for the year"
+        }
+        return summary(s)
+    }
+
+    static func m(_ d: Double) -> String { Money.format(PayrollEngine.c(d), decimals: false) }
+
+    /// A step's range, rate and tax, up to the year's income with the change.
+    func summary(_ s: PayStory.TaxStep) -> String {
+        let e = min(s.to, max(taxable, now)), m = Self.m
         return s.rate == 0 ? "Your first \(m(e)): no income tax" : "\(m(s.from)) to \(m(e)): \(Self.cents(s.rate)) on each dollar, \(m((e - s.from) * s.rate)) tax"
     }
 
@@ -485,7 +503,9 @@ struct TaxStairs: View {
         var v = (d0 / step).rounded(.up) * step
         while v <= d1 + 0.5 {
             ctx.stroke(Path { $0.move(to: CGPoint(x: x(v), y: base)); $0.addLine(to: CGPoint(x: x(v), y: base + 4)) }, with: .color(Palette.faint))
-            let text = v == 0 ? "$0" : step >= 1_000 ? "$\(Int(v / 1_000))k" : Money.format(PayrollEngine.c(v), decimals: false)
+            // $12,500 is "$12.5k", not "$12k".
+            let k = v / 1_000
+            let text = v == 0 ? "$0" : step >= 1_000 ? (k == k.rounded() ? "$\(Int(k))k" : String(format: "$%.1fk", k)) : Self.m(v)
             // One at an edge is set inside it, so it isn't cut off.
             label(text, CGPoint(x: x(v), y: base + 6), x(v) > Self.left + w - 24 ? .topTrailing : x(v) < Self.left + 24 && v > 0 ? .topLeading : .top)
             v += step
