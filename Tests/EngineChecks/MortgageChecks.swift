@@ -11,8 +11,6 @@ import FinanceCore
 /// what's owed that day (owed × r × days, not compounded within the month) and is charged, rounded to the cent, on
 /// the next regular payment. Payments here are on the 1st and never move: the schedule keeps weekend dates.
 ///
-/// Known difference, pinned as it is today: a lump sum that pays it off (#180).
-///
 /// Rules already pinned elsewhere, so not copied here: the daily rate of the sample's 4.5% (`MortgageTests.dailyRate`),
 /// extra payments paying it off sooner (`MortgageTests.extrasPayOffEarlier`), the bank's own interest from a mortgage
 /// statement (`MortgageSplitTests.usesTheBanksNumbers`, `.skipsAGapInTheStatement`), marking a payment paid
@@ -64,6 +62,7 @@ struct MortgageChecks {
     func seen(_ r: MortgageRow?) -> String {
         r.map { "\($0.date) paid \($0.payment): interest \($0.interest), tax \($0.tax), principal \($0.principal), owed \($0.balance)" } ?? "no row"
     }
+    func isExtra(_ s: ProjectedItem.Source) -> Bool { if case .mortgageExtra = s { true } else { false } }
     func seen(_ lines: [LineItem]?) -> String { (lines ?? []).map { "\($0.name) \($0.amount)" }.joined(separator: ", ") }
 
     // MARK: - Regular payments
@@ -253,48 +252,110 @@ struct MortgageChecks {
         expect(t[3].lines == nil, "from another account: \(seen(t[3].lines))")
     }
 
-    // MARK: - Known difference
+    // MARK: - Paying it off with a lump sum
 
-    /// Known difference, see #180: a lump sum that pays it off charges no interest for the days since the last regular
-    /// payment, and on a payment day the forecast still takes that day's regular payment.
+    /// #180: a lump sum that pays it off charges the interest since the last regular payment, and on a payment day the
+    /// regular payment goes first, so the forecast's final payment is one the schedule really makes.
     ///
     /// On a payment day: $250,000.00 "Pay off" on 1 Jun 2027, with $198,035.54 owed after 1 May.
-    /// - Should be: June's interest is charged, 198,035.54 × r × 31 = 830.69 (as without the lump sum), with the $200.00
-    ///   tax, so chequing pays 198,035.54 + 830.69 + 200.00 = $199,066.23 that day, however it's split, and the Budget
-    ///   plans $830.69 interest for June. Total interest $4,066.23 (Feb–May's 3,235.54 plus 830.69).
-    /// - Today: the lump sum is $198,035.54 with no interest, and the forecast also takes the full $1,500.00 regular
-    ///   payment ($1,300.00 "principal" and $200.00 tax, no interest): $199,535.54 in all, $469.31 too much. The Budget
-    ///   plans $1,300.00 principal and no interest. Total interest $3,235.54.
+    /// - The regular payment as usual: interest 198,035.54 × r × 31 = $830.69, tax $200.00, principal $469.31, leaving
+    ///   $197,566.23; the lump sum pays that. Chequing pays 1,500.00 + 197,566.23 = $199,066.23 that day
+    ///   (198,035.54 + 830.69 + 200.00). The Budget plans June's $830.69 / $469.31 / $200.00. Total interest $4,066.23.
     ///
     /// Between payment days: $250,000.00 on 15 Mar 2027, with $198,994.93 owed after 1 Mar.
-    /// - Should be: 14 days' interest, 198,994.93 × r × 14 = 376.967… → $376.97, in the payoff. Total interest
-    ///   1,594.93 + 376.97 = $1,971.90.
-    /// - Today: the lump sum is $198,994.93 with no interest; total interest $1,594.93 (Feb's 838.93 and Mar's 756.00).
-    ///   No regular payment on 1 Apr, only the $200.00 tax: that part is right.
-    func knownDifferencePayoffByLumpSum() {
+    /// - 14 days' interest, 198,994.93 × r × 14 = 376.967… → $376.97, in the payoff: $199,371.90. Total interest
+    ///   1,594.93 + 376.97 = $1,971.90. No regular payment on 1 Apr, only the $200.00 tax.
+    func payoffByLumpSum() {
         // On a payment day.
         let h = household(extras: [extra("Pay off", 25_000_000, on: [Day(2027, 6, 1)])])
         let p = schedule(h.config)
         expect(p.payoffDate == Day(2027, 6, 1), "\(String(describing: p.payoffDate))")
+        let reg = regular(p, on: Day(2027, 6, 1))
+        expect(reg?.payment == 150_000 && reg?.interest == 83_069 && reg?.tax == 20_000 && reg?.principal == 46_931
+               && reg?.balance == 19_756_623, seen(reg))
         let off = p.rows.last
-        expect(off?.kind == .extra && off?.payment == 19_803_554 && off?.interest == 0 && off?.balance == 0, seen(off))
-        expect(regular(p, on: Day(2027, 6, 1)) == nil, "no regular row on 1 Jun")
-        expect(p.totalInterest == 323_554, "\(p.totalInterest), should be 406623")
+        expect(off?.kind == .extra && off?.payment == 19_756_623 && off?.interest == 0 && off?.balance == 0, seen(off))
+        expect(p.totalInterest == 406_623, "\(p.totalInterest)")
         let jun = forecast(h.data, months: 6).items.filter { $0.date == Day(2027, 6, 1) && $0.accountID == h.chequing }
-        let out = jun.reduce(0) { $0 - $1.amount }
-        expect(out == 19_953_554, "out of chequing on 1 Jun: \(out), should be 19906623")
-        let reg = jun.first { $0.source == .mortgagePayment }
-        expect(reg?.amount == -150_000 && seen(reg?.lines) == "Principal 130000, Property tax 20000", seen(reg?.lines))
+        expect(jun.reduce(0) { $0 - $1.amount } == 19_906_623, "out of chequing on 1 Jun: \(jun.map(\.amount))")
+        let final = jun.first { $0.source == .mortgagePayment }
+        expect(final?.amount == -150_000 && seen(final?.lines) == "Interest 83069, Principal 46931, Property tax 20000",
+               seen(final?.lines))
         let plan = h.data.mortgagePlan(from: Day(2027, 6, 1), through: Day(2027, 6, 30))
-        expect(plan == [h.principal: 130_000, h.tax: 20_000], "\(plan), should have 83069 interest")
+        expect(plan == [h.interest: 83_069, h.principal: 46_931, h.tax: 20_000], "\(plan)")
 
         // Between payment days.
         let b = household(extras: [extra("Pay off", 25_000_000, on: [Day(2027, 3, 15)])])
         let q = schedule(b.config)
-        expect(q.payoffDate == Day(2027, 3, 15) && q.rows.last?.payment == 19_899_493 && q.rows.last?.interest == 0,
-               seen(q.rows.last))
-        expect(q.totalInterest == 159_493, "\(q.totalInterest), should be 197190")
+        let last = q.rows.last
+        expect(q.payoffDate == Day(2027, 3, 15) && last?.kind == .extra && last?.payment == 19_937_190
+               && last?.interest == 37_697 && last?.principal == 19_899_493 && last?.balance == 0, seen(last))
+        expect(q.totalInterest == 197_190, "\(q.totalInterest)")
+        let mar = forecast(b.data, months: 6).items.filter { $0.date == Day(2027, 3, 15) && $0.accountID == b.chequing }
+        expect(mar.map(\.amount) == [-19_937_190], "\(mar.map(\.amount))")
         let apr = forecast(b.data, months: 6).items.filter { $0.source == .mortgagePayment && $0.date == Day(2027, 4, 1) }
         expect(apr.map { "\($0.name) \($0.amount)" } == ["Property tax -20000"], "\(apr.map { "\($0.name) \($0.amount)" })")
+        expect(b.data.mortgagePlan(from: Day(2027, 4, 1), through: Day(2027, 4, 30)).isEmpty, "nothing planned after payoff")
+    }
+
+    /// A negative extra payment charges no interest: it adds to what's owed, as before.
+    func negativeExtraChargesNoInterest() {
+        let neg = household(extras: [extra("Back", -10_000, on: [Day(2027, 1, 20)])])
+        let back = schedule(neg.config).rows.first { $0.kind == .extra }
+        expect(back?.interest == 0 && back?.principal == -10_000 && back?.balance == 20_010_000, seen(back))
+    }
+
+    /// Two payments moved onto the payoff day (Sat 9 and Sun 10 Jan 2027, both to Mon 11 Jan), with $150.00 owed at no
+    /// interest and $100.00 payments: the schedule pays $100.00 then $50.00, and the forecast and the Budget take the same.
+    func paymentsMovedOntoThePayoffDay() {
+        var h = household(owed: 15_000, payment: 10_000, tax: 0)
+        h.config.annualRate = 0
+        h.config.paymentSchedule = Schedule(.dates([Day(2027, 1, 9), Day(2027, 1, 10)]), shift: .after, start: Day(2027, 1, 9))
+        h.data.mortgage = h.config
+        let p = schedule(h.config)
+        expect(p.rows.map(\.payment) == [10_000, 5_000] && p.payoffDate == Day(2027, 1, 11), "\(p.rows.map(\.payment))")
+        let out = forecast(h.data).items.filter { $0.source == .mortgagePayment }.map { "\($0.date) \($0.amount)" }
+        expect(out == ["2027-01-11 -10000", "2027-01-11 -5000"], "\(out)")
+        let plan = h.data.mortgagePlan(from: Day(2027, 1, 1), through: Day(2027, 1, 31))
+        expect(plan == [h.principal: 15_000], "\(plan)")
+    }
+
+    /// Over the mortgage's whole life, what's paid is what was owed plus the interest charged plus the property tax, to
+    /// the cent: in the schedule (every row adds up, and the interest rows add to the total) and in what the forecast
+    /// takes from chequing up to the payoff day. With no lump sum, with one on a payment day, between payment days, and
+    /// one of $229.00 when $228.87 is owed with $0.59 interest: it pays the interest, and $0.46 is left for 1 Apr.
+    func paymentsAddUp() {
+        let small = small()
+        let cases: [(String, Household, Int)] = [
+            ("no lump sum, 30 years", household(), 0),
+            ("no lump sum", small, 9),
+            ("lump on a payment day", household(extras: [extra("Pay off", 25_000_000, on: [Day(2027, 6, 1)])]), 9),
+            ("lump between days", household(extras: [extra("Pay off", 25_000_000, on: [Day(2027, 3, 15)])]), 9),
+            ("lump on the small one", household(owed: 500_000, payment: 100_000, tax: 10_000,
+                                                extras: [extra("Pay off", 300_000, on: [Day(2027, 3, 20)])]), 9),
+            ("a lump short of owed + interest", household(owed: 500_000, payment: 100_000, tax: 10_000,
+                                                extras: [extra("Some", 300_000, on: [Day(2027, 2, 10)]),
+                                                         extra("Most", 22_900, on: [Day(2027, 3, 20)])]), 9),
+        ]
+        for (name, h, months) in cases {
+            let p = schedule(h.config)
+            let paid = p.rows.reduce(0) { $0 + $1.payment }
+            let interest = p.rows.reduce(0) { $0 + $1.interest }, tax = p.rows.reduce(0) { $0 + $1.tax }
+            let principal = p.rows.reduce(0) { $0 + $1.principal }
+            expect(p.payoffDate != nil && p.rows.last?.balance == 0, "\(name): paid off")
+            expect(p.rows.allSatisfy { $0.payment == $0.interest + $0.tax + $0.principal }, "\(name): each row adds up")
+            expect(principal == h.config.balance && interest == p.totalInterest && paid == h.config.balance + p.totalInterest + tax,
+                   "\(name): paid \(paid), owed \(h.config.balance) + interest \(p.totalInterest) + tax \(tax)")
+            if name.hasPrefix("a lump short") {
+                let short = p.rows.first { $0.date == Day(2027, 3, 20) }
+                expect(short?.payment == 22_900 && short?.interest == 59 && short?.balance == 46, "\(name): \(seen(short))")
+            }
+            guard months > 0, let payoff = p.payoffDate else { continue }
+            let out = forecast(h.data, months: months).items.filter {
+                $0.accountID == h.chequing && $0.date > h.config.balanceDate && $0.date <= payoff
+                    && ($0.source == .mortgagePayment || isExtra($0.source))
+            }.reduce(0) { $0 - $1.amount }
+            expect(out == paid, "\(name): forecast takes \(out), schedule \(paid)")
+        }
     }
 }

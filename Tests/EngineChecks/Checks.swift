@@ -92,8 +92,10 @@ struct MortgageTests {
         let p = MortgageEngine.project(m, calendar: BusinessCalendar(years: 2026...2060))
         let regular = p.rows.filter { $0.kind == .regular }.prefix(3)
         let expected: [Cents] = [15_773_318, 15_547_718, 15_319_370]   // Oct 1, Nov 1, Dec 1 balances
+        // Owed at the end of the day: Dec 1's extra payment comes after the regular one.
         for (row, b) in zip(regular, expected) {
-            expect(abs(row.balance - b) <= 10, "\(row.date): \(row.balance) vs \(b)")
+            let owed = p.rows.last { $0.date == row.date }!.balance
+            expect(abs(owed - b) <= 10, "\(row.date): \(owed) vs \(b)")
         }
     }
 
@@ -1148,8 +1150,10 @@ struct MortgageSplitTests {
     func pastPaymentsWorkBackFromTheBalance() {
         var m = history()
         let cal = BusinessCalendar(years: 2025...2028)
-        let rows = MortgageEngine.project(m, calendar: cal).rows.filter { $0.kind == .regular }
-        let dec = rows.first { $0.date == Day(2026, 12, 1) }!
+        let all = MortgageEngine.project(m, calendar: cal).rows
+        let rows = all.filter { $0.kind == .regular }
+        // Owed after everything on 1 Dec, the extra payment that follows the regular one included.
+        let dec = all.last { $0.date == Day(2026, 12, 1) }!
         m.balance = dec.balance
         m.balanceDate = dec.date
         let s = MortgageSplitter(m, transactions: [], calendar: cal)
