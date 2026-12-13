@@ -454,7 +454,8 @@ struct ReceiptChecks {
     /// - The morning receipt again at 08:12 with the bagel corrected to $3.02 and the coffee to $2.49: replaced.
     /// - The same coffee and bagel at 15:40 (a second, identical order): its own receipt, on the second row.
     /// - Without times, the same lines in another order or case: replaced. Other lines: its own.
-    /// - One with a time and one without, the same lines: replaced, as nothing tells them apart.
+    /// - One with a time and one without, the same lines: replaced, as nothing tells them apart. The copy kept has the
+    ///   time, so the same order at 15:40 after that is still its own.
     func sameReceiptOrAnotherPurchase() {
         var corrected = morning
         corrected.lines[0].amount = 2.49
@@ -482,6 +483,14 @@ struct ReceiptChecks {
         expect(seen(tx(h, first)?.lines) == "Large coffee 249, Bagel BLT 302, GST 27", seen(tx(h, first)?.lines))
         expect(h.data.addReceipt(again, fileName: "again.json") == .matched(second) && h.data.receipts?.count == 2)
         expect(bought("Large coffee", in: h).map(\.unitPrice) == [249, 239], "\(bought("Large coffee", in: h).map(\.unitPrice))")
+
+        // 08:12, read again without a time, then the same order at 15:40: the time is kept, so 15:40 takes row 2.
+        var k = household()
+        let k1 = row(&k, "TIM HORTONS #4410", -578, on: dec7)
+        let k2 = row(&k, "TIM HORTONS #4410", -578, on: dec7)
+        expect(k.data.addReceipt(morning, fileName: "morning.json") == .matched(k1))
+        expect(k.data.addReceipt(untimed, fileName: "rescan.json") == .updated(k1) && k.data.receipts?.first?.receipt.time == "08:12")
+        expect(k.data.addReceipt(again, fileName: "again.json") == .matched(k2) && k.data.receipts?.count == 2)
     }
 
     /// Money is conserved with two purchases alike: each row's lines cover it, and what counts by category across both

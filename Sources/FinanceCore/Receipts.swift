@@ -254,7 +254,10 @@ extension AppData {
         _ = lineItems(for: r)
         var list = receipts ?? []
         if let i = list.firstIndex(where: { $0.receipt.isSameReceipt(as: r) }) {
-            list[i].receipt = r; list[i].fileName = fileName
+            // A copy without the time keeps the one known, so a later order alike still tells them apart.
+            var copy = r
+            if copy.time == nil { copy.time = list[i].receipt.time }
+            list[i].receipt = copy; list[i].fileName = fileName
             receipts = list
             if let t = list[i].transactionID { apply(r, to: t) }
             return .updated(list[i].transactionID)
