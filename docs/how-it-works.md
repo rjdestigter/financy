@@ -44,9 +44,12 @@ Paths are from the repository's top folder.
     the bill once it's in, otherwise the estimate (`AppData.billPlan`). A payment you skipped isn't in it.
     Mortgage › Interest, Principal and Property tax are planned the same way, from each month's payment (`AppData.mortgagePlan`).
     Each category sits in one of three sections (`BudgetKind`, worked out by `AppData.budgetKind` unless you move it):
-    bills and fixed costs (planned from bills, the mortgage, your pay, or regular scheduled payments that make up most
-    of its budget), set aside (irregular categories), or day to day. A plan set on a day-to-day category keeps it
-    there, though what's scheduled in it now makes up most of the plan (`AppData.setBasePlan`). The Budget screen's
+    bills and fixed costs (planned from bills, the mortgage, your pay, or regular scheduled payments that make up three
+    quarters or more of its plan, or any at all with no plan), set aside (irregular categories), or day to day. A past
+    month judges that on the plan in place then (`standingPlan`), so a later plan doesn't move it; this month and later
+    judge it on today's plan. A plan for one month alone doesn't count. A plan set on a day-to-day category keeps it
+    there, though what's scheduled in it now makes up most of the plan (`AppData.setBasePlan`). Settings › Categories'
+    **Monthly budget** sets it the same way, from this month on (`AppData.setMonthlyBudget`). The Budget screen's
     **Add a category** adds one with its plan as one change (`AppData.addCategory(_:under:plan:from:)`), through
     `setBasePlan` from that month on, and refuses an empty name or one already in that group (`newCategoryProblem`). Scheduled transfers from chequing into savings
     or investments are set aside too, whatever they're filed under. What's coming in, less fixed costs and what's set
@@ -241,6 +244,11 @@ change to the days off (the province, in Settings or in the first-run setup, and
 payroll" boxes) goes through `AppData.changeDaysOff`. It moves each such item's payments as `changeSchedule` does,
 comparing its dates under the old days off and the new ones, and only those that stood for one of its old dates. Other
 items keep theirs: a day off moves their payment, not the date it stands for. Settings says what moved, with Undo.
+
+Deleting scheduled items goes through `AppData.deleteRules` (`DeleteItems.swift`), from the editor or several picked
+at once. The transactions matched to them stay, with their amounts, dates and categories, but lose the link (`ruleID`
+and `fulfills`), so they're open again: offered as a regular item, and free for another item to match. The banner
+says what was deleted, with Undo. Pausing or ending an item isn't deleting it, and keeps its links.
 
 ## Profiles
 
