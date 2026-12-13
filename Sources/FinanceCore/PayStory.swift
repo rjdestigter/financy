@@ -6,6 +6,8 @@ import Foundation
 public struct PayStory: Sendable {
     /// The pay's lines, how each is worked out, and the year's tax.
     public var working: ForecastWorking
+    /// The day the pay is scheduled for: what tells it apart from a pay moved onto the same day, or a bonus paid then.
+    public var scheduled: Day
     /// The newest statement with regular pay, which the salary and the deductions come from. Nil for a job without
     /// statements: its pay is worked out from the gross set for it.
     public var basedOn: Day?
@@ -111,8 +113,9 @@ extension AppData {
         let me = all.firstIndex { $0.scheduled == day && !$0.isStatement }
         let rest = me.map { all[($0 + 1)...].filter { $0.pay.payDate.year == pay.payDate.year }.map(\.pay) } ?? []
         let basedOn = p.statements.filter { $0.regularGross > 0 }.map(\.payDate).max()
-        return PayStory(working: w, basedOn: basedOn, previous: previous?.pay, previousIsEstimate: previous.map { !$0.isStatement } ?? false,
-                        changes: previous.map { PayrollEngine.changes(from: $0.pay, to: pay, rest: rest, p) } ?? [],
+        let start = rule(p.ruleID)?.schedule.start
+        return PayStory(working: w, scheduled: day, basedOn: basedOn, previous: previous?.pay, previousIsEstimate: previous.map { !$0.isStatement } ?? false,
+                        changes: previous.map { PayrollEngine.changes(from: $0.pay, to: pay, rest: rest, p, startsOn: start, quebec: w.employment == .quebec) } ?? [],
                         year: all.filter { $0.pay.payDate.year == pay.payDate.year },
                         nextYear: all.first { $0.pay.payDate.year == pay.payDate.year + 1 },
                         taxSteps: PayrollEngine.taxSteps(w),
@@ -128,13 +131,16 @@ extension PayrollEngine {
     /// Each is a difference of lines, so they add up to the change in net exactly; a cause is named only where it's
     /// certain.
     /// `rest`, the year's pays after this one, says whether this one finishes CPP or EI for the year: none of them takes any.
-    static func changes(from a: PayStatement, to b: PayStatement, rest: [PayStatement], _ p: PayrollProfile) -> [PayStory.Change] {
+    /// `startsOn` is the pay schedule's start, as the forecast has it; a Quebec job's pension is QPP.
+    static func changes(from a: PayStatement, to b: PayStatement, rest: [PayStatement], _ p: PayrollProfile,
+                        startsOn: Day? = nil, quebec: Bool = false) -> [PayStory.Change] {
+        let pension = quebec ? "QPP" : "CPP"
         var out: [PayStory.Change] = []
         func add(_ label: String, _ amount: Cents) { if amount != 0 { out.append(.init(label: label, amount: amount)) } }
         let newYear = b.payDate.year != a.payDate.year
         let gross = b.gross - a.gross
         if gross != 0 {
-            let now = p.forecastSalary(on: b.payDate), then = p.forecastSalary(on: a.payDate)
+            let now = p.forecastSalary(on: b.payDate, startsOn: startsOn), then = p.forecastSalary(on: a.payDate, startsOn: startsOn)
             // Only when both pays are just the salary: a bonus or overtime on either would be in the difference too.
             if gross > 0, let r = p.yearlyRaise, now.set == then.set, now.raises > then.raises, a.gross == then.gross, b.gross == now.gross {
                 add("Your \(pct(r)) raise", gross)
@@ -155,9 +161,9 @@ extension PayrollEngine {
         }
         // Both stopped in December and start again: the year before's maximums were reached.
         if newYear && took(a, .cpp) + took(a, .cpp2) == 0 && took(b, .cpp) > 0 && restarts(.ei) {
-            add("CPP and EI start again each January", -(cpp + ei))
+            add("\(pension) and EI start again each January", -(cpp + ei))
         } else {
-            add(cppLabel(a, b, finishes: finishes(.cpp), finishes2: finishes(.cpp2), done: done(.cpp), done2: done(.cpp2)), -cpp)
+            add(cppLabel(a, b, finishes: finishes(.cpp), finishes2: finishes(.cpp2), done: done(.cpp), done2: done(.cpp2), name: pension), -cpp)
             add(label("EI", .ei), -ei)
         }
         add(label("QPIP", .qpip), -qpip)
@@ -174,15 +180,20 @@ extension PayrollEngine {
         return out.sorted { abs($0.amount) > abs($1.amount) }
     }
 
-    static func cppLabel(_ a: PayStatement, _ b: PayStatement, finishes: Bool, finishes2: Bool, done: Bool, done2: Bool) -> String {
+    static func cppLabel(_ a: PayStatement, _ b: PayStatement, finishes: Bool, finishes2: Bool, done: Bool, done2: Bool,
+                         name: String = "CPP") -> String {
         let (c0, c1, s0, s1) = (a.total(.cpp), b.total(.cpp), a.total(.cpp2), b.total(.cpp2))
-        if b.payDate.year != a.payDate.year { return c0 + s0 == 0 && c1 > 0 ? "CPP starts again" : "CPP" }
-        if done { return s1 > 0 ? "CPP done; a second, smaller CPP amount starts" : "CPP done for the year" }
-        if finishes && c1 < c0 { return "CPP finishes this pay" }
-        if s0 == 0 && s1 > 0 { return "A second, smaller CPP amount starts" }
-        if done2 { return "The second CPP amount is done" }
-        if finishes2 && s1 < s0 { return "The second CPP amount finishes this pay" }
-        return "CPP"
+        if b.payDate.year != a.payDate.year { return c0 + s0 == 0 && c1 > 0 ? "\(name) starts again" : name }
+        if done {
+            // The second amount can start on the pay that finishes the first: then it goes on, it doesn't start.
+            return s1 == 0 ? "\(name) done for the year"
+                : s0 == 0 ? "\(name) done; a second, smaller \(name) amount starts" : "\(name) done; the second, smaller amount goes on"
+        }
+        if finishes && c1 < c0 { return "\(name) finishes this pay" }
+        if s0 == 0 && s1 > 0 { return "A second, smaller \(name) amount starts" }
+        if done2 { return "The second \(name) amount is done" }
+        if finishes2 && s1 < s0 { return "The second \(name) amount finishes this pay" }
+        return name
     }
 
     static func pct(_ r: Double) -> String { trimmed(r * 100, 2) + "%" }

@@ -90,13 +90,18 @@ struct PayStoryChecks {
         d.addJob(job)
         guard let story = d.payStory(of: d.payroll!, scheduled: Day(2027, 3, 15)) else { return expect(false, "a story") }
         expect(story.taxSteps.isEmpty && story.working.employment == .quebec, "no steps for a Quebec employer")
+        expect(story.scheduled == Day(2027, 3, 15), "the story knows its scheduled day")
+        // Its pension is QPP in what changed, as on its row.
+        let labels = d.pays(of: d.payroll!, through: Day(2027, 12, 31)).filter { !$0.value.isStatement && $0.key.year == 2027 }.map(\.key)
+            .compactMap { d.payStory(of: d.payroll!, scheduled: $0) }.flatMap { $0.changes.map(\.label) }
+        expect(labels.contains { $0.contains("QPP") } && !labels.contains { $0.contains("CPP") }, "Quebec labels: \(Set(labels).sorted())")
     }
 
     /// A made-up job with no statements, paid twice a month from its salary steps.
-    func plainJob(_ salary: [SalaryStep], raise: Double? = nil) -> AppData {
+    func plainJob(_ salary: [SalaryStep], raise: Double? = nil, starts: Day = Day(2026, 1, 1)) -> AppData {
         var d = Seed.blank(today: today)
         let rule = RecurringRule(name: "Prairie Tools", direction: .income, amount: .fixed(200_000),
-                                 schedule: Schedule(.twiceMonthly(.day(15), .last), start: Day(2026, 1, 1)), accountID: d.accounts[0].id)
+                                 schedule: Schedule(.twiceMonthly(.day(15), .last), start: starts), accountID: d.accounts[0].id)
         d.rules.append(rule)
         var job = PayrollProfile(employer: "Prairie Tools", ruleID: rule.id, periodsPerYear: 24, salary: salary)
         job.yearlyRaise = raise
@@ -153,5 +158,30 @@ struct PayStoryChecks {
         expect(!before.contains { $0.contains("finishes") } && labels.contains("CPP") && !labels.contains { $0.contains("done") },
                "Feb: \(before); Mar 15: \(labels)")
         expect(during?.finishes(.cpp).map { $0 > Day(2027, 5, 1) } ?? true, "CPP finishes only after May: \(String(describing: during?.finishes(.cpp)))")
+    }
+
+    /// A job that starts later gets its raises from when it starts, so the January raise is named as the forecast has it.
+    func raiseForALaterStart() {
+        let d = plainJob([SalaryStep(from: Day(2026, 12, 1), gross: 400_000)], raise: 0.03, starts: Day(2027, 3, 1))
+        let jan = d.pays(of: d.payroll!, through: Day(2028, 1, 31)).filter { !$0.value.isStatement && $0.value.pay.payDate.year == 2028 }.map(\.key).min()
+        let labels = jan.flatMap { d.payStory(of: d.payroll!, scheduled: $0) }?.changes.map(\.label) ?? []
+        expect(labels.contains("Your 3% raise"), "\(labels)")
+    }
+
+    /// When the second CPP amount starts on the pay that finishes the first, the next pay says it goes on, not that it starts.
+    func secondAmountGoesOn() {
+        var seen = 0
+        for gross in stride(from: Cents(380_000), through: 420_000, by: 5_000) {
+            let d = plainJob([SalaryStep(from: Day(2027, 1, 1), gross: gross)])
+            let p = d.payroll!
+            let days = d.pays(of: p, through: Day(2027, 12, 31)).filter { !$0.value.isStatement && $0.key.year == 2027 }.map(\.key)
+            for day in days {
+                guard let s = d.payStory(of: p, scheduled: day), let a = s.previous, a.total(.cpp) > 0, a.total(.cpp2) > 0, s.working.pay.total(.cpp) == 0
+                else { continue }
+                seen += 1
+                expect(s.changes.allSatisfy { !$0.label.contains("starts") }, "\(Money.format(gross)) on \(day): \(s.changes.map(\.label))")
+            }
+        }
+        expect(seen > 0, "a salary where both amounts come off the same pay")
     }
 }
