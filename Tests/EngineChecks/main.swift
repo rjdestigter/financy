@@ -733,7 +733,7 @@ run("StatementAccountAgreeChecks.numberWithSpacesOrDashes") { try StatementAccou
 run("StatementAccountAgreeChecks.accountWithNoNumber") { try StatementAccountAgreeChecks().accountWithNoNumber() }
 run("StatementAccountAgreeChecks.digitsInsideANumber") { try StatementAccountAgreeChecks().digitsInsideANumber() }
 run("StatementAccountAgreeChecks.sameFourDigits") { try StatementAccountAgreeChecks().sameFourDigits() }
-run("StatementAccountAgreeChecks.knownDifferenceNameOverDigits") { try StatementAccountAgreeChecks().knownDifferenceNameOverDigits() }
+run("StatementAccountAgreeChecks.digitsOverName") { try StatementAccountAgreeChecks().digitsOverName() }
 run("MonthCloseChecks.leftoverGoesToNextMonth") { MonthCloseChecks().leftoverGoesToNextMonth() }
 run("MonthCloseChecks.nothingIsMadeUp") { MonthCloseChecks().nothingIsMadeUp() }
 run("MonthCloseChecks.potStartsAtTheFirstTransaction") { MonthCloseChecks().potStartsAtTheFirstTransaction() }

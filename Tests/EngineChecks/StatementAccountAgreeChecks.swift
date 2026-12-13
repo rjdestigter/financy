@@ -18,10 +18,8 @@ import FinanceCore
 /// and `addAccount(for:)`), or by `add_account`. Each statement is made up once and handed over both ways: as an
 /// OFX or CSV file, and as `add_statement`'s arguments. Every account number, payee and amount here is made up.
 ///
-/// Four digits count only where a number ends, and the kind settles two accounts with the same four (#173).
-///
-/// Known difference, pinned as it is today: a name the app has wins over last four digits that say it's another
-/// account (#174).
+/// Four digits count only where a number ends, and the kind settles two accounts with the same four (#173). A name
+/// whose account ends in other digits goes by the digits (#174).
 struct StatementAccountAgreeChecks {
     let today = Day(2026, 12, 7)
 
@@ -289,14 +287,23 @@ struct StatementAccountAgreeChecks {
         expect(try byFile(untyped, into: data) == .asks)
     }
 
-    /// Known difference, see #174. Two cards, called Visa and Visa Infinite. A statement printed "VISA ••7788" is
-    /// the Visa Infinite's: its file goes there. Read with the name Visa, the assistant files it in the Visa, though
-    /// the Visa's number ends in 5560: a name the app has wins, and the digits aren't checked against it.
-    func knownDifferenceNameOverDigits() throws {
+    /// Two cards, called Visa and Visa Infinite. A statement printed "VISA ••7788" is the Visa Infinite's: its file goes
+    /// there. Read with the name Visa, the assistant files it there too, though the app has a Visa: that one's number
+    /// ends in 5560, so the digits say which card it is (#174). Ending in 9999, which neither does, it's refused
+    /// rather than put in the Visa.
+    func digitsOverName() throws {
         let infinite = card("4500000000007788")
         let data = try made([("Visa", "creditCard", "5560"), ("Visa Infinite", "creditCard", "7788")])
         expect(try byFile(infinite.ofx, into: data) == .into("Visa Infinite"))
-        expect(byAssistant(infinite.read(name: "Visa", lastDigits: "7788"), into: data) == .into("Visa"))
+        expect(byAssistant(infinite.read(name: "Visa", lastDigits: "7788"), into: data) == .into("Visa Infinite"))
         expect(byAssistant(infinite.read(name: "Visa ••7788", lastDigits: "7788"), into: data) == .into("Visa Infinite"), "by its digits alone")
+        expect(byAssistant(infinite.read(name: "Visa", lastDigits: "9999"), into: data) == .asks)
+        expect(byAssistant(infinite.read(name: "Visa", lastDigits: "5560"), into: data) == .into("Visa"))
+        var copy = data
+        do {
+            _ = try copy.runAssistantTool("add_statement", infinite.read(name: "Visa", lastDigits: "9999"), today: today, documents: nil, client: "Claude")
+        } catch {
+            expect(error.localizedDescription.contains("Visa's number ends in 5560 in the app, not 9999"), error.localizedDescription)
+        }
     }
 }
