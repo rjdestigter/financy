@@ -132,8 +132,10 @@ struct AssistantToolChecks {
             }
             guard let needs = c.needs else { continue }
             var other = withSwitches(d, reading: needs == .acting, acting: needs == .reading)
+            let otherBefore = encoded(other)
             if case .switchOff(let which) = call(&other, c) {
                 expect(which == needs, "\(c.tool) with only the other switch on: refused for \(which)")
+                expect(encoded(other) == otherBefore, "\(c.tool) refused with only the other switch on, but changed something")
             } else {
                 expect(false, "\(c.tool) went through with only the other switch on")
             }
@@ -166,17 +168,24 @@ struct AssistantToolChecks {
     func noBalanceWithReadingOff() {
         let d = household()
         let p = ProjectionEngine.project(d, today: today)
-        // Each balance as an answer would write it, as a debt or not; the smallest are left out as too likely to
-        // turn up as some other amount.
-        let balances = d.accounts.map { abs(d.balanceToday($0, p, today: today)) }.filter { $0 >= 100_000 }.map { Money.format($0) }
-        expect(balances.count >= 8, "the demo's balances: \(balances)")
+        // Each balance as an answer would write it: in words ("$3,184.52", or what's owed on a debt), or in JSON as
+        // plain dollars ("3184.52", "-1286.44"). The smallest are left out as too likely to turn up as some other amount.
+        let cents = d.accounts.map { d.balanceToday($0, p, today: today) }.filter { abs($0) >= 100_000 }
+        let inWords = cents.map { Money.format(abs($0)) }
+        let inJSON = cents.map { "\(Decimal(abs($0)) / 100)" }
+        expect(cents.count >= 8, "the demo's balances: \(inWords)")
         let acting = withSwitches(d, reading: false, acting: true)
         for c in calls(d) {
             var copy = acting
             guard let r = call(&copy, c).answer else { expect(c.needs == .reading, "\(c.tool) didn't go through"); continue }
-            let shown = balances.filter { r.text.contains($0) }
+            let shown = (inWords + inJSON).filter { r.text.contains($0) }
             expect(shown.isEmpty, "\(c.tool) gave \(shown) with reading off: \(r.text)")
         }
+        // With reading on, get_balances gives every one of them in its JSON, so a balance would be seen if it were given.
+        var looking = withSwitches(d, reading: true, acting: false)
+        let all = call(&looking, "get_balances", [:]).answer?.text ?? ""
+        let missing = inJSON.filter { !all.contains($0) }
+        expect(missing.isEmpty, "get_balances doesn't write \(missing) that way: \(all.prefix(300))")
         // The same set_balance with reading on says what the TFSA showed, so a balance would be seen if it were given.
         guard let tfsa = d.accounts.first(where: { $0.name == "TFSA" }) else { return expect(false, "the demo has a TFSA") }
         var reading = withSwitches(d, reading: true, acting: true)
@@ -224,15 +233,23 @@ struct AssistantToolChecks {
             guard call(&once, c).answer != nil else { expect(false, "\(c.tool) didn't go through"); continue }
             var twice = once
             let second = call(&twice, c)
-            expect(withoutIDs(twice) == withoutIDs(once), "\(c.tool) sent again changed the data: \(second.answer?.text ?? second.refusal ?? "")")
+            expect(withoutLineIDs(twice) == withoutLineIDs(once), "\(c.tool) sent again changed the data: \(second.answer?.text ?? second.refusal ?? "")")
         }
     }
 
-    /// The data as JSON with every `id` left blank: a bill or pay statement filed again over its copy gives its lines
-    /// new ids, and is otherwise the same.
-    func withoutIDs(_ d: AppData) -> String {
-        String(decoding: encoded(d), as: UTF8.self)
-            .replacingOccurrences(of: #""id":"[0-9A-F-]{36}""#, with: #""id":"""#, options: .regularExpression)
+    /// The data as JSON with the `id` of each line left blank, and every other id kept: a bill or pay statement filed
+    /// again over its copy gives its own lines (`lines`, `items`) new ids, and so do the split transactions it's
+    /// applied to. Accounts, transactions, rules, bills and statements keep theirs.
+    func withoutLineIDs(_ d: AppData) -> Data {
+        func blank(_ value: Any, isLine: Bool) -> Any {
+            if let list = value as? [Any] { return list.map { blank($0, isLine: isLine) } }
+            guard var object = value as? [String: Any] else { return value }
+            if isLine { object["id"] = nil }
+            for (key, inner) in object { object[key] = blank(inner, isLine: key == "lines" || key == "items") }
+            return object
+        }
+        guard let json = try? JSONSerialization.jsonObject(with: encoded(d)) else { return Data() }
+        return (try? JSONSerialization.data(withJSONObject: blank(json, isLine: false), options: [.sortedKeys])) ?? Data()
     }
 
     /// Undo puts back the data from before an assistant's first change, whatever it did since: the app keeps that
