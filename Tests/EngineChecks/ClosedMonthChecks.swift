@@ -19,6 +19,8 @@ import FinanceCore
 /// Not here: closing a month (`closeMonth`) and covering into a past month change that month on purpose, and moving a
 /// category to another part of the Budget (`setBudgetKind`) isn't a plan.
 ///
+/// Known difference, pinned as it is today: a plan from a later month, then a lower one from this month (#178).
+///
 /// Rules already pinned elsewhere, so not copied here: what one plan change does to this month and later
 /// (`BudgetPlanChecks`, `SettingsPlanChecks`, `ClearBudgetChecks`), and a lowered plan keeping its category day to day
 /// in this month (#126, `SettingsPlanChecks.dayToDayStaysDayToDay`).
@@ -362,6 +364,21 @@ struct ClosedMonthChecks {
         var h = household()
         h.data.setPlan(h.phone, to: 20_000, month: Day(2027, 1, 1), onlyThisMonth: false)
         expect(budget(h.data, dec).allNodes.first { $0.id == h.phone }?.kind == .dayToDay, "Day to day in December")
+    }
+
+    /// Known difference, see #178: Phone planned at $200 from January, then at $70 from December. December, judged on
+    /// the $200, is day to day, so the $70 keeps Phone there, and that one placement covers every month: September to
+    /// November move Phone to Day to day with no plan. Pinned as it is today: when it's fixed, this check changes.
+    func knownDifferenceLaterPlanThenLower() {
+        let got = movedBy { h in
+            h.data.setPlan(h.phone, to: 20_000, month: Day(2027, 1, 1), onlyThisMonth: false)
+            h.data.setPlan(h.phone, to: 7_000, month: dec, onlyThisMonth: false)
+        }
+        let want = [(sep, 76_000), (oct, 97_000), (nov, 100_000)].flatMap { m, yours in
+            ["\(m) Phone: Bills and fixed, now Day to day", "\(m) Phone: planned 8000, now 0",
+             "\(m) yours to spend: \(yours), now \(yours + 8_000)"]
+        }
+        expect(got == want, "\(got)")
     }
 
     /// The other way (#170): Gym lowered to $70 from December stays day to day because it's kept there (#126). Undone
