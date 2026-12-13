@@ -611,6 +611,16 @@ struct ReceiptChecks {
                                   total: 19.00), fileName: "coupon.json")
         expect(tx(u, only)?.categoryID == nil && tx(u, only)?.needsReview == true)
 
+        // Recorded as cash, the same: unfiled, for review. A cash receipt that is filed doesn't need it.
+        var c = household()
+        c.data.addReceipt(u.data.receipts![0].receipt, fileName: "coupon.json")
+        let paid = c.data.recordReceipt(c.data.waitingReceipts[0].id, account: c.visa)
+        let cash = c.data.transactions.first { $0.id == paid }
+        expect(cash?.categoryID == nil && cash?.needsReview == true)
+        c.data.addReceipt(turkey, fileName: "turkey.json")
+        let paid2 = c.data.recordReceipt(c.data.waitingReceipts[0].id, account: c.visa)
+        let filed = c.data.transactions.first { $0.id == paid2 }
+        expect(filed?.categoryID == c.groceries && filed?.needsReview == false)
     }
 
     /// Turkey $25.00 (Groceries), detergent $20.00 and a −$6.00 coupon (Household), GST $0.70: $39.70.

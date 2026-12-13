@@ -300,6 +300,8 @@ extension AppData {
                                       memo: "Receipt from \(r.store)", lines: lines),
                                 in: &self, recordedAt: recordedAt)
         if let i = receipts?.firstIndex(where: { $0.id == id }) { receipts![i].transactionID = ids.first }
+        // Unfiled (no category has a share above nothing), it waits for review as a matched one does.
+        if let t = transactions.firstIndex(where: { $0.id == ids.first }) { transactions[t].needsReview = !transactions[t].isFiled }
         return ids.first
     }
 
