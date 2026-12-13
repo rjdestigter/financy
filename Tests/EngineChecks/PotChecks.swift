@@ -8,13 +8,10 @@ import FinanceCore
 /// How the engine works out a pot, which every figure below follows:
 /// - In it: what it started with, plus each month's plan from the month it started up to this one, less what was
 ///   spent from it.
-/// - Its next payment is the first one the forecast makes from it after today.
+/// - Its next payment is the first one the forecast makes from it from today on, an overdue one moved to today included.
 /// - Short: the payment, less what's in it and the plans for the months after this one up to the month it's due in.
 /// - A month needs what's left to put in, shared over those months, rounded up to the cent. Nothing when it's due this
 ///   month, or when it's on track.
-///
-/// Known difference, pinned as it is today: a payment due today, or overdue and still to pay, is passed over for the
-/// same payment a year later (#207).
 ///
 /// Rules already pinned elsewhere, so not copied here: a pot due in March and a bigger plan putting it on track
 /// (`BudgetPlanChecks.pots`), plans that change from a month on (`BudgetPlanChecks.datedPlans`), savings filed under a
@@ -92,26 +89,47 @@ struct PotChecks {
         expect(q?.onTrack == true)
     }
 
-    // MARK: - Known differences
-
-    /// Known difference, see #207. The pot holds $400.00. With the $1,200.00 due today, Wed 9 Dec, the forecast has it
-    /// today, but the pot looks past it to Thu 9 Dec 2027 and says it's on track, as a year of $100.00 plans covers
-    /// that one. Due Sat 5 Dec, overdue and still to pay, the forecast moves it to today, and the pot looks past it the
-    /// same way, to Sun 5 Dec 2027. Due tomorrow, Thu 10 Dec, the pot has it, $800.00 short, as it should.
-    ///
-    /// Right: due today or overdue, the pot's next payment is the $1,200.00 the forecast has today, $800.00 short, with
-    /// no monthly amount (it's due this month).
-    func knownDifferencePaymentDueTodayOrOverdue() {
-        for (due, next) in [(Day(2026, 12, 9), Day(2027, 12, 9)), (Day(2026, 12, 5), Day(2027, 12, 5))] {
+    /// A payment due today, or overdue and still to pay, is the one the pot is for. The forecast has the $1,200.00 today
+    /// either way: due Wed 9 Dec, or due Sat 5 Dec and moved to today. The pot holds $400.00, so it's $800.00 short,
+    /// with no monthly amount, as it's due this month. Due tomorrow, Thu 10 Dec, it's the same. On Thu 31 Dec with the
+    /// payment due that day, the last day of the month, the pot has had four months, still $400.00: $800.00 short.
+    func paymentDueTodayOrOverdue() {
+        for due in [Day(2026, 12, 9), Day(2026, 12, 5)] {
             let h = household(due: due)
             let forecast = ProjectionEngine.project(h.data, today: today).items.filter { $0.categoryID == h.insurance }
             expect(forecast.first.map { "\($0.date) \(Money.format($0.amount))" } == "\(today) \(Money.format(-120_000))",
                    "due \(due): \(forecast.map(\.date))")
             let p = pot(h)
-            expect(summary(p) == said(40_000, 120_000, next, short: 0, monthly: nil), "due \(due): \(summary(p))")
-            expect(p?.onTrack == true, "due \(due)")
+            expect(summary(p) == said(40_000, 120_000, today, short: 80_000, monthly: nil), "due \(due): \(summary(p))")
+            expect(p?.onTrack == false, "due \(due)")
         }
         let tomorrow = pot(household(due: Day(2026, 12, 10)))
         expect(summary(tomorrow) == said(40_000, 120_000, Day(2026, 12, 10), short: 80_000, monthly: nil), summary(tomorrow))
+
+        let monthEnd = Day(2026, 12, 31)
+        let h = household(due: monthEnd)
+        let p = BudgetEngine.pots(h.data, projection: ProjectionEngine.project(h.data, today: monthEnd), month: monthEnd)
+            .first { $0.id == h.insurance }
+        expect(summary(p) == said(40_000, 120_000, monthEnd, short: 80_000, monthly: nil), summary(p))
+    }
+
+    /// Due this month, what the pot holds and what it's short add up to the payment, whatever day it's due on, overdue
+    /// included, and whatever was spent from it before. (Due 1 Dec, the balance's own date, it's taken as paid.) Paid today, the payment comes off the pot and leaves the
+    /// forecast: the pot then looks to next year's, and what was in it, less the payment, is still counted.
+    func dueThisMonthAddsUp() {
+        for day in [2, 5, 8, 9, 10, 21, 31] {
+            var h = household(due: Day(2026, 12, day))
+            spend(2_500, on: Day(2026, 11, 20), from: &h)
+            guard let p = pot(h), let target = p.target else { expect(false, "day \(day): no payment"); continue }
+            expect(target == 120_000 && p.balance + p.short == target, "day \(day): \(summary(p))")
+        }
+        var paid = household(due: today, opening: 90_000)
+        spend(120_000, on: today, from: &paid)
+        if let i = paid.data.transactions.indices.last {
+            paid.data.transactions[i].ruleID = paid.data.rules[0].id
+            paid.data.transactions[i].fulfills = today
+        }
+        let p = pot(paid)
+        expect(summary(p) == said(10_000, 120_000, Day(2027, 12, 9), short: 0, monthly: nil), summary(p))
     }
 }

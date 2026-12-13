@@ -252,9 +252,9 @@ extension BudgetEngine {
                 balance += data.planned(c, in: cur) + (data.budgetBook?.total(.pot(c.id), in: cur) ?? 0) - (own[cur] ?? 0)
                 cur = cur.adding(months: 1)
             }
-            // The next payment the schedule makes from it.
+            // The next payment the schedule makes from it: one due today, or overdue and moved to today, counts.
             let next = p.items.first { it in
-                it.date > p.today && !it.isTransfer && it.amount < 0
+                it.date >= p.today && !it.isTransfer && it.amount < 0
                     && it.allocations.contains { $0.categoryID == c.id }
             }
             var target: Cents?, due: Day?, short: Cents = 0, needed: Cents?

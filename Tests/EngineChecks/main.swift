@@ -593,7 +593,8 @@ run("BudgetPlanChecks.billsOver") { BudgetPlanChecks().billsOver() }
 run("BudgetPlanChecks.planKeepsItsPlace") { BudgetPlanChecks().planKeepsItsPlace() }
 run("PotChecks.balanceAndMonthlyNeeded") { PotChecks().balanceAndMonthlyNeeded() }
 run("PotChecks.paymentLaterThisMonth") { PotChecks().paymentLaterThisMonth() }
-run("PotChecks.knownDifferencePaymentDueTodayOrOverdue") { PotChecks().knownDifferencePaymentDueTodayOrOverdue() }
+run("PotChecks.paymentDueTodayOrOverdue") { PotChecks().paymentDueTodayOrOverdue() }
+run("PotChecks.dueThisMonthAddsUp") { PotChecks().dueThisMonthAddsUp() }
 run("AddCategoryChecks.whereItShows") { AddCategoryChecks().whereItShows() }
 run("AddCategoryChecks.refusesNames") { AddCategoryChecks().refusesNames() }
 run("BudgetCountsChecks.mortgageSideIsLeftOut") { BudgetCountsChecks().mortgageSideIsLeftOut() }
