@@ -342,17 +342,15 @@ struct InvestmentChecks {
 
     // MARK: - Known differences
 
-    /// Known difference, see #188: "Fees a year" for an account open less than a year is the fees since it opened
-    /// against its average value then, not a yearly rate.
+    /// "Fees a year" for an account open less than a year is still a yearly rate (#188).
     ///
-    /// The new managed account paid 6 × $4.00 = $24.00 in about six months (5 Jun to 4 Dec, 182 days), on an average of
-    /// (10,000 + 10,300 + 10,500) / 3 = $10,266.67.
-    /// - Should be: about a year's fees on that average, 24 × 365 / 182 = 48.13… → 0.47%.
-    /// - Today: 24 / 10,266.67 = 0.23%, half the yearly rate.
-    func knownDifferenceFeeRateUnderAYear() {
+    /// The new managed account paid 6 × $4.00 = $24.00 from 5 Jun to 5 Dec (183 days), on an average of
+    /// (10,000 + 10,300 + 10,500) / 3 = $10,266.67: a year's fees are 24 × 365 / 183 = $47.87, so 0.47%. Before, it was
+    /// 24 / 10,266.67 = 0.23%, half the yearly rate.
+    func feeRateUnderAYearIsYearly() {
         let (d, w) = newAccount()
         let rate = d.feeRate(w, today: today)
-        expect(close(rate, 2_400.0 / (3_080_000.0 / 3.0)), "\(String(describing: rate)), should be about 0.0047")
+        expect(close(rate, 2_400.0 / (3_080_000.0 / 3.0) * 365.0 / 183.0), "\(String(describing: rate)), should be about 0.0047")
     }
 
     /// Known difference, see #184: "All accounts" (the Investments screen's top strip) leaves out an account that's been

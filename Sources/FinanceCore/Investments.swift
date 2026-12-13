@@ -143,6 +143,9 @@ public struct ContributionRoom: Hashable, Sendable {
 }
 
 public enum InvestmentMath {
+    /// Days in the year that "12 months", fees a year and a young account's scaling count over.
+    public static let yearDays = 365
+
     /// Growth over a period from weekly points: the change in value less the change in what was put in, against the
     /// starting value plus half the money put in during it (a simple Dietz return).
     public static func period(_ points: [WSHistoryPoint], from: Day, to: Day) -> PeriodReturn? {
@@ -176,7 +179,7 @@ extension AppData {
         func make(_ id: String, _ name: String, value: Cents, deposits: Cents, points: [WSHistoryPoint]) -> InvestmentPerformance {
             InvestmentPerformance(id: id, name: name, value: value, netDeposits: deposits,
                                   thisYear: InvestmentMath.period(points, from: Day(today.year, 1, 1), to: today),
-                                  lastYear: InvestmentMath.period(points, from: today.adding(days: -365), to: today))
+                                  lastYear: InvestmentMath.period(points, from: today.adding(days: -InvestmentMath.yearDays), to: today))
         }
         let accts = link.accounts.filter { ($0.value ?? 0) != 0 && $0.currency == "CAD" && !$0.type.contains("CREDIT") }
         var out = accts.map { a in
@@ -233,10 +236,12 @@ extension AppData {
         return r
     }
 
-    /// Fees less rebates over the last 12 months, as a share of the account's average value.
+    /// Fees less rebates over the last 12 months, as a share of the account's average value. For an account open less
+    /// than that, what it paid since it opened is scaled up to a year, so it's still a yearly rate.
     public func feeRate(_ w: WSAccount, today: Day) -> Double? {
         guard let app = accounts.first(where: { $0.wealthsimpleID == w.id }) else { return nil }
-        let from = today.adding(days: -365)
+        let year = InvestmentMath.yearDays
+        let from = today.adding(days: -year)
         // Management fees, and what's paid back. Not other fees.
         func counts(_ t: Transaction) -> Bool {
             switch InvestmentActivity(payee: t.payee) {
@@ -245,12 +250,16 @@ extension AppData {
             default: false
             }
         }
-        let net = transactions.filter { $0.accountID == app.id && $0.date > from && $0.date <= today && counts($0) }
-            .reduce(0) { $0 + $1.amount }
-        let pts = (wealthsimple?.history ?? []).first { $0.accountID == w.id }?.points.filter { $0.date > from } ?? []
+        let mine = transactions.filter { $0.accountID == app.id }
+        let net = mine.filter { $0.date > from && $0.date <= today && counts($0) }.reduce(0) { $0 + $1.amount }
+        let all = (wealthsimple?.history ?? []).first { $0.accountID == w.id }?.points ?? []
+        let pts = all.filter { $0.date > from }
         let avg = pts.isEmpty ? Double(w.value ?? 0) : Double(pts.reduce(0) { $0 + $1.value }) / Double(pts.count)
         guard net < 0, avg > 0 else { return nil }
-        return Double(-net) / avg
+        // Open since its first weekly point or its first activity, whichever is earlier.
+        let opened = ([all.map(\.date).min(), mine.map(\.date).min()].compactMap { $0 }).min() ?? from
+        let days = max(1, min(year, opened.days(until: today)))
+        return Double(-net) / avg * Double(year) / Double(days)
     }
 
     /// RRSP room from your notice of assessment and TFSA room you entered, against this year's contributions.

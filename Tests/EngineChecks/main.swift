@@ -466,7 +466,7 @@ run("InvestmentChecks.contributionRoom") { InvestmentChecks().contributionRoom()
 run("InvestmentChecks.holdingsCombinedAcrossAccounts") { InvestmentChecks().holdingsCombinedAcrossAccounts() }
 run("InvestmentChecks.cashNotInAHolding") { InvestmentChecks().cashNotInAHolding() }
 run("InvestmentChecks.accountOpenLessThanAYear") { InvestmentChecks().accountOpenLessThanAYear() }
-run("InvestmentChecks.knownDifferenceFeeRateUnderAYear") { InvestmentChecks().knownDifferenceFeeRateUnderAYear() }
+run("InvestmentChecks.feeRateUnderAYearIsYearly") { InvestmentChecks().feeRateUnderAYearIsYearly() }
 run("InvestmentChecks.knownDifferenceEmptiedAccount") { InvestmentChecks().knownDifferenceEmptiedAccount() }
 run("WealthsimpleSyncChecks.pendingWaitsThenComesInOnce") { WealthsimpleSyncChecks().pendingWaitsThenComesInOnce() }
 run("WealthsimpleSyncChecks.cancelledOrRejectedDropped") { WealthsimpleSyncChecks().cancelledOrRejectedDropped() }

@@ -148,7 +148,7 @@ struct InvestmentsView: View {
                     Hairline()
                 }
             }
-            Text("Fees a year: management fees less rebates over the last 12 months, against the account's average value. What you've put in covers the life of each account. Accounts under $100 aren't listed but count in the total.")
+            Text("Fees a year: management fees less rebates over the last 12 months, against the account's average value. For an account open less than a year, what it's paid so far is scaled up to a year. What you've put in covers the life of each account. Accounts under $100 aren't listed but count in the total.")
                 .font(Typo.secondary).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
         }
     }
