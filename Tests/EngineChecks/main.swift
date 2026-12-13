@@ -274,6 +274,10 @@ run("PayStoryChecks.addsUp") { PayStoryChecks().addsUp() }
 run("PayStoryChecks.firstPayOfTheYear") { PayStoryChecks().firstPayOfTheYear() }
 run("PayStoryChecks.finishingPays") { PayStoryChecks().finishingPays() }
 run("PayStoryChecks.quebecHasNoSteps") { PayStoryChecks().quebecHasNoSteps() }
+run("PayStoryChecks.bonusInTheYear") { try PayStoryChecks().bonusInTheYear() }
+run("PayStoryChecks.raiseOnlyWhenItsAllTheRaise") { try PayStoryChecks().raiseOnlyWhenItsAllTheRaise() }
+run("PayStoryChecks.januaryWithoutAReset") { PayStoryChecks().januaryWithoutAReset() }
+run("PayStoryChecks.aPauseIsntDone") { PayStoryChecks().aPauseIsntDone() }
 run("PayProvinceChecks.quebecLinesFit") { try PayProvinceChecks().quebecLinesFit() }
 run("PayProvinceChecks.qpipStopsAtItsMaximum") { try PayProvinceChecks().qpipStopsAtItsMaximum() }
 run("PayProvinceChecks.employerMatchInFrench") { try PayProvinceChecks().employerMatchInFrench() }

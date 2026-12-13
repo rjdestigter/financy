@@ -28,6 +28,8 @@ struct PayStoryChecks {
             expect(s.perHundred.reduce(0, +) == 10_000, "\(day): \(s.perHundred) of every $100")
             let year = s.working.statutory.federal + s.working.statutory.provincial
             expect(abs(s.taxSteps.reduce(0) { $0 + $1.tax } - year) < 0.02, "\(day): steps \(s.taxSteps.reduce(0) { $0 + $1.tax }) for \(year)")
+            let area = s.taxSteps.reduce(0) { $0 + $1.rate * ($1.to - $1.from) }
+            expect(abs(area - year) < 0.02, "\(day): the steps as drawn hold \(area) of \(year)")
             expect(zip(s.taxSteps, s.taxSteps.dropFirst()).allSatisfy { $0.to == $1.from && $0.rate != $1.rate }, "\(day): steps meet, each its own rate")
             expect(s.taxSteps.first?.from == 0 && s.taxSteps.last?.to == s.working.statutory.taxable, "\(day): steps cover the taxable year")
             expect(s.year.contains { $0.scheduled == day } && s.year.allSatisfy { $0.pay.payDate.year == pay.payDate.year }, "\(day): the year's pays")
@@ -46,13 +48,15 @@ struct PayStoryChecks {
         expect(s.basedOn == Day(2026, 11, 30), "from the newest statement: \(String(describing: s.basedOn))")
         let steps = s.taxSteps
         expect(steps.first?.rate == 0 && abs((steps.first?.to ?? 0) - 23_057) < 2, "no tax on the first $23,057: \(String(describing: steps.first))")
-        expect(steps.last?.rate == 0.305, "the top dollars at 30.5¢: \(String(describing: steps.last))")
+        expect(abs((steps.last?.rate ?? 0) - 0.305) < 0.0005, "the top dollars at 30.5¢: \(String(describing: steps.last))")
         expect(abs(s.notTaxedYear - 4_710) < 1, "about $4,700 a year isn't taxed: \(s.notTaxedYear)")
         expect(s.rrspTaxSaving == 4_950 || s.rrspTaxSaving == 4_949 || s.rrspTaxSaving == 4_951, "RRSP saves about $49.50: \(s.rrspTaxSaving)")
         expect(s.hundredMoreRRSPCosts >= 6_949 && s.hundredMoreRRSPCosts <= 6_951, "$100 more costs $69.50: \(s.hundredMoreRRSPCosts)")
         expect(s.finishes(.ei) == Day(2027, 9, 15) && s.finishes(.cpp) == Day(2027, 9, 29), "EI and CPP finish in September: \(String(describing: s.finishes(.ei))) \(String(describing: s.finishes(.cpp)))")
         expect(s.paying(.cpp2).map(\.pay.payDate) == [Day(2027, 10, 15), Day(2027, 10, 29), Day(2027, 11, 15)], "the second CPP amount: \(s.paying(.cpp2).map(\.pay.payDate))")
-        expect(s.doneForTheYear?.pay.payDate == Day(2027, 11, 30), "all done from Nov 30: \(String(describing: s.doneForTheYear?.pay.payDate))")
+        expect(s.doneForTheYear?.pay.payDate == Day(2027, 11, 30) && s.steadyNet == 309_874,
+               "all done from Nov 30, $3,098.74 a pay: \(String(describing: s.doneForTheYear?.pay.payDate)) \(String(describing: s.steadyNet))")
+        expect(s.paying(.cpp2).reduce(0) { $0 + $1.pay.total(.cpp2) } == 42_800, "the second CPP amount in all: \(s.paying(.cpp2).map { $0.pay.total(.cpp2) })")
         expect(s.nextYear?.pay.payDate.year == 2028, "the first pay of 2028")
         expect(s.perHundred == [6_920, 400, 1_810, 750, 120], "\(s.perHundred)")
     }
@@ -86,5 +90,68 @@ struct PayStoryChecks {
         d.addJob(job)
         guard let story = d.payStory(of: d.payroll!, scheduled: Day(2027, 3, 15)) else { return expect(false, "a story") }
         expect(story.taxSteps.isEmpty && story.working.employment == .quebec, "no steps for a Quebec employer")
+    }
+
+    /// A made-up job with no statements, paid twice a month from its salary steps.
+    func plainJob(_ salary: [SalaryStep], raise: Double? = nil) -> AppData {
+        var d = Seed.blank(today: today)
+        let rule = RecurringRule(name: "Prairie Tools", direction: .income, amount: .fixed(200_000),
+                                 schedule: Schedule(.twiceMonthly(.day(15), .last), start: Day(2026, 1, 1)), accountID: d.accounts[0].id)
+        d.rules.append(rule)
+        var job = PayrollProfile(employer: "Prairie Tools", ruleID: rule.id, periodsPerYear: 24, salary: salary)
+        job.yearlyRaise = raise
+        d.addJob(job)
+        return d
+    }
+
+    /// A bonus paid on a day of its own counts in the year's pays and totals; the pay after it is still told against
+    /// the regular pay before.
+    func bonusInTheYear() throws {
+        let o = OneTimePayChecks()
+        var d = try o.filed()
+        for day in [Day(2026, 11, 13), Day(2026, 11, 30)] { try o.file(o.pay(day, [("Regular", 300_000)], tax: 60_000), in: &d) }
+        try o.file(o.pay(Day(2026, 12, 11), [("Bonus", 1_000_000)], tax: 400_000, rrsp: 0, premiums: 0), in: &d)
+        guard let s = story(d, paid: Day(2026, 12, 15)) else { return expect(false, "a story for Dec 15") }
+        let all = d.allPays(of: d.payroll!, through: Day(2026, 12, 31)).filter { $0.pay.payDate.year == 2026 }.reduce(0) { $0 + $1.pay.gross }
+        expect(s.year.contains { $0.pay.payDate == Day(2026, 12, 11) && $0.pay.gross == 1_000_000 } && s.yearTotals.gross == all,
+               "the year's gross \(Money.format(s.yearTotals.gross)), all pays \(Money.format(all))")
+        expect(s.previous?.payDate == Day(2026, 11, 30), "told against Nov 30: \(String(describing: s.previous?.payDate))")
+    }
+
+    /// A raise is named only when both pays are just the salary: with a bonus on the pay before, the difference isn't the raise.
+    func raiseOnlyWhenItsAllTheRaise() throws {
+        let o = OneTimePayChecks()
+        for bonus in [Cents(0), 10_000] {
+            var d = try o.filed()
+            d.payroll!.yearlyRaise = 0.1
+            d.payroll!.raiseMonth = 12
+            try o.file(o.pay(Day(2026, 11, 13), [("Regular", 300_000)], tax: 60_000), in: &d)
+            try o.file(o.pay(Day(2026, 11, 30), [("Regular", 300_000)] + (bonus > 0 ? [("Bonus", bonus)] : []), tax: 60_000), in: &d)
+            guard let s = story(d, paid: Day(2026, 12, 15)) else { expect(false, "a story for Dec 15"); continue }
+            let gross = s.working.pay.gross - (s.previous?.gross ?? 0)
+            let want = bonus == 0 ? "Your 10% raise" : "More pay"
+            expect(s.changes.contains { $0.label == want && $0.amount == gross }, "bonus \(bonus): \(s.changes)")
+        }
+    }
+
+    /// A January with more CPP and EI isn't a restart when neither stopped in December; a raise below the maximums.
+    func januaryWithoutAReset() {
+        let d = plainJob([SalaryStep(from: Day(2026, 1, 1), gross: 200_000)], raise: 0.05)
+        let labels = story(d, paid: Day(2027, 1, 15))?.changes.map(\.label) ?? []
+        expect(labels.contains("Your 5% raise") && labels.contains("CPP") && labels.contains("EI") && !labels.contains { $0.contains("again") },
+               "\(labels)")
+    }
+
+    /// A few pays too small for CPP aren't the end of it when pays later in the year take some again.
+    func aPauseIsntDone() {
+        let d = plainJob([SalaryStep(from: Day(2027, 1, 1), gross: 400_000), SalaryStep(from: Day(2027, 3, 1), gross: 10_000),
+                          SalaryStep(from: Day(2027, 5, 1), gross: 400_000)])
+        let before = story(d, paid: Day(2027, 2, 26))?.changes.map(\.label) ?? []
+        let during = story(d, paid: Day(2027, 3, 15))
+        expect(during?.working.pay.total(.cpp) == 0, "no CPP on $100: \(String(describing: during?.working.pay.total(.cpp)))")
+        let labels = during?.changes.map(\.label) ?? []
+        expect(!before.contains { $0.contains("finishes") } && labels.contains("CPP") && !labels.contains { $0.contains("done") },
+               "Feb: \(before); Mar 15: \(labels)")
+        expect(during?.finishes(.cpp).map { $0 > Day(2027, 5, 1) } ?? true, "CPP finishes only after May: \(String(describing: during?.finishes(.cpp)))")
     }
 }
