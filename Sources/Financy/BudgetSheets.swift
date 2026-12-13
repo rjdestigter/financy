@@ -19,7 +19,7 @@ struct PlanEditor: View {
 
     var body: some View {
         let ids = Set([category.id] + store.data.descendants(of: category.id).map(\.id))
-        let h = BudgetEngine.history(store.data, categories: ids, before: month)
+        let h = BudgetEngine.history(store.data, categories: ids, before: month, today: store.today)
         let kind = store.data.budgetKind(category, auto: false, regularMonthly: 0)
         let isPot = kind == .setAside
         let b = isPot ? nil : BudgetEngine.month(store.data, projection: store.projection, month: month)

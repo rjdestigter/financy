@@ -67,7 +67,8 @@ Paths are from the repository's top folder.
     A pot's balance is everything
     set aside in an irregular category since it started, less what's been spent from it, and it says when it won't
     reach its next scheduled payment, counting one due today or overdue (#207). `BudgetEngine.pace` compares day-to-day
-    spending with an even pace through the month, `history` and `suggestions` plan from past months, and `unfiled` offers last time's category for a payee.
+    spending with an even pace through the month, `history` and `suggestions` plan from past full months, never the
+    month today is in (#208), and `unfiled` offers last time's category for a payee.
     A plan for one month only is kept in `Category.monthPlans`. **Clear my budget…** on the Budget is
     `AppData.clearDayToDayPlans`: every day-to-day category with a plan this month or later (`dayToDayPlans`) is set
     to nothing from this month on, months planned on their own included (`replacePlans`, which `BudgetEngine.apply`

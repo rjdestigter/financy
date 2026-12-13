@@ -274,9 +274,11 @@ extension BudgetEngine {
         return out
     }
 
-    /// What was spent under these categories in each full month before `month`, back as far as there's data.
-    public static func history(_ data: AppData, categories: Set<UUID>, before month: Day, months n: Int = 12) -> SpendingHistory {
-        let m = month.firstOfMonth
+    /// What was spent under these categories in up to `n` full months before `month`, back as far as there's data.
+    /// The month `today` is in isn't over, so a later month plans from the months before it.
+    public static func history(_ data: AppData, categories: Set<UUID>, before month: Day, today: Day,
+                               months n: Int = 12) -> SpendingHistory {
+        let m = min(month.firstOfMonth, today.firstOfMonth)
         let from = m.adding(months: -n)
         let (firstMonth, spent) = spentByMonth(data, categories: categories) { $0 >= from && $0 < m }
         guard let firstMonth else { return SpendingHistory(months: []) }
@@ -300,7 +302,7 @@ extension BudgetEngine {
         func walk(_ n: BudgetNode, underDayToDay: Bool) {
             if n.kind == .dayToDay && !underDayToDay {
                 let ids = Set(reach(n))
-                let h = history(data, categories: ids, before: month, months: 3)
+                let h = history(data, categories: ids, before: month, today: p.today, months: 3)
                 let s = h.months.map(\.spent).sorted()
                 let mid = s.isEmpty ? 0 : s[s.count / 2]
                 out.append(BudgetSuggestion(category: n.category, typical: max(0, (mid + 999) / 1_000 * 1_000), covers: ids))

@@ -35,7 +35,7 @@ struct BudgetCountsChecks {
         // Not spent from the pot, and August doesn't start it any earlier.
         expect(pot(h.data, h.insurance)?.balance == 40_000 && pot(before, h.insurance)?.balance == 40_000,
                "\(String(describing: pot(h.data, h.insurance)?.balance))")
-        let past = BudgetEngine.history(h.data, categories: [h.insurance], before: today).months
+        let past = BudgetEngine.history(h.data, categories: [h.insurance], before: today, today: today).months
         expect(past.map(\.month) == [Day(2026, 9, 1), Day(2026, 10, 1), nov] && past.allSatisfy { $0.spent == 0 }, "\(past)")
         expect(BudgetEngine.unfiled(h.data, month: today).map(\.transaction.id)
                == BudgetEngine.unfiled(before, month: today).map(\.transaction.id))
@@ -90,7 +90,7 @@ struct BudgetCountsChecks {
         var early = h.data
         early.transactions.append(Transaction(accountID: h.chequing, date: Day(2026, 8, 21), payee: "To savings", amount: -50_000,
                                               categoryID: h.groceries, ruleID: rule.id, fulfills: Day(2026, 8, 21)))
-        let past = BudgetEngine.history(early, categories: [h.groceries], before: today).months
+        let past = BudgetEngine.history(early, categories: [h.groceries], before: today, today: today).months
         expect(past.first?.month == Day(2026, 8, 1) && past.map(\.spent) == [0, 58_000, 62_000, 55_000], "\(past)")
         // August through December at $100.
         expect(pot(early, h.insurance)?.balance == 50_000, "\(String(describing: pot(early, h.insurance)?.balance))")
@@ -98,11 +98,11 @@ struct BudgetCountsChecks {
         // Something from before the months shown: every one of them is there, the empty ones too.
         h.data.transactions.append(Transaction(accountID: h.chequing, date: Day(2025, 6, 3), payee: "Corner Market", amount: -9_000,
                                                categoryID: h.groceries))
-        let year = BudgetEngine.history(h.data, categories: [h.groceries], before: today).months
+        let year = BudgetEngine.history(h.data, categories: [h.groceries], before: today, today: today).months
         expect(year.count == 12 && year.first?.month == Day(2025, 12, 1) && year.reduce(0) { $0 + $1.spent } == 175_000, "\(year)")
         // Nothing at all: no months.
         h.data.transactions = []
-        expect(BudgetEngine.history(h.data, categories: [h.groceries], before: today).months.isEmpty)
+        expect(BudgetEngine.history(h.data, categories: [h.groceries], before: today, today: today).months.isEmpty)
     }
 
     /// A pot nobody funds is listed once something is spent from it, not for what comes in a later month.
