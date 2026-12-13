@@ -8,11 +8,10 @@ import FinanceCore
 /// sync is built in code: nothing calls Wealthsimple.
 ///
 /// Each sync here passes what `WealthsimpleSync.fetch` would: only accounts that are open or worth something, and their
-/// activity from January 1 of this year, or the "bring in activity from" day if that's earlier (`sync` below restates
-/// that rule, since `fetch` itself needs a live client).
+/// activity from `WealthsimpleSync.activityStart` (`sync` below restates the choice of accounts, since `fetch` itself
+/// needs a live client).
 ///
-/// Known differences, pinned as they are today: last year's figures stop on January 1 (#212), and a closed
-/// account's activity drops out (#213).
+/// Known differences, pinned as they are today: a closed account's activity drops out (#213).
 ///
 /// Rules already pinned elsewhere, so not copied here: reading accounts and activity from the API's JSON and a
 /// first sync's balances, transactions and tax figures (`WealthsimpleTests`), the words each kind of activity is saved
@@ -46,15 +45,14 @@ struct WealthsimpleSyncChecks {
     }
 
     /// A sync on `today`, given everything that happened: as `WealthsimpleSync.fetch` asks, only accounts that are open or
-    /// worth something, and their activity from the earlier of January 1 and the "bring in activity from" day.
+    /// worth something, and their activity from `WealthsimpleSync.activityStart`.
     ///
-    /// This restates `fetch`'s choice of accounts and start day, since `fetch` itself needs a live client and its HTTP
-    /// session can't be stubbed from here. So a fix to #212 or #213 that changes `fetch` won't turn their checks red on
-    /// its own: change this helper to match `fetch` in the same commit, and those checks then fail until updated.
+    /// This restates `fetch`'s choice of accounts, since `fetch` itself needs a live client and its HTTP session can't
+    /// be stubbed from here. A change to that choice in `fetch` needs the same change here.
     func sync(_ d: inout AppData, _ ws: [WSAccount], _ all: [WSActivity], on today: Day) {
         let wanted = ws.filter { $0.isOpen || $0.value != 0 }
         let ids = Set(wanted.map(\.id))
-        let from = min(Day(today.year, 1, 1), d.wealthsimple?.importFrom ?? Day(today.year, 1, 1))
+        let from = WealthsimpleSync.activityStart(importFrom: d.wealthsimple?.importFrom, today: today)
         d.applyWealthsimple(accounts: wanted, activities: all.filter { ids.contains($0.accountID) && $0.date >= from && $0.date <= today },
                             from: from, today: today)
     }
@@ -306,28 +304,35 @@ struct WealthsimpleSyncChecks {
         expect(worth == [202_500, 197_500], "\(worth.map { Money.format($0) })")
     }
 
-    // MARK: - Known differences
-
-    /// Known difference, see #212: last year's figures stop at the last sync before January 1.
-    ///
-    /// Linked on 15 Nov 2026 (activity comes in from 1 Nov). Cash pays $40.00 interest at each month end of 2026; the RRSP
-    /// gets $3,000.00 on 10 Jun and $2,000.00 on 28 Dec. Synced 15 Nov, 20 Dec, 5 Jan 2027 and 15 Feb 2027.
-    /// - Should be, after the 2027 syncs: all of 2026, 3,000 + 2,000 = $5,000.00 to RRSPs and 12 × 40 = $480.00 interest.
-    /// - Today: 2026 stays as of 20 Dec, $3,000.00 and 11 × 40 = $440.00. From January the sync reads from 1 Nov 2026,
-    ///   which isn't a January 1, so 2026 isn't worked out again. The 28 Dec deposit and 31 Dec interest still come in
-    ///   as transactions.
-    func knownDifferenceLastYearStopsOnJanuaryFirst() {
+    /// Last year's figures keep updating until the end of April (#212). Linked on 15 Nov 2026 (activity comes in from
+    /// 1 Nov). Cash pays $40.00 interest at each month end of 2026; the RRSP gets $3,000.00 on 10 Jun and $2,000.00 on
+    /// 28 Dec. Synced 15 Nov and 20 Dec 2026, when 2026 has $3,000.00 to RRSPs and 11 × 40 = $440.00 interest.
+    /// After the syncs of 5 Jan, 15 Feb and 30 Apr 2027, 2026 is whole: 3,000 + 2,000 = $5,000.00 to RRSPs and
+    /// 12 × 40 = $480.00 interest. From May the sync reads from January 1 of 2027 again, and 2026 stays as it is.
+    func lastYearUpdatesUntilApril() {
         var (d, ws) = household()
         var feed = (1...12).map { activity("i\($0)", "cash", "INTEREST", "", 4_000, Day(2026, $0, 1).lastOfMonth) }
         feed += [activity("r1", "rrsp", "DEPOSIT", "EFT", 300_000, Day(2026, 6, 10)),
                  activity("r2", "rrsp", "DEPOSIT", "EFT", 200_000, Day(2026, 12, 28))]
-        for day in [Day(2026, 11, 15), Day(2026, 12, 20), Day(2027, 1, 5), Day(2027, 2, 15)] { sync(&d, ws, feed, on: day) }
-        let t = d.wealthsimple?.tax(2026)
-        expect(t?.rrspContributions == 300_000, "\(seen(t)); RRSP should be \(Money.format(500_000))")
-        expect(t?.interest == 44_000, "\(seen(t)); interest should be \(Money.format(48_000))")
+        for day in [Day(2026, 11, 15), Day(2026, 12, 20)] { sync(&d, ws, feed, on: day) }
+        let december = d.wealthsimple?.tax(2026)
+        expect(december?.rrspContributions == 300_000 && december?.interest == 44_000, seen(december))
+        for day in [Day(2027, 1, 5), Day(2027, 2, 15), Day(2027, 4, 30)] {
+            sync(&d, ws, feed, on: day)
+            let t = d.wealthsimple?.tax(2026)
+            expect(t?.rrspContributions == 500_000 && t?.interest == 48_000, "\(day): \(seen(t))")
+        }
         expect(d.transactions.contains { $0.date == Day(2026, 12, 28) && $0.amount == 200_000 }
                && d.transactions.contains { $0.date == Day(2026, 12, 31) && $0.amount == 4_000 }, rows(d))
+        expect(d.transactions.allSatisfy { $0.date >= Day(2026, 11, 1) }, rows(d))
+
+        expect(WealthsimpleSync.activityStart(importFrom: Day(2026, 11, 1), today: Day(2027, 5, 1)) == Day(2026, 11, 1))
+        expect(WealthsimpleSync.activityStart(importFrom: Day(2027, 2, 1), today: Day(2027, 5, 1)) == Day(2027, 1, 1))
+        sync(&d, ws, feed + [activity("late", "rrsp", "DEPOSIT", "EFT", 100_000, Day(2026, 12, 30))], on: Day(2027, 5, 10))
+        expect(d.wealthsimple?.tax(2026)?.rrspContributions == 500_000, seen(d.wealthsimple?.tax(2026)))
     }
+
+    // MARK: - Known differences
 
     /// Known difference, see #213: once an emptied account is closed, the sync stops reading it, and its activity drops
     /// out of the year's figures.

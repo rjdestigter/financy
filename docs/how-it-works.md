@@ -285,6 +285,8 @@ A sync (Sync now, or at launch when it's been four hours) reads every account an
 - across all accounts, the calendar year's RRSP deposits (not ones through payroll) and interest and dividends outside
   registered accounts go to the Pay screen's tax estimate (`AppData.applyWealthsimple`, `Sources/FinanceCore/Wealthsimple.swift`).
   Dividends are counted as ordinary income (the dividend tax credit isn't modelled) and only CAD activity is counted.
+  Until the end of April the sync reads activity from January 1 of last year, so last year's figures take in what
+  happened after its last sync of December (`WealthsimpleSync.activityStart`).
 
 The Investments screen (`Sources/Financy/InvestmentsView.swift`, `Sources/FinanceCore/Investments.swift`) uses the same
 sync, which also reads each account's weekly value and net deposits (`FetchAccountHistoricalFinancials`) and its holdings

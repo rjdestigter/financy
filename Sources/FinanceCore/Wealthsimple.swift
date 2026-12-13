@@ -307,12 +307,20 @@ public struct WealthsimpleLink: Codable, Hashable, Sendable {
 }
 
 public enum WealthsimpleSync {
-    /// Reads accounts, then the year's activity in all of them (for the tax estimate) and back to `importFrom`.
+    /// The day a sync reads activity from: January 1 of this year, so the year's tax figures are whole, or the "bring
+    /// in activity from" day if that's earlier. Until the end of April (the filing deadline), January 1 of last year:
+    /// so what happened after the last sync of December, or settled after January 1, still reaches last year's figures.
+    public static func activityStart(importFrom: Day?, today: Day) -> Day {
+        let year = Day(today.month <= 4 ? today.year - 1 : today.year, 1, 1)
+        return min(year, importFrom ?? year)
+    }
+
+    /// Reads accounts, then activity in all of them from `activityStart` (for the tax estimate and transactions).
     public static func fetch(_ client: WealthsimpleClient, link: WealthsimpleLink, today: Day) async throws
         -> (accounts: [WSAccount], activities: [WSActivity], from: Day, history: [WSHistory]?, holdings: [WSHolding]?) {
         let accounts = try await client.accounts()
         let wanted = accounts.filter { $0.isOpen || $0.value != 0 }
-        let from = min(Day(today.year, 1, 1), link.importFrom ?? Day(today.year, 1, 1))
+        let from = activityStart(importFrom: link.importFrom, today: today)
         let activities = try await client.activities(in: wanted, from: from, through: today)
         // History and holdings are extras: if they fail, the rest of the sync still counts.
         let invested = wanted.filter { ($0.value ?? 0) != 0 && !$0.type.contains("CREDIT") && $0.currency == "CAD" }
