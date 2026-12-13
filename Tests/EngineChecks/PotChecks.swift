@@ -114,14 +114,17 @@ struct PotChecks {
     }
 
     /// Due this month, what the pot holds and what it's short add up to the payment, whatever day it's due on, overdue
-    /// included, and whatever was spent from it before. (Due 1 Dec, the balance's own date, it's taken as paid.) Paid today, the payment comes off the pot and leaves the
-    /// forecast: the pot then looks to next year's, and what was in it, less the payment, is still counted.
+    /// included, and whatever was spent from it before. The forecast keeps a late payment for `matchWindowDays`, from
+    /// Thu 3 Dec; one older than that, or due on the balance's own date, it takes as paid. Paid today, the payment comes
+    /// off the pot and leaves the forecast: the pot then looks to next year's, and what was in it, less the payment, is
+    /// still counted.
     func dueThisMonthAddsUp() {
-        for day in [2, 5, 8, 9, 10, 21, 31] {
-            var h = household(due: Day(2026, 12, day))
+        let oldestLate = today.adding(days: -ProjectionEngine.matchWindowDays)
+        for due in [oldestLate, Day(2026, 12, 5), Day(2026, 12, 8), today, Day(2026, 12, 10), Day(2026, 12, 21), Day(2026, 12, 31)] {
+            var h = household(due: due)
             spend(2_500, on: Day(2026, 11, 20), from: &h)
-            guard let p = pot(h), let target = p.target else { expect(false, "day \(day): no payment"); continue }
-            expect(target == 120_000 && p.balance + p.short == target, "day \(day): \(summary(p))")
+            guard let p = pot(h), let target = p.target else { expect(false, "due \(due): no payment"); continue }
+            expect(target == 120_000 && p.balance + p.short == target, "due \(due): \(summary(p))")
         }
         var paid = household(due: today, opening: 90_000)
         spend(120_000, on: today, from: &paid)
