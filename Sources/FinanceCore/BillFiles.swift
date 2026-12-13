@@ -111,19 +111,25 @@ public enum BillFiles {
         return b
     }
 
-    /// A meter's use from the quantities on a bill's lines charged by what it used, in its unit: the one quantity
-    /// when they all say the same (energy and delivery both per kWh), otherwise the per-unit lines' added up (prices
-    /// in tiers). Nil when no line gives one.
+    /// A meter's use from the quantities on a bill's lines charged by what it used, in its unit, zero included:
+    /// - all the same (energy and delivery both per kWh): that quantity;
+    /// - otherwise the lines for what you use (`isUsage`) are prices in tiers, added up, and the others (delivery,
+    ///   transmission) charge on the whole use. Those must agree.
+    /// Nil when no line gives one, or when they don't agree: then only a reading says.
     static func use(of m: BillMeter, in lines: [LineItem], template t: BillTemplate) -> Double? {
-        let metered = lines.compactMap { x -> (q: Double, basis: BillBasis)? in
-            guard let q = x.quantity, q > 0, let tl = t.lines.first(where: { $0.id == x.billLineID }), tl.basis.needsMeter,
+        let metered = lines.compactMap { x -> (q: Double, tier: Bool)? in
+            guard let q = x.quantity, q >= 0, let tl = t.lines.first(where: { $0.id == x.billLineID }), tl.basis.needsMeter,
                   tl.meterID == m.id, x.unit.map({ Catalog.key($0) == Catalog.key(m.unit) }) ?? true else { return nil }
-            return (q, tl.basis)
+            return (q, tl.isUsage)
         }
+        func same(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.005 }
         guard let first = metered.first else { return nil }
-        if metered.allSatisfy({ $0.q == first.q }) { return first.q }
-        let tiers = metered.filter { $0.basis == .usage }.reduce(0) { $0 + $1.q }
-        return tiers > 0 ? tiers : nil
+        if metered.allSatisfy({ same($0.q, first.q) }) { return first.q }
+        let tiers = metered.filter(\.tier).map(\.q), whole = metered.filter { !$0.tier }.map(\.q)
+        let tiered = tiers.isEmpty ? nil : tiers.reduce(0, +)
+        guard let w = whole.first else { return tiered }
+        guard whole.allSatisfy({ same($0, w) }), tiered.map({ same($0, w) }) ?? true else { return nil }
+        return w
     }
 
     public static func encode(_ b: BillFile) throws -> Data {

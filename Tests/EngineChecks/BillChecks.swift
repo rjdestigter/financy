@@ -427,4 +427,44 @@ struct BillChecks {
         expect(paid == [pay(Day(2026, 11, 25), 9_765, "bill"), pay(Day(2026, 12, 25), 9_765, "estimate"),
                         pay(Day(2027, 1, 25), 9_765, "estimate")], "\(paid)")
     }
+
+    /// Use from usage lines' quantities that differ, still with no reading. Sunny Power, paid on the 25th, charges Energy
+    /// in two tiers (what you use) and Delivery per kWh on the whole use, on one meter:
+    /// - tiers of 500 and 140 kWh and Delivery on 640: the tiers add up to Delivery's 640, so 640;
+    /// - the two tiers alone: 500 + 140 = 640;
+    /// - tiers of 500 and 140 and Delivery on 600: they don't agree, so no use is taken, rather than a wrong one.
+    /// Bright Power's November bill, then a December bill whose Energy line says 0 kWh ($0.00; Admin $9.30, Delivery
+    /// $23.50, GST 5% of $32.80, $1.64): its use is 0, as with a reading of 0, so December's use is 0.
+    func useFromUsageLinesThatDiffer() throws {
+        func filed(_ quantities: [Double]) throws -> [MeterReading] {
+            var d = household { chq, cat in
+                let meter = BillMeter(name: "Electricity", unit: "kWh")
+                var r = RecurringRule(name: "Sunny Power", direction: .expense, amount: .fixed(10_000),
+                                      schedule: Schedule(.monthly(.day(25)), start: Day(2026, 1, 1)), accountID: chq, categoryID: cat)
+                r.setUpBill(BillTemplate(meters: [meter], lines: [
+                    BillLine(name: "Energy tier 1", basis: .usage, meterID: meter.id, isUsage: true),
+                    BillLine(name: "Energy tier 2", basis: .usage, meterID: meter.id, isUsage: true),
+                    BillLine(name: "Delivery", basis: .usage, meterID: meter.id),
+                ], days: 30))
+                return r
+            }
+            let names = ["Energy tier 1", "Energy tier 2", "Delivery"]
+            let lines = quantities.enumerated().map { BillFileLine(name: names[$0.offset], amount: 10.00, quantity: $0.element) }
+            _ = try d.fileBill(BillFile(biller: "Sunny Power", date: Day(2026, 11, 5), lines: lines, total: Double(lines.count) * 10))
+            return d.rules[0].bills?.first?.readings ?? []
+        }
+        let withDelivery = try filed([500, 140, 640]), tiers = try filed([500, 140]), neither = try filed([500, 140, 600])
+        expect(withDelivery.map(\.amount) == [640], "tiers and delivery: \(withDelivery)")
+        expect(tiers.map(\.amount) == [640], "tiers alone: \(tiers)")
+        expect(neither.isEmpty, "500, 140 and 600: \(neither)")
+
+        var d = brightPower()
+        _ = try d.fileBill(november(readings: false))
+        _ = try d.fileBill(BillFile(biller: "Bright Power", date: Day(2026, 12, 5), from: Day(2026, 11, 5), to: Day(2026, 12, 4),
+                                    lines: [BillFileLine(name: "Energy", amount: 0, quantity: 0), BillFileLine(name: "Admin", amount: 9.30),
+                                            BillFileLine(name: "Delivery", amount: 23.50), BillFileLine(name: "GST", amount: 1.64)],
+                                    total: 34.44))
+        expect(d.rules[0].bills?.last?.readings.map(\.amount) == [0], "\(d.rules[0].bills?.last?.readings ?? [])")
+        expect(d.rules[0].bill?.meters.first?.usage[11] == 0, "December's use \(d.rules[0].bill?.meters.first?.usage ?? [])")
+    }
 }
