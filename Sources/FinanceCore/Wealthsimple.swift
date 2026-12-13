@@ -27,6 +27,9 @@ public struct WSAccount: Codable, Hashable, Sendable, Identifiable {
     }
 
     public var isOpen: Bool { status.lowercased() == "open" }
+    /// Kept in the list of accounts, given a balance and read for history and holdings: open, or worth something. A
+    /// closed, empty account's activity still counts toward the year's tax figures.
+    public var isShown: Bool { isOpen || value != 0 }
     public var isRRSP: Bool { type.contains("RRSP") }
     public var isGroup: Bool { type.contains("GROUP") || id.hasPrefix("group-") }
     /// Interest and dividends here are taxed: not an RRSP, TFSA, FHSA, RRIF, LIRA, LIF or RESP.
@@ -315,13 +318,14 @@ public enum WealthsimpleSync {
         return min(year, importFrom ?? year)
     }
 
-    /// Reads accounts, then activity in all of them from `activityStart` (for the tax estimate and transactions).
+    /// Reads every account, closed ones too, then activity in all of them from `activityStart` (for the tax estimate
+    /// and transactions): an account emptied and closed partway through the year still has that year's deposits.
     public static func fetch(_ client: WealthsimpleClient, link: WealthsimpleLink, today: Day) async throws
         -> (accounts: [WSAccount], activities: [WSActivity], from: Day, history: [WSHistory]?, holdings: [WSHolding]?) {
         let accounts = try await client.accounts()
-        let wanted = accounts.filter { $0.isOpen || $0.value != 0 }
+        let wanted = accounts.filter(\.isShown)
         let from = activityStart(importFrom: link.importFrom, today: today)
-        let activities = try await client.activities(in: wanted, from: from, through: today)
+        let activities = try await client.activities(in: accounts, from: from, through: today)
         // History and holdings are extras: if they fail, the rest of the sync still counts.
         let invested = wanted.filter { ($0.value ?? 0) != 0 && !$0.type.contains("CREDIT") && $0.currency == "CAD" }
         var history: [WSHistory]? = []
@@ -335,7 +339,7 @@ public enum WealthsimpleSync {
             do { holdings? += try await client.holdings(in: a) }
             catch { WealthsimpleLog.write("holdings for \(a.type): \(error.localizedDescription)"); holdings = nil; break }
         }
-        return (wanted, activities, from, history, holdings)
+        return (accounts, activities, from, history, holdings)
     }
 }
 
@@ -418,12 +422,17 @@ extension AppData {
 
     /// Brings a sync in: account values become balances, activity in linked accounts becomes transactions, and the
     /// year's RRSP contributions and investment income go to the tax estimate. Returns a one-line summary.
+    ///
+    /// `ws` is every account Wealthsimple lists, closed ones too. Only those that are open or worth something are kept
+    /// and given balances; the rest, and any kept earlier that it no longer lists, still count for the tax figures.
     @discardableResult
     public mutating func applyWealthsimple(accounts ws: [WSAccount], activities: [WSActivity], from: Day, today: Day,
                                            history: [WSHistory]? = nil, holdings: [WSHolding]? = nil,
                                            now: Date = Date()) -> String {
         var link = wealthsimple ?? WealthsimpleLink()
-        link.accounts = ws
+        let everyAccount = ws + link.accounts.filter { a in !ws.contains { $0.id == a.id } }
+        let shown = ws.filter(\.isShown)
+        link.accounts = shown
         // Weekly history: new points replace ones with the same date.
         for h in history ?? [] {
             var all = link.history ?? []
@@ -438,7 +447,7 @@ extension AppData {
         if let holdings { link.holdings = holdings; link.holdingsAsOf = now }
         // A group RRSP is through payroll unless you've said otherwise.
         let employer = payroll.map { Catalog.key($0.employer) } ?? ""
-        for w in ws where w.isRRSP && (w.isGroup || (!employer.isEmpty && Catalog.key(w.name).contains(employer)))
+        for w in shown where w.isRRSP && (w.isGroup || (!employer.isEmpty && Catalog.key(w.name).contains(employer)))
             && !link.throughPayroll.contains(w.id) && link.lastSync == nil {
             link.throughPayroll.append(w.id)
         }
@@ -482,7 +491,7 @@ extension AppData {
         // Balances: what Wealthsimple says each linked account is worth now.
         var updated = 0
         for i in accounts.indices {
-            guard let id = accounts[i].wealthsimpleID, let w = ws.first(where: { $0.id == id }), let v = w.value, w.currency == "CAD" else { continue }
+            guard let id = accounts[i].wealthsimpleID, let w = shown.first(where: { $0.id == id }), let v = w.value, w.currency == "CAD" else { continue }
             // Wealthsimple's value is what the account is worth, so a card or line of credit that's owing is below
             // zero, as the app keeps it, and one in credit is above.
             accounts[i].balance = v
@@ -492,7 +501,7 @@ extension AppData {
         }
 
         // Tax figures.
-        let years = wealthsimpleTax(activities, accounts: ws, from: from, through: today)
+        let years = wealthsimpleTax(activities, accounts: everyAccount, from: from, through: today)
         var cleared: Cents = 0
         if var l = wealthsimple {
             l.tax = l.tax.filter { t in !years.contains { $0.year == t.year } } + years

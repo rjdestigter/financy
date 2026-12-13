@@ -7,11 +7,8 @@ import FinanceCore
 /// engine as it is, so the next change here can tell what it moved. Every account and amount is made up, and every
 /// sync is built in code: nothing calls Wealthsimple.
 ///
-/// Each sync here passes what `WealthsimpleSync.fetch` would: only accounts that are open or worth something, and their
-/// activity from `WealthsimpleSync.activityStart` (`sync` below restates the choice of accounts, since `fetch` itself
-/// needs a live client).
-///
-/// Known differences, pinned as they are today: a closed account's activity drops out (#213).
+/// Each sync here passes what `WealthsimpleSync.fetch` would: every account, closed ones too, and their activity from
+/// `WealthsimpleSync.activityStart`.
 ///
 /// Rules already pinned elsewhere, so not copied here: reading accounts and activity from the API's JSON and a
 /// first sync's balances, transactions and tax figures (`WealthsimpleTests`), the words each kind of activity is saved
@@ -44,16 +41,13 @@ struct WealthsimpleSyncChecks {
         return (d, ws)
     }
 
-    /// A sync on `today`, given everything that happened: as `WealthsimpleSync.fetch` asks, only accounts that are open or
-    /// worth something, and their activity from `WealthsimpleSync.activityStart`.
-    ///
-    /// This restates `fetch`'s choice of accounts, since `fetch` itself needs a live client and its HTTP session can't
-    /// be stubbed from here. A change to that choice in `fetch` needs the same change here.
+    /// A sync on `today`, given everything that happened: as `WealthsimpleSync.fetch` asks, every account listed and
+    /// their activity from `WealthsimpleSync.activityStart`. (`fetch` itself needs a live client and its HTTP session
+    /// can't be stubbed from here, so this restates it: a change to `fetch` needs the same change here.)
     func sync(_ d: inout AppData, _ ws: [WSAccount], _ all: [WSActivity], on today: Day) {
-        let wanted = ws.filter { $0.isOpen || $0.value != 0 }
-        let ids = Set(wanted.map(\.id))
+        let ids = Set(ws.map(\.id))
         let from = WealthsimpleSync.activityStart(importFrom: d.wealthsimple?.importFrom, today: today)
-        d.applyWealthsimple(accounts: wanted, activities: all.filter { ids.contains($0.accountID) && $0.date >= from && $0.date <= today },
+        d.applyWealthsimple(accounts: ws, activities: all.filter { ids.contains($0.accountID) && $0.date >= from && $0.date <= today },
                             from: from, today: today)
     }
 
@@ -332,23 +326,20 @@ struct WealthsimpleSyncChecks {
         expect(d.wealthsimple?.tax(2026)?.rrspContributions == 500_000, seen(d.wealthsimple?.tax(2026)))
     }
 
-    // MARK: - Known differences
-
-    /// Known difference, see #213: once an emptied account is closed, the sync stops reading it, and its activity drops
-    /// out of the year's figures.
+    /// Closing an emptied account doesn't change the year's figures (#213): the sync still reads its activity, and a
+    /// move out of it is still a move between TFSAs or RRSPs.
     ///
     /// Emptied out of Wealthsimple: $7,000.00 into TFSA A on 3 Feb, $5,000.00 into RRSP A on 20 Feb and a $120.00 dividend
     /// in Non-registered A on 15 Mar; on 1 Jun the TFSA goes to the bank, the RRSP to another institution, the
     /// non-registered account to the bank. Synced 10 Jun (worth nothing, still open), then closed and synced 10 Jul.
-    /// - Should be, both times: TFSA $7,000.00 in and $7,000.00 out, $5,000.00 to RRSPs, $120.00 of dividends.
-    /// - Today, on 10 Jul: none in or out of TFSAs, nothing to RRSPs, no dividends.
+    /// Both times: TFSA $7,000.00 in and $7,000.00 out, $5,000.00 to RRSPs, $120.00 of dividends. The closed accounts
+    /// drop out of the list kept.
     ///
     /// Moved inside Wealthsimple: TFSA A ($7,000.00) and RRSP A ($5,000.00), both put in before 2026, are moved to TFSA B
-    /// and RRSP B on 1 Jun. Synced 10 Jun, then A closed and synced 10 Jul.
-    /// - Should be, both times: none into TFSAs, nothing to RRSPs.
-    /// - Today, on 10 Jul: the moves into B no longer look like they came from a TFSA or an RRSP, so $7,000.00 into
-    ///   TFSAs and $5,000.00 to RRSPs.
-    func knownDifferenceClosedAccount() {
+    /// and RRSP B on 1 Jun. Synced 10 Jun, then A closed and synced 10 Jul: none into TFSAs, nothing to RRSPs. If
+    /// Wealthsimple then stopped listing A (synced 10 Aug), A was kept on 10 Jun while it was open, so the moves into B
+    /// are still known to have come from a TFSA and an RRSP.
+    func closedAccountStillCounts() {
         var (d, _) = household()
         var ws = [WSAccount(id: "tfsaA", name: "TFSA A", type: "SELF_DIRECTED_TFSA", value: 700_000),
                   WSAccount(id: "rrspA", name: "RRSP A", type: "SELF_DIRECTED_RRSP", value: 500_000),
@@ -368,8 +359,8 @@ struct WealthsimpleSyncChecks {
         for i in 0..<3 { ws[i].status = "closed" }
         sync(&d, ws, feed, on: Day(2026, 7, 10))
         let closed = d.wealthsimple?.tax(2026)
-        expect(closed?.tfsaContributions == nil && closed?.tfsaWithdrawals == nil && closed?.rrspContributions == 0
-               && closed?.dividends == 0, "\(seen(closed)); should be \(seen(open))")
+        expect(closed == open, "\(seen(closed)); should be \(seen(open))")
+        expect(d.wealthsimple?.accounts.map(\.id) == ["cash"], "\(d.wealthsimple?.accounts.map(\.id) ?? [])")
 
         var (m, _) = household()
         var moved = [WSAccount(id: "tfsaA", name: "TFSA A", type: "SELF_DIRECTED_TFSA", value: 0),
@@ -386,7 +377,15 @@ struct WealthsimpleSyncChecks {
         moved[0].status = "closed"; moved[2].status = "closed"
         sync(&m, moved, moves, on: Day(2026, 7, 10))
         let after = m.wealthsimple?.tax(2026)
-        expect(after?.tfsaContributions == 700_000 && after?.rrspContributions == 500_000, "\(seen(after)); should be \(seen(before))")
-    }
+        expect(after == before, "\(seen(after)); should be \(seen(before))")
 
+        var (u, _) = household()
+        var listed = moved
+        listed[0].status = "open"; listed[2].status = "open"
+        listed[0].value = 700_000; listed[2].value = 500_000
+        sync(&u, listed, [], on: Day(2026, 5, 10))
+        sync(&u, [moved[1], moved[3]], moves.filter { $0.accountID.hasSuffix("B") }, on: Day(2026, 8, 10))
+        let unlisted = u.wealthsimple?.tax(2026)
+        expect(unlisted?.tfsaContributions == nil && unlisted?.rrspContributions == 0, seen(unlisted))
+    }
 }
