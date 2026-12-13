@@ -22,7 +22,7 @@ final class Store {
     /// whole run, so several in a row (three bills marked paid) aren't left half undone.
     @ObservationIgnored private var assistantRun: (before: AppData, count: Int, edits: Int, text: String, who: String?)?
     /// Typing in Settings › Categories' Monthly budget field while nothing else touches the data (`planFromThisMonth`).
-    @ObservationIgnored private var settingsPlanRun: (category: UUID, before: AppData, edits: Int, followedBudget: Bool)?
+    @ObservationIgnored private var settingsPlanRun: SettingsPlanRun?
     private(set) var projection: Projection
     private(set) var today: Day
     var message: String? {
@@ -716,20 +716,33 @@ extension Store {
     /// amount typed, not its last digit, and an amount passed on the way to it changes nothing.
     func planFromThisMonth(_ id: UUID, base: Cents) {
         guard let c = data.category(id) else { return }
-        let run = settingsPlanRun.flatMap { $0.category == id && $0.edits == edits ? $0 : nil }
+        let month = today.firstOfMonth, amount = max(base, 0)
+        // The typing goes on while its banner is up as it left it: not dismissed, nothing else has changed the data,
+        // and it's still the same month, whose plan it set.
+        let run = settingsPlanRun.flatMap {
+            $0.category == id && $0.edits == edits && $0.month == month && message == $0.text ? $0 : nil
+        }
+        if run == nil {
+            // Submit and leaving the field pass the amount on as it is: that plans nothing, so a month planned on its
+            // own keeps its plan, and a dismissed banner stays dismissed.
+            if amount == c.monthlyBudget { return }
+            // After Undo the field can still hold the amount Undo took back.
+            if let last = settingsPlanRun, last.category == id, last.amount == amount, data == last.before { return }
+        }
         let before = run?.before ?? data
         let followed = run?.followedBudget ?? (projection.budgetSpending != nil)
         var after = before
-        after.setMonthlyBudget(id, to: base, today: today)
+        after.setMonthlyBudget(id, to: amount, today: today)
         after.normalizeCategories()
         if after != data { data = after }
         if after == before {
             message = nil
         } else {
             let note = forecastSwitchNote(self, after: after, followedBudget: followed)
-            notify("Planned \(dollars(max(base, 0))) for \(c.name) a month from \(today.monthName).\(note)", undoingTo: before)
+            notify("Planned \(dollars(amount)) for \(c.name) a month from \(today.monthName).\(note)", undoingTo: before)
         }
-        settingsPlanRun = (id, before, edits, followed)
+        settingsPlanRun = SettingsPlanRun(category: id, month: month, before: before, amount: amount, edits: edits,
+                                          followedBudget: followed, text: message)
     }
 
     func openCategories(_ id: UUID? = nil) {
@@ -755,4 +768,16 @@ extension Store {
             return CategorySection(id: top.id, title: top.name, choices: choices)
         }
     }
+}
+
+/// Typing in Settings › Categories' Monthly budget field (`Store.planFromThisMonth`): where it started, and what it
+/// last planned and said.
+struct SettingsPlanRun {
+    var category: UUID
+    var month: Day
+    var before: AppData
+    var amount: Cents
+    var edits: Int
+    var followedBudget: Bool
+    var text: String?
 }
