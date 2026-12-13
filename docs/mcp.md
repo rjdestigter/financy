@@ -54,8 +54,9 @@ turn the Financy connector off and on in it.
 
 ## Tools
 
-Every tool refuses, changing nothing, an amount past a billion dollars (`Money.cents(checking:)`), which a receipt
-or bill file dropped on the app can't have either.
+Every tool refuses, changing nothing, a date that doesn't exist (2026-11-31: "`date` should be a date like
+2026-12-15") and an amount past a billion dollars (`Money.cents(checking:)`), which a receipt or bill file dropped on
+the app can't have either.
 
 - `get_finance_context`: today's date, the province (and whether pay and tax are worked out with its own rules
   yet), categories, catalogue items, billers with their meters, template lines and

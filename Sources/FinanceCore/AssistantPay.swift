@@ -57,7 +57,9 @@ extension AppData {
         guard let employer = (args["employer"] as? String)?.trimmingCharacters(in: .whitespaces), !employer.isEmpty else {
             throw AssistantError("It needs the employer.")
         }
-        guard let d = (args["payDate"] as? String).flatMap(Day.init(iso:)) else { throw AssistantError("payDate should be yyyy-mm-dd.") }
+        // A date that doesn't exist (2026-11-31) is refused, not taken as another day.
+        guard let d = try assistantDay(args["payDate"], "payDate") else { throw AssistantError("payDate should be yyyy-mm-dd.") }
+        let from = try assistantDay(args["from"], "from"), to = try assistantDay(args["to"], "to")
         guard let net = cents(args["net"]) else { throw AssistantError("It needs the net pay.") }
         guard let raw = args["items"] as? [[String: Any]], !raw.isEmpty else { throw AssistantError("It has no items.") }
         var items: [PayItem] = []
@@ -79,8 +81,7 @@ extension AppData {
                                  hours: (x["hours"] as? NSNumber)?.doubleValue))
         }
         if !problems.isEmpty { throw AssistantError(problems.joined(separator: " ")) }
-        let s = PayStatement(payDate: d, from: (args["from"] as? String).flatMap(Day.init(iso:)),
-                             to: (args["to"] as? String).flatMap(Day.init(iso:)), items: items, net: net)
+        let s = PayStatement(payDate: d, from: from, to: to, items: items, net: net)
         if s.gross <= 0 { throw AssistantError("It has no earnings.") }
         if s.computedNet != net {
             throw AssistantError("Its earnings (\(Money.format(s.gross))) less deductions (\(Money.format(s.deductions))) come to \(Money.format(s.computedNet)), not the net pay of \(Money.format(net)). Check each item's kind and amount.")

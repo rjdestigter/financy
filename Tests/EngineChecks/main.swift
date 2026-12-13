@@ -380,7 +380,7 @@ run("AssistantToolChecks.knownDifferenceAddBillGivesThePaymentWithReadingOff") {
 run("AssistantToolChecks.knownDifferencePayrollRRSPStandsForThePay") { AssistantToolChecks().knownDifferencePayrollRRSPStandsForThePay() }
 run("AssistantToolChecks.knownDifferenceArchivedCategoryByPath") { AssistantToolChecks().knownDifferenceArchivedCategoryByPath() }
 run("AssistantToolChecks.knownDifferenceNegativePayLine") { AssistantToolChecks().knownDifferenceNegativePayLine() }
-run("AssistantToolChecks.knownDifferenceImpossibleDates") { AssistantToolChecks().knownDifferenceImpossibleDates() }
+run("AssistantToolChecks.impossibleDatesAreRefused") { AssistantToolChecks().impossibleDatesAreRefused() }
 run("AssistantToolChecks.hugeAmountsAreRefused") { AssistantToolChecks().hugeAmountsAreRefused() }
 run("MortgageSplitTests.addsTheCategories") { MortgageSplitTests().addsTheCategories() }
 run("MortgageSplitTests.futurePaymentsFollowTheSchedule") { MortgageSplitTests().futurePaymentsFollowTheSchedule() }

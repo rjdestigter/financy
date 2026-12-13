@@ -425,41 +425,47 @@ struct AssistantToolChecks {
         expect(copy == d, "refused, so nothing changed")
     }
 
-    /// Known difference, see #227: a date that doesn't exist is filed as another day by the tools that file a
-    /// document.
-    ///
-    /// add_account and categorize_transaction refuse 2026-11-31 (`refusalsChangeNothing`).
-    /// - Should be: each of these is refused, "… should be a date like 2026-12-15", and nothing changes.
-    /// - Today: a Telus bill dated 2026-11-31 is filed as 1 Dec, a pay statement for 2026-11-31 as 1 Dec, a receipt
-    ///   dated 2026-12-00 as 30 Nov, and a new biller's first bill dated 2026-02-29 as 1 Mar.
-    func knownDifferenceImpossibleDates() {
-        let d = Demo.make(today: today)
-        var bill = d
-        _ = call(&bill, "add_bill", ["biller": "Telus", "date": "2026-11-31", "total": 243.5,
-                                     "lines": [["name": "Internet 1 Gbps", "amount": 85.0], ["name": "Mobile, 2 lines", "amount": 115.0],
-                                               ["name": "Phone payment", "amount": 33.5], ["name": "GST", "amount": 10.0]]])
-        // Should be false: refused.
-        expect(bill.rules.first { $0.name == "Telus" }?.bills?.contains { $0.date == Day(2026, 12, 1) } == true, "a Telus bill dated 1 Dec")
-
-        var pay = d
-        _ = call(&pay, "add_pay_statement", payStatement(net: 3_155.0, items: [("Regular", "earning", 4_000.0), ("Federal Tax", "incomeTax", 600.0),
-                                                                               ("CPP", "cpp", 200.0), ("EI", "ei", 45.0)], payDate: "2026-11-31"))
-        // Should be false: refused.
-        expect(pay.jobs.first?.statements.contains { $0.payDate == Day(2026, 12, 1) } == true, "a pay statement for 1 Dec")
-
-        var shop = d
-        _ = call(&shop, "add_receipt", ["store": "Corner Bakery", "date": "2026-12-00", "total": 6.25,
-                                        "lines": [["text": "SOURDOUGH", "name": "Sourdough loaf", "amount": 6.25]]])
-        // Should be empty: refused.
-        expect(shop.waitingReceipts.map(\.receipt.date) == [Day(2026, 11, 30)], "\(shop.waitingReceipts.map(\.receipt.date))")
-
-        var biller = d
-        _ = call(&biller, "set_up_biller", ["name": "Bow River Water", "account": "Everyday Chequing", "paymentDay": 20,
-                                            "lines": [["name": "Service", "charged": "fixed"]],
-                                            "firstBill": ["date": "2026-02-29", "lines": [["name": "Service", "amount": 40.0]], "total": 40.0]])
-        // Should be nil: refused.
-        expect(biller.rules.first { $0.name == "Bow River Water" }?.bills?.map(\.date) == [Day(2026, 3, 1)], "Bow River Water's first bill")
+    /// #227: a date that doesn't exist is refused by the tools that file a document, as the others refuse it, and
+    /// nothing changes: a Telus bill dated 2026-11-31 or 2026-13-26, a pay statement for 2026-11-31, a receipt dated
+    /// 2026-12-00, a new biller's first bill dated 2026-02-29 or a line ending 2026-04-31, and removing a receipt
+    /// dated 2026-12-32.
+    func impossibleDatesAreRefused() {
+        let d = withSwitches(household(), reading: false, acting: true)
+        let telus: ([String: Any]) -> [String: Any] = { extra in
+            ["biller": "Telus", "date": "2026-11-26", "total": 243.5,
+             "lines": [["name": "Internet 1 Gbps", "amount": 85.0], ["name": "Mobile, 2 lines", "amount": 115.0],
+                       ["name": "Phone payment", "amount": 33.5], ["name": "GST", "amount": 10.0]]].merging(extra) { $1 }
+        }
+        let biller: (String, String?) -> [String: Any] = { date, ends in
+            var line: [String: Any] = ["name": "Service", "charged": "fixed"]
+            if let ends { line["ends"] = ends }
+            return ["name": "Bow River Water", "account": "Everyday Chequing", "paymentDay": 20, "lines": [line],
+                    "firstBill": ["date": date, "lines": [["name": "Service", "amount": 40.0]], "total": 40.0]]
+        }
+        let cases: [(String, [String: Any], String)] = [
+            ("add_bill", telus(["date": "2026-11-31"]), "`date` should be a date like 2026-12-15."),
+            ("add_bill", telus(["date": "2026-13-26"]), "`date` should be a date like 2026-12-15."),
+            ("add_bill", telus(["from": "2026-10-32"]), "`from` should be a date like 2026-12-15."),
+            ("add_pay_statement", payStatement(net: 3_155.0, items: [("Regular", "earning", 4_000.0), ("Federal Tax", "incomeTax", 600.0),
+                                                                     ("CPP", "cpp", 200.0), ("EI", "ei", 45.0)], payDate: "2026-11-31"),
+             "`payDate` should be a date like 2026-12-15."),
+            ("add_receipt", ["store": "Corner Bakery", "date": "2026-12-00", "total": 6.25,
+                             "lines": [["text": "SOURDOUGH", "name": "Sourdough loaf", "amount": 6.25]]], "`date` should be a date like 2026-12-15."),
+            ("set_up_biller", biller("2026-02-29", nil), "`firstBill.date` should be a date like 2026-12-15."),
+            ("set_up_biller", biller("2026-02-20", "2026-04-31"), "“Service”: `ends` should be a date like 2026-12-15."),
+            ("remove_receipt", ["store": "Corner Bakery", "date": "2026-12-32", "total": 6.25], "`date` should be a date like 2026-12-15."),
+        ]
+        for (tool, args, says) in cases {
+            var copy = d
+            let m = call(&copy, tool, args)
+            expect(m.refusal?.hasPrefix(says) == true, "\(tool): \(m.answer?.text ?? m.refusal ?? "")")
+            expect(encoded(copy) == encoded(d), "\(tool) refused, so nothing changed")
+        }
+        // The same calls with real dates go through.
+        var ok = d
+        expect(call(&ok, "set_up_biller", biller("2026-02-28", "2026-04-30")).answer != nil, "a real date goes through")
     }
+
     /// #226: an amount past a billion dollars is refused, as one that isn't a number is, instead of stopping the app
     /// where its cents don't fit in an `Int` ($92 quadrillion). A billion itself goes through.
     func hugeAmountsAreRefused() {
