@@ -281,6 +281,19 @@ run("PayStoryChecks.aPauseIsntDone") { PayStoryChecks().aPauseIsntDone() }
 run("PayStoryChecks.raiseForALaterStart") { PayStoryChecks().raiseForALaterStart() }
 run("PayStoryChecks.secondAmountGoesOn") { PayStoryChecks().secondAmountGoesOn() }
 run("PayStoryChecks.whatIf") { PayStoryChecks().whatIf() }
+run("RaiseChecks.recordsOnlyAfterTheStatements") { RaiseChecks().recordsOnlyAfterTheStatements() }
+run("RaiseChecks.forecastFromTheRaise") { RaiseChecks().forecastFromTheRaise() }
+run("RaiseChecks.statementsTakeOver") { try RaiseChecks().statementsTakeOver() }
+run("RaiseChecks.grossSetKeepsRaises") { RaiseChecks().grossSetKeepsRaises() }
+run("RaiseChecks.sameGrossTakesOver") { try RaiseChecks().sameGrossTakesOver() }
+run("RaiseChecks.statementStepsDontHoldRaises") { try RaiseChecks().statementStepsDontHoldRaises() }
+run("RaiseChecks.needsASalary") { RaiseChecks().needsASalary() }
+run("RaiseChecks.firstStatementReplacesTheGrossSet") { try RaiseChecks().firstStatementReplacesTheGrossSet() }
+run("RaiseChecks.notWhereABonusWas") { try RaiseChecks().notWhereABonusWas() }
+run("RaiseChecks.bonusAfterARaise") { try RaiseChecks().bonusAfterARaise() }
+run("RaiseChecks.statementStepUnderARaise") { try RaiseChecks().statementStepUnderARaise() }
+run("RaiseChecks.replacedRaiseIsSaid") { try RaiseChecks().replacedRaiseIsSaid() }
+run("RaiseChecks.onlyRecordedRaisesAreSaid") { try RaiseChecks().onlyRecordedRaisesAreSaid() }
 run("PayProvinceChecks.quebecLinesFit") { try PayProvinceChecks().quebecLinesFit() }
 run("PayProvinceChecks.qpipStopsAtItsMaximum") { try PayProvinceChecks().qpipStopsAtItsMaximum() }
 run("PayProvinceChecks.employerMatchInFrench") { try PayProvinceChecks().employerMatchInFrench() }
@@ -601,6 +614,7 @@ run("BudgetPlanChecks.closing") { BudgetPlanChecks().closing() }
 run("BudgetPlanChecks.pots") { BudgetPlanChecks().pots() }
 run("BudgetPlanChecks.planning") { BudgetPlanChecks().planning() }
 run("BudgetPlanChecks.fromHistory") { BudgetPlanChecks().fromHistory() }
+run("BudgetPlanChecks.planningAMonthAhead") { BudgetPlanChecks().planningAMonthAhead() }
 run("BudgetPlanChecks.datedPlans") { BudgetPlanChecks().datedPlans() }
 run("BudgetPlanChecks.potFunding") { BudgetPlanChecks().potFunding() }
 run("BudgetPlanChecks.mergingKeepsTheBook") { BudgetPlanChecks().mergingKeepsTheBook() }
@@ -611,7 +625,8 @@ run("BudgetPlanChecks.billsOver") { BudgetPlanChecks().billsOver() }
 run("BudgetPlanChecks.planKeepsItsPlace") { BudgetPlanChecks().planKeepsItsPlace() }
 run("PotChecks.balanceAndMonthlyNeeded") { PotChecks().balanceAndMonthlyNeeded() }
 run("PotChecks.paymentLaterThisMonth") { PotChecks().paymentLaterThisMonth() }
-run("PotChecks.knownDifferencePaymentDueTodayOrOverdue") { PotChecks().knownDifferencePaymentDueTodayOrOverdue() }
+run("PotChecks.paymentDueTodayOrOverdue") { PotChecks().paymentDueTodayOrOverdue() }
+run("PotChecks.dueThisMonthAddsUp") { PotChecks().dueThisMonthAddsUp() }
 run("AddCategoryChecks.whereItShows") { AddCategoryChecks().whereItShows() }
 run("AddCategoryChecks.refusesNames") { AddCategoryChecks().refusesNames() }
 run("BudgetCountsChecks.mortgageSideIsLeftOut") { BudgetCountsChecks().mortgageSideIsLeftOut() }

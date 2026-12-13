@@ -150,6 +150,7 @@ extension AppData {
         var s = s
         var replaced = false
         updateJob(j) { p in
+            var recorded = p.raises
             if let old = p.statements.firstIndex(where: { $0.payDate == s.payDate }) {
                 replaced = true
                 let was = p.statements[old]
@@ -158,11 +159,14 @@ extension AppData {
                 if s.isOnlyOneTime { p.salary.removeAll { $0.from == was.payDate && $0.gross == was.regularGross } }
                 if s.document == nil { s.document = was.document }
                 p.statements[old] = s
+                // A regular statement put right as only a bonus no longer says what the salary is: raises it had taken
+                // over from count again, after the regular statements left.
+                if s.isOnlyOneTime { recorded = p.raises }
             } else {
                 p.statements.append(s)
                 p.statements.sort { $0.payDate < $1.payDate }
             }
-            p.learn()
+            p.learn(keeping: recorded)
         }
         applyPayStatements()
         let ruleID = jobs[j].ruleID

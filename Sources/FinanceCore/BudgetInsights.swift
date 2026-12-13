@@ -252,9 +252,9 @@ extension BudgetEngine {
                 balance += data.planned(c, in: cur) + (data.budgetBook?.total(.pot(c.id), in: cur) ?? 0) - (own[cur] ?? 0)
                 cur = cur.adding(months: 1)
             }
-            // The next payment the schedule makes from it.
+            // The next payment the schedule makes from it: one due today, or overdue and moved to today, counts.
             let next = p.items.first { it in
-                it.date > p.today && !it.isTransfer && it.amount < 0
+                it.date >= p.today && !it.isTransfer && it.amount < 0
                     && it.allocations.contains { $0.categoryID == c.id }
             }
             var target: Cents?, due: Day?, short: Cents = 0, needed: Cents?
@@ -274,9 +274,16 @@ extension BudgetEngine {
         return out
     }
 
-    /// What was spent under these categories in each full month before `month`, back as far as there's data.
-    public static func history(_ data: AppData, categories: Set<UUID>, before month: Day, months n: Int = 12) -> SpendingHistory {
-        let m = month.firstOfMonth
+    /// The first month planning `month` can't plan from: the month today is in isn't over, so a later month plans
+    /// from the months before it.
+    public static func historyEnd(before month: Day, today: Day) -> Day {
+        min(month.firstOfMonth, today.firstOfMonth)
+    }
+
+    /// What was spent under these categories in up to `n` full months before `historyEnd`, back as far as there's data.
+    public static func history(_ data: AppData, categories: Set<UUID>, before month: Day, today: Day,
+                               months n: Int = 12) -> SpendingHistory {
+        let m = historyEnd(before: month, today: today)
         let from = m.adding(months: -n)
         let (firstMonth, spent) = spentByMonth(data, categories: categories) { $0 >= from && $0 < m }
         guard let firstMonth else { return SpendingHistory(months: []) }
@@ -300,7 +307,7 @@ extension BudgetEngine {
         func walk(_ n: BudgetNode, underDayToDay: Bool) {
             if n.kind == .dayToDay && !underDayToDay {
                 let ids = Set(reach(n))
-                let h = history(data, categories: ids, before: month, months: 3)
+                let h = history(data, categories: ids, before: month, today: p.today, months: 3)
                 let s = h.months.map(\.spent).sorted()
                 let mid = s.isEmpty ? 0 : s[s.count / 2]
                 out.append(BudgetSuggestion(category: n.category, typical: max(0, (mid + 999) / 1_000 * 1_000), covers: ids))

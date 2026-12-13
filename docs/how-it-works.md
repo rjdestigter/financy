@@ -66,8 +66,9 @@ Paths are from the repository's top folder.
     month closed after a later one still reaches a month you can spend from (`AppData.firstOpenMonth`, #230).
     A pot's balance is everything
     set aside in an irregular category since it started, less what's been spent from it, and it says when it won't
-    reach its next scheduled payment. `BudgetEngine.pace` compares day-to-day spending with an even pace through the
-    month, `history` and `suggestions` plan from past months, and `unfiled` offers last time's category for a payee.
+    reach its next scheduled payment, counting one due today or overdue (#207). `BudgetEngine.pace` compares day-to-day
+    spending with an even pace through the month, `history` and `suggestions` plan from past full months, never the
+    month today is in (#208), and `unfiled` offers last time's category for a payee.
     A plan for one month only is kept in `Category.monthPlans`. **Clear my budget…** on the Budget is
     `AppData.clearDayToDayPlans`: every day-to-day category with a plan this month or later (`dayToDayPlans`) is set
     to nothing from this month on, months planned on their own included (`replacePlans`, which `BudgetEngine.apply`
@@ -144,7 +145,10 @@ Paths are from the repository's top folder.
     year's pays, with when CPP, CPP2 and EI finish. The steps zoom and say each step's range, rate and tax, and a
     what-if (`PayStory.whatIf`) shows what more RRSP or a raise would do to the year: more RRSP off taxable income at
     the same credits, a raise with the CPP, CPP2 and EI it brings (`yearCPPAndEI`, up to each maximum) and the credits
-    for them. The worksheet with every line's sum is behind "Show the math". The pay deposit's recurring item
+    for them. The worksheet with every line's sum is behind "Show the math". A raise you know of is
+    recorded on Pay (`PayrollProfile.recordRaise(from:gross:)`, a `SalaryStep` after the newest statement, listed by `raises`): pays from
+    its day get its gross, the expected yearly raise waits until it and goes on from it, and a statement from on or after its day takes
+    over (`replacedRaise` says so when it's at another pay). The pay deposit's recurring item
     follows the forecast in the projection and matching, and the payroll categories are planned from it on the
     Budget screen. `taxEstimate(year:)` gives the year's tax against what's withheld, for the Pay screen, across every
     job: each employer withholds and takes CPP and EI as if it were your only job, so the estimate shows what's owing

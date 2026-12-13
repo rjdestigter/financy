@@ -193,12 +193,19 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
     public func forecastGross(on d: Day, startsOn: Day? = nil) -> Cents { forecastSalary(on: d, startsOn: startsOn).gross }
 
     /// The same, with where it comes from: the salary as set (`base`, from `set`) and how many raises are on it.
-    func forecastSalary(on d: Day, startsOn: Day? = nil) -> (gross: Cents, base: Cents, set: Day?, raises: Int) {
+    /// Yearly raises count from the newest of: when the salary was set, when the job starts, and the newest statement
+    /// with regular pay by then (a statement showing the same pay after a raise month says it didn't come). Before a
+    /// raise you've recorded, pays stay at the salary they're on: the one you know of takes the place of the yearly
+    /// ones expected until it. From it, the yearly raise goes on.
+    /// `paidDays` is `regularPayDays`, passed in by a forecast of many pays so it's worked out once.
+    func forecastSalary(on d: Day, startsOn: Day? = nil, paidDays: [Day]? = nil) -> (gross: Cents, base: Cents, set: Day?, raises: Int) {
         let base = gross(on: d)
         let set = salary.sorted { $0.from < $1.from }.last { $0.from <= d }?.from ?? salary.first?.from
-        guard let raise = yearlyRaise, raise != 0 else { return (base, base, set, 0) }
+        let paid = paidDays ?? regularPayDays
+        guard let raise = yearlyRaise, raise != 0, !hasRaise(after: d, known: known(paid)) else { return (base, base, set, 0) }
         let start = set ?? d
-        let from = max(start, startsOn ?? start)
+        let seen = paid.last { $0 <= d }
+        let from = max(start, startsOn ?? start, seen ?? start)
         let month = min(max(raiseMonth ?? 1, 1), 12)
         var n = 0
         for y in from.year...max(from.year, d.year) {
@@ -206,6 +213,81 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
             if r > from && r <= d { n += 1 }
         }
         return (n == 0 ? base : Cents((Double(base) * pow(1 + raise, Double(n))).rounded()), base, set, n)
+    }
+
+    /// Where what's known of the salary ends and raises you've recorded begin: the newest statement with regular pay,
+    /// or for a job without statements the gross set for it.
+    public var salaryKnownOn: Day? { known(regularPayDays) }
+
+    /// The pay days of statements with regular pay, oldest first.
+    var regularPayDays: [Day] { statements.filter { $0.regularGross > 0 }.map(\.payDate).sorted() }
+
+    func known(_ paidDays: [Day]) -> Day? { paidDays.last ?? salary.map(\.from).min() }
+
+    /// Raises you've recorded: salary changes after the newest statement with regular pay (for a job without
+    /// statements, after the gross set for it), oldest first. A statement from on or after one's day takes over from it.
+    public var raises: [SalaryStep] {
+        guard let known = salaryKnownOn else { return [] }
+        return salary.filter { $0.from > known }.sorted { $0.from < $1.from }
+    }
+
+    /// Whether a raise you've recorded is still to come after `d`. A later salary step learned from a statement isn't
+    /// one: pays between statements still get the yearly raise.
+    func hasRaise(after d: Day, known: Day?) -> Bool {
+        guard let known else { return false }
+        return salary.contains { $0.from > d && $0.from > known }
+    }
+
+    /// Records a raise: the gross a pay from the day it takes effect. One already on that day is replaced. A day on or
+    /// before what's known of the salary isn't a raise to record: a statement from then says what it was.
+    /// Also refused: one that would look like pay an older Financy took for salary (`oneTimePayClash`), which opening
+    /// the file takes out.
+    @discardableResult
+    public mutating func recordRaise(from day: Day, gross: Cents) -> Bool {
+        guard gross > 0, gross <= Self.largestRaisedGross, let known = salaryKnownOn, day > known,
+              oneTimePayClash(from: day, gross: gross) == nil else { return false }
+        salary.removeAll { $0.from == day }
+        salary.append(SalaryStep(from: day, gross: gross))
+        salary.sort { $0.from < $1.from }
+        return true
+    }
+
+    /// A raise you'd recorded that the newest statement took over from at another gross: payroll may not have put it
+    /// through yet. It's still in the salary, before the statement: a salary change dated after the statement before
+    /// (or after the gross first set, for a job's first statement) and on no statement's day. Only the newest
+    /// statement's, so the next one (a bonus on its own too) puts it away; and only once the statement's pay is the
+    /// salary from its day, as filing it makes it. A raise from the statement's own day can't be told: the salary
+    /// keeps one amount a day, and the statement's is it.
+    public var replacedRaise: (raise: SalaryStep, statement: PayStatement)? {
+        let paid = statements.filter { $0.regularGross > 0 }.sorted { $0.payDate < $1.payDate }
+        guard let newest = paid.last, !statements.contains(where: { $0.payDate > newest.payDate }),
+              let before = paid.dropLast().last?.payDate ?? salary.map(\.from).min() else { return nil }
+        let days = Set(paid.map(\.payDate))
+        guard let raise = salary.filter({ $0.from > before && $0.from <= newest.payDate && !days.contains($0.from) }).max(by: { $0.from < $1.from }),
+              raise.gross != newest.regularGross, gross(on: newest.payDate) == newest.regularGross else { return nil }
+        return (raise, newest)
+    }
+
+    /// The most a raise can make a pay: $10 million. Far past any salary, and small enough that decades of pays, with
+    /// yearly raises on top, add up without running out of whole cents.
+    public static let largestRaisedGross: Cents = 1_000_000_000
+
+    /// Forgets the raise the newest statement took over from (`replacedRaise`): what the statement shows stands.
+    public mutating func forgetReplacedRaise() {
+        guard let r = replacedRaise?.raise else { return }
+        salary.removeAll { $0 == r }
+    }
+
+    public mutating func removeRaise(from day: Day) {
+        guard let known = salaryKnownOn, day > known else { return }
+        salary.removeAll { $0.from == day }
+    }
+
+    /// Sets the gross a pay of a job without statements, from today: what it was paid before goes, raises you've
+    /// recorded for later stay.
+    public mutating func setGross(_ gross: Cents, today: Day) {
+        salary.removeAll { $0.from <= today }
+        salary.insert(SalaryStep(from: today, gross: gross), at: 0)
     }
 
     /// The statement for a pay day: on it, or within a few days (a pay moved off a weekend). `taken` are other pay
@@ -216,13 +298,18 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
 
     /// Learns the salary and RRSP rates from the newest statement with regular pay. A bonus or back pay isn't part of
     /// the salary. RRSP taken off one is in the same line as the rest, so a statement without any sets the rates, when
-    /// there is one.
-    public mutating func learn() {
+    /// there is one. `recorded` are the raises you'd recorded before the statement came in (`raises` then): salary
+    /// changes after it that aren't one of them, such as the gross set for a job before its first statement, go.
+    public mutating func learn(keeping recorded: [SalaryStep]? = nil) {
         let paid = statements.filter { $0.regularGross > 0 }.sorted { $0.payDate > $1.payDate }
         guard let s = paid.first else { return }
+        if let recorded { salary.removeAll { $0.from > s.payDate && !recorded.contains($0) } }
         let regular = s.regularGross
-        if gross(on: s.payDate) != regular {
-            salary.removeAll { $0.from >= s.payDate }
+        // With no salary step by its day, `gross(on:)` gives a later one's (a raise you've recorded), which isn't
+        // what's known on it: the statement gets its own.
+        if gross(on: s.payDate) != regular || !salary.contains(where: { $0.from <= s.payDate }) {
+            // Raises recorded for after it stay: a statement from on or after one's day takes over from it.
+            salary.removeAll { $0.from == s.payDate }
             salary.append(SalaryStep(from: s.payDate, gross: regular))
             salary.sort { $0.from < $1.from }
         }
@@ -243,7 +330,7 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
         guard let last = oneTime.last else { return }
         var relearn = !statements.contains { $0.payDate > last.payDate }
         for s in oneTime {
-            guard let i = salary.firstIndex(where: { $0.from == s.payDate && $0.gross == s.gross }) else { continue }
+            guard let i = salary.firstIndex(where: { Self.leftByOneTimePay($0, s) }) else { continue }
             salary.remove(at: i)
             if s.regularGross > 0, gross(on: s.payDate) != s.regularGross {
                 salary.insert(SalaryStep(from: s.payDate, gross: s.regularGross), at: i)
@@ -251,6 +338,23 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
             relearn = true
         }
         if relearn { learn() }
+    }
+
+    /// Pay days before which an older Financy could have taken a statement's bonus or back pay for salary. It stopped
+    /// on 2026-12-10; a week on covers a statement filed before its pay day. From then, a salary step on a bonus's day
+    /// at its gross is a raise you recorded, and opening the file leaves it.
+    static let oneTimePayTakenForSalaryBefore = Day(2026, 12, 18)
+
+    /// The salary step an older Financy left when it took a statement's bonus or back pay for salary: on its pay day,
+    /// at its whole gross, from before it stopped.
+    static func leftByOneTimePay(_ step: SalaryStep, _ s: PayStatement) -> Bool {
+        s.payDate < oneTimePayTakenForSalaryBefore && s.gross != s.regularGross && step.from == s.payDate && step.gross == s.gross
+    }
+
+    /// The statement with a bonus or back pay that a raise from `day` at `gross` would look like pay taken for salary
+    /// from. Opening the file takes such a step out (`takeOneTimePayOutOfSalary`), so it isn't recorded.
+    public func oneTimePayClash(from day: Day, gross: Cents) -> PayStatement? {
+        statements.first { Self.leftByOneTimePay(SalaryStep(from: day, gross: gross), $0) }
     }
 }
 
@@ -628,11 +732,14 @@ public enum PayrollEngine {
         let regular: [PayStatement]
         /// The ones that say what QPIP is now: one with only a bonus or back pay does when it has none.
         let qpip: [PayStatement]
+        /// The pay days of the ones with regular pay, oldest first: where the salary is known to, for raises.
+        let paidDays: [Day]
 
         init(_ p: PayrollProfile) {
             let all = p.statements.map { (statement: $0, isOnlyOneTime: $0.isOnlyOneTime) }
             regular = all.filter { !$0.isOnlyOneTime }.map(\.statement).sorted { $0.payDate > $1.payDate }
             qpip = all.filter { !$0.isOnlyOneTime || $0.statement.total(.qpip) == 0 }.map(\.statement).sorted { $0.payDate > $1.payDate }
+            paidDays = p.regularPayDays
         }
     }
 
@@ -679,7 +786,7 @@ public enum PayrollEngine {
     }
 
     static func forecastParts(_ p: PayrollProfile, past: PastPays, payDate: Day, ytd: PayYearToDate, startsOn: Day?, province: Province) -> ForecastParts {
-        let salary = p.forecastSalary(on: payDate, startsOn: startsOn)
+        let salary = p.forecastSalary(on: payDate, startsOn: startsOn, paidDays: past.paidDays)
         let gross = salary.gross
         let recent = pattern(past, monthEnd: payDate.day > 20)
         var items: [PayItem] = [PayItem(name: recent.first?.items.first { $0.kind == .earning && !$0.isOneTimePay }?.name ?? "Regular",
@@ -737,6 +844,8 @@ public enum PayrollEngine {
                 if none { l.note = "the gross set for this job" }
                 else if let set = f.salary.set, p.statements.contains(where: { $0.payDate == set && $0.regularGross > 0 }) {
                     l.note = "salary on your \(set.medium) statement"
+                } else if let set = f.salary.set, p.raises.contains(where: { $0.from == set }) {
+                    l.note = "the raise you recorded from \(set.medium)"
                 } else { l.note = "salary" + (f.salary.set.map { " from \($0.medium)" } ?? "") }
                 if f.salary.raises > 0, let raise = p.yearlyRaise {
                     let month = Day(2000, min(max(p.raiseMonth ?? 1, 1), 12), 1).monthName

@@ -183,6 +183,10 @@ extension PayrollEngine {
             // Only when both pays are just the salary: a bonus or overtime on either would be in the difference too.
             if gross > 0, let r = p.yearlyRaise, now.set == then.set, now.raises > then.raises, a.gross == then.gross, b.gross == now.gross {
                 add("Your \(pct(r)) raise", gross)
+            } else if let set = now.set, now.set != then.set, now.raises == 0, p.raises.contains(where: { $0.from == set }),
+                      a.gross == then.gross, b.gross == now.gross {
+                // The pay a raise you recorded starts on, both pays just the salary.
+                add(gross > 0 ? "The raise you recorded from \(set.medium)" : "The pay change you recorded from \(set.medium)", gross)
             } else {
                 add(gross > 0 ? "More pay" : "Less pay", gross)
             }

@@ -532,7 +532,7 @@ struct JobControls: View {
                         Field(label: "Gross a pay", hint: starts.map { "Before tax, when it starts on \($0.medium). Raises come after that." }
                                 ?? "Before tax, in today's dollars: it grows by the raise each year from now.") {
                             CentsField(title: "Gross a pay", cents: Binding(get: { p.gross(on: store.today) }, set: { v in
-                                store.data.updateJob(index) { $0.salary = [SalaryStep(from: store.today, gross: v)] }
+                                store.data.updateJob(index) { $0.setGross(v, today: store.today) }
                             }))
                         }
                     } else {
@@ -590,9 +590,10 @@ struct JobControls: View {
             }
             Field(label: "Raise each year", hint: (p.yearlyRaise ?? 0) == 0
                     ? "None: forecast pays stay at today's amount. Inflation in your plan is \(PercentField.render(data.inflationRate))%."
-                    : p.statements.isEmpty
+                    : (p.raises.last.map { "From \(Day.monthNames[(p.raiseMonth ?? 1) - 1]) each year after the raise you've recorded from \($0.from.medium); none before it." }
+                    ?? (p.statements.isEmpty
                     ? "From \(Day.monthNames[(p.raiseMonth ?? 1) - 1]) each year, " + (starts.map { "starting the first one after \($0.medium), when the job starts." } ?? "from today's gross.")
-                    : "From \(Day.monthNames[(p.raiseMonth ?? 1) - 1]) each year, on the pay after your last statement. A new statement resets it.") {
+                    : "From \(Day.monthNames[(p.raiseMonth ?? 1) - 1]) each year, on the pay after your last statement. A new statement resets it."))) {
                 HStack(spacing: 8) {
                     PercentField(value: Binding(get: { p.yearlyRaise ?? 0 }, set: { v in store.data.updateJob(index) { $0.yearlyRaise = v == 0 ? nil : v } }), blankWhenZero: true)
                         .frame(width: 80)
@@ -617,6 +618,9 @@ struct JobControls: View {
                 .menuField(width: 200)
             }
         }
+        // Keyed by the job (its deposit item, and how many jobs there are: removing one moves the next into its
+        // place), so a raise half-entered for one job isn't recorded against another.
+        RaisesControl(index: index).id("\(p.ruleID?.uuidString ?? p.employer)|\(store.data.jobs.count)")
     }
 
     /// The job's last day is its deposit item's end date.
@@ -626,6 +630,121 @@ struct JobControls: View {
     }
 
     func pct(_ r: Double) -> String { (r * 100).formatted(.number.precision(.fractionLength(0...2))) + "%" }
+}
+
+/// Raises you know of: the gross a pay from the day each takes effect, until a statement from then on takes over.
+struct RaisesControl: View {
+    @Environment(Store.self) private var store
+    /// Where the job is in `AppData.jobs`.
+    var index: Int
+    private let addingState = State<Bool>(initialValue: false)
+    private let dayState = State<Day>(initialValue: Day(2000, 1, 1))
+    private let grossState = State<Cents>(initialValue: 0)
+    private var adding: Bool { get { addingState.wrappedValue } nonmutating set { addingState.wrappedValue = newValue } }
+    private var day: Day { get { dayState.wrappedValue } nonmutating set { dayState.wrappedValue = newValue } }
+    private var gross: Cents { get { grossState.wrappedValue } nonmutating set { grossState.wrappedValue = newValue } }
+
+    var body: some View {
+        let jobs = store.data.jobs
+        if jobs.indices.contains(index) {
+            let p = jobs[index]
+            let raises = p.raises
+            let known = p.salaryKnownOn
+            Field(label: "Raises you know of", hint: known == nil
+                    ? (p.statements.isEmpty ? "Set the gross a pay first: a raise is on top of it."
+                       : "A statement with regular pay sets the salary first: a raise is on top of it.")
+                    : raises.isEmpty && !adding
+                    ? "A raise coming, or one that started after your newest statement: record it from the day it takes effect."
+                    : "Pays from each day on get its gross. A statement from that day on takes over from it.") {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let replaced = p.replacedRaise, !adding { replacedNotice(p, replaced) }
+                    ForEach(raises, id: \.from) { r in
+                        HStack(spacing: 12) {
+                            Text(r.from.medium).font(Typo.body).frame(width: 110, alignment: .leading)
+                            Text(Money.format(r.gross) + " a pay").font(Typo.body).monospacedDigit()
+                            Text(change(r.gross, before: p.gross(on: r.from.adding(days: -1)))).font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
+                            Button { store.data.updateJob(index) { $0.removeRaise(from: r.from) } } label: {
+                                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.mute)
+                            }
+                            .buttonStyle(.plain).help("Remove this raise")
+                        }
+                    }
+                    if known != nil {
+                        if adding { form(p) } else {
+                            LinkButton(title: "Record a raise", systemImage: "plus") { start(p) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The newest statement took over from a raise you'd recorded, at another pay: say so, so the forecast going back
+    /// isn't a surprise, and offer to record it again or let the statement stand.
+    @ViewBuilder func replacedNotice(_ p: PayrollProfile, _ r: (raise: SalaryStep, statement: PayStatement)) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Your \(r.statement.payDate.medium) statement shows \(Money.format(r.statement.regularGross)) a pay, not the \(Money.format(r.raise.gross)) raise you recorded from \(r.raise.from.medium). Coming pays follow the statement. If the raise is still coming, record it again.")
+                .font(Typo.secondary).foregroundStyle(Palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 16) {
+                LinkButton(title: "Record it again") { start(p, gross: r.raise.gross) }
+                LinkButton(title: "Forget it") { store.data.updateJob(index) { $0.forgetReplacedRaise() } }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: 560, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Palette.hover))
+    }
+
+    @ViewBuilder func form(_ p: PayrollProfile) -> some View {
+        let earliest = (p.salaryKnownOn ?? store.today).adding(days: 1)
+        let before = p.gross(on: day.adding(days: -1))
+        HStack(spacing: 8) {
+            Text("From").font(Typo.secondary).foregroundStyle(Palette.mute)
+            DayPicker(title: "Takes effect", day: Binding(get: { day }, set: { day = max($0, earliest) }))
+            CentsField(title: "Gross a pay", cents: grossState.projectedValue).frame(width: 110)
+            Text("a pay, or").font(Typo.secondary).foregroundStyle(Palette.mute)
+            PercentField(value: Binding(get: { before > 0 && gross > 0 ? Double(gross) / Double(before) - 1 : 0 },
+                                        // `exactly`, as the gross field reads it: a percentage too large for an amount is
+                                        // left out instead of stopping the app.
+                                        set: { if let c = Cents(exactly: (Double(before) * (1 + $0)).rounded()) { gross = max(c, 0) } }), blankWhenZero: true)
+                .frame(width: 80)
+            Text("more").font(Typo.secondary).foregroundStyle(Palette.mute)
+            let clash = p.oneTimePayClash(from: day, gross: gross)
+            let tooMuch = gross > PayrollProfile.largestRaisedGross
+            if tooMuch {
+                Text("More than \(Money.format(PayrollProfile.largestRaisedGross, decimals: false)) a pay isn't forecast.")
+                    .font(Typo.secondary).foregroundStyle(Palette.mute)
+            } else if let clash {
+                Text("Your \(clash.payDate.medium) statement's bonus pay is this much: record it from the day after.")
+                    .font(Typo.secondary).foregroundStyle(Palette.mute)
+            }
+            Button("Record") {
+                var recorded = false
+                store.data.updateJob(index) { recorded = $0.recordRaise(from: day, gross: gross) }
+                // Refused (nothing to raise from, or a day a statement covers by now): the entry stays to put right.
+                if recorded { adding = false }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(gross <= 0 || day < earliest || clash != nil || tooMuch)
+            Button("Cancel") { adding = false }
+        }
+    }
+
+    /// Starts on the first of next month (or the day after the newest statement, if that's later), at the gross then.
+    func start(_ p: PayrollProfile, gross raised: Cents? = nil) {
+        let t = store.today
+        let earliest = (p.salaryKnownOn ?? t).adding(days: 1)
+        day = max(Day(t.year, t.month, 1).adding(months: 1), earliest)
+        gross = raised ?? p.gross(on: day)
+        adding = true
+    }
+
+    func change(_ gross: Cents, before: Cents) -> String {
+        guard before > 0 else { return "" }
+        let r = Double(gross) / Double(before) - 1
+        return (r >= 0 ? "+" : "−") + (abs(r) * 100).formatted(.number.precision(.fractionLength(0...1))) + "%"
+    }
 }
 
 struct PeriodsPicker: View {
