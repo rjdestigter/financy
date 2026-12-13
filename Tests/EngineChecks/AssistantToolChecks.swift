@@ -408,6 +408,8 @@ struct AssistantToolChecks {
     /// CPP $200.00, EI $45.00, net $2,955.00 ($4,000.00 − $200.00 − $845.00).
     /// - Should be: filed, $3,800.00 gross and $2,955.00 deposited.
     /// - Today: refused, as the earnings come to $4,200.00 less $845.00, $3,355.00, not the net; nothing changes.
+    ///   Keeping the sign files it, but the pays ahead are then worked out from $3,800.00 of salary: that's the
+    ///   owner's call.
     func knownDifferenceNegativePayLine() {
         let d = Demo.make(today: today)
         var copy = d
