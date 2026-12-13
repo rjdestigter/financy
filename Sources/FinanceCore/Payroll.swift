@@ -371,6 +371,8 @@ public struct PayrollTables: Sendable {
     public var cppRate: Double, cppBaseRate: Double, cppMax: Double, cppBaseMax: Double
     public var cpp2Rate: Double, cpp2Max: Double
     public var eiRate: Double, eiMax: Double
+    /// QPP and Quebec's lower EI premium, which a job in Quebec pays in place of the CPP and EI figures above.
+    public var quebec: QuebecContributions
     /// Each province's and territory's income tax for the year. Quebec isn't here: Revenu Québec has its own.
     public var provinces: [Province: ProvincialTables]
     /// The amounts people 65 or older and pensioners claim, which payroll leaves to the TD1 forms but a return counts.
@@ -396,11 +398,25 @@ public struct PayrollTables: Sendable {
         public var provinces: [Province: ProvincialTables]
     }
 
-    /// The tables for a year's tax, for a household in `province`; a later year uses the newest published ones.
+    /// Retraite Québec's QPP figures and the Canada Employment Insurance Commission's Quebec EI premium for a year.
+    /// QPP's first additional contribution is the enhanced part, as CPP's is; its second is QPP2, like CPP2.
+    public struct QuebecContributions: Sendable {
+        public var qppRate: Double, qppBaseRate: Double, qppMax: Double, qppBaseMax: Double
+        public var qpp2Rate: Double, qpp2Max: Double
+        public var eiRate: Double, eiMax: Double
+    }
+
+    /// The tables for a year's tax, for a household or job in `province`; a later year uses the newest published
+    /// ones. In Quebec the pension and EI figures are QPP's and Quebec's EI; the exemption and YMPEs are the same.
     public static func year(_ y: Int, _ province: Province) -> PayrollTables {
         var t = y <= 2026 ? y2026 : y2027
         t.province = province
         t.isCarriedForward = y > 2027
+        if province == .quebec {
+            let q = t.quebec
+            (t.cppRate, t.cppBaseRate, t.cppMax, t.cppBaseMax) = (q.qppRate, q.qppBaseRate, q.qppMax, q.qppBaseMax)
+            (t.cpp2Rate, t.cpp2Max, t.eiRate, t.eiMax) = (q.qpp2Rate, q.qpp2Max, q.eiRate, q.eiMax)
+        }
         return t
     }
 
