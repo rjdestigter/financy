@@ -141,7 +141,10 @@ Paths are from the repository's top folder.
     `pays(of:through:)` with each line's working kept (`StatutoryWorking`), so it's always the row's pay. It's told plainly
     (`AppData.payStory(of:scheduled:)`, a `PayStory`): what changed from the pay before, line by line so it adds up to the cent; where each
     dollar goes; the year's taxable income as steps of tax a dollar, sampled from the same formula so the steps' tax is the year's; and the
-    year's pays, with when CPP, CPP2 and EI finish. The worksheet with every line's sum is behind "Show the math". The pay deposit's recurring item
+    year's pays, with when CPP, CPP2 and EI finish. The steps zoom and say each step's range, rate and tax, and a
+    what-if (`PayStory.whatIf`) shows what more RRSP or a raise would do to the year: more RRSP off taxable income at
+    the same credits, a raise with the CPP, CPP2 and EI it brings (`yearCPPAndEI`, up to each maximum) and the credits
+    for them. The worksheet with every line's sum is behind "Show the math". The pay deposit's recurring item
     follows the forecast in the projection and matching, and the payroll categories are planned from it on the
     Budget screen. `taxEstimate(year:)` gives the year's tax against what's withheld, for the Pay screen, across every
     job: each employer withholds and takes CPP and EI as if it were your only job, so the estimate shows what's owing
