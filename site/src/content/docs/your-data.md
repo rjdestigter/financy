@@ -12,6 +12,15 @@ description: Where Financy keeps your finances, and how to back them up or move 
 - The PDFs and photos of the bills and pay statements you've added are kept beside it too, in a `Documents` folder.
 - The **Profile** menu keeps separate sets of finances, each in its own file.
 
+## A file Financy can't read
+
+If the data file is damaged, or was edited by hand, Financy says "Financy couldn't read this data file". If a newer
+version of Financy saved it, it says "This data file is from a newer Financy", and that updating the app opens it.
+Either way, that notice is all you see: none of the file is shown, and Financy doesn't change the file or its backup,
+and won't, until it's opened on a file it can read. Files in the Inbox folder wait there, and an AI assistant is told
+why it can't help. **Show in Finder** shows the file, **Open Another Profile** (when you have more than one) switches
+to another set of finances, and **Quit Financy** quits.
+
 ## Back up or move to another Mac
 
 **Settings › Your data** shows the file in Finder and saves a copy of it. That copy, like **Profile › Export a

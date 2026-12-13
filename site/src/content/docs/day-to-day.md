@@ -6,6 +6,9 @@ description: Overview, Cash flow, Calendar, Scheduled and Budget.
 Every screen works from the same forecast: your balances today, plus everything scheduled, carried forward one day
 at a time.
 
+Many changes say what they did in a banner at the top, most with **Undo**. Undo never takes back what you did after
+it: one that would goes as soon as anything else changes your data.
+
 ## Overview
 
 ![The Overview screen](../../assets/screens/overview.jpg)
@@ -28,8 +31,8 @@ Every transaction and scheduled item in date order, with each account's running 
 - Totals for today, coming in, going out, and the lowest point in the range.
 - One account or all of them, with transfers shown or hidden.
 - On a chequing account or card, a line says where the forecast's day-to-day spending comes from: your budget's
-  plan, out of the account under **Spend from** on the Budget, or your spending estimate. While your plans come to less than your estimate, it says how much of the
-  estimate is still counted.
+  plan, out of the account under **Spend from** on the Budget, or your spending estimate. While your plans come to
+  less than your estimate, it says how much of the estimate is still counted.
 
 ## Calendar
 
@@ -67,6 +70,10 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
   the forecast leaves it out at once. **Keep Both** keeps counting it and stops asking; untick "Count it on top of my
   budget without asking" on the item to be asked again. A payment filed under a day-to-day plan is spent out of that
   plan first, so it's only pointed out when it comes to more than the plan by itself.
+- **Record it automatically when it's due** records a payment on its date, for amounts that don't change. If Financy
+  wasn't open that day, it records everything that came due when it next opens, each on its own date, and says so.
+- Change an item's day after this month's payment has gone through, and that payment stays paid: "December's payment
+  stays paid: it now counts for Dec 5, 2026", with Undo. The forecast doesn't expect it again.
 - Pay worked out on the Pay screen shows what its next deposit will be.
 - Monthly totals in and out.
 
@@ -77,12 +84,13 @@ Pay, bills, transfers and one-time items. Each has its amount, account, category
 One number to work from: what's yours to spend this month, and how much of it is left.
 
 - What's coming in, less bills and fixed costs and what's set aside, is yours to spend. Bills plan themselves from
-  your schedule, so only day-to-day spending needs a plan. A bill paid for more than it was scheduled for says so,
-  such as "Phone came in $12 over its estimate".
+  your schedule, so only day-to-day spending needs a plan. A bill payment you skip comes off. A bill paid for more
+  than it was scheduled for says so, such as "Phone came in $12 over its estimate".
 - A chart and a sentence say whether spending is on pace, and about how much a week gets you to the end of the month.
 - Each day-to-day category has a bar, with a tick where you'd be on pace today. Click a planned amount to change it,
   with what you spent in past months to go by. While your plans come to less than your spending estimate, the
-  popover says Cash flow still spends the estimate until they add up to it.
+  popover says Cash flow still spends the estimate until they add up to it. Lowering a plan keeps the category under
+  Day to day; **Show it under**, in the same popover, puts it somewhere else.
 - **Remove from budget**, in the same popover, plans nothing for the category from this month on. A category with no
   plan of its own, and none above it to share, leaves the list for one row at the bottom: "Not in your budget · 3
   categories · $42 spent". What's spent there still counts against what's left. Click the row to list its
