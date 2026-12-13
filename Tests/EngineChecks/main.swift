@@ -720,6 +720,10 @@ run("MonthCloseChecks.renameChangesNothing") { MonthCloseChecks().renameChangesN
 run("MonthCloseChecks.refundNextMonthCountsWhenItArrives") { MonthCloseChecks().refundNextMonthCountsWhenItArrives() }
 run("MonthCloseChecks.knownDifferenceLatePurchaseInAClosedMonth") { MonthCloseChecks().knownDifferenceLatePurchaseInAClosedMonth() }
 run("MonthCloseChecks.knownDifferenceClosingOutOfOrder") { MonthCloseChecks().knownDifferenceClosingOutOfOrder() }
+run("PlanPlayChecks.previewsWorkOnACopy") { PlanPlayChecks().previewsWorkOnACopy() }
+run("PlanPlayChecks.pickingAppliesWhatWasPreviewed") { PlanPlayChecks().pickingAppliesWhatWasPreviewed() }
+run("PlanPlayChecks.knownDifferenceAnswerRestOnConservative") { PlanPlayChecks().knownDifferenceAnswerRestOnConservative() }
+run("PlanPlayChecks.knownDifferenceStartOverTakesYourAsNeededTransfer") { PlanPlayChecks().knownDifferenceStartOverTakesYourAsNeededTransfer() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }
