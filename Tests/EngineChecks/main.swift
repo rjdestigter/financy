@@ -123,7 +123,7 @@ run("CSVReaderChoiceChecks.keptLayoutComesBeforeTheHeaderlessReader") { try CSVR
 run("CSVReaderChoiceChecks.knownDifferenceHeadlessWithBalance") { try CSVReaderChoiceChecks().knownDifferenceHeadlessWithBalance() }
 run("CSVReaderChoiceChecks.knownDifferenceHeadlessSignedAmount") { try CSVReaderChoiceChecks().knownDifferenceHeadlessSignedAmount() }
 run("CSVReaderChoiceChecks.knownDifferenceAmountInTheSecondColumn") { try CSVReaderChoiceChecks().knownDifferenceAmountInTheSecondColumn() }
-run("CSVReaderChoiceChecks.knownDifferenceDebitCreditColumn") { try CSVReaderChoiceChecks().knownDifferenceDebitCreditColumn() }
+run("CSVReaderChoiceChecks.debitCreditColumnIsSigned") { try CSVReaderChoiceChecks().debitCreditColumnIsSigned() }
 run("StatementAccountChecks.fromAStatementThatSaysWhatItIs") { try StatementAccountChecks().fromAStatementThatSaysWhatItIs() }
 run("StatementAccountChecks.starredOutCards") { StatementAccountChecks().starredOutCards() }
 run("StatementAccountChecks.balanceDatedAhead") { try StatementAccountChecks().balanceDatedAhead() }

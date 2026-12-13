@@ -248,10 +248,14 @@ public struct CSVMapping: Codable, Hashable, Sendable {
                 m.account = c
             }
             taken.formUnion(accountColumns)
+            let outWords = ["debit", "withdraw", "retrait", "paid out", "money out"], inWords = ["credit", "deposit", "depot", "paid in", "money in"]
             for c in 0..<width where !taken.contains(c) && columns[c].isNumeric {
+                // A name with a word each way ("Debit/Credit", "Débit/Crédit") is one column of signed amounts.
+                let out = named(c, outWords), into = named(c, inWords)
                 if named(c, ["balance", "solde"]) { if m.balance == nil { m.balance = c; taken.insert(c) } }
-                else if named(c, ["debit", "withdraw", "retrait", "paid out", "money out"]) { if m.debit == nil { m.debit = c; taken.insert(c) } }
-                else if named(c, ["credit", "deposit", "depot", "paid in", "money in"]) { if m.credit == nil { m.credit = c; taken.insert(c) } }
+                else if out && into, columns[c].filled > 0 { if m.amount == nil { m.amount = c; taken.insert(c) } }
+                else if out { if m.debit == nil { m.debit = c; taken.insert(c) } }
+                else if into { if m.credit == nil { m.credit = c; taken.insert(c) } }
                 else if named(c, ["amount", "montant", "cad"]), columns[c].filled > 0 { if m.amount == nil { m.amount = c; taken.insert(c) } }
             }
             // A column each way beats a single one, should a file have both.

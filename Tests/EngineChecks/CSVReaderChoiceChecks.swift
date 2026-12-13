@@ -14,7 +14,7 @@ import FinanceCore
 ///    (`CSVMapping.guess`, "CSV", with the layout and its doubts).
 ///
 /// Known differences, pinned as they are today: files with no headings laid out another way are taken by step 3
-/// (#194), and a single signed column headed "Debit/Credit" is read as money out (#195).
+/// (#194).
 ///
 /// Rules already pinned elsewhere, so not copied here: how the guess finds each column (`CSVChecks`), two accounts
 /// keeping the same layout (`CSVChecks.sameLayoutOnTwoAccounts`), and OFX and QFX (`StatementChecks`).
@@ -313,13 +313,11 @@ struct CSVReaderChoiceChecks {
                "the guess reads it right")
     }
 
-    /// Known difference, see #195. One amount column headed "Debit/Credit", with a minus on what went out, beside a
-    /// balance. The name has "debit" in it, so the guess takes it for a money-out column and reads every row as money
-    /// out, pay included, with nothing to ask. The French download, headed "Débit/Crédit", is read the same.
-    ///
-    /// The right result: pay +$2,480.12, rent −$1,650.00, transfer −$200.00, streaming −$16.99. The balance moves
-    /// by each signed amount: $3,480.12 − $1,650.00 = $1,830.12.
-    func knownDifferenceDebitCreditColumn() throws {
+    /// One amount column headed "Debit/Credit", with a minus on what went out, beside a balance (#195). A name with a
+    /// word each way is one column of signed amounts: pay +$2,480.12, rent −$1,650.00, transfer −$200.00, streaming
+    /// −$16.99, with nothing to ask. The balance moves by each signed amount: $3,480.12 − $1,650.00 = $1,830.12. The
+    /// French download, headed "Débit/Crédit", is read the same.
+    func debitCreditColumnIsSigned() throws {
         let text = """
         Date,Description,Debit/Credit,Balance
         2026-11-13,PAYROLL NORTHWIND,2480.12,3480.12
@@ -327,13 +325,14 @@ struct CSVReaderChoiceChecks {
         2026-12-02,TFR-TO 9990001,-200.00,1630.12
         2026-12-04,STREAMING CO,-16.99,1613.13
         """
-        let asRead = [row(Day(2026, 11, 13), -248_012, "PAYROLL NORTHWIND", balance: 348_012),
+        let signed = [row(Day(2026, 11, 13), 248_012, "PAYROLL NORTHWIND", balance: 348_012),
                       row(Day(2026, 12, 1), -165_000, "RENT MAPLE COURT", balance: 183_012),
                       row(Day(2026, 12, 2), -20_000, "TFR-TO 9990001", balance: 163_012),
                       row(Day(2026, 12, 4), -1_699, "STREAMING CO", balance: 161_313)]
         let read = try BankFormats.readOrGuess(text)
-        expect(read.format == "CSV" && read.layout?.debit == 2 && read.layout?.credit == nil && read.layout?.amount == nil, "\(String(describing: read.layout))")
-        expect(read.doubts.isEmpty && lines(read.rows) == asRead, "\(read.doubts) \(lines(read.rows))")
+        expect(read.format == "CSV" && read.layout?.amount == 2 && read.layout?.debit == nil && read.layout?.credit == nil
+               && read.layout?.balance == 3 && read.layout?.amountFlipped == false, "\(String(describing: read.layout))")
+        expect(read.doubts.isEmpty && lines(read.rows) == signed, "\(read.doubts) \(lines(read.rows))")
 
         let french = """
         Date;Description;Débit/Crédit;Solde
@@ -343,6 +342,14 @@ struct CSVReaderChoiceChecks {
         2026-12-04;STREAMING CO;-16,99;1 613,13
         """
         let fr = try BankFormats.readOrGuess(french)
-        expect(fr.layout?.separator == ";" && fr.layout?.debit == 2 && fr.doubts.isEmpty && lines(fr.rows) == asRead, "\(lines(fr.rows))")
+        expect(fr.layout?.separator == ";" && fr.layout?.amount == 2 && fr.layout?.balance == 3 && fr.doubts.isEmpty && lines(fr.rows) == signed, "\(lines(fr.rows))")
+
+        // "Withdrawals/Deposits" is the same, and a column of each way, named one way each, is still a pair.
+        let both = text.replacingOccurrences(of: "Debit/Credit", with: "Withdrawals / Deposits")
+        let byBoth = try BankFormats.readOrGuess(both)
+        expect(byBoth.layout?.amount == 2 && byBoth.doubts.isEmpty && lines(byBoth.rows) == signed, "\(lines(byBoth.rows))")
+        let pair = "Date,Description,Debit,Credit,Balance\n2026-11-13,PAYROLL NORTHWIND,,2480.12,3480.12\n2026-12-01,RENT MAPLE COURT,1650.00,,1830.12\n"
+        let byPair = try BankFormats.readOrGuess(pair)
+        expect(byPair.layout?.debit == 2 && byPair.layout?.credit == 3 && byPair.rows.map(\.amount) == [248_012, -165_000], "\(String(describing: byPair.layout))")
     }
 }
