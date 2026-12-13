@@ -35,13 +35,26 @@ public enum ImportError: Error, LocalizedError {
     case severalAccounts([String])
     /// The file is a CSV whose layout was worked out, but not for certain: these are what couldn't be settled.
     case unsure(Set<CSVMapping.Doubt>)
+    /// A row with an amount is dated on a day that doesn't exist. `row` names it: "Row 3", or a transaction's name.
+    case notADate(row: String, date: String)
     public var errorDescription: String? {
         switch self {
+        case .notADate(let row, let date) where date.isEmpty: "\(row) has no date, so nothing was imported from this file."
+        case .notADate(let row, let date): "\(row)'s date, \(date), isn't a real date, so nothing was imported from this file."
         case .unrecognized(let why): "This file isn't a format the app knows yet. \(why)"
         case .unsure(let doubts): SetupDraft.problem(for: doubts)
         case .empty: "The file has no transactions in it."
         case .severalAccounts(let names): "This file could be for \(names.joined(separator: " or ")): their statements are laid out the same way, and it doesn't say which account it's from."
         }
+    }
+}
+
+extension ImportError {
+    /// A bank file row's date, read by its reader, or the file refused: a row with an amount is never left out or
+    /// put on another day because its date doesn't exist.
+    static func day(_ day: Day?, written: String, row: @autoclosure () -> String) throws -> Day {
+        guard let day else { throw ImportError.notADate(row: row(), date: written) }
+        return day
     }
 }
 
@@ -110,7 +123,7 @@ public enum BankFormats {
     static func saved(_ text: String, _ accounts: [Account]) throws -> [ParsedRow]? {
         var fits: [(account: Account, mapping: CSVMapping, rows: [ParsedRow])] = []
         for account in accounts {
-            guard let mapping = account.csvMapping, let rows = mapping.rows(from: text) else { continue }
+            guard let mapping = account.csvMapping, let rows = try mapping.rows(from: text) else { continue }
             fits.append((account, mapping, rows))
         }
         // A layout that reads the account from the file comes first: what the file says about whose rows these
@@ -131,12 +144,14 @@ public enum BankFormats {
         var out: [ParsedRow] = []
         for (i, r) in table.dropFirst().enumerated() where r.count > max(ia, id, ides, idr, icr) {
             let dateText = r[id].split(separator: " ").first.map(String.init) ?? ""
-            let p = dateText.split(separator: "/").compactMap { Int($0) }
-            guard p.count == 3 else { continue }
-            let debit = Money.parse(r[idr]) ?? 0, credit = Money.parse(r[icr]) ?? 0
-            out.append(ParsedRow(accountText: r[ia], date: Day(p[2], p[0], p[1]),
+            let debit = Money.parse(r[idr]), credit = Money.parse(r[icr])
+            let read = CSVText.day(dateText, order: .monthFirst)
+            guard read != nil || debit != nil || credit != nil else { continue }
+            let date = try ImportError.day(read, written: dateText, row: "Row \(i + 2)")
+            out.append(ParsedRow(accountText: r[ia], date: date,
                                  description: r[ides].split(whereSeparator: \.isWhitespace).joined(separator: " "),
-                                 amount: credit - debit, balance: ib.flatMap { r.count > $0 ? Money.parse(r[$0]) : nil }, index: i))
+                                 amount: (credit ?? 0) - (debit ?? 0),
+                                 balance: ib.flatMap { r.count > $0 ? Money.parse(r[$0]) : nil }, index: i))
         }
         return out
     }

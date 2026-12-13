@@ -132,7 +132,7 @@ struct CSVChecks {
             expect(false, "no guess", line: line)
             return (CSVMapping(width: 0, date: 0, description: []), [], [])
         }
-        let rows = guess.mapping.rows(from: text)
+        let rows = try? guess.mapping.rows(from: text)
         expect(rows != nil, "the guess doesn't read its own file", line: line)
         return (guess.mapping, guess.doubts, rows ?? [])
     }
@@ -180,7 +180,7 @@ struct CSVChecks {
         let secondEmpty = severalAccounts.replacingOccurrences(of: "\"NORTHWIND LOGISTICS\"", with: "\"\"").replacingOccurrences(of: "\"ANYTOWN\"", with: "\"\"")
         let fromEmpty = read(secondEmpty)
         expect(fromEmpty.mapping.description == [4, 5] && fromEmpty.rows[0].description == "PAYROLL", "\(fromEmpty.mapping.description)")
-        expect(fromEmpty.mapping.rows(from: severalAccounts)?.first?.description == "PAYROLL NORTHWIND LOGISTICS")
+        expect((try? fromEmpty.mapping.rows(from: severalAccounts))?.first?.description == "PAYROLL NORTHWIND LOGISTICS")
 
         // An account number of eight digits reads as a date on every row. The header says which column is which.
         let numberLikeADate = read("Account Number,Date,Description,Amount\n20261204,2026-11-13,PAYROLL NORTHWIND,2480.12\n20261204,2026-12-01,RENT MAPLE COURT,-1650.00\n20261204,2026-12-02,STREAMING CO,-16.99\n")
@@ -239,12 +239,12 @@ struct CSVChecks {
         let out = read(onlyOut)
         expect(out.mapping.debit == 2 && out.mapping.credit == 3 && out.mapping.amount == nil && out.mapping.balance == 4, "\(out.mapping)")
         expect(!out.mapping.balanceFlipped && out.doubts.isEmpty && out.rows.map(\.amount) == [-165_000, -20_000, -450], "\(out.doubts) \(out.rows.map(\.amount))")
-        expect(out.mapping.rows(from: chequingNoHeader)?.map(\.amount) == [248_012, -165_000, -20_000, -1_699, -450], "the deposit in a later file is read")
+        expect((try? out.mapping.rows(from: chequingNoHeader))?.map(\.amount) == [248_012, -165_000, -20_000, -1_699, -450], "the deposit in a later file is read")
 
         let onlyIn = "11/13/2026,PAYROLL NORTHWIND LOGISTICS,,2480.12,3480.12\n11/27/2026,PAYROLL NORTHWIND LOGISTICS,,2480.12,5960.24\n"
         let into = read(onlyIn)
         expect(into.mapping.debit == 2 && into.mapping.credit == 3 && into.mapping.balance == 4 && into.doubts.isEmpty, "\(into.mapping) \(into.doubts)")
-        expect(into.rows.map(\.amount) == [248_012, 248_012] && into.mapping.rows(from: chequingNoHeader)?.count == 5)
+        expect(into.rows.map(\.amount) == [248_012, 248_012] && (try? into.mapping.rows(from: chequingNoHeader))?.count == 5)
 
         // No balance to say which half it is: it's read as one column, flagged, and a later file with something in
         // the other column is refused, not read with those rows left out.
@@ -252,7 +252,7 @@ struct CSVChecks {
         let unsure = read(noBalance)
         expect(unsure.mapping.amount == 2 && unsure.mapping.debit == nil && unsure.doubts.contains(.columns), "\(unsure.mapping) \(unsure.doubts)")
         let withDeposit = noBalance + "12/05/2026,PAYROLL NORTHWIND,,2480.12\n12/06/2026,BOOKS,20.00,\n12/07/2026,SHOES,80.00,\n"
-        expect(unsure.mapping.rows(from: withDeposit) == nil, "a row with its amount in a column the layout doesn't read")
+        expect((try? unsure.mapping.rows(from: withDeposit)) == nil, "a row with its amount in a column the layout doesn't read")
     }
 
     /// Text that isn't a statement gets no guess, and a layout reads only files laid out its way.
@@ -262,15 +262,15 @@ struct CSVChecks {
         expect(CSVMapping.guess("") == nil && CSVMapping.guess("just some words\n") == nil)
 
         let noHeader = read(chequingNoHeader).mapping
-        expect(noHeader.rows(from: cardNoHeader)?.count == 3, "the same bank's other account is laid out the same")
-        expect(noHeader.rows(from: amountSecond) == nil && noHeader.rows(from: manyColumns) == nil && noHeader.rows(from: severalAccounts) == nil)
+        expect((try? noHeader.rows(from: cardNoHeader))?.count == 3, "the same bank's other account is laid out the same")
+        expect((try? noHeader.rows(from: amountSecond)) == nil && (try? noHeader.rows(from: manyColumns)) == nil && (try? noHeader.rows(from: severalAccounts)) == nil)
         // One row with a column missing among rows that fit: its cells would be read as the wrong things.
-        expect(noHeader.rows(from: chequingNoHeader + "\n12/05/2026,REFUND,25.00,110.00\n") == nil, "a row one column short")
-        expect(noHeader.rows(from: chequingNoHeader + "\n12/05/2026,REFUND,,25.00,1633.63,EXTRA\n") == nil, "a row one column over")
+        expect((try? noHeader.rows(from: chequingNoHeader + "\n12/05/2026,REFUND,25.00,110.00\n")) == nil, "a row one column short")
+        expect((try? noHeader.rows(from: chequingNoHeader + "\n12/05/2026,REFUND,,25.00,1633.63,EXTRA\n")) == nil, "a row one column over")
         let named = read(nameAndMemo).mapping
-        expect(named.rows(from: purchasesPositive) == nil && named.rows(from: chequingNoHeader) == nil, "a different header")
+        expect((try? named.rows(from: purchasesPositive)) == nil && (try? named.rows(from: chequingNoHeader)) == nil, "a different header")
         // More rows, later, under the same header.
-        expect(named.rows(from: nameAndMemo + "\n12/6/2026,DEBIT,BOOKSHOP,,-31.20\n")?.count == 6)
+        expect((try? named.rows(from: nameAndMemo + "\n12/6/2026,DEBIT,BOOKSHOP,,-31.20\n"))?.count == 6)
     }
 
     // MARK: A layout kept with an account

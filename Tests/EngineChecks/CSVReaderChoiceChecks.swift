@@ -207,7 +207,7 @@ struct CSVReaderChoiceChecks {
         // A layout kept for the bank's own file, which reads it, still comes after that bank's reader.
         var savings = Account(name: "Savings", kind: .savings, balance: 0, balanceDate: Day(2026, 10, 1))
         savings.csvMapping = CSVMapping.guess(accountColumn)?.mapping
-        let byKept = savings.csvMapping?.rows(from: accountColumn) ?? []
+        let byKept = (try? savings.csvMapping?.rows(from: accountColumn)) ?? []
         expect(byKept.count == 5 && byKept.map(\.amount) == [-450, -20_000, -165_000, 248_012, 20_000], "the kept layout reads it: \(lines(byKept))")
         expect(try BankFormats.read(accountColumn, accounts: [chequing, savings]).format == "Bank CSV")
     }

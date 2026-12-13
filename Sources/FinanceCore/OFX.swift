@@ -26,7 +26,8 @@ public enum OFX {
         var accountID = "", accountType = ""
         var transactions: [[String: String]] = []
         var balance: Cents?
-        var balanceDate: Day?
+        /// The balance's date as written: read once the statement's rows are, so a day that doesn't exist refuses the file.
+        var balanceDate: String?
     }
 
     public static func read(_ text: String) throws -> [ParsedRow] {
@@ -58,7 +59,7 @@ public enum OFX {
                 if tag == "ACCTTYPE" { statement?.accountType = value }
             } else if inBalance {
                 if tag == "BALAMT" { statement?.balance = amount(value) }
-                if tag == "DTASOF" { statement?.balanceDate = day(value) }
+                if tag == "DTASOF" { statement?.balanceDate = value }
             }
         }
         for piece in unwrapped(text).split(separator: "<", omittingEmptySubsequences: true) {
@@ -96,9 +97,14 @@ public enum OFX {
             let account = [type, s.accountID].filter { !$0.isEmpty }.joined(separator: " ")
             var seen: [String: Int] = [:]
             var mine: [ParsedRow] = []
+            let balanceDate = try s.balance == nil ? nil
+                : s.balanceDate.map { try ImportError.day(day($0), written: $0, row: "The balance") }
             for t in s.transactions {
-                guard let date = t["DTPOSTED"].flatMap(day) ?? t["DTUSER"].flatMap(day), let cents = t["TRNAMT"].flatMap(amount) else { continue }
+                guard let cents = t["TRNAMT"].flatMap(amount) else { continue }
                 let words = (t["NAME"] ?? t["MEMO"] ?? t["TRNTYPE"] ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                let written = t["DTPOSTED"] ?? t["DTUSER"] ?? ""
+                let named = words.isEmpty ? "A transaction" : "The \(words) transaction"
+                let date = try ImportError.day(day(written), written: written, row: named)
                 var row = ParsedRow(accountText: account.isEmpty ? "OFX" : account, date: date, description: words, amount: cents)
                 // The bank's id keeps a transaction from being added twice. Without one, the row's own details do.
                 let own = t["FITID"] ?? "\(date)|\(cents)|\(words)"
@@ -113,10 +119,10 @@ public enum OFX {
             // The closing balance goes on the newest row it covers, the newest one on or before the day it is as
             // of, and keeps that day: it can be later than the last transaction. A balance from before every row
             // here isn't the balance after any of them, so it's left out.
-            let covered = mine.indices.filter { i in s.balanceDate.map { mine[i].date <= $0 } ?? true }
+            let covered = mine.indices.filter { i in balanceDate.map { mine[i].date <= $0 } ?? true }
             if let balance = s.balance, let newest = covered.min(by: { (mine[$0].date, -mine[$0].index) > (mine[$1].date, -mine[$1].index) }) {
                 mine[newest].balance = balance
-                mine[newest].balanceDate = s.balanceDate
+                mine[newest].balanceDate = balanceDate
             }
             rows += mine
         }
