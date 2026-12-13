@@ -142,7 +142,10 @@ Paths are from the repository's top folder.
     `pays(of:through:)` with each line's working kept (`StatutoryWorking`), so it's always the row's pay. It's told plainly
     (`AppData.payStory(of:scheduled:)`, a `PayStory`): what changed from the pay before, line by line so it adds up to the cent; where each
     dollar goes; the year's taxable income as steps of tax a dollar, sampled from the same formula so the steps' tax is the year's; and the
-    year's pays, with when CPP, CPP2 and EI finish. The worksheet with every line's sum is behind "Show the math". A raise you know of is
+    year's pays, with when CPP, CPP2 and EI finish. The steps zoom and say each step's range, rate and tax, and a
+    what-if (`PayStory.whatIf`) shows what more RRSP or a raise would do to the year: more RRSP off taxable income at
+    the same credits, a raise with the CPP, CPP2 and EI it brings (`yearCPPAndEI`, up to each maximum) and the credits
+    for them, and the RRSP and match it puts in at the pay's rates. The worksheet with every line's sum is behind "Show the math". A raise you know of is
     recorded on Pay (`PayrollProfile.recordRaise(from:gross:)`, a `SalaryStep` after the newest statement, listed by `raises`): pays from
     its day get its gross, the expected yearly raise waits until it and goes on from it, and a statement from on or after its day takes
     over (`replacedRaise` says so when it's at another pay). The pay deposit's recurring item

@@ -23,6 +23,10 @@ public struct PayStory: Sendable {
     /// The year's taxable income as steps of tax a dollar: the amounts before credits and a province's own rules are
     /// in them, so the steps' tax adds up to the year's (within a cent of it, which is cut to the cent).
     public var taxSteps: [TaxStep]
+    /// The steps past the year's taxable income, as far as the biggest raise the what-if goes to.
+    public var stepsAbove: [TaxStep]
+    /// How far the what-if goes either way, in dollars a year: a round amount up to a quarter of the taxable year.
+    public var whatIfRange: Double
     /// The year's pay (this gross × pays) less its taxable income: mostly RRSP, which isn't taxed when it's paid in.
     /// Negative when taxable benefits are more than what comes off before tax.
     public var notTaxedYear: Double
@@ -43,6 +47,40 @@ public struct PayStory: Sendable {
         public var scheduled: Day
         public var pay: PayStatement
         public var isStatement: Bool
+    }
+
+    /// What a change to the year would do: more RRSP (a negative change) or a raise (a positive one), in dollars a year.
+    public struct WhatIf: Hashable, Sendable {
+        public var change: Double
+        /// The change in the year's income tax: negative when it saves tax.
+        public var tax: Double
+        /// The change in CPP, the second CPP amount and EI for the year.
+        public var cppAndEI: Double
+        /// For a raise, what more is deposited; for more RRSP, what it costs you once the tax it saves is counted.
+        public var net: Double
+        /// For a raise, what more goes into your RRSP from the pay at the rate on it, and what more your employer matches.
+        public var rrsp: Double = 0, matched: Double = 0
+    }
+
+    /// The year this pay assumes (every pay like it, as payroll does), changed by `change` dollars: more RRSP takes
+    /// them off taxable income; a raise adds them to the pay, with the CPP, CPP2 and EI it brings and the credits for
+    /// them. Income tax comes from the same formula as the steps.
+    public func whatIf(_ change: Double) -> WhatIf {
+        let s = working.statutory
+        guard change != 0, s.taxable > 0 else { return WhatIf(change: 0, tax: 0, cppAndEI: 0, net: 0) }
+        let t = PayrollTables.withholding(on: working.pay.payDate, working.employment)
+        func tax(_ a: Double, _ cpp: Double, _ ei: Double) -> Double {
+            let x = t.annualTax(taxable: a, cppBase: cpp, ei: ei, employment: a)
+            return x.federal + x.provincial
+        }
+        let before = tax(s.taxable, s.cppCredit, s.eiCredit)
+        if change < 0 {
+            let more = min(-change, s.taxable)
+            let saved = before - tax(s.taxable - more, s.cppCredit, s.eiCredit)
+            return WhatIf(change: -more, tax: -saved, cppAndEI: 0, net: more - saved)
+        }
+        let r = PayrollEngine.raise(working, change)
+        return WhatIf(change: change, tax: r.tax, cppAndEI: r.cppAndEI, net: change - r.tax - r.cppAndEI - r.rrsp, rrsp: r.rrsp, matched: r.matched)
     }
 
     public struct TaxStep: Hashable, Sendable {
@@ -119,6 +157,9 @@ extension AppData {
                         year: all.filter { $0.pay.payDate.year == pay.payDate.year },
                         nextYear: all.first { $0.pay.payDate.year == pay.payDate.year + 1 },
                         taxSteps: PayrollEngine.taxSteps(w),
+                        stepsAbove: PayrollEngine.taxSteps(w, from: w.statutory.taxable, to: w.statutory.taxable + PayrollEngine.whatIfRange(w),
+                                                           raise: true),
+                        whatIfRange: PayrollEngine.whatIfRange(w),
                         notTaxedYear: PayrollEngine.d(pay.gross) * Double(w.statutory.periods) - w.statutory.taxable,
                         rrspTaxSaving: -PayrollEngine.taxWith(w, rrspChange: -pay.total(.rrsp)).saved,
                         hundredMoreRRSPCosts: 10_000 - PayrollEngine.taxWith(w, rrspChange: 10_000).saved,
@@ -205,20 +246,24 @@ extension PayrollEngine {
     /// The year's taxable income as steps of tax a dollar, from the same formula with the same CPP and EI credits: the
     /// credits show as dollars without tax at the start, a surtax or a premium as the steps they make. Each step's rate
     /// is its tax over its width, so the area under the steps is the year's tax.
-    static func taxSteps(_ w: ForecastWorking) -> [PayStory.TaxStep] {
+    /// With `raise`, the dollars past the year's taxable income are a raise's: the tax on each takes in the CPP and EI
+    /// credits it brings and the enhanced CPP it takes off, as `PayStory.whatIf` does.
+    static func taxSteps(_ w: ForecastWorking, from start0: Double = 0, to end0: Double? = nil, raise: Bool = false) -> [PayStory.TaxStep] {
         let s = w.statutory
-        guard s.taxable > 1, s.taxedBy == w.employment else { return [] }
+        let end = end0 ?? s.taxable
+        guard s.taxable > 1, end > start0 + 1, s.taxedBy == w.employment else { return [] }
         let t = PayrollTables.withholding(on: w.pay.payDate, w.employment)
         func tax(_ a: Double) -> Double {
+            if raise, a > s.taxable { return tax(s.taxable) + Self.raise(w, a - s.taxable).tax }
             let x = t.annualTax(taxable: a, cppBase: s.cppCredit, ei: s.eiCredit, employment: a)
             return x.federal + x.provincial
         }
         func rate(_ a: Double, _ b: Double) -> Double { b > a ? ((tax(b) - tax(a)) / (b - a) * 2000).rounded() / 2000 : 0 }
         // Each $100, then each dollar where the rate changes inside one, so a step starts on its dollar.
-        var edges: [Double] = [0]
-        var a = 0.0, last = rate(0, min(100, s.taxable))
-        while a < s.taxable {
-            let b = min(a + 100, s.taxable)
+        var edges: [Double] = [start0]
+        var a = start0, last = rate(start0, min(start0 + 100, end))
+        while a < end {
+            let b = min(a + 100, end)
             let r = rate(a, b)
             if r != last {
                 var x = a
@@ -228,7 +273,7 @@ extension PayrollEngine {
             }
             a = b
         }
-        edges.append(s.taxable)
+        edges.append(end)
         // Steps found by their rounded rate; the rate drawn is worked out at the end.
         var steps: [PayStory.TaxStep] = []
         var carried: Double?
@@ -240,7 +285,7 @@ extension PayrollEngine {
                 steps[steps.count - 1] = .init(from: prev.from, to: to, rate: prev.rate, tax: tax(to) - tax(prev.from))
                 continue
             }
-            if to - from < 5, to < s.taxable { carried = start; continue }
+            if to - from < 5, to < end { carried = start; continue }
             carried = nil
             if let prev = steps.last, prev.rate == r {
                 steps[steps.count - 1] = .init(from: prev.from, to: to, rate: r, tax: tax(to) - tax(prev.from))
@@ -249,6 +294,43 @@ extension PayrollEngine {
             }
         }
         return steps.map { .init(from: $0.from, to: $0.to, rate: abs($0.tax) < 0.005 ? 0 : $0.tax / ($0.to - $0.from), tax: $0.tax) }
+    }
+
+    /// How far the what-if goes either way: the roundest amount up to a quarter of the taxable year, $2,000 at least.
+    /// A raise of `change` dollars a year: the income tax it adds, the CPP, CPP2 and EI it brings, and the RRSP it puts in
+    /// at the pay's rates, as a forecast pay works them out. Your RRSP comes off taxable income; your employer's match is
+    /// pay for CPP and EI and comes off again. The enhanced part of CPP and the second amount come off taxable income; the
+    /// base part and EI are credits, up to their maximums.
+    static func raise(_ w: ForecastWorking, _ change: Double) -> (tax: Double, cppAndEI: Double, rrsp: Double, matched: Double) {
+        let s = w.statutory
+        guard change > 0 else { return (0, 0, 0, 0) }
+        let gross = d(w.pay.gross)
+        let rrsp = gross > 0 ? change * d(w.pay.total(.rrsp)) / gross : 0
+        let matched = gross > 0 ? change * d(w.pay.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }) / gross : 0
+        let t = PayrollTables.withholding(on: w.pay.payDate, w.employment)
+        func tax(_ a: Double, _ cpp: Double, _ ei: Double) -> Double {
+            let x = t.annualTax(taxable: a, cppBase: cpp, ei: ei, employment: a)
+            return x.federal + x.provincial
+        }
+        let p = Double(s.periods), pension = s.pensionable * p, insured = s.insurable * p
+        let (c0, d0, e0) = yearCPPAndEI(pensionable: pension, insurable: insured, t)
+        let (c1, d1, e1) = yearCPPAndEI(pensionable: pension + change + matched, insurable: insured + change + matched, t)
+        let enhanced = (c1 - c0) * (t.cppRate - t.cppBaseRate) / t.cppRate + (d1 - d0)
+        let after = tax(s.taxable + change - rrsp - enhanced, min(s.cppCredit + (c1 - c0) * t.cppBaseRate / t.cppRate, t.cppBaseMax),
+                        min(s.eiCredit + (e1 - e0), t.eiMax))
+        return (after - tax(s.taxable, s.cppCredit, s.eiCredit), (c1 - c0) + (d1 - d0) + (e1 - e0), rrsp, matched)
+    }
+
+    static func whatIfRange(_ w: ForecastWorking) -> Double {
+        let quarter = w.statutory.taxable / 4
+        return [50_000, 25_000, 20_000, 10_000, 5_000, 2_000].first { Double($0) <= quarter }.map(Double.init) ?? 2_000
+    }
+
+    /// A whole year's CPP, second CPP amount and EI on a year's pensionable and insurable pay, each up to its maximum.
+    static func yearCPPAndEI(pensionable: Double, insurable: Double, _ t: PayrollTables) -> (cpp: Double, cpp2: Double, ei: Double) {
+        (min(max(0, t.cppRate * (pensionable - t.cppExemption)), t.cppMax),
+         min(max(0, (min(pensionable, t.yampe) - t.ympe) * t.cpp2Rate), t.cpp2Max),
+         min(max(0, t.eiRate * insurable), t.eiMax))
     }
 
     /// This pay's income tax with your RRSP contribution changed by `rrspChange`: how much it saves (positive: less tax).
