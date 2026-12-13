@@ -144,6 +144,48 @@ struct RaiseChecks {
                "the statement's own step: \(d.payroll!.salary)")
     }
 
+    /// A statement from after a raise's day at the old pay took over from it: that's said, until the next statement,
+    /// and forgetting it lets the statement stand. One at the raise's pay is no news.
+    func replacedRaiseIsSaid() throws {
+        var d = household()
+        d.updateJob(0) { $0.recordRaise(from: Day(2027, 3, 1), gross: 420_000) }
+        expect(d.payroll!.replacedRaise == nil, "nothing replaced yet")
+        try d.filePayStatement(statement(Day(2027, 3, 15), gross: 400_000), employer: employer)
+        let r = d.payroll!.replacedRaise
+        expect(r?.raise == SalaryStep(from: Day(2027, 3, 1), gross: 420_000) && r?.statement.payDate == Day(2027, 3, 15) && d.payroll!.raises.isEmpty,
+               "the Mar 15 statement replaced the raise: \(String(describing: r))")
+        var later = d
+        try later.filePayStatement(statement(Day(2027, 3, 31), gross: 400_000), employer: employer)
+        expect(later.payroll!.replacedRaise == nil, "the next statement puts it away")
+        d.updateJob(0) { $0.forgetReplacedRaise() }
+        expect(d.payroll!.replacedRaise == nil && !d.payroll!.salary.contains { $0.from == Day(2027, 3, 1) } && gross(d, near: Day(2027, 3, 31)) == 400_000,
+               "forgotten, the statement stands: \(d.payroll!.salary)")
+
+        var same = household()
+        same.updateJob(0) { $0.recordRaise(from: Day(2027, 3, 1), gross: 420_000) }
+        try same.filePayStatement(statement(Day(2027, 3, 15), gross: 420_000), employer: employer)
+        expect(same.payroll!.replacedRaise == nil, "a statement at the raise's pay says nothing")
+    }
+
+    /// Salary changes that weren't raises you recorded say nothing: the gross set before a job's first statement, and
+    /// the demo's salary history.
+    func onlyRecordedRaisesAreSaid() throws {
+        var d = Seed.blank(today: today)
+        let rule = RecurringRule(name: employer, direction: .income, amount: .fixed(300_000),
+                                 schedule: Schedule(.twiceMonthly(.day(15), .last), start: Day(2026, 1, 1)), accountID: d.accounts[0].id)
+        d.rules.append(rule)
+        d.addJob(PayrollProfile(employer: employer, ruleID: rule.id, periodsPerYear: 24, salary: [SalaryStep(from: today, gross: 400_000)]))
+        try d.filePayStatement(statement(Day(2026, 12, 15), gross: 430_000), employer: employer)
+        expect(d.payroll!.replacedRaise == nil, "the gross set isn't a raise: \(d.payroll!.salary)")
+        expect(Demo.make(today: today).payroll!.replacedRaise == nil, "the demo's April salary isn't one")
+        // A raise between statements whose newest statement didn't take over (its pay isn't the salary from its day) isn't
+        // said to be replaced: the coming pays still follow the raise.
+        let untaken = PayrollProfile(employer: employer, periodsPerYear: 24,
+                                     salary: [SalaryStep(from: Day(2026, 11, 13), gross: 400_000), SalaryStep(from: Day(2026, 11, 20), gross: 410_000)],
+                                     statements: [statement(Day(2026, 11, 13), gross: 400_000), statement(Day(2026, 11, 30), gross: 400_000)])
+        expect(untaken.replacedRaise == nil, "the statement didn't take over")
+    }
+
     /// No salary to raise from (a job whose only statement is a bonus): nothing is recorded.
     func needsASalary() {
         var job = PayrollProfile(employer: employer, periodsPerYear: 24)

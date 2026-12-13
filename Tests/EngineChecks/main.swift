@@ -279,6 +279,8 @@ run("RaiseChecks.needsASalary") { RaiseChecks().needsASalary() }
 run("RaiseChecks.firstStatementReplacesTheGrossSet") { try RaiseChecks().firstStatementReplacesTheGrossSet() }
 run("RaiseChecks.notWhereABonusWas") { try RaiseChecks().notWhereABonusWas() }
 run("RaiseChecks.statementStepUnderARaise") { try RaiseChecks().statementStepUnderARaise() }
+run("RaiseChecks.replacedRaiseIsSaid") { try RaiseChecks().replacedRaiseIsSaid() }
+run("RaiseChecks.onlyRecordedRaisesAreSaid") { try RaiseChecks().onlyRecordedRaisesAreSaid() }
 run("PayProvinceChecks.quebecLinesFit") { try PayProvinceChecks().quebecLinesFit() }
 run("PayProvinceChecks.qpipStopsAtItsMaximum") { try PayProvinceChecks().qpipStopsAtItsMaximum() }
 run("PayProvinceChecks.employerMatchInFrench") { try PayProvinceChecks().employerMatchInFrench() }
