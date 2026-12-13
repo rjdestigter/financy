@@ -11,6 +11,7 @@ import FinanceCore
 /// - A bill file's line is the template line with its `line` name, or failing that its own name, ignoring case and
 ///   punctuation; "Meter › Line" picks among lines of the same name. It takes the template line's name. A line with a
 ///   quantity and no unit takes its meter's unit. A line that matches nothing is kept on the bill under its own name.
+///   A meter with no reading takes its use from the quantity on its usage lines.
 /// - A bill is due on the first payment on or after its statement date (the nominal day, before any weekend move). A
 ///   payment day past a month's end is that month's last day. When two bills fall on one payment, the later one wins.
 /// - Refitting from the bills: use for each payment month is the average of the bills paid that month, and a month
@@ -21,8 +22,6 @@ import FinanceCore
 /// - An estimate prices each line from the template, and the tax on the unrounded lines, each rounded to the cent.
 /// - The forecast takes a received bill's lines for the payment it's due on, and the estimate for the rest.
 /// - A bill's payment from a statement that the import left unmatched is matched again when the bill is filed.
-///
-/// Known difference, pinned as it is today: use given only as the usage line's quantity is fitted at 0¢ a unit (#202).
 ///
 /// Rules already pinned elsewhere, so not copied here: estimating each kind of line (`BillTests.estimatesEachLine`),
 /// fitting a daily-and-usage line (`BillTests.fitsTheTemplateToBills`), untaxed lines (`BillTests.untaxedLinesStayOutOfTax`),
@@ -383,7 +382,7 @@ struct BillChecks {
                + "not the bill's \(Money.format(15_750)), so it's left as it is.", other.payment ?? "nil")
     }
 
-    // MARK: - A one-off line
+    // MARK: - A one-off line, and use without a reading
 
     /// Power with its 20 Oct bill ($105.00), GST at 5%. Its 20 Nov bill has a $50.00 reconnection fee that isn't on the
     /// template: Energy $100.00, Reconnection fee $50.00, GST $7.50 (5% of $150.00), $157.50 (#201). Over the template's
@@ -413,27 +412,19 @@ struct BillChecks {
         expect(fresh.rules[0].bill?.lines.last?.rate == 0.05, "first bill's GST \(fresh.rules[0].bill?.lines.last?.rate ?? 0)")
     }
 
-    // MARK: - Known differences
-
-
-    /// Known difference, see #202: use given only as the usage line's quantity, with no reading, is fitted at 0¢ a unit.
-    ///
-    /// Bright Power's November bill without its reading: the Energy line still says 640 kWh. Today is Mon 9 Nov 2026.
-    /// - Should be: as with the reading (`ratesAndNextEstimateFromReadings`), Energy 10¢/kWh and 640 kWh a month, so
-    ///   $97.65 on Fri 25 Dec and Mon 25 Jan, like November's bill.
-    /// - Today: Energy stays at 0¢/kWh and use at 0, so each estimate is Admin $9.00 + Delivery $20.00 + GST 5% of
-    ///   $29.00 ($1.45) = $30.45, and Energy's $64.00 drops out.
-    func knownDifferenceUseOnlyOnTheUsageLine() throws {
+    /// Bright Power's November bill without its reading: the Energy line still says 640 kWh, so that's the meter's use
+    /// (#202). As with the reading (`ratesAndNextEstimateFromReadings`), Energy is 10¢/kWh and use 640 kWh a month. Today
+    /// is Mon 9 Nov 2026: the bill's $97.65 on Wed 25 Nov, and estimates like it, $97.65, on Fri 25 Dec and Mon 25 Jan.
+    func useOnlyOnTheUsageLine() throws {
         var d = brightPower()
         _ = try d.fileBill(november(readings: false))
         let t = d.rules[0].bill
-        expect(d.rules[0].bills?.first?.lines.first?.quantity == 640, "the bill keeps the 640 kWh")
-        // Should be 10 and 640 a month.
-        expect(t?.lines.first?.perUnit == 0 && t?.meters.first?.usage == Array(repeating: 0, count: 12), "\(t?.lines.first?.perUnit ?? -1)")
+        let bill = d.rules[0].bills?.first
+        expect(bill?.lines.first?.quantity == 640 && bill?.readings == [MeterReading(meterID: t!.meters[0].id, amount: 640)],
+               "\(bill?.readings ?? [])")
+        expect(t?.lines.first?.perUnit == 10 && t?.meters.first?.usage == Array(repeating: 640, count: 12), "\(t?.lines.first?.perUnit ?? -1)")
         let paid = payments(d, today: Day(2026, 11, 9), through: Day(2027, 1, 31))
-        // Should be $97.65 bill on 25 Nov, then $97.65 and $97.65.
-        expect(paid == [pay(Day(2026, 11, 25), 9_765, "bill"), pay(Day(2026, 12, 25), 3_045, "estimate"),
-                        pay(Day(2027, 1, 25), 3_045, "estimate")], "\(paid)")
+        expect(paid == [pay(Day(2026, 11, 25), 9_765, "bill"), pay(Day(2026, 12, 25), 9_765, "estimate"),
+                        pay(Day(2027, 1, 25), 9_765, "estimate")], "\(paid)")
     }
-
 }
