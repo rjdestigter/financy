@@ -82,4 +82,86 @@ struct ImportAfterSetupChecks {
         let made = try other.importStatement(text, fileName: "savings.csv", today: today)
         expect(made.made == ["Savings"] && other.accounts.last?.kind == .savings, "\(made.made)")
     }
+
+    /// A household set up from `otherBank`'s file alone: one chequing account, which keeps its layout.
+    func setUpFromCSV() -> (data: AppData, chequing: UUID) {
+        var empty = Seed.blank(today: today)
+        empty.accounts = []
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "chequing.csv", text: otherBank)]
+        var data = SetupDraft.finish(draft.build(on: empty, today: today), keeping: [], starter: [])
+        // Setup calls an account from a file that doesn't name it "New account"; the person names it.
+        data.accounts[0].name = "Chequing"
+        return (data, data.accounts[0].id)
+    }
+
+    let savingsFile = "Date,Description,Withdrawals,Deposits,Balance\n2026-11-30,INTEREST,,4.10,8204.10\n2026-12-02,TFR-FROM 1112223,,200.00,8404.10\n"
+
+    /// #200: the same bank's savings download, with the same headings and covering the same days as Chequing but
+    /// sharing none of its rows, is an account of its own, as setup takes it. Chequing keeps its rows and balance.
+    func secondAccountWithTheSameHeadings() throws {
+        var (data, chequing) = setUpFromCSV()
+        expect(data.accounts.count == 1 && data.accounts[0].csvMapping != nil && data.accounts[0].balance == 161_313, "\(data.accounts.map(\.name))")
+        let taken = try data.importStatement(savingsFile, fileName: "savings.csv", today: today)
+        expect(taken.format == "CSV" && taken.made == ["Savings"] && taken.into.isEmpty && taken.outcome.record.added == 2, "\(taken.made) \(taken.into)")
+        guard let savings = data.accounts.first(where: { $0.id != chequing }) else { expect(false, "no account made"); return }
+        expect(savings.kind == .savings && amounts(data, savings.id) == [410, 20_000] && savings.balance == 840_410, "\(amounts(data, savings.id))")
+        expect(savings.csvMapping != nil, "it keeps the layout too")
+        expect(amounts(data, chequing) == [248_012, -165_000, -20_000, -1_699] && data.account(chequing)?.balance == 161_313,
+               "Chequing is as it was: \(amounts(data, chequing))")
+
+        // Each account's next file goes to its own account: it carries on from that account's balance.
+        let nextSavings = "Date,Description,Withdrawals,Deposits,Balance\n2026-12-05,INTEREST BONUS,,1.00,8405.10\n"
+        let more = try data.importStatement(nextSavings, fileName: "savings (1).csv", today: today)
+        expect(more.into == ["Savings"] && more.made.isEmpty, "\(more.into) \(more.made)")
+        let nextChequing = "Date,Description,Withdrawals,Deposits,Balance\n2026-12-05,COFFEE SHOP,4.50,,1608.63\n"
+        let back = try data.importStatement(nextChequing, fileName: "chequing (1).csv", today: today)
+        expect(back.into == ["Chequing"] && back.made.isEmpty && data.accounts.count == 2, "\(back.into) \(back.made)")
+    }
+
+    /// #200: with an empty Savings account already here, the savings download fills it.
+    func secondAccountFillsAnEmptyOne() throws {
+        var (data, chequing) = setUpFromCSV()
+        let savings = Account(name: "Savings", kind: .savings, balance: 0, balanceDate: today)
+        data.accounts.append(savings)
+        let taken = try data.importStatement(savingsFile, fileName: "savings.csv", today: today)
+        expect(taken.made.isEmpty && taken.into == ["Savings"], "\(taken.made) \(taken.into)")
+        expect(amounts(data, savings.id) == [410, 20_000] && amounts(data, chequing).count == 4, "\(amounts(data, savings.id))")
+    }
+
+    /// #200: the next file of the account that keeps the layout still goes there, with the account named. One that
+    /// shares rows with it is more of it; so is one that only covers later days, as setup takes it.
+    func moreOfTheSameAccount() throws {
+        var (data, chequing) = setUpFromCSV()
+        let overlapping = otherBank + "\n2026-12-05,COFFEE SHOP,4.50,,1608.63"
+        let taken = try data.importStatement(overlapping, fileName: "chequing (1).csv", today: today)
+        expect(taken.into == ["Chequing"] && taken.made.isEmpty && taken.outcome.record.added == 1 && taken.outcome.record.duplicates == 4,
+               "\(taken.into) \(taken.outcome.record)")
+        expect(data.account(chequing)?.balance == 160_863)
+    }
+
+    /// Two accounts keep the same layout and a file shares nothing with either: it could be either, or a third
+    /// account. Setup would make it a third; after setup it's refused, naming both, as it was.
+    func laidOutLikeTwoAccounts() throws {
+        var (data, _) = setUpFromCSV()
+        _ = try data.importStatement(savingsFile, fileName: "savings.csv", today: today)
+        let before = data
+        let third = "Date,Description,Withdrawals,Deposits,Balance\n2026-12-01,TFSA CONTRIBUTION,,500.00,500.00\n2026-12-03,TFSA INTEREST,,0.50,500.50\n"
+        var said = ""
+        do { _ = try data.importStatement(third, fileName: "download.csv", today: today) } catch { said = error.localizedDescription }
+        expect(said.contains("Chequing") && said.contains("Savings"), said)
+        expect(data.accounts == before.accounts && data.transactions == before.transactions, "nothing changes")
+    }
+
+    /// Known difference, see #236 (#200's third case). A savings download dated after everything in Chequing, its balance
+    /// not carrying on from Chequing's, is taken as more of Chequing, as setup takes it: nothing in common and no
+    /// other account it could be. Its balance becomes Chequing's, $8,608.20, where it was $1,613.13. The message does
+    /// name Chequing now.
+    func knownDifferenceLaterFileWithAnotherBalance() throws {
+        var (data, chequing) = setUpFromCSV()
+        let later = "Date,Description,Withdrawals,Deposits,Balance\n2026-12-05,INTEREST,,4.10,8408.20\n2026-12-06,TFR-FROM 1112223,,200.00,8608.20\n"
+        let taken = try data.importStatement(later, fileName: "savings.csv", today: today)
+        expect(taken.into == ["Chequing"] && taken.made.isEmpty, "\(taken.into) \(taken.made)")
+        expect(data.account(chequing)?.balance == 860_820, "\(String(describing: data.account(chequing)?.balance))")
+    }
 }

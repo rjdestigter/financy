@@ -142,6 +142,11 @@ run("RefusedFileChecks.missingIsMade") { try RefusedFileChecks().missingIsMade()
 run("ImportAfterSetupChecks.unknownHeadingsAfterSetup") { try ImportAfterSetupChecks().unknownHeadingsAfterSetup() }
 run("ImportAfterSetupChecks.unsureLayoutIsRefused") { try ImportAfterSetupChecks().unsureLayoutIsRefused() }
 run("ImportAfterSetupChecks.fileNameSaysTheKind") { try ImportAfterSetupChecks().fileNameSaysTheKind() }
+run("ImportAfterSetupChecks.secondAccountWithTheSameHeadings") { try ImportAfterSetupChecks().secondAccountWithTheSameHeadings() }
+run("ImportAfterSetupChecks.secondAccountFillsAnEmptyOne") { try ImportAfterSetupChecks().secondAccountFillsAnEmptyOne() }
+run("ImportAfterSetupChecks.moreOfTheSameAccount") { try ImportAfterSetupChecks().moreOfTheSameAccount() }
+run("ImportAfterSetupChecks.laidOutLikeTwoAccounts") { try ImportAfterSetupChecks().laidOutLikeTwoAccounts() }
+run("ImportAfterSetupChecks.knownDifferenceLaterFileWithAnotherBalance") { try ImportAfterSetupChecks().knownDifferenceLaterFileWithAnotherBalance() }
 run("UnnamedFileChecks.newerDownloadAfterSetup") { try UnnamedFileChecks().newerDownloadAfterSetup() }
 run("UnnamedFileChecks.twoAccountsStayApart") { try UnnamedFileChecks().twoAccountsStayApart() }
 run("UnnamedFileChecks.noDaysInCommon") { try UnnamedFileChecks().noDaysInCommon() }

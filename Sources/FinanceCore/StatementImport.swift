@@ -12,22 +12,33 @@ public struct StatementImport: Sendable {
 }
 
 public extension AppData {
-    /// Reads a bank file added after setup and imports its rows (`Store.importFile`). A CSV nothing knows is read
-    /// as setup reads it, by working out its layout (`BankFormats.readOrGuess`). The layout is kept with the
-    /// account its rows go to, so the next file reads without guessing. A file whose layout can't be worked out
-    /// for certain is refused with setup's words, and nothing is imported from it.
+    /// Reads a bank file added after setup and imports its rows (`Store.importFile`), placing it as setup does
+    /// (`StatementPlacement.of`). A CSV nothing knows is read by working out its layout, which is kept with the
+    /// account its rows go to, so the next file reads without guessing. A file laid out like one an account keeps
+    /// is compared with that account first: one covering the same days and sharing none of its rows is another
+    /// account's, read by its own layout. A file whose layout can't be worked out for certain is refused with
+    /// setup's words, and nothing is imported from it.
     /// - Parameter fileName: the file's name. When the file doesn't say what kind of account it's for, its name
     ///   may ("savings.csv").
     mutating func importStatement(_ text: String, fileName: String, today: Day) throws -> StatementImport {
-        let read = try BankFormats.readOrGuess(text, accounts: accounts)
-        guard read.doubts.isEmpty else { throw ImportError.unsure(read.doubts) }
-        guard !read.rows.isEmpty else { throw ImportError.empty }
-        var (rows, made, _) = try makeFirstAccounts(for: read.rows, today: today)
-        if let layout = read.layout {
+        let place = try StatementPlacement.of(text, in: self, unnamed: [])
+        guard place.doubts.isEmpty else { throw ImportError.unsure(place.doubts) }
+        // Laid out like several accounts' files, and nothing says it's more of any of them: it could be either, or
+        // another account at the same bank. Setup takes it for another account; after setup, with no way to say
+        // otherwise, it's refused rather than read into a new one.
+        if place.apart == true, place.couldBe.count > 1 {
+            throw ImportError.severalAccounts(accounts.filter { place.couldBe.contains($0.id) }.map(\.name))
+        }
+        // A file with no headings and no account in it goes to the account it's more of as it did before setup
+        // compared files (`accountForUnnamed`, in `makeFirstAccounts`), which reads the reader's own stand-in name.
+        let read = place.isUnnamed ? try BankFormats.read(text, accounts: accounts).rows : place.rows
+        guard !read.isEmpty else { throw ImportError.empty }
+        var (rows, made, _) = try makeFirstAccounts(for: read, today: today)
+        if let layout = place.layout {
             rows = keep(layout, for: rows, fileName: fileName, today: today, made: &made)
         }
         let outcome = Importer.apply(rows, fileName: fileName, to: &self, today: today)
-        return StatementImport(format: read.format, outcome: outcome, made: made, into: outcome.record.accountNames.filter { !made.contains($0) })
+        return StatementImport(format: place.format, outcome: outcome, made: made, into: outcome.record.accountNames.filter { !made.contains($0) })
     }
 }
 
