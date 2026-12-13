@@ -280,6 +280,7 @@ run("PayStoryChecks.januaryWithoutAReset") { PayStoryChecks().januaryWithoutARes
 run("PayStoryChecks.aPauseIsntDone") { PayStoryChecks().aPauseIsntDone() }
 run("PayStoryChecks.raiseForALaterStart") { PayStoryChecks().raiseForALaterStart() }
 run("PayStoryChecks.secondAmountGoesOn") { PayStoryChecks().secondAmountGoesOn() }
+run("PayStoryChecks.whatIf") { PayStoryChecks().whatIf() }
 run("PayProvinceChecks.quebecLinesFit") { try PayProvinceChecks().quebecLinesFit() }
 run("PayProvinceChecks.qpipStopsAtItsMaximum") { try PayProvinceChecks().qpipStopsAtItsMaximum() }
 run("PayProvinceChecks.employerMatchInFrench") { try PayProvinceChecks().employerMatchInFrench() }
