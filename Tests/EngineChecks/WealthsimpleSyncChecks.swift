@@ -12,8 +12,8 @@ import FinanceCore
 /// that rule, since `fetch` itself needs a live client).
 ///
 /// Known differences, pinned as they are today: last year's figures stop on January 1 (#212), a closed account's
-/// activity drops out (#213), a card in credit is saved as owing (#214), and a move from an FHSA into an RRSP counts as
-/// an RRSP contribution (#215).
+/// activity drops out (#213), a card in credit is saved as owing (#214), a move from an FHSA into an RRSP counts as an
+/// RRSP contribution (#215), and pending activity counts toward RRSP contributions and interest (#217).
 ///
 /// Rules already pinned elsewhere, so not copied here: reading accounts and activity from the API's JSON and a
 /// first sync's balances, transactions and tax figures (`WealthsimpleTests`), the words each kind of activity is saved
@@ -48,6 +48,10 @@ struct WealthsimpleSyncChecks {
 
     /// A sync on `today`, given everything that happened: as `WealthsimpleSync.fetch` asks, only accounts that are open or
     /// worth something, and their activity from the earlier of January 1 and the "bring in activity from" day.
+    ///
+    /// This restates `fetch`'s choice of accounts and start day, since `fetch` itself needs a live client and its HTTP
+    /// session can't be stubbed from here. So a fix to #212 or #213 that changes `fetch` won't turn their checks red on
+    /// its own: change this helper to match `fetch` in the same commit, and those checks then fail until updated.
     func sync(_ d: inout AppData, _ ws: [WSAccount], _ all: [WSActivity], on today: Day) {
         let wanted = ws.filter { $0.isOpen || $0.value != 0 }
         let ids = Set(wanted.map(\.id))
@@ -350,6 +354,26 @@ struct WealthsimpleSyncChecks {
         }
         expect(saved == [-2_500, -2_500], "\(saved.map { Money.format($0) }); one should be \(Money.format(2_500))")
         expect(worth == [197_500, 197_500], "\(worth.map { Money.format($0) }); in credit should be \(Money.format(202_500))")
+    }
+
+    /// Known difference, see #217: activity that's still pending already counts toward the year's RRSP contributions and
+    /// interest, while the transactions and the TFSA figures wait for it to settle.
+    ///
+    /// Synced on 5 Dec 2026 with three pending items: $2,000.00 into the RRSP, $1,000.00 into the TFSA and $40.00 of
+    /// interest in Cash.
+    /// - Should be: none of them counts yet, as with the transactions: nothing to RRSPs, no interest, none into TFSAs.
+    /// - Today: $2,000.00 to RRSPs and $40.00 of interest; none into TFSAs.
+    func knownDifferencePendingCountsTowardRRSPAndInterest() {
+        var (d, ws) = household()
+        let feed = [activity("r1", "rrsp", "DEPOSIT", "EFT", 200_000, Day(2026, 12, 4), status: "pending"),
+                    activity("t1", "tfsa", "DEPOSIT", "EFT", 100_000, Day(2026, 12, 4), status: "pending"),
+                    activity("i1", "cash", "INTEREST", "", 4_000, Day(2026, 12, 4), status: "pending")]
+        sync(&d, ws, feed, on: Day(2026, 12, 5))
+        expect(d.transactions.isEmpty, rows(d))
+        let t = d.wealthsimple?.tax(2026)
+        expect(t?.tfsaContributions == nil, seen(t))
+        expect(t?.rrspContributions == 200_000, "\(seen(t)); RRSP should be \(Money.format(0))")
+        expect(t?.interest == 4_000, "\(seen(t)); interest should be \(Money.format(0))")
     }
 
     /// Known difference, see #215: money moved from an FHSA into an RRSP counts as an RRSP contribution.
