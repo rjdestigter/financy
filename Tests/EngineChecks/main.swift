@@ -785,7 +785,9 @@ run("BudgetForecastAgreeChecks.monthAtNothingOnPurpose") { BudgetForecastAgreeCh
 run("BudgetForecastAgreeChecks.noCategoryCounts") { BudgetForecastAgreeChecks().noCategoryCounts() }
 run("BudgetForecastAgreeChecks.savingsIsNotDayToDay") { BudgetForecastAgreeChecks().savingsIsNotDayToDay() }
 run("BudgetForecastAgreeChecks.classesFromJanuaryAgree") { BudgetForecastAgreeChecks().classesFromJanuaryAgree() }
-run("BudgetForecastAgreeChecks.knownDifferenceKindsByMonth") { BudgetForecastAgreeChecks().knownDifferenceKindsByMonth() }
+run("BudgetForecastAgreeChecks.kindsByMonth") { BudgetForecastAgreeChecks().kindsByMonth() }
+run("BudgetForecastAgreeChecks.keptEstimateComesOffItsPlan") { BudgetForecastAgreeChecks().keptEstimateComesOffItsPlan() }
+run("BudgetForecastAgreeChecks.everyMonthsPlansAreTheBudgets") { BudgetForecastAgreeChecks().everyMonthsPlansAreTheBudgets() }
 run("ClosedMonthChecks.householdIsAsSaid") { ClosedMonthChecks().householdIsAsSaid() }
 run("ClosedMonthChecks.planFromThisMonthOn") { ClosedMonthChecks().planFromThisMonthOn() }
 run("ClosedMonthChecks.planOnlyThisMonth") { ClosedMonthChecks().planOnlyThisMonth() }
