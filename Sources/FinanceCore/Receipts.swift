@@ -177,7 +177,7 @@ extension AppData {
             }
             let it = item(itemID)
             out.append(LineItem(name: it?.name ?? l.name ?? l.text, amount: sign * Receipts.cents(l.amount),
-                                categoryID: cat ?? it?.categoryID, quantity: l.quantity, unit: l.unit ?? it?.unit, itemID: itemID))
+                                categoryID: cat ?? activeCategory(it?.categoryID), quantity: l.quantity, unit: l.unit ?? it?.unit, itemID: itemID))
         }
         for t in r.taxes ?? [] where Receipts.cents(t.amount) != 0 {
             out.append(LineItem(name: t.name, amount: sign * Receipts.cents(t.amount)))

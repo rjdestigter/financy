@@ -367,6 +367,7 @@ struct AssistantToolChecks {
         var d = withSwitches(Demo.make(today: today), reading: false, acting: true)
         guard let subs = d.categoryID(fromText: "Subscriptions"), let coffee = d.categoryID(fromText: "Food › Coffee"),
               let home = d.categoryID(fromText: "Home") else { return expect(false, "the demo's categories") }
+        let flatWhite = d.addItem(name: "Flat white", categoryID: coffee, aliases: ["FLAT WHITE"])
         d.setArchived(subs, true)
         d.setArchived(coffee, true)
         guard let inUse = d.addCategory("Subscriptions", under: home, plan: 0, from: today.firstOfMonth) else { return expect(false, "Home › Subscriptions") }
@@ -400,6 +401,11 @@ struct AssistantToolChecks {
         expect(shop.item(matching: "Latte").map { $0.categoryID != coffee } == true, "Latte is under \(shop.path(of: shop.item(matching: "Latte")?.categoryID))")
         expect(r.answer?.text.contains("Not categories the app has, so those lines go under the transaction's category: Food › Coffee.") == true,
                r.answer?.text ?? r.refusal ?? "")
+        // A catalogue item already under the archived category doesn't take its line there either.
+        var lines = d
+        let items = lines.lineItems(for: Receipt(store: "Bean There Cafe", date: Day(2026, 12, 9),
+                                                 lines: [ReceiptLine(text: "FLAT WHITE", amount: 5.25, category: "Food › Coffee")], total: 5.25))
+        expect(items.first?.itemID == flatWhite && items.first?.categoryID == nil, "the line is under \(lines.path(of: items.first?.categoryID))")
     }
 
     /// Known difference, see #225: add_pay_statement makes every amount positive, so a negative earning can't be given.

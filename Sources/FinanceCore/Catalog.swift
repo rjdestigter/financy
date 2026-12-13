@@ -175,6 +175,11 @@ extension AppData {
         return groups.values.sorted { ($0.last, $0.count) > ($1.last, $1.count) }
     }
 
+    /// The category, unless it's archived: hidden from the app's menus, so nothing new is filed under it.
+    public func activeCategory(_ id: UUID?) -> UUID? {
+        id.flatMap { category($0)?.isArchived == false ? $0 : nil }
+    }
+
     /// A category in use from text: a path like "Food › Groceries" (or with ">"), or a name only one category has.
     /// An archived one is hidden from the app's menus, so it isn't found either way: a top-level archived group's
     /// path is its bare name, and would shadow a category in use with that name.
