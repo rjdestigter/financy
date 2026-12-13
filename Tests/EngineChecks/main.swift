@@ -280,6 +280,19 @@ run("PayStoryChecks.januaryWithoutAReset") { PayStoryChecks().januaryWithoutARes
 run("PayStoryChecks.aPauseIsntDone") { PayStoryChecks().aPauseIsntDone() }
 run("PayStoryChecks.raiseForALaterStart") { PayStoryChecks().raiseForALaterStart() }
 run("PayStoryChecks.secondAmountGoesOn") { PayStoryChecks().secondAmountGoesOn() }
+run("RaiseChecks.recordsOnlyAfterTheStatements") { RaiseChecks().recordsOnlyAfterTheStatements() }
+run("RaiseChecks.forecastFromTheRaise") { RaiseChecks().forecastFromTheRaise() }
+run("RaiseChecks.statementsTakeOver") { try RaiseChecks().statementsTakeOver() }
+run("RaiseChecks.grossSetKeepsRaises") { RaiseChecks().grossSetKeepsRaises() }
+run("RaiseChecks.sameGrossTakesOver") { try RaiseChecks().sameGrossTakesOver() }
+run("RaiseChecks.statementStepsDontHoldRaises") { try RaiseChecks().statementStepsDontHoldRaises() }
+run("RaiseChecks.needsASalary") { RaiseChecks().needsASalary() }
+run("RaiseChecks.firstStatementReplacesTheGrossSet") { try RaiseChecks().firstStatementReplacesTheGrossSet() }
+run("RaiseChecks.notWhereABonusWas") { try RaiseChecks().notWhereABonusWas() }
+run("RaiseChecks.bonusAfterARaise") { try RaiseChecks().bonusAfterARaise() }
+run("RaiseChecks.statementStepUnderARaise") { try RaiseChecks().statementStepUnderARaise() }
+run("RaiseChecks.replacedRaiseIsSaid") { try RaiseChecks().replacedRaiseIsSaid() }
+run("RaiseChecks.onlyRecordedRaisesAreSaid") { try RaiseChecks().onlyRecordedRaisesAreSaid() }
 run("PayProvinceChecks.quebecLinesFit") { try PayProvinceChecks().quebecLinesFit() }
 run("PayProvinceChecks.qpipStopsAtItsMaximum") { try PayProvinceChecks().qpipStopsAtItsMaximum() }
 run("PayProvinceChecks.employerMatchInFrench") { try PayProvinceChecks().employerMatchInFrench() }
