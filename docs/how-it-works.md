@@ -58,7 +58,13 @@ Paths are from the repository's top folder.
     aside, is yours to spend (`BudgetMonth.yoursToSpend`); what's left of it after day-to-day spending, including
     spending and scheduled payments with no category yet, is the Budget screen's big number.
   - `BudgetBook` and `BudgetInsights`: covering overspending and closing a month move money between plans, months and
-    pots as adjustments that add up to nothing (`AppData.cover`, `AppData.closeMonth`). A pot's balance is everything
+    pots as adjustments that add up to nothing (`AppData.cover`, `AppData.closeMonth`). A closed month stays on plan:
+    whatever changes in it after it closed, a late purchase or refund, moves on to the month after it, and on through
+    closed months to the first one still open (`BudgetMonth.sinceClosing`, worked out each time, never saved). The closed
+    month's record stays as it was, and its hero says what changed since and that it went to the month after (#229). Closing
+    sends "next month" money to the first month after it that isn't closed, and the Close sheet names that month, so a
+    month closed after a later one still reaches a month you can spend from (`AppData.firstOpenMonth`, #230).
+    A pot's balance is everything
     set aside in an irregular category since it started, less what's been spent from it, and it says when it won't
     reach its next scheduled payment. `BudgetEngine.pace` compares day-to-day spending with an even pace through the
     month, `history` and `suggestions` plan from past months, and `unfiled` offers last time's category for a payee.

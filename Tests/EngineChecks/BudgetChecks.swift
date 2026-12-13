@@ -179,11 +179,12 @@ struct BudgetPlanChecks {
         let pot = BudgetEngine.pots(h.data, projection: ProjectionEngine.project(h.data, today: today), month: today)
             .first { $0.id == h.insurance }!
         expect(pot.balance == potBefore + left, "\(pot.balance)")
-        // Into next month's plan for a category instead.
+        // Into next month's plan for a category instead. All of what was left moves: a closed month ends on plan, so
+        // closing with less would pass the rest on to December's day to day too (#229).
         var h2 = household()
-        h2.data.closeMonth(nov, leftover: 10_000, to: .category(h2.fun), label: "December's Fun")
-        expect(month(h2).allNodes.first { $0.id == h2.fun }?.ownPlanned == 30_000)
-        expect(month(h2).yoursToSpend == month(household()).yoursToSpend + 10_000)
+        h2.data.closeMonth(nov, leftover: left, to: .category(h2.fun), label: "December's Fun")
+        expect(month(h2).allNodes.first { $0.id == h2.fun }?.ownPlanned == 20_000 + left)
+        expect(month(h2).yoursToSpend == month(household()).yoursToSpend + left)
     }
 
     /// A pot fills each month, and says when it won't reach what's due.

@@ -732,8 +732,8 @@ run("MonthCloseChecks.potStartsAtTheFirstTransaction") { MonthCloseChecks().potS
 run("MonthCloseChecks.mergingCarriesWhatMoved") { MonthCloseChecks().mergingCarriesWhatMoved() }
 run("MonthCloseChecks.renameChangesNothing") { MonthCloseChecks().renameChangesNothing() }
 run("MonthCloseChecks.refundNextMonthCountsWhenItArrives") { MonthCloseChecks().refundNextMonthCountsWhenItArrives() }
-run("MonthCloseChecks.knownDifferenceLatePurchaseInAClosedMonth") { MonthCloseChecks().knownDifferenceLatePurchaseInAClosedMonth() }
-run("MonthCloseChecks.knownDifferenceClosingOutOfOrder") { MonthCloseChecks().knownDifferenceClosingOutOfOrder() }
+run("MonthCloseChecks.latePurchaseInAClosedMonth") { MonthCloseChecks().latePurchaseInAClosedMonth() }
+run("MonthCloseChecks.closingOutOfOrder") { MonthCloseChecks().closingOutOfOrder() }
 run("PlanPlayChecks.previewsWorkOnACopy") { PlanPlayChecks().previewsWorkOnACopy() }
 run("PlanPlayChecks.pickingAppliesWhatWasPreviewed") { PlanPlayChecks().pickingAppliesWhatWasPreviewed() }
 run("PlanPlayChecks.knownDifferenceAnswerRestOnConservative") { PlanPlayChecks().knownDifferenceAnswerRestOnConservative() }

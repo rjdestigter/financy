@@ -116,8 +116,13 @@ public struct BudgetMonth: Sendable {
     public var uncategorizedScheduled: Cents = 0
     /// Scheduled transfers into savings and investments, done and still to come.
     public var savings: [SavingsLine] = []
-    /// Money carried into this month (or out of it) by covering overspending and closing months.
+    /// Money carried into this month (or out of it) by covering overspending and closing months, and what closed months
+    /// before it passed on (`sinceClosing`).
     public var carried: Cents = 0
+    /// A closed month: what's changed in it since it closed (negative: spent), what came to it from a closed month
+    /// before it included. It moves on to the month after, and on to the first one still open, so this month stays on
+    /// plan (`left` is 0) and the open month carries it.
+    public var sinceClosing: Cents = 0
     /// Day-to-day spending (including what has no category yet) on each day of the month, 1 through its last.
     public var spentByDay: [Cents] = []
 
@@ -266,7 +271,23 @@ public enum BudgetEngine {
         return out + scheduled
     }
 
+    /// A month's budget. What changes in a closed month after it's closed, a late purchase or refund, say, moves on
+    /// to the month after it, and on through any closed months to the first one still open (`sinceClosing`), so the
+    /// closed month stays on plan and every dollar still counts somewhere (#229).
     public static func month(_ data: AppData, projection p: Projection, month: Day) -> BudgetMonth {
+        let first = month.firstOfMonth
+        // The closed months right before this one, oldest first, each passing on what came to it and what changed in it
+        // since it closed.
+        var run: [Day] = []
+        var m = first.adding(months: -1)
+        while data.isClosed(m) { run.insert(m, at: 0); m = m.adding(months: -1) }
+        var incoming: Cents = 0
+        for c in run { incoming = figures(data, projection: p, month: c, incoming: incoming).sinceClosing }
+        return figures(data, projection: p, month: first, incoming: incoming)
+    }
+
+    /// A month's budget, with `incoming` passed on to it from a closed month before it.
+    private static func figures(_ data: AppData, projection p: Projection, month: Day, incoming: Cents) -> BudgetMonth {
         let first = month.firstOfMonth, last = month.lastOfMonth
         var spent: [UUID: Cents] = [:], sched: [UUID: Cents] = [:]
         var incomeIn = 0, incomeExp = 0, uncategorized = 0, uncategorizedSched = 0
@@ -359,7 +380,12 @@ public enum BudgetEngine {
         let groups = data.topCategories.filter { !$0.isIncome }.compactMap(node)
         var b = BudgetMonth(month: first, groups: groups, incomeReceived: incomeIn, incomeExpected: incomeExp,
                             uncategorizedSpent: uncategorized, uncategorizedScheduled: uncategorizedSched, savings: savings,
-                            carried: data.carried(into: first))
+                            carried: data.carried(into: first) + incoming)
+        // A closed month ends on plan: whatever it has left now, it had none when it closed, so it changed since.
+        if data.isClosed(first) {
+            b.sinceClosing = b.left
+            b.carried -= b.sinceClosing
+        }
         let dayToDay = Set(b.allNodes.filter { $0.kind == .dayToDay }.map(\.id))
         var days = [Cents](repeating: 0, count: b.daysInMonth)
         for e in byDay where e.category.map(dayToDay.contains) ?? true { days[e.day - 1] += e.amount }

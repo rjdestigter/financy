@@ -413,7 +413,8 @@ struct CloseMonthSheet: View {
     var body: some View {
         let b = BudgetEngine.month(store.data, projection: store.projection, month: month)
         let left = b.left
-        let next = month.adding(months: 1)
+        // Where "next month" money goes: the first month after it that isn't closed (#230).
+        let next = store.data.firstOpenMonth(after: month)
         let nb = BudgetEngine.month(store.data, projection: store.projection, month: next)
         let options = choices(left: left, next: next, nb: nb)
         let picked = choice ?? options.first?.destination

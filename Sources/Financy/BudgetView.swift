@@ -145,6 +145,16 @@ struct BudgetView: View {
                 HeroLine(text: closed.leftover == 0 ? "Closed." : closed.leftover > 0 ? "Closed: it went to \(closed.destination)."
                          : "Closed: \(closed.destination) covered it.", color: Palette.field)
                     .padding(.top, 6)
+                // A late purchase or refund since it closed moves on to the month after (#229). That month may be
+                // closed too, and have taken it into its own close, so this names only where it went first.
+                if b.sinceClosing != 0 {
+                    let to = b.month.adding(months: 1).monthName
+                    HeroLine(text: b.sinceClosing < 0
+                             ? "Since you closed it: \(dollars(-b.sinceClosing)) more spent, carried into \(to)."
+                             : "Since you closed it: \(dollars(b.sinceClosing)) came back, carried into \(to).",
+                             color: b.sinceClosing < 0 ? Palette.warn : Palette.field)
+                        .padding(.top, 6)
+                }
             } else if finished {
                 if b.left != 0 {
                     HStack(spacing: 8) {
@@ -275,8 +285,8 @@ struct BudgetView: View {
         case .finished(let left): warm = left < 0
         default: warm = false
         }
-        // A closed month is drawn against its plan before what was left moved out of it.
-        let plan = b.yoursToSpend + (store.data.budgetBook?.closing(b.month)?.leftover ?? 0)
+        // A closed month is drawn against its plan before what was left, and what's changed since, moved out of it.
+        let plan = b.yoursToSpend + (store.data.budgetBook?.closing(b.month)?.leftover ?? 0) + b.sinceClosing
         return PaceChart(cumulative: cumulative, days: b.daysInMonth, plan: plan,
                          today: current ? pace.dayOfMonth : nil, color: warm ? Palette.warn : Palette.acc,
                          spentLabel: "\(dollars(running)) spent",
