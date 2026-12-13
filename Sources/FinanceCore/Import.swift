@@ -352,20 +352,21 @@ public enum Importer {
     }
 
     /// The account each account name in these rows goes to, by import key: the one whose key the name carries.
-    /// When it carries two accounts' keys the longer wins, being the more particular, and the earlier account
-    /// when they're as long. A key that fits two different names in the one file settles neither of them: they
-    /// are two accounts (two cards ending in the same digits, a chequing and a savings account under one
-    /// number), and which of them is this account has to be said, not guessed. Rows that already say whose
-    /// they are aren't looked at.
+    /// A key of digits alone (a card's or account's last four) counts only where it ends a number in the name, not
+    /// inside one: a card numbered 5200 1234 0000 5678 isn't the card ending in 1234 (#173). When the name carries
+    /// two accounts' keys the longer wins, being the more particular. Two as long go by the kind the name says
+    /// ("Checking 000-4440001", a card's number), and settle nothing when that doesn't pick one: which account
+    /// it is has to be said, not guessed. A key that fits two different names in the one file settles neither of
+    /// them: they are two accounts (two cards ending in the same digits, a chequing and a savings account under
+    /// one number). Rows that already say whose they are aren't looked at.
     static func owners(of rows: [ParsedRow], among accounts: [Account]) -> [String: UUID] {
         var out: [String: UUID] = [:]
         for name in Set(rows.filter { $0.accountID == nil }.map(\.accountText)) {
-            var best: (id: UUID, length: Int)?
-            for account in accounts {
-                guard let key = account.importKey, !key.isEmpty, name.localizedCaseInsensitiveContains(key), key.count > (best?.length ?? 0) else { continue }
-                best = (account.id, key.count)
-            }
-            if let best { out[name] = best.id }
+            var fit = accounts.filter { $0.importKey.map { carries(name, key: $0) } ?? false }
+            let longest = fit.map { $0.importKey!.count }.max() ?? 0
+            fit = fit.filter { $0.importKey!.count == longest }
+            if fit.count > 1, let kind = StatementAccounts.kind(of: name) { fit = fit.filter { $0.kind == kind } }
+            if fit.count == 1 { out[name] = fit[0].id }
         }
         // The same name written with other capitals or spacing is still one name.
         func plain(_ name: String) -> String { name.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ") }
@@ -373,6 +374,19 @@ public enum Importer {
             for name in names { out[name] = nil }
         }
         return out
+    }
+
+    /// Whether a file's account name carries this import key: anywhere in it, ignoring case, or for a key of digits
+    /// alone, only where it ends a run of digits.
+    static func carries(_ name: String, key: String) -> Bool {
+        guard !key.isEmpty else { return false }
+        guard key.allSatisfy(\.isNumber) else { return name.localizedCaseInsensitiveContains(key) }
+        var rest = name[...]
+        while let found = rest.range(of: key) {
+            if found.upperBound == rest.endIndex || !rest[found.upperBound].isNumber { return true }
+            rest = rest[rest.index(after: found.lowerBound)...]
+        }
+        return false
     }
 
     /// The day a row's balance is as of: the balance's own date when the statement gives one, but never before

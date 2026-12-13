@@ -18,9 +18,10 @@ import FinanceCore
 /// and `addAccount(for:)`), or by `add_account`. Each statement is made up once and handed over both ways: as an
 /// OFX or CSV file, and as `add_statement`'s arguments. Every account number, payee and amount here is made up.
 ///
-/// Known differences, pinned as they are today: four digits found inside a longer number, and two accounts with the
-/// same four, send a file to the wrong account (#173); a name the app has wins over last four digits that say it's
-/// another account (#174).
+/// Four digits count only where a number ends, and the kind settles two accounts with the same four (#173).
+///
+/// Known difference, pinned as it is today: a name the app has wins over last four digits that say it's another
+/// account (#174).
 struct StatementAccountAgreeChecks {
     let today = Day(2026, 12, 7)
 
@@ -266,25 +267,26 @@ struct StatementAccountAgreeChecks {
         expect(byAssistant(everyday.read(name: "Chequing"), into: keyed) == .into("Chequing"))
     }
 
-    /// Known difference, see #173. Cards made by add_account go by four digits. A file finds a key anywhere in its
-    /// number, so a Mastercard numbered 5200 1234 0000 5678 also has the Visa's 1234 in it. The two keys are as long,
-    /// so the account listed first takes it: the Mastercard's file goes into the Visa. The assistant goes by where
-    /// the number ends, and files it in the Mastercard.
-    func knownDifferenceDigitsInsideANumber() throws {
+    /// Cards made by add_account go by four digits. A Mastercard numbered 5200 1234 0000 5678 has the Visa's 1234
+    /// inside its number, but four digits count only where a number ends: its file goes into the Mastercard, as the
+    /// assistant files it (#173).
+    func digitsInsideANumber() throws {
         let mastercard = card("5200123400005678")
         let data = try made([("Visa ••1234", "creditCard", "1234"), ("Mastercard ••5678", "creditCard", "5678")])
-        expect(try byFile(mastercard.ofx, into: data) == .into("Visa ••1234"))
+        expect(try byFile(mastercard.ofx, into: data) == .into("Mastercard ••5678"))
         expect(byAssistant(mastercard.read(name: "Mastercard ••5678", lastDigits: "5678"), into: data) == .into("Mastercard ••5678"))
     }
 
-    /// Known difference, see #173. A savings and a chequing account under one number, both made by add_account:
-    /// both go by the same four digits. The file has no kind to go by, so the account listed first, the savings,
-    /// takes the chequing file. The assistant goes by kind first, and files it in the chequing.
-    func knownDifferenceSameFourDigits() throws {
+    /// A savings and a chequing account under one number, both made by add_account: both go by the same four digits.
+    /// The file's type, CHECKING, says which: it goes into the chequing, as the assistant files it by kind (#173). A
+    /// file that doesn't say its type settles neither: it asks, rather than going into whichever is listed first.
+    func sameFourDigits() throws {
         let cheq = chequing("000-4440001")
         let data = try made([("Savings ••0001", "savings", "0001"), ("Chequing ••0001", "chequing", "0001")])
-        expect(try byFile(cheq.ofx, into: data) == .into("Savings ••0001"))
+        expect(try byFile(cheq.ofx, into: data) == .into("Chequing ••0001"))
         expect(byAssistant(cheq.read(name: "Chequing ••0001", lastDigits: "0001"), into: data) == .into("Chequing ••0001"))
+        let untyped = cheq.ofx.replacingOccurrences(of: "<ACCTTYPE>CHECKING</ACCTTYPE>", with: "")
+        expect(try byFile(untyped, into: data) == .asks)
     }
 
     /// Known difference, see #174. Two cards, called Visa and Visa Infinite. A statement printed "VISA ••7788" is

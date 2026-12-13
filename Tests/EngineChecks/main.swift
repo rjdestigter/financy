@@ -731,8 +731,8 @@ run("StatementAccountAgreeChecks.twoAtTheSameBank") { try StatementAccountAgreeC
 run("StatementAccountAgreeChecks.cardsMadeByAddAccount") { try StatementAccountAgreeChecks().cardsMadeByAddAccount() }
 run("StatementAccountAgreeChecks.numberWithSpacesOrDashes") { try StatementAccountAgreeChecks().numberWithSpacesOrDashes() }
 run("StatementAccountAgreeChecks.accountWithNoNumber") { try StatementAccountAgreeChecks().accountWithNoNumber() }
-run("StatementAccountAgreeChecks.knownDifferenceDigitsInsideANumber") { try StatementAccountAgreeChecks().knownDifferenceDigitsInsideANumber() }
-run("StatementAccountAgreeChecks.knownDifferenceSameFourDigits") { try StatementAccountAgreeChecks().knownDifferenceSameFourDigits() }
+run("StatementAccountAgreeChecks.digitsInsideANumber") { try StatementAccountAgreeChecks().digitsInsideANumber() }
+run("StatementAccountAgreeChecks.sameFourDigits") { try StatementAccountAgreeChecks().sameFourDigits() }
 run("StatementAccountAgreeChecks.knownDifferenceNameOverDigits") { try StatementAccountAgreeChecks().knownDifferenceNameOverDigits() }
 run("MonthCloseChecks.leftoverGoesToNextMonth") { MonthCloseChecks().leftoverGoesToNextMonth() }
 run("MonthCloseChecks.nothingIsMadeUp") { MonthCloseChecks().nothingIsMadeUp() }
