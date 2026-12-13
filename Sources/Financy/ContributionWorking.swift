@@ -37,8 +37,9 @@ struct ContributionWorking: View {
     func money(_ d: Double, _ places: Int) -> String { "$" + d.formatted(.number.precision(.fractionLength(places))) }
 
     /// Places for CPP's exemption and what counts, so the sum shown gives what payroll takes: payroll uses the year's
-    /// exemption over its pays to the fraction of a cent, which to the cent can be a cent off.
-    var places: Int {
+    /// exemption over its pays to the fraction of a cent, which to the cent can be a cent off. Nil when no number of
+    /// places does (a third of a cent at exactly half a cent), so the box says its sums are rounded.
+    var places: Int? {
         let target = c.how == .sum ? c.amount : PayrollEngine.c(c.uncapped)
         func r(_ x: Double, _ k: Int) -> Double { (x * pow(10, Double(k))).rounded() / pow(10, Double(k)) }
         // The base part's sum too, when it's shown as one.
@@ -46,7 +47,7 @@ struct ContributionWorking: View {
         return (2...4).first { k in
             let counted = r(c.base - r(c.less, k), k)
             return PayrollEngine.c(counted * c.rate) == target && basePart.map { PayrollEngine.c(counted * $0.rate) == $0.amount } ?? true
-        } ?? 4
+        }
     }
 
     @ViewBuilder var sums: some View {
@@ -61,8 +62,11 @@ struct ContributionWorking: View {
                 switch c.kind {
                 case .cpp:
                     row("Pay and taxable benefits", m(c.base))
-                    row("− The first \(whole(c.yearExemption)) a year doesn't count: \(whole(c.yearExemption)) ÷ \(c.periods) pays", "−" + money(c.less, places))
-                    row("Counts for \(name)", money(c.base - c.less, places), strong: true)
+                    row("− The first \(whole(c.yearExemption)) a year doesn't count: \(whole(c.yearExemption)) ÷ \(c.periods) pays", "−" + money(c.less, places ?? 2))
+                    row("Counts for \(name)", money(c.base - c.less, places ?? 2), strong: true)
+                    if places == nil {
+                        row("Payroll works this to a fraction of a cent, so the sums below can be a cent off what's taken.", "")
+                    }
                 case .cpp2:
                     row("What this pay brings your year's pay past \(whole(c.floor))", m(c.base), strong: true)
                 default:
