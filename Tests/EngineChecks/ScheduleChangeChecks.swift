@@ -162,4 +162,61 @@ struct ScheduleChangeChecks {
         due = forecast(d, Day(2026, 12, 28)).items.filter { $0.name == "Rent" && $0.nominal.month == 12 }.map(\.nominal)
         expect(due.isEmpty, "nothing late in December: \(due)")
     }
+
+    /// Pay on the 15th and the last business day, the 15th skipped and then received anyway (#167). The file holds a
+    /// payment and a skip for the 15th; only the payment counts. Pay moved to the 16th: the payment moves with it, the
+    /// skip left behind stays on the 15th, and the month's last pay is still expected.
+    func leftoverSkipStays() {
+        var (d, chequing, pay) = twiceAMonthPay()
+        let dec15 = Day(2026, 12, 15), dec16 = Day(2026, 12, 16)
+        let before = forecast(d, dec16).balance(chequing, on: Day(2026, 12, 31))
+        let moves = d.changeSchedule(of: pay, to: Schedule(.twiceMonthly(.day(16), .lastBusinessDay), shift: .before,
+                                                           calendar: .payroll, start: Day(2026, 1, 1)), today: dec16)
+        expect(moves == [SettledMove(kind: .recorded, from: dec15, to: dec16)], "\(moves)")
+        expect(d.rule(pay)?.skipped == [dec15] && d.transactions.map(\.fulfills) == [dec16],
+               "skips \(d.rule(pay)?.skipped ?? []), fulfils \(d.transactions.map(\.fulfills))")
+        let due = forecast(d, dec16).items.filter { $0.source == .rule(pay) && $0.nominal.month == 12 }.map(\.nominal)
+        expect(due == [Day(2026, 12, 31)], "the month's last pay is still expected: \(due)")
+        expect(forecast(d, dec16).balance(chequing, on: Day(2026, 12, 31)) == before, "December's pay adds up as before")
+        // Changed back to the 15th: the payment goes back to the 15th, beside the skip, not on to the 31st.
+        d.changeSchedule(of: pay, to: Schedule(.twiceMonthly(.day(15), .lastBusinessDay), shift: .before, calendar: .payroll,
+                                               start: Day(2026, 1, 1)), today: dec16)
+        expect(d.rule(pay)?.skipped == [dec15] && d.transactions.map(\.fulfills) == [dec15],
+               "back: skips \(d.rule(pay)?.skipped ?? []), fulfils \(d.transactions.map(\.fulfills))")
+        expect(forecast(d, dec16).balance(chequing, on: Day(2026, 12, 31)) == before, "back: December's pay adds up as before")
+    }
+
+    /// However the dates of that pay change within December, and when they're changed back, a skip left behind a
+    /// payment stands for nothing: December still has one pay received and one to come, so the balance at the end of
+    /// December stays as it was.
+    func leftoverSkipKeepsTheMonthsPay() {
+        let dec16 = Day(2026, 12, 16), end = Day(2026, 12, 31)
+        for (a, b) in [(MonthDay.day(16), MonthDay.lastBusinessDay), (.day(7), .lastBusinessDay), (.day(14), .day(28)),
+                       (.day(16), .day(30))] {
+            var (d, chequing, pay) = twiceAMonthPay()
+            let before = forecast(d, dec16).balance(chequing, on: end)
+            d.changeSchedule(of: pay, to: Schedule(.twiceMonthly(a, b), shift: .before, calendar: .payroll,
+                                                   start: Day(2026, 1, 1)), today: dec16)
+            let after = forecast(d, dec16).balance(chequing, on: end)
+            expect(after == before, "\(a), \(b): \(after ?? 0), was \(before ?? 0)")
+            d.changeSchedule(of: pay, to: Schedule(.twiceMonthly(.day(15), .lastBusinessDay), shift: .before,
+                                                   calendar: .payroll, start: Day(2026, 1, 1)), today: dec16)
+            let back = forecast(d, dec16).balance(chequing, on: end)
+            expect(back == before, "\(a), \(b) and back: \(back ?? 0), was \(before ?? 0)")
+        }
+    }
+
+    /// Chequing with $1,000.00 as of 10 Dec 2026, and Pay $2,000.00 on the 15th and the last business day, the 15th
+    /// received and also skipped.
+    func twiceAMonthPay() -> (data: AppData, chequing: UUID, pay: UUID) {
+        let c = Account(name: "Chequing", kind: .chequing, balance: 100_000, balanceDate: Day(2026, 12, 10))
+        let p = RecurringRule(name: "Pay", direction: .income, amount: .fixed(200_000),
+                              schedule: Schedule(.twiceMonthly(.day(15), .lastBusinessDay), shift: .before,
+                                                 calendar: .payroll, start: Day(2026, 1, 1)), accountID: c.id)
+        var d = AppData(accounts: [c], rules: [p])
+        let dec15 = Day(2026, 12, 15)
+        markPaid(&d, rule: p.id, nominal: dec15, today: dec15)
+        d.rules[0].skipped = [dec15]
+        return (d, c.id, p.id)
+    }
 }

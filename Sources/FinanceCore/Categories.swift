@@ -171,18 +171,7 @@ extension AppData {
               !descendants(of: from).contains(where: { $0.id == into }) else { return }
         refile(from: from, into: into)
         if let j = categories.firstIndex(where: { $0.id == into }) {
-            // Months planned on their own add up too, each on top of the other's plan for that month.
-            let dst = categories[j]
-            let keys = Set((src.monthPlans ?? [:]).keys).union((dst.monthPlans ?? [:]).keys)
-            var plans: [String: Cents] = [:]
-            for k in keys {
-                let parts = k.split(separator: "-").compactMap { Int($0) }
-                guard parts.count == 2 else { continue }
-                let m = Day(parts[0], parts[1], 1)
-                plans[k] = basePlan(src, in: m) + basePlan(dst, in: m)
-            }
-            categories[j].monthlyBudget += src.monthlyBudget
-            categories[j].monthPlans = plans.isEmpty ? nil : plans
+            categories[j] = addingPlans(of: src, to: categories[j])
             if categories[j].role == nil { categories[j].role = src.role }
         }
         moveBudgetBook(from: from, into: into)
@@ -192,6 +181,34 @@ extension AppData {
         }
         categories.removeAll { $0.id == from }
         normalizeCategories()
+    }
+
+    /// `dst` with `src`'s plans added, month by month: every month, past ones included, plans what the two planned
+    /// then, so a closed month's figures stay as they were.
+    private func addingPlans(of src: Category, to dst: Category) -> Category {
+        var c = dst
+        // Months planned on their own add up too, each on top of the other's plan for that month.
+        let keys = Set((src.monthPlans ?? [:]).keys).union((dst.monthPlans ?? [:]).keys)
+        var plans: [String: Cents] = [:]
+        for k in keys {
+            let parts = k.split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 2 else { continue }
+            let m = Day(parts[0], parts[1], 1)
+            plans[k] = basePlan(src, in: m) + basePlan(dst, in: m)
+        }
+        c.monthPlans = plans.isEmpty ? nil : plans
+        // The plan in place changes in every month either one's did; each month gets the two plans it had added up.
+        let starts = Set([src, dst].flatMap { ($0.planSince.map { [$0] } ?? []) + ($0.planHistory ?? [:]).keys })
+        var steps: [(key: String, plan: Cents)] = []
+        for k in starts.union([Category.fromTheStart]).sorted() {
+            let plan = standingPlan(src, key: k) + standingPlan(dst, key: k)
+            if steps.last?.plan != plan { steps.append((k, plan)) }
+        }
+        c.monthlyBudget = src.monthlyBudget + dst.monthlyBudget
+        let history = Dictionary(uniqueKeysWithValues: steps.dropLast())
+        c.planHistory = history.isEmpty ? nil : history
+        c.planSince = history.isEmpty ? nil : steps.last?.key
+        return c
     }
 
     /// Files everything that's under `from` (what `usage(of:)` counts) under `into`.

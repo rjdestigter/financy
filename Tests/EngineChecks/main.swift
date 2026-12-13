@@ -733,6 +733,8 @@ run("ScheduleChangeChecks.twiceAMonthKeepsWhichOne") { ScheduleChangeChecks().tw
 run("ScheduleChangeChecks.nothingDoublesUp") { ScheduleChangeChecks().nothingDoublesUp() }
 run("ScheduleChangeChecks.twoOnOneDateMoveOneByOne") { ScheduleChangeChecks().twoOnOneDateMoveOneByOne() }
 run("ScheduleChangeChecks.twiceAMonthWholeMonth") { ScheduleChangeChecks().twiceAMonthWholeMonth() }
+run("ScheduleChangeChecks.leftoverSkipStays") { ScheduleChangeChecks().leftoverSkipStays() }
+run("ScheduleChangeChecks.leftoverSkipKeepsTheMonthsPay") { ScheduleChangeChecks().leftoverSkipKeepsTheMonthsPay() }
 run("DaysOffChangeChecks.dayOffAfterPay") { DaysOffChangeChecks().dayOffAfterPay() }
 run("DaysOffChangeChecks.dayOffRemoved") { DaysOffChangeChecks().dayOffRemoved() }
 run("DaysOffChangeChecks.holidayUnticked") { DaysOffChangeChecks().holidayUnticked() }
@@ -782,10 +784,12 @@ run("ClosedMonthChecks.buildPlansWithACushionThere") { ClosedMonthChecks().build
 run("ClosedMonthChecks.removeFromBudget") { ClosedMonthChecks().removeFromBudget() }
 run("ClosedMonthChecks.clearMyBudget") { ClosedMonthChecks().clearMyBudget() }
 run("ClosedMonthChecks.settingsMonthlyBudget") { ClosedMonthChecks().settingsMonthlyBudget() }
-run("ClosedMonthChecks.knownDifferenceMerging") { ClosedMonthChecks().knownDifferenceMerging() }
+run("ClosedMonthChecks.merging") { ClosedMonthChecks().merging() }
+run("ClosedMonthChecks.mergingKeepsEachMonthsTotal") { ClosedMonthChecks().mergingKeepsEachMonthsTotal() }
 run("ClosedMonthChecks.kindOnThatMonthsPlan") { ClosedMonthChecks().kindOnThatMonthsPlan() }
 run("ClosedMonthChecks.keptPlacementUndone") { ClosedMonthChecks().keptPlacementUndone() }
 run("ClosedMonthChecks.planFromALaterMonth") { ClosedMonthChecks().planFromALaterMonth() }
+run("ClosedMonthChecks.knownDifferenceLaterPlanThenLower") { ClosedMonthChecks().knownDifferenceLaterPlanThenLower() }
 run("ClosedMonthChecks.buildPlansWithANewCushion") { ClosedMonthChecks().buildPlansWithANewCushion() }
 run("StatementAccountAgreeChecks.chequingAtTwoBanks") { try StatementAccountAgreeChecks().chequingAtTwoBanks() }
 run("StatementAccountAgreeChecks.twoCards") { try StatementAccountAgreeChecks().twoCards() }
