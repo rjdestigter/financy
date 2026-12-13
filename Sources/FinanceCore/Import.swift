@@ -264,8 +264,12 @@ public enum Importer {
                           && abs($0.date.days(until: row.date)) <= 7 })
                 .min(by: { abs($0.date.days(until: row.date)) < abs($1.date.days(until: row.date)) }) {
                 replaced.insert(m.id)
-                t.categoryID = m.categoryID ?? t.categoryID
-                t.isTransfer = m.isTransfer || t.isTransfer
+                // Filed by you (a category, or a transfer, which has none), it stays filed that way: the rule's
+                // filing counts only when you left it empty (#210).
+                if m.categoryID != nil || m.isTransfer {
+                    t.categoryID = m.categoryID
+                    t.isTransfer = m.isTransfer || acct.kind == .mortgage
+                }
                 t.ruleID = m.ruleID; t.fulfills = m.fulfills
                 t.recordedAt = m.recordedAt
                 t.pairID = m.pairID
