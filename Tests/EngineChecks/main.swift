@@ -449,9 +449,12 @@ run("ReceiptChecks.returnAndBuy") { ReceiptChecks().returnAndBuy() }
 run("ReceiptChecks.couponLine") { ReceiptChecks().couponLine() }
 run("ReceiptChecks.itemsBoughtAndPrices") { ReceiptChecks().itemsBoughtAndPrices() }
 run("ReceiptChecks.readTwiceIsAddedOnce") { ReceiptChecks().readTwiceIsAddedOnce() }
-run("ReceiptChecks.knownDifferenceSecondPurchaseSameStoreDayAndTotal") { ReceiptChecks().knownDifferenceSecondPurchaseSameStoreDayAndTotal() }
-run("ReceiptChecks.knownDifferenceCardDoesntBreakANameTie") { ReceiptChecks().knownDifferenceCardDoesntBreakANameTie() }
-run("ReceiptChecks.knownDifferenceCouponCountsAsSpending") { ReceiptChecks().knownDifferenceCouponCountsAsSpending() }
+run("ReceiptChecks.secondPurchaseSameStoreDayAndTotal") { ReceiptChecks().secondPurchaseSameStoreDayAndTotal() }
+run("ReceiptChecks.sameReceiptOrAnotherPurchase") { ReceiptChecks().sameReceiptOrAnotherPurchase() }
+run("ReceiptChecks.twoPurchasesConserveMoney") { ReceiptChecks().twoPurchasesConserveMoney() }
+run("ReceiptChecks.cardDecidesANameTie") { ReceiptChecks().cardDecidesANameTie() }
+run("ReceiptChecks.couponTakesOffItsCategory") { ReceiptChecks().couponTakesOffItsCategory() }
+run("ReceiptChecks.categoryShareFollowsTheReceipt") { ReceiptChecks().categoryShareFollowsTheReceipt() }
 run("PayrollTests.matchesTheStatements") { PayrollTests().matchesTheStatements() }
 run("PayrollTests.filesAndForecasts") { try PayrollTests().filesAndForecasts() }
 run("PayrollTests.earlierPaysAreForecast") { try PayrollTests().earlierPaysAreForecast() }

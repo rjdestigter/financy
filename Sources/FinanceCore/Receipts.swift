@@ -36,8 +36,18 @@ public struct Receipt: Codable, Hashable, Sendable {
     }
 
     public var totalCents: Cents { Receipts.cents(total) }
-    /// Store, date and total: the same purchase read twice has the same key.
+    /// Store, date and total: a purchase read twice has the same key, and so can two alike on one day.
     public var key: String { "\(Catalog.key(store))|\(date)|\(totalCents)" }
+
+    /// Whether this is `other` read again: the same key, and the same time when both print one, else the same lines
+    /// as printed (a corrected amount still counts). Two purchases alike in all of that can't be told apart.
+    public func isSameReceipt(as other: Receipt) -> Bool {
+        guard key == other.key else { return false }
+        if let a = time, let b = other.time { return a == b }
+        return printedLines == other.printedLines
+    }
+
+    var printedLines: [String] { lines.map { Catalog.key($0.text) }.sorted() }
 }
 
 public struct ReceiptLine: Codable, Hashable, Sendable {
@@ -145,6 +155,20 @@ public enum Receipts {
         return error.localizedDescription
     }
 
+    /// The category most of a receipt is under: each line counted with its sign on the transaction, so a coupon takes
+    /// off its category's share. Only a share above nothing counts; a tie goes to the line listed first.
+    static func mainCategory(of lines: [LineItem]) -> UUID? {
+        var share: [UUID: Cents] = [:], order: [UUID] = []
+        for l in lines {
+            guard let c = l.categoryID else { continue }
+            if share[c] == nil { order.append(c) }
+            share[c, default: 0] += l.amount
+        }
+        return order.reduce(nil as UUID?) { best, c in
+            share[c]! > (best.flatMap { share[$0] } ?? 0) ? c : best
+        }
+    }
+
     public static func encode(_ r: Receipt) throws -> Data {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -185,9 +209,9 @@ extension AppData {
         return out
     }
 
-    /// The transaction a receipt was paid with: the same amount, from the day of the receipt to five days after
-    /// (cards post late), not already split. The store's name in the description, or the card's last four digits
-    /// on the account, settles a tie; without either, only a single candidate counts.
+    /// The transaction a receipt was paid with: the same amount, from the day before the receipt to five days after
+    /// (cards post late), not already split. A row on the receipt's card comes first, then one naming the store, then
+    /// the nearest date; with neither card nor name, only a single candidate counts.
     public func transaction(for r: Receipt) -> Transaction? {
         let words = Catalog.key(r.store).split(separator: " ").filter { $0.count >= 3 && !$0.allSatisfy(\.isNumber) }
         let ids = Set(transactions.map(\.id))
@@ -206,7 +230,10 @@ extension AppData {
         }
         let strong = cands.filter { named($0) || card($0) }
         let pool = strong.isEmpty ? (cands.count == 1 ? cands : []) : strong
-        return pool.min { abs(r.date.days(until: $0.date)) < abs(r.date.days(until: $1.date)) }
+        func rank(_ t: Transaction) -> (Int, Int, Int) {
+            (card(t) ? 0 : 1, named(t) ? 0 : 1, abs(r.date.days(until: t.date)))
+        }
+        return pool.min { rank($0) < rank($1) }
     }
 
     /// Gives a transaction a receipt's lines, and a category when it has none: the one most of the receipt is under.
@@ -214,24 +241,25 @@ extension AppData {
         guard let i = transactions.firstIndex(where: { $0.id == id }) else { return }
         let lines = lineItems(for: r)
         transactions[i].lines = lines
-        if transactions[i].categoryID == nil {
-            var by: [UUID: Cents] = [:]
-            for l in lines { if let c = l.categoryID { by[c, default: 0] += abs(l.amount) } }
-            transactions[i].categoryID = by.max { $0.value < $1.value }?.key
-        }
+        if transactions[i].categoryID == nil { transactions[i].categoryID = Receipts.mainCategory(of: lines) }
         if transactions[i].memo.isEmpty { transactions[i].memo = "Receipt from \(r.store)" }
         transactions[i].needsReview = !transactions[i].isFiled
     }
 
     /// Adds a receipt: matches it now if its transaction is here, otherwise keeps it waiting.
-    /// The same receipt (store, date and total) read again replaces the earlier copy.
+    /// The same receipt read again (`isSameReceipt`) replaces the earlier copy.
     @discardableResult
     public mutating func addReceipt(_ r: Receipt, fileName: String, now: Date = Date()) -> ReceiptOutcome {
         // Its products join the catalogue now, so they show before the statement arrives.
         _ = lineItems(for: r)
         var list = receipts ?? []
-        if let i = list.firstIndex(where: { $0.receipt.key == r.key }) {
-            list[i].receipt = r; list[i].fileName = fileName
+        // The same printed time picks the copy first; only then the lines, which a misread can make alike.
+        let sameTime = list.firstIndex { r.time != nil && $0.receipt.key == r.key && $0.receipt.time == r.time }
+        if let i = sameTime ?? list.firstIndex(where: { $0.receipt.isSameReceipt(as: r) }) {
+            // A copy without the time keeps the one known, so a later order alike still tells them apart.
+            var copy = r
+            if copy.time == nil { copy.time = list[i].receipt.time }
+            list[i].receipt = copy; list[i].fileName = fileName
             receipts = list
             if let t = list[i].transactionID { apply(r, to: t) }
             return .updated(list[i].transactionID)
@@ -267,13 +295,13 @@ extension AppData {
         guard let s = waitingReceipts.first(where: { $0.id == id }) else { return nil }
         let r = s.receipt
         let lines = lineItems(for: r)
-        var by: [UUID: Cents] = [:]
-        for l in lines { if let c = l.categoryID { by[c, default: 0] += abs(l.amount) } }
         let ids = Manual.record(.init(kind: r.totalCents < 0 ? .income : .spending, accountID: account, amount: abs(r.totalCents),
-                                      date: r.date, payee: r.store, categoryID: by.max { $0.value < $1.value }?.key,
+                                      date: r.date, payee: r.store, categoryID: Receipts.mainCategory(of: lines),
                                       memo: "Receipt from \(r.store)", lines: lines),
                                 in: &self, recordedAt: recordedAt)
         if let i = receipts?.firstIndex(where: { $0.id == id }) { receipts![i].transactionID = ids.first }
+        // Unfiled (no category has a share above nothing), it waits for review as a matched one does.
+        if let t = transactions.firstIndex(where: { $0.id == ids.first }) { transactions[t].needsReview = !transactions[t].isFiled }
         return ids.first
     }
 

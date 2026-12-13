@@ -43,10 +43,13 @@ Each line:
 ## What the app does with it
 
 1. Finds the transaction it was paid with: the same amount, dated from the receipt's day to five days after, not
-   already split, with the store's name in the description or the card's last four digits on the account.
-   Without either, it only matches when there's a single candidate.
+   already split, with the store's name in the description or the card's last four digits on the account. A row on
+   the receipt's card comes first, then one with the store's name, then the nearest date. Without either, it only
+   matches when there's a single candidate.
 2. Gives that transaction the receipt's lines (taxes last, under the transaction's category), and a category if it
    had none: the one most of the receipt is under.
 3. If nothing matches yet, the receipt waits on the Import screen and is matched when the statement is imported,
    or you can record it as a transaction yourself (for cash).
-4. Reading the same receipt again (same store, date and total) replaces the earlier copy.
+4. Reading the same receipt again replaces the earlier copy: the same store, date and total, and the same `time` when
+   both have one, or else the same lines as printed (so a corrected amount replaces). Another purchase from the store
+   that day for the same total, at another time or with other lines, is a receipt of its own.

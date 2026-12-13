@@ -76,7 +76,7 @@ use: an archived one is like one the app doesn't have.
 - `set_up_biller`: a new biller: the recurring payment (account, day of the month, category), how each line is
   charged (per unit, per day, both, the same each bill, or tax), and its first bill, from which the rates are
   worked out.
-- `list_receipts` and `remove_receipt`.
+- `list_receipts` and `remove_receipt`. Two receipts alike in store, date and total are told apart by `time`.
 - `add_statement`: a bank or credit card statement the assistant read, usually a PDF: the account (its name,
   whether it's chequing, savings, a credit card or a loan, and the last four digits of its number), the dates it
   covers, the opening and closing balance, and every row with its date, description and amount (money in above

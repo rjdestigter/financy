@@ -3,15 +3,12 @@ import FinanceCore
 
 /// Receipts and the item catalogue, worked out by hand: when a receipt adds up, which transaction it matches, waiting
 /// for the statement, the lines and categories it splits a transaction into, refunds, coupons, taxes, what Items says
-/// about each thing bought, and a receipt read twice (`Receipts.swift`, `Catalog.swift`). These write down the engine as
+/// about each thing bought, a receipt read twice against another purchase alike, and the card printed on a receipt
+/// (`Receipts.swift`, `Catalog.swift`). These write down the engine as
 /// it is, so the next change here can tell what it moved. Made-up households only.
 ///
 /// Where `docs/receipt-format.md` and the engine differ, these pin what the engine does and say so: the engine takes a
 /// transaction from the day before the receipt; the doc says from the receipt's own day.
-///
-/// Known differences, pinned as they are today: a second purchase with the same store, day and total (#183), the card's
-/// last four digits not deciding between two rows on the store's name (#185), and a coupon counting as spending when
-/// the row's category is picked (#186).
 ///
 /// Rules already pinned elsewhere, so not copied here: reading `docs/example-receipt.json` and matching it
 /// (`CatalogTests.readsAndChecksReceipts`, `.matchesAndSplits`), matching on import (`CatalogTests.waitsForTheStatement`),
@@ -69,6 +66,20 @@ struct ReceiptChecks {
                                     amount: 5.27, category: "Groceries")],
                 taxes: [ReceiptTax(name: "GST", amount: 0.25)], total: 14.00,
                 payment: last4.map { ReceiptPayment(method: "Visa", last4: $0) })
+    }
+
+    let dec7 = Day(2026, 12, 7)
+    /// Tim Hortons #4410 on Mon 7 Dec 2026 at 08:12: a large coffee $2.39 and a bagel BLT $3.12, GST $0.27, $5.78.
+    var morning: Receipt {
+        Receipt(store: "Tim Hortons #4410", date: dec7,
+                lines: [ReceiptLine(text: "LG COFFEE", name: "Large coffee", amount: 2.39),
+                        ReceiptLine(text: "BAGEL BLT", name: "Bagel BLT", amount: 3.12)],
+                taxes: [ReceiptTax(name: "GST", amount: 0.27)], total: 5.78, time: "08:12")
+    }
+    /// The same store and day at 15:40: ten Timbits $5.51, GST $0.27, also $5.78.
+    var afternoon: Receipt {
+        Receipt(store: "Tim Hortons #4410", date: dec7, lines: [ReceiptLine(text: "TIMBITS 10PK", name: "Timbits (10)", amount: 5.51)],
+                taxes: [ReceiptTax(name: "GST", amount: 0.27)], total: 5.78, time: "15:40")
     }
 
     // MARK: - Adding up
@@ -396,78 +407,228 @@ struct ReceiptChecks {
         expect(w.data.matchWaitingReceipts() == 1 && w.data.receipts?.count == 1 && bought("Whole wheat bread", in: w).count == 1)
     }
 
-    // MARK: - Known difference
+    // MARK: - Alike purchases, cards and coupons
 
-    /// Known difference, see #183: a second receipt from the same store, on the same day, for the same total, is taken
-    /// as the first one read again, though its time and lines differ.
+    /// A second purchase from the same store, day and total is a receipt of its own when its time or its lines differ.
     ///
     /// Tim Hortons #4410 on Mon 7 Dec 2026, two Visa rows of −$5.78. At 08:12, a large coffee $2.39 and a bagel BLT $3.12,
-    /// GST $0.27; at 15:40, ten Timbits $5.51, GST $0.27. Both $5.78.
-    /// - Should be: two receipts kept. The morning one splits the first row into coffee, bagel and GST; the afternoon
-    ///   one splits the second row into Timbits and GST. Items shows each bought once.
-    /// - Today: the afternoon receipt is `updated` onto the first row, replacing the morning receipt. The first row's
-    ///   lines become Timbits and GST, the second row stays unsplit, and coffee and bagel show as never bought (their
-    ///   items stay in the catalogue).
-    func knownDifferenceSecondPurchaseSameStoreDayAndTotal() {
+    /// GST $0.27; at 15:40, ten Timbits $5.51, GST $0.27. Both $5.78. Two receipts are kept: the morning one splits the
+    /// first row, the afternoon one the second, and Items shows each thing bought once. The same while both wait.
+    func secondPurchaseSameStoreDayAndTotal() {
         var h = household()
-        let dec7 = Day(2026, 12, 7)
         let first = row(&h, "TIM HORTONS #4410", -578, on: dec7)
         let second = row(&h, "TIM HORTONS #4410", -578, on: dec7)
-        let morning = Receipt(store: "Tim Hortons #4410", date: dec7,
-                              lines: [ReceiptLine(text: "LG COFFEE", name: "Large coffee", amount: 2.39),
-                                      ReceiptLine(text: "BAGEL BLT", name: "Bagel BLT", amount: 3.12)],
-                              taxes: [ReceiptTax(name: "GST", amount: 0.27)], total: 5.78, time: "08:12")
-        let afternoon = Receipt(store: "Tim Hortons #4410", date: dec7,
-                                lines: [ReceiptLine(text: "TIMBITS 10PK", name: "Timbits (10)", amount: 5.51)],
-                                taxes: [ReceiptTax(name: "GST", amount: 0.27)], total: 5.78, time: "15:40")
         expect(h.data.addReceipt(morning, fileName: "morning.json") == .matched(first))
         let out = h.data.addReceipt(afternoon, fileName: "afternoon.json")
-        expect(out == .updated(first), "\(out), should be matched to the second row")
-        expect(h.data.receipts?.map(\.fileName) == ["afternoon.json"], "should keep morning.json and afternoon.json")
-        expect(seen(tx(h, first)?.lines) == "Timbits (10) 551, GST 27",
-               "\(seen(tx(h, first)?.lines)), should be Large coffee 239, Bagel BLT 312, GST 27")
-        expect(tx(h, second)?.isSplit == false, "the second row should be split into Timbits")
+        expect(out == .matched(second), "\(out)")
+        expect(h.data.receipts?.map(\.fileName) == ["morning.json", "afternoon.json"], "\(h.data.receipts?.map(\.fileName) ?? [])")
+        expect(seen(tx(h, first)?.lines) == "Large coffee 239, Bagel BLT 312, GST 27", seen(tx(h, first)?.lines))
+        expect(seen(tx(h, second)?.lines) == "Timbits (10) 551, GST 27", seen(tx(h, second)?.lines))
         let counts = ["Large coffee", "Bagel BLT", "Timbits (10)"].map { bought($0, in: h).count }
-        expect(counts == [0, 0, 1], "\(counts), should be [1, 1, 1]")
-        expect(h.data.catalog.count == 3)
+        expect(counts == [1, 1, 1], "\(counts)")
+
+        // Both before the statement: two wait, and the two rows go one each.
+        var w = household()
+        expect(w.data.addReceipt(morning, fileName: "morning.json") == .waiting)
+        expect(w.data.addReceipt(afternoon, fileName: "afternoon.json") == .waiting && w.data.waitingReceipts.count == 2)
+        let a = row(&w, "TIM HORTONS #4410", -578, on: dec7)
+        let b = row(&w, "TIM HORTONS #4410", -578, on: Day(2026, 12, 8))
+        expect(w.data.matchWaitingReceipts() == 2 && w.data.waitingReceipts.isEmpty)
+        expect(seen(tx(w, a)?.lines) == "Large coffee 239, Bagel BLT 312, GST 27" && tx(w, b)?.isSplit == true, seen(tx(w, a)?.lines))
+
+        // Through the assistant's add_receipt, the same: two receipts, a row each.
+        var t = household()
+        let r1 = row(&t, "TIM HORTONS #4410", -578, on: dec7)
+        let r2 = row(&t, "TIM HORTONS #4410", -578, on: dec7)
+        for (time, lines) in [("08:12", [["text": "LG COFFEE", "amount": 2.39], ["text": "BAGEL BLT", "amount": 3.12]]),
+                              ("15:40", [["text": "TIMBITS 10PK", "amount": 5.51]])] {
+            let args: [String: Any] = ["store": "Tim Hortons #4410", "date": "2026-12-07", "time": time, "total": 5.78,
+                                       "lines": lines, "taxes": [["name": "GST", "amount": 0.27]]]
+            _ = try? t.data.runAssistantTool("add_receipt", args, today: dec10, documents: nil)
+        }
+        expect(t.data.receipts?.count == 2 && tx(t, r1)?.lines?.count == 3 && tx(t, r2)?.lines?.count == 2,
+               "\(t.data.receipts?.count ?? 0) receipts")
+        // remove_receipt can't tell them apart by store, day and total; with the time, it removes just the one.
+        let which: [String: Any] = ["store": "Tim Hortons #4410", "date": "2026-12-07", "total": 5.78]
+        expect((try? t.data.runAssistantTool("remove_receipt", which, today: dec10, documents: nil)) == nil && t.data.receipts?.count == 2)
+        var at = which
+        at["time"] = "15:40"
+        _ = try? t.data.runAssistantTool("remove_receipt", at, today: dec10, documents: nil)
+        expect(t.data.receipts?.map(\.receipt.time) == ["08:12"], "\(t.data.receipts?.map(\.receipt.time) ?? [])")
     }
 
-    /// Known difference, see #185: the card's last four digits don't decide between two rows that both name the store.
+    /// When a receipt is the same one read again, and when it's another purchase. All Tim Hortons #4410, 7 Dec, $5.78.
+    /// - The morning receipt again at 08:12 with the bagel corrected to $3.02 and the coffee to $2.49: replaced.
+    /// - The same coffee and bagel at 15:40 (a second, identical order): its own receipt, on the second row.
+    /// - Without times, the same lines in another order or case: replaced. Other lines: its own.
+    /// - One with a time and one without, the same lines: replaced, as nothing tells them apart. The copy kept has the
+    ///   time, so the same order at 15:40 after that is still its own.
+    func sameReceiptOrAnotherPurchase() {
+        var corrected = morning
+        corrected.lines[0].amount = 2.49
+        corrected.lines[1].amount = 3.02
+        var again = morning
+        again.time = "15:40"
+        var untimed = morning
+        untimed.time = nil
+        var reordered = untimed
+        reordered.lines = [ReceiptLine(text: "bagel blt", amount: 3.12), ReceiptLine(text: "Lg Coffee", amount: 2.39)]
+        var timbits = afternoon
+        timbits.time = nil
+        expect(morning.isSameReceipt(as: corrected) && !morning.isSameReceipt(as: again) && !morning.isSameReceipt(as: afternoon))
+        expect(untimed.isSameReceipt(as: reordered) && !untimed.isSameReceipt(as: timbits) && morning.isSameReceipt(as: untimed))
+        var other = morning
+        other.total = 5.79
+        other.taxes = [ReceiptTax(name: "GST", amount: 0.28)]
+        expect(!morning.isSameReceipt(as: other), "another total isn't the same receipt")
+
+        var h = household()
+        let first = row(&h, "TIM HORTONS #4410", -578, on: dec7)
+        let second = row(&h, "TIM HORTONS #4410", -578, on: dec7)
+        expect(h.data.addReceipt(morning, fileName: "morning.json") == .matched(first))
+        expect(h.data.addReceipt(corrected, fileName: "fixed.json") == .updated(first))
+        expect(seen(tx(h, first)?.lines) == "Large coffee 249, Bagel BLT 302, GST 27", seen(tx(h, first)?.lines))
+        expect(h.data.addReceipt(again, fileName: "again.json") == .matched(second) && h.data.receipts?.count == 2)
+        expect(bought("Large coffee", in: h).map(\.unitPrice) == [249, 239], "\(bought("Large coffee", in: h).map(\.unitPrice))")
+
+        // 08:12, read again without a time, then the same order at 15:40: the time is kept, so 15:40 takes row 2.
+        var k = household()
+        let k1 = row(&k, "TIM HORTONS #4410", -578, on: dec7)
+        let k2 = row(&k, "TIM HORTONS #4410", -578, on: dec7)
+        expect(k.data.addReceipt(morning, fileName: "morning.json") == .matched(k1))
+        expect(k.data.addReceipt(untimed, fileName: "rescan.json") == .updated(k1) && k.data.receipts?.first?.receipt.time == "08:12")
+        expect(k.data.addReceipt(again, fileName: "again.json") == .matched(k2) && k.data.receipts?.count == 2)
+
+        // An untimed coffee first, then a 15:40 one misread as "LG C0FFEE". Read again at 15:40 with the text right,
+        // it fits both by its lines, and the one with the same time is replaced, not the untimed one.
+        var m = household()
+        let m1 = row(&m, "TIM HORTONS #4410", -578, on: dec7)
+        let m2 = row(&m, "TIM HORTONS #4410", -578, on: dec7)
+        var misread = again
+        misread.lines[0].text = "LG C0FFEE"
+        expect(m.data.addReceipt(untimed, fileName: "untimed.json") == .matched(m1))
+        expect(m.data.addReceipt(misread, fileName: "misread.json") == .matched(m2))
+        expect(m.data.addReceipt(again, fileName: "again.json") == .updated(m2))
+        expect(m.data.receipts?.map(\.fileName) == ["untimed.json", "again.json"], "\(m.data.receipts?.map(\.fileName) ?? [])")
+    }
+
+    /// Money is conserved with two purchases alike: each row's lines cover it, and what counts by category across both
+    /// rows is the $11.56 that left the card. 31 Dec into 1 Jan (a year end) with no times: the second order's lines
+    /// differ, so it takes the 1 Jan row.
+    func twoPurchasesConserveMoney() {
+        var h = household()
+        let dec31 = Day(2026, 12, 31)
+        let a = row(&h, "TIM HORTONS #4410", -578, on: dec31)
+        let b = row(&h, "TIM HORTONS #4410", -578, on: Day(2027, 1, 1))
+        var m = morning, t = afternoon
+        m.date = dec31; m.time = nil
+        t.date = dec31; t.time = nil
+        expect(h.data.addReceipt(m, fileName: "m.json") == .matched(a))
+        expect(h.data.addReceipt(t, fileName: "t.json") == .matched(b))
+        let rows = [tx(h, a), tx(h, b)]
+        expect(rows.allSatisfy { $0?.unassigned == 0 }, "a row's lines don't cover it")
+        let counted = rows.reduce(0) { $0 + byCategory($1).values.reduce(0, +) }
+        expect(counted == -1_156 && counted == h.data.transactions.reduce(0) { $0 + $1.amount }, "\(counted)")
+    }
+
+    /// The card printed on the receipt decides between rows that both name the store, ahead of the nearer date.
     ///
     /// Tim Hortons #4410, $5.78 on Mon 7 Dec 2026, paid with the Visa ending 4021. The Mastercard has a Tim Hortons row
-    /// for $5.78 that day; the Visa's is dated the 8th.
-    /// - Should be: the Visa row on the 8th, the card printed on the receipt.
-    /// - Today: the Mastercard row on the 7th, the nearer date; the Visa row stays unsplit.
-    func knownDifferenceCardDoesntBreakANameTie() {
-        var h = household()
-        let r = Receipt(store: "Tim Hortons #4410", date: Day(2026, 12, 7), lines: [ReceiptLine(text: "LG COFFEE", amount: 5.78)],
+    /// for $5.78 that day; the Visa's is dated the 8th. The receipt takes the Visa row; the Mastercard row is left as it
+    /// was. A Visa row that doesn't name the store (Square) beats a Mastercard one that does; of two Visa rows, the one
+    /// naming the store wins over a nearer one that doesn't. Without the card, the nearer named row wins, as before.
+    func cardDecidesANameTie() {
+        let r = Receipt(store: "Tim Hortons #4410", date: dec7, lines: [ReceiptLine(text: "LG COFFEE", amount: 5.78)],
                         total: 5.78, payment: ReceiptPayment(method: "Visa", last4: "4021"))
-        let mc = row(&h, "TIM HORTONS #4410", -578, on: Day(2026, 12, 7), card: h.mastercard)
+        var h = household()
+        let mc = row(&h, "TIM HORTONS #4410", -578, on: dec7, card: h.mastercard)
         let visa = row(&h, "TIM HORTONS #4410", -578, on: Day(2026, 12, 8), card: h.visa)
         let out = h.data.addReceipt(r, fileName: "coffee.json")
-        expect(out == .matched(mc), "\(out), should be matched to the Visa row")
-        expect(tx(h, visa)?.isSplit == false, "the Visa row should be split")
+        expect(out == .matched(visa), "\(out)")
+        expect(tx(h, visa)?.unassigned == 0 && byCategory(tx(h, visa)).values.reduce(0, +) == -578)
+        expect(tx(h, mc)?.isSplit == false && tx(h, mc)?.amount == -578, "the Mastercard row changed")
+
+        h = household()
+        row(&h, "TIM HORTONS #4410", -578, on: dec7, card: h.mastercard)
+        let square = row(&h, "SQ *KIOSK 22", -578, on: Day(2026, 12, 9), card: h.visa)
+        expect(h.data.addReceipt(r, fileName: "coffee.json") == .matched(square))
+
+        h = household()
+        row(&h, "SQ *KIOSK 22", -578, on: dec7, card: h.visa)
+        let named = row(&h, "TIM HORTONS #4410", -578, on: Day(2026, 12, 10), card: h.visa)
+        expect(h.data.addReceipt(r, fileName: "coffee.json") == .matched(named))
+
+        var noCard = r
+        noCard.payment = nil
+        h = household()
+        let near = row(&h, "TIM HORTONS #4410", -578, on: dec7, card: h.mastercard)
+        row(&h, "TIM HORTONS #4410", -578, on: Day(2026, 12, 8), card: h.visa)
+        expect(h.data.addReceipt(noCard, fileName: "coffee.json") == .matched(near))
     }
 
-    /// Known difference, see #186: a coupon counts as more spending under its category when the row's category is
-    /// picked, as each category's lines are added up without their sign.
+    /// A coupon takes off its category's share when the row's category is picked: each line counts with its sign.
     ///
-    /// Turkey $25.00 (Groceries), detergent $20.00 and a −$6.00 coupon (Household), GST $0.70: $39.70.
-    /// - Should be: Groceries $25.00 against Household 20.00 − 6.00 = $14.00, so the row is Groceries, and the GST
-    ///   counts there: Groceries $25.70, Household $14.00.
-    /// - Today: Household is 20.00 + 6.00 = $26.00, more than Groceries, so the row is Household and the GST counts
-    ///   there: Groceries $25.00, Household $14.70.
-    func knownDifferenceCouponCountsAsSpending() {
+    /// Turkey $25.00 (Groceries), detergent $20.00 and a −$6.00 coupon (Household), GST $0.70: $39.70. Groceries $25.00
+    /// against Household 20.00 − 6.00 = $14.00, so the row is Groceries and the GST counts there: Groceries $25.70,
+    /// Household $14.00, which add up to the $39.70 that left the card. A cash receipt recorded by hand is filed the same.
+    func couponTakesOffItsCategory() {
         var h = household()
         let id = row(&h, "PRAIRIE GROCER #12", -3_970, on: dec10)
-        h.data.addReceipt(Receipt(store: "Prairie Grocer #12", date: dec10,
-                                  lines: [ReceiptLine(text: "TURKEY", name: "Turkey", amount: 25.00, category: "Groceries"),
-                                          ReceiptLine(text: "DETERGENT 2L", name: "Laundry detergent", amount: 20.00, category: "Household"),
-                                          ReceiptLine(text: "COUPON 0877", amount: -6.00, category: "Household")],
-                                  taxes: [ReceiptTax(name: "GST", amount: 0.70)], total: 39.70),
-                          fileName: "turkey.json")
+        h.data.addReceipt(turkey, fileName: "turkey.json")
         let t = tx(h, id)
-        expect(t?.categoryID == h.household, "should be Groceries")
-        expect(byCategory(t) == [h.groceries: -2_500, h.household: -1_470], "\(byCategory(t)), should be Groceries -2570, Household -1400")
+        expect(t?.categoryID == h.groceries)
+        expect(byCategory(t) == [h.groceries: -2_570, h.household: -1_400], "\(byCategory(t))")
+        expect(byCategory(t).values.reduce(0, +) == t?.amount && t?.unassigned == 0, "money not conserved")
+
+        var cash = household()
+        cash.data.addReceipt(turkey, fileName: "turkey.json")
+        let paid = cash.data.recordReceipt(cash.data.waitingReceipts[0].id, account: cash.visa)
+        let c = cash.data.transactions.first { $0.id == paid }
+        expect(c?.categoryID == cash.groceries && byCategory(c) == [cash.groceries: -2_570, cash.household: -1_400], "\(byCategory(c))")
+    }
+
+    /// The share follows the receipt's direction. Money back overall: a heater −$20.00 back (Household), cheese −$8.00
+    /// back and a roast $15.00 bought (Groceries): −$13.00, matching $13.00 back on the card. Household's share is
+    /// $20.00 and Groceries' 8.00 − 15.00 = −$7.00, so the row is Household. With only a coupon under a category, and
+    /// the bought line under none, no category has a share above nothing: the row stays unfiled, for review.
+    func categoryShareFollowsTheReceipt() {
+        var h = household()
+        let id = row(&h, "PRAIRIE GROCER #12", 1_300, on: dec10)
+        h.data.addReceipt(Receipt(store: "Prairie Grocer #12", date: dec10,
+                                  lines: [ReceiptLine(text: "HEATER", name: "Heater", amount: -20.00, category: "Household"),
+                                          ReceiptLine(text: "CHEDDAR", name: "Cheddar", amount: -8.00, category: "Groceries"),
+                                          ReceiptLine(text: "ROAST", name: "Roast", amount: 15.00, category: "Groceries")],
+                                  total: -13.00), fileName: "swap.json")
+        let t = tx(h, id)
+        expect(t?.categoryID == h.household, "should be Household")
+        expect(byCategory(t) == [h.household: 2_000, h.groceries: -700] && t?.unassigned == 0, "\(byCategory(t))")
+
+        var u = household()
+        let only = row(&u, "PRAIRIE GROCER #12", -1_900, on: dec10)
+        u.data.addReceipt(Receipt(store: "Prairie Grocer #12", date: dec10,
+                                  lines: [ReceiptLine(text: "TURKEY", name: "Turkey", amount: 25.00),
+                                          ReceiptLine(text: "COUPON 0877", amount: -6.00, category: "Household")],
+                                  total: 19.00), fileName: "coupon.json")
+        expect(tx(u, only)?.categoryID == nil && tx(u, only)?.needsReview == true)
+
+        // Recorded as cash, the same: unfiled, for review. A cash receipt that is filed doesn't need it.
+        var c = household()
+        c.data.addReceipt(u.data.receipts![0].receipt, fileName: "coupon.json")
+        let paid = c.data.recordReceipt(c.data.waitingReceipts[0].id, account: c.visa)
+        let cash = c.data.transactions.first { $0.id == paid }
+        expect(cash?.categoryID == nil && cash?.needsReview == true)
+        c.data.addReceipt(turkey, fileName: "turkey.json")
+        let paid2 = c.data.recordReceipt(c.data.waitingReceipts[0].id, account: c.visa)
+        let filed = c.data.transactions.first { $0.id == paid2 }
+        expect(filed?.categoryID == c.groceries && filed?.needsReview == false)
+    }
+
+    /// Turkey $25.00 (Groceries), detergent $20.00 and a −$6.00 coupon (Household), GST $0.70: $39.70.
+    var turkey: Receipt {
+        Receipt(store: "Prairie Grocer #12", date: dec10,
+                lines: [ReceiptLine(text: "TURKEY", name: "Turkey", amount: 25.00, category: "Groceries"),
+                        ReceiptLine(text: "DETERGENT 2L", name: "Laundry detergent", amount: 20.00, category: "Household"),
+                        ReceiptLine(text: "COUPON 0877", amount: -6.00, category: "Household")],
+                taxes: [ReceiptTax(name: "GST", amount: 0.70)], total: 39.70)
     }
 }
