@@ -694,7 +694,9 @@ struct RaisesControl: View {
             CentsField(title: "Gross a pay", cents: grossState.projectedValue).frame(width: 110)
             Text("a pay, or").font(Typo.secondary).foregroundStyle(Palette.mute)
             PercentField(value: Binding(get: { before > 0 && gross > 0 ? Double(gross) / Double(before) - 1 : 0 },
-                                        set: { gross = Cents((Double(before) * (1 + $0)).rounded()) }), blankWhenZero: true)
+                                        // `exactly`, as the gross field reads it: a percentage too large for an amount is
+                                        // left out instead of stopping the app.
+                                        set: { if let c = Cents(exactly: (Double(before) * (1 + $0)).rounded()) { gross = max(c, 0) } }), blankWhenZero: true)
                 .frame(width: 80)
             Text("more").font(Typo.secondary).foregroundStyle(Palette.mute)
             let clash = p.oneTimePayClash(from: day, gross: gross)
