@@ -70,11 +70,16 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
 
 - The window is set to its default size, 1360 × 900 points, and drawn at 2x: the picture is 2720 × 1800 pixels. The
   size isn't kept, so the app opens as it did next time.
+- `--env FINANCES_SNAPSHOT_SIZE=1080x1600` sets another size in points: the smallest window is 1080 wide, and a
+  taller one shows more of a long screen, up to the screen's height. `--env FINANCES_SNAPSHOT_SCROLL=800` scrolls the
+  screen 800 points down first, for what's below that.
 - It's drawn 2 seconds after the window is up, once the screen named by `FINANCES_SCREEN` has drawn its charts.
 - `--env FINANCES_MONTH=2026-09` opens the Budget on that month rather than this one, for a picture of a past month
   (with `FINANCES_DATA` only, like the rest).
 - `--env FINANCES_RULE="Gym membership"` opens Scheduled (`FINANCES_SCREEN=recurring`) on the item of that name
   rather than the first one.
+- `--env "FINANCES_RENAME=Real Canadian Superstore=Superstore"` renames the newest imported transaction with the first
+  name to the second, as the transaction sheet saves it, so Import shows the rule it suggests (with `FINANCES_DATA`).
 - It's the window's content: the sidebar and the screen, without the title bar. Sheets and menus aren't in it.
 - `--env "FINANCES_KEYS=down shift+down c type:take return"` presses those keys in the copy first, one every 0.4 s
   after the window has been up 1.5 s, and the picture waits for the last. Each is a key (`down`, `up`, `return`,

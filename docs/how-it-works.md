@@ -66,7 +66,15 @@ Paths are from the repository's top folder.
     month closed after a later one still reaches a month you can spend from (`AppData.firstOpenMonth`, #230).
     A pot's balance is everything
     set aside in an irregular category since it started, less what's been spent from it, and it says when it won't
-    reach its next scheduled payment, counting one due today or overdue (#207). `BudgetEngine.pace` compares day-to-day
+    reach its next scheduled payment, counting one due today or overdue (#207). A set-aside category with nothing
+    inside it holds a pot even with no plan and nothing spent, at $0, so it shows to be planned (#384).
+    The Budget screen is one list, a section for each kind, in this order: Day to day, Not in your budget, Set aside,
+    Bills and fixed (#384). "Yours to spend" and what's left belong to Day to day alone, and no row adds the sections
+    up. Bills and fixed lists categories (`BudgetEngine.fixedRows`), a heading you moved there too, each with what's
+    paid and what's to come: together the larger of its plan and its payments, so the rows add up to `BudgetMonth.fixed`. A
+    bill that came in over its estimate is flagged on the row of the category it's filed under
+    (`BillOverrun.categoryID`). Set aside lists transfers into savings, then each pot with this month's plan and its
+    balance. `BudgetEngine.pace` compares day-to-day
     spending with an even pace through the month, `history` and `suggestions` plan from past full months, never the
     month today is in (#208), and `unfiled` offers last time's category for a payee.
     A plan for one month only is kept in `Category.monthPlans`. **Clear my budget…** on the Budget is
@@ -83,7 +91,8 @@ Paths are from the repository's top folder.
     A day-to-day category with no plan of its own this month (`BudgetNode.isPlanned`: no plan from this month or
     before, no month planned on its own, nothing moved in by covering) and none above it to share is "not in your
     budget". There's no flag for it: `BudgetMonth.envelopes` holds every plan, `inBudget` the ones the list shows, and
-    `notInBudget` the categories in the rest, which the Budget folds into one row at the bottom. Their spending still
+    `notInBudget` the categories in the rest, which the Budget lists in a section of their own, the ones with nothing
+    this month behind a link. Their spending still
     counts against what's left, as spending with no category does. A month planned at $0 on purpose keeps its row,
     and doesn't share the plan above it. **Remove from budget** in the plan popover is
     `AppData.removeFromBudget`, which is `replacePlans` to nothing from that month on, as Build and Clear my budget

@@ -93,6 +93,8 @@ public struct BillOverrun: Identifiable, Sendable {
     public var paid: Cents
     /// What the schedule had it at: the bill template's estimate, or the item's amount.
     public var expected: Cents
+    /// The category the bill is filed under: the item's own, or else its template's first line's.
+    public var categoryID: UUID?
     public var over: Cents { paid - expected }
     public var id: String { "\(ruleID)|\(due)" }
 }
@@ -246,13 +248,15 @@ extension BudgetEngine {
         let (firstDay, spent) = spentByMonth(data, categories: ids) { $0 <= m }
         let firstMonth = firstDay?.firstOfMonth
         var out: [BudgetPot] = []
+        let headings = Set(data.categories.filter { !$0.isArchived }.compactMap(\.parentID))
         for c in potCats {
-            // Only a category that's planned or spent from holds a pot: a heading with categories inside it doesn't.
+            // A heading with categories inside it holds a pot only when it's planned or spent from; a category with
+            // none inside it holds one even empty, so it shows under Set aside to be planned.
             let own = spent[c.id] ?? [:]
             let funded = c.monthlyBudget != 0 || c.potOpening != nil
                 || (c.monthPlans ?? [:]).values.contains { $0 != 0 } || (c.planHistory ?? [:]).values.contains { $0 != 0 }
                 || data.budgetMentions(c.id)
-            guard funded || !own.isEmpty else { continue }
+            guard funded || !own.isEmpty || (!headings.contains(c.id) && !c.isArchived) else { continue }
             let start = c.potStart?.firstOfMonth ?? firstMonth ?? m
             var balance = c.potOpening ?? 0
             var cur = start
@@ -410,7 +414,8 @@ extension BudgetEngine {
             let payments = min(p.payments, max(1, p.rule.schedule.payments(on: p.due, calendar: cal)))
             let expected = scheduled(p.rule, p.due) * payments
             guard expected > 0, p.paid - expected >= 100 else { return nil }
-            return BillOverrun(ruleID: p.rule.id, name: p.rule.name, due: p.due, paid: p.paid, expected: expected)
+            return BillOverrun(ruleID: p.rule.id, name: p.rule.name, due: p.due, paid: p.paid, expected: expected,
+                               categoryID: p.rule.categoryID ?? p.rule.bill?.lines.lazy.compactMap(\.categoryID).first)
         }
         .sorted { ($0.over, $1.name) > ($1.over, $0.name) }
     }

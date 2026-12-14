@@ -23,19 +23,15 @@ struct BudgetView: View {
     private var monthOffset: Int { get { monthOffsetState.wrappedValue } nonmutating set { monthOffsetState.wrappedValue = newValue } }
     private let untilPaydayState = State<Bool>(initialValue: false)
     private var untilPayday: Bool { get { untilPaydayState.wrappedValue } nonmutating set { untilPaydayState.wrappedValue = newValue } }
-    /// Categories showing what's behind them.
+    /// Categories showing what's behind them, day to day and fixed.
     private let expandedState = State<Set<UUID>>(initialValue: [])
     private var expanded: Set<UUID> { get { expandedState.wrappedValue } nonmutating set { expandedState.wrappedValue = newValue } }
-    private let billsOpenState = State<Bool>(initialValue: false)
-    private var billsOpen: Bool { get { billsOpenState.wrappedValue } nonmutating set { billsOpenState.wrappedValue = newValue } }
-    private let potsOpenState = State<Bool>(initialValue: false)
-    private var potsOpen: Bool { get { potsOpenState.wrappedValue } nonmutating set { potsOpenState.wrappedValue = newValue } }
     /// The category whose plan is being changed, and the one being covered.
     private let planForState = State<UUID?>(initialValue: nil)
     private var planFor: UUID? { get { planForState.wrappedValue } nonmutating set { planForState.wrappedValue = newValue } }
     private let coverForState = State<UUID?>(initialValue: nil)
     private var coverFor: UUID? { get { coverForState.wrappedValue } nonmutating set { coverForState.wrappedValue = newValue } }
-    /// "Not in your budget" is open, listing its categories, and the one being added back.
+    /// "Not in your budget" lists the ones with nothing this month too, and the one being added back.
     private let outOpenState = State<Bool>(initialValue: false)
     private var outOpen: Bool { get { outOpenState.wrappedValue } nonmutating set { outOpenState.wrappedValue = newValue } }
     private let addBackState = State<UUID?>(initialValue: nil)
@@ -71,15 +67,12 @@ struct BudgetView: View {
 
             sum(b)
 
-            HStack(alignment: .top, spacing: 32) {
-                dayToDay(b, pace).frame(minWidth: 560, maxWidth: .infinity, alignment: .leading)
-                VStack(spacing: 14) {
-                    fixedCard(b)
-                    setAsideCard(b)
-                    unfiledCard
-                }
-                .frame(width: 300)
-            }
+            // One list, a section for each kind of money: day to day first, as only it takes plans and covering.
+            dayToDay(b, pace)
+            unfiledCard
+            if !b.notInBudget.isEmpty { notInBudget(b.notInBudget, b: b, canPlan: b.canCover(today: store.today)) }
+            setAside(b)
+            fixed(b)
         }
         .navigationTitle("Budget")
         .navigationSubtitle(m.monthNameYear)
@@ -331,8 +324,10 @@ struct BudgetView: View {
         let fraction: Double? = current ? Double(pace.dayOfMonth) / Double(b.daysInMonth) : nil
         let canCover = b.canCover(today: store.today)
         let planned = b.dayToDayPlanned
+        let what = "Spending you decide as you go. This is the part you plan."
         return VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "Day to day", subtitle: current ? "The bar is spent. The tick is where you'd be on pace today." : nil) {
+            BudgetSectionTitle(title: BudgetKind.dayToDay.label,
+                               subtitle: current ? what + " The bar is spent; the tick is where you'd be on pace today." : what) {
                 HStack(spacing: 16) {
                     LinkButton(title: "Edit categories") { store.openCategories() }
                         .help("Open Settings at Categories")
@@ -351,14 +346,7 @@ struct BudgetView: View {
                 }
             }
             VStack(spacing: 0) {
-                HStack(spacing: 16) {
-                    ColumnHeader(text: "Category")
-                    ColumnHeader(text: "Spent").frame(width: 180)
-                    ColumnHeader(text: "Planned", alignment: .trailing).frame(width: 80)
-                    ColumnHeader(text: "Left", alignment: .trailing).frame(width: 110)
-                }
-                .padding(.bottom, 8)
-                .overlay(alignment: .bottom) { Hairline() }
+                BudgetColumnHeaders(bar: "Spent", first: "Planned", second: "Left")
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, e in
                     VStack(spacing: 0) {
                         dayRow(e, b: b, tick: fraction, canCover: canCover)
@@ -370,72 +358,97 @@ struct BudgetView: View {
                     }
                     .separated(i > 0)
                 }
-                if !out.isEmpty {
-                    notInBudgetRow(out, b: b, canPlan: canCover).separated(!rows.isEmpty)
-                }
                 if b.uncategorizedSpent + b.uncategorizedScheduled > 0 {
-                    HStack(spacing: 16) {
-                        HStack(spacing: 10) {
-                            StatusGlyph(kind: .review)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("No category yet").font(Typo.bodyMedium).foregroundStyle(Palette.ink)
-                                Text("Counted as day to day until it's filed").font(Typo.secondary).foregroundStyle(Palette.mute)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        // A payment scheduled with no category is counted too: say what's spent and what's to come.
-                        VStack(alignment: .leading, spacing: 2) {
-                            if b.uncategorizedScheduled > 0 {
-                                if b.uncategorizedSpent > 0 { Text("\(dollars(b.uncategorizedSpent)) spent") }
-                                Text("\(dollars(b.uncategorizedScheduled)) scheduled")
-                            }
-                        }
-                        .font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
-                        .frame(width: 180, alignment: .leading)
-                        Text("–").font(Typo.body).foregroundStyle(Palette.faint).frame(width: 80, alignment: .trailing)
-                        Text(Money.format(-(b.uncategorizedSpent + b.uncategorizedScheduled), decimals: false)).font(Typo.body).monospacedDigit()
-                            .foregroundStyle(Palette.mute).frame(width: 110, alignment: .trailing)
-                    }
-                    .frame(minHeight: 46)
-                    .separated(true)
+                    noCategoryRow(b).separated(!rows.isEmpty)
                 }
-                HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Day to day").font(Typo.bodySemibold)
-                        Text("\(dollars(b.dayToDaySpent)) spent of \(dollars(b.yoursToSpend))").font(Typo.secondary)
-                            .foregroundStyle(Palette.mute).monospacedDigit()
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Group {
-                        if b.unplanned > 0 && planned > 0 {
-                            Text("\(dollars(b.unplanned)) not planned yet").foregroundStyle(Palette.mute)
-                        } else if b.unplanned < 0 {
-                            Text("Plans are \(dollars(-b.unplanned)) more than you have").foregroundStyle(Palette.warn)
-                        }
-                    }
-                    .font(Typo.secondary).fixedSize(horizontal: false, vertical: true).frame(width: 180, alignment: .leading)
-                    Text(dollars(planned)).font(Typo.bodySemibold).monospacedDigit().frame(width: 80, alignment: .trailing)
-                    Text(Money.format(b.left, decimals: false)).font(Typo.bodySemibold).monospacedDigit()
-                        .foregroundStyle(b.left < 0 ? Palette.warn : Palette.ink).frame(width: 110, alignment: .trailing)
-                }
-                .padding(.top, 11)
-                .overlay(alignment: .top) { Rectangle().fill(Palette.field).frame(height: 1) }
-            }
-            HStack {
                 if canCover {
-                    LinkButton(title: "Add a category", systemImage: "plus") { addingCategory = true }
-                        .popover(isPresented: addingCategoryState.projectedValue, arrowEdge: .bottom) {
-                            AddCategoryPopover(month: b.month) { addingCategory = false }
-                        }
+                    HStack {
+                        LinkButton(title: "Add a category", systemImage: "plus") { addingCategory = true }
+                            .popover(isPresented: addingCategoryState.projectedValue, arrowEdge: .bottom) {
+                                AddCategoryPopover(month: b.month) { addingCategory = false }
+                            }
+                        Spacer()
+                    }
+                    .frame(minHeight: 40)
+                    .separated(!rows.isEmpty || b.uncategorizedSpent + b.uncategorizedScheduled > 0)
                 }
-                Spacer()
-                if monthOffset >= 0 && !store.data.dayToDayPlans(from: store.today).isEmpty {
+                yoursToSpendRow(b)
+            }
+            if monthOffset >= 0 && !store.data.dayToDayPlans(from: store.today).isEmpty {
+                HStack {
+                    Spacer()
                     LinkButton(title: "Clear my budget…") { confirmClear = true }
                         .help("Take every day-to-day plan back to nothing from this month on, and start over")
                 }
+                .padding(.top, 4)
             }
-            .padding(.top, 4)
         }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Spending with no category, counted as day to day until it's filed: what's spent and what's to come.
+    func noCategoryRow(_ b: BudgetMonth) -> some View {
+        HStack(spacing: 16) {
+            HStack(spacing: 10) {
+                StatusGlyph(kind: .review)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("No category yet").font(Typo.bodyMedium).foregroundStyle(Palette.ink)
+                    Text("Counted as day to day until it's filed").font(Typo.secondary).foregroundStyle(Palette.mute)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // A payment scheduled with no category is counted too: say what's spent and what's to come.
+            VStack(alignment: .leading, spacing: 2) {
+                if b.uncategorizedScheduled > 0 {
+                    if b.uncategorizedSpent > 0 { Text("\(dollars(b.uncategorizedSpent)) spent") }
+                    Text("\(dollars(b.uncategorizedScheduled)) scheduled")
+                }
+            }
+            .font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
+            .frame(width: BudgetColumns.bar, alignment: .leading)
+            Text("–").font(Typo.body).foregroundStyle(Palette.faint).frame(width: BudgetColumns.first, alignment: .trailing)
+                .accessibilityHidden(true)
+            Text(Money.format(-(b.uncategorizedSpent + b.uncategorizedScheduled), decimals: false)).font(Typo.body).monospacedDigit()
+                .foregroundStyle(Palette.mute).frame(width: BudgetColumns.second, alignment: .trailing)
+                .accessibilityLabel("Comes off what's left \(dollars(b.uncategorizedSpent + b.uncategorizedScheduled))")
+        }
+        .frame(minHeight: 46)
+    }
+
+    /// Day to day's last row: what's yours to spend this month, and what's left of it. Only day to day has these; the
+    /// sections below aren't added in. A closed month shows what was left when it closed, as the top does.
+    func yoursToSpendRow(_ b: BudgetMonth) -> some View {
+        let closed = store.data.budgetBook?.closing(b.month)
+        let plan = b.yoursToSpend + (closed?.leftover ?? 0) + b.sinceClosing
+        let left = closed?.leftover ?? b.left
+        let planned = b.dayToDayPlanned
+        // Against the amount shown, so what closing moved out doesn't read as plans being more than you have.
+        let unplanned = plan - planned
+        return HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Yours to spend").font(Typo.bodySemibold)
+                Group {
+                    if unplanned < 0 {
+                        Text("\(dollars(planned)) planned · \(dollars(-unplanned)) more than you have").foregroundStyle(Palette.warn)
+                    } else if unplanned > 0 && planned > 0 {
+                        Text("\(dollars(planned)) planned · \(dollars(unplanned)) not planned yet").foregroundStyle(Palette.mute)
+                    } else {
+                        Text("\(dollars(planned)) planned").foregroundStyle(Palette.mute)
+                    }
+                }
+                .font(Typo.secondary).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text("\(dollars(b.dayToDaySpent)) spent").font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
+                .frame(width: BudgetColumns.bar, alignment: .leading)
+            Text(dollars(plan)).font(Typo.bodySemibold).monospacedDigit().frame(width: BudgetColumns.first, alignment: .trailing)
+                .accessibilityLabel("Yours to spend \(dollars(plan))")
+            Text(Money.format(left, decimals: false)).font(Typo.bodySemibold).monospacedDigit()
+                .foregroundStyle(left < 0 ? Palette.warn : Palette.ink).frame(width: BudgetColumns.second, alignment: .trailing)
+                .accessibilityLabel("Left \(Money.format(left, decimals: false))")
+        }
+        .padding(.vertical, 11)
+        .overlay(alignment: .top) { Rectangle().fill(Palette.field).frame(height: 1) }
     }
 
     // MARK: Clearing
@@ -543,11 +556,12 @@ struct BudgetView: View {
             .help(open ? "Hide what's behind \(c.name)" : "Show what's behind \(c.name) this month")
 
             ProgressBar(spent: e.spent, scheduled: e.scheduled, planned: e.planned, color: color, height: 6, tick: tick)
-                .frame(width: 180)
+                .frame(width: BudgetColumns.bar)
 
             // The popover also opens here for a category inside that's given a plan of its own.
             PlanButton(amount: n.ownPlanned) { planFor = n.id }
-                .frame(width: 80, alignment: .trailing)
+                .accessibilityLabel("Planned \(dollars(n.ownPlanned))")
+                .frame(width: BudgetColumns.first, alignment: .trailing)
                 .popover(isPresented: Binding(get: { planFor.map(e.categories.contains) ?? false },
                                               set: { if !$0 { planFor = nil } }), arrowEdge: .bottom) {
                     if let id = planFor, id != n.id, let sub = store.data.category(id) {
@@ -570,9 +584,10 @@ struct BudgetView: View {
                     }
                 } else {
                     Text(dollars(left)).font(Typo.body).foregroundStyle(Palette.mute).monospacedDigit()
+                        .accessibilityLabel("Left \(dollars(left))")
                 }
             }
-            .frame(width: 110, alignment: .trailing)
+            .frame(width: BudgetColumns.second, alignment: .trailing)
             .popover(isPresented: popover(coverForState, n.id), arrowEdge: .bottom) {
                 CoverPopover(envelope: e, budget: b) { coverFor = nil }
             }
@@ -618,73 +633,79 @@ struct BudgetView: View {
 
     // MARK: Not in your budget
 
-    /// The day-to-day categories with no plan, in one row that opens to list them. What's spent in them still counts
-    /// against what's left.
-    func notInBudgetRow(_ out: NotInBudget, b: BudgetMonth, canPlan: Bool) -> some View {
-        let count = out.categories.count
-        var detail = ["\(count) \(count == 1 ? "category" : "categories")", "\(dollars(out.spent)) spent"]
-        if out.scheduled != 0 { detail.append("\(dollars(out.scheduled)) to come") }
-        return VStack(spacing: 0) {
-            HStack(spacing: 16) {
-                Button { withAnimation(.easeOut(duration: 0.15)) { outOpen.toggle() } } label: {
-                    HStack(spacing: 10) {
-                        Dot(color: Palette.faint)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 5) {
-                                Text("Not in your budget").font(Typo.bodyMedium).foregroundStyle(Palette.ink)
-                                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(Palette.faint).rotationEffect(.degrees(outOpen ? 90 : 0))
-                            }
-                            Text(detail.joined(separator: " · ")).font(Typo.secondary).foregroundStyle(Palette.mute)
-                                .monospacedDigit().lineLimit(1)
+    /// The day-to-day categories with no plan. What's spent in them still comes off what's left, so those with money
+    /// this month are listed; the rest wait behind a link, so a new household's list doesn't push the others down.
+    func notInBudget(_ out: NotInBudget, b: BudgetMonth, canPlan: Bool) -> some View {
+        let active = out.categories.filter { $0.ownSpent != 0 || $0.ownScheduled != 0 }
+        let quiet = out.categories.filter { $0.ownSpent == 0 && $0.ownScheduled == 0 }
+        let shown = active + (outOpen ? quiet : [])
+        return VStack(alignment: .leading, spacing: 10) {
+            BudgetSectionTitle(title: "Not in your budget",
+                               subtitle: "Day-to-day spending with no plan. It still comes out of what's left.") { EmptyView() }
+            VStack(spacing: 0) {
+                BudgetColumnHeaders(bar: "", first: "", second: "Spent")
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, n in
+                    notInBudgetRow(n, b: b, canPlan: canPlan).separated(i > 0)
+                }
+                if !quiet.isEmpty {
+                    HStack {
+                        LinkButton(title: outOpen ? "Hide the ones with nothing this month"
+                                   : "Show \(quiet.count) more with nothing this month") {
+                            withAnimation(.easeOut(duration: 0.15)) { outOpen.toggle() }
                         }
+                        Spacer()
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+                    .frame(minHeight: 40)
+                    .separated(!shown.isEmpty)
                 }
-                .buttonStyle(.plain)
-                .help(outOpen ? "Hide the categories with no plan" : "Show the categories with no plan, to add one to your budget")
-                Text("Counted as day to day").font(Typo.secondary).foregroundStyle(Palette.mute)
-                    .frame(width: 180, alignment: .leading)
-                Text("–").font(Typo.body).foregroundStyle(Palette.faint).frame(width: 80, alignment: .trailing)
-                Text(Money.format(-(out.spent + out.scheduled), decimals: false)).font(Typo.body).monospacedDigit()
-                    .foregroundStyle(Palette.mute).frame(width: 110, alignment: .trailing)
-            }
-            .frame(minHeight: 50)
-            if outOpen {
-                VStack(spacing: 0) {
-                    ForEach(out.categories) { n in notInBudgetLine(n, b: b, canPlan: canPlan) }
-                }
-                .padding(.leading, 18).padding(.bottom, 8)
             }
         }
+        .accessibilityElement(children: .contain)
     }
 
-    /// One category under "Not in your budget", with what's spent in it and Add to budget.
-    func notInBudgetLine(_ n: BudgetNode, b: BudgetMonth, canPlan: Bool) -> some View {
+    /// One category with no plan, with what's spent in it and Add to budget.
+    func notInBudgetRow(_ n: BudgetNode, b: BudgetMonth, canPlan: Bool) -> some View {
         let c = n.category
-        var top = c
-        while let p = top.parentID.flatMap({ store.data.category($0) }) { top = p }
         var detail: [String] = []
         if let parent = c.parentID.flatMap({ store.data.category($0)?.name }) { detail.append(parent) }
         if n.ownSpent != 0 { detail.append("\(dollars(n.ownSpent)) spent") }
         if n.ownScheduled != 0 { detail.append("\(dollars(n.ownScheduled)) to come") }
         if n.ownSpent == 0 && n.ownScheduled == 0 { detail.append("Nothing this month") }
-        return HStack(spacing: 10) {
-            Dot(color: Palette.group(top.colorKey))
-            Text(c.name).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
-            Text(detail.joined(separator: " · ")).font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit().lineLimit(1)
-            Spacer(minLength: 8)
-            if canPlan {
-                LinkButton(title: "Add to budget", systemImage: "plus") { addBack = n.id }
-                    .help("Give \(c.name) a plan")
-                    .popover(isPresented: popover(addBackState, n.id), arrowEdge: .bottom) {
-                        PlanEditor(category: c, month: b.month, current: n.ownPlanned, start: suggestedPlan(c, before: b.month),
-                                   title: "Add \(c.name) to your budget") { addBack = nil }
-                    }
+        return HStack(spacing: 16) {
+            HStack(spacing: 10) {
+                Dot(color: groupColor(c))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(c.name).font(Typo.bodyMedium).foregroundStyle(Palette.ink).lineLimit(1)
+                    Text(detail.joined(separator: " · ")).font(Typo.secondary).foregroundStyle(Palette.mute)
+                        .monospacedDigit().lineLimit(1)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                if canPlan {
+                    LinkButton(title: "Add to budget", systemImage: "plus") { addBack = n.id }
+                        .help("Give \(c.name) a plan")
+                        .popover(isPresented: popover(addBackState, n.id), arrowEdge: .bottom) {
+                            PlanEditor(category: c, month: b.month, current: n.ownPlanned, start: suggestedPlan(c, before: b.month),
+                                       title: "Add \(c.name) to your budget") { addBack = nil }
+                        }
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(width: BudgetColumns.bar + 16 + BudgetColumns.first)
+            // Only what's spent: the detail line says what's to come, which comes off what's left too.
+            Text(Money.format(-n.ownSpent, decimals: false)).font(Typo.body).monospacedDigit()
+                .foregroundStyle(Palette.mute).frame(width: BudgetColumns.second, alignment: .trailing)
+                .accessibilityLabel("Spent \(dollars(n.ownSpent))")
         }
-        .frame(minHeight: 32)
+        .frame(minHeight: 46)
+    }
+
+    /// The colour of the group a category is in.
+    func groupColor(_ c: FinanceCore.Category) -> Color {
+        var top = c
+        while let p = top.parentID.flatMap({ store.data.category($0) }) { top = p }
+        return Palette.group(top.colorKey)
     }
 
     /// What a category added back starts at: its last three months on average, rounded up to the next $10.
@@ -701,126 +722,59 @@ struct BudgetView: View {
         withAnimation(.easeOut(duration: 0.15)) { if expanded.contains(id) { expanded.remove(id) } else { expanded.insert(id) } }
     }
 
-    // MARK: Cards
+    // MARK: Set aside
 
-    func fixedCard(_ b: BudgetMonth) -> some View {
-        let bills = BudgetEngine.fixedPayments(store.data, projection: store.projection, in: b)
-        let paid = bills.filter(\.isPaid).count
-        let next = bills.filter { !$0.isPaid && $0.amount > 0 }.prefix(2)
-        let nextText = next.map { "\($0.name) \(dollars($0.amount)) \(relativeDayInline($0.date, today: store.today))" }
-            .joined(separator: " · ")
-        let over = BudgetEngine.billsOver(store.data, month: b.month, categories: b.fixedCategories)
-        return Card(spacing: 2) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Bills and fixed").font(Typo.bodySemibold)
-                Spacer()
-                if !bills.isEmpty { Text("\(paid) of \(bills.count) paid").font(Typo.secondary).foregroundStyle(Palette.mute) }
-            }
-            Text(dollars(b.fixed)).font(Typo.stat).monospacedDigit()
-            if !nextText.isEmpty {
-                Text("Next: \(nextText)").font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-            } else if bills.isEmpty {
-                Text("Nothing scheduled with a category this month. Bills you schedule plan themselves here.")
-                    .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text("All paid for \(b.month.monthName).").font(Typo.secondary).foregroundStyle(Palette.mute)
-            }
-            if !over.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(over.prefix(3)) { o in
-                        Tag(text: "\(o.name) came in \(dollars(o.over)) over its estimate", tone: .warn)
-                            .help("Paid \(dollars(o.paid)) on the bill due \(monthDay(o.due)), scheduled at \(dollars(o.expected))")
-                    }
-                    if over.count > 3 {
-                        Text("\(over.count - 3) more came in over their estimates").font(Typo.secondary).foregroundStyle(Palette.warn)
-                    }
-                }
-                .padding(.top, 6)
-            }
-            if billsOpen {
-                VStack(spacing: 0) {
-                    ForEach(bills) { bill in
-                        HStack(spacing: 8) {
-                            Text(monthDay(bill.date)).foregroundStyle(Palette.mute).frame(width: 46, alignment: .leading)
-                            Text(bill.name).foregroundStyle(bill.isPaid ? Palette.mute : Palette.ink).lineLimit(1)
-                            Spacer(minLength: 6)
-                            Text(dollars(bill.amount)).monospacedDigit().foregroundStyle(bill.isPaid ? Palette.mute : Palette.ink)
-                        }
-                        .font(Typo.secondary)
-                        .padding(.vertical, 6)
-                        .overlay(alignment: .bottom) { Hairline() }
-                    }
-                }
-                .padding(.top, 8)
-                .overlay(alignment: .top) { Hairline().padding(.top, 8) }
-            }
-            let moved = b.allNodes.filter { $0.kind == .fixed && $0.category.budgetKind == .fixed }
-            if !moved.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(moved) { n in
-                        HStack(spacing: 6) {
-                            Text("\(n.category.name): moved here by you").font(Typo.secondary).foregroundStyle(Palette.mute)
-                                .lineLimit(1)
-                            Spacer(minLength: 4)
-                            LinkButton(title: "Move back") {
-                                store.change("\(n.category.name) is back where Financy puts it.") { $0.setBudgetKind(n.id, nil) }
-                            }
-                        }
-                    }
-                }
-                .padding(.top, 8)
-            }
-            if !bills.isEmpty {
-                LinkButton(title: billsOpen ? "Hide them" : "Show all \(bills.count)") {
-                    withAnimation(.easeOut(duration: 0.15)) { billsOpen.toggle() }
-                }
-                .padding(.top, 6)
-            }
-        }
-    }
-
-    func setAsideCard(_ b: BudgetMonth) -> some View {
+    /// Transfers into savings, then each pot: what's put away this month, and what's in it.
+    func setAside(_ b: BudgetMonth) -> some View {
         let pots = BudgetEngine.pots(store.data, projection: store.projection, month: min(b.month, store.today.firstOfMonth))
-        let shown = potsOpen ? pots : Array(pots.prefix(4))
-        return Card(spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Set aside").font(Typo.bodySemibold)
-                Spacer()
-                Text("\(dollars(b.setAside)) this month").font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
-            }
-            .padding(.bottom, 4)
-            if b.savings.isEmpty && pots.isEmpty {
-                Text("Transfers you schedule into savings, and categories marked irregular, are set aside here before day to day.")
-                    .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 4)
-            }
-            ForEach(b.savings) { s in
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(s.name).font(Typo.body)
-                        Text("\(s.done ? "Moved" : "Moves") \(monthDay(s.date))\(s.toAccountID.map { " to \(store.accountName($0))" } ?? "")")
-                            .font(Typo.secondary).foregroundStyle(Palette.mute)
-                    }
-                    Spacer()
-                    Text(dollars(s.amount)).font(Typo.body).monospacedDigit()
+        return VStack(alignment: .leading, spacing: 10) {
+            BudgetSectionTitle(title: BudgetKind.setAside.label,
+                               subtitle: "Put away each month for savings and for costs that come once or twice a year.") { EmptyView() }
+            VStack(spacing: 0) {
+                BudgetColumnHeaders(bar: "", first: "This month", second: "In the pot")
+                if b.savings.isEmpty && pots.isEmpty {
+                    Text("Transfers you schedule into savings, and categories marked irregular, are set aside here before day to day.")
+                        .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
                 }
-                .padding(.vertical, 9)
-                .overlay(alignment: .bottom) { Hairline() }
-            }
-            ForEach(shown) { pot in potRow(pot, month: b.month) }
-            if pots.count > 4 {
-                LinkButton(title: potsOpen ? "Fewer" : "All \(pots.count) pots") {
-                    withAnimation(.easeOut(duration: 0.15)) { potsOpen.toggle() }
+                ForEach(Array(b.savings.enumerated()), id: \.element.id) { i, s in
+                    savingsRow(s).separated(i > 0)
                 }
-                .padding(.top, 8)
+                ForEach(Array(pots.enumerated()), id: \.element.id) { i, pot in
+                    potRow(pot, month: b.month).separated(i > 0 || !b.savings.isEmpty)
+                }
             }
         }
+        .accessibilityElement(children: .contain)
     }
 
+    func savingsRow(_ s: SavingsLine) -> some View {
+        HStack(spacing: 16) {
+            HStack(spacing: 10) {
+                Dot(color: Palette.acc)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(s.name).font(Typo.bodyMedium).foregroundStyle(Palette.ink).lineLimit(1)
+                    Text("\(s.done ? "Moved" : "Moves") \(monthDay(s.date))\(s.toAccountID.map { " to \(store.accountName($0))" } ?? "")")
+                        .font(Typo.secondary).foregroundStyle(Palette.mute).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Color.clear.frame(width: BudgetColumns.bar, height: 1)
+            Text(dollars(s.amount)).font(Typo.body).monospacedDigit().frame(width: BudgetColumns.first, alignment: .trailing)
+                .accessibilityLabel("This month \(dollars(s.amount))")
+            Text("—").font(Typo.body).foregroundStyle(Palette.faint).frame(width: BudgetColumns.second, alignment: .trailing)
+                .accessibilityHidden(true)
+        }
+        .frame(minHeight: 50)
+    }
+
+    /// A pot: its plan this month, which you click to change, and its balance, toward what it's next paid out for.
     func potRow(_ pot: BudgetPot, month: Day) -> some View {
         let color = Palette.group(pot.category.colorKey)
+        let thisMonth = store.data.planned(pot.category, in: month)
         let status: (text: String, warn: Bool) = {
             if pot.balance < 0 { return ("\(dollars(-pot.balance)) more spent than set aside", true) }
+            if pot.balance == 0 && pot.monthly == 0 && thisMonth == 0 && pot.target == nil { return ("Nothing set aside yet", false) }
             guard let due = pot.due, pot.target != nil else { return ("\(dollars(pot.monthly)) a month", false) }
             let when = "Due \(monthDay(due))"
             if pot.short == 0 { return ("\(when) · on track", false) }
@@ -828,34 +782,155 @@ struct BudgetView: View {
             return ("\(when) · \(dollars(pot.short)) short.\(fix)", true)
         }()
         let fraction: Double = pot.target.map { $0 > 0 ? Double(max(pot.balance, 0)) / Double($0) : 0 } ?? 0
-        return Button { planFor = pot.id } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(pot.category.name).font(Typo.body).foregroundStyle(Palette.ink)
-                    Spacer()
-                    Text(dollars(pot.balance)).font(Typo.body).monospacedDigit().foregroundStyle(Palette.ink)
-                    + Text(pot.target.map { " of \(dollars($0))" } ?? "").font(Typo.body).foregroundColor(Palette.mute)
-                }
-                if pot.spentThisMonth > 0 {
-                    Text("\(dollars(pot.spentThisMonth)) spent from it this month").font(Typo.secondary).foregroundStyle(Palette.mute)
-                }
-                Text(status.text).font(Typo.secondary).foregroundStyle(status.warn ? Palette.warn : Palette.mute)
-                    .fixedSize(horizontal: false, vertical: true)
-                if pot.target != nil {
-                    ProgressBar(spent: Cents(fraction * 1000), scheduled: 0, planned: 1000,
-                                color: status.warn ? Palette.warn : color, height: 4)
-                        .padding(.top, 3)
+        var detail = [status.text]
+        if pot.spentThisMonth > 0 { detail.append("\(dollars(pot.spentThisMonth)) spent from it this month") }
+        return HStack(spacing: 16) {
+            HStack(spacing: 10) {
+                Dot(color: color)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(pot.category.name).font(Typo.bodyMedium).foregroundStyle(Palette.ink).lineLimit(1)
+                    Text(detail.joined(separator: " · ")).font(Typo.secondary)
+                        .foregroundStyle(status.warn ? Palette.warn : Palette.mute).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.vertical, 9)
-            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if pot.target != nil {
+                    ProgressBar(spent: Cents(fraction * 1000), scheduled: 0, planned: 1000,
+                                color: status.warn ? Palette.warn : color, height: 6)
+                } else {
+                    Color.clear.frame(height: 1)
+                }
+            }
+            .frame(width: BudgetColumns.bar)
+            PlanButton(amount: thisMonth) { planFor = pot.id }
+                .accessibilityLabel("This month \(dollars(thisMonth))")
+                .help("Change what's set aside for \(pot.category.name) each month")
+                .frame(width: BudgetColumns.first, alignment: .trailing)
+                .popover(isPresented: popover(planForState, pot.id), arrowEdge: .bottom) {
+                    PlanEditor(category: pot.category, month: month, current: thisMonth) { planFor = nil }
+                }
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(dollars(pot.balance)).font(Typo.body).monospacedDigit()
+                    .foregroundStyle(pot.balance < 0 ? Palette.warn : Palette.ink)
+                if let target = pot.target {
+                    Text("of \(dollars(target))").font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
+                }
+            }
+            .frame(width: BudgetColumns.second, alignment: .trailing)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("In the pot \(dollars(pot.balance))\(pot.target.map { " of \(dollars($0))" } ?? "")")
         }
-        .buttonStyle(.plain)
-        .help("Change what's set aside for \(pot.category.name) each month")
-        .overlay(alignment: .bottom) { Hairline() }
-        .popover(isPresented: popover(planForState, pot.id), arrowEdge: .leading) {
-            PlanEditor(category: pot.category, month: month, current: store.data.planned(pot.category, in: month)) { planFor = nil }
+        .frame(minHeight: 50)
+    }
+
+    // MARK: Bills and fixed
+
+    /// The categories your schedule plans: paid this month and still to come. Nothing to plan or cover here. In a month
+    /// that's over, what was counted but not paid shows as not used, so the rows still add up to the strip above.
+    func fixed(_ b: BudgetMonth) -> some View {
+        let rows = BudgetEngine.fixedRows(store.data, projection: store.projection, in: b)
+        let bills = BudgetEngine.fixedPayments(store.data, projection: store.projection, in: b)
+        let paid = bills.filter(\.isPaid).count
+        let over = BudgetEngine.billsOver(store.data, month: b.month, categories: b.fixedCategories)
+        let ids = Set(rows.map(\.id))
+        let unplaced = over.filter { o in o.categoryID.map { !ids.contains($0) } ?? true }
+        let finished = store.today > b.month.lastOfMonth
+        return VStack(alignment: .leading, spacing: 10) {
+            BudgetSectionTitle(title: BudgetKind.fixed.label,
+                               subtitle: "Already spoken for. Your schedule sets these, so there's nothing to plan.") {
+                if !bills.isEmpty {
+                    Text("\(paid) of \(bills.count) paid").font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
+                }
+            }
+            VStack(spacing: 0) {
+                BudgetColumnHeaders(bar: "", first: "Paid", second: finished ? "Not used" : "To come")
+                if rows.isEmpty {
+                    Text("Nothing scheduled with a category this month. Bills you schedule plan themselves here.")
+                        .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
+                }
+                ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+                    VStack(alignment: .leading, spacing: 0) {
+                        fixedRow(r, finished: finished)
+                        let tags = over.filter { $0.categoryID == r.id }
+                        if !tags.isEmpty { overTags(tags).padding(.leading, 18).padding(.bottom, 8) }
+                        if expanded.contains(r.id) {
+                            BudgetEntriesList(month: b.month, categories: [r.id], trailingInset: 0)
+                        }
+                    }
+                    .separated(i > 0)
+                }
+                if !unplaced.isEmpty { overTags(unplaced).padding(.vertical, 8).separated(!rows.isEmpty) }
+            }
         }
+        .accessibilityElement(children: .contain)
+    }
+
+    func fixedRow(_ r: BudgetFixedRow, finished: Bool) -> some View {
+        let n = r.node
+        var detail: [String] = []
+        switch r.setBy {
+        case .auto(let a): detail.append(a.setBy)
+        case .movedByYou: detail.append("Moved here by you")
+        case .payments(let count): detail.append(count == 1 ? "Set by its payment" : "Set by its payments")
+        case .ownPlan: detail.append("Planned at \(dollars(n.ownPlanned))")
+        }
+        if let next = r.next { detail.append("next \(monthDay(next))") }
+        let open = expanded.contains(n.id)
+        return HStack(spacing: 16) {
+            Button { toggle(n.id) } label: {
+                HStack(spacing: 10) {
+                    Dot(color: groupColor(n.category))
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 5) {
+                            Text(r.path).font(Typo.bodyMedium).foregroundStyle(Palette.ink).lineLimit(1)
+                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.faint)
+                                .rotationEffect(.degrees(open ? 90 : 0))
+                        }
+                        Text(detail.joined(separator: " · ")).font(Typo.secondary).foregroundStyle(Palette.mute)
+                            .monospacedDigit().lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(open ? "Hide the payments behind \(n.category.name)" : "Show the payments behind \(n.category.name) this month")
+            HStack {
+                // A category you moved can go back, even one its bills or the mortgage would plan anyway.
+                if n.category.budgetKind == .fixed {
+                    LinkButton(title: "Move back") {
+                        store.change("\(n.category.name) is back where Financy puts it.") { $0.setBudgetKind(n.id, nil) }
+                    }
+                    .help("Put \(n.category.name) back where Financy puts it")
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(width: BudgetColumns.bar)
+            Text(r.paid == 0 ? "—" : dollars(r.paid)).font(Typo.body).monospacedDigit()
+                .foregroundStyle(r.paid == 0 ? Palette.faint : Palette.ink).frame(width: BudgetColumns.first, alignment: .trailing)
+                .accessibilityLabel("Paid \(dollars(r.paid))")
+            Text(r.toCome == 0 ? "—" : Money.format(r.toCome, decimals: false)).font(Typo.body).monospacedDigit()
+                .foregroundStyle(r.toCome == 0 || finished ? Palette.faint : Palette.ink)
+                .frame(width: BudgetColumns.second, alignment: .trailing)
+                .accessibilityLabel("\(finished ? "Not used" : "To come") \(Money.format(r.toCome, decimals: false))")
+        }
+        .frame(minHeight: 50)
+    }
+
+    /// Bills that came in over what the schedule had them at: up to three, then how many more.
+    func overTags(_ over: [BillOverrun]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(over.prefix(3)) { o in
+                Tag(text: "\(o.name) came in \(dollars(o.over)) over its estimate", tone: .warn)
+                    .help("Paid \(dollars(o.paid)) on the bill due \(monthDay(o.due)), scheduled at \(dollars(o.expected))")
+            }
+            if over.count > 3 {
+                Text("\(over.count - 3) more came in over their estimates").font(Typo.secondary).foregroundStyle(Palette.warn)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder var unfiledCard: some View {
@@ -986,5 +1061,51 @@ struct BudgetEntriesList: View {
             }
         }
         .padding(.leading, 18).padding(.trailing, trailingInset).padding(.bottom, 10)
+    }
+}
+
+/// The Budget's columns, the same in every section so the figures line up.
+enum BudgetColumns {
+    static let bar: CGFloat = 180
+    static let first: CGFloat = 80
+    static let second: CGFloat = 110
+}
+
+/// A section's title on the Budget, read out as a heading, with what the section is for.
+struct BudgetSectionTitle<Trailing: View>: View {
+    var title: String
+    var subtitle: String
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(Typo.section).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                Text(subtitle).font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            trailing
+        }
+    }
+}
+
+/// A section's column headings: the name, then the bar's column and the two figures. Hidden from VoiceOver, which
+/// reads each figure with its own label.
+struct BudgetColumnHeaders: View {
+    var name = "Category"
+    var bar: String
+    var first: String
+    var second: String
+
+    var body: some View {
+        HStack(spacing: 16) {
+            ColumnHeader(text: name)
+            ColumnHeader(text: bar).frame(width: BudgetColumns.bar)
+            ColumnHeader(text: first, alignment: .trailing).frame(width: BudgetColumns.first)
+            ColumnHeader(text: second, alignment: .trailing).frame(width: BudgetColumns.second)
+        }
+        .padding(.bottom, 8)
+        .overlay(alignment: .bottom) { Hairline() }
+        .accessibilityHidden(true)
     }
 }
