@@ -153,6 +153,7 @@ run("MostlyDepositsChecks.balanceSettlesTheSign") { try MostlyDepositsChecks().b
 run("MostlyDepositsChecks.withoutABalanceItAsks") { try MostlyDepositsChecks().withoutABalanceItAsks() }
 run("MostlyDepositsChecks.cardFileIsNotSettledByItsBalance") { try MostlyDepositsChecks().cardFileIsNotSettledByItsBalance() }
 run("MostlyDepositsChecks.balanceThatFitsBothWaysAsks") { try MostlyDepositsChecks().balanceThatFitsBothWaysAsks() }
+run("MostlyDepositsChecks.savingsLayoutStaysWithSavings") { try MostlyDepositsChecks().savingsLayoutStaysWithSavings() }
 run("ImportAfterSetupChecks.fileNameSaysTheKind") { try ImportAfterSetupChecks().fileNameSaysTheKind() }
 run("ImportAfterSetupChecks.secondAccountWithTheSameHeadings") { try ImportAfterSetupChecks().secondAccountWithTheSameHeadings() }
 run("ImportAfterSetupChecks.secondAccountFillsAnEmptyOne") { try ImportAfterSetupChecks().secondAccountFillsAnEmptyOne() }

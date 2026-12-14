@@ -83,4 +83,20 @@ struct MostlyDepositsChecks {
         do { _ = try asked.importStatement(text, fileName: "savings.csv", today: today); expect(false, "read") }
         catch ImportError.whichWayIn {} catch { expect(false, "\(error)") }
     }
+
+    /// Savings' file, read by its balance, keeps its layout with Savings. The Visa's file, laid out the same way,
+    /// isn't read with it: it's still asked about, and answered, its charges are money out.
+    func savingsLayoutStaysWithSavings() throws {
+        var (d, savings, card) = household()
+        _ = try d.importStatement(savingsFile(balance: true), fileName: "savings.csv", today: today)
+        expect(d.account(savings.id)?.csvMapping?.amountFlipped == false, "kept with Savings")
+        let visa = savingsFile(balance: true).replacingOccurrences(of: "000-4441", with: "****9876")
+            .replacingOccurrences(of: "DEPOSIT PAYROLL", with: "CORNER GROCER")
+        var asked = d
+        do { _ = try asked.importStatement(visa, fileName: "visa.csv", today: today); expect(false, "read") }
+        catch ImportError.whichWayIn {} catch { expect(false, "\(error)") }
+        _ = try d.importStatement(visa, fileName: "visa.csv", today: today, positiveIsMoneyIn: false)
+        expect(amounts(d, card) == [-50_000, -50_000, -210, 10_000], "\(amounts(d, card))")
+        expect(d.account(card.id)?.csvMapping?.amountFlipped == true, "the Visa keeps its own")
+    }
 }

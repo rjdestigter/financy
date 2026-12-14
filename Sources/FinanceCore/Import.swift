@@ -130,8 +130,15 @@ public enum BankFormats {
             fits.append((account, mapping, rows))
         }
         // A layout that reads the account from the file comes first: what the file says about whose rows these
-        // are counts for more than which account a layout happens to be kept with.
-        if let named = fits.first(where: { $0.mapping.account != nil }) { return named.rows }
+        // are counts for more than which account a layout happens to be kept with. It isn't used for another
+        // account's rows alone: that account's file may count its amounts the other way.
+        func forItsAccount(_ fit: (account: Account, mapping: CSVMapping, rows: [ParsedRow])) -> Bool {
+            let owners = Importer.owners(of: fit.rows, among: accounts)
+            let reached = Set(fit.rows.compactMap { owners[$0.accountText] })
+            return reached.isEmpty || reached.contains(fit.account.id)
+        }
+        if let named = fits.first(where: { $0.mapping.account != nil && forItsAccount($0) }) { return named.rows }
+        fits.removeAll { $0.mapping.account != nil }
         guard let one = fits.first else { return nil }
         guard fits.count == 1 else { throw ImportError.severalAccounts(fits.map(\.account.name)) }
         return one.rows.map { var row = $0; row.accountID = one.account.id; return row }
