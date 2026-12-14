@@ -79,8 +79,8 @@ use: an archived one is like one the app doesn't have.
   charged (per unit, per day, both, the same each bill, or tax), and its first bill, from which the rates are
   worked out. `frequency` is `monthly` (the default), or `quarterly`, `semiannual` or `yearly` for a bill paid for a
   term, such as insurance; those take `paymentDate`, the first payment, instead of `paymentDay`. On such a biller a
-  bill is paid by the first payment on or after the start of its term (or its date, when it doesn't say), give or
-  take a week; a line the same each bill is the same each term, taken from the latest term, and a bill for part of a
+  bill for a whole term is paid by the payment nearest the start of its term, within half a term (otherwise, the
+  first on or after its date); a line the same each bill is the same each term, taken from the latest term, and a bill for part of a
   term is scaled to a whole one (`Sources/FinanceCore/BillTerms.swift`).
 - `list_receipts` and `remove_receipt`. Two receipts alike in store, date and total are told apart by `time`.
 - `add_statement`: a bank or credit card statement the assistant read, usually a PDF: the account (its name,

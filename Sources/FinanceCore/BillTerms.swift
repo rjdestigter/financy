@@ -44,41 +44,53 @@ extension RecurringRule {
     /// Paid once for a term of more than a month.
     public var paysForATerm: Bool { schedule.recurrence.paysForATerm }
 
-    /// The payment date each bill is paid by. A bill is paid by the first payment on or after its statement date;
-    /// one for a term, that says when the term starts, by the first payment on or after that day, give or take
-    /// `termSlackDays` (a payment taken a few days before the term starts pays for it). When two bills fall on one
-    /// payment, the later bill wins, unless `laterWins` is false: then every bill has its payment.
+    /// The payment date each bill is paid by (`paidDay`). When two bills fall on one payment, the later bill wins,
+    /// unless `laterWins` is false: then every bill has its payment.
     public func billPaymentDays(calendar cal: BusinessCalendar, laterWins: Bool = true) -> [UUID: Day] {
         let bs = (bills ?? []).sorted { $0.date < $1.date }
         guard let first = bs.first, let last = bs.last else { return [:] }
         let term = paysForATerm
-        let months = schedule.recurrence.monthsApart ?? 1
-        // A term's payment can be a whole term from its statement date, either way.
-        let reach = term ? months * 31 + 10 : 40
         let earliest = bs.map { term ? min($0.date, $0.from ?? $0.date) : $0.date }.min() ?? first.date
         let latest = bs.map { term ? max($0.date, $0.from ?? $0.date) : $0.date }.max() ?? last.date
-        var s = schedule
-        // A monthly item's earlier bills can come before it was set up; a term's payments are the ones it has.
-        if !term { s.start = min(s.start, earliest.adding(days: -reach)) }
-        s.end = .never
-        let nominals = s.occurrences(from: min(s.start, earliest.adding(days: -reach)), through: latest.adding(days: max(120, reach)), calendar: cal)
-            .map(\.nominal).sorted()
+        let nominals = paymentDays(around: earliest, through: latest, calendar: cal)
         var out: [UUID: Day] = [:]
         var taken: [Day: UUID] = [:]
         for b in bs {
-            let n: Day?
-            if term, let from = b.from {
-                n = nominals.first { $0 >= from.adding(days: -Self.termSlackDays) }
-            } else {
-                n = nominals.first { $0 >= b.date }
-            }
-            guard let n else { continue }
+            guard let n = paidDay(b.date, from: b.from, wholeTerm: coversWholeTerm(b), among: nominals) else { continue }
             if laterWins, let earlier = taken[n] { out[earlier] = nil }
             out[b.id] = n
             taken[n] = b.id
         }
         return out
     }
+
+    /// The scheduled dates, sorted, a bill from `earliest` to `latest` could be paid by. A monthly item's earlier bills
+    /// can come before it was set up; a term's payments are the ones its schedule has.
+    func paymentDays(around earliest: Day, through latest: Day, calendar cal: BusinessCalendar) -> [Day] {
+        let term = paysForATerm
+        // A term's payment can be a whole term from its statement date, either way.
+        let reach = term ? (schedule.recurrence.monthsApart ?? 12) * 31 + 10 : 40
+        var s = schedule
+        if !term { s.start = min(s.start, earliest.adding(days: -reach)) }
+        s.end = .never
+        return s.nominalDates(through: latest.adding(days: max(120, reach)), calendar: cal).filter { $0 >= earliest.adding(days: -reach) }
+    }
+
+    /// The scheduled date a bill pays, among `nominals` (sorted): the first on or after its statement date. A bill for a
+    /// whole term of an item paid for a term pays the one nearest the day its term starts, within half a term: a
+    /// payment taken a little before the term, a bill issued after it starts, and payments a renewal moved all find
+    /// their own. Matched by scheduled date, before any move past a weekend.
+    func paidDay(_ date: Day, from: Day?, wholeTerm: Bool, among nominals: [Day]) -> Day? {
+        if paysForATerm, wholeTerm, let from,
+           let n = nominals.min(by: { abs($0.days(until: from)) < abs($1.days(until: from)) }),
+           abs(n.days(until: from)) <= halfTermDays {
+            return n
+        }
+        return nominals.first { $0 >= date }
+    }
+
+    /// Half the days between its payments, at most: how far a term's date can be from its payment.
+    var halfTermDays: Int { (schedule.recurrence.monthsApart ?? 12) * 31 / 2 }
 
     /// The schedule with its term's payment moved to the day a term starts, from a bill that says when that is: a
     /// renewal that starts on another day. Nil when the schedule already has a payment that day, or for an item paid
@@ -88,30 +100,30 @@ extension RecurringRule {
         var s = schedule
         s.start = min(s.start, from)
         s.end = .never
-        if s.occurrences(from: from.adding(days: -7), through: from.adding(days: 7), calendar: cal).contains(where: { $0.nominal == from }) { return nil }
+        if s.nominalDates(through: from.adding(days: 7), calendar: cal).contains(from) { return nil }
         var moved = schedule
         switch schedule.recurrence {
         case .yearly: moved.recurrence = .yearly(month: from.month, .day(from.day))
         case .everyMonths(let m, _): moved.recurrence = .everyMonths(months: m, anchor: from)
         default: return nil
         }
-        // Back far enough that the new date's payment in the first term stays when the renewal moves it earlier (15 Sep
-        // to 10 Sep keeps 10 Sep that first year), but not so far that a term before it appears.
-        let halfTerm = (schedule.recurrence.monthsApart ?? 12) * 31 / 2
-        moved.start = min(from, schedule.start.adding(days: -halfTerm))
+        // Back far enough from its first payment that the new date's payment in that term stays when a renewal moves it
+        // earlier, but not so far that a term before it appears. From the first payment, not the start, so moving it
+        // again doesn't reach back further each time.
+        var first = schedule
+        first.end = .never
+        let firstPayment = first.nominalDates(through: max(from, schedule.start).adding(days: (schedule.recurrence.monthsApart ?? 12) * 31 + 7), calendar: cal).first
+        moved.start = min(from, (firstPayment ?? schedule.start).adding(days: -halfTermDays))
         return moved
     }
 
-    /// The day of the payment after the one a bill for a term pays: the next bill's, for its estimate. The bill pays the
-    /// first payment on or after its term's start (give or take `termSlackDays`), or its date without one.
-    public func nextBillDay(after date: Day, from: Day?, calendar cal: BusinessCalendar) -> Day? {
-        let months = schedule.recurrence.monthsApart ?? 12
-        let key = from.map { $0.adding(days: -Self.termSlackDays) } ?? date
-        var s = schedule
-        s.end = .never
-        guard let pays = s.occurrences(from: key, through: key.adding(months: months).adding(days: 14), calendar: cal)
-            .first(where: { $0.nominal >= key })?.nominal else { return nil }
-        return payment(after: pays, calendar: cal)?.due
+    /// The day of the payment after the one a bill pays: the next bill's, for its estimate. Found by scheduled date, the
+    /// way the bill's own payment is (`paidDay`).
+    public func nextBillDay(after date: Day, from: Day?, wholeTerm: Bool, calendar cal: BusinessCalendar) -> Day? {
+        let around = min(date, from ?? date), latest = max(date, from ?? date)
+        let nominals = paymentDays(around: around, through: latest.adding(months: schedule.recurrence.monthsApart ?? 12), calendar: cal)
+        guard let pays = paidDay(date, from: from, wholeTerm: wholeTerm, among: nominals) else { return nil }
+        return nominals.first { $0 > pays }
     }
 
     /// The payment after the one due on `nominal`, by its scheduled date: a payment moved past a weekend isn't found

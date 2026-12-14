@@ -413,7 +413,8 @@ extension AppData {
     func nextEstimate(_ rule: UUID, after b: BillFile) -> Cents? {
         guard let r = rules.first(where: { $0.id == rule }), let t = r.bill else { return nil }
         let day = r.paysForATerm
-            ? r.nextBillDay(after: b.date, from: b.from, calendar: BusinessCalendar(years: (b.date.year - 1)...(b.date.year + 3), settings: settings))
+            ? r.nextBillDay(after: b.date, from: b.from, wholeTerm: r.coversWholeTerm(Bill(date: b.date, from: b.from, to: b.to)),
+                            calendar: BusinessCalendar(years: (b.date.year - 1)...(b.date.year + 3), settings: settings))
             : nil
         return t.estimate(on: day ?? b.date.adding(months: 1)).reduce(0) { $0 + $1.amount }
     }

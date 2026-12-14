@@ -383,7 +383,7 @@ extension AppData {
         // Only a bill for a whole term says when terms start: one for a change part way through doesn't.
         if let today, let from = bill.from, rules[i].bills?.last?.id == bill.id, rules[i].coversWholeTerm(bill),
            let moved = rules[i].termSchedule(startingOn: from, calendar: BusinessCalendar(years: (from.year - 1)...(from.year + 1), settings: settings)) {
-            changeSchedule(of: rule, to: moved, today: today)
+            changeSchedule(of: rule, to: moved, today: today, nearest: true)
         }
         refreshBillEstimates()
         return applyBillToPayment(bill.id, rule: rule)
