@@ -19,8 +19,6 @@ import FinanceCore
 /// Not here: closing a month (`closeMonth`) and covering into a past month change that month on purpose, and moving a
 /// category to another part of the Budget (`setBudgetKind`) isn't a plan.
 ///
-/// Known difference, pinned as it is today: a plan from a later month, then a lower one from this month (#178).
-///
 /// Rules already pinned elsewhere, so not copied here: what one plan change does to this month and later
 /// (`BudgetPlanChecks`, `SettingsPlanChecks`, `ClearBudgetChecks`), and a lowered plan keeping its category day to day
 /// in this month (#126, `SettingsPlanChecks.dayToDayStaysDayToDay`).
@@ -367,19 +365,80 @@ struct ClosedMonthChecks {
         expect(budget(h.data, dec).allNodes.first { $0.id == h.phone }?.kind == .dayToDay, "Day to day in December")
     }
 
-    /// Known difference, see #178: Phone planned at $200 from January, then at $70 from December. December, judged on
-    /// the $200, is day to day, so the $70 keeps Phone there, and that one placement covers every month: September to
-    /// November move Phone to Day to day with no plan. Pinned as it is today: when it's fixed, this check changes.
-    func knownDifferenceLaterPlanThenLower() {
-        let got = movedBy { h in
+    /// #178: Phone planned at $200 from January, then at $70 from December. December, judged on the $200, is day to
+    /// day, so the $70 keeps Phone there, from December on: September to November stay as they were, Phone under
+    /// Bills and fixed at $80. December and January show it under Day to day.
+    func laterPlanThenLowerKeepsClosedMonths() {
+        func steps(_ h: inout Household) {
             h.data.setPlan(h.phone, to: 20_000, month: Day(2027, 1, 1), onlyThisMonth: false)
             h.data.setPlan(h.phone, to: 7_000, month: dec, onlyThisMonth: false)
         }
-        let want = [(sep, 76_000), (oct, 97_000), (nov, 100_000)].flatMap { m, yours in
-            ["\(m) Phone: Bills and fixed, now Day to day", "\(m) Phone: planned 8000, now 0",
-             "\(m) yours to spend: \(yours), now \(yours + 8_000)"]
+        let got = movedBy { steps(&$0) }
+        expect(got == [], "\(got)")
+        var h = household()
+        steps(&h)
+        let kinds = [dec, Day(2027, 1, 1)].map { budget(h.data, $0).allNodes.first { $0.id == h.phone }?.kind }
+        expect(kinds == [.dayToDay, .dayToDay], "December and January: \(kinds)")
+        expect(h.data.categories.first { $0.id == h.phone }?.budgetKindSince == "2026-12", "kept from December")
+    }
+
+    /// A file saved without the month a kept placement starts from (an older app drops it) reads as before: the
+    /// placement holds for every month, so September shows Phone under Day to day, as it did before #178.
+    func keptPlacementWithoutItsMonth() throws {
+        var h = household()
+        h.data.setPlan(h.phone, to: 20_000, month: Day(2027, 1, 1), onlyThisMonth: false)
+        h.data.setPlan(h.phone, to: 7_000, month: dec, onlyThisMonth: false)
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(h.data)) as? [String: Any] ?? [:]
+        let phone = h.phone.uuidString
+        json["categories"] = (json["categories"] as? [[String: Any]] ?? []).map { c in
+            var c = c
+            if c["id"] as? String == phone { expect(c["budgetKindSince"] as? String == "2026-12", "saved"); c["budgetKindSince"] = nil }
+            return c
         }
-        expect(got == want, "\(got)")
+        let old = try JSONDecoder().decode(AppData.self, from: JSONSerialization.data(withJSONObject: json))
+        let kinds = [sep, dec].map { budget(old, $0).allNodes.first { $0.id == h.phone }?.kind }
+        expect(kinds == [.dayToDay, .dayToDay], "every month: \(kinds)")
+    }
+
+    /// Gym lowered to $70 from January, then to $50 from December: kept day to day from December, the earlier month,
+    /// so December stays there once it's past (judged on its own month in January), not moved to Bills and fixed.
+    func earlierLowerPlanKeepsFromThen() {
+        var h = household()
+        h.data.setPlan(h.gym, to: 7_000, month: Day(2027, 1, 1), onlyThisMonth: false)
+        expect(h.data.categories.first { $0.id == h.gym }?.budgetKindSince == "2027-01", "kept from January")
+        h.data.setPlan(h.gym, to: 5_000, month: dec, onlyThisMonth: false)
+        let gym = h.data.categories.first { $0.id == h.gym }!
+        expect(gym.budgetKindSince == "2026-12", "kept from December: \(String(describing: gym.budgetKindSince))")
+        expect(h.data.budgetKind(gym, auto: false, regularMonthly: 6_000, in: dec) == .dayToDay, "December, once it's past")
+        expect(h.data.budgetKind(gym, auto: false, regularMonthly: 6_000, in: nov) == .dayToDay, "November, on its $100")
+    }
+
+    /// Phone inside Home, kept day to day from December as above, then Build your budget plans Home from December as
+    /// a whole: Phone keeps its start month, so September to November still show it under Bills and fixed at $80.
+    func buildYourBudgetKeepsTheStartMonth() {
+        var h = household()
+        if let i = h.data.categories.firstIndex(where: { $0.id == h.phone }) { h.data.categories[i].parentID = h.home }
+        let before = seenPast(h.data)
+        h.data.setPlan(h.phone, to: 20_000, month: Day(2027, 1, 1), onlyThisMonth: false)
+        h.data.setPlan(h.phone, to: 7_000, month: dec, onlyThisMonth: false)
+        let home = BudgetEngine.suggestions(h.data, projection: forecast(h.data), month: dec).first { $0.id == h.home }
+        expect(home?.covers.contains(h.phone) == true, "Home's suggestion covers Phone: \(String(describing: home?.covers))")
+        if let home { BudgetEngine.apply([(home, 35_000)], cushion: 0, from: dec, to: &h.data) }
+        expect(h.data.category(h.phone)?.budgetKindSince == "2026-12", "\(String(describing: h.data.category(h.phone)?.budgetKindSince))")
+        let got = moved(before, seenPast(h.data), names: h.data)
+        expect(got == [], "\(got)")
+    }
+
+    /// Moved under Day to day yourself after the app kept it there, Phone shows there in every month, closed ones too:
+    /// your own move has no start month.
+    func movedYourselfCoversEveryMonth() {
+        var h = household()
+        h.data.setPlan(h.phone, to: 20_000, month: Day(2027, 1, 1), onlyThisMonth: false)
+        h.data.setPlan(h.phone, to: 7_000, month: dec, onlyThisMonth: false)
+        h.data.setBudgetKind(h.phone, .dayToDay)
+        expect(h.data.categories.first { $0.id == h.phone }?.budgetKindSince == nil, "no start month")
+        let kinds = (past + [dec]).map { budget(h.data, $0).allNodes.first { $0.id == h.phone }?.kind }
+        expect(kinds.allSatisfy { $0 == .dayToDay }, "\(kinds)")
     }
 
     /// The other way (#170): Gym lowered to $70 from December stays day to day because it's kept there (#126). Undone

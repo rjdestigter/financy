@@ -125,7 +125,8 @@ struct AssistantToolChecks {
             Call(tool: "edit_transaction", args: ["payee": "Indigo", "date": "2026-12-06", "newPayee": "Indigo Books"],
                  needs: .acting, readOnly: false),
             Call(tool: "add_payee_rule", args: ["contains": ["northside market"], "category": "Food › Groceries"],
-                 needs: .acting, readOnly: false)
+                 needs: .acting, readOnly: false),
+            Call(tool: "manage_category", args: ["action": "add", "category": "Pets", "under": "Home"], needs: .acting, readOnly: false)
         ]
     }
 

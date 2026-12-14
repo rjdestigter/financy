@@ -48,7 +48,8 @@ struct ActChecks {
             ("close_budget_month", ["to": "nextMonth"]),
             ("update_mortgage", ["termName": "6-year fixed"]),
             ("edit_transaction", ["id": t.id.uuidString, "newPayee": "Plumber"]),
-            ("add_payee_rule", ["contains": ["northside market"], "category": d.path(of: cat.id)])]
+            ("add_payee_rule", ["contains": ["northside market"], "category": d.path(of: cat.id)]),
+            ("manage_category", ["action": "add", "category": "Pets"])]
         expect(Set(calls.map(\.0)) == AssistantTools.actions, "every action is covered")
         let before = try JSONEncoder().encode(d.transactions.map(\.id))
         for (tool, args) in calls {

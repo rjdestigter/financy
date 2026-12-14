@@ -516,13 +516,18 @@ struct BuildBudgetSheet: View {
         let total = current.values.reduce(0, +) + cushionNow
         let fixedCount = b.allNodes.filter { $0.kind == .fixed && $0.hasOwnActivity }.count
         let end = BudgetEngine.historyEnd(before: month, today: store.projection.today)
-        let from = end.adding(months: -3), to = end.adding(months: -1)
+        // From the first full month when records start part way through one (#208); with no records, nothing.
+        let back = end.adding(months: -BudgetEngine.suggestionMonths)
+        let from = BudgetEngine.historyStart(store.data, end: end).map { max(back, $0) } ?? end, to = end.adding(months: -1)
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Build my budget").font(Typo.secondary).foregroundStyle(Palette.mute)
                     Text("Here's a budget from what you already spend").font(Typo.hero)
-                    Text("From \(from.monthName) to \(to.monthName) in your statements. Only the day-to-day amounts need a look.")
+                    let span = from < to ? "From \(from.monthName) to \(to.monthName) in your statements."
+                        : from == to ? "From your \(to.monthName) statements."
+                        : "Your statements don't cover a finished month yet, so there's nothing to suggest from."
+                    Text(span + " Only the day-to-day amounts need a look.")
                         .font(Typo.body).foregroundStyle(Palette.mute)
                 }
                 StatStrip {
