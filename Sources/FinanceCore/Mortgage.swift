@@ -340,11 +340,24 @@ public struct MortgageSplitter: Sendable {
         //    With X owed after the month's last extra: X = after + payment − tax − interest, and
         //    interest = rate × (X × days + Σ extra × days from the month's start to it).
         let rate = m.dailyRate
-        // Each payment by the day it's paid and the date it's due: two due on different dates can be paid one day.
-        let occurrences = m.paymentSchedule.occurrences(from: day.adding(months: -2), through: m.balanceDate, calendar: cal)
+        // Each payment by the day it's paid and the date it's due: two due on different dates can be paid one day. One
+        // recorded by the balance date is on the day it went through, at what it took; the rest are on the schedule.
+        let recorded = paidRegular.filter { $0.paid.date <= m.balanceDate }.sorted { $0.paid.date < $1.paid.date }
+        var turns: [Day: Int] = [:]
+        let placed = m.paymentSchedule.occurrences(from: day.adding(months: -2), through: m.balanceDate.adding(months: 1), calendar: cal)
             .sorted { ($0.actual, $0.nominal) < ($1.actual, $1.nominal) }
-        let regular = occurrences.map(\.actual), due = occurrences.map(\.nominal)
-        guard var i = regular.lastIndex(where: { $0 <= m.balanceDate }), due.contains(nominal) else { return make(0) }
+            .map { o -> (day: Day, nominal: Day, turn: Int, paid: Paid?) in
+                let turn = turns[o.nominal, default: 0]
+                turns[o.nominal] = turn + 1
+                let paid = recorded.filter { $0.nominal == o.nominal }.dropFirst(turn).first?.paid
+                return (paid?.date ?? o.actual, o.nominal, turn, paid)
+            }
+            .filter { $0.day <= m.balanceDate }
+            .sorted { ($0.day, $0.nominal, $0.turn) < ($1.day, $1.nominal, $1.turn) }
+        let regular = placed.map(\.day), due = placed.map(\.nominal)
+        let ofThis = due.indices.filter { due[$0] == nominal }
+        guard var i = regular.indices.last, !ofThis.isEmpty else { return make(0) }
+        let mine = ofThis[min(turn, ofThis.count) - 1]
         // Each extra payment as it went through by the balance date when recorded (one due later too), as planned if
         // not (or only after). A plan switched off only stops the planned ones: what was recorded went through.
         var extras: [Extra] = []
@@ -367,13 +380,13 @@ public struct MortgageSplitter: Sendable {
         func extrasIn(after a: Day, through b: Day) -> [Extra] { extras.filter { $0.day > a && $0.day <= b } }
         func total(_ ex: [Extra]) -> Double { Double(ex.reduce(0) { $0 + $1.amount }) }
         var after = Double(m.balance) + total(extrasIn(after: regular[i], through: m.balanceDate))
-        var took: [Int: Cents] = [:]
-        if m.balance == 0, extras.contains(where: { $0.day >= day }) {
+        var took = Dictionary(uniqueKeysWithValues: placed.indices.compactMap { k in placed[k].paid.map { (k, $0.amount) } })
+        if m.balance == 0, extras.contains(where: { $0.day >= regular[mine] }) {
             // Nothing owed after an extra payment that paid it off says nothing of what was owed before: start from what
             // the latest recorded one took, on the day it went through, the interest since the last regular payment in it.
-            let recorded = extras.indices.filter { extras[$0].paid.map { $0.date >= day } ?? false }
-            guard let off = recorded.max(by: { extras[$0].paid!.date < extras[$1].paid!.date }), let paid = extras[off].paid,
-                  let last = regular.lastIndex(where: { $0 <= paid.date }), regular[last] >= day else { return nil }
+            let paidExtra = extras.indices.filter { extras[$0].paid.map { $0.date >= regular[mine] } ?? false }
+            guard let off = paidExtra.max(by: { extras[$0].paid!.date < extras[$1].paid!.date }), let paid = extras[off].paid,
+                  let last = regular.lastIndex(where: { $0 <= paid.date }), last >= mine else { return nil }
             extras.remove(at: off)
             // Others between the last regular payment and it, that day's too, lowered what it paid off.
             let between = extrasIn(after: regular[last], through: paid.date)
@@ -395,7 +408,7 @@ public struct MortgageSplitter: Sendable {
             let turnPaid = paidOff.filter { $0.nominal == payoff.nominal && $0.paid.date <= payoff.paid.date }.count
             guard !ofDue.isEmpty else { return nil }
             let last = ofDue[min(turnPaid, ofDue.count) - 1]
-            guard regular[last] >= day else { return nil }
+            guard last >= mine else { return nil }
             after = 0
             i = last
             took[last] = payoff.paid.amount
