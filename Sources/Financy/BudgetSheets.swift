@@ -98,7 +98,7 @@ struct PlanEditor: View {
     /// estimates, so planning less, or taking a category out, doesn't lower it.
     @ViewBuilder func estimateLine(_ b: BudgetMonth) -> some View {
         let estimate = month >= store.today.firstOfMonth
-            ? BudgetEngine.spendingEstimate(store.data, projection: store.projection, budget: b, today: store.today) : 0
+            ? BudgetEngine.spendingEstimate(store.data, projection: store.projection, budget: b, today: store.today, in: month) : 0
         let after = b.dayToDayPlanned - current + amount
         // A month planned at nothing on purpose spends nothing in the forecast, not the estimate.
         let key = AppData.monthKey(month)

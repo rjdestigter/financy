@@ -793,6 +793,8 @@ run("SettlementChecks.replay4") { SettlementChecks().replay(part: 4) }
 run("NoCategoryScheduledChecks.fixedPaymentCounts") { NoCategoryScheduledChecks().fixedPaymentCounts() }
 run("NoCategoryScheduledChecks.paceCountsIt") { NoCategoryScheduledChecks().paceCountsIt() }
 run("NoCategoryScheduledChecks.spendingEstimate") { NoCategoryScheduledChecks().spendingEstimate() }
+run("NoCategoryScheduledChecks.estimateInLaterMonths") { NoCategoryScheduledChecks().estimateInLaterMonths() }
+run("NoCategoryScheduledChecks.estimateInLaterMonthsInvariant") { NoCategoryScheduledChecks().estimateInLaterMonthsInvariant() }
 run("NoCategoryScheduledChecks.notSpending") { NoCategoryScheduledChecks().notSpending() }
 run("NotPlannedYetChecks.partPlanned") { NotPlannedYetChecks().partPlanned() }
 run("NotPlannedYetChecks.coveredByThePlans") { NotPlannedYetChecks().coveredByThePlans() }

@@ -287,11 +287,27 @@ public enum AfterClearing: Hashable, Sendable {
 }
 
 extension BudgetEngine {
-    /// What the spending estimates on Scheduled that the day-to-day plans stand in for come to, a month: what Cash flow
-    /// spends day to day until this month's plans add up to it.
-    public static func spendingEstimate(_ data: AppData, projection p: Projection, budget b: BudgetMonth, today: Day) -> Cents {
-        if let s = p.budgetSpending { return s.estimatePerMonth }
-        return estimatesReplaced(data, budget: b, today: today).reduce(0) { $0 + ($1.perMonth(on: today) ?? 0) }
+    /// What the spending estimates on Scheduled that the day-to-day plans stand in for come to in `month`: what Cash
+    /// flow spends day to day until that month's plans add up to it. A later month counts the ones running then (#333).
+    public static func spendingEstimate(_ data: AppData, projection p: Projection, budget b: BudgetMonth, today: Day,
+                                        in month: Day) -> Cents {
+        let ids = p.budgetSpending.map { Set($0.replaced) }
+        let replaced = ids.map { ids in data.rules.filter { ids.contains($0.id) } } ?? estimatesReplaced(data, budget: b, today: today)
+        guard month.firstOfMonth > today.firstOfMonth else {
+            if let s = p.budgetSpending { return s.estimatePerMonth }
+            return replaced.reduce(0) { $0 + ($1.perMonth(on: today) ?? 0) }
+        }
+        return estimate(data, replaced: replaced, in: month.firstOfMonth, inflation: data.inflationRate)
+    }
+
+    /// What an estimate comes to a month on `d`, grown as it's set to rise, as the forecast grows its payments.
+    static func grownPerMonth(_ r: RecurringRule, on d: Day, inflation: Double) -> Cents {
+        Cents((Double(r.perMonth(on: d) ?? 0) * (r.rises?.factor(on: d, inflation: inflation) ?? 1)).rounded())
+    }
+
+    /// What `replaced` estimates come to in the month starting `m`: only the ones still running then, each grown.
+    static func estimate(_ data: AppData, replaced: [RecurringRule], in m: Day, inflation: Double) -> Cents {
+        replaced.filter { $0.runs(on: m, settings: data.settings) }.reduce(0) { $0 + grownPerMonth($1, on: m, inflation: inflation) }
     }
 
     /// What the forecast spends day to day with `cleared`, data whose day-to-day plans `clearDayToDayPlans` cleared.
