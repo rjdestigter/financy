@@ -28,6 +28,17 @@ final class Store {
     private(set) var freshness: [AccountFreshness]
     /// What the menu bar shows: Budget's figure until payday.
     private(set) var safeToSpend: SafeToSpend
+    /// Overview's payday check-in, until it's done for the latest payday.
+    private(set) var checkIn: PaydayCheckIn?
+    /// The latest payday whose check-in is done. Kept on this Mac for each profile, not in the data file; a test copy
+    /// shares this Mac's settings, so it keeps it in memory only.
+    var checkInHandled: Day? {
+        didSet {
+            if Store.testFile == nil { UserDefaults.standard.set(checkInHandled?.description, forKey: checkInKey) }
+            checkIn = PaydayCheckIn.now(data, projection: projection, today: today, handled: checkInHandled)
+        }
+    }
+    private var checkInKey: String { "checkIn.handledPayDate.\(profile?.id ?? "default")" }
     private(set) var today: Day
     var message: String? {
         didSet { undoAction = nil; lastChange = nil; now.bannerSet(shown: message != nil, wasShown: oldValue != nil) }
@@ -47,9 +58,10 @@ final class Store {
     /// Says what a change that's just been made did, with an Undo that puts the data back as it was `before`. Undo is
     /// offered only until something else changes the data, by the person or not, so it never takes that back too.
     /// `undoNote` is shown under the text for as long as Undo is.
-    func notify(_ text: String, undoingTo before: AppData, undoNote: String? = nil) {
+    func notify(_ text: String, undoingTo before: AppData, undoNote: String? = nil, alsoUndo: (() -> Void)? = nil) {
         notify(undoNote.map { "\(text)\n\($0)" } ?? text) { [weak self] in
             self?.data = before
+            alsoUndo?()
             self?.message = nil
         }
         lastChange = (DataUndo(before: before, after: data), text)
@@ -241,6 +253,10 @@ final class Store {
         self.projection = projection
         self.freshness = freshness
         self.safeToSpend = SafeToSpend.now(loaded, projection: projection, freshness: freshness, today: today)
+        let handled = Store.testFile == nil
+            ? UserDefaults.standard.string(forKey: "checkIn.handledPayDate.\(profile?.id ?? "default")").flatMap { Day(iso: $0) } : nil
+        self.checkInHandled = handled
+        self.checkIn = PaydayCheckIn.now(loaded, projection: projection, today: today, handled: handled)
         if !file.exists { try? file.save(loaded) }
         // Test copies can open on a screen and account: FINANCES_SCREEN=settings FINANCES_ACCOUNT="EQ".
         let env = ProcessInfo.processInfo.environment
@@ -313,6 +329,7 @@ final class Store {
         projection = ProjectionEngine.project(data, today: today)
         freshness = data.freshness(today: today)
         safeToSpend = SafeToSpend.now(data, projection: projection, freshness: freshness, today: today)
+        checkIn = PaydayCheckIn.now(data, projection: projection, today: today, handled: checkInHandled)
         longRangeCache = nil
         rangeCache = [:]
         retirementCache = [:]
@@ -808,6 +825,20 @@ extension Store {
         }
         typing.mark = now
         settingsPlanRun = typing
+    }
+
+    /// Plans the check-in's extra as a transfer today, with Undo, which also brings the check-in back.
+    func moveExtra(_ c: PaydayCheckIn, to: Account) {
+        let before = data, handled = checkInHandled
+        data.planExtraMove(c.extra, from: c.account.id, to: to.id, today: today)
+        checkInHandled = c.payday
+        notify(c.movedBanner(to), undoingTo: before) { [weak self] in self?.checkInHandled = handled }
+    }
+
+    /// Done with this payday's check-in without moving anything: "Leave it", or hidden until the next payday.
+    func finishCheckIn(_ c: PaydayCheckIn, saying: Bool) {
+        checkInHandled = c.payday
+        if saying { notify(c.leftBanner) }
     }
 
     /// Opens Import with the keyboard in its To review queue.
