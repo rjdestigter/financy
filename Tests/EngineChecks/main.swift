@@ -183,6 +183,7 @@ let checkLists: [any CheckList.Type] = [
     RaiseToolChecks.self,
     PlanOverCoveringChecks.self,
     MostlyDepositsChecks.self,
+    CoverItChecks.self,
     BudgetPlanToolChecks.self,
     CoverToolChecks.self,
     EditScheduledItemChecks.self,

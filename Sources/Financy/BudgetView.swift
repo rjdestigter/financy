@@ -560,7 +560,12 @@ struct BudgetView: View {
                 if left < 0 {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text("\(dollars(-left)) over").font(Typo.bodyMedium).foregroundStyle(Palette.warn).monospacedDigit()
-                        if canCover { LinkButton(title: "Cover it") { coverFor = n.id } }
+                        if canCover, e.takesCovering {
+                            LinkButton(title: "Cover it") { coverFor = n.id }
+                        } else if canCover, let auto = n.auto {
+                            Text(auto.setBy).font(Typo.secondary).foregroundStyle(Palette.mute)
+                                .help("\(c.name)'s plan comes from \(auto.from), so covering wouldn't change it.")
+                        }
                     }
                 } else {
                     Text(dollars(left)).font(Typo.body).foregroundStyle(Palette.mute).monospacedDigit()
