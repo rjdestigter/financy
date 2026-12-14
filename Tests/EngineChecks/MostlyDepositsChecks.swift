@@ -1,0 +1,71 @@
+import Foundation
+import FinanceCore
+
+/// A CSV with one column of amounts that are mostly positive could be a savings account's deposits or a card's
+/// charges. Its running balance settles which when its rows go to an account that's here and isn't a debt; otherwise
+/// the import asks, and never guesses. Every payee, number and amount is made up.
+struct MostlyDepositsChecks {
+    let today = Day(2026, 12, 7)
+
+    /// A household that has a savings account ending 4441 and a card ending 9876, both already set up.
+    func household() -> (AppData, savings: Account, card: Account) {
+        var d = ImportAfterSetupChecks().household()
+        let savings = Account(name: "Savings", kind: .savings, balance: 100_000, balanceDate: Day(2026, 11, 1), importKey: "4441")
+        let card = Account(name: "Visa", kind: .creditCard, balance: -50_000, balanceDate: Day(2026, 11, 1), importKey: "9876")
+        d.accounts += [savings, card]
+        return (d, savings, card)
+    }
+
+    /// Three deposits and one withdrawal, with the balance or without it.
+    func savingsFile(balance: Bool) -> String {
+        let rows = [("2026-11-02", "DEPOSIT PAYROLL", "500.00", "1500.00"), ("2026-11-09", "TRANSFER IN", "500.00", "2000.00"),
+                    ("2026-11-16", "ATM WITHDRAWAL", "-100.00", "1900.00"), ("2026-11-23", "INTEREST", "2.10", "1902.10")]
+        let head = balance ? "Date,Description,Amount,Balance,Account" : "Date,Description,Amount,Account"
+        return ([head] + rows.map { r in [r.0, r.1, r.2] + (balance ? [r.3] : []) + ["000-4441"] }.map { $0.joined(separator: ",") })
+            .joined(separator: "\n") + "\n"
+    }
+
+    func amounts(_ d: AppData, _ a: Account) -> [Cents] { d.transactions.filter { $0.accountID == a.id }.map(\.amount).sorted() }
+
+    /// Going to Savings with its balance: the balance rises with the positive amounts, so they're money in. No question.
+    func balanceSettlesTheSign() throws {
+        var (d, savings, _) = household()
+        let taken = try d.importStatement(savingsFile(balance: true), fileName: "savings.csv", today: today)
+        expect(taken.into == ["Savings"], "\(taken.into)")
+        expect(amounts(d, savings) == [-10_000, 210, 50_000, 50_000], "\(amounts(d, savings))")
+    }
+
+    /// Without the balance, the import asks, and nothing changes until it's answered. Each answer reads the amounts
+    /// that way.
+    func withoutABalanceItAsks() throws {
+        let (d, savings, _) = household()
+        var asked = d
+        do { _ = try asked.importStatement(savingsFile(balance: false), fileName: "savings.csv", today: today); expect(false, "read") }
+        catch ImportError.whichWayIn {} catch { expect(false, "\(error)") }
+        expect(asked.transactions == d.transactions && asked.accounts == d.accounts, "nothing changes")
+        for (answer, want) in [(true, [-10_000, 210, 50_000, 50_000]), (false, [-50_000, -50_000, -210, 10_000])] {
+            var answered = d
+            _ = try answered.importStatement(savingsFile(balance: false), fileName: "savings.csv", today: today, positiveIsMoneyIn: answer)
+            expect(amounts(answered, savings) == want, "\(answer): \(amounts(answered, savings))")
+        }
+    }
+
+    /// A card's file is mostly charges, written positive, and its balance rises with them too: for a debt that says
+    /// nothing, so the import asks rather than filing every row backwards. Answered, charges are money out.
+    func cardFileIsNotSettledByItsBalance() throws {
+        let (d, _, card) = household()
+        let text = """
+        Date,Description,Amount,Balance,Account
+        2026-11-02,CORNER GROCER,80.00,580.00,****9876
+        2026-11-05,FUEL STOP,60.00,640.00,****9876
+        2026-11-10,PAYMENT THANK YOU,-500.00,140.00,****9876
+
+        """
+        var asked = d
+        do { _ = try asked.importStatement(text, fileName: "visa.csv", today: today); expect(false, "read") }
+        catch ImportError.whichWayIn {} catch { expect(false, "\(error)") }
+        var answered = d
+        _ = try answered.importStatement(text, fileName: "visa.csv", today: today, positiveIsMoneyIn: false)
+        expect(amounts(answered, card) == [-8_000, -6_000, 50_000], "\(amounts(answered, card))")
+    }
+}

@@ -52,16 +52,16 @@ struct ImportAfterSetupChecks {
         expect(data.accounts.count == 3 && data.account(made.id)?.balance == 159_023, "\(data.accounts.map(\.name))")
     }
 
-    /// #199: a CSV whose layout can't be worked out for certain is refused with setup's words, and nothing in the
-    /// household changes. Every amount here is positive, so which way they go is a guess.
+    /// #199: a CSV whose layout can't be worked out for certain isn't read, and nothing in the household changes.
+    /// Every amount here is positive, so which way they go is asked (#315).
     func unsureLayoutIsRefused() throws {
         var data = household()
         let unsure = "Date,Description,Amount\n2026-12-01,RENT MAPLE COURT,1650.00\n2026-12-02,COFFEE SHOP,4.50\n2026-12-03,PAYROLL NORTHWIND,2480.12\n"
         let before = data
         var said = ""
         do { _ = try data.importStatement(unsure, fileName: "download.csv", today: today) } catch { said = error.localizedDescription }
-        expect(said == "Financy can't be sure which amounts are money in and which are money out, so it hasn't read this file. "
-               + "If your bank offers an OFX or QFX download, that one reads without guessing.", said)
+        expect(said == "Financy can't tell whether the positive amounts in this file are money in or money out. "
+               + "Drop it on the window to say which.", said)
         expect(data.accounts == before.accounts && data.transactions == before.transactions, "nothing changes")
     }
 

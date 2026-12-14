@@ -59,6 +59,8 @@ final class Store {
         if let text = data.text(for: moves) { notify(text, undoingTo: before) }
     }
     var lastImport: ImportOutcome?
+    /// A file dropped or chosen whose amounts' direction you're being asked about.
+    var signQuestion: SignQuestion?
     /// What an assistant last read through the connector, which one (nil if it gave no name) and when, shown in
     /// Settings. Not kept between launches.
     var lastAssistantRead: (who: String?, what: String, date: Date)?
@@ -462,13 +464,33 @@ final class Store {
         for url in urls {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
-            notes.append(importFile(url).note)
+            notes.append(importFile(url, asking: true).note)
         }
         message = notes.joined(separator: "\n")
     }
 
-    /// Imports one statement, receipt or bill file. Returns whether it worked and what happened.
-    func importFile(_ url: URL) -> (ok: Bool, note: String) {
+    /// A statement file waiting for you to say which way its amounts go (`ImportError.whichWayIn`).
+    struct SignQuestion: Identifiable {
+        let id = UUID()
+        let fileName: String
+        let text: String
+    }
+
+    /// Imports the file `signQuestion` asked about, its positive amounts read as money in or as money out.
+    func answerSign(moneyIn: Bool) {
+        guard let q = signQuestion else { return }
+        signQuestion = nil
+        do {
+            message = try importStatementText(q.text, fileName: q.fileName, positiveIsMoneyIn: moneyIn)
+        } catch {
+            data.imports.insert(ImportRecord(fileName: q.fileName, problem: error.localizedDescription), at: 0)
+            message = "\(q.fileName): \(error.localizedDescription)"
+        }
+    }
+
+    /// Imports one statement, receipt or bill file. Returns whether it worked and what happened. `asking`: a file that
+    /// doesn't say which way its amounts go waits in `signQuestion` for you to say, rather than being refused.
+    func importFile(_ url: URL, asking: Bool = false) -> (ok: Bool, note: String) {
         do {
             let raw = try Data(contentsOf: url)
             if Receipts.isReceipt(raw) {
@@ -495,24 +517,34 @@ final class Store {
             guard let text = BankFormats.text(from: raw) else {
                 throw ImportError.unrecognized("It isn't a text file.")
             }
-            var copy = data
-            let taken = try copy.importStatement(text, fileName: url.lastPathComponent, today: today)
-            let outcome = taken.outcome, made = taken.made
-            data = copy
-            lastImport = outcome
-            var s = "\(url.lastPathComponent) (\(taken.format)): \(outcome.record.added) added"
-            if !taken.into.isEmpty { s += " to \(taken.into.joined(separator: " and "))" }
-            if !made.isEmpty { s += ", in the new account\(made.count == 1 ? "" : "s") \(made.joined(separator: " and "))" }
-            if outcome.record.duplicates > 0 { s += ", \(outcome.record.duplicates) already here" }
-            if outcome.record.matched > 0 { s += ", \(outcome.record.matched) matched scheduled items" }
-            if outcome.record.needsReview > 0 { s += ", \(outcome.record.needsReview) need a look" }
-            if let n = outcome.record.receiptsMatched { s += ", \(n) receipt\(n == 1 ? "" : "s") matched" }
-            if !outcome.unknownAccounts.isEmpty { s += ". No account for: \(outcome.unknownAccounts.joined(separator: ", "))" }
-            return (true, s)
+            do {
+                return (true, try importStatementText(text, fileName: url.lastPathComponent))
+            } catch ImportError.whichWayIn where asking {
+                signQuestion = SignQuestion(fileName: url.lastPathComponent, text: text)
+                return (false, "\(url.lastPathComponent): waiting for you to say which way its amounts go.")
+            }
         } catch {
             data.imports.insert(ImportRecord(fileName: url.lastPathComponent, problem: error.localizedDescription), at: 0)
             return (false, "\(url.lastPathComponent): \(error.localizedDescription)")
         }
+    }
+
+    /// Imports a bank statement's text and says what happened.
+    private func importStatementText(_ text: String, fileName: String, positiveIsMoneyIn: Bool? = nil) throws -> String {
+        var copy = data
+        let taken = try copy.importStatement(text, fileName: fileName, today: today, positiveIsMoneyIn: positiveIsMoneyIn)
+        let outcome = taken.outcome, made = taken.made
+        data = copy
+        lastImport = outcome
+        var s = "\(fileName) (\(taken.format)): \(outcome.record.added) added"
+        if !taken.into.isEmpty { s += " to \(taken.into.joined(separator: " and "))" }
+        if !made.isEmpty { s += ", in the new account\(made.count == 1 ? "" : "s") \(made.joined(separator: " and "))" }
+        if outcome.record.duplicates > 0 { s += ", \(outcome.record.duplicates) already here" }
+        if outcome.record.matched > 0 { s += ", \(outcome.record.matched) matched scheduled items" }
+        if outcome.record.needsReview > 0 { s += ", \(outcome.record.needsReview) need a look" }
+        if let n = outcome.record.receiptsMatched { s += ", \(n) receipt\(n == 1 ? "" : "s") matched" }
+        if !outcome.unknownAccounts.isEmpty { s += ". No account for: \(outcome.unknownAccounts.joined(separator: ", "))" }
+        return s
     }
 
     // MARK: AI assistants

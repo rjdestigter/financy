@@ -16,6 +16,8 @@ public struct StatementPlacement: Sendable {
     /// What couldn't be settled from the file. Nothing is imported from it while there are any, but `apart` and
     /// `alongside` still hold: it can be added to that account instead.
     public var doubts: Set<CSVMapping.Doubt> = []
+    /// With a guessed layout of one column of amounts: whether its balance falls as positive amounts come in.
+    public var balanceOpposite: Bool?
     /// The file has no headings and no account in it. An account made from it is one of `unnamed` for the next file.
     public var isUnnamed = false
     /// Set when the file could be more of an account that's already here: whether it's an account of its own.
@@ -78,6 +80,7 @@ public struct StatementPlacement: Sendable {
                 place.doubts = guess.doubts
                 place.rows = own
                 place.layout = guess.mapping
+                place.balanceOpposite = guess.balanceOpposite
             }
         } else if let bare {
             place.rows = bare
@@ -86,6 +89,7 @@ public struct StatementPlacement: Sendable {
             place.doubts = read.doubts
             place.rows = read.rows
             place.layout = read.layout
+            place.balanceOpposite = read.balanceOpposite
         } else {
             throw ImportError.unrecognized("")
         }

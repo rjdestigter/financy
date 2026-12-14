@@ -99,6 +99,15 @@ struct RootView: View {
             loadURLs(providers) { store.importFiles($0) }
             return true
         }
+        .confirmationDialog("Are the positive amounts money in?",
+                            isPresented: Binding(get: { store.signQuestion != nil }, set: { if !$0 { store.signQuestion = nil } }),
+                            presenting: store.signQuestion) { _ in
+            Button("Yes, money in") { store.answerSign(moneyIn: true) }
+            Button("No, money out") { store.answerSign(moneyIn: false) }
+            Button("Cancel", role: .cancel) { store.signQuestion = nil }
+        } message: { q in
+            Text("\(q.fileName) doesn't say whether an amount like 200.00 is money coming in or going out.")
+        }
         .sheet(item: $store.entry) { EntrySheet(draft: $0) }
         .sheet(item: $store.balanceFor) { r in
             let a = store.data.account(r.id)

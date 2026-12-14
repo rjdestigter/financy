@@ -149,6 +149,9 @@ run("RefusedFileChecks.readableStillSaves") { try RefusedFileChecks().readableSt
 run("RefusedFileChecks.missingIsMade") { try RefusedFileChecks().missingIsMade() }
 run("ImportAfterSetupChecks.unknownHeadingsAfterSetup") { try ImportAfterSetupChecks().unknownHeadingsAfterSetup() }
 run("ImportAfterSetupChecks.unsureLayoutIsRefused") { try ImportAfterSetupChecks().unsureLayoutIsRefused() }
+run("MostlyDepositsChecks.balanceSettlesTheSign") { try MostlyDepositsChecks().balanceSettlesTheSign() }
+run("MostlyDepositsChecks.withoutABalanceItAsks") { try MostlyDepositsChecks().withoutABalanceItAsks() }
+run("MostlyDepositsChecks.cardFileIsNotSettledByItsBalance") { try MostlyDepositsChecks().cardFileIsNotSettledByItsBalance() }
 run("ImportAfterSetupChecks.fileNameSaysTheKind") { try ImportAfterSetupChecks().fileNameSaysTheKind() }
 run("ImportAfterSetupChecks.secondAccountWithTheSameHeadings") { try ImportAfterSetupChecks().secondAccountWithTheSameHeadings() }
 run("ImportAfterSetupChecks.secondAccountFillsAnEmptyOne") { try ImportAfterSetupChecks().secondAccountFillsAnEmptyOne() }

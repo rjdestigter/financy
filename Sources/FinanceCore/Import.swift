@@ -35,6 +35,9 @@ public enum ImportError: Error, LocalizedError {
     case severalAccounts([String])
     /// The file is a CSV whose layout was worked out, but not for certain: these are what couldn't be settled.
     case unsure(Set<CSVMapping.Doubt>)
+    /// A CSV with one column of amounts, all else settled, that doesn't say whether its positive amounts are money in:
+    /// the person is asked (`importStatement`'s `positiveIsMoneyIn`).
+    case whichWayIn
     /// A row with an amount is dated on a day that doesn't exist. `row` names it: "Row 3", or a transaction's name.
     case notADate(row: String, date: String)
     public var errorDescription: String? {
@@ -43,6 +46,8 @@ public enum ImportError: Error, LocalizedError {
         case .notADate(let row, let date): "\(row)'s date, \(date), isn't a real date, so nothing was imported from this file."
         case .unrecognized(let why): "This file isn't a format the app knows yet. \(why)"
         case .unsure(let doubts): SetupDraft.problem(for: doubts)
+        case .whichWayIn: "Financy can't tell whether the positive amounts in this file are money in or money out. "
+            + "Drop it on the window to say which."
         case .empty: "The file has no transactions in it."
         case .severalAccounts(let names): "This file could be for \(names.joined(separator: " or ")): their statements are laid out the same way, and it doesn't say which account it's from."
         }

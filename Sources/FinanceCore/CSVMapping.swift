@@ -50,6 +50,18 @@ public struct CSVMapping: Codable, Hashable, Sendable {
     public struct Guess: Sendable {
         public var mapping: CSVMapping
         public var doubts: Set<Doubt>
+        /// With one column of amounts and a running balance: whether the balance falls as the amounts written
+        /// positive come in. Nil without a balance.
+        public var balanceOpposite: Bool? = nil
+    }
+
+    /// This layout with its one column of amounts read one way, positive as money in or as money out. The balance
+    /// turns round with the amounts when it runs against them, as `guess` turns it.
+    public func reading(positiveAsMoneyIn: Bool, balanceOpposite: Bool?) -> CSVMapping {
+        var m = self
+        m.amountFlipped = !positiveAsMoneyIn
+        m.balanceFlipped = m.amountFlipped != (balanceOpposite ?? false)
+        return m
     }
 
     // MARK: Reading a file with a mapping
@@ -403,6 +415,6 @@ public struct CSVMapping: Codable, Hashable, Sendable {
             }
         }
 
-        return Guess(mapping: m, doubts: doubts)
+        return Guess(mapping: m, doubts: doubts, balanceOpposite: m.amount != nil ? opposite : nil)
     }
 }
