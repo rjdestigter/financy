@@ -220,6 +220,16 @@ it. When what's meant isn't clear
   fits; the answer gives how many, without their payees. Refused for both `category` and `transfer` or neither, a
   category or account the app doesn't have, and a rule with the same text and account already there, whose filing
   the answer gives. No tool removes a rule (`Sources/FinanceCore/AssistantPayeeRule.swift`).
+- `manage_category`: changes the category tree as Settings › Categories does. `action` `add` makes `category` (a
+  name) inside `under`, or at the top level when `under` is left out or empty, with no plan
+  (`AppData.addCategory`, as the Budget's add). `rename` gives `category` (a path) the new `name`. `move` puts
+  `category`, with everything inside it, inside `under` or at the top level (`AppData.moveCategory`). What's filed
+  under it stays with it. The screen's name check (`newCategoryProblem`) applies to all three; a rename or move leaves
+  the category itself out (`renameCategoryProblem`, `moveCategoryProblem`). Refused for a category the app doesn't
+  have or has archived, a name two share (give the path), a name already in that group, a name with › in it, more
+  than three levels, a category moved inside itself or to where it already is, and a rename to the name it has.
+  `merge` is refused with "Merging stays in Settings › Categories. Nothing was changed.", and archiving and deleting
+  likewise (`Sources/FinanceCore/AssistantCategory.swift`).
 
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
 still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many. Once
