@@ -147,6 +147,17 @@ struct MortgageUpdateChecks {
         expect(d.transactions[i].lines?.contains { abs($0.amount) == 40_000 } == true, "split again: \(String(describing: d.transactions[i].lines))")
     }
 
+    /// Two changes from 1 Jan, $2,250.00 then $2,300.00: the payment goes by the last, and so does a correction.
+    func sameDayChanges() throws {
+        var d = allowed()
+        let jan = Day(2027, 1, 1)
+        d.mortgage!.payments += [PaymentChange(from: jan, amount: 225_000, taxPortion: 31_000), PaymentChange(from: jan, amount: 230_000, taxPortion: 31_000)]
+        let same = try call(&d, ["payment": 2_300.0, "paymentFrom": "2027-01-01"])
+        expect(same.banner == nil, same.text)
+        _ = try call(&d, ["payment": 2_400.0, "paymentFrom": "2027-01-01"])
+        expect(d.mortgage!.payment(on: jan)?.amount == 240_000, "\(d.mortgage!.payments)")
+    }
+
     /// Each refusal says why and changes nothing.
     func refusals() throws {
         var d = allowed()

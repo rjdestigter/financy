@@ -60,10 +60,11 @@ extension AppData {
         return asOf
     }
 
-    /// Sets the regular payment from `from` on. One that starts that same day is corrected in place.
+    /// Sets the regular payment from `from` on. One that starts that same day is corrected in place: the last of them,
+    /// the one `payment(on:)` goes by.
     public mutating func setMortgagePayment(_ amount: Cents, taxPortion: Cents, from: Day) {
         guard mortgage != nil else { return }
-        if let i = mortgage!.payments.firstIndex(where: { $0.from == from }) {
+        if let i = mortgage!.payments.lastIndex(where: { $0.from == from }) {
             mortgage!.payments[i].amount = amount
             mortgage!.payments[i].taxPortion = taxPortion
         } else {

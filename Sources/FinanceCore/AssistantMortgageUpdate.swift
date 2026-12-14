@@ -107,7 +107,7 @@ extension AppData {
             let taxPart = tax ?? mortgage!.payment(on: from)?.taxPortion ?? 0
             guard taxPart < payment else { throw AssistantError("The payment is less than its property tax part; give `propertyTax` too.") }
             setFrom = from
-            let same = mortgage!.payments.first { $0.from == from }
+            let same = mortgage!.payments.last { $0.from == from }
             if same?.amount != payment || same?.taxPortion != taxPart {
                 setMortgagePayment(payment, taxPortion: taxPart, from: from)
                 changes.append("payment \(Money.format(payment)) from \(from.medium)\(tax.map { " (property tax \(Money.format($0)))" } ?? "")")
