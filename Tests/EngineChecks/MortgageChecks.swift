@@ -300,6 +300,68 @@ struct MortgageChecks {
         expect(b.data.mortgagePlan(from: Day(2027, 4, 1), through: Day(2027, 4, 30)).isEmpty, "nothing planned after payoff")
     }
 
+    /// A plan deleted after its payments were recorded: they went through all the same, so every split worked back
+    /// past them is what it was with the plan there. A $10,000.00 lump sum on 15 Mar, then $0.00 owed after a payoff
+    /// on 1 Jun, recorded too: 1 Feb to 1 May split as before the delete, and the splits add up to what was paid.
+    func deletedPlanStillCounts() {
+        let lump = extra("Lump sum", 1_000_000, on: [Day(2027, 3, 15)]), payoff = extra("Pay off", 25_000_000, on: [Day(2027, 6, 1)])
+        var h = household(extras: [lump, payoff])
+        h.config.balance = 0
+        h.config.balanceDate = Day(2027, 7, 1)
+        h.data.mortgage = h.config
+        func record(_ amount: Cents, on day: Day, plan: UUID) {
+            Manual.record(.init(kind: .transfer, accountID: h.chequing, toAccountID: h.config.accountID, amount: amount, date: day,
+                                payee: "Mortgage", fulfils: .init(key: plan, nominal: day)), in: &h.data)
+        }
+        let due = [Day(2027, 2, 1), Day(2027, 3, 1), Day(2027, 4, 1), Day(2027, 5, 1)]
+        for d in due { record(150_000, on: d, plan: h.config.paymentRuleID) }
+        record(1_000_000, on: Day(2027, 3, 15), plan: lump.id)
+        record(18_700_000, on: Day(2027, 6, 1), plan: payoff.id)
+        func splits(_ m: MortgageConfig) -> [MortgageSplit?] {
+            let s = MortgageSplitter(m, transactions: h.data.transactions, calendar: cal)
+            return due.map { s.split(nominal: $0, amount: 150_000) }
+        }
+        let kept = splits(h.config)
+        expect(kept.allSatisfy { $0 != nil }, "split with the plans: \(kept)")
+        var deleted = h.config
+        deleted.extras = []
+        expect(splits(deleted) == kept, "\(splits(deleted)) vs \(kept)")
+        deleted.extras = [payoff]
+        expect(splits(deleted) == kept, "only the lump sum's plan deleted")
+        expect(kept.allSatisfy { ($0?.total ?? 0) == 150_000 }, "each split adds up to the payment")
+        // On the mortgage's statement, the lump sum is still an extra payment, not a regular one with its own figure.
+        // A statement row takes over the side typed in on the mortgage, keeping only its pair (`Importer.apply`).
+        let owed: [Day: Cents] = [Day(2027, 2, 1): 19_953_893, Day(2027, 3, 1): 19_880_000, Day(2027, 3, 15): 18_917_000,
+                                  Day(2027, 4, 1): 18_850_000]
+        let statement = h.data.transactions.map { t -> Transaction in
+            guard t.accountID == h.config.accountID, let o = owed[t.date] else { return t }
+            var row = t; row.bankBalance = -o; return row
+        }
+        expect(statement.filter { $0.bankBalance != nil }.allSatisfy { $0.ruleID == nil && $0.pairID != nil }, "only the pair kept")
+        let bank = MortgageEngine.bankInterest(transactions: statement, config: h.config, calendar: cal)
+        expect(bank[Day(2027, 3, 15)] == nil && bank[Day(2027, 4, 1)] != nil, "\(bank)")
+        expect(MortgageEngine.bankInterest(transactions: statement, config: deleted, calendar: cal) == bank, "the same with it deleted")
+        // Recorded after the regular payments, a deleted plan's payment splits them again, as its plan's would.
+        var late = household(extras: [])
+        late.config.balance = 0
+        late.config.balanceDate = Day(2027, 7, 1)
+        late.data.mortgage = late.config
+        for d in due {
+            Manual.record(.init(kind: .transfer, accountID: late.chequing, toAccountID: late.config.accountID, amount: 150_000, date: d,
+                                payee: "Mortgage", fulfils: .init(key: late.config.paymentRuleID, nominal: d)), in: &late.data)
+        }
+        for (amount, day, plan) in [(1_000_000, Day(2027, 3, 15), lump.id), (18_700_000, Day(2027, 6, 1), payoff.id)] {
+            Manual.record(.init(kind: .transfer, accountID: late.chequing, toAccountID: late.config.accountID, amount: amount, date: day,
+                                payee: "Mortgage", fulfils: .init(key: plan, nominal: day)), in: &late.data)
+        }
+        var again = late.data
+        again.splitMortgagePayments()
+        func lines(_ d: AppData) -> [[Cents]?] {
+            d.transactions.filter { $0.ruleID == late.config.paymentRuleID }.map { $0.lines?.map(\.amount) }
+        }
+        expect(!lines(late.data).contains { $0 == nil } && lines(again) == lines(late.data), "\(lines(late.data)) vs \(lines(again))")
+    }
+
     /// $5,000.00 at $1,000.00 a month, paid off by its regular payments on 1 Jul 2027, with $0.00 owed as of 1 Sep. Working
     /// back starts from the last regular payment recorded, at what it took: each split is the schedule's, 1 May's
     /// interest $9.54, and the principal comes to the $5,000.00 owed. With none recorded, nothing says when it was paid
@@ -589,6 +651,7 @@ extension MortgageChecks: CheckList {
             ("paymentsMovedOntoThePayoffDay", { MortgageChecks().paymentsMovedOntoThePayoffDay() }),
             ("negativeExtraChargesNoInterest", { MortgageChecks().negativeExtraChargesNoInterest() }),
             ("workBackFromAPayoff", { MortgageChecks().workBackFromAPayoff() }),
+            ("deletedPlanStillCounts", { MortgageChecks().deletedPlanStillCounts() }),
             ("workBackFromARegularPayoff", { MortgageChecks().workBackFromARegularPayoff() }),
             ("workBackFromAPayoffOnASharedDay", { MortgageChecks().workBackFromAPayoffOnASharedDay() }),
             ("workBackKeepsThePayment", { MortgageChecks().workBackKeepsThePayment() }),
