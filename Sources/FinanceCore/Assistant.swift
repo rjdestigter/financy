@@ -265,9 +265,10 @@ public struct AssistantResult: Sendable {
 extension AppData {
     /// Runs one tool. Changes go into `self`; nothing is saved here. The reading tools answer from `forecast` (the
     /// app's own), or work one out. `client` is the assistant's name (`AssistantClient.name`), for labelling what
-    /// it adds.
+    /// it adds; `learnRules` is Import's switch for rules learned from filing (`learnRules(from:)`).
     public mutating func runAssistantTool(_ name: String, _ args: [String: Any], today: Day, documents: BillDocuments?,
-                                          forecast: AssistantForecast? = nil, client: String? = nil) throws -> AssistantResult {
+                                          forecast: AssistantForecast? = nil, client: String? = nil,
+                                          learnRules: Bool = false) throws -> AssistantResult {
         if AssistantTools.reading.contains(name) {
             try requireReading()
             let f = forecast ?? assistantForecast(today: today)
@@ -283,7 +284,7 @@ extension AppData {
             switch name {
             case "mark_paid": return try assistantMarkPaid(args, f, today: today)
             case "skip_occurrence": return try assistantSkip(args, f, today: today)
-            case "categorize_transaction": return try assistantCategorize(args)
+            case "categorize_transaction": return try assistantCategorize(args, learning: learnRules)
             case "add_scheduled_item": return try assistantAddScheduledItem(args, today: today)
             case "set_budget_plan": return try assistantSetBudgetPlan(args, today: today)
             case "cover_overspending": return try assistantCover(args, f, today: today)
