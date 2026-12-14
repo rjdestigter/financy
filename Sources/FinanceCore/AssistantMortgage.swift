@@ -266,7 +266,7 @@ extension AppData {
         let texts = m.paymentMatchText.filter { !$0.isEmpty }.map { $0.lowercased() }
         let open = transactions.indices.filter { i in
             let t = transactions[i]
-            guard t.accountID == m.payFromAccountID, t.ruleID == nil, t.amount < 0, -t.amount == m.payment(on: t.date)?.amount else { return false }
+            guard t.accountID == m.payFromAccountID, !t.isLinked, t.amount < 0, -t.amount == m.payment(on: t.date)?.amount else { return false }
             let said = t.payee.lowercased() + " " + t.memo.lowercased()
             return texts.isEmpty || texts.contains { said.contains($0) }
         }.sorted { (transactions[$0].date, transactions[$0].id.uuidString) < (transactions[$1].date, transactions[$1].id.uuidString) }
@@ -275,11 +275,11 @@ extension AppData {
         let window = texts.isEmpty ? 3 : ProjectionEngine.matchWindowDays
         let calendar = BusinessCalendar(years: (first.year - 1)...(last.year + 1), settings: settings)
         let due = m.paymentSchedule.occurrences(from: first.adding(days: -window), through: last.adding(days: window), calendar: calendar)
-        var taken = TakenOccurrences(transactions)
+        var taken = Settlements(transactions)
         var tied = 0
         for i in open {
             let day = transactions[i].date
-            let near = due.filter { !taken.contains(m.paymentRuleID, $0) && abs($0.actual.days(until: day)) <= window }
+            let near = due.filter { !taken.isMatched(m.paymentRuleID, $0) && abs($0.actual.days(until: day)) <= window }
                 .min { abs($0.actual.days(until: day)) < abs($1.actual.days(until: day)) }
             guard let near else { continue }
             taken.take(m.paymentRuleID, near.nominal)

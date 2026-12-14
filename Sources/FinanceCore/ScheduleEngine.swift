@@ -18,32 +18,6 @@ public struct Occurrence: Hashable, Sendable {
     static func key(_ nominal: Day, _ turn: Int) -> String { turn == 1 ? "\(nominal)" : "\(nominal)|\(turn)" }
 }
 
-/// Which occurrences are taken: recorded, or skipped. What's saved is an item and a date. Payments due on one date are
-/// alike, so each time a date comes up it takes the next of that date's payments.
-struct TakenOccurrences {
-    private var counts: [String: Int] = [:]
-    private var keys = Set<String>()
-
-    /// The ones these transactions stand for.
-    init(_ transactions: [Transaction]) {
-        for t in transactions { if let r = t.ruleID, let due = t.fulfills { take(r, due) } }
-    }
-
-    /// Takes the next one on `nominal`, and gives its key.
-    @discardableResult
-    mutating func take(_ item: UUID, _ nominal: Day) -> String {
-        let date = "\(item)|\(nominal)"
-        let turn = counts[date, default: 0] + 1
-        counts[date] = turn
-        let key = "\(item)|\(Occurrence.key(nominal, turn))"
-        keys.insert(key)
-        return key
-    }
-
-    func contains(_ key: String) -> Bool { keys.contains(key) }
-    func contains(_ item: UUID, _ o: Occurrence) -> Bool { keys.contains("\(item)|\(o.key)") }
-}
-
 public extension Schedule {
     /// Nominal dates (before any weekend/holiday shift) from `start`, in order, up to `through`.
     func nominalDates(through: Day, calendar cal: BusinessCalendar) -> [Day] {

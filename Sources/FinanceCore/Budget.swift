@@ -582,13 +582,12 @@ extension AppData {
     public func billPlan(from first: Day, through last: Day) -> [UUID: Cents] {
         let cal = BusinessCalendar(years: (first.year - 1)...(last.year + 1), settings: settings)
         var out: [UUID: Cents] = [:]
+        // As in the forecast, a skip on a date counts after the payments recorded for that date.
+        let settled = settlements
         for r in rules where r.isActive && r.amountFromBills {
             let received = r.billsByPayment(calendar: cal)
-            // As in the forecast, a skip on a date counts after the payments recorded for that date.
-            var taken = TakenOccurrences(transactions.filter { $0.ruleID == r.id })
-            let skipped = Set((r.skipped ?? []).map { taken.take(r.id, $0) })
             for o in r.schedule.occurrences(from: first.adding(days: -7), through: last.adding(days: 7), calendar: cal)
-            where o.actual >= first && o.actual <= last && !skipped.contains("\(r.id)|\(o.key)") {
+            where o.actual >= first && o.actual <= last && !settled.isSkipped(r.id, o) {
                 let e = r.expectedPayment(on: o.nominal, received: received, inflation: inflationRate)
                 var rest = e.amount
                 for l in e.lines ?? [] {

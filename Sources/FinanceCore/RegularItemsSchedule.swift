@@ -13,7 +13,7 @@ extension AppData {
         rules.append(rule)
 
         let mine = Set(item.transactionIDs)
-        let dated = transactions.indices.filter { mine.contains(transactions[$0].id) && transactions[$0].ruleID == nil }
+        let dated = transactions.indices.filter { mine.contains(transactions[$0].id) && !transactions[$0].isLinked }
             .sorted { transactions[$0].date < transactions[$1].date }
         guard let firstDay = dated.first.map({ transactions[$0].date }), let lastDay = dated.last.map({ transactions[$0].date }) else { return rule }
         let window = ProjectionEngine.matchWindowDays

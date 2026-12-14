@@ -84,7 +84,7 @@ extension AppData {
         let r = rules[i]
         let gap = max(old.periodDays, new.periodDays)
         let from = today.adding(days: -(ProjectionEngine.matchWindowDays + max(old.windowDays, new.windowDays)))
-        // Each payment dealt with, in the order `TakenOccurrences` gives them turns: matches in file order, then skips.
+        // Each payment dealt with, in the order `Settlements` gives them turns: matches in file order, then skips.
         enum Ref { case transaction(Int), skip }
         var refs: [(ref: Ref, date: Day)] = transactions.indices.compactMap { k in
             guard transactions[k].ruleID == r.id, let f = transactions[k].fulfills, f >= from else { return nil }

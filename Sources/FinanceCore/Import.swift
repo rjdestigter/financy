@@ -304,9 +304,9 @@ public enum Importer {
                       already: data.transactions.filter { !replaced.contains($0.id) && !$0.isManual } + newTx + waiting)
                 // The statement's copy of a payment already recorded (by you, or by the app from the estimate) replaces
                 // it even when the amount differs, so it isn't counted twice.
-                if let rid = t.ruleID, let due = t.fulfills,
-                   let m = data.transactions.first(where: { $0.isManual && $0.accountID == acct.id && $0.ruleID == rid
-                                                            && $0.fulfills == due && !replaced.contains($0.id) }) {
+                if let s = t.settlement,
+                   let m = data.transactions.first(where: { $0.isManual && $0.accountID == acct.id && $0.settles(s.key, on: s.nominal)
+                                                            && !replaced.contains($0.id) }) {
                     replaced.insert(m.id)
                     t.categoryID = m.categoryID ?? t.categoryID
                     t.pairID = m.pairID
@@ -463,7 +463,7 @@ public enum Importer {
     /// Links a transaction to the scheduled occurrence it fulfils.
     static func match(_ t: inout Transaction, in data: AppData, calendar cal: BusinessCalendar, already: [Transaction]) {
         let desc = t.payee.lowercased() + " " + t.memo.lowercased()
-        let taken = TakenOccurrences(already)
+        let taken = Settlements(already)
         let window = ProjectionEngine.matchWindowDays
         let from = t.date.adding(days: -window - 3), to = t.date.adding(days: window)
 
@@ -501,7 +501,7 @@ public enum Importer {
         for c in cands {
             if !c.text.isEmpty && !c.text.contains(where: { desc.contains($0.lowercased()) }) { continue }
             for o in c.schedule.occurrences(from: from, through: to, calendar: cal) {
-                guard !taken.contains(c.key, o) else { continue }
+                guard !taken.isMatched(c.key, o) else { continue }
                 let exp = c.expected(o.nominal)
                 guard exp != 0, (exp > 0) == (t.amount > 0) else { continue }
                 let diff = abs(abs(exp) - abs(t.amount))

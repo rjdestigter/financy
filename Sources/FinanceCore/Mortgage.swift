@@ -339,14 +339,14 @@ public struct MortgageSplitter: Sendable {
         let intoMortgage = Set(transactions.filter { $0.accountID == m.accountID }.compactMap(\.pairID))
         var paid: [ExtraDue: [Paid]] = [:]
         for t in transactions where t.accountID == m.payFromAccountID {
-            guard let plan = t.ruleID, let nominal = t.fulfills, plan != m.paymentRuleID,
-                  plans.contains(plan) || t.pairID.map(intoMortgage.contains) == true else { continue }
-            paid[ExtraDue(plan: plan, nominal: nominal), default: []].append(Paid(amount: -t.amount, date: t.date))
+            guard let s = t.settlement, s.key != m.paymentRuleID,
+                  plans.contains(s.key) || t.pairID.map(intoMortgage.contains) == true else { continue }
+            paid[ExtraDue(plan: s.key, nominal: s.nominal), default: []].append(Paid(amount: -t.amount, date: t.date))
         }
         paidExtras = paid
         paidRegular = transactions.compactMap { t in
-            guard t.accountID == m.payFromAccountID, t.ruleID == m.paymentRuleID, let nominal = t.fulfills, t.amount < 0 else { return nil }
-            return (nominal, Paid(amount: -t.amount, date: t.date))
+            guard t.accountID == m.payFromAccountID, let s = t.settlement, s.key == m.paymentRuleID, t.amount < 0 else { return nil }
+            return (s.nominal, Paid(amount: -t.amount, date: t.date))
         }
         let years = max(1, m.balanceDate.year.distance(to: (through ?? m.balanceDate).year) + 1)
         projection = MortgageEngine.project(m, calendar: calendar, maxYears: min(years, 30))
@@ -518,7 +518,7 @@ extension AppData {
         guard let m = mortgage else { return }
         let idx = transactions.indices.filter {
             let t = transactions[$0]
-            return t.ruleID == m.paymentRuleID && t.fulfills != nil && t.amount < 0 && t.accountID == m.payFromAccountID
+            return t.settlement?.key == m.paymentRuleID && t.amount < 0 && t.accountID == m.payFromAccountID
         }
         guard !idx.isEmpty else { return }
         let last = idx.map { transactions[$0].date }.max()!
@@ -526,12 +526,12 @@ extension AppData {
         let splitter = MortgageSplitter(m, transactions: transactions, calendar: cal, through: last)
         var turns: [Day: Int] = [:]
         for i in idx {
-            let t = transactions[i]
-            turns[t.fulfills!, default: 0] += 1
+            let t = transactions[i], nominal = t.settlement!.nominal
+            turns[nominal, default: 0] += 1
             guard isMortgageSplit(t.lines) else { continue }
             // One nothing can split yet stays whole under Mortgage.
             if transactions[i].categoryID == nil { transactions[i].categoryID = categoryID(role: .mortgage) }
-            if let s = splitter.split(nominal: t.fulfills!, turn: turns[t.fulfills!]!, amount: -t.amount, paid: t.date) {
+            if let s = splitter.split(nominal: nominal, turn: turns[nominal]!, amount: -t.amount, paid: t.date) {
                 transactions[i].lines = mortgageLines(s)
             }
             transactions[i].stopReviewIfFiled()
@@ -547,7 +547,7 @@ extension AppData {
         for o in m.paymentSchedule.occurrences(from: first, through: last, calendar: cal) {
             let scheduled = m.payment(on: o.actual)?.amount ?? 0
             guard let amount = splitter.projection.regularPayment(for: o, scheduled: scheduled) else { continue }
-            let paid = transactions.filter { $0.ruleID == m.paymentRuleID && $0.fulfills == o.nominal && $0.accountID == m.payFromAccountID }
+            let paid = transactions.filter { $0.settles(m.paymentRuleID, on: o.nominal) && $0.accountID == m.payFromAccountID }
                 .dropFirst(o.turn - 1).first
             let total = paid.map { -$0.amount } ?? amount
             // A payment nothing can split stays whole under Mortgage.
@@ -564,9 +564,9 @@ extension AppData {
         if let extra = categoryID(role: .extraMortgage) {
             // A recorded one went through, whatever's happened to its schedule since: turned off or deleted.
             for p in splitter.paidExtras.values.joined() where p.date >= first && p.date <= last { out[extra, default: 0] += p.amount }
-            let taken = TakenOccurrences(transactions)
+            let taken = Settlements(transactions)
             for plan in m.extras where plan.enabled {
-                for o in plan.schedule.occurrences(from: first, through: last, calendar: cal) where !taken.contains(plan.id, o) {
+                for o in plan.schedule.occurrences(from: first, through: last, calendar: cal) where !taken.isMatched(plan.id, o) {
                     if let amount = splitter.projection.extraPayment(plan, for: o) { out[extra, default: 0] += amount }
                 }
             }
