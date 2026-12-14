@@ -151,7 +151,7 @@ struct SameDayPaymentsChecks {
         let rows = MortgageEngine.project(m, calendar: cal).rows.filter { $0.date == due }
         expect(rows.count == 2 && rows[0].interest > 0 && rows[1].interest == 0, "\(rows.map(\.interest))")
         let ahead = MortgageSplitter(m, transactions: [], calendar: cal)
-        expect([1, 2].map { ahead.split(nominal: due, turn: $0, amount: rows[0].payment).interest } == rows.map(\.interest))
+        expect([1, 2].map { ahead.split(nominal: due, turn: $0, amount: rows[0].payment)?.interest } == rows.map(\.interest))
 
         for _ in 0..<2 {
             Manual.record(.init(kind: .transfer, accountID: m.payFromAccountID, toAccountID: m.accountID, amount: rows[0].payment, date: due,
@@ -168,7 +168,7 @@ struct SameDayPaymentsChecks {
         m.balance = rows[1].balance
         m.balanceDate = due
         let back = MortgageSplitter(m, transactions: [], calendar: cal)
-        let worked = [1, 2].map { back.split(nominal: due, turn: $0, amount: rows[0].payment).interest }
+        let worked = [1, 2].map { back.split(nominal: due, turn: $0, amount: rows[0].payment)?.interest ?? -1 }
         expect(abs(worked[0] - rows[0].interest) <= 5 && worked[1] == 0, "worked back: \(worked)")
     }
 }
