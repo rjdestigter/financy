@@ -70,8 +70,10 @@ public enum Manual {
             added.append(other)
         }
         data.transactions.append(contentsOf: added)
-        // A mortgage payment is split into interest, principal and property tax.
-        if let m = data.mortgage, added[0].ruleID == m.paymentRuleID { data.splitMortgagePayments() }
+        // A mortgage payment is split into interest, principal and property tax; an extra one can change earlier splits.
+        if let m = data.mortgage, added[0].ruleID == m.paymentRuleID || m.extras.contains(where: { $0.id == added[0].ruleID }) {
+            data.splitMortgagePayments()
+        }
         // A pay deposit is split into its statement's lines.
         if !data.jobs.isEmpty, data.job(forRule: added[0].ruleID) != nil || added[0].amount > 0 { data.applyPayStatements() }
         return added.map(\.id)
