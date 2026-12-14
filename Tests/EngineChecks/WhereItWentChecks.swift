@@ -136,6 +136,22 @@ struct WhereItWentChecks {
         }
     }
 
+    /// A purchase and its refund still show their category, at $0, and its list has both; three levels nest.
+    func cancelledOutStays() {
+        var d = household()
+        let usage = FinanceCore.Category(name: "Usage", group: "Food", parentID: groceries.id)
+        d.categories.append(usage)
+        d.transactions = [tx(Day(2026, 12, 2), "Corner Grocer", -2_000, groceries), tx(Day(2026, 12, 3), "Corner Grocer", 2_000, groceries),
+                          tx(Day(2026, 12, 4), "Noodle Bar", -1_000, takeout), tx(Day(2026, 12, 5), "Meter", -500, usage)]
+        let w = WhereItWent(d, period: december, comparedWith: nil)
+        guard let f = w.out.first, f.name == "Food" else { expect(false, "\(w.out.map(\.name))"); return }
+        expect(f.amount == 1_500 && f.categoryIDs == [groceries.id, takeout.id, usage.id], "\(f.amount)")
+        expect(WhereItWent.entries(d, period: december, row: f, moneyIn: false).count == 4)
+        let g = f.children.first { $0.name == "Groceries" }
+        expect(g?.amount == 500 && g?.children.map(\.name) == ["Usage", "Groceries, general"]
+               && g?.children.last?.amount == 0, "\(String(describing: g))")
+    }
+
     /// An empty file: nothing in, nothing out, no rows.
     func emptyFile() {
         let w = WhereItWent(AppData(), period: december, comparedWith: december.moved(by: -1))
@@ -152,6 +168,7 @@ extension WhereItWentChecks: CheckList {
             ("comparesPeriods", { WhereItWentChecks().comparesPeriods() }),
             ("periods", { WhereItWentChecks().periods() }),
             ("matchesBudget", { WhereItWentChecks().matchesBudget() }),
+            ("cancelledOutStays", { WhereItWentChecks().cancelledOutStays() }),
             ("emptyFile", { WhereItWentChecks().emptyFile() }),
         ]
     }

@@ -83,7 +83,7 @@ public struct WhereItWent: Sendable {
             func pick(_ s: Sums) -> [UUID: Cents] {
                 s.byCategory.filter { incomeIDs.contains($0.key) == income }.mapValues { sign * $0 }
             }
-            var rows = Self.tree(data, pick(now), then.map(pick))
+            var rows = Self.tree(data, pick(now), then.map(pick), seen: now.seen.union(then?.seen ?? []))
             let loose = sign * (income ? now.notFiledIn : now.notFiledOut)
             let looseThen = then.map { sign * (income ? $0.notFiledIn : $0.notFiledOut) }
             if loose != 0 || (looseThen ?? 0) != 0 {
@@ -133,6 +133,8 @@ public struct WhereItWent: Sendable {
 
     private struct Sums {
         var byCategory: [UUID: Cents] = [:]
+        /// Categories with anything in the period, even when it adds up to nothing (a purchase and its refund).
+        var seen: Set<UUID> = []
         var notFiledIn: Cents = 0
         var notFiledOut: Cents = 0
     }
@@ -142,20 +144,23 @@ public struct WhereItWent: Sendable {
         var s = Sums()
         for t in data.transactions where p.contains(t.date) {
             for a in scope.parts(t) {
-                if let c = a.categoryID { s.byCategory[c, default: 0] += a.amount }
+                if let c = a.categoryID {
+                    s.byCategory[c, default: 0] += a.amount
+                    if a.amount != 0 { s.seen.insert(c) }
+                }
                 else if a.amount > 0 { s.notFiledIn += a.amount } else { s.notFiledOut += a.amount }
             }
         }
         return s
     }
 
-    /// Top-level rows, each adding up what's under it, for the categories with an amount in either period.
-    private static func tree(_ data: AppData, _ now: [UUID: Cents], _ then: [UUID: Cents]?) -> [Row] {
+    /// Top-level rows, each adding up what's under it, for the categories with anything in either period.
+    private static func tree(_ data: AppData, _ now: [UUID: Cents], _ then: [UUID: Cents]?, seen: Set<UUID>) -> [Row] {
         let children = Dictionary(grouping: data.categories, by: \.parentID)
         func node(_ c: Category) -> Row? {
             let inside = (children[c.id] ?? []).compactMap(node)
             let own = now[c.id] ?? 0, ownThen = then.map { $0[c.id] ?? 0 }
-            let hasOwn = own != 0 || (ownThen ?? 0) != 0
+            let hasOwn = seen.contains(c.id) && (now[c.id] != nil || then?[c.id] != nil)
             guard hasOwn || !inside.isEmpty else { return nil }
             var kids = inside
             if hasOwn && !inside.isEmpty {
