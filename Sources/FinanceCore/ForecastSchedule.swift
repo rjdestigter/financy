@@ -189,7 +189,7 @@ enum MortgageForecast {
                   estimate: false, transfer: true)
             // Split into interest, principal and property tax, like the payment once it's recorded.
             if s.items.count > before {
-                s.items[before].lines = data.mortgageLines(splitter.split(nominal: o.nominal, turn: o.turn, amount: amount))
+                s.items[before].lines = splitter.split(nominal: o.nominal, turn: o.turn, amount: amount).map(data.mortgageLines)
             }
         }
         for plan in m.extras where plan.enabled {
