@@ -76,6 +76,11 @@ struct AccountFreshnessChecks {
         quarterly.imports = (0..<4).map { record(Day(2026, 1, 1).adding(days: 90 * $0), ["Chequing"]) }
         expect(daily.freshness(today: today).first { $0.accountID == cheq.id }?.cycleDays == 7)
         expect(quarterly.freshness(today: today).first { $0.accountID == cheq.id }?.cycleDays == 35)
+        // An even number of gaps takes the two middle ones' average: 7, 7, 31 and 31 days make 19.
+        var even = d
+        even.imports = [Day(2026, 9, 1), Day(2026, 9, 8), Day(2026, 9, 15), Day(2026, 10, 16), Day(2026, 11, 16)]
+            .map { record($0, ["Chequing"]) }
+        expect(even.freshness(today: today).first { $0.accountID == cheq.id }?.cycleDays == 19)
     }
 
     /// What the screens say for each kind of date.

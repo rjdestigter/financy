@@ -92,9 +92,9 @@ public extension AppData {
     private func usualCycle(_ account: Account, calendar: Calendar) -> Int {
         let days = Set(imports.filter { $0.problem == nil && $0.accountNames.contains(account.name) }
             .map { Day.today($0.date, calendar: calendar) }).sorted()
-        let gaps = zip(days, days.dropFirst()).map { $0.days(until: $1) }.sorted()
-        guard gaps.count >= AccountFreshness.gapsForOwnCycle else { return AccountFreshness.defaultCycleDays }
+        let gaps = zip(days, days.dropFirst()).map { $0.days(until: $1) }
+        guard gaps.count >= AccountFreshness.gapsForOwnCycle, let middle = gaps.median else { return AccountFreshness.defaultCycleDays }
         let range = AccountFreshness.cycleDayRange
-        return min(max(gaps[gaps.count / 2], range.lowerBound), range.upperBound)
+        return Swift.min(Swift.max(middle, range.lowerBound), range.upperBound)
     }
 }
