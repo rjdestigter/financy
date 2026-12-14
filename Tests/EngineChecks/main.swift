@@ -899,6 +899,10 @@ run("EditTransactionChecks.importedKeepsTheBanks") { try EditTransactionChecks()
 run("EditTransactionChecks.sameTwice") { try EditTransactionChecks().sameTwice() }
 run("EditTransactionChecks.undoTakesItBack") { try EditTransactionChecks().undoTakesItBack() }
 run("EditTransactionChecks.refusals") { try EditTransactionChecks().refusals() }
+run("AssistantPayeeRuleChecks.filesWhatsWaiting") { try AssistantPayeeRuleChecks().filesWhatsWaiting() }
+run("AssistantPayeeRuleChecks.accountAndTransfer") { try AssistantPayeeRuleChecks().accountAndTransfer() }
+run("AssistantPayeeRuleChecks.nothingWaitingAndUndo") { try AssistantPayeeRuleChecks().nothingWaitingAndUndo() }
+run("AssistantPayeeRuleChecks.refusals") { try AssistantPayeeRuleChecks().refusals() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }

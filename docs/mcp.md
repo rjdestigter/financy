@@ -196,6 +196,12 @@ it. When what's meant isn't clear
   `categorize_transaction`. Refused for nothing or more than one matching, a date after today, an amount of zero or
   less, a transfer to the same account, and making a transfer of one split into lines. With reading off the answer
   gives only the new values, not what it was (`Sources/FinanceCore/AssistantEdit.swift`).
+- `add_payee_rule`: the rule Import's **File all like this** makes (`AppData.addPayeeRule`): `contains`, one or more
+  pieces of text of at least three letters, any of which matches ignoring capitals; `category`, or `transfer` true;
+  and optionally `account`. It goes ahead of the other rules and files at once what's waiting for a category that it
+  fits; the answer gives how many, without their payees. Refused for both `category` and `transfer` or neither, a
+  category or account the app doesn't have, and a rule with the same text and account already there, whose filing
+  the answer gives. No tool removes a rule (`Sources/FinanceCore/AssistantPayeeRule.swift`).
 
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
 still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many. Once
