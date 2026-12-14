@@ -893,6 +893,15 @@ run("RecordTransactionChecks.againForASecond") { try RecordTransactionChecks().a
 run("RecordTransactionChecks.undoTakesItBack") { try RecordTransactionChecks().undoTakesItBack() }
 run("RecordTransactionChecks.payStatementSplit") { try RecordTransactionChecks().payStatementSplit() }
 run("RecordTransactionChecks.refusals") { RecordTransactionChecks().refusals() }
+run("EditTransactionChecks.typedInAmount") { try EditTransactionChecks().typedInAmount() }
+run("EditTransactionChecks.typedInDateAccountPayee") { try EditTransactionChecks().typedInDateAccountPayee() }
+run("EditTransactionChecks.typedInTransferAndBack") { try EditTransactionChecks().typedInTransferAndBack() }
+run("EditTransactionChecks.typedInIncomeFromAccount") { try EditTransactionChecks().typedInIncomeFromAccount() }
+run("EditTransactionChecks.automaticNoteGoes") { try EditTransactionChecks().automaticNoteGoes() }
+run("EditTransactionChecks.importedKeepsTheBanks") { try EditTransactionChecks().importedKeepsTheBanks() }
+run("EditTransactionChecks.sameTwice") { try EditTransactionChecks().sameTwice() }
+run("EditTransactionChecks.undoTakesItBack") { try EditTransactionChecks().undoTakesItBack() }
+run("EditTransactionChecks.refusals") { try EditTransactionChecks().refusals() }
 run("AssistantPayeeRuleChecks.filesWhatsWaiting") { try AssistantPayeeRuleChecks().filesWhatsWaiting() }
 run("AssistantPayeeRuleChecks.accountAndTransfer") { try AssistantPayeeRuleChecks().accountAndTransfer() }
 run("AssistantPayeeRuleChecks.nothingWaitingAndUndo") { try AssistantPayeeRuleChecks().nothingWaitingAndUndo() }
