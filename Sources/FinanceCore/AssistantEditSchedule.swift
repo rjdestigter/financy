@@ -11,11 +11,12 @@ extension AssistantTools {
     nonisolated(unsafe) static let editScheduleTool: [String: Any] = [
         "name": "edit_scheduled_item",
         "description": "Changes a scheduled item on the app's Scheduled list, as its editor does: its name, amount (outright, or from a "
-            + "date with `amountFrom`), how often and when, the account, where a transfer goes, the category, whether it's a spending "
+            + "date with `amountFrom`), how often and when (twice a month too), what's done with a date on a weekend or holiday, the "
+            + "account, where a transfer goes, the category, whether it's a spending "
             + "estimate, whether it's active (false pauses it), and the words that match its bank transactions. Give `name` and only what "
             + "changes. New dates keep payments already made this period as paid. Card payments, the mortgage and the retirement plan's "
             + "moves are worked out by the app and can't be changed here; neither can a job's pay amount (that's a raise) or an amount "
-            + "worked out from its bills. Nothing is deleted. \(undoAndSwitch)",
+            + "worked out from its bills; nor can a payment become a transfer or income here. Nothing is deleted. \(undoAndSwitch)",
         "inputSchema": ["type": "object", "required": ["name"],
                         "properties": [
                             "name": ["type": "string", "description": "The item's name as the Scheduled list has it, e.g. \"Rent\"."],
@@ -23,8 +24,9 @@ extension AssistantTools {
                             "amount": ["type": "number", "description": "Dollars each time, positive."],
                             "amountFrom": ["type": "string", "description": "yyyy-mm-dd the new amount starts. Leave out to change the "
                                 + "amount outright."],
-                            "frequency": ["type": "string", "enum": scheduleFrequencies.map(\.rawValue),
-                                          "description": "How often it repeats, from `startDate`, which it needs too."],
+                            "frequency": ["type": "string", "enum": frequencyWords,
+                                          "description": "How often it repeats, from `startDate`, which it needs too; "
+                                              + "twiceMonthly needs `secondDay` as well."],
                             "startDate": ["type": "string", "description": "yyyy-mm-dd of the first payment on the new dates. It repeats "
                                 + "on that weekday or day of the month."],
                             "endDate": ["type": "string",
@@ -37,7 +39,8 @@ extension AssistantTools {
                             "active": ["type": "boolean", "description": "false pauses it (off the forecast); true starts it again."],
                             "matchText": ["type": "array", "items": ["type": "string"],
                                           "description": "Words in the bank statement's description that mark it. "
-                                              + "Replaces the ones it has."]]]
+                                              + "Replaces the ones it has."]]
+                            .merging(whenProperties) { a, _ in a }]
     ]
 }
 
@@ -167,24 +170,39 @@ extension AppData {
 
         // Dates
         var schedule = old.schedule
-        if given("frequency") {
-            guard let how = text("frequency").flatMap({ HowOften(rawValue: $0.lowercased()) }),
-                  AssistantTools.scheduleFrequencies.contains(how) else {
-                throw refuse("`frequency` should be \(HowOften.list(AssistantTools.scheduleFrequencies)).")
-            }
-            guard let start else { throw refuse("A new `frequency` needs the `startDate` it repeats from.") }
-            schedule.recurrence = how.recurrence(from: start)
-            schedule.start = start
-        } else if let start {
-            // The same rhythm from a new first date, on its day; one that isn't simply weekly, monthly and so on keeps
-            // its own days and only starts later or earlier.
-            if case .once = schedule.recurrence { schedule.recurrence = .once(start) }
-            else if let how = HowOften(schedule.recurrence) { schedule.recurrence = how.recurrence(from: start) }
-            schedule.start = start
-        }
         if let s = start, abs(today.days(until: s)) > AssistantTools.farthestStartYears * 366 {
             throw refuse("`startDate` is more than \(AssistantTools.farthestStartYears) years from today.")
         }
+        do {
+            if given("frequency") {
+                guard let start else { throw refuse("A new `frequency` needs the `startDate` it repeats from.") }
+                schedule.recurrence = try AppData.assistantRecurrence(text("frequency"), start: start, secondDay: args["secondDay"])
+                schedule.start = start
+            } else {
+                if let start {
+                    // The same rhythm from a new first date, on its day; one that isn't simply weekly, monthly and so on
+                    // keeps its own days and only starts later or earlier.
+                    if case .once = schedule.recurrence { schedule.recurrence = .once(start) }
+                    else if let how = HowOften(schedule.recurrence) { schedule.recurrence = how.recurrence(from: start) }
+                    schedule.start = start
+                }
+                if given("secondDay") {
+                    // A new second day for an item already twice a month; the day its start falls on stays, as it was the
+                    // first one given. When neither day is that one, which to keep isn't known.
+                    guard case .twiceMonthly(let a, let b) = schedule.recurrence else {
+                        throw refuse("`secondDay` is for an item paid twice a month; give `frequency`: twiceMonthly with `startDate` "
+                            + "to make \(old.name) one.")
+                    }
+                    let first = MonthDay.day(schedule.start.day)
+                    guard a == first || b == first else {
+                        throw refuse("\(old.name) is paid the \(a.label) and the \(b.label), and neither is the day it started on, so "
+                            + "which to keep isn't clear: give `frequency`: twiceMonthly with `startDate` and `secondDay`.")
+                    }
+                    schedule.recurrence = try AppData.twiceMonthly(first, AppData.assistantSecondDay(args["secondDay"]))
+                }
+            }
+            try AppData.assistantShift(args, onto: &schedule)
+        } catch let e as AssistantError where !e.message.hasSuffix("Nothing was changed.") { throw refuse(e.message) }
         if given("endDate") {
             if text("endDate")?.lowercased() == "none" { schedule.end = .never }
             else if let e = try AppData.assistantDay(args["endDate"], "endDate") { schedule.end = .on(e) }
@@ -222,6 +240,13 @@ extension AppData {
             var d = now.schedule.isOneTime ? "Once, on \(now.schedule.placedOn.medium)" : "From \(now.schedule.start.medium)"
             if case .on(let e) = now.schedule.end { d += " until \(e.medium)" }
             said.append(d + ".")
+            if now.schedule.repeats && now.schedule.recurrence != old.schedule.recurrence {
+                said.append("It repeats \(now.schedule.howOftenInWords).")
+            }
+            if now.schedule.shift != old.schedule.shift || now.schedule.calendar != old.schedule.calendar {
+                said.append(now.schedule.shift == .keep ? "A date on a weekend or holiday stays where it is."
+                            : String(now.schedule.shiftInWords.dropFirst()))
+            }
             said += moves.map { $0.text(for: now) }
         }
         var s = "Changed \(old.name): " + said.joined(separator: " ")

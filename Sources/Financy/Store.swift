@@ -214,6 +214,8 @@ final class Store {
             screen = s
             if s == .settings { focusAccount = account } else { cashFlowAccount = account }
         }
+        // …and Scheduled on one item, by name: FINANCES_RULE="Gym membership".
+        if Store.testFile != nil, let name = env["FINANCES_RULE"] { focusRule = loaded.rules.first { $0.name == name }?.id }
         // …and the Budget on another month: FINANCES_MONTH=2026-09.
         if Store.testFile != nil, let m = env["FINANCES_MONTH"].flatMap({ Day(iso: $0 + "-01") }) { budgetMonth = m }
         // …and import files at launch: FINANCES_IMPORT=/path/a.json:/path/b.csv.

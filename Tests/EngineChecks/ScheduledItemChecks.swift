@@ -108,7 +108,7 @@ struct ScheduledItemChecks {
             (with(fresh).merging(["account": "Nowhere Bank"]) { _, b in b }, "No account is called \"Nowhere Bank\""),
             (with(fresh).merging(["category": "Irregular › Yachts"]) { _, b in b }, "No category is called “Irregular › Yachts”"),
             (with(fresh).merging(["kind": "income"]) { _, b in b }, "Irregular › Insurance is a spending category"),
-            (with(fresh).merging(["frequency": "daily"]) { _, b in b }, "`frequency` should be weekly, biweekly, monthly, quarterly, semiannual or yearly"),
+            (with(fresh).merging(["frequency": "daily"]) { _, b in b }, "`frequency` should be weekly, biweekly, monthly, quarterly, semiannual, yearly or twiceMonthly"),
             (with(fresh).merging(["startDate": "2026-02-30"]) { _, b in b }, "`startDate` should be a date"),
             (with(fresh).merging(["endDate": "2026-09-01"]) { _, b in b }, "`endDate` is before `startDate`"),
             (with(fresh).merging(["amount": 0]) { _, b in b }, "`amount` should be dollars"),
