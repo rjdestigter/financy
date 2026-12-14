@@ -6,15 +6,16 @@ struct ImportView: View {
     @Environment(Store.self) private var store
     private let targetedState = State<Bool>(initialValue: false)
     private var targeted: Bool { get { targetedState.wrappedValue } nonmutating set { targetedState.wrappedValue = newValue } }
-    private let showAllQueueState = State<Bool>(initialValue: false)
-    private var showAllQueue: Bool { get { showAllQueueState.wrappedValue } nonmutating set { showAllQueueState.wrappedValue = newValue } }
 
     var body: some View {
         HStack(spacing: 0) {
             Page(maxWidth: 940) {
+                // What's waiting comes first; once it's cleared, the drop zone does.
+                let waiting = store.data.toReviewCount > 0
+                if waiting { ReviewQueueView() }
                 dropZone
                 ReceiptsSection()
-                reviewQueue
+                if !waiting { ReviewQueueView() }
                 PayeeRulesList()
             }
             Hairline(vertical: true)
@@ -56,59 +57,6 @@ struct ImportView: View {
             loadURLs(providers) { store.importFiles($0) }
             return true
         }
-    }
-
-    @ViewBuilder var reviewQueue: some View {
-        let queue = store.data.transactions.filter(\.needsReview).sorted { $0.date > $1.date }
-        let shown = showAllQueue ? queue : Array(queue.prefix(25))
-        PageSection(title: "Needs a category",
-                    subtitle: queue.isEmpty ? nil : "\(queue.count) transaction\(queue.count == 1 ? "" : "s") from payees without a rule. Choose “File all like this” to make a rule as you go.") {
-            if !queue.isEmpty { Tag(text: "\(queue.count) left", tone: .warn) }
-        } content: {
-            if queue.isEmpty {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.acc)
-                    Text("All caught up. New payees show up here after an import.").font(Typo.body).foregroundStyle(Palette.mute)
-                }
-                .padding(.vertical, 6)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(shown.enumerated()), id: \.element.id) { i, t in
-                        HStack(spacing: 14) {
-                            Text(t.date.short).font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
-                                .frame(width: 84, alignment: .leading)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(t.payee).font(Typo.bodyMedium).foregroundStyle(Palette.ink).lineLimit(1)
-                                Text(store.accountName(t.accountID)).font(Typo.secondary).foregroundStyle(Palette.faint)
-                            }
-                            Spacer(minLength: 12)
-                            MoneyText(cents: t.amount, sign: true).frame(width: 96, alignment: .trailing)
-                            CategoryMenu(transactionID: t.id, label: "File as…")
-                            CategoryMenu(transactionID: t.id, label: "File all like this…") { cat, transfer in
-                                fileAll(like: t, category: cat, transfer: transfer)
-                            }
-                        }
-                        .rowChrome(minHeight: 46)
-                        .separated(i > 0)
-                    }
-                    if queue.count > shown.count || showAllQueue {
-                        HStack {
-                            LinkButton(title: showAllQueue ? "Show fewer" : "Show all \(queue.count)") { showAllQueue.toggle() }
-                            Spacer()
-                        }
-                        .padding(.top, 12)
-                    }
-                }
-            }
-        }
-    }
-
-    /// Makes a rule from the payee's first two words, then files every uncategorized match.
-    func fileAll(like t: FinanceCore.Transaction, category: UUID?, transfer: Bool) {
-        let rule = PayeeRule(like: t.payee, categoryID: category, isTransfer: transfer)
-        var n = 0
-        store.change { n = $0.addPayeeRule(rule) }
-        store.message = "Filed \(n) transaction\(n == 1 ? "" : "s") containing “\(rule.contains[0])”. Future imports follow the same rule; you can edit it under Rules."
     }
 
     @ViewBuilder var history: some View {
@@ -155,50 +103,63 @@ struct ImportView: View {
     }
 }
 
+/// The payee rules, folded away: the queue above is where most filing happens now.
 struct PayeeRulesList: View {
     @Environment(Store.self) private var store
+    private let openState = State<Bool>(initialValue: false)
+    private var open: Bool { get { openState.wrappedValue } nonmutating set { openState.wrappedValue = newValue } }
 
     var body: some View {
-        PageSection(title: "Rules", subtitle: "Checked top to bottom on every import. The first one that matches wins.") {
-            LinkButton(title: "Re-apply to uncategorized") { reapply() }
-        } content: {
-            VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    ColumnHeader(text: "When the description contains")
-                    ColumnHeader(text: "File it as").frame(width: 260)
-                    Color.clear.frame(width: 22, height: 1)
-                }
-                .padding(.bottom, 8)
-                ForEach(store.data.payeeRules) { r in
-                    let b = store.binding(\.data.payeeRules, id: r.id, fallback: r)
-                    HStack(spacing: 12) {
-                        Input(placeholder: "e.g. superstore, no frills", text: Binding(
-                            get: { b.wrappedValue.contains.joined(separator: ", ") },
-                            set: { b.wrappedValue.contains = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }),
-                              monospaced: true)
-                        Picker("File as", selection: Binding<String>(
-                            get: { r.isTransfer && r.categoryID == nil ? "transfer" : r.categoryID?.uuidString ?? "" },
-                            set: { v in
-                                if v == "transfer" { b.wrappedValue.isTransfer = true; b.wrappedValue.categoryID = nil }
-                                else { b.wrappedValue.categoryID = UUID(uuidString: v); b.wrappedValue.isTransfer = false }
-                            })) {
-                            Text("Choose…").tag("")
-                            Text("Transfer between my accounts").tag("transfer")
-                            ForEach(store.categorySections(keeping: r.categoryID)) { s in
-                                Section(s.title) { ForEach(s.choices) { Text($0.label).tag($0.id.uuidString) } }
-                            }
-                        }
-                        .menuField(width: 260)
-                        RemoveButton { store.data.payeeRules.removeAll { $0.id == r.id } }
-                    }
-                    .padding(.vertical, 4)
-                }
-                HStack {
-                    LinkButton(title: "Add a rule", systemImage: "plus") { store.data.payeeRules.append(PayeeRule(contains: [])) }
-                    Spacer()
-                }
-                .padding(.top, 10)
+        let n = store.data.payeeRules.count
+        PageSection(title: "Rules (advanced)",
+                    subtitle: "Rules file a payee for you on every import, so it doesn't come up to review. "
+                        + (open ? "Checked top to bottom; the first one that matches wins." : "You have \(n) rule\(n == 1 ? "" : "s").")) {
+            HStack(spacing: 16) {
+                if open { LinkButton(title: "Re-apply to uncategorized") { reapply() } }
+                LinkButton(title: open ? "Hide rules" : "Show rules") { open.toggle() }
             }
+        } content: {
+            if open { table }
+        }
+    }
+
+    var table: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                ColumnHeader(text: "When the description contains")
+                ColumnHeader(text: "File it as").frame(width: 260)
+                Color.clear.frame(width: 22, height: 1)
+            }
+            .padding(.bottom, 8)
+            ForEach(store.data.payeeRules) { r in
+                let b = store.binding(\.data.payeeRules, id: r.id, fallback: r)
+                HStack(spacing: 12) {
+                    Input(placeholder: "e.g. superstore, no frills", text: Binding(
+                        get: { b.wrappedValue.contains.joined(separator: ", ") },
+                        set: { b.wrappedValue.contains = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }),
+                          monospaced: true)
+                    Picker("File as", selection: Binding<String>(
+                        get: { r.isTransfer && r.categoryID == nil ? "transfer" : r.categoryID?.uuidString ?? "" },
+                        set: { v in
+                            if v == "transfer" { b.wrappedValue.isTransfer = true; b.wrappedValue.categoryID = nil }
+                            else { b.wrappedValue.categoryID = UUID(uuidString: v); b.wrappedValue.isTransfer = false }
+                        })) {
+                        Text("Choose…").tag("")
+                        Text("Transfer between my accounts").tag("transfer")
+                        ForEach(store.categorySections(keeping: r.categoryID)) { s in
+                            Section(s.title) { ForEach(s.choices) { Text($0.label).tag($0.id.uuidString) } }
+                        }
+                    }
+                    .menuField(width: 260)
+                    RemoveButton { store.data.payeeRules.removeAll { $0.id == r.id } }
+                }
+                .padding(.vertical, 4)
+            }
+            HStack {
+                LinkButton(title: "Add a rule", systemImage: "plus") { store.data.payeeRules.append(PayeeRule(contains: [])) }
+                Spacer()
+            }
+            .padding(.top, 10)
         }
     }
 
