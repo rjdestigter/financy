@@ -16,6 +16,15 @@ struct FinancyApp: App {
                 .environment(store)
                 .frame(minWidth: 1080, minHeight: 700)
                 .onAppear { store.appearance.apply() }
+                .overlay(alignment: .topTrailing) {
+                    if SafeToSpendMenu.previewInWindow {
+                        SafeToSpendMenu().environment(store)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(Palette.bg))
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line, lineWidth: 1))
+                            .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+                            .padding(16)
+                    }
+                }
         }
         .defaultSize(FinancyApp.defaultWindowSize)
         .windowToolbarStyle(.unified)
@@ -53,6 +62,12 @@ struct FinancyApp: App {
             }
             ProfileCommands(store: store)
         }
+        MenuBarExtra(isInserted: Binding(get: { store.menuBarShown }, set: { store.showsMenuBar = $0 })) {
+            SafeToSpendMenu().environment(store)
+        } label: {
+            SafeToSpendLabel().environment(store)
+        }
+        .menuBarExtraStyle(.window)
     }
 }
 
