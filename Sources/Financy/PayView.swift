@@ -88,6 +88,7 @@ struct PayView: View {
         let est = store.data.taxEstimate(year: y)
         let thisYear = p.statements.filter { $0.payDate.year == today.year }
         let others = store.data.jobs.count > 1
+        let pension = p.employment(store.data.settings.home).pension
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(p.employer).font(Typo.section).foregroundStyle(Palette.ink)
@@ -125,7 +126,7 @@ struct PayView: View {
 
         PageSection(title: "Coming pays", subtitle: "Worked out the way payroll does it, with this year's rates (later years use the latest tables). Light rows change from the pay before. Click a pay to see how it's worked out.") {
             VStack(spacing: 0) {
-                payHeader
+                payHeader(pension: pension)
                 if coming.isEmpty {
                     Text(rule == nil ? "Choose the scheduled item this pay is deposited by, above." : "No pays ahead: the job has ended, or it has no gross pay yet.")
                         .font(Typo.secondary).foregroundStyle(Palette.mute).padding(.vertical, 10)
@@ -135,7 +136,7 @@ struct PayView: View {
                 let rest = scheduled.dropFirst(10).filter { $0.pay.payDate.year == lastYear }.count
                 ForEach(Array(scheduled.prefix(allPays ? 10 + rest : 10).enumerated()), id: \.offset) { i, row in
                     let before = i > 0 ? coming[i - 1] : thisYear.max { $0.payDate < $1.payDate }
-                    payRow(row.pay, note: change(from: before, to: row.pay), opens: .forecast(row.day))
+                    payRow(row.pay, note: PayrollEngine.comingNote(from: before, to: row.pay, pension: pension), opens: .forecast(row.day))
                     if open == .forecast(row.day), let story = store.data.payStory(of: p, scheduled: row.day) {
                         // The limit is entered below, in Tax for the year, and only for this year.
                         PayStubView(story: story, depositTo: store.data.account(rule?.accountID)?.name,
@@ -170,7 +171,7 @@ struct PayView: View {
                     .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
             } else {
                 VStack(spacing: 0) {
-                    payHeader
+                    payHeader(pension: pension)
                     ForEach(p.statements.sorted { $0.payDate > $1.payDate }) { s in
                         payRow(s, note: nil, opens: .statement(s.id))
                         if open == .statement(s.id) { detail(s) }
@@ -197,12 +198,12 @@ struct PayView: View {
 
     func pct(_ r: Double) -> String { (r * 100).formatted(.number.precision(.fractionLength(0...2))) + "%" }
 
-    var payHeader: some View {
+    func payHeader(pension: String) -> some View {
         HStack(spacing: 12) {
             ColumnHeader(text: "Pay date").frame(width: 110, alignment: .leading)
             ColumnHeader(text: "Gross", alignment: .trailing).frame(width: 90)
             ColumnHeader(text: "Income tax", alignment: .trailing).frame(width: 90)
-            ColumnHeader(text: "CPP", alignment: .trailing).frame(width: 80)
+            ColumnHeader(text: pension, alignment: .trailing).frame(width: 80)
             ColumnHeader(text: "EI", alignment: .trailing).frame(width: 70)
             ColumnHeader(text: "Other", alignment: .trailing).frame(width: 80)
             ColumnHeader(text: "Net", alignment: .trailing).frame(width: 90)
@@ -237,18 +238,6 @@ struct PayView: View {
         .buttonStyle(.plain)
         .help(opens == .statement(s.id) ? "Show the statement's lines" : "Show how this pay is worked out")
         Hairline()
-    }
-
-    /// What changes from one pay to the next, worth pointing out.
-    func change(from a: PayStatement?, to b: PayStatement) -> String? {
-        guard let a else { return nil }
-        if b.payDate.year != a.payDate.year { return "New year: CPP and EI start again" }
-        // Only a real drop counts; CPP and EI move by cents with the benefits on each pay.
-        if a.total(.ei) > 0 && b.total(.ei) < a.total(.ei) / 2 { return b.total(.ei) == 0 ? "EI maxed out" : "EI reaches its maximum" }
-        if a.total(.cpp) > 0 && b.total(.cpp) < a.total(.cpp) / 2 { return b.total(.cpp) == 0 ? "CPP maxed out" : "CPP reaches its maximum" }
-        if a.total(.cpp2) > 0 && b.total(.cpp2) == 0 { return "CPP2 maxed out" }
-        if b.gross != a.gross { return "Pay changes" }
-        return nil
     }
 
     @ViewBuilder func detail(_ s: PayStatement) -> some View {

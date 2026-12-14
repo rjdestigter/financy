@@ -131,7 +131,7 @@ struct PayStubView<Math: View>: View {
         let s = w.statutory
         row("tax", Self.tax, "Income tax", "A share of your year's tax, taken from each pay", pay.total(.incomeTax)) { taxDetail }
         if pay.total(.cpp) + pay.total(.cpp2) > 0 || s.cppLeft == 0 {
-            row("cpp", Self.statutory, quebec ? "QPP" : "CPP",
+            row("cpp", Self.statutory, w.employment.pension,
                 quebec ? "Builds your Quebec Pension Plan retirement pension" : "Builds your government pension for retirement",
                 pay.total(.cpp) + pay.total(.cpp2)) { cppDetail }
         }
@@ -282,7 +282,7 @@ struct PayStubView<Math: View>: View {
     @ViewBuilder var cppDetail: some View {
         let s = w.statutory, y = w.yearToDate
         let paid = y.cpp + pay.total(.cpp)
-        let name = quebec ? "QPP" : "CPP"
+        let name = w.employment.pension
         meter(PayrollEngine.d(paid) / max(s.cppMax, 1))
         if pay.total(.cpp) > 0 {
             para("Counting this pay, you've paid \(Money.format(paid)) of this year's \(Self.whole(s.cppMax))."
@@ -347,7 +347,7 @@ struct PayStubView<Math: View>: View {
 
     var yearEvents: [String] {
         var out: [String] = []
-        let name = quebec ? "QPP" : "CPP"
+        let name = w.employment.pension
         if let d = story.finishes(.ei) { out.append("EI done \(d.monthDay)") }
         if let d = story.finishes(.cpp) { out.append("\(name) done \(d.monthDay)") }
         let second = story.paying(.cpp2).map(\.pay.payDate)
