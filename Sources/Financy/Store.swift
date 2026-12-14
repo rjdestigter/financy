@@ -9,24 +9,24 @@ import FinanceCore
 final class Store {
     var data: AppData {
         didSet {
-            edits += 1; recompute(); scheduleSave()
+            now.dataChanged(); recompute(); scheduleSave()
             // Something else changed the data since the banner's change: the words stay, without the Undo.
             if let last = lastChange, !last.undo.isSafe(on: data) { message = last.text }
             // A switch turned on some other way answers the app's question about it.
             if let settled = assistantAsking.settled(data.settings) { assistantAsking = settled }
         }
     }
-    /// Counts every change to the data, to tell whether anything else changed it between two of an assistant's.
-    @ObservationIgnored private var edits = 0
+    /// Counts changes to the data and to the banner, to tell whether anything else came between two of a run's changes.
+    @ObservationIgnored private var now = RunMark()
     /// One assistant's changes while its banner is still up and nothing else has touched the data: Undo takes back the
     /// whole run, so several in a row (three bills marked paid) aren't left half undone.
-    @ObservationIgnored private var assistantRun: (before: AppData, count: Int, edits: Int, text: String, who: String?)?
+    @ObservationIgnored private var assistantRun: (before: AppData, count: Int, mark: RunMark, who: String?)?
     /// Typing in Settings › Categories' Monthly budget field while nothing else touches the data (`planFromThisMonth`).
-    @ObservationIgnored private var settingsPlanRun: SettingsPlanRun?
+    @ObservationIgnored private var settingsPlanRun: PlanTyping?
     private(set) var projection: Projection
     private(set) var today: Day
     var message: String? {
-        didSet { undoAction = nil; lastChange = nil }
+        didSet { undoAction = nil; lastChange = nil; now.bannerSet(shown: message != nil, wasShown: oldValue != nil) }
     }
     /// Offered as Undo in the banner, for the change the message describes.
     private(set) var undoAction: (() -> Void)?
@@ -592,17 +592,17 @@ final class Store {
             let r = try copy.runAssistantTool(tool, args, today: today, documents: documents, forecast: forecast, client: who)
             if let looked = r.looked { lastAssistantRead = (who, looked, Date()) }
             if !AssistantTools.readOnly.contains(tool) {
-                let running = assistantRun.flatMap { $0.edits == edits && message == $0.text && $0.who == who ? $0 : nil }
+                let running = assistantRun.flatMap { $0.mark == now && $0.who == who ? $0 : nil }
                 data = copy
                 saveNow()
                 if let b = r.banner(by: who) {
                     let start = running?.before ?? before, count = (running?.count ?? 0) + 1
                     notify(b, undoingTo: start,
                            undoNote: count == 1 ? nil : "Undo takes back all \(count) changes \(AssistantClient.inSentence(who)) just made.")
-                    assistantRun = (start, count, edits, message ?? b, who)
+                    assistantRun = (start, count, now, who)
                 } else if var run = running {
                     // Nothing to announce (it was already so): the run carries on.
-                    run.edits = edits
+                    run.mark = now.keepingBanner(of: run.mark)
                     assistantRun = run
                 }
             }
@@ -715,34 +715,18 @@ extension Store {
     /// nothing else changes the data, each one plans again from where the typing started: Undo takes back the whole
     /// amount typed, not its last digit, and an amount passed on the way to it changes nothing.
     func planFromThisMonth(_ id: UUID, base: Cents) {
-        guard let c = data.category(id) else { return }
-        let month = today.firstOfMonth, amount = max(base, 0)
-        // The typing goes on while its banner is up as it left it: not dismissed, nothing else has changed the data,
-        // and it's still the same month, whose plan it set.
-        let run = settingsPlanRun.flatMap {
-            $0.category == id && $0.edits == edits && $0.month == month && message == $0.text ? $0 : nil
-        }
-        if run == nil {
-            // Submit and leaving the field pass the amount on as it is: that plans nothing, so a month planned on its
-            // own keeps its plan, and a dismissed banner stays dismissed.
-            if amount == c.monthlyBudget { return }
-            // After Undo the field can still hold the amount Undo took back.
-            if let last = settingsPlanRun, last.category == id, last.amount == amount, data == last.before { return }
-        }
-        let before = run?.before ?? data
-        let followed = run?.followedBudget ?? (projection.budgetSpending != nil)
-        var after = before
-        after.setMonthlyBudget(id, to: amount, today: today)
-        after.normalizeCategories()
-        if after != data { data = after }
-        if after == before {
+        guard let c = data.category(id),
+              var typing = PlanTyping.next(after: settingsPlanRun, now: now, category: id, base: base, data: data, today: today,
+                                           followsBudget: projection.budgetSpending != nil) else { return }
+        if typing.after != data { data = typing.after }
+        if typing.after == typing.before {
             message = nil
         } else {
-            let note = forecastSwitchNote(self, after: after, followedBudget: followed)
-            notify("Planned \(dollars(amount)) for \(c.name) a month from \(today.monthName).\(note)", undoingTo: before)
+            let note = forecastSwitchNote(self, after: typing.after, followedBudget: typing.followedBudget)
+            notify("Planned \(dollars(typing.amount)) for \(c.name) a month from \(today.monthName).\(note)", undoingTo: typing.before)
         }
-        settingsPlanRun = SettingsPlanRun(category: id, month: month, before: before, amount: amount, edits: edits,
-                                          followedBudget: followed, text: message)
+        typing.mark = now
+        settingsPlanRun = typing
     }
 
     func openCategories(_ id: UUID? = nil) {
@@ -768,16 +752,4 @@ extension Store {
             return CategorySection(id: top.id, title: top.name, choices: choices)
         }
     }
-}
-
-/// Typing in Settings › Categories' Monthly budget field (`Store.planFromThisMonth`): where it started, and what it
-/// last planned and said.
-struct SettingsPlanRun {
-    var category: UUID
-    var month: Day
-    var before: AppData
-    var amount: Cents
-    var edits: Int
-    var followedBudget: Bool
-    var text: String?
 }
