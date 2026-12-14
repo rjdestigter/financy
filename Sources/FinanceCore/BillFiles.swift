@@ -195,8 +195,9 @@ extension AppData {
         return nil
     }
 
-    /// Files a bill on its recurring item, replacing one with the same date, and refits the estimate.
-    public mutating func fileBill(_ b: BillFile, document: String? = nil) throws -> BillFiling {
+    /// Files a bill on its recurring item, replacing one with the same date, and refits the estimate. Given
+    /// `followTermOn` (today), a bill for a whole term moves the payment to the day its term starts.
+    public mutating func fileBill(_ b: BillFile, document: String? = nil, followTermOn today: Day? = nil) throws -> BillFiling {
         let problems = billProblems(b)
         guard problems.isEmpty, let r = billRule(for: b.biller), let t = r.bill else { throw BillFileError.problems(problems) }
         var readings = (b.readings ?? []).compactMap { x in meter(for: x, in: t).map { MeterReading(meterID: $0.id, amount: x.amount) } }
@@ -216,7 +217,7 @@ extension AppData {
                         note: [b.note, b.source.map { "From \($0)" }].compactMap { $0 }.joined(separator: " · "))
         if bill.note.isEmpty, let n = existing?.note { bill.note = n }
         bill.document = document ?? existing?.document
-        let payment = saveBillNoting(bill, rule: r.id)
+        let payment = saveBillNoting(bill, rule: r.id, followTermOn: today)
         return BillFiling(ruleID: r.id, ruleName: r.name, billID: bill.id, replaced: existing != nil, unlinked: unlinked,
                           payment: payment?.text, paymentWithoutAmounts: payment?.withoutAmounts)
     }

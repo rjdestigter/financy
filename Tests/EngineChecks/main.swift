@@ -295,6 +295,7 @@ run("PayStoryChecks.aPauseIsntDone") { PayStoryChecks().aPauseIsntDone() }
 run("PayStoryChecks.raiseForALaterStart") { PayStoryChecks().raiseForALaterStart() }
 run("PayStoryChecks.secondAmountGoesOn") { PayStoryChecks().secondAmountGoesOn() }
 run("PayStoryChecks.whatIf") { PayStoryChecks().whatIf() }
+run("PayStoryChecks.rrspRoom") { PayStoryChecks().rrspRoom() }
 run("ContributionChecks.firstPayOfTheYear") { ContributionChecks().firstPayOfTheYear() }
 run("ContributionChecks.reachingTheMaximum") { ContributionChecks().reachingTheMaximum() }
 run("ContributionChecks.statementsAndForecasts") { ContributionChecks().statementsAndForecasts() }
@@ -849,6 +850,27 @@ run("BillRuleChecks.taxRateAsBefore") { BillRuleChecks().taxRateAsBefore() }
 run("BillRuleChecks.reviewAsBefore") { BillRuleChecks().reviewAsBefore() }
 run("BillRuleChecks.sameUseAsBefore") { try BillRuleChecks().sameUseAsBefore() }
 run("BillRuleChecks.rematchReachAsBefore") { BillRuleChecks().rematchReachAsBefore() }
+run("TermBillChecks.yearlyBillerFromAFirstBill") { try TermBillChecks().yearlyBillerFromAFirstBill() }
+run("TermBillChecks.renewalMovesTheDueDateAYear") { try TermBillChecks().renewalMovesTheDueDateAYear() }
+run("TermBillChecks.monthlyBillerAsBefore") { try TermBillChecks().monthlyBillerAsBefore() }
+run("TermBillChecks.forecastOnlyOnTheDueDate") { try TermBillChecks().forecastOnlyOnTheDueDate() }
+run("TermBillChecks.everyFewMonths") { try TermBillChecks().everyFewMonths() }
+run("TermBillChecks.recordedPaymentMovesWithTheTerm") { try TermBillChecks().recordedPaymentMovesWithTheTerm() }
+run("TermBillChecks.nextAfterAWeekendMove") { try TermBillChecks().nextAfterAWeekendMove() }
+run("TermBillChecks.quarterlyRenewalKeepsEarlierPayments") { try TermBillChecks().quarterlyRenewalKeepsEarlierPayments() }
+run("TermBillChecks.everyBillKeepsItsPaymentMonth") { try TermBillChecks().everyBillKeepsItsPaymentMonth() }
+run("TermBillChecks.nextEstimateOnTheNextPayment") { try TermBillChecks().nextEstimateOnTheNextPayment() }
+run("TermBillChecks.earlierRenewalKeepsTheFirstPayment") { try TermBillChecks().earlierRenewalKeepsTheFirstPayment() }
+run("TermBillChecks.laterStartStillHasANextPayment") { try TermBillChecks().laterStartStillHasANextPayment() }
+run("TermBillChecks.renewalTwoWeeksEarlierKeepsLastYear") { try TermBillChecks().renewalTwoWeeksEarlierKeepsLastYear() }
+run("TermBillChecks.twoMovesDontAddATermBefore") { try TermBillChecks().twoMovesDontAddATermBefore() }
+run("TermBillChecks.paidDayByScheduledDate") { try TermBillChecks().paidDayByScheduledDate() }
+run("TermBillChecks.recordedPaymentMovesAcrossNewYear") { try TermBillChecks().recordedPaymentMovesAcrossNewYear() }
+run("TermBillChecks.misreadFarTermMovesNothing") { try TermBillChecks().misreadFarTermMovesNothing() }
+run("ScheduledItemChecks.yearlyOnceAYear") { try ScheduledItemChecks().yearlyOnceAYear() }
+run("ScheduledItemChecks.matchTextLinksTheTransaction") { try ScheduledItemChecks().matchTextLinksTheTransaction() }
+run("ScheduledItemChecks.undoRemovesIt") { try ScheduledItemChecks().undoRemovesIt() }
+run("ScheduledItemChecks.refusals") { try ScheduledItemChecks().refusals() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }

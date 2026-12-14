@@ -21,12 +21,15 @@ public extension AppData {
     /// late payments on). What happened on each payment's own date stays as it was. The editor calls this for every
     /// change it makes, and says what moved, with Undo.
     /// - Returns: what moved, for the message.
+    /// `nearest`: each moves to the nearest free payment less than half a period away, whatever its month or year,
+    /// for a term's date moved by a renewal (`RecurringRule.termSchedule`): a payment for 31 Dec stays that term's
+    /// when the term now starts on 5 Jan.
     @discardableResult
-    mutating func changeSchedule(of id: UUID, to schedule: Schedule, today: Day) -> [SettledMove] {
+    mutating func changeSchedule(of id: UUID, to schedule: Schedule, today: Day, nearest: Bool = false) -> [SettledMove] {
         guard let i = rules.firstIndex(where: { $0.id == id }), rules[i].schedule != schedule else { return [] }
         let old = rules[i].schedule
         rules[i].schedule = schedule
-        return keepSettled(rule: i, from: old, to: schedule, today: today)
+        return keepSettled(rule: i, from: old, to: schedule, today: today, nearest: nearest)
     }
 
     /// Changes the days off: the province, which holidays banks close or payroll takes off for, or the extra days off.
@@ -77,7 +80,7 @@ extension AppData {
     ///
     /// `wasSettings` is the days off `old` was worked out with, when they've just changed; nil is today's.
     mutating func keepSettled(rule i: Int, from old: Schedule, to new: Schedule, today: Day,
-                              wasSettings: Settings? = nil) -> [SettledMove] {
+                              wasSettings: Settings? = nil, nearest: Bool = false) -> [SettledMove] {
         let r = rules[i]
         let gap = max(old.periodDays, new.periodDays)
         let from = today.adding(days: -(ProjectionEngine.matchWindowDays + max(old.windowDays, new.windowDays)))
@@ -114,7 +117,7 @@ extension AppData {
         var moved: [(k: Int, to: Day)] = []
         for (k, turn) in pending.sorted(by: { (refs[$0.k].date, $0.turn) < (refs[$1.k].date, $1.turn) }) {
             guard let n = Self.counterpart(of: refs[k].date, turn: turn, old: old, oldDates: oldDates, new: new,
-                                           newDates: newDates, gap: gap, free: { room[$0, default: 0] > 0 }) else { continue }
+                                           newDates: newDates, gap: gap, nearest: nearest, free: { room[$0, default: 0] > 0 }) else { continue }
             room[n, default: 0] -= 1
             moved.append((k, n))
         }
@@ -122,7 +125,7 @@ extension AppData {
         var autoMoves: [Day: Day] = [:]
         for d in autoOnly where !newDates.contains(d) && movable(d) {
             if let n = Self.counterpart(of: d, turn: 0, old: old, oldDates: oldDates, new: new, newDates: newDates,
-                                               gap: gap, free: { _ in true }) {
+                                               gap: gap, nearest: nearest, free: { _ in true }) {
                 autoMoves[d] = n
             }
         }
@@ -154,17 +157,17 @@ extension AppData {
 
     /// A free payment of the new schedule in the same period as `d`. Monthly and twice a month: the same month,
     /// preferring the first or second payment as `d` was. Yearly: the same year. Otherwise the nearest, less than half
-    /// a period away. `turn` counts from 0: the second payment on its date is 1.
+    /// a period away, and always so with `nearest`. `turn` counts from 0: the second payment on its date is 1.
     static func counterpart(of d: Day, turn: Int, old: Schedule, oldDates: [Day], new: Schedule, newDates: [Day], gap: Int,
-                            free: (Day) -> Bool) -> Day? {
+                            nearest: Bool = false, free: (Day) -> Bool) -> Day? {
         func sameMonth(_ x: Day) -> Bool { x.year == d.year && x.month == d.month }
-        if old.isByMonth && new.isByMonth {
+        if !nearest && old.isByMonth && new.isByMonth {
             let now = newDates.filter(sameMonth)
             let rank = (oldDates.filter(sameMonth).firstIndex(of: d) ?? 0) + turn
             if rank < now.count, free(now[rank]) { return now[rank] }
             return now.first(where: free)
         }
-        if case .yearly = old.recurrence, case .yearly = new.recurrence {
+        if !nearest, case .yearly = old.recurrence, case .yearly = new.recurrence {
             return newDates.first { $0.year == d.year && free($0) }
         }
         let near = newDates.filter { free($0) && abs(d.days(until: $0)) * 2 < gap }
@@ -179,6 +182,7 @@ extension Schedule {
         case .monthly: 31
         case .twiceMonthly: 16
         case .weekly(let w, _): max(1, w) * 7
+        case .everyMonths(let m, _): max(1, m) * 31
         case .yearly, .once, .dates: 366
         }
     }
@@ -193,7 +197,7 @@ extension Schedule {
         switch recurrence {
         case .monthly(let a), .yearly(_, let a): return last(a)
         case .twiceMonthly(let a, let b): return last(a) || last(b)
-        case .weekly, .once, .dates: return false
+        case .weekly, .everyMonths, .once, .dates: return false
         }
     }
 

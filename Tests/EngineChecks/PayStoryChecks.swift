@@ -233,4 +233,48 @@ struct PayStoryChecks {
         expect(abs(r.tax - area(m.stepsAbove, mt, mt + 1_000)) < 0.5,
                "a $1,000 raise on $48,000 shades its tax: \(r.tax), shaded \(area(m.stepsAbove, mt, mt + 1_000))")
     }
+
+    /// The slider's more-RRSP end is the RRSP room left for the pay's year after its contributions, forecast pays
+    /// included; none once that's used up; no more than the taxable year; and the round range without a limit.
+    func rrspRoom() {
+        var d = Demo.make(today: today)
+        guard let s = story(d, paid: Day(2027, 1, 15)) else { return expect(false, "a story for Jan 15") }
+        expect(s.rrspRoomLeft == nil && s.moreRRSPRange == s.whatIfRange, "no limit for 2027: \(String(describing: s.rrspRoomLeft)), \(s.moreRRSPRange)")
+
+        let used = d.contributionRoom(year: 2027).rrspUsed
+        expect(used > 0, "the year's payroll RRSP counts against the room: \(used)")
+        func with(_ room: Cents) -> PayStory? {
+            d.payroll!.rrspRoom = room; d.payroll!.rrspRoomYear = 2027
+            return story(d, paid: Day(2027, 1, 15))
+        }
+        guard let roomy = with(used + 3_000_037) else { return expect(false, "a story with room") }
+        expect(roomy.rrspRoomLeft == 30_000 && roomy.moreRRSPRange == 30_000, "$30,000.37 left, to the dollar: \(roomy.moreRRSPRange)")
+        expect(roomy.inRange(-1e9) == -30_000 && roomy.inRange(1e9) == roomy.whatIfRange && roomy.inRange(-1_234) == -1_234,
+               "the slider stops at the room and the raise range")
+        expect(roomy.whatIf(-30_000).change == -30_000, "past the old $20,000 end")
+
+        expect(roomy.slid(-30_000) == -30_000 && roomy.slid(-29_800) == -30_000 && roomy.slid(-1_234) == -1_000
+               && roomy.slid(roomy.whatIfRange) == roomy.whatIfRange && roomy.slid(1e9) == roomy.whatIfRange,
+               "$500 steps inside, each end exactly")
+        // Room that isn't a whole step: the end is still where the slider stops.
+        for (room, end, inside) in [(Cents(2_500), -25.0, 0.0), (12_300, -123, -100), (987_654, -9_876, -8_900)] {
+            guard let odd = with(used + room) else { return expect(false, "a story with \(room) cents of room") }
+            expect(odd.moreRRSPRange == -end && odd.slid(end) == end && odd.slid(end - 1) == end && odd.slid(end * 0.9) == inside,
+                   "\(-end) of room: the end \(odd.slid(end)), inside \(odd.slid(end * 0.9))")
+        }
+
+        guard let over = with(used - 50_000) else { return expect(false, "a story past the room") }
+        expect(over.rrspRoomLeft == -500 && over.moreRRSPRange == 0 && over.inRange(-2_000) == 0 && over.inRange(2_000) == 2_000,
+               "$500 past the room: no more RRSP, a raise still slides")
+        guard let none = with(used) else { return expect(false, "a story with the room used") }
+        expect(none.rrspRoomLeft == 0 && none.moreRRSPRange == 0, "room used to the cent")
+
+        guard let big = with(1_000_000_000) else { return expect(false, "a story with a big room") }
+        let t = big.working.statutory.taxable.rounded(.down)
+        expect(big.moreRRSPRange == t && big.whatIf(big.inRange(-1e9)).change == -t, "no more than the taxable year: \(big.moreRRSPRange), \(t)")
+
+        d.payroll!.rrspRoomYear = 2026
+        guard let other = story(d, paid: Day(2027, 1, 15)) else { return expect(false, "a story with last year's limit") }
+        expect(other.rrspRoomLeft == nil && other.moreRRSPRange == other.whatIfRange, "2026's limit isn't 2027's")
+    }
 }
