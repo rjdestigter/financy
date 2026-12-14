@@ -101,6 +101,29 @@ struct RaiseToolChecks {
         expect(undo.isSafe(on: both) && undo.before == before, "one Undo takes back both")
     }
 
+    /// Review of #338: two jobs of one name are refused; the next yearly raise counts from when the job starts; a month
+    /// alone doesn't give the rate away with reading off; and a yearly raise past 20% is refused.
+    func reviewCases() throws {
+        var two = allowed()
+        two.addJob(PayrollProfile(employer: employer, salary: [SalaryStep(from: Day(2026, 1, 1), gross: 50_000)]))
+        let m = refusal(two, ["job": employer, "from": "2027-04-01", "gross": 4_100]) ?? "went through"
+        expect(m.contains("2 jobs are called") && m.contains("Nothing was changed"), m)
+
+        var later = allowed()
+        let pay = later.rules.firstIndex { $0.id == later.payroll!.ruleID }!
+        later.rules[pay].schedule.start = Day(2030, 9, 1)
+        let r = try call(&later, ["from": "2027-04-01", "gross": 4_100])
+        expect(r.text.contains("next in Jan 2031") && later.payroll!.nextYearlyRaise(after: april) == Day(2028, 1, 1), r.text)
+
+        var off = allowed()
+        let month = try call(&off, ["month": 4])
+        expect(!month.text.contains("%") && month.text.contains("a raise each year in Apr") && month.banner?.contains("2.5%") == true,
+               month.text)
+        var on = allowed(reads: true)
+        expect(try call(&on, ["month": 4]).text.contains("2.5% each year in Apr"), "said with reading on")
+        expect(refusal(allowed(), ["yearly": 21])?.contains("from 0 to 20%") == true, "past 20%")
+    }
+
     func refusals() throws {
         let d = allowed()
         func refused(_ data: AppData, _ args: [String: Any], _ says: String) {
@@ -125,13 +148,13 @@ struct RaiseToolChecks {
         refused(d, ["from": "2027-04-01", "percent": 0], "0% changes nothing")
         refused(d, ["from": "2027-04-01", "percent": -100], "A cut of all the pay")
         refused(d, ["from": "2027-04-01", "percent": "three"], "should be a number")
-        refused(d, ["yearly": -1], "from 0 to 100%")
-        refused(d, ["yearly": 101], "from 0 to 100%")
+        refused(d, ["yearly": -1], "from 0 to 20%")
+        refused(d, ["yearly": 21], "from 0 to 20%")
         refused(d, ["month": 13], "1 to 12")
         refused(d, ["yearly": 2, "month": 2.5], "1 to 12")
         refused(d, ["yearly": 0, "month": 4], "no yearly raise")
         // A refused part refuses the whole call: the raise isn't recorded either.
-        refused(d, ["from": "2027-04-01", "gross": 4_100, "yearly": 101], "from 0 to 100%")
+        refused(d, ["from": "2027-04-01", "gross": 4_100, "yearly": 101], "from 0 to 20%")
         var unpaid = d
         unpaid.payroll = PayrollProfile(employer: employer)
         refused(unpaid, raise, "no gross a pay yet")

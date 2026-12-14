@@ -5,8 +5,9 @@ import Foundation
 // behind the same switch as the other chores, with Undo in the banner.
 
 extension AssistantTools {
-    /// The most a yearly raise may be, as a fraction: past it, it's almost surely a slip.
-    static let largestYearlyRaise = 1.0
+    /// The most a yearly raise may be, as a fraction: past it, decades of the largest pay with it on top would be more
+    /// than the app can count to.
+    static let largestYearlyRaise = 0.2
     /// The largest percent a one-off raise may cut a pay by: a cut of all of it would leave nothing to pay.
     static let wholePayPercent = 100.0
 
@@ -48,7 +49,11 @@ extension AppData {
             guard all.count == 1 else { throw no("There's more than one job: give the `job`, one of \(names).") }
             return 0
         }
-        if let i = all.firstIndex(where: { Catalog.key($0.employer) == want }) { return i }
+        let exact = all.indices.filter { Catalog.key(all[$0].employer) == want }
+        guard exact.count <= 1 else {
+            throw no("\(exact.count) jobs are called \"\(value as? String ?? "")\": the user can tell them apart on the Pay screen.")
+        }
+        if let i = exact.first { return i }
         let close = all.indices.filter { Catalog.key(all[$0].employer).contains(want) }
         guard close.count == 1 else {
             throw no("\(close.isEmpty ? "No job is" : "More than one job is") called \"\(value as? String ?? "")\". The jobs: \(names).")
@@ -90,7 +95,8 @@ extension AppData {
             banner.append(short)
         } else if let day = recorded, (job.yearlyRaise ?? 0) != 0, job.raises.last?.from == day {
             // Before a recorded raise the yearly ones stop: saying they carry on keeps the assistant from saying they're gone.
-            said.append("Yearly raises carry on after it, next in \(job.nextYearlyRaise(after: day).monthYear).")
+            let starts = rules.first { $0.id == job.ruleID }?.schedule.start
+            said.append("Yearly raises carry on after it, next in \(job.nextYearlyRaise(after: day, startsOn: starts).monthYear).")
         }
         let changed = job != jobs[i]
         updateJob(i) { $0 = job }
@@ -186,7 +192,10 @@ extension AppData {
                     "turned off the raise each year for \(job.employer)")
         }
         let each = "\(AppData.percentText(rate * AssistantTools.wholePayPercent))% each year in \(name)"
-        return ("\(job.employer)'s raise is now \(each).", "set \(job.employer)'s raise to \(each)")
+        // The rate is the user's own unless the assistant sent it: with reading off, the answer says only the month.
+        let sent = args["yearly"].map { !($0 is NSNull) } ?? false
+        let said = sent || settings.claudeReads == true ? each : "a raise each year in \(name)"
+        return ("\(job.employer)'s raise is now \(said).", "set \(job.employer)'s raise to \(each)")
     }
 
     /// 3 as "3", 2.5 as "2.5".

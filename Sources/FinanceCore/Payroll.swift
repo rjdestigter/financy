@@ -185,10 +185,12 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
     /// The month the yearly raise lands, 1–12: January when not set.
     public var raiseMonthNumber: Int { min(max(raiseMonth ?? 1, 1), 12) }
 
-    /// The first day a yearly raise lands after `day`: after a recorded raise, the yearly ones start again from it.
-    public func nextYearlyRaise(after day: Day) -> Day {
-        let first = Day(day.year, raiseMonthNumber, 1)
-        return first > day ? first : first.adding(months: 12)
+    /// The first day a yearly raise lands after `day`, or after the job starts (`startsOn`) if that's later, as
+    /// `forecastSalary` counts them: after a recorded raise, the yearly ones start again from it.
+    public func nextYearlyRaise(after day: Day, startsOn: Day? = nil) -> Day {
+        let from = max(day, startsOn ?? day)
+        let first = Day(from.year, raiseMonthNumber, 1)
+        return first > from ? first : first.adding(months: 12)
     }
 
     public init(employer: String, ruleID: UUID? = nil, periodsPerYear: Int = 24, salary: [SalaryStep] = [],
