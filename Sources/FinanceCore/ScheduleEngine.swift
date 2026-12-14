@@ -50,7 +50,7 @@ public extension Schedule {
         var out: [Day] = []
         func monthDay(_ md: MonthDay, _ y: Int, _ m: Int) -> Day {
             switch md {
-            case .day(let d): return Day(y, m, min(d, Day.daysIn(y, m)))
+            case .day(let d): return Day.clamped(year: y, month: m, day: d)
             case .last: return Day(y, m, Day.daysIn(y, m))
             case .lastBusinessDay: return cal.lastBusinessDay(y, m, calendar)
             }
