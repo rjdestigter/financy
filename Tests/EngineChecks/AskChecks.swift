@@ -31,7 +31,8 @@ struct AskChecks {
         let calls: [(String, [String: Any])] = [("get_balances", [:]), ("get_calendar", [:]), ("get_budget", [:]),
                                                 ("mark_paid", ["name": "Nothing"]), ("skip_occurrence", ["name": "Nothing"]),
                                                 ("categorize_transaction", ["payee": "Nothing", "category": "Nothing"]),
-                                                ("set_balance", ["account": d.accounts[0].name, "balance": 1])]
+                                                ("set_balance", ["account": d.accounts[0].name, "balance": 1]),
+                                                ("add_scheduled_item", ["name": "Nothing"])]
         expect(Set(calls.map(\.0)) == AssistantTools.reading.union(AssistantTools.actions), "every tool behind a switch")
         for (tool, args) in calls {
             var copy = d

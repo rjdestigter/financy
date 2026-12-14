@@ -81,6 +81,18 @@ public extension Schedule {
             while d <= through { out.append(d); d = d.adding(days: step) }
         case .yearly(let month, let md):
             for y in start.year...max(start.year, through.year) { out.append(monthDay(md, y, month)) }
+        case .everyMonths(let months, let anchor):
+            let step = max(1, months)
+            // Counted from the anchor each time, so a 31st stays the 31st after a shorter month; before the anchor too,
+            // back to the start, as yearly is, so moving the anchor to a renewal keeps the payments before it.
+            let gap = (start.year - anchor.year) * 12 + start.month - anchor.month
+            var k = Int((Double(gap) / Double(step)).rounded(.down)) - 1
+            while true {
+                let d = anchor.adding(months: k * step)
+                if d > through { break }
+                out.append(d)
+                k += 1
+            }
         }
         out = out.filter { $0 >= start && $0 <= through }
         switch end {

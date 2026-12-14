@@ -5,7 +5,8 @@ public struct AppData: Codable, Equatable, Sendable {
     /// 2: categories form a tree (`parentID`) instead of a group name.
     /// 3: Mortgage has Interest, Principal and Property tax inside it, and payments are split into them.
     /// 4: a bill whose amount varies says so (`RecurringRule.amountVaries`) instead of being an estimate.
-    public static let currentVersion = 4
+    /// 5: a schedule can repeat every few months (`Recurrence.everyMonths`): quarterly, twice a year.
+    public static let currentVersion = 5
     public var version: Int
     public var accounts: [Account]
     public var transactions: [Transaction]
