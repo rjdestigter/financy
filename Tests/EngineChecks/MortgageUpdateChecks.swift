@@ -138,6 +138,24 @@ struct MortgageUpdateChecks {
         expect(imported.mortgageBalanceKnown(imported.mortgage!) == Day(2026, 12, 3), "a stale day is ignored")
     }
 
+    /// A downloaded file's balance for the mortgage's account from 3 Dec doesn't replace $310,000.00 known on 5 Dec; one
+    /// from 8 Dec does, and the mortgage then knows the 8th (#365).
+    func knownDayAndAFile() throws {
+        var d = allowed()
+        _ = try call(&d, ["balance": 310_000.0, "asOf": "2026-12-05"])
+        let id = d.mortgage!.accountID
+        func file(_ day: Int, owed: Cents) -> [ParsedRow] {
+            var row = ParsedRow(accountText: "Mortgage", date: Day(2026, 12, day), description: "Interest", amount: -100, balance: -owed)
+            row.accountID = id
+            return [row]
+        }
+        _ = Importer.apply(file(3, owed: 32_000_000), fileName: "old.csv", to: &d, today: today)
+        expect(d.mortgage!.balance == 31_000_000 && d.account(id)?.balance == -31_000_000, "\(d.mortgage!.balance)")
+        _ = Importer.apply(file(8, owed: 30_900_000), fileName: "new.csv", to: &d, today: today)
+        expect(d.mortgage!.balance == 30_900_000 && d.mortgageBalanceKnown(d.mortgage!) == Day(2026, 12, 8)
+               && d.account(id)?.balance == -30_900_000, "\(d.mortgage!.balance) \(d.mortgage!.balanceDate)")
+    }
+
     /// Balances given in any order: each goes through when it's known on or after the newest that went through, and the
     /// app then knows that day.
     func knownDayInvariant() throws {
@@ -344,6 +362,7 @@ extension MortgageUpdateChecks: CheckList {
             ("knownDayIsKept", { try MortgageUpdateChecks().knownDayIsKept() }),
             ("knownDayWithoutTheField", { try MortgageUpdateChecks().knownDayWithoutTheField() }),
             ("knownDayInvariant", { try MortgageUpdateChecks().knownDayInvariant() }),
+            ("knownDayAndAFile", { try MortgageUpdateChecks().knownDayAndAFile() }),
         ]
     }
 }
