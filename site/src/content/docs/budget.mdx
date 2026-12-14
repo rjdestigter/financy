@@ -1,0 +1,195 @@
+---
+title: Budget
+description: How much is yours to spend this month, how it's pacing, and what to do when a category goes over.
+---
+
+import { Aside, Card, CardGrid, Steps, Badge } from '@astrojs/starlight/components';
+
+<p class="tldr">The Budget answers one question: <strong>how much can I still spend this month?</strong></p>
+
+![The Budget screen: what's left to spend, how it's pacing, and day-to-day categories beside bills and money set aside](../../assets/screens/budget.jpg)
+
+## The Budget at a glance
+
+<CardGrid>
+	<Card title="Your number" icon="star">
+		Money coming in, minus bills and money set aside. What's left is yours to spend.
+	</Card>
+	<Card title="Your pace" icon="rocket">
+		A chart says if you're on track, and about how much a week gets you to month end.
+	</Card>
+	<Card title="Your categories" icon="list-format">
+		A bar for each, like Groceries or Takeout. The tick shows where you'd be on pace today.
+	</Card>
+	<Card title="Bills plan themselves" icon="approve-check">
+		They come from Scheduled. You only plan day-to-day spending. A bill payment you skip comes off.
+	</Card>
+</CardGrid>
+
+<Aside type="tip" title="Bills that come in high get flagged">
+	The Budget tells you, such as "Phone came in $12 over its estimate".
+</Aside>
+
+## Change a plan
+
+<Steps>
+
+1. Click a category's planned amount.
+2. Look at what you spent there in past months.
+3. Type the new amount.
+4. Check what it does to your chequing account's lowest point. You see it as you type.
+5. Click **Save**.
+
+</Steps>
+
+Lowering a plan keeps the category under Day to day. To put it somewhere else, choose **Show it under** in the same
+popover.
+
+<Aside type="caution" title="A plan that takes you under your alert">
+	If the plan would take your account under its low-balance alert, the Budget says by how much. One click plans that much less.
+</Aside>
+
+## Cover a category that went over
+
+When a category goes over, move money in from:
+
+- another category with room, or
+- next month.
+
+## Add a category
+
+<Steps>
+
+1. Click **Add a category** under the day-to-day list.
+2. Give it a name, like "Coffee".
+3. Pick the group it goes in, or none for a group of its own.
+4. If you like, type what to plan a month.
+5. Click **Add**.
+
+</Steps>
+
+| With no plan, and… | The category |
+| --- | --- |
+| Its group has a plan | Shares the group's plan |
+| Its group has no plan, or it has no group | Goes under Not in your budget, until you give it a plan |
+
+The Budget tells you which before you click **Add**.
+
+Some groups are marked *irregular*: costs that don't come every month, like car repairs. A category in one gets money
+set aside instead of a plan. The Budget tells you before you add it.
+
+To rename, move or archive a category, click **Edit categories**. It opens Settings at Categories. A **Monthly
+budget** set there works like a plan on the Budget: from this month on, with earlier months keeping theirs.
+
+## Take a category out
+
+<Steps>
+
+1. Click the category's planned amount.
+2. Click **Remove from budget**. It plans nothing from this month on.
+
+</Steps>
+
+Removed categories gather in one row at the bottom:
+
+<p class="example">Not in your budget · 3 categories · $42 spent</p>
+
+- What's spent there still counts against what's left.
+- Click the row to see them. **Add to budget** brings one back.
+
+<details>
+<summary>Which categories end up in that row</summary>
+
+Ones with no plan of their own, and no group plan to share. A category you plan at $0 for one month only keeps its
+own row.
+
+</details>
+
+## Give a category its own plan
+
+A category inside a planned group shares the group's plan until it has one of its own.
+
+<Steps>
+
+1. Open the group's row, or right-click it.
+2. Choose **Give it its own plan**.
+
+</Steps>
+
+## Choose the account spending comes from
+
+**Spend from**, under the Day to day heading, is the account your day-to-day spending comes out of on Cash flow and
+the Calendar.
+
+| When | The account is |
+| --- | --- |
+| You haven't chosen | Financy's pick: the one your biggest spending estimate is paid from, or your chequing account |
+| You chose one (a credit card, say) | Yours. It stays, whatever you change or delete on Scheduled |
+| You delete that account | Financy's pick again |
+
+## Close the month
+
+Close a month to choose where the money that's left goes. Or switch from **Month** to **Until payday** to budget pay
+to pay.
+
+## Save up for yearly costs
+
+Some costs come once or twice a year. Money for them builds up in pots. Each pot warns you when it'll fall short.
+
+## Spending with no category still counts
+
+The Budget counts it, and offers the category you used last time. Scheduled payments with no category count too.
+
+## Build your first budget
+
+New to budgeting? Let Financy suggest your plans.
+
+<Steps>
+
+1. Click **Build my budget**, or **Build from what you spend** beside the Day to day heading.
+2. Financy suggests plans from what you spent in the last three full months.
+3. Change any amount you like.
+
+</Steps>
+
+If your statements start part way through a month, that month counts only until a full month has passed.
+
+## Start over
+
+**Clear my budget…**, at the end of the day-to-day list, wipes your day-to-day plans from this month on. It asks
+first.
+
+| Goes <Badge text="reset" variant="caution" /> | Stays <Badge text="kept" variant="success" /> |
+| --- | --- |
+| Every day-to-day plan, this month on | Categories |
+| Plans you made for single months | Transactions |
+| | Scheduled payments and bills |
+| | Money set aside |
+| | Plans for past months |
+| | Your **Spend from** account |
+| | Money you moved in by covering or closing a month |
+
+Afterwards, every day-to-day category sits under Not in your budget. Build up again with **Add to budget**.
+
+<Aside type="tip" title="Undo brings it all back">
+	**Undo** in the banner brings every plan back.
+</Aside>
+
+Your forecast goes back to your spending estimate. With no estimate running (or only one filed under a bill), it
+would have no day-to-day spending at all, and look better than it should. The Budget warns you before you clear.
+
+## How the Budget moves your forecast
+
+Cash flow and the Calendar spend your plan. Change a plan, and your forecast balance moves with it.
+
+Your **spending estimate** is the rough monthly amount you set on Scheduled, like $650 for groceries. The forecast
+never looks better than you're doing:
+
+| When… | The forecast spends… |
+| --- | --- |
+| You're on pace | Your plan |
+| You're spending faster than planned | At your pace |
+| Your plans add up to less than your estimate | Your plans, plus the rest of the estimate |
+
+Plan $20 of a $650 estimate, say, and the other $630 is still counted. The popover where you change a plan tells you
+so. More on plans and estimates is on [Scheduled](/financy/scheduled/#spending-estimates-give-way-to-your-budget).

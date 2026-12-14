@@ -1,0 +1,51 @@
+---
+title: Cash flow
+description: Every transaction and scheduled item in date order, with each account's running balance.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<p class="tldr">Cash flow lists <strong>everything in date order</strong>, with each account's balance after every line.</p>
+
+![The Cash flow screen: a dated list of transactions and scheduled items with running balances](../../assets/screens/cashflow.jpg)
+
+## What Cash flow lists
+
+Every transaction and scheduled item, in date order. A transaction is money that already moved. A scheduled item is
+one that's still to come, such as pay or a bill.
+
+Each account has a running balance: what's in the account after each line.
+
+## Look ahead from 30 days to 20 years
+
+Pick how far ahead the list goes: anywhere from 30 days to 20 years.
+
+## Totals for the range
+
+At the top, Cash flow totals up the range you picked:
+
+- today,
+- coming in,
+- going out,
+- the lowest point in the range.
+
+## One account at a time
+
+Cash flow shows one account at a time. Transfers, money moved between your own accounts, can be shown or hidden.
+
+## Where day-to-day spending comes from
+
+On a chequing account or card, a line says where the forecast's day-to-day spending comes from. Your spending
+estimate is the rough monthly amount you set on Scheduled, like $650 for groceries.
+
+| When | Day-to-day spending comes from |
+| --- | --- |
+| You plan day-to-day spending on the Budget | Your budget's plan, out of the account under **Spend from** on the Budget |
+| You haven't planned it | Your spending estimate |
+
+<Aside type="note" title="Plans smaller than the estimate leave the rest counted">
+	While your plans come to less than your estimate, the line says how much of the estimate is still counted. Plan $20 of a $650 estimate, say, and $630 is still counted.
+</Aside>
+
+More on **Spend from** is on the [Budget](/financy/budget/#choose-the-account-spending-comes-from). More on plans and
+estimates is on [Scheduled](/financy/scheduled/#spending-estimates-give-way-to-your-budget).

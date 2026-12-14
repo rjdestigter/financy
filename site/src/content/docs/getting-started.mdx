@@ -1,0 +1,158 @@
+---
+title: Getting started
+description: Install Financy, then set it up from your bank downloads in three steps.
+---
+
+import { Aside, Card, CardGrid, Steps } from '@astrojs/starlight/components';
+
+<p class="tldr">Install Financy, drop in the files you download from your bank, and in three short steps you see your money for the next six weeks.</p>
+
+## Setup at a glance
+
+<CardGrid>
+	<Card title="1. Your accounts" icon="document">
+		Each bank download becomes an account, with its balance and every transaction.
+	</Card>
+	<Card title="2. What repeats" icon="list-format">
+		Financy finds your pay, rent, bills and subscriptions. You keep the ones that are regular.
+	</Card>
+	<Card title="3. Your forecast" icon="rocket">
+		Your chequing balance day by day for the next six weeks, and its lowest day.
+	</Card>
+	<Card title="Then: Next steps" icon="approve-check">
+		Overview lists what's left to add, picked from what your downloads showed.
+	</Card>
+</CardGrid>
+
+## Install Financy
+
+Financy needs macOS 15 or later. It runs on an Apple silicon or Intel Mac.
+
+<Steps>
+
+1. Download the disk image from the [latest release](https://github.com/rjdestigter/financy/releases/latest).
+2. Open the disk image.
+3. Drag Financy onto Applications.
+4. Open Financy. The first time, macOS says it can't check the app.
+5. Open **System Settings › Privacy & Security**.
+6. Scroll down and choose **Open Anyway**.
+
+</Steps>
+
+<Aside type="note" title="macOS warns because the app isn't signed yet">
+	Financy isn't signed with an Apple Developer ID yet, so macOS can't check it. You only do this the first time you open it.
+</Aside>
+
+<details>
+<summary>Build the newest version yourself</summary>
+
+A release can be some way behind the code. To build the newest version yourself, see
+[Build and run](https://github.com/rjdestigter/financy/blob/main/CONTRIBUTING.md#build-and-run) in the
+contributing guide.
+
+</details>
+
+## Drop in your bank downloads
+
+![The welcome screen: one place to drop bank downloads, with links to a sample household and to an AI assistant](../../assets/screens/welcome.jpg)
+
+The first time it opens, Financy asks for one thing: the downloads from your bank.
+
+<Steps>
+
+1. Go to your bank's website, not its phone app.
+2. Download the last 6 months of each account. Pick the file type from the table below.
+3. Drop the files on Financy's window, or click to choose them.
+
+</Steps>
+
+| When your bank offers | Pick |
+| --- | --- |
+| QFX or OFX (often called Quicken or Money) | QFX or OFX |
+| Neither of those | CSV |
+
+<Aside type="caution" title="Nothing is kept until you choose Open Financy">
+	Setup saves nothing until you choose **Open Financy** at the end.
+</Aside>
+
+## Try Financy without your own files
+
+Not ready to use your own? There are two other ways in.
+
+| Button | What it does |
+| --- | --- |
+| **Try a sample household** | Opens a made-up household with a couple of years of activity. A banner shows on every screen. |
+| **Set up my own** (on that banner) | Brings you back to set up your own |
+| **Let an AI assistant set it up** | The other way in. See [AI assistants](/financy/ai-assistants/). |
+
+## Setup step 1: check your accounts
+
+![Setup step 1: three downloads added, making a chequing account, a credit card and a savings account](../../assets/screens/setup-accounts.jpg)
+
+Each download makes its account, with its balance and every transaction. It says how many months it covers.
+
+- Three months is the least that shows monthly bills.
+- An account with less asks for an older download.
+- No bank login is needed.
+- The files stay on your Mac.
+
+## Setup step 2: keep what repeats
+
+![Setup step 2: regular items found in the downloads, each with a tick box](../../assets/screens/setup-regular.jpg)
+
+Financy lists what repeats in those transactions: pay, rent, utilities, subscriptions and transfers. Each shows how
+often it comes and its usual amount.
+
+<Steps>
+
+1. Read down the list.
+2. Untick anything that isn't regular.
+
+</Steps>
+
+Anything missing can be added later under Scheduled.
+
+## Setup step 3: check your forecast
+
+![Setup step 3: the chequing balance over six weeks, its lowest day, how the card is paid, and Build my budget](../../assets/screens/setup-forecast.jpg)
+
+Your **forecast** is what your balance will be on each coming day. Here it shows the next six weeks, day by day. It
+also shows the day your chequing account is lowest.
+
+<Steps>
+
+1. Check how each credit card is paid. The likely answer is already picked: in full each month from chequing, on the day your statements show.
+2. Change it if that's not how you pay. The forecast redraws.
+3. Check your province or territory, shown under the forecast. Click **Change** beside it if it's wrong.
+
+</Steps>
+
+Your province or territory sets the holidays. Holidays decide the days pay and payments move to. You can also change
+it in Settings later. See [Where it works](/financy/where-it-works/) for what each province covers.
+
+## Finish setup
+
+| Button | When you see it | What it does |
+| --- | --- | --- |
+| **Open Financy** | Always | Keeps everything and opens the app |
+| **Build my budget** | With a few months of downloads and something scheduled | Keeps everything too, and opens the Budget with a suggested plan for day-to-day spending, for you to check |
+
+The suggested plan comes from your last three months. Day-to-day spending is everyday costs like groceries and
+takeout.
+
+## Work through Next steps
+
+![Overview after setup: the lowest balance, and a Next steps card with three of seven steps done](../../assets/screens/next-steps.jpg)
+
+Overview then lists what's left, picked from what your downloads showed.
+
+| Step | Listed when |
+| --- | --- |
+| A pay statement (the pay slip from your work) | Pay was found |
+| A utility bill | One was found |
+| Your mortgage | A mortgage payment was found |
+| An older download | An account has too little history |
+
+It also lists a budget, and an [AI assistant](/financy/ai-assistants/) to read PDFs.
+
+Each step opens the screen where it's done. The list stays until it's done, or until you hide it.

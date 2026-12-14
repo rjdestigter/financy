@@ -23,7 +23,23 @@ export default defineConfig({
 				{ label: 'Start here', items: ['getting-started', 'where-it-works'] },
 				{
 					label: 'Using Financy',
-					items: ['day-to-day', 'bills-and-pay', 'mortgage-and-retirement', 'ai-assistants', 'your-data'],
+					items: [
+						{
+							label: 'Day to day',
+							items: [
+								{ label: 'All screens', slug: 'day-to-day' },
+								'overview',
+								'cash-flow',
+								'calendar',
+								'scheduled',
+								'budget',
+							],
+						},
+						'bills-and-pay',
+						'mortgage-and-retirement',
+						'ai-assistants',
+						'your-data',
+					],
 				},
 				{
 					label: 'For developers',

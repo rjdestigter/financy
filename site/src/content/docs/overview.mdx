@@ -1,0 +1,45 @@
+---
+title: Overview
+description: Where things stand on one screen, from your tightest day ahead to what's left to spend this month.
+---
+
+import { Card, CardGrid, Steps } from '@astrojs/starlight/components';
+
+<p class="tldr">Overview shows <strong>where things stand</strong> on one screen: your tightest day ahead, what's due, and what's left to spend.</p>
+
+![The Overview screen](../../assets/screens/overview.jpg)
+
+## Overview at a glance
+
+<CardGrid>
+	<Card title="Your lowest point" icon="warning">
+		The main account's lowest balance in the next 45 days, and the items that lead to it.
+	</Card>
+	<Card title="Due today and next pay" icon="seti:clock">
+		What's due today, and when your next pay comes in.
+	</Card>
+	<Card title="Your balance over time" icon="rocket">
+		Over 3 months, 6 months or a year, with the alert level you set: the low balance you want a warning about.
+	</Card>
+	<Card title="The next two weeks and your totals" icon="list-format">
+		The next two weeks across all accounts. Totals: cash on hand, investments, your home and other assets, what's owed on cards, and day-to-day spending a month.
+	</Card>
+	<Card title="This month's budget" icon="star">
+		What's left to spend, and how each day-to-day plan is pacing: on track, or spending faster than planned.
+	</Card>
+</CardGrid>
+
+Assets are things you own that are worth money, such as your home.
+
+## Look further ahead for tight stretches
+
+The lowest point looks 45 days ahead. To change how far it looks:
+
+<Steps>
+
+1. Open Settings.
+2. Change **Look ahead for tight stretches**.
+
+</Steps>
+
+Your budget has [a page of its own](/financy/budget/).
