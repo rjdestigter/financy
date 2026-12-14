@@ -90,8 +90,8 @@ struct BudgetPlanToolChecks {
         let again = try call(&d, ["category": "Travel", "showUnder": "dayToDay"])
         expect(again.banner == nil && d.category(travel)?.budgetKind == .dayToDay, again.text)
         let back = try call(&d, ["category": "Travel", "showUnder": "auto", "amount": 400])
-        expect(d.category(travel)?.budgetKind == nil && plan(d, "Travel", dec) == 40_000 && back.banner?.contains(" and planned $400.00") == true,
-               back.banner ?? back.text)
+        expect(d.category(travel)?.budgetKind == nil && plan(d, "Travel", dec) == 40_000
+               && back.banner?.contains(" and planned $400.00") == true, back.banner ?? back.text)
     }
 
     /// With reading on, the answer may say the spending estimate Cash flow still spends; with it off, not its amount.
@@ -130,7 +130,8 @@ struct BudgetPlanToolChecks {
             (archived, ["category": "Coffee", "amount": 10], "archived"),
             (d, ["category": "Salary", "amount": 10], "income category"),
             (d, ["category": "Utilities", "amount": 10], "comes from its bills"),
-            (d, ["category": d.mortgageCategories.first.map { d.path(of: $0) } ?? "no mortgage category", "amount": 10], "comes from the mortgage"),
+            (d, ["category": d.mortgageCategories.first.map { d.path(of: $0) } ?? "no mortgage category", "amount": 10],
+             "comes from the mortgage"),
             (d, ["category": d.payrollCategories.first.map { d.path(of: $0) } ?? "no payroll category", "amount": 10], "comes off the pay"),
             (d, ["category": "Groceries", "amount": -10], "zero or more"),
             (d, ["category": "Groceries", "amount": 10, "month": "2026-11"], "is over"),
@@ -160,7 +161,8 @@ struct BudgetPlanToolChecks {
         var closed = d
         closed.closeMonth(dec, leftover: 0, to: .nextMonth, label: "next month")
         expect(refusal(closed, ["category": "Groceries", "showUnder": "fixed", "month": "2026-12"])?.contains("is closed") == true)
-        expect((try? { var e = d; return try call(&e, ["category": "Groceries", "showUnder": "fixed"]) }()) != nil, "no month: it goes through")
+        expect((try? { var e = d; return try call(&e, ["category": "Groceries", "showUnder": "fixed"]) }()) != nil,
+               "no month: it goes through")
 
         // Swim lessons ($96 a month) is filed under Kids' activities: a $0 plan would make it Bills and fixed, so setPlan
         // keeps it day to day, unless auto was asked for.
