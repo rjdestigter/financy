@@ -90,7 +90,7 @@ struct SetupChecks {
         expect(fewer.accounts.map(\.kind) == [.creditCard] && fewer.accounts[0].id == built.accounts[1].id && fewer.data.transactions.count == 3)
     }
 
-    /// Files that can't be read say why, in plain words, and make nothing.
+    /// Files that can't be read say why, in plain words, and make nothing. One whose sign is all that's in doubt asks.
     func filesThatAreNotRead() {
         var draft = SetupDraft()
         draft.drops = [SetupDraft.Drop(fileName: "statement.pdf", text: nil), SetupDraft.Drop(fileName: "letter.txt", text: "Dear customer,\nyour statement is ready.\n"),
@@ -98,7 +98,7 @@ struct SetupChecks {
         let built = draft.build(on: base(), today: today)
         expect(built.accounts.isEmpty && built.data.accounts.isEmpty && built.data.transactions.isEmpty)
         expect(built.files.count == 4 && built.files.allSatisfy { $0.problem != nil && $0.added == 0 && $0.accounts.isEmpty })
-        expect(built.files[0].problem?.contains("PDF") == true && built.files[2].problem?.contains("money in") == true, "\(built.files.map { $0.problem ?? "" })")
+        expect(built.files[0].problem?.contains("PDF") == true && built.files[2].asksWhichWayIn, "\(built.files.map { $0.problem ?? "" })")
         // A good file beside them is still read.
         draft.drops.append(SetupDraft.Drop(fileName: "visa.ofx", text: StatementChecks().cardOFX))
         expect(draft.build(on: base(), today: today).accounts.count == 1)
