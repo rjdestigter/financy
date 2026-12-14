@@ -141,6 +141,8 @@ struct MortgageUpdateChecks {
         d.mortgage!.extras.append(ExtraPaymentPlan(name: "Year-end lump sum", amount: .fixed(10_000), schedule: Schedule(.once(Day(2027, 6, 1)), start: Day(2027, 6, 1))))
         var none = allowed()
         none.mortgage = nil
+        d.mortgage!.extras.append(ExtraPaymentPlan(name: "Summer", amount: .fixed(20_000), schedule: Schedule(.monthly(.day(15)), start: Day(2027, 6, 15),
+                                                                                                     end: .on(Day(2027, 8, 31)))))
         let cases: [(AppData, [String: Any], String)] = [
             (none, ["termName": "5-year"], "No mortgage is set up"),
             (d, ["rate": 3.99], "needs the `balance` and `asOf`"),
@@ -165,7 +167,8 @@ struct MortgageUpdateChecks {
             (d, ["extra": ["name": "Bonus", "amount": 100.0, "frequency": "daily"]], "`extra.frequency` should be"),
             (d, ["extra": ["name": "Year-end lump sum", "enabled": false]], "2 extra schedules are called"),
             (d, ["extra": ["name": "Bonus", "amount": 100.0, "enabled": "no"]], "`extra.enabled` should be true or false"),
-            (d, ["extra": ["name": "Bonus", "amount": 100.0, "startDate": "2027-03-01", "endDate": "2027-02-01"]], "before its start")
+            (d, ["extra": ["name": "Bonus", "amount": 100.0, "startDate": "2027-03-01", "endDate": "2027-02-01"]], "before its start"),
+            (d, ["extra": ["name": "Summer", "frequency": "monthly", "startDate": "2027-09-15"]], "before its new start")
         ]
         for (data, args, says) in cases {
             let m = refusal(data, args) ?? "went through"

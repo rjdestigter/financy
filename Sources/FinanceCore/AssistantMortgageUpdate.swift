@@ -192,6 +192,9 @@ extension AppData {
             guard end >= plan.schedule.start else { throw AssistantError("`extra.endDate` is before its start (\(plan.schedule.start.medium)).") }
             if plan.schedule.end != .on(end) { plan.schedule.end = .on(end); said.append("until \(end.medium)") }
         }
+        if case .on(let last) = plan.schedule.end, last < plan.schedule.start {
+            throw AssistantError("“\(plan.name)” ends \(last.medium), before its new start (\(plan.schedule.start.medium)). Give `endDate` too.")
+        }
         if let enabled, enabled != plan.enabled { plan.enabled = enabled; said.append(enabled ? "switched on" : "switched off") }
         guard plan != same.first else { return nil }
         saveMortgageExtra(plan)
