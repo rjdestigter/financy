@@ -244,13 +244,15 @@ extension BudgetEngine {
         let (firstDay, spent) = spentByMonth(data, categories: ids) { $0 <= m }
         let firstMonth = firstDay?.firstOfMonth
         var out: [BudgetPot] = []
+        let headings = Set(data.categories.filter { !$0.isArchived }.compactMap(\.parentID))
         for c in potCats {
-            // Only a category that's planned or spent from holds a pot: a heading with categories inside it doesn't.
+            // A heading with categories inside it holds a pot only when it's planned or spent from; a category with
+            // none inside it holds one even empty, so it shows under Set aside to be planned.
             let own = spent[c.id] ?? [:]
             let funded = c.monthlyBudget != 0 || c.potOpening != nil
                 || (c.monthPlans ?? [:]).values.contains { $0 != 0 } || (c.planHistory ?? [:]).values.contains { $0 != 0 }
                 || data.budgetMentions(c.id)
-            guard funded || !own.isEmpty else { continue }
+            guard funded || !own.isEmpty || (!headings.contains(c.id) && !c.isArchived) else { continue }
             let start = c.potStart?.firstOfMonth ?? firstMonth ?? m
             var balance = c.potOpening ?? 0
             var cur = start

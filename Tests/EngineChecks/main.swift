@@ -154,6 +154,7 @@ let checkLists: [any CheckList.Type] = [
     ClearBudgetChecks.self,
     NotInBudgetChecks.self,
     BudgetPlacesChecks.self,
+    BudgetSectionsChecks.self,
     SettingsPlanChecks.self,
     TypingRunChecks.self,
     VaryingBillChecks.self,

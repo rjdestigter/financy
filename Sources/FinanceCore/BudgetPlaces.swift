@@ -39,9 +39,8 @@ extension BudgetMonth {
     /// Whether a category holds money itself, rather than only heading the ones inside it.
     private static func holdsMoney(_ n: BudgetNode) -> Bool { n.children.isEmpty || n.hasOwnActivity }
 
-    /// The categories you have with no row of their own this month, in category order: day-to-day ones sharing a
-    /// plan, every one under Bills and fixed (it lists payments, not categories), and set-aside ones with no pot
-    /// (`pots`). A heading with nothing of its own isn't one: the categories inside it are.
+    /// The categories "Add a category" offers this month, in category order: day-to-day ones sharing a plan, every one
+    /// under Bills and fixed, and set-aside ones with no pot (`pots`). A heading with nothing of its own isn't one.
     public func addChoices(_ data: AppData, pots: Set<UUID>) -> [BudgetAddChoice] {
         let regular = Dictionary(grouping: data.categoryRegularPayments.filter { $0.categoryID != nil }, by: { $0.categoryID! })
         return allNodes.compactMap { n in
@@ -54,7 +53,7 @@ extension BudgetMonth {
             case .shares(let holder): note = "\(c.name) shares \(holder)'s plan. Give it one of its own:"
             case .elsewhere(.setAside):
                 guard !pots.contains(n.id) else { return nil }
-                note = "\(c.name) is under Set aside. It shows there once it has a plan in Settings › Categories."
+                note = "\(c.name) is under Set aside. It shows there once something is planned or spent in it."
             case .elsewhere(_):
                 note = Self.fixedNote(n, payments: regular[n.id] ?? [], own: data.planned(c, in: month))
             }
