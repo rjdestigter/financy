@@ -99,16 +99,34 @@ enum Typo {
     static let section = Font.system(size: 15, weight: .semibold)
     /// Stat values.
     static let stat = Font.system(size: 20, weight: .semibold)
-    static let body = Font.system(size: 13)
-    static let bodyMedium = Font.system(size: 13, weight: .medium)
-    static let bodySemibold = Font.system(size: 13, weight: .semibold)
-    static let secondary = Font.system(size: 12)
-    static let secondaryMedium = Font.system(size: 12, weight: .medium)
+    static let bodySize: CGFloat = 13
+    static let body = Font.system(size: bodySize)
+    static let bodyMedium = Font.system(size: bodySize, weight: .medium)
+    static let bodySemibold = Font.system(size: bodySize, weight: .semibold)
+    static let secondarySize: CGFloat = 12
+    static let secondary = Font.system(size: secondarySize)
+    static let secondaryMedium = Font.system(size: secondarySize, weight: .medium)
     static let label = Font.system(size: 11, weight: .medium)
     static let micro = Font.system(size: 10, weight: .medium)
 }
 
 // MARK: - Layout
+
+extension VerticalAlignment {
+    /// The middle of a row's first line of text: controls beside text that may wrap stay level with its first line.
+    static let firstLineCenter = VerticalAlignment(FirstLineCenter.self)
+
+    private enum FirstLineCenter: AlignmentID {
+        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[VerticalAlignment.center] }
+    }
+}
+
+extension View {
+    /// Puts this text's first line, set at `size` points, on `.firstLineCenter`: halfway up its capitals.
+    func firstLineCenter(size: CGFloat) -> some View {
+        alignmentGuide(.firstLineCenter) { $0[.firstTextBaseline] - NSFont.systemFont(ofSize: size).capHeight / 2 }
+    }
+}
 
 enum Metrics {
     static let pagePadding: CGFloat = 32
