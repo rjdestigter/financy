@@ -347,7 +347,7 @@ extension AppData {
                                     annualRate: r.annualRate, compounding: r.compounding,
                                     payments: [PaymentChange(from: schedule.start, amount: r.payment, taxPortion: r.taxPortion, note: "From your statement")],
                                     paymentSchedule: schedule, originalAmount: r.originalAmount ?? owed, termName: r.termName ?? "",
-                                    termStart: r.termStart, renewalDate: r.renewalDate, paymentMatchText: texts)
+                                    termStart: r.termStart, renewalDate: r.renewalDate, paymentMatchText: texts, balanceKnown: known)
         mortgage = config
         let tied = tieMortgagePayments()
         splitMortgagePayments()

@@ -102,6 +102,73 @@ struct MortgageUpdateChecks {
         expect(d.mortgage!.balance == 31_000_000 && d.mortgage!.balanceDate == Day(2026, 12, 1), "\(d.mortgage!.balance) \(d.mortgage!.balanceDate)")
     }
 
+    /// $310,000.00 known on 5 Dec is held as of the 1st and remembers the 5th: $320,000.00 known on 3 Dec is older and
+    /// refused, a correction for the 5th still goes through, and so does a later day.
+    func knownDayIsKept() throws {
+        var d = allowed()
+        _ = try call(&d, ["balance": 310_000.0, "asOf": "2026-12-05"])
+        expect(d.mortgage!.balanceDate == Day(2026, 12, 1) && d.mortgage!.balanceKnown == Day(2026, 12, 5), "\(d.mortgage!)")
+        let older = refusal(d, ["balance": 320_000.0, "asOf": "2026-12-03"])
+        expect(older?.contains("newer balance") == true, older ?? "went through")
+        _ = try call(&d, ["balance": 312_000.0, "asOf": "2026-12-05"])
+        expect(d.mortgage!.balance == 31_200_000, "a correction for the same day")
+        // The Mortgage screen's Balance alone corrects the amount for the day it was known.
+        d.setMortgageBalance(31_250_000, known: d.mortgageBalanceKnown(d.mortgage!))
+        expect(d.mortgage!.balanceKnown == Day(2026, 12, 5) && refusal(d, ["balance": 320_000.0, "asOf": "2026-12-03"]) != nil,
+               "still known on the 5th")
+        let later = try call(&d, ["balance": 312_500.0, "asOf": "2026-12-08"])
+        expect(later.banner != nil && d.mortgage!.balanceKnown == Day(2026, 12, 8), later.text)
+    }
+
+    /// A file without the day goes by the payment day, as before; one dated since by something else goes by that date.
+    func knownDayWithoutTheField() throws {
+        var d = allowed()
+        _ = try call(&d, ["balance": 310_000.0, "asOf": "2026-12-05"])
+        let saved = try JSONEncoder().encode(d.mortgage!)
+        expect(String(decoding: saved, as: UTF8.self).contains("balanceKnown"), "written when known")
+        var old = d
+        old.mortgage!.balanceKnown = nil
+        let without = try JSONEncoder().encode(old.mortgage!)
+        let read = try JSONDecoder().decode(MortgageConfig.self, from: without)
+        expect(!String(decoding: without, as: UTF8.self).contains("balanceKnown") && read == old.mortgage!, "absent when not known")
+        _ = try call(&old, ["balance": 320_000.0, "asOf": "2026-12-03"])
+        expect(old.mortgage!.balance == 32_000_000, "an older file takes the 3rd, as it did")
+        var imported = d
+        imported.mortgage!.balanceDate = Day(2026, 12, 3)
+        expect(imported.mortgageBalanceKnown(imported.mortgage!) == Day(2026, 12, 3), "a stale day is ignored")
+    }
+
+    /// A downloaded file's balance for the mortgage's account from 3 Dec doesn't replace $310,000.00 known on 5 Dec; one
+    /// from 8 Dec does, and the mortgage then knows the 8th (#365).
+    func knownDayAndAFile() throws {
+        var d = allowed()
+        _ = try call(&d, ["balance": 310_000.0, "asOf": "2026-12-05"])
+        let id = d.mortgage!.accountID
+        func file(_ day: Int, owed: Cents) -> [ParsedRow] {
+            var row = ParsedRow(accountText: "Mortgage", date: Day(2026, 12, day), description: "Interest", amount: -100, balance: -owed)
+            row.accountID = id
+            return [row]
+        }
+        _ = Importer.apply(file(3, owed: 32_000_000), fileName: "old.csv", to: &d, today: today)
+        expect(d.mortgage!.balance == 31_000_000 && d.account(id)?.balance == -31_000_000, "\(d.mortgage!.balance)")
+        _ = Importer.apply(file(8, owed: 30_900_000), fileName: "new.csv", to: &d, today: today)
+        expect(d.mortgage!.balance == 30_900_000 && d.mortgageBalanceKnown(d.mortgage!) == Day(2026, 12, 8)
+               && d.account(id)?.balance == -30_900_000, "\(d.mortgage!.balance) \(d.mortgage!.balanceDate)")
+    }
+
+    /// Balances given in any order: each goes through when it's known on or after the newest that went through, and the
+    /// app then knows that day.
+    func knownDayInvariant() throws {
+        var d = allowed()
+        var newest = d.mortgage!.balanceDate
+        for (i, n) in [5, 3, 5, 9, 2, 9, 10, 4, 10].enumerated() {
+            let day = Day(2026, 12, n)
+            let args: [String: Any] = ["balance": Double(310_000 + i * 100), "asOf": String(format: "2026-12-%02d", n)]
+            if day >= newest { _ = try call(&d, args); newest = day } else { expect(refusal(d, args) != nil, "\(day) refused") }
+            expect(d.mortgageBalanceKnown(d.mortgage!) == newest, "\(day): \(d.mortgageBalanceKnown(d.mortgage!)) not \(newest)")
+        }
+    }
+
     /// The same balance twice: the second changes nothing, and the account keeps the time it was set.
     func sameBalanceTwice() throws {
         var d = allowed()
@@ -376,6 +443,10 @@ extension MortgageUpdateChecks: CheckList {
             ("screenFields", { MortgageUpdateChecks().screenFields() }),
             ("screenFieldsAgree", { MortgageUpdateChecks().screenFieldsAgree() }),
             ("extraPaymentIsInTheBalance", { MortgageUpdateChecks().extraPaymentIsInTheBalance() }),
+            ("knownDayIsKept", { try MortgageUpdateChecks().knownDayIsKept() }),
+            ("knownDayWithoutTheField", { try MortgageUpdateChecks().knownDayWithoutTheField() }),
+            ("knownDayInvariant", { try MortgageUpdateChecks().knownDayInvariant() }),
+            ("knownDayAndAFile", { try MortgageUpdateChecks().knownDayAndAFile() }),
             ("heldOnAnExtraPaysTheInterestSinceTheRegular", { MortgageUpdateChecks().heldOnAnExtraPaysTheInterestSinceTheRegular() }),
             ("heldInterestEdges", { MortgageUpdateChecks().heldInterestEdges() }),
             ("heldInterestInvariant", { MortgageUpdateChecks().heldInterestInvariant() }),

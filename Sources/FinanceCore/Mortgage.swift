@@ -51,6 +51,8 @@ public struct MortgageConfig: Codable, Hashable, Sendable {
     /// Amount owed (positive) after the payment on `balanceDate`.
     public var balance: Cents
     public var balanceDate: Day
+    /// The day that balance was known, when it was given as of a later day than the payment it's held after.
+    public var balanceKnown: Day?
     public var annualRate: Double
     public var compounding: Compounding
     public var daysPerYear: Int
@@ -68,13 +70,14 @@ public struct MortgageConfig: Codable, Hashable, Sendable {
                 annualRate: Double, compounding: Compounding = .semiAnnual, daysPerYear: Int = 365,
                 payments: [PaymentChange], paymentSchedule: Schedule, originalAmount: Cents, termName: String,
                 termStart: Day?, renewalDate: Day?, prepaymentLimitPerYear: Cents? = nil,
-                extras: [ExtraPaymentPlan] = [], paymentMatchText: [String] = []) {
+                extras: [ExtraPaymentPlan] = [], paymentMatchText: [String] = [], balanceKnown: Day? = nil) {
         self.accountID = accountID; self.payFromAccountID = payFromAccountID; self.paymentRuleID = paymentRuleID
         self.balance = balance; self.balanceDate = balanceDate; self.annualRate = annualRate
         self.compounding = compounding; self.daysPerYear = daysPerYear; self.payments = payments
         self.paymentSchedule = paymentSchedule; self.originalAmount = originalAmount; self.termName = termName
         self.termStart = termStart; self.renewalDate = renewalDate
         self.prepaymentLimitPerYear = prepaymentLimitPerYear; self.extras = extras; self.paymentMatchText = paymentMatchText
+        self.balanceKnown = balanceKnown
     }
 
     /// Interest rate per day. Canadian fixed mortgages compound semi-annually,

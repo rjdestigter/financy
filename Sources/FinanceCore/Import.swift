@@ -346,7 +346,9 @@ public enum Importer {
             // An account made with no balance (`add_account`) takes the first one a file gives, however old, unless
             // one has been set since.
             let waiting = data.accounts[idx].waitingForBalance == true && data.accounts[idx].balanceSetAt == nil
-            if asOf >= data.accounts[idx].balanceDate || waiting {
+            // The mortgage's account goes by the day its balance was known, which can be after the day it's held as of.
+            let known = data.mortgage.flatMap { $0.accountID == id ? data.mortgageBalanceKnown($0) : nil }
+            if asOf >= max(data.accounts[idx].balanceDate, known ?? data.accounts[idx].balanceDate) || waiting {
                 data.accounts[idx].balance = b
                 data.accounts[idx].balanceDate = asOf
                 data.accounts[idx].balanceSetAt = Date()
@@ -354,6 +356,7 @@ public enum Importer {
                 if data.mortgage?.accountID == id, asOf >= data.mortgage!.balanceDate {
                     data.mortgage!.balance = -b
                     data.mortgage!.balanceDate = asOf
+                    data.mortgage!.balanceKnown = asOf
                 }
             }
         }
