@@ -64,7 +64,8 @@ struct RetirementSetup: View {
                     var d = before
                     d.startPlan(plan, today: store.today)
                     store.data = d
-                    store.notify("Your plan is started. Transfers you set up yourself stay as they were.", undoingTo: before)
+                    store.notify("Your plan is started. Transfers you set up yourself are kept; saving with no end date "
+                                 + "now stops when you retire.", undoingTo: before)
                 }
                 .buttonStyle(.borderedProminent)
                 Text("You can change everything afterwards.").font(Typo.secondary).foregroundStyle(Palette.faint)
