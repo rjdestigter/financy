@@ -1141,7 +1141,7 @@ struct MortgageSplitTests {
         let rows = MortgageEngine.project(m, calendar: cal).rows.filter { $0.kind == .regular }.prefix(3)
         let s = MortgageSplitter(m, transactions: [], calendar: cal)
         for r in rows {
-            let x = s.split(nominal: r.date, amount: r.payment)
+            guard let x = s.split(nominal: r.date, amount: r.payment) else { return expect(false, "\(r.date): a split") }
             expect(x.interest == r.interest && x.principal == r.principal && x.tax == r.tax && x.total == r.payment, "\(r.date) \(x) \(r)")
         }
     }
@@ -1158,7 +1158,7 @@ struct MortgageSplitTests {
         m.balanceDate = dec.date
         let s = MortgageSplitter(m, transactions: [], calendar: cal)
         for r in rows.prefix(3) {
-            let x = s.split(nominal: r.date, amount: r.payment)
+            guard let x = s.split(nominal: r.date, amount: r.payment) else { return expect(false, "\(r.date): a split") }
             expect(abs(x.interest - r.interest) <= 3 && x.total == r.payment, "\(r.date): \(x.interest) vs \(r.interest)")
         }
     }
@@ -1173,7 +1173,7 @@ struct MortgageSplitTests {
         let pay = Transaction(accountID: m.accountID, date: Day(2026, 11, 2), payee: "Payment", amount: 160_000,
                               bankBalance: -15_520_000)
         let s = MortgageSplitter(m, transactions: [before, pay], calendar: cal)
-        let x = s.split(nominal: Day(2026, 11, 1), amount: 160_000, paid: Day(2026, 11, 2))
+        guard let x = s.split(nominal: Day(2026, 11, 1), amount: 160_000, paid: Day(2026, 11, 2)) else { return expect(false, "a split") }
         // payment − tax − drop in balance
         expect(x.interest == 160_000 - 25_000 - 80_000 && x.tax == 25_000 && x.principal == 80_000, "\(x)")
     }
@@ -1188,11 +1188,13 @@ struct MortgageSplitTests {
             Transaction(accountID: m.accountID, date: Day(2026, month, 1), payee: "Payment", amount: 160_000, bankBalance: -owed)
         }
         let all = [row(9, 15_160_000), row(10, 15_080_000), row(11, 15_000_000)]
-        let full = MortgageSplitter(m, transactions: all, calendar: cal).split(nominal: Day(2026, 11, 1), amount: 160_000)
+        guard let full = MortgageSplitter(m, transactions: all, calendar: cal).split(nominal: Day(2026, 11, 1), amount: 160_000)
+        else { return expect(false, "a split") }
         expect(full.interest == 55_000 && full.principal == 80_000, "all rows: \(full)")
         // The same statement without October.
         let gap = [all[0], all[2]]
-        let s = MortgageSplitter(m, transactions: gap, calendar: cal).split(nominal: Day(2026, 11, 1), amount: 160_000)
+        guard let s = MortgageSplitter(m, transactions: gap, calendar: cal).split(nominal: Day(2026, 11, 1), amount: 160_000)
+        else { return expect(false, "a split") }
         expect(abs(s.interest - 55_000) < 5_000 && s.tax == 25_000 && s.total == 160_000, "October missing: \(s)")
         expect(MortgageEngine.bankInterest(transactions: gap, config: m)[Day(2026, 11, 1)] == nil, "no bank figure across the gap")
         // Paid a day early and a day late on either side of the gap still counts as one payment apart.

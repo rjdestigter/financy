@@ -76,7 +76,8 @@ struct MortgageChecks {
         let row = regular(schedule(h.config), on: Day(2027, 2, 1))
         expect(row?.payment == 150_000 && row?.interest == 83_893 && row?.tax == 20_000 && row?.principal == 46_107
                && row?.balance == 19_953_893, seen(row))
-        let split = MortgageSplitter(h.config, transactions: [], calendar: cal).split(nominal: Day(2027, 2, 1), amount: 150_000)
+        guard let split = MortgageSplitter(h.config, transactions: [], calendar: cal).split(nominal: Day(2027, 2, 1), amount: 150_000)
+        else { return expect(false, "a split") }
         expect(split.interest == 83_893 && split.tax == 20_000 && split.principal == 46_107, "\(split)")
         let lines = h.data.mortgageLines(split)
         expect(seen(lines) == "Interest 83893, Principal 46107, Property tax 20000", seen(lines))
@@ -104,7 +105,7 @@ struct MortgageChecks {
         let mar = regular(p, on: Day(2027, 3, 1))
         expect(mar?.interest == 75_600 && mar?.principal == 54_400 && mar?.balance == 19_899_493, seen(mar))
         let split = MortgageSplitter(h.config, transactions: [], calendar: cal).split(nominal: Day(2027, 7, 1), amount: 150_000)
-        expect(split.interest == 80_199 && split.tax == 20_000 && split.principal == 49_801, "\(split)")
+        expect(split?.interest == 80_199 && split?.tax == 20_000 && split?.principal == 49_801, String(describing: split))
     }
 
     /// After twelve payments, on 1 Jan 2028, $194,144.67 is owed, and $9,744.67 interest was charged. The two add up:
@@ -196,13 +197,14 @@ struct MortgageChecks {
         expect(jul?.payment == 155_000 && jul?.tax == 25_000 && jul?.interest == 80_199 && jul?.principal == 49_801
                && jul?.balance == 19_706_822, seen(jul))
         let split = MortgageSplitter(h.config, transactions: [], calendar: cal).split(nominal: Day(2027, 7, 1), amount: 155_000)
-        expect(seen(h.data.mortgageLines(split)) == "Interest 80199, Principal 49801, Property tax 25000", "\(split)")
+        let taxed = split.map(h.data.mortgageLines)
+        expect(seen(taxed) == "Interest 80199, Principal 49801, Property tax 25000", seen(taxed))
         // No tax: interest and principal only. The first payment's principal is then 1,500.00 − 838.93 = 661.07.
         let none = household(tax: 0)
         let first = regular(schedule(none.config), on: Day(2027, 2, 1))
         expect(first?.tax == 0 && first?.principal == 66_107, seen(first))
-        let lines = none.data.mortgageLines(MortgageSplitter(none.config, transactions: [], calendar: cal)
-            .split(nominal: Day(2027, 2, 1), amount: 150_000))
+        let lines = MortgageSplitter(none.config, transactions: [], calendar: cal)
+            .split(nominal: Day(2027, 2, 1), amount: 150_000).map(none.data.mortgageLines)
         expect(seen(lines) == "Interest 83893, Principal 66107", seen(lines))
     }
 
@@ -298,6 +300,138 @@ struct MortgageChecks {
         expect(b.data.mortgagePlan(from: Day(2027, 4, 1), through: Day(2027, 4, 30)).isEmpty, "nothing planned after payoff")
     }
 
+    /// #283: working back from $0.00 owed after a lump sum that paid it off starts from what the lump sum took, recorded,
+    /// not its planned $250,000.00: any lump sum that big leaves $0.00, so the balance can't say what was owed before it.
+    /// - On a payment day: $197,566.23 taken on 1 Jun after the regular payment, so $197,566.23 was owed after
+    ///   it, $198,035.54 after 1 May, and 1 May's interest is $805.90 (the schedule's table above).
+    /// - Between payment days: $199,371.90 taken on 15 Mar = owed × (1 + r × 14), so $198,994.93 was owed after 1 Mar,
+    ///   whose interest is $756.00; 1 Feb's $838.93.
+    /// - With the lump sum not recorded, nothing says what was owed: no split, and the Budget plans May's payment whole
+    ///   under Mortgage.
+    func workBackFromAPayoff() {
+        func paidOff(on day: Day, owedAsOf: Day) -> Household {
+            var h = household(extras: [extra("Pay off", 25_000_000, on: [day])])
+            h.config.balance = 0
+            h.config.balanceDate = owedAsOf
+            h.data.mortgage = h.config
+            return h
+        }
+        func record(_ h: inout Household, _ amount: Cents, due: Day, rule: UUID) {
+            Manual.record(.init(kind: .transfer, accountID: h.chequing, toAccountID: h.config.accountID, amount: amount, date: due,
+                                payee: "Mortgage", fulfils: .init(key: rule, nominal: due)), in: &h.data)
+        }
+        var a = paidOff(on: Day(2027, 6, 1), owedAsOf: Day(2027, 7, 1))
+        let unrecorded = MortgageSplitter(a.config, transactions: a.data.transactions, calendar: cal)
+        expect(unrecorded.split(nominal: Day(2027, 5, 1), amount: 150_000) == nil, "no record, no split")
+        let mortgage = a.data.categoryID(role: .mortgage)!
+        let whole = a.data.mortgagePlan(from: Day(2027, 5, 1), through: Day(2027, 5, 31))
+        expect(whole == [mortgage: 150_000], "\(whole)")
+        let mayMonth = BudgetEngine.month(a.data, projection: forecast(a.data), month: Day(2027, 5, 1))
+        let may = mayMonth.allNodes
+        let parts = Set([a.interest, a.principal, a.tax, mortgage])
+        expect(may.filter { parts.contains($0.id) }.reduce(0) { $0 + $1.ownPlanned } == 150_000
+               && may.first { $0.id == mortgage }?.ownPlanned == 150_000, "the Budget plans May's payment under Mortgage")
+        expect(may.first { $0.id == mortgage }?.kind == .fixed && mayMonth.fixed == 150_000, "a fixed cost: \(mayMonth.fixed)")
+        // The May payment recorded first, the payoff after: recording the payoff splits May again.
+        record(&a, 150_000, due: Day(2027, 5, 1), rule: a.config.paymentRuleID)
+        let before = a.data.transactions.first { $0.ruleID == a.config.paymentRuleID && $0.fulfills == Day(2027, 5, 1) }
+        expect((before?.lines ?? []).isEmpty && before?.categoryID == mortgage, "whole under Mortgage: \(seen(before?.lines))")
+        let spent = BudgetEngine.month(a.data, projection: forecast(a.data), month: Day(2027, 5, 1)).allNodes
+            .first { $0.id == mortgage }?.ownSpent
+        expect(spent == 150_000, "spent under Mortgage: \(String(describing: spent))")
+        record(&a, 19_756_623, due: Day(2027, 6, 1), rule: a.config.extras[0].id)
+        let after = a.data.transactions.first { $0.ruleID == a.config.paymentRuleID && $0.fulfills == Day(2027, 5, 1) }
+        expect(seen(after?.lines) == "Interest 80590, Principal 49410, Property tax 20000", seen(after?.lines))
+
+        // Paid a day early, on 31 May: 30 days' interest on $198,035.54 in it, and no 1 Jun regular payment to work back.
+        var early = paidOff(on: Day(2027, 6, 1), owedAsOf: Day(2027, 7, 1))
+        let interest = Int((19_803_554 * early.config.dailyRate * 30).rounded())
+        Manual.record(.init(kind: .transfer, accountID: early.chequing, toAccountID: early.config.accountID, amount: 19_803_554 + interest,
+                            date: Day(2027, 5, 31), payee: "Mortgage",
+                            fulfils: .init(key: early.config.extras[0].id, nominal: Day(2027, 6, 1))),
+                      in: &early.data)
+        let fromEarly = MortgageSplitter(early.config, transactions: early.data.transactions, calendar: cal)
+        expect(fromEarly.split(nominal: Day(2027, 5, 1), amount: 150_000)?.interest == 80_590, "paid early")
+        // The same, with nothing owed as of the day it went through.
+        early.config.balanceDate = Day(2027, 5, 31)
+        let owedThatDay = MortgageSplitter(early.config, transactions: early.data.transactions, calendar: cal)
+        expect(owedThatDay.split(nominal: Day(2027, 5, 1), amount: 150_000)?.interest == 80_590, "nothing owed as of 31 May")
+
+        // Paid off in two parts, $10,000.00 on 15 May and the rest on 1 Jun: the same 1 May.
+        var parts2 = paidOff(on: Day(2027, 6, 1), owedAsOf: Day(2027, 7, 1))
+        let rest = 19_756_623 - Int((1_000_000 * (1 + parts2.config.dailyRate * 17)).rounded())
+        for (amount, date) in [(1_000_000, Day(2027, 5, 15)), (rest, Day(2027, 6, 1))] {
+            Manual.record(.init(kind: .transfer, accountID: parts2.chequing, toAccountID: parts2.config.accountID, amount: amount,
+                                date: date, payee: "Mortgage", fulfils: .init(key: parts2.config.extras[0].id, nominal: Day(2027, 6, 1))),
+                          in: &parts2.data)
+        }
+        let fromParts = MortgageSplitter(parts2.config, transactions: parts2.data.transactions, calendar: cal)
+        expect(fromParts.split(nominal: Day(2027, 5, 1), amount: 150_000)?.interest == 80_590, "paid in two parts")
+
+        // Recorded on 5 Jul, after the $0.00 owed as of 1 Jul: as if not recorded, nothing to split. Recorded on 1 Jun from a plan
+        // switched off since: it still went through.
+        var late = paidOff(on: Day(2027, 6, 1), owedAsOf: Day(2027, 7, 1))
+        Manual.record(.init(kind: .transfer, accountID: late.chequing, toAccountID: late.config.accountID, amount: 19_756_623,
+                            date: Day(2027, 7, 5), payee: "Mortgage",
+                            fulfils: .init(key: late.config.extras[0].id, nominal: Day(2027, 6, 1))), in: &late.data)
+        let fromLate = MortgageSplitter(late.config, transactions: late.data.transactions, calendar: cal)
+        expect(fromLate.split(nominal: Day(2027, 5, 1), amount: 150_000) == nil, "recorded after the balance date")
+        var off = paidOff(on: Day(2027, 6, 1), owedAsOf: Day(2027, 7, 1))
+        record(&off, 19_756_623, due: Day(2027, 6, 1), rule: off.config.extras[0].id)
+        off.config.extras[0].enabled = false
+        let fromOff = MortgageSplitter(off.config, transactions: off.data.transactions, calendar: cal)
+        expect(fromOff.split(nominal: Day(2027, 5, 1), amount: 150_000)?.interest == 80_590, "plan switched off since")
+
+        // A plan due twice on 1 Jun, paid once: what was recorded counts once.
+        var twice = household(extras: [extra("Pay off", 25_000_000, on: [Day(2027, 6, 1), Day(2027, 6, 1)])])
+        twice.config.balance = 0
+        twice.config.balanceDate = Day(2027, 7, 1)
+        twice.data.mortgage = twice.config
+        record(&twice, 19_756_623, due: Day(2027, 6, 1), rule: twice.config.extras[0].id)
+        let fromTwice = MortgageSplitter(twice.config, transactions: twice.data.transactions, calendar: cal)
+        expect(fromTwice.split(nominal: Day(2027, 5, 1), amount: 150_000)?.interest == 80_590, "due twice, counted once")
+
+        // Two lump sums on 1 Jun, $10,000.00 and the $187,566.23 that pays it off: the same 1 May.
+        var two = household(extras: [extra("Some", 1_000_000, on: [Day(2027, 6, 1)]), extra("Pay off", 25_000_000, on: [Day(2027, 6, 1)])])
+        two.config.balance = 0
+        two.config.balanceDate = Day(2027, 7, 1)
+        two.data.mortgage = two.config
+        record(&two, 1_000_000, due: Day(2027, 6, 1), rule: two.config.extras[0].id)
+        record(&two, 18_756_623, due: Day(2027, 6, 1), rule: two.config.extras[1].id)
+        let fromTwo = MortgageSplitter(two.config, transactions: two.data.transactions, calendar: cal)
+        expect(fromTwo.split(nominal: Day(2027, 5, 1), amount: 150_000)?.interest == 80_590, "two lump sums on the day")
+
+        var b = paidOff(on: Day(2027, 3, 15), owedAsOf: Day(2027, 4, 1))
+        record(&b, 19_937_190, due: Day(2027, 3, 15), rule: b.config.extras[0].id)
+        let back = MortgageSplitter(b.config, transactions: b.data.transactions, calendar: cal)
+        let worked = [Day(2027, 2, 1), Day(2027, 3, 1)].map { back.split(nominal: $0, amount: 150_000)?.interest }
+        expect(worked == [83_893, 75_600], "\(worked)")
+    }
+
+    /// Worked back from a payoff or not, recorded or not, each month's plan is the whole payment: interest, principal and
+    /// property tax add up to $1,500.00, and none is below zero.
+    func workBackKeepsThePayment() {
+        for (day, asOf, paid) in [(Day(2027, 6, 1), Day(2027, 7, 1), 19_756_623), (Day(2027, 3, 15), Day(2027, 4, 1), 19_937_190)] {
+            for recorded in [false, true] {
+                var h = household(extras: [extra("Pay off", 25_000_000, on: [day])])
+                h.config.balance = 0
+                h.config.balanceDate = asOf
+                h.data.mortgage = h.config
+                if recorded {
+                    Manual.record(.init(kind: .transfer, accountID: h.chequing, toAccountID: h.config.accountID, amount: paid, date: day,
+                                        payee: "Mortgage", fulfils: .init(key: h.config.extras[0].id, nominal: day)), in: &h.data)
+                }
+                var month = Day(2027, 2, 1)
+                while month < day {
+                    let plan = h.data.mortgagePlan(from: month, through: month.adding(months: 1).adding(days: -1))
+                    expect(plan.values.reduce(0, +) == 150_000 && plan.values.allSatisfy { $0 >= 0 },
+                           "\(day) recorded \(recorded), \(month): \(plan)")
+                    month = month.adding(months: 1)
+                }
+            }
+        }
+    }
+
     /// A negative extra payment charges no interest: it adds to what's owed, as before.
     func negativeExtraChargesNoInterest() {
         let neg = household(extras: [extra("Back", -10_000, on: [Day(2027, 1, 20)])])
@@ -376,6 +510,8 @@ extension MortgageChecks: CheckList {
             ("paymentsAddUp", { MortgageChecks().paymentsAddUp() }),
             ("paymentsMovedOntoThePayoffDay", { MortgageChecks().paymentsMovedOntoThePayoffDay() }),
             ("negativeExtraChargesNoInterest", { MortgageChecks().negativeExtraChargesNoInterest() }),
+            ("workBackFromAPayoff", { MortgageChecks().workBackFromAPayoff() }),
+            ("workBackKeepsThePayment", { MortgageChecks().workBackKeepsThePayment() }),
         ]
     }
 }
