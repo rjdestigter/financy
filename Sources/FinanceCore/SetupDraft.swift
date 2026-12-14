@@ -393,11 +393,14 @@ public struct SetupDraft: Sendable {
     // MARK: Words for what went wrong
 
     /// Whether these rows' account is known not to be a debt, so its balance rises with money in: an account made
-    /// here only from a kind setup guessed doesn't say, nor does a new one whose kind isn't known yet.
+    /// here only from a kind setup guessed doesn't say, nor does a new one whose kind isn't known yet, nor a file of two.
     func savesUp(_ rows: [ParsedRow], drop: Drop, in data: AppData, made: [Made], today: Day) -> Bool {
         if let account = data.existingAccount(for: rows) {
             return !account.kind.isDebt && made.first { $0.id == account.id }?.kindKnown != false
         }
+        // A new account's kind says something only when every row is that account's.
+        let owners = Importer.owners(of: rows, among: data.accounts)
+        guard rows.allSatisfy({ $0.accountID == nil && owners[$0.accountText] == nil }) else { return false }
         let new = StatementAccounts.unknown(in: rows, accounts: data.accounts, today: today)
         guard new.count == 1, let statement = new.first else { return false }
         return (edits[Self.key(of: statement, in: drop)]?.kind ?? statement.kind).map { !$0.isDebt } ?? false

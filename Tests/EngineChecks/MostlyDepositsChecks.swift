@@ -168,6 +168,22 @@ struct MostlyDepositsChecks {
         expect(account.kind == .savings && amounts(built.data, account) == [-50_000, -50_000], "\(amounts(built.data, account))")
         expect(account.balance == 40_000, "\(account.balance)")
     }
+
+    /// A file with rows for the Visa that's here and for a new savings account: the savings account's kind says
+    /// nothing of the Visa's rows, so it asks, and nothing is read until it's answered.
+    func setupAsksForAFileOfTwoAccounts() {
+        var base = SetupChecks().base()
+        base.accounts = [Account(name: "Visa", kind: .creditCard, balance: -50_000, balanceDate: Day(2026, 11, 1), importKey: "9876")]
+        let text = savingsFile(balance: true) + "2026-11-24,COFFEE,4.50,54.50,9876\n"
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "both.csv", text: text, positiveIsMoneyIn: true)]
+        guard let made = draft.build(on: base, today: today).accounts.first else { return expect(false, "an account") }
+        draft.edits[made.key] = SetupDraft.Edit(kind: .savings)
+        draft.drops[0].positiveIsMoneyIn = nil
+        let built = draft.build(on: base, today: today)
+        expect(built.files.map(\.asksWhichWayIn) == [true], "\(built.files.map { $0.problem ?? "read" })")
+        expect(built.data.transactions.isEmpty, "nothing read: \(built.data.transactions.map(\.amount))")
+    }
 }
 
 extension MostlyDepositsChecks: CheckList {
@@ -181,6 +197,7 @@ extension MostlyDepositsChecks: CheckList {
             ("setupAsks", { MostlyDepositsChecks().setupAsks() }),
             ("setupAsksForAGuessedKind", { MostlyDepositsChecks().setupAsksForAGuessedKind() }),
             ("setupKindSettlesTheBalance", { MostlyDepositsChecks().setupKindSettlesTheBalance() }),
+            ("setupAsksForAFileOfTwoAccounts", { MostlyDepositsChecks().setupAsksForAFileOfTwoAccounts() }),
         ]
     }
 }
