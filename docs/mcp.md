@@ -187,6 +187,20 @@ it. When what's meant isn't clear
   which months the plan covers and, like the editor, when Cash flow still spends the spending estimate, whose amount
   it gives only with reading on. Refused for an archived or income category, one planned by pay, the mortgage or its
   bills, a negative amount, and a month that's closed or past (`Sources/FinanceCore/AssistantBudget.swift`).
+- `record_transaction`: money that has already moved and isn't in a statement yet, as **Record a transaction…**
+  saves it (`Manual.save`): `kind` (spending, income or transfer), `amount`, `account`, `toAccount` for a transfer,
+  `date` (today if left out), `payee`, `note`, `category`, and `lines` for a split. When it fits something scheduled,
+  it's matched as the sheet matches it: the answer names the item and says it's off the forecast. Refused for a date
+  after today, the mortgage's account, an archived category, a transfer to the same account or with a category,
+  lines adding up to more than the amount, and the same amount already recorded on that account that day unless
+  `again` is true; that refusal names the one already there only with reading on
+  (`Sources/FinanceCore/AssistantRecord.swift`).
+- `add_payee_rule`: the rule Import's **File all like this** makes (`AppData.addPayeeRule`): `contains`, one or more
+  pieces of text of at least three letters, any of which matches ignoring capitals; `category`, or `transfer` true;
+  and optionally `account`. It goes ahead of the other rules and files at once what's waiting for a category that it
+  fits; the answer gives how many, without their payees. Refused for both `category` and `transfer` or neither, a
+  category or account the app doesn't have, and a rule with the same text and account already there, whose filing
+  the answer gives. No tool removes a rule (`Sources/FinanceCore/AssistantPayeeRule.swift`).
 
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
 still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many. Once

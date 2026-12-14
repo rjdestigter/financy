@@ -327,6 +327,7 @@ run("PayProvinceChecks.qpipStopsAtItsMaximum") { try PayProvinceChecks().qpipSto
 run("PayProvinceChecks.employerMatchInFrench") { try PayProvinceChecks().employerMatchInFrench() }
 run("PayProvinceChecks.otherProvinces") { try PayProvinceChecks().otherProvinces() }
 run("PayProvinceChecks.worksInQuebec") { try PayProvinceChecks().worksInQuebec() }
+run("PayProvinceChecks.quebecComparedWithQPP") { try PayProvinceChecks().quebecComparedWithQPP() }
 run("PayProvinceChecks.provinceInContext") { try PayProvinceChecks().provinceInContext() }
 run("PayProvinceChecks.taxEstimateByProvince") { try PayProvinceChecks().taxEstimateByProvince() }
 run("PayProvinceChecks.calculatorCheckCountsTheYearSoFar") { try PayProvinceChecks().calculatorCheckCountsTheYearSoFar() }
@@ -335,6 +336,7 @@ run("QuebecPayChecks.takesThe2026Figures") { QuebecPayChecks().takesThe2026Figur
 run("QuebecPayChecks.stopsAtQuebecsMaximums") { QuebecPayChecks().stopsAtQuebecsMaximums() }
 run("QuebecPayChecks.estimateHoldsToQuebecsMaximums") { QuebecPayChecks().estimateHoldsToQuebecsMaximums() }
 run("QuebecPayChecks.elsewhereKeepsCPP") { QuebecPayChecks().elsewhereKeepsCPP() }
+run("QuebecPayChecks.quebecHomeSaysQPP") { QuebecPayChecks().quebecHomeSaysQPP() }
 run("ProvincialTaxChecks.tablesHoldTogether") { ProvincialTaxChecks().tablesHoldTogether() }
 run("ProvincialTaxChecks.ontario") { ProvincialTaxChecks().ontario() }
 run("ProvincialTaxChecks.britishColumbia") { ProvincialTaxChecks().britishColumbia() }
@@ -531,6 +533,7 @@ run("InvestmentChecks.cashNotInAHolding") { InvestmentChecks().cashNotInAHolding
 run("InvestmentChecks.accountOpenLessThanAYear") { InvestmentChecks().accountOpenLessThanAYear() }
 run("InvestmentChecks.feeRateUnderAYearIsYearly") { InvestmentChecks().feeRateUnderAYearIsYearly() }
 run("InvestmentChecks.emptiedAccountCountsInAllAccounts") { InvestmentChecks().emptiedAccountCountsInAllAccounts() }
+run("InvestmentChecks.closedAccountKeepsItsGrowth") { InvestmentChecks().closedAccountKeepsItsGrowth() }
 run("InvestmentChecks.allAccountsAgreesWithTheChart") { InvestmentChecks().allAccountsAgreesWithTheChart() }
 run("WealthsimpleSyncChecks.pendingWaitsThenComesInOnce") { WealthsimpleSyncChecks().pendingWaitsThenComesInOnce() }
 run("WealthsimpleSyncChecks.cancelledOrRejectedDropped") { WealthsimpleSyncChecks().cancelledOrRejectedDropped() }
@@ -887,6 +890,18 @@ run("BudgetPlanToolChecks.estimateOnlyWhenReading") { try BudgetPlanToolChecks()
 run("BudgetPlanToolChecks.refusals") { try BudgetPlanToolChecks().refusals() }
 run("BudgetPlanToolChecks.reviewCases") { try BudgetPlanToolChecks().reviewCases() }
 run("BudgetPlanToolChecks.undo") { try BudgetPlanToolChecks().undo() }
+run("RecordTransactionChecks.spending") { try RecordTransactionChecks().spending() }
+run("RecordTransactionChecks.matchesScheduled") { try RecordTransactionChecks().matchesScheduled() }
+run("RecordTransactionChecks.transferBothSides") { try RecordTransactionChecks().transferBothSides() }
+run("RecordTransactionChecks.split") { try RecordTransactionChecks().split() }
+run("RecordTransactionChecks.againForASecond") { try RecordTransactionChecks().againForASecond() }
+run("RecordTransactionChecks.undoTakesItBack") { try RecordTransactionChecks().undoTakesItBack() }
+run("RecordTransactionChecks.payStatementSplit") { try RecordTransactionChecks().payStatementSplit() }
+run("RecordTransactionChecks.refusals") { RecordTransactionChecks().refusals() }
+run("AssistantPayeeRuleChecks.filesWhatsWaiting") { try AssistantPayeeRuleChecks().filesWhatsWaiting() }
+run("AssistantPayeeRuleChecks.accountAndTransfer") { try AssistantPayeeRuleChecks().accountAndTransfer() }
+run("AssistantPayeeRuleChecks.nothingWaitingAndUndo") { try AssistantPayeeRuleChecks().nothingWaitingAndUndo() }
+run("AssistantPayeeRuleChecks.refusals") { try AssistantPayeeRuleChecks().refusals() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }

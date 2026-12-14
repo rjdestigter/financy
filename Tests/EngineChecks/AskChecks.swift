@@ -32,7 +32,9 @@ struct AskChecks {
                                                 ("mark_paid", ["name": "Nothing"]), ("skip_occurrence", ["name": "Nothing"]),
                                                 ("categorize_transaction", ["payee": "Nothing", "category": "Nothing"]),
                                                 ("set_balance", ["account": d.accounts[0].name, "balance": 1]),
-                                                ("add_scheduled_item", ["name": "Nothing"]), ("set_budget_plan", ["category": "Nothing"])]
+                                                ("add_scheduled_item", ["name": "Nothing"]), ("set_budget_plan", ["category": "Nothing"]),
+                                                ("record_transaction", ["amount": 1.0]),
+                                                ("add_payee_rule", ["contains": ["nothing"]])]
         expect(Set(calls.map(\.0)) == AssistantTools.reading.union(AssistantTools.actions), "every tool behind a switch")
         for (tool, args) in calls {
             var copy = d

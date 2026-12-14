@@ -159,6 +159,10 @@ public enum InvestmentMath {
         return PeriodReturn(from: start.date, to: end.date, gain: gain, rate: base > 0 ? Double(gain) / base : nil)
     }
 
+    /// What was put in, net, by an account emptied after its last weekly point when nothing else says: as if its value
+    /// then was all taken out. Growth after that point is lost, a week's at most while the history keeps up.
+    public static func emptiedNetDeposits(after last: WSHistoryPoint) -> Cents { last.netDeposits - last.value }
+
     /// Several accounts' histories added up, week by week (each carried forward to dates it has no point for).
     public static func combine(_ histories: [[WSHistoryPoint]]) -> [WSHistoryPoint] {
         let sorted = histories.map { $0.sorted { $0.date < $1.date } }
@@ -173,7 +177,8 @@ public enum InvestmentMath {
 
 extension AppData {
     /// Each Wealthsimple account worth something, and all of them together (id "all"), best first. "All accounts" also
-    /// counts an account now emptied, as the chart does: what it made or lost is still the household's.
+    /// counts an account now emptied, or closed and gone from the sync, as the chart does: what it made or lost is still
+    /// the household's.
     public func investmentPerformance(today: Day) -> [InvestmentPerformance] {
         guard let link = wealthsimple else { return [] }
         let hist = Dictionary(investmentHistories().map { ($0.accountID, $0.points) }, uniquingKeysWith: { a, _ in a })
@@ -186,14 +191,18 @@ extension AppData {
         let counted = link.accounts.filter { $0.currency == "CAD" && !$0.type.contains("CREDIT") }
         let accts = counted.filter { ($0.value ?? 0) != 0 }
         let emptied = counted.filter { $0.value == 0 && hist[$0.id] != nil }
+        // Gone from the sync: only its history is left, closed at 0 (the sync fetches history for counted accounts only).
+        let listed = Set(link.accounts.map(\.id))
+        let gone = hist.filter { !listed.contains($0.key) }.sorted { $0.key < $1.key }.map(\.value)
         var out = accts.map { a in
             make(a.id, linkedName(a), value: a.value ?? 0, deposits: deposits(a), points: hist[a.id] ?? [])
         }.sorted { $0.value > $1.value }
         let together = accts + emptied
-        // With an emptied account counted, the total differs from any one row's, even beside a single other.
-        if accts.count > 1 || !emptied.isEmpty {
-            out.insert(make("all", "All accounts", value: out.reduce(0) { $0 + $1.value }, deposits: together.reduce(0) { $0 + deposits($1) },
-                            points: InvestmentMath.combine(together.map { hist[$0.id] ?? [] })), at: 0)
+        // With an emptied or gone account counted, the total differs from any one row's, even beside a single other.
+        if accts.count > 1 || !emptied.isEmpty || !gone.isEmpty {
+            let put = together.reduce(0) { $0 + deposits($1) } + gone.reduce(0) { $0 + ($1.last?.netDeposits ?? 0) }
+            out.insert(make("all", "All accounts", value: out.reduce(0) { $0 + $1.value }, deposits: put,
+                            points: InvestmentMath.combine(together.map { hist[$0.id] ?? [] } + gone)), at: 0)
         }
         return out
     }
@@ -221,7 +230,8 @@ extension AppData {
             else { return WSHistory(accountID: h.accountID, points: points) }
             // Its last point is the latest of all (it was emptied since): it ends after it, on the day of the sync.
             let close = last.date < end ? end : max(link.lastSync.map { Day.today($0) } ?? last.date, last.date.adding(days: 1))
-            return WSHistory(accountID: h.accountID, points: points + [WSHistoryPoint(date: close, value: 0, netDeposits: a?.netDeposits ?? 0)])
+            let put = a?.netDeposits ?? InvestmentMath.emptiedNetDeposits(after: last)
+            return WSHistory(accountID: h.accountID, points: points + [WSHistoryPoint(date: close, value: 0, netDeposits: put)])
         }
     }
 

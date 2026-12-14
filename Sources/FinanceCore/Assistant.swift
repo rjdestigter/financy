@@ -226,7 +226,7 @@ public enum AssistantTools {
              "inputSchema": ["type": "object", "required": ["store", "date", "total"],
                              "properties": ["store": ["type": "string"], "date": day, "total": money,
                                             "time": ["type": "string", "description": "As list_receipts gives it, when two receipts are alike otherwise"]]]]
-        ] + readingTools + actionTools + [scheduleTool, budgetPlanTool]
+        ] + readingTools + actionTools + [scheduleTool, budgetPlanTool, recordTool, payeeRuleTool]
     }
 
     public static let readOnly: Set<String> = reading.union(["get_finance_context", "get_setup_status", "list_receipts", "find_regular_items"])
@@ -285,6 +285,8 @@ extension AppData {
             case "categorize_transaction": return try assistantCategorize(args)
             case "add_scheduled_item": return try assistantAddScheduledItem(args, today: today)
             case "set_budget_plan": return try assistantSetBudgetPlan(args, today: today)
+            case "record_transaction": return try assistantRecordTransaction(args, today: today)
+            case "add_payee_rule": return try assistantAddPayeeRule(args)
             default: return try assistantSetBalance(args, f, today: today)
             }
         }
