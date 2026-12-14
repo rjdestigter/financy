@@ -1,0 +1,121 @@
+---
+title: Bills, pay and spending
+description: Utility bills line by line, pay statements, what you buy, and importing statements.
+---
+
+import { Aside, Card, CardGrid, Steps } from '@astrojs/starlight/components';
+
+<p class="tldr">Four screens show the detail behind your money: what bills paid for, what your pay brings home, what you buy, and your statements.</p>
+
+## Bills, pay and spending at a glance
+
+<CardGrid>
+	<Card title="Bills" icon="document">
+		Each utility bill, line by line, and an estimate of the next one.
+	</Card>
+	<Card title="Pay" icon="list-format">
+		Each pay statement, and the pays still to come.
+	</Card>
+	<Card title="Items" icon="magnifier">
+		What you buy, from your receipts, and how each price has changed.
+	</Card>
+	<Card title="Import" icon="add-document">
+		Drop in statements, receipts or bills at any time.
+	</Card>
+</CardGrid>
+
+## Bills show what each utility bill paid for
+
+![The Bills screen: what each bill paid for, and how much was used](../../assets/screens/bills.jpg)
+
+Bills breaks your utility bills down line by line: energy, delivery, fees and tax. *Delivery* is the charge for
+bringing the energy to your home.
+
+- What each bill paid for, bill by bill.
+- How much you used, and the price per unit over time.
+- An estimate of the next bill, worked out from your own usage and prices.
+
+### Add a bill
+
+| Way | How |
+| --- | --- |
+| From its PDF | Through an [AI assistant](/financy/ai-assistants/) |
+| As a bill file | A small file in Financy's format (see [bill files](https://github.com/rjdestigter/financy/blob/main/docs/bill-format.md)) |
+| Typed in | Click **Add a bill…**. Its lines start as the estimate. |
+
+### Give another bill its own breakdown
+
+Click **Set up another bill**. It gives another scheduled bill a breakdown of its own.
+
+## Pay shows each pay statement and the pays to come
+
+![The Pay screen: the next pay, deductions, and a table of the pays to come](../../assets/screens/pay.jpg)
+
+Your pay statement (pay stub) shows what you earned, and what was taken off before the pay reached you. The amounts
+taken off are your *deductions*.
+
+- Forecast pays, with CPP, EI and income tax worked out the CRA's way.
+- The year's tax, set against what's been withheld.
+- Your job's last day, yearly raises, and RRSP contributions taken from pay.
+
+### Words on your pay stub
+
+| Word | What it means for you |
+| --- | --- |
+| CPP | Canada Pension Plan: your government pension, taken from each pay |
+| EI | Employment Insurance: pays you for a while if you lose your job. Taken from each pay. |
+| Income tax | Tax on what you earn, taken from each pay |
+| Withheld | Taken off your pay by your employer, and sent to the government for you |
+| CRA | Canada Revenue Agency: the government's tax office. Its rules set how these amounts are worked out. |
+| RRSP | Registered Retirement Savings Plan: a retirement savings account that lowers your tax now |
+
+<Aside type="note" title="Quebec's pay rules aren't built yet">
+	Pay and income tax follow your own province's or territory's rules, except Quebec's. There, the Pay screen uses Alberta's rules, and says so. See [Where it works](/financy/where-it-works/).
+</Aside>
+
+## Items show what you buy and how its price changed
+
+![The Items screen: grocery items with their latest price and how it changed](../../assets/screens/items.jpg)
+
+Items lists what you buy, from your receipts. Each item has a price history, so you can see how its price has
+changed.
+
+### Add a receipt
+
+| Way | How |
+| --- | --- |
+| From a photo | Through an [AI assistant](/financy/ai-assistants/) |
+| As a receipt file | A file in Financy's format (see [receipt files](https://github.com/rjdestigter/financy/blob/main/docs/receipt-format.md)) |
+
+## Import statements, receipts and bills
+
+![The Import screen: a drop area and the payee rules with their categories](../../assets/screens/import.jpg)
+
+You can drop in statements, receipts or bills at any time.
+
+<Steps>
+
+1. Open **Import**.
+2. Drop the file on the drop area.
+
+</Steps>
+
+Statements can come from any bank:
+
+- **OFX and QFX statements.** These are file types your bank's website lets you download.
+- **CSV statements.** A CSV file is a plain table of rows. Financy works out its columns, and remembers the layout
+  for that account.
+
+Then Financy matches each transaction to what was scheduled.
+
+<Aside type="tip" title="Importing the same file twice adds nothing">
+	Transactions already in Financy are skipped.
+</Aside>
+
+### Rules file transactions by payee
+
+The *payee* is who you paid, like your grocery store. Rules put each payee's transactions in a category for you.
+
+- You can edit the rules.
+- You can add your own.
+- You can apply them again to what's uncategorized.

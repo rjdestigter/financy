@@ -1,0 +1,116 @@
+---
+title: AI assistants
+description: Connect Claude or another MCP assistant to add the documents you hand it.
+---
+
+import { Aside, Card, CardGrid, Steps } from '@astrojs/starlight/components';
+
+<p class="tldr">An AI assistant can read your statements, bills and receipts, and add them to Financy for you. It's optional.</p>
+
+![The assistant setup screen: connect, choose what it may do, and hand it your files](../../assets/screens/setup-assistant.jpg)
+
+## AI assistants at a glance
+
+<CardGrid>
+	<Card title="Use the one you have" icon="puzzle">
+		Claude, or any other app that supports MCP: a standard way for assistants to connect to apps.
+	</Card>
+	<Card title="It adds your documents" icon="add-document">
+		It reads what Financy can't read on its own, like PDFs and photos.
+	</Card>
+	<Card title="You choose what it sees" icon="seti:lock">
+		Two switches, both off until you turn them on.
+	</Card>
+	<Card title="Undo for everything" icon="approve-check">
+		Each thing it adds or changes shows in the app with **Undo**.
+	</Card>
+</CardGrid>
+
+## Connect an assistant
+
+<Steps>
+
+1. Choose **Let an AI assistant set it up** on the welcome screen. Or, later, open **Settings › AI assistants**.
+2. Click **Connect an assistant…**.
+3. For Claude's desktop app, click **Add to Claude's Settings**. For any other assistant that supports MCP, copy the
+   line it shows into that assistant.
+4. Quit Claude and open it again. It reads its settings when it starts. The line at the bottom of the window says
+   when it's connected.
+5. Choose what it may do. See the two switches below.
+6. Hand it your files and say: "Set up Financy. Here are my statements, pay statements and bills."
+7. Check what it did.
+
+</Steps>
+
+## What an assistant can add
+
+An assistant can read these and add them for you:
+
+- PDF bank and card statements
+- pay statements
+- utility bills
+- mortgage statements
+- photos of receipts
+
+It can also add an account you have no statement for yet. Say, a card you only know from its payments.
+
+Each thing it adds shows in the app with **Undo**.
+
+<Aside type="note" title="A PDF statement has to add up to the cent">
+
+A statement's **opening balance** is the balance on its first day. Its **closing balance** is the balance on its last day. On a credit card or loan, both are what you owed.
+
+A statement read from a PDF is refused unless its rows carry the opening balance to the closing one, to the cent.
+
+</Aside>
+
+## Choose what it may see and change
+
+Two switches set what an assistant can do. Both are off until you turn them on, during setup or in
+**Settings › AI assistants**.
+
+| Switch | With it on, an assistant can… |
+| --- | --- |
+| **Let assistants see balances, transactions and the budget** | See your balances, your list of transactions and the budget |
+| **Let assistants make changes you ask for** | Mark something paid, skip an occurrence, file a transaction or set a balance. Each change has **Undo** |
+
+### What an assistant still gets with the first switch off
+
+Financy's answers still carry what an assistant needs to file things in the right place:
+
+- the names of your accounts, categories, billers (the companies that send you bills) and the things you buy
+- how each bill is made up
+- the date and total of a biller's last bill
+- the date and total of receipts waiting to be matched
+
+They don't carry your balances or your list of transactions.
+
+## Turn a switch on when Financy asks
+
+You don't have to find the switches first. An assistant may ask for something that a switch that's off would allow.
+Then Financy asks you at the top of its window.
+
+| You click | What happens |
+| --- | --- |
+| **Turn On** | The switch turns on, for every assistant you connect |
+| **Not Now** | Financy doesn't ask about that switch again for an hour |
+
+Nothing is shown or changed until you choose **Turn On**.
+
+<Aside type="tip" title="No assistant can move money">
+	No assistant tool can pay anything or move money.
+</Aside>
+
+## What leaves your Mac
+
+What an assistant learns goes to its provider, the company behind it:
+
+- the files you hand it
+- whatever Financy answers it
+
+Financy itself sends nothing anywhere.
+
+## For developers
+
+The [assistant connector](https://github.com/rjdestigter/financy/blob/main/docs/mcp.md) page lists every tool, how
+to connect by hand, and how the switches work.
