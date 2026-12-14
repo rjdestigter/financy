@@ -127,18 +127,27 @@ extension AppData {
     /// the plan they had.
     public mutating func setPlan(_ category: UUID, to amount: Cents, month: Day, onlyThisMonth: Bool) {
         // What covering moved in or out of this month stays on top of it, so the month shows the amount you set.
+        if !onlyThisMonth { dropPlanMakeUps(category, from: month) }
         let moved = budgetBook?.total(.plan(category), in: month) ?? 0
-        guard !onlyThisMonth, moved != 0, let old = self.category(category) else {
-            return setBasePlan(category, to: max(amount - moved, 0), month: month, onlyThisMonth: onlyThisMonth)
+        let base = max(amount - moved, 0)
+        guard !onlyThisMonth, moved != 0, self.category(category) != nil else {
+            return setBasePlan(category, to: base, month: month, onlyThisMonth: onlyThisMonth)
         }
-        // Covering moved it for this month alone: later months plan the amount itself, and keep plans of their own.
-        // Where the Budget shows it is judged once, against the category as it was.
-        let next = month.firstOfMonth.adding(months: 1)
-        let own = old.monthPlans?[AppData.monthKey(next)]
-        writeBasePlan(category, to: max(amount - moved, 0), month: month, onlyThisMonth: false)
-        writeBasePlan(category, to: amount, month: next, onlyThisMonth: false)
-        if let own { writeBasePlan(category, to: own, month: next, onlyThisMonth: true) }
-        if let i = categories.firstIndex(where: { $0.id == category }) { keepDayToDay(old, at: i, month: month) }
+        // From this month on the plan is the amount itself, so every month, past ones too, is placed by it.
+        // The book makes up what covering moved this month.
+        setBasePlan(category, to: amount, month: month, onlyThisMonth: false)
+        if base != amount {
+            record([BudgetAdjustment(action: UUID(), month: month.firstOfMonth, target: .plan(category), amount: base - amount)])
+        }
+    }
+
+    /// Takes out what `setPlan` added to make up for covering, from `month` on: a plan set from then replaces the
+    /// plans it was made for, and covering goes back on top. It's the book's only change made alone, not in a pair.
+    private mutating func dropPlanMakeUps(_ category: UUID, from month: Day) {
+        guard var book = budgetBook else { return }
+        let actions = Dictionary(grouping: book.adjustments, by: \.action)
+        book.adjustments.removeAll { $0.target == .plan(category) && $0.month >= month.firstOfMonth && actions[$0.action]?.count == 1 }
+        budgetBook = book
     }
 
     /// Settings › Categories' Monthly budget: the plan you set for a category, from this month on, the way the Budget
@@ -149,13 +158,6 @@ extension AppData {
 
     /// Sets the plan you set for a category, before covering.
     public mutating func setBasePlan(_ category: UUID, to base: Cents, month: Day, onlyThisMonth: Bool) {
-        guard let old = self.category(category) else { return }
-        writeBasePlan(category, to: base, month: month, onlyThisMonth: onlyThisMonth)
-        if !onlyThisMonth, let i = categories.firstIndex(where: { $0.id == category }) { keepDayToDay(old, at: i, month: month) }
-    }
-
-    /// `setBasePlan` without keeping where the Budget shows it, for a change made in more than one step.
-    private mutating func writeBasePlan(_ category: UUID, to base: Cents, month: Day, onlyThisMonth: Bool) {
         guard let i = categories.firstIndex(where: { $0.id == category }) else { return }
         let key = AppData.monthKey(month)
         var c = categories[i]
@@ -164,6 +166,7 @@ extension AppData {
             plans[key] = base
             c.monthPlans = plans
         } else {
+            dropPlanMakeUps(category, from: month)
             // The plan in place before this month is kept for the months before it.
             var history = (c.planHistory ?? [:]).filter { $0.key < key }
             if let since = c.planSince {
@@ -178,7 +181,9 @@ extension AppData {
             c.monthPlans?[key] = nil
             if c.monthPlans?.isEmpty == true { c.monthPlans = nil }
         }
+        let old = categories[i]
         categories[i] = c
+        if !onlyThisMonth { keepDayToDay(old, at: i, month: month) }
     }
 
     /// Where the Budget shows a category is worked out from its plan when you haven't put it somewhere yourself, so
