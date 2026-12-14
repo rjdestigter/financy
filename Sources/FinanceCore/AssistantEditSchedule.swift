@@ -85,21 +85,25 @@ extension AppData {
             }
             guard let a = AppData.cents(args["amount"]), a > 0 else { throw refuse("`amount` should be dollars each time, more than zero.") }
             if let from = try AppData.assistantDay(args["amountFrom"], "amountFrom") {
+                // A yearly rise counts from one day for every amount, so the payments before `from` would change too.
+                guard old.rises == nil else {
+                    throw refuse("\(old.name) rises each year, so an amount from a later date would change the payments before it too. Change the amount outright, or the user can change it in the app.")
+                }
                 guard let rule = old.amount(a, from: from) else {
                     throw refuse("\(old.name)'s amount differs by month of the year, so it can't change from a date here. The user can change it in the app.")
                 }
                 r.amount = rule
-                if rule != old.amount { r.restartRise(on: from) }
                 said.append("It's \(Money.format(a)) each time from \(from.medium)\(reads ? " (it was \(Money.format(old.amount.amount(on: from))))" : "").")
             } else {
                 if case .fixed = old.amount {} else {
                     throw refuse("\(old.name)'s amount \({ if case .seasonal = old.amount { "differs by month of the year" } else { "changes on set dates" } }()); give `amountFrom` for when the new one starts, or the user can change it in the app.")
                 }
                 r.amount = .fixed(a)
-                if r.amount != old.amount { r.restartRise(on: today) }
+                // The amount is in today's dollars: a rise that's grown since its start counts again from today.
+                r.restartRise(on: today)
                 said.append("It's \(Money.format(a)) each time\(reads ? " (it was \(Money.format(old.amount.typical)))" : "").")
             }
-            if r.amount != old.amount { changed.append("amount") }
+            if r.amount != old.amount || r.rises != old.rises { changed.append("amount") }
         }
         if let e = args["estimate"] as? Bool, e != old.isEstimate {
             r.isEstimate = e
@@ -160,8 +164,12 @@ extension AppData {
         // Matching and pausing
         if given("matchText") {
             let words = (args["matchText"] as? [String] ?? []).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
-            guard !words.isEmpty else { throw refuse("`matchText` needs at least one word; an item without any isn't matched on import.") }
-            if words != old.matchText { r.matchText = words; changed.append("matching words"); said.append("Bank transactions with “\(words.joined(separator: "” or “"))” in their description are matched to it.") }
+            if words != old.matchText {
+                r.matchText = words
+                changed.append("matching words")
+                said.append(words.isEmpty ? "It has no matching words now: bank transactions are matched to it by amount and date."
+                            : "Bank transactions with “\(words.joined(separator: "” or “"))” in their description are matched to it.")
+            }
         }
         if let on = args["active"] as? Bool, on != old.isActive {
             r.isActive = on

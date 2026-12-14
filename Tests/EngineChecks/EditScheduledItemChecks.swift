@@ -70,6 +70,24 @@ struct EditScheduledItemChecks {
                "the June step goes")
     }
 
+    /// Review of #323: steps that start after the item keep its first amount before them; an outright amount on a
+    /// rising item counts the rise again from today even when it's the stored amount; and the matching words can be
+    /// cleared, as the editor allows.
+    func reviewCases() throws {
+        var n = rule(allowed(), "Netflix")!
+        n.amount = .steps([AmountStep(from: Day(2027, 6, 1), amount: 2_000)])
+        expect(n.amount(2_200, from: Day(2027, 3, 1)) == .steps([AmountStep(from: n.schedule.start, amount: 2_000), AmountStep(from: Day(2027, 3, 1), amount: 2_200)]),
+               "February keeps the first step's amount")
+        var d = allowed()
+        let gym = d.rules.firstIndex { $0.name == "Gym membership" }!
+        d.rules[gym].rises = AmountRise(rate: 0.1, from: Day(2025, 1, 1))
+        let r = try call(&d, ["name": "Gym membership", "amount": 64.99])
+        expect(d.rules[gym].rises?.from == today && d.rules[gym].amount == .fixed(6_499) && r.banner == "changed Gym membership: amount.", r.banner ?? r.text)
+        expect(payments(d, "Gym membership").first?.1 == -6_499, "today's dollars: \(payments(d, "Gym membership"))")
+        let cleared = try call(&d, ["name": "Netflix", "matchText": [String]()])
+        expect(rule(d, "Netflix")?.matchText == [] && cleared.text.contains("by amount and date"), cleared.text)
+    }
+
     /// Paused, the gym is off the forecast and still there; started again, it's back.
     func pauseAndResume() throws {
         var d = allowed()
@@ -122,6 +140,8 @@ struct EditScheduledItemChecks {
     /// Refused, with nothing changed.
     func refusals() throws {
         let d = allowed()
+        var rising = d
+        rising.rules[rising.rules.firstIndex { $0.name == "Gym membership" }!].rises = AmountRise(rate: 0.1, from: Day(2026, 1, 1))
         var seasonal = d
         let gym = seasonal.rules.firstIndex { $0.name == "Gym membership" }!
         seasonal.rules[gym].amount = .seasonal([SeasonPeriod(1, 6, 6_000), SeasonPeriod(7, 12, 7_000)])
@@ -146,7 +166,7 @@ struct EditScheduledItemChecks {
             (d, ["name": "Netflix", "frequency": "monthly"], "needs the `startDate`"),
             (d, ["name": "Netflix", "frequency": "daily", "startDate": "2027-01-01"], "`frequency` should be"),
             (d, ["name": "Netflix", "newName": "spotify"], "already scheduled"),
-            (d, ["name": "Netflix", "matchText": [" "]], "at least one word"),
+            (rising, ["name": "Gym membership", "amount": 70, "amountFrom": "2027-03-01"], "rises each year"),
             (d, ["name": "Netflix", "startDate": "2027-02-30"], "like 2026-12-15")
         ]
         for (data, args, says) in cases {
