@@ -152,6 +152,22 @@ final class Store {
         }
     }
 
+    /// Picking a category for an imported transaction makes a rule for its payee (`AppData.learnRules`). On unless
+    /// turned off on Import; stored on this Mac only, so the data file stays as it is.
+    var learnsRules: Bool = UserDefaults.standard.object(forKey: "learnRules") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(learnsRules, forKey: "learnRules") }
+    }
+
+    /// What the banner adds when filing made rules: that those payees file themselves from now on.
+    func learnedNote(_ l: LearnedRules, payee: String?) -> String {
+        guard !l.isEmpty else { return "" }
+        let n = l.rules.count
+        var s = n > 1 ? " \(n) of these payees will go there on their own from now on."
+            : " \(payee ?? "One of these payees") will go there on its own from now on."
+        if l.filed > 0 { s += " \(l.filed) more waiting went there too." }
+        return s
+    }
+
     /// A profile that's just been made is waiting for the first-run setup, which is shown in place of the app.
     var settingUp: Bool { data.settings.setupPending == true }
     /// For a test copy that opens on the setup: the files to drop into it (FINANCES_IMPORT) and the step to open
@@ -635,7 +651,8 @@ final class Store {
             // The app's own forecasts, so the assistant's figures are the ones on screen. The long one is only worked out
             // when a question reaches past the usual one.
             let forecast = AssistantForecast(near: projection, far: { [self] in MainActor.assumeIsolated { self.longRange } })
-            let r = try copy.runAssistantTool(tool, args, today: today, documents: documents, forecast: forecast, client: who)
+            let r = try copy.runAssistantTool(tool, args, today: today, documents: documents, forecast: forecast, client: who,
+                                             learnRules: learnsRules)
             if let looked = r.looked { lastAssistantRead = (who, looked, Date()) }
             if !AssistantTools.readOnly.contains(tool) {
                 let running = assistantRun.flatMap { $0.mark == now && $0.who == who ? $0 : nil }
@@ -786,12 +803,13 @@ extension Store {
     func review(_ ids: Set<UUID>, as choice: ReviewChoice) {
         let before = data
         let payee = ids.count == 1 ? data.transactions.first { ids.contains($0.id) }?.payee : nil
-        let count = data.review(ids, as: choice)
+        let (count, learned) = data.review(ids, as: choice, learning: learnsRules)
         guard count > 0 else { return }
         let what = count == 1 ? (payee ?? "1 transaction") : "\(count) transactions"
         let text: String
         switch choice {
-        case .category(let id): text = "Filed \(what) as \(data.category(id)?.name ?? "that category")."
+        case .category(let id):
+            text = "Filed \(what) as \(data.category(id)?.name ?? "that category")." + learnedNote(learned, payee: count == 1 ? payee : nil)
         case .transfer: text = "Filed \(what) as \(count == 1 ? "a transfer" : "transfers") between your accounts."
         case .leaveAsIs: text = "Left \(what) without a category. \(count == 1 ? "It's" : "They're") off the list to review."
         }

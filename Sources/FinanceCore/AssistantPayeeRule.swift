@@ -4,8 +4,7 @@ import Foundation
 // (`AppData.addPayeeRule`): ahead of the others, and filing at once what's waiting for a category that it fits.
 
 extension AssistantTools {
-    /// The fewest letters a rule's text may have: shorter would file payees nobody meant.
-    static let shortestRuleText = 3
+    static var shortestRuleText: Int { PayeeRule.shortestText }
 
     nonisolated(unsafe) static let payeeRuleTool: [String: Any] = [
         "name": "add_payee_rule",
@@ -41,7 +40,7 @@ extension AppData {
         }
         let account = try args["account"].map { try assistantAccount($0) }
         let quoted = "“\(words.joined(separator: "” or “"))”"
-        if let same = payeeRules.first(where: { Set($0.contains.map { $0.lowercased() }) == Set(words) && $0.accountID == account?.id }) {
+        if let same = payeeRules.first(where: { $0.hasSameText(as: words, accountID: account?.id) }) {
             throw AssistantError("A rule for \(quoted)\(account.map { " on \($0.name)" } ?? "") is already there: what it fits is \(ruleFiles(same)).")
         }
         let rule = PayeeRule(contains: words, categoryID: category, isTransfer: transfer, accountID: account?.id)

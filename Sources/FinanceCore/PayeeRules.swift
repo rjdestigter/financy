@@ -9,6 +9,14 @@ extension PayeeRule {
                   categoryID: categoryID, isTransfer: isTransfer)
     }
 
+    /// The fewest letters a rule's text may have: shorter would file payees nobody meant.
+    public static let shortestText = 3
+
+    /// The same text (ignoring capitals and order) on the same account: a second one would add nothing.
+    public func hasSameText(as words: [String], accountID acct: UUID?) -> Bool {
+        Set(contains.map { $0.lowercased() }) == Set(words.map { $0.lowercased() }) && accountID == acct
+    }
+
     /// Says where what it fits goes: a category, or a transfer. One with nothing chosen yet files nothing.
     public var files: Bool { categoryID != nil || isTransfer }
 }

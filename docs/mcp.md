@@ -174,7 +174,10 @@ it. When what's meant isn't clear
 - `skip_occurrence`: skips one occurrence of a recurring item, or puts it back with `restore`. Not an overdue one,
   not what the app works out itself (card payments, the mortgage), and not the payroll RRSP contribution.
 - `categorize_transaction`: files a recorded transaction under a category, by `id` or by `payee`, `date` and, if
-  needed, `amount`. One split into lines, or a move between accounts, is left alone.
+  needed, `amount`. One split into lines, or a move between accounts, is left alone. An imported one's payee also
+  gets a rule, last in the list, unless a rule already files it or **Make a rule when I pick a category for a payee**
+  is off on Import (`AppData.learnRules`). Others waiting with exactly the same description are filed with it. The
+  answer says when, and Undo takes it all back.
 - `set_balance`: what an account shows now, like "Update balance". A debt is given as the amount owed.
 - `add_scheduled_item`: a repeating payment, income or transfer (`kind`) with a fixed `amount`, `account`, a
   `category` (a payment's or income's; a transfer takes none) or a transfer's `toAccount`, `frequency` (weekly,

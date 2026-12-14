@@ -34,7 +34,7 @@ extension AssistantTools {
                             "due": ["type": "string", "description": "yyyy-mm-dd, the date it's expected, to pick another occurrence than the next."],
                             "restore": ["type": "boolean", "description": "Put a skipped occurrence back."]]]],
         ["name": "categorize_transaction",
-         "description": "Files a transaction that's already in the app under a category. Pick it out with `id` (from get_calendar, status recorded), or with `payee`, `date` and, if there's more than one that day, `amount`. `category` is a name or path from get_finance_context. A transaction split into lines (a receipt, a bill, a pay statement) or a move between accounts is left alone. \(undoAndSwitch)",
+         "description": "Files a transaction that's already in the app under a category. Pick it out with `id` (from get_calendar, status recorded), or with `payee`, `date` and, if there's more than one that day, `amount`. `category` is a name or path from get_finance_context. A transaction split into lines (a receipt, a bill, a pay statement) or a move between accounts is left alone. Unless the user turned it off on Import, an imported one's payee also gets a rule, so the next import files it the same way, and others waiting for a category with exactly the same description are filed with it; the answer says when, and how many. \(undoAndSwitch)",
          "inputSchema": ["type": "object", "required": ["category"],
                          "properties": [
                             "id": ["type": "string", "description": "The movement's id from get_calendar."],
@@ -216,7 +216,7 @@ extension AppData {
 
     // MARK: Categorize
 
-    mutating func assistantCategorize(_ args: [String: Any]) throws -> AssistantResult {
+    mutating func assistantCategorize(_ args: [String: Any], learning: Bool) throws -> AssistantResult {
         let i = try assistantTransaction(args)
         let t = transactions[i]
         let asked = args["category"] as? String ?? ""
@@ -234,8 +234,16 @@ extension AppData {
         guard t.categoryID != cat else { return AssistantResult(text: "\(what) is already under \(path(of: cat)). Nothing changed.") }
         transactions[i].categoryID = cat
         transactions[i].needsReview = !transactions[i].isFiled
-        let text = "Filed \(what) under \(path(of: cat)). \(was.map { "It was under \($0)." } ?? "It had no category.") Only this transaction changed."
-        return AssistantResult(text: text, banner: "filed \(t.payee) (\(t.date.medium)) under \(c.name).")
+        let learned = learning ? learnRules(from: [t.id]) : LearnedRules()
+        var text = "Filed \(what) under \(path(of: cat)). \(was.map { "It was under \($0)." } ?? "It had no category.")"
+        guard let rule = learned.rules.first else {
+            return AssistantResult(text: text + " Only this transaction changed.", banner: "filed \(t.payee) (\(t.date.medium)) under \(c.name).")
+        }
+        // The bank's words can carry more than the payee's name: they're shown only when reading is on.
+        let words = settings.claudeReads == true ? "descriptions with “\(rule.contains[0])”" : "this payee's transactions"
+        text += " It also added a rule, last in the list: \(words) are filed there from now on."
+        if learned.filed > 0 { text += " It filed \(learned.filed) more waiting for a category." }
+        return AssistantResult(text: text, banner: "filed \(t.payee) (\(t.date.medium)) under \(c.name), and made a rule to file it there from now on.")
     }
 
     // MARK: Balance
