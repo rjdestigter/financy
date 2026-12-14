@@ -100,7 +100,8 @@ struct AssistantToolChecks {
             Call(tool: "set_balance", args: ["account": "TFSA", "balance": 43_000.0], needs: .acting, readOnly: false),
             Call(tool: "add_scheduled_item", args: ["name": "Tenant insurance", "amount": 240.0, "account": "Everyday Chequing",
                                                     "category": "Irregular › Insurance", "frequency": "yearly", "startDate": "2027-03-01"],
-                 needs: .acting, readOnly: false)
+                 needs: .acting, readOnly: false),
+            Call(tool: "record_raise", args: ["from": "2027-04-01", "gross": 4_100], needs: .acting, readOnly: false)
         ]
     }
 
