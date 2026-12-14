@@ -233,14 +233,8 @@ extension ProjectionEngine {
         }
         guard b.dayToDayPlanned > 0 || setOnPurpose(b) else { return nil }
         let replaced = BudgetEngine.estimatesReplaced(data, budget: b, today: today)
-        // What an estimate comes to a month on a day, grown as it's set to rise, as the forecast grows its payments.
-        func perMonth(_ r: RecurringRule, on d: Day) -> Cents {
-            Cents((Double(r.perMonth(on: d) ?? 0) * (r.rises?.factor(on: d, inflation: inflation) ?? 1)).rounded())
-        }
-        // What the replaced estimates come to in a month, while they're running.
-        func estimate(in m: Day) -> Cents {
-            replaced.filter { $0.runs(on: m, settings: data.settings) }.reduce(0) { $0 + perMonth($1, on: m) }
-        }
+        func perMonth(_ r: RecurringRule, on d: Day) -> Cents { BudgetEngine.grownPerMonth(r, on: d, inflation: inflation) }
+        func estimate(in m: Day) -> Cents { BudgetEngine.estimate(data, replaced: replaced, in: m, inflation: inflation) }
         guard let accountID = BudgetEngine.spendingAccount(data, replaced: replaced, today: today),
               let account = accounts[accountID] else { return nil }
 

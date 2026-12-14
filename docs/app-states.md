@@ -70,6 +70,8 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
 - The window is set to its default size, 1360 × 900 points, and drawn at 2x: the picture is 2720 × 1800 pixels. The
   size isn't kept, so the app opens as it did next time.
 - It's drawn 2 seconds after the window is up, once the screen named by `FINANCES_SCREEN` has drawn its charts.
+- `--env FINANCES_MONTH=2026-09` opens the Budget on that month rather than this one, for a picture of a past month
+  (with `FINANCES_DATA` only, like the rest).
 - It's the window's content: the sidebar and the screen, without the title bar. Sheets and menus aren't in it.
 - If no window comes up within 30 seconds, it writes why to standard error, and quits if asked to.
 

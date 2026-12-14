@@ -240,6 +240,46 @@ struct RaiseChecks {
         expect(recorded && p.raises == [SalaryStep(from: Day(2027, 6, 1), gross: 440_000)], "the raise stays: \(p.salary)")
         expect(p.gross(on: today) == 410_000 && p.salary.count == 2, "the gross set from today, the old one gone: \(p.salary)")
     }
+
+    /// A raise each year far past any real one stops at the most a pay can be, instead of stopping the app (#349):
+    /// $4,000 a pay with 500% a year would pass the whole cents there are by 2041. Pays forecast to 2060 stay at most
+    /// $10 million.
+    func hugeYearlyRaiseStops() {
+        var d = household()
+        d.updateJob(0) { $0.yearlyRaise = 5 }
+        // allPays is in no order (it's for adding up), so by date.
+        let pays = d.allPays(of: d.payroll!, through: Day(2060, 12, 31)).filter { !$0.isStatement }.map(\.pay)
+            .sorted { $0.payDate < $1.payDate }
+        let newest = pays.suffix(3).map { "\($0.payDate) \($0.gross)" }
+        expect(pays.last?.gross == PayrollProfile.largestRaisedGross && pays.map(\.gross).max() == PayrollProfile.largestRaisedGross,
+               "\(newest)")
+        expect(d.payroll!.forecastGross(on: Day(2070, 6, 1)) == PayrollProfile.largestRaisedGross, "a forecast far ahead")
+        // A pay's stub too, with a raise so large its first year passes the whole cents there are: no factor shown.
+        d.updateJob(0) { $0.yearlyRaise = 1e15 }
+        let stub = d.payWorking(of: d.payroll!, scheduled: Day(2027, 1, 15))
+        let regular = stub?.lines.first { $0.kind == .earning }
+        expect(regular?.amount == PayrollProfile.largestRaisedGross && regular?.rate == nil, "\(String(describing: regular))")
+        // A cut of all of it or more leaves nothing, every year after: never a pay again.
+        d.updateJob(0) { $0.yearlyRaise = -3 }
+        let cut = (1...30).map { d.payroll!.forecastGross(on: Day(2026 + $0, 6, 1)) }
+        expect(cut.allSatisfy { $0 == 0 }, "\(cut.prefix(4))")
+    }
+
+    /// For any gross and raise, after any number of years, a pay stays between nothing and the most a pay can be (or
+    /// its own gross, if that's more), and a raise above nothing never lowers it from one year to the next.
+    func raisedStaysInRange() {
+        for base: Cents in [0, 400_000, PayrollProfile.largestRaisedGross, PayrollProfile.largestRaisedGross * 2, .max] {
+            for raise in [-3.0, -1.0, -0.5, 0.02, 1.0, 5.0, 1e300, .infinity] {
+                var last: Cents = 0
+                for n in [0, 1, 13, 34, 200, 5_000] {
+                    let g = PayrollProfile.raised(base, by: raise, times: n)
+                    expect(g >= 0 && g <= max(base, PayrollProfile.largestRaisedGross), "\(base) \(raise) \(n): \(g)")
+                    if raise > 0 { expect(g >= last, "\(base) \(raise) \(n): \(g) after \(last)"); last = g }
+                    if raise <= -1 && n > 0 { expect(g == 0, "\(base) \(raise) \(n): a cut of it all leaves nothing, not \(g)") }
+                }
+            }
+        }
+    }
 }
 
 extension RaiseChecks: CheckList {
@@ -258,6 +298,8 @@ extension RaiseChecks: CheckList {
             ("statementStepUnderARaise", { try RaiseChecks().statementStepUnderARaise() }),
             ("replacedRaiseIsSaid", { try RaiseChecks().replacedRaiseIsSaid() }),
             ("onlyRecordedRaisesAreSaid", { try RaiseChecks().onlyRecordedRaisesAreSaid() }),
+            ("hugeYearlyRaiseStops", { RaiseChecks().hugeYearlyRaiseStops() }),
+            ("raisedStaysInRange", { RaiseChecks().raisedStaysInRange() }),
         ]
     }
 }

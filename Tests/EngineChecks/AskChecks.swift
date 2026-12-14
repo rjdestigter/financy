@@ -33,6 +33,7 @@ struct AskChecks {
                                                 ("categorize_transaction", ["payee": "Nothing", "category": "Nothing"]),
                                                 ("set_balance", ["account": d.accounts[0].name, "balance": 1]),
                                                 ("add_scheduled_item", ["name": "Nothing"]),
+                                                ("set_budget_plan", ["category": "Nothing"]),
                                                 ("edit_scheduled_item", ["name": "Nothing"]),
                                                 ("record_raise", ["gross": 1]),
                                                 ("record_transaction", ["amount": 1.0]),

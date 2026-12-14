@@ -181,6 +181,7 @@ let checkLists: [any CheckList.Type] = [
     IsoDayChecks.self,
     ManageCategoryChecks.self,
     RaiseToolChecks.self,
+    BudgetPlanToolChecks.self,
     EditScheduledItemChecks.self,
 ]
 for list in checkLists { for c in list.checks { run("\(list.typeName).\(c.name)", c.run) } }
