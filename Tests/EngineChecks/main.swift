@@ -295,6 +295,7 @@ run("PayStoryChecks.aPauseIsntDone") { PayStoryChecks().aPauseIsntDone() }
 run("PayStoryChecks.raiseForALaterStart") { PayStoryChecks().raiseForALaterStart() }
 run("PayStoryChecks.secondAmountGoesOn") { PayStoryChecks().secondAmountGoesOn() }
 run("PayStoryChecks.whatIf") { PayStoryChecks().whatIf() }
+run("PayStoryChecks.rrspRoom") { PayStoryChecks().rrspRoom() }
 run("ContributionChecks.firstPayOfTheYear") { ContributionChecks().firstPayOfTheYear() }
 run("ContributionChecks.reachingTheMaximum") { ContributionChecks().reachingTheMaximum() }
 run("ContributionChecks.statementsAndForecasts") { ContributionChecks().statementsAndForecasts() }
