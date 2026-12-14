@@ -81,6 +81,15 @@ struct AccountFreshnessChecks {
         even.imports = [Day(2026, 9, 1), Day(2026, 9, 8), Day(2026, 9, 15), Day(2026, 10, 16), Day(2026, 11, 16)]
             .map { record($0, ["Chequing"]) }
         expect(even.freshness(today: today).first { $0.accountID == cheq.id }?.cycleDays == 19)
+
+        // Still waiting for its first balance, after a file with no balances: its rows count, not the placeholder date.
+        var waiting = d
+        var loan = Account(name: "Loan", kind: .loan, balance: 0, balanceDate: today)
+        loan.waitingForBalance = true
+        waiting.accounts.append(loan)
+        waiting.transactions.append(row(loan, Day(2026, 10, 1), 7))
+        let l = waiting.freshness(today: today).first { $0.accountID == loan.id }
+        expect(l?.state == .statements && l?.through == Day(2026, 10, 1) && l?.isLate == true, "\(String(describing: l))")
     }
 
     /// What the screens say for each kind of date.

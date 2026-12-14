@@ -66,9 +66,10 @@ public extension AppData {
                 return AccountFreshness(accountID: a.id, state: state, through: through, cycleDays: cycle, age: age, isLate: late)
             }
             if a.wealthsimpleID != nil { return make(.downloaded, min(a.balanceDate, today)) }
-            guard a.waitingForBalance != true, let row = newestRow[a.id] else { return make(.noStatements, nil) }
-            // A statement's balance can be as of a later day than its last row.
-            return make(.statements, max(row, min(a.balanceDate, today)))
+            guard let row = newestRow[a.id] else { return make(.noStatements, nil) }
+            // A statement's balance can be as of a later day than its last row. One still waiting for its first
+            // balance has only a placeholder date, so its rows alone count.
+            return make(.statements, a.waitingForBalance == true ? row : max(row, min(a.balanceDate, today)))
         }
         // Same day, or no day: in the order the accounts are listed.
         return out.enumerated().sorted { l, r in
