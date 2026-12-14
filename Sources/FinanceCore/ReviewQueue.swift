@@ -79,12 +79,14 @@ public struct ReviewCursor: Sendable, Equatable {
         }
     }
 
-    /// After a choice took rows off: on the next row that's still there, below where it was, else above; only it picked.
+    /// After a choice took rows off: on the next row that's still there below where it was, else the first that's
+    /// come up from the rest of the queue, else the one above; only it picked.
     public mutating func settle(from before: [UUID], to rows: [UUID]) {
-        let still = Set(rows)
+        let still = Set(rows), was = Set(before)
         var landing: UUID?
         if let c = current, let at = before.firstIndex(of: c) {
-            landing = before[at...].first(where: still.contains) ?? before[..<at].last(where: still.contains)
+            landing = before[at...].first(where: still.contains) ?? rows.first { !was.contains($0) }
+                ?? before[..<at].last(where: still.contains)
         }
         current = landing ?? rows.first
         selected = Set([current].compactMap { $0 })

@@ -106,6 +106,21 @@ struct ReviewQueueChecks {
         expect(c.current == rows[3], "the last row went: up one")
         c.settle(from: rows, to: [])
         expect(c.current == nil && c.targets.isEmpty, "all cleared")
+        // The last row of a full batch went, and the next one waiting came up into the batch: on that one.
+        let next = UUID()
+        c = ReviewCursor(current: rows[4], selected: [rows[4]])
+        c.settle(from: rows, to: Array(rows.prefix(4)) + [next])
+        expect(c.current == next && c.selected == [next], "down to the one that came up")
+    }
+
+    /// The same, from the data: 26 waiting, the 25th taken off, the cursor goes on to the 26th.
+    func cursorGoesOnPastTheBatch() {
+        var d = household((1...26).map { waiting("PAYEE \($0)", on: 28 - $0) })
+        let before = d.reviewBatch.map(\.id), last = before[24], twentySixth = d.toReview[25].id
+        var c = ReviewCursor(current: last, selected: [last])
+        d.review([last], as: .leaveAsIs)
+        c.settle(from: before, to: d.reviewBatch.map(\.id))
+        expect(c.current == twentySixth, "not back up to the 24th")
     }
 }
 
@@ -118,6 +133,7 @@ extension ReviewQueueChecks: CheckList {
             ("reviewMovesNoMoney", { ReviewQueueChecks().reviewMovesNoMoney() }),
             ("cursorMoves", { ReviewQueueChecks().cursorMoves() }),
             ("cursorSettles", { ReviewQueueChecks().cursorSettles() }),
+            ("cursorGoesOnPastTheBatch", { ReviewQueueChecks().cursorGoesOnPastTheBatch() }),
         ]
     }
 }
