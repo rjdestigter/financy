@@ -649,6 +649,7 @@ run("ScheduledMovesChecks.ownWithdrawalsPastTheEnd") { ScheduledMovesChecks().ow
 run("PlanEndChecks.everyFeatureStopsOnTheSameDay") { PlanEndChecks().everyFeatureStopsOnTheSameDay() }
 run("PlanEndChecks.endDay") { PlanEndChecks().endDay() }
 run("TodaysDollarsChecks.rule") { TodaysDollarsChecks().rule() }
+run("TodaysDollarsChecks.oneGrowthRule") { TodaysDollarsChecks().oneGrowthRule() }
 run("TodaysDollarsChecks.planFigures") { TodaysDollarsChecks().planFigures() }
 run("BudgetPlanChecks.addsUp") { BudgetPlanChecks().addsUp() }
 run("BudgetPlanChecks.pace") { BudgetPlanChecks().pace() }
