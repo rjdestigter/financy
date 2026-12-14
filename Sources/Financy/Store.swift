@@ -171,12 +171,12 @@ final class Store {
         save(draft)
     }
 
-    /// Makes a suggested rule and renames the transactions picked, with Undo, and takes the suggestion away.
+    /// Makes a suggested rule and renames the transactions picked, with Undo. The suggestion is kept: it no longer fits
+    /// once the rule is there, so it shows again only when Undo takes the rule away.
     func apply(_ s: RenameSuggestion, renaming picked: Set<UUID>) {
         let before = data
         var copy = data
         let naming = copy.ruleToName(s) != nil
-        renameSuggestions.removeAll { $0.id == s.id }
         guard let renamed = copy.apply(s, renaming: picked) else { return }
         data = copy
         let others = renamed == 0 ? "" : " Renamed \(renamed) more transaction\(renamed == 1 ? "" : "s") too."
