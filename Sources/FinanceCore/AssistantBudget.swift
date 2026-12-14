@@ -90,11 +90,15 @@ extension AppData {
         }
         if let amount {
             let was = categories
+            // What covering moved, worked out before the plan is set: setting it makes up for it in the book.
+            let covered = budgetBook?.moved(.plan(id), in: month) ?? 0, book = budgetBook
             setPlan(id, to: amount, month: month, onlyThisMonth: only)
             // A plan can keep a category day to day (`keepDayToDay`); a place asked for in the same call stays.
             if let k = place { setBudgetKind(id, k) }
             let scope = only ? "for \(month.monthYear) only" : "a month from \(month.monthYear) on"
-            if categories == was {
+            // The book can change alone: covering made up for. The same plan again only swaps its make-up, so it's kept.
+            if categories == was, (budgetBook ?? BudgetBook()).sameTotals(as: book) {
+                budgetBook = book
                 done.append("\(name)'s plan \(scope) is already set that way.")
             } else {
                 let saved = category(id)!
@@ -103,7 +107,6 @@ extension AppData {
                 let b = BudgetEngine.month(self, projection: p, month: month)
                 let node = b.allNodes.first { $0.id == id }
                 let shown = node?.ownPlanned ?? planned(saved, in: month)
-                let covered = budgetBook?.total(.plan(id), in: month) ?? 0
                 var s = "Planned \(Money.format(amount)) for \(name) \(scope)."
                 s += only ? " The months around it keep their plans." : " The months before keep the plans they had."
                 if !only {

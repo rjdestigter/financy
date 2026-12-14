@@ -463,7 +463,7 @@ extension AppData {
         // on top, as it does when you set a plan, so it can't come off.
         let open: [(id: UUID, c: Category, room: Cents)] = envelopes.compactMap { e in
             guard e.left > 0, e.planned > 0, let c = category(e.id) else { return nil }
-            let room = min(e.left, basePlan(c, in: month))
+            let room = min(e.left, planned(c, in: month) - (budgetBook?.moved(.plan(c.id), in: month) ?? 0))
             return room > 0 ? (e.id, c, room) : nil
         }
         let total = open.reduce(0) { $0 + $1.room }

@@ -201,6 +201,41 @@ struct BudgetPlanToolChecks {
         expect(plan(far, "Groceries", Day(2046, 11, 1)) == 1_000 && last.text.contains("Planned $10.00"), last.text)
     }
 
+    /// Review of #370, a plan set over covering. $117 covered into Gifts, $300 and then $50 from December on: December
+    /// shows the $117 covering moved, and the answer says covering did it. Takeout, $20 covered out of it, set back to
+    /// its own plan: only the book changes, and it's a change with a banner; asked again, it's already set.
+    func overCovering() throws {
+        var d = allowed()
+        d.settings.claudeReads = true
+        let g = d.categoryID(fromText: "Gifts & donations")!, t = d.categoryID(fromText: "Takeout")!
+        d.cover(g, amount: 11_700, in: dec, from: .category(t))
+        _ = try call(&d, ["category": "Gifts & donations", "amount": 300])
+        let low = try call(&d, ["category": "Gifts & donations", "amount": 50])
+        expect(plan(d, "Gifts & donations", dec) == 11_700 && low.text.contains("covering overspending moved"), low.text)
+
+        var e = allowed()
+        let g2 = e.categoryID(fromText: "Gifts & donations")!, t2 = e.categoryID(fromText: "Takeout")!
+        let own = e.category(t2)!.monthlyBudget
+        e.cover(g2, amount: 2_000, in: dec, from: .category(t2))
+        let back = try call(&e, ["category": "Takeout", "amount": Double(own) / 100])
+        expect(plan(e, "Takeout", dec) == own && back.banner != nil, "\(plan(e, "Takeout", dec)): \(back.text)")
+        let book = e.budgetBook
+        let again = try call(&e, ["category": "Takeout", "amount": Double(own) / 100])
+        expect(again.text.contains("already set") && e.budgetBook == book, again.text)
+
+        // Second review: $20 covered into Gifts from January, its own plan set from December on, from January on, then
+        // from December on again. January is back at its plan less the $20, and that's a change.
+        var f = allowed()
+        let g3 = f.categoryID(fromText: "Gifts & donations")!, jan = Day(2027, 1, 1)
+        let gifts = Double(f.category(g3)!.monthlyBudget) / 100
+        f.cover(g3, amount: 2_000, in: dec, from: .nextMonth)
+        _ = try call(&f, ["category": "Gifts & donations", "amount": gifts])
+        _ = try call(&f, ["category": "Gifts & donations", "amount": gifts, "month": "2027-01"])
+        let redo = try call(&f, ["category": "Gifts & donations", "amount": gifts])
+        let january = plan(f, "Gifts & donations", jan)
+        expect(january == f.category(g3)!.monthlyBudget - 2_000 && !redo.text.contains("already set"), "\(january): \(redo.text)")
+    }
+
     /// Undo puts the plans back as they were.
     func undo() throws {
         let before = allowed()
@@ -221,6 +256,7 @@ extension BudgetPlanToolChecks: CheckList {
             ("estimateOnlyWhenReading", { try BudgetPlanToolChecks().estimateOnlyWhenReading() }),
             ("refusals", { try BudgetPlanToolChecks().refusals() }),
             ("reviewCases", { try BudgetPlanToolChecks().reviewCases() }),
+            ("overCovering", { try BudgetPlanToolChecks().overCovering() }),
             ("undo", { try BudgetPlanToolChecks().undo() }),
         ]
     }
