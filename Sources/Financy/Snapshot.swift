@@ -3,7 +3,8 @@ import Foundation
 
 /// A picture of a test copy's window, drawn offscreen so it works with the screen locked or the window behind others:
 /// FINANCES_SNAPSHOT=<path.png> with FINANCES_DATA, and FINANCES_SNAPSHOT_QUIT=1 to quit once it's written.
-/// FINANCES_SNAPSHOT_SIZE=1080x1600 draws it at that size in points instead of the default.
+/// FINANCES_SNAPSHOT_SIZE=1080x1600 draws it at that size in points instead of the default, and
+/// FINANCES_SNAPSHOT_SCROLL=800 scrolls the screen that far down first, for what's below the window.
 @MainActor
 enum Snapshot {
     /// How long the screen gets to draw, charts and all, once its window is up.
@@ -20,7 +21,23 @@ enum Snapshot {
         guard Store.testFile != nil, let path = env["FINANCES_SNAPSHOT"], !path.isEmpty else { return }
         let quit = env["FINANCES_SNAPSHOT_QUIT"] == "1"
         let size = env["FINANCES_SNAPSHOT_SIZE"].flatMap(size(from:)) ?? FinancyApp.defaultWindowSize
+        scroll = env["FINANCES_SNAPSHOT_SCROLL"].flatMap(Double.init).map { CGFloat($0) }
         waitForWindow(URL(fileURLWithPath: path), size: size, quit: quit, waited: 0)
+    }
+
+    /// How far down to scroll the screen before drawing it, in points.
+    private static var scroll: CGFloat?
+
+    /// Scrolls the screen, the widest scrolling view in the window (the sidebar is narrower), `scroll` points down.
+    private static func scrollScreen(in view: NSView) {
+        guard let y = scroll else { return }
+        func all(_ v: NSView) -> [NSScrollView] {
+            if let s = v as? NSScrollView { return [s] }
+            return v.subviews.flatMap(all)
+        }
+        guard let page = all(view).max(by: { $0.frame.width < $1.frame.width }) else { return }
+        page.contentView.scroll(to: NSPoint(x: 0, y: y))
+        page.reflectScrolledClipView(page.contentView)
     }
 
     /// "1080x1600" as a size in points; nil when it isn't two positive whole numbers.
@@ -49,6 +66,13 @@ enum Snapshot {
     }
 
     private static func finish(_ view: NSView, to url: URL, quit: Bool) {
+        // Scrolled, the screen gets a moment to draw what came into view.
+        if scroll != nil {
+            scrollScreen(in: view)
+            scroll = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + pollSeconds * 2) { finish(view, to: url, quit: quit) }
+            return
+        }
         do { try write(view, to: url) } catch {
             FileHandle.standardError.write(Data("Snapshot: \(error.localizedDescription)\n".utf8))
         }
