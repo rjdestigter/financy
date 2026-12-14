@@ -15,25 +15,25 @@ struct ForecastSnapshotChecks {
 
     static let todays = [Day(2026, 12, 7), Day(2026, 12, 31), Day(2027, 2, 28)]
 
-    /// Item count and digest, per case, taken on main before the forecast was split into steps.
+    /// Item count and digest, per case, taken on main before the forecast was split into steps (Quebec after its own pay rules).
     static let pinned: [String: (items: Int, digest: UInt64)] = [
         "demo 2026-12-07": (2167, 0xda833869924f593b),
         "demo plan 2026-12-07": (19928, 0x9e3c7b8d77fc6d11),
-        "quebec 2026-12-07": (2167, 0x86054ac6fdc976d),
+        "quebec 2026-12-07": (2166, 0xf1e3ee2dd6f7583e),
         "playToShort 2026-12-07": (2150, 0x6282230562cd4b5b),
         "playToShort plan 2026-12-07": (20354, 0x44b23c44764ce0ff),
         "sample 2026-12-07": (2157, 0xf35328e5293177e4),
         "couple plan 2026-12-07": (1955, 0x179c9f12776c82dc),
         "demo 2026-12-31": (2185, 0x4f76cec2b732f35e),
         "demo plan 2026-12-31": (19973, 0x93703be6f69be017),
-        "quebec 2026-12-31": (2185, 0x94f7060e1c77ba72),
+        "quebec 2026-12-31": (2185, 0x4ed9119bf63baf5b),
         "playToShort 2026-12-31": (2125, 0xb8cafa6dcbc5ec68),
         "playToShort plan 2026-12-31": (20114, 0x5cfbec11db241771),
         "sample 2026-12-31": (2163, 0xa2794531c88829d6),
         "couple plan 2026-12-31": (1956, 0xa5db02ab25489a6e),
         "demo 2027-02-28": (2177, 0xb09fb1544bdb4550),
         "demo plan 2027-02-28": (19820, 0x74513ba96c236f38),
-        "quebec 2027-02-28": (2177, 0xed299d12849e0bfd),
+        "quebec 2027-02-28": (2176, 0xd6cccee13ee1410),
         "playToShort 2027-02-28": (2117, 0x174712f74c2c377b),
         "playToShort plan 2027-02-28": (20040, 0x825922297a37cd72),
         "sample 2027-02-28": (2158, 0x39482dd38dc4ef9d),
