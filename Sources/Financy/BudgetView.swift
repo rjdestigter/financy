@@ -422,14 +422,16 @@ struct BudgetView: View {
         let plan = b.yoursToSpend + (closed?.leftover ?? 0) + b.sinceClosing
         let left = closed?.leftover ?? b.left
         let planned = b.dayToDayPlanned
+        // Against the amount shown, so what closing moved out doesn't read as plans being more than you have.
+        let unplanned = plan - planned
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Yours to spend").font(Typo.bodySemibold)
                 Group {
-                    if b.unplanned < 0 {
-                        Text("\(dollars(planned)) planned · \(dollars(-b.unplanned)) more than you have").foregroundStyle(Palette.warn)
-                    } else if b.unplanned > 0 && planned > 0 {
-                        Text("\(dollars(planned)) planned · \(dollars(b.unplanned)) not planned yet").foregroundStyle(Palette.mute)
+                    if unplanned < 0 {
+                        Text("\(dollars(planned)) planned · \(dollars(-unplanned)) more than you have").foregroundStyle(Palette.warn)
+                    } else if unplanned > 0 && planned > 0 {
+                        Text("\(dollars(planned)) planned · \(dollars(unplanned)) not planned yet").foregroundStyle(Palette.mute)
                     } else {
                         Text("\(dollars(planned)) planned").foregroundStyle(Palette.mute)
                     }
