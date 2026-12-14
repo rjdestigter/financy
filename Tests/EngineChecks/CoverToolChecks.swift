@@ -147,6 +147,9 @@ struct CoverToolChecks {
             let m = refusal(none, ["category": "Hobby supplies", "from": "Takeout"]) ?? "went through"
             expect(m.contains("isn't planned on the Budget"), m)
         }
+        // Second review: only months the forecast covers whole.
+        let far = refusal(plain, ["category": "Gifts & donations", "from": "Takeout", "month": "2046-12"]) ?? "went through"
+        expect(far.contains("Nov 2046 is the last") && far.contains("Nothing was changed"), far)
         for month in ["2026-12-99", "2026-invalid-12"] {
             let m = refusal(plain, ["category": "Gifts & donations", "from": "Takeout", "month": month]) ?? "went through"
             expect(m.contains("like 2026-12") && m.contains("Nothing was changed"), "\(month): \(m)")

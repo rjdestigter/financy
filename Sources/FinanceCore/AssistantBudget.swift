@@ -73,10 +73,7 @@ extension AppData {
                 throw AssistantError("\(month.monthYear) is over: a past month keeps the plan it had. Nothing was changed.")
             }
             guard !isClosed(month) else { throw AssistantError("\(month.monthYear) is closed on the Budget. Nothing was changed.") }
-            guard AppData.monthsAhead(of: today, to: month) <= AssistantTools.farthestPlanMonths else {
-                let last = today.firstOfMonth.adding(months: AssistantTools.farthestPlanMonths)
-                throw AssistantError("`month` is past how far the forecast reaches: \(last.monthYear) is the last. Nothing was changed.")
-            }
+            try AppData.requireForecastReaches(month, today: today)
         }
 
         var done: [String] = [], banner: [String] = []
@@ -147,6 +144,13 @@ extension AppData {
         return AssistantResult(text: done.joined(separator: " "), banner: banner.joined(separator: " and ") + ".")
     }
 
+    /// Refuses a month the long-range forecast doesn't cover whole, so what the Budget shows then can be worked out.
+    static func requireForecastReaches(_ month: Day, today: Day) throws {
+        guard monthsAhead(of: today, to: month) > AssistantTools.farthestPlanMonths else { return }
+        let last = today.firstOfMonth.adding(months: AssistantTools.farthestPlanMonths)
+        throw AssistantError("`month` is past how far the forecast reaches: \(last.monthYear) is the last. Nothing was changed.")
+    }
+
     /// How many months after today's `month` is: 0 for this month, below 0 for one that's over.
     static func monthsAhead(of today: Day, to month: Day) -> Int { (month.year - today.year) * 12 + month.month - today.month }
 }
@@ -203,6 +207,7 @@ extension AppData {
 
     mutating func assistantCover(_ args: [String: Any], _ f: AssistantForecast, today: Day) throws -> AssistantResult {
         let month = try AppData.assistantBudgetMonth(args["month"], today: today, changing: true)
+        try AppData.requireForecastReaches(month, today: today)
         let b = BudgetEngine.month(self, projection: f.covering(month.lastOfMonth), month: month)
         guard b.canCover(today: today) else {
             throw AssistantError("\(month.monthYear) is over, so its overspending is dealt with when it's closed. Nothing was changed.")
