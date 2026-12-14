@@ -316,14 +316,7 @@ struct EntrySheet: View {
             && (draft.kind != .transfer || (draft.toAccountID != nil && draft.toAccountID != draft.accountID))
     }
 
-    func fulfilsName(_ f: Manual.Fulfilment) -> String? {
-        if let r = store.data.rule(f.key) { return r.name }
-        if let m = store.data.mortgage {
-            if m.paymentRuleID == f.key { return "the mortgage payment" }
-            if m.extras.contains(where: { $0.id == f.key }) { return "the extra mortgage payment" }
-        }
-        return nil
-    }
+    func fulfilsName(_ f: Manual.Fulfilment) -> String? { Manual.fulfilsName(f, in: store.data) }
 
     func accountPicker(_ sel: Binding<UUID>, title: String) -> some View {
         Picker(title, selection: sel) {

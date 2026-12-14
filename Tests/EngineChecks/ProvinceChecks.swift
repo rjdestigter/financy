@@ -8,14 +8,14 @@ struct ProvinceChecks {
         var data = Sample.make()
         data.settings.home = .ontario
         let saved = try JSONEncoder().encode(data)
-        expect(try JSONDecoder().decode(AppData.self, from: saved).settings.home == .ontario, "the province is saved")
+        expect(try JSONDecoder.dataFile().decode(AppData.self, from: saved).settings.home == .ontario, "the province is saved")
 
         var json = try JSONSerialization.jsonObject(with: saved) as! [String: Any]
         var settings = json["settings"] as! [String: Any]
         expect(settings["province"] as? String == "ON", "saved as the two-letter code")
         settings["province"] = nil
         json["settings"] = settings
-        var old = try JSONDecoder().decode(AppData.self, from: JSONSerialization.data(withJSONObject: json))
+        var old = try JSONDecoder.dataFile().decode(AppData.self, from: JSONSerialization.data(withJSONObject: json))
         expect(old.settings.province == nil && old.settings.home == .alberta, "reads as Alberta before migrating")
         old.migrate()
         expect(old.settings.province == .alberta, "migrating writes Alberta in")

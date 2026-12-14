@@ -188,6 +188,46 @@ it. When what's meant isn't clear
   the gross a pay, which would give away the pay before. Refused: a day a statement already covers, a gross of zero
   or more than $10 million a pay, the gross of a bonus on a statement from that day, and removing a raise
   (`Sources/FinanceCore/AssistantRaise.swift`).
+- `record_transaction`: money that has already moved and isn't in a statement yet, as **Record a transaction…**
+  saves it (`Manual.save`): `kind` (spending, income or transfer), `amount`, `account`, `toAccount` for a transfer,
+  `date` (today if left out), `payee`, `note`, `category`, and `lines` for a split. When it fits something scheduled,
+  it's matched as the sheet matches it: the answer names the item and says it's off the forecast. Refused for a date
+  after today, the mortgage's account, an archived category, a transfer to the same account or with a category,
+  lines adding up to more than the amount, and the same amount already recorded on that account that day unless
+  `again` is true; that refusal names the one already there only with reading on
+  (`Sources/FinanceCore/AssistantRecord.swift`).
+- `close_budget_month`: closes a finished `month` (yyyy-mm, last month if left out) as the Budget's **Close** sheet does,
+  from the same choices (`AppData.closeChoices`) and with `AppData.closeMonth`. `to` is `nextMonth`, a pot's name, or
+  `Cushion`; "next month" is the first one after it that isn't closed. The app works out the leftover and the
+  assistant never sends it; the answer gives it only with reading on. Without `to`, nothing changes and the answer
+  lists the choices. Refused for a month that isn't over or is already closed, one that finished on plan, and a pot for
+  an overspent month or any other choice the sheet wouldn't offer (`Sources/FinanceCore/AssistantClose.swift`).
+- `update_mortgage`: changes the mortgage `set_up_mortgage` made, as the Mortgage screen does (`setMortgageBalance`,
+  `setMortgagePayment`, `saveMortgageExtra`): after a renewal, `rate` with the `balance` and `asOf` it starts from (the
+  app holds one rate), `termName` and `renewalDate`; a new `payment` from `paymentFrom` (the next payment day if left
+  out; a payment a holiday moves earlier starts on the day it's made), with `propertyTax`; `prepaymentLimit`; and an
+  `extra` schedule by name, added or changed in the fields given (`enabled` false switches it off). A balance is held
+  as of the payment day before it and its account shows the same; the same balance again changes nothing. Recorded
+  mortgage payments are split again afterwards. Refused for no mortgage, a rate without its balance, an `asOf` after
+  today or older than the balance the app has, a rate outside 0.25–25%, a payment still to be made that doesn't cover
+  its interest, a `paymentFrom` before the balance's date, an extra's start moved past the end it keeps, changing how
+  often it's paid or the account it comes from, and deleting an extra. With reading off, the interest is told only
+  when the assistant sent the balance, and a payment the app holds isn't named
+  (`Sources/FinanceCore/AssistantMortgageUpdate.swift`).
+- `edit_transaction`: fixes a recorded transaction, as **Edit…** saves it (`Manual.opened`, `Manual.save`), picked out
+  like `categorize_transaction`. One typed in can take `newAmount`, `newDate` and `newAccount`, and is recorded again,
+  so the answer gives its new id; one from a statement keeps the bank's amount, date and account. Either can take
+  `newPayee`, `note`, and `transfer` true or false (for a typed-in one, `toAccount` where money that went out went, or
+  `fromAccount` where money that came in came from). The category stays with
+  `categorize_transaction`. Refused for nothing or more than one matching, a date after today, an amount of zero or
+  less, a transfer to the same account, and making a transfer of one split into lines. With reading off the answer
+  gives only the new values, not what it was (`Sources/FinanceCore/AssistantEdit.swift`).
+- `add_payee_rule`: the rule Import's **File all like this** makes (`AppData.addPayeeRule`): `contains`, one or more
+  pieces of text of at least three letters, any of which matches ignoring capitals; `category`, or `transfer` true;
+  and optionally `account`. It goes ahead of the other rules and files at once what's waiting for a category that it
+  fits; the answer gives how many, without their payees. Refused for both `category` and `transfer` or neither, a
+  category or account the app doesn't have, and a rule with the same text and account already there, whose filing
+  the answer gives. No tool removes a rule (`Sources/FinanceCore/AssistantPayeeRule.swift`).
 
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
 still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many. Once

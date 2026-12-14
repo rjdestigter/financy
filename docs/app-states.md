@@ -55,6 +55,26 @@ Report what you compared and what you couldn't. A state checked on some of its s
 The facts only cover what the engine works out. A state doesn't say how a screen looks, which is up to each version.
 Compare the look with screenshots of the same state when that matters.
 
+## A picture of a screen
+
+A test copy can draw its main window into a PNG by itself. It draws offscreen, so it works with the screen locked or
+the window behind others, and nothing on screen is captured. Set `FINANCES_SNAPSHOT` to the picture's path, with
+`FINANCES_DATA` (the app ignores it without one), and `FINANCES_SNAPSHOT_QUIT=1` to quit once it's written:
+
+```bash
+open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FINANCES_TODAY=2026-12-07 \
+  --env FINANCES_SETUP=skip --env FINANCES_BACKGROUND=1 --env FINANCES_SCREEN=budget \
+  --env FINANCES_SNAPSHOT=/tmp/budget.png --env FINANCES_SNAPSHOT_QUIT=1
+```
+
+- The window is set to its default size, 1360 × 900 points, and drawn at 2x: the picture is 2720 × 1800 pixels. The
+  size isn't kept, so the app opens as it did next time.
+- It's drawn 2 seconds after the window is up, once the screen named by `FINANCES_SCREEN` has drawn its charts.
+- It's the window's content: the sidebar and the screen, without the title bar. Sheets and menus aren't in it.
+- If no window comes up within 30 seconds, it writes why to standard error, and quits if asked to.
+
+The code is `Sources/Financy/Snapshot.swift`.
+
 ## Adding a state
 
 Add it to `AppStates` in `Sources/FinanceCore/AppStates.swift`, and to `AppStates.all`. Then:

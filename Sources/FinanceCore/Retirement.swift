@@ -708,7 +708,7 @@ extension AppData {
             }
         }
         let proceeds = max(0, price - costs - owed)
-        let f = pow(1 + plan.inflation, max(0, years * 365 / 365.25))
+        let f = plan.inflationFactor(from: today, to: date)
         return HomeSaleOutcome(date: date, price: price, costs: costs, mortgageLeft: owed, proceeds: proceeds,
                                proceedsToday: Cents((Double(proceeds) / f).rounded()),
                                intoAccountID: homeSaleAccount(plan)?.id)
@@ -749,8 +749,7 @@ extension AppData {
         public func pension(_ pen: RetirementIncome, on d: Day) -> Double {
             let age = plan.age(on: d)
             guard age >= pen.fromAge, pen.toAge.map({ age <= $0 }) ?? true else { return 0 }
-            let years = max(0, Double(today.days(until: d)) / 365.25)
-            return Double(pen.annual) / 100 * pow((1 + plan.inflation * pen.indexation) / (1 + plan.inflation), years)
+            return Double(pen.annual) / 100 * today.growth((1 + plan.inflation * pen.indexation) / (1 + plan.inflation), until: d)
         }
     }
 
@@ -843,7 +842,7 @@ extension AppData {
             let rate = a.rate(scenario) ?? 0
             let end = min(d, p.through)
             let b = Double(p.balance(a.id, on: end) ?? (end <= today ? a.balance : 0))
-            return b * pow(1 + rate, max(0, Double(end.days(until: d)) / 365.25))
+            return b * end.growth(1 + rate, until: d)
         }
 
         // Money in and out of them up to retiring, by recurring item; and withdrawals by recurring items after.

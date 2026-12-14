@@ -42,7 +42,12 @@ struct ActChecks {
             ("set_balance", ["account": a.name, "balance": 1]),
             ("add_scheduled_item", ["name": "Tenant insurance", "amount": 240.0, "account": "Everyday Chequing", "category": "Irregular › Insurance",
                                     "frequency": "yearly", "startDate": "2027-03-01"]),
-            ("record_raise", ["from": "2027-04-01", "gross": 4_100])]
+            ("record_raise", ["from": "2027-04-01", "gross": 4_100]),
+            ("record_transaction", ["amount": 180.0, "account": "Everyday Chequing", "payee": "Plumber"]),
+            ("close_budget_month", ["to": "nextMonth"]),
+            ("update_mortgage", ["termName": "6-year fixed"]),
+            ("edit_transaction", ["id": t.id.uuidString, "newPayee": "Plumber"]),
+            ("add_payee_rule", ["contains": ["northside market"], "category": d.path(of: cat.id)])]
         expect(Set(calls.map(\.0)) == AssistantTools.actions, "every action is covered")
         let before = try JSONEncoder().encode(d.transactions.map(\.id))
         for (tool, args) in calls {
