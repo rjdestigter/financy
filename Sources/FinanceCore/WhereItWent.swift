@@ -1,0 +1,196 @@
+import Foundation
+
+// Where it went: what came in and went out in a month or a year, by category, against another period. It reads what's
+// recorded only, counted the way the Budget counts it (`BudgetScope.parts`), and changes nothing.
+
+/// A month or a calendar year.
+public struct SpendingPeriod: Hashable, Sendable {
+    public enum Kind: Hashable, Sendable { case month, year }
+    public var kind: Kind
+    /// The period's first day.
+    public var first: Day
+
+    public init(_ kind: Kind, containing day: Day) {
+        self.kind = kind
+        first = kind == .month ? day.firstOfMonth : Day(day.year, 1, 1)
+    }
+
+    public var last: Day { kind == .month ? first.lastOfMonth : Day(first.year, 12, 31) }
+    public func contains(_ d: Day) -> Bool { d >= first && d <= last }
+    /// The one before, or `n` before or after.
+    public func moved(by n: Int) -> SpendingPeriod {
+        SpendingPeriod(kind, containing: kind == .month ? first.adding(months: n) : Day(first.year + n, 1, 1))
+    }
+    /// The same month a year earlier; for a year, the year before.
+    public var yearEarlier: SpendingPeriod { moved(by: kind == .month ? -12 : -1) }
+    /// "December 2026" or "2026".
+    public var name: String { kind == .month ? first.monthNameYear : "\(first.year)" }
+}
+
+/// What a period is set against.
+public enum Comparison: String, CaseIterable, Sendable {
+    case previous, yearEarlier, nothing
+
+    public func period(for p: SpendingPeriod) -> SpendingPeriod? {
+        switch self {
+        case .previous: p.moved(by: -1)
+        case .yearEarlier: p.kind == .month ? p.yearEarlier : nil
+        case .nothing: nil
+        }
+    }
+}
+
+public struct WhereItWent: Sendable {
+    /// One category's total with what's inside it, or what isn't filed yet. Amounts are in the row's own direction:
+    /// spent for money out (negative when more came back than went), received for money in.
+    public struct Row: Identifiable, Sendable {
+        public var id: String
+        public var name: String
+        /// Whose transactions the row adds up: the category and those inside it. Empty for what isn't filed.
+        public var categoryIDs: Set<UUID>
+        public var amount: Cents
+        public var compared: Cents?
+        /// The categories inside it, with what's filed under it directly as "<name>, general". Largest first.
+        public var children: [Row]
+        public var isNotFiled: Bool { categoryIDs.isEmpty }
+    }
+
+    /// Money in or out, for the period and the one it's set against.
+    public struct Total: Sendable, Equatable {
+        public var amount: Cents
+        public var compared: Cents?
+    }
+
+    public var period: SpendingPeriod
+    public var compared: SpendingPeriod?
+    public var moneyIn: Total
+    public var moneyOut: Total
+    /// Where the money went, largest first.
+    public var out: [Row]
+    /// Where it came from, largest first.
+    public var `in`: [Row]
+
+    /// Id of the row for what isn't filed under a category yet.
+    public static let notFiledID = "not-filed"
+
+    public init(_ data: AppData, period: SpendingPeriod, comparedWith other: SpendingPeriod?) {
+        self.period = period
+        compared = other
+        let now = Self.sums(data, period), then = other.map { Self.sums(data, $0) }
+        let incomeIDs = Set(data.categories.filter(\.isIncome).map(\.id))
+        func side(_ income: Bool) -> [Row] {
+            let sign: Cents = income ? 1 : -1
+            func pick(_ s: Sums) -> [UUID: Cents] {
+                s.byCategory.filter { incomeIDs.contains($0.key) == income }.mapValues { sign * $0 }
+            }
+            var rows = Self.tree(data, pick(now), then.map(pick))
+            let loose = sign * (income ? now.notFiledIn : now.notFiledOut)
+            let looseThen = then.map { sign * (income ? $0.notFiledIn : $0.notFiledOut) }
+            if loose != 0 || (looseThen ?? 0) != 0 {
+                rows.append(Row(id: Self.notFiledID, name: "Not filed yet", categoryIDs: [], amount: loose,
+                                compared: looseThen, children: []))
+            }
+            return rows.sorted(by: Self.largestFirst)
+        }
+        func total(_ rows: [Row]) -> Total {
+            Total(amount: rows.reduce(0) { $0 + $1.amount }, compared: then.map { _ in rows.reduce(0) { $0 + ($1.compared ?? 0) } })
+        }
+        let outRows = side(false), inRows = side(true)
+        out = outRows
+        self.in = inRows
+        moneyIn = total(inRows)
+        moneyOut = total(outRows)
+    }
+
+    /// What makes up a row in a period, newest first: each transaction, or its line under that category.
+    public static func entries(_ data: AppData, period: SpendingPeriod, row: Row, moneyIn: Bool) -> [Entry] {
+        let scope = BudgetScope(data)
+        var out: [Entry] = []
+        for t in data.transactions where period.contains(t.date) {
+            for (i, a) in scope.parts(t).enumerated() where a.amount != 0 {
+                let fits = a.categoryID.map(row.categoryIDs.contains) ?? (row.isNotFiled && (a.amount > 0) == moneyIn)
+                guard fits else { continue }
+                out.append(Entry(id: "\(t.id)|\(i)", transactionID: t.id, date: t.date, payee: t.payee, line: a.line?.name,
+                                 accountID: t.accountID, amount: a.amount))
+            }
+        }
+        return out.sorted { ($0.date, $0.id) > ($1.date, $1.id) }
+    }
+
+    /// A transaction, or one line of a split one, in a row's list.
+    public struct Entry: Identifiable, Sendable, Equatable {
+        public var id: String
+        public var transactionID: UUID
+        public var date: Day
+        public var payee: String
+        public var line: String?
+        public var accountID: UUID
+        /// Signed like the transaction: negative is money out.
+        public var amount: Cents
+    }
+
+    // MARK: Working it out
+
+    private struct Sums {
+        var byCategory: [UUID: Cents] = [:]
+        var notFiledIn: Cents = 0
+        var notFiledOut: Cents = 0
+    }
+
+    private static func sums(_ data: AppData, _ p: SpendingPeriod) -> Sums {
+        let scope = BudgetScope(data)
+        var s = Sums()
+        for t in data.transactions where p.contains(t.date) {
+            for a in scope.parts(t) {
+                if let c = a.categoryID { s.byCategory[c, default: 0] += a.amount }
+                else if a.amount > 0 { s.notFiledIn += a.amount } else { s.notFiledOut += a.amount }
+            }
+        }
+        return s
+    }
+
+    /// Top-level rows, each adding up what's under it, for the categories with an amount in either period.
+    private static func tree(_ data: AppData, _ now: [UUID: Cents], _ then: [UUID: Cents]?) -> [Row] {
+        let children = Dictionary(grouping: data.categories, by: \.parentID)
+        func node(_ c: Category) -> Row? {
+            let inside = (children[c.id] ?? []).compactMap(node)
+            let own = now[c.id] ?? 0, ownThen = then.map { $0[c.id] ?? 0 }
+            let hasOwn = own != 0 || (ownThen ?? 0) != 0
+            guard hasOwn || !inside.isEmpty else { return nil }
+            var kids = inside
+            if hasOwn && !inside.isEmpty {
+                kids.append(Row(id: "\(c.id)|own", name: "\(c.name), general", categoryIDs: [c.id], amount: own,
+                                compared: ownThen, children: []))
+            }
+            let ids = Set((hasOwn ? [c.id] : []) + inside.flatMap(\.categoryIDs))
+            return Row(id: c.id.uuidString, name: c.name, categoryIDs: ids,
+                       amount: own + inside.reduce(0) { $0 + $1.amount },
+                       compared: ownThen.map { o in o + inside.reduce(0) { $0 + ($1.compared ?? 0) } },
+                       children: kids.sorted(by: largestFirst))
+        }
+        // A category whose parent is gone is shown at the top, so nothing counted is lost.
+        let known = Set(data.categories.map(\.id))
+        let tops = data.categories.filter { $0.parentID.map { !known.contains($0) } ?? true }
+        return tops.compactMap(node)
+    }
+
+    private static func largestFirst(_ a: Row, _ b: Row) -> Bool {
+        if a.isNotFiled != b.isNotFiled { return b.isNotFiled }
+        return (a.amount, b.name) > (b.amount, a.name)
+    }
+}
+
+/// How a row's amount compares with the other period's, in words that don't judge it.
+public enum SpendingChange: Equatable, Sendable {
+    case more(Cents), less(Cents), aboutTheSame, new, none
+
+    /// Closer than this is the same, as the screen shows whole dollars.
+    public static let sameWithin: Cents = 100
+
+    public init(_ amount: Cents, comparedWith other: Cents?) {
+        guard let other else { self = .none; return }
+        let d = amount - other
+        if other == 0 && amount != 0 { self = .new } else if abs(d) < Self.sameWithin { self = .aboutTheSame }
+        else { self = d > 0 ? .more(d) : .less(-d) }
+    }
+}

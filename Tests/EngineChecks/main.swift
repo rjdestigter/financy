@@ -53,6 +53,7 @@ let checkLists: [any CheckList.Type] = [
     AppStateChecks.self,
     ReviewQueueChecks.self,
     LearnedRuleChecks.self,
+    WhereItWentChecks.self,
     DayTests.self,
     DayClampedChecks.self,
     HolidayTests.self,
