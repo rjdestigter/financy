@@ -164,7 +164,8 @@ public struct SetupDraft: Sendable {
                 file.apart = place.apart
                 file.alongside = place.alongside
                 do {
-                    try data.settleSign(of: &place, text: text, positiveIsMoneyIn: drop.positiveIsMoneyIn)
+                    try data.settleSign(of: &place, text: text, positiveIsMoneyIn: drop.positiveIsMoneyIn,
+                                        saver: savesUp(place.rows, drop: drop, in: data, made: made, today: today))
                 } catch ImportError.whichWayIn {
                     file.problem = "It doesn't say whether an amount like 200.00 is money coming in or going out."
                     file.asksWhichWayIn = true
@@ -177,7 +178,7 @@ public struct SetupDraft: Sendable {
                 var rows = place.rows
 
                 for statement in StatementAccounts.unknown(in: rows, accounts: data.accounts, today: today) {
-                    let key = statement.importKey.map { "named|\($0)" } ?? "\(drop.id)|\(statement.accountText)"
+                    let key = Self.key(of: statement, in: drop)
                     let id = ids[key] ?? UUID()
                     ids[key] = id
                     let edit = edits[key]
@@ -390,6 +391,22 @@ public struct SetupDraft: Sendable {
     }
 
     // MARK: Words for what went wrong
+
+    /// Whether these rows' account is known not to be a debt, so its balance rises with money in: an account made
+    /// here only from a kind setup guessed doesn't say, nor does a new one whose kind isn't known yet.
+    func savesUp(_ rows: [ParsedRow], drop: Drop, in data: AppData, made: [Made], today: Day) -> Bool {
+        if let account = data.existingAccount(for: rows) {
+            return !account.kind.isDebt && made.first { $0.id == account.id }?.kindKnown != false
+        }
+        let new = StatementAccounts.unknown(in: rows, accounts: data.accounts, today: today)
+        guard new.count == 1, let statement = new.first else { return false }
+        return (edits[Self.key(of: statement, in: drop)]?.kind ?? statement.kind).map { !$0.isDebt } ?? false
+    }
+
+    /// What setup knows an account a statement makes by: its import key, or the file and the statement's own words.
+    static func key(of statement: StatementAccount, in drop: Drop) -> String {
+        statement.importKey.map { "named|\($0)" } ?? "\(drop.id)|\(statement.accountText)"
+    }
 
     static func problem(for doubts: Set<CSVMapping.Doubt>) -> String {
         var why: [String] = []

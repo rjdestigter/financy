@@ -51,12 +51,12 @@ public extension AppData {
 
 extension AppData {
     /// Settles a CSV with one column of amounts whose sign is all that's in doubt: by its running balance when its
-    /// rows go to an account that's here and isn't a debt, by `positiveIsMoneyIn` otherwise. Never guessed: with
-    /// neither it throws `ImportError.whichWayIn`. Any other file is left as it is.
-    func settleSign(of place: inout StatementPlacement, text: String, positiveIsMoneyIn: Bool?) throws {
+    /// rows go to an account known not to be a debt (`saver`; by default, one that's here), by `positiveIsMoneyIn`
+    /// otherwise. Never guessed: with neither it throws `ImportError.whichWayIn`. Any other file is left as it is.
+    func settleSign(of place: inout StatementPlacement, text: String, positiveIsMoneyIn: Bool?, saver: Bool? = nil) throws {
         guard place.doubts == [.sign], let layout = place.layout, layout.amount != nil else { return }
         // An account's balance rises with money in, unless it's a debt, whose balance a file may write either way.
-        let saver = existingAccount(for: place.rows).map { !$0.kind.isDebt } ?? false
+        let saver = saver ?? existingAccount(for: place.rows).map { !$0.kind.isDebt } ?? false
         let byBalance = saver ? place.balanceOpposite.map { !$0 } : nil
         guard let inward = byBalance ?? positiveIsMoneyIn else { throw ImportError.whichWayIn }
         // A balance that fits both ways runs with the money once the answer says which way that goes. Read again,
