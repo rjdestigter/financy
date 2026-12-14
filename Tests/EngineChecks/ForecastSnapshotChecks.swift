@@ -15,28 +15,28 @@ struct ForecastSnapshotChecks {
 
     static let todays = [Day(2026, 12, 7), Day(2026, 12, 31), Day(2027, 2, 28)]
 
-    /// Item count and digest, per case, taken on main before the forecast was split into steps (Quebec after its own pay rules).
+    /// Item count and digest, per case, taken on main before the forecast was split into steps.
     static let pinned: [String: (items: Int, digest: UInt64)] = [
-        "demo 2026-12-07": (2167, 0xda833869924f593b),
-        "demo plan 2026-12-07": (19928, 0x9e3c7b8d77fc6d11),
-        "quebec 2026-12-07": (2166, 0xf1e3ee2dd6f7583e),
-        "playToShort 2026-12-07": (2150, 0x6282230562cd4b5b),
-        "playToShort plan 2026-12-07": (20354, 0x44b23c44764ce0ff),
-        "sample 2026-12-07": (2157, 0xf35328e5293177e4),
+        "demo 2026-12-07": (2167, 0xa99695a0499face),
+        "demo plan 2026-12-07": (19928, 0xae6a24feddabf770),
+        "quebec 2026-12-07": (2166, 0xcaa80b689fe6f313),
+        "playToShort 2026-12-07": (2150, 0x1d97da523944892e),
+        "playToShort plan 2026-12-07": (20354, 0x3236832221f4e0a2),
+        "sample 2026-12-07": (2157, 0xf530bc9d5a27b7ea),
         "couple plan 2026-12-07": (1955, 0x179c9f12776c82dc),
-        "demo 2026-12-31": (2185, 0x4f76cec2b732f35e),
-        "demo plan 2026-12-31": (19973, 0x93703be6f69be017),
-        "quebec 2026-12-31": (2185, 0x4ed9119bf63baf5b),
-        "playToShort 2026-12-31": (2125, 0xb8cafa6dcbc5ec68),
-        "playToShort plan 2026-12-31": (20114, 0x5cfbec11db241771),
-        "sample 2026-12-31": (2163, 0xa2794531c88829d6),
+        "demo 2026-12-31": (2185, 0xd17628ec658cdc73),
+        "demo plan 2026-12-31": (19973, 0x2b6d57cb03855fea),
+        "quebec 2026-12-31": (2185, 0xe955c87022e7cd2e),
+        "playToShort 2026-12-31": (2125, 0x8e2b499e37d6c031),
+        "playToShort plan 2026-12-31": (20114, 0x45ad61ab855d6990),
+        "sample 2026-12-31": (2163, 0xcaf8e226b48c09e0),
         "couple plan 2026-12-31": (1956, 0xa5db02ab25489a6e),
-        "demo 2027-02-28": (2177, 0xb09fb1544bdb4550),
-        "demo plan 2027-02-28": (19820, 0x74513ba96c236f38),
-        "quebec 2027-02-28": (2176, 0xd6cccee13ee1410),
-        "playToShort 2027-02-28": (2117, 0x174712f74c2c377b),
-        "playToShort plan 2027-02-28": (20040, 0x825922297a37cd72),
-        "sample 2027-02-28": (2158, 0x39482dd38dc4ef9d),
+        "demo 2027-02-28": (2177, 0x5bf7af2f72f6838c),
+        "demo plan 2027-02-28": (19820, 0x689e3672faaf77a4),
+        "quebec 2027-02-28": (2176, 0x1821558e6bb29a4c),
+        "playToShort 2027-02-28": (2117, 0xabd8e332f244a5e7),
+        "playToShort plan 2027-02-28": (20040, 0x2ad154718471567e),
+        "sample 2027-02-28": (2158, 0x1019f05f121a87c5),
         "couple plan 2027-02-28": (1930, 0xa6f278ee9676f01f),
     ]
 
@@ -118,7 +118,16 @@ struct ForecastSnapshotChecks {
                 + "\(b.leftThisMonth) \(b.notPlannedPerMonth) \(b.notPlannedThisMonth) \(b.paceExtra) "
                 + "\(b.firstMonthWithoutPlans.map { "\($0)" } ?? "-") \(b.countedOnTop.keys.map(n).sorted())")
         }
-        if let m = p.mortgage { out.append("mortgage \(m.rows.count) \(m.payoffDate.map { "\($0)" } ?? "-")") }
+        for (label, m) in [("mortgage", p.mortgage), ("baseline", p.mortgageBaseline)] {
+            guard let m else { continue }
+            let years = m.extrasByYear.keys.sorted().map { "\($0):\(m.extrasByYear[$0]!)" }.joined(separator: ",")
+            let ends = m.monthEndBalances.map { "\($0.month)=\($0.balance)" }.joined(separator: ",")
+            out.append("\(label) \(m.rows.count) \(m.payoffDate.map { "\($0)" } ?? "-") \(m.totalInterest) [\(years)] \(ends)")
+            out += m.rows.map { r in
+                "  \(r.date) \(r.nominal) \(r.kind) \(r.payment) \(r.interest) \(r.tax) \(r.principal) \(r.balance) "
+                    + "\(r.planName ?? "-") \(r.movedReason ?? "-")"
+            }
+        }
         return out.joined(separator: "\n")
     }
 
