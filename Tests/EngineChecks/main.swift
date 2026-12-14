@@ -668,6 +668,8 @@ run("BudgetPlanChecks.closing") { BudgetPlanChecks().closing() }
 run("BudgetPlanChecks.pots") { BudgetPlanChecks().pots() }
 run("BudgetPlanChecks.planning") { BudgetPlanChecks().planning() }
 run("BudgetPlanChecks.fromHistory") { BudgetPlanChecks().fromHistory() }
+run("BudgetPlanChecks.firstFullMonth") { BudgetPlanChecks().firstFullMonth() }
+run("BudgetPlanChecks.firstFullMonthRule") { BudgetPlanChecks().firstFullMonthRule() }
 run("BudgetPlanChecks.planningAMonthAhead") { BudgetPlanChecks().planningAMonthAhead() }
 run("BudgetPlanChecks.datedPlans") { BudgetPlanChecks().datedPlans() }
 run("BudgetPlanChecks.potFunding") { BudgetPlanChecks().potFunding() }
