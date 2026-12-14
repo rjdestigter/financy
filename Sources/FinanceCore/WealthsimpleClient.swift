@@ -102,6 +102,29 @@ public enum WealthsimpleKeychain {
 /// Raw JSON from the API.
 public typealias WSJSON = [String: Any]
 
+/// Wealthsimple's own hosts: the only ones the client ever calls, redirects and the login page's script included.
+public enum WealthsimpleHosts {
+    public static func allows(_ url: URL?) -> Bool {
+        guard let url, url.scheme?.lowercased() == "https", let host = url.host?.lowercased() else { return false }
+        return host == "wealthsimple.com" || host.hasSuffix(".wealthsimple.com")
+    }
+
+    /// The web app's `app-<hex>.js` script the login page names, resolved against the page; nil when it's off Wealthsimple.
+    public static func appScript(inLoginPage html: String, page: URL) -> URL? {
+        guard let src = WealthsimpleClient.firstMatch(#"<script[^>]*src="([^"]+/app-[a-f0-9]+\.js)""#, in: html),
+              let url = URL(string: src, relativeTo: page)?.absoluteURL, allows(url) else { return nil }
+        return url
+    }
+}
+
+/// Follows a redirect only to another Wealthsimple host; any other is refused and its 3xx answer comes back instead.
+public final class WealthsimpleRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    public func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                           newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(WealthsimpleHosts.allows(request.url) ? request : nil)
+    }
+}
+
 public actor WealthsimpleClient {
     static let tokenURL = URL(string: "https://api.production.wealthsimple.com/v1/oauth/v2/token")!
     static let tokenInfoURL = URL(string: "https://api.production.wealthsimple.com/v1/oauth/v2/token/info")!
@@ -137,7 +160,7 @@ public actor WealthsimpleClient {
         // storage in memory, so the fallback isn't reached.
         cookies = config.httpCookieStorage ?? .shared
         #endif
-        http = URLSession(configuration: config)
+        http = URLSession(configuration: config, delegate: WealthsimpleRedirects(), delegateQueue: nil)
         self.onSessionChange = onSessionChange
     }
 
@@ -146,13 +169,14 @@ public actor WealthsimpleClient {
     /// The device id cookie and the web app's client id, read from the login page.
     func bootstrap() async -> (deviceID: String, clientID: String) {
         var device = UUID().uuidString.lowercased(), client = Self.fallbackClientID
-        guard let (data, _) = try? await http.data(from: Self.loginPage), let html = String(data: data, encoding: .utf8) else {
+        guard let (data, resp) = try? await http.data(from: Self.loginPage), WealthsimpleHosts.allows(resp.url),
+              let html = String(data: data, encoding: .utf8) else {
             return (device, client)
         }
         if let c = cookies.cookies(for: Self.loginPage)?.first(where: { $0.name == "wssdi" }) { device = c.value }
-        if let src = Self.firstMatch(#"<script[^>]*src="([^"]+/app-[a-f0-9]+\.js)""#, in: html),
-           let url = URL(string: src, relativeTo: Self.loginPage),
-           let (js, _) = try? await http.data(from: url), let text = String(data: js, encoding: .utf8),
+        if let url = WealthsimpleHosts.appScript(inLoginPage: html, page: Self.loginPage),
+           let (js, jsResp) = try? await http.data(from: url), WealthsimpleHosts.allows(jsResp.url),
+           let text = String(data: js, encoding: .utf8),
            let id = Self.firstMatch(#""production"[^}]*clientId:"([a-f0-9]+)""#, in: text) {
             client = id
         }
@@ -417,8 +441,7 @@ public actor WealthsimpleClient {
     }
 
     func send(_ url: URL, method: String, body: Data?, headers: [String: String]) async throws -> (WSJSON, Int) {
-        // Only Wealthsimple's own hosts are ever called.
-        guard url.scheme == "https", let host = url.host, host == "wealthsimple.com" || host.hasSuffix(".wealthsimple.com") else {
+        guard WealthsimpleHosts.allows(url) else {
             throw WealthsimpleError.unexpected("refused to call \(url.host ?? "?")")
         }
         var req = URLRequest(url: url)
