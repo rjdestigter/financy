@@ -63,6 +63,30 @@ struct MortgageExtrasPlanChecks {
         expect(plan(d, Day(2027, 1, 1))[extra] == 950_000, "\(plan(d, Day(2027, 1, 1)))")
     }
 
+    /// A $500.00 extra due 1 Mar 2027 paid early, on 26 Feb, counts in February, the month it went through, and not
+    /// again in March.
+    func paidEarlyCountsOnce() {
+        let lump = base.extra("Lump sum", 50_000, on: [Day(2027, 3, 1)])
+        var (d, h, extra) = household(extras: [lump])
+        Manual.record(.init(kind: .transfer, accountID: h.chequing, toAccountID: h.config.accountID, amount: 50_000, date: Day(2027, 2, 26),
+                            payee: "Mortgage", fulfils: .init(key: lump.id, nominal: Day(2027, 3, 1))), in: &d)
+        expect(plan(d, Day(2027, 2, 1))[extra] == 50_000, "February: \(plan(d, Day(2027, 2, 1)))")
+        expect(plan(d, Day(2027, 3, 1))[extra] == nil, "March: \(plan(d, Day(2027, 3, 1)))")
+    }
+
+    /// Two $500.00 extras due the same day, 10 Mar 2027, one recorded: March plans the recorded one and the one still
+    /// to come, $1,000.00, as the forecast still takes the second.
+    func twoOnOneDateOneRecorded() {
+        let plan2 = ExtraPaymentPlan(name: "Twice", amount: .fixed(50_000),
+                                     schedule: Schedule(.dates([Day(2027, 3, 10), Day(2027, 3, 10)]), start: Day(2027, 3, 10)))
+        var (d, h, extra) = household(extras: [plan2])
+        Manual.record(.init(kind: .transfer, accountID: h.chequing, toAccountID: h.config.accountID, amount: 50_000, date: Day(2027, 3, 10),
+                            payee: "Mortgage", fulfils: .init(key: plan2.id, nominal: Day(2027, 3, 10))), in: &d)
+        let toCome = base.forecast(d).items.filter { base.isExtra($0.source) }.reduce(0) { $0 - $1.amount }
+        expect(toCome == 50_000, "the forecast still takes one: \(toCome)")
+        expect(plan(d, Day(2027, 3, 1))[extra] == 100_000, "\(plan(d, Day(2027, 3, 1)))")
+    }
+
     /// Each month's extras plan is what the forecast takes for extra payments that month, the payoff month included:
     /// $5,000.00 owed, $1,000.00 payments and $1,500.00 extras on the 15th pay it off with a last extra under $1,500.00.
     func planMatchesTheForecast() {
@@ -85,6 +109,8 @@ extension MortgageExtrasPlanChecks: CheckList {
             ("monthlyExtraIsFixed", { MortgageExtrasPlanChecks().monthlyExtraIsFixed() }),
             ("lumpSumInItsMonthOnly", { MortgageExtrasPlanChecks().lumpSumInItsMonthOnly() }),
             ("recordedCountsAtWhatItTook", { MortgageExtrasPlanChecks().recordedCountsAtWhatItTook() }),
+            ("paidEarlyCountsOnce", { MortgageExtrasPlanChecks().paidEarlyCountsOnce() }),
+            ("twoOnOneDateOneRecorded", { MortgageExtrasPlanChecks().twoOnOneDateOneRecorded() }),
             ("planMatchesTheForecast", { MortgageExtrasPlanChecks().planMatchesTheForecast() }),
         ]
     }

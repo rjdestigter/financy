@@ -559,15 +559,16 @@ extension AppData {
                 if let c = l.categoryID ?? categoryID(role: .mortgage) { out[c, default: 0] += l.amount }
             }
         }
-        // Extra payments: what a recorded one took, or what the forecast takes for one still to come.
+        // Extra payments: what a recorded one took, in the month it went through, as its spending counts; and what the
+        // forecast takes for each one it still has to come, by the forecast's own test of which are paid.
         if let extra = categoryID(role: .extraMortgage) {
+            let taken = TakenOccurrences(transactions)
             for plan in m.extras where plan.enabled {
-                for o in plan.schedule.occurrences(from: first, through: last, calendar: cal) {
-                    let parts = splitter.paidExtras[.init(plan: plan.id, nominal: o.nominal)] ?? []
-                    // Two due the same date share what was recorded for it: counted once.
-                    let amount = parts.isEmpty ? splitter.projection.extraPayment(plan, for: o)
-                        : o.turn == 1 ? parts.reduce(0) { $0 + $1.amount } : nil
-                    if let amount { out[extra, default: 0] += amount }
+                for (due, parts) in splitter.paidExtras where due.plan == plan.id {
+                    for p in parts where p.date >= first && p.date <= last { out[extra, default: 0] += p.amount }
+                }
+                for o in plan.schedule.occurrences(from: first, through: last, calendar: cal) where !taken.contains(plan.id, o) {
+                    if let amount = splitter.projection.extraPayment(plan, for: o) { out[extra, default: 0] += amount }
                 }
             }
         }
