@@ -22,11 +22,11 @@ extension AppData {
     /// A month as yyyy-mm, or last month when it's left out.
     static func assistantMonth(_ value: Any?, today: Day) throws -> Day {
         guard let value, !(value is NSNull) else { return today.firstOfMonth.adding(months: -1) }
-        let parts = (value as? String)?.split(separator: "-") ?? []
-        guard parts.count == 2, parts[0].count == 4, parts[1].count == 2, let y = Int(parts[0]), let m = Int(parts[1]), (1...12).contains(m) else {
+        // The whole text is held to yyyy-mm, by way of the first of that month.
+        guard let s = value as? String, let first = Day(iso: s + "-01"), first.description == s + "-01", first.day == 1 else {
             throw AssistantError("`month` should be like 2026-11.")
         }
-        return Day(y, m, 1)
+        return first
     }
 
     private mutating func closeMonth(_ args: [String: Any], _ f: AssistantForecast, today: Day) throws -> AssistantResult {

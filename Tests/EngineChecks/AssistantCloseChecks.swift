@@ -110,7 +110,10 @@ struct AssistantCloseChecks {
             (d, ["month": "Oct", "to": "nextMonth"], "should be like 2026-11"),
             (d, ["month": "2026-10", "to": "Rent"], "isn't one of the choices"),
             (d, ["month": "2026-10", "to": ["nextMonth"]], "`to` should be text"),
-            (d, ["month": 202610, "to": "nextMonth"], "should be like 2026-11")
+            (d, ["month": 202610, "to": "nextMonth"], "should be like 2026-11"),
+            (d, ["month": "2026--11", "to": "nextMonth"], "should be like 2026-11"),
+            (d, ["month": "-2026-11", "to": "nextMonth"], "should be like 2026-11"),
+            (d, ["month": "2026-11-", "to": "nextMonth"], "should be like 2026-11")
         ]
         for (data, args, says) in cases {
             let m = refusal(data, args) ?? "went through"
