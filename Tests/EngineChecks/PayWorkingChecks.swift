@@ -212,3 +212,18 @@ struct PayWorkingChecks {
         expect(abs(w.federal.marginal - w.federal.topRate) < 0.0001, "federal is its bracket's rate: \(w.federal.marginal)")
     }
 }
+
+extension PayWorkingChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("matchesTheRows", { PayWorkingChecks().matchesTheRows() }),
+            ("taxAddsUp", { PayWorkingChecks().taxAddsUp() }),
+            ("stopsAtTheMaximum", { PayWorkingChecks().stopsAtTheMaximum() }),
+            ("fromTheGrossSet", { PayWorkingChecks().fromTheGrossSet() }),
+            ("quebecEmployer", { PayWorkingChecks().quebecEmployer() }),
+            ("smallPay", { PayWorkingChecks().smallPay() }),
+            ("exactRates", { PayWorkingChecks().exactRates() }),
+            ("ontarioSurtax", { PayWorkingChecks().ontarioSurtax() }),
+        ]
+    }
+}

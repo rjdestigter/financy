@@ -213,3 +213,17 @@ struct RelayChecks {
         expect(!inbox.finish(b, ok: true, note: "gone"), "a file that isn't there can't be moved")
     }
 }
+
+extension RelayChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("toolList", { RelayChecks().toolList() }),
+            ("prompts", { RelayChecks().prompts() }),
+            ("versions", { try RelayChecks().versions() }),
+            ("socketRoundTrip", { try RelayChecks().socketRoundTrip() }),
+            ("inbox", { try RelayChecks().inbox() }),
+            ("client", { try RelayChecks().client() }),
+            ("presence", { RelayChecks().presence() }),
+        ]
+    }
+}

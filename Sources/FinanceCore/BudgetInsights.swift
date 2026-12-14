@@ -208,8 +208,8 @@ extension BudgetEngine {
                            goingOut: bills, toSavings: saving)
     }
 
-    /// What was spent under each of these categories by month, for the months `included` says, and the first month
-    /// with any transaction at all (money moved into savings too, and months not included).
+    /// What was spent under each of these categories by month, for the months `included` says, and the day of the
+    /// first transaction at all (money moved into savings too, and months not included).
     private static func spentByMonth(_ data: AppData, categories: Set<UUID>, included: (Day) -> Bool)
         -> (first: Day?, spent: [UUID: [Day: Cents]]) {
         let scope = BudgetScope(data)
@@ -217,7 +217,7 @@ extension BudgetEngine {
         var spent: [UUID: [Day: Cents]] = [:]
         for t in data.transactions where !scope.isMortgageSide(t) {
             let tm = t.date.firstOfMonth
-            if first.map({ tm < $0 }) ?? true { first = tm }
+            if first.map({ t.date < $0 }) ?? true { first = t.date }
             guard included(tm), scope.savingsTransfer(t) == nil else { continue }
             for a in t.allocations {
                 guard let c = a.categoryID, categories.contains(c) else { continue }
@@ -236,7 +236,8 @@ extension BudgetEngine {
         }
         let ids = Set(potCats.map(\.id))
         guard !ids.isEmpty else { return [] }
-        let (firstMonth, spent) = spentByMonth(data, categories: ids) { $0 <= m }
+        let (firstDay, spent) = spentByMonth(data, categories: ids) { $0 <= m }
+        let firstMonth = firstDay?.firstOfMonth
         var out: [BudgetPot] = []
         for c in potCats {
             // Only a category that's planned or spent from holds a pot: a heading with categories inside it doesn't.
@@ -280,21 +281,37 @@ extension BudgetEngine {
         min(month.firstOfMonth, today.firstOfMonth)
     }
 
-    /// What was spent under these categories in up to `n` full months before `historyEnd`, back as far as there's data.
+    /// The first month planning counts, from the day of the household's first transaction: its month, or the month
+    /// after when records start part way through it and that next month is over before `end`.
+    public static func firstFullMonth(firstDay: Day, end: Day) -> Day {
+        let next = firstDay.firstOfMonth.adding(months: 1)
+        return firstDay != firstDay.firstOfMonth && next < end ? next : firstDay.firstOfMonth
+    }
+
+    /// `firstFullMonth` for this data, for planning up to `end`; nil when it has no transactions.
+    public static func historyStart(_ data: AppData, end: Day) -> Day? {
+        spentByMonth(data, categories: []) { _ in false }.first.map { firstFullMonth(firstDay: $0, end: end) }
+    }
+
+    /// What was spent under these categories in up to `n` full months before `historyEnd`, back as far as there's data,
+    /// from `firstFullMonth`.
     public static func history(_ data: AppData, categories: Set<UUID>, before month: Day, today: Day,
                                months n: Int = 12) -> SpendingHistory {
         let m = historyEnd(before: month, today: today)
         let from = m.adding(months: -n)
-        let (firstMonth, spent) = spentByMonth(data, categories: categories) { $0 >= from && $0 < m }
-        guard let firstMonth else { return SpendingHistory(months: []) }
+        let (firstDay, spent) = spentByMonth(data, categories: categories) { $0 >= from && $0 < m }
+        guard let firstDay else { return SpendingHistory(months: []) }
         var out: [(month: Day, spent: Cents)] = []
-        var cur = max(from, firstMonth)
+        var cur = max(from, firstFullMonth(firstDay: firstDay, end: m))
         while cur < m {
             out.append((cur, spent.values.reduce(0) { $0 + ($1[cur] ?? 0) }))
             cur = cur.adding(months: 1)
         }
         return SpendingHistory(months: out)
     }
+
+    /// How many months a suggestion looks back over.
+    public static let suggestionMonths = 3
 
     /// A starting plan for each day-to-day category without one: the middle of its last three months.
     /// Categories with others inside them are planned as one, with everything inside counted.
@@ -307,7 +324,7 @@ extension BudgetEngine {
         func walk(_ n: BudgetNode, underDayToDay: Bool) {
             if n.kind == .dayToDay && !underDayToDay {
                 let ids = Set(reach(n))
-                let h = history(data, categories: ids, before: month, today: p.today, months: 3)
+                let h = history(data, categories: ids, before: month, today: p.today, months: suggestionMonths)
                 let s = h.months.map(\.spent).sorted()
                 let mid = s.isEmpty ? 0 : s[s.count / 2]
                 out.append(BudgetSuggestion(category: n.category, typical: max(0, (mid + 999) / 1_000 * 1_000), covers: ids))
@@ -328,8 +345,13 @@ extension BudgetEngine {
         for (s, amount) in plans {
             for id in s.covers {
                 plan(id, id == s.id ? amount : 0)
-                // Kept where they are: a category planned as part of another stays day to day, sharing its plan.
-                if id != s.id, let i = data.categories.firstIndex(where: { $0.id == id }) { data.categories[i].budgetKind = .dayToDay }
+                // Kept where they are: a category planned as part of another stays day to day, sharing its plan. One
+                // the app kept there from a month keeps that month, or this one if it's earlier.
+                if id != s.id, let i = data.categories.firstIndex(where: { $0.id == id }) {
+                    let since = data.categories[i].budgetKind == .dayToDay ? data.categories[i].budgetKindSince : nil
+                    data.categories[i].budgetKind = .dayToDay
+                    data.categories[i].budgetKindSince = since.map { min($0, AppData.monthKey(month)) }
+                }
             }
         }
         if let c = data.categories.first(where: { $0.name == "Cushion" && $0.parentID == nil }) {
@@ -338,6 +360,7 @@ extension BudgetEngine {
                   let i = data.categories.firstIndex(where: { $0.id == id }) {
             // Planned from `month`, the way a category added from the Budget is: months before it plan nothing (#171).
             data.categories[i].budgetKind = .dayToDay
+            data.categories[i].budgetKindSince = nil
             plan(id, cushion)
         }
     }

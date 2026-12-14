@@ -33,6 +33,7 @@ struct ClearBudgetChecks {
             out.categories[i].planSince = c.planSince
             out.categories[i].planHistory = c.planHistory
             out.categories[i].budgetKind = c.budgetKind
+            out.categories[i].budgetKindSince = c.budgetKindSince
         }
         return out
     }
@@ -149,5 +150,17 @@ struct ClearBudgetChecks {
         for c in before.categories {
             for m in months(-12...(-1)) { expect(before.basePlan(c, in: m) == after.basePlan(after.category(c.id)!, in: m), c.name) }
         }
+    }
+}
+
+extension ClearBudgetChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("clearsOnlyDayToDayPlans", { ClearBudgetChecks().clearsOnlyDayToDayPlans() }),
+            ("undoGivesItAllBack", { ClearBudgetChecks().undoGivesItAllBack() }),
+            ("withoutAnEstimate", { ClearBudgetChecks().withoutAnEstimate() }),
+            ("keepsTheBookAndTheAccount", { ClearBudgetChecks().keepsTheBookAndTheAccount() }),
+            ("demo", { ClearBudgetChecks().demo() }),
+        ]
     }
 }

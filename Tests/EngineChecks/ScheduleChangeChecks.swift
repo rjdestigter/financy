@@ -220,3 +220,19 @@ struct ScheduleChangeChecks {
         return (d, c.id, p.id)
     }
 }
+
+extension ScheduleChangeChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("dayChangedAfterPaying", { ScheduleChangeChecks().dayChangedAfterPaying() }),
+            ("recordsItselfOnce", { ScheduleChangeChecks().recordsItselfOnce() }),
+            ("skipsMoveOldPaymentsStay", { ScheduleChangeChecks().skipsMoveOldPaymentsStay() }),
+            ("twiceAMonthKeepsWhichOne", { ScheduleChangeChecks().twiceAMonthKeepsWhichOne() }),
+            ("nothingDoublesUp", { ScheduleChangeChecks().nothingDoublesUp() }),
+            ("twoOnOneDateMoveOneByOne", { ScheduleChangeChecks().twoOnOneDateMoveOneByOne() }),
+            ("twiceAMonthWholeMonth", { ScheduleChangeChecks().twiceAMonthWholeMonth() }),
+            ("leftoverSkipStays", { ScheduleChangeChecks().leftoverSkipStays() }),
+            ("leftoverSkipKeepsTheMonthsPay", { ScheduleChangeChecks().leftoverSkipKeepsTheMonthsPay() }),
+        ]
+    }
+}

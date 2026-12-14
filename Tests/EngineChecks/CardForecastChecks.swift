@@ -447,3 +447,25 @@ struct CardForecastChecks {
         }
     }
 }
+
+extension CardForecastChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("inFullPaysTheStatement", { CardForecastChecks().inFullPaysTheStatement() }),
+            ("purchasesAfterTheCloseGoOnTheNextStatement", { CardForecastChecks().purchasesAfterTheCloseGoOnTheNextStatement() }),
+            ("payAsYouGo", { CardForecastChecks().payAsYouGo() }),
+            ("statementAndDueDaysAtMonthEnds", { CardForecastChecks().statementAndDueDaysAtMonthEnds() }),
+            ("dueDateOnAWeekendOrHoliday", { CardForecastChecks().dueDateOnAWeekendOrHoliday() }),
+            ("statementClosingTodayDueBeforeToday", { CardForecastChecks().statementClosingTodayDueBeforeToday() }),
+            ("twoCardsFromOneAccount", { CardForecastChecks().twoCardsFromOneAccount() }),
+            ("cardWithNoHabitIsLeftOut", { CardForecastChecks().cardWithNoHabitIsLeftOut() }),
+            ("inFullSplitsAtTheLastStatement", { CardForecastChecks().inFullSplitsAtTheLastStatement() }),
+            ("creditsReduceWhatsPaid", { CardForecastChecks().creditsReduceWhatsPaid() }),
+            ("transferIntoACardIsACredit", { CardForecastChecks().transferIntoACardIsACredit() }),
+            ("creditBeforeTheDueDateComesOffThatStatement", { CardForecastChecks().creditBeforeTheDueDateComesOffThatStatement() }),
+            ("dueDateMovedBeforeTodayIsPaidToday", { CardForecastChecks().dueDateMovedBeforeTodayIsPaidToday() }),
+            ("overdueStatementIsPaidToday", { CardForecastChecks().overdueStatementIsPaidToday() }),
+            ("overduePaymentsAddUp", { CardForecastChecks().overduePaymentsAddUp() }),
+        ]
+    }
+}

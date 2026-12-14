@@ -72,3 +72,15 @@ struct StatementPlacementChecks {
         guard case ImportError.unrecognized? = thrown("Dear customer,\nyour statement is ready.\n") else { return expect(false, "a letter") }
     }
 }
+
+extension StatementPlacementChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("firstFile", { try StatementPlacementChecks().firstFile() }),
+            ("moreOfAnAccount", { try StatementPlacementChecks().moreOfAnAccount() }),
+            ("doubtsKeepTheAnswer", { try StatementPlacementChecks().doubtsKeepTheAnswer() }),
+            ("noHeadingsAndNoAccount", { try StatementPlacementChecks().noHeadingsAndNoAccount() }),
+            ("nothingToPlace", { StatementPlacementChecks().nothingToPlace() }),
+        ]
+    }
+}

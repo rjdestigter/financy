@@ -267,8 +267,6 @@ struct SetupChecks {
         draft.drops.removeAll { $0.fileName == "chequing.qfx" }
         let alone = draft.build(on: base(), today: today)
         expect(alone.data.accounts.allSatisfy { $0.cardHabit == nil && $0.paidFrom == nil })
-        likelyDay()
-        firstDownloadLater()
     }
 
     /// A household that started without downloads: its first one fills the Chequing it started with, and makes
@@ -716,5 +714,40 @@ struct SetupChecks {
         expect(forecast.days.last?.balance == 100_000 - 5_420 + 30_000, "\(forecast.days.last?.balance ?? 0)")
         expect(forecast.current == 94_580 && forecast.movedSince)
         expect(forecast.unpaidCards == ["Rewards Visa"], "\(forecast.unpaidCards)")
+    }
+}
+
+extension SetupChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("province", { SetupChecks().province() }),
+            ("statementsBecomeAccounts", { SetupChecks().statementsBecomeAccounts() }),
+            ("filesThatAreNotRead", { SetupChecks().filesThatAreNotRead() }),
+            ("filesThatNameNoAccount", { SetupChecks().filesThatNameNoAccount() }),
+            ("accountsByHand", { SetupChecks().accountsByHand() }),
+            ("balanceTypedIn", { SetupChecks().balanceTypedIn() }),
+            ("throughToTheForecast", { SetupChecks().throughToTheForecast() }),
+            ("cardsAsked", { SetupChecks().cardsAsked() }),
+            ("likelyDay", { SetupChecks().likelyDay() }),
+            ("firstDownloadLater", { SetupChecks().firstDownloadLater() }),
+            ("nextSteps", { SetupChecks().nextSteps() }),
+            ("headerlessWithoutAnAccount", { SetupChecks().headerlessWithoutAnAccount() }),
+            ("eitherFileFirst", { SetupChecks().eitherFileFirst() }),
+            ("ownLayoutOrNone", { SetupChecks().ownLayoutOrNone() }),
+            ("carriesOnFromTheBalance", { SetupChecks().carriesOnFromTheBalance() }),
+            ("whichOfTwoAccounts", { SetupChecks().whichOfTwoAccounts() }),
+            ("layoutOfItsOwn", { SetupChecks().layoutOfItsOwn() }),
+            ("namedByItsFile", { SetupChecks().namedByItsFile() }),
+            ("headingsAndNothingElse", { SetupChecks().headingsAndNothingElse() }),
+            ("headerlessAmongTheirOwn", { SetupChecks().headerlessAmongTheirOwn() }),
+            ("namedAccountsKeepTheirChanges", { SetupChecks().namedAccountsKeepTheirChanges() }),
+            ("balanceFromAnyFile", { SetupChecks().balanceFromAnyFile() }),
+            ("foundThenWorkedOutAgain", { SetupChecks().foundThenWorkedOutAgain() }),
+            ("ticksFollowTheirItems", { SetupChecks().ticksFollowTheirItems() }),
+            ("newFindingsWaitToBeSeen", { SetupChecks().newFindingsWaitToBeSeen() }),
+            ("changedInPlace", { SetupChecks().changedInPlace() }),
+            ("starterInUse", { SetupChecks().starterInUse() }),
+            ("forecastAsTheAccountSeesIt", { SetupChecks().forecastAsTheAccountSeesIt() }),
+        ]
     }
 }

@@ -96,3 +96,17 @@ struct ContributionChecks {
         expect(s.contribution(.qpip) == nil && s.contribution(.incomeTax) == nil, "only CPP, CPP2 and EI")
     }
 }
+
+extension ContributionChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("firstPayOfTheYear", { ContributionChecks().firstPayOfTheYear() }),
+            ("reachingTheMaximum", { ContributionChecks().reachingTheMaximum() }),
+            ("statementsAndForecasts", { ContributionChecks().statementsAndForecasts() }),
+            ("underTheExemption", { ContributionChecks().underTheExemption() }),
+            ("statementsYearToDate", { try ContributionChecks().statementsYearToDate() }),
+            ("statementWithoutYearToDate", { try ContributionChecks().statementWithoutYearToDate() }),
+            ("cpp2LineBeforeItStarts", { ContributionChecks().cpp2LineBeforeItStarts() }),
+        ]
+    }
+}

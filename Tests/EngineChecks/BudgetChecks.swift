@@ -88,8 +88,9 @@ struct BudgetPlanChecks {
             Transaction(accountID: chq.id, date: d, payee: payee, amount: amount, categoryID: c, ruleID: rule?.id,
                         fulfills: rule == nil ? nil : d)
         }
+        // Records start on Sep 1, so September is a full month (#208).
         data.transactions = [
-            t(Day(2026, 9, 12), "Corner Market", -58_000, groceries), t(Day(2026, 10, 12), "Corner Market", -62_000, groceries),
+            t(Day(2026, 9, 1), "Corner Market", -58_000, groceries), t(Day(2026, 10, 12), "Corner Market", -62_000, groceries),
             t(Day(2026, 11, 12), "Corner Market", -55_000, groceries),
             t(Day(2026, 11, 16), "Pay", 300_000, id("Salary"), rule: pay),
             t(Day(2026, 12, 2), "Pottery class", -4_500, id("Hobbies"), rule: hobby),
@@ -263,6 +264,52 @@ struct BudgetPlanChecks {
         let newYear = Day(2027, 1, 1)
         let after = BudgetEngine.history(h.data, categories: [h.groceries], before: jan, today: newYear)
         expect(after.months.suffix(3).map(\.spent) == [62_000, 55_000, 15_000], "\(after.months.map(\.spent))")
+    }
+
+    /// Records that start part way through a month don't count it once a later month is over (#208): starting Wed 25
+    /// Nov, January planned on Sat 9 Jan 2027 goes by December only. On Wed 9 Dec, November is all there is, so it
+    /// counts, as before. Records from Sun 1 Nov count November in both.
+    func firstFullMonth() {
+        let jan = Day(2027, 1, 1), nov = Day(2026, 11, 1), dec = Day(2026, 12, 1)
+        func starting(_ first: Day) -> AppData {
+            var d = household().data
+            d.transactions.removeAll { $0.date < dec }
+            d.transactions.append(Transaction(accountID: d.accounts[0].id, date: first, payee: "Corner Market", amount: -40_000,
+                                              categoryID: d.categoryID(named: "Groceries")))
+            return d
+        }
+        func months(_ d: AppData, today: Day) -> [Day] {
+            BudgetEngine.history(d, categories: [d.categoryID(named: "Groceries")!], before: jan, today: today).months.map(\.month)
+        }
+        let late = starting(Day(2026, 11, 25)), first = starting(nov)
+        expect(months(late, today: Day(2027, 1, 9)) == [dec], "\(months(late, today: Day(2027, 1, 9)))")
+        expect(months(late, today: today) == [nov], "a part month alone: \(months(late, today: today))")
+        expect(months(first, today: Day(2027, 1, 9)) == [nov, dec] && months(first, today: today) == [nov], "from the 1st")
+        expect(BudgetEngine.historyStart(late, end: jan) == dec && BudgetEngine.historyStart(late, end: dec) == nov
+               && BudgetEngine.historyStart(AppData(), end: jan) == nil, "historyStart")
+        // A suggestion for January on 9 Jan: December's $150, not the higher of it and November's $400.
+        let p = ProjectionEngine.project(late, today: Day(2027, 1, 9))
+        let food = BudgetEngine.suggestions(late, projection: p, month: jan).first { $0.category.name == "Food" }?.typical
+        expect(food == 15_000, "\(String(describing: food))")
+    }
+
+    /// The first month counted is always a month there's data in or after, never after the month planned, and is
+    /// skipped only when records start after its 1st and a later month is over. A history that starts before the
+    /// records' first month doesn't change.
+    func firstFullMonthRule() {
+        for first in [Day(2026, 11, 1), Day(2026, 11, 2), Day(2026, 11, 30), Day(2027, 2, 28)] {
+            for end in [Day(2026, 11, 1), Day(2026, 12, 1), Day(2027, 1, 1), Day(2027, 3, 1), Day(2028, 1, 1)] {
+                let s = BudgetEngine.firstFullMonth(firstDay: first, end: end)
+                let skipped = s != first.firstOfMonth
+                expect(s >= first.firstOfMonth && s <= first.firstOfMonth.adding(months: 1), "\(first) \(end): \(s)")
+                expect(skipped == (first.day > 1 && first.firstOfMonth.adding(months: 1) < end), "\(first) \(end): \(s)")
+            }
+        }
+        var long = household().data
+        long.transactions.append(Transaction(accountID: long.accounts[0].id, date: Day(2026, 8, 14), payee: "Corner Market",
+                                             amount: -1_000, categoryID: long.categoryID(named: "Groceries")))
+        let h = BudgetEngine.history(long, categories: [long.categoryID(named: "Groceries")!], before: today, today: today, months: 3)
+        expect(h.months.map(\.spent) == [58_000, 62_000, 55_000], "\(h.months.map(\.spent))")
     }
 
     /// Changing a plan from a month on leaves the months before it as they were.
@@ -475,5 +522,30 @@ extension BudgetPlanChecks {
         var raised = household()
         raised.data.setPlan(raised.hobbies, to: 40_000, month: today, onlyThisMonth: false)
         expect(raised.data.category(raised.hobbies)?.budgetKind == nil && kind(raised) == .dayToDay)
+    }
+}
+
+extension BudgetPlanChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("addsUp", { BudgetPlanChecks().addsUp() }),
+            ("pace", { BudgetPlanChecks().pace() }),
+            ("covering", { BudgetPlanChecks().covering() }),
+            ("closing", { BudgetPlanChecks().closing() }),
+            ("pots", { BudgetPlanChecks().pots() }),
+            ("planning", { BudgetPlanChecks().planning() }),
+            ("fromHistory", { BudgetPlanChecks().fromHistory() }),
+            ("planningAMonthAhead", { BudgetPlanChecks().planningAMonthAhead() }),
+            ("datedPlans", { BudgetPlanChecks().datedPlans() }),
+            ("potFunding", { BudgetPlanChecks().potFunding() }),
+            ("mergingKeepsTheBook", { BudgetPlanChecks().mergingKeepsTheBook() }),
+            ("buildingABudget", { BudgetPlanChecks().buildingABudget() }),
+            ("buildingANewCushion", { BudgetPlanChecks().buildingANewCushion() }),
+            ("partlyFiled", { BudgetPlanChecks().partlyFiled() }),
+            ("billsOver", { BudgetPlanChecks().billsOver() }),
+            ("planKeepsItsPlace", { BudgetPlanChecks().planKeepsItsPlace() }),
+            ("firstFullMonth", { BudgetPlanChecks().firstFullMonth() }),
+            ("firstFullMonthRule", { BudgetPlanChecks().firstFullMonthRule() }),
+        ]
     }
 }

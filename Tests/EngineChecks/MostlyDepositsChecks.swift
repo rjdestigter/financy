@@ -105,3 +105,15 @@ struct MostlyDepositsChecks {
         expect(d.account(card.id)?.csvMapping?.amountFlipped == true, "the Visa keeps its own")
     }
 }
+
+extension MostlyDepositsChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("balanceSettlesTheSign", { try MostlyDepositsChecks().balanceSettlesTheSign() }),
+            ("withoutABalanceItAsks", { try MostlyDepositsChecks().withoutABalanceItAsks() }),
+            ("cardFileIsNotSettledByItsBalance", { try MostlyDepositsChecks().cardFileIsNotSettledByItsBalance() }),
+            ("balanceThatFitsBothWaysAsks", { try MostlyDepositsChecks().balanceThatFitsBothWaysAsks() }),
+            ("savingsLayoutStaysWithSavings", { try MostlyDepositsChecks().savingsLayoutStaysWithSavings() }),
+        ]
+    }
+}

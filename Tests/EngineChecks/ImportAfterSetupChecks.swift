@@ -249,3 +249,22 @@ struct ImportAfterSetupChecks {
         expect(data.transactions == before.transactions, "nothing changes")
     }
 }
+
+extension ImportAfterSetupChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("unknownHeadingsAfterSetup", { try ImportAfterSetupChecks().unknownHeadingsAfterSetup() }),
+            ("unsureLayoutIsRefused", { try ImportAfterSetupChecks().unsureLayoutIsRefused() }),
+            ("fileNameSaysTheKind", { try ImportAfterSetupChecks().fileNameSaysTheKind() }),
+            ("secondAccountWithTheSameHeadings", { try ImportAfterSetupChecks().secondAccountWithTheSameHeadings() }),
+            ("secondAccountFillsAnEmptyOne", { try ImportAfterSetupChecks().secondAccountFillsAnEmptyOne() }),
+            ("moreOfTheSameAccount", { try ImportAfterSetupChecks().moreOfTheSameAccount() }),
+            ("laidOutLikeTwoAccounts", { try ImportAfterSetupChecks().laidOutLikeTwoAccounts() }),
+            ("laterFileWithAnotherBalance", { try ImportAfterSetupChecks().laterFileWithAnotherBalance() }),
+            ("laterFileRowsLandOnce", { try ImportAfterSetupChecks().laterFileRowsLandOnce() }),
+            ("laterFileAfterAGapIsStillMoreOfIt", { try ImportAfterSetupChecks().laterFileAfterAGapIsStillMoreOfIt() }),
+            ("laterFileWithAnotherBalanceAtSetup", { ImportAfterSetupChecks().laterFileWithAnotherBalanceAtSetup() }),
+            ("tiedAccountsAreRefused", { try ImportAfterSetupChecks().tiedAccountsAreRefused() }),
+        ]
+    }
+}
