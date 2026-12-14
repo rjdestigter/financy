@@ -55,7 +55,12 @@ extension AppData {
                 let total = reads ? " \(Money.format(split))," : ""
                 throw AssistantError("Its lines add up to\(total) more than \(Money.format(a)). The user can change the lines in the app.")
             }
-            if a != e.amount { e.amount = a; changes.append("amount \(Money.format(a))") }
+            if a != e.amount {
+                e.amount = a
+                changes.append("amount \(Money.format(a))")
+                // The app's own note lets a pay statement set the amount again; the amount given now is the one.
+                if e.memo == Manual.automaticMemo { e.memo = ""; changes.append("no longer marked as recorded by the app") }
+            }
         }
         if let d = newDate {
             guard d <= today else { throw AssistantError("`newDate` is after today. Something that hasn't happened yet belongs in Scheduled.") }
@@ -67,8 +72,7 @@ extension AppData {
         }
         // An empty note clears it, so blank isn't taken as left out here.
         if args["note"] != nil, !(args["note"] is NSNull) {
-            guard let raw = args["note"] as? String else { throw AssistantError("`note` should be text.") }
-            let n = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let n = try AppData.assistantNote(args["note"]) ?? ""
             if n != e.memo { e.memo = n; changes.append(n.isEmpty ? "note cleared" : "note “\(n)”") }
         }
 

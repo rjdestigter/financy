@@ -890,6 +890,7 @@ run("EditTransactionChecks.typedInAmount") { try EditTransactionChecks().typedIn
 run("EditTransactionChecks.typedInDateAccountPayee") { try EditTransactionChecks().typedInDateAccountPayee() }
 run("EditTransactionChecks.typedInTransferAndBack") { try EditTransactionChecks().typedInTransferAndBack() }
 run("EditTransactionChecks.typedInIncomeFromAccount") { try EditTransactionChecks().typedInIncomeFromAccount() }
+run("EditTransactionChecks.automaticNoteGoes") { try EditTransactionChecks().automaticNoteGoes() }
 run("EditTransactionChecks.importedKeepsTheBanks") { try EditTransactionChecks().importedKeepsTheBanks() }
 run("EditTransactionChecks.sameTwice") { try EditTransactionChecks().sameTwice() }
 run("EditTransactionChecks.undoTakesItBack") { try EditTransactionChecks().undoTakesItBack() }

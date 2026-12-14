@@ -94,6 +94,22 @@ struct EditTransactionChecks {
         expect(r.text.contains("a transfer from High-Interest Savings") && !r.text.contains("Everyday Chequing"), r.text)
     }
 
+    /// An entry the app recorded by itself, its amount corrected: the app's note goes, so no pay statement sets the
+    /// amount again, and the answer says so. A note of only spaces still clears a note.
+    func automaticNoteGoes() throws {
+        var (d, id) = try withPlumber()
+        let i = d.transactions.firstIndex { $0.id == id }!
+        d.transactions[i].memo = Manual.automaticMemo
+        let r = try call(&d, ["id": id.uuidString, "newAmount": 30.0])
+        let t = d.transactions.first { r.text.contains($0.id.uuidString) }
+        expect(t?.amount == -3_000 && t?.memo == "" && r.text.contains("no longer marked as recorded by the app"), r.text)
+        var n = try withPlumber()
+        let j = n.0.transactions.firstIndex { $0.id == n.1 }!
+        n.0.transactions[j].memo = "Kitchen tap"
+        let c = try call(&n.0, ["id": n.1.uuidString, "note": "  "])
+        expect(c.text.contains("note cleared"), c.text)
+    }
+
     /// An imported row (Indigo, $186.55 on 6 Dec) keeps the bank's amount, date, account and id: only its description,
     /// note and whether it's a transfer change.
     func importedKeepsTheBanks() throws {
@@ -151,6 +167,7 @@ struct EditTransactionChecks {
             (["id": split, "newAmount": 30.0], "more than $30.00"),
             (["id": plumber, "newPayee": ["Plumber"]], "`newPayee` should be text"),
             (["id": plumber, "note": 5], "`note` should be text"),
+            (["id": plumber, "note": "Recorded automatically"], "is kept for what the app records by itself"),
             (["id": plumber, "transfer": "yes"], "`transfer` should be true or false"),
             (["id": [plumber], "payee": "Co-op", "date": "2026-12-10", "newPayee": "Co-op Market"], "`id` should be text"),
             (["id": plumber, "amount": "garbage", "newAmount": 42.0], "`amount` should be in dollars")
