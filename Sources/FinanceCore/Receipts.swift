@@ -253,12 +253,20 @@ extension AppData {
 
     /// The waiting receipt to split a transaction by: the best that fits it, the earlier added on a tie; nil when none
     /// fits.
-    public func receiptToSplit(_ t: Transaction) -> StoredReceipt? {
-        waitingReceipts.filter { Receipts.fits($0.receipt, t) }
-            .min { a, b in
+    public func receiptToSplit(_ t: Transaction) -> StoredReceipt? { receiptsToSplit([t])[t.id] }
+
+    /// `receiptToSplit` for each of these rows at once, looking up what's waiting only once.
+    public func receiptsToSplit(_ rows: [Transaction]) -> [UUID: StoredReceipt] {
+        let waiting = waitingReceipts
+        guard !waiting.isEmpty else { return [:] }
+        var out: [UUID: StoredReceipt] = [:]
+        for t in rows {
+            out[t.id] = waiting.filter { Receipts.fits($0.receipt, t) }.min { a, b in
                 let (x, y) = (receiptRank(a.receipt, t), receiptRank(b.receipt, t))
                 return x != y ? x < y : a.added < b.added
             }
+        }
+        return out
     }
 
     /// Gives a transaction a receipt's lines, and a category when it has none: the one most of the receipt is under.
