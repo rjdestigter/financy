@@ -1,0 +1,44 @@
+---
+title: Day to day
+description: The screens you use every day, all working from the same forecast.
+---
+
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+<p class="tldr">Every screen works from the same <strong>forecast</strong>: your balances today, plus everything scheduled, carried forward one day at a time.</p>
+
+<CardGrid>
+	<LinkCard title="Overview" description="Where things stand, on one screen." href="/financy/overview/" />
+	<LinkCard title="Cash flow" description="Everything in date order, with running balances." href="/financy/cash-flow/" />
+	<LinkCard title="Calendar" description="A day, a week or a month at a time." href="/financy/calendar/" />
+	<LinkCard title="Scheduled" description="Pay, bills, transfers and spending estimates." href="/financy/scheduled/" />
+	<LinkCard title="Budget" description="How much is yours to spend this month." href="/financy/budget/" />
+</CardGrid>
+
+## Undo a change from its banner
+
+Many changes say what they did in a banner at the top. Most have **Undo**.
+
+Undo never takes back what you did after it. An Undo that would do that goes as soon as anything else changes your
+data.
+
+## Overview
+
+Where things stand, from your tightest day ahead to what's left to spend: see [Overview](/financy/overview/).
+
+## Cash flow
+
+Every transaction and scheduled item in date order, with running balances: see [Cash flow](/financy/cash-flow/).
+
+## Calendar
+
+Your money a day, a week or a month at a time: see [Calendar](/financy/calendar/).
+
+## Scheduled
+
+Pay, bills, transfers and one-time items, and how spending estimates meet your budget: see
+[Scheduled](/financy/scheduled/).
+
+## Budget
+
+What's yours to spend this month, and how much is left: see [Budget](/financy/budget/).

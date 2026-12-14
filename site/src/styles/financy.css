@@ -20,3 +20,34 @@
 .sl-markdown-content .wide img {
 	width: 100%;
 }
+
+/* The one-line answer at the top of a page: what the screen is for. */
+.sl-markdown-content .tldr {
+	font-size: var(--sl-text-xl);
+	line-height: 1.4;
+	padding: 1rem 1.25rem;
+	border-inline-start: 4px solid var(--sl-color-accent);
+	background: var(--sl-color-accent-low);
+	border-radius: 6px;
+}
+
+/* A line as the app shows it. */
+.sl-markdown-content .example {
+	display: inline-block;
+	font-family: var(--sl-font-system-mono);
+	font-size: var(--sl-text-sm);
+	padding: 0.4rem 0.75rem;
+	border: 1px dashed var(--sl-color-gray-4);
+	border-radius: 6px;
+}
+
+/* Folded detail: complete, but out of the way until asked for. */
+.sl-markdown-content details {
+	border: 1px solid var(--sl-color-gray-5);
+	border-radius: 6px;
+	padding: 0.5rem 1rem;
+}
+.sl-markdown-content details summary {
+	cursor: pointer;
+	font-weight: 600;
+}

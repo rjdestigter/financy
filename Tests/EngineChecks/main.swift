@@ -121,6 +121,7 @@ let checkLists: [any CheckList.Type] = [
     PayrollTests.self,
     OneTimePayChecks.self,
     WealthsimpleTests.self,
+    WealthsimpleHostChecks.self,
     InvestmentActivityChecks.self,
     InvestmentReportTests.self,
     InvestmentChecks.self,
