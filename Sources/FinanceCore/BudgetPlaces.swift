@@ -87,11 +87,11 @@ extension BudgetMonth {
     /// The categories inside a day-to-day row that show in another section, nearest first. One inside those isn't
     /// named again, nor one inside a day-to-day category with a row of its own: that row names its own.
     public func shownElsewhere(in row: BudgetEnvelope) -> [BudgetNode] {
-        let rows = Set(inBudget.map(\.id))
+        // Inside a row, a day-to-day category has a row of its own exactly when it has a plan of its own (`envelopes`).
         func walk(_ n: BudgetNode) -> [BudgetNode] {
             n.children.flatMap { c -> [BudgetNode] in
                 if c.kind != .dayToDay { return c.category.isArchived && !c.hasActivity ? [] : [c] }
-                return rows.contains(c.id) ? [] : walk(c)
+                return c.isPlanned ? [] : walk(c)
             }
         }
         return walk(row.node)
