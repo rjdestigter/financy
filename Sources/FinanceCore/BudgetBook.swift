@@ -126,9 +126,15 @@ extension AppData {
     /// Sets a category's plan: from `month` on (its monthly budget), or for that month only. Months before it keep
     /// the plan they had.
     public mutating func setPlan(_ category: UUID, to amount: Cents, month: Day, onlyThisMonth: Bool) {
-        // What covering moved in or out stays on top of the plan you set.
+        // What covering moved in or out of this month stays on top of it, so the month shows the amount you set.
         let moved = budgetBook?.total(.plan(category), in: month) ?? 0
         setBasePlan(category, to: max(amount - moved, 0), month: month, onlyThisMonth: onlyThisMonth)
+        // Covering moved it for this month alone: later months plan the amount itself, and keep plans of their own.
+        guard !onlyThisMonth, moved != 0 else { return }
+        let next = month.firstOfMonth.adding(months: 1)
+        let own = self.category(category)?.monthPlans?[AppData.monthKey(next)]
+        setBasePlan(category, to: amount, month: next, onlyThisMonth: false)
+        if let own { setBasePlan(category, to: own, month: next, onlyThisMonth: true) }
     }
 
     /// Settings › Categories' Monthly budget: the plan you set for a category, from this month on, the way the Budget
