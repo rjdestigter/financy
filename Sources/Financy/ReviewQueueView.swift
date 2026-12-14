@@ -25,7 +25,15 @@ struct ReviewQueueView: View {
         PageSection(title: "To review", subtitle: subtitle(count: count, shown: batch.count)) {
             if count > 0 { Tag(text: "\(count) left", tone: .warn) }
         } content: {
-            if batch.isEmpty { caughtUp } else { queue(batch) }
+            // One host for the keys, empty or not, so ⌘Z still takes back the choice that cleared the last row.
+            VStack(alignment: .leading, spacing: 0) {
+                if batch.isEmpty { caughtUp } else { queue(batch) }
+            }
+            .focusable()
+            .focused($focus, equals: .queue)
+            .focusEffectDisabled()
+            .onKeyPress(phases: .down) { handle($0) }
+            .background { if focus == .queue { commandKeys } }
         }
         .onAppear { takeFocus(batch.map(\.id)) }
         .onChange(of: store.focusReview) { _, _ in takeFocus(batch.map(\.id)) }
@@ -60,11 +68,6 @@ struct ReviewQueueView: View {
                     if picking, cursor.current == t.id { picker.padding(.vertical, 8) }
                 }
             }
-            .focusable()
-            .focused($focus, equals: .queue)
-            .focusEffectDisabled()
-            .onKeyPress(phases: .down) { handle($0) }
-            .background { if focus == .queue { commandKeys } }
         }
     }
 

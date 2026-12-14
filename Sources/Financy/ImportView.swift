@@ -10,12 +10,10 @@ struct ImportView: View {
     var body: some View {
         HStack(spacing: 0) {
             Page(maxWidth: 940) {
-                // What's waiting comes first; once it's cleared, the drop zone does.
-                let waiting = store.data.toReviewCount > 0
-                if waiting { ReviewQueueView() }
+                // What's waiting comes first, and stays put once it's cleared, so the keyboard isn't lost.
+                ReviewQueueView()
                 dropZone
                 ReceiptsSection()
-                if !waiting { ReviewQueueView() }
                 PayeeRulesList()
             }
             Hairline(vertical: true)
