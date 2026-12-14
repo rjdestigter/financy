@@ -41,7 +41,9 @@ extension AppData {
         m.balance = owed
         m.balanceDate = asOf
         mortgage = m
-        if let i = accounts.firstIndex(where: { $0.id == m.accountID }) {
+        // An account that already shows it keeps the time it was set, which decides what backdated entries count.
+        if let i = accounts.firstIndex(where: { $0.id == m.accountID }),
+           accounts[i].balance != -owed || accounts[i].balanceDate != asOf || accounts[i].waitingForBalance != nil {
             accounts[i].balance = -owed
             accounts[i].balanceDate = asOf
             accounts[i].balanceSetAt = now

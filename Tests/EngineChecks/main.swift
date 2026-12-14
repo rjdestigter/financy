@@ -893,6 +893,7 @@ run("MortgageUpdateChecks.extras") { try MortgageUpdateChecks().extras() }
 run("MortgageUpdateChecks.interestGuard") { try MortgageUpdateChecks().interestGuard() }
 run("MortgageUpdateChecks.undoTakesItBack") { try MortgageUpdateChecks().undoTakesItBack() }
 run("MortgageUpdateChecks.refusals") { try MortgageUpdateChecks().refusals() }
+run("MortgageUpdateChecks.sameBalanceTwice") { try MortgageUpdateChecks().sameBalanceTwice() }
 run("MortgageUpdateChecks.midMonthBalance") { try MortgageUpdateChecks().midMonthBalance() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }

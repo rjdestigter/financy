@@ -97,6 +97,16 @@ struct MortgageUpdateChecks {
         expect(d.mortgage!.balance == 31_000_000 && d.mortgage!.balanceDate == Day(2026, 12, 1), "\(d.mortgage!.balance) \(d.mortgage!.balanceDate)")
     }
 
+    /// The same balance twice: the second changes nothing, and the account keeps the time it was set.
+    func sameBalanceTwice() throws {
+        var d = allowed()
+        _ = try call(&d, ["balance": 310_000.0, "asOf": "2026-12-05"])
+        let set = d.accounts.first { $0.id == d.mortgage!.accountID }!.balanceSetAt
+        let again = try call(&d, ["balance": 310_000.0, "asOf": "2026-12-05"])
+        expect(again.banner == nil && again.text.contains("already"), again.text)
+        expect(d.accounts.first { $0.id == d.mortgage!.accountID }!.balanceSetAt == set, "balanceSetAt kept")
+    }
+
     /// Each refusal says why and changes nothing.
     func refusals() throws {
         var d = allowed()

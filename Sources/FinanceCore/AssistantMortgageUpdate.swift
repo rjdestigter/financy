@@ -81,8 +81,11 @@ extension AppData {
             guard known >= was.balanceDate else {
                 throw AssistantError("The app has a newer balance than \(known.medium) already. Give one as of then or later.")
             }
+            let account = accounts.first { $0.id == was.accountID }
             setMortgageBalance(balance, known: known)
-            changes.append("balance \(Money.format(balance)) as of \(known.medium)")
+            if mortgage!.balance != was.balance || mortgage!.balanceDate != was.balanceDate || accounts.first(where: { $0.id == was.accountID }) != account {
+                changes.append("balance \(Money.format(balance)) as of \(known.medium)")
+            }
         }
         if let percent, percent / 100 != was.annualRate {
             mortgage!.annualRate = percent / 100
