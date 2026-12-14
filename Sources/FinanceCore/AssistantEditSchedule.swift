@@ -10,24 +10,34 @@ extension AssistantTools {
 
     nonisolated(unsafe) static let editScheduleTool: [String: Any] = [
         "name": "edit_scheduled_item",
-        "description": "Changes a scheduled item on the app's Scheduled list, as its editor does: its name, amount (outright, or from a date with `amountFrom`), how often and when, the account, where a transfer goes, the category, whether it's a spending estimate, whether it's active (false pauses it), and the words that match its bank transactions. Give `name` and only what changes. New dates keep payments already made this period as paid. Card payments, the mortgage and the retirement plan's moves are worked out by the app and can't be changed here; neither can a job's pay amount (that's a raise) or an amount worked out from its bills. Nothing is deleted. \(undoAndSwitch)",
+        "description": "Changes a scheduled item on the app's Scheduled list, as its editor does: its name, amount (outright, or from a "
+            + "date with `amountFrom`), how often and when, the account, where a transfer goes, the category, whether it's a spending "
+            + "estimate, whether it's active (false pauses it), and the words that match its bank transactions. Give `name` and only what "
+            + "changes. New dates keep payments already made this period as paid. Card payments, the mortgage and the retirement plan's "
+            + "moves are worked out by the app and can't be changed here; neither can a job's pay amount (that's a raise) or an amount "
+            + "worked out from its bills. Nothing is deleted. \(undoAndSwitch)",
         "inputSchema": ["type": "object", "required": ["name"],
                         "properties": [
                             "name": ["type": "string", "description": "The item's name as the Scheduled list has it, e.g. \"Rent\"."],
                             "newName": ["type": "string", "description": "A new name for it."],
                             "amount": ["type": "number", "description": "Dollars each time, positive."],
-                            "amountFrom": ["type": "string", "description": "yyyy-mm-dd the new amount starts. Leave out to change the amount outright."],
+                            "amountFrom": ["type": "string", "description": "yyyy-mm-dd the new amount starts. Leave out to change the "
+                                + "amount outright."],
                             "frequency": ["type": "string", "enum": scheduleFrequencies.map(\.rawValue),
                                           "description": "How often it repeats, from `startDate`, which it needs too."],
-                            "startDate": ["type": "string", "description": "yyyy-mm-dd of the first payment on the new dates. It repeats on that weekday or day of the month."],
-                            "endDate": ["type": "string", "description": "yyyy-mm-dd after which it stops, or \"none\" to let it carry on."],
-                            "account": ["type": "string", "description": "The account it's paid from or into (a transfer's from), by name."],
+                            "startDate": ["type": "string", "description": "yyyy-mm-dd of the first payment on the new dates. It repeats "
+                                + "on that weekday or day of the month."],
+                            "endDate": ["type": "string",
+                                        "description": "yyyy-mm-dd after which it stops, or \"none\" to let it carry on."],
+                            "account": ["type": "string",
+                                        "description": "The account it's paid from or into (a transfer's from), by name."],
                             "toAccount": ["type": "string", "description": "Where a transfer goes, by name."],
                             "category": ["type": "string", "description": "A category path; an income category for income."],
                             "estimate": ["type": "boolean", "description": "true: a spending estimate (an allowance, not a bill)."],
                             "active": ["type": "boolean", "description": "false pauses it (off the forecast); true starts it again."],
                             "matchText": ["type": "array", "items": ["type": "string"],
-                                          "description": "Words in the bank statement's description that mark it. Replaces the ones it has."]]]
+                                          "description": "Words in the bank statement's description that mark it. "
+                                              + "Replaces the ones it has."]]]
     ]
 }
 
@@ -42,15 +52,18 @@ extension AppData {
         if found.isEmpty { found = rules.indices.filter { Catalog.key(rules[$0].name).contains(key) } }
         if found.count == 1 { return found[0] }
         if found.count > 1 {
-            throw AssistantError("More than one item matches: \(found.prefix(8).map { rules[$0].name }.joined(separator: ", ")). Use the full name. Nothing was changed.")
+            let names = found.prefix(8).map { rules[$0].name }.joined(separator: ", ")
+            throw AssistantError("More than one item matches: \(names). Use the full name. Nothing was changed.")
         }
         // What the app works out itself is on the forecast without an item of its own.
         if let it = f.near.items.first(where: { Catalog.key($0.name).contains(key) }) {
             if case .rule = it.source {} else {
-                throw AssistantError("\(it.name) is worked out by the app (a card payment, the mortgage or the retirement plan), not a scheduled item, so it can't be changed here. Nothing was changed.")
+                throw AssistantError("\(it.name) is worked out by the app (a card payment, the mortgage or the retirement plan), not a "
+                    + "scheduled item, so it can't be changed here. Nothing was changed.")
             }
         }
-        throw AssistantError("Nothing scheduled is called \"\(asked)\". Use the name as it is in the app's Scheduled list. Nothing was changed.")
+        throw AssistantError("Nothing scheduled is called \"\(asked)\". Use the name as it is in the app's Scheduled list. "
+            + "Nothing was changed.")
     }
 
     mutating func assistantEditScheduledItem(_ args: [String: Any], _ f: AssistantForecast, today: Day) throws -> AssistantResult {
@@ -86,22 +99,29 @@ extension AppData {
         }
         if given("amount") {
             if old.asNeeded == true || old.wholeBalance == true {
-                throw refuse("\(old.name) moves \(old.asNeeded == true ? "what's needed" : "the whole balance") each time, which the forecast works out. The user can give it a fixed amount in the app.")
+                throw refuse("\(old.name) moves \(old.asNeeded == true ? "what's needed" : "the whole balance") each time, which the "
+                    + "forecast works out. The user can give it a fixed amount in the app.")
             }
-            guard let a = AppData.cents(args["amount"]), a > 0 else { throw refuse("`amount` should be dollars each time, more than zero.") }
+            guard let a = AppData.cents(args["amount"]), a > 0 else {
+                throw refuse("`amount` should be dollars each time, more than zero.")
+            }
             if let from = try AppData.assistantDay(args["amountFrom"], "amountFrom") {
                 // A yearly rise counts from one day for every amount, so the payments before `from` would change too.
                 guard old.rises == nil else {
-                    throw refuse("\(old.name) rises each year, so an amount from a later date would change the payments before it too. Change the amount outright, or the user can change it in the app.")
+                    throw refuse("\(old.name) rises each year, so an amount from a later date would change the payments before it too. "
+                        + "Change the amount outright, or the user can change it in the app.")
                 }
                 guard let rule = startingThen.amount(a, from: from) else {
-                    throw refuse("\(old.name)'s amount differs by month of the year, so it can't change from a date here. The user can change it in the app.")
+                    throw refuse("\(old.name)'s amount differs by month of the year, so it can't change from a date here. The user can "
+                        + "change it in the app.")
                 }
                 r.amount = rule
                 said.append("It's \(Money.format(a)) each time from \(from.medium)\(reads ? " (it was \(was(on: from)))" : "").")
             } else {
                 if case .fixed = old.amount {} else {
-                    throw refuse("\(old.name)'s amount \({ if case .seasonal = old.amount { "differs by month of the year" } else { "changes on set dates" } }()); give `amountFrom` for when the new one starts, or the user can change it in the app.")
+                    let how = { if case .seasonal = old.amount { "differs by month of the year" } else { "changes on set dates" } }()
+                    throw refuse("\(old.name)'s amount \(how); give `amountFrom` for when the new one starts, or the user can change it "
+                        + "in the app.")
                 }
                 r.amount = .fixed(a)
                 // The amount is in today's dollars: a rise that's grown since its start counts again from today.
@@ -120,7 +140,12 @@ extension AppData {
         // Accounts and category
         if given("account") {
             let a = try assistantAccount(args["account"])
-            if a.id != old.accountID { r.accountID = a.id; changed.append("account"); said.append("It's \(old.direction == .income ? "paid into" : old.direction == .transfer ? "moved from" : "paid from") \(a.name).") }
+            if a.id != old.accountID {
+                r.accountID = a.id
+                changed.append("account")
+                let how = old.direction == .income ? "paid into" : old.direction == .transfer ? "moved from" : "paid from"
+                said.append("It's \(how) \(a.name).")
+            }
         }
         if given("toAccount") {
             guard old.direction == .transfer else { throw refuse("\(old.name) isn't a transfer, so it doesn't go to another account.") }
@@ -134,7 +159,8 @@ extension AppData {
                 throw refuse("No category is called “\(t)”. Use a path from get_finance_context.")
             }
             if old.direction != .transfer && cat.isIncome != (old.direction == .income) {
-                throw refuse("\(path(of: c)) is \(cat.isIncome ? "an income" : "a spending") category, and \(old.name) is \(old.direction == .income ? "income" : "money going out").")
+                throw refuse("\(path(of: c)) is \(cat.isIncome ? "an income" : "a spending") category, and \(old.name) is "
+                    + "\(old.direction == .income ? "income" : "money going out").")
             }
             if c != old.categoryID { r.categoryID = c; changed.append("category"); said.append("It's filed under \(path(of: c)).") }
         }
@@ -142,7 +168,8 @@ extension AppData {
         // Dates
         var schedule = old.schedule
         if given("frequency") {
-            guard let how = text("frequency").flatMap({ HowOften(rawValue: $0.lowercased()) }), AssistantTools.scheduleFrequencies.contains(how) else {
+            guard let how = text("frequency").flatMap({ HowOften(rawValue: $0.lowercased()) }),
+                  AssistantTools.scheduleFrequencies.contains(how) else {
                 throw refuse("`frequency` should be \(HowOften.list(AssistantTools.scheduleFrequencies)).")
             }
             guard let start else { throw refuse("A new `frequency` needs the `startDate` it repeats from.") }
@@ -176,7 +203,8 @@ extension AppData {
                 r.matchText = words
                 changed.append("matching words")
                 said.append(words.isEmpty ? "It has no matching words now: bank transactions are matched to it by amount and date."
-                            : "Bank transactions with “\(words.joined(separator: "” or “"))” in their description are matched to it.")
+                            : "Bank transactions with “\(words.joined(separator: "” or “"))” in their description are matched to "
+                                + "it.")
             }
         }
         if let on = args["active"] as? Bool, on != old.isActive {

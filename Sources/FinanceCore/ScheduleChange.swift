@@ -240,7 +240,9 @@ public extension RecurringRule {
         switch amount {
         case .fixed(let old): before = [AmountStep(from: schedule.start, amount: old)]
         // Steps that start after the item does: until the first, it pays the first step's amount (`amount(on:)`).
-        case .steps(let ss): before = ss.contains { $0.from <= schedule.start } ? ss : [AmountStep(from: schedule.start, amount: amount.amount(on: schedule.start))] + ss
+        case .steps(let ss):
+            let first = AmountStep(from: schedule.start, amount: amount.amount(on: schedule.start))
+            before = ss.contains { $0.from <= schedule.start } ? ss : [first] + ss
         case .seasonal: return nil
         }
         let kept = before.filter { $0.from < day }.sorted { $0.from < $1.from }

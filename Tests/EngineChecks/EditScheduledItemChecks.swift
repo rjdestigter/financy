@@ -39,13 +39,15 @@ struct EditScheduledItemChecks {
         var d = before
         let r = try call(&d, ["name": "little explorers daycare", "amount": 700, "amountFrom": "2027-03-01"])
         guard let item = rule(d, "Little Explorers Daycare") else { return expect(false, "no daycare") }
-        expect(item.amount == .steps([AmountStep(from: item.schedule.start, amount: 65_000), AmountStep(from: Day(2027, 3, 1), amount: 70_000)]), "\(item.amount)")
+        let steps = [AmountStep(from: item.schedule.start, amount: 65_000), AmountStep(from: Day(2027, 3, 1), amount: 70_000)]
+        expect(item.amount == .steps(steps), "\(item.amount)")
         let p = payments(d, "Little Explorers Daycare")
         expect(p.first { $0.0 == Day(2027, 2, 1) }?.1 == -65_000 && p.first { $0.0 == Day(2027, 3, 1) }?.1 == -70_000
                && p.first { $0.0 == Day(2027, 5, 1) }?.1 == -70_000, "\(p)")
         var same = d
         same.rules = before.rules
-        expect(same == before && d.rules.filter { $0.name != "Little Explorers Daycare" } == before.rules.filter { $0.name != "Little Explorers Daycare" },
+        func others(_ x: AppData) -> [RecurringRule] { x.rules.filter { $0.name != "Little Explorers Daycare" } }
+        expect(same == before && others(d) == others(before),
                "only the daycare changed")
         expect(r.banner == "changed Little Explorers Daycare: amount.", r.banner ?? r.text)
         expect(amounts(r.text) == ["$700.00"], "with reading off, only the amount sent: \(r.text)")
@@ -66,7 +68,8 @@ struct EditScheduledItemChecks {
         expect(n.amount(25_00, from: n.schedule.start) == .fixed(2_500), "from the start: outright")
         var s = n
         s.amount = .steps([AmountStep(from: n.schedule.start, amount: 2_000), AmountStep(from: Day(2027, 6, 1), amount: 2_400)])
-        expect(s.amount(2_200, from: Day(2027, 3, 1)) == .steps([AmountStep(from: n.schedule.start, amount: 2_000), AmountStep(from: Day(2027, 3, 1), amount: 2_200)]),
+        let march = [AmountStep(from: n.schedule.start, amount: 2_000), AmountStep(from: Day(2027, 3, 1), amount: 2_200)]
+        expect(s.amount(2_200, from: Day(2027, 3, 1)) == .steps(march),
                "the June step goes")
     }
 
@@ -76,13 +79,15 @@ struct EditScheduledItemChecks {
     func reviewCases() throws {
         var n = rule(allowed(), "Netflix")!
         n.amount = .steps([AmountStep(from: Day(2027, 6, 1), amount: 2_000)])
-        expect(n.amount(2_200, from: Day(2027, 3, 1)) == .steps([AmountStep(from: n.schedule.start, amount: 2_000), AmountStep(from: Day(2027, 3, 1), amount: 2_200)]),
+        let march = [AmountStep(from: n.schedule.start, amount: 2_000), AmountStep(from: Day(2027, 3, 1), amount: 2_200)]
+        expect(n.amount(2_200, from: Day(2027, 3, 1)) == .steps(march),
                "February keeps the first step's amount")
         var d = allowed()
         let gym = d.rules.firstIndex { $0.name == "Gym membership" }!
         d.rules[gym].rises = AmountRise(rate: 0.1, from: Day(2025, 1, 1))
         let r = try call(&d, ["name": "Gym membership", "amount": 64.99])
-        expect(d.rules[gym].rises?.from == today && d.rules[gym].amount == .fixed(6_499) && r.banner == "changed Gym membership: amount.", r.banner ?? r.text)
+        expect(d.rules[gym].rises?.from == today && d.rules[gym].amount == .fixed(6_499) && r.banner == "changed Gym membership: amount.",
+               r.banner ?? r.text)
         expect(payments(d, "Gym membership").first?.1 == -6_499, "today's dollars: \(payments(d, "Gym membership"))")
         let cleared = try call(&d, ["name": "Netflix", "matchText": [String]()])
         expect(rule(d, "Netflix")?.matchText == [] && cleared.text.contains("by amount and date"), cleared.text)
