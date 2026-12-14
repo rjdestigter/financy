@@ -29,6 +29,12 @@ public struct Day: Hashable, Comparable, Codable, Sendable, CustomStringConverti
         return Day.clamped(year: ny, month: nm, day: d)
     }
     public func days(until other: Day) -> Int { other.serial - serial }
+    /// Days in an average year, leap years included: how a span of days is counted in years.
+    public static let daysPerYear = 365.25
+    /// The years from this day to `other`, with a fraction: below zero when `other` is earlier.
+    public func years(until other: Day) -> Double { Double(days(until: other)) / Day.daysPerYear }
+    /// What 1 grows to from this day to `other` at `perYear` a year (1.02 for 2%): 1 when `other` isn't later.
+    public func growth(_ perYear: Double, until other: Day) -> Double { pow(perYear, max(0, years(until: other))) }
 
     public var firstOfMonth: Day { Day(year, month, 1) }
     public var lastOfMonth: Day { Day(year, month, Day.daysIn(year, month)) }

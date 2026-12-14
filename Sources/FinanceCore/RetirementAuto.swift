@@ -102,14 +102,14 @@ public struct TimelineBar: Identifiable, Hashable, Sendable {
 
 extension RetirementPlan {
     /// A day as an age with a fraction, for placing it on the timeline.
-    public func exactAge(on d: Day) -> Double { Double(birth.days(until: d)) / 365.25 }
+    public func exactAge(on d: Day) -> Double { birth.years(until: d) }
     /// The last day before your birthday at an age: where a bar that ends "at 60" stops.
     public func lastDay(before age: Int) -> Day { birthday(age).adding(days: -1) }
     /// The age a bar ending on a day ends at: 60 when it's the day before your 60th birthday.
     public func endAge(of d: Day) -> Int { age(on: d.adding(days: 1)) }
     /// What a dollar today comes to on a day, by the plan's inflation. 1 for today and days past.
     public func inflationFactor(from today: Day, to day: Day) -> Double {
-        pow(1 + inflation, max(0, Double(today.days(until: day)) / 365.25))
+        today.growth(1 + inflation, until: day)
     }
     /// An amount on a day in today's dollars, to the cent.
     public func inTodaysDollars(_ amount: Cents, on day: Day, today: Day) -> Cents {
