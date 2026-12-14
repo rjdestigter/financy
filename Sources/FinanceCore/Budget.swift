@@ -46,6 +46,15 @@ public struct BudgetNode: Identifiable, Hashable, Sendable {
         static func of(_ id: UUID, pay: Set<UUID>, mortgage: Set<UUID>, bills: Set<UUID>) -> AutoPlan? {
             pay.contains(id) ? .payroll : mortgage.contains(id) ? .mortgage : bills.contains(id) ? .bills : nil
         }
+
+        /// What the plan comes from, in words: "its bills".
+        public var from: String {
+            switch self {
+            case .payroll: "what comes off the pay"
+            case .mortgage: "the mortgage's payments"
+            case .bills: "its bills"
+            }
+        }
     }
 
     public var id: UUID { category.id }

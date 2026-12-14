@@ -49,12 +49,8 @@ extension AppData {
             throw AssistantError("\(name) is an income category. The Budget plans spending only. Nothing was changed.")
         }
         if let auto = autoPlan(of: id) {
-            let by = switch auto {
-            case .payroll: "what comes off the pay"
-            case .mortgage: "the mortgage's payments"
-            case .bills: "its bills"
-            }
-            throw AssistantError("\(name)'s plan comes from \(by), not a budget you set, so it can't be changed here. Nothing was changed.")
+            throw AssistantError("\(name)'s plan comes from \(auto.from), not a budget you set, so it can't be changed here. "
+                + "Nothing was changed.")
         }
         let amount = try AppData.optionalCents(args["amount"], "amount")
         if let amount, amount < 0 { throw AssistantError("`amount` should be zero or more. Nothing was changed.") }
@@ -77,10 +73,7 @@ extension AppData {
                 throw AssistantError("\(month.monthYear) is over: a past month keeps the plan it had. Nothing was changed.")
             }
             guard !isClosed(month) else { throw AssistantError("\(month.monthYear) is closed on the Budget. Nothing was changed.") }
-            guard AppData.monthsAhead(of: today, to: month) <= AssistantTools.farthestPlanMonths else {
-                let last = today.firstOfMonth.adding(months: AssistantTools.farthestPlanMonths)
-                throw AssistantError("`month` is past how far the forecast reaches: \(last.monthYear) is the last. Nothing was changed.")
-            }
+            try AppData.requireForecastReaches(month, today: today)
         }
 
         var done: [String] = [], banner: [String] = []
@@ -151,6 +144,117 @@ extension AppData {
         return AssistantResult(text: done.joined(separator: " "), banner: banner.joined(separator: " and ") + ".")
     }
 
+    /// Refuses a month the long-range forecast doesn't cover whole, so what the Budget shows then can be worked out.
+    static func requireForecastReaches(_ month: Day, today: Day) throws {
+        guard monthsAhead(of: today, to: month) > AssistantTools.farthestPlanMonths else { return }
+        let last = today.firstOfMonth.adding(months: AssistantTools.farthestPlanMonths)
+        throw AssistantError("`month` is past how far the forecast reaches: \(last.monthYear) is the last. Nothing was changed.")
+    }
+
     /// How many months after today's `month` is: 0 for this month, below 0 for one that's over.
     static func monthsAhead(of today: Day, to month: Day) -> Int { (month.year - today.year) * 12 + month.month - today.month }
+}
+
+// cover_overspending: a day-to-day plan that's gone over, covered from another plan with room this month or from the
+// same plan next month, as the Budget's Cover it does (`cover`). The money moves; nothing is made up.
+
+extension AssistantTools {
+    /// `from`'s word for the same category's plan next month.
+    static let coverNextMonth = "nextMonth"
+
+    nonisolated(unsafe) static let coverTool: [String: Any] = [
+        "name": "cover_overspending",
+        "description": "Covers a day-to-day category that's gone over its plan this month, as the Budget's \"Cover it\" does: the "
+            + "money moves from another category's plan with room left this month, or from the same category's plan next month "
+            + "(`from`: \"nextMonth\"). Nothing is made up. By default it covers what the category is over by, or what the other "
+            + "category has left if that's less. Refused when the category isn't over, the source has nothing left, the plan comes "
+            + "from bills, pay or the mortgage, or the month is over or closed. \(undoAndSwitch)",
+        "inputSchema": ["type": "object", "required": ["category", "from"],
+                        "properties": [
+                            "category": ["type": "string",
+                                         "description": "The category that's over, a name or path from get_finance_context."],
+                            "from": ["type": "string",
+                                     "description": "Another category's name or path, or \"nextMonth\" for this category's plan "
+                                         + "next month."],
+                            "amount": ["type": "number",
+                                       "description": "Dollars to move, more than zero. Leave out to cover what it's over by (or what the "
+                                           + "source has left)."],
+                            "month": ["type": "string", "description": "yyyy-mm. This month when left out."]]]
+    ]
+}
+
+extension AppData {
+    /// The day-to-day plan a category is part of this month: its own, or the one above it that it shares.
+    func assistantEnvelope(_ value: Any?, _ field: String, in b: BudgetMonth) throws -> BudgetEnvelope {
+        let asked = (value as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+        guard let id = categoryID(fromText: asked) else {
+            throw AssistantError("`\(field)`: \"\(asked)\" isn't a category the app has. get_finance_context lists them; use the path "
+                + "when two share a name. Nothing was changed.")
+        }
+        guard let e = b.envelopes.first(where: { $0.categories.contains(id) }) else {
+            throw AssistantError("\(path(of: id)) isn't a day-to-day plan on the Budget in \(b.month.monthYear), so it isn't covered "
+                + "or covered from. Nothing was changed.")
+        }
+        if let auto = e.node.auto {
+            throw AssistantError("\(path(of: id))'s plan comes from \(auto.from), so covering wouldn't change it. Nothing was changed.")
+        }
+        guard e.inBudget else {
+            throw AssistantError("\(path(of: id)) isn't planned on the Budget in \(b.month.monthYear): set_budget_plan gives it a plan. "
+                + "Nothing was changed.")
+        }
+        return e
+    }
+
+    mutating func assistantCover(_ args: [String: Any], _ f: AssistantForecast, today: Day) throws -> AssistantResult {
+        let month = try AppData.assistantBudgetMonth(args["month"], today: today, changing: true)
+        try AppData.requireForecastReaches(month, today: today)
+        let b = BudgetEngine.month(self, projection: f.covering(month.lastOfMonth), month: month)
+        guard b.canCover(today: today) else {
+            throw AssistantError("\(month.monthYear) is over, so its overspending is dealt with when it's closed. Nothing was changed.")
+        }
+        guard !isClosed(month) else { throw AssistantError("\(month.monthYear) is closed on the Budget. Nothing was changed.") }
+        let e = try assistantEnvelope(args["category"], "category", in: b)
+        let name = e.node.category.name
+        guard e.left < 0 else { throw AssistantError("\(name) isn't over its plan in \(month.monthYear). Nothing was changed.") }
+        let fromText = (args["from"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+        let source: CoverSource
+        let sourceName: String
+        let next = month.adding(months: 1)
+        if fromText.lowercased() == AssistantTools.coverNextMonth.lowercased() {
+            source = .nextMonth
+            sourceName = "\(name)'s plan in \(next.monthYear)"
+        } else {
+            guard !fromText.isEmpty else {
+                throw AssistantError("It needs `from`: another category, or \"nextMonth\". Nothing was changed.")
+            }
+            let s = try assistantEnvelope(fromText, "from", in: b)
+            guard s.id != e.id else { throw AssistantError("\(name) can't be covered from itself. Nothing was changed.") }
+            guard s.left > 0 else {
+                throw AssistantError("\(s.node.category.name) has nothing left in \(month.monthYear) to cover with. Nothing was changed.")
+            }
+            source = .category(s.id)
+            sourceName = s.node.category.name
+        }
+        let most = b.coverAmount(e, from: source)
+        let asked = try AppData.optionalCents(args["amount"], "amount")
+        if let asked {
+            guard asked > 0 else { throw AssistantError("`amount` should be more than zero. Nothing was changed.") }
+            guard asked <= most else {
+                let why = asked > -e.left ? "more than \(name) is over by" : "more than \(sourceName) has left"
+                // How much that is comes from the budget: said only with reading on.
+                let limit = settings.claudeReads == true ? " (\(Money.format(most)) at most)" : ""
+                throw AssistantError("That's \(why)\(limit). Nothing was changed.")
+            }
+        }
+        let amount = asked ?? most
+        cover(e.id, amount: amount, in: month, from: source)
+        let shown = asked != nil || settings.claudeReads == true
+        let what = shown ? "\(Money.format(amount)) of" : amount == -e.left ? "all of" : "as much as \(sourceName) had left of"
+        var text = "Covered \(what) \(name)'s overspending in \(month.monthYear) from \(sourceName). The money moved; nothing was made up."
+        if case .nextMonth = source { text += " \(name) plans that much less in \(next.monthYear)." }
+        if amount < -e.left {
+            text += " \(name) is still over\(settings.claudeReads == true ? " by \(Money.format(-e.left - amount))" : "")."
+        }
+        return AssistantResult(text: text, banner: "covered \(Money.format(amount)) of \(name) from \(sourceName).")
+    }
 }
