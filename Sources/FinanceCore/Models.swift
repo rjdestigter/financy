@@ -816,7 +816,7 @@ public extension Transaction {
     /// Makes it stand for a scheduled payment, its item and date, or (nil) for none.
     mutating func settle(_ f: Manual.Fulfilment?) { ruleID = f?.key; fulfills = f?.nominal }
     /// Ties it to an item without a date: a pay deposit that's no pay day's.
-    mutating func link(to rule: UUID) { ruleID = rule }
+    mutating func link(to rule: UUID) { ruleID = rule; fulfills = nil }
 }
 
 extension Transaction {
