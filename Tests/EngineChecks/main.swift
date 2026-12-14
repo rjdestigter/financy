@@ -889,6 +889,11 @@ run("BudgetPlanToolChecks.estimateOnlyWhenReading") { try BudgetPlanToolChecks()
 run("BudgetPlanToolChecks.refusals") { try BudgetPlanToolChecks().refusals() }
 run("BudgetPlanToolChecks.reviewCases") { try BudgetPlanToolChecks().reviewCases() }
 run("BudgetPlanToolChecks.undo") { try BudgetPlanToolChecks().undo() }
+run("CoverToolChecks.fromAnotherCategory") { try CoverToolChecks().fromAnotherCategory() }
+run("CoverToolChecks.fromNextMonth") { try CoverToolChecks().fromNextMonth() }
+run("CoverToolChecks.partOfIt") { try CoverToolChecks().partOfIt() }
+run("CoverToolChecks.refusals") { try CoverToolChecks().refusals() }
+run("CoverToolChecks.undo") { try CoverToolChecks().undo() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }
