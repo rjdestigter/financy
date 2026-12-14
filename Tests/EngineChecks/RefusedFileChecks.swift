@@ -131,3 +131,15 @@ struct RefusedFileChecks {
         expect(try file.load() == changed(0), "the new file didn't read back")
     }
 }
+
+extension RefusedFileChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("damagedIsNeverWritten", { try RefusedFileChecks().damagedIsNeverWritten() }),
+            ("backupsAreKeptToo", { try RefusedFileChecks().backupsAreKeptToo() }),
+            ("newerIsRefusedByName", { try RefusedFileChecks().newerIsRefusedByName() }),
+            ("readableStillSaves", { try RefusedFileChecks().readableStillSaves() }),
+            ("missingIsMade", { try RefusedFileChecks().missingIsMade() }),
+        ]
+    }
+}

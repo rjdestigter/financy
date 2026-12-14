@@ -149,3 +149,18 @@ struct AssistantCloseChecks {
         }
     }
 }
+
+extension AssistantCloseChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("listsChoicesWithoutTo", { AssistantCloseChecks().listsChoicesWithoutTo() }),
+            ("leftoverToNextMonth", { try AssistantCloseChecks().leftoverToNextMonth() }),
+            ("leftoverToPot", { try AssistantCloseChecks().leftoverToPot() }),
+            ("overspentCoveredByNextMonth", { try AssistantCloseChecks().overspentCoveredByNextMonth() }),
+            ("cushion", { try AssistantCloseChecks().cushion() }),
+            ("sharedPotNames", { try AssistantCloseChecks().sharedPotNames() }),
+            ("undoTakesItBack", { try AssistantCloseChecks().undoTakesItBack() }),
+            ("refusals", { try AssistantCloseChecks().refusals() }),
+        ]
+    }
+}

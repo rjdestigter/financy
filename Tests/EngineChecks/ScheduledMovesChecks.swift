@@ -527,3 +527,25 @@ struct ScheduledMovesChecks {
         expect(without != nil && with == without, "TFSA on \(end): \(String(describing: without)) without it, \(String(describing: with)) with it")
     }
 }
+
+extension ScheduledMovesChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("gapsAndFixes", { ScheduledMovesChecks().gapsAndFixes() }),
+            ("asNeeded", { ScheduledMovesChecks().asNeeded() }),
+            ("playing", { ScheduledMovesChecks().playing() }),
+            ("changingAnAnswer", { ScheduledMovesChecks().changingAnAnswer() }),
+            ("wholeBalance", { ScheduledMovesChecks().wholeBalance() }),
+            ("emptiedOnItsDay", { ScheduledMovesChecks().emptiedOnItsDay() }),
+            ("workingYearTax", { ScheduledMovesChecks().workingYearTax() }),
+            ("skippedWholeBalance", { ScheduledMovesChecks().skippedWholeBalance() }),
+            ("skippedAsNeeded", { ScheduledMovesChecks().skippedAsNeeded() }),
+            ("topUpSeesTaxHeldBack", { ScheduledMovesChecks().topUpSeesTaxHeldBack() }),
+            ("topUpUsesTheMinimum", { ScheduledMovesChecks().topUpUsesTheMinimum() }),
+            ("ownWithdrawalsPastTheEnd", { ScheduledMovesChecks().ownWithdrawalsPastTheEnd() }),
+            ("yourAsNeededTransferStays", { ScheduledMovesChecks().yourAsNeededTransferStays() }),
+            ("clearingLetsTiesGo", { ScheduledMovesChecks().clearingLetsTiesGo() }),
+            ("asNeededWithoutAPlanMovesNothing", { ScheduledMovesChecks().asNeededWithoutAPlanMovesNothing() }),
+        ]
+    }
+}

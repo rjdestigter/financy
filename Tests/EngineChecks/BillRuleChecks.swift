@@ -118,3 +118,14 @@ struct BillRuleChecks {
         expect(AppData.rematchReach == ProjectionEngine.matchWindowDays + 10, "\(AppData.rematchReach)")
     }
 }
+
+extension BillRuleChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("taxRateAsBefore", { BillRuleChecks().taxRateAsBefore() }),
+            ("reviewAsBefore", { BillRuleChecks().reviewAsBefore() }),
+            ("sameUseAsBefore", { try BillRuleChecks().sameUseAsBefore() }),
+            ("rematchReachAsBefore", { BillRuleChecks().rematchReachAsBefore() }),
+        ]
+    }
+}

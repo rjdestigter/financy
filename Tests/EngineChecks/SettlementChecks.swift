@@ -803,3 +803,31 @@ struct SettlementChecks {
         return nil
     }
 }
+
+extension SettlementChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("turnsCloseUp", { SettlementChecks().turnsCloseUp() }),
+            ("turnsAreAlike", { SettlementChecks().turnsAreAlike() }),
+            ("mortgageCountsItsOwn", { SettlementChecks().mortgageCountsItsOwn() }),
+            ("paymentBeatsSkip", { SettlementChecks().paymentBeatsSkip() }),
+            ("skipsUpToWhatsLeft", { SettlementChecks().skipsUpToWhatsLeft() }),
+            ("dayTransfersGoByDate", { SettlementChecks().dayTransfersGoByDate() }),
+            ("importSeesPastTypedIn", { SettlementChecks().importSeesPastTypedIn() }),
+            ("rowReplacesTypedIn", { SettlementChecks().rowReplacesTypedIn() }),
+            ("workedOutItemsHaveNoKey", { SettlementChecks().workedOutItemsHaveNoKey() }),
+            ("marksAreByDate", { SettlementChecks().marksAreByDate() }),
+            ("deletedStaysDeleted", { SettlementChecks().deletedStaysDeleted() }),
+            ("orderOfTests", { SettlementChecks().orderOfTests() }),
+            ("skipThenPutBack", { SettlementChecks().skipThenPutBack() }),
+            ("markPaidThenDelete", { SettlementChecks().markPaidThenDelete() }),
+            ("importTwice", { SettlementChecks().importTwice() }),
+            ("importEitherOrder", { SettlementChecks().importEitherOrder() }),
+            ("sumOfAccounts", { SettlementChecks().sumOfAccounts() }),
+            ("replay1", { SettlementChecks().replay(part: 1) }),
+            ("replay2", { SettlementChecks().replay(part: 2) }),
+            ("replay3", { SettlementChecks().replay(part: 3) }),
+            ("replay4", { SettlementChecks().replay(part: 4) }),
+        ]
+    }
+}

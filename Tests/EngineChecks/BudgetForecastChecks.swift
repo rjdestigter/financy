@@ -275,3 +275,22 @@ struct BudgetForecastChecks {
         }
     }
 }
+
+extension BudgetForecastChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("followsThePlan", { BudgetForecastChecks().followsThePlan() }),
+            ("atYourPace", { BudgetForecastChecks().atYourPace() }),
+            ("cashCheck", { BudgetForecastChecks().cashCheck() }),
+            ("planEffect", { BudgetForecastChecks().planEffect() }),
+            ("eachMonthsOwnPlans", { BudgetForecastChecks().eachMonthsOwnPlans() }),
+            ("shortForecast", { BudgetForecastChecks().shortForecast() }),
+            ("cashCheckCauses", { BudgetForecastChecks().cashCheckCauses() }),
+            ("planLessAddsUp", { BudgetForecastChecks().planLessAddsUp() }),
+            ("planLessAfterCovering", { BudgetForecastChecks().planLessAfterCovering() }),
+            ("cashCheckAfterCovering", { BudgetForecastChecks().cashCheckAfterCovering() }),
+            ("lastDayOfMonth", { BudgetForecastChecks().lastDayOfMonth() }),
+            ("oneTimeEstimatesStay", { BudgetForecastChecks().oneTimeEstimatesStay() }),
+        ]
+    }
+}

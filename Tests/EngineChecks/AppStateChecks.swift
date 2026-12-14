@@ -91,3 +91,14 @@ func statesReport() {
     let json = (try? JSONSerialization.data(withJSONObject: list, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data()
     print(String(decoding: json, as: UTF8.self))
 }
+
+extension AppStateChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("namesAreKnown", { AppStateChecks().namesAreKnown() }),
+            ("everyStateHolds", { try AppStateChecks().everyStateHolds() }),
+            ("eachIsWhatItSays", { AppStateChecks().eachIsWhatItSays() }),
+            ("documented", { try AppStateChecks().documented() }),
+        ]
+    }
+}

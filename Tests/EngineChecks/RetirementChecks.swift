@@ -341,3 +341,21 @@ func auditReport(_ path: String) {
 
 }
 
+
+extension RetirementTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("governmentPensions", { RetirementTests().governmentPensions() }),
+            ("demoPlan", { RetirementTests().demoPlan() }),
+            ("followsRecurringItems", { RetirementTests().followsRecurringItems() }),
+            ("payrollRRSPFromPay", { RetirementTests().payrollRRSPFromPay() }),
+            ("skippedPayAddsNoRRSP", { RetirementTests().skippedPayAddsNoRRSP() }),
+            ("yearlyRaises", { RetirementTests().yearlyRaises() }),
+            ("homeSale", { RetirementTests().homeSale() }),
+            ("partlyIndexedPension", { RetirementTests().partlyIndexedPension() }),
+            ("flatPension", { RetirementTests().flatPension() }),
+            ("planIncomeNames", { RetirementTests().planIncomeNames() }),
+            ("savesAndLoads", { try RetirementTests().savesAndLoads() }),
+        ]
+    }
+}

@@ -484,3 +484,26 @@ struct WealthsimpleSyncChecks {
 
 /// Carries a result out of `WealthsimpleSyncChecks.wait`, which reads it only after the work signals it's done.
 final class WaitBox<T>: @unchecked Sendable { var value: T? }
+
+extension WealthsimpleSyncChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("pendingWaitsThenComesInOnce", { WealthsimpleSyncChecks().pendingWaitsThenComesInOnce() }),
+            ("cancelledOrRejectedDropped", { WealthsimpleSyncChecks().cancelledOrRejectedDropped() }),
+            ("conversionsAndOtherCurrenciesLeftOut", { WealthsimpleSyncChecks().conversionsAndOtherCurrenciesLeftOut() }),
+            ("moveBetweenLinkedAccountsIsATransferOnBothSides", { WealthsimpleSyncChecks().moveBetweenLinkedAccountsIsATransferOnBothSides() }),
+            ("movesBetweenRRSPsOrTFSAsAreNotContributions", { WealthsimpleSyncChecks().movesBetweenRRSPsOrTFSAsAreNotContributions() }),
+            ("groupRRSPAndEmployerDepositsDontCount", { WealthsimpleSyncChecks().groupRRSPAndEmployerDepositsDontCount() }),
+            ("thisYearFromJanuaryFirst", { WealthsimpleSyncChecks().thisYearFromJanuaryFirst() }),
+            ("tfsaInAndOut", { WealthsimpleSyncChecks().tfsaInAndOut() }),
+            ("rrspByCalendarYear", { try WealthsimpleSyncChecks().rrspByCalendarYear() }),
+            ("lastYearUpdatesUntilApril", { WealthsimpleSyncChecks().lastYearUpdatesUntilApril() }),
+            ("closedAccountStillCounts", { WealthsimpleSyncChecks().closedAccountStillCounts() }),
+            ("closedEmployerRRSPIsThroughPayroll", { WealthsimpleSyncChecks().closedEmployerRRSPIsThroughPayroll() }),
+            ("cardInCreditKeepsItsSign", { WealthsimpleSyncChecks().cardInCreditKeepsItsSign() }),
+            ("pendingDoesntCountYet", { WealthsimpleSyncChecks().pendingDoesntCountYet() }),
+            ("fhsaToRRSPIsNotAContribution", { WealthsimpleSyncChecks().fhsaToRRSPIsNotAContribution() }),
+            ("seenAccountsAreOptional", { try WealthsimpleSyncChecks().seenAccountsAreOptional() }),
+        ]
+    }
+}

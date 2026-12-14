@@ -230,3 +230,18 @@ struct ConnectChecks {
         expect(saves == 3 && read() == pretty + "\n\n\n" && listing() == ["config.before-financy-2026-12-07.json", "config.json"], "theirs stands, and no half-written file is left: \(listing())")
     }
 }
+
+extension ConnectChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("makesTheFile", { try ConnectChecks().makesTheFile() }),
+            ("addsToTheList", { try ConnectChecks().addsToTheList() }),
+            ("keepsTheLayout", { try ConnectChecks().keepsTheLayout() }),
+            ("pointsAnOlderEntryHere", { try ConnectChecks().pointsAnOlderEntryHere() }),
+            ("leavesWhatItCantRead", { ConnectChecks().leavesWhatItCantRead() }),
+            ("writtenOut", { try ConnectChecks().writtenOut() }),
+            ("onDisk", { try ConnectChecks().onDisk() }),
+            ("changedUnderneath", { try ConnectChecks().changedUnderneath() }),
+        ]
+    }
+}

@@ -177,3 +177,16 @@ struct PlanPlayChecks {
         }
     }
 }
+
+extension PlanPlayChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("previewsWorkOnACopy", { PlanPlayChecks().previewsWorkOnACopy() }),
+            ("pickingAppliesWhatWasPreviewed", { PlanPlayChecks().pickingAppliesWhatWasPreviewed() }),
+            ("answerRestInTheScenarioOnScreen", { PlanPlayChecks().answerRestInTheScenarioOnScreen() }),
+            ("removedTransfersLoseTheirMatches", { PlanPlayChecks().removedTransfersLoseTheirMatches() }),
+            ("removingTransfersKeepsEveryPayment", { PlanPlayChecks().removingTransfersKeepsEveryPayment() }),
+            ("startOverKeepsYourAsNeededTransfer", { PlanPlayChecks().startOverKeepsYourAsNeededTransfer() }),
+        ]
+    }
+}

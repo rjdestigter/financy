@@ -183,3 +183,19 @@ struct EditTransactionChecks {
         expect(refusal(reading, ["id": split, "newAmount": 30.0])?.contains("$40.00") == true, "lines' total told with reading on")
     }
 }
+
+extension EditTransactionChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("typedInAmount", { try EditTransactionChecks().typedInAmount() }),
+            ("typedInDateAccountPayee", { try EditTransactionChecks().typedInDateAccountPayee() }),
+            ("typedInTransferAndBack", { try EditTransactionChecks().typedInTransferAndBack() }),
+            ("typedInIncomeFromAccount", { try EditTransactionChecks().typedInIncomeFromAccount() }),
+            ("automaticNoteGoes", { try EditTransactionChecks().automaticNoteGoes() }),
+            ("importedKeepsTheBanks", { try EditTransactionChecks().importedKeepsTheBanks() }),
+            ("sameTwice", { try EditTransactionChecks().sameTwice() }),
+            ("undoTakesItBack", { try EditTransactionChecks().undoTakesItBack() }),
+            ("refusals", { try EditTransactionChecks().refusals() }),
+        ]
+    }
+}

@@ -281,3 +281,25 @@ struct RaiseChecks {
         }
     }
 }
+
+extension RaiseChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("recordsOnlyAfterTheStatements", { RaiseChecks().recordsOnlyAfterTheStatements() }),
+            ("forecastFromTheRaise", { RaiseChecks().forecastFromTheRaise() }),
+            ("statementsTakeOver", { try RaiseChecks().statementsTakeOver() }),
+            ("grossSetKeepsRaises", { RaiseChecks().grossSetKeepsRaises() }),
+            ("sameGrossTakesOver", { try RaiseChecks().sameGrossTakesOver() }),
+            ("statementStepsDontHoldRaises", { try RaiseChecks().statementStepsDontHoldRaises() }),
+            ("needsASalary", { RaiseChecks().needsASalary() }),
+            ("firstStatementReplacesTheGrossSet", { try RaiseChecks().firstStatementReplacesTheGrossSet() }),
+            ("notWhereABonusWas", { try RaiseChecks().notWhereABonusWas() }),
+            ("bonusAfterARaise", { try RaiseChecks().bonusAfterARaise() }),
+            ("statementStepUnderARaise", { try RaiseChecks().statementStepUnderARaise() }),
+            ("replacedRaiseIsSaid", { try RaiseChecks().replacedRaiseIsSaid() }),
+            ("onlyRecordedRaisesAreSaid", { try RaiseChecks().onlyRecordedRaisesAreSaid() }),
+            ("hugeYearlyRaiseStops", { RaiseChecks().hugeYearlyRaiseStops() }),
+            ("raisedStaysInRange", { RaiseChecks().raisedStaysInRange() }),
+        ]
+    }
+}
