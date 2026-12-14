@@ -23,7 +23,7 @@ export default defineConfig({
 				{ label: 'Start here', items: ['getting-started', 'where-it-works'] },
 				{
 					label: 'Using Financy',
-					items: ['day-to-day', 'bills-and-pay', 'mortgage-and-retirement', 'ai-assistants', 'your-data'],
+					items: ['day-to-day', 'budget', 'bills-and-pay', 'mortgage-and-retirement', 'ai-assistants', 'your-data'],
 				},
 				{
 					label: 'For developers',
