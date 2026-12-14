@@ -60,7 +60,7 @@ struct DailyForecast {
         let plan: RetirementPlan?
         let scenario: RateScenario
         let accounts: [UUID: Account]
-        let skips: ForecastSkips
+        let skips: Settlements
         let mortgage: MortgageProjection?
         let list: [Account]
         let slot: [UUID: Int]
@@ -84,7 +84,7 @@ struct DailyForecast {
         let otherIncome: UUID?
 
         init(data: AppData, today: Day, through: Day, nDays: Int, plan: RetirementPlan?, scenario: RateScenario,
-             accounts: [UUID: Account], skips: ForecastSkips, mortgage: MortgageProjection?, list: [Account], slot: [UUID: Int],
+             accounts: [UUID: Account], skips: Settlements, mortgage: MortgageProjection?, list: [Account], slot: [UUID: Int],
              sale: (date: Day, sale: HomeSale)?, saleIndex: Int?, saleInto: UUID?, saleSlot: Int?, homeSlot: Int?, intoSlot: Int?,
              otherwise: Int?,
              rate: [Double], needs: [Need], wholes: [Need], spendable: [Int], minimums: [(k: Int, from: Int)], maximums: [Int],
@@ -216,7 +216,7 @@ struct DailyForecast {
 
     /// `given`: the first year's income for GIS, from a longer forecast, when this one ends before next year does.
     init(_ data: AppData, today: Day, through: Day, plan: RetirementPlan?, scenario: RateScenario, calendar cal: BusinessCalendar,
-         accounts: [UUID: Account], skips: ForecastSkips, mortgage: MortgageProjection?, sale: (date: Day, sale: HomeSale)?,
+         accounts: [UUID: Account], skips: Settlements, mortgage: MortgageProjection?, sale: (date: Day, sale: HomeSale)?,
          items: [ProjectedItem], leaving: Leaving, start: [UUID: Cents], state r: RetirementForecastState, firstTest given: TestIncome?) {
         let nDays = today.days(until: through)
         let list = data.accounts.filter { $0.kind != .mortgage }
@@ -519,7 +519,7 @@ struct DailyForecast {
     /// is listed with what it would move, and the money stays where it is. Gives what left the account.
     mutating func move(_ wanted: Cents, by n: Need, on d: Day, nominal: Day, detail: (_ gross: Cents) -> String) -> Cents {
         let list = s.list
-        let a = list[n.from], id = "\(n.rule.id)|\(nominal)", isSkipped = s.skips.skips(n.rule.id, on: nominal)
+        let a = list[n.from], id = "\(n.rule.id)|\(nominal)", isSkipped = s.skips.isSkipped(n.rule.id, on: nominal)
         var after = bal, out = r.out
         let taken = s.pass(wanted, from: n.from, to: n.to, &after, &out, year: d.year).taken
         guard taken.gross > 0 else { return 0 }
@@ -568,7 +568,7 @@ struct DailyForecast {
                 count(s.pass(item: it, counted: leaving.announced[x] ?? 0, &bal, &r.out, year: d.year), from: s.slot[it.accountID]!, on: d)
             }
             for n in s.wholes where bal[n.from] > 0 {
-                guard let nominal = n.days[j], !s.skips.skips(n.rule.id, on: nominal) else { continue }
+                guard let nominal = n.days[j], !s.skips.isSkipped(n.rule.id, on: nominal) else { continue }
                 count(s.pass(bal[n.from], from: n.from, to: n.to, &bal, &r.out, year: d.year), from: n.from, on: d)
             }
             if s.intoSlot != nil {

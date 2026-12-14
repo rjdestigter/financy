@@ -1,40 +1,14 @@
 import Foundation
 
-/// What's already happened to scheduled occurrences: recorded from imported transactions, or skipped.
-struct ForecastSkips {
-    /// Occurrences already fulfilled by imported transactions.
-    let fulfilled: TakenOccurrences
-    /// Skipped occurrences. They come after those on the same date that are already recorded.
-    let keys: Set<String>
-    /// Transfers worked out on their day move once a day, so for those a date is skipped or it isn't.
-    private let dates: Set<String>
-
-    init(_ data: AppData) {
-        fulfilled = TakenOccurrences(data.transactions)
-        var settled = fulfilled, keys = Set<String>(), dates = Set<String>()
-        for r in data.rules {
-            for due in r.skipped ?? [] {
-                keys.insert(settled.take(r.id, due))
-                dates.insert("\(r.id)|\(due)")
-            }
-        }
-        self.keys = keys
-        self.dates = dates
-    }
-
-    /// Whether a transfer worked out on its day is skipped on its due date.
-    func skips(_ rule: UUID, on nominal: Day) -> Bool { dates.contains("\(rule)|\(nominal)") }
-}
-
 /// The forecast's scheduled items, before anything that's only known on its day, and the ones you skipped.
 struct ScheduledItems {
-    let skips: ForecastSkips
+    let skips: Settlements
     let accounts: [UUID: Account]
     let today: Day
     var items: [ProjectedItem] = []
     var skipped: [ProjectedItem] = []
 
-    init(skips: ForecastSkips, accounts: [UUID: Account], today: Day) {
+    init(skips: Settlements, accounts: [UUID: Account], today: Day) {
         self.skips = skips
         self.accounts = accounts
         self.today = today
@@ -49,13 +23,13 @@ struct ScheduledItems {
                       amount: Cents, to: UUID?, category: UUID?, estimate: Bool, transfer: Bool,
                       lines: [LineItem]? = nil, billID: UUID? = nil) {
         let id = "\(key)|\(o.key)"
-        guard !skips.fulfilled.contains(id) else { return }
+        guard !skips.isMatched(id) else { return }
         // A balance "as of" a date already includes everything up to that date.
         if let a = accounts[account], o.actual <= a.balanceDate { return }
         let late = o.actual < today
         if late && estimate { return }
         let date = late ? today : o.actual
-        let skip = skips.keys.contains(id)
+        let skip = skips.isSkipped(id)
         if skip && late { return }
         let item = ProjectedItem(id: id, date: date, nominal: o.nominal, name: name, detail: detail,
                                  accountID: account, amount: amount, toAccountID: to, categoryID: category,
@@ -121,7 +95,7 @@ enum RuleForecast {
                     let into = p.pay.total(.rrsp) + p.pay.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
                     let payKey = "\(r.id)|\(o.key)"
                     if let a = payrollRRSP, into > 0, o.actual > a.balanceDate, o.actual >= today,
-                       !s.skips.fulfilled.contains(payKey), !s.skips.keys.contains(payKey) {
+                       !s.skips.isMatched(payKey), !s.skips.isSkipped(payKey) {
                         s.items.append(ProjectedItem(id: "\(rrspID)|\(o.key)", date: o.actual, nominal: o.nominal,
                                                      name: "Payroll RRSP contribution", detail: "Yours and your employer's, from each pay",
                                                      accountID: a.id, amount: into, toAccountID: nil,
@@ -135,7 +109,7 @@ enum RuleForecast {
                 if o.actual > through {
                     // Past the end: only counted toward the year's minimum.
                     let id = "\(r.id)|\(o.key)"
-                    if amt > 0, !s.skips.fulfilled.contains(id), !s.skips.keys.contains(id) {
+                    if amt > 0, !s.skips.isMatched(id), !s.skips.isSkipped(id) {
                         later.append(LaterWithdrawal(from: r.accountID, to: r.direction == .transfer ? r.toAccountID : nil,
                                                      on: o.actual, gross: amt))
                     }

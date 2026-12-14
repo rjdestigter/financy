@@ -96,7 +96,7 @@ struct VaryingBillChecks {
         h.data.rules.append(allowance)
         for month in 9...11 {
             var t = Transaction(accountID: h.chequing, date: Day(2026, month, 1), payee: "CORNER BISTRO", amount: -19_000)
-            t.ruleID = allowance.id; t.fulfills = Day(2026, month, 1)
+            t.settle(.init(key: allowance.id, nominal: Day(2026, month, 1)))
             h.data.transactions.append(t)
         }
         h.data.version = 3

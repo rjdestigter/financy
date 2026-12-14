@@ -216,7 +216,7 @@ struct ScheduleChangeChecks {
         var d = AppData(accounts: [c], rules: [p])
         let dec15 = Day(2026, 12, 15)
         markPaid(&d, rule: p.id, nominal: dec15, today: dec15)
-        d.rules[0].skipped = [dec15]
+        Manual.skip(rule: p.id, nominal: dec15, in: &d)
         return (d, c.id, p.id)
     }
 }

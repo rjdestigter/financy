@@ -102,7 +102,7 @@ struct PayeeRuleChecks {
     /// rule has a new name for the payee: only an import uses that.
     func filingChangesNothingElse() {
         var t = bought("BAKERY 12")
-        t.memo = "cake"; t.ruleID = UUID(); t.fulfills = Day(2026, 12, 4); t.bankBalance = 50_000; t.importHash = "a|1"
+        t.memo = "cake"; t.settle(.init(key: UUID(), nominal: Day(2026, 12, 4))); t.bankBalance = 50_000; t.importHash = "a|1"
         t.lines = [LineItem(name: "Cake", amount: 1_500, categoryID: hardware)]
         var d = household([PayeeRule(contains: ["bakery"], categoryID: groceries, renameTo: "The bakery")], [t])
         let filed = d.fileWaiting()

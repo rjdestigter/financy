@@ -466,7 +466,7 @@ struct SettlementChecks {
         var (d, _, rule) = internet()
         d.rules[0].autoRecordFrom = Day(2026, 1, 1)
         let old = (1...60).map { Day(2021, 1, 1).adding(days: $0 * 30) }
-        d.rules[0].autoRecorded = old
+        for day in old { d.noteRecordedByApp(rule: rule, nominal: day) }
         let done = Manual.autoRecord(in: &d, projection: forecast(d, due), today: due, now: Self.at)
         let marks = d.rule(rule)?.autoRecorded ?? []
         expect(done.count == 1 && marks.count == 60 && marks.last == due && !marks.contains(old[0]) && marks.first == old[1],
@@ -475,7 +475,7 @@ struct SettlementChecks {
         var (s, _, sitter) = self.sitter()
         let twice = Day(2027, 4, 30)
         s.rules[0].autoRecordFrom = Day(2027, 4, 1)
-        s.rules[0].autoRecorded = [twice]
+        s.noteRecordedByApp(rule: sitter, nominal: twice)
         expect(Manual.autoRecord(in: &s, projection: forecast(s, twice), today: twice, now: Self.at).isEmpty, "a marked date records neither")
         expect(forecast(s, twice).items.filter { $0.source == .rule(sitter) && $0.nominal == twice }.count == 2, "and both are still expected")
     }
@@ -523,7 +523,7 @@ struct SettlementChecks {
                     // Matched is out, whatever else holds.
                     var paid = d
                     var t = Transaction(accountID: d.accounts[0].id, date: due, payee: "Internet", amount: -9_000)
-                    t.ruleID = rule; t.fulfills = due
+                    t.settle(.init(key: rule, nominal: due))
                     paid.transactions = [t]
                     let after = forecast(paid, today)
                     expect(!(after.items + after.skipped).contains { $0.source == .rule(rule) && $0.nominal == due }, "\(kind), \(late): matched")
@@ -802,6 +802,52 @@ struct SettlementChecks {
         }
         return nil
     }
+
+    // MARK: - 3. One reader
+
+    /// Every place gets one answer from `Settlements`, on each household as it is, with two items paid and with two
+    /// skipped. For each payment around today: the forecast leaves a matched one out and lists only a skipped one as
+    /// skipped; the count of matches is the transactions that stand for it; a skip goes on only as far as it has room.
+    func everyPlaceAgrees() {
+        for (name, base, today) in households() {
+            let all = tries(base, today)
+            var paid = base, skipped = base
+            for it in all.prefix(2) { markPaid(it, &paid, today: today) }
+            for it in all.dropFirst(2).prefix(2) {
+                if case .rule(let id) = it.source { Manual.skip(rule: id, nominal: it.nominal, in: &skipped) }
+            }
+            for (state, d) in [("as it is", base), ("two paid", paid), ("two skipped", skipped)] {
+                let s = d.settlements, p = forecast(d, today)
+                let cal = BusinessCalendar(years: (today.year - 1)...(today.year + 1), settings: d.settings)
+                var checked = 0
+                // As-needed and whole-balance transfers go by the day, not by match (rule 6).
+                for r in d.rules where r.isActive && r.asNeeded != true && r.wholeBalance != true {
+                    let dates = r.schedule.occurrences(from: today.adding(days: -6), through: today.adding(days: 60), calendar: cal)
+                    for o in dates {
+                        let here = "\(name), \(state): \(r.name) \(o.nominal) payment \(o.turn)"
+                        func mine(_ it: ProjectedItem) -> Bool {
+                            it.source == .rule(r.id) && it.nominal == o.nominal && turn(it) == o.turn && !it.id.hasPrefix("payrollRRSP")
+                        }
+                        let expected = p.items.contains(where: mine), listed = p.skipped.contains(where: mine)
+                        if s.isMatched(r.id, o) { expect(!expected && !listed, "\(here): matched, so the forecast leaves it out") }
+                        if listed { expect(s.isSkipped(r.id, o) && !s.isMatched(r.id, o), "\(here): listed as skipped") }
+                        let standFor = d.transactions.filter { $0.ruleID == r.id && $0.fulfills == o.nominal }.count
+                        expect(s.matches(r.id, on: o.nominal) == standFor, "\(here): \(s.matches(r.id, on: o.nominal)) matches, not \(standFor)")
+                        // Skipping it once more adds a skip only while the date has a payment no transaction stands for.
+                        var x = d
+                        let onDate = dates.filter { $0.nominal == o.nominal }.count
+                        let before = (d.rule(r.id)?.skipped ?? []).filter { $0 == o.nominal }.count
+                        Manual.skip(rule: r.id, nominal: o.nominal, in: &x)
+                        let after = (x.rule(r.id)?.skipped ?? []).filter { $0 == o.nominal }.count
+                        let room = max(1, onDate - s.matches(r.id, on: o.nominal))
+                        expect(after == (before < room ? before + 1 : before), "\(here): \(before) skips, then \(after), room for \(room)")
+                        checked += 1
+                    }
+                }
+                expect(checked > 0, "\(name), \(state): has payments to check")
+            }
+        }
+    }
 }
 
 extension SettlementChecks: CheckList {
@@ -828,6 +874,7 @@ extension SettlementChecks: CheckList {
             ("replay2", { SettlementChecks().replay(part: 2) }),
             ("replay3", { SettlementChecks().replay(part: 3) }),
             ("replay4", { SettlementChecks().replay(part: 4) }),
+            ("everyPlaceAgrees", { SettlementChecks().everyPlaceAgrees() }),
         ]
     }
 }

@@ -198,7 +198,7 @@ public enum ProjectionEngine {
                             trim: Bool = false, firstTest given: [(net: Double, pay: Double)]? = nil) -> Projection {
         let cal = BusinessCalendar(years: (today.year - 1)...(through.year + 31), settings: data.settings)
         let accounts = Dictionary(uniqueKeysWithValues: data.accounts.map { ($0.id, $0) })
-        let skips = ForecastSkips(data)
+        let skips = data.settlements
         var scheduled = ScheduledItems(skips: skips, accounts: accounts, today: today)
 
         // The retirement plan: CPP, OAS and pensions by age, and selling the home. Every recurring item runs by its own

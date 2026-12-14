@@ -42,7 +42,7 @@ struct RegularItemChecks {
         data.rules = []
         data.mortgage = nil
         for i in data.transactions.indices {
-            data.transactions[i].ruleID = nil; data.transactions[i].fulfills = nil
+            data.transactions[i].settle(nil)
             data.transactions[i].isTransfer = false; data.transactions[i].categoryID = nil
         }
         let items = RegularItems.find(in: data)

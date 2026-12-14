@@ -55,7 +55,7 @@ public enum Manual {
         main.recordedAt = recordedAt
         if e.kind != .transfer && !e.lines.isEmpty { main.lines = e.lines }
         if let f = e.fulfils {
-            main.ruleID = f.key; main.fulfills = f.nominal
+            main.settle(f)
         } else {
             let cal = BusinessCalendar(years: (e.date.year - 1)...(e.date.year + 1), settings: data.settings)
             Importer.match(&main, in: data, calendar: cal, already: data.transactions)
@@ -149,8 +149,8 @@ public enum Manual {
     public static func autoRecord(in data: inout AppData, projection p: Projection, today: Day, now: Date = Date()) -> [ProjectedItem] {
         var done: [ProjectedItem] = []
         // Payments due on the same date are recorded together, so what's been recorded is taken from before this run.
-        let recorded = Dictionary(data.rules.map { ($0.id, Set($0.autoRecorded ?? [])) }, uniquingKeysWith: { a, _ in a })
-        let taken = TakenOccurrences(data.transactions)
+        let recorded = Dictionary(data.rules.map { ($0.id, $0.recordedByApp) }, uniquingKeysWith: { a, _ in a })
+        let taken = Settlements(data.transactions)
         // The RRSP contribution that comes off a pay isn't a payment of its own: recording it would count as the pay.
         for it in p.items where it.date <= today && !it.comesWithPay {
             guard case .rule(let id) = it.source, let i = data.rules.firstIndex(where: { $0.id == id }) else { continue }
@@ -159,7 +159,7 @@ public enum Manual {
                   recorded[id]?.contains(it.nominal) != true else { continue }
             // A transfer worked out on its day (as needed, or all that's there) is in the forecast without being checked
             // against what's recorded already, or against a balance as of that day or later, which has it.
-            guard !taken.contains(it.id) else { continue }
+            guard !taken.isMatched(it.id) else { continue }
             if !it.isLate, let a = data.account(it.accountID), a.balanceDate >= it.date { continue }
             let kind: Kind = it.toAccountID != nil ? .transfer : it.amount > 0 ? .income : .spending
             let ids = record(Entry(kind: kind, accountID: it.accountID, toAccountID: it.toAccountID, amount: abs(it.amount),
@@ -174,8 +174,7 @@ public enum Manual {
                     data.transactions[k].recordedAt = nil
                 }
             }
-            // Only recent dates matter; keep the list short.
-            data.rules[i].autoRecorded = Array(Set((r.autoRecorded ?? []) + [it.nominal]).sorted().suffix(60))
+            data.noteRecordedByApp(rule: id, nominal: it.nominal)
             done.append(it)
         }
         return done
@@ -220,7 +219,7 @@ public enum Manual {
         guard let i = data.rules.firstIndex(where: { $0.id == rule }) else { return }
         var s = data.rules[i].skipped ?? []
         if s.filter({ $0 == nominal }).count < max(1, unrecorded(data.rules[i], nominal, data)) { s.append(nominal); s.sort() }
-        data.rules[i].skipped = s
+        data.rules[i].setSkipped(s)
     }
 
     /// Puts back a skipped payment due on `nominal`: one of them, when two on that date are skipped.
@@ -229,14 +228,14 @@ public enum Manual {
         // A skip the schedule has no payment left for, since the item was changed or the payment recorded, goes too.
         let left = min(s.filter { $0 == nominal }.count, unrecorded(data.rules[i], nominal, data)) - 1
         let kept = (s.filter { $0 != nominal } + Array(repeating: nominal, count: max(0, left))).sorted()
-        data.rules[i].skipped = kept.isEmpty ? nil : kept
+        data.rules[i].setSkipped(kept.isEmpty ? nil : kept)
     }
 
     /// How many payments the item has on a scheduled date that no transaction stands for.
     private static func unrecorded(_ r: RecurringRule, _ nominal: Day, _ data: AppData) -> Int {
         let cal = BusinessCalendar(years: (nominal.year - 1)...(nominal.year + 1), settings: data.settings)
         return r.schedule.payments(on: nominal, calendar: cal)
-            - data.transactions.filter { $0.ruleID == r.id && $0.fulfills == nominal }.count
+            - Settlements(data.transactions).matches(r.id, on: nominal)
     }
 
     static func defaultPayee(_ e: Entry, _ data: AppData) -> String {

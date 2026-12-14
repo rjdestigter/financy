@@ -84,7 +84,7 @@ extension AppData {
         let r = rules[i]
         let gap = max(old.periodDays, new.periodDays)
         let from = today.adding(days: -(ProjectionEngine.matchWindowDays + max(old.windowDays, new.windowDays)))
-        // Each payment dealt with, in the order `TakenOccurrences` gives them turns: matches in file order, then skips.
+        // Each payment dealt with, in the order `Settlements` gives them turns: matches in file order, then skips.
         enum Ref { case transaction(Int), skip }
         var refs: [(ref: Ref, date: Day)] = transactions.indices.compactMap { k in
             guard transactions[k].ruleID == r.id, let f = transactions[k].fulfills, f >= from else { return nil }
@@ -138,7 +138,7 @@ extension AppData {
         for (k, ref) in refs.enumerated() {
             let to = moved.first { $0.k == k }?.to ?? ref.date
             switch ref.ref {
-            case .transaction(let t): transactions[t].fulfills = to
+            case .transaction(let t): transactions[t].settle(.init(key: r.id, nominal: to))
             case .skip: skips.append(to)
             }
             if to == ref.date { stayed.insert(to) } else if wasAuto.contains(ref.date) { auto.insert(to) }
@@ -146,8 +146,8 @@ extension AppData {
         for (d, n) in autoMoves { auto.insert(n); auto.remove(d) }
         // Recorded by the app on a date the new schedule doesn't have, and nothing left there: it went with its payment.
         for m in moved where !newDates.contains(refs[m.k].date) && !stayed.contains(refs[m.k].date) { auto.remove(refs[m.k].date) }
-        rules[i].skipped = r.skipped == nil ? nil : skips.sorted()
-        rules[i].autoRecorded = r.autoRecorded == nil ? nil : auto.sorted()
+        rules[i].setSkipped(r.skipped == nil ? nil : skips.sorted())
+        rules[i].setRecordedByApp(r.autoRecorded == nil ? nil : auto.sorted())
         return moved.map { k, to in
             let ref = refs[k]
             if case .transaction = ref.ref { return SettledMove(kind: .recorded, from: ref.date, to: to) }

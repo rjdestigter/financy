@@ -199,7 +199,7 @@ public enum RegularItems {
     /// direction, its text, its amount) and falls on one of the item's dates that nothing else has taken. So one
     /// of two subscriptions from the same company, scheduled, doesn't speak for the other's payments.
     static func spokenFor(in data: AppData, calendar: BusinessCalendar) -> Set<UUID> {
-        let open = data.transactions.filter { $0.ruleID == nil && $0.amount != 0 }
+        let open = data.transactions.filter { !$0.isLinked && $0.amount != 0 }
         guard let low = open.map(\.date).min(), let high = open.map(\.date).max() else { return [] }
         let window = ProjectionEngine.matchWindowDays
         var out = Set<UUID>()
@@ -222,9 +222,9 @@ public enum RegularItems {
                 }
                 schedule.start = low
             }
-            let taken = TakenOccurrences(data.transactions)
+            let taken = Settlements(data.transactions)
             let expected = schedule.occurrences(from: low.adding(days: -window), through: high.adding(days: window), calendar: calendar)
-                .filter { !taken.contains(rule.id, $0) }
+                .filter { !taken.isMatched(rule.id, $0) }
             var free = [Bool](repeating: true, count: expected.count)
             // As near as a statement's row has to be to match: roughly when the amount varies, closely otherwise.
             let loose: Bool = rule.matchesRoughly

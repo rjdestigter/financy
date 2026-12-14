@@ -413,10 +413,9 @@ extension AppData {
         let cal = BusinessCalendar(years: (bill.date.year - 1)...(bill.date.year + 1), settings: settings)
         guard let nominal = r.billsByPayment(calendar: cal).first(where: { $0.value.id == billID })?.key else { return nil }
         var linked = false
-        var found = transactions.firstIndex(where: { $0.ruleID == rule && $0.fulfills == nominal && !$0.isTransfer })
+        var found = transactions.firstIndex(where: { $0.settles(rule, on: nominal) && !$0.isTransfer })
         if found == nil, let k = unmatchedPayment(of: r, due: nominal, calendar: cal) {
-            transactions[k].ruleID = rule
-            transactions[k].fulfills = nominal
+            transactions[k].settle(.init(key: rule, nominal: nominal))
             if transactions[k].categoryID == nil { transactions[k].categoryID = r.categoryID }
             transactions[k].stopReviewIfFiled()
             found = k; linked = true
@@ -444,7 +443,7 @@ extension AppData {
             transactions[k].stopReviewIfFiled()
             return BillPaymentNote("Also split \(when) into the bill's \(lines.count) lines.")
         }
-        let autoRecorded = t.isManual && (r.autoRecorded ?? []).contains(nominal)
+        let autoRecorded = t.isManual && r.recordedByApp.contains(nominal)
         if autoRecorded {
             transactions[k].amount = -bill.total
             transactions[k].lines = lines
@@ -464,7 +463,7 @@ extension AppData {
         let reach = Self.rematchReach
         let near = transactions.indices.filter { i in
             let t = transactions[i]
-            return t.accountID == r.accountID && t.ruleID == nil && !t.isTransfer && !t.isManual && !t.isSplit
+            return t.accountID == r.accountID && !t.isLinked && !t.isTransfer && !t.isManual && !t.isSplit
                 && abs(t.date.days(until: nominal)) <= reach
         }.sorted { abs(transactions[$0].date.days(until: nominal)) < abs(transactions[$1].date.days(until: nominal)) }
         for i in near {

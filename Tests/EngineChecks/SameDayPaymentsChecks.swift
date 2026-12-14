@@ -109,7 +109,7 @@ struct SameDayPaymentsChecks {
     /// Files saved before payments on one date were told apart: what's recorded or skipped counts for one payment.
     func savedFilesReadTheSame() throws {
         var (d, _, sitter) = household()
-        d.rules[0].skipped = [Day(2027, 6, 30)]
+        Manual.skip(rule: sitter, nominal: Day(2027, 6, 30), in: &d)
         if let it = onTheDay(forecast(d, due).items).first { markPaid(it, &d, today: due) }
         let back = try JSONDecoder.dataFile().decode(AppData.self, from: JSONEncoder().encode(d))
         let p = forecast(back, due)
