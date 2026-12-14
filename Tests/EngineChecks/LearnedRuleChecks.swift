@@ -61,11 +61,17 @@ struct LearnedRuleChecks {
         let ids = Set(d.transactions.map(\.id))
         expect(d.review(ids, as: .category(groceries), learning: true).learned.rules.count == 1, "two picked at once")
         expect(d.learnRules(from: ids).isEmpty && d.payeeRules.count == 1, "learned already")
-        // A rule with the same text that files nothing (only renames) is the person's: it isn't doubled.
+        // A rule with the same text that only names the payee isn't doubled: it gets the category, so one rule does both.
         let renaming = PayeeRule(contains: ["bramble books"], renameTo: "Bramble Books")
         var e = household([renaming], [bought("BRAMBLE BOOKS")])
         e.transactions[0].categoryID = groceries
-        expect(e.learnRules(from: [e.transactions[0].id]).isEmpty && e.payeeRules == [renaming], "\(e.payeeRules)")
+        expect(e.learnRules(from: [e.transactions[0].id]).rules.count == 1 && e.payeeRules.count == 1
+               && e.payeeRules[0].categoryID == groceries && e.payeeRules[0].renameTo == "Bramble Books", "\(e.payeeRules)")
+        // Not when it would then shadow a filing rule with longer words in it.
+        let longer = PayeeRule(contains: ["bramble books cafe"], categoryID: hardware)
+        var f = household([renaming, longer], [bought("BRAMBLE BOOKS")])
+        f.transactions[0].categoryID = groceries
+        expect(f.learnRules(from: [f.transactions[0].id]).isEmpty && f.payeeRules == [renaming, longer], "\(f.payeeRules)")
     }
 
     /// A rule the person made that files this payee wins: no rule is learned, and theirs is left as it was.
@@ -138,7 +144,7 @@ struct LearnedRuleChecks {
         Manual.save(e, from: opened, in: &d)
         let learned = Manual.learn(from: opened, in: &d)
         expect(learned.rules.count == 1 && d.payeeRules.first?.categoryID == groceries, "\(d.payeeRules)")
-        // A new description saved with the new category isn't the bank's: nothing is learned.
+        // A new name saved with the new category learns from the bank's words it was opened with.
         var f = household([], [t])
         f.transactions[0].needsReview = false
         guard let o = Manual.opened(t.id, in: f) else { return }
@@ -146,7 +152,17 @@ struct LearnedRuleChecks {
         renamed.payee = "Maple Grocer"
         renamed.categoryID = groceries
         Manual.save(renamed, from: o, in: &f)
-        expect(Manual.learn(from: o, in: &f).isEmpty && f.payeeRules.isEmpty, "\(f.payeeRules)")
+        expect(Manual.learn(from: o, in: &f).rules.map(\.contains) == [["maple grocer 12"]], "\(f.payeeRules)")
+        // A new note too leaves the bank's words unclear: nothing is learned.
+        var g = household([], [t])
+        g.transactions[0].needsReview = false
+        guard let og = Manual.opened(t.id, in: g) else { return }
+        var noted = og.entry
+        noted.payee = "Maple Grocer"
+        noted.memo = "for the party"
+        noted.categoryID = groceries
+        Manual.save(noted, from: og, in: &g)
+        expect(Manual.learn(from: og, in: &g).isEmpty && g.payeeRules.isEmpty, "\(g.payeeRules)")
     }
 
     /// categorize_transaction learns when the app's switch is on, says so, and files the twin waiting on the Visa.

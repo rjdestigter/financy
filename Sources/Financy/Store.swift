@@ -158,6 +158,32 @@ final class Store {
         didSet { UserDefaults.standard.set(learnsRules, forKey: "learnRules") }
     }
 
+    /// Rules offered after a payee was renamed, newest first, under Suggested rules on Import. Kept in memory only, so
+    /// they're gone when the app quits; the data file stays as it is.
+    var renameSuggestions: [RenameSuggestion] = []
+
+    /// For test copies: renames the newest imported transaction with this payee through the sheet's own save.
+    private func rename(_ payee: String, to name: String) {
+        guard let t = data.transactions.filter({ $0.payee == payee && !$0.isManual }).max(by: { $0.date < $1.date }),
+              let o = Manual.opened(t.id, in: data) else { return }
+        var draft = EntryDraft(mode: .edit(t), opened: o)
+        draft.payee = name
+        save(draft)
+    }
+
+    /// Makes a suggested rule and renames the transactions picked, with Undo. The suggestion is kept: it no longer fits
+    /// once the rule is there, so it shows again only when Undo takes the rule away.
+    func apply(_ s: RenameSuggestion, renaming picked: Set<UUID>) {
+        let before = data
+        var copy = data
+        let naming = copy.ruleToName(s) != nil
+        guard let renamed = copy.apply(s, renaming: picked) else { return }
+        data = copy
+        let others = renamed == 0 ? "" : " Renamed \(renamed) more transaction\(renamed == 1 ? "" : "s") too."
+        notify("“\(s.bankWords)” will be called \(s.name) on every import"
+               + (naming ? ", by the rule that already files it." : ".") + others, undoingTo: before)
+    }
+
     /// What the banner adds when filing made rules: that those payees file themselves from now on.
     func learnedNote(_ l: LearnedRules, payee: String?) -> String {
         guard !l.isEmpty else { return "" }
@@ -245,6 +271,10 @@ final class Store {
         } else if !dropped.isEmpty, refusal == nil {
             importFiles(dropped)
         }
+        // …and rename the newest imported payee with that name, as the transaction sheet does:
+        // FINANCES_RENAME="Real Canadian Superstore=Superstore".
+        if Store.testFile != nil, refusal == nil, let pair = env["FINANCES_RENAME"]?.split(separator: "=", maxSplits: 1),
+           pair.count == 2 { rename(String(pair[0]), to: String(pair[1])) }
         appearance.apply()
         // An assistant still reaches the app on a refused file, to be told why it can't help.
         startAssistantSocket()
