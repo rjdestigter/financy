@@ -485,6 +485,28 @@ struct ScheduledMovesChecks {
     /// #330: answering Play your plan's questions takes over only from the app's own as-needed transfers. Yours stay as
     /// they were: "TFSA top-up" into chequing, from six months after the first "short" answer, and "Extra to savings"
     /// out of chequing, from six months after the first "extra" one. On main both were taken away.
+    /// Review of #369: your own sweep out of chequing, running from the start, takes a later windfall before an answer
+    /// can. Play doesn't ask about it again and again: it asks only about the app's own sweeps, and plays to the end.
+    func playAsksOnceWithYourSweep() {
+        var d = Demo.make(today: today)
+        d.startPlayOver()
+        guard let plan = d.resolvedRetirement, let everyday = d.everydayAccount(plan),
+              let savings = d.accounts.first(where: { $0.name == "High-Interest Savings" }) else {
+            return expect(false, "the demo's plan and savings")
+        }
+        var mine = RecurringRule(name: "Extra to savings", detail: "Mine", direction: .transfer, amount: .fixed(0),
+                                 schedule: Schedule(.monthly(.day(1)), start: today.firstOfMonth.adding(months: 1)),
+                                 accountID: everyday.id, toAccountID: savings.id)
+        mine.asNeeded = true
+        let when = today.adding(months: 60), day = Day(when.year, when.month, 15)
+        d.rules += [mine, RecurringRule(name: "Windfall", direction: .income, amount: .fixed(30_000_000),
+                                        schedule: Schedule(.once(day), start: day), accountID: everyday.id)]
+        _ = d.answerRestOfPlay(today: today)
+        let left = d.playProjection(today: today, scenario: .expected).flatMap { d.nextPlayQuestion(today: today, projection: $0) }
+        expect(left == nil, "Play stopped with a question left: \(String(describing: left))")
+        expect(d.rules.first { $0.id == mine.id } == mine, "your sweep is as it was")
+    }
+
     func playKeepsYourAsNeededTransfers() {
         var probe = Demo.make(today: today)
         probe.startPlayOver()
@@ -588,6 +610,7 @@ extension ScheduledMovesChecks: CheckList {
             ("topUpUsesTheMinimum", { ScheduledMovesChecks().topUpUsesTheMinimum() }),
             ("ownWithdrawalsPastTheEnd", { ScheduledMovesChecks().ownWithdrawalsPastTheEnd() }),
             ("yourAsNeededTransferStays", { ScheduledMovesChecks().yourAsNeededTransferStays() }),
+            ("playAsksOnceWithYourSweep", { ScheduledMovesChecks().playAsksOnceWithYourSweep() }),
             ("playKeepsYourAsNeededTransfers", { ScheduledMovesChecks().playKeepsYourAsNeededTransfers() }),
             ("clearingLetsTiesGo", { ScheduledMovesChecks().clearingLetsTiesGo() }),
             ("asNeededWithoutAPlanMovesNothing", { ScheduledMovesChecks().asNeededWithoutAPlanMovesNothing() }),

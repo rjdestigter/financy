@@ -102,8 +102,10 @@ extension AppData {
             found.append(PlayQuestion(kind: .extra, date: from, monthly: gap.monthly,
                                       accounts: gapAccounts(gap, plan: plan).map(\.id).filter { !gone.contains($0) }))
         }
-        // A lump: one month's sweep of extra that's far larger than usual, after the transfer's first month.
-        let sweeps = Dictionary(rules.filter { $0.isActive && $0.asNeeded == true && $0.accountID == everyday.id }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // A lump: one month's sweep of extra that's far larger than usual, after the transfer's first month. Only the
+        // app's own sweeps: an answer doesn't change yours, so one of yours would ask the same again.
+        let sweeps = Dictionary(rules.filter { $0.isActive && $0.asNeeded == true && $0.accountID == everyday.id && isAppMadeTransfer($0) }
+            .map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         if !sweeps.isEmpty {
             let floor = max(2_500_000.0, Double(plan.moves?.cushion ?? 0) * 3)
             var seen: Set<UUID> = []
