@@ -367,7 +367,7 @@ struct WealthsimpleSyncChecks {
     /// Moved inside Wealthsimple: TFSA A ($7,000.00) and RRSP A ($5,000.00), both put in before 2026, are moved to TFSA B
     /// and RRSP B on 1 Jun. Synced 10 Jun, then A closed and synced 10 Jul: none into TFSAs, nothing to RRSPs. If
     /// Wealthsimple then stopped listing A (synced 10 Aug), A was kept on 10 Jun while it was open, so the moves into B
-    /// are still known to have come from a TFSA and an RRSP.
+    /// are still known to have come from a TFSA and an RRSP, and on later syncs too, as A was seen.
     func closedAccountStillCounts() {
         var (d, _) = household()
         var ws = [WSAccount(id: "tfsaA", name: "TFSA A", type: "SELF_DIRECTED_TFSA", value: 700_000),
@@ -416,6 +416,56 @@ struct WealthsimpleSyncChecks {
         sync(&u, [moved[1], moved[3]], moves.filter { $0.accountID.hasSuffix("B") }, on: Day(2026, 8, 10))
         let unlisted = u.wealthsimple?.tax(2026)
         expect(unlisted?.tfsaContributions == nil && unlisted?.rrspContributions == 0, seen(unlisted))
+        // Two more syncs without A: A is gone from the accounts kept, but seen before, so the moves still came from a
+        // TFSA and an RRSP. The same when A was only ever listed closed and empty, and so never kept.
+        var (c, _) = household()
+        sync(&c, moved, [], on: Day(2026, 5, 10))
+        for (h, first) in [(u, Day(2026, 9, 10)), (c, Day(2026, 8, 10))] {
+            var h = h
+            for k in 0..<3 where first.adding(months: k) <= Day(2026, 10, 10) {
+                sync(&h, [moved[1], moved[3]], moves.filter { $0.accountID.hasSuffix("B") }, on: first.adding(months: k))
+                let t = h.wealthsimple?.tax(2026)
+                expect(t?.tfsaContributions == nil && t?.rrspContributions == 0, "\(first.adding(months: k)): \(seen(t))")
+            }
+            expect(h.wealthsimple?.accounts.map(\.id) == ["tfsaB", "rrspB"], "\(h.wealthsimple?.accounts.map(\.id) ?? [])")
+            let seenIDs = Set(h.wealthsimple?.seen?.map(\.id) ?? [])
+            expect(seenIDs == ["tfsaA", "tfsaB", "rrspA", "rrspB"], "seen: \(seenIDs)")
+        }
+        // First listed with no type, then as a TFSA and an RRSP, then not at all: the types named later are kept.
+        var t = household().0
+        var untyped = listed
+        untyped[0].type = WSAccount.unknownType; untyped[2].type = WSAccount.unknownType
+        sync(&t, untyped, [], on: Day(2026, 4, 10))
+        sync(&t, listed, [], on: Day(2026, 5, 10))
+        expect(t.wealthsimple?.seen?.first { $0.id == "tfsaA" }?.type == "SELF_DIRECTED_TFSA", "\(t.wealthsimple?.seen ?? [])")
+        sync(&t, [moved[1], moved[3]], moves.filter { $0.accountID.hasSuffix("B") }, on: Day(2026, 8, 10))
+        sync(&t, [moved[1], moved[3]], moves.filter { $0.accountID.hasSuffix("B") }, on: Day(2026, 9, 10))
+        let typedLater = t.wealthsimple?.tax(2026)
+        expect(typedLater?.tfsaContributions == nil && typedLater?.rrspContributions == 0, seen(typedLater))
+        sync(&t, untyped, [], on: Day(2026, 10, 10))
+        expect(t.wealthsimple?.seen?.first { $0.id == "rrspA" }?.type == "SELF_DIRECTED_RRSP", "no type doesn't replace one")
+        // Then not listed: the untyped listing kept from 10 Oct doesn't hide the type seen before.
+        sync(&t, [moved[1], moved[3]], moves.filter { $0.accountID.hasSuffix("B") }, on: Day(2026, 11, 10))
+        let afterUntyped = t.wealthsimple?.tax(2026)
+        expect(afterUntyped?.tfsaContributions == nil && afterUntyped?.rrspContributions == 0, seen(afterUntyped))
+    }
+
+    /// The accounts seen are a memory the app rebuilds: a file without them (an older one, or one an older app saved,
+    /// which drops what it doesn't know) loads, and the next sync lists them again.
+    func seenAccountsAreOptional() throws {
+        var (d, ws) = household()
+        sync(&d, ws, [], on: Day(2026, 6, 10))
+        expect(d.wealthsimple?.seen?.map(\.id) == ws.map(\.id), "\(d.wealthsimple?.seen ?? [])")
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(d)) as? [String: Any] ?? [:]
+        var link = json["wealthsimple"] as? [String: Any] ?? [:]
+        expect(link["seen"] != nil, "saved")
+        link["seen"] = nil
+        json["wealthsimple"] = link
+        var old = try JSONDecoder().decode(AppData.self, from: JSONSerialization.data(withJSONObject: json))
+        expect(old.wealthsimple?.seen == nil && old.wealthsimple?.accounts == d.wealthsimple?.accounts, "loads without it")
+        sync(&old, ws, [], on: Day(2026, 7, 10))
+        expect(old.wealthsimple?.seen?.map(\.id) == ws.map(\.id), "listed again: \(old.wealthsimple?.seen ?? [])")
+        expect(old.wealthsimple?.tax(2026) == d.wealthsimple?.tax(2026), "the same figures")
     }
 
     /// An RRSP named for the employer that's already closed and empty on the first sync is still through payroll, so its
@@ -453,6 +503,7 @@ extension WealthsimpleSyncChecks: CheckList {
             ("cardInCreditKeepsItsSign", { WealthsimpleSyncChecks().cardInCreditKeepsItsSign() }),
             ("pendingDoesntCountYet", { WealthsimpleSyncChecks().pendingDoesntCountYet() }),
             ("fhsaToRRSPIsNotAContribution", { WealthsimpleSyncChecks().fhsaToRRSPIsNotAContribution() }),
+            ("seenAccountsAreOptional", { try WealthsimpleSyncChecks().seenAccountsAreOptional() }),
         ]
     }
 }

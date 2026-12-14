@@ -83,16 +83,23 @@ struct BudgetCountsChecks {
     }
 
     /// Past months, and a pot with no start of its own, go back to the first transaction there is, even one that
-    /// isn't spending or is too long ago to show.
+    /// isn't spending or is too long ago to show. Past months start at the first full month (#208): a first
+    /// transaction on Aug 21 leaves August out, as September is over; one on Aug 1 keeps it.
     func historyStartsAtFirstTransaction() {
         var h = BudgetPlanChecks().household()
         guard let rule = h.data.rules.first(where: { $0.name == "To savings" }) else { return expect(false, "no transfer") }
-        var early = h.data
-        early.transactions.append(Transaction(accountID: h.chequing, date: Day(2026, 8, 21), payee: "To savings", amount: -50_000,
-                                              categoryID: h.groceries, ruleID: rule.id, fulfills: Day(2026, 8, 21)))
-        let past = BudgetEngine.history(early, categories: [h.groceries], before: today, today: today).months
+        func starting(_ day: Day) -> AppData {
+            var d = h.data
+            d.transactions.append(Transaction(accountID: h.chequing, date: day, payee: "To savings", amount: -50_000,
+                                              categoryID: h.groceries, ruleID: rule.id, fulfills: day))
+            return d
+        }
+        let early = starting(Day(2026, 8, 21))
+        let late = BudgetEngine.history(early, categories: [h.groceries], before: today, today: today).months
+        expect(late.map(\.spent) == [58_000, 62_000, 55_000], "\(late)")
+        let past = BudgetEngine.history(starting(Day(2026, 8, 1)), categories: [h.groceries], before: today, today: today).months
         expect(past.first?.month == Day(2026, 8, 1) && past.map(\.spent) == [0, 58_000, 62_000, 55_000], "\(past)")
-        // August through December at $100.
+        // August through December at $100: a pot still starts at the first transaction's month.
         expect(pot(early, h.insurance)?.balance == 50_000, "\(String(describing: pot(early, h.insurance)?.balance))")
 
         // Something from before the months shown: every one of them is there, the empty ones too.
