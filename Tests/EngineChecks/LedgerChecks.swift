@@ -32,7 +32,7 @@ struct LedgerChecks {
         add(mid, "Typed in", -600, 1, typed: true, memo: "Paid in cash")
         add(mid, "Unfiled", -700, review: true) { $0.foreignAmount = "€4.50" }
         add(mid, "Filed, to check", -800, 2, review: true)
-        add(mid, "Transfer", -900, 0, transfer: true) { $0.lines = [line(900, 1)]; $0.ruleID = UUID() }
+        add(mid, "Transfer", -900, 0, transfer: true) { $0.lines = [line(900, 1)]; $0.link(to: UUID()) }
         add(mid, "Split", -1_000) { $0.lines = [line(300, 0), line(300, 1), line(200, 2), line(100, 3), line(100, 0)] }
         add(mid, "Split, some left", 1_000, 3) { $0.lines = [line(600, 0), line(300, nil)] }
         add(mid, "Nothing known", -50)

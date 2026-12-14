@@ -8,8 +8,7 @@ extension AppData {
         guard !ids.isEmpty else { return }
         rules.removeAll { ids.contains($0.id) }
         for i in transactions.indices where transactions[i].ruleID.map(ids.contains) ?? false {
-            transactions[i].ruleID = nil
-            transactions[i].fulfills = nil
+            transactions[i].settle(nil)
         }
     }
 
@@ -25,10 +24,9 @@ extension AppData {
         deleteRules(Set(rules.map(\.id)).subtracting(new.map(\.id)))
         rules = new
         let ids = Set(new.map(\.id))
-        for i in transactions.indices where transactions[i].ruleID == nil {
+        for i in transactions.indices where !transactions[i].isLinked {
             guard let l = links[transactions[i].id], ids.contains(l.ruleID) else { continue }
-            transactions[i].ruleID = l.ruleID
-            transactions[i].fulfills = l.fulfills
+            transactions[i].restore(l)
         }
     }
 }

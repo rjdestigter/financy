@@ -466,7 +466,7 @@ struct SettlementChecks {
         var (d, _, rule) = internet()
         d.rules[0].autoRecordFrom = Day(2026, 1, 1)
         let old = (1...60).map { Day(2021, 1, 1).adding(days: $0 * 30) }
-        d.rules[0].autoRecorded = old
+        for day in old { d.noteRecordedByApp(rule: rule, nominal: day) }
         let done = Manual.autoRecord(in: &d, projection: forecast(d, due), today: due, now: Self.at)
         let marks = d.rule(rule)?.autoRecorded ?? []
         expect(done.count == 1 && marks.count == 60 && marks.last == due && !marks.contains(old[0]) && marks.first == old[1],
@@ -475,7 +475,7 @@ struct SettlementChecks {
         var (s, _, sitter) = self.sitter()
         let twice = Day(2027, 4, 30)
         s.rules[0].autoRecordFrom = Day(2027, 4, 1)
-        s.rules[0].autoRecorded = [twice]
+        s.noteRecordedByApp(rule: sitter, nominal: twice)
         expect(Manual.autoRecord(in: &s, projection: forecast(s, twice), today: twice, now: Self.at).isEmpty, "a marked date records neither")
         expect(forecast(s, twice).items.filter { $0.source == .rule(sitter) && $0.nominal == twice }.count == 2, "and both are still expected")
     }
@@ -523,7 +523,7 @@ struct SettlementChecks {
                     // Matched is out, whatever else holds.
                     var paid = d
                     var t = Transaction(accountID: d.accounts[0].id, date: due, payee: "Internet", amount: -9_000)
-                    t.ruleID = rule; t.fulfills = due
+                    t.settle(.init(key: rule, nominal: due))
                     paid.transactions = [t]
                     let after = forecast(paid, today)
                     expect(!(after.items + after.skipped).contains { $0.source == .rule(rule) && $0.nominal == due }, "\(kind), \(late): matched")

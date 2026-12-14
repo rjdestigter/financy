@@ -415,8 +415,7 @@ extension AppData {
         var linked = false
         var found = transactions.firstIndex(where: { $0.settles(rule, on: nominal) && !$0.isTransfer })
         if found == nil, let k = unmatchedPayment(of: r, due: nominal, calendar: cal) {
-            transactions[k].ruleID = rule
-            transactions[k].fulfills = nominal
+            transactions[k].settle(.init(key: rule, nominal: nominal))
             if transactions[k].categoryID == nil { transactions[k].categoryID = r.categoryID }
             transactions[k].stopReviewIfFiled()
             found = k; linked = true

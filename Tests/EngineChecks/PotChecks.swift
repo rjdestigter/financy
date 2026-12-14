@@ -129,8 +129,7 @@ struct PotChecks {
         var paid = household(due: today, opening: 90_000)
         spend(120_000, on: today, from: &paid)
         if let i = paid.data.transactions.indices.last {
-            paid.data.transactions[i].ruleID = paid.data.rules[0].id
-            paid.data.transactions[i].fulfills = today
+            paid.data.transactions[i].settle(.init(key: paid.data.rules[0].id, nominal: today))
         }
         let p = pot(paid)
         expect(summary(p) == said(10_000, 120_000, Day(2027, 12, 9), short: 0, monthly: nil), summary(p))

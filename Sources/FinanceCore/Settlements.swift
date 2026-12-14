@@ -67,6 +67,8 @@ public extension Transaction {
 }
 
 public extension RecurringRule {
+    /// How many of the dates the app recorded are kept: only recent ones matter.
+    static let recordedByAppKept = 60
     /// The scheduled dates the app has recorded a payment for, so one you delete isn't recorded again.
     var recordedByApp: Set<Day> { Set(autoRecorded ?? []) }
 }
@@ -74,4 +76,11 @@ public extension RecurringRule {
 public extension AppData {
     /// Every match and skip in the data.
     var settlements: Settlements { Settlements(transactions, skips: rules) }
+
+    /// Notes that the app recorded the item's payment due on `nominal`, so it isn't recorded again once deleted.
+    mutating func noteRecordedByApp(rule: UUID, nominal: Day) {
+        guard let i = rules.firstIndex(where: { $0.id == rule }) else { return }
+        let kept = rules[i].recordedByApp.union([nominal]).sorted().suffix(RecurringRule.recordedByAppKept)
+        rules[i].setRecordedByApp(Array(kept))
+    }
 }

@@ -283,8 +283,7 @@ extension AppData {
                 .min { abs($0.actual.days(until: day)) < abs($1.actual.days(until: day)) }
             guard let near else { continue }
             taken.take(m.paymentRuleID, near.nominal)
-            transactions[i].ruleID = m.paymentRuleID
-            transactions[i].fulfills = near.nominal
+            transactions[i].settle(.init(key: m.paymentRuleID, nominal: near.nominal))
             tied += 1
         }
         return tied

@@ -288,7 +288,7 @@ public enum Importer {
                     t.categoryID = m.categoryID
                     t.isTransfer = m.isTransfer || acct.kind == .mortgage
                 }
-                t.ruleID = m.ruleID; t.fulfills = m.fulfills
+                t.takeLink(from: m)
                 t.recordedAt = m.recordedAt
                 t.pairID = m.pairID
                 t.lines = m.lines
@@ -514,7 +514,7 @@ public enum Importer {
             }
         }
         if let b = best {
-            t.ruleID = b.key; t.fulfills = b.nominal
+            t.settle(.init(key: b.key, nominal: b.nominal))
             // Paying a bill that's arrived: take its lines when the amount is the bill's.
             if !t.isSplit, let r = data.rule(b.key), r.hasBill, let bill = r.billsByPayment(calendar: cal)[b.nominal],
                bill.total == -t.amount {

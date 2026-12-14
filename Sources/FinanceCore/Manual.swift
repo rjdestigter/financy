@@ -55,7 +55,7 @@ public enum Manual {
         main.recordedAt = recordedAt
         if e.kind != .transfer && !e.lines.isEmpty { main.lines = e.lines }
         if let f = e.fulfils {
-            main.ruleID = f.key; main.fulfills = f.nominal
+            main.settle(f)
         } else {
             let cal = BusinessCalendar(years: (e.date.year - 1)...(e.date.year + 1), settings: data.settings)
             Importer.match(&main, in: data, calendar: cal, already: data.transactions)
@@ -174,8 +174,7 @@ public enum Manual {
                     data.transactions[k].recordedAt = nil
                 }
             }
-            // Only recent dates matter; keep the list short.
-            data.rules[i].autoRecorded = Array(Set((r.autoRecorded ?? []) + [it.nominal]).sorted().suffix(60))
+            data.noteRecordedByApp(rule: id, nominal: it.nominal)
             done.append(it)
         }
         return done
@@ -220,7 +219,7 @@ public enum Manual {
         guard let i = data.rules.firstIndex(where: { $0.id == rule }) else { return }
         var s = data.rules[i].skipped ?? []
         if s.filter({ $0 == nominal }).count < max(1, unrecorded(data.rules[i], nominal, data)) { s.append(nominal); s.sort() }
-        data.rules[i].skipped = s
+        data.rules[i].setSkipped(s)
     }
 
     /// Puts back a skipped payment due on `nominal`: one of them, when two on that date are skipped.
@@ -229,7 +228,7 @@ public enum Manual {
         // A skip the schedule has no payment left for, since the item was changed or the payment recorded, goes too.
         let left = min(s.filter { $0 == nominal }.count, unrecorded(data.rules[i], nominal, data)) - 1
         let kept = (s.filter { $0 != nominal } + Array(repeating: nominal, count: max(0, left))).sorted()
-        data.rules[i].skipped = kept.isEmpty ? nil : kept
+        data.rules[i].setSkipped(kept.isEmpty ? nil : kept)
     }
 
     /// How many payments the item has on a scheduled date that no transaction stands for.

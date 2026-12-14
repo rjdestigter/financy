@@ -252,9 +252,9 @@ struct BillChecks {
         _ = try d.fileBill(november())
         let due = Day(2026, 12, 25)
         var recorded = Transaction(accountID: d.accounts[0].id, date: due, payee: "Bright Power", amount: -9_765)
-        recorded.ruleID = d.rules[0].id; recorded.fulfills = due
+        recorded.settle(.init(key: d.rules[0].id, nominal: due))
         d.transactions = [recorded]
-        d.rules[0].autoRecorded = [due]
+        d.noteRecordedByApp(rule: d.rules[0].id, nominal: due)
         let pdf = "bright-power/2026-12-05.pdf"
 
         let first = try d.fileBill(december(note: "Read from the PDF"), document: pdf)
@@ -375,9 +375,9 @@ struct BillChecks {
         for i in e.rules[0].bill!.lines.indices { e.rules[0].bill!.lines[i].categoryID = utilities }
         let due = Day(2026, 12, 15)
         var recorded = FinanceCore.Transaction(accountID: e.accounts[0].id, date: due, payee: "Power", amount: -10_500)
-        recorded.ruleID = e.rules[0].id; recorded.fulfills = due; recorded.needsReview = true
+        recorded.settle(.init(key: e.rules[0].id, nominal: due)); recorded.needsReview = true
         e.transactions = [recorded]
-        e.rules[0].autoRecorded = [due]
+        e.noteRecordedByApp(rule: e.rules[0].id, nominal: due)
         _ = try e.fileBill(powerBill(Day(2026, 11, 20), energy: 140.00, gst: 7.00))
         let c = e.transactions.first
         expect(c?.amount == -14_700 && c?.lines?.map(\.amount) == [14_000, 700] && c?.isFiled == true && c?.needsReview == false,

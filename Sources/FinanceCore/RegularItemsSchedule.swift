@@ -29,8 +29,7 @@ extension AppData {
             }
             guard let k = pick else { continue }
             free[k] = false
-            transactions[i].ruleID = rule.id
-            transactions[i].fulfills = expected[k].nominal
+            transactions[i].settle(.init(key: rule.id, nominal: expected[k].nominal))
             if item.direction == .transfer {
                 // A move between accounts is filed as that: there's no category to ask for.
                 transactions[i].isTransfer = true

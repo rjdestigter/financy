@@ -127,7 +127,7 @@ struct DaysOffChangeChecks {
         let dec15 = Day(2026, 12, 15), dec16 = Day(2026, 12, 16)
         d.accounts[0].balanceDate = Day(2026, 12, 10)
         markPaid(&d, rule: pay, nominal: dec15, today: dec15)
-        d.rules[0].skipped = [dec15]
+        Manual.skip(rule: pay, nominal: dec15, in: &d)
         for change in [{ (s: inout Settings) in s.holidayOverrides["truth-reconciliation"] = HolidayOverride(payroll: false) },
                        { (s: inout Settings) in s.extraDaysOff.append(Day(2026, 12, 31)) }] {
             let moves = d.changeDaysOff(today: dec16, change)

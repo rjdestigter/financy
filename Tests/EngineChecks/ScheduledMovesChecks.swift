@@ -435,8 +435,7 @@ struct ScheduledMovesChecks {
         var done = d
         for m in 8...12 {
             var t = Transaction(accountID: rrif, date: today, payee: "From the RRIF", amount: -150_000, isTransfer: true)
-            t.ruleID = rule
-            t.fulfills = Day(2027, m, 10)
+            t.settle(.init(key: rule, nominal: Day(2027, m, 10)))
             done.transactions.append(t)
         }
         var ends = d
@@ -558,8 +557,7 @@ struct ScheduledMovesChecks {
         else { return expect(false, "the demo's accounts, plan and a payment") }
         let made = d.asNeededTransfer(from: chequing, to: tfsa, start: Day(2026, 1, 1), end: nil)
         d.rules.append(made)
-        d.transactions[i].ruleID = made.id
-        d.transactions[i].fulfills = Day(2026, 11, 1)
+        d.transactions[i].settle(.init(key: made.id, nominal: Day(2026, 11, 1)))
         let tied = d.transactions[i].id
         func moved(_ x: AppData) -> [String] { x.transactions.map { "\($0.id) \($0.amount) \($0.date) \($0.accountID)" } }
         var cleared = d

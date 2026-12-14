@@ -1032,10 +1032,10 @@ struct BillPaymentTests {
         func setup(_ amount: Cents, statement: Bool, auto: Bool) -> AppData {
             var d = file.data()
             var t = Transaction(accountID: d.accounts[0].id, date: due, payee: "Power", amount: amount)
-            t.ruleID = d.rules[0].id; t.fulfills = due
+            t.settle(.init(key: d.rules[0].id, nominal: due))
             if statement { t.importHash = "x" }
             d.transactions = [t]
-            if auto { d.rules[0].autoRecorded = [due] }
+            if auto { d.noteRecordedByApp(rule: d.rules[0].id, nominal: due) }
             return d
         }
         // Recorded by the app from the estimate: amount corrected, lines added.
@@ -1066,10 +1066,10 @@ struct BillPaymentTests {
         d.accounts[0].importKey = "CHQ-1"
         let due = Day(2026, 12, 15)
         var t = Transaction(accountID: d.accounts[0].id, date: due, payee: "Power", amount: -6_000)
-        t.ruleID = d.rules[0].id; t.fulfills = due; t.recordedAt = Date()
+        t.settle(.init(key: d.rules[0].id, nominal: due)); t.recordedAt = Date()
         t.lines = [LineItem(name: "Energy", amount: 6_000)]
         d.transactions = [t]
-        d.rules[0].autoRecorded = [due]
+        d.noteRecordedByApp(rule: d.rules[0].id, nominal: due)
         d.rules[0].matchText = ["power co"]
         let row = ParsedRow(accountText: "CHQ-1", date: Day(2026, 12, 16), description: "POWER CO PAYMENT", amount: -6_812)
         let out = Importer.apply([row], fileName: "s.csv", to: &d, today: Day(2026, 12, 17))

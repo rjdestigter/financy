@@ -262,7 +262,9 @@ Manual changes live in `Manual.swift` and `ManualEdit.swift` in `Sources/Finance
 A transaction says which scheduled payment it stands for by the item and its scheduled date, and a skipped payment is
 saved by its date. A schedule can put two payments on one date: "twice a month" on the 30th and the last day does in
 a month of 30 days. They're two payments, alike in everything, so each transaction or skip with that date counts for
-one of them (`TakenOccurrences`).
+one of them. Every part of the app that asks whether a payment is matched or skipped asks one reader, `Settlements`.
+What's saved about it (`ruleID`, `fulfills`, `skipped`, `autoRecorded`) changes only through the few functions at the
+end of `Models.swift`, which the compiler holds to.
 
 Because it's by date, changing an item's dates goes through `AppData.changeSchedule`, which moves the payments already
 recorded, skipped or recorded by the app for a date the new schedule doesn't have (or has fewer payments on) to its

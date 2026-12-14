@@ -200,10 +200,10 @@ public struct Transaction: Identifiable, Codable, Hashable, Sendable {
     public var categoryID: UUID?
     /// Set when this is one side of a move between your own accounts.
     public var isTransfer: Bool
-    /// The recurring rule this transaction fulfilled, if any.
-    public var ruleID: UUID?
+    /// The recurring rule this transaction fulfilled, if any. Changed only through the writer below.
+    public fileprivate(set) var ruleID: UUID?
     /// The scheduled date of the occurrence it fulfilled.
-    public var fulfills: Day?
+    public fileprivate(set) var fulfills: Day?
     public var memo: String
     /// Bank-reported balance after this transaction, when the export has one.
     public var bankBalance: Cents?
@@ -606,11 +606,11 @@ public struct RecurringRule: Identifiable, Codable, Hashable, Sendable {
     public var note: String
     /// Scheduled dates (before any weekend shift) left out of the forecast, one for each payment: a date with two
     /// skipped is here twice.
-    public var skipped: [Day]?
+    public fileprivate(set) var skipped: [Day]?
     /// When set, each occurrence from this day on is recorded as a transaction on the day it's due.
     public var autoRecordFrom: Day? = nil
     /// Scheduled dates (before any weekend shift) already recorded automatically, so one you delete stays deleted.
-    public var autoRecorded: [Day]? = nil
+    public fileprivate(set) var autoRecorded: [Day]? = nil
     /// Stops on the day you retire (from your retirement plan), whatever its own end date says.
     public var endsAtRetirement: Bool? = nil
     /// An expense with no end date that you've said is for life, so the retirement plan stops asking.
@@ -805,4 +805,30 @@ extension Account {
         default: return r
         }
     }
+}
+
+// MARK: - The one writer of how a scheduled payment ended
+
+// These four fields are set only here. `Settlements` reads them; `AppData.noteRecordedByApp`, `Manual.skip`,
+// `Manual.unskip`, `AppData.keepSettled`, `AppData.deleteRules` and `AppData.replaceRules` say when they change.
+
+public extension Transaction {
+    /// Makes it stand for a scheduled payment, its item and date, or (nil) for none.
+    mutating func settle(_ f: Manual.Fulfilment?) { ruleID = f?.key; fulfills = f?.nominal }
+    /// Ties it to an item without a date: a pay deposit that's no pay day's.
+    mutating func link(to rule: UUID) { ruleID = rule }
+}
+
+extension Transaction {
+    /// Takes another's tie as it is: a statement's row replacing the entry you typed in.
+    mutating func takeLink(from other: Transaction) { ruleID = other.ruleID; fulfills = other.fulfills }
+    /// Gives back a tie kept before a change.
+    mutating func restore(_ l: RuleLink) { ruleID = l.ruleID; fulfills = l.fulfills }
+}
+
+extension RecurringRule {
+    /// The scheduled dates skipped, one for each payment.
+    mutating func setSkipped(_ days: [Day]?) { skipped = days }
+    /// The scheduled dates the app has recorded a payment for.
+    mutating func setRecordedByApp(_ days: [Day]?) { autoRecorded = days }
 }

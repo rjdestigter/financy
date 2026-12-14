@@ -1263,12 +1263,13 @@ extension AppData {
             transactions[i].amount = s.net
             transactions[i].lines = payLines(s)
             if transactions[i].categoryID == nil { transactions[i].categoryID = categoryID(role: .salary) ?? r.categoryID }
-            if t.ruleID == nil {
-                transactions[i].ruleID = r.id
+            if !t.isLinked {
                 // A deposit of a statement that's no pay day's leaves the nearest pay day for that day's regular pay.
-                if s.isForAPayDay { transactions[i].fulfills = r.schedule.occurrences(from: s.payDate.adding(days: -7), through: s.payDate.adding(days: 7),
-                                                                  calendar: BusinessCalendar(years: (s.payDate.year - 1)...(s.payDate.year + 1), settings: settings))
-                    .min { abs($0.actual.days(until: s.payDate)) < abs($1.actual.days(until: s.payDate)) }?.nominal }
+                let cal = BusinessCalendar(years: (s.payDate.year - 1)...(s.payDate.year + 1), settings: settings)
+                let payDay = !s.isForAPayDay ? nil : r.schedule.occurrences(from: s.payDate.adding(days: -7), through: s.payDate.adding(days: 7),
+                                                                             calendar: cal)
+                    .min { abs($0.actual.days(until: s.payDate)) < abs($1.actual.days(until: s.payDate)) }?.nominal
+                if let payDay { transactions[i].settle(.init(key: r.id, nominal: payDay)) } else { transactions[i].link(to: r.id) }
             }
             transactions[i].stopReviewIfFiled()
         }
