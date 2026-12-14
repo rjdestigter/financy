@@ -187,7 +187,7 @@ extension AppData {
                         notTaxedYear: PayrollEngine.d(pay.gross) * Double(w.statutory.periods) - w.statutory.taxable,
                         rrspTaxSaving: -PayrollEngine.taxWith(w, rrspChange: -pay.total(.rrsp)).saved,
                         hundredMoreRRSPCosts: 10_000 - PayrollEngine.taxWith(w, rrspChange: 10_000).saved,
-                        raise: p.yearlyRaise.flatMap { $0 == 0 ? nil : "\(PayrollEngine.pct($0)) raise each \(Day(2000, min(max(p.raiseMonth ?? 1, 1), 12), 1).monthName)" })
+                        raise: p.yearlyRaise.flatMap { $0 == 0 ? nil : "\(PayrollEngine.pct($0)) raise each \(Day(2000, p.raiseMonthNumber, 1).monthName)" })
     }
 }
 

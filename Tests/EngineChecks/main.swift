@@ -899,6 +899,13 @@ run("ScheduledItemChecks.yearlyOnceAYear") { try ScheduledItemChecks().yearlyOnc
 run("ScheduledItemChecks.matchTextLinksTheTransaction") { try ScheduledItemChecks().matchTextLinksTheTransaction() }
 run("ScheduledItemChecks.undoRemovesIt") { try ScheduledItemChecks().undoRemovesIt() }
 run("ScheduledItemChecks.refusals") { try ScheduledItemChecks().refusals() }
+run("RaiseToolChecks.grossFromADate") { try RaiseToolChecks().grossFromADate() }
+run("RaiseToolChecks.salaryAndPercent") { try RaiseToolChecks().salaryAndPercent() }
+run("RaiseToolChecks.replacesTheSameDay") { try RaiseToolChecks().replacesTheSameDay() }
+run("RaiseToolChecks.yearly") { try RaiseToolChecks().yearly() }
+run("RaiseToolChecks.refusals") { try RaiseToolChecks().refusals() }
+run("RaiseToolChecks.reviewCases") { try RaiseToolChecks().reviewCases() }
+run("RaiseToolChecks.undo") { try RaiseToolChecks().undo() }
 run("RecordTransactionChecks.spending") { try RecordTransactionChecks().spending() }
 run("RecordTransactionChecks.matchesScheduled") { try RecordTransactionChecks().matchesScheduled() }
 run("RecordTransactionChecks.transferBothSides") { try RecordTransactionChecks().transferBothSides() }
