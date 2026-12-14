@@ -157,6 +157,13 @@ final class SetupModel {
         rebuild()
     }
 
+    /// The answer for a file that asks whether its positive amounts are money in: it's read by that.
+    func setMoneyIn(_ moneyIn: Bool, file id: UUID) {
+        guard let i = draft.drops.firstIndex(where: { $0.id == id }), draft.drops[i].positiveIsMoneyIn != moneyIn else { return }
+        draft.drops[i].positiveIsMoneyIn = moneyIn
+        rebuild()
+    }
+
     func setApart(_ apart: Bool, file id: UUID) {
         guard let i = draft.drops.firstIndex(where: { $0.id == id }), draft.drops[i].apart != apart else { return }
         draft.drops[i].apart = apart

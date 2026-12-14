@@ -104,6 +104,86 @@ struct MostlyDepositsChecks {
         expect(amounts(d, card) == [-50_000, -50_000, -210, 10_000], "\(amounts(d, card))")
         expect(d.account(card.id)?.csvMapping?.amountFlipped == true, "the Visa keeps its own")
     }
+
+    /// In setup, where no account is here yet to settle it, the file asks too: nothing is read from it until it's
+    /// answered, and each answer reads every amount that way, the two answers' totals each other's opposite.
+    func setupAsks() {
+        let base = SetupChecks().base()
+        for balance in [false, true] {
+            var draft = SetupDraft()
+            draft.drops = [SetupDraft.Drop(fileName: "savings.csv", text: savingsFile(balance: balance))]
+            let asked = draft.build(on: base, today: today)
+            expect(asked.files.map(\.asksWhichWayIn) == [true] && asked.files[0].problem != nil, "\(balance): \(asked.files)")
+            expect(asked.accounts.isEmpty && asked.data.transactions.isEmpty, "\(balance): nothing read before the answer")
+            var totals: [Cents] = []
+            for (answer, want) in [(true, [-10_000, 210, 50_000, 50_000]), (false, [-50_000, -50_000, -210, 10_000])] {
+                draft.drops[0].positiveIsMoneyIn = answer
+                let built = draft.build(on: base, today: today)
+                guard let made = built.accounts.first, let account = built.data.account(made.id) else {
+                    expect(false, "\(balance), \(answer): no account \(built.files)"); continue
+                }
+                expect(built.files.map(\.asksWhichWayIn) == [false] && built.files[0].problem == nil,
+                       "\(balance), \(answer): \(built.files)")
+                expect(amounts(built.data, account) == want, "\(balance), \(answer): \(amounts(built.data, account))")
+                totals.append(amounts(built.data, account).reduce(0, +))
+                if balance { expect(made.hasBalance && account.balance == (answer ? 190_210 : -190_210), "\(answer): \(account.balance)") }
+            }
+            expect(totals.count == 2 && totals[0] == -totals[1], "\(balance): \(totals)")
+        }
+    }
+
+    /// Setup settles a file by its balance only for an account whose kind is known. One made from an earlier file
+    /// as a chequing account only by guess says nothing, so the next file for it asks.
+    func setupAsksForAGuessedKind() {
+        let first = """
+        Date,Description,Debit,Credit,Balance,Account
+        2026-10-05,DEPOSIT,,100.00,1000.00,000-4441
+
+        """
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "download.csv", text: first),
+                       SetupDraft.Drop(fileName: "more.csv", text: savingsFile(balance: true))]
+        let built = draft.build(on: SetupChecks().base(), today: today)
+        expect(built.accounts.count == 1 && built.accounts[0].kind == .chequing && !built.accounts[0].kindKnown, "\(built.accounts)")
+        expect(built.files.map(\.asksWhichWayIn) == [false, true], "\(built.files.map { $0.problem ?? "read" })")
+        expect(built.data.transactions.count == 1, "only the first file read: \(built.data.transactions.count)")
+    }
+
+    /// Answered "money out" in setup, then made a savings account: the two withdrawals, oldest first, leave it at
+    /// $400.00, as they do for a savings account that's already here.
+    func setupKindSettlesTheBalance() {
+        let text = """
+        Date,Description,Amount,Balance,Account
+        2026-11-02,TRANSFER,500.00,900.00,000-4441
+        2026-11-02,TRANSFER,500.00,400.00,000-4441
+
+        """
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "savings.csv", text: text, positiveIsMoneyIn: false)]
+        let base = SetupChecks().base()
+        guard let made = draft.build(on: base, today: today).accounts.first else { return expect(false, "an account") }
+        draft.edits[made.key] = SetupDraft.Edit(kind: .savings)
+        let built = draft.build(on: base, today: today)
+        guard let account = built.data.account(made.id) else { return expect(false, "the same account") }
+        expect(account.kind == .savings && amounts(built.data, account) == [-50_000, -50_000], "\(amounts(built.data, account))")
+        expect(account.balance == 40_000, "\(account.balance)")
+    }
+
+    /// A file with rows for the Visa that's here and for a new savings account: the savings account's kind says
+    /// nothing of the Visa's rows, so it asks, and nothing is read until it's answered.
+    func setupAsksForAFileOfTwoAccounts() {
+        var base = SetupChecks().base()
+        base.accounts = [Account(name: "Visa", kind: .creditCard, balance: -50_000, balanceDate: Day(2026, 11, 1), importKey: "9876")]
+        let text = savingsFile(balance: true) + "2026-11-24,COFFEE,4.50,54.50,9876\n"
+        var draft = SetupDraft()
+        draft.drops = [SetupDraft.Drop(fileName: "both.csv", text: text, positiveIsMoneyIn: true)]
+        guard let made = draft.build(on: base, today: today).accounts.first else { return expect(false, "an account") }
+        draft.edits[made.key] = SetupDraft.Edit(kind: .savings)
+        draft.drops[0].positiveIsMoneyIn = nil
+        let built = draft.build(on: base, today: today)
+        expect(built.files.map(\.asksWhichWayIn) == [true], "\(built.files.map { $0.problem ?? "read" })")
+        expect(built.data.transactions.isEmpty, "nothing read: \(built.data.transactions.map(\.amount))")
+    }
 }
 
 extension MostlyDepositsChecks: CheckList {
@@ -114,6 +194,10 @@ extension MostlyDepositsChecks: CheckList {
             ("cardFileIsNotSettledByItsBalance", { try MostlyDepositsChecks().cardFileIsNotSettledByItsBalance() }),
             ("balanceThatFitsBothWaysAsks", { try MostlyDepositsChecks().balanceThatFitsBothWaysAsks() }),
             ("savingsLayoutStaysWithSavings", { try MostlyDepositsChecks().savingsLayoutStaysWithSavings() }),
+            ("setupAsks", { MostlyDepositsChecks().setupAsks() }),
+            ("setupAsksForAGuessedKind", { MostlyDepositsChecks().setupAsksForAGuessedKind() }),
+            ("setupKindSettlesTheBalance", { MostlyDepositsChecks().setupKindSettlesTheBalance() }),
+            ("setupAsksForAFileOfTwoAccounts", { MostlyDepositsChecks().setupAsksForAFileOfTwoAccounts() }),
         ]
     }
 }

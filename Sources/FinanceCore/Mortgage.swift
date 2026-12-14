@@ -229,14 +229,18 @@ public enum MortgageEngine {
         guard let first = ordered.first?.date, let last = ordered.last?.date else { return [:] }
         let cal = calendar ?? BusinessCalendar(years: (first.year - 1)...(last.year + 1))
         let due = m.paymentSchedule.occurrences(from: first, through: last, calendar: cal).map(\.actual)
+        // A statement row that took over a transfer typed in keeps only its pair: what it was for is on the side sent.
+        let sent = Dictionary(transactions.filter { $0.accountID == m.payFromAccountID }.compactMap { t in t.pairID.map { ($0, t) } },
+                              uniquingKeysWith: { a, _ in a })
+        func isExtra(_ t: Transaction) -> Bool { m.isExtraPayment(t, from: t.pairID.flatMap { sent[$0] }) }
         var out: [Day: Cents] = [:]
-        for (i, t) in ordered.enumerated() where i > 0 && !m.isExtraPayment(t) {
+        for (i, t) in ordered.enumerated() where i > 0 && !isExtra(t) {
             // Before the schedule starts, nothing says which payments were due: no figure.
             let prev = ordered[i - 1].date
             if prev < m.paymentSchedule.start { continue }
             // A payment can go through a few days off its due date, so only one due well inside the two counts.
             // An extra payment before it isn't a regular one paid off its date, so then any due after it counts.
-            let from = m.isExtraPayment(ordered[i - 1]) ? prev : prev.adding(days: 3)
+            let from = isExtra(ordered[i - 1]) ? prev : prev.adding(days: 3)
             if due.contains(where: { $0 > from && $0 < t.date.adding(days: -3) }) { continue }
             let before = abs(ordered[i - 1].bankBalance!), after = abs(t.bankBalance!)
             let principal = before - after
@@ -248,9 +252,14 @@ public enum MortgageEngine {
 }
 
 extension MortgageConfig {
-    func isExtraPayment(_ t: Transaction) -> Bool {
-        let p = t.payee.lowercased()
-        return p.contains("principal payment") || extras.contains { $0.id == t.ruleID }
+    /// An extra payment into the mortgage: by its payee, or by the plan it, or the side it was sent from, was paid
+    /// for. A plan deleted since counts too: any it was paid for but the regular payment's.
+    func isExtraPayment(_ t: Transaction, from sent: Transaction? = nil) -> Bool {
+        if t.payee.lowercased().contains("principal payment") { return true }
+        return [t, sent].contains { s in
+            guard let s, let plan = s.ruleID else { return false }
+            return extras.contains { $0.id == plan } || (s.fulfills != nil && plan != paymentRuleID)
+        }
     }
 }
 
@@ -289,9 +298,12 @@ public struct MortgageSplitter: Sendable {
         self.m = m; cal = calendar
         bank = MortgageEngine.bankInterest(transactions: transactions, config: m, calendar: calendar)
         let plans = Set(m.extras.map(\.id))
+        // A plan deleted since still went through: what was paid into the mortgage for it counts.
+        let intoMortgage = Set(transactions.filter { $0.accountID == m.accountID }.compactMap(\.pairID))
         var paid: [ExtraDue: [Paid]] = [:]
         for t in transactions where t.accountID == m.payFromAccountID {
-            guard let plan = t.ruleID, let nominal = t.fulfills, plans.contains(plan) else { continue }
+            guard let plan = t.ruleID, let nominal = t.fulfills, plan != m.paymentRuleID,
+                  plans.contains(plan) || t.pairID.map(intoMortgage.contains) == true else { continue }
             paid[ExtraDue(plan: plan, nominal: nominal), default: []].append(Paid(amount: -t.amount, date: t.date))
         }
         paidExtras = paid
@@ -377,6 +389,11 @@ public struct MortgageSplitter: Sendable {
                     extras += parts.map { Extra(day: $0.date, amount: $0.amount, paid: $0) }
                 }
             }
+        }
+        // Recorded for a plan deleted since: each part as it went through by the balance date.
+        let plans = Set(m.extras.map(\.id)), window = day.adding(months: -2)...m.balanceDate.adding(months: 1)
+        for (due, parts) in paidExtras where !plans.contains(due.plan) && window.contains(due.nominal) {
+            extras += parts.filter { $0.date <= m.balanceDate }.map { Extra(day: $0.date, amount: $0.amount, paid: $0) }
         }
         // An extra payment on a regular payment's day counts in the month that payment ends: same-day order doesn't
         // change the interest.
