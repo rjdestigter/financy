@@ -78,12 +78,13 @@ extension AppData {
         if let balance, let known {
             // By the day it's known, not the payment day it's held as of: a balance imported mid-month is older than a
             // statement after it, though that statement is held as of an earlier payment day.
-            guard known >= was.balanceDate else {
+            guard known >= mortgageBalanceKnown(was) else {
                 throw AssistantError("The app has a newer balance than \(known.medium) already. Give one as of then or later.")
             }
             let account = accounts.first { $0.id == was.accountID }
             setMortgageBalance(balance, known: known)
-            if mortgage!.balance != was.balance || mortgage!.balanceDate != was.balanceDate || accounts.first(where: { $0.id == was.accountID }) != account {
+            if mortgage!.balance != was.balance || mortgage!.balanceDate != was.balanceDate || mortgage!.balanceKnown != was.balanceKnown
+                || accounts.first(where: { $0.id == was.accountID }) != account {
                 changes.append("balance \(Money.format(balance)) as of \(known.medium)")
             }
         }
