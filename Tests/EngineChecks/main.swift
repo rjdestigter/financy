@@ -898,6 +898,14 @@ run("RecordTransactionChecks.againForASecond") { try RecordTransactionChecks().a
 run("RecordTransactionChecks.undoTakesItBack") { try RecordTransactionChecks().undoTakesItBack() }
 run("RecordTransactionChecks.payStatementSplit") { try RecordTransactionChecks().payStatementSplit() }
 run("RecordTransactionChecks.refusals") { RecordTransactionChecks().refusals() }
+run("AssistantCloseChecks.listsChoicesWithoutTo") { AssistantCloseChecks().listsChoicesWithoutTo() }
+run("AssistantCloseChecks.leftoverToNextMonth") { try AssistantCloseChecks().leftoverToNextMonth() }
+run("AssistantCloseChecks.leftoverToPot") { try AssistantCloseChecks().leftoverToPot() }
+run("AssistantCloseChecks.overspentCoveredByNextMonth") { try AssistantCloseChecks().overspentCoveredByNextMonth() }
+run("AssistantCloseChecks.cushion") { try AssistantCloseChecks().cushion() }
+run("AssistantCloseChecks.sharedPotNames") { try AssistantCloseChecks().sharedPotNames() }
+run("AssistantCloseChecks.undoTakesItBack") { try AssistantCloseChecks().undoTakesItBack() }
+run("AssistantCloseChecks.refusals") { try AssistantCloseChecks().refusals() }
 run("MortgageUpdateChecks.renewal") { try MortgageUpdateChecks().renewal() }
 run("MortgageUpdateChecks.newPayment") { try MortgageUpdateChecks().newPayment() }
 run("MortgageUpdateChecks.extras") { try MortgageUpdateChecks().extras() }

@@ -118,6 +118,7 @@ struct AssistantToolChecks {
             Call(tool: "record_transaction", args: ["amount": 180.0, "account": "Everyday Chequing", "payee": "Plumber",
                                                     "category": "Irregular › Home & yard"],
                  needs: .acting, readOnly: false),
+            Call(tool: "close_budget_month", args: ["month": "2026-11", "to": "nextMonth"], needs: .acting, readOnly: false),
             Call(tool: "update_mortgage", args: ["termName": "6-year fixed"], needs: .acting, readOnly: false, needsMortgage: true),
             Call(tool: "edit_transaction", args: ["payee": "Indigo", "date": "2026-12-06", "newPayee": "Indigo Books"],
                  needs: .acting, readOnly: false),
