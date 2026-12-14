@@ -93,6 +93,8 @@ public struct BillOverrun: Identifiable, Sendable {
     public var paid: Cents
     /// What the schedule had it at: the bill template's estimate, or the item's amount.
     public var expected: Cents
+    /// The category the bill is filed under: the item's own, or else its template's first line's.
+    public var categoryID: UUID?
     public var over: Cents { paid - expected }
     public var id: String { "\(ruleID)|\(due)" }
 }
@@ -410,7 +412,8 @@ extension BudgetEngine {
             let payments = min(p.payments, max(1, p.rule.schedule.payments(on: p.due, calendar: cal)))
             let expected = scheduled(p.rule, p.due) * payments
             guard expected > 0, p.paid - expected >= 100 else { return nil }
-            return BillOverrun(ruleID: p.rule.id, name: p.rule.name, due: p.due, paid: p.paid, expected: expected)
+            return BillOverrun(ruleID: p.rule.id, name: p.rule.name, due: p.due, paid: p.paid, expected: expected,
+                               categoryID: p.rule.categoryID ?? p.rule.bill?.lines.lazy.compactMap(\.categoryID).first)
         }
         .sorted { ($0.over, $1.name) > ($1.over, $0.name) }
     }

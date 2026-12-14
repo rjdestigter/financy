@@ -9,6 +9,36 @@ struct BudgetSectionsChecks {
     var today: Day { places.today }
 
     func project(_ d: AppData) -> Projection { ProjectionEngine.project(d, today: today, months: 3) }
+    func rows(_ d: AppData, _ m: Day? = nil) -> (budget: BudgetMonth, rows: [BudgetFixedRow]) {
+        let p = project(d)
+        let b = BudgetEngine.month(d, projection: p, month: m ?? today.firstOfMonth)
+        return (b, BudgetEngine.fixedRows(d, projection: p, in: b))
+    }
+
+    /// Insurance has a row of its own, named with Home: nothing paid yet, $230.00 to come on Dec 20, set by its one
+    /// payment. Moved to Bills and fixed by hand, it says so instead.
+    func fixedRowExample() {
+        var (d, _, insurance) = places.household()
+        let row = rows(d).rows.first { $0.id == insurance }
+        expect(row?.path == "Home › Insurance" && row?.paid == 0 && row?.toCome == 23_000 && row?.next == Day(2026, 12, 20)
+               && row?.setBy == .payments(1), "\(String(describing: row))")
+        d.setBudgetKind(insurance, .fixed)
+        expect(rows(d).rows.first { $0.id == insurance }?.setBy == .movedByYou)
+    }
+
+    /// Invariant, this month and the five before: the rows' paid adds up to what the strip says is paid, paid and to
+    /// come to its Bills and fixed figure, and every fixed category with money of its own has a row.
+    func fixedRowsAddUp() {
+        let (d, _, _) = places.household()
+        for k in 0..<6 {
+            let m = today.firstOfMonth.adding(months: -k)
+            let (b, rows) = rows(d, m)
+            let paid = rows.reduce(0) { $0 + $1.paid }, counted = rows.reduce(0) { $0 + $1.paid + $1.toCome }
+            expect(paid == b.fixedPaid && counted == b.fixed, "\(m): \(paid) and \(counted), not \(b.fixedPaid) and \(b.fixed)")
+            let missing = b.allNodes.filter { $0.kind == .fixed && $0.hasOwnActivity && !rows.map(\.id).contains($0.id) }
+            expect(missing.isEmpty, "\(m): \(missing.map(\.category.name))")
+        }
+    }
 
     /// A set-aside category with no plan and nothing spent still has a pot, at $0, so it shows to be planned. A heading
     /// with nothing of its own doesn't: the categories inside it show for themselves.
@@ -29,6 +59,8 @@ struct BudgetSectionsChecks {
 extension BudgetSectionsChecks: CheckList {
     static var checks: [Check] {
         [
+            ("fixedRowExample", { BudgetSectionsChecks().fixedRowExample() }),
+            ("fixedRowsAddUp", { BudgetSectionsChecks().fixedRowsAddUp() }),
             ("emptyPotGetsRow", { BudgetSectionsChecks().emptyPotGetsRow() }),
         ]
     }
