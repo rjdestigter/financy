@@ -482,6 +482,50 @@ struct ScheduledMovesChecks {
         expect(!cleared.rules.contains { cleared.isAppMadeTransfer($0) } && cleared.retirement == nil, "Start over took the app's away, and the plan")
     }
 
+    /// #330: answering Play your plan's questions takes over only from the app's own as-needed transfers. Yours stay as
+    /// they were: "TFSA top-up" into chequing, from six months after the first "short" answer, and "Extra to savings"
+    /// out of chequing, from six months after the first "extra" one. On main both were taken away.
+    func playKeepsYourAsNeededTransfers() {
+        var probe = Demo.make(today: today)
+        probe.startPlayOver()
+        guard let plan = probe.resolvedRetirement, let everyday = probe.everydayAccount(plan),
+              let tfsa = probe.accounts.first(where: { $0.name == "TFSA" }),
+              let savings = probe.accounts.first(where: { $0.name == "High-Interest Savings" }) else {
+            return expect(false, "the demo's plan, TFSA and savings")
+        }
+        // When the questions come, answered by rule.
+        var asked = probe
+        _ = asked.answerRestOfPlay(today: today)
+        let played = asked.rules.filter { $0.detail == AppData.playedDetail }
+        guard let short = played.filter({ $0.toAccountID == everyday.id }).map(\.schedule.start).min(),
+              let extra = played.filter({ $0.accountID == everyday.id }).map(\.schedule.start).min() else {
+            return expect(false, "Play asks about being short and about extra")
+        }
+        func yours(_ name: String, from: Account, to: Account, start: Day) -> RecurringRule {
+            var r = RecurringRule(name: name, detail: "Mine", direction: .transfer, amount: .fixed(0),
+                                  schedule: Schedule(.monthly(.day(1)), start: start), accountID: from.id, toAccountID: to.id)
+            r.asNeeded = true
+            return r
+        }
+        let into = yours("TFSA top-up", from: tfsa, to: everyday, start: short.adding(months: 6).firstOfMonth)
+        let out = yours("Extra to savings", from: everyday, to: savings, start: extra.adding(months: 6).firstOfMonth)
+        var d = probe
+        d.rules += [into, out]
+        let answered = d.answerRestOfPlay(today: today)
+        expect(answered >= 2, "questions were answered: \(answered)")
+        for r in [into, out] { expect(d.rules.first { $0.id == r.id } == r, "\(r.name) is as it was") }
+        // Invariant: the app's own answers still hand over, so no two of them move money the same way at once.
+        for into in [true, false] {
+            let app = d.rules.filter { d.isAppMadeTransfer($0) && $0.asNeeded == true && $0.isActive
+                && (into ? $0.toAccountID == everyday.id : $0.accountID == everyday.id) }.sorted { $0.schedule.start < $1.schedule.start }
+            for (a, b) in zip(app, app.dropFirst()) {
+                guard case .on(let end) = a.schedule.end, end < b.schedule.start else {
+                    return expect(false, "\(a.name) from \(a.schedule.start) still runs when \(b.name) starts \(b.schedule.start)")
+                }
+            }
+        }
+    }
+
     /// Start over and Start My Plan remove the app's transfers through deleteRules: a payment tied to one is let go, and
     /// the data from before (the screen's Undo) has the transfer and its tie back. Nothing else changes (invariant: every
     /// transaction's amount, date and account stay).
@@ -544,6 +588,7 @@ extension ScheduledMovesChecks: CheckList {
             ("topUpUsesTheMinimum", { ScheduledMovesChecks().topUpUsesTheMinimum() }),
             ("ownWithdrawalsPastTheEnd", { ScheduledMovesChecks().ownWithdrawalsPastTheEnd() }),
             ("yourAsNeededTransferStays", { ScheduledMovesChecks().yourAsNeededTransferStays() }),
+            ("playKeepsYourAsNeededTransfers", { ScheduledMovesChecks().playKeepsYourAsNeededTransfers() }),
             ("clearingLetsTiesGo", { ScheduledMovesChecks().clearingLetsTiesGo() }),
             ("asNeededWithoutAPlanMovesNothing", { ScheduledMovesChecks().asNeededWithoutAPlanMovesNothing() }),
         ]
