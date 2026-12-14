@@ -17,6 +17,7 @@ struct OverviewView: View {
             if let acct = store.mainAccount {
                 Page {
                     Hero(account: acct)
+                    ToReviewCard()
                     NextStepsCard()
                     DueToday(mainAccount: acct.id)
                     PageSection(title: "\(acct.name) balance", subtitle: "From your statements up to today, then projected") {
@@ -54,6 +55,37 @@ struct OverviewView: View {
                 Button { store.showImporter = true } label: { Label("Import statements", systemImage: "tray.and.arrow.down") }
                     .help("Import statements (⌘I)")
             }
+        }
+    }
+}
+
+// MARK: - To review
+
+/// What imports brought in that still needs a category, with the way to Import's queue. Gone once it's all cleared.
+struct ToReviewCard: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let count = store.data.toReviewCount
+        if count > 0, !store.showingSample {
+            HStack(spacing: 14) {
+                Image(systemName: "tray.full")
+                    .font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.warn)
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(Palette.warnSoft))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(count) to review").font(Typo.bodySemibold).foregroundStyle(Palette.ink)
+                    Text("New transactions that don't have a category yet. Choose one for each, or leave it as is.")
+                        .font(Typo.secondary).foregroundStyle(Palette.mute)
+                }
+                Spacer(minLength: 16)
+                Button("Review") { store.openReview() }.buttonStyle(.borderedProminent)
+            }
+            .padding(.horizontal, 18).padding(.vertical, 14)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Palette.side))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line, lineWidth: 1))
+            .accessibilityElement(children: .combine)
         }
     }
 }
