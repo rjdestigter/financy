@@ -224,7 +224,9 @@ struct SettingsView: View {
                    isOn: Binding(get: { store.data.settings.claudeActs == true },
                                  set: { store.data.settings.claudeActs = $0 ? true : nil }))
                 .toggleStyle(.switch).font(Typo.body).padding(.top, 14)
-            Text("When this is on, an assistant can \(AssistantTools.sentence(.changes)), when you ask it to. Each change shows in the app with Undo. These change what the app has recorded; nothing is paid or moved at your bank. Adding receipts, bills and pay statements doesn't need this.")
+            Text("When this is on, an assistant can \(AssistantTools.sentence(.changes)), when you ask it to. " +
+                 "Each change shows in the app with Undo. These change what the app has recorded; nothing is paid or moved at your bank. " +
+                 "Adding receipts, bills and pay statements doesn't need this.")
                 .font(Typo.secondary).foregroundStyle(Palette.mute).lineSpacing(2)
                 .frame(maxWidth: 520, alignment: .leading).fixedSize(horizontal: false, vertical: true)
         }
@@ -238,9 +240,11 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Palette.side))
             Text("The previous version is kept as finances.backup.json next to it.").font(Typo.secondary).foregroundStyle(Palette.faint)
+            LinkButton(title: "Who can see your data, and how to take it out or delete it", systemImage: "lock") { store.open(.privacy) }
             HStack(spacing: 8) {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.dataFileURL]) }
-                Button("Save a copy…") { saveCopy() }
+                Button("Save a copy…") { DataExport.copy(store) }
+                Button("Export transactions…") { DataExport.transactions(store) }
                 Spacer()
                 Button("Reset to starting data…", role: .destructive) { confirmReset = true }
             }
@@ -261,13 +265,6 @@ struct SettingsView: View {
             Text(Disclaimer.estimate).font(Typo.body).foregroundStyle(Palette.mute).lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
-    }
-
-    func saveCopy() {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Financy backup \(Day.today()).json"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try DataFile(url: url).save(store.data) } catch { store.message = "Couldn't save the copy: \(error.localizedDescription)" }
     }
 }
 

@@ -262,8 +262,10 @@ struct SetupRailRow: View {
 /// household and the assistant are there for whoever wants them, as links.
 struct SetupWelcome: View {
     var model: SetupModel
+    @Environment(Store.self) private var store
     private let targetedState = State<Bool>(initialValue: false)
     private var targeted: Bool { targetedState.wrappedValue }
+    private let privacyState = State<Bool>(initialValue: false)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -280,6 +282,7 @@ struct SetupWelcome: View {
                 LinkButton(title: "Let an AI assistant set it up", systemImage: "sparkles") {
                     model.step = .assistant
                 }
+                LinkButton(title: "What stays private", systemImage: "lock") { privacyState.wrappedValue = true }
                 Spacer(minLength: 0)
                 LinkButton(title: "No downloads? Start without", systemImage: "arrow.right") {
                     model.viaAssistant = false
@@ -291,6 +294,7 @@ struct SetupWelcome: View {
             loadURLs(providers) { start($0) }
             return true
         }
+        .sheet(isPresented: privacyState.projectedValue) { PrivacySheet().environment(store) }
     }
 
     func start(_ urls: [URL]) {
