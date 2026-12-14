@@ -102,7 +102,12 @@ struct AssistantToolChecks {
                                                     "category": "Irregular › Insurance", "frequency": "yearly", "startDate": "2027-03-01"],
                  needs: .acting, readOnly: false),
             Call(tool: "set_budget_plan", args: ["category": "Food › Groceries", "amount": 600.0], needs: .acting, readOnly: false),
-            Call(tool: "cover_overspending", args: ["category": "Gifts & donations", "from": "nextMonth"], needs: .acting, readOnly: false)
+            Call(tool: "cover_overspending", args: ["category": "Gifts & donations", "from": "nextMonth"], needs: .acting, readOnly: false),
+            Call(tool: "record_transaction", args: ["amount": 180.0, "account": "Everyday Chequing", "payee": "Plumber",
+                                                    "category": "Irregular › Home & yard"],
+                 needs: .acting, readOnly: false),
+            Call(tool: "add_payee_rule", args: ["contains": ["northside market"], "category": "Food › Groceries"],
+                 needs: .acting, readOnly: false)
         ]
     }
 

@@ -90,8 +90,8 @@ struct BudgetPlanToolChecks {
         let again = try call(&d, ["category": "Travel", "showUnder": "dayToDay"])
         expect(again.banner == nil && d.category(travel)?.budgetKind == .dayToDay, again.text)
         let back = try call(&d, ["category": "Travel", "showUnder": "auto", "amount": 400])
-        expect(d.category(travel)?.budgetKind == nil && plan(d, "Travel", dec) == 40_000 && back.banner?.contains(" and planned $400.00") == true,
-               back.banner ?? back.text)
+        expect(d.category(travel)?.budgetKind == nil && plan(d, "Travel", dec) == 40_000
+               && back.banner?.contains(" and planned $400.00") == true, back.banner ?? back.text)
     }
 
     /// With reading on, the answer may say the spending estimate Cash flow still spends; with it off, not its amount.
@@ -108,6 +108,9 @@ struct BudgetPlanToolChecks {
         let on = try call(&reading, ["category": "Groceries", "amount": 10])
         expect(off.text.contains("still spends the spending estimate") && amounts(off.text) == ["$10.00"], off.text)
         expect(on.text.contains("-a-month spending estimate") && amounts(on.text).count == 2, on.text)
+        // A later month's estimates aren't today's, so nothing is said about them.
+        let later = try call(&d, ["category": "Groceries", "amount": 10, "month": "2027-01"])
+        expect(!later.text.contains("estimate"), later.text)
         // Moved into Day to day in the same call, Travel's plan counts against the estimate as it ends up.
         let moved = try call(&d, ["category": "Travel", "amount": 5, "showUnder": "dayToDay"])
         expect(moved.text.contains("still spends the spending estimate"), moved.text)
@@ -127,7 +130,8 @@ struct BudgetPlanToolChecks {
             (archived, ["category": "Coffee", "amount": 10], "archived"),
             (d, ["category": "Salary", "amount": 10], "income category"),
             (d, ["category": "Utilities", "amount": 10], "comes from its bills"),
-            (d, ["category": d.mortgageCategories.first.map { d.path(of: $0) } ?? "no mortgage category", "amount": 10], "comes from the mortgage"),
+            (d, ["category": d.mortgageCategories.first.map { d.path(of: $0) } ?? "no mortgage category", "amount": 10],
+             "comes from the mortgage"),
             (d, ["category": d.payrollCategories.first.map { d.path(of: $0) } ?? "no payroll category", "amount": 10], "comes off the pay"),
             (d, ["category": "Groceries", "amount": -10], "zero or more"),
             (d, ["category": "Groceries", "amount": 10, "month": "2026-11"], "is over"),
@@ -135,7 +139,8 @@ struct BudgetPlanToolChecks {
             (d, ["category": "Groceries", "amount": 10, "month": "December"], "like 2026-12"),
             (d, ["category": "Groceries"], "needs an `amount`"),
             (d, ["category": "Groceries", "showUnder": "somewhere"], "should be one of"),
-            (d, ["category": "Groceries", "amount": 2_000_000_000], "in dollars")
+            (d, ["category": "Groceries", "amount": 2_000_000_000], "in dollars"),
+            (d, ["category": "Groceries", "amount": 10, "month": "2046-12"], "Nov 2046 is the last")
         ]
         for (data, args, says) in cases {
             let m = refusal(data, args)
@@ -156,15 +161,24 @@ struct BudgetPlanToolChecks {
         var closed = d
         closed.closeMonth(dec, leftover: 0, to: .nextMonth, label: "next month")
         expect(refusal(closed, ["category": "Groceries", "showUnder": "fixed", "month": "2026-12"])?.contains("is closed") == true)
-        expect((try? { var e = d; return try call(&e, ["category": "Groceries", "showUnder": "fixed"]) }()) != nil, "no month: it goes through")
+        expect((try? { var e = d; return try call(&e, ["category": "Groceries", "showUnder": "fixed"]) }()) != nil,
+               "no month: it goes through")
 
         // Swim lessons ($96 a month) is filed under Kids' activities: a $0 plan would make it Bills and fixed, so setPlan
         // keeps it day to day, unless auto was asked for.
         var kids = d
         let k = kids.categoryID(fromText: "Kids' activities")!
         kids.categories[kids.categories.firstIndex { $0.id == k }!].budgetKind = .dayToDay
-        _ = try call(&kids, ["category": "Kids' activities", "amount": 0, "showUnder": "auto"])
+        let floor = try call(&kids, ["category": "Kids' activities", "amount": 0, "showUnder": "auto"])
         expect(kids.category(k)?.budgetKind == nil, "auto stays")
+        // As a fixed category its scheduled payments are its plan on the Budget, and the answer says so.
+        expect(floor.text.contains("scheduled payments come to more") && floor.banner?.contains("changed Kids' activities's plan") == true,
+               floor.text)
+
+        // A write takes exactly yyyy-mm; get_budget's reading stays as it was.
+        for m in ["2027-invalid-02", "2027-02-31", "2027-2"] {
+            expect(refusal(d, ["category": "Groceries", "amount": 10, "month": m])?.contains("like 2026-12") == true, m)
+        }
 
         // Covered $117 into Gifts in December, then $300 from December on: December plans $300, and later months what
         // setPlan leaves (#324). The answer says they differ; the amounts only with reading on.
@@ -179,6 +193,12 @@ struct BudgetPlanToolChecks {
         expect(off.banner == "changed Gifts & donations's plan from Dec 2026." && amounts(off.text) == ["$300.00"], off.text)
         let on = try call(&reading, ["category": "Gifts & donations", "amount": 300])
         expect(amounts(on.text) == ["$300.00", "$183.00"], on.text)
+        expect(!off.text.contains("less") && off.text.contains("a different amount"), "neutral either way: \(off.text)")
+
+        // The last month the forecast covers whole: its plan is set, and the answer says what it shows.
+        var far = d
+        let last = try call(&far, ["category": "Groceries", "amount": 10, "month": "2046-11"])
+        expect(plan(far, "Groceries", Day(2046, 11, 1)) == 1_000 && last.text.contains("Planned $10.00"), last.text)
     }
 
     /// Undo puts the plans back as they were.

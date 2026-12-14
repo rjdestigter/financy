@@ -85,12 +85,15 @@ extension AppData {
         return d
     }
 
-    /// A `month` argument, yyyy-mm, as its first day: this month when it's left out.
-    static func assistantMonth(_ value: Any?, today: Day) throws -> Day {
+    /// A `month` argument, yyyy-mm, as its first day: this month when it's left out. A tool that changes something
+    /// (`changing`) takes exactly yyyy-mm, and its refusal says nothing was changed.
+    static func assistantMonth(_ value: Any?, today: Day, changing: Bool = false) throws -> Day {
         guard let value, !(value is NSNull) else { return today.firstOfMonth }
-        let parts = (value as? String)?.split(separator: "-").compactMap { Int($0) } ?? []
-        guard parts.count >= 2, (1900...2200).contains(parts[0]), (1...12).contains(parts[1]) else {
-            throw AssistantError("`month` should be like 2026-12.")
+        let text = value as? String ?? ""
+        let parts = text.split(separator: "-").compactMap { Int($0) }
+        let exact = text.count == 7 && text.split(separator: "-").map(\.count) == [4, 2]
+        guard parts.count >= 2, (1900...2200).contains(parts[0]), (1...12).contains(parts[1]), exact || !changing else {
+            throw AssistantError("`month` should be like 2026-12." + (changing ? " Nothing was changed." : ""))
         }
         return Day(parts[0], parts[1], 1)
     }

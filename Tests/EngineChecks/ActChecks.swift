@@ -43,7 +43,9 @@ struct ActChecks {
             ("add_scheduled_item", ["name": "Tenant insurance", "amount": 240.0, "account": "Everyday Chequing", "category": "Irregular › Insurance",
                                     "frequency": "yearly", "startDate": "2027-03-01"]),
             ("set_budget_plan", ["category": d.path(of: cat.id), "amount": 10]),
-            ("cover_overspending", ["category": d.path(of: cat.id), "from": "nextMonth"])]
+            ("cover_overspending", ["category": d.path(of: cat.id), "from": "nextMonth"]),
+            ("record_transaction", ["amount": 180.0, "account": "Everyday Chequing", "payee": "Plumber"]),
+            ("add_payee_rule", ["contains": ["northside market"], "category": d.path(of: cat.id)])]
         expect(Set(calls.map(\.0)) == AssistantTools.actions, "every action is covered")
         let before = try JSONEncoder().encode(d.transactions.map(\.id))
         for (tool, args) in calls {
