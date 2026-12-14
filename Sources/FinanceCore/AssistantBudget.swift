@@ -8,6 +8,9 @@ extension AssistantTools {
     /// `showUnder`'s values: a part of the Budget screen, or `auto` for where Financy puts it.
     static let showUnderPlaces: [String: BudgetKind?] = ["dayToDay": .dayToDay, "setAside": .setAside, "fixed": .fixed, "auto": nil]
     static let showUnderOrder = ["dayToDay", "setAside", "fixed", "auto"]
+    /// The farthest month after this one a plan can be set for: the long-range forecast still covers all of it, so the
+    /// answer can say what the Budget shows then.
+    static let farthestPlanMonths = longRangeMonths - 1
 
     nonisolated(unsafe) static let budgetPlanTool: [String: Any] = [
         "name": "set_budget_plan",
@@ -55,8 +58,9 @@ extension AppData {
                 throw AssistantError("\(month.monthYear) is over: a past month keeps the plan it had. Nothing was changed.")
             }
             guard !isClosed(month) else { throw AssistantError("\(month.monthYear) is closed on the Budget. Nothing was changed.") }
-            guard today.firstOfMonth.days(until: month) <= AssistantTools.farthestStartYears * 366 else {
-                throw AssistantError("`month` is more than \(AssistantTools.farthestStartYears) years ahead. Nothing was changed.")
+            guard AppData.monthsAhead(of: today, to: month) <= AssistantTools.farthestPlanMonths else {
+                let last = today.firstOfMonth.adding(months: AssistantTools.farthestPlanMonths)
+                throw AssistantError("`month` is past how far the forecast reaches: \(last.monthYear) is the last. Nothing was changed.")
             }
         }
 
@@ -82,8 +86,7 @@ extension AppData {
             } else {
                 let saved = category(id)!
                 // The plan as the Budget shows it: a fixed category shows at least its scheduled payments.
-                let months = (month.year - today.year) * 12 + month.month - today.month + 1
-                let p = ProjectionEngine.project(self, today: today, months: min(max(months, 1), AssistantTools.longRangeMonths))
+                let p = ProjectionEngine.project(self, today: today, months: AppData.monthsAhead(of: today, to: month) + 1)
                 let b = BudgetEngine.month(self, projection: p, month: month)
                 let node = b.allNodes.first { $0.id == id }
                 let shown = node?.ownPlanned ?? planned(saved, in: month)
@@ -103,8 +106,8 @@ extension AppData {
                         : " The Budget shows a different amount for \(month.monthYear): \(why); get_budget shows it."
                 }
                 if standing != amount {
-                    s += reads ? " Later months plan \(Money.format(standing)), less what covering moved this month."
-                        : " Later months plan less than that, by what covering moved this month."
+                    s += reads ? " Later months plan \(Money.format(standing)): covering this month changes what they keep."
+                        : " Later months plan a different amount: covering this month changes what they keep; get_budget shows it."
                 }
                 // Only this month: the forecast's estimates for later months aren't the ones it works out now.
                 if month == today.firstOfMonth, node?.kind == .dayToDay, let node,
@@ -124,4 +127,7 @@ extension AppData {
         guard !banner.isEmpty else { return AssistantResult(text: done.joined(separator: " ") + " Nothing changed.") }
         return AssistantResult(text: done.joined(separator: " "), banner: banner.joined(separator: " and ") + ".")
     }
+
+    /// How many months after today's `month` is: 0 for this month, below 0 for one that's over.
+    static func monthsAhead(of today: Day, to month: Day) -> Int { (month.year - today.year) * 12 + month.month - today.month }
 }

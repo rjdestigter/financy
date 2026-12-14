@@ -138,7 +138,8 @@ struct BudgetPlanToolChecks {
             (d, ["category": "Groceries", "amount": 10, "month": "December"], "like 2026-12"),
             (d, ["category": "Groceries"], "needs an `amount`"),
             (d, ["category": "Groceries", "showUnder": "somewhere"], "should be one of"),
-            (d, ["category": "Groceries", "amount": 2_000_000_000], "in dollars")
+            (d, ["category": "Groceries", "amount": 2_000_000_000], "in dollars"),
+            (d, ["category": "Groceries", "amount": 10, "month": "2046-12"], "Nov 2046 is the last")
         ]
         for (data, args, says) in cases {
             let m = refusal(data, args)
@@ -190,6 +191,12 @@ struct BudgetPlanToolChecks {
         expect(off.banner == "changed Gifts & donations's plan from Dec 2026." && amounts(off.text) == ["$300.00"], off.text)
         let on = try call(&reading, ["category": "Gifts & donations", "amount": 300])
         expect(amounts(on.text) == ["$300.00", "$183.00"], on.text)
+        expect(!off.text.contains("less") && off.text.contains("a different amount"), "neutral either way: \(off.text)")
+
+        // The last month the forecast covers whole: its plan is set, and the answer says what it shows.
+        var far = d
+        let last = try call(&far, ["category": "Groceries", "amount": 10, "month": "2046-11"])
+        expect(plan(far, "Groceries", Day(2046, 11, 1)) == 1_000 && last.text.contains("Planned $10.00"), last.text)
     }
 
     /// Undo puts the plans back as they were.
