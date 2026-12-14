@@ -41,23 +41,23 @@ public enum CardPayments {
         case .statementInFull(let stmtDay, let dueDay):
             // Group charges and credits by statement period; pay each on the following due date.
             func statementDate(after d: Day) -> Day {
-                var s = Day(d.year, d.month, min(stmtDay, Day.daysIn(d.year, d.month)))
+                var s = Day.clamped(year: d.year, month: d.month, day: stmtDay)
                 if s < d { s = s.adding(months: 1) }
                 return s
             }
             // The due date itself, before it moves to a business day.
             func statedDue(after s: Day) -> Day {
-                var x = Day(s.year, s.month, min(dueDay, Day.daysIn(s.year, s.month)))
+                var x = Day.clamped(year: s.year, month: s.month, day: dueDay)
                 if x <= s {
                     let next = s.adding(months: 1)
-                    x = Day(next.year, next.month, min(dueDay, Day.daysIn(next.year, next.month)))
+                    x = Day.clamped(year: next.year, month: next.month, day: dueDay)
                 }
                 return x
             }
             func dueDate(after s: Day) -> Day { cal.adjust(statedDue(after: s), .before, .bank) }
             let firstStmt = statementDate(after: today)
             let before = firstStmt.adding(months: -1)
-            let lastStmt = Day(before.year, before.month, min(stmtDay, Day.daysIn(before.year, before.month)))
+            let lastStmt = Day.clamped(year: before.year, month: before.month, day: stmtDay)
             // What's owed now splits at the last statement. What was owed when it closed, less what's been paid
             // or credited since, is the current statement. Purchases recorded since go on the next one. A balance
             // already includes what's dated on or before its day, so every recorded entry since the close is in

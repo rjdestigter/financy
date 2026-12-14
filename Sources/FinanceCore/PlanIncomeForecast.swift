@@ -23,7 +23,7 @@ public enum PlanIncomeForecast {
             // plan income is given can be taken for CPP, OAS or rent, or for another income of the same name.
             func pay(_ who: Int, _ key: String, _ kind: ProjectedItem.RetirementKind, _ name: String, _ detail: String,
                      _ amountOn: (Day) -> Double, _ day: Int, _ taxable: Bool, pension: Bool, oas: Bool = false) {
-                let date = Day(m.year, m.month, min(day, Day.daysIn(m.year, m.month)))
+                let date = Day.clamped(year: m.year, month: m.month, day: day)
                 guard date >= today, date <= through else { return }
                 let yearly = amountOn(date)
                 guard yearly > 0 else { return }
