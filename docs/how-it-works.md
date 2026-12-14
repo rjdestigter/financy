@@ -70,8 +70,8 @@ Paths are from the repository's top folder.
     inside it holds a pot even with no plan and nothing spent, at $0, so it shows to be planned (#384).
     The Budget screen is one list, a section for each kind, in this order: Day to day, Not in your budget, Set aside,
     Bills and fixed (#384). "Yours to spend" and what's left belong to Day to day alone, and no row adds the sections
-    up. Bills and fixed lists categories (`BudgetEngine.fixedRows`, from `groups(.fixed)`), each with what's paid and
-    what's to come: together the larger of its plan and its payments, so the rows add up to `BudgetMonth.fixed`. A
+    up. Bills and fixed lists categories (`BudgetEngine.fixedRows`), a heading you moved there too, each with what's
+    paid and what's to come: together the larger of its plan and its payments, so the rows add up to `BudgetMonth.fixed`. A
     bill that came in over its estimate is flagged on the row of the category it's filed under
     (`BillOverrun.categoryID`). Set aside lists transfers into savings, then each pot with this month's plan and its
     balance. `BudgetEngine.pace` compares day-to-day

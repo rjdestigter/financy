@@ -27,10 +27,12 @@ public struct BudgetFixedRow: Identifiable, Hashable, Sendable {
 }
 
 extension BudgetEngine {
-    /// The categories under Bills and fixed this month, in category order: each fixed one that holds money itself, or
-    /// has nothing inside it, as `BudgetNode.only` keeps them.
+    /// The categories under Bills and fixed this month, in category order: each fixed one that holds money itself, has
+    /// nothing inside it, or was moved there by you, so a moved heading keeps Move back.
     public static func fixedRows(_ data: AppData, projection p: Projection, in b: BudgetMonth) -> [BudgetFixedRow] {
-        let nodes = b.groups(.fixed).flatMap(\.flattened).filter { $0.kind == .fixed && ($0.hasOwnActivity || $0.children.isEmpty) }
+        let nodes = b.allNodes.filter { n in
+            n.kind == .fixed && (n.hasOwnActivity || n.children.isEmpty || n.category.budgetKind == .fixed)
+        }
         guard !nodes.isEmpty else { return [] }
         let next = Dictionary(entries(data, projection: p, month: b.month, categories: Set(nodes.map(\.id)))
             .filter { $0.isScheduled && $0.spent > 0 }

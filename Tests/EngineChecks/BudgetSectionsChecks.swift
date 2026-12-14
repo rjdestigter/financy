@@ -24,6 +24,12 @@ struct BudgetSectionsChecks {
                && row?.setBy == .payments(1), "\(String(describing: row))")
         d.setBudgetKind(insurance, .fixed)
         expect(rows(d).rows.first { $0.id == insurance }?.setBy == .movedByYou)
+        // A heading you move, with nothing of its own, keeps a row, so it can be moved back.
+        let pets = d.addCategory(name: "Pets", under: nil)!
+        _ = d.addCategory(name: "Vet", under: pets)
+        d.setBudgetKind(pets, .fixed)
+        let heading = rows(d).rows.first { $0.id == pets }
+        expect(heading?.setBy == .movedByYou && heading?.paid == 0 && heading?.toCome == 0, "\(String(describing: heading))")
     }
 
     /// Invariant, this month and the five before: the rows' paid adds up to what the strip says is paid, paid and to
