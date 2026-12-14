@@ -45,6 +45,16 @@ extension Manual {
         return ids
     }
 
+    /// The scheduled item a transaction stands for, by name, as the sheet and the assistant's answers say it.
+    public static func fulfilsName(_ f: Fulfilment, in data: AppData) -> String? {
+        if let r = data.rule(f.key) { return r.name }
+        if let m = data.mortgage {
+            if m.paymentRuleID == f.key { return "the mortgage payment" }
+            if m.extras.contains(where: { $0.id == f.key }) { return "the extra mortgage payment" }
+        }
+        return nil
+    }
+
     private static func refile(_ t: Transaction, as e: Entry, in data: inout AppData) {
         guard let i = data.transactions.firstIndex(where: { $0.id == t.id }) else { return }
         data.transactions[i].payee = e.payee.isEmpty ? t.payee : e.payee

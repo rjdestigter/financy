@@ -156,7 +156,7 @@ struct DayView: View {
         case ..<14: return "\(days) days"
         case ..<60: return "\(days / 7) weeks"
         case ..<730: let m = max(2, Int((Double(days) / 30.44).rounded())); return "\(m) months"
-        default: return "\(Int((Double(days) / 365.25).rounded())) years"
+        default: return "\(Int((Double(days) / Day.daysPerYear).rounded())) years"
         }
     }
 

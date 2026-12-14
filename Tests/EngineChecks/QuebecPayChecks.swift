@@ -109,4 +109,26 @@ struct QuebecPayChecks {
         let rest = pays(d, in: 2027)
         expect(rest.reduce(0) { $0 + $1.total(.ei) } == PayrollEngine.c(1_161.12), "EI to the rest of Canada's maximum")
     }
+
+    /// A Quebec household's job whose statements have no QPIP line is in Quebec because the household is: the Pay screen's
+    /// coming pays say QPP, not CPP, in their notes and column. An Ontario household's says CPP. (Wording check.)
+    func quebecHomeSaysQPP() {
+        var d = household(gross: 900_000, qpip: false)
+        d.settings.home = .quebec
+        let job = d.payroll!
+        expect(job.employment(d.settings.home).pension == "QPP" && Province.ontario.pension == "CPP", "the job's plan")
+        let notes = { (d: AppData) -> [String] in
+            let ps = pays(d, in: 2027), dec = d.payroll!.statements.max { $0.payDate < $1.payDate }
+            return zip([dec] + ps.dropLast().map(Optional.some), ps).compactMap {
+                PayrollEngine.comingNote(from: $0, to: $1, pension: d.payroll!.employment(d.settings.home).pension)
+            }
+        }
+        let quebec = notes(d)
+        expect(quebec.contains("New year: QPP and EI start again") && quebec.contains("QPP maxed out")
+               && quebec.contains("QPP2 maxed out") && !quebec.contains { $0.contains("CPP") }, "\(quebec)")
+        d.settings.home = .ontario
+        let ontario = notes(d)
+        expect(ontario.contains("New year: CPP and EI start again") && ontario.contains("CPP maxed out")
+               && !ontario.contains { $0.contains("QPP") }, "\(ontario)")
+    }
 }

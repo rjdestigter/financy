@@ -423,15 +423,51 @@ struct InvestmentChecks {
                "\(alone.map { "\($0.id) \($0.netDeposits) \($0.growth)" })")
     }
 
+    /// #276: the same TFSA closed after it's emptied, so the 4 Dec sync no longer lists it, only its history is left.
+    /// Its line ends at $0 with net deposits of −$1,000.00, its last point's $10,000.00 less the $11,000.00 it was worth
+    /// then: the $1,000.00 growth still counts, in the chart and in "All accounts". Before, it ended with $0 put in.
+    func closedAccountKeepsItsGrowth() {
+        var d = AppData(accounts: [], categories: [])
+        sync(&d, emptyingAccounts(rrsp: 2_000_000, cash: 500_000, tfsa: 1_000_000, tfsaPut: 1_000_000), on: Day(2026, 1, 2))
+        sync(&d, emptyingAccounts(rrsp: 2_150_000, cash: 500_000, tfsa: 1_100_000, tfsaPut: 1_000_000), on: Day(2026, 6, 12))
+        sync(&d, emptyingAccounts(rrsp: 2_300_000, cash: 500_000, tfsa: 0, tfsaPut: -100_000).filter { $0.id != "tfsa" }, on: Day(2026, 12, 4))
+        expect(d.wealthsimple?.accounts.map(\.id) == ["rrsp", "cash"], "the TFSA is gone from the sync")
+        let end = d.investmentHistory().last
+        expect(end?.date == Day(2026, 12, 4) && end?.value == 2_800_000 && end?.netDeposits == 2_400_000, "\(String(describing: end))")
+        let perf = d.investmentPerformance(today: today)
+        expect(perf.map(\.id) == ["all", "rrsp", "cash"], "\(perf.map(\.id))")
+        let all = perf.first
+        expect(all?.value == 2_800_000 && all?.netDeposits == 2_400_000 && all?.growth == 400_000 && all?.thisYear?.gain == 400_000,
+               "\(String(describing: all))")
+        // Beside a single account still worth something, the total is still shown.
+        var one = AppData(accounts: [], categories: [])
+        let pair = { (rrsp: Cents, tfsa: Cents, put: Cents) in
+            self.emptyingAccounts(rrsp: rrsp, cash: 0, tfsa: tfsa, tfsaPut: put).filter { $0.id != "cash" }
+        }
+        sync(&one, pair(2_000_000, 1_000_000, 1_000_000), on: Day(2026, 1, 2))
+        sync(&one, pair(2_300_000, 0, -100_000).filter { $0.id != "tfsa" }, on: Day(2026, 12, 4))
+        let alone = one.investmentPerformance(today: today)
+        expect(alone.map(\.id) == ["all", "rrsp"] && alone.first?.netDeposits == 2_000_000 && alone.first?.growth == 300_000,
+               "\(alone.map { "\($0.id) \($0.netDeposits) \($0.growth)" })")
+    }
+
     /// Whatever the emptied TFSA made or lost, and whatever was taken out, "All accounts" puts in what the chart's last
-    /// point does, and its growth is the chart's gap: nothing is lost between the two.
+    /// point does, and its growth is the chart's gap: nothing is lost between the two. The same when it's closed and
+    /// gone from the sync.
     func allAccountsAgreesWithTheChart() {
-        for (grownTo, takenOut) in [(1_100_000, 1_100_000), (900_000, 900_000), (1_000_000, 1_000_000), (1_100_000, 0)] {
+        for (grownTo, takenOut, closed) in [(1_100_000, 1_100_000, false), (900_000, 900_000, false), (1_000_000, 1_000_000, false),
+                                            (1_100_000, 0, false), (1_100_000, 1_100_000, true), (900_000, 900_000, true)] {
             var d = AppData(accounts: [], categories: [])
             sync(&d, emptyingAccounts(rrsp: 2_000_000, cash: 500_000, tfsa: 1_000_000, tfsaPut: 1_000_000), on: Day(2026, 1, 2))
             sync(&d, emptyingAccounts(rrsp: 2_150_000, cash: 500_000, tfsa: grownTo, tfsaPut: 1_000_000), on: Day(2026, 6, 12))
             let left = grownTo - takenOut
-            sync(&d, emptyingAccounts(rrsp: 2_300_000, cash: 500_000, tfsa: left, tfsaPut: 1_000_000 - takenOut), on: Day(2026, 12, 4))
+            sync(&d, emptyingAccounts(rrsp: 2_300_000, cash: 500_000, tfsa: left, tfsaPut: 1_000_000 - takenOut).filter { !closed || $0.id != "tfsa" },
+                 on: Day(2026, 12, 4))
+            if closed {
+                // Gone: the TFSA's growth, grownTo − 1,000,000, is still in the gap.
+                let end = d.investmentHistory().last
+                expect(end.map { $0.value - $0.netDeposits } == 300_000 + grownTo - 1_000_000, "\(grownTo) closed: \(String(describing: end))")
+            }
             let all = d.investmentPerformance(today: today).first { $0.id == "all" }
             let end = d.investmentHistory().last
             expect(all != nil && all?.value == end?.value && all?.netDeposits == end?.netDeposits && all?.growth == (end.map { $0.value - $0.netDeposits }),
