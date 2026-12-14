@@ -44,6 +44,7 @@ struct ActChecks {
                                     "frequency": "yearly", "startDate": "2027-03-01"]),
             ("record_transaction", ["amount": 180.0, "account": "Everyday Chequing", "payee": "Plumber"]),
             ("update_mortgage", ["termName": "6-year fixed"]),
+            ("edit_transaction", ["id": t.id.uuidString, "newPayee": "Plumber"]),
             ("add_payee_rule", ["contains": ["northside market"], "category": d.path(of: cat.id)])]
         expect(Set(calls.map(\.0)) == AssistantTools.actions, "every action is covered")
         let before = try JSONEncoder().encode(d.transactions.map(\.id))

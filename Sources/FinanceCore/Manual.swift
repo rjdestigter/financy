@@ -204,8 +204,10 @@ public enum Manual {
         case .cardPayment, .interest, .retirement, .budget: nil // worked out from the balance or the plan, not a schedule
         }
         let kind: Kind = it.toAccountID != nil ? .transfer : it.amount > 0 ? .income : .spending
+        // A card payment is worked out from what's owed now, so one marked paid late goes through today.
+        let backdated: Bool = if case .cardPayment = it.source { false } else { it.isLate }
         return Entry(kind: kind, accountID: it.accountID, toAccountID: it.toAccountID, amount: abs(it.amount),
-                     date: it.isLate ? min(it.nominal, today) : today, payee: it.name, categoryID: it.categoryID,
+                     date: backdated ? min(it.nominal, today) : today, payee: it.name, categoryID: it.categoryID,
                      fulfils: fulfils, lines: kind == .transfer ? [] : (it.lines ?? []))
     }
 
