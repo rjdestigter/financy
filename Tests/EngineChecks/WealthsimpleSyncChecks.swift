@@ -431,6 +431,19 @@ struct WealthsimpleSyncChecks {
             let seenIDs = Set(h.wealthsimple?.seen?.map(\.id) ?? [])
             expect(seenIDs == ["tfsaA", "tfsaB", "rrspA", "rrspB"], "seen: \(seenIDs)")
         }
+        // First listed with no type, then as a TFSA and an RRSP, then not at all: the types named later are kept.
+        var t = household().0
+        var untyped = listed
+        untyped[0].type = WSAccount.unknownType; untyped[2].type = WSAccount.unknownType
+        sync(&t, untyped, [], on: Day(2026, 4, 10))
+        sync(&t, listed, [], on: Day(2026, 5, 10))
+        expect(t.wealthsimple?.seen?.first { $0.id == "tfsaA" }?.type == "SELF_DIRECTED_TFSA", "\(t.wealthsimple?.seen ?? [])")
+        sync(&t, [moved[1], moved[3]], moves.filter { $0.accountID.hasSuffix("B") }, on: Day(2026, 8, 10))
+        sync(&t, [moved[1], moved[3]], moves.filter { $0.accountID.hasSuffix("B") }, on: Day(2026, 9, 10))
+        let typedLater = t.wealthsimple?.tax(2026)
+        expect(typedLater?.tfsaContributions == nil && typedLater?.rrspContributions == 0, seen(typedLater))
+        sync(&t, untyped, [], on: Day(2026, 10, 10))
+        expect(t.wealthsimple?.seen?.first { $0.id == "rrspA" }?.type == "SELF_DIRECTED_RRSP", "no type doesn't replace one")
     }
 
     /// The accounts seen are a memory the app rebuilds: a file without them (an older one, or one an older app saved,

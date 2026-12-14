@@ -26,6 +26,9 @@ public struct WSAccount: Codable, Hashable, Sendable, Identifiable {
         self.value = value; self.netDeposits = netDeposits
     }
 
+    /// The type kept for an account whose listing names none.
+    public static let unknownType = "UNKNOWN"
+
     public var isOpen: Bool { status.lowercased() == "open" }
     /// Kept in the list of accounts, given a balance and read for history and holdings: open, or worth something.
     public var isShown: Bool { isOpen || value != 0 }
@@ -59,7 +62,7 @@ public struct WSAccount: Codable, Hashable, Sendable, Identifiable {
     /// Reads an account from FetchAllAccountFinancials.
     public init?(json a: WSJSON) {
         guard let id = a["id"] as? String else { return nil }
-        let type = (a["unifiedAccountType"] as? String) ?? (a["type"] as? String) ?? "UNKNOWN"
+        let type = (a["unifiedAccountType"] as? String) ?? (a["type"] as? String) ?? Self.unknownType
         let custodian = (a["custodianAccounts"] as? [WSJSON] ?? []).first {
             ["WS", "TR"].contains($0["branch"] as? String ?? "") && ($0["status"] as? String) == "open"
         }
@@ -460,8 +463,15 @@ extension AppData {
         let everyAccount = ws + link.accounts.filter { a in !ws.contains { $0.id == a.id } }
         let shown = ws.filter(\.isShown)
         link.accounts = shown
+        // A type a sync names replaces one kept before, unless it's the stand-in for none.
         var seen = link.seen ?? []
-        for a in everyAccount where !seen.contains(where: { $0.id == a.id }) { seen.append(WSSeenAccount(id: a.id, type: a.type)) }
+        for a in everyAccount {
+            if let i = seen.firstIndex(where: { $0.id == a.id }) {
+                if a.type != WSAccount.unknownType { seen[i].type = a.type }
+            } else {
+                seen.append(WSSeenAccount(id: a.id, type: a.type))
+            }
+        }
         link.seen = seen
         // Weekly history: new points replace ones with the same date.
         for h in history ?? [] {
