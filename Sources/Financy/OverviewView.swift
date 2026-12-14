@@ -40,15 +40,18 @@ struct OverviewView: View {
                     }
                 }
             } else if store.data.settings.nextSteps == true, !store.showingSample {
-                // A setup can end with only savings or a card: what's left to do still shows.
+                // A setup can end with only savings or a card: what's left to do, and what's to review, still show.
                 Page {
+                    ToReviewCard()
                     NextStepsCard()
                     noChequing.padding(.top, 24)
                     StatementsList(title: "Statements").frame(maxWidth: 420)
                 }
-            } else if !store.freshness.isEmpty {
-                // Savings, cards or loans without a chequing account still show how far their statements go.
+            } else if !store.freshness.isEmpty || store.data.toReviewCount > 0 {
+                // Savings, cards or loans without a chequing account still show how far their statements go, and
+                // what's waiting to be reviewed.
                 Page {
+                    ToReviewCard()
                     noChequing.padding(.top, 24)
                     StatementsList(title: "Statements").frame(maxWidth: 420)
                 }
