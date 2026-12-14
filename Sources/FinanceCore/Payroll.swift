@@ -223,10 +223,11 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
     }
 
     /// `base` after `n` yearly raises of `raise`, kept between nothing and `largestRaisedGross` (or `base`, if it's
-    /// more), so a large raise over a long forecast stops growing instead of running out of whole cents (#349).
+    /// more), so a large raise over a long forecast stops growing instead of running out of whole cents (#349). A cut
+    /// of all of it or more leaves nothing, every year after.
     public static func raised(_ base: Cents, by raise: Double, times n: Int) -> Cents {
         let most = Double(max(base, largestRaisedGross))
-        let grown = Double(base) * pow(1 + raise, Double(n))
+        let grown = Double(base) * pow(max(1 + raise, 0), Double(n))
         guard grown.isFinite else { return grown > 0 ? Cents(most) : 0 }
         return Cents(min(max(grown, 0), most).rounded())
     }
@@ -902,7 +903,7 @@ public enum PayrollEngine {
                     let month = Day(2000, min(max(p.raiseMonth ?? 1, 1), 12), 1).monthName
                     l.note += f.salary.raises == 1 ? ", raised in \(month)" : ", raised each \(month)"
                     l.base = f.salary.base
-                    l.rate = factor(1 + raise, power: f.salary.raises, on: d(f.salary.base), giving: i.amount)
+                    l.rate = factor(max(1 + raise, 0), power: f.salary.raises, on: d(f.salary.base), giving: i.amount)
                 }
             case .incomeTax:
                 let at = p.employment(province)
@@ -980,9 +981,14 @@ public enum PayrollEngine {
     }
 
     /// A raise as the factor shown on the stub, "1.025" ("1.025²" for two): with as many places as it takes for the
-    /// base shown times it to give the amount, so the sum on screen is true.
+    /// base shown times it to give the amount, so the sum on screen is true. None for a pay the raises were stopped at.
     static func factor(_ x: Double, power n: Int, on base: Double, giving amount: Cents) -> String? {
-        guard let places = (3...10).first(where: { c(base * pow(rounded(x, $0), Double(n))) == amount }) else { return nil }
+        let most = d(max(amount, PayrollProfile.largestRaisedGross))
+        func gives(_ places: Int) -> Bool {
+            let v = base * pow(rounded(x, places), Double(n))
+            return v.isFinite && abs(v) <= most && c(v) == amount
+        }
+        guard let places = (3...10).first(where: gives) else { return nil }
         return trimmed(x, places) + (n == 1 ? "" : superscript(n))
     }
 

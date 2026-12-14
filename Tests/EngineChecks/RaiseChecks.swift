@@ -254,6 +254,15 @@ struct RaiseChecks {
         expect(pays.last?.gross == PayrollProfile.largestRaisedGross && pays.map(\.gross).max() == PayrollProfile.largestRaisedGross,
                "\(newest)")
         expect(d.payroll!.forecastGross(on: Day(2070, 6, 1)) == PayrollProfile.largestRaisedGross, "a forecast far ahead")
+        // A pay's stub too, with a raise so large its first year passes the whole cents there are: no factor shown.
+        d.updateJob(0) { $0.yearlyRaise = 1e15 }
+        let stub = d.payWorking(of: d.payroll!, scheduled: Day(2027, 1, 15))
+        let regular = stub?.lines.first { $0.kind == .earning }
+        expect(regular?.amount == PayrollProfile.largestRaisedGross && regular?.rate == nil, "\(String(describing: regular))")
+        // A cut of all of it or more leaves nothing, every year after: never a pay again.
+        d.updateJob(0) { $0.yearlyRaise = -3 }
+        let cut = (1...30).map { d.payroll!.forecastGross(on: Day(2026 + $0, 6, 1)) }
+        expect(cut.allSatisfy { $0 == 0 }, "\(cut.prefix(4))")
     }
 
     /// For any gross and raise, after any number of years, a pay stays between nothing and the most a pay can be (or
@@ -266,6 +275,7 @@ struct RaiseChecks {
                     let g = PayrollProfile.raised(base, by: raise, times: n)
                     expect(g >= 0 && g <= max(base, PayrollProfile.largestRaisedGross), "\(base) \(raise) \(n): \(g)")
                     if raise > 0 { expect(g >= last, "\(base) \(raise) \(n): \(g) after \(last)"); last = g }
+                    if raise <= -1 && n > 0 { expect(g == 0, "\(base) \(raise) \(n): a cut of it all leaves nothing, not \(g)") }
                 }
             }
         }
