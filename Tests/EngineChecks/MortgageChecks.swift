@@ -330,18 +330,36 @@ struct MortgageChecks {
         expect(splits(deleted) == kept, "only the lump sum's plan deleted")
         expect(kept.allSatisfy { ($0?.total ?? 0) == 150_000 }, "each split adds up to the payment")
         // On the mortgage's statement, the lump sum is still an extra payment, not a regular one with its own figure.
-        func row(_ day: Day, _ amount: Cents, owed: Cents, plan: UUID) -> Transaction {
-            var t = Transaction(accountID: h.config.accountID, date: day, payee: "Mortgage", amount: amount, bankBalance: -owed)
-            t.ruleID = plan; t.fulfills = day
-            return t
+        // A statement row takes over the side typed in on the mortgage, keeping only its pair (`Importer.apply`).
+        let owed: [Day: Cents] = [Day(2027, 2, 1): 19_953_893, Day(2027, 3, 1): 19_880_000, Day(2027, 3, 15): 18_917_000,
+                                  Day(2027, 4, 1): 18_850_000]
+        let statement = h.data.transactions.map { t -> Transaction in
+            guard t.accountID == h.config.accountID, let o = owed[t.date] else { return t }
+            var row = t; row.bankBalance = -o; return row
         }
-        let statement = [row(Day(2027, 2, 1), 150_000, owed: 19_953_893, plan: h.config.paymentRuleID),
-                         row(Day(2027, 3, 1), 150_000, owed: 19_880_000, plan: h.config.paymentRuleID),
-                         row(Day(2027, 3, 15), 1_000_000, owed: 18_917_000, plan: lump.id),
-                         row(Day(2027, 4, 1), 150_000, owed: 18_850_000, plan: h.config.paymentRuleID)]
+        expect(statement.filter { $0.bankBalance != nil }.allSatisfy { $0.ruleID == nil && $0.pairID != nil }, "only the pair kept")
         let bank = MortgageEngine.bankInterest(transactions: statement, config: h.config, calendar: cal)
         expect(bank[Day(2027, 3, 15)] == nil && bank[Day(2027, 4, 1)] != nil, "\(bank)")
         expect(MortgageEngine.bankInterest(transactions: statement, config: deleted, calendar: cal) == bank, "the same with it deleted")
+        // Recorded after the regular payments, a deleted plan's payment splits them again, as its plan's would.
+        var late = household(extras: [])
+        late.config.balance = 0
+        late.config.balanceDate = Day(2027, 7, 1)
+        late.data.mortgage = late.config
+        for d in due {
+            Manual.record(.init(kind: .transfer, accountID: late.chequing, toAccountID: late.config.accountID, amount: 150_000, date: d,
+                                payee: "Mortgage", fulfils: .init(key: late.config.paymentRuleID, nominal: d)), in: &late.data)
+        }
+        for (amount, day, plan) in [(1_000_000, Day(2027, 3, 15), lump.id), (18_700_000, Day(2027, 6, 1), payoff.id)] {
+            Manual.record(.init(kind: .transfer, accountID: late.chequing, toAccountID: late.config.accountID, amount: amount, date: day,
+                                payee: "Mortgage", fulfils: .init(key: plan, nominal: day)), in: &late.data)
+        }
+        var again = late.data
+        again.splitMortgagePayments()
+        func lines(_ d: AppData) -> [[Cents]?] {
+            d.transactions.filter { $0.ruleID == late.config.paymentRuleID }.map { $0.lines?.map(\.amount) }
+        }
+        expect(!lines(late.data).contains { $0 == nil } && lines(again) == lines(late.data), "\(lines(late.data)) vs \(lines(again))")
     }
 
     /// $5,000.00 at $1,000.00 a month, paid off by its regular payments on 1 Jul 2027, with $0.00 owed as of 1 Sep. Working
