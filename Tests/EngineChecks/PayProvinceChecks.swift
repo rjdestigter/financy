@@ -32,16 +32,19 @@ struct PayProvinceChecks {
     }
 
     /// One line of tax, with CPP and EI as the calculator makes them for a first pay of the year in `province`.
-    func statement(employer: String, taxOff: Cents = 5_000, eiOff: Cents = 0, province: Province = .alberta) -> [String: Any] {
+    /// With `qpip`, a QPIP line of that many cents too, as a Quebec employer's statement has.
+    func statement(employer: String, taxOff: Cents = 5_000, eiOff: Cents = 0, cppOff: Cents = 0, province: Province = .alberta,
+                   qpip: Cents = 0) -> [String: Any] {
         let c = PayrollEngine.statutory(gross: 300_000, benefits: 0, insurable: 0, rrsp: 0, ytd: PayYearToDate(), periods: 24,
                                         tables: .withholding(on: payDate, province))
-        let tax = c.tax + taxOff, ei = c.ei + eiOff
+        let tax = c.tax + taxOff, ei = c.ei + eiOff, cpp = c.cpp + cppOff
         func dollars(_ cents: Cents) -> Double { Double(cents) / 100 }
-        return ["employer": employer, "payDate": payDate.description, "net": dollars(300_000 - tax - c.cpp - ei),
-                "items": [["name": "Regular", "kind": "earning", "amount": 3000.00],
-                          ["name": "Federal Tax", "kind": "incomeTax", "amount": dollars(tax)],
-                          ["name": "CPP", "kind": "cpp", "amount": dollars(c.cpp)],
-                          ["name": "EI", "kind": "ei", "amount": dollars(ei)]]]
+        var items: [[String: Any]] = [["name": "Regular", "kind": "earning", "amount": 3000.00],
+                                      ["name": "Federal Tax", "kind": "incomeTax", "amount": dollars(tax)],
+                                      ["name": "CPP", "kind": "cpp", "amount": dollars(cpp)],
+                                      ["name": "EI", "kind": "ei", "amount": dollars(ei)]]
+        if qpip > 0 { items.append(["name": "RQAP", "kind": "qpip", "amount": dollars(qpip)]) }
+        return ["employer": employer, "payDate": payDate.description, "net": dollars(300_000 - tax - cpp - ei - qpip), "items": items]
     }
 
     /// A Quebec statement files whole: both taxes, QPP as the pension line, and QPIP as its own kind.
@@ -62,9 +65,9 @@ struct PayProvinceChecks {
         expect(lines.filter { $0.categoryID == d.categoryID(role: .incomeTax) }.map(\.amount).sorted() == [-39_000, -31_000])
         expect(r.text.contains("Its deposit is split"), r.text)
 
-        // Nothing here can be held against the calculator, and the answer says so instead of calling it wrong.
-        expect(d.payChecks(for: s).isEmpty)
-        expect(r.text.contains("wasn't compared") && r.text.contains("Quebec") && !r.text.contains("differs") && !r.text.contains("agrees"), r.text)
+        // QPP, QPP2 and EI are held against the calculator; income tax and QPIP aren't, and the answer says so.
+        expect(d.payChecks(for: s) == [.cpp, .cpp2, .ei])
+        expect(r.text.contains("Income tax wasn't compared") && r.text.contains("in Quebec") && r.text.contains("QPIP wasn't compared"), r.text)
         expect(r.text.contains("Next pay") && r.text.contains("Alberta's rules for now") && r.text.contains("QPP"), "the next pay comes with the warning: \(r.text)")
 
         // The pays ahead keep QPIP at what it was, so the forecast isn't short a deduction.
@@ -161,16 +164,16 @@ struct PayProvinceChecks {
         expect(r.text.contains("agrees with its income tax, CPP and EI to the cent") && !r.text.contains("Alberta's rules"), r.text)
         r = try home.runAssistantTool("add_pay_statement", statement(employer: "Harbour Design"), today: today, documents: nil)
         expect(r.text.contains("The pay calculator differs: Income tax"), r.text)
-        expect(Province.alberta.payChecks == [.incomeTax, .cpp, .cpp2, .ei] && Province.manitoba.payChecks == Province.alberta.payChecks && Province.quebec.payChecks.isEmpty)
+        expect(Province.alberta.payChecks == [.incomeTax, .cpp, .cpp2, .ei] && Province.manitoba.payChecks == Province.alberta.payChecks && Province.quebec.payChecks == [.cpp, .cpp2, .ei])
     }
 
     /// Someone who lives in Ontario and works in Quebec gets a Quebec statement: QPIP on it says so.
     func worksInQuebec() throws {
         var d = household(.ontario, employer: "Atelier Nord")
         let r = try d.runAssistantTool("add_pay_statement", quebecStatement, today: today, documents: nil)
-        expect(d.payChecks(for: d.payroll!.statements[0]).isEmpty)
-        expect(r.text.contains("wasn't compared") && !r.text.contains("differs"), r.text)
-        expect(r.text.contains("Quebec's own aren't built yet"), "the next pay's warning is about Quebec, not Ontario: \(r.text)")
+        expect(d.payChecks(for: d.payroll!.statements[0]) == [.cpp, .cpp2, .ei], "Quebec's: no income tax")
+        expect(r.text.contains("Income tax wasn't compared") && r.text.contains("in Quebec"), r.text)
+        expect(r.text.contains("Quebec's own tax return isn't built yet"), "the next pay's warning is about Quebec, not Ontario: \(r.text)")
         // And the pays ahead are withheld as a Quebec employer would, which is Alberta's rules for now, not Ontario's.
         let job = d.payroll!, day = Day(2027, 1, 15)
         func tax(_ p: PayrollProfile, _ home: Province) -> Cents {
@@ -180,6 +183,36 @@ struct PayProvinceChecks {
         var ontarian = job
         ontarian.statements = job.statements.map { var s = $0; s.items.removeAll { $0.kind == .qpip }; return s }
         expect(ontarian.employment(.ontario) == .ontario && tax(ontarian, .ontario) != tax(ontarian, .alberta), "an Ontario employer's pay")
+    }
+
+    /// #292: a Quebec statement's QPP, QPP2 and EI are held against the calculator's, at Quebec's rates: from a Quebec
+    /// household, and from a Quebec employer (QPIP) of an Ontario household. Income tax and QPIP aren't compared.
+    /// A first pay of $3,000.00: QPP 6.3% of (3,000 − 3,500 ÷ 24), EI at Quebec's rate.
+    func quebecComparedWithQPP() throws {
+        let tables = PayrollTables.withholding(on: payDate, .quebec)
+        let c = PayrollEngine.statutory(gross: 300_000, benefits: 0, insurable: 0, rrsp: 0, ytd: PayYearToDate(), periods: 24, tables: tables)
+        expect(c.cpp == PayrollEngine.c(tables.cppRate * (3_000 - tables.cppExemption / 24)) && c.ei == PayrollEngine.c(tables.eiRate * 3_000),
+               "Quebec's QPP \(c.cpp) and EI \(c.ei)")
+        for (home, qpip) in [(Province.quebec, Cents(0)), (.ontario, 1_482)] {
+            var d = household(home, employer: "Atelier Nord")
+            var r = try d.runAssistantTool("add_pay_statement", statement(employer: "Atelier Nord", taxOff: 0, province: .quebec, qpip: qpip),
+                                           today: today, documents: nil)
+            let s = d.payroll!.statements[0]
+            let check = Dictionary(uniqueKeysWithValues: d.calculatorCheck(s).map { ($0.item, $0.calculator) })
+            expect(check[.cpp] == c.cpp && check[.cpp2] == 0 && check[.ei] == c.ei, "\(home.name): \(check)")
+            expect(r.text.contains("agrees with its QPP and EI to the cent") && r.text.contains("Income tax wasn't compared"), "\(home.name): \(r.text)")
+            expect(r.text.contains("QPIP wasn't compared") == (qpip > 0), "\(home.name): \(r.text)")
+            // Off by a cent each: named QPP, not CPP.
+            d = household(home, employer: "Atelier Nord")
+            r = try d.runAssistantTool("add_pay_statement", statement(employer: "Atelier Nord", taxOff: 0, eiOff: 1, cppOff: 1, province: .quebec, qpip: qpip),
+                                       today: today, documents: nil)
+            expect(r.text.contains("differs: QPP \(Money.format(c.cpp + 1)) on the statement, \(Money.format(c.cpp)) calculated; EI \(Money.format(c.ei + 1))"),
+                   "\(home.name): \(r.text)")
+        }
+        // An Ontario statement in the same household is still held to Ontario's CPP, EI and income tax.
+        var on = household(.ontario, employer: "Harbour Design")
+        let r = try on.runAssistantTool("add_pay_statement", statement(employer: "Harbour Design", taxOff: 0, province: .ontario), today: today, documents: nil)
+        expect(r.text.contains("agrees with its income tax, CPP and EI to the cent"), r.text)
     }
 
     /// The assistant is told which province it is, and nothing in the pay tool assumes Alberta.
