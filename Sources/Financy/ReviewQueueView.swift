@@ -5,6 +5,7 @@ import FinanceCore
 /// ↑↓ move (with Shift to pick more), C or Return chooses a category, R leaves it as is, ⌘A picks all, ⌘Z undoes.
 struct ReviewQueueView: View {
     @Environment(Store.self) private var store
+    @Environment(\.pageScroll) private var scroll
     private let cursorState = State<ReviewCursor>(initialValue: ReviewCursor())
     private var cursor: ReviewCursor { get { cursorState.wrappedValue } nonmutating set { cursorState.wrappedValue = newValue } }
     private let pickingState = State<Bool>(initialValue: false)
@@ -18,6 +19,7 @@ struct ReviewQueueView: View {
 
     /// How many matching categories the picker lists at once.
     static let pickerRows = 8
+    static let pickerID = "review-picker"
 
     var body: some View {
         let count = store.data.toReviewCount
@@ -35,6 +37,8 @@ struct ReviewQueueView: View {
             .onKeyPress(phases: .down) { handle($0) }
             .background { if focus == .queue { commandKeys } }
         }
+        .onChange(of: cursor.current) { _, id in if let id { scroll?.scrollTo(id) } }
+        .onChange(of: picking) { _, open in if open { scroll?.scrollTo(Self.pickerID) } }
         .onAppear { takeFocus(batch.map(\.id)) }
         .onChange(of: store.focusReview) { _, _ in takeFocus(batch.map(\.id)) }
         .onChange(of: batch.map(\.id)) { old, new in
@@ -64,8 +68,8 @@ struct ReviewQueueView: View {
             keyHints
             VStack(spacing: 0) {
                 ForEach(Array(batch.enumerated()), id: \.element.id) { i, t in
-                    row(t).separated(i > 0)
-                    if picking, cursor.current == t.id { picker.padding(.vertical, 8) }
+                    row(t).separated(i > 0).id(t.id)
+                    if picking, cursor.current == t.id { picker.padding(.vertical, 8).id(Self.pickerID) }
                 }
             }
         }
