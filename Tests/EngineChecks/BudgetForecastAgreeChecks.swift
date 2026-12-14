@@ -316,3 +316,21 @@ struct BudgetForecastAgreeChecks {
         }
     }
 }
+
+extension BudgetForecastAgreeChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("thisMonth", { BudgetForecastAgreeChecks().thisMonth() }),
+            ("laterMonths", { BudgetForecastAgreeChecks().laterMonths() }),
+            ("groupSharesOnePlan", { BudgetForecastAgreeChecks().groupSharesOnePlan() }),
+            ("zeroOnPurposeKeepsItsOwnRow", { BudgetForecastAgreeChecks().zeroOnPurposeKeepsItsOwnRow() }),
+            ("monthAtNothingOnPurpose", { BudgetForecastAgreeChecks().monthAtNothingOnPurpose() }),
+            ("noCategoryCounts", { BudgetForecastAgreeChecks().noCategoryCounts() }),
+            ("savingsIsNotDayToDay", { BudgetForecastAgreeChecks().savingsIsNotDayToDay() }),
+            ("classesFromJanuaryAgree", { BudgetForecastAgreeChecks().classesFromJanuaryAgree() }),
+            ("kindsByMonth", { BudgetForecastAgreeChecks().kindsByMonth() }),
+            ("keptEstimateComesOffItsPlan", { BudgetForecastAgreeChecks().keptEstimateComesOffItsPlan() }),
+            ("everyMonthsPlansAreTheBudgets", { BudgetForecastAgreeChecks().everyMonthsPlansAreTheBudgets() }),
+        ]
+    }
+}

@@ -184,3 +184,24 @@ struct InvestmentReportTests {
         expect(end?.value == 0 && end.map { $0.date > Day(2026, 11, 6) } == true, "\(String(describing: end))")
     }
 }
+
+extension WealthsimpleTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("readsAccountsAndActivity", { WealthsimpleTests().readsAccountsAndActivity() }),
+            ("syncLandsInTheData", { WealthsimpleTests().syncLandsInTheData() }),
+            ("managedAccountsAndGroupContributions", { WealthsimpleTests().managedAccountsAndGroupContributions() }),
+        ]
+    }
+}
+
+extension InvestmentReportTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("periodReturns", { InvestmentReportTests().periodReturns() }),
+            ("tfsaContributions", { InvestmentReportTests().tfsaContributions() }),
+            ("readsHoldings", { InvestmentReportTests().readsHoldings() }),
+            ("emptiedAccountLeavesHistory", { InvestmentReportTests().emptiedAccountLeavesHistory() }),
+        ]
+    }
+}

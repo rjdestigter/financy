@@ -189,3 +189,15 @@ struct TakeHomePayChecks {
         expect(!r.p.items.contains { $0.id == "retire|tax|2028" }, "nothing is billed for a year before you retire")
     }
 }
+
+extension TakeHomePayChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("recognising", { TakeHomePayChecks().recognising() }),
+            ("endsWithWork", { TakeHomePayChecks().endsWithWork() }),
+            ("taxedAlready", { TakeHomePayChecks().taxedAlready() }),
+            ("billedOnTop", { TakeHomePayChecks().billedOnTop() }),
+            ("otherIncomeAlone", { TakeHomePayChecks().otherIncomeAlone() }),
+        ]
+    }
+}

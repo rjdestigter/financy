@@ -395,3 +395,23 @@ struct CSVChecks {
         expect(try JSONDecoder().decode(Account.self, from: plain).csvMapping == nil)
     }
 }
+
+extension CSVChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("dates", { CSVChecks().dates() }),
+            ("amounts", { CSVChecks().amounts() }),
+            ("separators", { CSVChecks().separators() }),
+            ("columnsWithoutAHeader", { CSVChecks().columnsWithoutAHeader() }),
+            ("columnsByName", { CSVChecks().columnsByName() }),
+            ("doubts", { CSVChecks().doubts() }),
+            ("oneSideEmpty", { CSVChecks().oneSideEmpty() }),
+            ("whatDoesNotFit", { CSVChecks().whatDoesNotFit() }),
+            ("savedLayoutReadsTheNextFile", { try CSVChecks().savedLayoutReadsTheNextFile() }),
+            ("sameLayoutOnTwoAccounts", { try CSVChecks().sameLayoutOnTwoAccounts() }),
+            ("fileThatNamesItsAccounts", { try CSVChecks().fileThatNamesItsAccounts() }),
+            ("eachAccountInItsOwnOrder", { try CSVChecks().eachAccountInItsOwnOrder() }),
+            ("besideTheReadyMadeReaders", { try CSVChecks().besideTheReadyMadeReaders() }),
+        ]
+    }
+}

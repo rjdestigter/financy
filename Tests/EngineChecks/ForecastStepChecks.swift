@@ -66,3 +66,12 @@ struct ForecastStepChecks {
         expect(items.allSatisfy { $0.accountID == into.id && $0.amount > 0 && $0.date >= today && $0.date <= Day(2027, 3, 31) })
     }
 }
+
+extension ForecastStepChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("cardPaymentsOnTheirOwn", { ForecastStepChecks().cardPaymentsOnTheirOwn() }),
+            ("planIncomesOnTheirOwn", { ForecastStepChecks().planIncomesOnTheirOwn() }),
+        ]
+    }
+}

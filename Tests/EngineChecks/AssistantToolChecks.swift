@@ -665,3 +665,30 @@ struct AssistantToolChecks {
         expect((try? BillFiles.read(bill)) == nil, "a bill file with 1e17 is refused")
     }
 }
+
+extension AssistantToolChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("everyToolHonoursItsSwitch", { AssistantToolChecks().everyToolHonoursItsSwitch() }),
+            ("readOnlyToolsChangeNothing", { AssistantToolChecks().readOnlyToolsChangeNothing() }),
+            ("noBalanceWithReadingOff", { AssistantToolChecks().noBalanceWithReadingOff() }),
+            ("refusalsChangeNothing", { AssistantToolChecks().refusalsChangeNothing() }),
+            ("sameCallTwiceIsSafe", { AssistantToolChecks().sameCallTwiceIsSafe() }),
+            ("undoTakesBackARunOfChanges", { AssistantToolChecks().undoTakesBackARunOfChanges() }),
+            ("amountsAreDollarsToTheCent", { AssistantToolChecks().amountsAreDollarsToTheCent() }),
+            ("addBillHoldsBackThePaymentWithReadingOff", { AssistantToolChecks().addBillHoldsBackThePaymentWithReadingOff() }),
+            ("payrollRRSPIsMarkedWithThePay", { AssistantToolChecks().payrollRRSPIsMarkedWithThePay() }),
+            ("archivedCategoriesAreNotFound", { AssistantToolChecks().archivedCategoriesAreNotFound() }),
+            ("negativePayLineIsOneTimePay", { AssistantToolChecks().negativePayLineIsOneTimePay() }),
+            ("negativePayLineIsTaxedOnItsGross", { AssistantToolChecks().negativePayLineIsTaxedOnItsGross() }),
+            ("negativePayLineRefiledKeepsSalary", { AssistantToolChecks().negativePayLineRefiledKeepsSalary() }),
+            ("negativePayLineRRSPRatesFromItsGross", { AssistantToolChecks().negativePayLineRRSPRatesFromItsGross() }),
+            ("cancellingOneTimePayKeepsRRSPRates", { AssistantToolChecks().cancellingOneTimePayKeepsRRSPRates() }),
+            ("negativePayLineCountsInProjectedGross", { AssistantToolChecks().negativePayLineCountsInProjectedGross() }),
+            ("negativeNetPayIsRefused", { AssistantToolChecks().negativeNetPayIsRefused() }),
+            ("correctionOnlyPayStatementIsRefused", { AssistantToolChecks().correctionOnlyPayStatementIsRefused() }),
+            ("impossibleDatesAreRefused", { AssistantToolChecks().impossibleDatesAreRefused() }),
+            ("hugeAmountsAreRefused", { AssistantToolChecks().hugeAmountsAreRefused() }),
+        ]
+    }
+}

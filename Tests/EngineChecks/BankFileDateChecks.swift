@@ -138,3 +138,16 @@ struct BankFileDateChecks {
         expect(said == "Row 3's date, 11/31/2026, isn't a real date, so nothing was imported from this file.", said)
     }
 }
+
+extension BankFileDateChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("impossibleDatesAreRefused", { BankFileDateChecks().impossibleDatesAreRefused() }),
+            ("ofxOtherDates", { BankFileDateChecks().ofxOtherDates() }),
+            ("realDatesStillRead", { try BankFileDateChecks().realDatesStillRead() }),
+            ("refusedFileChangesNothing", { BankFileDateChecks().refusedFileChangesNothing() }),
+            ("keptLayoutEdges", { try BankFileDateChecks().keptLayoutEdges() }),
+            ("refusalWording", { BankFileDateChecks().refusalWording() }),
+        ]
+    }
+}

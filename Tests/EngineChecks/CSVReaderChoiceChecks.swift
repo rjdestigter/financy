@@ -376,3 +376,23 @@ struct CSVReaderChoiceChecks {
         expect(byPair.layout?.debit == 2 && byPair.layout?.credit == 3 && byPair.rows.map(\.amount) == [248_012, -165_000], "\(String(describing: byPair.layout))")
     }
 }
+
+extension CSVReaderChoiceChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("accountColumnFileGoesToItsReader", { try CSVReaderChoiceChecks().accountColumnFileGoesToItsReader() }),
+            ("headerlessCardFileGoesToItsReader", { try CSVReaderChoiceChecks().headerlessCardFileGoesToItsReader() }),
+            ("headerlessChequingFileGoesToItsReader", { try CSVReaderChoiceChecks().headerlessChequingFileGoesToItsReader() }),
+            ("fileWithHeadingsGoesToTheGuess", { try CSVReaderChoiceChecks().fileWithHeadingsGoesToTheGuess() }),
+            ("filesTheHeaderlessReaderLeavesToTheGuess", { try CSVReaderChoiceChecks().filesTheHeaderlessReaderLeavesToTheGuess() }),
+            ("dateOrderFromOneDate", { try CSVReaderChoiceChecks().dateOrderFromOneDate() }),
+            ("keptLayoutComesBeforeTheHeaderlessReader", { try CSVReaderChoiceChecks().keptLayoutComesBeforeTheHeaderlessReader() }),
+            ("headerlessWithBalanceGoesToTheGuess", { try CSVReaderChoiceChecks().headerlessWithBalanceGoesToTheGuess() }),
+            ("headerlessSignedAmountGoesToTheGuess", { try CSVReaderChoiceChecks().headerlessSignedAmountGoesToTheGuess() }),
+            ("amountInTheSecondColumnGoesToTheGuess", { try CSVReaderChoiceChecks().amountInTheSecondColumnGoesToTheGuess() }),
+            ("headerlessReaderKeepsItsOwnFiles", { try CSVReaderChoiceChecks().headerlessReaderKeepsItsOwnFiles() }),
+            ("headerlessReaderLeavesFilesItWouldMisread", { try CSVReaderChoiceChecks().headerlessReaderLeavesFilesItWouldMisread() }),
+            ("debitCreditColumnIsSigned", { try CSVReaderChoiceChecks().debitCreditColumnIsSigned() }),
+        ]
+    }
+}

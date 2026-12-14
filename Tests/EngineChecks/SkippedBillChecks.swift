@@ -65,3 +65,12 @@ struct SkippedBillChecks {
         check("Enmax", due: due, amount: -(both.first?.amount ?? 0), in: d)
     }
 }
+
+extension SkippedBillChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("skippedBillLeavesTheBudget", { SkippedBillChecks().skippedBillLeavesTheBudget() }),
+            ("sameDayPayments", { SkippedBillChecks().sameDayPayments() }),
+        ]
+    }
+}

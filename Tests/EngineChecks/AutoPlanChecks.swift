@@ -278,3 +278,17 @@ struct AutoPlanChecks {
         expect(p.items.contains { $0.name.hasPrefix("Extra spending") && $0.date == Day(2049, 5, 1) }, "\(d.rules.filter { $0.name.hasPrefix("Extra") }.map { "\($0.name) \($0.schedule.start)" })")
     }
 }
+
+extension AutoPlanChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("runsOut", { AutoPlanChecks().runsOut() }),
+            ("registeredAccounts", { AutoPlanChecks().registeredAccounts() }),
+            ("rrifMinimums", { AutoPlanChecks().rrifMinimums() }),
+            ("grossUp", { AutoPlanChecks().grossUp() }),
+            ("timeline", { AutoPlanChecks().timeline() }),
+            ("helpers", { AutoPlanChecks().helpers() }),
+            ("demoPlan", { AutoPlanChecks().demoPlan() }),
+        ]
+    }
+}
