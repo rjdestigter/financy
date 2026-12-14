@@ -170,6 +170,11 @@ struct LearnedRuleChecks {
             expect(on.payeeRules.count == rules.count + 1 && on.payeeRules.last?.contains == ["northside market 12"], "\(on.payeeRules.last.map(\.contains) ?? [])")
             expect(on.transactions.suffix(2).allSatisfy { !$0.needsReview && $0.categoryID == on.payeeRules.last?.categoryID }, "both filed")
             expect(r.text.contains("added a rule") && r.text.contains("1 more"), r.text)
+            expect(!r.text.contains("northside market 12"), "the bank's words only when reading is on: \(r.text)")
+            var reads = demo()
+            reads.settings.claudeReads = true
+            let shown = try reads.runAssistantTool("categorize_transaction", args, today: today, documents: nil, learnRules: true)
+            expect(shown.text.contains("“northside market 12”"), shown.text)
             var off = demo()
             let quiet = try off.runAssistantTool("categorize_transaction", args, today: today, documents: nil)
             expect(off.payeeRules.count == rules.count && off.transactions.last!.needsReview && quiet.text.contains("Only this transaction"), quiet.text)

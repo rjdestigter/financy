@@ -239,7 +239,9 @@ extension AppData {
         guard let rule = learned.rules.first else {
             return AssistantResult(text: text + " Only this transaction changed.", banner: "filed \(t.payee) (\(t.date.medium)) under \(c.name).")
         }
-        text += " It also added a rule, last in the list: descriptions with “\(rule.contains[0])” are filed there from now on."
+        // The bank's words can carry more than the payee's name: they're shown only when reading is on.
+        let words = settings.claudeReads == true ? "descriptions with “\(rule.contains[0])”" : "this payee's transactions"
+        text += " It also added a rule, last in the list: \(words) are filed there from now on."
         if learned.filed > 0 { text += " It filed \(learned.filed) more waiting for a category." }
         return AssistantResult(text: text, banner: "filed \(t.payee) (\(t.date.medium)) under \(c.name), and made a rule to file it there from now on.")
     }
