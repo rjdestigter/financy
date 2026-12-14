@@ -55,6 +55,15 @@ public struct BudgetNode: Identifiable, Hashable, Sendable {
             case .bills: "its bills"
             }
         }
+
+        /// Where Cover it would be on a plan that's over: what sets the plan, so covering can't change it.
+        public var setBy: String {
+            switch self {
+            case .payroll: "Set by your pay"
+            case .mortgage: "Set by your mortgage"
+            case .bills: "Set by its bills"
+            }
+        }
     }
 
     public var id: UUID { category.id }
@@ -98,6 +107,9 @@ public struct BudgetEnvelope: Identifiable, Hashable, Sendable {
     public var sharing: Int { categories.count - 1 }
     /// A plan on the Budget's list, rather than categories under "Not in your budget".
     public var inBudget: Bool { node.isPlanned }
+    /// Whether covering can move money into or out of it: not when the plan is worked out from bills, pay or the
+    /// mortgage, which ignore what covering moves, nor when it's off the Budget.
+    public var takesCovering: Bool { node.auto == nil && inBudget }
 }
 
 /// The day-to-day categories with no plan of their own this month and none above them to share: one row at the bottom
