@@ -128,14 +128,19 @@ struct Banner: View {
     var text: String
     var undo: (() -> Void)? = nil
     var dismiss: () -> Void
+    static let dismissSize: CGFloat = 10
+
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        // Everything centres on the message's first line, so Undo and ✕ stay level with each other when it wraps.
+        HStack(alignment: .firstLineCenter, spacing: 10) {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.acc).font(.system(size: 14))
             Text(text).font(Typo.body).foregroundStyle(Palette.ink).textSelection(.enabled)
+                .firstLineCenter(size: Typo.bodySize)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if let undo { LinkButton(title: "Undo", action: undo) }
+            if let undo { LinkButton(title: "Undo", action: undo).firstLineCenter(size: Typo.secondarySize) }
             Button(action: dismiss) {
-                Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Palette.mute)
+                Image(systemName: "xmark").font(.system(size: Self.dismissSize, weight: .bold)).foregroundStyle(Palette.mute)
+                    .firstLineCenter(size: Self.dismissSize)
                     .frame(width: 20, height: 20).contentShape(Rectangle())
             }
             .buttonStyle(.plain).help("Dismiss")
