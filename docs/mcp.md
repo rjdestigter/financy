@@ -184,8 +184,8 @@ it. When what's meant isn't clear
   the new pay starts) with one of `gross` a pay, `annualSalary` (divided by the job's pays a year) or `percent` more
   than the pay before (below zero for a cut). `job` names the employer when there's more than one. A raise already
   recorded from that day is replaced, and the answer says so. `yearly` (percent, 0 for none) and `month` (1–12) set
-  the raise expected each year, alone or in the same call. With reading off, a `percent` raise's answer leaves out
-  the gross a pay, which would give away the pay before. Refused: a day a statement already covers, a gross of zero
+  the raise expected each year (at most 20%), alone or in the same call. With reading off, a `percent` raise's answer
+  leaves out the gross a pay, which would give away the pay before, and a `month` alone doesn't say the rate. Refused: a day a statement already covers, a gross of zero
   or more than $10 million a pay, the gross of a bonus on a statement from that day, and removing a raise
   (`Sources/FinanceCore/AssistantRaise.swift`).
 - `record_transaction`: money that has already moved and isn't in a statement yet, as **Record a transaction…**
