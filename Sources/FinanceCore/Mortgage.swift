@@ -90,6 +90,32 @@ public struct MortgageConfig: Codable, Hashable, Sendable {
 
     public var effectiveAnnualRate: Double { pow(1 + dailyRate, Double(daysPerYear)) - 1 }
 
+    /// The interest owed on `balanceDate` since the last regular payment, in cents: on the balance and the extra payments
+    /// since, which paid principal only, for each day before them. None before the first regular payment.
+    public func interestOwedAtBalance(calendar: BusinessCalendar) -> Double {
+        let b = balanceDate
+        let paid = paymentSchedule.occurrences(from: b.adding(months: -Self.nextPaymentMonths), through: b, calendar: calendar)
+        guard let r = paid.map(\.actual).max(), r < b else { return 0 }
+        let since = extras.filter(\.enabled).flatMap { p in
+            p.schedule.occurrences(from: r.adding(days: 1), through: b, calendar: calendar)
+                .map { (day: $0.actual, amount: Double(p.amount.amount(on: $0.nominal))) }
+        }.sorted { $0.day < $1.day }
+        func owed(from s: Day, _ extras: ArraySlice<(day: Day, amount: Double)>) -> Double {
+            Double(balance) * Double(s.days(until: b)) + extras.reduce(0) { $0 + $1.amount * Double(s.days(until: $1.day)) }
+        }
+        // An extra that paid off what was owed settled the interest up to it, as `project` has it: the last one that
+        // could have is where the interest starts. What it took is i = rate × (owed before it × days + earlier extras).
+        // Near payoff the balance alone can't always tell which extras did that, as with two in one period (#367).
+        for i in since.indices.reversed() {
+            let e = since[i], after = Double(balance) + since[(i + 1)...].reduce(0) { $0 + $1.amount }
+            let days = Double(r.days(until: e.day))
+            let earlier = since[..<i].reduce(0) { $0 + $1.amount * Double(r.days(until: $1.day)) }
+            let took = dailyRate * ((after + e.amount) * days + earlier) / (1 + dailyRate * days)
+            if took <= e.amount, after <= took.rounded() { return dailyRate * owed(from: e.day, since[(i + 1)...]) }
+        }
+        return dailyRate * owed(from: r, since[...])
+    }
+
     public func payment(on d: Day) -> PaymentChange? {
         payments.sorted { $0.from < $1.from }.last { $0.from <= d } ?? payments.first
     }
@@ -161,7 +187,7 @@ public enum MortgageEngine {
         events.sort { ($0.day, $0.kind.order) < ($1.day, $1.kind.order) }
 
         var bal = Double(m.balance)            // cents, as Double for accrual
-        var accrued = 0.0
+        var accrued = m.interestOwedAtBalance(calendar: calendar)
         var last = m.balanceDate
         var rows: [MortgageRow] = []
         var totalInterest = 0
