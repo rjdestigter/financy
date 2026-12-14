@@ -8,7 +8,7 @@ import FinanceCore
 /// 1. A first row naming the columns "FullAccount" and "DebitAmount": the reader for that bank's layout ("Bank CSV").
 /// 2. A layout kept with one of the accounts that reads the file ("CSV").
 /// 3. A first row with four cells or more whose first cell is three numbers split by dashes (`Day(iso:)`), when
-///    every such row fits its layout (`fitsHeaderless`): the reader for files with no headings ("Bank CSV without
+///    every such row fits its layout (`headerless`): the reader for files with no headings ("Bank CSV without
 ///    headings"). It always reads date, description, money out, money in, then the account in a fifth column, or
 ///    "Bank download" when there's none.
 /// 4. Anything else is refused by `read`. `readOrGuess`, which setup uses, then works out the layout
