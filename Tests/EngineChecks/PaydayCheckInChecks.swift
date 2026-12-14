@@ -135,6 +135,22 @@ struct PaydayCheckInChecks {
         expect(before.balance(s.account.id, on: tomorrow)! - after.balance(s.account.id, on: tomorrow)! == s.extra)
     }
 
+    /// When the account earns interest, what the moved money would have earned stays too, so the account still
+    /// doesn't go under its alert after the move.
+    func interestKeepsTheFloor() {
+        var d = Demo.make(today: written)
+        let i = d.accounts.firstIndex { $0.id == d.everydayAccount!.id }!, id = d.accounts[i].id
+        d.accounts[i].interestRate = 0.04
+        let end = payday.adding(days: d.settings.lookAheadDays)
+        let low = ProjectionEngine.project(d, today: payday).lowest(id, from: payday, through: end)!
+        d.accounts[i].lowBalanceAlert = low.balance - 36_000
+        guard let c = checkIn(d, payday) else { return expect(false, "no check-in") }
+        expect(c.extra == 35_000, "exactly $360 above the alert, less a little interest: \(c.extra)")
+        d.planExtraMove(c.extra, from: id, to: c.choices[0].id, on: c.moveDay(c.choices[0]))
+        let after = ProjectionEngine.project(d, today: payday).lowest(id, from: payday, through: end)!
+        expect(after.balance >= c.keep, "\(after) under \(c.keep)")
+    }
+
     /// As the days pass with nothing imported, the check-in's payday never goes back, and is never older than the
     /// forecast's matching window.
     func neverGoesBack() {
@@ -159,6 +175,7 @@ extension PaydayCheckInChecks: CheckList {
             ("skipped", { PaydayCheckInChecks().skipped() }),
             ("wording", { PaydayCheckInChecks().wording() }),
             ("edges", { PaydayCheckInChecks().edges() }),
+            ("interestKeepsTheFloor", { PaydayCheckInChecks().interestKeepsTheFloor() }),
             ("neverGoesBack", { PaydayCheckInChecks().neverGoesBack() }),
         ]
     }

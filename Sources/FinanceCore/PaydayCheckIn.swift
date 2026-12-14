@@ -15,6 +15,8 @@ public struct PaydayCheckIn: Sendable {
     /// What's extra is shown in whole tens of dollars, and not at all below this much.
     public static let roundTo: Cents = 1_000
     public static let smallestExtra: Cents = 5_000
+    /// Daily interest is a year's rate over this many days, as the forecast works it out.
+    static let interestDaysPerYear = 365.0
 
     public var today: Day
     /// The pays' day on the schedule, before any weekend shift: the check-in is done once per payday.
@@ -45,7 +47,8 @@ public struct PaydayCheckIn: Sendable {
         let window = today.adding(days: data.settings.lookAheadDays)
         // A forecast shorter than the look-ahead can't show a bill near its end, so nothing is called extra.
         guard p.through >= window, let low = p.lowest(account.id, from: today, through: window) else { return nil }
-        let extra = min(low.balance - keep, landed) / roundTo * roundTo
+        let spare = min(low.balance - keep, landed)
+        let extra = (spare - interest(on: spare, in: account, from: today, until: low.day)) / roundTo * roundTo
         let choices = data.extraChoices(from: account.id)
         guard extra >= smallestExtra, !choices.isEmpty else { return nil }
 
@@ -61,6 +64,14 @@ public struct PaydayCheckIn: Sendable {
         return PaydayCheckIn(today: today, payday: payday, pays: pays.list, account: account, nextPay: next,
                              goingOut: bills, toSavings: toSavings, forSpending: spending, extra: extra, keep: keep,
                              choices: choices)
+    }
+
+    /// What `amount` would earn in the account by `day`, at its highest rate: moving it gives that up, so it stays too.
+    static func interest(on amount: Cents, in a: Account, from today: Day, until day: Day) -> Cents {
+        let rate = [a.interestRate, a.interestRateHigh].compactMap { $0 }.max() ?? 0
+        guard rate > 0, amount > 0, day > today else { return 0 }
+        let grown = Double(amount) * (pow(1 + rate / interestDaysPerYear, Double(today.days(until: day))) - 1)
+        return Cents(grown.rounded(.up))
     }
 
     /// The latest payday whose pays landed in the account, or are due and aren't recorded yet, within the forecast's
