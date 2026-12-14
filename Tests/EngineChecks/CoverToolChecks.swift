@@ -50,7 +50,7 @@ struct CoverToolChecks {
         screen.cover(gifts.id, amount: b.coverAmount(gifts, from: .category(takeout.id)), in: dec, from: .category(takeout.id))
         expect(d.categories == screen.categories && d.budgetBook?.adjustments.map(\.amount) == screen.budgetBook?.adjustments.map(\.amount)
                && d.budgetBook?.adjustments.map(\.target) == screen.budgetBook?.adjustments.map(\.target), "as Cover it does")
-        expect(amounts(r.text).isEmpty && r.text.contains("what it was over by"), r.text)
+        expect(amounts(r.text).isEmpty && r.text.contains("Covered all of Gifts"), r.text)
         expect(r.banner == "covered \(Money.format(-gifts.left)) of Gifts & donations from Takeout.", r.banner ?? "no banner")
         var reading = before
         reading.settings.claudeReads = true

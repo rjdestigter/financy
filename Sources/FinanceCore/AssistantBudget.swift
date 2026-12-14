@@ -198,8 +198,8 @@ extension AppData {
         let amount = asked ?? most
         cover(e.id, amount: amount, in: month, from: source)
         let shown = asked != nil || settings.claudeReads == true
-        let what = shown ? Money.format(amount) : (amount == -e.left ? "what it was over by" : "what \(sourceName) had left")
-        var text = "Covered \(what) of \(name)'s overspending in \(month.monthYear) from \(sourceName). The money moved; nothing was made up."
+        let what = shown ? "\(Money.format(amount)) of" : amount == -e.left ? "all of" : "as much as \(sourceName) had left of"
+        var text = "Covered \(what) \(name)'s overspending in \(month.monthYear) from \(sourceName). The money moved; nothing was made up."
         if case .nextMonth = source { text += " \(name) plans that much less in \(next.monthYear)." }
         if amount < -e.left { text += " \(name) is still over\(settings.claudeReads == true ? " by \(Money.format(-e.left - amount))" : "")." }
         return AssistantResult(text: text, banner: "covered \(Money.format(amount)) of \(name) from \(sourceName).")
