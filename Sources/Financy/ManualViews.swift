@@ -152,8 +152,13 @@ extension Store {
         var copy = data
         let ids = Manual.save(d.entry, from: d.opened, in: &copy)
         let learned = learnsRules ? Manual.learn(from: d.opened, in: &copy) : LearnedRules()
+        let suggestion = Manual.suggestion(from: d.opened, in: copy)
         data = copy
-        if !learned.isEmpty, let t = data.transactions.first(where: { $0.id == ids.first }), let c = data.category(t.categoryID) {
+        if let s = suggestion {
+            renameSuggestions.removeAll { $0.id == s.id }
+            renameSuggestions.insert(s, at: 0)
+            notify("Renamed it \(s.name). To use this name every time, see Suggested rules on Import.", undoingTo: before)
+        } else if !learned.isEmpty, let t = data.transactions.first(where: { $0.id == ids.first }), let c = data.category(t.categoryID) {
             notify("Filed \(t.payee) as \(c.name)." + learnedNote(learned, payee: t.payee), undoingTo: before)
         }
         return ids
