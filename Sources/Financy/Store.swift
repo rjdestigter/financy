@@ -92,6 +92,8 @@ final class Store {
     var focusAssistants = false
     /// Open Build my budget when the Budget screen next shows: the first-run setup was left that way.
     var buildBudget = false
+    /// The month the Budget screen opens on when it first shows, for a test copy opened with FINANCES_MONTH.
+    var budgetMonth: Day?
     /// Scroll Settings to Categories, and open this one if set.
     var focusCategories = false
     var focusCategory: UUID?
@@ -209,6 +211,8 @@ final class Store {
             screen = s
             if s == .settings { focusAccount = account } else { cashFlowAccount = account }
         }
+        // …and the Budget on another month: FINANCES_MONTH=2026-09.
+        if Store.testFile != nil, let m = env["FINANCES_MONTH"].flatMap({ Day(iso: $0 + "-01") }) { budgetMonth = m }
         // …and import files at launch: FINANCES_IMPORT=/path/a.json:/path/b.csv.
         // While the setup is waiting they're dropped into it instead.
         let dropped = Store.testFile == nil ? [] : (env["FINANCES_IMPORT"] ?? "").split(separator: ":").map { URL(fileURLWithPath: String($0)) }

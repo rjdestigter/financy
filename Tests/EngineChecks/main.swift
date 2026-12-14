@@ -182,6 +182,7 @@ let checkLists: [any CheckList.Type] = [
     ManageCategoryChecks.self,
     RaiseToolChecks.self,
     MostlyDepositsChecks.self,
+    BudgetPlanToolChecks.self,
 ]
 for list in checkLists { for c in list.checks { run("\(list.typeName).\(c.name)", c.run) } }
 run("CheckListChecks.everyCheckIsListed") { CheckListChecks().everyCheckIsListed(checkLists) }

@@ -229,7 +229,18 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
             let r = Day(y, month, 1)
             if r > from && r <= d { n += 1 }
         }
-        return (n == 0 ? base : Cents((Double(base) * pow(1 + raise, Double(n))).rounded()), base, set, n)
+        return (n == 0 ? base : Self.raised(base, by: raise, times: n), base, set, n)
+    }
+
+    /// `base` after `n` yearly raises of `raise`, kept between nothing and `largestRaisedGross` (or `base`, if it's
+    /// more), so a large raise over a long forecast stops growing instead of running out of whole cents (#349). A cut
+    /// of all of it or more leaves nothing, every year after.
+    public static func raised(_ base: Cents, by raise: Double, times n: Int) -> Cents {
+        let most = max(base, largestRaisedGross)
+        let grown = Double(base) * pow(max(1 + raise, 0), Double(n))
+        // Compared in Double, but the most is returned as it is: as a Double it can round past every whole cent.
+        guard !grown.isNaN, grown < Double(most) else { return grown.isNaN ? 0 : most }
+        return Cents(max(grown, 0).rounded())
     }
 
     /// Where what's known of the salary ends and raises you've recorded begin: the newest statement with regular pay,
@@ -285,8 +296,8 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
         return (raise, newest)
     }
 
-    /// The most a raise can make a pay: $10 million. Far past any salary, and small enough that decades of pays, with
-    /// yearly raises on top, add up without running out of whole cents.
+    /// The most a raise can make a pay, recorded or yearly: $10 million. Far past any salary, and small enough that
+    /// decades of pays add up without running out of whole cents.
     public static let largestRaisedGross: Cents = 1_000_000_000
 
     /// Forgets the raise the newest statement took over from (`replacedRaise`): what the statement shows stands.
@@ -903,7 +914,7 @@ public enum PayrollEngine {
                     let month = Day(2000, p.raiseMonthNumber, 1).monthName
                     l.note += f.salary.raises == 1 ? ", raised in \(month)" : ", raised each \(month)"
                     l.base = f.salary.base
-                    l.rate = factor(1 + raise, power: f.salary.raises, on: d(f.salary.base), giving: i.amount)
+                    l.rate = factor(max(1 + raise, 0), power: f.salary.raises, on: d(f.salary.base), giving: i.amount)
                 }
             case .incomeTax:
                 let at = p.employment(province)
@@ -981,9 +992,14 @@ public enum PayrollEngine {
     }
 
     /// A raise as the factor shown on the stub, "1.025" ("1.025²" for two): with as many places as it takes for the
-    /// base shown times it to give the amount, so the sum on screen is true.
+    /// base shown times it to give the amount, so the sum on screen is true. None for a pay the raises were stopped at.
     static func factor(_ x: Double, power n: Int, on base: Double, giving amount: Cents) -> String? {
-        guard let places = (3...10).first(where: { c(base * pow(rounded(x, $0), Double(n))) == amount }) else { return nil }
+        let most = d(max(amount, PayrollProfile.largestRaisedGross))
+        func gives(_ places: Int) -> Bool {
+            let v = base * pow(rounded(x, places), Double(n))
+            return v.isFinite && abs(v) <= most && c(v) == amount
+        }
+        guard let places = (3...10).first(where: gives) else { return nil }
         return trimmed(x, places) + (n == 1 ? "" : superscript(n))
     }
 

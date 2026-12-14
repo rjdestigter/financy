@@ -3,6 +3,10 @@ import Foundation
 /// One account on Cash flow: its rows, and the totals at the top and for each month. `AppData.ledgerPast` lists what's
 /// recorded and `AppData.ledgerAhead` what the forecast expects.
 public enum CashFlowLedger {
+    /// What a transaction that isn't from a statement says on Cash flow: typed in, recorded by an assistant you asked,
+    /// or recorded by the app on its day. True of all three (#329).
+    public static let addedInFinancy = "Added in Financy"
+
     public enum Status: Sendable { case cleared, needsCategory, scheduled, estimate }
 
     public struct Row: Identifiable, Sendable {
@@ -76,7 +80,7 @@ extension AppData {
                 let cat = t.isTransfer ? "Transfer" : t.isSplit ? splitSummary(t) : category(t.categoryID)?.name
                 return CashFlowLedger.Row(
                     id: t.id.uuidString, date: t.date, name: t.payee,
-                    detail: [t.isManual ? "Added by you" : nil, cat ?? (t.needsReview ? "Needs a category" : nil),
+                    detail: [t.isManual ? CashFlowLedger.addedInFinancy : nil, cat ?? (t.needsReview ? "Needs a category" : nil),
                              t.ruleID != nil ? "Matched to a scheduled item" : nil, t.foreignAmount,
                              t.memo.isEmpty || !t.isManual ? nil : t.memo].compactMap { $0 }.joined(separator: " · "),
                     amount: t.amount, balance: t.bankBalance, status: t.needsReview ? .needsCategory : .cleared,

@@ -153,7 +153,8 @@ movement in `get_calendar` has an `id`, which the tools below take.
 
 ### Chores (off until you turn them on)
 
-Five tools make one change each, the same as the app's own button (`Manual`, or Scheduled's New item). Like the reading tools they're
+These tools make one change each, the same as the app's own button or editor (`Manual`, Scheduled's New item, the
+Budget's plan editor). Like the reading tools they're
 always listed, but each is refused, changing nothing, until you turn on **Settings → AI assistants → Let assistants
 make changes you ask for** (`Settings.claudeActs`). The two switches are separate: either can be on without the other.
 Adding receipts, bills and pay statements needs neither.
@@ -180,6 +181,12 @@ it. When what's meant isn't clear
   and `matchText`, the words that match its bank transactions on import (the name, without). Refused when an item
   with that name is already scheduled, or the category is income for a payment or the other way round
   (`Sources/FinanceCore/AssistantSchedule.swift`).
+- `set_budget_plan`: a spending category's plan, as the Budget's plan editor sets it (`setPlan`, `setBudgetKind`):
+  `amount` a month from `month` (yyyy-mm, this month without it) on, or for that month alone with `onlyThisMonth`;
+  `showUnder` (dayToDay, setAside, fixed, or auto for where Financy puts it) moves it on the Budget. The answer says
+  which months the plan covers and, like the editor, when Cash flow still spends the spending estimate, whose amount
+  it gives only with reading on. Refused for an archived or income category, one planned by pay, the mortgage or its
+  bills, a negative amount, and a month that's closed or past (`Sources/FinanceCore/AssistantBudget.swift`).
 - `record_raise`: a raise at a job that no pay statement shows yet, the Pay screen's "Record a raise": `from` (the day
   the new pay starts) with one of `gross` a pay, `annualSalary` (divided by the job's pays a year) or `percent` more
   than the pay before (below zero for a cut). `job` names the employer when there's more than one. A raise already
