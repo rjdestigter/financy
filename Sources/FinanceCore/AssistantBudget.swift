@@ -47,10 +47,7 @@ extension AppData {
             place = .some(k)
         }
         guard amount != nil || place != nil else { throw AssistantError("It needs an `amount`, a `showUnder`, or both. Nothing was changed.") }
-        let month: Day
-        do { month = try AppData.assistantMonth(args["month"], today: today) } catch {
-            throw AssistantError("\(error.localizedDescription) Nothing was changed.")
-        }
+        let month = try AppData.assistantMonth(args["month"], today: today, changing: true)
         let only = args["onlyThisMonth"] as? Bool == true
         // A month given is checked even when only `showUnder` is: it's refused the same way.
         if amount != nil || !(args["month"] == nil || args["month"] is NSNull) {
@@ -84,7 +81,13 @@ extension AppData {
                 done.append("\(name)'s plan \(scope) is already set that way.")
             } else {
                 let saved = category(id)!
-                let thisMonth = planned(saved, in: month)
+                // The plan as the Budget shows it: a fixed category shows at least its scheduled payments.
+                let months = (month.year - today.year) * 12 + month.month - today.month + 1
+                let p = ProjectionEngine.project(self, today: today, months: min(max(months, 1), AssistantTools.longRangeMonths))
+                let b = BudgetEngine.month(self, projection: p, month: month)
+                let node = b.allNodes.first { $0.id == id }
+                let shown = node?.ownPlanned ?? planned(saved, in: month)
+                let covered = budgetBook?.total(.plan(id), in: month) ?? 0
                 let standing = only ? amount : standingPlan(saved, in: month.adding(months: 1))
                 var s = "Planned \(Money.format(amount)) for \(name) \(scope)."
                 s += only ? " The months around it keep their plans." : " The months before keep the plans they had."
@@ -93,18 +96,25 @@ extension AppData {
                     let own = (saved.monthPlans ?? [:]).keys.filter { $0 > key }.sorted()
                     if !own.isEmpty { s += " \(own.count == 1 ? "One later month keeps its" : "\(own.count) later months keep their") own plan (\(own.prefix(6).joined(separator: ", ")))." }
                 }
-                let differs = thisMonth != amount || standing != amount
-                if differs {
-                    // Covering overspending moved money into or out of the month, which the plan is set around.
-                    s += reads
-                        ? " With what covering moved, \(month.monthYear)'s plan is \(Money.format(thisMonth))\(standing != amount ? " and later months plan \(Money.format(standing))" : "")."
-                        : " Covering moved money into or out of it for \(month.monthYear), so \(standing != amount ? "that month and the months after" : "that month") plan a different amount; get_budget shows it."
+                if shown != amount {
+                    let why = covered != 0 && shown == planned(saved, in: month)
+                        ? "covering overspending moved money into or out of it" : "its scheduled payments come to more"
+                    s += reads ? " The Budget shows \(Money.format(shown)) for \(month.monthYear): \(why)."
+                        : " The Budget shows a different amount for \(month.monthYear): \(why); get_budget shows it."
                 }
-                if let estimate = estimateStillSpent(after: id, month: month, onlyThisMonth: only, today: today) {
+                if standing != amount {
+                    s += reads ? " Later months plan \(Money.format(standing)), less what covering moved this month."
+                        : " Later months plan less than that, by what covering moved this month."
+                }
+                // Only this month: the forecast's estimates for later months aren't the ones it works out now.
+                if month == today.firstOfMonth, node?.kind == .dayToDay, let node,
+                   let estimate = BudgetEngine.estimateStillSpent(self, projection: p, budget: b, today: today, category: id,
+                                                                  from: node.ownPlanned, to: node.ownPlanned, onlyThisMonth: only) {
                     s += reads
                         ? " Cash flow still spends the \(Money.format(estimate))-a-month spending estimate until the plans add up to it."
                         : " Cash flow still spends the spending estimate until the plans add up to it."
                 }
+                let differs = shown != amount || standing != amount
                 done.append(s)
                 banner.append(differs ? "changed \(c.name)'s plan \(only ? "for" : "from") \(month.monthYear)"
                               : only ? "planned \(Money.format(amount)) for \(c.name) for \(month.monthYear)"
@@ -113,16 +123,5 @@ extension AppData {
         }
         guard !banner.isEmpty else { return AssistantResult(text: done.joined(separator: " ") + " Nothing changed.") }
         return AssistantResult(text: done.joined(separator: " "), banner: banner.joined(separator: " and ") + ".")
-    }
-
-    /// The spending estimate Cash flow still spends with the plans as they now are, for a day-to-day category:
-    /// worked out after the change, so a category just moved, or a plan held up by covering, counts as it ends up.
-    func estimateStillSpent(after category: UUID, month: Day, onlyThisMonth: Bool, today: Day) -> Cents? {
-        let months = (month.year - today.year) * 12 + month.month - today.month + 1
-        let p = ProjectionEngine.project(self, today: today, months: min(max(months, 1), AssistantTools.longRangeMonths))
-        let b = BudgetEngine.month(self, projection: p, month: month)
-        guard let node = b.allNodes.first(where: { $0.id == category }), node.kind == .dayToDay else { return nil }
-        return BudgetEngine.estimateStillSpent(self, projection: p, budget: b, today: today, category: category,
-                                               from: node.ownPlanned, to: node.ownPlanned, onlyThisMonth: onlyThisMonth)
     }
 }

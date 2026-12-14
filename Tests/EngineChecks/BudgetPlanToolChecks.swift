@@ -108,6 +108,9 @@ struct BudgetPlanToolChecks {
         let on = try call(&reading, ["category": "Groceries", "amount": 10])
         expect(off.text.contains("still spends the spending estimate") && amounts(off.text) == ["$10.00"], off.text)
         expect(on.text.contains("-a-month spending estimate") && amounts(on.text).count == 2, on.text)
+        // A later month's estimates aren't today's, so nothing is said about them.
+        let later = try call(&d, ["category": "Groceries", "amount": 10, "month": "2027-01"])
+        expect(!later.text.contains("estimate"), later.text)
         // Moved into Day to day in the same call, Travel's plan counts against the estimate as it ends up.
         let moved = try call(&d, ["category": "Travel", "amount": 5, "showUnder": "dayToDay"])
         expect(moved.text.contains("still spends the spending estimate"), moved.text)
@@ -163,8 +166,16 @@ struct BudgetPlanToolChecks {
         var kids = d
         let k = kids.categoryID(fromText: "Kids' activities")!
         kids.categories[kids.categories.firstIndex { $0.id == k }!].budgetKind = .dayToDay
-        _ = try call(&kids, ["category": "Kids' activities", "amount": 0, "showUnder": "auto"])
+        let floor = try call(&kids, ["category": "Kids' activities", "amount": 0, "showUnder": "auto"])
         expect(kids.category(k)?.budgetKind == nil, "auto stays")
+        // As a fixed category its scheduled payments are its plan on the Budget, and the answer says so.
+        expect(floor.text.contains("scheduled payments come to more") && floor.banner?.contains("changed Kids' activities's plan") == true,
+               floor.text)
+
+        // A write takes exactly yyyy-mm; get_budget's reading stays as it was.
+        for m in ["2027-invalid-02", "2027-02-31", "2027-2"] {
+            expect(refusal(d, ["category": "Groceries", "amount": 10, "month": m])?.contains("like 2026-12") == true, m)
+        }
 
         // Covered $117 into Gifts in December, then $300 from December on: December plans $300, and later months what
         // setPlan leaves (#324). The answer says they differ; the amounts only with reading on.
