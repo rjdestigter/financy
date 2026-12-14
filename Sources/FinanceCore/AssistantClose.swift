@@ -19,11 +19,14 @@ extension AppData {
         do { return try closeMonth(args, f, today: today) } catch let e as AssistantError { throw e.nothingChanged }
     }
 
+    /// yyyy-mm: held to it before it's read, so no year too big for a date gets in.
+    static let monthTextLength = 7
+
     /// A month as yyyy-mm, or last month when it's left out.
     static func assistantMonth(_ value: Any?, today: Day) throws -> Day {
         guard let value, !(value is NSNull) else { return today.firstOfMonth.adding(months: -1) }
         // The whole text is held to yyyy-mm, by way of the first of that month.
-        guard let s = value as? String, let first = Day(iso: s + "-01"), first.description == s + "-01", first.day == 1 else {
+        guard let s = value as? String, s.count == AppData.monthTextLength, let first = Day(iso: s + "-01"), first.description == s + "-01", first.day == 1 else {
             throw AssistantError("`month` should be like 2026-11.")
         }
         return first
