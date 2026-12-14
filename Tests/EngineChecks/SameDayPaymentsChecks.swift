@@ -111,7 +111,7 @@ struct SameDayPaymentsChecks {
         var (d, _, sitter) = household()
         d.rules[0].skipped = [Day(2027, 6, 30)]
         if let it = onTheDay(forecast(d, due).items).first { markPaid(it, &d, today: due) }
-        let back = try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d))
+        let back = try JSONDecoder.dataFile().decode(AppData.self, from: JSONEncoder().encode(d))
         let p = forecast(back, due)
         expect(back.rule(sitter)?.skipped == [Day(2027, 6, 30)] && onTheDay(p.items).count == 1)
         expect(p.skipped.count == 1 && p.items.filter { $0.nominal == Day(2027, 6, 30) }.count == 1, "\(p.skipped.count) skipped")
@@ -151,7 +151,7 @@ struct SameDayPaymentsChecks {
         let rows = MortgageEngine.project(m, calendar: cal).rows.filter { $0.date == due }
         expect(rows.count == 2 && rows[0].interest > 0 && rows[1].interest == 0, "\(rows.map(\.interest))")
         let ahead = MortgageSplitter(m, transactions: [], calendar: cal)
-        expect([1, 2].map { ahead.split(nominal: due, turn: $0, amount: rows[0].payment).interest } == rows.map(\.interest))
+        expect([1, 2].map { ahead.split(nominal: due, turn: $0, amount: rows[0].payment)?.interest } == rows.map(\.interest))
 
         for _ in 0..<2 {
             Manual.record(.init(kind: .transfer, accountID: m.payFromAccountID, toAccountID: m.accountID, amount: rows[0].payment, date: due,
@@ -168,7 +168,7 @@ struct SameDayPaymentsChecks {
         m.balance = rows[1].balance
         m.balanceDate = due
         let back = MortgageSplitter(m, transactions: [], calendar: cal)
-        let worked = [1, 2].map { back.split(nominal: due, turn: $0, amount: rows[0].payment).interest }
+        let worked = [1, 2].map { back.split(nominal: due, turn: $0, amount: rows[0].payment)?.interest ?? -1 }
         expect(abs(worked[0] - rows[0].interest) <= 5 && worked[1] == 0, "worked back: \(worked)")
     }
 }

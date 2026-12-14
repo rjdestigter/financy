@@ -256,7 +256,7 @@ struct SettlementChecks {
         // would make it, none.
         let cal = BusinessCalendar(years: 2023...2028, settings: d.settings)
         let splitter = MortgageSplitter(d.mortgage!, transactions: d.transactions, calendar: cal, through: due)
-        let interest = [1, 2].map { splitter.split(nominal: due, turn: $0, amount: 160_000, paid: due).interest }
+        let interest = [1, 2].map { splitter.split(nominal: due, turn: $0, amount: 160_000, paid: due)?.interest }
         expect(interest == [54_868, 0], "\(interest)")
     }
 

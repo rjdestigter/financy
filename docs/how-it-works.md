@@ -374,7 +374,10 @@ forecast is literal:
   birthday you stop at, and saving with no end date with it. It sets the comfortable amount to about two months of what
   you spend now, and sets up a few as-needed transfers (`suggestTransfers`): what's above the comfortable amount
   goes to savings, and the everyday account is topped up from one account at a time. **Start over** (`clearPlan`)
-  clears the plan with every transfer the app made and any as-needed one, which would move nothing without a plan.
+  clears the plan with every transfer the app made. Both offer Undo, and both remove through `deleteRules`, so
+  payments tied to a transfer that goes are let go. The app tells its own transfers by their note
+  (`isAppMadeTransfer`, `AppData.appMadeDetails`): one you set up yourself stays, made as needed or not, and so does
+  one of the app's whose note you changed. Without a plan, an as-needed transfer moves nothing.
 - **A plan from before 0.1** gets what it's missing when the app opens it (`completePlan`): the comfortable amount and
   the home sale's date. Its scheduled items are left as they are, and no transfers are added. `oneForecast` and
   `AutoMoves.scheduled` are always written as true: without them, version 0.4 would convert a newer file.

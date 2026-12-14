@@ -73,8 +73,10 @@ public enum Manual {
             added.append(other)
         }
         data.transactions.append(contentsOf: added)
-        // A mortgage payment is split into interest, principal and property tax.
-        if let m = data.mortgage, added[0].ruleID == m.paymentRuleID { data.splitMortgagePayments() }
+        // A mortgage payment is split into interest, principal and property tax; an extra one can change earlier splits.
+        if let m = data.mortgage, added[0].ruleID == m.paymentRuleID || m.extras.contains(where: { $0.id == added[0].ruleID }) {
+            data.splitMortgagePayments()
+        }
         // A pay deposit is split into its statement's lines.
         if !data.jobs.isEmpty, data.job(forRule: added[0].ruleID) != nil || added[0].amount > 0 { data.applyPayStatements() }
         return added.map(\.id)
@@ -204,8 +206,10 @@ public enum Manual {
         case .cardPayment, .interest, .retirement, .budget: nil // worked out from the balance or the plan, not a schedule
         }
         let kind: Kind = it.toAccountID != nil ? .transfer : it.amount > 0 ? .income : .spending
+        // A card payment is worked out from what's owed now, so one marked paid late goes through today.
+        let backdated: Bool = if case .cardPayment = it.source { false } else { it.isLate }
         return Entry(kind: kind, accountID: it.accountID, toAccountID: it.toAccountID, amount: abs(it.amount),
-                     date: it.isLate ? min(it.nominal, today) : today, payee: it.name, categoryID: it.categoryID,
+                     date: backdated ? min(it.nominal, today) : today, payee: it.name, categoryID: it.categoryID,
                      fulfils: fulfils, lines: kind == .transfer ? [] : (it.lines ?? []))
     }
 

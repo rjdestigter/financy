@@ -396,4 +396,54 @@ struct CardForecastChecks {
         let monday = paid(today: Day(2027, 2, 15))
         expect(monday == [line(Day(2027, 2, 15), 80_000, "Pays the current statement")], "\(monday)")
     }
+
+    /// #256: a statement whose due date has gone by unpaid is paid today, late, as other overdue items are, not rolled
+    /// into the next statement a month on. The Visa owes $800.00 from its statement that closed Wed 20 Jan 2027 (statement
+    /// day 20, due day 15), due Mon 15 Feb, Family Day, so expected Fri 12 Feb; a $100.00 purchase comes Thu 25 Feb.
+    /// - Today Tue 16 Feb: $800.00 today, late, expected 12 Feb; the $100.00 with its own statement (20 Mar) on 15 Apr.
+    ///   Before, the $800.00 went with the 20 Feb statement, on 15 Mar: Chequing looked $800.00 richer for a month.
+    /// - Today Sat 13 Feb (the due date only moved back): paid today, not late (#192).
+    /// - Marked paid on 16 Feb, it's recorded on 16 Feb, not 12 Feb, and Chequing ends that day as forecast.
+    func overdueStatementIsPaidToday() {
+        func forecast(today: Day) -> (Projection, Account, AppData) {
+            let cheq = chequing(today)
+            let visa = card("Visa", .statementInFull(statementDay: 20, dueDay: 15), owed: 80_000, asOf: Day(2027, 1, 20), from: cheq)
+            let d = household([cheq, visa], rules: [purchase("Hardware", 10_000, Day(2027, 2, 25), on: visa)])
+            return (ProjectionEngine.project(d, today: today, months: 3), visa, d)
+        }
+        let today = Day(2027, 2, 16)
+        let (p, visa, d) = forecast(today: today)
+        let expected = [line(Day(2027, 2, 16), 80_000, "Pays the current statement"),
+                        line(Day(2027, 4, 15), 10_000, "Pays the statement closing Sat Mar 20")]
+        expect(payments(p, to: visa) == expected, "\(payments(p, to: visa))")
+        let overdue = p.items.first { $0.source == .cardPayment(visa.id) && $0.date == Day(2027, 2, 16) }
+        expect(overdue?.isLate == true && overdue?.nominal == Day(2027, 2, 12),
+               "late, expected 12 Feb: \(String(describing: overdue?.nominal))")
+        guard let overdue, let e = Manual.entry(for: overdue, in: d, today: today) else { return expect(false, "can't be marked") }
+        expect(e.date == today, "recorded \(e.date)")
+        var paid = d
+        _ = Manual.record(e, in: &paid)
+        let r = ProjectionEngine.project(paid, today: today, months: 3)
+        let cheq = d.accounts[0]
+        expect(balance(r, cheq, on: today) == balance(p, cheq, on: today)
+               && payments(r, to: visa) == [expected[1]], "after marking it paid: \(payments(r, to: visa))")
+        let (q, v, _) = forecast(today: Day(2027, 2, 13))
+        let moved = q.items.first { $0.source == .cardPayment(v.id) && $0.date == Day(2027, 2, 13) }
+        expect(moved?.isLate == false && moved?.amount == -80_000, "moved back, not late")
+    }
+
+    /// Whatever the day, from before the due date to after the next statement closes, the forecast pays the card what it
+    /// owes and what comes on it, no more and no less, and it ends at $0.00.
+    func overduePaymentsAddUp() {
+        var day = Day(2027, 2, 10)
+        while day <= Day(2027, 2, 24) {
+            let cheq = chequing(day)
+            let visa = card("Visa", .statementInFull(statementDay: 20, dueDay: 15), owed: 80_000, asOf: Day(2027, 1, 20), from: cheq)
+            let d = household([cheq, visa], rules: [purchase("Hardware", 10_000, Day(2027, 2, 25), on: visa)])
+            let p = ProjectionEngine.project(d, today: day, months: 3)
+            let paid = p.items.filter { $0.source == .cardPayment(visa.id) }.reduce(0) { $0 - $1.amount }
+            expect(paid == 90_000 && p.daily[visa.id]?.last?.balance == 0, "\(day): paid \(paid)")
+            day = day.adding(days: 1)
+        }
+    }
 }

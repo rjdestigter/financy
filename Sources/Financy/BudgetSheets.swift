@@ -406,10 +406,7 @@ struct CloseMonthSheet: View {
     var body: some View {
         let b = BudgetEngine.month(store.data, projection: store.projection, month: month)
         let left = b.left
-        // Where "next month" money goes: the first month after it that isn't closed (#230).
-        let next = store.data.firstOpenMonth(after: month)
-        let nb = BudgetEngine.month(store.data, projection: store.projection, month: next)
-        let options = choices(left: left, next: next, nb: nb)
+        let options = choices(left: left)
         let picked = choice ?? options.first?.destination
         let diffs = b.envelopes
             .map { (name: $0.node.category.name, diff: $0.planned - $0.spent) }
@@ -478,37 +475,24 @@ struct CloseMonthSheet: View {
         .background(Palette.bg)
     }
 
-    func choices(left: Cents, next: Day, nb: BudgetMonth) -> [Option] {
-        var out: [Option] = []
-        let today = store.today.firstOfMonth
-        if left > 0 {
-            for pot in BudgetEngine.pots(store.data, projection: store.projection, month: today) {
-                var note = "\(dollars(pot.balance)) → \(dollars(pot.balance + left))"
-                if pot.short > 0, let due = pot.due {
-                    let covers = min(pot.short, left)
-                    note += covers == pot.short ? ". Covers the \(dollars(covers)) it was short for \(due.monthName)."
-                        : ". \(dollars(covers)) of the \(dollars(pot.short)) it's short for \(due.monthName)."
+    func choices(left: Cents) -> [Option] {
+        store.data.closeChoices(month: month, left: left, projection: store.projection, today: store.today).map { c in
+            var note: String
+            switch c.kind {
+            case .pot:
+                note = "\(dollars(c.before)) → \(dollars(c.after))"
+                if c.short > 0, let due = c.due {
+                    let covers = min(c.short, left)
+                    note += covers == c.short ? ". Covers the \(dollars(covers)) it was short for \(due.monthName)."
+                        : ". \(dollars(covers)) of the \(dollars(c.short)) it's short for \(due.monthName)."
                 }
-                out.append(Option(id: "pot-\(pot.id)", name: pot.category.name, note: note, destination: .pot(pot.id)))
+            case .cushion:
+                note = "\(dollars(c.before)) → \(dollars(c.after)) for \(store.data.firstOpenMonth(after: month).monthName)'s surprises"
+            case .nextMonth:
+                note = "\(dollars(c.before)) → \(dollars(c.after)) to spend"
             }
-            // Pots short of what's due come first.
-            let pots = BudgetEngine.pots(store.data, projection: store.projection, month: today)
-            let short = Set(pots.filter { $0.short > 0 }.map(\.id))
-            out.sort { a, b in
-                let sa = short.contains(where: { a.destination == .pot($0) }), sb = short.contains(where: { b.destination == .pot($0) })
-                return sa && !sb
-            }
+            return Option(id: c.id, name: c.name, note: note, destination: c.destination)
         }
-        if let cushion = nb.allNodes.first(where: { $0.kind == .dayToDay && $0.category.name == "Cushion" }) {
-            let after = cushion.ownPlanned + left
-            out.append(Option(id: "cushion", name: "\(next.monthName)'s Cushion",
-                              note: "\(dollars(cushion.ownPlanned)) → \(dollars(after)) for \(next.monthName)'s surprises",
-                              destination: .category(cushion.id)))
-        }
-        out.append(Option(id: "next", name: "\(next.monthName)'s day to day",
-                          note: "\(dollars(nb.yoursToSpend)) → \(dollars(nb.yoursToSpend + left)) to spend",
-                          destination: .nextMonth))
-        return out
     }
 }
 

@@ -379,6 +379,9 @@ public enum BudgetEngine {
 struct BudgetTree {
     let data: AppData
     private let billCats: Set<UUID>, mortgageCats: Set<UUID>, payCats: Set<UUID>
+    /// Mortgage, where the mortgage plans a payment nothing can split into interest, principal and property tax. Only one
+    /// paid off ($0.00 owed) can leave one unsplit, so the others don't work out the mortgage's plan again here.
+    private let mortgageParent: UUID?
     private let children: [UUID?: [Category]]
     private let regular: [RecurringRule]
 
@@ -387,6 +390,7 @@ struct BudgetTree {
         billCats = data.billCategories
         mortgageCats = data.mortgageCategories
         payCats = data.payrollCategories
+        mortgageParent = data.mortgage?.balance == 0 ? data.categoryID(role: .mortgage) : nil
         children = Dictionary(grouping: data.categories, by: \.parentID)
         regular = data.categoryRegularPayments
     }
@@ -414,12 +418,15 @@ struct BudgetTree {
         // Archived categories drop out unless something this month is still filed under them.
         func node(_ c: Category) -> BudgetNode? {
             let auto = BudgetNode.AutoPlan.of(c.id, pay: payCats, mortgage: mortgageCats, bills: billCats)
-            let kind = data.budgetKind(c, auto: auto != nil, regularMonthly: regularMonthly[c.id] ?? 0, in: kindMonth)
+            // A mortgage payment nothing can split is planned whole under Mortgage, a fixed cost like the split ones.
+            let unsplit = c.id == mortgageParent ? autoPlan(.mortgage)[c.id] ?? 0 : 0
+            let kind = data.budgetKind(c, auto: auto != nil || unsplit != 0, regularMonthly: regularMonthly[c.id] ?? 0, in: kindMonth)
             let own = data.planned(c, in: first, key: key)
             let base = data.basePlan(c, key: key)
             let ownMonth = c.monthPlans?[key] != nil
-            let planned: Cents = if dayToDayOnly && kind != .dayToDay { 0 } else if let auto { autoPlan(auto)[c.id] ?? 0 }
+            var planned: Cents = if dayToDayOnly && kind != .dayToDay { 0 } else if let auto { autoPlan(auto)[c.id] ?? 0 }
                 else { kind == .fixed ? max(own, a.fromSchedule[c.id] ?? 0) : own }
+            if !dayToDayOnly || kind == .dayToDay { planned += unsplit }
             let n = BudgetNode(category: c, children: (children[c.id] ?? []).compactMap(node),
                                ownSpent: a.spent[c.id] ?? 0, ownScheduled: a.scheduled[c.id] ?? 0,
                                ownPlanned: planned, auto: auto, kind: kind,
