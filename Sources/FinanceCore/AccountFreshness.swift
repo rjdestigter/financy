@@ -82,9 +82,12 @@ public extension AppData {
         }.map(\.element)
     }
 
-    /// The late accounts the forecast for `accountID` rests on: the account itself and the cards it pays.
+    /// The late accounts the forecast for `accountID` rests on: the account itself and the cards it pays, as the
+    /// forecast pays them (a card with no payment habit isn't).
     func lateBehind(_ accountID: UUID, in freshness: [AccountFreshness]) -> [AccountFreshness] {
-        let feeding = Set(accounts.filter { $0.id == accountID || ($0.kind == .creditCard && $0.paidFrom == accountID) }.map(\.id))
+        let feeding = Set(accounts.filter { a in
+            a.id == accountID || (a.kind == .creditCard && a.paidFrom == accountID && a.cardHabit != nil)
+        }.map(\.id))
         return freshness.filter { $0.isLate && feeding.contains($0.accountID) }
     }
 

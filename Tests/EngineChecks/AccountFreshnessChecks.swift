@@ -21,6 +21,7 @@ struct AccountFreshnessChecks {
         let cheq = Account(name: "Chequing", kind: .chequing, balance: 250_000, balanceDate: Day(2026, 12, 4), importKey: "cheq-0")
         var visa = Account(name: "Visa", kind: .creditCard, balance: -40_000, balanceDate: Day(2026, 10, 28), importKey: "visa-0")
         visa.paidFrom = cheq.id
+        visa.cardHabit = .statementInFull(statementDay: 20, dueDay: 12)
         let store = Account(name: "Store card", kind: .creditCard, balance: -9_000, balanceDate: Day(2026, 10, 20))
         let savings = Account(name: "Savings", kind: .savings, balance: 500_000, balanceDate: Day(2026, 9, 1))
         var ws = Account(name: "Wealthsimple Cash", kind: .savings, balance: 120_000, balanceDate: Day(2026, 9, 1))
@@ -54,6 +55,10 @@ struct AccountFreshnessChecks {
         // The headline rests on chequing and the cards it pays: the Visa, not the store card.
         expect(d.lateBehind(cheq.id, in: f).map(\.accountID) == [visa.id])
         expect(d.lateBehind(savings.id, in: f).isEmpty)
+        // A card with no payment habit isn't in chequing's forecast, so it isn't named either.
+        var noHabit = d
+        noHabit.accounts[1].cardHabit = nil
+        expect(noHabit.lateBehind(cheq.id, in: noHabit.freshness(today: today)).isEmpty)
 
         // On the boundary: 38 days old isn't late, 39 is.
         let visaOn = { (day: Day) in d.freshness(today: day).first { $0.accountID == visa.id } }
