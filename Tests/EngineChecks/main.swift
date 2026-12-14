@@ -885,6 +885,7 @@ run("RecordTransactionChecks.transferBothSides") { try RecordTransactionChecks()
 run("RecordTransactionChecks.split") { try RecordTransactionChecks().split() }
 run("RecordTransactionChecks.againForASecond") { try RecordTransactionChecks().againForASecond() }
 run("RecordTransactionChecks.undoTakesItBack") { try RecordTransactionChecks().undoTakesItBack() }
+run("RecordTransactionChecks.payStatementSplit") { try RecordTransactionChecks().payStatementSplit() }
 run("RecordTransactionChecks.refusals") { RecordTransactionChecks().refusals() }
 run("AssistantCloseChecks.listsChoicesWithoutTo") { AssistantCloseChecks().listsChoicesWithoutTo() }
 run("AssistantCloseChecks.leftoverToNextMonth") { try AssistantCloseChecks().leftoverToNextMonth() }
