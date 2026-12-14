@@ -1,0 +1,75 @@
+---
+title: Your data
+description: Where Financy keeps your finances, and how to back them up or move them.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+<p class="tldr">Your finances live in one file on your Mac. Here's where it is, how to back it up, and what happens if Financy can't read it.</p>
+
+![Settings: appearance, province and the list of accounts](../../assets/screens/settings.jpg)
+
+## Where your finances are kept
+
+Everything stays in one folder on your Mac: `~/Library/Application Support/Finances/`.
+
+| What | Where |
+| --- | --- |
+| Your finances | One file, `finances.json` |
+| The previous version of that file (your backup) | Beside it, as `finances.backup.json` |
+| PDFs and photos of the bills and pay statements you've added | Beside it too, in a `Documents` folder |
+
+The **Profile** menu keeps separate sets of finances, each in its own file.
+
+## Back up or move to another Mac
+
+<Steps>
+
+1. Open **Settings › Your data**.
+2. Show the file in Finder from there.
+3. Copy the whole folder the file is in. That's everything, to back up or to move to another Mac.
+
+</Steps>
+
+**Settings › Your data** can also save a copy of the file. Not every copy holds everything:
+
+| Copy | Your finances | Your documents |
+| --- | --- | --- |
+| The whole folder | Yes | Yes |
+| The copy saved from **Settings › Your data** | Yes | No |
+| **Profile › Export a Copy** | Yes | No |
+
+## When Financy can't read the data file
+
+Financy shows a notice instead of your finances.
+
+| When | Financy says |
+| --- | --- |
+| The data file is damaged, or was edited by hand | "Financy couldn't read this data file" |
+| A newer version of Financy saved it | "This data file is from a newer Financy", and that updating the app opens it |
+
+Either way:
+
+- That notice is all you see. None of the file is shown.
+- Financy doesn't change the file or its backup. It won't, until it's opened on a file it can read.
+- Files in the Inbox folder wait there.
+- An AI assistant is told why it can't help.
+
+The notice has these buttons:
+
+| Button | What it does |
+| --- | --- |
+| **Show in Finder** | Shows the file |
+| **Open Another Profile** | Switches to another set of finances. Only there when you have more than one |
+| **Quit Financy** | Quits |
+
+## What connects to the internet
+
+Financy doesn't connect to a bank. You download statements and import them.
+
+<Aside type="caution" title="Wealthsimple is the one exception">
+	If you choose to sign in to Wealthsimple under Settings, Financy reads your account values, holdings (what your investments are in) and activity. It's read-only. It uses the same private interface Wealthsimple's website does. That isn't an official one, so it can stop working without notice.
+</Aside>
+
+An [AI assistant](/financy/ai-assistants/), if you connect one, sends what it reads to its own provider. Financy
+itself sends nothing.
