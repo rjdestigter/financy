@@ -35,6 +35,9 @@ public enum ImportError: Error, LocalizedError {
     case severalAccounts([String])
     /// The file is a CSV whose layout was worked out, but not for certain: these are what couldn't be settled.
     case unsure(Set<CSVMapping.Doubt>)
+    /// A CSV with one column of amounts, all else settled, that doesn't say whether its positive amounts are money in:
+    /// the person is asked (`importStatement`'s `positiveIsMoneyIn`).
+    case whichWayIn
     /// A row with an amount is dated on a day that doesn't exist. `row` names it: "Row 3", or a transaction's name.
     case notADate(row: String, date: String)
     public var errorDescription: String? {
@@ -43,6 +46,8 @@ public enum ImportError: Error, LocalizedError {
         case .notADate(let row, let date): "\(row)'s date, \(date), isn't a real date, so nothing was imported from this file."
         case .unrecognized(let why): "This file isn't a format the app knows yet. \(why)"
         case .unsure(let doubts): SetupDraft.problem(for: doubts)
+        case .whichWayIn: "Financy can't tell whether the positive amounts in this file are money in or money out. "
+            + "Drop it on the window to say which."
         case .empty: "The file has no transactions in it."
         case .severalAccounts(let names): "This file could be for \(names.joined(separator: " or ")): their statements are laid out the same way, and it doesn't say which account it's from."
         }
@@ -125,8 +130,15 @@ public enum BankFormats {
             fits.append((account, mapping, rows))
         }
         // A layout that reads the account from the file comes first: what the file says about whose rows these
-        // are counts for more than which account a layout happens to be kept with.
-        if let named = fits.first(where: { $0.mapping.account != nil }) { return named.rows }
+        // are counts for more than which account a layout happens to be kept with. It isn't used for another
+        // account's rows alone: that account's file may count its amounts the other way.
+        func forItsAccount(_ fit: (account: Account, mapping: CSVMapping, rows: [ParsedRow])) -> Bool {
+            let owners = Importer.owners(of: fit.rows, among: accounts)
+            let reached = Set(fit.rows.compactMap { owners[$0.accountText] })
+            return reached.isEmpty || reached.contains(fit.account.id)
+        }
+        if let named = fits.first(where: { $0.mapping.account != nil && forItsAccount($0) }) { return named.rows }
+        fits.removeAll { $0.mapping.account != nil }
         guard let one = fits.first else { return nil }
         guard fits.count == 1 else { throw ImportError.severalAccounts(fits.map(\.account.name)) }
         return one.rows.map { var row = $0; row.accountID = one.account.id; return row }

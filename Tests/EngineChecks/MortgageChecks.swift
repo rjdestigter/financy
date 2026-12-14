@@ -300,6 +300,84 @@ struct MortgageChecks {
         expect(b.data.mortgagePlan(from: Day(2027, 4, 1), through: Day(2027, 4, 30)).isEmpty, "nothing planned after payoff")
     }
 
+    /// $5,000.00 at $1,000.00 a month, paid off by its regular payments on 1 Jul 2027, with $0.00 owed as of 1 Sep. Working
+    /// back starts from the last regular payment recorded, at what it took: each split is the schedule's, 1 May's
+    /// interest $9.54, and the principal comes to the $5,000.00 owed. With none recorded, nothing says when it was paid
+    /// off: no split.
+    func workBackFromARegularPayoff() {
+        let h = small()
+        let rows = schedule(h.config).rows.filter { $0.kind == .regular }
+        var owed = h
+        owed.config.balance = 0
+        owed.config.balanceDate = Day(2027, 9, 1)
+        owed.data.mortgage = owed.config
+        let none = MortgageSplitter(owed.config, transactions: owed.data.transactions, calendar: cal)
+        expect(none.split(nominal: Day(2027, 5, 1), amount: 100_000) == nil, "nothing recorded, no split")
+        for r in rows {
+            Manual.record(.init(kind: .transfer, accountID: owed.chequing, toAccountID: owed.config.accountID, amount: r.payment,
+                                date: r.date, payee: "Mortgage", fulfils: .init(key: owed.config.paymentRuleID, nominal: r.nominal)),
+                          in: &owed.data)
+        }
+        expect(rows.last?.date == Day(2027, 7, 1) && rows.last?.balance == 0 && (rows.last?.payment ?? 0) < 100_000,
+               rows.map(seen).joined(separator: "; "))
+        let splitter = MortgageSplitter(owed.config, transactions: owed.data.transactions, calendar: cal)
+        let splits = rows.map { splitter.split(nominal: $0.nominal, amount: $0.payment) }
+        expect(splits[3]?.interest == 954, "1 May: \(String(describing: splits[3]))")
+        expect(zip(rows, splits).allSatisfy { $1?.interest == $0.interest && $1?.tax == $0.tax },
+               "\(splits.map { $0?.interest ?? -1 }) vs \(rows.map(\.interest))")
+        expect(splits.reduce(0) { $0 + ($1?.principal ?? 0) } == 500_000, "principal: \(splits.map { $0?.principal ?? -1 })")
+        expect(splitter.split(nominal: Day(2027, 8, 1), amount: 100_000) == nil, "nothing due after the payoff")
+        // August's $100.00 property tax, paid on its own after the payoff, pays nothing off: the splits stay.
+        let august = Day(2027, 8, 1)
+        Manual.record(.init(kind: .transfer, accountID: owed.chequing, toAccountID: owed.config.accountID, amount: 10_000,
+                            date: august, payee: "Mortgage", fulfils: .init(key: owed.config.paymentRuleID, nominal: august)),
+                      in: &owed.data)
+        let withTax = MortgageSplitter(owed.config, transactions: owed.data.transactions, calendar: cal)
+        let taxed = rows.map { withTax.split(nominal: $0.nominal, amount: $0.payment)?.interest }
+        expect(taxed == rows.map(\.interest), "with August's tax: \(taxed.map { $0 ?? -1 })")
+    }
+
+    /// Two paid on one day: on the 30th and the last, so April's are both due the 30th; or on the 9th and the 10th moved
+    /// past weekends, so January 2027's are both paid Monday the 11th. Paid off by either, every split after the first
+    /// is still the schedule's, each payment told apart by its date due and turn.
+    func workBackFromAPayoffOnASharedDay() {
+        var turns: [String: Set<Int>] = [:]
+        let start = Day(2027, 1, 1)
+        let schedules = [("30th and last", Schedule(.twiceMonthly(.day(30), .last), start: start), 300_000...900_000),
+                         ("9th and 10th", Schedule(.twiceMonthly(.day(9), .day(10)), shift: .after, start: start), 100_000...300_000)]
+        for (name, paid, range) in schedules {
+            for owed in stride(from: range.lowerBound, through: range.upperBound, by: 10_000) {
+                var h = household(owed: owed, payment: 100_000, tax: 10_000)
+                h.config.paymentSchedule = paid
+                let rows = schedule(h.config).rows.filter { $0.kind == .regular }
+                guard let payoff = rows.last, payoff.balance == 0 else { expect(false, "\(owed) not paid off"); continue }
+                let sharing = rows.filter { $0.date == payoff.date }
+                guard h.config.paymentSchedule.occurrences(from: payoff.date.adding(days: -7), through: payoff.date.adding(days: 7),
+                                                           calendar: cal).filter({ $0.actual == payoff.date }).count == 2 else { continue }
+                let turn = sharing.count
+                turns[name, default: []].insert(turn)
+                h.config.balance = 0
+                h.config.balanceDate = payoff.date.adding(months: 2)
+                h.data.mortgage = h.config
+                for r in rows {
+                    Manual.record(.init(kind: .transfer, accountID: h.chequing, toAccountID: h.config.accountID, amount: r.payment,
+                                        date: r.date, payee: "Mortgage", fulfils: .init(key: h.config.paymentRuleID, nominal: r.nominal)),
+                                  in: &h.data)
+                }
+                let splitter = MortgageSplitter(h.config, transactions: h.data.transactions, calendar: cal)
+                var seenTurns: [Day: Int] = [:]
+                let got = rows.map { r -> Cents in
+                    seenTurns[r.nominal, default: 0] += 1
+                    return splitter.split(nominal: r.nominal, turn: seenTurns[r.nominal]!, amount: r.payment)?.interest ?? -1
+                }
+                // The first payment's period starts where the work-back can't see (the schedule's start): from the second on.
+                expect(got.dropFirst() == rows.map(\.interest).dropFirst(),
+                       "\(name) \(owed), turn \(turn): \(got) vs \(rows.map(\.interest))")
+            }
+        }
+        expect(turns["30th and last"] == [1, 2] && turns["9th and 10th"]?.contains(2) == true, "by the first and by the second: \(turns)")
+    }
+
     /// #283: working back from $0.00 owed after a lump sum that paid it off starts from what the lump sum took, recorded,
     /// not its planned $250,000.00: any lump sum that big leaves $0.00, so the balance can't say what was owed before it.
     /// - On a payment day: $197,566.23 taken on 1 Jun after the regular payment, so $197,566.23 was owed after
@@ -511,6 +589,8 @@ extension MortgageChecks: CheckList {
             ("paymentsMovedOntoThePayoffDay", { MortgageChecks().paymentsMovedOntoThePayoffDay() }),
             ("negativeExtraChargesNoInterest", { MortgageChecks().negativeExtraChargesNoInterest() }),
             ("workBackFromAPayoff", { MortgageChecks().workBackFromAPayoff() }),
+            ("workBackFromARegularPayoff", { MortgageChecks().workBackFromARegularPayoff() }),
+            ("workBackFromAPayoffOnASharedDay", { MortgageChecks().workBackFromAPayoffOnASharedDay() }),
             ("workBackKeepsThePayment", { MortgageChecks().workBackKeepsThePayment() }),
         ]
     }
