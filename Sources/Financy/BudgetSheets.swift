@@ -526,9 +526,9 @@ struct BuildBudgetSheet: View {
         let total = current.values.reduce(0, +) + cushionNow
         let fixedCount = b.allNodes.filter { $0.kind == .fixed && $0.hasOwnActivity }.count
         let end = BudgetEngine.historyEnd(before: month, today: store.projection.today)
-        // From the first full month when records start part way through one (#208).
+        // From the first full month when records start part way through one (#208); with no records, nothing.
         let back = end.adding(months: -BudgetEngine.suggestionMonths)
-        let from = BudgetEngine.historyStart(store.data, end: end).map { max(back, $0) } ?? back, to = end.adding(months: -1)
+        let from = BudgetEngine.historyStart(store.data, end: end).map { max(back, $0) } ?? end, to = end.adding(months: -1)
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
