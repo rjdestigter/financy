@@ -187,6 +187,12 @@ it. When what's meant isn't clear
   which months the plan covers and, like the editor, when Cash flow still spends the spending estimate, whose amount
   it gives only with reading on. Refused for an archived or income category, one planned by pay, the mortgage or its
   bills, a negative amount, and a month that's closed or past (`Sources/FinanceCore/AssistantBudget.swift`).
+- `cover_overspending`: covers a day-to-day category that's over its plan, as the Budget's Cover it does (`cover`):
+  `from` another category with room this month, or `nextMonth` (the same category's plan next month). By default it
+  moves what it's over by, or what the source has left if that's less (`BudgetMonth.coverAmount`); that worked-out
+  amount is in the answer only with reading on. Refused when the category isn't over, the source has nothing left or
+  is the same, `amount` is more than either allows, the category isn't a day-to-day plan, or the month is over or
+  closed (`Sources/FinanceCore/AssistantBudget.swift`).
 
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
 still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many. Once
