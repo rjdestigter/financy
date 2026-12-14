@@ -32,7 +32,7 @@ struct AskChecks {
                                                 ("mark_paid", ["name": "Nothing"]), ("skip_occurrence", ["name": "Nothing"]),
                                                 ("categorize_transaction", ["payee": "Nothing", "category": "Nothing"]),
                                                 ("set_balance", ["account": d.accounts[0].name, "balance": 1]),
-                                                ("add_scheduled_item", ["name": "Nothing"]),
+                                                ("add_scheduled_item", ["name": "Nothing", "kind": "transfer", "frequency": "twiceMonthly"]),
                                                 ("set_budget_plan", ["category": "Nothing"]),
                                                 ("cover_overspending", ["category": "Nothing"]),
                                                 ("edit_scheduled_item", ["name": "Nothing"]),
