@@ -222,6 +222,18 @@ struct BudgetPlanToolChecks {
         let book = e.budgetBook
         let again = try call(&e, ["category": "Takeout", "amount": Double(own) / 100])
         expect(again.text.contains("already set") && e.budgetBook == book, again.text)
+
+        // Second review: $20 covered into Gifts from January, its own plan set from December on, from January on, then
+        // from December on again. January is back at its plan less the $20, and that's a change.
+        var f = allowed()
+        let g3 = f.categoryID(fromText: "Gifts & donations")!, jan = Day(2027, 1, 1)
+        let gifts = Double(f.category(g3)!.monthlyBudget) / 100
+        f.cover(g3, amount: 2_000, in: dec, from: .nextMonth)
+        _ = try call(&f, ["category": "Gifts & donations", "amount": gifts])
+        _ = try call(&f, ["category": "Gifts & donations", "amount": gifts, "month": "2027-01"])
+        let redo = try call(&f, ["category": "Gifts & donations", "amount": gifts])
+        let january = plan(f, "Gifts & donations", jan)
+        expect(january == f.category(g3)!.monthlyBudget - 2_000 && !redo.text.contains("already set"), "\(january): \(redo.text)")
     }
 
     /// Undo puts the plans back as they were.

@@ -92,13 +92,12 @@ extension AppData {
             let was = categories
             // What covering moved, worked out before the plan is set: setting it makes up for it in the book.
             let covered = budgetBook?.moved(.plan(id), in: month) ?? 0, book = budgetBook
-            let wasShown = planned(category(id)!, in: month)
             setPlan(id, to: amount, month: month, onlyThisMonth: only)
             // A plan can keep a category day to day (`keepDayToDay`); a place asked for in the same call stays.
             if let k = place { setBudgetKind(id, k) }
             let scope = only ? "for \(month.monthYear) only" : "a month from \(month.monthYear) on"
             // The book can change alone: covering made up for. The same plan again only swaps its make-up, so it's kept.
-            if categories == was, planned(category(id)!, in: month) == wasShown {
+            if categories == was, (budgetBook ?? BudgetBook()).sameTotals(as: book) {
                 budgetBook = book
                 done.append("\(name)'s plan \(scope) is already set that way.")
             } else {
