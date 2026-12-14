@@ -17,10 +17,8 @@ extension MortgageConfig {
         paymentSchedule.recurrence.perYear.map { Int((Double(balance) * dailyRate * 365 / Double($0)).rounded()) }
     }
 
-    /// The payments in force from the balance's day on: the one then, and every one that starts after it.
-    public var paymentsInForce: [PaymentChange] {
-        payments.filter { $0.from > balanceDate } + [payment(on: balanceDate)].compactMap { $0 }
-    }
+    /// How far ahead the next regular payment is looked for: a yearly one, moved for a holiday.
+    static let nextPaymentMonths = 13
 }
 
 extension AppData {
@@ -30,6 +28,16 @@ extension AppData {
         let years = (min(schedule.start.year, known.year) - 1)...(max(schedule.start.year, known.year) + 1)
         let calendar = BusinessCalendar(years: years, settings: settings)
         return schedule.occurrences(from: schedule.start, through: known, calendar: calendar).last?.actual ?? known
+    }
+
+    /// The regular payments still to be made after the balance's day: the one in force at the next payment, and each
+    /// that starts after it. The one already counted in the balance isn't among them.
+    func mortgagePaymentsAhead(_ m: MortgageConfig) -> [PaymentChange] {
+        let day = m.balanceDate
+        let calendar = BusinessCalendar(years: (day.year - 1)...(day.year + 2), settings: settings)
+        let ahead = m.paymentSchedule.occurrences(from: day, through: day.adding(months: MortgageConfig.nextPaymentMonths), calendar: calendar)
+        guard let next = ahead.first(where: { $0.actual > day })?.actual else { return [m.payment(on: day)].compactMap { $0 } }
+        return [m.payment(on: next)].compactMap { $0 } + m.payments.filter { $0.from > next }
     }
 
     /// Sets what's owed on the mortgage as known on `known`, and its account to match, as a balance set by hand does.

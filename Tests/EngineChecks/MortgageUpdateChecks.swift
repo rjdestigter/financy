@@ -127,6 +127,14 @@ struct MortgageUpdateChecks {
         }
     }
 
+    /// Renewed at 9% on $310,000.00 with $3,000.00 from the next payment on: the old $2,148.60, already counted in the
+    /// balance, isn't held against it.
+    func renewalWithNewPayment() throws {
+        var d = allowed()
+        _ = try call(&d, ["balance": 310_000.0, "asOf": "2026-12-05", "rate": 9.0, "payment": 3_000.0, "paymentFrom": "2027-01-01"])
+        expect(d.mortgage!.annualRate == 0.09 && d.mortgage!.payments.contains { $0.amount == 300_000 }, "\(d.mortgage!.payments)")
+    }
+
     /// Each refusal says why and changes nothing.
     func refusals() throws {
         var d = allowed()

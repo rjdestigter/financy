@@ -120,7 +120,7 @@ extension AppData {
 
         // A payment that doesn't cover its interest never pays anything off: a figure was misread.
         if balance != nil || percent != nil || payment != nil, let m = mortgage, let interest = m.interestPerPayment,
-           let short = m.paymentsInForce.first(where: { $0.amount - $0.taxPortion <= interest }) {
+           let short = mortgagePaymentsAhead(m).first(where: { $0.amount - $0.taxPortion <= interest }) {
             // The interest is told only when it comes from a balance the assistant sent.
             let figure = balance != nil ? ": each payment has about \(Money.format(interest)) of interest in it" : ""
             // A payment the app holds is named only when reading is on, or when it's the one just sent.
