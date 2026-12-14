@@ -490,7 +490,7 @@ extension AppData {
     /// budget, and day to day otherwise. Given a month, the budget is the plan in place then (`standingPlan`), so a
     /// past month keeps its place when the plan changes later (#170); without one, it's the plan from now on.
     public func budgetKind(_ c: Category, auto: Bool, regularMonthly scheduled: Cents, in month: Day? = nil) -> BudgetKind {
-        if let k = c.budgetKind { return k }
+        if let k = c.budgetKind, month.map({ AppData.monthKey($0) >= (c.budgetKindSince ?? "") }) ?? true { return k }
         if c.isIrregular { return .setAside }
         if auto { return .fixed }
         let plan = month.map { standingPlan(c, in: $0) } ?? c.monthlyBudget

@@ -133,6 +133,32 @@ extension AppData {
         return descendants(of: parent).first(where: same).map { "\(group.name) already has \($0.name).\(archived($0))" }
     }
 
+    /// Why `id` can't be called `name` where it is: as for a new one there, leaving itself out. Nil when it can.
+    public func renameCategoryProblem(_ id: UUID, to name: String) -> String? {
+        guard let c = category(id) else { return "That category isn't there any more." }
+        return withoutName(id).newCategoryProblem(name, under: c.parentID)
+    }
+
+    /// Why `id` (with everything inside it) can't go inside `parent` (nil for the top level): inside itself, more
+    /// levels than allowed, or its name already used there. Nil when it can.
+    public func moveCategoryProblem(_ id: UUID, under parent: UUID?) -> String? {
+        guard let c = category(id) else { return "That category isn't there any more." }
+        if let parent, parent == id || descendants(of: id).contains(where: { $0.id == parent }) {
+            return "\(c.name) can't go inside itself."
+        }
+        guard canMove(id, under: parent) else {
+            return "That would make more than \(AppData.maxCategoryDepth) levels, like Utilities › Electricity › Usage."
+        }
+        return withoutName(id).newCategoryProblem(c.name, under: parent)
+    }
+
+    /// The data with `id`'s name blanked, so a check of names in its group doesn't find the category itself.
+    private func withoutName(_ id: UUID) -> AppData {
+        var copy = self
+        if let i = copy.categories.firstIndex(where: { $0.id == id }) { copy.categories[i].name = "" }
+        return copy
+    }
+
     /// Adds a category, from the Budget screen, with its plan from `month` on when `plan` is more than nothing, as one
     /// change. The plan goes through `setBasePlan`, so months before it plan nothing and a day-to-day category stays
     /// day to day. Nil, changing nothing, when `newCategoryProblem` refuses the name or the plan is less than nothing.

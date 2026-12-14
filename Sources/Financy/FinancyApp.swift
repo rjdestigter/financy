@@ -4,6 +4,8 @@ import FinanceCore
 
 @main
 struct FinancyApp: App {
+    /// The main window's size when it first opens, and a snapshot's.
+    static let defaultWindowSize = CGSize(width: 1360, height: 900)
     private let storeState = State<Store>(initialValue: Store())
     private var store: Store { get { storeState.wrappedValue } nonmutating set { storeState.wrappedValue = newValue } }
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -15,7 +17,7 @@ struct FinancyApp: App {
                 .frame(minWidth: 1080, minHeight: 700)
                 .onAppear { store.appearance.apply() }
         }
-        .defaultSize(width: 1360, height: 900)
+        .defaultSize(FinancyApp.defaultWindowSize)
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .appInfo) {
@@ -59,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Running from a plain executable needs this to get a Dock icon and focus.
         NSApp.setActivationPolicy(.regular)
         if !Self.opensInBackground { NSApp.activate(ignoringOtherApps: true) }
+        Snapshot.startIfAsked()
     }
     /// A test copy opened with FINANCES_BACKGROUND=1 stays behind the app in front, so a check or a picture of a
     /// screen doesn't take it over. Only a copy on its own data file (FINANCES_DATA); the app itself always comes forward.
