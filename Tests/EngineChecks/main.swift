@@ -837,6 +837,7 @@ run("ClosedMonthChecks.keptPlacementUndone") { ClosedMonthChecks().keptPlacement
 run("ClosedMonthChecks.planFromALaterMonth") { ClosedMonthChecks().planFromALaterMonth() }
 run("ClosedMonthChecks.laterPlanThenLowerKeepsClosedMonths") { ClosedMonthChecks().laterPlanThenLowerKeepsClosedMonths() }
 run("ClosedMonthChecks.keptPlacementWithoutItsMonth") { try ClosedMonthChecks().keptPlacementWithoutItsMonth() }
+run("ClosedMonthChecks.earlierLowerPlanKeepsFromThen") { ClosedMonthChecks().earlierLowerPlanKeepsFromThen() }
 run("ClosedMonthChecks.movedYourselfCoversEveryMonth") { ClosedMonthChecks().movedYourselfCoversEveryMonth() }
 run("ClosedMonthChecks.buildPlansWithANewCushion") { ClosedMonthChecks().buildPlansWithANewCushion() }
 run("StatementAccountAgreeChecks.chequingAtTwoBanks") { try StatementAccountAgreeChecks().chequingAtTwoBanks() }

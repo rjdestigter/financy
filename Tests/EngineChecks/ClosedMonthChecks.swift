@@ -400,6 +400,19 @@ struct ClosedMonthChecks {
         expect(kinds == [.dayToDay, .dayToDay], "every month: \(kinds)")
     }
 
+    /// Gym lowered to $70 from January, then to $50 from December: kept day to day from December, the earlier month,
+    /// so December stays there once it's past (judged on its own month in January), not moved to Bills and fixed.
+    func earlierLowerPlanKeepsFromThen() {
+        var h = household()
+        h.data.setPlan(h.gym, to: 7_000, month: Day(2027, 1, 1), onlyThisMonth: false)
+        expect(h.data.categories.first { $0.id == h.gym }?.budgetKindSince == "2027-01", "kept from January")
+        h.data.setPlan(h.gym, to: 5_000, month: dec, onlyThisMonth: false)
+        let gym = h.data.categories.first { $0.id == h.gym }!
+        expect(gym.budgetKindSince == "2026-12", "kept from December: \(String(describing: gym.budgetKindSince))")
+        expect(h.data.budgetKind(gym, auto: false, regularMonthly: 6_000, in: dec) == .dayToDay, "December, once it's past")
+        expect(h.data.budgetKind(gym, auto: false, regularMonthly: 6_000, in: nov) == .dayToDay, "November, on its $100")
+    }
+
     /// Moved under Day to day yourself after the app kept it there, Phone shows there in every month, closed ones too:
     /// your own move has no start month.
     func movedYourselfCoversEveryMonth() {

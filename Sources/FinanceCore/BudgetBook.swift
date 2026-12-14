@@ -171,6 +171,8 @@ extension AppData {
     /// fixed. A plan set on a day-to-day category keeps it there instead, from that month on, so closed months stay
     /// as they were; "Where Financy puts it" undoes that.
     private mutating func keepDayToDay(_ old: Category, at i: Int, month: Day) {
+        // Kept from a later month already: a plan from an earlier one keeps it from then. One you moved stays as it is.
+        if let since = old.budgetKindSince, AppData.monthKey(month) < since { categories[i].budgetKindSince = AppData.monthKey(month) }
         guard old.budgetKind == nil else { return }
         let auto = billCategories.contains(old.id) || mortgageCategories.contains(old.id)
             || payrollCategories.contains(old.id)
