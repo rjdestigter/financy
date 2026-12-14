@@ -205,3 +205,63 @@ extension InvestmentReportTests: CheckList {
         ]
     }
 }
+
+/// The client calls Wealthsimple's own hosts only: the login page's script and redirects too. Made-up URLs; nothing is sent.
+struct WealthsimpleHostChecks {
+    let page = URL(string: "https://my.wealthsimple.com/app/login")!
+
+    func loginPage(script src: String) -> String { #"<html><script defer src="\#(src)"></script></html>"# }
+
+    /// A relative script stays on Wealthsimple; one on another host, or over plain http, is skipped.
+    func scriptOffWealthsimpleIsSkipped() {
+        let same = WealthsimpleHosts.appScript(inLoginPage: loginPage(script: "/app/assets/app-0a1b2c.js"), page: page)
+        expect(same?.absoluteString == "https://my.wealthsimple.com/app/assets/app-0a1b2c.js", "\(String(describing: same))")
+        let sub = WealthsimpleHosts.appScript(inLoginPage: loginPage(script: "https://static.wealthsimple.com/app-ff00.js"), page: page)
+        expect(sub?.host == "static.wealthsimple.com", "\(String(describing: sub))")
+        for src in ["https://cdn.example.net/app-0a1b2c.js", "//cdn.example.net/app-0a1b2c.js",
+                    "http://my.wealthsimple.com/app-0a1b2c.js", "https://wealthsimple.com.example.net/app-0a1b2c.js",
+                    "https://notwealthsimple.com/app-0a1b2c.js", "https://wealthsimple.com@example.net/app-0a1b2c.js"] {
+            let url = WealthsimpleHosts.appScript(inLoginPage: loginPage(script: src), page: page)
+            expect(url == nil, "\(src) → \(String(describing: url))")
+        }
+    }
+
+    /// The host rule every request goes through.
+    func onlyWealthsimpleHosts() {
+        for ok in ["https://wealthsimple.com/", "https://my.wealthsimple.com/graphql", "https://API.Production.Wealthsimple.com/v1"] {
+            expect(WealthsimpleHosts.allows(URL(string: ok)), ok)
+        }
+        for no in ["http://my.wealthsimple.com/", "https://example.net/", "https://wealthsimple.com.example.net/",
+                   "https://evilwealthsimple.com/", "file:///etc/hosts"] {
+            expect(!WealthsimpleHosts.allows(URL(string: no)), no)
+        }
+        expect(!WealthsimpleHosts.allows(nil))
+    }
+
+    /// A redirect to another Wealthsimple host is followed; one off Wealthsimple is refused. The task is never started.
+    func redirectOffWealthsimpleIsRefused() {
+        let task = URLSession.shared.dataTask(with: page)
+        defer { task.cancel() }
+        let moved = HTTPURLResponse(url: page, statusCode: 302, httpVersion: nil, headerFields: nil)!
+        func follows(_ to: String) -> URL? {
+            final class Box: @unchecked Sendable { var url: URL? }
+            let box = Box()
+            WealthsimpleRedirects().urlSession(.shared, task: task, willPerformHTTPRedirection: moved,
+                                               newRequest: URLRequest(url: URL(string: to)!)) { box.url = $0?.url }
+            return box.url
+        }
+        expect(follows("https://my.wealthsimple.com/app/login?next=1")?.host == "my.wealthsimple.com")
+        expect(follows("https://cdn.example.net/app-0a1b2c.js") == nil)
+        expect(follows("http://my.wealthsimple.com/app/login") == nil)
+    }
+}
+
+extension WealthsimpleHostChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("scriptOffWealthsimpleIsSkipped", { WealthsimpleHostChecks().scriptOffWealthsimpleIsSkipped() }),
+            ("onlyWealthsimpleHosts", { WealthsimpleHostChecks().onlyWealthsimpleHosts() }),
+            ("redirectOffWealthsimpleIsRefused", { WealthsimpleHostChecks().redirectOffWealthsimpleIsRefused() }),
+        ]
+    }
+}
