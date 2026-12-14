@@ -96,11 +96,23 @@ public struct MortgageConfig: Codable, Hashable, Sendable {
         let b = balanceDate
         let paid = paymentSchedule.occurrences(from: b.adding(months: -Self.nextPaymentMonths), through: b, calendar: calendar)
         guard let r = paid.map(\.actual).max(), r < b else { return 0 }
-        let extraDays = extras.filter(\.enabled).flatMap { p in
+        let since = extras.filter(\.enabled).flatMap { p in
             p.schedule.occurrences(from: r.adding(days: 1), through: b, calendar: calendar)
-                .map { Double(p.amount.amount(on: $0.nominal)) * Double(r.days(until: $0.actual)) }
+                .map { (day: $0.actual, amount: Double(p.amount.amount(on: $0.nominal))) }
+        }.sorted { $0.day < $1.day }
+        func owed(from s: Day, _ extras: ArraySlice<(day: Day, amount: Double)>) -> Double {
+            Double(balance) * Double(s.days(until: b)) + extras.reduce(0) { $0 + $1.amount * Double(s.days(until: $1.day)) }
         }
-        return dailyRate * (Double(balance) * Double(r.days(until: b)) + extraDays.reduce(0, +))
+        // An extra that paid off what was owed settled the interest up to it, as `project` has it: the last one that
+        // could have is where the interest starts. What it took is i = rate × (owed before it × days + earlier extras).
+        for i in since.indices.reversed() {
+            let e = since[i], after = Double(balance) + since[(i + 1)...].reduce(0) { $0 + $1.amount }
+            let days = Double(r.days(until: e.day))
+            let earlier = since[..<i].reduce(0) { $0 + $1.amount * Double(r.days(until: $1.day)) }
+            let took = dailyRate * ((after + e.amount) * days + earlier) / (1 + dailyRate * days)
+            if took <= e.amount, after <= took.rounded() { return dailyRate * owed(from: e.day, since[(i + 1)...]) }
+        }
+        return dailyRate * owed(from: r, since[...])
     }
 
     public func payment(on d: Day) -> PaymentChange? {

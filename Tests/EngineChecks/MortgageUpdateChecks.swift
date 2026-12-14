@@ -308,12 +308,22 @@ struct MortgageUpdateChecks {
 
     /// Starting the forecast from what's owed on any day gives the same payments after it as starting from Dec 1: each
     /// one's interest and the balance after it, to the cent, whether that day is a regular payment's, an extra's or neither.
+    /// The demo's, with a mid-month extra too, and a small one whose last extra is short of what's owed plus interest:
+    /// it pays the interest, so a balance after it owes none from before it.
     func heldInterestInvariant() {
         var m = Demo.make(today: today).mortgage!
         m.extras.append(ExtraPaymentPlan(name: "Mid-month", amount: .fixed(50_000),
                                          schedule: Schedule(.monthly(.day(15)), shift: .before, start: Day(2027, 1, 1))))
+        restartsMatch(m, days: 480)
+        let small = MortgageChecks()
+        restartsMatch(small.household(owed: 500_000, payment: 100_000, tax: 10_000,
+                                      extras: [small.extra("Some", 300_000, on: [Day(2027, 2, 10)]),
+                                               small.extra("Most", 22_900, on: [Day(2027, 3, 20)])]).config, days: 120)
+    }
+
+    func restartsMatch(_ m: MortgageConfig, days: Int) {
         let all = MortgageEngine.project(m, calendar: calendar).rows
-        for offset in 0...480 {
+        for offset in 0...days {
             let day = m.balanceDate.adding(days: offset)
             var from = m
             from.balance = all.last { $0.date <= day }?.balance ?? m.balance
