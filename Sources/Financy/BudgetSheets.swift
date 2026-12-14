@@ -152,32 +152,14 @@ struct PlanEditor: View {
     }
 }
 
-/// Where a category shows on the Budget.
-enum BudgetPlace: Equatable {
-    /// A day-to-day row of its own.
-    case ownRow
-    /// No row of its own: it shares the plan of the row it's folded into, named.
-    case shares(String)
-    /// Under "Not in your budget": no plan of its own and none above it to share.
-    case notInBudget
-    /// Under Bills and fixed, or Set aside.
-    case elsewhere(BudgetKind)
-
-    static func of(_ id: UUID, in b: BudgetMonth) -> BudgetPlace {
-        guard let node = b.allNodes.first(where: { $0.id == id }) else { return .notInBudget }
-        if node.kind != .dayToDay { return .elsewhere(node.kind) }
-        let rows = b.inBudget
-        if rows.contains(where: { $0.id == id }) { return .ownRow }
-        if let row = rows.first(where: { $0.categories.contains(id) }) { return .shares(row.node.category.name) }
-        return .notInBudget
-    }
-}
-
-/// Adds a category from the Budget screen: its name, the group it goes in, and an optional plan, as one change.
+/// Adds a category from the Budget screen: its name, the group it goes in, and an optional plan, as one change. Or picks
+/// one you already have with no row of its own, says where it is, and gives one sharing a plan its own.
 struct AddCategoryPopover: View {
     @Environment(Store.self) private var store
     var month: Day
     var close: () -> Void
+    private let choiceState = State<UUID?>(initialValue: nil)
+    private var choice: UUID? { get { choiceState.wrappedValue } nonmutating set { choiceState.wrappedValue = newValue } }
     private let nameState = State<String>(initialValue: "")
     private var name: String { get { nameState.wrappedValue } nonmutating set { nameState.wrappedValue = newValue } }
     private let parentState = State<UUID?>(initialValue: nil)
@@ -197,39 +179,113 @@ struct AddCategoryPopover: View {
         let problem = d.newCategoryProblem(name, under: parent) ?? planProblem
         // An empty name is only refused, not pointed out, until you've typed something.
         let shown = typed.isEmpty ? planProblem : problem
-        let place = preview()
+        let b = BudgetEngine.month(d, projection: store.projection, month: month)
+        let pots = Set(BudgetEngine.pots(d, projection: store.projection, month: month).map(\.id))
+        let choices = b.addChoices(d, pots: pots)
         VStack(alignment: .leading, spacing: 12) {
             Text("Add a category").font(Typo.bodySemibold)
-            Field(label: "Name") {
-                Input(placeholder: "Pet care", text: nameState.projectedValue)
-            }
-            Field(label: "Inside") {
-                Picker("Inside", selection: parentState.projectedValue) {
-                    Text("Nothing, it's a group of its own").tag(UUID?.none)
-                    ForEach(groups) { g in Text(g.name).tag(Optional(g.id)) }
+            if !choices.isEmpty {
+                Field(label: "Category") {
+                    Picker("Category", selection: choiceState.projectedValue) {
+                        Text("New category").tag(UUID?.none)
+                        ForEach(Self.sections, id: \.title) { section in
+                            let these = choices.filter(section.holds)
+                            if !these.isEmpty {
+                                Section(section.title) {
+                                    ForEach(these) { c in Text(c.path).tag(Optional(c.id)) }
+                                }
+                            }
+                        }
+                    }
+                    .menuField()
                 }
-                .menuField()
             }
-            Field(label: "Plan a month", hint: "Optional. For \(month.monthName) and the months after it.") {
+            if let picked = choices.first(where: { $0.id == choice }) {
+                existing(picked)
+            } else {
+                newCategory(groups: groups, group: group, typed: typed, problem: problem, shown: shown)
+            }
+        }
+        .padding(16)
+        .frame(width: 340)
+    }
+
+    /// The existing categories in the menu, grouped by where they are.
+    static var sections: [(title: String, holds: (BudgetAddChoice) -> Bool)] {
+        [("Sharing a plan", { $0.takesPlan }),
+         ("Under \(BudgetKind.fixed.label)", { $0.place == .elsewhere(.fixed) }),
+         ("Under \(BudgetKind.setAside.label)", { $0.place == .elsewhere(.setAside) })]
+    }
+
+    /// One you already have: where it is, and a plan of its own for one sharing a plan. The others' plans come from
+    /// elsewhere, so there's nothing to type.
+    @ViewBuilder func existing(_ c: BudgetAddChoice) -> some View {
+        Text(c.note).font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+        if c.takesPlan {
+            Field(label: "Plan a month", hint: "For \(month.monthName) and the months after it.") {
                 HStack(spacing: 8) {
                     CentsField(title: "Plan a month", cents: planState.projectedValue).frame(width: 130)
                     Text("a month").font(Typo.secondary).foregroundStyle(Palette.mute)
                 }
             }
-            if let shown {
-                Text(shown).font(Typo.secondary).foregroundStyle(Palette.warn).fixedSize(horizontal: false, vertical: true)
-            } else if let note = note(place, group: group, name: typed.isEmpty ? "it" : typed) {
-                Text(note).font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 8) {
-                Spacer()
-                Button("Cancel", action: close).keyboardShortcut(.cancelAction)
-                Button("Add") { add() }
-                    .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).disabled(problem != nil)
+            if plan < 0 {
+                Text("A plan can't be less than $0.").font(Typo.secondary).foregroundStyle(Palette.warn)
             }
         }
-        .padding(16)
-        .frame(width: 340)
+        HStack(spacing: 8) {
+            Spacer()
+            if c.takesPlan {
+                Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                Button("Give it a plan") { givePlan(c) }
+                    .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).disabled(plan <= 0)
+            } else {
+                Button("Done", action: close).keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+
+    /// A plan of its own for one sharing a plan, from this month on, as the row's "Give it its own plan" does.
+    func givePlan(_ c: BudgetAddChoice) {
+        let a = plan, m = month, id = c.id, name = c.node.category.name
+        var after = store.data
+        after.setPlan(id, to: a, month: m, onlyThisMonth: false)
+        store.change("Planned \(dollars(a)) for \(name) a month from \(m.monthName).\(forecastSwitchNote(store, after: after))") {
+            $0.setPlan(id, to: a, month: m, onlyThisMonth: false)
+        }
+        close()
+    }
+
+    /// Today's fields for a new category: its name, the group it goes in, and an optional plan.
+    @ViewBuilder func newCategory(groups: [FinanceCore.Category], group: FinanceCore.Category?, typed: String, problem: String?,
+                                  shown: String?) -> some View {
+        let place = preview()
+        Field(label: "Name") {
+            Input(placeholder: "Pet care", text: nameState.projectedValue)
+        }
+        Field(label: "Inside") {
+            Picker("Inside", selection: parentState.projectedValue) {
+                Text("Nothing, it's a group of its own").tag(UUID?.none)
+                ForEach(groups) { g in Text(g.name).tag(Optional(g.id)) }
+            }
+            .menuField()
+        }
+        Field(label: "Plan a month", hint: "Optional. For \(month.monthName) and the months after it.") {
+            HStack(spacing: 8) {
+                CentsField(title: "Plan a month", cents: planState.projectedValue).frame(width: 130)
+                Text("a month").font(Typo.secondary).foregroundStyle(Palette.mute)
+            }
+        }
+        if let shown {
+            Text(shown).font(Typo.secondary).foregroundStyle(Palette.warn).fixedSize(horizontal: false, vertical: true)
+        } else if let note = note(place, group: group, name: typed.isEmpty ? "it" : typed) {
+            Text(note).font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+        }
+        HStack(spacing: 8) {
+            Spacer()
+            Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+            Button("Add") { add() }
+                .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).disabled(problem != nil)
+        }
     }
 
     /// Where it would show with what's typed so far.
