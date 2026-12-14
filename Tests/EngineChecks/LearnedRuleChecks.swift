@@ -1,0 +1,162 @@
+import Foundation
+import FinanceCore
+
+/// Rules learned from filing (`LearnedRules.swift`): picking a category for an imported transaction makes a rule for
+/// its payee, in the To review queue, the transaction sheet and the assistant's categorize_transaction. Made-up payees.
+struct LearnedRuleChecks {
+    let groceries = UUID(), hardware = UUID()
+    let chequing = Account(name: "Chequing", kind: .chequing, balance: 100_000, balanceDate: Day(2026, 12, 5))
+    let visa = Account(name: "Visa", kind: .creditCard, balance: -5_000, balanceDate: Day(2026, 12, 5))
+
+    func bought(_ payee: String, on account: Account? = nil, cents: Cents = -2_000) -> FinanceCore.Transaction {
+        FinanceCore.Transaction(accountID: (account ?? chequing).id, date: Day(2026, 12, 5), payee: payee, amount: cents,
+                                needsReview: true, importHash: "made-up|\(payee)|\(cents)")
+    }
+    func household(_ rules: [PayeeRule], _ transactions: [FinanceCore.Transaction]) -> AppData {
+        var d = AppData(accounts: [chequing, visa], payeeRules: rules)
+        d.transactions = transactions
+        return d
+    }
+
+    /// Filing one in the queue adds a rule for its payee, last in the list, and files the others waiting from that
+    /// payee; amounts don't change.
+    func queueFilingLearns() {
+        let typed = PayeeRule(contains: ["corner"], categoryID: hardware)
+        let first = bought("MAPLE GROCER 12"), again = bought("Maple Grocer 12", on: visa, cents: -1_250), other = bought("BRAMBLE BOOKS")
+        var d = household([typed], [first, again, other])
+        let total = d.transactions.reduce(0) { $0 + $1.amount }
+        let (taken, learned) = d.review([first.id], as: .category(groceries), learning: true)
+        expect(taken == 1 && learned.rules.count == 1 && learned.filed == 1, "\(taken) \(learned)")
+        expect(d.payeeRules.count == 2 && d.payeeRules[0] == typed, "the typed rule stays first")
+        let rule = d.payeeRules[1]
+        expect(rule.contains == ["maple grocer 12"] && rule.categoryID == groceries && !rule.isTransfer
+               && rule.accountID == nil && rule.renameTo == nil, "\(rule)")
+        expect(d.transactions[1].categoryID == groceries && !d.transactions[1].needsReview, "the other one waiting from that payee")
+        expect(d.transactions[2].needsReview && d.transactions[2].categoryID == nil, "another payee is left waiting")
+        expect(d.transactions.reduce(0) { $0 + $1.amount } == total, "no money moves")
+    }
+
+    /// No second rule: not for a payee learned already, one with a rule of the same text, or two picked at once.
+    func noDuplicateRule() {
+        var d = household([], [bought("MAPLE GROCER"), bought("MAPLE GROCER", on: visa, cents: -900)])
+        let ids = Set(d.transactions.map(\.id))
+        expect(d.review(ids, as: .category(groceries), learning: true).learned.rules.count == 1, "two picked at once")
+        expect(d.learnRules(from: ids).isEmpty && d.payeeRules.count == 1, "learned already")
+        // A rule with the same text that files nothing (only renames) is the person's: it isn't doubled.
+        let renaming = PayeeRule(contains: ["bramble books"], renameTo: "Bramble Books")
+        var e = household([renaming], [bought("BRAMBLE BOOKS")])
+        e.transactions[0].categoryID = groceries
+        expect(e.learnRules(from: [e.transactions[0].id]).isEmpty && e.payeeRules == [renaming], "\(e.payeeRules)")
+    }
+
+    /// A rule the person made that files this payee wins: no rule is learned, and theirs is left as it was.
+    func typedRuleWins() {
+        let typed = PayeeRule(contains: ["maple"], categoryID: hardware)
+        let t = bought("MAPLE GROCER 12")
+        var d = household([typed], [t])
+        let (taken, learned) = d.review([t.id], as: .category(groceries), learning: true)
+        expect(taken == 1 && learned.isEmpty && d.payeeRules == [typed], "\(d.payeeRules)")
+        expect(d.transactions[0].categoryID == groceries, "the transaction is still filed as picked")
+        // One for another account doesn't fit, so a rule is learned.
+        var onVisa = household([PayeeRule(contains: ["maple"], categoryID: hardware, accountID: visa.id)], [t])
+        expect(onVisa.review([t.id], as: .category(groceries), learning: true).learned.rules.count == 1)
+    }
+
+    /// Undo puts back the data from before the choice: the transaction waits again, and the learned rule is gone.
+    func undoRemovesBoth() {
+        let t = bought("MAPLE GROCER 12"), twin = bought("MAPLE GROCER 12", on: visa)
+        let before = household([], [t, twin])
+        var d = before
+        _ = d.review([t.id], as: .category(groceries), learning: true)
+        let undo = DataUndo(before: before, after: d)
+        expect(undo.isSafe(on: d) && d.payeeRules.count == 1, "safe to undo right away")
+        d = undo.before
+        expect(d.payeeRules.isEmpty && d.transactions.allSatisfy { $0.needsReview && $0.categoryID == nil }, "both back")
+    }
+
+    /// Transfers, split transactions, ones typed in by hand and very short payees make no rule; nor does anything
+    /// when the setting is off, or a queue choice other than a category.
+    func leftAlone() {
+        var d = household([], [bought("CARD PAYMENT"), bought("COSTCO WHOLESALE"), bought("Farmers market"), bought("AB")])
+        let ids = d.transactions.map(\.id)
+        expect(d.review([ids[0]], as: .transfer, learning: true).learned.isEmpty, "a transfer")
+        d.transactions[1].lines = [LineItem(name: "Food", amount: 1_500, categoryID: groceries)]
+        d.transactions[1].categoryID = hardware
+        d.transactions[2].importHash = nil
+        d.transactions[2].categoryID = groceries
+        d.transactions[3].categoryID = groceries
+        expect(d.learnRules(from: Set(ids)).isEmpty, "split, typed in, too short")
+        var off = household([], [bought("MAPLE GROCER")])
+        expect(off.review([off.transactions[0].id], as: .category(groceries), learning: false).learned.isEmpty && off.payeeRules.isEmpty)
+        var left = household([], [bought("MAPLE GROCER")])
+        expect(left.review([left.transactions[0].id], as: .leaveAsIs, learning: true).learned.isEmpty && left.payeeRules.isEmpty)
+    }
+
+    /// A payee a rule renamed on import is learned from the bank's words, kept in the memo, which the next import sees.
+    func renamedPayee() {
+        let renaming = PayeeRule(contains: ["sq *bramble"], renameTo: "Bramble Books")
+        var t = bought("Bramble Books")
+        t.memo = "SQ *BRAMBLE 4471"
+        var d = household([renaming], [t])
+        let learned = d.review([t.id], as: .category(groceries), learning: true).learned
+        expect(learned.rules.map(\.contains) == [["sq *bramble 4471"]], "\(learned.rules.map(\.contains))")
+    }
+
+    /// The sheet: a new category on an imported transaction makes a rule; saving it unchanged doesn't.
+    func sheetLearns() {
+        let t = bought("MAPLE GROCER 12")
+        var d = household([], [t])
+        d.transactions[0].needsReview = false
+        d.transactions[0].categoryID = hardware
+        guard let opened = Manual.opened(t.id, in: d) else { expect(false, "it opens"); return }
+        Manual.save(opened.entry, from: opened, in: &d)
+        expect(Manual.learn(from: opened, in: &d).isEmpty && d.payeeRules.isEmpty, "saved as it was")
+        var e = opened.entry
+        e.categoryID = groceries
+        Manual.save(e, from: opened, in: &d)
+        let learned = Manual.learn(from: opened, in: &d)
+        expect(learned.rules.count == 1 && d.payeeRules.first?.categoryID == groceries, "\(d.payeeRules)")
+    }
+
+    /// categorize_transaction learns when the app's switch is on, says so, and files the twin waiting on the Visa.
+    func assistantLearns() {
+        let today = Day(2026, 12, 10)
+        func demo() -> AppData {
+            var d = Demo.make(today: today)
+            d.settings.claudeActs = true
+            let chequing = d.accounts.first { $0.name == "Everyday Chequing" }!.id, visa = d.accounts.first { $0.name == "Rewards Visa" }!.id
+            for (account, cents) in [(chequing, -4_210), (visa, -1_875)] {
+                d.transactions.append(FinanceCore.Transaction(accountID: account, date: Day(2026, 12, 8), payee: "NORTHSIDE MARKET 12",
+                                                              amount: cents, needsReview: true, importHash: "made-up|\(cents)"))
+            }
+            return d
+        }
+        let args: [String: Any] = ["payee": "Northside", "date": "2026-12-08", "amount": 42.10, "category": "Groceries"]
+        var on = demo()
+        let rules = on.payeeRules
+        do {
+            let r = try on.runAssistantTool("categorize_transaction", args, today: today, documents: nil, learnRules: true)
+            expect(on.payeeRules.count == rules.count + 1 && on.payeeRules.last?.contains == ["northside market 12"], "\(on.payeeRules.last.map(\.contains) ?? [])")
+            expect(on.transactions.suffix(2).allSatisfy { !$0.needsReview && $0.categoryID == on.payeeRules.last?.categoryID }, "both filed")
+            expect(r.text.contains("added a rule") && r.text.contains("1 more"), r.text)
+            var off = demo()
+            let quiet = try off.runAssistantTool("categorize_transaction", args, today: today, documents: nil)
+            expect(off.payeeRules.count == rules.count && off.transactions.last!.needsReview && quiet.text.contains("Only this transaction"), quiet.text)
+        } catch { expect(false, "\(error)") }
+    }
+}
+
+extension LearnedRuleChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("queueFilingLearns", { LearnedRuleChecks().queueFilingLearns() }),
+            ("noDuplicateRule", { LearnedRuleChecks().noDuplicateRule() }),
+            ("typedRuleWins", { LearnedRuleChecks().typedRuleWins() }),
+            ("undoRemovesBoth", { LearnedRuleChecks().undoRemovesBoth() }),
+            ("leftAlone", { LearnedRuleChecks().leftAlone() }),
+            ("renamedPayee", { LearnedRuleChecks().renamedPayee() }),
+            ("sheetLearns", { LearnedRuleChecks().sheetLearns() }),
+            ("assistantLearns", { LearnedRuleChecks().assistantLearns() }),
+        ]
+    }
+}
