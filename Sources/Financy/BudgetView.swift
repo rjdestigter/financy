@@ -410,6 +410,7 @@ struct BudgetView: View {
                 .accessibilityHidden(true)
             Text(Money.format(-(b.uncategorizedSpent + b.uncategorizedScheduled), decimals: false)).font(Typo.body).monospacedDigit()
                 .foregroundStyle(Palette.mute).frame(width: BudgetColumns.second, alignment: .trailing)
+                .accessibilityLabel("Comes off what's left \(dollars(b.uncategorizedSpent + b.uncategorizedScheduled))")
         }
         .frame(minHeight: 46)
     }
@@ -557,6 +558,7 @@ struct BudgetView: View {
 
             // The popover also opens here for a category inside that's given a plan of its own.
             PlanButton(amount: n.ownPlanned) { planFor = n.id }
+                .accessibilityLabel("Planned \(dollars(n.ownPlanned))")
                 .frame(width: BudgetColumns.first, alignment: .trailing)
                 .popover(isPresented: Binding(get: { planFor.map(e.categories.contains) ?? false },
                                               set: { if !$0 { planFor = nil } }), arrowEdge: .bottom) {
@@ -580,6 +582,7 @@ struct BudgetView: View {
                     }
                 } else {
                     Text(dollars(left)).font(Typo.body).foregroundStyle(Palette.mute).monospacedDigit()
+                        .accessibilityLabel("Left \(dollars(left))")
                 }
             }
             .frame(width: BudgetColumns.second, alignment: .trailing)
@@ -799,6 +802,7 @@ struct BudgetView: View {
             }
             .frame(width: BudgetColumns.bar)
             PlanButton(amount: thisMonth) { planFor = pot.id }
+                .accessibilityLabel("This month \(dollars(thisMonth))")
                 .help("Change what's set aside for \(pot.category.name) each month")
                 .frame(width: BudgetColumns.first, alignment: .trailing)
                 .popover(isPresented: popover(planForState, pot.id), arrowEdge: .bottom) {
