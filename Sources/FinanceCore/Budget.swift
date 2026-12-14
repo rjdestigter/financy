@@ -39,7 +39,14 @@ public struct BudgetNode: Identifiable, Hashable, Sendable {
     public var isPlanned = false
     public var fromBills: Bool { auto == .bills }
 
-    public enum AutoPlan: Sendable { case bills, mortgage, payroll }
+    public enum AutoPlan: Sendable {
+        case bills, mortgage, payroll
+
+        /// What plans a category instead of a budget you set: your pay first, then the mortgage, then its bills.
+        static func of(_ id: UUID, pay: Set<UUID>, mortgage: Set<UUID>, bills: Set<UUID>) -> AutoPlan? {
+            pay.contains(id) ? .payroll : mortgage.contains(id) ? .mortgage : bills.contains(id) ? .bills : nil
+        }
+    }
 
     public var id: UUID { category.id }
     /// This category's own plan plus everything inside it.
@@ -406,8 +413,7 @@ struct BudgetTree {
         let key = AppData.monthKey(first)
         // Archived categories drop out unless something this month is still filed under them.
         func node(_ c: Category) -> BudgetNode? {
-            let auto: BudgetNode.AutoPlan? = payCats.contains(c.id) ? .payroll : mortgageCats.contains(c.id) ? .mortgage
-                : billCats.contains(c.id) ? .bills : nil
+            let auto = BudgetNode.AutoPlan.of(c.id, pay: payCats, mortgage: mortgageCats, bills: billCats)
             let kind = data.budgetKind(c, auto: auto != nil, regularMonthly: regularMonthly[c.id] ?? 0, in: kindMonth)
             let own = data.planned(c, in: first, key: key)
             let base = data.basePlan(c, key: key)
@@ -521,6 +527,11 @@ extension AppData {
     public func carried(into month: Day) -> Cents { budgetBook?.total(.room, in: month) ?? 0 }
 }
 extension AppData {
+    /// What plans this category instead of a budget you set (`BudgetNode.auto`), or nil.
+    public func autoPlan(of category: UUID) -> BudgetNode.AutoPlan? {
+        .of(category, pay: payrollCategories, mortgage: mortgageCategories, bills: billCategories)
+    }
+
     /// Where bills are filed: each template line's category, or its recurring item's for a line without one.
     public var billCategories: Set<UUID> {
         var out = Set<UUID>()

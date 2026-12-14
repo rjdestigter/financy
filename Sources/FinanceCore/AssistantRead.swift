@@ -85,6 +85,16 @@ extension AppData {
         return d
     }
 
+    /// A `month` argument, yyyy-mm, as its first day: this month when it's left out.
+    static func assistantMonth(_ value: Any?, today: Day) throws -> Day {
+        guard let value, !(value is NSNull) else { return today.firstOfMonth }
+        let parts = (value as? String)?.split(separator: "-").compactMap { Int($0) } ?? []
+        guard parts.count >= 2, (1900...2200).contains(parts[0]), (1...12).contains(parts[1]) else {
+            throw AssistantError("`month` should be like 2026-12.")
+        }
+        return Day(parts[0], parts[1], 1)
+    }
+
     // MARK: Balances
 
     func assistantBalances(_ f: AssistantForecast, today: Day) -> AssistantResult {
@@ -212,14 +222,7 @@ extension AppData {
     // MARK: Budget
 
     func assistantBudget(_ args: [String: Any], _ f: AssistantForecast, today: Day) throws -> AssistantResult {
-        var month = today.firstOfMonth
-        if let raw = args["month"], !(raw is NSNull) {
-            let parts = (raw as? String)?.split(separator: "-").compactMap { Int($0) } ?? []
-            guard parts.count >= 2, (1900...2200).contains(parts[0]), (1...12).contains(parts[1]) else {
-                throw AssistantError("`month` should be like 2026-12.")
-            }
-            month = Day(parts[0], parts[1], 1)
-        }
+        let month = try AppData.assistantMonth(args["month"], today: today)
         let p = f.covering(month.lastOfMonth)
         let b = BudgetEngine.month(self, projection: p, month: month)
         func section(_ k: BudgetKind) -> String {
