@@ -145,7 +145,7 @@ public enum Manual {
         let recorded = Dictionary(data.rules.map { ($0.id, Set($0.autoRecorded ?? [])) }, uniquingKeysWith: { a, _ in a })
         let taken = TakenOccurrences(data.transactions)
         // The RRSP contribution that comes off a pay isn't a payment of its own: recording it would count as the pay.
-        for it in p.items where it.date <= today && !it.id.hasPrefix("payrollRRSP") {
+        for it in p.items where it.date <= today && !it.comesWithPay {
             guard case .rule(let id) = it.source, let i = data.rules.firstIndex(where: { $0.id == id }) else { continue }
             let r = data.rules[i]
             guard r.isActive, let from = r.autoRecordFrom, it.nominal >= from || (!it.isLate && it.date >= from),

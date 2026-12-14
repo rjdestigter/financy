@@ -45,6 +45,10 @@ if let path = ProcessInfo.processInfo.environment["FINANCES_WRITE_DEMO"] {
 }
 // `swift run EngineChecks states` prints the documented states, with their launch settings and facts, as JSON.
 if CommandLine.arguments.contains("states") { statesReport(); exit(0) }
+run("RetirementKindChecks.kindsNameWhatTheyAre") { RetirementKindChecks().kindsNameWhatTheyAre() }
+run("ForecastStepChecks.cardPaymentsOnTheirOwn") { ForecastStepChecks().cardPaymentsOnTheirOwn() }
+run("ForecastStepChecks.planIncomesOnTheirOwn") { ForecastStepChecks().planIncomesOnTheirOwn() }
+for h in ForecastSnapshotChecks.households { run("ForecastSnapshotChecks.unchanged.\(h)") { ForecastSnapshotChecks().unchanged(h) } }
 run("AppStateChecks.namesAreKnown") { AppStateChecks().namesAreKnown() }
 run("AppStateChecks.everyStateHolds") { try AppStateChecks().everyStateHolds() }
 run("AppStateChecks.eachIsWhatItSays") { AppStateChecks().eachIsWhatItSays() }

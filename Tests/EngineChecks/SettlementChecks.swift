@@ -445,7 +445,7 @@ struct SettlementChecks {
             expect(Manual.entry(for: budget, in: demo, today: today) == nil, "the budget's spending can't be marked")
         } else { expect(false, "the demo spends from its budget") }
         // The plan's money starts when the demo household stops working, years from now.
-        if let plan = forecast(demo, today, months: 12 * 30).items.first(where: { $0.source == .retirement }) {
+        if let plan = forecast(demo, today, months: 12 * 30).items.first(where: { $0.source.retirement != nil }) {
             expect(Manual.entry(for: plan, in: demo, today: today)?.fulfils == nil, "the plan's money has no key")
         } else { expect(false, "the demo has a retirement plan") }
         // Marked paid, the card payment goes through matching: with nothing scheduled like it, it's linked to nothing.
