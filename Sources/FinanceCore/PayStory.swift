@@ -25,8 +25,15 @@ public struct PayStory: Sendable {
     public var taxSteps: [TaxStep]
     /// The steps past the year's taxable income, as far as the biggest raise the what-if goes to.
     public var stepsAbove: [TaxStep]
-    /// How far the what-if goes either way, in dollars a year: a round amount up to a quarter of the taxable year.
+    /// How far the what-if goes toward a raise, in dollars a year: a round amount up to a quarter of the taxable year.
     public var whatIfRange: Double
+    /// The RRSP room left for the pay's year once the year's contributions are counted (payroll's, forecast pays
+    /// included, yours and Wealthsimple's), in whole dollars; negative when they're past it. Nil when no RRSP deduction
+    /// limit is entered for that year.
+    public var rrspRoomLeft: Double?
+    /// How far the what-if goes toward more RRSP, in dollars a year: the room left, none when it's used up, and no more
+    /// than the taxable year; without a limit for the year, as far as a raise goes.
+    public var moreRRSPRange: Double
     /// The year's pay (this gross × pays) less its taxable income: mostly RRSP, which isn't taxed when it's paid in.
     /// Negative when taxable benefits are more than what comes off before tax.
     public var notTaxedYear: Double
@@ -65,6 +72,20 @@ public struct PayStory: Sendable {
     /// The year this pay assumes (every pay like it, as payroll does), changed by `change` dollars: more RRSP takes
     /// them off taxable income; a raise adds them to the pay, with the CPP, CPP2 and EI it brings and the credits for
     /// them. Income tax comes from the same formula as the steps.
+    /// A what-if moved inside the slider's ends: no more RRSP than the room left, no bigger raise than the range.
+    public func inRange(_ change: Double) -> Double { min(max(change, -moreRRSPRange), whatIfRange) }
+
+    /// Where the slider lands for a raw position: each end exactly (your room left to the dollar is rarely a whole step),
+    /// otherwise a round step, $500 on a side that goes $10,000 or more and $100 on a shorter one, kept inside the ends.
+    public func slid(_ raw: Double) -> Double {
+        if raw <= -moreRRSPRange { return -moreRRSPRange }
+        if raw >= whatIfRange { return whatIfRange }
+        let unit = (raw < 0 ? moreRRSPRange : whatIfRange) >= Self.wideSide ? 500.0 : 100.0
+        return inRange((raw / unit).rounded() * unit)
+    }
+    /// A side of the slider this long or longer moves in $500 steps; a shorter one in $100 steps.
+    static let wideSide = 10_000.0
+
     public func whatIf(_ change: Double) -> WhatIf {
         let s = working.statutory
         guard change != 0, s.taxable > 0 else { return WhatIf(change: 0, tax: 0, cppAndEI: 0, net: 0) }
@@ -152,14 +173,17 @@ extension AppData {
         let rest = me.map { all[($0 + 1)...].filter { $0.pay.payDate.year == pay.payDate.year }.map(\.pay) } ?? []
         let basedOn = p.statements.filter { $0.regularGross > 0 }.map(\.payDate).max()
         let start = rule(p.ruleID)?.schedule.start
+        let range = PayrollEngine.whatIfRange(w)
+        let left = contributionRoom(year: pay.payDate.year).rrspLeft.map { (PayrollEngine.d($0)).rounded(.down) }
         return PayStory(working: w, scheduled: day, basedOn: basedOn, previous: previous?.pay, previousIsEstimate: previous.map { !$0.isStatement } ?? false,
                         changes: previous.map { PayrollEngine.changes(from: $0.pay, to: pay, rest: rest, p, startsOn: start, quebec: w.employment == .quebec) } ?? [],
                         year: all.filter { $0.pay.payDate.year == pay.payDate.year },
                         nextYear: all.first { $0.pay.payDate.year == pay.payDate.year + 1 },
                         taxSteps: PayrollEngine.taxSteps(w),
-                        stepsAbove: PayrollEngine.taxSteps(w, from: w.statutory.taxable, to: w.statutory.taxable + PayrollEngine.whatIfRange(w),
-                                                           raise: true),
-                        whatIfRange: PayrollEngine.whatIfRange(w),
+                        stepsAbove: PayrollEngine.taxSteps(w, from: w.statutory.taxable, to: w.statutory.taxable + range, raise: true),
+                        whatIfRange: range,
+                        rrspRoomLeft: left,
+                        moreRRSPRange: PayrollEngine.moreRRSPRange(left: left, taxable: w.statutory.taxable, raise: range),
                         notTaxedYear: PayrollEngine.d(pay.gross) * Double(w.statutory.periods) - w.statutory.taxable,
                         rrspTaxSaving: -PayrollEngine.taxWith(w, rrspChange: -pay.total(.rrsp)).saved,
                         hundredMoreRRSPCosts: 10_000 - PayrollEngine.taxWith(w, rrspChange: 10_000).saved,
@@ -319,6 +343,12 @@ extension PayrollEngine {
         let after = tax(s.taxable + change - rrsp - enhanced, min(s.cppCredit + (c1 - c0) * t.cppBaseRate / t.cppRate, t.cppBaseMax),
                         min(s.eiCredit + (e1 - e0), t.eiMax))
         return (after - tax(s.taxable, s.cppCredit, s.eiCredit), (c1 - c0) + (d1 - d0) + (e1 - e0), rrsp, matched)
+    }
+
+    /// How far more RRSP goes: the room left, none past it, never more than the taxable year; without a limit, `raise`.
+    static func moreRRSPRange(left: Double?, taxable: Double, raise: Double) -> Double {
+        guard let left else { return raise }
+        return min(max(0, left), max(0, taxable).rounded(.down))
     }
 
     static func whatIfRange(_ w: ForecastWorking) -> Double {
