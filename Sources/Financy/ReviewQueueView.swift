@@ -64,21 +64,24 @@ struct ReviewQueueView: View {
     }
 
     func queue(_ batch: [FinanceCore.Transaction]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            keyHints
+        let receipts = store.data.receiptsToSplit(batch)
+        return VStack(alignment: .leading, spacing: 10) {
+            keyHints(receipts)
             VStack(spacing: 0) {
                 ForEach(Array(batch.enumerated()), id: \.element.id) { i, t in
-                    row(t).separated(i > 0).id(t.id)
+                    row(t, receipt: receipts[t.id]).separated(i > 0).id(t.id)
                     if picking, cursor.current == t.id { picker.padding(.vertical, 8).id(Self.pickerID) }
                 }
             }
         }
     }
 
-    var keyHints: some View {
+    func keyHints(_ receipts: [UUID: StoredReceipt]) -> some View {
         HStack(spacing: 14) {
             hint("↑ ↓", "move")
             hint("C", "choose a category")
+            // Only while a row it would act on has a receipt that fits.
+            if cursor.targets.contains(where: { receipts[$0] != nil }) { hint("S", "split with receipt") }
             hint("R", "leave as is")
             hint("⌘A", "select all")
             hint("⌘Z", "undo")
@@ -95,7 +98,7 @@ struct ReviewQueueView: View {
         }
     }
 
-    func row(_ t: FinanceCore.Transaction) -> some View {
+    func row(_ t: FinanceCore.Transaction, receipt: StoredReceipt?) -> some View {
         let picked = cursor.selected.contains(t.id)
         return HStack(spacing: 14) {
             Text(t.date.short).font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
@@ -106,6 +109,11 @@ struct ReviewQueueView: View {
             }
             Spacer(minLength: 12)
             MoneyText(cents: t.amount, sign: true).frame(width: 96, alignment: .trailing)
+            if let r = receipt {
+                Button { review([t.id], as: .splitWithReceipt) } label: { Label("Split with receipt", systemImage: "receipt") }
+                    .help("You have a receipt for this purchase (\(r.receipt.store), \(monthDay(r.receipt.date))). Files each item on it "
+                          + "under its own category, instead of the whole amount under one. Press S.")
+            }
             CategoryMenu(transactionID: t.id, label: "File as…") { cat, transfer in
                 review([t.id], as: Self.choice(cat, transfer: transfer))
             }
@@ -147,6 +155,7 @@ struct ReviewQueueView: View {
             switch press.characters.lowercased() {
             case "c": openPicker()
             case "r": review(targets(c, rows), as: .leaveAsIs)
+            case "s": review(targets(c, rows), as: .splitWithReceipt)
             default: return .ignored
             }
         }

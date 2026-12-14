@@ -111,6 +111,13 @@ struct ReviewQueueChecks {
         c = ReviewCursor(current: rows[4], selected: [rows[4]])
         c.settle(from: rows, to: Array(rows.prefix(4)) + [next])
         expect(c.current == next && c.selected == [next], "down to the one that came up")
+        // A choice that took only some of the picked rows (a split with receipt): the rest stay picked.
+        c = ReviewCursor(current: rows[1], selected: [rows[1], rows[2], rows[3]])
+        c.settle(from: rows, to: [rows[0], rows[2], rows[4]])
+        expect(c.current == rows[2] && c.selected == [rows[2]], "\(String(describing: c.current))")
+        c = ReviewCursor(current: rows[1], selected: [rows[1], rows[2], rows[3]])
+        c.settle(from: rows, to: [rows[0], rows[1], rows[3], rows[4]])
+        expect(c.current == rows[1] && c.selected == [rows[1], rows[3]], "the cursor stays on a row still there")
     }
 
     /// The same, from the data: 26 waiting, the 25th taken off, the cursor goes on to the 26th.
