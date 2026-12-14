@@ -112,6 +112,9 @@ struct ScheduledItemChecks {
             (with(fresh).merging(["startDate": "2026-02-30"]) { _, b in b }, "`startDate` should be a date"),
             (with(fresh).merging(["endDate": "2026-09-01"]) { _, b in b }, "`endDate` is before `startDate`"),
             (with(fresh).merging(["amount": 0]) { _, b in b }, "`amount` should be dollars"),
+            // A first payment far off is refused before any calendar is worked out for it (it would take years' worth).
+            (with(fresh).merging(["startDate": "100000000-01-01"]) { _, b in b }, "`startDate` is more than 50 years from today"),
+            (with(fresh).merging(["startDate": "2077-01-01"]) { _, b in b }, "`startDate` is more than 50 years from today"),
             (with(fresh).merging(["amount": 1e17]) { _, b in b }, "`amount` should be dollars"),
         ]
         for (args, says) in cases {

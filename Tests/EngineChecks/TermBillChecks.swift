@@ -78,6 +78,7 @@ struct TermBillChecks {
         let cases: [([String: Any], String)] = [
             (["frequency": "yearly", "paymentDay": 15], "A yearly bill takes paymentDate"),
             (["frequency": "yearly"], "A yearly bill needs paymentDate"),
+            (["frequency": "yearly", "paymentDate": "100000000-01-01"], "`paymentDate` is more than 50 years from today"),
             (["frequency": "quarterly", "paymentDate": "2026-09-31"], "`paymentDate` should be a date"),
             (["frequency": "monthly", "paymentDay": 15, "paymentDate": "2026-09-15"], "paymentDate is for a quarterly, semiannual or yearly bill"),
             (["frequency": "weekly", "paymentDay": 15], "frequency should be monthly, quarterly, semiannual or yearly"),

@@ -509,6 +509,9 @@ extension AppData {
                 guard let d = try AppData.assistantDay(args["paymentDate"], "paymentDate") else {
                     throw AssistantError("A \(how.rawValue) bill needs paymentDate: yyyy-mm-dd of its first payment, usually the day its term starts. Nothing was changed.")
                 }
+                guard abs(today.days(until: d)) <= AssistantTools.farthestStartYears * 366 else {
+                    throw AssistantError("`paymentDate` is more than \(AssistantTools.farthestStartYears) years from today. Nothing was changed.")
+                }
                 recurrence = how.recurrence(from: d)
                 firstPayment = d
             }

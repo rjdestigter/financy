@@ -5,6 +5,10 @@ import Foundation
 // scheduled item the app's Scheduled screen makes, behind the same switch as the other chores, with Undo in the banner.
 
 extension AssistantTools {
+    /// How far from today a first payment an assistant gives may be, either way: further is a mistake, and a calendar
+    /// that far off would take a long time to work out.
+    static let farthestStartYears = 50
+
     /// How often an item added by add_scheduled_item can repeat.
     static let scheduleFrequencies: [HowOften] = [.weekly, .biweekly, .monthly, .quarterly, .semiannual, .yearly]
 
@@ -60,6 +64,9 @@ extension AppData {
         guard let start = try AppData.assistantDay(args["startDate"], "startDate") else {
             throw AssistantError("It needs `startDate`, yyyy-mm-dd of the first one. Nothing was changed.")
         }
+        guard abs(today.days(until: start)) <= AssistantTools.farthestStartYears * 366 else {
+            throw AssistantError("`startDate` is more than \(AssistantTools.farthestStartYears) years from today. Nothing was changed.")
+        }
         let end = try AppData.assistantDay(args["endDate"], "endDate")
         if let end, end < start { throw AssistantError("`endDate` is before `startDate`. Nothing was changed.") }
         let match = (args["matchText"] as? [String] ?? []).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
@@ -69,8 +76,10 @@ extension AppData {
                                  accountID: account.id, categoryID: category, matchText: match.isEmpty ? [name.lowercased()] : match)
         rules.append(rule)
 
-        let cal = BusinessCalendar(years: (min(today, start).year - 1)...(max(today, start).year + 2), settings: settings)
-        let next = rule.nextPayment(onOrAfter: max(today, start), calendar: cal)
+        // Only around where the search for the next payment begins: a calendar's holidays are worked out year by year.
+        let from = max(today, start)
+        let cal = BusinessCalendar(years: (from.year - 1)...(from.year + 2), settings: settings)
+        let next = rule.nextPayment(onOrAfter: from, calendar: cal)
         let move = assistantMove(income ? amount : -amount, account.id)
         let often: String = switch how {
         case .weekly: "every week"

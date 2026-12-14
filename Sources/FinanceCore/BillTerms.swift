@@ -49,9 +49,8 @@ extension RecurringRule {
     public func billPaymentDays(calendar cal: BusinessCalendar, laterWins: Bool = true) -> [UUID: Day] {
         let bs = (bills ?? []).sorted { $0.date < $1.date }
         guard let first = bs.first, let last = bs.last else { return [:] }
-        let term = paysForATerm
-        let earliest = bs.map { term ? min($0.date, $0.from ?? $0.date) : $0.date }.min() ?? first.date
-        let latest = bs.map { term ? max($0.date, $0.from ?? $0.date) : $0.date }.max() ?? last.date
+        let earliest = bs.map { min($0.date, termStart($0.date, $0.from) ?? $0.date) }.min() ?? first.date
+        let latest = bs.map { max($0.date, termStart($0.date, $0.from) ?? $0.date) }.max() ?? last.date
         let nominals = paymentDays(around: earliest, through: latest, calendar: cal)
         var out: [UUID: Day] = [:]
         var taken: [Day: UUID] = [:]
@@ -81,12 +80,19 @@ extension RecurringRule {
     /// payment taken a little before the term, a bill issued after it starts, and payments a renewal moved all find
     /// their own. Matched by scheduled date, before any move past a weekend.
     func paidDay(_ date: Day, from: Day?, wholeTerm: Bool, among nominals: [Day]) -> Day? {
-        if paysForATerm, wholeTerm, let from,
+        if wholeTerm, let from = termStart(date, from),
            let n = nominals.min(by: { abs($0.days(until: from)) < abs($1.days(until: from)) }),
            abs(n.days(until: from)) <= halfTermDays {
             return n
         }
         return nominals.first { $0 >= date }
+    }
+
+    /// The start of a bill's term, for an item paid for a term, when it's within two terms of the bill's date: one further
+    /// off is a misread, and isn't let stretch the dates searched.
+    func termStart(_ date: Day, _ from: Day?) -> Day? {
+        guard paysForATerm, let from, abs(date.days(until: from)) <= 4 * halfTermDays else { return nil }
+        return from
     }
 
     /// Half the days between its payments, at most: how far a term's date can be from its payment.
@@ -120,7 +126,8 @@ extension RecurringRule {
     /// The day of the payment after the one a bill pays: the next bill's, for its estimate. Found by scheduled date, the
     /// way the bill's own payment is (`paidDay`).
     public func nextBillDay(after date: Day, from: Day?, wholeTerm: Bool, calendar cal: BusinessCalendar) -> Day? {
-        let around = min(date, from ?? date), latest = max(date, from ?? date)
+        let start = termStart(date, from)
+        let around = min(date, start ?? date), latest = max(date, start ?? date)
         let nominals = paymentDays(around: around, through: latest.adding(months: schedule.recurrence.monthsApart ?? 12), calendar: cal)
         guard let pays = paidDay(date, from: from, wholeTerm: wholeTerm, among: nominals) else { return nil }
         return nominals.first { $0 > pays }
