@@ -26,7 +26,10 @@ extension AppData {
     }
 
     private mutating func addPayeeRule(_ args: [String: Any]) throws -> AssistantResult {
-        let given: [String] = (args["contains"] as? [String]) ?? (args["contains"] as? String).map { [$0] } ?? []
+        let raw = args["contains"]
+        guard raw == nil || raw is NSNull || raw is String || raw is [String] else { throw AssistantError("`contains` should be text, or a list of text.") }
+        guard args["transfer"].map({ $0 is NSNull || $0 is Bool }) ?? true else { throw AssistantError("`transfer` should be true or false.") }
+        let given: [String] = (raw as? [String]) ?? (raw as? String).map { [$0] } ?? []
         let texts = given.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
         guard !texts.isEmpty, texts.allSatisfy({ $0.count >= AssistantTools.shortestRuleText }) else {
             throw AssistantError("`contains` needs text of at least \(AssistantTools.shortestRuleText) letters each, e.g. [\"northside market\"].")
