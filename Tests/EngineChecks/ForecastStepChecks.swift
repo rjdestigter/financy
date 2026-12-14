@@ -45,4 +45,24 @@ struct ForecastStepChecks {
         let bought = moves.filter { $0.amount < 0 }.reduce(0) { $0 - $1.amount }, back = moves.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount }
         expect(-asYouGo.reduce(0) { $0 + $1.amount } == 4_500 + bought - (back - 5_000), "conserved")
     }
+
+    /// PlanIncomeForecast on its own, for the couple with no inflation (`CoupleChecks`), from Mon 7 Dec 2026 through
+    /// Mar 2027. Alex, 68, gets CPP from 65 at $15,000.00 a year, $1,250.00 on the 27th, and a $40,000.00 pension,
+    /// $3,333.33 on the 25th. Sam waits for CPP until 70 and has no pension: only Sam's OAS. All into chequing.
+    func planIncomesOnTheirOwn() {
+        let c = CoupleChecks(), today = Day(2026, 12, 7)
+        let d = c.household(c.alex, c.sam).data
+        guard let plan = d.resolvedRetirement, let into = d.everydayAccount(plan) else { return expect(false, "a plan") }
+        let items = PlanIncomeForecast.items(d, plan: plan, today: today, through: Day(2027, 3, 31))
+        func paid(_ kind: ProjectedItem.RetirementKind) -> [String] {
+            items.filter { $0.source == .retirement(kind) }.map { "\($0.date) \($0.amount)" }
+        }
+        expect(paid(.cpp(partner: false)) == ["2026-12-27 125000", "2027-01-27 125000", "2027-02-27 125000", "2027-03-27 125000"],
+               "\(paid(.cpp(partner: false)))")
+        let pension = plan.pensions.first?.id ?? UUID()
+        expect(paid(.planIncome(pension, partner: false)) == ["2026-12-25 333333", "2027-01-25 333333", "2027-02-25 333333", "2027-03-25 333333"],
+               "\(paid(.planIncome(pension, partner: false)))")
+        expect(paid(.cpp(partner: true)).isEmpty && paid(.oas(partner: true)).count == 4, "Sam: OAS only")
+        expect(items.allSatisfy { $0.accountID == into.id && $0.amount > 0 && $0.date >= today && $0.date <= Day(2027, 3, 31) })
+    }
 }
