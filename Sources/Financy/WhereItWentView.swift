@@ -1,0 +1,293 @@
+import SwiftUI
+import FinanceCore
+
+/// Where the money went in a month or a year, by category, set against another period. Read-only: it shows what's
+/// recorded, counted as the Budget counts it (`WhereItWent`).
+struct WhereItWentView: View {
+    @Environment(Store.self) private var store
+    private let kindState = State<SpendingPeriod.Kind>(initialValue: .month)
+    private var kind: SpendingPeriod.Kind { get { kindState.wrappedValue } nonmutating set { kindState.wrappedValue = newValue } }
+    private let offsetState = State<Int>(initialValue: 0)
+    private var offset: Int { get { offsetState.wrappedValue } nonmutating set { offsetState.wrappedValue = newValue } }
+    private let comparisonState = State<Comparison>(initialValue: .previous)
+    private var comparison: Comparison {
+        get { comparisonState.wrappedValue } nonmutating set { comparisonState.wrappedValue = newValue }
+    }
+    private let openState = State<Set<String>>(initialValue: [])
+    private var open: Set<String> { get { openState.wrappedValue } nonmutating set { openState.wrappedValue = newValue } }
+    private let shownState = State<Shown?>(initialValue: nil)
+
+    /// A row whose transactions are listed in a sheet.
+    struct Shown: Identifiable {
+        var row: WhereItWent.Row
+        var moneyIn: Bool
+        var id: String { "\(moneyIn)|\(row.id)" }
+    }
+
+    var period: SpendingPeriod { SpendingPeriod(kind, containing: store.today).moved(by: offset) }
+
+    var body: some View {
+        let p = period
+        let w = WhereItWent(store.data, period: p, comparedWith: comparison.period(for: p))
+        Page {
+            intro(w)
+            totals(w)
+            section(w, rows: w.out, moneyIn: false)
+            section(w, rows: w.in, moneyIn: true)
+        }
+        .navigationTitle("Where it went")
+        .navigationSubtitle(name(p))
+        .toolbar { toolbar(p) }
+        .sheet(item: shownState.projectedValue) { s in
+            WhereItWentSheet(row: s.row, moneyIn: s.moneyIn, period: p, compared: w.compared)
+        }
+    }
+
+    // MARK: Top
+
+    /// "December 2026 so far" while the period is still going.
+    func name(_ p: SpendingPeriod) -> String { p.contains(store.today) ? "\(p.name) so far" : p.name }
+
+    func intro(_ w: WhereItWent) -> some View {
+        Text("What came in and what went out in \(name(w.period)), by category, from what's recorded."
+             + (w.compared.map { " Set against \(name($0))." } ?? ""))
+            .font(Typo.body).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+    }
+
+    func totals(_ w: WhereItWent) -> some View {
+        let kept = w.moneyIn.amount - w.moneyOut.amount
+        let keptThen = w.moneyIn.compared.flatMap { i in w.moneyOut.compared.map { i - $0 } }
+        return StatStrip {
+            KeyStat(label: "Came in", value: dollars(w.moneyIn.amount), note: note(w.moneyIn.compared, w.compared))
+            KeyStat(label: "Went out", value: dollars(w.moneyOut.amount), note: note(w.moneyOut.compared, w.compared))
+            KeyStat(label: kept >= 0 ? "Left over" : "More went out than came in", value: dollars(abs(kept)),
+                    note: keptThen.map { then in
+                        let name = w.compared.map { $0.kind == .month ? $0.first.monthName : "\($0.first.year)" } ?? ""
+                        return then >= 0 ? "\(dollars(then)) left over in \(name)" : "\(dollars(-then)) short in \(name)"
+                    })
+        }
+        .padding(.vertical, 4)
+    }
+
+    func note(_ then: Cents?, _ other: SpendingPeriod?) -> String? {
+        guard let then, let other else { return nil }
+        return "\(dollars(then)) in \(other.kind == .month ? other.first.monthName : "\(other.first.year)")"
+    }
+
+    // MARK: Rows
+
+    @ViewBuilder
+    func section(_ w: WhereItWent, rows: [WhereItWent.Row], moneyIn: Bool) -> some View {
+        PageSection(title: moneyIn ? "Where it came from" : "Where it went",
+                    subtitle: moneyIn ? "Pay and other money in. Moves between your own accounts aren't counted."
+                        : "Spending by category, largest first. Money back, like a refund, comes off its category. "
+                        + "Click a category to see what's in it.") {
+            if rows.isEmpty {
+                Text(moneyIn ? "Nothing came in." : "Nothing went out.").font(Typo.body).foregroundStyle(Palette.faint)
+                    .padding(.vertical, 6)
+            } else {
+                VStack(spacing: 0) {
+                    header(w)
+                    let largest = max(1, rows.map(\.amount).max() ?? 1)
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+                        row(r, depth: 0, largest: largest, moneyIn: moneyIn, compared: w.compared != nil).separated(i > 0)
+                        if open.contains(r.id) {
+                            ForEach(r.children) { c in
+                                row(c, depth: 1, largest: largest, moneyIn: moneyIn, compared: w.compared != nil)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func header(_ w: WhereItWent) -> some View {
+        HStack(spacing: 12) {
+            ColumnHeader(text: "Category")
+            ColumnHeader(text: column(w.period), alignment: .trailing).frame(width: Self.amountWidth)
+            if let c = w.compared {
+                ColumnHeader(text: column(c), alignment: .trailing)
+                    .frame(width: Self.amountWidth)
+                ColumnHeader(text: "Change", alignment: .trailing).frame(width: Self.changeWidth)
+            }
+        }
+        .padding(.bottom, 6)
+    }
+
+    /// "Dec 2026 so far", "Nov 2026" or "2025".
+    func column(_ p: SpendingPeriod) -> String {
+        (p.kind == .month ? p.first.monthYear : "\(p.first.year)") + (p.contains(store.today) ? " so far" : "")
+    }
+
+    static let amountWidth: CGFloat = 104
+    static let changeWidth: CGFloat = 130
+    static let barWidth: CGFloat = 120
+
+    func row(_ r: WhereItWent.Row, depth: Int, largest: Cents, moneyIn: Bool, compared: Bool) -> some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 6) {
+                if depth == 0, !r.children.isEmpty {
+                    Button { if open.contains(r.id) { open.remove(r.id) } else { open.insert(r.id) } } label: {
+                        Image(systemName: open.contains(r.id) ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.mute).frame(width: 14, height: 14)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(open.contains(r.id) ? "Hide what's inside \(r.name)" : "Show what's inside \(r.name)")
+                } else {
+                    Color.clear.frame(width: 14, height: 1)
+                }
+                Button { shownState.wrappedValue = Shown(row: r, moneyIn: moneyIn) } label: {
+                    Text(r.name).font(depth == 0 ? Typo.bodyMedium : Typo.body)
+                        .foregroundStyle(r.isNotFiled ? Palette.mute : Palette.ink).lineLimit(1)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("See what's in \(r.name)")
+            }
+            .padding(.leading, CGFloat(depth) * 20)
+            Spacer(minLength: 8)
+            bar(r.amount, largest: largest).frame(width: Self.barWidth)
+            amount(r.amount, moneyIn: moneyIn).frame(width: Self.amountWidth, alignment: .trailing)
+            if compared {
+                Group {
+                    if let c = r.compared { amount(c, moneyIn: moneyIn, muted: true) } else { Text("") }
+                }
+                .frame(width: Self.amountWidth, alignment: .trailing)
+                Text(change(SpendingChange(r.amount, comparedWith: r.compared), moneyIn: moneyIn))
+                    .font(Typo.secondary).foregroundStyle(Palette.mute).lineLimit(1)
+                    .frame(width: Self.changeWidth, alignment: .trailing)
+            }
+        }
+        .frame(minHeight: depth == 0 ? 40 : 32)
+    }
+
+    func bar(_ cents: Cents, largest: Cents) -> some View {
+        GeometryReader { g in
+            Capsule().fill(Palette.field).frame(height: 6)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(Palette.acc.opacity(0.7))
+                        .frame(width: g.size.width * CGFloat(max(0, cents)) / CGFloat(largest), height: 6)
+                }
+                .frame(maxHeight: .infinity)
+        }
+        .frame(height: 12)
+        .accessibilityHidden(true)
+    }
+
+    /// Money out shows as spent; a category that got more back than went out says so.
+    func amount(_ cents: Cents, moneyIn: Bool, muted: Bool = false) -> some View {
+        Text(!moneyIn && cents < 0 ? "\(dollars(-cents)) back" : dollars(cents))
+            .font(Typo.body).monospacedDigit().foregroundStyle(muted ? Palette.mute : Palette.ink).lineLimit(1)
+    }
+
+    func change(_ c: SpendingChange, moneyIn: Bool) -> String {
+        switch c {
+        case .more(let d): "\(dollars(d)) more"
+        case .less(let d): "\(dollars(d)) less"
+        case .aboutTheSame: "about the same"
+        case .new: moneyIn ? "new" : "none before"
+        case .none: ""
+        }
+    }
+
+    // MARK: Toolbar
+
+    @ToolbarContentBuilder
+    func toolbar(_ p: SpendingPeriod) -> some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Picker("Show", selection: Binding(get: { kind }, set: { kind = $0; offset = 0 })) {
+                Text("Month").tag(SpendingPeriod.Kind.month)
+                Text("Year").tag(SpendingPeriod.Kind.year)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            ControlGroup {
+                Button { offset -= 1 } label: { Label(kind == .month ? "Previous month" : "Previous year", systemImage: "chevron.left") }
+                Button { offset += 1 } label: { Label(kind == .month ? "Next month" : "Next year", systemImage: "chevron.right") }
+                    .disabled(offset >= 0)
+            }
+            Picker("Compared with", selection: comparisonState.projectedValue) {
+                Text(kind == .month ? "Against last month" : "Against last year").tag(Comparison.previous)
+                if kind == .month { Text("Against the same month last year").tag(Comparison.yearEarlier) }
+                Text("Against nothing").tag(Comparison.nothing)
+            }
+            .pickerStyle(.menu).labelsHidden().fixedSize()
+            .help("What to set this \(kind == .month ? "month" : "year") against")
+            .onChange(of: kind) { _, k in if k == .year && comparison == .yearEarlier { comparison = .previous } }
+        }
+    }
+}
+
+/// The transactions behind a row, for the period or the one it's set against. Clicking one opens it.
+struct WhereItWentSheet: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var row: WhereItWent.Row
+    var moneyIn: Bool
+    var period: SpendingPeriod
+    var compared: SpendingPeriod?
+    private let showingThenState = State<Bool>(initialValue: false)
+
+    var body: some View {
+        let p = showingThenState.wrappedValue ? (compared ?? period) : period
+        let entries = WhereItWent.entries(store.data, period: p, row: row, moneyIn: moneyIn)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(row.name).font(Typo.section)
+                    Text("\(entries.count) transaction\(entries.count == 1 ? "" : "s") in \(p.name)")
+                        .font(Typo.secondary).foregroundStyle(Palette.mute)
+                }
+                Spacer()
+                if let c = compared {
+                    Picker("Period", selection: showingThenState.projectedValue) {
+                        Text(period.name).tag(false)
+                        Text(c.name).tag(true)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+            }
+            ScrollView {
+                VStack(spacing: 0) {
+                    if entries.isEmpty {
+                        Text("Nothing here in \(p.name).").font(Typo.secondary).foregroundStyle(Palette.faint)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
+                    }
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
+                        Button { open(e.transactionID) } label: {
+                            HStack(spacing: 12) {
+                                Text(e.date.medium).font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
+                                    .frame(width: 96, alignment: .leading)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(e.line ?? e.payee).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
+                                    Text([e.line != nil ? e.payee : nil, store.accountName(e.accountID)].compactMap { $0 }
+                                        .joined(separator: " · "))
+                                        .font(Typo.secondary).foregroundStyle(Palette.faint).lineLimit(1)
+                                }
+                                Spacer(minLength: 8)
+                                MoneyText(cents: e.amount, sign: true, weight: .regular)
+                            }
+                            .frame(minHeight: 40)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Open this transaction")
+                        .separated(i > 0)
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 560, height: 520)
+    }
+
+    /// Closes this list first: the transaction opens in a sheet of its own.
+    func open(_ id: UUID) {
+        dismiss()
+        DispatchQueue.main.async { store.edit(id) }
+    }
+}

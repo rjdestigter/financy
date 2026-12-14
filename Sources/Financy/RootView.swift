@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 import FinanceCore
 
 enum Screen: String, CaseIterable, Identifiable, Hashable {
-    case overview, cashFlow, day, recurring, budget, bills, pay, investments, items, mortgage, retirement, importRules, settings, privacy
+    case overview, cashFlow, whereItWent, day, recurring, budget, bills, pay, investments, items, mortgage, retirement, importRules, settings, privacy
     /// The screens the sidebar and the menu list. The privacy page is opened from Settings, so it isn't one.
     static var listed: [Screen] { allCases.filter { $0 != .privacy } }
     var id: String { rawValue }
@@ -11,6 +11,7 @@ enum Screen: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .overview: "Overview"
         case .cashFlow: "Cash flow"
+        case .whereItWent: "Where it went"
         case .day: "Calendar"
         case .recurring: "Scheduled"
         case .budget: "Budget"
@@ -29,6 +30,7 @@ enum Screen: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .overview: "square.grid.2x2"
         case .cashFlow: "list.bullet.rectangle"
+        case .whereItWent: "chart.bar.doc.horizontal"
         case .day: "calendar"
         case .recurring: "arrow.triangle.2.circlepath"
         case .budget: "chart.pie"
@@ -70,6 +72,7 @@ struct RootView: View {
                     switch store.screen {
                     case .overview: OverviewView()
                     case .cashFlow: CashFlowView()
+                    case .whereItWent: WhereItWentView()
                     case .day: DayView()
                     case .recurring: RecurringView()
                     case .budget: BudgetView()
