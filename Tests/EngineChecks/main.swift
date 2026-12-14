@@ -158,6 +158,8 @@ run("ImportAfterSetupChecks.laterFileWithAnotherBalance") { try ImportAfterSetup
 run("ImportAfterSetupChecks.laterFileRowsLandOnce") { try ImportAfterSetupChecks().laterFileRowsLandOnce() }
 run("ImportAfterSetupChecks.laterFileAfterAGapIsStillMoreOfIt") { try ImportAfterSetupChecks().laterFileAfterAGapIsStillMoreOfIt() }
 run("ImportAfterSetupChecks.laterFileWithAnotherBalanceAtSetup") { ImportAfterSetupChecks().laterFileWithAnotherBalanceAtSetup() }
+run("IsoDayChecks.impossibleDatesAreRefused") { IsoDayChecks().impossibleDatesAreRefused() }
+run("IsoDayChecks.dataFileStillOpens") { try IsoDayChecks().dataFileStillOpens() }
 run("BankFileDateChecks.impossibleDatesAreRefused") { BankFileDateChecks().impossibleDatesAreRefused() }
 run("BankFileDateChecks.ofxOtherDates") { BankFileDateChecks().ofxOtherDates() }
 run("BankFileDateChecks.realDatesStillRead") { try BankFileDateChecks().realDatesStillRead() }

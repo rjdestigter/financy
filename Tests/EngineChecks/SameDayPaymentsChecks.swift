@@ -111,7 +111,7 @@ struct SameDayPaymentsChecks {
         var (d, _, sitter) = household()
         d.rules[0].skipped = [Day(2027, 6, 30)]
         if let it = onTheDay(forecast(d, due).items).first { markPaid(it, &d, today: due) }
-        let back = try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d))
+        let back = try JSONDecoder.dataFile().decode(AppData.self, from: JSONEncoder().encode(d))
         let p = forecast(back, due)
         expect(back.rule(sitter)?.skipped == [Day(2027, 6, 30)] && onTheDay(p.items).count == 1)
         expect(p.skipped.count == 1 && p.items.filter { $0.nominal == Day(2027, 6, 30) }.count == 1, "\(p.skipped.count) skipped")

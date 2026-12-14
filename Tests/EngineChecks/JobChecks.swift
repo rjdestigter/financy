@@ -40,7 +40,7 @@ struct JobChecks {
         let risen = enmax.expectedPayment(on: Day(2028, 1, 20), received: [:], inflation: 0.03)
         expect(abs(Double(risen.amount) / Double(plain.amount) - 1.0609) < 0.002, "Enmax rises: \(plain.amount) → \(risen.amount)")
         // Saves and loads.
-        let back = try? JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d))
+        let back = try? JSONDecoder.dataFile().decode(AppData.self, from: JSONEncoder().encode(d))
         expect(back?.rules.first { $0.id == spend.id }?.rises == d.rules[i].rises, "round trip")
     }
 
@@ -190,7 +190,7 @@ struct JobChecks {
         d.payroll!.otherIncome = 12_345
         d.removeJob(0)
         expect(d.payroll?.employer == "Corner Bakery" && d.payroll?.otherIncome == 12_345 && d.jobs.count == 2, "promoted")
-        let back = try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d))
+        let back = try JSONDecoder.dataFile().decode(AppData.self, from: JSONEncoder().encode(d))
         expect(back.otherJobs?.first?.employer == "Lakeside Tutoring", "round trip")
     }
 

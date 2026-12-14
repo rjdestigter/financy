@@ -53,7 +53,7 @@ struct PlanStartChecks {
                            "risesWithInflation": true, "day": 1, "withholdTax": true] as [String: Any]
         old["spending"] = [["id": UUID().uuidString, "name": "Retirement", "monthly": 500_000]]
         json["retirement"] = old
-        var opened = try JSONDecoder().decode(AppData.self, from: JSONSerialization.data(withJSONObject: json))
+        var opened = try JSONDecoder.dataFile().decode(AppData.self, from: JSONSerialization.data(withJSONObject: json))
         let before = opened.rules
         expect(opened.retirement?.moves == nil && opened.retirement?.oneForecast == nil, "the file has neither")
         expect(opened.bringUpToDate(today: today), "so it's saved again")
