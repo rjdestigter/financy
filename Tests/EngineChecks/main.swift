@@ -886,6 +886,13 @@ run("RecordTransactionChecks.split") { try RecordTransactionChecks().split() }
 run("RecordTransactionChecks.againForASecond") { try RecordTransactionChecks().againForASecond() }
 run("RecordTransactionChecks.undoTakesItBack") { try RecordTransactionChecks().undoTakesItBack() }
 run("RecordTransactionChecks.refusals") { RecordTransactionChecks().refusals() }
+run("AssistantCloseChecks.listsChoicesWithoutTo") { AssistantCloseChecks().listsChoicesWithoutTo() }
+run("AssistantCloseChecks.leftoverToNextMonth") { try AssistantCloseChecks().leftoverToNextMonth() }
+run("AssistantCloseChecks.leftoverToPot") { try AssistantCloseChecks().leftoverToPot() }
+run("AssistantCloseChecks.overspentCoveredByNextMonth") { try AssistantCloseChecks().overspentCoveredByNextMonth() }
+run("AssistantCloseChecks.cushion") { try AssistantCloseChecks().cushion() }
+run("AssistantCloseChecks.undoTakesItBack") { try AssistantCloseChecks().undoTakesItBack() }
+run("AssistantCloseChecks.refusals") { try AssistantCloseChecks().refusals() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }

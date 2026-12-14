@@ -188,6 +188,12 @@ it. When what's meant isn't clear
   lines adding up to more than the amount, and the same amount already recorded on that account that day unless
   `again` is true; that refusal names the one already there only with reading on
   (`Sources/FinanceCore/AssistantRecord.swift`).
+- `close_budget_month`: closes a finished `month` (yyyy-mm, last month if left out) as the Budget's **Close** sheet does,
+  from the same choices (`AppData.closeChoices`) and with `AppData.closeMonth`. `to` is `nextMonth`, a pot's name, or
+  `Cushion`; "next month" is the first one after it that isn't closed. The app works out the leftover and the
+  assistant never sends it; the answer gives it only with reading on. Without `to`, nothing changes and the answer
+  lists the choices. Refused for a month that isn't over or is already closed, one that finished on plan, and a pot for
+  an overspent month or any other choice the sheet wouldn't offer (`Sources/FinanceCore/AssistantClose.swift`).
 
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
 still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many. Once
