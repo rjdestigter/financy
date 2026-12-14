@@ -141,7 +141,13 @@ struct RecordTransactionChecks {
             (with(["toAccount": "High-Interest Savings"]), "for a transfer"),
             (with(["lines": [["name": "A", "amount": 15.0], ["name": "B", "amount": 6.0]]]), "more than the $20.00"),
             (with(["lines": [["name": "", "amount": 5.0]]]), "needs a `name`"),
-            (with(["lines": [["name": "A", "amount": 5.0, "category": "Nope"]]]), "lines[1].category")
+            (with(["lines": [["name": "A", "amount": 5.0, "category": "Nope"]]]), "lines[1].category"),
+            (with(["amount": true]), "more than zero"),
+            (with(["lines": [["name": "A", "amount": true]]]), "more than zero"),
+            (with(["kind": ["income"]]), "`kind` should be text"),
+            (with(["category": 123]), "`category` should be text"),
+            (with(["payee": ["Plumber"]]), "`payee` should be text"),
+            (with(["lines": [["name": "A", "amount": 5.0, "category": ["Food"]]]]), "`lines[1].category` should be text")
         ]
         for (args, says) in cases {
             let m = refusal(d, args) ?? "went through"
