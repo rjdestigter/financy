@@ -129,6 +129,8 @@ extension AppData {
             throw AssistantError("It doesn't work out\(figure), and \(which) doesn't cover it, so nothing would be paid off. Check the rate, the balance and the payment.")
         }
         guard !changes.isEmpty else { return AssistantResult(text: "The mortgage already is as asked. Nothing changed.") }
+        // Payments already recorded are split again by the mortgage as it is now, as setting it up and importing do.
+        splitMortgagePayments()
         let list = changes.joined(separator: ", ")
         return AssistantResult(text: "Changed the mortgage: \(list). The Mortgage screen and the forecast go by it now.", banner: "updated the mortgage: \(list).")
     }

@@ -135,6 +135,18 @@ struct MortgageUpdateChecks {
         expect(d.mortgage!.annualRate == 0.09 && d.mortgage!.payments.contains { $0.amount == 300_000 }, "\(d.mortgage!.payments)")
     }
 
+    /// A property tax part of $400.00 from 1 Dec: the payment recorded that day is split again with it.
+    func recordedPaymentSplitAgain() throws {
+        var d = allowed()
+        let m = d.mortgage!
+        guard let i = d.transactions.firstIndex(where: { $0.ruleID == m.paymentRuleID && $0.date == Day(2026, 12, 1) }) else {
+            return expect(false, "the demo recorded the 1 Dec payment")
+        }
+        expect(d.transactions[i].lines?.contains { abs($0.amount) == 40_000 } != true, "no $400.00 line yet")
+        _ = try call(&d, ["payment": 2_148.60, "propertyTax": 400.0, "paymentFrom": "2026-12-01"])
+        expect(d.transactions[i].lines?.contains { abs($0.amount) == 40_000 } == true, "split again: \(String(describing: d.transactions[i].lines))")
+    }
+
     /// Each refusal says why and changes nothing.
     func refusals() throws {
         var d = allowed()
