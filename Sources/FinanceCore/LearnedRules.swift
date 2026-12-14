@@ -14,10 +14,13 @@ public struct LearnedRules: Sendable, Equatable {
 extension AppData {
     /// The bank's own words for an imported transaction, as a learned rule holds them: its payee, or the memo a rule
     /// moved them to when it renamed it. Nil when a memo no rule explains leaves that unclear.
-    func bankDescription(of t: Transaction) -> String? {
+    func bankDescription(of t: Transaction) -> String? { bankWords(of: t)?.lowercased() }
+
+    /// Those words as the bank printed them.
+    func bankWords(of t: Transaction) -> String? {
         let renamed = payeeRules.contains { $0.renameTo == t.payee && $0.matches(t.memo, accountID: t.accountID) }
         let words = renamed ? t.memo : t.memo.isEmpty ? t.payee : nil
-        return words?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return words?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Makes a rule for each of these payees, as now filed under a category, and files what's waiting from the same
