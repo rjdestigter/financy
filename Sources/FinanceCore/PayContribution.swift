@@ -64,7 +64,7 @@ extension PayStory {
     public var mathLines: [ForecastWorking.Line] {
         var lines = working.lines
         if !lines.contains(where: { $0.kind == .cpp2 }), let c = contribution(.cpp2), c.starts != nil {
-            let line = ForecastWorking.Line(name: working.employment == .quebec ? "QPP2" : "CPP2", kind: .cpp2, amount: 0,
+            let line = ForecastWorking.Line(name: working.employment.pension + "2", kind: .cpp2, amount: 0,
                                             note: c.pastFloor ? "none this pay" : "not yet this year")
             lines.insert(line, at: (lines.firstIndex { $0.kind == .cpp }).map { $0 + 1 } ?? lines.count)
         }

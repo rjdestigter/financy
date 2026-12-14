@@ -197,30 +197,32 @@ extension AppData {
         let benefits = s.items.filter { $0.kind == .benefit }
         let rrsp = s.total(.rrsp) + benefits.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
         let c = PayrollEngine.statutory(gross: s.gross, benefits: s.benefits, insurable: benefits.filter(\.isInsurable).reduce(0) { $0 + $1.amount },
-                                        rrsp: rrsp, ytd: ytd, periods: p.periodsPerYear, tables: .withholding(on: s.payDate, settings.home))
+                                        rrsp: rrsp, ytd: ytd, periods: p.periodsPerYear,
+                                        tables: .withholding(on: s.payDate, employment(of: s, job: job)))
         return [(.incomeTax, s.total(.incomeTax), c.tax), (.cpp, s.total(.cpp), c.cpp), (.cpp2, s.total(.cpp2), c.cpp2), (.ei, s.total(.ei), c.ei)]
     }
 
-    /// What the calculator can be held against on this statement: what the household's province allows
-    /// (`Province.payChecks`), and nothing on one with QPIP, which is from a Quebec employer wherever they live.
-    public func payChecks(for s: PayStatement) -> [PayItemKind] {
-        s.items.contains { $0.kind == .qpip } ? [] : settings.home.payChecks
+    /// Where this statement's pay was withheld: Quebec when it has QPIP or its job is in Quebec, otherwise at home.
+    public func employment(of s: PayStatement, job: Int = 0) -> Province {
+        s.hasQPIP ? .quebec : jobs.indices.contains(job) ? jobs[job].employment(settings.home) : settings.home
     }
+
+    /// What the calculator can be held against on this statement: what its province allows (`Province.payChecks`).
+    public func payChecks(for s: PayStatement, job: Int = 0) -> [PayItemKind] { employment(of: s, job: job).payChecks }
 
     /// The line of add_pay_statement's answer on how the calculator compares, saying what wasn't compared and why.
     func calculatorLine(_ s: PayStatement, job: Int) -> String {
-        let home = settings.home
-        let kinds = payChecks(for: s)
-        guard !kinds.isEmpty else {
-            return "The pay calculator wasn't compared with this statement: it's from Quebec, whose income tax, QPP, QPIP and EI rate aren't built yet."
-        }
-        let names = kinds.contains(.incomeTax) ? "income tax, CPP and EI" : "CPP and EI"
+        let at = employment(of: s, job: job)
+        let kinds = at.payChecks, pension = at.pension
+        let names = kinds.contains(.incomeTax) ? "income tax, \(pension) and EI" : "\(pension) and EI"
+        func label(_ k: PayItemKind) -> String { k == .cpp ? pension : k == .cpp2 ? pension + "2" : k.label }
         let differs = calculatorCheck(s, job: job).filter { kinds.contains($0.item) && $0.statement != $0.calculator }
         var line = differs.isEmpty ? "The pay calculator agrees with its \(names) to the cent."
-            : "The pay calculator differs: " + differs.map { "\($0.item.label) \(Money.format($0.statement)) on the statement, \(Money.format($0.calculator)) calculated" }.joined(separator: "; ") + "."
+            : "The pay calculator differs: " + differs.map { "\(label($0.item)) \(Money.format($0.statement)) on the statement, \(Money.format($0.calculator)) calculated" }.joined(separator: "; ") + "."
         if !kinds.contains(.incomeTax) {
-            line += " Income tax wasn't compared: the calculator doesn't have the rates and credits in \(home.nameInASentence) yet."
+            line += " Income tax wasn't compared: the calculator doesn't have the rates and credits in \(at.nameInASentence) yet."
         }
+        if s.hasQPIP { line += " QPIP wasn't compared: it isn't worked out yet." }
         return line
     }
 
@@ -238,14 +240,11 @@ extension AppData {
         text += "\n" + calculatorLine(s, job: f.job)
         if let next = pays(of: job, through: s.payDate.adding(days: 45)).values.filter({ !$0.isStatement && $0.pay.payDate > s.payDate })
             .min(by: { $0.pay.payDate < $1.pay.payDate })?.pay {
+            let at = employment(of: s, job: f.job)
             text += "\nNext pay (\(next.payDate.medium)) is expected to be \(Money.format(next.net)): income tax \(Money.format(next.total(.incomeTax)))" +
-                (next.total(.cpp) + next.total(.ei) > 0 ? ", CPP \(Money.format(next.total(.cpp))), EI \(Money.format(next.total(.ei)))" : "") + "."
+                (next.total(.cpp) + next.total(.ei) > 0 ? ", \(at.pension) \(Money.format(next.total(.cpp))), EI \(Money.format(next.total(.ei)))" : "") + "."
             // Said to the person as the app says it elsewhere, so the assistant can pass it on.
-            if payChecks(for: s).isEmpty, settings.home != .quebec {
-                text += " That's worked out with Alberta's rules for now; Quebec's own aren't built yet, so the real figure will differ."
-            } else if let notice = settings.home.rulesNotice {
-                text += " " + notice
-            }
+            if let notice = at.rulesNotice { text += " " + notice }
         }
         return AssistantResult(text: text, banner: "filed your pay statement for \(s.payDate.medium) (\(Money.format(s.net)) deposited).")
     }
