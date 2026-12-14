@@ -210,3 +210,18 @@ struct BudgetPlanToolChecks {
         expect(r.banner != nil && undo.isSafe(on: d) && undo.before == before, "Undo takes it back")
     }
 }
+
+extension BudgetPlanToolChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("fromThisMonthOn", { try BudgetPlanToolChecks().fromThisMonthOn() }),
+            ("onlyThisMonth", { try BudgetPlanToolChecks().onlyThisMonth() }),
+            ("touchesNothingElse", { try BudgetPlanToolChecks().touchesNothingElse() }),
+            ("showUnder", { try BudgetPlanToolChecks().showUnder() }),
+            ("estimateOnlyWhenReading", { try BudgetPlanToolChecks().estimateOnlyWhenReading() }),
+            ("refusals", { try BudgetPlanToolChecks().refusals() }),
+            ("reviewCases", { try BudgetPlanToolChecks().reviewCases() }),
+            ("undo", { try BudgetPlanToolChecks().undo() }),
+        ]
+    }
+}

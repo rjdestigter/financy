@@ -43,3 +43,12 @@ struct DataUndoChecks {
         expect(undo.isSafe(on: now), "Undo went though nothing changed")
     }
 }
+
+extension DataUndoChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("onlyItsOwnChange", { DataUndoChecks().onlyItsOwnChange() }),
+            ("sameValuesAgain", { DataUndoChecks().sameValuesAgain() }),
+        ]
+    }
+}

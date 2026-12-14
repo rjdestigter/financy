@@ -152,3 +152,15 @@ func snapshotReport(_ path: String) {
     print("snap checked", checked, "bad", bad, "unknown", unknown, "month days", m.days.count,
           "time", String(format: "%.3f", Date().timeIntervalSince(t0)), "s for 25 weeks + a month")
 }
+
+extension SnapshotChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("balancesAddUp", { SnapshotChecks().balancesAddUp() }),
+            ("pastBalances", { SnapshotChecks().pastBalances() }),
+            ("totals", { SnapshotChecks().totals() }),
+            ("weekStarts", { SnapshotChecks().weekStarts() }),
+            ("months", { SnapshotChecks().months() }),
+        ]
+    }
+}

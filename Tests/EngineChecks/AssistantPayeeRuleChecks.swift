@@ -100,3 +100,14 @@ struct AssistantPayeeRuleChecks {
         expect(refusal(d, ["contains": ["northside"], "category": "Food › Takeout", "account": "Rewards Visa"]) == nil, "on one account")
     }
 }
+
+extension AssistantPayeeRuleChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("filesWhatsWaiting", { try AssistantPayeeRuleChecks().filesWhatsWaiting() }),
+            ("accountAndTransfer", { try AssistantPayeeRuleChecks().accountAndTransfer() }),
+            ("nothingWaitingAndUndo", { try AssistantPayeeRuleChecks().nothingWaitingAndUndo() }),
+            ("refusals", { try AssistantPayeeRuleChecks().refusals() }),
+        ]
+    }
+}

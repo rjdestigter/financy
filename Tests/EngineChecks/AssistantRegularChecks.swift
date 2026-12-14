@@ -218,3 +218,17 @@ struct AssistantRegularChecks {
         expect(AssistantTools.instructions.contains("find_regular_items") && AssistantTools.instructions.contains("schedule_regular_items"))
     }
 }
+
+extension AssistantRegularChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("findsWithoutAmounts", { try AssistantRegularChecks().findsWithoutAmounts() }),
+            ("schedulesWhatIsKept", { try AssistantRegularChecks().schedulesWhatIsKept() }),
+            ("everySureOne", { try AssistantRegularChecks().everySureOne() }),
+            ("refusalsAndStatus", { try AssistantRegularChecks().refusalsAndStatus() }),
+            ("idsSayNothing", { try AssistantRegularChecks().idsSayNothing() }),
+            ("oneOfTwoAlike", { try AssistantRegularChecks().oneOfTwoAlike() }),
+            ("keptInTheSetupToo", { try AssistantRegularChecks().keptInTheSetupToo() }),
+        ]
+    }
+}

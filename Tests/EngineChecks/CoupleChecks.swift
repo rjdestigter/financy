@@ -206,3 +206,16 @@ struct CoupleChecks {
         }
     }
 }
+
+extension CoupleChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("twoReturns", { CoupleChecks().twoReturns() }),
+            ("pensionSplitting", { CoupleChecks().pensionSplitting() }),
+            ("owners", { CoupleChecks().owners() }),
+            ("pensionKinds", { CoupleChecks().pensionKinds() }),
+            ("jointRegistered", { CoupleChecks().jointRegistered() }),
+            ("partnerTurns65", { CoupleChecks().partnerTurns65() }),
+        ]
+    }
+}

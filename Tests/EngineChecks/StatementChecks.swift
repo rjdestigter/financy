@@ -242,3 +242,19 @@ struct StatementChecks {
         expect(try BankFormats.read(text).rows.count == 6)
     }
 }
+
+extension StatementChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("readsTheTaggedForm", { try StatementChecks().readsTheTaggedForm() }),
+            ("readsTheXMLForm", { try StatementChecks().readsTheXMLForm() }),
+            ("importsAndSetsBalances", { try StatementChecks().importsAndSetsBalances() }),
+            ("overlappingDownloadAddsOnlyWhatIsNew", { try StatementChecks().overlappingDownloadAddsOnlyWhatIsNew() }),
+            ("characterReferences", { try StatementChecks().characterReferences() }),
+            ("balanceKeepsItsOwnDay", { try StatementChecks().balanceKeepsItsOwnDay() }),
+            ("sameIdsInTwoAccounts", { try StatementChecks().sameIdsInTwoAccounts() }),
+            ("unknownAndEmpty", { try StatementChecks().unknownAndEmpty() }),
+            ("olderEncodings", { try StatementChecks().olderEncodings() }),
+        ]
+    }
+}

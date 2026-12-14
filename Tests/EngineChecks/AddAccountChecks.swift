@@ -229,3 +229,20 @@ struct AddAccountChecks {
         expect(!AssistantTools.reading.contains("add_account") && !AssistantTools.actions.contains("add_account"), "behind neither switch, like add_statement")
     }
 }
+
+extension AddAccountChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("makesAnEmptyAccount", { try AddAccountChecks().makesAnEmptyAccount() }),
+            ("notTwice", { try AddAccountChecks().notTwice() }),
+            ("refusals", { AddAccountChecks().refusals() }),
+            ("laterStatementLandsInIt", { try AddAccountChecks().laterStatementLandsInIt() }),
+            ("droppedFileLandsInIt", { try AddAccountChecks().droppedFileLandsInIt() }),
+            ("setLaterStays", { try AddAccountChecks().setLaterStays() }),
+            ("notTheStarter", { try AddAccountChecks().notTheStarter() }),
+            ("noRows", { AddAccountChecks().noRows() }),
+            ("inTheSetupStatus", { try AddAccountChecks().inTheSetupStatus() }),
+            ("listed", { AddAccountChecks().listed() }),
+        ]
+    }
+}

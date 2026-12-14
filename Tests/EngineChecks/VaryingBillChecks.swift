@@ -117,3 +117,15 @@ struct VaryingBillChecks {
         expect(!r.isEstimate && r.amountVaries == true && r.hasBill)
     }
 }
+
+extension VaryingBillChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("staysABill", { VaryingBillChecks().staysABill() }),
+            ("matchesRoughly", { VaryingBillChecks().matchesRoughly() }),
+            ("weeklyShopIsSpending", { VaryingBillChecks().weeklyShopIsSpending() }),
+            ("olderFile", { VaryingBillChecks().olderFile() }),
+            ("breakdownMakesABill", { VaryingBillChecks().breakdownMakesABill() }),
+        ]
+    }
+}

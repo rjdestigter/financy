@@ -178,3 +178,16 @@ struct NearestRowChecks {
 
 /// The replay's seeded generator, for `shuffled(using:)` and `random(in:using:)`.
 extension SettlementChecks.SplitMix64: RandomNumberGenerator {}
+
+extension NearestRowChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("earlierRowLeavesMarkedPaid", { NearestRowChecks().earlierRowLeavesMarkedPaid() }),
+            ("earlierRowLeavesTypedIn", { NearestRowChecks().earlierRowLeavesTypedIn() }),
+            ("pairedRowKeepsItsPayment", { NearestRowChecks().pairedRowKeepsItsPayment() }),
+            ("mortgageTextWinsATie", { NearestRowChecks().mortgageTextWinsATie() }),
+            ("namedRowWinsATie", { NearestRowChecks().namedRowWinsATie() }),
+            ("shuffledFilesPairNearest", { NearestRowChecks().shuffledFilesPairNearest() }),
+        ]
+    }
+}

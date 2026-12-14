@@ -41,3 +41,12 @@ struct DemoCardChecks {
         }
     }
 }
+
+extension DemoCardChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("visaOwesItsStatementAndSince", { DemoCardChecks().visaOwesItsStatementAndSince() }),
+            ("cardsOweTheirEntries", { DemoCardChecks().cardsOweTheirEntries() }),
+        ]
+    }
+}

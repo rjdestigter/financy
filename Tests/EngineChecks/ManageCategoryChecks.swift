@@ -140,3 +140,15 @@ struct ManageCategoryChecks {
         expect(refusal(d, ["action": "merge", "category": "Food › Coffee"]) == AssistantTools.mergeStaysOnScreen, "merge's words exactly")
     }
 }
+
+extension ManageCategoryChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("adds", { try ManageCategoryChecks().adds() }),
+            ("renames", { try ManageCategoryChecks().renames() }),
+            ("moves", { try ManageCategoryChecks().moves() }),
+            ("undoTakesItBack", { try ManageCategoryChecks().undoTakesItBack() }),
+            ("refusals", { try ManageCategoryChecks().refusals() }),
+        ]
+    }
+}

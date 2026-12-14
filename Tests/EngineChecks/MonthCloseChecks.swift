@@ -321,3 +321,18 @@ struct MonthCloseChecks {
         expect(money(cat) == 500_000, "money into Fun: \(Money.format(money(cat)))")
     }
 }
+
+extension MonthCloseChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("leftoverGoesToNextMonth", { MonthCloseChecks().leftoverGoesToNextMonth() }),
+            ("nothingIsMadeUp", { MonthCloseChecks().nothingIsMadeUp() }),
+            ("potStartsAtTheFirstTransaction", { MonthCloseChecks().potStartsAtTheFirstTransaction() }),
+            ("mergingCarriesWhatMoved", { MonthCloseChecks().mergingCarriesWhatMoved() }),
+            ("renameChangesNothing", { MonthCloseChecks().renameChangesNothing() }),
+            ("refundNextMonthCountsWhenItArrives", { MonthCloseChecks().refundNextMonthCountsWhenItArrives() }),
+            ("latePurchaseInAClosedMonth", { MonthCloseChecks().latePurchaseInAClosedMonth() }),
+            ("closingOutOfOrder", { MonthCloseChecks().closingOutOfOrder() }),
+        ]
+    }
+}

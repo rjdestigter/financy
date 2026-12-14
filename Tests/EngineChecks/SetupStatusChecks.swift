@@ -252,3 +252,19 @@ extension SetupStatusChecks {
         expect(!(part?.summary ?? "$").contains("$"), "no amount")
     }
 }
+
+extension SetupStatusChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("newProfile", { SetupStatusChecks().newProfile() }),
+            ("typedInByHand", { SetupStatusChecks().typedInByHand() }),
+            ("emptyAccountsOfTheirOwn", { try SetupStatusChecks().emptyAccountsOfTheirOwn() }),
+            ("onlyWhatStillRepeats", { try SetupStatusChecks().onlyWhatStillRepeats() }),
+            ("wholeHousehold", { SetupStatusChecks().wholeHousehold() }),
+            ("statementsBehind", { SetupStatusChecks().statementsBehind() }),
+            ("noAmounts", { try SetupStatusChecks().noAmounts() }),
+            ("listed", { SetupStatusChecks().listed() }),
+            ("budgetPlanned", { SetupStatusChecks().budgetPlanned() }),
+        ]
+    }
+}
