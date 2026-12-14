@@ -44,6 +44,7 @@ struct ActChecks {
                                     "frequency": "yearly", "startDate": "2027-03-01"]),
             ("set_budget_plan", ["category": d.path(of: cat.id), "amount": 10]),
             ("cover_overspending", ["category": d.path(of: cat.id), "from": "nextMonth"]),
+            ("record_raise", ["from": "2027-04-01", "gross": 4_100]),
             ("record_transaction", ["amount": 180.0, "account": "Everyday Chequing", "payee": "Plumber"]),
             ("close_budget_month", ["to": "nextMonth"]),
             ("update_mortgage", ["termName": "6-year fixed"]),

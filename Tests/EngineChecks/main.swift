@@ -913,6 +913,13 @@ run("CoverToolChecks.partOfIt") { try CoverToolChecks().partOfIt() }
 run("CoverToolChecks.refusals") { try CoverToolChecks().refusals() }
 run("CoverToolChecks.reviewCases") { try CoverToolChecks().reviewCases() }
 run("CoverToolChecks.undo") { try CoverToolChecks().undo() }
+run("RaiseToolChecks.grossFromADate") { try RaiseToolChecks().grossFromADate() }
+run("RaiseToolChecks.salaryAndPercent") { try RaiseToolChecks().salaryAndPercent() }
+run("RaiseToolChecks.replacesTheSameDay") { try RaiseToolChecks().replacesTheSameDay() }
+run("RaiseToolChecks.yearly") { try RaiseToolChecks().yearly() }
+run("RaiseToolChecks.refusals") { try RaiseToolChecks().refusals() }
+run("RaiseToolChecks.reviewCases") { try RaiseToolChecks().reviewCases() }
+run("RaiseToolChecks.undo") { try RaiseToolChecks().undo() }
 run("RecordTransactionChecks.spending") { try RecordTransactionChecks().spending() }
 run("RecordTransactionChecks.matchesScheduled") { try RecordTransactionChecks().matchesScheduled() }
 run("RecordTransactionChecks.transferBothSides") { try RecordTransactionChecks().transferBothSides() }
