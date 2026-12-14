@@ -892,7 +892,8 @@ struct BudgetView: View {
             .buttonStyle(.plain)
             .help(open ? "Hide the payments behind \(n.category.name)" : "Show the payments behind \(n.category.name) this month")
             HStack {
-                if r.setBy == .movedByYou {
+                // A category you moved can go back, even one its bills or the mortgage would plan anyway.
+                if n.category.budgetKind == .fixed {
                     LinkButton(title: "Move back") {
                         store.change("\(n.category.name) is back where Financy puts it.") { $0.setBudgetKind(n.id, nil) }
                     }
