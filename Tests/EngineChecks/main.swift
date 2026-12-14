@@ -299,6 +299,7 @@ run("PayStoryChecks.aPauseIsntDone") { PayStoryChecks().aPauseIsntDone() }
 run("PayStoryChecks.raiseForALaterStart") { PayStoryChecks().raiseForALaterStart() }
 run("PayStoryChecks.secondAmountGoesOn") { PayStoryChecks().secondAmountGoesOn() }
 run("PayStoryChecks.whatIf") { PayStoryChecks().whatIf() }
+run("PayStoryChecks.rrspRoom") { PayStoryChecks().rrspRoom() }
 run("ContributionChecks.firstPayOfTheYear") { ContributionChecks().firstPayOfTheYear() }
 run("ContributionChecks.reachingTheMaximum") { ContributionChecks().reachingTheMaximum() }
 run("ContributionChecks.statementsAndForecasts") { ContributionChecks().statementsAndForecasts() }
@@ -327,6 +328,11 @@ run("PayProvinceChecks.worksInQuebec") { try PayProvinceChecks().worksInQuebec()
 run("PayProvinceChecks.provinceInContext") { try PayProvinceChecks().provinceInContext() }
 run("PayProvinceChecks.taxEstimateByProvince") { try PayProvinceChecks().taxEstimateByProvince() }
 run("PayProvinceChecks.calculatorCheckCountsTheYearSoFar") { try PayProvinceChecks().calculatorCheckCountsTheYearSoFar() }
+run("QuebecPayChecks.takesQPPAndQuebecEI") { QuebecPayChecks().takesQPPAndQuebecEI() }
+run("QuebecPayChecks.takesThe2026Figures") { QuebecPayChecks().takesThe2026Figures() }
+run("QuebecPayChecks.stopsAtQuebecsMaximums") { QuebecPayChecks().stopsAtQuebecsMaximums() }
+run("QuebecPayChecks.estimateHoldsToQuebecsMaximums") { QuebecPayChecks().estimateHoldsToQuebecsMaximums() }
+run("QuebecPayChecks.elsewhereKeepsCPP") { QuebecPayChecks().elsewhereKeepsCPP() }
 run("ProvincialTaxChecks.tablesHoldTogether") { ProvincialTaxChecks().tablesHoldTogether() }
 run("ProvincialTaxChecks.ontario") { ProvincialTaxChecks().ontario() }
 run("ProvincialTaxChecks.britishColumbia") { ProvincialTaxChecks().britishColumbia() }
@@ -689,6 +695,8 @@ run("NotInBudgetChecks.oneMonthAtNothingStaysARow") { NotInBudgetChecks().oneMon
 run("NotInBudgetChecks.clearThenAddBack") { NotInBudgetChecks().clearThenAddBack() }
 run("SettingsPlanChecks.pastMonthsKeepTheirPlans") { SettingsPlanChecks().pastMonthsKeepTheirPlans() }
 run("SettingsPlanChecks.dayToDayStaysDayToDay") { SettingsPlanChecks().dayToDayStaysDayToDay() }
+run("TypingRunChecks.sequenceOfEdits") { TypingRunChecks().sequenceOfEdits() }
+run("TypingRunChecks.markCountsChanges") { TypingRunChecks().markCountsChanges() }
 run("BudgetForecastChecks.planEffect") { BudgetForecastChecks().planEffect() }
 run("BudgetForecastChecks.eachMonthsOwnPlans") { BudgetForecastChecks().eachMonthsOwnPlans() }
 run("BudgetForecastChecks.shortForecast") { BudgetForecastChecks().shortForecast() }
@@ -724,6 +732,12 @@ run("SettlementChecks.skipsUpToWhatsLeft") { SettlementChecks().skipsUpToWhatsLe
 run("SettlementChecks.dayTransfersGoByDate") { SettlementChecks().dayTransfersGoByDate() }
 run("SettlementChecks.importSeesPastTypedIn") { SettlementChecks().importSeesPastTypedIn() }
 run("SettlementChecks.rowReplacesTypedIn") { SettlementChecks().rowReplacesTypedIn() }
+run("NearestRowChecks.earlierRowLeavesMarkedPaid") { NearestRowChecks().earlierRowLeavesMarkedPaid() }
+run("NearestRowChecks.earlierRowLeavesTypedIn") { NearestRowChecks().earlierRowLeavesTypedIn() }
+run("NearestRowChecks.pairedRowKeepsItsPayment") { NearestRowChecks().pairedRowKeepsItsPayment() }
+run("NearestRowChecks.mortgageTextWinsATie") { NearestRowChecks().mortgageTextWinsATie() }
+run("NearestRowChecks.namedRowWinsATie") { NearestRowChecks().namedRowWinsATie() }
+run("NearestRowChecks.shuffledFilesPairNearest") { NearestRowChecks().shuffledFilesPairNearest() }
 run("SettlementChecks.workedOutItemsHaveNoKey") { SettlementChecks().workedOutItemsHaveNoKey() }
 run("SettlementChecks.marksAreByDate") { SettlementChecks().marksAreByDate() }
 run("SettlementChecks.deletedStaysDeleted") { SettlementChecks().deletedStaysDeleted() }
@@ -834,6 +848,27 @@ run("PlanPlayChecks.answerRestInTheScenarioOnScreen") { PlanPlayChecks().answerR
 run("PlanPlayChecks.removedTransfersLoseTheirMatches") { PlanPlayChecks().removedTransfersLoseTheirMatches() }
 run("PlanPlayChecks.removingTransfersKeepsEveryPayment") { PlanPlayChecks().removingTransfersKeepsEveryPayment() }
 run("PlanPlayChecks.knownDifferenceStartOverTakesYourAsNeededTransfer") { PlanPlayChecks().knownDifferenceStartOverTakesYourAsNeededTransfer() }
+run("TermBillChecks.yearlyBillerFromAFirstBill") { try TermBillChecks().yearlyBillerFromAFirstBill() }
+run("TermBillChecks.renewalMovesTheDueDateAYear") { try TermBillChecks().renewalMovesTheDueDateAYear() }
+run("TermBillChecks.monthlyBillerAsBefore") { try TermBillChecks().monthlyBillerAsBefore() }
+run("TermBillChecks.forecastOnlyOnTheDueDate") { try TermBillChecks().forecastOnlyOnTheDueDate() }
+run("TermBillChecks.everyFewMonths") { try TermBillChecks().everyFewMonths() }
+run("TermBillChecks.recordedPaymentMovesWithTheTerm") { try TermBillChecks().recordedPaymentMovesWithTheTerm() }
+run("TermBillChecks.nextAfterAWeekendMove") { try TermBillChecks().nextAfterAWeekendMove() }
+run("TermBillChecks.quarterlyRenewalKeepsEarlierPayments") { try TermBillChecks().quarterlyRenewalKeepsEarlierPayments() }
+run("TermBillChecks.everyBillKeepsItsPaymentMonth") { try TermBillChecks().everyBillKeepsItsPaymentMonth() }
+run("TermBillChecks.nextEstimateOnTheNextPayment") { try TermBillChecks().nextEstimateOnTheNextPayment() }
+run("TermBillChecks.earlierRenewalKeepsTheFirstPayment") { try TermBillChecks().earlierRenewalKeepsTheFirstPayment() }
+run("TermBillChecks.laterStartStillHasANextPayment") { try TermBillChecks().laterStartStillHasANextPayment() }
+run("TermBillChecks.renewalTwoWeeksEarlierKeepsLastYear") { try TermBillChecks().renewalTwoWeeksEarlierKeepsLastYear() }
+run("TermBillChecks.twoMovesDontAddATermBefore") { try TermBillChecks().twoMovesDontAddATermBefore() }
+run("TermBillChecks.paidDayByScheduledDate") { try TermBillChecks().paidDayByScheduledDate() }
+run("TermBillChecks.recordedPaymentMovesAcrossNewYear") { try TermBillChecks().recordedPaymentMovesAcrossNewYear() }
+run("TermBillChecks.misreadFarTermMovesNothing") { try TermBillChecks().misreadFarTermMovesNothing() }
+run("ScheduledItemChecks.yearlyOnceAYear") { try ScheduledItemChecks().yearlyOnceAYear() }
+run("ScheduledItemChecks.matchTextLinksTheTransaction") { try ScheduledItemChecks().matchTextLinksTheTransaction() }
+run("ScheduledItemChecks.undoRemovesIt") { try ScheduledItemChecks().undoRemovesIt() }
+run("ScheduledItemChecks.refusals") { try ScheduledItemChecks().refusals() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }

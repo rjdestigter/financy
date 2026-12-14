@@ -153,6 +153,9 @@ public enum AssistantTools {
         return ["type": "object", "required": ["biller", "date", "lines", "total"], "properties": p]
     }
 
+    /// How often a biller set up by an assistant can be paid.
+    static let billFrequencies: [HowOften] = [.monthly, .quarterly, .semiannual, .yearly]
+
     static var setUpSchema: [String: Any] {
         var first = billProperties
         first.removeValue(forKey: "source")
@@ -163,8 +166,11 @@ public enum AssistantTools {
                 "name": ["type": "string", "description": "What to call it, e.g. \"Telus\" or \"FortisAlberta\""],
                 "account": ["type": "string", "description": "For a new item: the account it's paid from, by name from get_finance_context"],
                 "category": ["type": "string", "description": "An existing category path for it, e.g. \"Utilities › Internet\""],
-                "paymentDay": ["description": "For a new item: day of the month the payment comes out (1–31), or \"last\". A bill is paid by the first payment on or after its statement date.",
+                "frequency": ["type": "string", "enum": billFrequencies.map(\.rawValue),
+                              "description": "How often it's paid. Default monthly. quarterly, semiannual or yearly: a bill that pays for a term, such as insurance; give paymentDate instead of paymentDay."],
+                "paymentDay": ["description": "For a new monthly item: day of the month the payment comes out (1–31), or \"last\". A bill is paid by the first payment on or after its statement date.",
                                "oneOf": [["type": "integer", "minimum": 1, "maximum": 31], ["type": "string", "enum": ["last"]]]],
+                "paymentDate": ["type": "string", "description": "For a new quarterly, semiannual or yearly item: yyyy-mm-dd of the first payment, usually the day its term starts. It repeats on that day each quarter, half year or year. A bill is paid by the payment nearest the start of its term (from), or without one the first on or after its date."],
                 "matchText": ["type": "array", "items": ["type": "string"],
                               "description": "Words in the bank statement's description that mark the payment, e.g. [\"telus\"]. Defaults to the name."],
                 "meters": ["type": "array", "description": "What's metered, if anything, e.g. Electricity in kWh",
@@ -191,7 +197,7 @@ public enum AssistantTools {
     public static var list: [[String: Any]] {
         [
             ["name": "get_finance_context",
-             "description": "What the Financy app knows that a receipt, bill or pay statement should use: today's date, the province the household is in (and whether pay and tax are worked out with its own rules yet), categories, catalogue items (names, units, how they're written on receipts), billers with their bill templates (meters and lines) and last bill, accounts by name and kind, and receipts waiting for their statement. No balances or transactions. Call this before the other tools.",
+             "description": "What the Financy app knows that a receipt, bill or pay statement should use: today's date, the province the household is in (and whether pay and tax are worked out with its own rules yet), categories, catalogue items (names, units, how they're written on receipts), billers with their bill templates (meters and lines), how often each is paid (frequency) and when next (nextDue), and last bill, accounts by name and kind, and receipts waiting for their statement. No balances or transactions. Call this before the other tools.",
              "inputSchema": ["type": "object", "properties": [String: Any]()],
              "annotations": ["readOnlyHint": true]],
             setupTool,
@@ -202,7 +208,7 @@ public enum AssistantTools {
              "description": "Adds a utility bill to a biller set up in the app. Its lines link to the bill template by name, the estimate for future bills is refitted, and the payment it's due on uses its exact amount. Returns the next estimate and any price changes. A bill with the same date replaces the earlier copy.",
              "inputSchema": billSchema],
             ["name": "set_up_biller",
-             "description": "Sets up a utility or other monthly bill (power, gas, water, internet, phone): the scheduled payment, and a bill template saying how each line is charged, with rates worked out from a first bill, which is filed too. If a scheduled item with that name already exists without a template (set up by hand), the template is added to it and its account, dates and category are kept. Use add_bill for later bills.",
+             "description": "Sets up a utility or other bill (power, gas, water, internet, phone; insurance paid once a quarter, half year or year): the scheduled payment, and a bill template saying how each line is charged, with rates worked out from a first bill, which is filed too. If a scheduled item with that name already exists without a template (set up by hand), the template is added to it and its account, dates and category are kept. Use add_bill for later bills.",
              "inputSchema": setUpSchema],
             payTool,
             taxTool,
@@ -220,7 +226,7 @@ public enum AssistantTools {
              "inputSchema": ["type": "object", "required": ["store", "date", "total"],
                              "properties": ["store": ["type": "string"], "date": day, "total": money,
                                             "time": ["type": "string", "description": "As list_receipts gives it, when two receipts are alike otherwise"]]]]
-        ] + readingTools + actionTools
+        ] + readingTools + actionTools + [scheduleTool]
     }
 
     public static let readOnly: Set<String> = reading.union(["get_finance_context", "get_setup_status", "list_receipts", "find_regular_items"])
@@ -277,6 +283,7 @@ extension AppData {
             case "mark_paid": return try assistantMarkPaid(args, f, today: today)
             case "skip_occurrence": return try assistantSkip(args, f, today: today)
             case "categorize_transaction": return try assistantCategorize(args)
+            case "add_scheduled_item": return try assistantAddScheduledItem(args, today: today)
             default: return try assistantSetBalance(args, f, today: today)
             }
         }
@@ -284,7 +291,7 @@ extension AppData {
         case "get_finance_context": return AssistantResult(text: assistantContext(today: today))
         case "get_setup_status": return AssistantResult(text: assistantSetupStatus(today: today))
         case "add_receipt": return try assistantAddReceipt(args, client: client)
-        case "add_bill": return try assistantAddBill(args, documents: documents)
+        case "add_bill": return try assistantAddBill(args, today: today, documents: documents)
         case "set_up_biller": return try assistantSetUpBiller(args, today: today, documents: documents)
         case "add_pay_statement": return try assistantAddPayStatement(args, documents: documents)
         case "set_tax_details": return try assistantSetTaxDetails(args)
@@ -316,6 +323,7 @@ extension AppData {
             if !c.aliases.isEmpty { o["writtenAs"] = c.aliases }
             return o
         }
+        let cal = BusinessCalendar(years: (today.year - 2)...(today.year + 2), settings: settings)
         let billers: [[String: Any]] = rules.filter(\.hasBill).map { r in
             let t = r.bill!
             var o: [String: Any] = [
@@ -331,6 +339,8 @@ extension AppData {
             if let last = r.bills?.max(by: { $0.date < $1.date }) {
                 o["lastBill"] = ["date": last.date.description, "total": AppData.dollars(last.total)]
             }
+            o["frequency"] = HowOften(r.schedule.recurrence)?.rawValue ?? r.schedule.recurrence.label
+            if r.isActive, let next = r.nextPayment(onOrAfter: today, calendar: cal) { o["nextDue"] = next.actual.description }
             return o
         }
         let accounts: [[String: Any]] = accounts.map { ["name": $0.name, "kind": $0.kind.label] }
@@ -398,9 +408,15 @@ extension AppData {
     }
 
     /// The next bill's estimate, for saying how a new bill changed it.
-    func nextEstimate(_ rule: UUID, after day: Day) -> Cents? {
+    /// For a bill paid for a term, the estimate on the payment after the one the bill pays (`RecurringRule.nextBillDay`),
+    /// so a line that ends before then is left out, as the forecast leaves it out. Otherwise a month after the bill.
+    func nextEstimate(_ rule: UUID, after b: BillFile) -> Cents? {
         guard let r = rules.first(where: { $0.id == rule }), let t = r.bill else { return nil }
-        return t.estimate(on: day.adding(months: 1)).reduce(0) { $0 + $1.amount }
+        let day = r.paysForATerm
+            ? r.nextBillDay(after: b.date, from: b.from, wholeTerm: r.coversWholeTerm(Bill(date: b.date, from: b.from, to: b.to)),
+                            calendar: BusinessCalendar(years: (b.date.year - 1)...(b.date.year + 3), settings: settings))
+            : nil
+        return t.estimate(on: day ?? b.date.adding(months: 1)).reduce(0) { $0 + $1.amount }
     }
 
     func rateTexts(_ rule: UUID) -> [UUID: (String, String)] {
@@ -408,7 +424,7 @@ extension AppData {
         return Dictionary(uniqueKeysWithValues: t.lines.map { ($0.id, ($0.name, $0.rateText(unit: t.meter($0.meterID)?.unit))) })
     }
 
-    mutating func assistantAddBill(_ args: [String: Any], documents: BillDocuments?) throws -> AssistantResult {
+    mutating func assistantAddBill(_ args: [String: Any], today: Day, documents: BillDocuments?) throws -> AssistantResult {
         let b = try AppData.decode(args, format: BillFile.formatName, read: BillFiles.read)
         let problems = billProblems(b)
         guard problems.isEmpty, let r = billRule(for: b.biller) else { throw AssistantError(problems.joined(separator: " ")) }
@@ -417,9 +433,12 @@ extension AppData {
             doc = try documents.store(URL(fileURLWithPath: (path as NSString).expandingTildeInPath), biller: r.name, date: b.date)
         }
         let beforeRates = rateTexts(r.id)
-        let beforeNext = nextEstimate(r.id, after: b.date)
-        let f = try fileBill(b, document: doc)
+        let beforeNext = nextEstimate(r.id, after: b)
+        let f = try fileBill(b, document: doc, followTermOn: today)
         var s = "Filed the \(f.ruleName) bill dated \(b.date.medium): \(Money.format(b.totalCents))\(f.replaced ? ", replacing the copy with that date" : "")."
+        if let r = rules.first(where: { $0.id == f.ruleID }), let n = termNote(r, bill: f.billID) {
+            s += " It pays for \(b.from.map { f in b.to.map { "the term \(f.medium) to \($0.medium)" } ?? "the term from \(f.medium)" } ?? "a term"): \(n)."
+        }
         if doc != nil { s += " Kept a copy of the document with it." }
         // The payment is a transaction the assistant hasn't been shown unless reading is on; the banner, on the
         // person's own screen, keeps its amount.
@@ -432,7 +451,7 @@ extension AppData {
             return "\(now.0): \(was.1) → \(now.1)"
         }.sorted()
         if !changes.isEmpty { s += "\nRates refitted from this bill: \(changes.joined(separator: "; "))." }
-        if let n = nextEstimate(r.id, after: b.date) {
+        if let n = nextEstimate(r.id, after: b) {
             s += "\nEstimate for the next bill: \(Money.format(n))" + (beforeNext.map { $0 != n ? " (was \(Money.format($0)))" : "" } ?? "") + "."
         }
         return AssistantResult(text: s, banner: "filed the \(f.ruleName) bill dated \(b.date.medium) (\(Money.format(b.totalCents)))." + (f.payment.map { " " + $0 } ?? ""))
@@ -464,12 +483,38 @@ extension AppData {
             guard let id = categoryID(fromText: c) else { throw AssistantError("No category is called “\(c)”. Use a path from get_finance_context.") }
             category = id
         }
-        var monthDay: MonthDay = .day(1)
+        let how: HowOften
+        if let raw = args["frequency"], !(raw is NSNull) {
+            guard let h = (raw as? String).flatMap({ HowOften(rawValue: $0.lowercased()) }), AssistantTools.billFrequencies.contains(h) else {
+                throw AssistantError("frequency should be \(HowOften.list(AssistantTools.billFrequencies)). Nothing was changed.")
+            }
+            how = h
+        } else { how = .monthly }
+        var recurrence: Recurrence = .monthly(.day(1))
+        var firstPayment: Day?
         if existing == nil {
-            if let n = args["paymentDay"] as? Int, (1...31).contains(n) { monthDay = .day(n) }
-            else if let n = args["paymentDay"] as? Double, n == n.rounded(), (1...31).contains(n) { monthDay = .day(Int(n)) }
-            else if (args["paymentDay"] as? String)?.lowercased() == "last" { monthDay = .last }
-            else { throw AssistantError("paymentDay should be a day of the month (1–31) or \"last\".") }
+            let paymentDay = args["paymentDay"].flatMap { $0 is NSNull ? nil : $0 }
+            if how == .monthly {
+                if let d = args["paymentDate"], !(d is NSNull) {
+                    throw AssistantError("paymentDate is for a quarterly, semiannual or yearly bill; a monthly one takes paymentDay. Nothing was changed.")
+                }
+                if let n = paymentDay as? Int, (1...31).contains(n) { recurrence = .monthly(.day(n)) }
+                else if let n = paymentDay as? Double, n == n.rounded(), (1...31).contains(n) { recurrence = .monthly(.day(Int(n))) }
+                else if (paymentDay as? String)?.lowercased() == "last" { recurrence = .monthly(.last) }
+                else { throw AssistantError("paymentDay should be a day of the month (1–31) or \"last\".") }
+            } else {
+                guard paymentDay == nil else {
+                    throw AssistantError("A \(how.rawValue) bill takes paymentDate (yyyy-mm-dd, the first payment), not paymentDay. Nothing was changed.")
+                }
+                guard let d = try AppData.assistantDay(args["paymentDate"], "paymentDate") else {
+                    throw AssistantError("A \(how.rawValue) bill needs paymentDate: yyyy-mm-dd of its first payment, usually the day its term starts. Nothing was changed.")
+                }
+                guard abs(today.days(until: d)) <= AssistantTools.farthestStartYears * 366 else {
+                    throw AssistantError("`paymentDate` is more than \(AssistantTools.farthestStartYears) years from today. Nothing was changed.")
+                }
+                recurrence = how.recurrence(from: d)
+                firstPayment = d
+            }
         }
 
         var meters: [BillMeter] = []
@@ -515,7 +560,7 @@ extension AppData {
         let b = try AppData.decode(first, format: BillFile.formatName, field: "firstBill", read: BillFiles.read)
         let match = (args["matchText"] as? [String])?.filter { !$0.isEmpty }.map { $0.lowercased() }
         var rule = existing ?? RecurringRule(name: name, direction: .expense, amount: .fixed(b.totalCents),
-                                             schedule: Schedule(.monthly(monthDay), start: b.date), accountID: acct!.id,
+                                             schedule: Schedule(recurrence, start: firstPayment ?? b.date), accountID: acct!.id,
                                              categoryID: category, matchText: match?.isEmpty == false ? match! : [name.lowercased()])
         rule.setUpBill(BillTemplate(meters: meters, lines: lines, days: Double(b.from.flatMap { f in b.to.map { f.days(until: $0) + 1 } } ?? 30),
                                     followsBills: true))
@@ -528,20 +573,37 @@ extension AppData {
         if let path = first["document"] as? String, !path.isEmpty, let documents {
             doc = try documents.store(URL(fileURLWithPath: (path as NSString).expandingTildeInPath), biller: name, date: b.date)
         }
+        // The payment date given is the one to keep: the first bill doesn't move it.
         let f = try trial.fileBill(b, document: doc)
         self = trial
         let t = rules.first { $0.id == f.ruleID }!.bill!
         let when: String = {
             if case .monthly(let md) = rule.schedule.recurrence { return "on the \(md.label)" }
-            return rule.schedule.recurrence.label.lowercased()
-        }()
+            switch HowOften(rule.schedule.recurrence) {
+            case .quarterly?: return "quarterly"
+            case .semiannual?: return "twice a year"
+            case .yearly?: return "yearly"
+            default: return rule.schedule.recurrence.label.lowercased()
+            }
+        }() + (rules.first { $0.id == f.ruleID }.flatMap { termNote($0, bill: f.billID) }.map { " (\($0))" } ?? "")
         var s = (existing != nil ? "Added a bill template to your existing scheduled item \(rule.name) (its account, dates and category are unchanged): paid from \(acct?.name ?? "its account") \(when), with"
                                  : "Set up \(name), paid from \(acct?.name ?? "") \(when), with") + " \(t.lines.count) line\(t.lines.count == 1 ? "" : "s"), and filed the \(b.date.medium) bill (\(Money.format(b.totalCents)))."
         s += "\nRates from that bill: " + t.lines.map { "\($0.name) \($0.rateText(unit: t.meter($0.meterID)?.unit))" }.joined(separator: "; ") + "."
         if !f.unlinked.isEmpty { s += "\nNot matched to a line, so left out of estimates: \(f.unlinked.joined(separator: ", "))." }
         if !meters.isEmpty { s += "\nUse is the same every month until more bills arrive; each new bill refines the seasons and rates." }
-        if let n = nextEstimate(f.ruleID, after: b.date) { s += "\nEstimate for the next bill: \(Money.format(n))." }
+        if let n = nextEstimate(f.ruleID, after: b) { s += "\nEstimate for the next bill: \(Money.format(n))." }
         return AssistantResult(text: s, banner: "set up \(name) and filed its \(b.date.medium) bill.")
+    }
+
+    /// For a bill paid for a term: "this bill is due Aug 24, 2026; the next Aug 24, 2027". Nil for one paid monthly or
+    /// more often.
+    func termNote(_ r: RecurringRule, bill: UUID) -> String? {
+        guard r.paysForATerm, let b = r.bills?.first(where: { $0.id == bill }) else { return nil }
+        let cal = BusinessCalendar(years: (b.date.year - 1)...(b.date.year + 2), settings: settings)
+        guard let due = r.billPaymentDays(calendar: cal)[b.id] else { return nil }
+        var s = "this bill is due \(due.medium)"
+        if let next = r.payment(after: due, calendar: cal) { s += "; the next \(next.due.medium)" }
+        return s
     }
 
     func assistantReceipts() -> String {

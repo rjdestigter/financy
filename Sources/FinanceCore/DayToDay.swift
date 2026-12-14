@@ -47,6 +47,7 @@ extension AppData {
             case .monthly: return a
             case .twiceMonthly: return a * 2
             case .yearly: return a / 12
+            case .everyMonths: return a * Cents(r.schedule.recurrence.perYear ?? 0) / 12
             default: return 0
             }
         }

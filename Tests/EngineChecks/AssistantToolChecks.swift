@@ -97,7 +97,10 @@ struct AssistantToolChecks {
             Call(tool: "skip_occurrence", args: ["id": gym?.id ?? "no gym membership"], needs: .acting, readOnly: false),
             Call(tool: "categorize_transaction", args: ["payee": "Indigo", "date": "2026-12-06", "category": "Home › Household supplies"],
                  needs: .acting, readOnly: false),
-            Call(tool: "set_balance", args: ["account": "TFSA", "balance": 43_000.0], needs: .acting, readOnly: false)
+            Call(tool: "set_balance", args: ["account": "TFSA", "balance": 43_000.0], needs: .acting, readOnly: false),
+            Call(tool: "add_scheduled_item", args: ["name": "Tenant insurance", "amount": 240.0, "account": "Everyday Chequing",
+                                                    "category": "Irregular › Insurance", "frequency": "yearly", "startDate": "2027-03-01"],
+                 needs: .acting, readOnly: false)
         ]
     }
 
