@@ -79,6 +79,8 @@ struct ReviewQueueView: View {
         HStack(spacing: 14) {
             hint("↑ ↓", "move")
             hint("C", "choose a category")
+            // Only while the row it would act on has a receipt that fits.
+            if !store.data.receiptSplits(cursor.targets).isEmpty { hint("S", "split with receipt") }
             hint("R", "leave as is")
             hint("⌘A", "select all")
             hint("⌘Z", "undo")
@@ -106,6 +108,11 @@ struct ReviewQueueView: View {
             }
             Spacer(minLength: 12)
             MoneyText(cents: t.amount, sign: true).frame(width: 96, alignment: .trailing)
+            if let r = store.data.receiptToSplit(t) {
+                Button { review([t.id], as: .splitWithReceipt) } label: { Label("Split with receipt", systemImage: "receipt") }
+                    .help("You have a receipt for this purchase (\(r.receipt.store), \(monthDay(r.receipt.date))). Files each item on it "
+                          + "under its own category, instead of the whole amount under one. Press S.")
+            }
             CategoryMenu(transactionID: t.id, label: "File as…") { cat, transfer in
                 review([t.id], as: Self.choice(cat, transfer: transfer))
             }
@@ -147,6 +154,7 @@ struct ReviewQueueView: View {
             switch press.characters.lowercased() {
             case "c": openPicker()
             case "r": review(targets(c, rows), as: .leaveAsIs)
+            case "s": review(targets(c, rows), as: .splitWithReceipt)
             default: return .ignored
             }
         }
