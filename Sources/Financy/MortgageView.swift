@@ -383,7 +383,10 @@ struct LoanTerms: View {
     var body: some View {
         let m = Binding(get: { store.data.mortgage! }, set: { store.data.mortgage = $0 })
         let cfg = m.wrappedValue
-        let balance = Binding(get: { cfg.balance }, set: { setBalance($0, known: store.data.mortgage!.balanceDate) })
+        // Leaving the field without a change writes it again: that's no new balance, so its day stays.
+        let balance = Binding(get: { cfg.balance }, set: { v in
+            if v != store.data.mortgage!.balance { setBalance(v, known: store.data.mortgage!.balanceDate) }
+        })
         let asOf = Binding(get: { asOfDraft ?? cfg.balanceDate }, set: { day in
             heldNote = nil
             asOfDraft = day
@@ -398,7 +401,7 @@ struct LoanTerms: View {
             VStack(alignment: .leading, spacing: 14) {
                 FieldGrid {
                     Field(label: "Balance") { CentsField(title: "Balance", cents: balance) }
-                    Field(label: "As of", hint: heldNote.map(AppData.mortgageHeldNote)) {
+                    Field(label: "As of", hint: heldNote == cfg.balanceDate ? heldNote.map(AppData.mortgageHeldNote) : nil) {
                         DayPicker(title: "As of", day: asOf)
                             .focused($asOfFocused)
                             .onSubmit(commitAsOf)
