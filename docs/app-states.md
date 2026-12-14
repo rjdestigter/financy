@@ -20,6 +20,7 @@ what it says, comes back the same after it's saved and opened, opens on screens 
 | `demo` | The demo household: about two years of activity, a mortgage, pay, bills and investments, in Alberta | Overview |
 | `playToShort` | The demo's plan played over, up to its first question about coming up short | Plan |
 | `quebec` | The demo household in Quebec, where the Pay and Plan screens say which rules aren't built | Pay |
+| `toReview` | The demo just after an import: two weeks of purchases from payees without a rule wait on Overview's "to review" card and Import's queue | Import |
 
 Every state is on 2026-12-07 (`AppStates.today`), so its facts don't move from one day to the next.
 

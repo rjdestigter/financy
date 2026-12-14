@@ -46,7 +46,7 @@ public enum AppStates {
     /// The day every state is written for and checked on (`FINANCES_TODAY`). Fixed, so the facts don't move.
     public static let today = Day(2026, 12, 7)
 
-    public static let all: [AppState] = [firstRun, demo, playToShort, quebec]
+    public static let all: [AppState] = [firstRun, demo, playToShort, quebec, toReview]
 
     public static func state(_ id: String) -> AppState? { all.first { $0.id == id } }
 
@@ -101,6 +101,32 @@ public enum AppStates {
                 AppState.Fact(screen: "retirement", label: "Notice", value: home.planNotice ?? "none"),
             ]
         })
+
+    /// The demo just after an import that brought in spending from payees without a rule: the last two weeks' card
+    /// and everyday purchases wait for a category, on Overview's card and Import's queue.
+    public static let toReview = AppState(
+        id: "toReview", summary: "The demo after an import, with two weeks of purchases from payees without a rule to review.",
+        screen: "importRules", hasData: true, make: { day in
+            var data = Demo.make(today: day)
+            let since = day.adding(days: -toReviewDays)
+            for i in data.transactions.indices {
+                let t = data.transactions[i]
+                guard t.date >= since, t.amount < 0, !t.isManual, !t.isTransfer, !t.isSplit, t.ruleID == nil else { continue }
+                data.transactions[i].categoryID = nil
+                data.transactions[i].needsReview = true
+            }
+            return data
+        },
+        extraFacts: { data, _ in
+            let count = "\(data.toReviewCount)"
+            return [
+                AppState.Fact(screen: "overview", label: "To review", value: count),
+                AppState.Fact(screen: "importRules", label: "To review", value: count),
+            ]
+        })
+
+    /// How far back `toReview`'s import reaches.
+    static let toReviewDays = 14
 
     /// What the app does to a data file when it opens it, before anything is shown.
     public static func open(_ data: inout AppData, today: Day) {
