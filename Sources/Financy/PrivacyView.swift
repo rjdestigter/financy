@@ -87,8 +87,8 @@ struct PrivacyView: View {
         VStack(alignment: .leading, spacing: 10) {
             AssistantConnection()
             lastLook
-            Text("Even with both switches off, it can see names and what's set up, but not your balances or transactions, and add " +
-                "what you hand it:")
+            Text("Even with both switches off, it can see what's set up, and the receipts and bills you've added with their " +
+                 "totals, but not your balances or your other transactions. It can also add what you hand it:")
                 .font(Typo.secondary).foregroundStyle(Palette.mute).padding(.top, 6).fixedSize(horizontal: false, vertical: true)
             ToolList(reach: [.looks, .adds])
             Toggle(AssistantTools.readingSwitch, isOn: Binding(get: { store.data.settings.allows(.reading) },
@@ -111,16 +111,20 @@ struct PrivacyView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(PrivacyView.lastLook(read: store.lastAssistantRead, heard: store.assistantPresence.last, now: context.date))
                     .font(Typo.secondary).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
-                Text("Financy remembers this only until you quit it.").font(Typo.label).foregroundStyle(Palette.faint)
+                Text("Counts balances, the calendar, the budget and what repeats, not receipts or bills, and only until you quit Financy.")
+                    .font(Typo.label).foregroundStyle(Palette.faint)
             }
         }
     }
 
+    /// Counts only the tools that mark what they showed (`AssistantResult.looked`): balances, calendar, budget, what repeats.
     static func lastLook(read: (who: String?, what: String, date: Date)?, heard: (who: String?, date: Date)?, now: Date) -> String {
         func when(_ d: Date) -> String { now.timeIntervalSince(d) < 60 ? "just now" : d.formatted(.relative(presentation: .named)) }
         if let read { return "\(AssistantClient.subject(read.who)) last looked at \(read.what), \(when(read.date))." }
-        if let heard { return "\(AssistantClient.subject(heard.who)) was here \(when(heard.date)), and hasn't looked at your money " +
-            "since you opened Financy." }
+        if let heard {
+            return "\(AssistantClient.subject(heard.who)) was here \(when(heard.date)). It hasn't looked at your balances, calendar " +
+                "or budget since you opened Financy."
+        }
         return "No assistant has used Financy since you opened it."
     }
 
@@ -168,7 +172,10 @@ struct PrivacyView: View {
 
     @ViewBuilder var delete: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Step(n: 1, text: "Sign out of Wealthsimple above, if you've signed in. That takes the sign-in out of your Mac's Keychain.")
+            Step(n: 1, text: store.profile == nil
+                 ? "Sign out of Wealthsimple above, if you've signed in. That takes the sign-in out of your Mac's Keychain."
+                 : "Sign out of Wealthsimple above, and in each other profile you've signed in with (switch in the Profile menu). " +
+                   "Each profile's sign-in is kept in your Mac's Keychain, not in the folder.")
             Step(n: 2, text: "Remove Financy from your AI app's connectors or MCP servers, if you've connected one.")
             Step(n: 3, text: "Quit Financy.")
             Step(n: 4, text: store.profile == nil

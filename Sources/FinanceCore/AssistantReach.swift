@@ -16,9 +16,9 @@ public enum AssistantReach: CaseIterable, Sendable {
 extension AssistantTools {
     /// Every tool, with what it lets an assistant do in plain words, in the order the privacy page lists them.
     public static let plainWords: [(tool: String, words: String)] = [
-        ("get_finance_context", "see the names of your accounts, categories, billers and items"),
+        ("get_finance_context", "see the names of your accounts, categories and items, and each biller's rates and last bill"),
         ("get_setup_status", "see what's set up and what's still missing"),
-        ("list_receipts", "see the receipts it has added"),
+        ("list_receipts", "see every receipt you've added, its total and the purchase it matched"),
         ("find_regular_items", "find what repeats in your statements, with amounts only when it may see your money"),
         ("add_receipt", "add a receipt"),
         ("remove_receipt", "remove a receipt"),
