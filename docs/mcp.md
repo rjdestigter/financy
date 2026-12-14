@@ -176,11 +176,16 @@ it. When what's meant isn't clear
 - `categorize_transaction`: files a recorded transaction under a category, by `id` or by `payee`, `date` and, if
   needed, `amount`. One split into lines, or a move between accounts, is left alone.
 - `set_balance`: what an account shows now, like "Update balance". A debt is given as the amount owed.
-- `add_scheduled_item`: a repeating payment or income (`kind`) with a fixed `amount`, `account`, `category`,
-  `frequency` (weekly, biweekly, monthly, quarterly, semiannual or yearly), `startDate`, and optionally `endDate`
-  and `matchText`, the words that match its bank transactions on import (the name, without). Refused when an item
-  with that name is already scheduled, or the category is income for a payment or the other way round
-  (`Sources/FinanceCore/AssistantSchedule.swift`).
+- `add_scheduled_item`: a repeating payment, income or transfer (`kind`) with a fixed `amount`, `account`, a
+  `category` (a payment's or income's; a transfer takes none) or a transfer's `toAccount`, `frequency` (weekly,
+  biweekly, monthly, quarterly, semiannual, yearly, or twiceMonthly on `startDate`'s day and `secondDay`, 1–31 or
+  `last`), `startDate`, and optionally `endDate`, `shift` (keep, before or after: what's done with a date on a
+  weekend or holiday) with `calendar` (bank or payroll holidays), and `matchText`, the words that match its bank
+  transactions on import (the name, without). Left out, `shift` and `calendar` are the Scheduled screen's defaults:
+  the date is kept, and bank holidays count. The answer gives the next date, moved where the shift puts it. Refused
+  when an item with that name is already scheduled, the category is income for a payment or the other way round, a
+  transfer goes to its own account or has a category, `secondDay` is `startDate`'s day, or `calendar` is given for
+  dates that are kept (`Sources/FinanceCore/AssistantSchedule.swift`, `AssistantScheduleWhen.swift`).
 - `set_budget_plan`: a spending category's plan, as the Budget's plan editor sets it (`setPlan`, `setBudgetKind`):
   `amount` a month from `month` (yyyy-mm, this month without it) on, or for that month alone with `onlyThisMonth`;
   `showUnder` (dayToDay, setAside, fixed, or auto for where Financy puts it) moves it on the Budget. The answer says
@@ -196,13 +201,16 @@ it. When what's meant isn't clear
   (`Sources/FinanceCore/AssistantBudget.swift`).
 - `edit_scheduled_item`: changes a scheduled item by `name`, as the Scheduled screen's editor does: `newName`,
   `amount` (outright, or from `amountFrom` as a dated step; a yearly rise counts again from then), `frequency` with
-  `startDate`, `startDate` alone, `endDate` (or `none`), `account`, a transfer's `toAccount`, `category`, `estimate`,
-  `active` (false pauses it) and `matchText` (replaces its words). New dates go through `changeSchedule`, so a payment
+  `startDate` (and `secondDay` for twiceMonthly), `startDate` alone, `secondDay` alone on an item already twice a
+  month, `shift` and `calendar` as add_scheduled_item takes them, `endDate` (or `none`), `account`, a transfer's
+  `toAccount`, `category`, `estimate`, `active` (false pauses it) and `matchText` (replaces its words). New dates and
+  a new shift go through `changeSchedule`, so a payment
   already made this period stays paid, and the answer says what moved and the next date. Refused for what the app
   works out (card payments, the mortgage, the retirement plan), the amount of a job's pay, of an item worked out from
   its bills, of an as-needed or whole-balance transfer, or one set by month of the year; an income category on a
   payment or the other way round; a transfer to its own account; an end before the start. Nothing is deleted, and
-  one-time items and new transfers aren't added here (`Sources/FinanceCore/AssistantEditSchedule.swift`).
+  one-time items and new transfers aren't added here, nor is a payment turned into a transfer or income
+  (`Sources/FinanceCore/AssistantEditSchedule.swift`).
 - `record_raise`: a raise at a job that no pay statement shows yet, the Pay screen's "Record a raise": `from` (the day
   the new pay starts) with one of `gross` a pay, `annualSalary` (divided by the job's pays a year) or `percent` more
   than the pay before (below zero for a cut). `job` names the employer when there's more than one. A raise already
