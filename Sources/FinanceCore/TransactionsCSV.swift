@@ -10,7 +10,10 @@ public enum TransactionsCSV {
     static let byteOrderMark = "\u{FEFF}"
     static let lineEnd = "\r\n"
     /// A text cell starting with one of these is read as a formula by a spreadsheet; a leading ' keeps it text.
-    static let formulaStarts: Set<Character> = ["=", "+", "-", "@", "\t", "\r"]
+    static let formulaStarts: Set<Unicode.Scalar> = ["=", "+", "-", "@", "\t", "\r"]
+    /// A cell holding one of these goes in quotes. Looked for scalar by scalar: a comma with an accent after it is one
+    /// Character, but still a comma to a spreadsheet.
+    static let needsQuotes: Set<Unicode.Scalar> = [",", "\"", "\n", "\r"]
 
     /// One row: a transaction, or one part of a split one.
     public struct Row: Equatable, Sendable {
@@ -84,12 +87,12 @@ public enum TransactionsCSV {
     static func yes(_ b: Bool) -> String { b ? "Yes" : "No" }
 
     static func safe(_ s: String) -> String {
-        guard let first = s.first, formulaStarts.contains(first) else { return s }
+        guard let first = s.unicodeScalars.first, formulaStarts.contains(first) else { return s }
         return "'" + s
     }
 
     static func quoted(_ s: String) -> String {
-        guard s.contains(where: { $0 == "," || $0 == "\"" || $0.isNewline }) else { return s }
+        guard s.unicodeScalars.contains(where: needsQuotes.contains) else { return s }
         return "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 }

@@ -22,6 +22,12 @@ struct TransactionsCSVChecks {
         expect(lines[4] == "2026-11-04,Chequing,'=HYPERLINK(1),-1.00,,,,,'-x,No,-1.00,812.34,,,Yes,Typed in,\(ids[2])", lines[4])
         expect(lines[5] == "2026-11-04,Savings,\"Smith, \"\"Jo\"\"\nJr\",250.00,,,,,,Yes,250.00,,€9.99,,No,Typed in,\(ids[1])", lines[5])
 
+        // A comma with an accent on it is still a comma, and gets quotes.
+        data.transactions = [Transaction(accountID: data.accounts[0].id, date: Day(2026, 11, 5), payee: "Shop,\u{0301}North", amount: -100)]
+        let accented = TransactionsCSV.text(data).dropFirst().components(separatedBy: "\r\n")[1]
+        expect(accented.hasPrefix("2026-11-05,Chequing,\"Shop,\u{0301}North\",-1.00,"), accented)
+        expect(CSV.parse(String(accented)).first?.count == TransactionsCSV.header.count, "no extra column")
+
         data.transactions = []
         let header = "\u{FEFF}" + TransactionsCSV.header.joined(separator: ",") + "\r\n"
         expect(TransactionsCSV.text(data) == header, "an empty file is the header alone")
