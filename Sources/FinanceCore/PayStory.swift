@@ -176,7 +176,7 @@ extension AppData {
         let range = PayrollEngine.whatIfRange(w)
         let left = contributionRoom(year: pay.payDate.year).rrspLeft.map { (PayrollEngine.d($0)).rounded(.down) }
         return PayStory(working: w, scheduled: day, basedOn: basedOn, previous: previous?.pay, previousIsEstimate: previous.map { !$0.isStatement } ?? false,
-                        changes: previous.map { PayrollEngine.changes(from: $0.pay, to: pay, rest: rest, p, startsOn: start, quebec: w.employment == .quebec) } ?? [],
+                        changes: previous.map { PayrollEngine.changes(from: $0.pay, to: pay, rest: rest, p, startsOn: start, pension: w.employment.pension) } ?? [],
                         year: all.filter { $0.pay.payDate.year == pay.payDate.year },
                         nextYear: all.first { $0.pay.payDate.year == pay.payDate.year + 1 },
                         taxSteps: PayrollEngine.taxSteps(w),
@@ -192,14 +192,28 @@ extension AppData {
 }
 
 extension PayrollEngine {
+    /// The note beside a coming pay on the Pay screen: what changes from the pay before, worth pointing out.
+    /// `pension` names the job's plan (`Province.pension`).
+    public static func comingNote(from a: PayStatement?, to b: PayStatement, pension: String) -> String? {
+        guard let a else { return nil }
+        if b.payDate.year != a.payDate.year { return "New year: \(pension) and EI start again" }
+        // Only a real drop counts; the pension and EI move by cents with the benefits on each pay.
+        if a.total(.ei) > 0 && b.total(.ei) < a.total(.ei) / 2 { return b.total(.ei) == 0 ? "EI maxed out" : "EI reaches its maximum" }
+        if a.total(.cpp) > 0 && b.total(.cpp) < a.total(.cpp) / 2 {
+            return b.total(.cpp) == 0 ? "\(pension) maxed out" : "\(pension) reaches its maximum"
+        }
+        if a.total(.cpp2) > 0 && b.total(.cpp2) == 0 { return "\(pension)2 maxed out" }
+        if b.gross != a.gross { return "Pay changes" }
+        return nil
+    }
+
     /// What moved the net from one pay to the next: the pay, CPP, EI, income tax with RRSP, and each other deduction.
     /// Each is a difference of lines, so they add up to the change in net exactly; a cause is named only where it's
     /// certain.
     /// `rest`, the year's pays after this one, says whether this one finishes CPP or EI for the year: none of them takes any.
-    /// `startsOn` is the pay schedule's start, as the forecast has it; a Quebec job's pension is QPP.
+    /// `startsOn` is the pay schedule's start, as the forecast has it; `pension` names the job's plan (`Province.pension`).
     static func changes(from a: PayStatement, to b: PayStatement, rest: [PayStatement], _ p: PayrollProfile,
-                        startsOn: Day? = nil, quebec: Bool = false) -> [PayStory.Change] {
-        let pension = quebec ? "QPP" : "CPP"
+                        startsOn: Day? = nil, pension: String = Province.ontario.pension) -> [PayStory.Change] {
         var out: [PayStory.Change] = []
         func add(_ label: String, _ amount: Cents) { if amount != 0 { out.append(.init(label: label, amount: amount)) } }
         let newYear = b.payDate.year != a.payDate.year

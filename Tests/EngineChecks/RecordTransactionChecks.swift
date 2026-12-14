@@ -100,7 +100,7 @@ struct RecordTransactionChecks {
                               "payee": "Pay", "again": true])
         let t = d.transactions.first { r.text.contains($0.id.uuidString) }
         expect(t?.amount == s.net && (t?.lines?.count ?? 0) > 1, "\(String(describing: t))")
-        expect(r.text.contains("split into that statement's \(t?.lines?.count ?? 0) lines"), r.text)
+        expect(r.text.contains("The app split it into \(t?.lines?.count ?? 0) lines from what it already has"), r.text)
     }
 
     /// The same $180.00 on chequing on 9 Dec again is refused; with again: true it's a second one. With reading off the

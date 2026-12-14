@@ -102,6 +102,8 @@ public struct PayItem: Codable, Hashable, Sendable, Identifiable {
 
 /// One pay, from a statement or worked out ahead.
 public struct PayStatement: Codable, Hashable, Sendable, Identifiable {
+    /// A QPIP line: the statement is from a Quebec employer, wherever you live.
+    public var hasQPIP: Bool { items.contains { $0.kind == .qpip } }
     public var id: UUID
     public var payDate: Day
     public var from: Day?
@@ -165,7 +167,7 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
     /// Where this job's tax is withheld: Quebec for a Quebec employer, whose statements have QPIP, wherever you
     /// live; otherwise where you live.
     public func employment(_ home: Province) -> Province {
-        statements.contains { $0.items.contains { $0.kind == .qpip } } ? .quebec : home
+        statements.contains(where: \.hasQPIP) ? .quebec : home
     }
     /// For the year-end estimate: income outside this job (interest, say) and RRSP contributions you make yourself.
     public var otherIncome: Cents
