@@ -160,6 +160,14 @@ public struct MortgageProjection: Sendable {
         guard o.actual == payoffDate else { return nil }
         return rows.filter { $0.kind == .regular && $0.nominal == o.nominal }.dropFirst(o.turn - 1).first?.payment
     }
+
+    /// What leaves the bank for `plan`'s extra payment `o`: its planned amount until it's paid off, its own row in the
+    /// schedule on the payoff day, and nil once there's nothing left to pay.
+    public func extraPayment(_ plan: ExtraPaymentPlan, for o: Occurrence) -> Cents? {
+        guard let payoffDate, o.actual >= payoffDate else { return plan.amount.amount(on: o.nominal) }
+        guard o.actual == payoffDate else { return nil }
+        return rows.first { $0.date == o.actual && $0.kind == .extra && $0.planName == plan.name }?.payment
+    }
 }
 
 public enum MortgageEngine {
