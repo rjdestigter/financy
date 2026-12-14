@@ -890,6 +890,10 @@ run("RecordTransactionChecks.againForASecond") { try RecordTransactionChecks().a
 run("RecordTransactionChecks.undoTakesItBack") { try RecordTransactionChecks().undoTakesItBack() }
 run("RecordTransactionChecks.payStatementSplit") { try RecordTransactionChecks().payStatementSplit() }
 run("RecordTransactionChecks.refusals") { RecordTransactionChecks().refusals() }
+run("AssistantPayeeRuleChecks.filesWhatsWaiting") { try AssistantPayeeRuleChecks().filesWhatsWaiting() }
+run("AssistantPayeeRuleChecks.accountAndTransfer") { try AssistantPayeeRuleChecks().accountAndTransfer() }
+run("AssistantPayeeRuleChecks.nothingWaitingAndUndo") { try AssistantPayeeRuleChecks().nothingWaitingAndUndo() }
+run("AssistantPayeeRuleChecks.refusals") { try AssistantPayeeRuleChecks().refusals() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }
