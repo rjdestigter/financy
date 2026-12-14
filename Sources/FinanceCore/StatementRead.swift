@@ -10,6 +10,8 @@ public struct StatementRead: Sendable {
     /// What the guess couldn't settle from the file alone. A file read with doubts shouldn't be imported until
     /// they're answered.
     public var doubts: Set<CSVMapping.Doubt>
+    /// The guess's `balanceOpposite`, for settling which way its amounts go.
+    public var balanceOpposite: Bool? = nil
 }
 
 public extension BankFormats {
@@ -22,7 +24,8 @@ public extension BankFormats {
             guard let guess = CSVMapping.guess(text), let rows = try guess.mapping.rows(from: text) else {
                 throw ImportError.unrecognized(why)
             }
-            return StatementRead(format: "CSV", rows: rows, layout: guess.mapping, doubts: guess.doubts)
+            return StatementRead(format: "CSV", rows: rows, layout: guess.mapping, doubts: guess.doubts,
+                                 balanceOpposite: guess.balanceOpposite)
         }
     }
 }

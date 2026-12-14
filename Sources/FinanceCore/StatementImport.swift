@@ -18,16 +18,38 @@ public extension AppData {
     /// is compared with that account first: one covering the same days and sharing none of its rows is another
     /// account's, read by its own layout. A file whose layout can't be worked out for certain is refused with
     /// setup's words, and nothing is imported from it.
-    /// - Parameter fileName: the file's name. When the file doesn't say what kind of account it's for, its name
-    ///   may ("savings.csv").
-    mutating func importStatement(_ text: String, fileName: String, today: Day) throws -> StatementImport {
-        let place = try StatementPlacement.of(text, in: self, unnamed: [])
+    /// A CSV with one column of amounts whose sign is all that's in doubt is settled by its running balance when its
+    /// rows go to an account that's here and isn't a debt, by `positiveIsMoneyIn` otherwise, and never guessed.
+    /// - Parameters:
+    ///   - fileName: the file's name. When the file doesn't say what kind of account it's for, its name may
+    ///     ("savings.csv").
+    ///   - positiveIsMoneyIn: the person's answer to `ImportError.whichWayIn`.
+    mutating func importStatement(_ text: String, fileName: String, today: Day,
+                                  positiveIsMoneyIn: Bool? = nil) throws -> StatementImport {
+        var place = try StatementPlacement.of(text, in: self, unnamed: [])
         // Laid out like several accounts' files, and nothing says it's more of any of them: it could be either, or
         // another account at the same bank. Setup takes it for another account; after setup, with no way to say
         // otherwise, it's refused rather than read into a new one. So is one that's as much more of one of them as
         // of another.
         if place.couldBe.count > 1, place.apart == true || place.tied {
             throw ImportError.severalAccounts(accounts.filter { place.couldBe.contains($0.id) }.map(\.name))
+        }
+        if place.doubts == [.sign], let layout = place.layout, layout.amount != nil {
+            // An account's balance rises with money in, unless it's a debt, whose balance a file may write either way.
+            let saver = existingAccount(for: place.rows).map { !$0.kind.isDebt } ?? false
+            let byBalance = saver ? place.balanceOpposite.map { !$0 } : nil
+            guard let inward = byBalance ?? positiveIsMoneyIn else { throw ImportError.whichWayIn }
+            // A balance that fits both ways runs with the money once the answer says which way that goes. Read again,
+            // the rows of one day also come in the order that balance says.
+            let opposite = place.balanceOpposite ?? (saver ? !inward : nil)
+            let settled = layout.reading(positiveAsMoneyIn: inward, balanceOpposite: opposite)
+            if settled != layout, let again = try settled.rows(from: text), again.count == place.rows.count {
+                place.rows = again
+            } else if settled.amountFlipped != layout.amountFlipped {
+                place.rows = place.rows.map { r in var r = r; r.amount = -r.amount; r.balance = r.balance.map { -$0 }; return r }
+            }
+            place.layout = settled
+            place.doubts = []
         }
         guard place.doubts.isEmpty else { throw ImportError.unsure(place.doubts) }
         // A file with no headings and no account in it goes to the account it's more of as it did before setup
@@ -44,6 +66,15 @@ public extension AppData {
 }
 
 extension AppData {
+    /// The one account already here that these rows go to: by their own account, or the import key their account
+    /// name carries. Nil when it's none, or more than one.
+    func existingAccount(for rows: [ParsedRow]) -> Account? {
+        let owners = Importer.owners(of: rows, among: accounts)
+        let ids = Set(rows.map { $0.accountID ?? owners[$0.accountText] })
+        guard ids.count == 1, let id = ids.first ?? nil else { return nil }
+        return account(id)
+    }
+
     /// Rows read by a layout that was worked out for the file, ready to import, with the layout kept so the next
     /// file reads without guessing. Rows that name no account go to the one empty account of their kind, or to a
     /// new account made for them, which keeps the layout. When the rows name their accounts, the layout is kept

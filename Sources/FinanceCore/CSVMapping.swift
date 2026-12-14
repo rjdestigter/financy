@@ -50,6 +50,19 @@ public struct CSVMapping: Codable, Hashable, Sendable {
     public struct Guess: Sendable {
         public var mapping: CSVMapping
         public var doubts: Set<Doubt>
+        /// With one column of amounts and a running balance: whether the balance falls as the amounts written
+        /// positive come in. Nil without a balance, or when the balance fits both ways (equal amounts on one day).
+        public var balanceOpposite: Bool? = nil
+    }
+
+    /// This layout with its one column of amounts read one way, positive as money in or as money out. The balance
+    /// turns round with the amounts when it runs against them, as `guess` turns it; without `balanceOpposite`, it
+    /// keeps the way it runs in this layout.
+    public func reading(positiveAsMoneyIn: Bool, balanceOpposite: Bool?) -> CSVMapping {
+        var m = self
+        m.amountFlipped = !positiveAsMoneyIn
+        m.balanceFlipped = m.amountFlipped != (balanceOpposite ?? (amountFlipped != balanceFlipped))
+        return m
     }
 
     // MARK: Reading a file with a mapping
@@ -160,12 +173,12 @@ public struct CSVMapping: Codable, Hashable, Sendable {
     }
 
     /// How a column of balances moves with the amounts beside it, when it does: whether the oldest row comes first,
-    /// and whether the balance moves the opposite way to the amounts (money owed, written as a positive number).
-    /// Nil when the column isn't a running balance of these amounts. `sameWay` rules out the opposite way, for
-    /// amounts and balances whose signs are already settled. `breaks` are the rows where another account starts:
-    /// a balance doesn't run on from the account above.
+    /// whether the balance moves the opposite way to the amounts (money owed, written as a positive number), and
+    /// whether no other reading that fits as well says otherwise. Nil when the column isn't a running balance of
+    /// these amounts. `sameWay` rules out the opposite way, for amounts and balances whose signs are already settled.
+    /// `breaks` are the rows where another account starts: a balance doesn't run on from the account above.
     static func run(_ amounts: [Cents?], _ balances: [Cents?], oldestFirst: Bool?, sameWay: Bool = false,
-                    breaks: Set<Int> = []) -> (oldestFirst: Bool, opposite: Bool)? {
+                    breaks: Set<Int> = []) -> (oldestFirst: Bool, opposite: Bool, oppositeSure: Bool)? {
         guard amounts.count == balances.count, amounts.count >= 2 else { return nil }
         // Oldest first: each balance is the one above plus this row's amount. Newest first: the one above is this
         // one plus the amount above.
@@ -183,8 +196,9 @@ public struct CSVMapping: Codable, Hashable, Sendable {
         guard steps > 0, let best = allowed.max(by: { hits[$0] < hits[$1] }), hits[best] > 0, hits[best] * 5 >= steps * 4 else { return nil }
         // When more than one reading fits as well (equal amounts on one day), a balance that moves the way the
         // amounts do is the likelier, and then oldest first.
-        let pick = [0, 2, 1, 3].first { allowed.contains($0) && hits[$0] == hits[best] } ?? best
-        return (pick < 2, pick % 2 == 1)
+        let fitting = [0, 2, 1, 3].filter { allowed.contains($0) && hits[$0] == hits[best] }
+        let pick = fitting.first ?? best
+        return (pick < 2, pick % 2 == 1, fitting.allSatisfy { $0 % 2 == pick % 2 })
     }
 
     // MARK: Guessing the layout
@@ -334,7 +348,7 @@ public struct CSVMapping: Codable, Hashable, Sendable {
         // The balance: by name, or the column that runs with the amounts. Either way, how it runs says whether the
         // file counts money owed as positive.
         var amounts = data.map { m.value($0) }
-        func runs(_ column: Int) -> (oldestFirst: Bool, opposite: Bool)? {
+        func runs(_ column: Int) -> (oldestFirst: Bool, opposite: Bool, oppositeSure: Bool)? {
             run(amounts, data.map { CSVText.amount(cell($0, column)) }, oldestFirst: oldestFirst, breaks: breaks)
         }
         if m.balance == nil, let found = money.first(where: { !taken.contains($0) && runs($0) != nil }) {
@@ -403,6 +417,7 @@ public struct CSVMapping: Codable, Hashable, Sendable {
             }
         }
 
-        return Guess(mapping: m, doubts: doubts)
+        let sure = m.balance.flatMap(runs)?.oppositeSure == true
+        return Guess(mapping: m, doubts: doubts, balanceOpposite: m.amount != nil && sure ? opposite : nil)
     }
 }

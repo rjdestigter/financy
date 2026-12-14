@@ -641,7 +641,7 @@ struct RuleEditor: View {
                 }
                 .onChange(of: r.amount) { _, _ in
                     // A new amount is in today's dollars.
-                    if r.rises != nil { rule.wrappedValue.rises?.from = store.today }
+                    rule.wrappedValue.restartRise(on: store.today)
                 }
 
                 PageSection(title: "When") {
