@@ -70,11 +70,14 @@ public enum CardPayments {
                 moves.reduce(0) { $1.date > s && $1.date <= d ? $0 + max($1.amount, 0) : $0 }
             }
             let currentDue = max(dueDate(after: lastStmt), today)
-            var current = max(-atClose - creditedSince - creditsComing(after: lastStmt, through: currentDue), 0)
-            // It's still due on the last statement's due date until that date itself has gone by, even when it
-            // moved back to a business day before today. After that it's part of the next statement.
-            if current > 0 && statedDue(after: lastStmt) < today { current = 0 }
-            if current > 0 { out.append(payment(card, payer, currentDue, current, "Pays the current statement")) }
+            let current = max(-atClose - creditedSince - creditsComing(after: lastStmt, through: currentDue), 0)
+            // Paid on its due date, or today when that's gone by, as other payments whose day has gone by are: late once
+            // the due date itself has gone by, not when it only moved back to a business day before today.
+            if current > 0 {
+                let late = statedDue(after: lastStmt) < today
+                out.append(payment(card, payer, currentDue, current, "Pays the current statement",
+                                   due: late ? dueDate(after: lastStmt) : nil))
+            }
             // Each statement after that: the balance when it closes, what's left over from the one before
             // included, credit carried forward, less credits before it's paid. One that's in credit or at zero
             // isn't paid.
@@ -94,10 +97,11 @@ public enum CardPayments {
         return out
     }
 
-    /// One payment from `payer` into the card.
-    static func payment(_ card: Account, _ payer: UUID, _ d: Day, _ amount: Cents, _ detail: String) -> ProjectedItem {
-        ProjectedItem(id: "card|\(card.id)|\(d)|\(detail)|\(amount)", date: d, nominal: d, name: "\(card.name) payment", detail: detail,
-                      accountID: payer, amount: -amount, toAccountID: card.id, categoryID: nil,
-                      source: .cardPayment(card.id), isEstimate: false, isTransfer: true, isLate: false, movedReason: nil)
+    /// One payment from `payer` into the card. With `due`, it's late: due then, paid on `d`.
+    static func payment(_ card: Account, _ payer: UUID, _ d: Day, _ amount: Cents, _ detail: String, due: Day? = nil) -> ProjectedItem {
+        ProjectedItem(id: "card|\(card.id)|\(d)|\(detail)|\(amount)", date: d, nominal: due ?? d,
+                      name: "\(card.name) payment", detail: detail, accountID: payer, amount: -amount,
+                      toAccountID: card.id, categoryID: nil,
+                      source: .cardPayment(card.id), isEstimate: false, isTransfer: true, isLate: due != nil, movedReason: nil)
     }
 }

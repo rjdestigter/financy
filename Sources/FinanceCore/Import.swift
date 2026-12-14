@@ -169,7 +169,7 @@ public enum BankFormats {
         func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespaces) }
         var rows: [ParsedRow] = [], fifths: [String] = []
         for (i, r) in table.enumerated() {
-            // `Day(iso:)` takes any three numbers split by dashes; a real date reads the same as one.
+            // Written year first, as `Day(iso:)` reads it, and a date `CSVText.day` reads the same.
             guard (4...5).contains(r.count), let day = Day(iso: r[0]), CSVText.day(r[0]) == day, CSVText.number(r[1]) == nil,
                   let out = headerlessMoney(r[2]), let into = headerlessMoney(r[3]), out == 0 || into == 0 else { return nil }
             let fifth = r.count == 5 ? trimmed(r[4]) : ""

@@ -279,10 +279,10 @@ struct RetirementTests {
     func savesAndLoads() throws {
         var d = Seed.blank(today: Day(2026, 12, 5))
         d.retirement = RetirementPlan(birth: Day(1980, 6, 1), pensions: [RetirementIncome(name: "DB", annual: 1_000_000, fromAge: 65)])
-        let back = try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d))
+        let back = try JSONDecoder.dataFile().decode(AppData.self, from: JSONEncoder().encode(d))
         expect(back.retirement == d.retirement)
         d.retirement = nil
-        expect(try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d)).retirement == nil)
+        expect(try JSONDecoder.dataFile().decode(AppData.self, from: JSONEncoder().encode(d)).retirement == nil)
     }
 }
 

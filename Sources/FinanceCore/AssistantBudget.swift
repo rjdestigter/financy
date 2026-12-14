@@ -65,7 +65,7 @@ extension AppData {
         guard amount != nil || place != nil else {
             throw AssistantError("It needs an `amount`, a `showUnder`, or both. Nothing was changed.")
         }
-        let month = try AppData.assistantMonth(args["month"], today: today, changing: true)
+        let month = try AppData.assistantBudgetMonth(args["month"], today: today, changing: true)
         let only = args["onlyThisMonth"] as? Bool == true
         // A month given is checked even when only `showUnder` is: it's refused the same way.
         if amount != nil || !(args["month"] == nil || args["month"] is NSNull) {
@@ -202,7 +202,7 @@ extension AppData {
     }
 
     mutating func assistantCover(_ args: [String: Any], _ f: AssistantForecast, today: Day) throws -> AssistantResult {
-        let month = try AppData.assistantMonth(args["month"], today: today, changing: true)
+        let month = try AppData.assistantBudgetMonth(args["month"], today: today, changing: true)
         let b = BudgetEngine.month(self, projection: f.covering(month.lastOfMonth), month: month)
         guard b.canCover(today: today) else {
             throw AssistantError("\(month.monthYear) is over, so its overspending is dealt with when it's closed. Nothing was changed.")

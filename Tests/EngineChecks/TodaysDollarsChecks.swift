@@ -19,6 +19,23 @@ struct TodaysDollarsChecks {
         expect(plan.inflationFactor(from: start, to: end) == 1, "no inflation")
     }
 
+    /// Years are counted one way and grown one way everywhere: four years from 1 Jan 2026 is 1,461 days, and the home
+    /// sale's proceeds in today's dollars and the first month's rent after it go by the plan's inflation factor.
+    func oneGrowthRule() {
+        let start = Day(2026, 1, 1), end = Day(2030, 1, 1)
+        expect(start.years(until: end) == 4 && end.years(until: start) == -4, "\(start.years(until: end))")
+        expect(start.growth(1.02, until: end) == pow(1.02, 4) && end.growth(1.02, until: start) == 1, "1.02 to the 4th")
+        var d = Demo.make(today: today)
+        d.moveTimeline(.homeSale, .start, toAge: 42)
+        let plan = d.resolvedRetirement!
+        let o = d.homeSaleOutcome(plan, today: today, scenario: .expected)!
+        expect(o.proceedsToday == plan.inTodaysDollars(o.proceeds, on: o.date, today: today), "proceeds today \(o.proceedsToday)")
+        let rent = ProjectionEngine.project(d, today: today, months: 36).items.first { $0.name == "Rent" }
+        let monthly = Double(plan.homeSale!.rentMonthly)
+        let grown = rent.map { -Cents((monthly * plan.inflationFactor(from: today, to: $0.date)).rounded()) }
+        expect(rent != nil && rent?.amount == grown, "rent \(String(describing: rent?.amount))")
+    }
+
     /// The demo plan's figures to the cent: its gaps, the questions playing it asks with what each answer does, a few of
     /// the forecast's years, and its timeline. Some are rounded to the cent and some have the part cent dropped, so a
     /// change to either shows here.

@@ -1,0 +1,82 @@
+import Foundation
+
+// Changes to the mortgage after it's set up: a balance from a renewal or a statement, a new regular payment from a
+// day on, and extra payment schedules. The Mortgage screen and update_mortgage both change it through these.
+
+extension ExtraPaymentPlan {
+    /// How a new schedule's payments read on a bank statement, until the person says otherwise.
+    public static let usualMatchText = ["phone req", "mortgage", "mtg", "princ"]
+    /// The day of the month a new schedule is paid on, until the person says otherwise.
+    public static let usualDay = 15
+}
+
+extension MortgageConfig {
+    /// About what one regular payment's interest comes to at the balance and rate; nil when it isn't paid a set
+    /// number of times a year.
+    public var interestPerPayment: Cents? {
+        paymentSchedule.recurrence.perYear.map { Int((Double(balance) * dailyRate * 365 / Double($0)).rounded()) }
+    }
+
+    /// How far ahead the next regular payment is looked for: a yearly one, moved for a holiday.
+    static let nextPaymentMonths = 13
+}
+
+extension AppData {
+    /// The day a mortgage's balance known on `known` is held as of: the last payment day up to it, since interest is
+    /// counted from a payment day.
+    func mortgageHeldDay(_ schedule: Schedule, known: Day) -> Day {
+        let years = (min(schedule.start.year, known.year) - 1)...(max(schedule.start.year, known.year) + 1)
+        let calendar = BusinessCalendar(years: years, settings: settings)
+        return schedule.occurrences(from: schedule.start, through: known, calendar: calendar).last?.actual ?? known
+    }
+
+    /// The regular payments still to be made after the balance's day, as the payment days go by them through the last
+    /// change. The one already counted in the balance, and a change no payment day uses, aren't among them.
+    func mortgagePaymentsAhead(_ m: MortgageConfig) -> [PaymentChange] {
+        let day = m.balanceDate, last = max(m.payments.map(\.from).max() ?? day, day).adding(months: MortgageConfig.nextPaymentMonths)
+        let calendar = BusinessCalendar(years: (day.year - 1)...(last.year + 1), settings: settings)
+        var out: [PaymentChange] = []
+        for o in m.paymentSchedule.occurrences(from: day, through: last, calendar: calendar) where o.actual > day {
+            if let p = m.payment(on: o.actual), !out.contains(p) { out.append(p) }
+        }
+        return out
+    }
+
+    /// Sets what's owed on the mortgage as known on `known`, and its account to match, as a balance set by hand does.
+    /// Returns the day it's held as of, or nil without a mortgage.
+    @discardableResult
+    public mutating func setMortgageBalance(_ owed: Cents, known: Day, now: Date = Date()) -> Day? {
+        guard var m = mortgage else { return nil }
+        let asOf = mortgageHeldDay(m.paymentSchedule, known: known)
+        m.balance = owed
+        m.balanceDate = asOf
+        mortgage = m
+        // An account that already shows it keeps the time it was set, which decides what backdated entries count.
+        if let i = accounts.firstIndex(where: { $0.id == m.accountID }),
+           accounts[i].balance != -owed || accounts[i].balanceDate != asOf || accounts[i].waitingForBalance != nil {
+            accounts[i].balance = -owed
+            accounts[i].balanceDate = asOf
+            accounts[i].balanceSetAt = now
+            accounts[i].waitingForBalance = nil
+        }
+        return asOf
+    }
+
+    /// Sets the regular payment from `from` on. One that starts that same day is corrected in place: the last of them,
+    /// the one `payment(on:)` goes by.
+    public mutating func setMortgagePayment(_ amount: Cents, taxPortion: Cents, from: Day) {
+        guard mortgage != nil else { return }
+        if let i = mortgage!.payments.lastIndex(where: { $0.from == from }) {
+            mortgage!.payments[i].amount = amount
+            mortgage!.payments[i].taxPortion = taxPortion
+        } else {
+            mortgage!.payments.append(PaymentChange(from: from, amount: amount, taxPortion: taxPortion))
+        }
+    }
+
+    /// Adds an extra payment schedule, or puts back the one with its id.
+    public mutating func saveMortgageExtra(_ plan: ExtraPaymentPlan) {
+        guard mortgage != nil else { return }
+        if let i = mortgage!.extras.firstIndex(where: { $0.id == plan.id }) { mortgage!.extras[i] = plan } else { mortgage!.extras.append(plan) }
+    }
+}

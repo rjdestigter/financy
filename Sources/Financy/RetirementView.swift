@@ -60,9 +60,12 @@ struct RetirementSetup: View {
             HStack {
                 Button("Start My Plan") {
                     let plan = RetirementPlan(birth: birthState.wrappedValue, retireAge: retireState.wrappedValue)
-                    var d = store.data
+                    let before = store.data
+                    var d = before
                     d.startPlan(plan, today: store.today)
                     store.data = d
+                    store.notify("Your plan is started. Transfers you set up yourself are kept; saving with no end date "
+                                 + "now stops when you retire.", undoingTo: before)
                 }
                 .buttonStyle(.borderedProminent)
                 Text("You can change everything afterwards.").font(Typo.secondary).foregroundStyle(Palette.faint)
@@ -373,11 +376,13 @@ struct PlanSettings: View {
 
             HStack(alignment: .firstTextBaseline) {
                 LinkButton(title: "Start over") {
-                    var d = store.data
+                    let before = store.data
+                    var d = before
                     d.clearPlan()
                     store.data = d
+                    store.notify("Your plan and the transfers the app made for it are cleared.", undoingTo: before)
                 }
-                Text("Clears this plan, the transfers the app made for it, and any transfer marked as needed. Your accounts and your other transfers stay.")
+                Text("Clears this plan and the transfers the app made for it. Your accounts and the transfers you set up yourself stay.")
                     .font(Typo.secondary).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
             }
         }

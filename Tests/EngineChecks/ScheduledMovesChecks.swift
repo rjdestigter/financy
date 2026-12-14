@@ -451,4 +451,79 @@ struct ScheduledMovesChecks {
             expect(!long.isEmpty && short == long, "\(name): \(short) over 12 months, \(long) over 36")
         }
     }
+
+    /// Your own "TFSA top-up" (TFSA to chequing, $500 on the 1st, June to August 2027, your note "Mine: summers off"),
+    /// made as needed, is yours: Start Over in Play your plan, Start My Plan and Start over on Plan each keep it. An
+    /// app-made transfer whose note you changed is yours too.
+    func yourAsNeededTransferStays() {
+        var d = Demo.make(today: today)
+        guard let tfsa = d.accounts.first(where: { $0.name == "TFSA" }), let chequing = d.accounts.first(where: { $0.name == "Everyday Chequing" }),
+              let plan = d.retirement else { return expect(false, "the demo's TFSA, chequing and plan") }
+        var mine = RecurringRule(name: "TFSA top-up", detail: "Mine: summers off", direction: .transfer, amount: .fixed(50_000),
+                                 schedule: Schedule(.monthly(.day(1)), start: Day(2027, 6, 1), end: .on(Day(2027, 8, 31))),
+                                 accountID: tfsa.id, toAccountID: chequing.id)
+        mine.asNeeded = true
+        d.rules.append(mine)
+        var renamed = d.asNeededTransfer(from: chequing, to: tfsa, start: Day(2027, 1, 1), end: nil)
+        expect(d.isAppMadeTransfer(renamed), "the app's own, with its note")
+        renamed.detail = "Mine now"
+        d.rules.append(renamed)
+        expect(!d.isAppMadeTransfer(mine) && !d.isAppMadeTransfer(renamed), "yours, as needed or with a changed note")
+        var play = d
+        play.startPlayOver()
+        var started = d
+        started.startPlan(plan, today: today)
+        var cleared = d
+        cleared.clearPlan()
+        for (name, after) in [("Start Over", play), ("Start My Plan", started), ("Start over", cleared)] {
+            // By id: Start My Plan may give a transfer with no end the day you stop working.
+            expect(after.rules.contains { $0.id == mine.id } && after.rules.contains { $0.id == renamed.id }, "\(name) kept your transfers")
+        }
+        expect(!cleared.rules.contains { cleared.isAppMadeTransfer($0) } && cleared.retirement == nil, "Start over took the app's away, and the plan")
+    }
+
+    /// Start over and Start My Plan remove the app's transfers through deleteRules: a payment tied to one is let go, and
+    /// the data from before (the screen's Undo) has the transfer and its tie back. Nothing else changes (invariant: every
+    /// transaction's amount, date and account stay).
+    func clearingLetsTiesGo() {
+        var d = Demo.make(today: today)
+        guard let chequing = d.accounts.first(where: { $0.name == "Everyday Chequing" }), let tfsa = d.accounts.first(where: { $0.name == "TFSA" }),
+              let plan = d.retirement, let i = d.transactions.firstIndex(where: { $0.accountID == chequing.id && $0.ruleID == nil && $0.amount < 0 })
+        else { return expect(false, "the demo's accounts, plan and a payment") }
+        let made = d.asNeededTransfer(from: chequing, to: tfsa, start: Day(2026, 1, 1), end: nil)
+        d.rules.append(made)
+        d.transactions[i].ruleID = made.id
+        d.transactions[i].fulfills = Day(2026, 11, 1)
+        let tied = d.transactions[i].id
+        func moved(_ x: AppData) -> [String] { x.transactions.map { "\($0.id) \($0.amount) \($0.date) \($0.accountID)" } }
+        var cleared = d
+        cleared.clearPlan()
+        var started = d
+        started.startPlan(plan, today: today)
+        for (name, after) in [("Start over", cleared), ("Start My Plan", started)] {
+            let t = after.transactions.first { $0.id == tied }
+            expect(!after.rules.contains { $0.id == made.id } && t?.ruleID == nil && t?.fulfills == nil, "\(name) let the tie go: \(String(describing: t))")
+            expect(moved(after) == moved(d), "\(name) changed only ties")
+            let undo = DataUndo(before: d, after: after)
+            expect(undo.isSafe(on: after) && undo.before.rules.contains(made) && undo.before.transactions.first { $0.id == tied }?.ruleID == made.id,
+                   "\(name)'s Undo puts back the transfer and its tie")
+        }
+    }
+
+    /// Without a plan, your own as-needed transfer moves nothing: TFSA ends the forecast where it would without it.
+    func asNeededWithoutAPlanMovesNothing() {
+        var d = Demo.make(today: today)
+        d.clearPlan()
+        guard let tfsa = d.accounts.first(where: { $0.name == "TFSA" }), let chequing = d.accounts.first(where: { $0.name == "Everyday Chequing" })
+        else { return expect(false, "the demo's TFSA and chequing") }
+        let end = Day(2027, 12, 1)
+        let without = ProjectionEngine.project(d, today: today, months: 13).balance(tfsa.id, on: end)
+        var mine = RecurringRule(name: "TFSA top-up", detail: "Mine", direction: .transfer, amount: .fixed(50_000),
+                                 schedule: Schedule(.monthly(.day(1)), start: Day(2027, 6, 1), end: .on(Day(2027, 8, 31))),
+                                 accountID: tfsa.id, toAccountID: chequing.id)
+        mine.asNeeded = true
+        d.rules.append(mine)
+        let with = ProjectionEngine.project(d, today: today, months: 13).balance(tfsa.id, on: end)
+        expect(without != nil && with == without, "TFSA on \(end): \(String(describing: without)) without it, \(String(describing: with)) with it")
+    }
 }
