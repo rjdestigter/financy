@@ -210,7 +210,9 @@ struct ReviewQueueView: View {
 
     var picker: some View {
         let found = matches
-        let shown = Array(found.prefix(Self.pickerRows))
+        // A window of `pickerRows` that follows the highlight, so ↓ reaches every match.
+        let start = max(0, min(highlight - Self.pickerRows + 1, found.count - Self.pickerRows))
+        let shown = Array(found.enumerated().dropFirst(start).prefix(Self.pickerRows))
         let count = targets(cursor, rows).count
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -222,15 +224,15 @@ struct ReviewQueueView: View {
                 .textFieldStyle(.roundedBorder)
                 .focused($focus, equals: .filter)
                 .onChange(of: filter) { _, _ in highlight = 0 }
-                .onKeyPress(.downArrow) { highlight = min(highlight + 1, max(shown.count - 1, 0)); return .handled }
+                .onKeyPress(.downArrow) { highlight = min(highlight + 1, max(found.count - 1, 0)); return .handled }
                 .onKeyPress(.upArrow) { highlight = max(highlight - 1, 0); return .handled }
                 .onKeyPress(.escape) { closePicker(); return .handled }
-                .onSubmit { if shown.indices.contains(highlight) { pick(shown[highlight]) } }
+                .onSubmit { if found.indices.contains(highlight) { pick(found[highlight]) } }
             if shown.isEmpty {
                 Text("No category has “\(filter)” in its name.").font(Typo.secondary).foregroundStyle(Palette.mute)
             }
             VStack(spacing: 0) {
-                ForEach(Array(shown.enumerated()), id: \.element.id) { i, o in
+                ForEach(shown, id: \.element.id) { i, o in
                     HStack(spacing: 8) {
                         Text(o.label).font(Typo.body).foregroundStyle(Palette.ink)
                         if let s = o.section, s != o.label { Text(s).font(Typo.secondary).foregroundStyle(Palette.faint) }
@@ -243,7 +245,8 @@ struct ReviewQueueView: View {
                 }
             }
             if found.count > shown.count {
-                Text("\(found.count - shown.count) more: keep typing to narrow it down.").font(Typo.label).foregroundStyle(Palette.faint)
+                Text("\(start + 1)–\(start + shown.count) of \(found.count): ↓ shows more, or keep typing to narrow it down.")
+                    .font(Typo.label).foregroundStyle(Palette.faint)
             }
         }
         .padding(12)
