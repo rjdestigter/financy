@@ -540,7 +540,9 @@ struct RuleEditor: View {
                         Toggle(isOn: rule.isEstimate) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("This is a spending estimate").font(Typo.body)
-                                Text("An allowance for everyday spending rather than a bill. Shown with a dotted marker.")
+                                Text("A rough amount for everyday spending, not a bill."
+                                     + (r.budgetPlansCanReplace ? " Once your Budget plans your everyday spending, Cash flow "
+                                        + "counts that instead, so the money isn't counted twice." : ""))
                                     .font(Typo.secondary).foregroundStyle(Palette.mute)
                             }
                         }

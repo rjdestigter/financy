@@ -95,8 +95,7 @@ extension BudgetEngine {
     /// A one-time estimate, or one on a few set dates, isn't everyday spending.
     static func repeatingEstimates(_ data: AppData, today: Day) -> [RecurringRule] {
         data.rules.filter {
-            $0.isEstimate && $0.direction == .expense && $0.schedule.recurrence.perYear != nil
-                && $0.runs(on: today, settings: data.settings)
+            $0.isEstimate && $0.budgetPlansCanReplace && $0.runs(on: today, settings: data.settings)
         }
     }
 
@@ -519,4 +518,10 @@ extension BudgetEngine {
               low2 != low || last2 != last else { return nil }
         return PlanEffect(lowBefore: low, lowAfter: low2, endBefore: last, endAfter: last2)
     }
+}
+
+extension RecurringRule {
+    /// Spending that repeats on a cycle: as a spending estimate, the Budget's day-to-day plans take its place in Cash flow.
+    /// A one-time or specific-dates estimate is always counted as it is.
+    public var budgetPlansCanReplace: Bool { direction == .expense && schedule.recurrence.perYear != nil }
 }
