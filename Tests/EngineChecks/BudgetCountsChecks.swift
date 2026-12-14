@@ -112,7 +112,7 @@ struct BudgetCountsChecks {
         expect(BudgetEngine.history(h.data, categories: [h.groceries], before: today, today: today).months.isEmpty)
     }
 
-    /// A pot nobody funds is listed once something is spent from it, not for what comes in a later month.
+    /// A pot nobody funds counts what's spent from it, not what's spent in a later month: in November it's still empty.
     func potsStopAtTheMonth() {
         var h = BudgetPlanChecks().household()
         guard let gifts = h.data.addCategory(name: "Gifts", under: nil) else { return expect(false, "no category") }
@@ -121,7 +121,9 @@ struct BudgetCountsChecks {
                                                categoryID: gifts))
         expect(pot(h.data, gifts)?.balance == -6_000 && pot(h.data, gifts)?.spentThisMonth == 6_000)
         let november = BudgetEngine.pots(h.data, projection: project(h.data), month: nov)
-        expect(!november.contains { $0.id == gifts } && november.contains { $0.id == h.insurance }, "\(november.map(\.path))")
+        let empty = november.first { $0.id == gifts }
+        expect(empty?.balance == 0 && empty?.spentThisMonth == 0 && november.contains { $0.id == h.insurance },
+               "\(november.map { "\($0.path) \($0.balance)" })")
     }
 
     /// The list under a category adds up to its figure, for every category of the demo's budget.
