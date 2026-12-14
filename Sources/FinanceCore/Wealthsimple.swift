@@ -395,10 +395,11 @@ extension AppData {
                                 from: Day, through: Day) -> [WSTaxYear] {
         let byID = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let seenByID = Dictionary(seen.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        /// The account a move came from or went to: as listed, otherwise as seen before.
+        /// The account a move came from or went to: as listed when that names its type, otherwise as seen before.
         func other(_ a: WSActivity) -> WSAccount? {
             guard let id = a.opposingAccountID else { return nil }
-            return byID[id] ?? seenByID[id].map { WSAccount(id: $0.id, name: "", type: $0.type, status: "closed", value: 0) }
+            if let listed = byID[id], listed.type != WSAccount.unknownType { return listed }
+            return seenByID[id].map { WSAccount(id: $0.id, name: "", type: $0.type, status: "closed", value: 0) } ?? byID[id]
         }
         let employer = payroll.map { Catalog.key($0.employer) } ?? ""
         var years: [Int: WSTaxYear] = [:]

@@ -444,6 +444,10 @@ struct WealthsimpleSyncChecks {
         expect(typedLater?.tfsaContributions == nil && typedLater?.rrspContributions == 0, seen(typedLater))
         sync(&t, untyped, [], on: Day(2026, 10, 10))
         expect(t.wealthsimple?.seen?.first { $0.id == "rrspA" }?.type == "SELF_DIRECTED_RRSP", "no type doesn't replace one")
+        // Then not listed: the untyped listing kept from 10 Oct doesn't hide the type seen before.
+        sync(&t, [moved[1], moved[3]], moves.filter { $0.accountID.hasSuffix("B") }, on: Day(2026, 11, 10))
+        let afterUntyped = t.wealthsimple?.tax(2026)
+        expect(afterUntyped?.tfsaContributions == nil && afterUntyped?.rrspContributions == 0, seen(afterUntyped))
     }
 
     /// The accounts seen are a memory the app rebuilds: a file without them (an older one, or one an older app saved,
