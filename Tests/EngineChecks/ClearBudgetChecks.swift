@@ -33,6 +33,7 @@ struct ClearBudgetChecks {
             out.categories[i].planSince = c.planSince
             out.categories[i].planHistory = c.planHistory
             out.categories[i].budgetKind = c.budgetKind
+            out.categories[i].budgetKindSince = c.budgetKindSince
         }
         return out
     }
