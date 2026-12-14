@@ -362,6 +362,7 @@ struct BudgetView: View {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, e in
                     VStack(spacing: 0) {
                         dayRow(e, b: b, tick: fraction, canCover: canCover)
+                        if let line = b.elsewhereLine(for: e) { elsewhereLine(line) }
                         if expanded.contains(e.id) {
                             if e.sharing > 0 && canCover { sharingLine(e) }
                             BudgetEntriesList(month: b.month, categories: Set(e.categories), trailingInset: 0)
@@ -587,6 +588,14 @@ struct BudgetView: View {
     }
 
     /// Under an open row whose plan others share: which they are, and a way to give one a plan of its own.
+    /// Under a row, the categories inside it that show in another section, so none seems to vanish. Always shown, and
+    /// wrapped rather than cut off: in a past month, where there's no "Add a category", it's what says where they are.
+    func elsewhereLine(_ line: String) -> some View {
+        Text(line).font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 18).padding(.bottom, 6)
+    }
+
     func sharingLine(_ e: BudgetEnvelope) -> some View {
         let subs = e.categories.dropFirst().compactMap { store.data.category($0) }
         let names = subs.map(\.name)
