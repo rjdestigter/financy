@@ -243,7 +243,8 @@ struct WhereItWentSheet: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(row.name).font(Typo.section)
-                    Text("\(entries.count) transaction\(entries.count == 1 ? "" : "s") in \(p.name)")
+                    let count = WhereItWent.transactionCount(entries)
+                    Text("\(count) transaction\(count == 1 ? "" : "s") in \(p.name)")
                         .font(Typo.secondary).foregroundStyle(Palette.mute)
                 }
                 Spacer()

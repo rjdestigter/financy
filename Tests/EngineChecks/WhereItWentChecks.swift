@@ -91,6 +91,26 @@ struct WhereItWentChecks {
         expect(WhereItWent.entries(d, period: december, row: w.in[1], moneyIn: true).map(\.payee) == ["Cash deposit"])
     }
 
+    /// A receipt with two lines in one category is two rows in the list but one transaction; on every row the count
+    /// is the distinct transactions its rows open, each in the period, and never more than the rows.
+    func countsTransactions() {
+        var d = household()
+        var receipt = tx(Day(2026, 12, 4), "Corner Grocer", -9_000, groceries)
+        receipt.lines = [LineItem(name: "Milk", amount: 1_000, categoryID: groceries.id)]
+        d.transactions.append(receipt)
+        let w = WhereItWent(d, period: december, comparedWith: nil)
+        let list = WhereItWent.entries(d, period: december, row: w.out[0].children[0], moneyIn: false)
+        expect(list.count == 5 && WhereItWent.transactionCount(list) == 4, "\(list.count) rows")
+        for (rows, isIn) in [(w.out, false), (w.in, true)] {
+            for r in rows + rows.flatMap(\.children) {
+                let list = WhereItWent.entries(d, period: december, row: r, moneyIn: isIn)
+                let opened = d.transactions.filter { t in list.contains { $0.transactionID == t.id } }
+                expect(WhereItWent.transactionCount(list) == opened.count && opened.count <= list.count
+                       && opened.allSatisfy { december.contains($0.date) }, "\(r.name)")
+            }
+        }
+    }
+
     /// Against last month and the same month a year earlier; a category only in the other period still shows.
     func comparesPeriods() {
         let d = household()
@@ -165,6 +185,7 @@ extension WhereItWentChecks: CheckList {
             ("totalsByCategory", { WhereItWentChecks().totalsByCategory() }),
             ("conserved", { WhereItWentChecks().conserved() }),
             ("drillDown", { WhereItWentChecks().drillDown() }),
+            ("countsTransactions", { WhereItWentChecks().countsTransactions() }),
             ("comparesPeriods", { WhereItWentChecks().comparesPeriods() }),
             ("periods", { WhereItWentChecks().periods() }),
             ("matchesBudget", { WhereItWentChecks().matchesBudget() }),

@@ -117,6 +117,11 @@ public struct WhereItWent: Sendable {
         return out.sorted { ($0.date, $0.id) > ($1.date, $1.id) }
     }
 
+    /// How many transactions a row's list comes from: a split receipt with two lines in it counts once.
+    public static func transactionCount(_ entries: [Entry]) -> Int {
+        Set(entries.map(\.transactionID)).count
+    }
+
     /// A transaction, or one line of a split one, in a row's list.
     public struct Entry: Identifiable, Sendable, Equatable {
         public var id: String
