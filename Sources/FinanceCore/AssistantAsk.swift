@@ -93,7 +93,7 @@ public struct AssistantAsk: Sendable, Equatable, Identifiable {
     public func detail(_ settings: Settings) -> String {
         let allows = which == .reading
             ? "lets any assistant you connect see them. What it sees becomes part of your conversation with it, so it goes to its provider."
-            : "lets any assistant you connect mark things as paid, skip one occurrence, file transactions, set balances, add scheduled payments, record and correct transactions, add rules that file them, change your mortgage, close budget months, and add, rename or move categories when you ask. Each change shows here with Undo, and nothing is paid or moved at your bank."
+            : "lets any assistant you connect \(AssistantTools.sentence(.changes)) when you ask. Each change shows here with Undo, and nothing is paid or moved at your bank."
         let off = settings.setupPending == true
             ? "under “\(AssistantTools.allowHeading)” on the setup's assistant screen"
             : "in Settings → \(AssistantTools.settingsSection)"

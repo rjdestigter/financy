@@ -3,7 +3,9 @@ import UniformTypeIdentifiers
 import FinanceCore
 
 enum Screen: String, CaseIterable, Identifiable, Hashable {
-    case overview, cashFlow, day, recurring, budget, bills, pay, investments, items, mortgage, retirement, importRules, settings
+    case overview, cashFlow, day, recurring, budget, bills, pay, investments, items, mortgage, retirement, importRules, settings, privacy
+    /// The screens the sidebar and the menu list. The privacy page is opened from Settings, so it isn't one.
+    static var listed: [Screen] { allCases.filter { $0 != .privacy } }
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -20,6 +22,7 @@ enum Screen: String, CaseIterable, Identifiable, Hashable {
         case .retirement: "Plan"
         case .importRules: "Import"
         case .settings: "Settings"
+        case .privacy: "Privacy"
         }
     }
     var icon: String {
@@ -37,6 +40,7 @@ enum Screen: String, CaseIterable, Identifiable, Hashable {
         case .retirement: "sun.horizon"
         case .importRules: "tray.and.arrow.down"
         case .settings: "gearshape"
+        case .privacy: "lock"
         }
     }
     /// ⌘1–⌘9 in sidebar order; Settings, last, has ⌘, instead.
@@ -77,6 +81,7 @@ struct RootView: View {
                     case .retirement: RetirementView()
                     case .importRules: ImportView()
                     case .settings: SettingsView()
+                    case .privacy: PrivacyView()
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -170,7 +175,7 @@ struct Sidebar: View {
         // which a plain ScrollView in this column doesn't.
         List {
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(Screen.allCases) { s in
+                ForEach(Screen.listed) { s in
                     NavRow(icon: s.icon, title: s.title, active: isActive(s)) { store.open(s) }
                 }
                 AccountGroups().padding(.top, 22)
@@ -187,6 +192,8 @@ struct Sidebar: View {
     }
 
     func isActive(_ s: Screen) -> Bool {
+        // The privacy page is part of Settings.
+        if s == .settings && store.screen == .privacy { return true }
         guard store.screen == s else { return false }
         // When Cash flow shows an account other than the main one, the account row is the active one.
         if s == .cashFlow, let a = store.cashFlowAccount, a != store.mainAccount?.id { return false }
