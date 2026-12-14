@@ -171,3 +171,18 @@ struct ProvinceChecks {
         }
     }
 }
+
+extension ProvinceChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("olderFilesAreAlberta", { try ProvinceChecks().olderFilesAreAlberta() }),
+            ("thirteenWithNames", { ProvinceChecks().thirteenWithNames() }),
+            ("albertaIsAsItWas", { ProvinceChecks().albertaIsAsItWas() }),
+            ("statutoryDays2027", { ProvinceChecks().statutoryDays2027() }),
+            ("dates2027", { ProvinceChecks().dates2027() }),
+            ("banksCloseOnFederalDays", { ProvinceChecks().banksCloseOnFederalDays() }),
+            ("calendarFollowsTheProvince", { ProvinceChecks().calendarFollowsTheProvince() }),
+            ("novaScotiaRemembranceDayStaysOnItsDate", { ProvinceChecks().novaScotiaRemembranceDayStaysOnItsDate() }),
+        ]
+    }
+}

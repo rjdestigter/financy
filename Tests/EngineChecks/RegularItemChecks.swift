@@ -529,3 +529,25 @@ extension RegularItemChecks {
         expect(shops.map(\.amount).sorted() == [450, 600, 725, 4_000] && shops.allSatisfy { $0.timesSeen == 6 }, "\(shops.map(\.name))")
     }
 }
+
+extension RegularItemChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("findsTheDemoSchedule", { RegularItemChecks().findsTheDemoSchedule() }),
+            ("schedules", { RegularItemChecks().schedules() }),
+            ("firstOneMoved", { RegularItemChecks().firstOneMoved() }),
+            ("textThatFindsTheNextOne", { RegularItemChecks().textThatFindsTheNextOne() }),
+            ("whatIsNotRegular", { RegularItemChecks().whatIsNotRegular() }),
+            ("amounts", { RegularItemChecks().amounts() }),
+            ("twoOfTheSame", { RegularItemChecks().twoOfTheSame() }),
+            ("oneScheduledOfTwo", { RegularItemChecks().oneScheduledOfTwo() }),
+            ("transfers", { RegularItemChecks().transfers() }),
+            ("transfersToTwoAccounts", { RegularItemChecks().transfersToTwoAccounts() }),
+            ("schedulingOne", { RegularItemChecks().schedulingOne() }),
+            ("importingAScheduledTransfer", { RegularItemChecks().importingAScheduledTransfer() }),
+            ("transferOutOfAnInvestmentOrLoan", { RegularItemChecks().transferOutOfAnInvestmentOrLoan() }),
+            ("transferOutOfAnInvestmentAddsUp", { RegularItemChecks().transferOutOfAnInvestmentAddsUp() }),
+            ("codeJoinedToTheMerchant", { RegularItemChecks().codeJoinedToTheMerchant() }),
+        ]
+    }
+}

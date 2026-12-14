@@ -94,3 +94,16 @@ struct MoneyOutChecks {
         expect(there.gross == here.gross && there.held == here.held && here.gross > 0, "\(there) ahead, \(here) on the day")
     }
 }
+
+extension MoneyOutChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("taxHeldBack", { MoneyOutChecks().taxHeldBack() }),
+            ("minimumIsNotHeldBack", { MoneyOutChecks().minimumIsNotHeldBack() }),
+            ("canTake", { MoneyOutChecks().canTake() }),
+            ("maximumIsShared", { MoneyOutChecks().maximumIsShared() }),
+            ("minimumDue", { MoneyOutChecks().minimumDue() }),
+            ("lookingAhead", { MoneyOutChecks().lookingAhead() }),
+        ]
+    }
+}

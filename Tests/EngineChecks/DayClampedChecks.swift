@@ -61,3 +61,12 @@ struct DayClampedChecks {
         for y in 2026...2028 { for m in 1...12 { for d in 1...31 { expect(Day.clamped(year: y, month: m, day: d) == old(y, m, d)) } } }
     }
 }
+
+extension DayClampedChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("everyMonth", { DayClampedChecks().everyMonth() }),
+            ("agreesAtReplacedSites", { DayClampedChecks().agreesAtReplacedSites() }),
+        ]
+    }
+}

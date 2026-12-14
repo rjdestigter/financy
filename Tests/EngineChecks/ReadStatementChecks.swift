@@ -305,3 +305,20 @@ struct ReadStatementChecks {
         expect(d.accounts[0].balance == 168_138 && d.accounts[0].balanceDate == Day(2026, 12, 3), "as of \(d.accounts[0].balanceDate)")
     }
 }
+
+extension ReadStatementChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("addsUp", { try ReadStatementChecks().addsUp() }),
+            ("refusedWhenItDoesntAddUp", { try ReadStatementChecks().refusedWhenItDoesntAddUp() }),
+            ("makesTheAccount", { try ReadStatementChecks().makesTheAccount() }),
+            ("notTwice", { try ReadStatementChecks().notTwice() }),
+            ("findsTheAccount", { try ReadStatementChecks().findsTheAccount() }),
+            ("newerBalanceStays", { try ReadStatementChecks().newerBalanceStays() }),
+            ("whichAccountExactly", { try ReadStatementChecks().whichAccountExactly() }),
+            ("typedInEntryIsInTheBalance", { try ReadStatementChecks().typedInEntryIsInTheBalance() }),
+            ("deletedOneComesBack", { try ReadStatementChecks().deletedOneComesBack() }),
+            ("fileStillBringsItsBalance", { try ReadStatementChecks().fileStillBringsItsBalance() }),
+        ]
+    }
+}

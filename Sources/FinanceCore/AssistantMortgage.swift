@@ -113,7 +113,7 @@ extension AppData {
     /// and false aren't one.
     static func assistantPercent(_ value: Any?, _ field: String) throws -> Double? {
         guard let value, !(value is NSNull) else { return nil }
-        if let n = value as? NSNumber, String(cString: n.objCType) != "c" { return n.doubleValue }
+        if let d = number(value) { return d }
         if let s = value as? String, let d = Double(s.replacingOccurrences(of: "%", with: "").trimmingCharacters(in: .whitespaces)) { return d }
         throw AssistantError("`\(field)` should be the yearly rate in percent: 4.29 for 4.29%.")
     }

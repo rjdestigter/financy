@@ -95,3 +95,12 @@ struct PlanEndChecks {
         }
     }
 }
+
+extension PlanEndChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("everyFeatureStopsOnTheSameDay", { PlanEndChecks().everyFeatureStopsOnTheSameDay() }),
+            ("endDay", { PlanEndChecks().endDay() }),
+        ]
+    }
+}

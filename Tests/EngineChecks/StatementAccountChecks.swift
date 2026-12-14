@@ -286,3 +286,20 @@ struct StatementAccountChecks {
         expect(StatementAccounts.unknown(in: [], accounts: [], today: today).isEmpty)
     }
 }
+
+extension StatementAccountChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("fromAStatementThatSaysWhatItIs", { try StatementAccountChecks().fromAStatementThatSaysWhatItIs() }),
+            ("starredOutCards", { StatementAccountChecks().starredOutCards() }),
+            ("balanceDatedAhead", { try StatementAccountChecks().balanceDatedAhead() }),
+            ("kinds", { StatementAccountChecks().kinds() }),
+            ("accountsThatShareANumber", { StatementAccountChecks().accountsThatShareANumber() }),
+            ("keyThatFitsTwo", { StatementAccountChecks().keyThatFitsTwo() }),
+            ("fromACSVThatNamesNoAccount", { try StatementAccountChecks().fromACSVThatNamesNoAccount() }),
+            ("fromACSVThatNamesItsAccounts", { try StatementAccountChecks().fromACSVThatNamesItsAccounts() }),
+            ("tiedToAnAccountThatIsThere", { try StatementAccountChecks().tiedToAnAccountThatIsThere() }),
+            ("whatIsLeftAlone", { try StatementAccountChecks().whatIsLeftAlone() }),
+        ]
+    }
+}

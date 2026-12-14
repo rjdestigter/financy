@@ -98,3 +98,15 @@ struct DeleteItemChecks {
         expect(offered(d).map { $0.lowercased() } == ["cableco internet"])
     }
 }
+
+extension DeleteItemChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("deletingOffersItAgain", { DeleteItemChecks().deletingOffersItAgain() }),
+            ("paymentsKeepTheirFigures", { DeleteItemChecks().paymentsKeepTheirFigures() }),
+            ("otherItemsKeepTheirMatches", { DeleteItemChecks().otherItemsKeepTheirMatches() }),
+            ("pausingOrEndingKeepsLinks", { DeleteItemChecks().pausingOrEndingKeepsLinks() }),
+            ("undoBringsTheLinksBack", { DeleteItemChecks().undoBringsTheLinksBack() }),
+        ]
+    }
+}

@@ -78,3 +78,16 @@ struct FieldNumberChecks {
         expect(FieldNumber.read("2", opened: nil, decimals: 0...3, locale: english) == 2, "a first quantity")
     }
 }
+
+extension FieldNumberChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("decimalComma", { FieldNumberChecks().decimalComma() }),
+            ("decimalPoint", { FieldNumberChecks().decimalPoint() }),
+            ("rates", { FieldNumberChecks().rates() }),
+            ("notANumber", { FieldNumberChecks().notANumber() }),
+            ("everyRegionReadsWhatItShows", { FieldNumberChecks().everyRegionReadsWhatItShows() }),
+            ("unchangedKeepsEveryDecimal", { FieldNumberChecks().unchangedKeepsEveryDecimal() }),
+        ]
+    }
+}

@@ -273,3 +273,24 @@ struct WithdrawalChecks {
         expect(f.years[1].tax > 0, "and it's taxed")
     }
 }
+
+extension WithdrawalChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("stopsAtZero", { WithdrawalChecks().stopsAtZero() }),
+            ("billElsewhere", { WithdrawalChecks().billElsewhere() }),
+            ("whereverItGoes", { WithdrawalChecks().whereverItGoes() }),
+            ("maximumAnywhere", { WithdrawalChecks().maximumAnywhere() }),
+            ("paysOffALoan", { WithdrawalChecks().paysOffALoan() }),
+            ("lockedIn", { WithdrawalChecks().lockedIn() }),
+            ("withoutAPlan", { WithdrawalChecks().withoutAPlan() }),
+            ("seesWhatIsComing", { WithdrawalChecks().seesWhatIsComing() }),
+            ("nobodyCanPay", { WithdrawalChecks().nobodyCanPay() }),
+            ("minimumAfterALoan", { WithdrawalChecks().minimumAfterALoan() }),
+            ("estimateAfterTheEnd", { WithdrawalChecks().estimateAfterTheEnd() }),
+            ("homeSaleThroughSavings", { WithdrawalChecks().homeSaleThroughSavings() }),
+            ("topUpLowersGIS", { WithdrawalChecks().topUpLowersGIS() }),
+            ("budgetFromAnRRSP", { WithdrawalChecks().budgetFromAnRRSP() }),
+        ]
+    }
+}
