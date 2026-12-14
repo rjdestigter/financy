@@ -168,7 +168,8 @@ extension AppData {
 
     /// Where the Budget shows a category is worked out from its plan when you haven't put it somewhere yourself, so
     /// lowering a day-to-day plan until a class or membership in it makes up most of it would move it to Bills and
-    /// fixed. A plan set on a day-to-day category keeps it there instead; "Where Financy puts it" undoes that.
+    /// fixed. A plan set on a day-to-day category keeps it there instead, from that month on, so closed months stay
+    /// as they were; "Where Financy puts it" undoes that.
     private mutating func keepDayToDay(_ old: Category, at i: Int, month: Day) {
         guard old.budgetKind == nil else { return }
         let auto = billCategories.contains(old.id) || mortgageCategories.contains(old.id)
@@ -177,6 +178,7 @@ extension AppData {
         if budgetKind(old, auto: auto, regularMonthly: scheduled) == .dayToDay
             && budgetKind(categories[i], auto: auto, regularMonthly: scheduled) != .dayToDay {
             categories[i].budgetKind = .dayToDay
+            categories[i].budgetKindSince = AppData.monthKey(month)
         }
     }
 
@@ -202,6 +204,7 @@ extension AppData {
     public mutating func setBudgetKind(_ category: UUID, _ kind: BudgetKind?) {
         guard let i = categories.firstIndex(where: { $0.id == category }) else { return }
         categories[i].budgetKind = kind
+        categories[i].budgetKindSince = nil
     }
 
     /// Files a transaction under a category from the Budget screen.
