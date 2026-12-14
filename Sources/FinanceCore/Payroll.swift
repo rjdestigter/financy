@@ -1241,7 +1241,7 @@ extension AppData {
                                                                   calendar: BusinessCalendar(years: (s.payDate.year - 1)...(s.payDate.year + 1), settings: settings))
                     .min { abs($0.actual.days(until: s.payDate)) < abs($1.actual.days(until: s.payDate)) }?.nominal }
             }
-            transactions[i].needsReview = transactions[i].needsReview && !transactions[i].isFiled
+            transactions[i].stopReviewIfFiled()
         }
     }
 

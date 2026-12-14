@@ -845,6 +845,10 @@ run("PayDayRuleChecks.sharedRuleAgreesWithTheOldPlaces") { PayDayRuleChecks().sh
 run("PayDayRuleChecks.windowEdge") { PayDayRuleChecks().windowEdge() }
 run("ReadOnceChecks.placementGivesWhatTheReaderGave") { try ReadOnceChecks().placementGivesWhatTheReaderGave() }
 run("ReadOnceChecks.moneyCellsAsBefore") { ReadOnceChecks().moneyCellsAsBefore() }
+run("BillRuleChecks.taxRateAsBefore") { BillRuleChecks().taxRateAsBefore() }
+run("BillRuleChecks.reviewAsBefore") { BillRuleChecks().reviewAsBefore() }
+run("BillRuleChecks.sameUseAsBefore") { try BillRuleChecks().sameUseAsBefore() }
+run("BillRuleChecks.rematchReachAsBefore") { BillRuleChecks().rematchReachAsBefore() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }

@@ -114,6 +114,9 @@ public enum BillFiles {
         return b
     }
 
+    /// Quantities on a bill's lines less than this apart are the same use: less than half a hundredth, as printed.
+    public static let sameUseWithin = 0.005
+
     /// A meter's use from the quantities on a bill's lines charged by what it used, in its unit, zero included:
     /// - all the same (energy and delivery both per kWh): that quantity;
     /// - otherwise the lines for what you use (`isUsage`) are prices in tiers, added up, and the others (delivery,
@@ -125,7 +128,7 @@ public enum BillFiles {
                   tl.meterID == m.id, x.unit.map({ Catalog.key($0) == Catalog.key(m.unit) }) ?? true else { return nil }
             return (q, tl.isUsage)
         }
-        func same(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.005 }
+        func same(_ a: Double, _ b: Double) -> Bool { abs(a - b) < sameUseWithin }
         guard let first = metered.first else { return nil }
         if metered.allSatisfy({ same($0.q, first.q) }) { return first.q }
         let tiers = metered.filter(\.tier).map(\.q), whole = metered.filter { !$0.tier }.map(\.q)
