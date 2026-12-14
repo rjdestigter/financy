@@ -365,7 +365,7 @@ public struct MortgageSplitter: Sendable {
         func extrasIn(after a: Day, through b: Day) -> [Extra] { extras.filter { $0.day > a && $0.day <= b } }
         func total(_ ex: [Extra]) -> Double { Double(ex.reduce(0) { $0 + $1.amount }) }
         var after = Double(m.balance) + total(extrasIn(after: regular[i], through: m.balanceDate))
-        var took: [Day: Cents] = [:]
+        var took: [Int: Cents] = [:]
         if m.balance == 0, extras.contains(where: { $0.day >= day }) {
             // Nothing owed after an extra payment that paid it off says nothing of what was owed before: start from what
             // the latest recorded one took, on the day it went through, the interest since the last regular payment in it.
@@ -381,18 +381,28 @@ public struct MortgageSplitter: Sendable {
             i = last
         } else if m.balance == 0 {
             // Paid off by a regular payment: the payments due after it never went through. Start from nothing owed after
-            // the last one recorded by the balance date, at what it took (the last is often smaller).
-            guard let payoff = paidRegular.filter({ $0.paid.date <= m.balanceDate }).max(by: { $0.paid.date < $1.paid.date }),
-                  let last = regular.lastIndex(of: actual(payoff.nominal)), regular[last] >= day else { return nil }
+            // the last one recorded by the balance date, at what it took (the last is often smaller). Property tax
+            // paid on its own after the payoff pays nothing off. Of two due one date, the recordings say which it was.
+            let paidOff = paidRegular.filter {
+                $0.paid.date <= m.balanceDate && $0.paid.amount > m.payment(on: actual($0.nominal))?.taxPortion ?? 0
+            }
+            // The last of those on its day: two recorded one day are in the order they were paid.
+            let latest = paidOff.map(\.paid.date).max()
+            guard let payoff = paidOff.last(where: { $0.paid.date == latest }),
+                  let first = regular.firstIndex(of: actual(payoff.nominal)) else { return nil }
+            let turnPaid = paidOff.filter { $0.nominal == payoff.nominal && $0.paid.date <= payoff.paid.date }.count
+            let last = min(first + turnPaid - 1, regular.lastIndex(of: regular[first]) ?? first)
+            guard regular[last] >= day else { return nil }
             after = 0
             i = last
-            took[regular[last]] = payoff.paid.amount
+            took[last] = payoff.paid.amount
         }
-        var later = max(0, dueThatDate - turn)
+        // The turns of that date still to come down to this one, from where the work-back starts.
+        var later = max(0, regular[...i].filter { $0 == day }.count - turn)
         while i >= 0 {
             let d = regular[i], start = i > 0 ? regular[i - 1] : d.adding(months: -1)
             let ex = extrasIn(after: start, through: d)
-            let pay = Double(d == day ? amount : took[d] ?? m.payment(on: d)?.amount ?? 0)
+            let pay = Double(took[i] ?? (d == day ? amount : m.payment(on: d)?.amount ?? 0))
             let t = Double(d == day ? tax : m.payment(on: d)?.taxPortion ?? 0)
             let days = Double(start.days(until: d))
             let weighted = ex.reduce(0.0) { $0 + Double($1.amount) * Double(start.days(until: $1.day)) }
