@@ -103,6 +103,8 @@ struct AssistantToolChecks {
                  needs: .acting, readOnly: false),
             Call(tool: "record_transaction", args: ["amount": 180.0, "account": "Everyday Chequing", "payee": "Plumber",
                                                     "category": "Irregular › Home & yard"],
+                 needs: .acting, readOnly: false),
+            Call(tool: "add_payee_rule", args: ["contains": ["northside market"], "category": "Food › Groceries"],
                  needs: .acting, readOnly: false)
         ]
     }
