@@ -1,10 +1,10 @@
 import Foundation
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-// Glibc's stdout is a mutable global, which Swift 6 refuses to touch otherwise.
-@preconcurrency import Glibc
-#endif
+
+/// Every `print` in the checks: one write to standard output a call, with no buffer to set or flush, so a worker's log
+/// has everything up to the moment a check crashes. Swift 6 on Linux refuses to touch C's `stdout` global.
+func print(_ items: Any..., separator: String = " ", terminator: String = "\n") {
+    try? FileHandle.standardOutput.write(contentsOf: Data((items.map { "\($0)" }.joined(separator: separator) + terminator).utf8))
+}
 
 /// Runs the checks in several copies of this program at once, so a full run takes a fraction of the time.
 ///
@@ -32,8 +32,6 @@ enum Workers {
         switch env[roleKey] {
         case "list"?: return .lister
         case let folder?:
-            // A line at a time, so the parent has everything up to the moment a check crashes.
-            setvbuf(stdout, nil, _IOLBF, 0)
             return .worker(folder: folder, count: env[countKey].flatMap(Int.init) ?? 0)
         case nil: return jobs > 1 ? .parent : .single
         }
@@ -87,7 +85,6 @@ enum Workers {
         try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         print("Running \(names.count) checks, \(jobs) at a time (CHECKS_JOBS=1 runs them one after another)…")
-        fflush(stdout)
 
         let workers = (0..<jobs).map { k -> (Process, URL) in
             let log = folder.appendingPathComponent("worker-\(k).log")
@@ -154,7 +151,6 @@ enum Workers {
                 failures += 1
             }
         }
-        fflush(stdout)
     }
 
     /// The names of the checks CHECKS lets through, in order, from a copy that runs none of them.
