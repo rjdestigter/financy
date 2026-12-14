@@ -72,6 +72,7 @@ public struct AssistantAsk: Sendable, Equatable, Identifiable {
         case "set_balance": return "set an account's balance"
         case "add_scheduled_item": return "add a scheduled payment"
         case "record_transaction": return "record a transaction"
+        case "edit_transaction": return "change a transaction"
         default: return which == .reading ? "see your balances, transactions and budget" : "make a change"
         }
     }
@@ -84,7 +85,7 @@ public struct AssistantAsk: Sendable, Equatable, Identifiable {
     public func detail(_ settings: Settings) -> String {
         let allows = which == .reading
             ? "lets any assistant you connect see them. What it sees becomes part of your conversation with it, so it goes to its provider."
-            : "lets any assistant you connect mark things as paid, skip one occurrence, file transactions, set balances, add scheduled payments and record transactions when you ask. Each change shows here with Undo, and nothing is paid or moved at your bank."
+            : "lets any assistant you connect mark things as paid, skip one occurrence, file transactions, set balances, add scheduled payments, and record and correct transactions when you ask. Each change shows here with Undo, and nothing is paid or moved at your bank."
         let off = settings.setupPending == true
             ? "under “\(AssistantTools.allowHeading)” on the setup's assistant screen"
             : "in Settings → \(AssistantTools.settingsSection)"

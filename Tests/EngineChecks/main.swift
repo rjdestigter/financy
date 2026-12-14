@@ -886,6 +886,13 @@ run("RecordTransactionChecks.split") { try RecordTransactionChecks().split() }
 run("RecordTransactionChecks.againForASecond") { try RecordTransactionChecks().againForASecond() }
 run("RecordTransactionChecks.undoTakesItBack") { try RecordTransactionChecks().undoTakesItBack() }
 run("RecordTransactionChecks.refusals") { RecordTransactionChecks().refusals() }
+run("EditTransactionChecks.typedInAmount") { try EditTransactionChecks().typedInAmount() }
+run("EditTransactionChecks.typedInDateAccountPayee") { try EditTransactionChecks().typedInDateAccountPayee() }
+run("EditTransactionChecks.typedInTransferAndBack") { try EditTransactionChecks().typedInTransferAndBack() }
+run("EditTransactionChecks.importedKeepsTheBanks") { try EditTransactionChecks().importedKeepsTheBanks() }
+run("EditTransactionChecks.sameTwice") { try EditTransactionChecks().sameTwice() }
+run("EditTransactionChecks.undoTakesItBack") { try EditTransactionChecks().undoTakesItBack() }
+run("EditTransactionChecks.refusals") { try EditTransactionChecks().refusals() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }

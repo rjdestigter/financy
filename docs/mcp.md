@@ -188,6 +188,13 @@ it. When what's meant isn't clear
   lines adding up to more than the amount, and the same amount already recorded on that account that day unless
   `again` is true; that refusal names the one already there only with reading on
   (`Sources/FinanceCore/AssistantRecord.swift`).
+- `edit_transaction`: fixes a recorded transaction, as **Edit…** saves it (`Manual.opened`, `Manual.save`), picked out
+  like `categorize_transaction`. One typed in can take `newAmount`, `newDate` and `newAccount`, and is recorded again,
+  so the answer gives its new id; one from a statement keeps the bank's amount, date and account. Either can take
+  `newPayee`, `note`, and `transfer` true or false (`toAccount` for a typed-in one). The category stays with
+  `categorize_transaction`. Refused for nothing or more than one matching, a date after today, an amount of zero or
+  less, a transfer to the same account, and making a transfer of one split into lines. With reading off the answer
+  gives only the new values, not what it was (`Sources/FinanceCore/AssistantEdit.swift`).
 
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
 still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many. Once
