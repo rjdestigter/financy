@@ -264,7 +264,8 @@ struct ReviewQueueView: View {
     func closePicker() {
         guard picking else { return }
         picking = false
-        focus = .queue
+        // Once the picker's field has gone, or the keyboard goes with it.
+        DispatchQueue.main.async { focus = .queue }
     }
 
     func pick(_ o: Option) {
