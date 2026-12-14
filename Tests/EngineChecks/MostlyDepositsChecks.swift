@@ -68,4 +68,19 @@ struct MostlyDepositsChecks {
         _ = try answered.importStatement(text, fileName: "visa.csv", today: today, positiveIsMoneyIn: false)
         expect(amounts(answered, card) == [-8_000, -6_000, 50_000], "\(amounts(answered, card))")
     }
+
+    /// Two equal amounts on one day whose balance falls: read oldest first they're withdrawals, newest first deposits.
+    /// The balance fits both, so it settles nothing, and the import asks.
+    func balanceThatFitsBothWaysAsks() throws {
+        let (d, _, _) = household()
+        let text = """
+        Date,Description,Amount,Balance,Account
+        2026-11-02,TRANSFER,500.00,900.00,000-4441
+        2026-11-02,TRANSFER,500.00,400.00,000-4441
+
+        """
+        var asked = d
+        do { _ = try asked.importStatement(text, fileName: "savings.csv", today: today); expect(false, "read") }
+        catch ImportError.whichWayIn {} catch { expect(false, "\(error)") }
+    }
 }

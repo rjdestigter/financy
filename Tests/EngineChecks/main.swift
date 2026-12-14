@@ -152,6 +152,7 @@ run("ImportAfterSetupChecks.unsureLayoutIsRefused") { try ImportAfterSetupChecks
 run("MostlyDepositsChecks.balanceSettlesTheSign") { try MostlyDepositsChecks().balanceSettlesTheSign() }
 run("MostlyDepositsChecks.withoutABalanceItAsks") { try MostlyDepositsChecks().withoutABalanceItAsks() }
 run("MostlyDepositsChecks.cardFileIsNotSettledByItsBalance") { try MostlyDepositsChecks().cardFileIsNotSettledByItsBalance() }
+run("MostlyDepositsChecks.balanceThatFitsBothWaysAsks") { try MostlyDepositsChecks().balanceThatFitsBothWaysAsks() }
 run("ImportAfterSetupChecks.fileNameSaysTheKind") { try ImportAfterSetupChecks().fileNameSaysTheKind() }
 run("ImportAfterSetupChecks.secondAccountWithTheSameHeadings") { try ImportAfterSetupChecks().secondAccountWithTheSameHeadings() }
 run("ImportAfterSetupChecks.secondAccountFillsAnEmptyOne") { try ImportAfterSetupChecks().secondAccountFillsAnEmptyOne() }
