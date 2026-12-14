@@ -45,7 +45,8 @@ extension AssistantTools {
 extension AppData {
     static func cents(_ v: Any?) -> Cents? {
         // Past `Money.largestDollars` it isn't a figure the app can hold, so it's refused like one that isn't a number.
-        if let n = v as? NSNumber { return Money.cents(checking: n.doubleValue) }
+        // JSON's true and false arrive as numbers too; they aren't a figure.
+        if let n = v as? NSNumber { return String(cString: n.objCType) == "c" ? nil : Money.cents(checking: n.doubleValue) }
         if let s = v as? String, let d = Double(s.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "$", with: "")) {
             return Money.cents(checking: d)
         }

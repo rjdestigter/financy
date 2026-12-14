@@ -45,6 +45,24 @@ extension AppData {
         return t.isEmpty ? nil : t
     }
 
+    /// A yes or no an assistant may leave out: nil when absent or null, refused unless it's JSON's true or false (whose
+    /// numbers carry the "c" type), so 1, 0 or "yes" are never taken for one.
+    static func assistantFlag(_ value: Any?, _ field: String) throws -> Bool? {
+        guard let value, !(value is NSNull) else { return nil }
+        guard let n = value as? NSNumber, String(cString: n.objCType) == "c" else { throw AssistantError("`\(field)` should be true or false.") }
+        return n.boolValue
+    }
+
+    /// A note an assistant gives: the app's own note for entries it records by itself is refused, as it lets a pay
+    /// statement change the amount.
+    static func assistantNote(_ value: Any?) throws -> String? {
+        let note = try assistantText(value, "note")
+        guard note?.caseInsensitiveCompare(Manual.automaticMemo) != .orderedSame else {
+            throw AssistantError("`note` “\(Manual.automaticMemo)” is kept for what the app records by itself. Use other words, or leave it out.")
+        }
+        return note
+    }
+
     /// A category an assistant names, which the app has and hasn't archived.
     func assistantCategory(_ value: Any?, _ field: String) throws -> UUID? {
         guard let text = try AppData.assistantText(value, field) else { return nil }
@@ -99,7 +117,7 @@ extension AppData {
             throw AssistantError("The lines add up to \(Money.format(split)), more than the \(Money.format(amount)) amount. Nothing was changed.")
         }
         let signed = kind == .income ? amount : -amount
-        if args["again"] as? Bool != true,
+        if try AppData.assistantFlag(args["again"], "again") != true,
            let same = transactions.first(where: { $0.accountID == account.id && $0.date == date && $0.amount == signed }) {
             // Which one it is, only to an assistant that may read the user's transactions.
             let which = settings.claudeReads == true ? " (“\(same.payee)”, id \(same.id.uuidString))" : ""
@@ -107,7 +125,7 @@ extension AppData {
         }
 
         let entry = Manual.Entry(kind: kind, accountID: account.id, toAccountID: to?.id, amount: amount, date: date,
-                                 payee: try text("payee"), categoryID: category, memo: try text("note"), lines: lines)
+                                 payee: try text("payee"), categoryID: category, memo: try AppData.assistantNote(args["note"]) ?? "", lines: lines)
         let ids = Manual.save(entry, from: nil, in: &self)
         guard let t = transactions.first(where: { $0.id == ids.first }) else { throw AssistantError("It couldn't be recorded. Nothing was changed.") }
         let move = assistantMove(signed, account.id, to: to?.id)
