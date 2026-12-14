@@ -688,9 +688,10 @@ struct BudgetView: View {
                 Spacer(minLength: 0)
             }
             .frame(width: BudgetColumns.bar + 16 + BudgetColumns.first)
-            Text(Money.format(-(n.ownSpent + n.ownScheduled), decimals: false)).font(Typo.body).monospacedDigit()
+            // Only what's spent: the detail line says what's to come, which comes off what's left too.
+            Text(Money.format(-n.ownSpent, decimals: false)).font(Typo.body).monospacedDigit()
                 .foregroundStyle(Palette.mute).frame(width: BudgetColumns.second, alignment: .trailing)
-                .accessibilityLabel("Spent \(dollars(n.ownSpent + n.ownScheduled))")
+                .accessibilityLabel("Spent \(dollars(n.ownSpent))")
         }
         .frame(minHeight: 46)
     }
