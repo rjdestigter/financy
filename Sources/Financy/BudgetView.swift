@@ -101,6 +101,10 @@ struct BudgetView: View {
             }
         }
         .onAppear {
+            if let m = store.budgetMonth {
+                store.budgetMonth = nil
+                monthOffset = (m.year - store.today.year) * 12 + (m.month - store.today.month)
+            }
             // The first-run setup was left with Build my budget.
             guard store.buildBudget else { return }
             store.buildBudget = false
