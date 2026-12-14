@@ -841,6 +841,8 @@ run("PlanPlayChecks.answerRestInTheScenarioOnScreen") { PlanPlayChecks().answerR
 run("PlanPlayChecks.removedTransfersLoseTheirMatches") { PlanPlayChecks().removedTransfersLoseTheirMatches() }
 run("PlanPlayChecks.removingTransfersKeepsEveryPayment") { PlanPlayChecks().removingTransfersKeepsEveryPayment() }
 run("PlanPlayChecks.knownDifferenceStartOverTakesYourAsNeededTransfer") { PlanPlayChecks().knownDifferenceStartOverTakesYourAsNeededTransfer() }
+run("PayDayRuleChecks.sharedRuleAgreesWithTheOldPlaces") { PayDayRuleChecks().sharedRuleAgreesWithTheOldPlaces() }
+run("PayDayRuleChecks.windowEdge") { PayDayRuleChecks().windowEdge() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }
