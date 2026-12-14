@@ -43,6 +43,13 @@ struct OverviewView: View {
                 Page {
                     NextStepsCard()
                     noChequing.padding(.top, 24)
+                    StatementsList(title: "Statements").frame(maxWidth: 420)
+                }
+            } else if !store.freshness.isEmpty {
+                // Savings, cards or loans without a chequing account still show how far their statements go.
+                Page {
+                    noChequing.padding(.top, 24)
+                    StatementsList(title: "Statements").frame(maxWidth: 420)
                 }
             } else {
                 noChequing
