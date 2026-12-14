@@ -1,0 +1,136 @@
+---
+title: Scheduled
+description: Pay, bills, transfers and one-time items, and how spending estimates work with your budget.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+<p class="tldr">Scheduled holds <strong>everything that's coming</strong>: pay, bills, transfers and one-time items. Your forecast is built from it.</p>
+
+![The Scheduled screen: income and bills with the selected item's details](../../assets/screens/scheduled.jpg)
+
+## Each item has an amount, account, category and repeat
+
+Every item on Scheduled has:
+
+- its amount,
+- the account it's paid into or out of,
+- its category,
+- how often it repeats.
+
+The screen also shows monthly totals in and out.
+
+## Dates move off weekends and holidays
+
+Dates move off weekends and your province's holidays, the way banks and payroll move them. A business day is a
+weekday that isn't a holiday.
+
+You choose where each date moves: to the business day before, or the business day after.
+
+## Spending estimates give way to your budget
+
+A **spending estimate** is a rough monthly amount for spending that changes, such as $650 for groceries. Estimates
+are kept apart from fixed bills.
+
+Once you plan day-to-day spending on the Budget, the forecast spends your plan instead. It spends it a week at a
+time. On Cash flow and the Calendar it shows as **Budget: day to day**, so it isn't taken for the estimate.
+
+| When | The forecast spends |
+| --- | --- |
+| You haven't planned day-to-day spending | The estimate |
+| Your plans add up to less than the estimate | Your plans, plus the rest of the estimate as "Not planned yet" |
+| Your plans add up to the estimate | Your plans |
+| A month has no plan of its own | The estimate |
+| You plan a month at nothing | Nothing |
+
+Plan $20 of a $650-a-month estimate, say, and the other $630 is still counted.
+
+<Aside type="tip" title="Lower or pause the estimate once your plans cover it">
+	When your plans are the whole story, lower or pause the estimate.
+</Aside>
+
+### Estimates your plans stand in for
+
+Your plans stand in only for estimates that:
+
+- repeat,
+- are running today, and
+- have no category, or a day-to-day one.
+
+## Spending counted on top of your budget
+
+Once you've planned day-to-day spending, Financy looks at your other repeating expenses. Some look like everyday
+spending: ticked as an estimate, or with no category or a day-to-day one.
+
+Each of those says why it's still counted on top of your budget, that is, as well as your plans:
+
+<p class="example">Counted on top of your budget: filed under Phone, a bill</p>
+
+<p class="example">Counted on top of your budget: starts Dec 14</p>
+
+| When you click | What happens |
+| --- | --- |
+| **Let the Budget Plan This** | It does whichever the item needs: ticks it as an estimate, starts it today, or files it under a day-to-day category you pick. The forecast leaves it out at once. |
+| **Keep Both** | The forecast keeps counting the item, and Financy stops asking. |
+
+A payment filed under a day-to-day plan is spent out of that plan first. So it's only pointed out when it comes to
+more than the plan by itself.
+
+### Get asked again after Keep Both
+
+<Steps>
+
+1. Select the item on Scheduled.
+2. Untick "Count it on top of my budget without asking".
+
+</Steps>
+
+## Bills that change each time
+
+A bill that isn't the same each time, such as hydro, is still a bill. To let a payment near its amount still match:
+
+<Steps>
+
+1. Select the bill.
+2. Tick **This is about what it comes to**.
+
+</Steps>
+
+Now a payment near its amount on your statement still matches the bill. Bills found in your downloads have it ticked
+for you.
+
+## Record payments automatically
+
+**Record it automatically when it's due** records a payment on its date. Use it for amounts that don't change.
+
+If Financy wasn't open that day, it records everything that came due when it next opens. Each goes on its own date,
+and Financy says so.
+
+## Change an item's day after it's paid
+
+Change an item's day after this month's payment has gone through, and that payment stays paid. The banner says so,
+with Undo:
+
+<p class="example">December's payment stays paid: the one recorded for Dec 1, 2026 now counts for Dec 5, 2026.</p>
+
+The forecast doesn't expect that payment again.
+
+The same goes when one of these moves an item's date:
+
+- a change to your province,
+- a change to a holiday's boxes in Settings.
+
+That can happen to an item paid on the last business day. Settings says what moved, with Undo.
+
+## Delete, pause or end an item
+
+Matched transactions are the ones from your statements that are linked to an item as its payments.
+
+| When you | Its matched transactions |
+| --- | --- |
+| Delete an item | Stay, with their amounts and categories, but aren't linked to it any more. They're free for another item to match, or to be found as a regular item again. The banner has Undo. |
+| Pause or end an item | Stay linked to it |
+
+## Pay from the Pay screen shows its next deposit
+
+Pay you worked out on the [Pay screen](/financy/bills-and-pay/#pay-shows-each-pay-statement-and-the-pays-to-come) shows what its next deposit will be.
