@@ -26,7 +26,7 @@ public struct Day: Hashable, Comparable, Codable, Sendable, CustomStringConverti
         let (y, m, d) = ymd
         let total = y * 12 + (m - 1) + n
         let ny = Int(floor(Double(total) / 12)), nm = total - ny * 12 + 1
-        return Day(ny, nm, min(d, Day.daysIn(ny, nm)))
+        return Day.clamped(year: ny, month: nm, day: d)
     }
     public func days(until other: Day) -> Int { other.serial - serial }
 
