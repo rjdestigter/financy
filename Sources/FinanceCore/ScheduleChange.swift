@@ -226,3 +226,23 @@ public extension SettledMove {
         }
     }
 }
+
+public extension RecurringRule {
+    /// After a new amount: a yearly rise counts from the day it starts, since the new amount is in that day's dollars.
+    mutating func restartRise(on day: Day) {
+        if rises != nil { rises?.from = day }
+    }
+
+    /// A new amount each time from `day` on, as a dated step after the amounts before it; from its start on, it
+    /// replaces the amount outright. Nil when the amount is set by month of the year, which has no one amount to follow.
+    func amount(_ cents: Cents, from day: Day) -> AmountRule? {
+        let before: [AmountStep]
+        switch amount {
+        case .fixed(let old): before = [AmountStep(from: schedule.start, amount: old)]
+        case .steps(let ss): before = ss
+        case .seasonal: return nil
+        }
+        let kept = before.filter { $0.from < day }.sorted { $0.from < $1.from }
+        return kept.isEmpty ? .fixed(cents) : .steps(kept + [AmountStep(from: day, amount: cents)])
+    }
+}
