@@ -98,6 +98,7 @@ extension AppData {
             if renewal != was.renewalDate { mortgage!.renewalDate = renewal; changes.append("renews \(renewal.medium)") }
         }
         if let limit, limit != was.prepaymentLimitPerYear { mortgage!.prepaymentLimitPerYear = limit; changes.append("prepayment limit \(Money.format(limit)) a year") }
+        var setFrom: Day?
         if let payment {
             let from = try paymentFrom ?? nextMortgagePayment(onOrAfter: today)
             guard from >= start else {
@@ -105,6 +106,7 @@ extension AppData {
             }
             let taxPart = tax ?? mortgage!.payment(on: from)?.taxPortion ?? 0
             guard taxPart < payment else { throw AssistantError("The payment is less than its property tax part; give `propertyTax` too.") }
+            setFrom = from
             let same = mortgage!.payments.first { $0.from == from }
             if same?.amount != payment || same?.taxPortion != taxPart {
                 setMortgagePayment(payment, taxPortion: taxPart, from: from)
@@ -121,7 +123,10 @@ extension AppData {
            let short = m.paymentsInForce.first(where: { $0.amount - $0.taxPortion <= interest }) {
             // The interest is told only when it comes from a balance the assistant sent.
             let figure = balance != nil ? ": each payment has about \(Money.format(interest)) of interest in it" : ""
-            throw AssistantError("It doesn't work out\(figure), and the payment of \(Money.format(short.amount)) from \(short.from.medium) doesn't cover it, so nothing would be paid off. Check the rate, the balance and the payment.")
+            // A payment the app holds is named only when reading is on, or when it's the one just sent.
+            let named = settings.claudeReads == true || (short.from == setFrom && short.amount == payment)
+            let which = named ? "the payment of \(Money.format(short.amount)) from \(short.from.medium)" : "a regular payment the app has"
+            throw AssistantError("It doesn't work out\(figure), and \(which) doesn't cover it, so nothing would be paid off. Check the rate, the balance and the payment.")
         }
         guard !changes.isEmpty else { return AssistantResult(text: "The mortgage already is as asked. Nothing changed.") }
         let list = changes.joined(separator: ", ")

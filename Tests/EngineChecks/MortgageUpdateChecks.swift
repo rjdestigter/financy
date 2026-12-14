@@ -71,13 +71,18 @@ struct MortgageUpdateChecks {
     }
 
     /// A payment that doesn't cover its interest is refused. With a balance it sent, the interest is told; with only a
-    /// payment, it isn't, as it would give away the balance the app holds.
+    /// payment, it isn't, as it would give away the balance the app holds. The app's own payment is named with reading on.
     func interestGuard() throws {
         let d = allowed()
         let only = refusal(d, ["payment": 500.0]) ?? "went through"
         expect(only.contains("doesn't cover it") && !only.contains("of interest in it") && only.contains("Nothing was changed"), only)
-        let withBalance = refusal(d, ["balance": 900_000.0, "asOf": "2026-12-05", "rate": 4.29]) ?? "went through"
-        expect(withBalance.contains("of interest in it") && withBalance.contains("$2,148.60"), withBalance)
+        let args: [String: Any] = ["balance": 900_000.0, "asOf": "2026-12-05", "rate": 4.29]
+        let withBalance = refusal(d, args) ?? "went through"
+        expect(withBalance.contains("of interest in it") && withBalance.contains("a regular payment the app has") && !withBalance.contains("$2,148.60"), withBalance)
+        var reading = d
+        reading.settings.claudeReads = true
+        let told = refusal(reading, args) ?? "went through"
+        expect(told.contains("$2,148.60"), told)
     }
 
     /// Undo puts the data back as it was.
