@@ -32,7 +32,7 @@ public extension AppData {
         guard place.doubts.isEmpty else { throw ImportError.unsure(place.doubts) }
         // A file with no headings and no account in it goes to the account it's more of as it did before setup
         // compared files (`accountForUnnamed`, in `makeFirstAccounts`), which reads the reader's own stand-in name.
-        let read = place.isUnnamed ? try BankFormats.read(text, accounts: accounts).rows : place.rows
+        let read = place.isUnnamed ? place.asRead : place.rows
         guard !read.isEmpty else { throw ImportError.empty }
         var (rows, made, _) = try makeFirstAccounts(for: read, today: today)
         if let layout = place.layout {

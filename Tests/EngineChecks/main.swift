@@ -846,6 +846,14 @@ run("PlanPlayChecks.answerRestInTheScenarioOnScreen") { PlanPlayChecks().answerR
 run("PlanPlayChecks.removedTransfersLoseTheirMatches") { PlanPlayChecks().removedTransfersLoseTheirMatches() }
 run("PlanPlayChecks.removingTransfersKeepsEveryPayment") { PlanPlayChecks().removingTransfersKeepsEveryPayment() }
 run("PlanPlayChecks.knownDifferenceStartOverTakesYourAsNeededTransfer") { PlanPlayChecks().knownDifferenceStartOverTakesYourAsNeededTransfer() }
+run("PayDayRuleChecks.sharedRuleAgreesWithTheOldPlaces") { PayDayRuleChecks().sharedRuleAgreesWithTheOldPlaces() }
+run("PayDayRuleChecks.windowEdge") { PayDayRuleChecks().windowEdge() }
+run("ReadOnceChecks.placementGivesWhatTheReaderGave") { try ReadOnceChecks().placementGivesWhatTheReaderGave() }
+run("ReadOnceChecks.moneyCellsAsBefore") { ReadOnceChecks().moneyCellsAsBefore() }
+run("BillRuleChecks.taxRateAsBefore") { BillRuleChecks().taxRateAsBefore() }
+run("BillRuleChecks.reviewAsBefore") { BillRuleChecks().reviewAsBefore() }
+run("BillRuleChecks.sameUseAsBefore") { try BillRuleChecks().sameUseAsBefore() }
+run("BillRuleChecks.rematchReachAsBefore") { BillRuleChecks().rematchReachAsBefore() }
 run("TermBillChecks.yearlyBillerFromAFirstBill") { try TermBillChecks().yearlyBillerFromAFirstBill() }
 run("TermBillChecks.renewalMovesTheDueDateAYear") { try TermBillChecks().renewalMovesTheDueDateAYear() }
 run("TermBillChecks.monthlyBillerAsBefore") { try TermBillChecks().monthlyBillerAsBefore() }

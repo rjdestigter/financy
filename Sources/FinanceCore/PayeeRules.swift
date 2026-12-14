@@ -15,7 +15,7 @@ extension PayeeRule {
 
 extension Transaction {
     /// Off Needs a category once it's filed, by a category or by lines that each have one.
-    mutating func stopReviewIfFiled() { needsReview = needsReview && !isFiled }
+    public mutating func stopReviewIfFiled() { needsReview = needsReview && !isFiled }
 }
 
 extension AppData {

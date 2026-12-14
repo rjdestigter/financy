@@ -395,7 +395,7 @@ extension AppData {
             let s = splitter.split(nominal: t.fulfills!, turn: turns[t.fulfills!]!, amount: -t.amount, paid: t.date)
             transactions[i].lines = mortgageLines(s)
             if transactions[i].categoryID == nil { transactions[i].categoryID = categoryID(role: .mortgage) }
-            transactions[i].needsReview = transactions[i].needsReview && !transactions[i].isFiled
+            transactions[i].stopReviewIfFiled()
         }
     }
 

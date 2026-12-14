@@ -327,9 +327,8 @@ extension RecurringRule {
                 // yet, the line counts as taxed, as most such fees on a utility bill are. A tax on one meter's lines takes
                 // them in too when there's only that meter.
                 let oneOff = l.meterID != nil && t.meters.count > 1 ? 0 : latest.lines.filter { $0.billLineID == nil }.reduce(0) { $0 + $1.amount }
-                let rates = [rate(base), oneOff == 0 ? nil : rate(base + oneOff)].compactMap { $0 }
-                let was = l.rate
-                if let r = was > 0 ? rates.min(by: { abs($0 - was) < abs($1 - was) }) : rates.last { t.lines[i].rate = r }
+                let alone = rate(base), withOneOff = oneOff == 0 ? nil : rate(base + oneOff)
+                if let r = BillTemplate.taxRate(was: l.rate, alone: alone, withOneOff: withOneOff) { t.lines[i].rate = r }
             }
         }
         return t
@@ -348,7 +347,20 @@ extension RecurringRule {
     }
 }
 
+extension BillTemplate {
+    /// A tax line's rate from a bill: of the rate over the template's lines `alone` and the rate `withOneOff` lines
+    /// added, the one nearer the rate it `was`, `alone` on a tie. With no rate yet, the one-off lines count as taxed.
+    public static func taxRate(was: Double, alone: Double?, withOneOff: Double?) -> Double? {
+        guard was > 0 else { return withOneOff ?? alone }
+        return [alone, withOneOff].compactMap { $0 }.min { abs($0 - was) < abs($1 - was) }
+    }
+}
+
 extension AppData {
+    /// How far from its due day a statement payment is tried again once the bill is in: wider than the import's own
+    /// window, so no payment `Importer.match` would give that day is left out.
+    public static let rematchReach = ProjectionEngine.matchWindowDays + 10
+
     /// Refits every bill template set to follow its bills.
     public mutating func refreshBillEstimates() {
         let years = rules.flatMap { ($0.bills ?? []).map(\.date.year) }
@@ -449,7 +461,7 @@ extension AppData {
     /// A payment from a statement near the payment due on `nominal` that nothing is matched to and you haven't split,
     /// which the import's matching (`Importer.match`) now gives to that payment, the nearest first.
     func unmatchedPayment(of r: RecurringRule, due nominal: Day, calendar cal: BusinessCalendar) -> Int? {
-        let reach = ProjectionEngine.matchWindowDays + 10
+        let reach = Self.rematchReach
         let near = transactions.indices.filter { i in
             let t = transactions[i]
             return t.accountID == r.accountID && t.ruleID == nil && !t.isTransfer && !t.isManual && !t.isSplit

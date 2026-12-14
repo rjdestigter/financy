@@ -129,6 +129,11 @@ public struct PayStatement: Codable, Hashable, Sendable, Identifiable {
     var hasOneTimePay: Bool { items.contains { $0.isOneTimePay && $0.amount != 0 } }
     /// Only a bonus or back pay: it says nothing about a regular pay.
     var isOnlyOneTime: Bool { gross > 0 && regularGross == 0 }
+    /// Whether it can be a pay day's: one with only a bonus or back pay never is, as that day's regular pay is still to come.
+    public var isForAPayDay: Bool { !isOnlyOneTime }
+    /// How many days a statement's pay date can be from its pay day or deposit: a pay moved off a weekend or holiday.
+    public static let nearDays = 4
+    func isNear(_ d: Day) -> Bool { abs(payDate.days(until: d)) <= Self.nearDays }
     public var deductions: Cents { items.filter(\.kind.isDeduction).reduce(0) { $0 + $1.amount } }
     public var benefits: Cents { total(.benefit) }
     /// Gross less everything taken off: what should have been deposited.
@@ -293,7 +298,21 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
     /// The statement for a pay day: on it, or within a few days (a pay moved off a weekend). `taken` are other pay
     /// days' already.
     public func statement(near d: Day, except taken: Set<UUID> = []) -> PayStatement? {
-        statements.filter { !taken.contains($0.id) && abs($0.payDate.days(until: d)) <= 4 }.min { abs($0.payDate.days(until: d)) < abs($1.payDate.days(until: d)) }
+        nearest(to: d) { !taken.contains($0.id) }
+    }
+
+    /// The statement for a pay day as `statement(near:)` gives it, never one that can't be a pay day's (`isForAPayDay`).
+    public func payDayStatement(near d: Day, except taken: Set<UUID> = []) -> PayStatement? {
+        nearest(to: d) { $0.isForAPayDay && !taken.contains($0.id) }
+    }
+
+    /// A statement that can't be a pay day's, deposited at its net near this day: that deposit is no pay day's either.
+    public func notAPayDays(_ net: Cents, near d: Day) -> PayStatement? {
+        statements.first { $0.net == net && $0.isNear(d) && !$0.isForAPayDay }
+    }
+
+    private func nearest(to d: Day, where keep: (PayStatement) -> Bool) -> PayStatement? {
+        statements.filter { $0.isNear(d) && keep($0) }.min { abs($0.payDate.days(until: d)) < abs($1.payDate.days(until: d)) }
     }
 
     /// Learns the salary and RRSP rates from the newest statement with regular pay. A bonus or back pay isn't part of
@@ -1009,12 +1028,9 @@ public enum PayrollEngine {
         let firstYear = p.statements.map(\.payDate.year).min() ?? schedule.start.year
         // Which statement is which pay day's comes first, so the ones left over are known.
         var days: [(date: Day, nominal: Day?, statement: PayStatement?)] = []
-        // One with only a bonus or back pay is never a pay day's, even a few days from one: that pay day's regular pay
-        // is still to come (#203).
-        let oneTime = Set(p.statements.filter(\.isOnlyOneTime).map(\.id))
         var used = Set<UUID>()
         for o in schedule.occurrences(from: Day(firstYear, 1, 1), through: through, calendar: cal) {
-            let s = p.statement(near: o.actual, except: used.union(oneTime))
+            let s = p.payDayStatement(near: o.actual, except: used)
             if let s { used.insert(s.id) }
             days.append((s?.payDate ?? o.actual, o.nominal, s))
         }
@@ -1209,26 +1225,24 @@ extension AppData {
 
     mutating func applyPayStatements(_ p: PayrollProfile) {
         guard let r = rule(p.ruleID), !p.statements.isEmpty else { return }
-        lazy var oneTime = Set(p.statements.filter(\.isOnlyOneTime).map(\.id))
         for i in transactions.indices {
             let t = transactions[i]
             guard t.amount > 0, t.accountID == r.accountID, t.ruleID == r.id || t.ruleID == nil, isPayLines(t.lines) else { continue }
-            // A deposit the app recorded from the forecast takes the statement's amount. It's a pay day's, so never a
-            // bonus or back pay paid on its own (#203).
+            // A deposit the app recorded from the forecast takes the statement's amount. It's a pay day's.
             let estimated = t.isManual && t.ruleID == r.id && t.memo == "Recorded automatically"
-            guard let s = p.statement(near: t.date, except: estimated ? oneTime : []), s.net == t.amount || estimated else { continue }
+            guard let s = estimated ? p.payDayStatement(near: t.date) : p.statement(near: t.date),
+                  s.net == t.amount || estimated else { continue }
             transactions[i].amount = s.net
             transactions[i].lines = payLines(s)
             if transactions[i].categoryID == nil { transactions[i].categoryID = categoryID(role: .salary) ?? r.categoryID }
             if t.ruleID == nil {
                 transactions[i].ruleID = r.id
-                // A bonus or back pay paid on its own is no pay day's (`PayrollEngine.pays`): its deposit leaves the
-                // nearest pay day for that day's regular pay (#203).
-                if !s.isOnlyOneTime { transactions[i].fulfills = r.schedule.occurrences(from: s.payDate.adding(days: -7), through: s.payDate.adding(days: 7),
+                // A deposit of a statement that's no pay day's leaves the nearest pay day for that day's regular pay.
+                if s.isForAPayDay { transactions[i].fulfills = r.schedule.occurrences(from: s.payDate.adding(days: -7), through: s.payDate.adding(days: 7),
                                                                   calendar: BusinessCalendar(years: (s.payDate.year - 1)...(s.payDate.year + 1), settings: settings))
                     .min { abs($0.actual.days(until: s.payDate)) < abs($1.actual.days(until: s.payDate)) }?.nominal }
             }
-            transactions[i].needsReview = transactions[i].needsReview && !transactions[i].isFiled
+            transactions[i].stopReviewIfFiled()
         }
     }
 
