@@ -188,6 +188,15 @@ it. When what's meant isn't clear
   lines adding up to more than the amount, and the same amount already recorded on that account that day unless
   `again` is true; that refusal names the one already there only with reading on
   (`Sources/FinanceCore/AssistantRecord.swift`).
+- `update_mortgage`: changes the mortgage `set_up_mortgage` made, as the Mortgage screen does (`setMortgageBalance`,
+  `setMortgagePayment`, `saveMortgageExtra`): after a renewal, `rate` with the `balance` and `asOf` it starts from (the
+  app holds one rate), `termName` and `renewalDate`; a new `payment` from `paymentFrom` (the next payment day if left
+  out), with `propertyTax`; `prepaymentLimit`; and an `extra` schedule by name, added or changed in the fields given
+  (`enabled` false switches it off). A balance is held as of the payment day before it and its account shows the same.
+  Refused for no mortgage, a rate without its balance, an `asOf` after today or older than the balance the app has, a
+  rate outside 0.25–25%, a payment that doesn't cover its interest, a `paymentFrom` before the balance's date, changing
+  how often it's paid or the account it comes from, and deleting an extra. With reading off, the interest is told only
+  when the assistant sent the balance (`Sources/FinanceCore/AssistantMortgageUpdate.swift`).
 
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
 still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many. Once

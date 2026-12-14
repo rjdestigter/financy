@@ -886,6 +886,12 @@ run("RecordTransactionChecks.split") { try RecordTransactionChecks().split() }
 run("RecordTransactionChecks.againForASecond") { try RecordTransactionChecks().againForASecond() }
 run("RecordTransactionChecks.undoTakesItBack") { try RecordTransactionChecks().undoTakesItBack() }
 run("RecordTransactionChecks.refusals") { RecordTransactionChecks().refusals() }
+run("MortgageUpdateChecks.renewal") { try MortgageUpdateChecks().renewal() }
+run("MortgageUpdateChecks.newPayment") { try MortgageUpdateChecks().newPayment() }
+run("MortgageUpdateChecks.extras") { try MortgageUpdateChecks().extras() }
+run("MortgageUpdateChecks.interestGuard") { try MortgageUpdateChecks().interestGuard() }
+run("MortgageUpdateChecks.undoTakesItBack") { try MortgageUpdateChecks().undoTakesItBack() }
+run("MortgageUpdateChecks.refusals") { try MortgageUpdateChecks().refusals() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }

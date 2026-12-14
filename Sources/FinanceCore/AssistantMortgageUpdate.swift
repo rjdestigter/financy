@@ -1,0 +1,180 @@
+import Foundation
+
+// update_mortgage: after a renewal, a new payment or a decision to pay extra. It changes the mortgage set_up_mortgage
+// made, as the Mortgage screen does (`setMortgageBalance`, `setMortgagePayment`, `saveMortgageExtra`). The app holds
+// one rate, so a new one comes with the balance it starts from.
+
+extension AssistantTools {
+    nonisolated(unsafe) static let updateMortgageTool: [String: Any] = [
+        "name": "update_mortgage",
+        "description": "Changes the mortgage that's set up, as the app's Mortgage screen does: after a renewal (`rate` with the `balance` and `asOf` it starts from, `termName`, `renewalDate`), a new regular payment from a day on (`payment`, `paymentFrom`, `propertyTax`), the yearly prepayment limit, or an extra payment schedule (`extra`: adds one, or changes the one with that name; `enabled` false switches it off). How often the payment is made and the account it comes from stay as they are. Refused when a payment wouldn't cover its interest. \(undoAndSwitch)",
+        "inputSchema": ["type": "object",
+                        "properties": [
+                            "balance": ["type": "number", "description": "What's owed, dollars, as of `asOf`."],
+                            "asOf": ["type": "string", "description": "yyyy-mm-dd the balance is as of, today or earlier."],
+                            "rate": ["type": "number", "description": "Yearly rate in percent, 4.29 for 4.29%. Only with `balance` and `asOf`."],
+                            "termName": ["type": "string", "description": "e.g. \"5-year fixed\"."],
+                            "renewalDate": ["type": "string", "description": "yyyy-mm-dd the term ends."],
+                            "prepaymentLimit": ["type": "number", "description": "Dollars a year that can be paid extra without a penalty."],
+                            "payment": ["type": "number", "description": "The whole regular payment leaving the bank account, property tax included."],
+                            "paymentFrom": ["type": "string", "description": "yyyy-mm-dd of the first payment of that amount; the next payment day if left out."],
+                            "propertyTax": ["type": "number", "description": "With `payment`: the part of it that goes to property tax."],
+                            "extra": ["type": "object", "required": ["name"], "description": "An extra payment schedule, straight to principal.",
+                                      "properties": [
+                                        "name": ["type": "string"],
+                                        "amount": ["type": "number", "description": "Dollars each time; needed for a new one."],
+                                        "frequency": ["type": "string", "enum": ["once"] + scheduleFrequencies.map(\.rawValue)],
+                                        "startDate": ["type": "string", "description": "yyyy-mm-dd of the first one."],
+                                        "endDate": ["type": "string", "description": "yyyy-mm-dd of the last one."],
+                                        "enabled": ["type": "boolean", "description": "false switches it off; it isn't deleted."]]]]]
+    ]
+}
+
+extension AppData {
+    mutating func assistantUpdateMortgage(_ args: [String: Any], today: Day) throws -> AssistantResult {
+        // On a copy, so a refusal part way through leaves nothing changed.
+        var copy = self
+        do {
+            let r = try copy.updateMortgage(args, today: today)
+            self = copy
+            return r
+        } catch let e as AssistantError { throw e.nothingChanged }
+    }
+
+    private mutating func updateMortgage(_ args: [String: Any], today: Day) throws -> AssistantResult {
+        guard let was = mortgage else { throw AssistantError("No mortgage is set up yet; set_up_mortgage makes it from a statement.") }
+        if ["frequency", "paymentDate", "payFrom", "account"].contains(where: { args[$0] != nil }) {
+            throw AssistantError("How often the payment is made and the account it comes from stay as they are: the Mortgage screen doesn't change them either.")
+        }
+        if args["delete"] != nil || args["remove"] != nil {
+            throw AssistantError("An extra schedule isn't deleted here; give it `enabled` false to switch it off.")
+        }
+        let balance = try AppData.optionalCents(args["balance"], "balance")
+        let known = try AppData.assistantDay(args["asOf"], "asOf")
+        let percent = try AppData.assistantPercent(args["rate"], "rate")
+        guard (balance == nil) == (known == nil) else { throw AssistantError("`balance` and `asOf` go together: what's owed, and the day it's as of.") }
+        if let balance, balance <= 0 { throw AssistantError("`balance` should be dollars, more than zero.") }
+        if let known, known > today { throw AssistantError("`asOf` is after today; a new balance or rate is given once it's in force.") }
+        if percent != nil, balance == nil {
+            throw AssistantError("A new rate needs the `balance` and `asOf` it starts from: the app holds one rate, and it would otherwise apply to the past.")
+        }
+        if let percent, !ReadMortgage.ratePercents.contains(percent) {
+            throw AssistantError("A rate of \(percent)% doesn't look like a mortgage's. Give it in percent as printed: 4.29 for 4.29%.")
+        }
+        let termName = try AppData.assistantText(args["termName"], "termName")
+        let renewal = try AppData.assistantDay(args["renewalDate"], "renewalDate")
+        let limit = try AppData.optionalCents(args["prepaymentLimit"], "prepaymentLimit")
+        if let limit, limit < 0 { throw AssistantError("`prepaymentLimit` should be dollars, zero or more.") }
+        let payment = try AppData.optionalCents(args["payment"], "payment")
+        let paymentFrom = try AppData.assistantDay(args["paymentFrom"], "paymentFrom")
+        let tax = try AppData.optionalCents(args["propertyTax"], "propertyTax")
+        if payment == nil, paymentFrom != nil || tax != nil { throw AssistantError("`paymentFrom` and `propertyTax` go with `payment`.") }
+        if let payment, payment <= 0 { throw AssistantError("`payment` should be dollars, more than zero.") }
+        if let payment, let tax, tax < 0 || tax >= payment {
+            throw AssistantError("`propertyTax` is the part of each payment that goes to property tax: zero or more, and less than the payment.")
+        }
+
+        var changes: [String] = []
+        if let balance, let known {
+            if setMortgageBalance(balance, known: known)! < was.balanceDate {
+                throw AssistantError("The app has a newer balance than \(known.medium) already. Give one as of then or later.")
+            }
+            changes.append("balance \(Money.format(balance)) as of \(known.medium)")
+        }
+        if let percent, percent / 100 != was.annualRate {
+            mortgage!.annualRate = percent / 100
+            changes.append("rate \(percent)%")
+        }
+        let start = mortgage!.balanceDate
+        if let termName, termName != was.termName { mortgage!.termName = termName; changes.append("term “\(termName)”") }
+        if let renewal {
+            guard renewal > start else { throw AssistantError("`renewalDate` is the day the term ends, so it comes after the balance's date (\(start.medium)).") }
+            if renewal != was.renewalDate { mortgage!.renewalDate = renewal; changes.append("renews \(renewal.medium)") }
+        }
+        if let limit, limit != was.prepaymentLimitPerYear { mortgage!.prepaymentLimitPerYear = limit; changes.append("prepayment limit \(Money.format(limit)) a year") }
+        if let payment {
+            let from = try paymentFrom ?? nextMortgagePayment(onOrAfter: today)
+            guard from >= start else {
+                throw AssistantError("`paymentFrom` (\(from.medium)) is before the balance's date (\(start.medium)), which already counts every payment up to then.")
+            }
+            let taxPart = tax ?? mortgage!.payment(on: from)?.taxPortion ?? 0
+            guard taxPart < payment else { throw AssistantError("The payment is less than its property tax part; give `propertyTax` too.") }
+            let same = mortgage!.payments.first { $0.from == from }
+            if same?.amount != payment || same?.taxPortion != taxPart {
+                setMortgagePayment(payment, taxPortion: taxPart, from: from)
+                changes.append("payment \(Money.format(payment)) from \(from.medium)\(tax.map { " (property tax \(Money.format($0)))" } ?? "")")
+            }
+        }
+        if let given = args["extra"], !(given is NSNull) {
+            guard let extra = given as? [String: Any] else { throw AssistantError("`extra` should be an object with a `name`.") }
+            if let said = try updateExtra(extra, today: today) { changes.append(said) }
+        }
+
+        // A payment that doesn't cover its interest never pays anything off: a figure was misread.
+        if balance != nil || percent != nil || payment != nil, let m = mortgage, let interest = m.interestPerPayment,
+           let short = m.paymentsInForce.first(where: { $0.amount - $0.taxPortion <= interest }) {
+            // The interest is told only when it comes from a balance the assistant sent.
+            let figure = balance != nil ? ": each payment has about \(Money.format(interest)) of interest in it" : ""
+            throw AssistantError("It doesn't work out\(figure), and the payment of \(Money.format(short.amount)) from \(short.from.medium) doesn't cover it, so nothing would be paid off. Check the rate, the balance and the payment.")
+        }
+        guard !changes.isEmpty else { return AssistantResult(text: "The mortgage already is as asked. Nothing changed.") }
+        let list = changes.joined(separator: ", ")
+        return AssistantResult(text: "Changed the mortgage: \(list). The Mortgage screen and the forecast go by it now.", banner: "updated the mortgage: \(list).")
+    }
+
+    /// The first regular payment day on or after `day`.
+    private func nextMortgagePayment(onOrAfter day: Day) throws -> Day {
+        guard let s = mortgage?.paymentSchedule else { return day }
+        let calendar = BusinessCalendar(years: (day.year - 1)...(day.year + 1), settings: settings)
+        guard let next = s.occurrences(from: day, through: day.adding(months: 2), calendar: calendar).first else {
+            throw AssistantError("The payment has no day coming up to start from; give `paymentFrom`.")
+        }
+        return next.nominal
+    }
+
+    /// Adds the extra schedule, or changes the one with its name in what's given. Says what changed, or nil.
+    private mutating func updateExtra(_ e: [String: Any], today: Day) throws -> String? {
+        guard let name = try AppData.assistantText(e["name"], "extra.name") else { throw AssistantError("`extra` needs a `name`.") }
+        let same = mortgage!.extras.filter { $0.name.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(name) == .orderedSame }
+        guard same.count < 2 else { throw AssistantError("\(same.count) extra schedules are called “\(name)”. The user tells them apart on the Mortgage screen.") }
+        let amount = try AppData.optionalCents(e["amount"], "extra.amount")
+        if let amount, amount <= 0 { throw AssistantError("`extra.amount` should be dollars, more than zero.") }
+        let often = try AppData.assistantText(e["frequency"], "extra.frequency")?.lowercased()
+        let how = often.flatMap(HowOften.init(rawValue:))
+        if let often, often != "once", how.map(AssistantTools.scheduleFrequencies.contains) != true {
+            throw AssistantError("`extra.frequency` should be once or \(HowOften.list(AssistantTools.scheduleFrequencies)).")
+        }
+        let start = try AppData.assistantDay(e["startDate"], "extra.startDate")
+        let end = try AppData.assistantDay(e["endDate"], "extra.endDate")
+        let enabled = try AppData.assistantFlag(e["enabled"], "extra.enabled")
+
+        var plan: ExtraPaymentPlan
+        var said: [String] = []
+        if let found = same.first {
+            plan = found
+            if start != nil, often == nil { throw AssistantError("To change when “\(found.name)” is paid, give `frequency` with `startDate`.") }
+            if let often {
+                let first = start ?? found.schedule.start
+                plan.schedule.recurrence = often == "once" ? .once(first) : how!.recurrence(from: first)
+                plan.schedule.start = first
+                said.append("\(often) from \(first.medium)")
+            }
+        } else {
+            guard let amount else { throw AssistantError("A new extra schedule needs its `amount`.") }
+            let first = start ?? today.firstOfMonth.adding(months: 1).adding(days: ExtraPaymentPlan.usualDay - 1)
+            let recurrence: Recurrence = often == "once" ? .once(first) : (how ?? .monthly).recurrence(from: first)
+            plan = ExtraPaymentPlan(name: name, amount: .fixed(amount), schedule: Schedule(recurrence, shift: .before, start: first),
+                                    matchText: ExtraPaymentPlan.usualMatchText)
+            said.append("\(Money.format(amount)) \(often ?? "monthly") from \(first.medium)")
+        }
+        if let amount, plan.amount != .fixed(amount), same.first != nil { plan.amount = .fixed(amount); said.insert(Money.format(amount), at: 0) }
+        if let end {
+            guard end >= plan.schedule.start else { throw AssistantError("`extra.endDate` is before its start (\(plan.schedule.start.medium)).") }
+            if plan.schedule.end != .on(end) { plan.schedule.end = .on(end); said.append("until \(end.medium)") }
+        }
+        if let enabled, enabled != plan.enabled { plan.enabled = enabled; said.append(enabled ? "switched on" : "switched off") }
+        guard plan != same.first else { return nil }
+        saveMortgageExtra(plan)
+        return "\(same.isEmpty ? "new extra" : "extra") “\(plan.name)”: \(said.joined(separator: ", "))"
+    }
+}
