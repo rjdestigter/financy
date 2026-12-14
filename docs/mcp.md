@@ -180,6 +180,14 @@ it. When what's meant isn't clear
   and `matchText`, the words that match its bank transactions on import (the name, without). Refused when an item
   with that name is already scheduled, or the category is income for a payment or the other way round
   (`Sources/FinanceCore/AssistantSchedule.swift`).
+- `record_raise`: a raise at a job that no pay statement shows yet, the Pay screen's "Record a raise": `from` (the day
+  the new pay starts) with one of `gross` a pay, `annualSalary` (divided by the job's pays a year) or `percent` more
+  than the pay before (below zero for a cut). `job` names the employer when there's more than one. A raise already
+  recorded from that day is replaced, and the answer says so. `yearly` (percent, 0 for none) and `month` (1–12) set
+  the raise expected each year, alone or in the same call. With reading off, a `percent` raise's answer leaves out
+  the gross a pay, which would give away the pay before. Refused: a day a statement already covers, a gross of zero
+  or more than $10 million a pay, the gross of a bonus on a statement from that day, and removing a raise
+  (`Sources/FinanceCore/AssistantRaise.swift`).
 
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
 still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many. Once
