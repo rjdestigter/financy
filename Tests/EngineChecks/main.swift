@@ -854,7 +854,7 @@ run("PlanPlayChecks.pickingAppliesWhatWasPreviewed") { PlanPlayChecks().pickingA
 run("PlanPlayChecks.answerRestInTheScenarioOnScreen") { PlanPlayChecks().answerRestInTheScenarioOnScreen() }
 run("PlanPlayChecks.removedTransfersLoseTheirMatches") { PlanPlayChecks().removedTransfersLoseTheirMatches() }
 run("PlanPlayChecks.removingTransfersKeepsEveryPayment") { PlanPlayChecks().removingTransfersKeepsEveryPayment() }
-run("PlanPlayChecks.knownDifferenceStartOverTakesYourAsNeededTransfer") { PlanPlayChecks().knownDifferenceStartOverTakesYourAsNeededTransfer() }
+run("PlanPlayChecks.startOverKeepsYourAsNeededTransfer") { PlanPlayChecks().startOverKeepsYourAsNeededTransfer() }
 run("PayDayRuleChecks.sharedRuleAgreesWithTheOldPlaces") { PayDayRuleChecks().sharedRuleAgreesWithTheOldPlaces() }
 run("PayDayRuleChecks.windowEdge") { PayDayRuleChecks().windowEdge() }
 run("ReadOnceChecks.placementGivesWhatTheReaderGave") { try ReadOnceChecks().placementGivesWhatTheReaderGave() }
