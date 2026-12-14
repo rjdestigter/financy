@@ -137,9 +137,9 @@ struct PayView: View {
                     let before = i > 0 ? coming[i - 1] : thisYear.max { $0.payDate < $1.payDate }
                     payRow(row.pay, note: change(from: before, to: row.pay), opens: .forecast(row.day))
                     if open == .forecast(row.day), let story = store.data.payStory(of: p, scheduled: row.day) {
-                        // The limit is entered on Investments, which needs Wealthsimple, and only for this year.
+                        // The limit is entered below, in Tax for the year, and only for this year.
                         PayStubView(story: story, depositTo: store.data.account(rule?.accountID)?.name,
-                                    canEnterRoom: store.data.wealthsimple?.accounts.isEmpty == false && row.pay.payDate.year == today.year) { forecastMath(story) }
+                                    canEnterRoom: row.pay.payDate.year == today.year) { forecastMath(story) }
                     }
                 }
                 if rest > 0 {
@@ -493,6 +493,18 @@ struct PayView: View {
                       hint: ws == nil ? "Beyond payroll, made for this tax year (including the first 60 days of next year)." : "Beyond payroll and Wealthsimple deposits in \(e.year), including any made in the first 60 days of \(e.year + 1) for \(e.year).") {
                     CentsField(title: "RRSP on your own", cents: Binding(get: { store.data.payroll?.extraRRSP ?? 0 },
                                                                         set: { store.data.payroll?.extraRRSP = $0 }))
+                }
+                // Kept for this year only, as on Investments: next year's limit isn't known until this year's return.
+                if e.year == store.today.year {
+                    let year = store.today.year
+                    Field(label: "RRSP deduction limit for \(String(year))", hint: "On your notice of assessment for last year, and in CRA My Account.") {
+                        CentsField(title: "RRSP deduction limit", cents: Binding(
+                            get: { store.data.payroll?.rrspRoomYear == year ? (store.data.payroll?.rrspRoom ?? 0) : 0 },
+                            set: { v in
+                                store.data.payroll?.rrspRoom = v > 0 ? v : nil
+                                store.data.payroll?.rrspRoomYear = v > 0 ? year : nil
+                            }))
+                    }
                 }
             }
             .padding(.top, 14)

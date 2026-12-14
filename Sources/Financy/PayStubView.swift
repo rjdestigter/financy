@@ -8,7 +8,7 @@ struct PayStubView<Math: View>: View {
     let story: PayStory
     /// The account the pay is deposited to.
     var depositTo: String?
-    /// Whether an RRSP deduction limit for this pay's year can be entered (on Investments): then the slider says where.
+    /// Whether an RRSP deduction limit for this pay's year can be entered (on Pay, in Tax for the year): then the slider says where.
     var canEnterRoom = false
     @ViewBuilder var math: () -> Math
 
@@ -239,7 +239,7 @@ struct PayStubView<Math: View>: View {
     /// Where the slider's RRSP end comes from: the room you have left, or where to enter your limit to get it.
     func roomNote(_ year: String) -> String? {
         guard let left = story.rrspRoomLeft else {
-            return canEnterRoom ? "Enter your RRSP deduction limit under Investments and this stops at the room you have left." : nil
+            return canEnterRoom ? "Enter your RRSP deduction limit below, in Tax for the year, and this stops at the room you have left." : nil
         }
         if left < 0 { return "You've put \(Self.whole(-left)) more into your RRSP for \(year) than your room allows." }
         if left > story.moreRRSPRange { return "You have \(Self.whole(left)) of RRSP room left for \(year); this goes as far as your taxable income." }
