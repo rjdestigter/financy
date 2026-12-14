@@ -32,6 +32,7 @@ struct OverviewView: View {
                         ComingUp(mainAccount: acct.id).frame(maxWidth: .infinity)
                         VStack(alignment: .leading, spacing: Metrics.sectionGap) {
                             AtAGlance()
+                            StatementsList(title: "Statements")
                             BudgetGlance()
                         }
                         .frame(width: 300)
@@ -176,6 +177,7 @@ struct Hero: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("\(account.name), lowest balance in the next \(days) days")
                     .font(Typo.secondary).foregroundStyle(Palette.mute)
+                LateHeadlineNote(account: account)
                 if let low {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(Money.format(low.balance, decimals: false))
