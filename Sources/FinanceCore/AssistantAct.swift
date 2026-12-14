@@ -34,7 +34,7 @@ extension AssistantTools {
                             "due": ["type": "string", "description": "yyyy-mm-dd, the date it's expected, to pick another occurrence than the next."],
                             "restore": ["type": "boolean", "description": "Put a skipped occurrence back."]]]],
         ["name": "categorize_transaction",
-         "description": "Files a transaction that's already in the app under a category. Pick it out with `id` (from get_calendar, status recorded), or with `payee`, `date` and, if there's more than one that day, `amount`. `category` is a name or path from get_finance_context. A transaction split into lines (a receipt, a bill, a pay statement) or a move between accounts is left alone. Unless the user turned it off on Import, an imported one's payee also gets a rule, so the next import files it the same way; the answer says when. \(undoAndSwitch)",
+         "description": "Files a transaction that's already in the app under a category. Pick it out with `id` (from get_calendar, status recorded), or with `payee`, `date` and, if there's more than one that day, `amount`. `category` is a name or path from get_finance_context. A transaction split into lines (a receipt, a bill, a pay statement) or a move between accounts is left alone. Unless the user turned it off on Import, an imported one's payee also gets a rule, so the next import files it the same way, and others waiting for a category with exactly the same description are filed with it; the answer says when, and how many. \(undoAndSwitch)",
          "inputSchema": ["type": "object", "required": ["category"],
                          "properties": [
                             "id": ["type": "string", "description": "The movement's id from get_calendar."],
