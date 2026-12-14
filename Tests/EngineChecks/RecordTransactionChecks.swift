@@ -48,7 +48,8 @@ struct RecordTransactionChecks {
     }
 
     /// The gym's $64.99 paid on the Mastercard on 10 Dec, five days before it's due on the 15th: matched to Gym
-    /// membership as the sheet matches it, filed under its category, and off the forecast. The answer says so.
+    /// membership as the sheet matches it, filed under its category, and off the forecast. The answer says so, but not
+    /// for a category a waiting receipt gave it.
     func matchesScheduled() throws {
         var d = allowed()
         func gymDue(_ d: AppData) -> Bool {
@@ -61,6 +62,21 @@ struct RecordTransactionChecks {
         expect(t.ruleID == gym.id && t.fulfills == Day(2026, 12, 15) && t.categoryID == gym.categoryID && t.date == today, "\(t)")
         expect(!gymDue(d), "off the forecast")
         expect(r.text.contains("matched to Gym membership, expected Dec 15, 2026") && r.text.contains("category came from there"), r.text)
+        // Gym membership with no category, and a receipt waiting for the payment: the receipt files it, not the item.
+        var other = allowed()
+        guard let g = other.rules.firstIndex(where: { $0.name == "Gym membership" }) else { return expect(false, "the gym") }
+        let gymCategory = other.rules[g].categoryID, gymID = other.rules[g].id
+        other.rules[g].categoryID = nil
+        guard let fun = other.categories.first(where: { !$0.isIncome && $0.id != gymCategory && other.children(of: $0.id).isEmpty })?.id else {
+            return expect(false, "a category to file it under")
+        }
+        _ = other.addItem(name: "Day pass", categoryID: fun)
+        let receipt = Receipt(store: "Summit Fitness", date: today, lines: [ReceiptLine(text: "DAY PASS", name: "Day pass", amount: 64.99)], total: 64.99)
+        expect(other.addReceipt(receipt, fileName: "made-up.json") == .waiting, "the receipt waits")
+        let r2 = try call(&other, ["amount": 64.99, "account": "Cashback Mastercard", "payee": "Summit Fitness"])
+        let filed = other.transactions.last!
+        expect(filed.ruleID == gymID && filed.categoryID == fun && r2.text.contains("under \(other.path(of: fun))"), "\(filed)")
+        expect(!r2.text.contains("came from there"), r2.text)
     }
 
     /// $250.00 from chequing to savings: both sides, the money counted once, nothing filed, and the total across the

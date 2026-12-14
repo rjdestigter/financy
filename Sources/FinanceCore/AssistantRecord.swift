@@ -134,7 +134,8 @@ extension AppData {
         s += ". Its id is \(t.id.uuidString)."
         if let rule = t.ruleID, let nominal = t.fulfills, let name = Manual.fulfilsName(Manual.Fulfilment(key: rule, nominal: nominal), in: self) {
             s += " It was matched to \(name), expected \(nominal.medium), which is now off the forecast."
-            if category == nil, t.categoryID != nil { s += " Its category came from there." }
+            // Only when it's the scheduled item's: a waiting receipt can file one whose item has no category.
+            if category == nil, let c = t.categoryID, rules.first(where: { $0.id == rule })?.categoryID == c { s += " Its category came from there." }
         }
         // Counted as saved: the sheet's save splits one the app has lines for (a pay statement, a bill, a receipt).
         if let saved = t.lines, !saved.isEmpty {
