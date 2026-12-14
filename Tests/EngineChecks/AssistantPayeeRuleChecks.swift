@@ -85,6 +85,7 @@ struct AssistantPayeeRuleChecks {
             (["contains": ["bramble", 5], "category": "Food › Groceries"], "should be text, or a list of text"),
             (["contains": 42, "category": "Food › Groceries"], "should be text, or a list of text"),
             (["contains": ["bramble"], "transfer": "yes"], "should be true or false"),
+            (["contains": ["bramble"], "transfer": 1], "should be true or false"),
             (["contains": ["bramble"], "category": "Food › Groceries", "transfer": true], "not both"),
             (["contains": ["bramble"], "category": "Nothing like it"], "isn't a category the app has"),
             (["contains": ["bramble"], "category": "Food › Coffee"], "isn't a category the app has"),

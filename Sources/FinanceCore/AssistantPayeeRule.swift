@@ -28,14 +28,13 @@ extension AppData {
     private mutating func addPayeeRule(_ args: [String: Any]) throws -> AssistantResult {
         let raw = args["contains"]
         guard raw == nil || raw is NSNull || raw is String || raw is [String] else { throw AssistantError("`contains` should be text, or a list of text.") }
-        guard args["transfer"].map({ $0 is NSNull || $0 is Bool }) ?? true else { throw AssistantError("`transfer` should be true or false.") }
         let given: [String] = (raw as? [String]) ?? (raw as? String).map { [$0] } ?? []
         let texts = given.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
         guard !texts.isEmpty, texts.allSatisfy({ $0.count >= AssistantTools.shortestRuleText }) else {
             throw AssistantError("`contains` needs text of at least \(AssistantTools.shortestRuleText) letters each, e.g. [\"northside market\"].")
         }
         let words = Array(NSOrderedSet(array: texts)) as! [String]
-        let transfer = args["transfer"] as? Bool == true
+        let transfer = try AppData.assistantFlag(args["transfer"], "transfer") == true
         let category = try assistantCategory(args["category"], "category")
         guard (category != nil) != transfer else {
             throw AssistantError(transfer ? "Give `category` or `transfer`, not both." : "It needs a `category`, or `transfer` true for moves between the user's own accounts.")
