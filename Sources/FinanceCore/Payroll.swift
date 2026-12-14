@@ -308,11 +308,11 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
 
     /// A statement that can't be a pay day's, deposited at its net near this day: that deposit is no pay day's either.
     public func notAPayDays(_ net: Cents, near d: Day) -> PayStatement? {
-        statements.first { !$0.isForAPayDay && $0.net == net && $0.isNear(d) }
+        statements.first { $0.net == net && $0.isNear(d) && !$0.isForAPayDay }
     }
 
     private func nearest(to d: Day, where keep: (PayStatement) -> Bool) -> PayStatement? {
-        statements.filter { keep($0) && $0.isNear(d) }.min { abs($0.payDate.days(until: d)) < abs($1.payDate.days(until: d)) }
+        statements.filter { $0.isNear(d) && keep($0) }.min { abs($0.payDate.days(until: d)) < abs($1.payDate.days(until: d)) }
     }
 
     /// Learns the salary and RRSP rates from the newest statement with regular pay. A bonus or back pay isn't part of
