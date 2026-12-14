@@ -276,7 +276,7 @@ struct ReviewQueueView: View {
         let before = store.data
         var n = 0
         store.change { n = $0.addPayeeRule(rule) }
-        store.notify("Filed \(n) transaction\(n == 1 ? "" : "s") containing “\(rule.contains[0])”. Future imports follow the same rule; "
-                     + "you can change it under Rules.", undoingTo: before)
+        let filed = "Filed \(n) transaction\(n == 1 ? "" : "s") containing “\(rule.contains[0])”."
+        store.notify(filed + " Future imports follow the same rule; you can change it under Rules.", undoingTo: before)
     }
 }

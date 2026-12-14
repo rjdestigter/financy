@@ -31,7 +31,8 @@ enum TestKeys {
         if mainWindow != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + startSeconds) { press(keys) }
         } else if waited < Snapshot.giveUpSeconds {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Snapshot.pollSeconds) { waitForWindow(keys, waited: waited + Snapshot.pollSeconds) }
+            let poll = Snapshot.pollSeconds
+            DispatchQueue.main.asyncAfter(deadline: .now() + poll) { waitForWindow(keys, waited: waited + poll) }
         }
     }
 
