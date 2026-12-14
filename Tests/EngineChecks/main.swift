@@ -562,6 +562,8 @@ run("CardForecastChecks.creditsReduceWhatsPaid") { CardForecastChecks().creditsR
 run("CardForecastChecks.transferIntoACardIsACredit") { CardForecastChecks().transferIntoACardIsACredit() }
 run("CardForecastChecks.creditBeforeTheDueDateComesOffThatStatement") { CardForecastChecks().creditBeforeTheDueDateComesOffThatStatement() }
 run("CardForecastChecks.dueDateMovedBeforeTodayIsPaidToday") { CardForecastChecks().dueDateMovedBeforeTodayIsPaidToday() }
+run("CardForecastChecks.overdueStatementIsPaidToday") { CardForecastChecks().overdueStatementIsPaidToday() }
+run("CardForecastChecks.overduePaymentsAddUp") { CardForecastChecks().overduePaymentsAddUp() }
 run("ProfileTests.listCreateSwitchRemove") { ProfileTests().listCreateSwitchRemove() }
 run("ProfileTests.nothingOfYours") { ProfileTests().nothingOfYours() }
 run("ProfileTests.demoIsRealistic") { ProfileTests().demoIsRealistic() }
