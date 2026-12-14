@@ -42,7 +42,8 @@ struct ForecastStepChecks {
         expect(asYouGo.map(\.date) == [Day(2027, 5, 5), Day(2027, 5, 12), Day(2027, 6, 14), Day(2027, 7, 12)]
                && asYouGo.map(\.amount) == [-4_500, -30_000, -25_000, -25_000], "\(asYouGo.map { "\($0.date) \($0.amount)" })")
         // Money in balances out: paid = owed + bought − cash back, but for the last $50.00, with nothing after it.
-        let bought = moves.filter { $0.amount < 0 }.reduce(0) { $0 - $1.amount }, back = moves.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount }
+        let bought = moves.filter { $0.amount < 0 }.reduce(0) { $0 - $1.amount }
+        let back = moves.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount }
         expect(-asYouGo.reduce(0) { $0 + $1.amount } == 4_500 + bought - (back - 5_000), "conserved")
     }
 

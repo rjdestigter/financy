@@ -136,7 +136,8 @@ enum RuleForecast {
                     // Past the end: only counted toward the year's minimum.
                     let id = "\(r.id)|\(o.key)"
                     if amt > 0, !s.skips.fulfilled.contains(id), !s.skips.keys.contains(id) {
-                        later.append(LaterWithdrawal(from: r.accountID, to: r.direction == .transfer ? r.toAccountID : nil, on: o.actual, gross: amt))
+                        later.append(LaterWithdrawal(from: r.accountID, to: r.direction == .transfer ? r.toAccountID : nil,
+                                                     on: o.actual, gross: amt))
                     }
                     continue
                 }

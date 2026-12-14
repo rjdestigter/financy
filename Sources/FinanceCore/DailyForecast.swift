@@ -251,7 +251,9 @@ struct DailyForecast {
         // Transfers with no set amount, by the day each is due, and transfers of everything in an account.
         func dueDays(_ rule: RecurringRule) -> [Int: Day] {
             var days: [Int: Day] = [:]
-            for o in rule.schedule.occurrences(from: today, through: through, calendar: cal) { days[today.days(until: o.actual)] = o.nominal }
+            for o in rule.schedule.occurrences(from: today, through: through, calendar: cal) {
+                days[today.days(until: o.actual)] = o.nominal
+            }
             return days
         }
         var needs: [Need] = []
@@ -279,7 +281,9 @@ struct DailyForecast {
         // out, counting your own withdrawals, so the year's is out by December. It lands in the everyday account, like
         // other income.
         let minimums: [(k: Int, from: Int)] = plan.map { plan in
-            list.indices.compactMap { k in plan.firstMinimumYear(list[k].registration, owner: list[k].holder, today: today).map { (k, $0) } }
+            list.indices.compactMap { k in
+                plan.firstMinimumYear(list[k].registration, owner: list[k].holder, today: today).map { (k, $0) }
+            }
         } ?? []
         // A LIF's yearly maximum, from what's in it as each year starts (this year's from today).
         let maximums: [Int] = plan == nil ? [] : list.indices.filter { list[$0].registration?.hasMaximum == true }
@@ -359,7 +363,8 @@ struct DailyForecast {
                 made.append(ProjectedItem(id: "retire|HomeSale|\(sale.date)", date: sale.date, nominal: sale.date,
                                           name: "Home sale", detail: detail,
                                           accountID: into, amount: proceeds, toAccountID: nil, categoryID: nil,
-                                          source: .retirement(.homeSale), isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
+                                          source: .retirement(.homeSale), isEstimate: true, isTransfer: false, isLate: false,
+                                          movedReason: nil))
                 if let t = s.saleSlot { credit(t, i, proceeds, after: k) }
             }
         }
@@ -387,8 +392,11 @@ struct DailyForecast {
             case nil: nil
             }
             items[j].amount = -taken.net
-            items[j].detail = [paidOff ? "Final payment" : it.detail, why ?? "", taken.note ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
-            if taken.held > 0 { made.append(s.heldBack(taken, id: it.id, item: it.id, from: a, on: it.date, nominal: it.nominal, name: it.name)) }
+            items[j].detail = [paidOff ? "Final payment" : it.detail, why ?? "", taken.note ?? ""].filter { !$0.isEmpty }
+                .joined(separator: " · ")
+            if taken.held > 0 {
+                made.append(s.heldBack(taken, id: it.id, item: it.id, from: a, on: it.date, nominal: it.nominal, name: it.name))
+            }
         }
         return unpaid
     }
@@ -517,7 +525,8 @@ struct DailyForecast {
         guard taken.gross > 0 else { return 0 }
         let arrives = isSkipped ? taken.gross : taken.net
         let item = ProjectedItem(id: id, date: d, nominal: nominal, name: n.rule.name,
-                                 detail: ([detail(taken.gross)] + (isSkipped ? [] : [taken.note].compactMap { $0 })).joined(separator: " · "),
+                                 detail: ([detail(taken.gross)] + (isSkipped ? [] : [taken.note].compactMap { $0 }))
+                                     .joined(separator: " · "),
                                  accountID: a.id, amount: -arrives, toAccountID: list[n.to].id, categoryID: n.rule.categoryID,
                                  source: .rule(n.rule.id), isEstimate: true, isTransfer: true, isLate: false, movedReason: nil)
         if isSkipped { skipped.append(item); return 0 }
@@ -531,10 +540,8 @@ struct DailyForecast {
         return taken.gross
     }
 
-    /// The lowest `c` gets after today (day `i`) through day `end`, with everything that will come in and go out by
-    /// then, worked out on a copy the way its own day will: what's scheduled, whole-balance transfers, each year's
-    /// minimum, GIS and a home sale. `taking`: out of account `k` today first. Other as-needed transfers aren't in it, as
-    /// what they move depends on this.
+    /// The lowest `c` gets after day `i` through day `end`, worked out on a copy the way each day will, but for other
+    /// as-needed transfers: what they move depends on this. `taking`: out of account `k` today first.
     func lowest(_ c: Int, after i: Int, through end: Int, taking: (k: Int, gross: Cents)? = nil) -> Cents {
         let list = s.list
         var bal = bal, r = r

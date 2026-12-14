@@ -43,8 +43,8 @@ public enum PlanIncomeForecast {
                 pay(who, "OAS", .oas(partner: partner), "OAS", "Old Age Security, from your retirement plan",
                     { benefits.oas(benefits.plan.age(on: $0)) }, 27, true, pension: false, oas: true)
                 for pen in benefits.plan.pensions {
-                    pay(who, RetirementForecastState.planIncomeKey(pen.id), .planIncome(partner: partner, taxable: pen.taxable, isPension: pen.isPension),
-                        pen.name,
+                    let kind = ProjectedItem.RetirementKind.planIncome(partner: partner, taxable: pen.taxable, isPension: pen.isPension)
+                    pay(who, RetirementForecastState.planIncomeKey(pen.id), kind, pen.name,
                         "Pension, from your retirement plan", { benefits.pension(pen, on: $0) }, 25, pen.taxable, pension: pen.isPension)
                 }
             }
@@ -61,7 +61,8 @@ public enum PlanIncomeForecast {
         var m = sale.date.firstOfMonth.adding(months: 1)
         while m <= through {
             let f = pow(1 + plan.inflation, Double(today.days(until: m)) / 365.25)
-            items.append(ProjectedItem(id: "retire|Rent|\(m)", date: m, nominal: m, name: "Rent", detail: "After selling your home, from your retirement plan",
+            items.append(ProjectedItem(id: "retire|Rent|\(m)", date: m, nominal: m, name: "Rent",
+                                       detail: "After selling your home, from your retirement plan",
                                        accountID: into, amount: -Cents((Double(sale.sale.rentMonthly) * f).rounded()), toAccountID: nil,
                                        categoryID: rentCat, source: .retirement(.rent), isEstimate: true, isTransfer: false,
                                        isLate: false, movedReason: nil))
@@ -72,10 +73,8 @@ public enum PlanIncomeForecast {
 }
 
 extension RetirementForecastState {
-    /// Income from work and other recurring items counts toward each retired year's tax as well. Pay from a job is
-    /// taken as settled at source, so it only sets the bracket the rest falls in, and so is take-home pay that's only a
-    /// deposit with no job behind it; anything else is taxed in full from the year you retire, and only sets the bracket
-    /// before then.
+    /// Counts work and other recurring income toward each year's tax. Pay, and take-home pay with no job behind it, is
+    /// settled at source, so it only sets the bracket; anything else is taxed in full from the year you retire.
     mutating func countRecurringIncome(_ items: [ProjectedItem], data: AppData) {
         guard let plan else { return }
         let pots = Set(data.retirementAccounts(plan).map(\.id)), jobRules = data.jobRuleIDs
@@ -186,7 +185,8 @@ struct RetirementForecastState {
             let people = (plan.partner == nil ? [0] : [0, 1]).map { who -> RetirementRules.ReturnYear in
                 let row = rows[who]
                 let pay = Double(row.pay) / 100 / f, other = Double(row.other) / 100 / f
-                return RetirementRules.ReturnYear(income: Double(row.taxable) / 100 / f + other + pay, pension: Double(row.pension) / 100 / f,
+                return RetirementRules.ReturnYear(income: Double(row.taxable) / 100 / f + other + pay,
+                                                  pension: Double(row.pension) / 100 / f,
                                                   oas: Double(row.oas) / 100 / f, settled: pay + (end < plan.retireDay ? other : 0),
                                                   age: who == 0 ? plan.age(on: end) : plan.partner!.age(on: end))
             }
@@ -197,9 +197,11 @@ struct RetirementForecastState {
             guard abs(owing) >= 100 else { return nil }
             return ProjectedItem(id: "retire|tax|\(year)", date: due, nominal: due,
                                  name: owing > 0 ? "Income tax owing for \(year)" : "Tax refund for \(year)",
-                                 detail: "The year's tax on your income beyond pay from a job, less what was held back, from your retirement plan",
+                                 detail: "The year's tax on your income beyond pay from a job, less what was held back, "
+                                     + "from your retirement plan",
                                  accountID: into, amount: -owing, toAccountID: nil, categoryID: data.categoryID(role: .incomeTax),
-                                 source: .retirement(.tax(year: year)), isEstimate: true, isTransfer: false, isLate: false, movedReason: nil)
+                                 source: .retirement(.tax(year: year)), isEstimate: true, isTransfer: false, isLate: false,
+                                 movedReason: nil)
         }
     }
 }

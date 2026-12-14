@@ -32,7 +32,9 @@ struct RetirementKindChecks {
 
         let couple = CoupleChecks()
         let pair = couple.household(couple.alex, couple.sam).data
-        guard let pairPlan = pair.resolvedRetirement, let q = pair.playProjection(today: today) else { return expect(false, "a couple's plan") }
+        guard let pairPlan = pair.resolvedRetirement, let q = pair.playProjection(today: today) else {
+            return expect(false, "a couple's plan")
+        }
         let theirs = q.items.filter { $0.source.retirement?.isPartner == true }
         expect(theirs.contains { $0.source == .retirement(.cpp(partner: true)) && $0.name == pairPlan.partnerItem("CPP") }, "their CPP")
         expect(theirs.contains { $0.source == .retirement(.oas(partner: true)) && $0.name == pairPlan.partnerItem("OAS") }, "their OAS")

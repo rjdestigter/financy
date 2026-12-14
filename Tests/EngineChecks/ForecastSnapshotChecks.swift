@@ -79,7 +79,8 @@ struct ForecastSnapshotChecks {
             lines.append("        \"\(c.name)\": (\(p.items.count), 0x\(String(digest, radix: 16))),")
             guard let pin = Self.pinned[c.name] else { expect(false, "\(c.name) isn't pinned"); continue }
             expect(pin.items == p.items.count && pin.digest == digest,
-                   "\(c.name): \(p.items.count) items, digest 0x\(String(digest, radix: 16)); pinned \(pin.items), 0x\(String(pin.digest, radix: 16))")
+                   "\(c.name): \(p.items.count) items, digest 0x\(String(digest, radix: 16)); "
+                   + "pinned \(pin.items), 0x\(String(pin.digest, radix: 16))")
         }
         if folder != nil || Self.pinned.isEmpty { print(lines.joined(separator: "\n")) }
     }
@@ -93,7 +94,8 @@ struct ForecastSnapshotChecks {
         func n(_ id: UUID?) -> String { id.map { names.name($0) } ?? "-" }
         func row(_ it: ProjectedItem) -> String {
             let lines = (it.lines ?? []).map { l in
-                "\(l.name)=\(l.amount)/\(n(l.categoryID))/\(l.quantity.map { "\($0)" } ?? "-")\(l.unit ?? "")/\(n(l.billLineID))/\(n(l.itemID))"
+                let quantity = l.quantity.map { "\($0)" } ?? "-"
+                return "\(l.name)=\(l.amount)/\(n(l.categoryID))/\(quantity)\(l.unit ?? "")/\(n(l.billLineID))/\(n(l.itemID))"
             }
             let flags = [it.isEstimate, it.isTransfer, it.isLate, it.comesWithPay].map { $0 ? "1" : "0" }.joined()
             return [
