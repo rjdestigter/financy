@@ -139,3 +139,16 @@ struct RetirementLimitsChecks {
         expect(!q.shortfalls.isEmpty && q.shortfalls.allSatisfy { q.daily[other.chq]![today.days(until: $0)].balance < 0 }, "when it runs out too")
     }
 }
+
+extension RetirementLimitsChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("lifMaximum", { RetirementLimitsChecks().lifMaximum() }),
+            ("lockedIn", { RetirementLimitsChecks().lockedIn() }),
+            ("lifPastMaximum", { RetirementLimitsChecks().lifPastMaximum() }),
+            ("ownWithdrawals", { RetirementLimitsChecks().ownWithdrawals() }),
+            ("grossUpPastMinimum", { RetirementLimitsChecks().grossUpPastMinimum() }),
+            ("shortDays", { RetirementLimitsChecks().shortDays() }),
+        ]
+    }
+}

@@ -86,3 +86,13 @@ struct SetupChecklistChecks {
         expect(list.row("pay")?.detail.contains("pay statement") == true && list.row("bills")?.detail.contains("set up from") == true)
     }
 }
+
+extension SetupChecklistChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("nothingYet", { SetupChecklistChecks().nothingYet() }),
+            ("fillsInAsItGoes", { try SetupChecklistChecks().fillsInAsItGoes() }),
+            ("everythingThere", { SetupChecklistChecks().everythingThere() }),
+        ]
+    }
+}

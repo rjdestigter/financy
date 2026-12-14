@@ -153,3 +153,14 @@ struct CountedOnTopChecks {
         expect(try JSONDecoder().decode(RecurringRule.self, from: Data(json.utf8)).keptWithBudget == nil)
     }
 }
+
+extension CountedOnTopChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("saysWhy", { CountedOnTopChecks().saysWhy() }),
+            ("billsAndEndings", { CountedOnTopChecks().billsAndEndings() }),
+            ("letTheBudgetPlanIt", { CountedOnTopChecks().letTheBudgetPlanIt() }),
+            ("keepBoth", { try CountedOnTopChecks().keepBoth() }),
+        ]
+    }
+}

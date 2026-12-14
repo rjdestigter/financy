@@ -182,3 +182,17 @@ struct RaiseToolChecks {
                "Undo takes it back")
     }
 }
+
+extension RaiseToolChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("grossFromADate", { try RaiseToolChecks().grossFromADate() }),
+            ("salaryAndPercent", { try RaiseToolChecks().salaryAndPercent() }),
+            ("replacesTheSameDay", { try RaiseToolChecks().replacesTheSameDay() }),
+            ("yearly", { try RaiseToolChecks().yearly() }),
+            ("refusals", { try RaiseToolChecks().refusals() }),
+            ("reviewCases", { try RaiseToolChecks().reviewCases() }),
+            ("undo", { try RaiseToolChecks().undo() }),
+        ]
+    }
+}

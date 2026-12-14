@@ -114,3 +114,13 @@ struct TodaysDollarsChecks {
         expect(told.count == expected.count, "\(told.count) figures, not \(expected.count)")
     }
 }
+
+extension TodaysDollarsChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("rule", { TodaysDollarsChecks().rule() }),
+            ("oneGrowthRule", { TodaysDollarsChecks().oneGrowthRule() }),
+            ("planFigures", { TodaysDollarsChecks().planFigures() }),
+        ]
+    }
+}

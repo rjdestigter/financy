@@ -237,3 +237,19 @@ struct PayeeRuleImportChecks {
         expect(gift?.isTransfer == false && gift?.categoryID == dining.id, "\(String(describing: gift))")
     }
 }
+
+extension PayeeRuleImportChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("importFilesByRule", { PayeeRuleImportChecks().importFilesByRule() }),
+            ("importFirstMatchWins", { PayeeRuleImportChecks().importFirstMatchWins() }),
+            ("importRuleKeptToOneAccount", { PayeeRuleImportChecks().importRuleKeptToOneAccount() }),
+            ("importMatchesAnyPartOfTheDescription", { PayeeRuleImportChecks().importMatchesAnyPartOfTheDescription() }),
+            ("importTransferHasNoCategory", { PayeeRuleImportChecks().importTransferHasNoCategory() }),
+            ("importTypedInEntryKeepsItsFiling", { PayeeRuleImportChecks().importTypedInEntryKeepsItsFiling() }),
+            ("reapplyFilesWhatImportLeft", { PayeeRuleImportChecks().reapplyFilesWhatImportLeft() }),
+            ("importPassesOverARuleWithNothingChosen", { PayeeRuleImportChecks().importPassesOverARuleWithNothingChosen() }),
+            ("importTypedInTransferKeepsItsFiling", { PayeeRuleImportChecks().importTypedInTransferKeepsItsFiling() }),
+        ]
+    }
+}

@@ -244,3 +244,25 @@ struct BudgetPaymentChecks {
         expect(u == nil, "\(String(describing: u))")
     }
 }
+
+extension BudgetCountsChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("mortgageSideIsLeftOut", { BudgetCountsChecks().mortgageSideIsLeftOut() }),
+            ("savingsTransferIsSetAside", { BudgetCountsChecks().savingsTransferIsSetAside() }),
+            ("historyStartsAtFirstTransaction", { BudgetCountsChecks().historyStartsAtFirstTransaction() }),
+            ("potsStopAtTheMonth", { BudgetCountsChecks().potsStopAtTheMonth() }),
+            ("entriesMatchTheRow", { BudgetCountsChecks().entriesMatchTheRow() }),
+        ]
+    }
+}
+
+extension BudgetPaymentChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("oneRowForEachPayment", { BudgetPaymentChecks().oneRowForEachPayment() }),
+            ("demoRowsAddUp", { BudgetPaymentChecks().demoRowsAddUp() }),
+            ("untilPayday", { BudgetPaymentChecks().untilPayday() }),
+        ]
+    }
+}

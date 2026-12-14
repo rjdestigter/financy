@@ -111,3 +111,18 @@ struct PayeeRuleChecks {
         expect(filed == 1 && d.transactions == [t])
     }
 }
+
+extension PayeeRuleChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("ruleFromAPayee", { PayeeRuleChecks().ruleFromAPayee() }),
+            ("newRuleFilesItsMatches", { PayeeRuleChecks().newRuleFilesItsMatches() }),
+            ("newRuleWithNoMatches", { PayeeRuleChecks().newRuleWithNoMatches() }),
+            ("newRuleForATransfer", { PayeeRuleChecks().newRuleForATransfer() }),
+            ("reapplyInOrder", { PayeeRuleChecks().reapplyInOrder() }),
+            ("reapplyToOneAccount", { PayeeRuleChecks().reapplyToOneAccount() }),
+            ("reapplyWithNoMatches", { try PayeeRuleChecks().reapplyWithNoMatches() }),
+            ("filingChangesNothingElse", { PayeeRuleChecks().filingChangesNothingElse() }),
+        ]
+    }
+}

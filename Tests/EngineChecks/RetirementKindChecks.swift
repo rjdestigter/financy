@@ -41,3 +41,11 @@ struct RetirementKindChecks {
         expect(q.items.contains { $0.source == .retirement(.cpp(partner: false)) && $0.name == "CPP" }, "and your own")
     }
 }
+
+extension RetirementKindChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("kindsNameWhatTheyAre", { RetirementKindChecks().kindsNameWhatTheyAre() }),
+        ]
+    }
+}

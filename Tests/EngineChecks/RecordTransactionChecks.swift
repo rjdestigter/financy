@@ -188,3 +188,18 @@ struct RecordTransactionChecks {
         }
     }
 }
+
+extension RecordTransactionChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("spending", { try RecordTransactionChecks().spending() }),
+            ("matchesScheduled", { try RecordTransactionChecks().matchesScheduled() }),
+            ("transferBothSides", { try RecordTransactionChecks().transferBothSides() }),
+            ("split", { try RecordTransactionChecks().split() }),
+            ("againForASecond", { try RecordTransactionChecks().againForASecond() }),
+            ("undoTakesItBack", { try RecordTransactionChecks().undoTakesItBack() }),
+            ("payStatementSplit", { try RecordTransactionChecks().payStatementSplit() }),
+            ("refusals", { RecordTransactionChecks().refusals() }),
+        ]
+    }
+}

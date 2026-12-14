@@ -204,3 +204,16 @@ struct LateRecordingChecks {
         expect(d.transactions.count == 2, "\(recorded(d))")
     }
 }
+
+extension LateRecordingChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("recordedHoweverLate", { LateRecordingChecks().recordedHoweverLate() }),
+            ("sameAsOpenedEveryDay", { LateRecordingChecks().sameAsOpenedEveryDay() }),
+            ("onlySinceLastOpened", { LateRecordingChecks().onlySinceLastOpened() }),
+            ("withStatementsAndBalances", { LateRecordingChecks().withStatementsAndBalances() }),
+            ("workedOutOnTheDay", { LateRecordingChecks().workedOutOnTheDay() }),
+            ("clockSetBack", { LateRecordingChecks().clockSetBack() }),
+        ]
+    }
+}

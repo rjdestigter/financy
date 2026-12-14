@@ -524,3 +524,28 @@ extension BudgetPlanChecks {
         expect(raised.data.category(raised.hobbies)?.budgetKind == nil && kind(raised) == .dayToDay)
     }
 }
+
+extension BudgetPlanChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("addsUp", { BudgetPlanChecks().addsUp() }),
+            ("pace", { BudgetPlanChecks().pace() }),
+            ("covering", { BudgetPlanChecks().covering() }),
+            ("closing", { BudgetPlanChecks().closing() }),
+            ("pots", { BudgetPlanChecks().pots() }),
+            ("planning", { BudgetPlanChecks().planning() }),
+            ("fromHistory", { BudgetPlanChecks().fromHistory() }),
+            ("planningAMonthAhead", { BudgetPlanChecks().planningAMonthAhead() }),
+            ("datedPlans", { BudgetPlanChecks().datedPlans() }),
+            ("potFunding", { BudgetPlanChecks().potFunding() }),
+            ("mergingKeepsTheBook", { BudgetPlanChecks().mergingKeepsTheBook() }),
+            ("buildingABudget", { BudgetPlanChecks().buildingABudget() }),
+            ("buildingANewCushion", { BudgetPlanChecks().buildingANewCushion() }),
+            ("partlyFiled", { BudgetPlanChecks().partlyFiled() }),
+            ("billsOver", { BudgetPlanChecks().billsOver() }),
+            ("planKeepsItsPlace", { BudgetPlanChecks().planKeepsItsPlace() }),
+            ("firstFullMonth", { BudgetPlanChecks().firstFullMonth() }),
+            ("firstFullMonthRule", { BudgetPlanChecks().firstFullMonthRule() }),
+        ]
+    }
+}
