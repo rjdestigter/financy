@@ -62,7 +62,9 @@ struct RootView: View {
         @Bindable var store = store
         NavigationSplitView {
             Sidebar()
-                .navigationSplitViewColumnWidth(min: 230, ideal: 250, max: 320)
+                .navigationSplitViewColumnWidth(min: Snapshot.sidebarWidth ?? Snapshot.sidebarWidths.min,
+                                                ideal: Snapshot.sidebarWidth ?? Snapshot.sidebarWidths.ideal,
+                                                max: Snapshot.sidebarWidth ?? Snapshot.sidebarWidths.max)
         } detail: {
             VStack(spacing: 0) {
                 if store.showingSample { SampleBanner() }

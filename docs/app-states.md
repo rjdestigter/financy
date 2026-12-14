@@ -73,6 +73,8 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
 - `--env FINANCES_SNAPSHOT_SIZE=1080x1600` sets another size in points: the smallest window is 1080 wide, and a
   taller one shows more of a long screen, up to the screen's height. `--env FINANCES_SNAPSHOT_SCROLL=800` scrolls the
   screen 800 points down first, for what's below that.
+- `--env FINANCES_SNAPSHOT_SIDEBAR=320` holds the sidebar at that width (230 to 320), for the screen as narrow as a
+  sidebar dragged wide leaves it.
 - It's drawn 2 seconds after the window is up, once the screen named by `FINANCES_SCREEN` has drawn its charts.
 - `--env FINANCES_MONTH=2026-09` opens the Budget on that month rather than this one, for a picture of a past month
   (with `FINANCES_DATA` only, like the rest).
