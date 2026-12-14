@@ -49,12 +49,7 @@ extension AppData {
             throw AssistantError("\(name) is an income category. The Budget plans spending only. Nothing was changed.")
         }
         if let auto = autoPlan(of: id) {
-            let by = switch auto {
-            case .payroll: "what comes off the pay"
-            case .mortgage: "the mortgage's payments"
-            case .bills: "its bills"
-            }
-            throw AssistantError("\(name)'s plan comes from \(by), not a budget you set, so it can't be changed here. Nothing was changed.")
+            throw AssistantError("\(name)'s plan comes from \(auto.from), not a budget you set, so it can't be changed here. Nothing was changed.")
         }
         let amount = try AppData.optionalCents(args["amount"], "amount")
         if let amount, amount < 0 { throw AssistantError("`amount` should be zero or more. Nothing was changed.") }
@@ -184,14 +179,18 @@ extension AppData {
         guard let e = b.envelopes.first(where: { $0.categories.contains(id) }) else {
             throw AssistantError("\(path(of: id)) isn't a day-to-day plan on the Budget in \(b.month.monthYear), so it isn't covered or covered from. Nothing was changed.")
         }
+        if let auto = e.node.auto {
+            throw AssistantError("\(path(of: id))'s plan comes from \(auto.from), so covering wouldn't change it. Nothing was changed.")
+        }
+        guard e.inBudget else {
+            throw AssistantError("\(path(of: id)) isn't planned on the Budget in \(b.month.monthYear): set_budget_plan gives it a plan. "
+                + "Nothing was changed.")
+        }
         return e
     }
 
     mutating func assistantCover(_ args: [String: Any], _ f: AssistantForecast, today: Day) throws -> AssistantResult {
-        let month: Day
-        do { month = try AppData.assistantMonth(args["month"], today: today) } catch {
-            throw AssistantError("\(error.localizedDescription) Nothing was changed.")
-        }
+        let month = try AppData.assistantMonth(args["month"], today: today, changing: true)
         let b = BudgetEngine.month(self, projection: f.covering(month.lastOfMonth), month: month)
         guard b.canCover(today: today) else { throw AssistantError("\(month.monthYear) is over, so its overspending is dealt with when it's closed. Nothing was changed.") }
         guard !isClosed(month) else { throw AssistantError("\(month.monthYear) is closed on the Budget. Nothing was changed.") }

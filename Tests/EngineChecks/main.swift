@@ -894,6 +894,7 @@ run("CoverToolChecks.fromAnotherCategory") { try CoverToolChecks().fromAnotherCa
 run("CoverToolChecks.fromNextMonth") { try CoverToolChecks().fromNextMonth() }
 run("CoverToolChecks.partOfIt") { try CoverToolChecks().partOfIt() }
 run("CoverToolChecks.refusals") { try CoverToolChecks().refusals() }
+run("CoverToolChecks.reviewCases") { try CoverToolChecks().reviewCases() }
 run("CoverToolChecks.undo") { try CoverToolChecks().undo() }
 run("RecordTransactionChecks.spending") { try RecordTransactionChecks().spending() }
 run("RecordTransactionChecks.matchesScheduled") { try RecordTransactionChecks().matchesScheduled() }

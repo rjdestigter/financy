@@ -115,6 +115,40 @@ struct CoverToolChecks {
         catch let e as AssistantSwitchOff { expect(e.which == .acting) }
     }
 
+    /// Review of #328: a day-to-day plan from bills isn't covered or covered from (covering wouldn't change it); a
+    /// category not on the Budget isn't given a plan by covering; and a month takes exactly yyyy-mm.
+    func reviewCases() throws {
+        var d = allowed()
+        let utilities = d.categoryID(fromText: "Utilities")!
+        d.categories[d.categories.firstIndex { $0.id == utilities }!].budgetKind = .dayToDay
+        expect(envelope(d, "Utilities")?.node.auto == .bills, "Utilities is day to day, planned by its bills")
+        for args: [String: Any] in [["category": "Utilities", "from": "Takeout"], ["category": "Gifts & donations", "from": "Utilities"]] {
+            let m = refusal(d, args) ?? "went through"
+            expect(m.contains("comes from its bills") && m.contains("Nothing was changed"), m)
+        }
+        let plain = allowed()
+        if let off = budget(plain).envelopes.first(where: { !$0.inBudget && $0.left < 0 }) {
+            let m = refusal(plain, ["category": plain.path(of: off.id), "from": "Takeout"]) ?? "went through"
+            expect(m.contains("isn't planned on the Budget"), m)
+        } else {
+            // Hobby supplies, day to day with no plan, and $60 spent in it: off the Budget, so not covered.
+            var none = plain
+            let h = none.addCategory(name: "Hobby supplies", under: nil)!
+            none.categories[none.categories.firstIndex { $0.id == h }!].budgetKind = .dayToDay
+            let chequing = none.accounts.first { $0.name == "Everyday Chequing" }!.id
+            none.transactions.append(Transaction(accountID: chequing, date: Day(2026, 12, 6), payee: "Craft store", amount: -6_000,
+                                                 categoryID: h))
+            let e = envelope(none, "Hobby supplies")
+            expect(e.map { !$0.inBudget && $0.left < 0 } == true, "off the Budget and over: \(String(describing: e?.inBudget))")
+            let m = refusal(none, ["category": "Hobby supplies", "from": "Takeout"]) ?? "went through"
+            expect(m.contains("isn't planned on the Budget"), m)
+        }
+        for month in ["2026-12-99", "2026-invalid-12"] {
+            let m = refusal(plain, ["category": "Gifts & donations", "from": "Takeout", "month": month]) ?? "went through"
+            expect(m.contains("like 2026-12") && m.contains("Nothing was changed"), "\(month): \(m)")
+        }
+    }
+
     /// Undo takes the cover back.
     func undo() throws {
         let before = allowed()
