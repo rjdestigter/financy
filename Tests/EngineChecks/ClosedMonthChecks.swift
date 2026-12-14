@@ -413,6 +413,22 @@ struct ClosedMonthChecks {
         expect(h.data.budgetKind(gym, auto: false, regularMonthly: 6_000, in: nov) == .dayToDay, "November, on its $100")
     }
 
+    /// Phone inside Home, kept day to day from December as above, then Build your budget plans Home from December as
+    /// a whole: Phone keeps its start month, so September to November still show it under Bills and fixed at $80.
+    func buildYourBudgetKeepsTheStartMonth() {
+        var h = household()
+        if let i = h.data.categories.firstIndex(where: { $0.id == h.phone }) { h.data.categories[i].parentID = h.home }
+        let before = seenPast(h.data)
+        h.data.setPlan(h.phone, to: 20_000, month: Day(2027, 1, 1), onlyThisMonth: false)
+        h.data.setPlan(h.phone, to: 7_000, month: dec, onlyThisMonth: false)
+        let home = BudgetEngine.suggestions(h.data, projection: forecast(h.data), month: dec).first { $0.id == h.home }
+        expect(home?.covers.contains(h.phone) == true, "Home's suggestion covers Phone: \(String(describing: home?.covers))")
+        if let home { BudgetEngine.apply([(home, 35_000)], cushion: 0, from: dec, to: &h.data) }
+        expect(h.data.category(h.phone)?.budgetKindSince == "2026-12", "\(String(describing: h.data.category(h.phone)?.budgetKindSince))")
+        let got = moved(before, seenPast(h.data), names: h.data)
+        expect(got == [], "\(got)")
+    }
+
     /// Moved under Day to day yourself after the app kept it there, Phone shows there in every month, closed ones too:
     /// your own move has no start month.
     func movedYourselfCoversEveryMonth() {

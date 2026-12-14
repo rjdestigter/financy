@@ -328,10 +328,12 @@ extension BudgetEngine {
         for (s, amount) in plans {
             for id in s.covers {
                 plan(id, id == s.id ? amount : 0)
-                // Kept where they are: a category planned as part of another stays day to day, sharing its plan.
+                // Kept where they are: a category planned as part of another stays day to day, sharing its plan. One
+                // the app kept there from a month keeps that month, or this one if it's earlier.
                 if id != s.id, let i = data.categories.firstIndex(where: { $0.id == id }) {
+                    let since = data.categories[i].budgetKind == .dayToDay ? data.categories[i].budgetKindSince : nil
                     data.categories[i].budgetKind = .dayToDay
-                    data.categories[i].budgetKindSince = nil
+                    data.categories[i].budgetKindSince = since.map { min($0, AppData.monthKey(month)) }
                 }
             }
         }
