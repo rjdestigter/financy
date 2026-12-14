@@ -184,7 +184,9 @@ struct PrivacyView: View {
                    "then empty the Trash."
                  : "Move the Finances folder to the Trash, then empty the Trash. It holds every profile, the demo included.")
             PathBox(url: everything)
-            Button(store.profile == nil ? "Show the file in Finder" : "Show the folder in Finder") { NSWorkspace.shared.activateFileViewerSelecting([everything]) }
+            Button(store.profile == nil ? "Show the file in Finder" : "Show the folder in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([everything])
+            }
             Text("What an assistant has already seen stays with the company that makes it; ask them to delete it.")
                 .font(Typo.secondary).foregroundStyle(Palette.mute).padding(.top, 4).fixedSize(horizontal: false, vertical: true)
         }
