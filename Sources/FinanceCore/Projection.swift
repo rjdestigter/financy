@@ -195,42 +195,8 @@ public enum ProjectionEngine {
                             trim: Bool = false, firstTest given: [(net: Double, pay: Double)]? = nil) -> Projection {
         let cal = BusinessCalendar(years: (today.year - 1)...(through.year + 31), settings: data.settings)
         let accounts = Dictionary(uniqueKeysWithValues: data.accounts.map { ($0.id, $0) })
-        var items: [ProjectedItem] = []
-
-        // Occurrences already fulfilled by imported transactions.
-        let fulfilled = TakenOccurrences(data.transactions)
-        // Skipped ones come after those on the same date that are already recorded.
-        var settled = fulfilled
-        var skipKeys = Set<String>()
-        // Transfers worked out on their day move once a day, so for those a date is skipped or it isn't.
-        var skipDates = Set<String>()
-        for r in data.rules {
-            for due in r.skipped ?? [] {
-                skipKeys.insert(settled.take(r.id, due))
-                skipDates.insert("\(r.id)|\(due)")
-            }
-        }
-        var skippedItems: [ProjectedItem] = []
-        let lookBack = today.adding(days: -matchWindowDays)
-
-        func add(_ source: ProjectedItem.Source, key: UUID, o: Occurrence, name: String, detail: String, account: UUID,
-                 amount: Cents, to: UUID?, category: UUID?, estimate: Bool, transfer: Bool,
-                 lines: [LineItem]? = nil, billID: UUID? = nil) {
-            let id = "\(key)|\(o.key)"
-            guard !fulfilled.contains(id) else { return }
-            // A balance "as of" a date already includes everything up to that date.
-            if let a = accounts[account], o.actual <= a.balanceDate { return }
-            let late = o.actual < today
-            if late && estimate { return } // a missed estimate just didn't happen
-            let date = late ? today : o.actual
-            let skip = skipKeys.contains(id)
-            if skip && late { return }
-            let item = ProjectedItem(id: id, date: date, nominal: o.nominal, name: name, detail: detail,
-                                       accountID: account, amount: amount, toAccountID: to, categoryID: category,
-                                       source: source, isEstimate: estimate, isTransfer: transfer, isLate: late,
-                                       movedReason: o.movedReason, lines: lines, billID: billID)
-            if skip { skippedItems.append(item) } else { items.append(item) }
-        }
+        let skips = ForecastSkips(data)
+        var scheduled = ScheduledItems(skips: skips, accounts: accounts, today: today)
 
         // The retirement plan: CPP, OAS and pensions by age, and selling the home. Every recurring item runs by its own
         // dates, jobs and transfers included: nothing is replaced when you stop working.
@@ -242,134 +208,18 @@ public enum ProjectionEngine {
             }
         }
         let sale = planned.flatMap { $0.date <= through ? $0 : nil }
-        let saleStops = Set(planned?.sale.stops ?? [])
 
-        // With a plan, your own withdrawals from an RRSP, RRIF, LIF or FHSA count toward the year's minimum.
-        func isOwnDraw(_ r: RecurringRule) -> Bool {
-            guard plan != nil, r.direction != .income, let from = accounts[r.accountID], from.taxedWithdrawals else { return false }
-            return MoneyOut.way(from: from, to: r.direction == .transfer ? r.toAccountID.flatMap { accounts[$0] } : nil) == .withdrawal
-        }
-        // They count toward their year's minimum whenever they fall, so also the ones in the forecast's last year that
-        // come after the forecast itself ends.
-        var ownAfterEnd: [(from: UUID, to: UUID?, on: Day, gross: Cents)] = []
-        let lastYearEnd = Day(through.year, 12, 31)
-
-        // 1. Recurring rules. Pay deposits follow the pay calculator; items set to rise grow each year.
-        let inflation = data.inflationRate
-        let jobs = Dictionary(data.jobs.compactMap { j in j.ruleID.map { ($0, j) } }, uniquingKeysWith: { a, _ in a })
-        for r in data.rules where r.isActive && r.asNeeded != true && r.wholeBalance != true {
-            let job = jobs[r.id], isPay = job != nil
-            let pays = job.map { data.pays(of: $0, through: through) } ?? [:]
-            let payrollRRSP = job?.rrspAccountID.flatMap { accounts[$0] }
-            // The main job's keep their old ids.
-            let rrspID = r.id == data.payroll?.ruleID ? "payrollRRSP" : "payrollRRSP|\(r.id)"
-            // A utility bill: the bill's own amount once it's arrived, otherwise the template's estimate.
-            let received = r.amountFromBills ? r.billsByPayment(calendar: cal) : [:]
-            let ownDraw = isOwnDraw(r)
-            for o in r.schedule.occurrences(from: lookBack, through: ownDraw ? lastYearEnd : through, calendar: cal) {
-                if let planned, saleStops.contains(r.id), o.actual >= planned.date { continue }
-                var e = r.expectedPayment(on: o.nominal, received: received, inflation: inflation)
-                if isPay, let p = pays[o.nominal] {
-                    e = ExpectedPayment(amount: p.pay.net, lines: data.payLines(p.pay))
-                    // What comes off the pay into the group RRSP (yours and your employer's) lands there the same day,
-                    // unless the pay is skipped.
-                    let into = p.pay.total(.rrsp) + p.pay.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
-                    let payKey = "\(r.id)|\(o.key)"
-                    if let a = payrollRRSP, into > 0, o.actual > a.balanceDate, o.actual >= today,
-                       !fulfilled.contains(payKey), !skipKeys.contains(payKey) {
-                        items.append(ProjectedItem(id: "\(rrspID)|\(o.key)", date: o.actual, nominal: o.nominal,
-                                                   name: "Payroll RRSP contribution", detail: "Yours and your employer's, from each pay",
-                                                   accountID: a.id, amount: into, toAccountID: nil,
-                                                   categoryID: data.categoryID(role: .rrspContribution),
-                                                   source: .rule(r.id), isEstimate: false, isTransfer: false, isLate: false,
-                                                   movedReason: o.movedReason, comesWithPay: true))
-                    }
-                }
-                let amt = e.amount, lines = e.lines, billID = e.billID
-                guard amt != 0 else { continue }
-                if o.actual > through {
-                    // Past the end: only counted toward the year's minimum.
-                    let id = "\(r.id)|\(o.key)"
-                    if amt > 0, !fulfilled.contains(id), !skipKeys.contains(id) {
-                        ownAfterEnd.append((r.accountID, r.direction == .transfer ? r.toAccountID : nil, o.actual, amt))
-                    }
-                    continue
-                }
-                switch r.direction {
-                case .income:
-                    add(.rule(r.id), key: r.id, o: o, name: r.name, detail: r.detail, account: r.accountID, amount: amt,
-                        to: nil, category: r.categoryID, estimate: r.isEstimate && !isPay, transfer: false, lines: isPay ? lines : nil)
-                case .expense:
-                    add(.rule(r.id), key: r.id, o: o, name: r.name, detail: r.detail, account: r.accountID, amount: -amt,
-                        to: nil, category: r.categoryID, estimate: r.isEstimate, transfer: false, lines: lines, billID: billID)
-                case .transfer:
-                    add(.rule(r.id), key: r.id, o: o, name: r.name, detail: r.detail, account: r.accountID, amount: -amt,
-                        to: r.toAccountID, category: r.categoryID, estimate: r.isEstimate, transfer: true)
-                }
-            }
-        }
-
-        // 2. Mortgage payments leave the paying account until it's paid off. The property tax that was
-        //    part of each payment carries on after that.
-        var mortgage: MortgageProjection?, baseline: MortgageProjection?
-        if let m = data.mortgage {
-            let mp = MortgageEngine.project(m, calendar: cal)
-            mortgage = mp
-            baseline = MortgageEngine.project(m, calendar: cal, includeExtras: false)
-            let paidOff = mp.payoffDate
-            let mortgageCat = data.categoryID(role: .mortgage)
-            let splitter = MortgageSplitter(m, transactions: data.transactions, calendar: cal, through: through)
-            for o in m.paymentSchedule.occurrences(from: lookBack, through: through, calendar: cal) {
-                if let sale, o.actual >= sale.date { break }
-                let pay = m.payment(on: o.actual)
-                guard let amount = mp.regularPayment(for: o, scheduled: pay?.amount ?? 0) else {
-                    let tax = pay?.taxPortion ?? 0
-                    guard tax > 0 else { continue }
-                    add(.mortgagePayment, key: m.paymentRuleID, o: o, name: "Property tax", detail: "Mortgage paid off",
-                        account: m.payFromAccountID, amount: -tax, to: nil, category: mortgageCat,
-                        estimate: false, transfer: false)
-                    continue
-                }
-                let before = items.count
-                add(.mortgagePayment, key: m.paymentRuleID, o: o, name: "Mortgage payment",
-                    detail: o.actual == paidOff ? "Final payment, includes property tax" : "Includes property tax",
-                    account: m.payFromAccountID, amount: -amount, to: m.accountID, category: mortgageCat,
-                    estimate: false, transfer: true)
-                // Split into interest, principal and property tax, like the payment once it's recorded.
-                if items.count > before {
-                    items[before].lines = data.mortgageLines(splitter.split(nominal: o.nominal, turn: o.turn, amount: amount))
-                }
-            }
-            for plan in m.extras where plan.enabled {
-                for o in plan.schedule.occurrences(from: lookBack, through: through, calendar: cal) {
-                    if let sale, o.actual >= sale.date { break }
-                    var amount = plan.amount.amount(on: o.nominal)
-                    if let paidOff, o.actual >= paidOff {
-                        guard o.actual == paidOff,
-                              let row = mp.rows.first(where: { $0.date == o.actual && $0.kind == .extra && $0.planName == plan.name })
-                        else { continue }
-                        amount = row.payment
-                    }
-                    add(.mortgageExtra(plan.id), key: plan.id, o: o, name: "Extra mortgage payment", detail: plan.name,
-                        account: m.payFromAccountID, amount: -amount, to: m.accountID,
-                        category: data.categoryID(role: .extraMortgage), estimate: false, transfer: true)
-                }
-            }
-        }
+        // 1. Recurring rules, then 2. the mortgage.
+        let afterEnd = RuleForecast.add(data, to: &scheduled, calendar: cal, through: through, plan: plan,
+                                     stops: planned.map { ($0.date, Set($0.sale.stops)) })
+        let mortgage = MortgageForecast.add(data, to: &scheduled, calendar: cal, through: through, saleDate: sale?.date)
 
         // 2b. Day-to-day spending: your budget's plan once you've made one, in place of the spending estimates, except
         // in a month with no plan of its own.
-        let budget = budgetSpending(data, today: today, through: through, items: items, accounts: accounts,
-                                    inflation: inflation, trim: trim)
-        if let budget {
-            let gone = Set(budget.summary.replaced)
-            func replaced(_ it: ProjectedItem) -> Bool {
-                if case .rule(let r) = it.source { gone.contains(r) && !budget.keep.contains(it.date.firstOfMonth) } else { false }
-            }
-            items.removeAll(where: replaced)
-            skippedItems.removeAll(where: replaced)
-            items += budget.items
-        }
+        let budget = budgetSpending(data, today: today, through: through, items: scheduled.items, accounts: accounts,
+                                    inflation: data.inflationRate, trim: trim)
+        if let budget { scheduled.spend(budget) }
+        var items = scheduled.items, skippedItems = scheduled.skipped
 
         // Today's balances: the last known balance plus what's happened since.
         var start: [UUID: Cents] = [:]
@@ -489,7 +339,7 @@ public enum ProjectionEngine {
             leaving[day, default: []].append(i)
             announced[i] = counted(-it.amount, from: from.id, to: it.toAccountID, on: it.date)
         }
-        for x in ownAfterEnd.sorted(by: { $0.on < $1.on }) { _ = counted(x.gross, from: x.from, to: x.to, on: x.on) }
+        for x in afterEnd.sorted(by: { $0.on < $1.on }) { _ = counted(x.gross, from: x.from, to: x.to, on: x.on) }
 
         // 4. Daily balances, a day at a time across the accounts. Transfers credit the destination too.
         var daily: [UUID: [BalancePoint]] = [:]
@@ -634,7 +484,7 @@ public enum ProjectionEngine {
         /// Makes a transfer with no set amount, once it's known: up to `wanted`, less any tax held back. A skipped one
         /// is listed with what it would move, and the money stays where it is. Gives what left the account.
         func move(_ wanted: Cents, by n: Need, on d: Day, nominal: Day, detail: (_ gross: Cents) -> String) -> Cents {
-            let a = list[n.from], id = "\(n.rule.id)|\(nominal)", skipped = skipDates.contains(id)
+            let a = list[n.from], id = "\(n.rule.id)|\(nominal)", skipped = skips.skips(n.rule.id, on: nominal)
             var after = bal, out = r.out
             let taken = pass(wanted, from: n.from, to: n.to, &after, &out, year: d.year).taken
             guard taken.gross > 0 else { return 0 }
@@ -684,8 +534,8 @@ public enum ProjectionEngine {
         /// What selling the home brings in, after its costs and what's left on the mortgage.
         func homeSale(_ sale: (date: Day, sale: HomeSale), at price: Cents) -> (costs: Cents, owed: Cents, proceeds: Cents) {
             let costs = Cents((Double(price) * sale.sale.sellingCosts).rounded())
-            let owed = mortgage.flatMap { mp in mp.payoffDate.map { $0 > sale.date } ?? true
-                ? (mp.rows.last { $0.date <= sale.date }?.balance ?? data.mortgage?.balance) : nil } ?? 0
+            let owed = mortgage.flatMap { mp in mp.schedule.payoffDate.map { $0 > sale.date } ?? true
+                ? (mp.schedule.rows.last { $0.date <= sale.date }?.balance ?? data.mortgage?.balance) : nil } ?? 0
             return (costs, owed, max(0, price - costs - owed))
         }
 
@@ -715,7 +565,7 @@ public enum ProjectionEngine {
                 }
                 for x in leaving[j] ?? [] { count(pass(x, &bal, &r.out, year: d.year), from: slot[items[x].accountID]!, on: d) }
                 for n in wholes where bal[n.from] > 0 {
-                    guard let nominal = n.days[j], !skipDates.contains("\(n.rule.id)|\(nominal)") else { continue }
+                    guard let nominal = n.days[j], !skips.skips(n.rule.id, on: nominal) else { continue }
                     count(pass(bal[n.from], from: n.from, to: n.to, &bal, &r.out, year: d.year), from: n.from, on: d)
                 }
                 if intoSlot != nil {
@@ -888,19 +738,11 @@ public enum ProjectionEngine {
             items.sort { ($0.date, $0.amount > 0 ? 0 : 1, $0.name) < ($1.date, $1.amount > 0 ? 0 : 1, $1.name) }
         }
         if let m = data.mortgage, let mp = mortgage {
-            var pts: [BalancePoint] = []
-            var bal = -m.balance, idx = 0
-            for i in 0...nDays {
-                let d = today.adding(days: i)
-                while idx < mp.rows.count && mp.rows[idx].date <= d { bal = -mp.rows[idx].balance; idx += 1 }
-                if let sale, d >= sale.date { bal = 0 }
-                pts.append(BalancePoint(day: d, balance: bal))
-            }
-            daily[m.accountID] = pts
+            daily[m.accountID] = MortgageForecast.daily(m, mp.schedule, today: today, days: nDays, saleDate: sale?.date)
         }
 
         var out = Projection(today: today, through: through, items: items, daily: daily,
-                             mortgage: mortgage, mortgageBaseline: baseline,
+                             mortgage: mortgage?.schedule, mortgageBaseline: mortgage?.baseline,
                              skipped: skippedItems.sorted { ($0.date, $0.name) < ($1.date, $1.name) }, scenario: scenario)
         out.shortfalls = shortDays
         out.budgetSpending = budget?.summary
