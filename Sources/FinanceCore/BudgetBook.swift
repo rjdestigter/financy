@@ -174,8 +174,7 @@ extension AppData {
         // Kept from a later month already: a plan from an earlier one keeps it from then. One you moved stays as it is.
         if let since = old.budgetKindSince, AppData.monthKey(month) < since { categories[i].budgetKindSince = AppData.monthKey(month) }
         guard old.budgetKind == nil else { return }
-        let auto = billCategories.contains(old.id) || mortgageCategories.contains(old.id)
-            || payrollCategories.contains(old.id)
+        let auto = autoPlan(of: old.id) != nil
         let scheduled = regularMonthly(around: month)[old.id] ?? 0
         if budgetKind(old, auto: auto, regularMonthly: scheduled) == .dayToDay
             && budgetKind(categories[i], auto: auto, regularMonthly: scheduled) != .dayToDay {
@@ -308,6 +307,21 @@ extension BudgetEngine {
     /// What `replaced` estimates come to in the month starting `m`: only the ones still running then, each grown.
     static func estimate(_ data: AppData, replaced: [RecurringRule], in m: Day, inflation: Double) -> Cents {
         replaced.filter { $0.runs(on: m, settings: data.settings) }.reduce(0) { $0 + grownPerMonth($1, on: m, inflation: inflation) }
+    }
+
+    /// The spending estimate Cash flow still spends after `category`'s day-to-day plan goes from `current` to `amount`
+    /// in `b`'s month: while the plans come to less than it, the forecast spends the estimate. Nil when it doesn't.
+    public static func estimateStillSpent(_ data: AppData, projection p: Projection, budget b: BudgetMonth, today: Day,
+                                          category: UUID, from current: Cents, to amount: Cents, onlyThisMonth: Bool) -> Cents? {
+        guard b.month >= today.firstOfMonth else { return nil }
+        let estimate = spendingEstimate(data, projection: p, budget: b, today: today, in: b.month)
+        let after = b.dayToDayPlanned - current + amount
+        // A month planned at nothing on purpose spends nothing in the forecast, not the estimate.
+        let key = AppData.monthKey(b.month)
+        let onPurpose = after == 0 && (onlyThisMonth || b.allNodes.contains {
+            $0.kind == .dayToDay && $0.id != category && $0.category.monthPlans?[key] != nil
+        })
+        return estimate > 0 && after < estimate && !onPurpose ? estimate : nil
     }
 
     /// What the forecast spends day to day with `cleared`, data whose day-to-day plans `clearDayToDayPlans` cleared.
