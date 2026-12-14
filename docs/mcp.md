@@ -194,6 +194,18 @@ it. When what's meant isn't clear
   assistant never sends it; the answer gives it only with reading on. Without `to`, nothing changes and the answer
   lists the choices. Refused for a month that isn't over or is already closed, one that finished on plan, and a pot for
   an overspent month or any other choice the sheet wouldn't offer (`Sources/FinanceCore/AssistantClose.swift`).
+- `update_mortgage`: changes the mortgage `set_up_mortgage` made, as the Mortgage screen does (`setMortgageBalance`,
+  `setMortgagePayment`, `saveMortgageExtra`): after a renewal, `rate` with the `balance` and `asOf` it starts from (the
+  app holds one rate), `termName` and `renewalDate`; a new `payment` from `paymentFrom` (the next payment day if left
+  out; a payment a holiday moves earlier starts on the day it's made), with `propertyTax`; `prepaymentLimit`; and an
+  `extra` schedule by name, added or changed in the fields given (`enabled` false switches it off). A balance is held
+  as of the payment day before it and its account shows the same; the same balance again changes nothing. Recorded
+  mortgage payments are split again afterwards. Refused for no mortgage, a rate without its balance, an `asOf` after
+  today or older than the balance the app has, a rate outside 0.25–25%, a payment still to be made that doesn't cover
+  its interest, a `paymentFrom` before the balance's date, an extra's start moved past the end it keeps, changing how
+  often it's paid or the account it comes from, and deleting an extra. With reading off, the interest is told only
+  when the assistant sent the balance, and a payment the app holds isn't named
+  (`Sources/FinanceCore/AssistantMortgageUpdate.swift`).
 - `edit_transaction`: fixes a recorded transaction, as **Edit…** saves it (`Manual.opened`, `Manual.save`), picked out
   like `categorize_transaction`. One typed in can take `newAmount`, `newDate` and `newAccount`, and is recorded again,
   so the answer gives its new id; one from a statement keeps the bank's amount, date and account. Either can take

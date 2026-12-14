@@ -9,6 +9,9 @@ import Foundation
 
 /// A mortgage as an assistant read it off its statement.
 public struct ReadMortgage: Sendable, Equatable {
+    /// The yearly rates, in percent, a mortgage's can be: outside them, a figure was misread.
+    public static let ratePercents: ClosedRange<Double> = 0.25...25
+
     public enum Frequency: String, CaseIterable, Sendable {
         case monthly, twiceMonthly, everyTwoWeeks, weekly
 
@@ -86,7 +89,7 @@ public struct ReadMortgage: Sendable, Equatable {
         let probe = MortgageConfig(accountID: UUID(), payFromAccountID: UUID(), balance: balance, balanceDate: asOf, annualRate: annualRate,
                                    compounding: compounding, payments: [], paymentSchedule: schedule, originalAmount: balance,
                                    termName: "", termStart: nil, renewalDate: nil)
-        return Int((Double(balance) * probe.dailyRate * 365 / Double(frequency.perYear)).rounded())
+        return probe.interestPerPayment ?? 0
     }
 }
 
@@ -106,6 +109,15 @@ public struct MortgageSetUp: Sendable {
 }
 
 extension AppData {
+    /// A yearly rate in percent an assistant gives, as a number or text like "4.29%"; nil when it's absent. JSON's true
+    /// and false aren't one.
+    static func assistantPercent(_ value: Any?, _ field: String) throws -> Double? {
+        guard let value, !(value is NSNull) else { return nil }
+        if let n = value as? NSNumber, String(cString: n.objCType) != "c" { return n.doubleValue }
+        if let s = value as? String, let d = Double(s.replacingOccurrences(of: "%", with: "").trimmingCharacters(in: .whitespaces)) { return d }
+        throw AssistantError("`\(field)` should be the yearly rate in percent: 4.29 for 4.29%.")
+    }
+
     /// Reads set_up_mortgage's arguments, and holds them to each other.
     public static func readMortgage(_ args: [String: Any], today: Day) throws -> ReadMortgage {
         let nothing = " Nothing was set up."
@@ -122,10 +134,10 @@ extension AppData {
         guard asOf <= today else {
             throw AssistantError("The balance is as of \(asOf.medium), which hasn't come yet (today is \(today.medium)). Check the year.\(nothing)")
         }
-        guard let percent = (args["interestRate"] as? NSNumber)?.doubleValue ?? (args["interestRate"] as? String).flatMap({ Double($0.replacingOccurrences(of: "%", with: "")) }) else {
+        guard let percent = (try? assistantPercent(args["interestRate"], "interestRate")) ?? nil else {
             throw AssistantError("It needs the yearly rate in percent, in `interestRate`: 4.29 for 4.29%.\(nothing)")
         }
-        guard percent >= 0.25, percent <= 25 else {
+        guard ReadMortgage.ratePercents.contains(percent) else {
             throw AssistantError("A rate of \(percent)% doesn't look like a mortgage's. Give it in percent as printed: 4.29 for 4.29%.\(nothing)")
         }
         var variable = false
@@ -305,8 +317,7 @@ extension AppData {
             }
         }
         // Interest is counted from a payment day: the balance is held as of the last one up to the day it's known for.
-        let calendar = BusinessCalendar(years: (schedule.start.year - 1)...(known.year + 1), settings: settings)
-        let asOf = schedule.occurrences(from: schedule.start, through: known, calendar: calendar).last?.actual ?? known
+        let asOf = mortgageHeldDay(schedule, known: known)
 
         // Its account. One that keeps its newer balance keeps the day it was given for, too.
         let held: Account

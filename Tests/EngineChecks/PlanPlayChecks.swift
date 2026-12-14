@@ -151,16 +151,12 @@ struct PlanPlayChecks {
         }
     }
 
-    // MARK: - Known differences
-
-    /// Known difference, see #232: Start Over takes away your own transfer once it's made as needed.
+    /// Start Over takes away the transfers the app made, not yours (#232).
     ///
     /// Your own transfer on Scheduled, "TFSA top-up", $500 from the TFSA to the everyday account on the 1st, June to
     /// August 2027, with your note "Mine: summers off".
-    /// - Should be: it stays through Start Over, fixed or made as needed: Start Over takes away the transfers the app
-    ///   made ("Transfers you set up yourself stay").
-    /// - Today: the fixed one stays, but made as needed it counts as the app's (`isAppMadeTransfer`) and goes.
-    func knownDifferenceStartOverTakesYourAsNeededTransfer() {
+    /// It stays through Start Over, fixed or made as needed ("Transfers you set up yourself stay").
+    func startOverKeepsYourAsNeededTransfer() {
         let base = Demo.make(today: today)
         guard let everyday = base.resolvedRetirement.flatMap({ base.everydayAccount($0) }),
               let tfsa = base.accounts.first(where: { $0.registration == .tfsa }) else {
@@ -171,14 +167,12 @@ struct PlanPlayChecks {
                                   accountID: tfsa.id, toAccountID: everyday.id, isEstimate: false)
         var asNeeded = fixed
         asNeeded.asNeeded = true
-        for (mine, stays) in [(fixed, true), (asNeeded, false)] {
+        for mine in [fixed, asNeeded] {
             var d = base
             d.rules.append(mine)
-            // Should be false for both.
-            expect(d.isAppMadeTransfer(mine) == !stays, "as needed: \(mine.asNeeded == true), counted as the app's: \(d.isAppMadeTransfer(mine))")
+            expect(!d.isAppMadeTransfer(mine), "as needed: \(mine.asNeeded == true), counted as the app's")
             d.startPlayOver()
-            // Should be true for both.
-            expect(d.rules.contains { $0.id == mine.id } == stays, "as needed: \(mine.asNeeded == true), still there: \(!stays)")
+            expect(d.rules.contains { $0.id == mine.id }, "as needed: \(mine.asNeeded == true), taken away")
             expect(!d.rules.contains { d.isAppMadeTransfer($0) }, "Start Over takes away every app-made transfer")
         }
     }

@@ -648,6 +648,9 @@ run("ScheduledMovesChecks.skippedAsNeeded") { ScheduledMovesChecks().skippedAsNe
 run("ScheduledMovesChecks.topUpSeesTaxHeldBack") { ScheduledMovesChecks().topUpSeesTaxHeldBack() }
 run("ScheduledMovesChecks.topUpUsesTheMinimum") { ScheduledMovesChecks().topUpUsesTheMinimum() }
 run("ScheduledMovesChecks.ownWithdrawalsPastTheEnd") { ScheduledMovesChecks().ownWithdrawalsPastTheEnd() }
+run("ScheduledMovesChecks.yourAsNeededTransferStays") { ScheduledMovesChecks().yourAsNeededTransferStays() }
+run("ScheduledMovesChecks.clearingLetsTiesGo") { ScheduledMovesChecks().clearingLetsTiesGo() }
+run("ScheduledMovesChecks.asNeededWithoutAPlanMovesNothing") { ScheduledMovesChecks().asNeededWithoutAPlanMovesNothing() }
 run("PlanEndChecks.everyFeatureStopsOnTheSameDay") { PlanEndChecks().everyFeatureStopsOnTheSameDay() }
 run("PlanEndChecks.endDay") { PlanEndChecks().endDay() }
 run("TodaysDollarsChecks.rule") { TodaysDollarsChecks().rule() }
@@ -855,7 +858,7 @@ run("PlanPlayChecks.pickingAppliesWhatWasPreviewed") { PlanPlayChecks().pickingA
 run("PlanPlayChecks.answerRestInTheScenarioOnScreen") { PlanPlayChecks().answerRestInTheScenarioOnScreen() }
 run("PlanPlayChecks.removedTransfersLoseTheirMatches") { PlanPlayChecks().removedTransfersLoseTheirMatches() }
 run("PlanPlayChecks.removingTransfersKeepsEveryPayment") { PlanPlayChecks().removingTransfersKeepsEveryPayment() }
-run("PlanPlayChecks.knownDifferenceStartOverTakesYourAsNeededTransfer") { PlanPlayChecks().knownDifferenceStartOverTakesYourAsNeededTransfer() }
+run("PlanPlayChecks.startOverKeepsYourAsNeededTransfer") { PlanPlayChecks().startOverKeepsYourAsNeededTransfer() }
 run("PayDayRuleChecks.sharedRuleAgreesWithTheOldPlaces") { PayDayRuleChecks().sharedRuleAgreesWithTheOldPlaces() }
 run("PayDayRuleChecks.windowEdge") { PayDayRuleChecks().windowEdge() }
 run("ReadOnceChecks.placementGivesWhatTheReaderGave") { try ReadOnceChecks().placementGivesWhatTheReaderGave() }
@@ -901,6 +904,20 @@ run("AssistantCloseChecks.cushion") { try AssistantCloseChecks().cushion() }
 run("AssistantCloseChecks.sharedPotNames") { try AssistantCloseChecks().sharedPotNames() }
 run("AssistantCloseChecks.undoTakesItBack") { try AssistantCloseChecks().undoTakesItBack() }
 run("AssistantCloseChecks.refusals") { try AssistantCloseChecks().refusals() }
+run("MortgageUpdateChecks.renewal") { try MortgageUpdateChecks().renewal() }
+run("MortgageUpdateChecks.newPayment") { try MortgageUpdateChecks().newPayment() }
+run("MortgageUpdateChecks.extras") { try MortgageUpdateChecks().extras() }
+run("MortgageUpdateChecks.interestGuard") { try MortgageUpdateChecks().interestGuard() }
+run("MortgageUpdateChecks.undoTakesItBack") { try MortgageUpdateChecks().undoTakesItBack() }
+run("MortgageUpdateChecks.refusals") { try MortgageUpdateChecks().refusals() }
+run("MortgageUpdateChecks.unusedChange") { try MortgageUpdateChecks().unusedChange() }
+run("MortgageUpdateChecks.shiftedCorrection") { try MortgageUpdateChecks().shiftedCorrection() }
+run("MortgageUpdateChecks.sameDayChanges") { try MortgageUpdateChecks().sameDayChanges() }
+run("MortgageUpdateChecks.recordedPaymentSplitAgain") { try MortgageUpdateChecks().recordedPaymentSplitAgain() }
+run("MortgageUpdateChecks.renewalWithNewPayment") { try MortgageUpdateChecks().renewalWithNewPayment() }
+run("MortgageUpdateChecks.holidayShift") { try MortgageUpdateChecks().holidayShift() }
+run("MortgageUpdateChecks.sameBalanceTwice") { try MortgageUpdateChecks().sameBalanceTwice() }
+run("MortgageUpdateChecks.midMonthBalance") { try MortgageUpdateChecks().midMonthBalance() }
 run("EditTransactionChecks.typedInAmount") { try EditTransactionChecks().typedInAmount() }
 run("EditTransactionChecks.typedInDateAccountPayee") { try EditTransactionChecks().typedInDateAccountPayee() }
 run("EditTransactionChecks.typedInTransferAndBack") { try EditTransactionChecks().typedInTransferAndBack() }
