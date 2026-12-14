@@ -100,11 +100,12 @@ struct RootView: View {
             return true
         }
         .confirmationDialog("Are the positive amounts money in?",
-                            isPresented: Binding(get: { store.signQuestion != nil }, set: { if !$0 { store.signQuestion = nil } }),
-                            presenting: store.signQuestion) { _ in
-            Button("Yes, money in") { store.answerSign(moneyIn: true) }
-            Button("No, money out") { store.answerSign(moneyIn: false) }
-            Button("Cancel", role: .cancel) { store.signQuestion = nil }
+                            isPresented: Binding(get: { !store.signQuestions.isEmpty }, set: { _ in }),
+                            presenting: store.signQuestions.first) { q in
+            // Each button settles its own file, so closing the dialog can't drop the next one waiting.
+            Button("Yes, money in") { store.answerSign(q, moneyIn: true) }
+            Button("No, money out") { store.answerSign(q, moneyIn: false) }
+            Button("Cancel", role: .cancel) { store.answerSign(q, moneyIn: nil) }
         } message: { q in
             Text("\(q.fileName) doesn't say whether an amount like 200.00 is money coming in or going out.")
         }

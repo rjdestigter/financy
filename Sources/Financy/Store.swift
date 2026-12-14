@@ -59,8 +59,8 @@ final class Store {
         if let text = data.text(for: moves) { notify(text, undoingTo: before) }
     }
     var lastImport: ImportOutcome?
-    /// A file dropped or chosen whose amounts' direction you're being asked about.
-    var signQuestion: SignQuestion?
+    /// Files dropped or chosen whose amounts' direction you're asked about, one at a time, the first one showing.
+    var signQuestions: [SignQuestion] = []
     /// What an assistant last read through the connector, which one (nil if it gave no name) and when, shown in
     /// Settings. Not kept between launches.
     var lastAssistantRead: (who: String?, what: String, date: Date)?
@@ -476,10 +476,11 @@ final class Store {
         let text: String
     }
 
-    /// Imports the file `signQuestion` asked about, its positive amounts read as money in or as money out.
-    func answerSign(moneyIn: Bool) {
-        guard let q = signQuestion else { return }
-        signQuestion = nil
+    /// Imports a file `signQuestions` asked about, its positive amounts read as money in or as money out; nil leaves
+    /// it unread. Either way the next question shows.
+    func answerSign(_ q: SignQuestion, moneyIn: Bool?) {
+        signQuestions.removeAll { $0.id == q.id }
+        guard let moneyIn else { message = "\(q.fileName) wasn't read."; return }
         do {
             message = try importStatementText(q.text, fileName: q.fileName, positiveIsMoneyIn: moneyIn)
         } catch {
@@ -489,7 +490,7 @@ final class Store {
     }
 
     /// Imports one statement, receipt or bill file. Returns whether it worked and what happened. `asking`: a file that
-    /// doesn't say which way its amounts go waits in `signQuestion` for you to say, rather than being refused.
+    /// doesn't say which way its amounts go waits in `signQuestions` for you to say, rather than being refused.
     func importFile(_ url: URL, asking: Bool = false) -> (ok: Bool, note: String) {
         do {
             let raw = try Data(contentsOf: url)
@@ -520,7 +521,7 @@ final class Store {
             do {
                 return (true, try importStatementText(text, fileName: url.lastPathComponent))
             } catch ImportError.whichWayIn where asking {
-                signQuestion = SignQuestion(fileName: url.lastPathComponent, text: text)
+                signQuestions.append(SignQuestion(fileName: url.lastPathComponent, text: text))
                 return (false, "\(url.lastPathComponent): waiting for you to say which way its amounts go.")
             }
         } catch {
