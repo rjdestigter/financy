@@ -74,6 +74,10 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
 - `--env FINANCES_MONTH=2026-09` opens the Budget on that month rather than this one, for a picture of a past month
   (with `FINANCES_DATA` only, like the rest).
 - It's the window's content: the sidebar and the screen, without the title bar. Sheets and menus aren't in it.
+- `--env "FINANCES_KEYS=down shift+down c type:take return"` presses those keys in the copy first, one every 0.4 s
+  after the window has been up 1.5 s, and the picture waits for the last. Each is a key (`down`, `up`, `return`,
+  `escape`, `tab`, `space` or a letter) with `cmd+` or `shift+` in front if wanted; `type:abc` types the letters. They
+  go to the window's own shortcuts and then to what has its focus, as a real key does, but never to the menu bar.
 - If no window comes up within 30 seconds, it writes why to standard error, and quits if asked to.
 
 The code is `Sources/Financy/Snapshot.swift`.

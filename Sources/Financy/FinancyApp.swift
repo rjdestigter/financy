@@ -62,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         if !Self.opensInBackground { NSApp.activate(ignoringOtherApps: true) }
         Snapshot.startIfAsked()
+        TestKeys.startIfAsked()
     }
     /// A test copy opened with FINANCES_BACKGROUND=1 stays behind the app in front, so a check or a picture of a
     /// screen doesn't take it over. Only a copy on its own data file (FINANCES_DATA); the app itself always comes forward.
