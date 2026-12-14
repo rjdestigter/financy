@@ -49,6 +49,33 @@ struct PlanOverCoveringChecks {
         expect(later == [40_000, 51_700, 40_000], "from November on: \(later)")
     }
 
+    /// Review of #363: Gym, planned $50 with a $45 membership, shows under Bills and fixed. $20 of it covered Gifts in
+    /// December; planning it back at $50 from December on keeps it there, then and after, not day to day.
+    func coveredFromAFixedPlanStaysFixed() {
+        var d = Demo.make(today: today)
+        let (g, _) = ids(d)
+        guard let gym = d.addCategory(name: "Gym", under: nil),
+              let chequing = d.accounts.first(where: { $0.name == "Everyday Chequing" }) else {
+            return expect(false, "Gym and chequing")
+        }
+        d.categories[d.categories.firstIndex { $0.id == gym }!].monthlyBudget = 5_000
+        d.rules.append(RecurringRule(name: "Gym membership", direction: .expense, amount: .fixed(4_500),
+                                     schedule: Schedule(.monthly(.day(15)), start: Day(2026, 1, 1)), accountID: chequing.id,
+                                     categoryID: gym))
+        func kind(_ m: Day) -> BudgetKind? {
+            let b = BudgetEngine.month(d, projection: ProjectionEngine.project(d, today: today, months: 3), month: m)
+            return b.allNodes.first { $0.id == gym }?.kind
+        }
+        expect(kind(dec) == .fixed, "Gym is fixed: \(String(describing: kind(dec)))")
+        d.cover(g, amount: 2_000, in: dec, from: .category(gym))
+        d.setPlan(gym, to: 5_000, month: dec, onlyThisMonth: false)
+        let jan = Day(2027, 1, 1)
+        let kept = d.category(gym)?.budgetKind
+        expect(kept == nil && kind(jan) == .fixed, "Gym: \(String(describing: kept)), January \(String(describing: kind(jan)))")
+        let plans = [dec, jan].map { planned(d, gym, $0) }
+        expect(plans == [5_000, 5_000], "Gym plans $50: \(plans)")
+    }
+
     /// Invariant: whatever was covered, and either way, a plan from a month on leaves that month at the amount (or what
     /// covering moved, if that's more), each later month at the amount plus what covering moved there, months before
     /// as they were, and what covering moved where it was.
@@ -81,6 +108,7 @@ extension PlanOverCoveringChecks: CheckList {
         [
             ("coveredThenPlanned", { PlanOverCoveringChecks().coveredThenPlanned() }),
             ("ownAndEarlierMonthsKeep", { PlanOverCoveringChecks().ownAndEarlierMonthsKeep() }),
+            ("coveredFromAFixedPlanStaysFixed", { PlanOverCoveringChecks().coveredFromAFixedPlanStaysFixed() }),
             ("everyMonthFollowsTheAmount", { PlanOverCoveringChecks().everyMonthFollowsTheAmount() }),
         ]
     }
