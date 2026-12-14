@@ -896,6 +896,7 @@ run("MortgageUpdateChecks.extras") { try MortgageUpdateChecks().extras() }
 run("MortgageUpdateChecks.interestGuard") { try MortgageUpdateChecks().interestGuard() }
 run("MortgageUpdateChecks.undoTakesItBack") { try MortgageUpdateChecks().undoTakesItBack() }
 run("MortgageUpdateChecks.refusals") { try MortgageUpdateChecks().refusals() }
+run("MortgageUpdateChecks.unusedChange") { try MortgageUpdateChecks().unusedChange() }
 run("MortgageUpdateChecks.shiftedCorrection") { try MortgageUpdateChecks().shiftedCorrection() }
 run("MortgageUpdateChecks.sameDayChanges") { try MortgageUpdateChecks().sameDayChanges() }
 run("MortgageUpdateChecks.recordedPaymentSplitAgain") { try MortgageUpdateChecks().recordedPaymentSplitAgain() }

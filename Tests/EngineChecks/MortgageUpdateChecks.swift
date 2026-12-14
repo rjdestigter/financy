@@ -168,6 +168,15 @@ struct MortgageUpdateChecks {
         expect(m.payment(on: Day(2026, 12, 31))?.amount == 230_000 && m.payment(on: Day(2027, 2, 1))?.amount == 230_000, "\(m.payments)")
     }
 
+    /// A $500.00 change from 2 Feb, replaced by $2,200.00 from 3 Feb before any payment uses it: a renewal at 3.99% isn't
+    /// held against it.
+    func unusedChange() throws {
+        var d = allowed()
+        d.mortgage!.payments += [PaymentChange(from: Day(2027, 2, 2), amount: 50_000, taxPortion: 0), PaymentChange(from: Day(2027, 2, 3), amount: 220_000, taxPortion: 31_000)]
+        _ = try call(&d, ["balance": 310_000.0, "asOf": "2026-12-05", "rate": 3.99])
+        expect(d.mortgage!.balance == 31_000_000, "renewed")
+    }
+
     /// Each refusal says why and changes nothing.
     func refusals() throws {
         var d = allowed()

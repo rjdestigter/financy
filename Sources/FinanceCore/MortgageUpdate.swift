@@ -30,14 +30,16 @@ extension AppData {
         return schedule.occurrences(from: schedule.start, through: known, calendar: calendar).last?.actual ?? known
     }
 
-    /// The regular payments still to be made after the balance's day: the one in force at the next payment, and each
-    /// that starts after it. The one already counted in the balance isn't among them.
+    /// The regular payments still to be made after the balance's day, as the payment days go by them through the last
+    /// change. The one already counted in the balance, and a change no payment day uses, aren't among them.
     func mortgagePaymentsAhead(_ m: MortgageConfig) -> [PaymentChange] {
-        let day = m.balanceDate
-        let calendar = BusinessCalendar(years: (day.year - 1)...(day.year + 2), settings: settings)
-        let ahead = m.paymentSchedule.occurrences(from: day, through: day.adding(months: MortgageConfig.nextPaymentMonths), calendar: calendar)
-        guard let next = ahead.first(where: { $0.actual > day })?.actual else { return [m.payment(on: day)].compactMap { $0 } }
-        return [m.payment(on: next)].compactMap { $0 } + m.payments.filter { $0.from > next }
+        let day = m.balanceDate, last = max(m.payments.map(\.from).max() ?? day, day).adding(months: MortgageConfig.nextPaymentMonths)
+        let calendar = BusinessCalendar(years: (day.year - 1)...(last.year + 1), settings: settings)
+        var out: [PaymentChange] = []
+        for o in m.paymentSchedule.occurrences(from: day, through: last, calendar: calendar) where o.actual > day {
+            if let p = m.payment(on: o.actual), !out.contains(p) { out.append(p) }
+        }
+        return out
     }
 
     /// Sets what's owed on the mortgage as known on `known`, and its account to match, as a balance set by hand does.
