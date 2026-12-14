@@ -58,7 +58,7 @@ public struct BillLine: Identifiable, Codable, Hashable, Sendable {
     public var perUnit: Double
     /// Cents per day.
     public var perDay: Double
-    /// Cents per bill; negative for a credit.
+    /// Cents per bill (per term, for an item paid for a term: a yearly policy's premium); negative for a credit.
     public var fixed: Cents
     /// For tax: the fraction, e.g. 0.05.
     public var rate: Double
@@ -224,18 +224,11 @@ extension RecurringRule {
     }
 
 
-    /// The payment each bill is paid by: the first one due on or after its statement date.
-    /// When two bills fall on one payment, the later bill wins.
+    /// The payment each bill is paid by, as `billPaymentDays(calendar:)` says.
     public func billsByPayment(calendar cal: BusinessCalendar) -> [Day: Bill] {
-        let bs = (bills ?? []).sorted { $0.date < $1.date }
-        guard let first = bs.first, let last = bs.last else { return [:] }
-        var s = schedule
-        s.start = min(s.start, first.date.adding(days: -40))
-        s.end = .never
-        let nominals = s.occurrences(from: first.date.adding(days: -40), through: last.date.adding(days: 120), calendar: cal)
-            .map(\.nominal).sorted()
+        let days = billPaymentDays(calendar: cal)
         var out: [Day: Bill] = [:]
-        for b in bs { if let n = nominals.first(where: { $0 >= b.date }) { out[n] = b } }
+        for b in bills ?? [] { if let n = days[b.id] { out[n] = b } }
         return out
     }
 
@@ -250,15 +243,10 @@ extension RecurringRule {
 
     /// The payment month of each bill, for seasonal usage.
     func paymentMonths(calendar cal: BusinessCalendar) -> [UUID: Int] {
+        // Every bill, even one a later bill took the payment from: its use belongs to the month it's paid in.
+        let days = billPaymentDays(calendar: cal, laterWins: false)
         var out: [UUID: Int] = [:]
-        let bs = (bills ?? []).sorted { $0.date < $1.date }
-        guard let first = bs.first, let last = bs.last else { return out }
-        var s = schedule
-        s.start = min(s.start, first.date.adding(days: -40))
-        s.end = .never
-        let nominals = s.occurrences(from: first.date.adding(days: -40), through: last.date.adding(days: 120), calendar: cal)
-            .map(\.nominal).sorted()
-        for b in bs { out[b.id] = (nominals.first { $0 >= b.date } ?? b.date).month }
+        for b in bills ?? [] { out[b.id] = (days[b.id] ?? b.date).month }
         return out
     }
 
@@ -268,7 +256,8 @@ extension RecurringRule {
     ///   are filled in from the months either side.
     /// - Per-unit and per-day lines take the latest bill's rate, so a new price shows up straight away.
     /// - A line with a daily and a per-unit part is fitted to the last year of bills.
-    /// - Lines the same each bill take the average of the last three; taxes the latest bill's percentage.
+    /// - Lines the same each bill take the average of the last three; taxes the latest bill's percentage. On an item
+    ///   paid for a term (`paysForATerm`), they're the same each term instead: the latest term's, scaled to a whole term.
     public func fittedBill(calendar cal: BusinessCalendar) -> BillTemplate? {
         guard var t = bill else { return nil }
         let bs = (bills ?? []).sorted { $0.date < $1.date }
@@ -295,7 +284,8 @@ extension RecurringRule {
             }
             t.meters[i].usage = u.map { ($0 * 100).rounded() / 100 }
         }
-        let typicalDays = recent.compactMap(\.days)
+        // An item paid for a term compares like with like: a bill for a part term doesn't set the term's length.
+        let typicalDays = recent.filter(coversWholeTerm).compactMap(\.days)
         if !typicalDays.isEmpty { t.days = Double(typicalDays.reduce(0, +)) / Double(typicalDays.count) }
 
         for i in t.lines.indices {
@@ -319,6 +309,10 @@ extension RecurringRule {
                 } else {
                     t.lines[i].perDay = round4(Double(amt) / days); t.lines[i].perUnit = 0
                 }
+            case .fixed where paysForATerm:
+                // Fixed for the term: the latest term's price (a renewal is a new price for the whole term), with a
+                // bill for a part term scaled to a whole one.
+                t.lines[i].fixed = wholeTerm(amt, on: latest)
             case .fixed:
                 let last3 = have.suffix(3).compactMap { $0.amount(of: l.id) }
                 t.lines[i].fixed = last3.reduce(0, +) / max(last3.count, 1)
@@ -378,12 +372,20 @@ extension AppData {
         init(_ text: String, withoutAmounts: String? = nil) { self.text = text; self.withoutAmounts = withoutAmounts ?? text }
     }
 
-    /// `saveBill`, saying what happened to the payment both ways.
-    mutating func saveBillNoting(_ bill: Bill, rule: UUID) -> BillPaymentNote? {
+    /// `saveBill`, saying what happened to the payment both ways. Given `followTermOn` (today), the newest bill for a
+    /// whole term moves the payment to the day its term starts (`RecurringRule.termSchedule`), by `changeSchedule`, so a
+    /// payment already recorded or skipped for the old date moves with it and isn't expected again.
+    mutating func saveBillNoting(_ bill: Bill, rule: UUID, followTermOn today: Day? = nil) -> BillPaymentNote? {
         guard let i = rules.firstIndex(where: { $0.id == rule }) else { return nil }
         var bs = rules[i].bills ?? []
         if let k = bs.firstIndex(where: { $0.id == bill.id }) { bs[k] = bill } else { bs.append(bill) }
         rules[i].bills = bs.sorted { $0.date < $1.date }
+        // Only a bill for a whole term says when terms start: one for a change part way through doesn't.
+        // The term's start through `termStart`, so one misread far from the bill's date moves nothing.
+        if let today, let from = rules[i].termStart(bill.date, bill.from), rules[i].bills?.last?.id == bill.id, rules[i].coversWholeTerm(bill),
+           let moved = rules[i].termSchedule(startingOn: from, calendar: BusinessCalendar(years: (from.year - 1)...(from.year + 1), settings: settings)) {
+            changeSchedule(of: rule, to: moved, today: today, nearest: true)
+        }
         refreshBillEstimates()
         return applyBillToPayment(bill.id, rule: rule)
     }

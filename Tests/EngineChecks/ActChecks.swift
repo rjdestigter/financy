@@ -39,7 +39,9 @@ struct ActChecks {
         let calls: [(String, [String: Any])] = [
             ("mark_paid", ["id": it.id]), ("skip_occurrence", ["id": it.id]),
             ("categorize_transaction", ["id": t.id.uuidString, "category": d.path(of: cat.id)]),
-            ("set_balance", ["account": a.name, "balance": 1])]
+            ("set_balance", ["account": a.name, "balance": 1]),
+            ("add_scheduled_item", ["name": "Tenant insurance", "amount": 240.0, "account": "Everyday Chequing", "category": "Irregular › Insurance",
+                                    "frequency": "yearly", "startDate": "2027-03-01"])]
         expect(Set(calls.map(\.0)) == AssistantTools.actions, "every action is covered")
         let before = try JSONEncoder().encode(d.transactions.map(\.id))
         for (tool, args) in calls {

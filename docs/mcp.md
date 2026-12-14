@@ -61,7 +61,7 @@ use: an archived one is like one the app doesn't have.
 
 - `get_finance_context`: today's date, the province (and whether pay and tax are worked out with its own rules
   yet), categories, catalogue items, billers with their meters, template lines and
-  rates, account names and kinds, and receipts waiting for their statement.
+  rates, how often each is paid (`frequency`) and when next (`nextDue`), account names and kinds, and receipts waiting for their statement.
 - `get_setup_status`: what's set up and what's missing, for an assistant helping someone get started: the
   province, accounts, bank statements and regular items (the four a forecast is made from), then pay statements,
   utility bills, a mortgage, the budget (whether day-to-day spending has a plan yet, and that Build my budget makes
@@ -72,10 +72,16 @@ use: an archived one is like one the app doesn't have.
 - `add_receipt`: a receipt (`docs/receipt-format.md`). Lines plus taxes must equal the total.
 - `add_bill`: a bill from a biller already set up (`docs/bill-format.md`), optionally with the path of its PDF,
   which the app keeps a copy of. Returns the next estimate and any rate changes. When the bill's payment is already
-  recorded for another amount, it says so, and gives that amount only when reading is on.
+  recorded for another amount, it says so, and gives that amount only when reading is on. A bill for a biller paid
+  for a term (below) whose `from`…`to` is a whole term moves the payment to the day the term starts, and this payment
+  and the ones after it follow; one for part of a term doesn't.
 - `set_up_biller`: a new biller: the recurring payment (account, day of the month, category), how each line is
   charged (per unit, per day, both, the same each bill, or tax), and its first bill, from which the rates are
-  worked out.
+  worked out. `frequency` is `monthly` (the default), or `quarterly`, `semiannual` or `yearly` for a bill paid for a
+  term, such as insurance; those take `paymentDate`, the first payment, instead of `paymentDay`. On such a biller a
+  bill for a whole term is paid by the payment nearest the start of its term, within half a term (otherwise, the
+  first on or after its date); a line the same each bill is the same each term, taken from the latest term, and a bill for part of a
+  term is scaled to a whole one (`Sources/FinanceCore/BillTerms.swift`).
 - `list_receipts` and `remove_receipt`. Two receipts alike in store, date and total are told apart by `time`.
 - `add_statement`: a bank or credit card statement the assistant read, usually a PDF: the account (its name,
   whether it's chequing, savings, a credit card or a loan, and the last four digits of its number), the dates it
@@ -137,7 +143,9 @@ usually off your Mac. They change nothing. Settings shows which assistant last l
 - `get_budget`: a month (`month`, yyyy-mm) as the Budget screen shows it: what's coming in, bills and fixed costs,
   what's set aside (savings transfers and pots for irregular costs), what's yours to spend day to day and how much of
   it is left, how spending is pacing, and what's budgeted, spent, still to come and left for each category, with the
-  section the screen shows it in. It also says whether the cash flow forecast spends the budget's plan or the
+  section the screen shows it in. Bills paid for a term are listed in `termBills`, each with its next due date, full
+  amount and that amount spread over the months of the term (`monthlySetAside`); the forecast takes the full amount
+  on the due date. It also says whether the cash flow forecast spends the budget's plan or the
   spending estimate.
 
 They answer from the app's own forecast (`AssistantForecast`), so the figures are the ones on screen. Each
@@ -145,7 +153,7 @@ movement in `get_calendar` has an `id`, which the tools below take.
 
 ### Chores (off until you turn them on)
 
-Four tools make one change each, the same as the app's own button (`Manual`). Like the reading tools they're
+Five tools make one change each, the same as the app's own button (`Manual`, or Scheduled's New item). Like the reading tools they're
 always listed, but each is refused, changing nothing, until you turn on **Settings → AI assistants → Let assistants
 make changes you ask for** (`Settings.claudeActs`). The two switches are separate: either can be on without the other.
 Adding receipts, bills and pay statements needs neither.
@@ -167,6 +175,11 @@ it. When what's meant isn't clear
 - `categorize_transaction`: files a recorded transaction under a category, by `id` or by `payee`, `date` and, if
   needed, `amount`. One split into lines, or a move between accounts, is left alone.
 - `set_balance`: what an account shows now, like "Update balance". A debt is given as the amount owed.
+- `add_scheduled_item`: a repeating payment or income (`kind`) with a fixed `amount`, `account`, `category`,
+  `frequency` (weekly, biweekly, monthly, quarterly, semiannual or yearly), `startDate`, and optionally `endDate`
+  and `matchText`, the words that match its bank transactions on import (the name, without). Refused when an item
+  with that name is already scheduled, or the category is income for a payment or the other way round
+  (`Sources/FinanceCore/AssistantSchedule.swift`).
 
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
 still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many. Once
