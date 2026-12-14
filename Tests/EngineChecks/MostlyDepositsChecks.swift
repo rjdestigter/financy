@@ -70,9 +70,9 @@ struct MostlyDepositsChecks {
     }
 
     /// Two equal amounts on one day whose balance falls: read oldest first they're withdrawals, newest first deposits.
-    /// The balance fits both, so it settles nothing, and the import asks.
+    /// The balance fits both, so it settles nothing, and the import asks. The answer then says how the balance runs.
     func balanceThatFitsBothWaysAsks() throws {
-        let (d, _, _) = household()
+        let (d, savings, _) = household()
         let text = """
         Date,Description,Amount,Balance,Account
         2026-11-02,TRANSFER,500.00,900.00,000-4441
@@ -82,6 +82,11 @@ struct MostlyDepositsChecks {
         var asked = d
         do { _ = try asked.importStatement(text, fileName: "savings.csv", today: today); expect(false, "read") }
         catch ImportError.whichWayIn {} catch { expect(false, "\(error)") }
+        // Answered "money out": two withdrawals, oldest first, leaving Savings at $400.
+        var answered = d
+        _ = try answered.importStatement(text, fileName: "savings.csv", today: today, positiveIsMoneyIn: false)
+        expect(amounts(answered, savings) == [-50_000, -50_000], "\(amounts(answered, savings))")
+        expect(answered.account(savings.id)?.balance == 40_000, "\(String(describing: answered.account(savings.id)?.balance))")
     }
 
     /// Savings' file, read by its balance, keeps its layout with Savings. The Visa's file, laid out the same way,

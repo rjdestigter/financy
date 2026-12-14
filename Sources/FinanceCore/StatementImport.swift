@@ -36,10 +36,16 @@ public extension AppData {
         }
         if place.doubts == [.sign], let layout = place.layout, layout.amount != nil {
             // An account's balance rises with money in, unless it's a debt, whose balance a file may write either way.
-            let byBalance = existingAccount(for: place.rows).flatMap { $0.kind.isDebt ? nil : place.balanceOpposite.map { !$0 } }
+            let saver = existingAccount(for: place.rows).map { !$0.kind.isDebt } ?? false
+            let byBalance = saver ? place.balanceOpposite.map { !$0 } : nil
             guard let inward = byBalance ?? positiveIsMoneyIn else { throw ImportError.whichWayIn }
-            let settled = layout.reading(positiveAsMoneyIn: inward, balanceOpposite: place.balanceOpposite)
-            if settled.amountFlipped != layout.amountFlipped {
+            // A balance that fits both ways runs with the money once the answer says which way that goes. Read again,
+            // the rows of one day also come in the order that balance says.
+            let opposite = place.balanceOpposite ?? (saver ? !inward : nil)
+            let settled = layout.reading(positiveAsMoneyIn: inward, balanceOpposite: opposite)
+            if settled != layout, let again = try settled.rows(from: text), again.count == place.rows.count {
+                place.rows = again
+            } else if settled.amountFlipped != layout.amountFlipped {
                 place.rows = place.rows.map { r in var r = r; r.amount = -r.amount; r.balance = r.balance.map { -$0 }; return r }
             }
             place.layout = settled
