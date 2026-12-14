@@ -42,6 +42,11 @@ extension AppData {
         return out
     }
 
+    /// Said under the Mortgage screen's As of when a balance is held as of an earlier payment day than the one picked.
+    public static func mortgageHeldNote(_ held: Day) -> String {
+        "Dated \(held.medium), your last payment day. Your balance hasn't changed since then."
+    }
+
     /// Sets what's owed on the mortgage as known on `known`, and its account to match, as a balance set by hand does.
     /// Returns the day it's held as of, or nil without a mortgage.
     @discardableResult

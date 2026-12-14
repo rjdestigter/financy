@@ -928,6 +928,8 @@ run("AssistantCloseChecks.sharedPotNames") { try AssistantCloseChecks().sharedPo
 run("AssistantCloseChecks.undoTakesItBack") { try AssistantCloseChecks().undoTakesItBack() }
 run("AssistantCloseChecks.refusals") { try AssistantCloseChecks().refusals() }
 run("MortgageUpdateChecks.renewal") { try MortgageUpdateChecks().renewal() }
+run("MortgageUpdateChecks.screenFields") { MortgageUpdateChecks().screenFields() }
+run("MortgageUpdateChecks.screenFieldsAgree") { MortgageUpdateChecks().screenFieldsAgree() }
 run("MortgageUpdateChecks.newPayment") { try MortgageUpdateChecks().newPayment() }
 run("MortgageUpdateChecks.extras") { try MortgageUpdateChecks().extras() }
 run("MortgageUpdateChecks.interestGuard") { try MortgageUpdateChecks().interestGuard() }

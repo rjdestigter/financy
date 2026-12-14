@@ -222,4 +222,32 @@ struct MortgageUpdateChecks {
                                                 "frequency": "monthly", "paymentDate": "2026-12-01"], today: today)) == nil
         expect(read, "set_up_mortgage refuses interestRate: true")
     }
+
+    /// The Mortgage screen's Balance and As of (#331): $305,000.00 typed in keeps Dec 1 and shows on the account; Dec 20
+    /// picked is held as of Dec 1, the payment day before, with the note saying so; Jan 1 is a payment day, so it stays.
+    func screenFields() {
+        var d = Demo.make(today: today)
+        func account() -> Account { d.accounts.first { $0.id == d.mortgage!.accountID }! }
+        expect(d.setMortgageBalance(30_500_000, known: d.mortgage!.balanceDate) == Day(2026, 12, 1), "the balance keeps its day")
+        expect(account().balance == -30_500_000 && account().balanceDate == Day(2026, 12, 1), "\(account().balance)")
+        expect(d.setMortgageBalance(d.mortgage!.balance, known: Day(2026, 12, 20)) == Day(2026, 12, 1), "held as of Dec 1")
+        let note = AppData.mortgageHeldNote(Day(2026, 12, 1))
+        expect(note == "Dated Dec 1, 2026, your last payment day. Your balance hasn't changed since then.", note)
+        expect(d.setMortgageBalance(d.mortgage!.balance, known: Day(2027, 1, 1)) == Day(2027, 1, 1), "a payment day stays")
+        expect(account().balanceDate == Day(2027, 1, 1) && d.mortgage!.balance == 30_500_000, "\(account().balanceDate)")
+    }
+
+    /// For any amount and day picked: the account shows what's owed on the mortgage's day, that day is never after the
+    /// one picked, and picking the day it was held as of keeps it there.
+    func screenFieldsAgree() {
+        var d = Demo.make(today: today)
+        for (i, offset) in stride(from: -40, through: 120, by: 7).enumerated() {
+            let picked = today.adding(days: offset), owed = Cents(31_000_000 - i * 12_345)
+            guard let held = d.setMortgageBalance(owed, known: picked) else { return expect(false, "a mortgage") }
+            let m = d.mortgage!, a = d.accounts.first { $0.id == m.accountID }!
+            expect(a.balance == -owed && a.balanceDate == held && m.balance == owed && m.balanceDate == held && held <= picked,
+                   "\(picked): \(held) \(a.balance) \(a.balanceDate)")
+            expect(d.setMortgageBalance(owed, known: held) == held, "\(held) is its own payment day")
+        }
+    }
 }

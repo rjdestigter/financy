@@ -359,10 +359,36 @@ struct ScheduleTable: View {
 /// Everything the interest calculation uses, in a side panel.
 struct LoanTerms: View {
     @Environment(Store.self) private var store
+    /// The As of day being typed, kept until the field is done with it, so a half-typed date doesn't move (#331).
+    private let draftState = State<Day?>(initialValue: nil)
+    private var asOfDraft: Day? { get { draftState.wrappedValue } nonmutating set { draftState.wrappedValue = newValue } }
+    /// The day the balance was held as of, when that isn't the day picked.
+    private let noteState = State<Day?>(initialValue: nil)
+    private var heldNote: Day? { get { noteState.wrappedValue } nonmutating set { noteState.wrappedValue = newValue } }
+    @FocusState private var asOfFocused: Bool
+
+    /// Balance and As of set the mortgage and its account together, as everywhere else does (#331).
+    private func setBalance(_ owed: Cents, known: Day) {
+        heldNote = nil
+        guard let held = store.data.setMortgageBalance(owed, known: known) else { return }
+        if held != known { heldNote = held }
+    }
+
+    private func commitAsOf() {
+        guard let picked = asOfDraft, let m = store.data.mortgage else { return }
+        asOfDraft = nil
+        if picked != m.balanceDate { setBalance(m.balance, known: picked) }
+    }
 
     var body: some View {
         let m = Binding(get: { store.data.mortgage! }, set: { store.data.mortgage = $0 })
         let cfg = m.wrappedValue
+        let balance = Binding(get: { cfg.balance }, set: { setBalance($0, known: store.data.mortgage!.balanceDate) })
+        let asOf = Binding(get: { asOfDraft ?? cfg.balanceDate }, set: { day in
+            heldNote = nil
+            asOfDraft = day
+            if !asOfFocused { commitAsOf() }
+        })
         VStack(alignment: .leading, spacing: 28) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Loan terms").font(Typo.section)
@@ -371,8 +397,13 @@ struct LoanTerms: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 FieldGrid {
-                    Field(label: "Balance") { CentsField(title: "Balance", cents: m.balance) }
-                    Field(label: "As of") { DayPicker(title: "As of", day: m.balanceDate) }
+                    Field(label: "Balance") { CentsField(title: "Balance", cents: balance) }
+                    Field(label: "As of", hint: heldNote.map(AppData.mortgageHeldNote)) {
+                        DayPicker(title: "As of", day: asOf)
+                            .focused($asOfFocused)
+                            .onSubmit(commitAsOf)
+                            .onChange(of: asOfFocused) { _, focused in if !focused { commitAsOf() } }
+                    }
                     Field(label: "Annual rate") { PercentField(value: m.annualRate) }
                     Field(label: "Days in a year") {
                         Stepper("\(cfg.daysPerYear)", value: m.daysPerYear, in: 360...366).monospacedDigit()
