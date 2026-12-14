@@ -44,18 +44,33 @@ extension AppData {
         let how = left > 0 ? "under plan" : "over plan"
         let amount = reads ? " \(Money.format(abs(left)))" : ""
         let choices = closeChoices(month: month, left: left, projection: f.near, today: today)
-        let names = choices.map { $0.kind == .nextMonth ? "nextMonth (\($0.name))" : $0.name }.joined(separator: "; ")
+        // A pot is named by its path when another pot shares its name, and is picked by either.
+        func potID(_ c: CloseChoice) -> UUID? { if case .pot(let id) = c.destination { id } else { nil } }
+        let shared = Dictionary(grouping: choices.filter { $0.kind == .pot }, by: { $0.name.lowercased() }).filter { $0.value.count > 1 }
+        func shown(_ c: CloseChoice) -> String {
+            switch c.kind {
+            case .nextMonth: "nextMonth (\(c.name))"
+            case .cushion: c.name
+            case .pot: shared[c.name.lowercased()] != nil ? potID(c).map { path(of: $0) } ?? c.name : c.name
+            }
+        }
+        let names = choices.map(shown).joined(separator: "; ")
         guard let raw = to?.lowercased() else {
             throw AssistantError("\(month.monthNameYear) finished\(amount) \(how). Say where it goes with `to`: \(names).")
         }
-        let pick = choices.first { c in
+        // The reserved names first, so a pot called "Cushion" or "next month" can't take their place.
+        let reserved = choices.first { c in
             switch c.kind {
             case .nextMonth: ["nextmonth", "next month", c.name.lowercased()].contains(raw)
             case .cushion: [Category.cushionName.lowercased(), c.name.lowercased()].contains(raw)
-            case .pot: c.name.lowercased() == raw
+            case .pot: false
             }
         }
-        guard let pick else {
+        let pots = choices.filter { c in c.kind == .pot && (c.name.lowercased() == raw || potID(c).map { path(of: $0).lowercased() == raw } == true) }
+        guard reserved != nil || pots.count < 2 else {
+            throw AssistantError("\(pots.count) pots are called “\(to ?? "")”. Give its path: \(pots.compactMap(potID).map { path(of: $0) }.joined(separator: " or ")).")
+        }
+        guard let pick = reserved ?? pots.first else {
             let pot = left < 0 && BudgetEngine.pots(self, projection: f.near, month: today.firstOfMonth).contains { $0.category.name.lowercased() == raw }
             throw AssistantError((pot ? "A pot can't cover overspending. " : "“\(to ?? "")” isn't one of the choices. ") + "The choices: \(names).")
         }

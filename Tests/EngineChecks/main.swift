@@ -892,6 +892,7 @@ run("AssistantCloseChecks.leftoverToNextMonth") { try AssistantCloseChecks().lef
 run("AssistantCloseChecks.leftoverToPot") { try AssistantCloseChecks().leftoverToPot() }
 run("AssistantCloseChecks.overspentCoveredByNextMonth") { try AssistantCloseChecks().overspentCoveredByNextMonth() }
 run("AssistantCloseChecks.cushion") { try AssistantCloseChecks().cushion() }
+run("AssistantCloseChecks.sharedPotNames") { try AssistantCloseChecks().sharedPotNames() }
 run("AssistantCloseChecks.undoTakesItBack") { try AssistantCloseChecks().undoTakesItBack() }
 run("AssistantCloseChecks.refusals") { try AssistantCloseChecks().refusals() }
 if CommandLine.arguments.contains("report") { report() }

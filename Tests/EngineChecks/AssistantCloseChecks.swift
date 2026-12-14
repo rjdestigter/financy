@@ -86,6 +86,26 @@ struct AssistantCloseChecks {
         expect(base.plan(d, id, dec) == 45_000, "Cushion \(base.plan(d, id, dec).map { Money.format($0) } ?? "none")")
     }
 
+    /// Two pots called "Car insurance", one under Second car: the bare name is refused, naming both paths, and a path picks
+    /// one. A pot called "Next month" doesn't take the place of next month's day to day.
+    func sharedPotNames() throws {
+        var (d, h) = allowed()
+        guard let car = d.addCategory(name: "Second car", under: nil), let second = d.addCategory(name: "Car insurance", under: car),
+              let odd = d.addCategory(name: "Next month", under: nil) else { return expect(false, "the pots") }
+        for id in [car, second, odd] { d.categories[d.categories.firstIndex { $0.id == id }!].isIrregular = true }
+        for id in [second, odd] { d.setMonthlyBudget(id, to: 5_000, today: today) }
+        let m = refusal(d, ["to": "Car insurance"]) ?? "went through"
+        expect(m.contains("2 pots are called") && m.contains(d.path(of: second)) && m.contains(d.path(of: h.insurance)), m)
+        var picked = d
+        _ = try call(&picked, ["to": d.path(of: second)])
+        expect(picked.budgetBook?.adjustments.contains { $0.target == .pot(second) } == true, "the second car's pot")
+        var next = d
+        _ = try call(&next, ["to": "next month"])
+        let moved = next.budgetBook?.adjustments ?? []
+        expect(moved.contains { $0.month == dec && $0.target == .room && $0.amount > 0 } && !moved.contains { if case .pot = $0.target { true } else { false } },
+               "next month's day to day, not the pot: \(moved)")
+    }
+
     /// Undo takes the close back.
     func undoTakesItBack() throws {
         let (before, _) = allowed()
