@@ -534,7 +534,9 @@ struct BuildBudgetSheet: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Build my budget").font(Typo.secondary).foregroundStyle(Palette.mute)
                     Text("Here's a budget from what you already spend").font(Typo.hero)
-                    let span = from < to ? "From \(from.monthName) to \(to.monthName) in your statements." : "From your \(to.monthName) statements."
+                    let span = from < to ? "From \(from.monthName) to \(to.monthName) in your statements."
+                        : from == to ? "From your \(to.monthName) statements."
+                        : "Your statements don't cover a finished month yet, so there's nothing to suggest from."
                     Text(span + " Only the day-to-day amounts need a look.")
                         .font(Typo.body).foregroundStyle(Palette.mute)
                 }
