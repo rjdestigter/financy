@@ -110,6 +110,33 @@ struct PlanOverCoveringChecks {
         expect(planned(d, gym, dec) == 8_000, "December: \(planned(d, gym, dec))")
     }
 
+    /// Second review of #370: Gym, $20 covered out and $50 from December on, merged into Coffee with $80 for December
+    /// alone: a plan from November on leaves December at the $130 the two planned. And a trim of day-to-day plans
+    /// takes off each plan what it says: Coffee, $50 covered in and $70 from December on, has $20 of its own to give.
+    func mergedAndTrimmedPlansKeep() {
+        guard var (d, gym) = withGym() else { return expect(false, "Gym and chequing") }
+        let g = ids(d).gifts, coffee = d.categoryID(fromText: "Coffee")!
+        d.cover(g, amount: 2_000, in: dec, from: .category(gym))
+        d.setPlan(gym, to: 5_000, month: dec, onlyThisMonth: false)
+        d.setPlan(coffee, to: 8_000, month: dec, onlyThisMonth: true)
+        d.mergeCategory(gym, into: coffee)
+        let merged = planned(d, coffee, dec)
+        d.setPlan(coffee, to: 9_000, month: Day(2026, 11, 1), onlyThisMonth: false)
+        expect(merged == 13_000 && planned(d, coffee, dec) == 13_000, "merged \(merged), then \(planned(d, coffee, dec))")
+
+        var e = Demo.make(today: today)
+        let c2 = e.categoryID(fromText: "Coffee")!, t2 = ids(e).takeout
+        e.cover(c2, amount: 5_000, in: dec, from: .category(t2))
+        e.setPlan(c2, to: 7_000, month: dec, onlyThisMonth: false)
+        let b = BudgetEngine.month(e, projection: ProjectionEngine.project(e, today: today, months: 2), month: dec)
+        let before = e
+        for (name, cut) in e.planLess(10_000_000, in: dec, envelopes: b.envelopes) {
+            guard let id = e.categories.first(where: { $0.name == name })?.id else { continue }
+            let off = planned(before, id, dec) - planned(e, id, dec)
+            expect(off == cut, "\(name): \(cut) said, \(off) came off")
+        }
+    }
+
     /// Invariant: however Gym's December was covered and planned, December shows Gym where it did while it was the
     /// month you're in, once it's over too.
     func aMonthKeepsItsPlaceOnceOver() {
@@ -167,6 +194,7 @@ extension PlanOverCoveringChecks: CheckList {
             ("coveredFromAFixedPlanStaysFixed", { PlanOverCoveringChecks().coveredFromAFixedPlanStaysFixed() }),
             ("pastCoveredMonthKeepsItsPlace", { PlanOverCoveringChecks().pastCoveredMonthKeepsItsPlace() }),
             ("monthOnlyPlanStandsAlone", { PlanOverCoveringChecks().monthOnlyPlanStandsAlone() }),
+            ("mergedAndTrimmedPlansKeep", { PlanOverCoveringChecks().mergedAndTrimmedPlansKeep() }),
             ("aMonthKeepsItsPlaceOnceOver", { PlanOverCoveringChecks().aMonthKeepsItsPlaceOnceOver() }),
             ("everyMonthFollowsTheAmount", { PlanOverCoveringChecks().everyMonthFollowsTheAmount() }),
         ]

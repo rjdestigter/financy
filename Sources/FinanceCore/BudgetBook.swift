@@ -24,6 +24,16 @@ public struct BudgetBook: Codable, Hashable, Sendable {
         return adjustments.reduce(0) { $0 + ($1.target == target && $1.month == m && !makeUps.contains($1.id) ? $1.amount : 0) }
     }
 
+    /// Whether the two books add up to the same in every month, whichever adjustments make that up.
+    public func sameTotals(as other: BudgetBook?) -> Bool {
+        struct Key: Hashable { let target: BudgetAdjustment.Target, month: Day }
+        func totals(_ b: BudgetBook?) -> [Key: Cents] {
+            Dictionary((b?.adjustments ?? []).map { (Key(target: $0.target, month: $0.month), $0.amount) }, uniquingKeysWith: +)
+                .filter { $0.value != 0 }
+        }
+        return totals(self) == totals(other)
+    }
+
     /// The adjustments `setPlan` adds to make up for covering: the only ones made alone, not in a pair.
     var makeUps: Set<UUID> {
         Set(Dictionary(grouping: adjustments, by: \.action).values.compactMap { $0.count == 1 ? $0[0].id : nil })
@@ -154,12 +164,13 @@ extension AppData {
     }
 
     /// Takes out what `setPlan` made up for covering, from `month` on (or in it alone): a plan set then replaces the
-    /// plans it was made for, and covering goes back on top.
+    /// plans it was made for, and covering goes back on top. A later month with a plan of its own keeps its make-up.
     private mutating func dropPlanMakeUps(_ category: UUID, from month: Day, onlyThisMonth: Bool = false) {
         guard var book = budgetBook else { return }
-        let m = month.firstOfMonth, makeUps = book.makeUps
+        let m = month.firstOfMonth, makeUps = book.makeUps, own = self.category(category)?.monthPlans ?? [:]
         book.adjustments.removeAll {
-            $0.target == .plan(category) && (onlyThisMonth ? $0.month == m : $0.month >= m) && makeUps.contains($0.id)
+            guard $0.target == .plan(category), makeUps.contains($0.id) else { return false }
+            return $0.month == m || (!onlyThisMonth && $0.month > m && own[AppData.monthKey($0.month)] == nil)
         }
         budgetBook = book
     }
