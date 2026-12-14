@@ -157,7 +157,8 @@ extension Store {
         if let s = suggestion {
             renameSuggestions.removeAll { $0.id == s.id }
             renameSuggestions.insert(s, at: 0)
-            notify("Renamed it \(s.name). To use this name every time, see Suggested rules on Import.", undoingTo: before)
+            let filed = learned.isEmpty ? "" : learnedNote(learned, payee: s.name)
+            notify("Renamed it \(s.name).\(filed) To use this name every time, see Suggested rules on Import.", undoingTo: before)
         } else if !learned.isEmpty, let t = data.transactions.first(where: { $0.id == ids.first }), let c = data.category(t.categoryID) {
             notify("Filed \(t.payee) as \(c.name)." + learnedNote(learned, payee: t.payee), undoingTo: before)
         }

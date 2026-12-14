@@ -25,21 +25,37 @@ extension AppData {
 
     /// Makes a rule for each of these payees, as now filed under a category, and files what's waiting from the same
     /// payee. A payee another rule already files, or with the same text, is left to that rule; so are transfers,
-    /// split ones and those typed in by hand. New rules go last, so none shadows one the person made.
+    /// split ones and those typed in by hand. New rules go last, so none shadows one the person made. A rule with the
+    /// same text that only names the payee gets the category instead (`fileByNamingRule`). `words` gives the bank's
+    /// words for a transaction whose payee was just renamed.
     @discardableResult
-    public mutating func learnRules(from ids: Set<UUID>) -> LearnedRules {
-        var made: [PayeeRule] = []
+    public mutating func learnRules(from ids: Set<UUID>, words: [UUID: String] = [:]) -> LearnedRules {
+        var made: [PayeeRule] = [], filing: [PayeeRule] = []
         for t in transactions where ids.contains(t.id) {
             guard !t.isManual, !t.isTransfer, !t.isSplit, let category = t.categoryID,
-                  let text = bankDescription(of: t), text.count >= PayeeRule.shortestText else { continue }
-            let known = payeeRules + made
-            guard !known.contains(where: { ($0.files && $0.matches(text, accountID: t.accountID)) || $0.hasSameText(as: [text], accountID: nil) })
+                  let text = words[t.id]?.lowercased() ?? bankDescription(of: t), text.count >= PayeeRule.shortestText
             else { continue }
+            let known = payeeRules + made
+            guard !known.contains(where: { $0.files && $0.matches(text, accountID: t.accountID) }) else { continue }
+            if known.contains(where: { $0.hasSameText(as: [text], accountID: nil) }) {
+                if let named = fileByNamingRule(text, category: category) { filing.append(named) }
+                continue
+            }
             made.append(PayeeRule(contains: [text], categoryID: category))
         }
-        guard !made.isEmpty else { return LearnedRules() }
+        guard !made.isEmpty || !filing.isEmpty else { return LearnedRules() }
         payeeRules.append(contentsOf: made)
-        return LearnedRules(rules: made, filed: fileWaiting(learned: made))
+        return LearnedRules(rules: filing + made, filed: fileWaiting(learned: filing + made))
+    }
+
+    /// Adds the category to the rule with this text that names the payee and files nothing (a suggested rule), so one
+    /// rule does both. Not when a filing rule with longer words in it would then be shadowed by this one.
+    private mutating func fileByNamingRule(_ text: String, category: UUID) -> PayeeRule? {
+        guard let i = payeeRules.firstIndex(where: { $0.hasSameText(as: [text], accountID: nil) && $0.renameTo != nil && !$0.files }),
+              !payeeRules.contains(where: { r in r.files && r.contains.contains { $0.lowercased() != text && $0.lowercased().contains(text) } })
+        else { return nil }
+        payeeRules[i].categoryID = category
+        return payeeRules[i]
     }
 
     /// Files what's waiting whose bank words are exactly a new rule's text, when no rule ahead of it files them: a
@@ -72,12 +88,16 @@ extension AppData {
 
 extension Manual {
     /// After the sheet saved an imported transaction under a new category, makes a rule for its payee (`learnRules`).
-    /// Not when its description or note changed too: the next import wouldn't have those words.
+    /// Not when its note changed too, which leaves the bank's words unclear. Given a new name in the same save, it learns
+    /// from the words it was opened with, which the next import has.
     public static func learn(from opened: Opened?, in data: inout AppData) -> LearnedRules {
         guard let was = opened?.transaction, !was.isManual,
               let now = data.transactions.first(where: { $0.id == was.id }),
-              now.payee == was.payee, now.memo == was.memo,
+              now.memo == was.memo,
               now.categoryID != was.categoryID || now.isTransfer != was.isTransfer else { return LearnedRules() }
-        return data.learnRules(from: [now.id])
+        // Renamed in the same save: the bank's words are the ones it was opened with.
+        guard now.payee != was.payee else { return data.learnRules(from: [now.id]) }
+        guard let words = data.bankWords(of: was) else { return LearnedRules() }
+        return data.learnRules(from: [now.id], words: [now.id: words])
     }
 }

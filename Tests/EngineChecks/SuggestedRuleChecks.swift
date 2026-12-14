@@ -81,6 +81,38 @@ struct SuggestedRuleChecks {
                && d.payeeRules[0].categoryID == groceries, "\(d.payeeRules)")
     }
 
+    /// Renaming and picking a category in one save, then making the suggestion: one rule names and files the bank's
+    /// words, and the next import gets both. Making a rename-only rule and picking a category later does the same.
+    func renameThenFile() {
+        let renamed = bought("SQ *BRAMBLE 4471")
+        var d = household([], [renamed])
+        d.transactions[0].categoryID = nil
+        guard let o = Manual.opened(renamed.id, in: d) else { return }
+        var e = o.entry
+        e.payee = "Bramble Bakery"
+        e.categoryID = groceries
+        Manual.save(e, from: o, in: &d)
+        expect(Manual.learn(from: o, in: &d).rules.count == 1)
+        guard let s = Manual.suggestion(from: o, in: d) else { expect(false, "no suggestion"); return }
+        d.apply(s, renaming: [])
+        expect(d.payeeRules.count == 1 && d.payeeRules[0].renameTo == "Bramble Bakery" && d.payeeRules[0].categoryID == groceries,
+               "\(d.payeeRules)")
+        var later = household([], [bought("SQ *BRAMBLE 4471", day: 3), bought("SQ *BRAMBLE 4471", day: 4)])
+        guard let s2 = rename(later.transactions[0].id, to: "Bramble Bakery", in: &later) else { expect(false, "no suggestion"); return }
+        later.apply(s2, renaming: [])
+        later.transactions[1].categoryID = nil
+        later.transactions[1].needsReview = true
+        _ = later.review([later.transactions[1].id], as: .category(groceries), learning: true)
+        expect(later.payeeRules.count == 1 && later.payeeRules[0].categoryID == groceries, "\(later.payeeRules)")
+        for var x in [d, later] {
+            var row = ParsedRow(accountText: "", date: Day(2026, 12, 8), description: "SQ *BRAMBLE 4471", amount: -1_150)
+            row.accountID = chequing.id
+            _ = Importer.apply([row], fileName: "made-up.csv", to: &x, today: Day(2026, 12, 9))
+            expect(x.transactions.last?.payee == "Bramble Bakery" && x.transactions.last?.categoryID == groceries
+                   && x.transactions.last?.needsReview == false, "\(String(describing: x.transactions.last))")
+        }
+    }
+
     /// No suggestion for one typed in, words too short, a new name that's only the words in other capitals, words a
     /// rule names already (the typed rule wins), or a same-text rule behind another that fits first.
     func noSuggestion() {
@@ -124,6 +156,7 @@ extension SuggestedRuleChecks: CheckList {
             ("renameSuggests", { SuggestedRuleChecks().renameSuggests() }),
             ("applyRenamesPicked", { SuggestedRuleChecks().applyRenamesPicked() }),
             ("namesTheRuleThatFilesThem", { SuggestedRuleChecks().namesTheRuleThatFilesThem() }),
+            ("renameThenFile", { SuggestedRuleChecks().renameThenFile() }),
             ("noSuggestion", { SuggestedRuleChecks().noSuggestion() }),
             ("undoAndStale", { SuggestedRuleChecks().undoAndStale() }),
         ]
