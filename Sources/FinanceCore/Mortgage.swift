@@ -272,8 +272,9 @@ public struct MortgageSplitter: Sendable {
     let m: MortgageConfig
     let cal: BusinessCalendar
     let bank: [Day: Cents]
-    /// What each recorded extra payment took from the account it's paid from, and when, by plan and due date.
-    let paidExtras: [ExtraDue: Paid]
+    /// What each recorded extra payment took from the account it's paid from, and when, by plan and due date: one
+    /// entry for each time it went through, so one paid in parts lowers what's owed from each part's day.
+    let paidExtras: [ExtraDue: [Paid]]
     let projection: MortgageProjection
     var rows: [MortgageRow] { projection.rows }
 
@@ -286,11 +287,10 @@ public struct MortgageSplitter: Sendable {
         self.m = m; cal = calendar
         bank = MortgageEngine.bankInterest(transactions: transactions, config: m, calendar: calendar)
         let plans = Set(m.extras.map(\.id))
-        var paid: [ExtraDue: Paid] = [:]
+        var paid: [ExtraDue: [Paid]] = [:]
         for t in transactions where t.accountID == m.payFromAccountID {
             guard let plan = t.ruleID, let nominal = t.fulfills, plans.contains(plan) else { continue }
-            let was = paid[ExtraDue(plan: plan, nominal: nominal)]
-            paid[ExtraDue(plan: plan, nominal: nominal)] = Paid(amount: (was?.amount ?? 0) - t.amount, date: max(was?.date ?? t.date, t.date))
+            paid[ExtraDue(plan: plan, nominal: nominal), default: []].append(Paid(amount: -t.amount, date: t.date))
         }
         paidExtras = paid
         let years = max(1, m.balanceDate.year.distance(to: (through ?? m.balanceDate).year) + 1)
@@ -337,10 +337,19 @@ public struct MortgageSplitter: Sendable {
         let regular = m.paymentSchedule.occurrences(from: day.adding(months: -2), through: m.balanceDate, calendar: cal)
             .map(\.actual).sorted()
         guard var i = regular.lastIndex(where: { $0 <= m.balanceDate }), regular.contains(day) else { return make(0) }
+        // Each extra payment as it went through when recorded (one due later but paid by then too), as planned if not.
         var extras: [Extra] = []
         for p in m.extras where p.enabled {
-            for o in p.schedule.occurrences(from: day.adding(months: -2), through: m.balanceDate, calendar: cal) {
-                extras.append(Extra(day: o.actual, amount: p.amount.amount(on: o.nominal), paid: paidExtras[ExtraDue(plan: p.id, nominal: o.nominal)]))
+            var seen: Set<Day> = []
+            for o in p.schedule.occurrences(from: day.adding(months: -2), through: m.balanceDate.adding(months: 1), calendar: cal) {
+                let parts = paidExtras[ExtraDue(plan: p.id, nominal: o.nominal)] ?? []
+                if parts.isEmpty {
+                    if o.actual <= m.balanceDate { extras.append(Extra(day: o.actual, amount: p.amount.amount(on: o.nominal), paid: nil)) }
+                } else if o.actual <= m.balanceDate || parts.contains(where: { $0.date <= m.balanceDate }),
+                          seen.insert(o.nominal).inserted {
+                    // Two due the same date share what was recorded for it: counted once.
+                    extras += parts.map { Extra(day: $0.date, amount: $0.amount, paid: $0) }
+                }
             }
         }
         // An extra payment on a regular payment's day counts in the month that payment ends: same-day order doesn't
@@ -348,15 +357,13 @@ public struct MortgageSplitter: Sendable {
         func extrasIn(after a: Day, through b: Day) -> [Extra] { extras.filter { $0.day > a && $0.day <= b } }
         func total(_ ex: [Extra]) -> Double { Double(ex.reduce(0) { $0 + $1.amount }) }
         var after = Double(m.balance) + total(extrasIn(after: regular[i], through: m.balanceDate))
-        if m.balance == 0, extras.contains(where: { ($0.paid?.date ?? $0.day) >= day }) {
+        if m.balance == 0, extras.contains(where: { $0.day >= day }) {
             // Nothing owed after an extra payment that paid it off says nothing of what was owed before: start from what
             // the latest recorded one took, on the day it went through, the interest since the last regular payment in it.
             let recorded = extras.indices.filter { extras[$0].paid.map { $0.date >= day } ?? false }
             guard let off = recorded.max(by: { extras[$0].paid!.date < extras[$1].paid!.date }), let paid = extras[off].paid,
                   let last = regular.lastIndex(where: { $0 <= paid.date }), regular[last] >= day else { return nil }
             extras.remove(at: off)
-            // The others recorded count as they went through: a lump sum split in two pays it off between them.
-            extras = extras.map { e in e.paid.map { Extra(day: $0.date, amount: $0.amount, paid: $0) } ?? e }
             // Others between the last regular payment and it, that day's too, lowered what it paid off.
             let between = extrasIn(after: regular[last], through: paid.date)
             let weighted = between.reduce(0.0) { $0 + Double($1.amount) * Double($1.day.days(until: paid.date)) }
@@ -424,10 +431,12 @@ extension AppData {
         for i in idx {
             let t = transactions[i]
             turns[t.fulfills!, default: 0] += 1
-            guard isMortgageSplit(t.lines),
-                  let s = splitter.split(nominal: t.fulfills!, turn: turns[t.fulfills!]!, amount: -t.amount, paid: t.date) else { continue }
-            transactions[i].lines = mortgageLines(s)
+            guard isMortgageSplit(t.lines) else { continue }
+            // One nothing can split yet stays whole under Mortgage.
             if transactions[i].categoryID == nil { transactions[i].categoryID = categoryID(role: .mortgage) }
+            if let s = splitter.split(nominal: t.fulfills!, turn: turns[t.fulfills!]!, amount: -t.amount, paid: t.date) {
+                transactions[i].lines = mortgageLines(s)
+            }
             transactions[i].stopReviewIfFiled()
         }
     }
