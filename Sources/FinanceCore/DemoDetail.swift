@@ -111,8 +111,7 @@ enum DemoShop {
         let list = store == "Costco Wholesale" ? costco : store.contains("Drug") ? pharmacy : groceries
         let count = store == "Costco Wholesale" ? Int(rng.range(5, 12)) : store.contains("Drug") ? Int(rng.range(1, 5))
             : big ? Int(rng.range(10, 22)) : Int(rng.range(2, 7))
-        let years = Double(start.days(until: day)) / 365.25
-        let inflation = pow(1.035, years)
+        let inflation = start.growth(1.035, until: day)
         var chosen: [DemoProduct] = []
         let total = list.reduce(0) { $0 + $1.weight }
         var tries = 0
