@@ -72,7 +72,12 @@ extension AppData {
             if n != old.name { r.name = n; changed.append("name"); said.append("Renamed it \(n).") }
         }
 
-        // Amount
+        // Amount. A new start in the same call is where the amount before `amountFrom` starts from.
+        let start = try AppData.assistantDay(args["startDate"], "startDate")
+        var startingThen = old
+        if let start { startingThen.schedule.start = start }
+        /// What a payment on `day` was, with the yearly rise it had grown by.
+        func was(on day: Day) -> String { Money.format(old.expectedPayment(on: day, received: [:], inflation: inflationRate).amount) }
         if given("amountFrom") && !given("amount") { throw refuse("`amountFrom` needs the `amount` that starts then.") }
         if given("amount") || given("estimate") {
             let what = "\(old.name)'s amount"
@@ -89,11 +94,11 @@ extension AppData {
                 guard old.rises == nil else {
                     throw refuse("\(old.name) rises each year, so an amount from a later date would change the payments before it too. Change the amount outright, or the user can change it in the app.")
                 }
-                guard let rule = old.amount(a, from: from) else {
+                guard let rule = startingThen.amount(a, from: from) else {
                     throw refuse("\(old.name)'s amount differs by month of the year, so it can't change from a date here. The user can change it in the app.")
                 }
                 r.amount = rule
-                said.append("It's \(Money.format(a)) each time from \(from.medium)\(reads ? " (it was \(Money.format(old.amount.amount(on: from))))" : "").")
+                said.append("It's \(Money.format(a)) each time from \(from.medium)\(reads ? " (it was \(was(on: from)))" : "").")
             } else {
                 if case .fixed = old.amount {} else {
                     throw refuse("\(old.name)'s amount \({ if case .seasonal = old.amount { "differs by month of the year" } else { "changes on set dates" } }()); give `amountFrom` for when the new one starts, or the user can change it in the app.")
@@ -101,7 +106,7 @@ extension AppData {
                 r.amount = .fixed(a)
                 // The amount is in today's dollars: a rise that's grown since its start counts again from today.
                 r.restartRise(on: today)
-                said.append("It's \(Money.format(a)) each time\(reads ? " (it was \(Money.format(old.amount.typical)))" : "").")
+                said.append("It's \(Money.format(a)) each time\(reads ? " (it was \(was(on: today)))" : "").")
             }
             if r.amount != old.amount || r.rises != old.rises { changed.append("amount") }
         }
@@ -136,7 +141,6 @@ extension AppData {
 
         // Dates
         var schedule = old.schedule
-        let start = try AppData.assistantDay(args["startDate"], "startDate")
         if given("frequency") {
             guard let how = text("frequency").flatMap({ HowOften(rawValue: $0.lowercased()) }), AssistantTools.scheduleFrequencies.contains(how) else {
                 throw refuse("`frequency` should be \(HowOften.list(AssistantTools.scheduleFrequencies)).")
@@ -163,7 +167,11 @@ extension AppData {
 
         // Matching and pausing
         if given("matchText") {
-            let words = (args["matchText"] as? [String] ?? []).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
+            // Only a list of words: anything else would read as none and clear the ones it has.
+            guard let list = args["matchText"] as? [Any], let strings = list as? [String] else {
+                throw refuse("`matchText` should be a list of words, e.g. [\"netflix\"]; [] takes them all away.")
+            }
+            let words = strings.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
             if words != old.matchText {
                 r.matchText = words
                 changed.append("matching words")

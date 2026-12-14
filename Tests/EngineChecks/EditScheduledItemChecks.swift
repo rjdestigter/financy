@@ -88,6 +88,35 @@ struct EditScheduledItemChecks {
         expect(rule(d, "Netflix")?.matchText == [] && cleared.text.contains("by amount and date"), cleared.text)
     }
 
+    /// Second review: an earlier start in the same call keeps the old amount until `amountFrom`; "it was" is the payment
+    /// with its rise; a `matchText` that isn't a list of words is refused, not taken as none.
+    func secondReviewCases() throws {
+        var d = allowed()
+        let n = d.rules.firstIndex { $0.name == "Netflix" }!
+        d.rules[n].schedule = Schedule(.monthly(.day(1)), start: Day(2027, 3, 1))
+        d.rules[n].amount = .fixed(600)
+        _ = try call(&d, ["name": "Netflix", "startDate": "2027-01-01", "amount": 7, "amountFrom": "2027-02-01"])
+        let steps = [AmountStep(from: Day(2027, 1, 1), amount: 600), AmountStep(from: Day(2027, 2, 1), amount: 700)]
+        expect(d.rules[n].amount == .steps(steps),
+               "January keeps $6: \(d.rules[n].amount)")
+
+        var reading = allowed()
+        reading.settings.claudeReads = true
+        let gym = reading.rules.firstIndex { $0.name == "Gym membership" }!
+        reading.rules[gym].amount = .fixed(10_000)
+        reading.rules[gym].rises = AmountRise(rate: 0.1, from: Day(2025, 1, 1))
+        let grown = reading.rules[gym].expectedPayment(on: today, received: [:], inflation: reading.inflationRate).amount
+        let r = try call(&reading, ["name": "Gym membership", "amount": 120])
+        expect(grown > 10_000 && r.text.contains("(it was \(Money.format(grown)))"), "with its rise: \(r.text)")
+
+        let words = d.rules[n].matchText
+        for bad: Any in ["netflix", [1, 2], ["netflix", 3]] {
+            let m = refusal(d, ["name": "Netflix", "matchText": bad]) ?? "went through"
+            expect(m.contains("list of words") && m.contains("Nothing was changed"), m)
+        }
+        expect(d.rules[n].matchText == words, "the words it had stay")
+    }
+
     /// Paused, the gym is off the forecast and still there; started again, it's back.
     func pauseAndResume() throws {
         var d = allowed()

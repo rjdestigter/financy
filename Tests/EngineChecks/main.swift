@@ -886,6 +886,7 @@ run("EditScheduledItemChecks.newDatesKeepWhatsPaid") { try EditScheduledItemChec
 run("EditScheduledItemChecks.otherFields") { try EditScheduledItemChecks().otherFields() }
 run("EditScheduledItemChecks.refusals") { try EditScheduledItemChecks().refusals() }
 run("EditScheduledItemChecks.reviewCases") { try EditScheduledItemChecks().reviewCases() }
+run("EditScheduledItemChecks.secondReviewCases") { try EditScheduledItemChecks().secondReviewCases() }
 run("EditScheduledItemChecks.undo") { try EditScheduledItemChecks().undo() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
