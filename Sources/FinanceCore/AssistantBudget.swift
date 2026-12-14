@@ -104,7 +104,6 @@ extension AppData {
                 let node = b.allNodes.first { $0.id == id }
                 let shown = node?.ownPlanned ?? planned(saved, in: month)
                 let covered = budgetBook?.total(.plan(id), in: month) ?? 0
-                let standing = only ? amount : standingPlan(saved, in: month.adding(months: 1))
                 var s = "Planned \(Money.format(amount)) for \(name) \(scope)."
                 s += only ? " The months around it keep their plans." : " The months before keep the plans they had."
                 if !only {
@@ -121,10 +120,6 @@ extension AppData {
                     s += reads ? " The Budget shows \(Money.format(shown)) for \(month.monthYear): \(why)."
                         : " The Budget shows a different amount for \(month.monthYear): \(why); get_budget shows it."
                 }
-                if standing != amount {
-                    s += reads ? " Later months plan \(Money.format(standing)): covering this month changes what they keep."
-                        : " Later months plan a different amount: covering this month changes what they keep; get_budget shows it."
-                }
                 // Only this month: the forecast's estimates for later months aren't the ones it works out now.
                 if month == today.firstOfMonth, node?.kind == .dayToDay, let node,
                    let estimate = BudgetEngine.estimateStillSpent(self, projection: p, budget: b, today: today, category: id,
@@ -133,7 +128,7 @@ extension AppData {
                         ? " Cash flow still spends the \(Money.format(estimate))-a-month spending estimate until the plans add up to it."
                         : " Cash flow still spends the spending estimate until the plans add up to it."
                 }
-                let differs = shown != amount || standing != amount
+                let differs = shown != amount
                 done.append(s)
                 banner.append(differs ? "changed \(c.name)'s plan \(only ? "for" : "from") \(month.monthYear)"
                               : only ? "planned \(Money.format(amount)) for \(c.name) for \(month.monthYear)"
