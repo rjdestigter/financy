@@ -494,6 +494,18 @@ struct PayView: View {
                     CentsField(title: "RRSP on your own", cents: Binding(get: { store.data.payroll?.extraRRSP ?? 0 },
                                                                         set: { store.data.payroll?.extraRRSP = $0 }))
                 }
+                // Kept for this year only, as on Investments: next year's limit isn't known until this year's return.
+                if e.year == store.today.year {
+                    let year = store.today.year
+                    Field(label: "RRSP deduction limit for \(String(year))", hint: "On your notice of assessment for last year, and in CRA My Account.") {
+                        CentsField(title: "RRSP deduction limit", cents: Binding(
+                            get: { store.data.payroll?.rrspRoomYear == year ? (store.data.payroll?.rrspRoom ?? 0) : 0 },
+                            set: { v in
+                                store.data.payroll?.rrspRoom = v > 0 ? v : nil
+                                store.data.payroll?.rrspRoomYear = v > 0 ? year : nil
+                            }))
+                    }
+                }
             }
             .padding(.top, 14)
             if let room = p.rrspRoom, let ry = p.rrspRoomYear, ry == e.year {
