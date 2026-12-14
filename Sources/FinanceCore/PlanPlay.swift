@@ -102,8 +102,10 @@ extension AppData {
             found.append(PlayQuestion(kind: .extra, date: from, monthly: gap.monthly,
                                       accounts: gapAccounts(gap, plan: plan).map(\.id).filter { !gone.contains($0) }))
         }
-        // A lump: one month's sweep of extra that's far larger than usual, after the transfer's first month.
-        let sweeps = Dictionary(rules.filter { $0.isActive && $0.asNeeded == true && $0.accountID == everyday.id }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // A lump: one month's sweep of extra that's far larger than usual, after the transfer's first month. Only the
+        // app's own sweeps: an answer doesn't change yours, so one of yours would ask the same again.
+        let sweeps = Dictionary(rules.filter { $0.isActive && $0.asNeeded == true && $0.accountID == everyday.id && isAppMadeTransfer($0) }
+            .map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         if !sweeps.isEmpty {
             let floor = max(2_500_000.0, Double(plan.moves?.cushion ?? 0) * 3)
             var seen: Set<UUID> = []
@@ -127,13 +129,14 @@ extension AppData {
     @discardableResult
     public mutating func answerPlay(_ q: PlayQuestion, with account: Account, today: Day) -> RecurringRule? {
         guard let plan = resolvedRetirement, let everyday = everydayAccount(plan), account.id != everyday.id else { return nil }
-        /// The as-needed transfers this one takes over from stop the day before; any that start later go. One that
-        /// starts the same day was an answer that ran dry at once: it keeps its one month, so what it had is used.
-        /// Each end it changes is kept on the answer, so changing the answer can put it back.
+        /// The app's as-needed transfers this one takes over from stop the day before; any that start later go. One
+        /// that starts the same day was an answer that ran dry at once: it keeps its one month, so what it had is used.
+        /// Each end it changes is kept on the answer, so changing the answer can put it back. Yours stay as they are.
         var tookOver: [TakenOver] = []
         func handOver(_ taken: (RecurringRule) -> Bool) {
-            takeAway(Set(rules.filter { $0.asNeeded == true && taken($0) && $0.schedule.start > q.date }.map(\.id)))
-            for i in rules.indices where rules[i].asNeeded == true && taken(rules[i]) {
+            func appMade(_ r: RecurringRule) -> Bool { r.asNeeded == true && isAppMadeTransfer(r) && taken(r) }
+            takeAway(Set(rules.filter { appMade($0) && $0.schedule.start > q.date }.map(\.id)))
+            for i in rules.indices where appMade(rules[i]) {
                 if case .on(let e) = rules[i].schedule.end, e < q.date { continue }
                 let same = rules[i].schedule.start == q.date
                 tookOver.append(TakenOver(id: rules[i].id, end: rules[i].schedule.end))
