@@ -69,7 +69,7 @@ extension AppData {
         guard amount != nil || place != nil else {
             throw AssistantError("It needs an `amount`, a `showUnder`, or both. Nothing was changed.")
         }
-        let month = try AppData.assistantMonth(args["month"], today: today, changing: true)
+        let month = try AppData.assistantBudgetMonth(args["month"], today: today, changing: true)
         let only = args["onlyThisMonth"] as? Bool == true
         // A month given is checked even when only `showUnder` is: it's refused the same way.
         if amount != nil || !(args["month"] == nil || args["month"] is NSNull) {

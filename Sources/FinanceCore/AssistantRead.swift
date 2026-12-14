@@ -87,7 +87,7 @@ extension AppData {
 
     /// A `month` argument, yyyy-mm, as its first day: this month when it's left out. A tool that changes something
     /// (`changing`) takes exactly yyyy-mm, and its refusal says nothing was changed.
-    static func assistantMonth(_ value: Any?, today: Day, changing: Bool = false) throws -> Day {
+    static func assistantBudgetMonth(_ value: Any?, today: Day, changing: Bool = false) throws -> Day {
         guard let value, !(value is NSNull) else { return today.firstOfMonth }
         let text = value as? String ?? ""
         let parts = text.split(separator: "-").compactMap { Int($0) }
@@ -225,7 +225,7 @@ extension AppData {
     // MARK: Budget
 
     func assistantBudget(_ args: [String: Any], _ f: AssistantForecast, today: Day) throws -> AssistantResult {
-        let month = try AppData.assistantMonth(args["month"], today: today)
+        let month = try AppData.assistantBudgetMonth(args["month"], today: today)
         let p = f.covering(month.lastOfMonth)
         let b = BudgetEngine.month(self, projection: p, month: month)
         func section(_ k: BudgetKind) -> String {
