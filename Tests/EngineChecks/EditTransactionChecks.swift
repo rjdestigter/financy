@@ -75,6 +75,25 @@ struct EditTransactionChecks {
                "spending again, one side: \(back)")
     }
 
+    /// $75.00 typed in as income to chequing, made a transfer from savings: savings sends, chequing receives, and the
+    /// answer names only savings. `toAccount` on income is refused, pointing to `fromAccount`.
+    func typedInIncomeFromAccount() throws {
+        var d = allowed()
+        try record(&d, ["kind": "income", "amount": 75.0, "account": "Everyday Chequing", "payee": "Moved back"])
+        let id = d.transactions.last!.id.uuidString
+        let total = d.transactions.reduce(0) { $0 + $1.amount }
+        let m = refusal(d, ["id": id, "transfer": true, "toAccount": "High-Interest Savings"]) ?? ""
+        expect(m.contains("give `fromAccount`") && m.contains("Nothing was changed"), m)
+        let r = try call(&d, ["id": id, "transfer": true, "fromAccount": "High-Interest Savings"])
+        let chequing = d.accounts.first { $0.name == "Everyday Chequing" }!.id, savings = d.accounts.first { $0.name == "High-Interest Savings" }!.id
+        let sides = d.transactions.filter { $0.payee == "Moved back" }
+        expect(sides.count == 2 && sides.allSatisfy(\.isTransfer)
+               && sides.contains { $0.accountID == chequing && $0.amount == 7_500 } && sides.contains { $0.accountID == savings && $0.amount == -7_500 },
+               "\(sides)")
+        expect(d.transactions.reduce(0) { $0 + $1.amount } == total - 7_500, "the savings side leaves")
+        expect(r.text.contains("a transfer from High-Interest Savings") && !r.text.contains("Everyday Chequing"), r.text)
+    }
+
     /// An imported row (Indigo, $186.55 on 6 Dec) keeps the bank's amount, date, account and id: only its description,
     /// note and whether it's a transfer change.
     func importedKeepsTheBanks() throws {

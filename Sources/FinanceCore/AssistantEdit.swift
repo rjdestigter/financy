@@ -20,7 +20,8 @@ extension AssistantTools {
                             "newPayee": ["type": "string", "description": "A new description."],
                             "note": ["type": "string", "description": "A new note; an empty string clears it."],
                             "transfer": ["type": "boolean", "description": "true: it's a move between the user's own accounts; false: it isn't."],
-                            "toAccount": ["type": "string", "description": "Typed-in transfers only: where the money went."]]]
+                            "toAccount": ["type": "string", "description": "Typed-in transfers only: where money that went out went."],
+                            "fromAccount": ["type": "string", "description": "Typed-in income made a transfer: where the money came from."]]]
     ]
 }
 
@@ -71,31 +72,44 @@ extension AppData {
             if n != e.memo { e.memo = n; changes.append(n.isEmpty ? "note cleared" : "note “\(n)”") }
         }
 
-        if args["transfer"] != nil, !(args["transfer"] is NSNull), !(args["transfer"] is Bool) {
-            throw AssistantError("`transfer` should be true or false.")
+        let wantsTransfer = try AppData.assistantFlag(args["transfer"], "transfer")
+        let other = args["toAccount"] != nil || args["fromAccount"] != nil
+        if other, wantsTransfer == false || (wantsTransfer == nil && e.kind != .transfer) {
+            throw AssistantError("`toAccount` and `fromAccount` are for a transfer; give transfer: true.")
         }
-        let wantsTransfer = args["transfer"] as? Bool
-        if args["toAccount"] != nil, wantsTransfer == false || (wantsTransfer == nil && e.kind != .transfer) {
-            throw AssistantError("`toAccount` is for a transfer; give transfer: true.")
-        }
-        if wantsTransfer == true || (args["toAccount"] != nil && e.kind == .transfer) {
+        if wantsTransfer == true || (other && e.kind == .transfer) {
             guard !t.isSplit else {
                 throw AssistantError("\(label.capitalizedFirst) is split into lines, each with its own category, so it can't be a transfer. The user can change it in the app.")
             }
-            if t.isManual {
+            // Named only by the account the assistant gave, so the answer tells nothing it wasn't sent.
+            var named = " between the user's own accounts"
+            if t.isManual && e.kind == .income {
+                guard args["toAccount"] == nil, args["fromAccount"] != nil else {
+                    throw AssistantError("\(label.capitalizedFirst) is money that came in: give `fromAccount`, where it came from.")
+                }
+                let from = try assistantEntryAccount(args["fromAccount"])
+                guard from.id != e.accountID else { throw AssistantError("`fromAccount` is the account the money came into.") }
+                (e.accountID, e.toAccountID) = (from.id, e.accountID)
+                named = " from \(from.name)"
+            } else if t.isManual {
+                guard args["fromAccount"] == nil else {
+                    throw AssistantError("`fromAccount` is for money that came in. For money that went out, give `toAccount`, where it went.")
+                }
                 guard args["toAccount"] != nil || e.toAccountID != nil else {
                     throw AssistantError("A typed-in transfer needs `toAccount`, where the money went.")
                 }
-                if args["toAccount"] != nil { e.toAccountID = try assistantEntryAccount(args["toAccount"]).id }
+                if args["toAccount"] != nil {
+                    let to = try assistantEntryAccount(args["toAccount"])
+                    e.toAccountID = to.id
+                    named = " to \(to.name)"
+                }
                 guard e.toAccountID != e.accountID else { throw AssistantError("`toAccount` is the account the money left.") }
-                // Money that came in arrived from the other account: the transfer runs the other way.
-                if e.kind == .income, let to = e.toAccountID { (e.accountID, e.toAccountID) = (to, e.accountID) }
-            } else if args["toAccount"] != nil {
-                throw AssistantError("A transfer from a statement has its other side in that account's own statement, so `toAccount` isn't needed.")
+            } else if other {
+                throw AssistantError("A transfer from a statement has its other side in that account's own statement, so `toAccount` and `fromAccount` aren't needed.")
             }
             if e.kind != .transfer || e.toAccountID != opened.entry.toAccountID {
                 e.kind = .transfer
-                changes.append("a transfer\(self.account(e.toAccountID).map { " to \($0.name)" } ?? " between the user's own accounts")")
+                changes.append("a transfer\(named)")
             }
         } else if wantsTransfer == false, e.kind == .transfer {
             e.kind = t.amount > 0 ? .income : .spending
