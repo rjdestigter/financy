@@ -59,8 +59,9 @@ struct PrivacyView: View {
 
     /// The data file's folder: where Financy keeps everything for this profile.
     var folder: URL { store.dataFileURL.deletingLastPathComponent() }
-    /// What goes to the Trash to delete it all: every profile's folder, or a test copy's own.
-    var everything: URL { store.profile == nil ? folder : ProfileStore.standard.root }
+    /// What goes to the Trash to delete it all: the Finances folder, which holds every profile. A test copy's file can
+    /// be anywhere, /tmp included, so only the file itself is shown.
+    var everything: URL { store.profile == nil ? store.dataFileURL : ProfileStore.standard.root }
 
     // MARK: Where it's kept
 
@@ -179,10 +180,11 @@ struct PrivacyView: View {
             Step(n: 2, text: "Remove Financy from your AI app's connectors or MCP servers, if you've connected one.")
             Step(n: 3, text: "Quit Financy.")
             Step(n: 4, text: store.profile == nil
-                 ? "Move this folder to the Trash, then empty the Trash."
+                 ? "Move this file to the Trash, with finances.backup.json and the Documents folder beside it, " +
+                   "then empty the Trash."
                  : "Move the Finances folder to the Trash, then empty the Trash. It holds every profile, the demo included.")
             PathBox(url: everything)
-            Button("Show the folder in Finder") { NSWorkspace.shared.activateFileViewerSelecting([everything]) }
+            Button(store.profile == nil ? "Show the file in Finder" : "Show the folder in Finder") { NSWorkspace.shared.activateFileViewerSelecting([everything]) }
             Text("What an assistant has already seen stays with the company that makes it; ask them to delete it.")
                 .font(Typo.secondary).foregroundStyle(Palette.mute).padding(.top, 4).fixedSize(horizontal: false, vertical: true)
         }
