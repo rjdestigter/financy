@@ -88,19 +88,27 @@ struct WhereItWentView: View {
             } else {
                 VStack(spacing: 0) {
                     header(w)
-                    let largest = max(1, rows.map(\.amount).max() ?? 1)
+                    // Every level counts: a refund can leave a parent smaller than a category inside it.
+                    let largest = max(1, Self.everyRow(rows).map(\.amount).max() ?? 1)
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
-                        row(r, depth: 0, largest: largest, moneyIn: moneyIn, compared: w.compared != nil).separated(i > 0)
-                        if open.contains(r.id) {
-                            ForEach(r.children) { c in
-                                row(c, depth: 1, largest: largest, moneyIn: moneyIn, compared: w.compared != nil)
+                        VStack(spacing: 0) {
+                            ForEach(shown(r, depth: 0), id: \.row.id) { item in
+                                row(item.row, depth: item.depth, largest: largest, moneyIn: moneyIn, compared: w.compared != nil)
                             }
                         }
+                        .separated(i > 0)
                     }
                 }
             }
         }
     }
+
+    /// A row and, while it's unfolded, the rows inside it, down every level.
+    func shown(_ r: WhereItWent.Row, depth: Int) -> [(row: WhereItWent.Row, depth: Int)] {
+        [(r, depth)] + (open.contains(r.id) ? r.children.flatMap { shown($0, depth: depth + 1) } : [])
+    }
+
+    static func everyRow(_ rows: [WhereItWent.Row]) -> [WhereItWent.Row] { rows.flatMap { [$0] + everyRow($0.children) } }
 
     func header(_ w: WhereItWent) -> some View {
         HStack(spacing: 12) {
@@ -127,7 +135,7 @@ struct WhereItWentView: View {
     func row(_ r: WhereItWent.Row, depth: Int, largest: Cents, moneyIn: Bool, compared: Bool) -> some View {
         HStack(spacing: 12) {
             HStack(spacing: 6) {
-                if depth == 0, !r.children.isEmpty {
+                if !r.children.isEmpty {
                     Button { if open.contains(r.id) { open.remove(r.id) } else { open.insert(r.id) } } label: {
                         Image(systemName: open.contains(r.id) ? "chevron.down" : "chevron.right")
                             .font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.mute).frame(width: 14, height: 14)
