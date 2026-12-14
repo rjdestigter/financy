@@ -327,6 +327,7 @@ run("PayProvinceChecks.qpipStopsAtItsMaximum") { try PayProvinceChecks().qpipSto
 run("PayProvinceChecks.employerMatchInFrench") { try PayProvinceChecks().employerMatchInFrench() }
 run("PayProvinceChecks.otherProvinces") { try PayProvinceChecks().otherProvinces() }
 run("PayProvinceChecks.worksInQuebec") { try PayProvinceChecks().worksInQuebec() }
+run("PayProvinceChecks.quebecComparedWithQPP") { try PayProvinceChecks().quebecComparedWithQPP() }
 run("PayProvinceChecks.provinceInContext") { try PayProvinceChecks().provinceInContext() }
 run("PayProvinceChecks.taxEstimateByProvince") { try PayProvinceChecks().taxEstimateByProvince() }
 run("PayProvinceChecks.calculatorCheckCountsTheYearSoFar") { try PayProvinceChecks().calculatorCheckCountsTheYearSoFar() }
@@ -335,6 +336,7 @@ run("QuebecPayChecks.takesThe2026Figures") { QuebecPayChecks().takesThe2026Figur
 run("QuebecPayChecks.stopsAtQuebecsMaximums") { QuebecPayChecks().stopsAtQuebecsMaximums() }
 run("QuebecPayChecks.estimateHoldsToQuebecsMaximums") { QuebecPayChecks().estimateHoldsToQuebecsMaximums() }
 run("QuebecPayChecks.elsewhereKeepsCPP") { QuebecPayChecks().elsewhereKeepsCPP() }
+run("QuebecPayChecks.quebecHomeSaysQPP") { QuebecPayChecks().quebecHomeSaysQPP() }
 run("ProvincialTaxChecks.tablesHoldTogether") { ProvincialTaxChecks().tablesHoldTogether() }
 run("ProvincialTaxChecks.ontario") { ProvincialTaxChecks().ontario() }
 run("ProvincialTaxChecks.britishColumbia") { ProvincialTaxChecks().britishColumbia() }
