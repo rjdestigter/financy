@@ -122,6 +122,12 @@ struct RaiseToolChecks {
         var on = allowed(reads: true)
         expect(try call(&on, ["month": 4]).text.contains("2.5% each year in Apr"), "said with reading on")
         expect(refusal(allowed(), ["yearly": 21])?.contains("from 0 to 20%") == true, "past 20%")
+        // Second review: JSON's true and false aren't numbers.
+        for (args, says) in [(["from": "2027-04-01", "percent": true], "should be a number"), (["yearly": false], "should be a percent"),
+                             (["yearly": 2, "month": true], "1 to 12")] as [([String: Any], String)] {
+            let m = refusal(allowed(), args) ?? "went through"
+            expect(m.contains(says) && m.contains("Nothing was changed"), "\(args): \(m)")
+        }
     }
 
     func refusals() throws {

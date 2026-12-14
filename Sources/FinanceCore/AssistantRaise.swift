@@ -135,7 +135,7 @@ extension AppData {
             gross = Cents((Double(a) / Double(pays)).rounded())
             said = "\(lead): \(Money.format(a)) a year over \(pays) pays is \(Money.format(gross)) a pay before tax, from \(from.medium)."
         default:
-            guard let pct = (args["percent"] as? NSNumber)?.doubleValue, pct.isFinite else {
+            guard let pct = AppData.number(args["percent"]), pct.isFinite else {
                 throw no("`percent` should be a number, e.g. 3 for 3%.")
             }
             guard pct != 0 else { throw no("A raise of 0% changes nothing.") }
@@ -165,7 +165,7 @@ extension AppData {
     private func setYearlyRaise(_ args: [String: Any], job: inout PayrollProfile) throws -> (text: String, banner: String) {
         var rate = job.yearlyRaise
         if let raw = args["yearly"], !(raw is NSNull) {
-            guard let pct = (raw as? NSNumber)?.doubleValue, pct.isFinite else {
+            guard let pct = AppData.number(raw), pct.isFinite else {
                 throw no("`yearly` should be a percent, e.g. 2.5.")
             }
             guard pct >= 0, pct / AssistantTools.wholePayPercent <= AssistantTools.largestYearlyRaise else {
@@ -176,7 +176,7 @@ extension AppData {
         }
         var month = job.raiseMonth
         if let raw = args["month"], !(raw is NSNull) {
-            guard let m = (raw as? NSNumber)?.intValue, (raw as? NSNumber)?.doubleValue == Double(m), (1...12).contains(m) else {
+            guard let n = AppData.number(raw), let m = Int(exactly: n), (1...12).contains(m) else {
                 throw no("`month` should be 1 to 12.")
             }
             guard rate != nil else {
