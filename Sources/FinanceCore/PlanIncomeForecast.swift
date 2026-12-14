@@ -60,7 +60,7 @@ public enum PlanIncomeForecast {
         let rentCat = data.categories.first { !$0.isIncome && $0.name == "Rent" }?.id
         var m = sale.date.firstOfMonth.adding(months: 1)
         while m <= through {
-            let f = pow(1 + plan.inflation, Double(today.days(until: m)) / 365.25)
+            let f = plan.inflationFactor(from: today, to: m)
             items.append(ProjectedItem(id: "retire|Rent|\(m)", date: m, nominal: m, name: "Rent",
                                        detail: "After selling your home, from your retirement plan",
                                        accountID: into, amount: -Cents((Double(sale.sale.rentMonthly) * f).rounded()), toAccountID: nil,
@@ -149,7 +149,7 @@ struct RetirementForecastState {
 
     /// Today's dollars to dollars on a day.
     func inflated(_ d: Day, _ today: Day) -> Double {
-        pow(1 + (plan?.inflation ?? 0), max(0, Double(today.days(until: d)) / 365.25))
+        plan?.inflationFactor(from: today, to: d) ?? 1
     }
 
     /// Counts a withdrawal from `a` on `d` (see `MoneyOut.take`) toward the year's income. From an RRSP, RRIF, LIF or

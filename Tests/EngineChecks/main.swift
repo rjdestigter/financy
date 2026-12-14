@@ -563,6 +563,8 @@ run("CardForecastChecks.creditsReduceWhatsPaid") { CardForecastChecks().creditsR
 run("CardForecastChecks.transferIntoACardIsACredit") { CardForecastChecks().transferIntoACardIsACredit() }
 run("CardForecastChecks.creditBeforeTheDueDateComesOffThatStatement") { CardForecastChecks().creditBeforeTheDueDateComesOffThatStatement() }
 run("CardForecastChecks.dueDateMovedBeforeTodayIsPaidToday") { CardForecastChecks().dueDateMovedBeforeTodayIsPaidToday() }
+run("CardForecastChecks.overdueStatementIsPaidToday") { CardForecastChecks().overdueStatementIsPaidToday() }
+run("CardForecastChecks.overduePaymentsAddUp") { CardForecastChecks().overduePaymentsAddUp() }
 run("ProfileTests.listCreateSwitchRemove") { ProfileTests().listCreateSwitchRemove() }
 run("ProfileTests.nothingOfYours") { ProfileTests().nothingOfYours() }
 run("ProfileTests.demoIsRealistic") { ProfileTests().demoIsRealistic() }
@@ -649,6 +651,7 @@ run("ScheduledMovesChecks.ownWithdrawalsPastTheEnd") { ScheduledMovesChecks().ow
 run("PlanEndChecks.everyFeatureStopsOnTheSameDay") { PlanEndChecks().everyFeatureStopsOnTheSameDay() }
 run("PlanEndChecks.endDay") { PlanEndChecks().endDay() }
 run("TodaysDollarsChecks.rule") { TodaysDollarsChecks().rule() }
+run("TodaysDollarsChecks.oneGrowthRule") { TodaysDollarsChecks().oneGrowthRule() }
 run("TodaysDollarsChecks.planFigures") { TodaysDollarsChecks().planFigures() }
 run("BudgetPlanChecks.addsUp") { BudgetPlanChecks().addsUp() }
 run("BudgetPlanChecks.pace") { BudgetPlanChecks().pace() }
@@ -898,6 +901,15 @@ run("AssistantCloseChecks.cushion") { try AssistantCloseChecks().cushion() }
 run("AssistantCloseChecks.sharedPotNames") { try AssistantCloseChecks().sharedPotNames() }
 run("AssistantCloseChecks.undoTakesItBack") { try AssistantCloseChecks().undoTakesItBack() }
 run("AssistantCloseChecks.refusals") { try AssistantCloseChecks().refusals() }
+run("EditTransactionChecks.typedInAmount") { try EditTransactionChecks().typedInAmount() }
+run("EditTransactionChecks.typedInDateAccountPayee") { try EditTransactionChecks().typedInDateAccountPayee() }
+run("EditTransactionChecks.typedInTransferAndBack") { try EditTransactionChecks().typedInTransferAndBack() }
+run("EditTransactionChecks.typedInIncomeFromAccount") { try EditTransactionChecks().typedInIncomeFromAccount() }
+run("EditTransactionChecks.automaticNoteGoes") { try EditTransactionChecks().automaticNoteGoes() }
+run("EditTransactionChecks.importedKeepsTheBanks") { try EditTransactionChecks().importedKeepsTheBanks() }
+run("EditTransactionChecks.sameTwice") { try EditTransactionChecks().sameTwice() }
+run("EditTransactionChecks.undoTakesItBack") { try EditTransactionChecks().undoTakesItBack() }
+run("EditTransactionChecks.refusals") { try EditTransactionChecks().refusals() }
 run("AssistantPayeeRuleChecks.filesWhatsWaiting") { try AssistantPayeeRuleChecks().filesWhatsWaiting() }
 run("AssistantPayeeRuleChecks.accountAndTransfer") { try AssistantPayeeRuleChecks().accountAndTransfer() }
 run("AssistantPayeeRuleChecks.nothingWaitingAndUndo") { try AssistantPayeeRuleChecks().nothingWaitingAndUndo() }

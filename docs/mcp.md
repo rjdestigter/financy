@@ -194,6 +194,14 @@ it. When what's meant isn't clear
   assistant never sends it; the answer gives it only with reading on. Without `to`, nothing changes and the answer
   lists the choices. Refused for a month that isn't over or is already closed, one that finished on plan, and a pot for
   an overspent month or any other choice the sheet wouldn't offer (`Sources/FinanceCore/AssistantClose.swift`).
+- `edit_transaction`: fixes a recorded transaction, as **Edit…** saves it (`Manual.opened`, `Manual.save`), picked out
+  like `categorize_transaction`. One typed in can take `newAmount`, `newDate` and `newAccount`, and is recorded again,
+  so the answer gives its new id; one from a statement keeps the bank's amount, date and account. Either can take
+  `newPayee`, `note`, and `transfer` true or false (for a typed-in one, `toAccount` where money that went out went, or
+  `fromAccount` where money that came in came from). The category stays with
+  `categorize_transaction`. Refused for nothing or more than one matching, a date after today, an amount of zero or
+  less, a transfer to the same account, and making a transfer of one split into lines. With reading off the answer
+  gives only the new values, not what it was (`Sources/FinanceCore/AssistantEdit.swift`).
 - `add_payee_rule`: the rule Import's **File all like this** makes (`AppData.addPayeeRule`): `contains`, one or more
   pieces of text of at least three letters, any of which matches ignoring capitals; `category`, or `transfer` true;
   and optionally `account`. It goes ahead of the other rules and files at once what's waiting for a category that it

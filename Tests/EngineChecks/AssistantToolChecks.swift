@@ -105,6 +105,8 @@ struct AssistantToolChecks {
                                                     "category": "Irregular › Home & yard"],
                  needs: .acting, readOnly: false),
             Call(tool: "close_budget_month", args: ["month": "2026-11", "to": "nextMonth"], needs: .acting, readOnly: false),
+            Call(tool: "edit_transaction", args: ["payee": "Indigo", "date": "2026-12-06", "newPayee": "Indigo Books"],
+                 needs: .acting, readOnly: false),
             Call(tool: "add_payee_rule", args: ["contains": ["northside market"], "category": "Food › Groceries"],
                  needs: .acting, readOnly: false)
         ]

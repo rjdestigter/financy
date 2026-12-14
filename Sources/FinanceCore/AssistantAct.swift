@@ -52,7 +52,7 @@ extension AssistantTools {
 
     /// Tools that change something with one of the app's own actions.
     public static let actions: Set<String> = ["mark_paid", "skip_occurrence", "categorize_transaction", "set_balance", "add_scheduled_item",
-                                                 "record_transaction", "close_budget_month", "add_payee_rule"]
+                                                 "record_transaction", "edit_transaction", "close_budget_month", "add_payee_rule"]
 }
 
 extension AppData {
@@ -106,17 +106,20 @@ extension AppData {
 
     /// A recorded transaction, from its id or its payee, date and amount. Returns its index.
     func assistantTransaction(_ args: [String: Any]) throws -> Int {
-        if let raw = (args["id"] as? String)?.trimmingCharacters(in: .whitespaces), !raw.isEmpty {
+        // Every way of picking it out is read first, so one of the wrong type is refused rather than passed over.
+        let id = try AppData.assistantText(args["id"], "id")
+        let given = try AppData.assistantText(args["payee"], "payee")
+        let day = try AppData.assistantDay(args["date"], "date")
+        let amount = try AppData.optionalCents(args["amount"], "amount").map(abs)
+        if let raw = id {
             guard let u = UUID(uuidString: raw), let i = transactions.firstIndex(where: { $0.id == u }) else {
                 throw AssistantError("No recorded transaction has that id. Something still expected has to be marked as paid first.")
             }
             return i
         }
-        guard let payee = (args["payee"] as? String)?.trimmingCharacters(in: .whitespaces).lowercased(), !payee.isEmpty,
-              let date = try AppData.assistantDay(args["date"], "date") else {
+        guard let payee = given?.lowercased(), let date = day else {
             throw AssistantError("It needs an `id` from get_calendar, or the transaction's `payee` and `date`.")
         }
-        let amount = try AppData.optionalCents(args["amount"], "amount").map(abs)
         let found = transactions.indices.filter { i in
             let t = transactions[i]
             // The side a transfer arrives on isn't filed.
@@ -124,7 +127,7 @@ extension AppData {
             return t.date == date && t.payee.lowercased().contains(payee) && (amount == nil || abs(t.amount) == amount)
         }
         guard !found.isEmpty else {
-            throw AssistantError("No transaction on \(date.medium) matches \"\(args["payee"] as? String ?? "")\"\(amount.map { " for \(Money.format($0))" } ?? ""). It may not be imported yet.")
+            throw AssistantError("No transaction on \(date.medium) matches \"\(given ?? "")\"\(amount.map { " for \(Money.format($0))" } ?? ""). It may not be imported yet.")
         }
         guard found.count == 1 else {
             throw AssistantError("\(found.count) transactions on \(date.medium) match. \(amount == nil ? "Give the `amount` too." : "Use the `id` from get_calendar.")")
