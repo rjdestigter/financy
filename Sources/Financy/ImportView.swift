@@ -61,6 +61,7 @@ struct ImportView: View {
 
     @ViewBuilder var history: some View {
         VStack(alignment: .leading, spacing: 16) {
+            StatementsList(title: "Your accounts", subtitle: "How far each account's statements go").padding(.bottom, 8)
             Text("Recent imports").font(Typo.section)
             if store.data.imports.isEmpty {
                 Text("Nothing imported yet.").font(Typo.secondary).foregroundStyle(Palette.mute)
