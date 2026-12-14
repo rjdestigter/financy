@@ -89,6 +89,20 @@ struct RecordTransactionChecks {
                && t.amount == -12_000, "\(t)")
     }
 
+    /// Pay typed in for the net of a pay statement the app has is split into that statement's lines, as the sheet splits
+    /// it; the answer counts the lines saved, not the none it was sent. The amount stays what was sent (invariant).
+    func payStatementSplit() throws {
+        var d = allowed()
+        guard let job = d.jobs.first, let s = job.statements.max(by: { $0.payDate < $1.payDate }),
+              let account = d.rules.first(where: { $0.id == job.ruleID })?.accountID,
+              let name = d.accounts.first(where: { $0.id == account })?.name else { return expect(false, "a job with statements") }
+        let r = try call(&d, ["kind": "income", "amount": Double(s.net) / 100, "account": name, "date": s.payDate.description,
+                              "payee": "Pay", "again": true])
+        let t = d.transactions.first { r.text.contains($0.id.uuidString) }
+        expect(t?.amount == s.net && (t?.lines?.count ?? 0) > 1, "\(String(describing: t))")
+        expect(r.text.contains("split into that statement's \(t?.lines?.count ?? 0) lines"), r.text)
+    }
+
     /// The same $180.00 on chequing on 9 Dec again is refused; with again: true it's a second one. With reading off the
     /// refusal doesn't name the first; with reading on it gives its payee and id.
     func againForASecond() throws {

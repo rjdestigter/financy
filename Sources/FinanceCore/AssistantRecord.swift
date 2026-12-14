@@ -136,7 +136,11 @@ extension AppData {
             s += " It was matched to \(name), expected \(nominal.medium), which is now off the forecast."
             if category == nil, t.categoryID != nil { s += " Its category came from there." }
         }
-        if !lines.isEmpty { s += " It's split into \(lines.count) line\(lines.count == 1 ? "" : "s")." }
+        // Counted as saved: pay that's a statement's net is split into its lines, as the sheet splits it.
+        if let saved = t.lines, !saved.isEmpty {
+            let n = "\(saved.count) line\(saved.count == 1 ? "" : "s")"
+            s += lines.isEmpty ? " It's the net of a pay statement the app has, so it's split into that statement's \(n)." : " It's split into \(n)."
+        }
         return AssistantResult(text: s, banner: "recorded \(t.payee) (\(move)).")
     }
 
