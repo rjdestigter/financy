@@ -314,6 +314,8 @@ run("ContributionChecks.cpp2LineBeforeItStarts") { ContributionChecks().cpp2Line
 run("RaiseChecks.recordsOnlyAfterTheStatements") { RaiseChecks().recordsOnlyAfterTheStatements() }
 run("RaiseChecks.forecastFromTheRaise") { RaiseChecks().forecastFromTheRaise() }
 run("RaiseChecks.statementsTakeOver") { try RaiseChecks().statementsTakeOver() }
+run("RaiseChecks.hugeYearlyRaiseStops") { RaiseChecks().hugeYearlyRaiseStops() }
+run("RaiseChecks.raisedStaysInRange") { RaiseChecks().raisedStaysInRange() }
 run("RaiseChecks.grossSetKeepsRaises") { RaiseChecks().grossSetKeepsRaises() }
 run("RaiseChecks.sameGrossTakesOver") { try RaiseChecks().sameGrossTakesOver() }
 run("RaiseChecks.statementStepsDontHoldRaises") { try RaiseChecks().statementStepsDontHoldRaises() }

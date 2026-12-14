@@ -219,7 +219,16 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
             let r = Day(y, month, 1)
             if r > from && r <= d { n += 1 }
         }
-        return (n == 0 ? base : Cents((Double(base) * pow(1 + raise, Double(n))).rounded()), base, set, n)
+        return (n == 0 ? base : Self.raised(base, by: raise, times: n), base, set, n)
+    }
+
+    /// `base` after `n` yearly raises of `raise`, kept between nothing and `largestRaisedGross` (or `base`, if it's
+    /// more), so a large raise over a long forecast stops growing instead of running out of whole cents (#349).
+    public static func raised(_ base: Cents, by raise: Double, times n: Int) -> Cents {
+        let most = Double(max(base, largestRaisedGross))
+        let grown = Double(base) * pow(1 + raise, Double(n))
+        guard grown.isFinite else { return grown > 0 ? Cents(most) : 0 }
+        return Cents(min(max(grown, 0), most).rounded())
     }
 
     /// Where what's known of the salary ends and raises you've recorded begin: the newest statement with regular pay,
@@ -275,8 +284,8 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
         return (raise, newest)
     }
 
-    /// The most a raise can make a pay: $10 million. Far past any salary, and small enough that decades of pays, with
-    /// yearly raises on top, add up without running out of whole cents.
+    /// The most a raise can make a pay, recorded or yearly: $10 million. Far past any salary, and small enough that
+    /// decades of pays add up without running out of whole cents.
     public static let largestRaisedGross: Cents = 1_000_000_000
 
     /// Forgets the raise the newest statement took over from (`replacedRaise`): what the statement shows stands.
