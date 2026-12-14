@@ -132,7 +132,9 @@ struct EditTransactionChecks {
             (["id": split, "newAmount": 30.0], "more than $30.00"),
             (["id": plumber, "newPayee": ["Plumber"]], "`newPayee` should be text"),
             (["id": plumber, "note": 5], "`note` should be text"),
-            (["id": plumber, "transfer": "yes"], "`transfer` should be true or false")
+            (["id": plumber, "transfer": "yes"], "`transfer` should be true or false"),
+            (["id": [plumber], "payee": "Co-op", "date": "2026-12-10", "newPayee": "Co-op Market"], "`id` should be text"),
+            (["id": plumber, "amount": "garbage", "newAmount": 42.0], "`amount` should be in dollars")
         ]
         for (args, says) in cases {
             let m = refusal(d, args) ?? "went through"
