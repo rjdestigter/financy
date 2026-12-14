@@ -26,12 +26,14 @@ public struct Day: Hashable, Comparable, Codable, Sendable, CustomStringConverti
         let (y, m, d) = ymd
         let total = y * 12 + (m - 1) + n
         let ny = Int(floor(Double(total) / 12)), nm = total - ny * 12 + 1
-        return Day(ny, nm, min(d, Day.daysIn(ny, nm)))
+        return Day.clamped(year: ny, month: nm, day: d)
     }
     public func days(until other: Day) -> Int { other.serial - serial }
 
     public var firstOfMonth: Day { Day(year, month, 1) }
     public var lastOfMonth: Day { Day(year, month, Day.daysIn(year, month)) }
+    /// `day` in that month, or the month's last day when the month is shorter: the 31st of April is the 30th.
+    public static func clamped(year: Int, month: Int, day: Int) -> Day { Day(year, month, min(day, daysIn(year, month))) }
 
     public static func < (a: Day, b: Day) -> Bool { a.serial < b.serial }
 

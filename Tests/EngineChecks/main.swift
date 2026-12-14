@@ -56,6 +56,8 @@ run("AppStateChecks.documented") { try AppStateChecks().documented() }
 run("DayTests.weekdays") { DayTests().weekdays() }
 run("DayTests.roundTrip") { DayTests().roundTrip() }
 run("DayTests.addMonthsClamps") { DayTests().addMonthsClamps() }
+run("DayClampedChecks.everyMonth") { DayClampedChecks().everyMonth() }
+run("DayClampedChecks.agreesAtReplacedSites") { DayClampedChecks().agreesAtReplacedSites() }
 run("HolidayTests.alberta2027") { HolidayTests().alberta2027() }
 run("HolidayTests.victoriaDayIsMondayBeforeMay25") { HolidayTests().victoriaDayIsMondayBeforeMay25() }
 run("ProvinceChecks.olderFilesAreAlberta") { try ProvinceChecks().olderFilesAreAlberta() }

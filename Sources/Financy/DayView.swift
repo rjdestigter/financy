@@ -326,7 +326,7 @@ struct DateJumper: View {
 
     /// The same day of the month in another month or year, or its last day when it's shorter.
     func go(_ year: Int, _ month: Int) {
-        pick(Day(year, month, min(day.day, Day.daysIn(year, month))), close: false)
+        pick(Day.clamped(year: year, month: month, day: day.day), close: false)
     }
 
     func pick(_ d: Day, close shut: Bool) {

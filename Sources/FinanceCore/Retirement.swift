@@ -105,7 +105,7 @@ public struct RetirementPlan: Codable, Hashable, Sendable {
 
     /// Your birthday in the year you turn `age`.
     public func birthday(_ age: Int) -> Day {
-        Day(birth.year + age, birth.month, min(birth.day, Day.daysIn(birth.year + age, birth.month)))
+        Day.clamped(year: birth.year + age, month: birth.month, day: birth.day)
     }
     /// The last year of age the plan runs through: the age you plan to, or today's age once you've reached it.
     public func lastAge(today: Day) -> Int { max(lifeExpectancy, age(on: today)) }
