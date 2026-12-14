@@ -45,6 +45,14 @@ extension AppData {
         return t.isEmpty ? nil : t
     }
 
+    /// A yes or no an assistant may leave out: nil when absent or null, refused unless it's JSON's true or false (whose
+    /// numbers carry the "c" type), so 1, 0 or "yes" are never taken for one.
+    static func assistantFlag(_ value: Any?, _ field: String) throws -> Bool? {
+        guard let value, !(value is NSNull) else { return nil }
+        guard let n = value as? NSNumber, String(cString: n.objCType) == "c" else { throw AssistantError("`\(field)` should be true or false.") }
+        return n.boolValue
+    }
+
     /// A note an assistant gives: the app's own note for entries it records by itself is refused, as it lets a pay
     /// statement change the amount.
     static func assistantNote(_ value: Any?) throws -> String? {
@@ -109,7 +117,7 @@ extension AppData {
             throw AssistantError("The lines add up to \(Money.format(split)), more than the \(Money.format(amount)) amount. Nothing was changed.")
         }
         let signed = kind == .income ? amount : -amount
-        if args["again"] as? Bool != true,
+        if try AppData.assistantFlag(args["again"], "again") != true,
            let same = transactions.first(where: { $0.accountID == account.id && $0.date == date && $0.amount == signed }) {
             // Which one it is, only to an assistant that may read the user's transactions.
             let which = settings.claudeReads == true ? " (“\(same.payee)”, id \(same.id.uuidString))" : ""

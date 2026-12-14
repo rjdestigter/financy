@@ -148,6 +148,8 @@ struct RecordTransactionChecks {
             (with(["category": 123]), "`category` should be text"),
             (with(["payee": ["Plumber"]]), "`payee` should be text"),
             (with(["lines": [["name": "A", "amount": 5.0, "category": ["Food"]]]]), "`lines[1].category` should be text"),
+            (with(["again": 1]), "`again` should be true or false"),
+            (with(["again": "yes"]), "`again` should be true or false"),
             (with(["note": "recorded automatically"]), "is kept for what the app records by itself")
         ]
         for (args, says) in cases {
