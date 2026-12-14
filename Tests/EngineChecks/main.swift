@@ -843,6 +843,8 @@ run("PlanPlayChecks.removingTransfersKeepsEveryPayment") { PlanPlayChecks().remo
 run("PlanPlayChecks.knownDifferenceStartOverTakesYourAsNeededTransfer") { PlanPlayChecks().knownDifferenceStartOverTakesYourAsNeededTransfer() }
 run("PayDayRuleChecks.sharedRuleAgreesWithTheOldPlaces") { PayDayRuleChecks().sharedRuleAgreesWithTheOldPlaces() }
 run("PayDayRuleChecks.windowEdge") { PayDayRuleChecks().windowEdge() }
+run("ReadOnceChecks.placementGivesWhatTheReaderGave") { try ReadOnceChecks().placementGivesWhatTheReaderGave() }
+run("ReadOnceChecks.moneyCellsAsBefore") { ReadOnceChecks().moneyCellsAsBefore() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }

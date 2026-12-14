@@ -8,6 +8,9 @@ public struct StatementPlacement: Sendable {
     public var format = ""
     /// The file's rows, given to `alongside` when they're more of it. Not to be imported while there are `doubts`.
     public var rows: [ParsedRow] = []
+    /// The rows as the file's reader gave them (`BankFormats.readOrGuess`), before any account was settled: an
+    /// unnamed file is imported from these, with the reader's stand-in name for its account.
+    public var asRead: [ParsedRow] = []
     /// The layout worked out for the file, to keep with an account made from it.
     public var layout: CSVMapping?
     /// What couldn't be settled from the file. Nothing is imported from it while there are any, but `apart` and
@@ -51,6 +54,7 @@ public struct StatementPlacement: Sendable {
         }
 
         place.format = read?.format ?? "CSV"
+        place.asRead = read?.rows ?? []
         if byKeptLayout || bare != nil, !fits.isEmpty {
             place.couldBe = fits.map(\.account.id)
             let scored = fits.map { (fit: $0, like: likeness($0, alone: fits.count == 1, in: data)) }

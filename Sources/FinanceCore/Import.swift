@@ -111,9 +111,7 @@ public enum BankFormats {
         // A layout someone confirmed for one of their accounts comes before the reader for files with no headings, which takes any file
         // that starts with a date.
         if let rows = try saved(text, accounts) { return ("CSV", rows) }
-        if first.count >= 4, Day(iso: first[0]) != nil, fitsHeaderless(table) {
-            return (headerlessFormat, headerless(table))
-        }
+        if let rows = headerless(table) { return (headerlessFormat, rows) }
         throw ImportError.unrecognized("Supported now: OFX or QFX from any bank (often called a Money, Quicken or Quickbooks download), and CSV downloads.")
     }
 
@@ -162,42 +160,35 @@ public enum BankFormats {
     /// never kept as an account's import key.
     static let headerlessUnnamed = "Bank download"
 
-    /// Whether a file with no headings is laid out the way `headerless` reads it, every row of it: a real date
-    /// written year first, words for the description, money out and money in with at most one of them filled and
-    /// neither negative, and in a fifth column, if any, the account, which isn't an amount or a running balance. A
-    /// file laid out another way (a running balance, one signed amount, the day first) is left to the guess, which
-    /// reads each of those right. So is one with any row the reader would pass over or misread.
-    static func fitsHeaderless(_ table: [[String]]) -> Bool {
+    /// A file with no headings, read only when every row of it is laid out this way: a real date written year first,
+    /// words for the description, money out and money in with at most one of them filled and neither negative, and
+    /// in a fifth column, if any, the account, which isn't an amount or a running balance. A file laid out another way
+    /// (a running balance, one signed amount, the day first) is left to the guess, which reads each of those right.
+    /// 2026-12-04,COFFEE SHOP,12.00,,4000********1234  (debit = charge, credit = payment)
+    static func headerless(_ table: [[String]]) -> [ParsedRow]? {
         func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespaces) }
-        // A money cell as the reader reads it: 0 when empty, nil when it holds anything but an amount that isn't negative.
-        func money(_ s: String) -> Cents? { trimmed(s).isEmpty ? 0 : Money.parse(s).flatMap { $0 >= 0 ? $0 : nil } }
-        var amounts: [Cents?] = [], fifths: [String] = []
-        for r in table {
+        var rows: [ParsedRow] = [], fifths: [String] = []
+        for (i, r) in table.enumerated() {
             // `Day(iso:)` takes any three numbers split by dashes; a real date reads the same as one.
             guard (4...5).contains(r.count), let day = Day(iso: r[0]), CSVText.day(r[0]) == day, CSVText.number(r[1]) == nil,
-                  let out = money(r[2]), let into = money(r[3]), out == 0 || into == 0 else { return false }
-            amounts.append(into - out)
+                  let out = headerlessMoney(r[2]), let into = headerlessMoney(r[3]), out == 0 || into == 0 else { return nil }
             let fifth = r.count == 5 ? trimmed(r[4]) : ""
             // An account is a name or a number, never an amount with a decimal point.
-            if let n = CSVText.number(fifth), n.decimals > 0 { return false }
+            if let n = CSVText.number(fifth), n.decimals > 0 { return nil }
             fifths.append(fifth)
+            rows.append(ParsedRow(accountText: fifth.isEmpty ? headerlessUnnamed : r[4], date: day,
+                                  description: r[1].split(whereSeparator: \.isWhitespace).joined(separator: " "),
+                                  amount: into - out, balance: nil, index: i))
         }
-        guard !amounts.isEmpty else { return false }
+        guard !rows.isEmpty else { return nil }
         // Whole numbers that run with the amounts are a balance, not an account.
         let numbers = fifths.map { CSVText.amount($0) }
-        return numbers.contains(nil) || CSVMapping.run(amounts, numbers, oldestFirst: nil) == nil
+        return numbers.contains(nil) || CSVMapping.run(rows.map(\.amount), numbers, oldestFirst: nil) == nil ? rows : nil
     }
 
-    /// No headings: 2026-12-04,COFFEE SHOP,12.00,,4000********1234  (debit = charge, credit = payment)
-    static func headerless(_ table: [[String]]) -> [ParsedRow] {
-        table.enumerated().compactMap { i, r in
-            guard r.count >= 4, let d = Day(iso: r[0]) else { return nil }
-            let debit = Money.parse(r[2]) ?? 0, credit = Money.parse(r[3]) ?? 0
-            let named = r.count > 4 && !r[4].trimmingCharacters(in: .whitespaces).isEmpty
-            return ParsedRow(accountText: named ? r[4] : headerlessUnnamed, date: d,
-                             description: r[1].split(whereSeparator: \.isWhitespace).joined(separator: " "),
-                             amount: credit - debit, balance: nil, index: i)
-        }
+    /// A money cell of a file with no headings: 0 when empty, nil when it holds anything but an amount that isn't negative.
+    static func headerlessMoney(_ s: String) -> Cents? {
+        s.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : Money.parse(s).flatMap { $0 >= 0 ? $0 : nil }
     }
 }
 
