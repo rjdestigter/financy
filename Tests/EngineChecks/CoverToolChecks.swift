@@ -42,7 +42,8 @@ struct CoverToolChecks {
               takeout.left >= -gifts.left else { return expect(false, "the demo's Gifts is over and Takeout has room") }
         var d = before
         let r = try call(&d, ["category": "Gifts & donations", "from": "Takeout"])
-        expect(envelope(d, "Gifts & donations")?.left == 0 && envelope(d, "Takeout")?.left == takeout.left + gifts.left, "moved what it was over by")
+        expect(envelope(d, "Gifts & donations")?.left == 0 && envelope(d, "Takeout")?.left == takeout.left + gifts.left,
+               "moved what it was over by")
         expect(budget(d).left == budget(before).left, "the month's day-to-day left is the same")
         expect((d.budgetBook?.adjustments ?? []).reduce(0) { $0 + $1.amount } == 0, "the adjustments add up to nothing")
         var screen = before
@@ -73,7 +74,9 @@ struct CoverToolChecks {
     /// Part of it: $50 of what's over. The answer gives only the $50, and says it's still over.
     func partOfIt() throws {
         var d = allowed()
-        guard let over = envelope(d, "Gifts & donations").map({ -$0.left }), over > 5_000 else { return expect(false, "over by more than $50") }
+        guard let over = envelope(d, "Gifts & donations").map({ -$0.left }), over > 5_000 else {
+            return expect(false, "over by more than $50")
+        }
         let r = try call(&d, ["category": "Gifts & donations", "from": "Takeout", "amount": 50])
         expect(envelope(d, "Gifts & donations")?.left == 5_000 - over, "still over by the rest")
         expect(amounts(r.text) == ["$50.00"] && r.text.contains("still over"), r.text)
@@ -93,7 +96,8 @@ struct CoverToolChecks {
             (d, ["category": "Takeout", "from": "Coffee"], "isn't over"),
             (d, ["category": "Gifts & donations", "from": "Gifts & donations"], "from itself"),
             (empty, ["category": "Gifts & donations", "from": "Coffee"], "nothing left"),
-            (d, ["category": "Gifts & donations", "from": "nextMonth", "amount": Double(over + 1) / 100], "more than Gifts & donations is over by"),
+            (d, ["category": "Gifts & donations", "from": "nextMonth", "amount": Double(over + 1) / 100],
+             "more than Gifts & donations is over by"),
             (d, ["category": "Gifts & donations", "from": "Coffee", "amount": Double(min(room, over) + 1) / 100], "more than"),
             (d, ["category": "Gifts & donations", "from": "Takeout", "amount": 0], "more than zero"),
             (d, ["category": "Gifts & donations", "from": "Takeout", "month": "2026-11"], "is over"),

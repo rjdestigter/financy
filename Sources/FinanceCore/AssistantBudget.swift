@@ -49,7 +49,8 @@ extension AppData {
             throw AssistantError("\(name) is an income category. The Budget plans spending only. Nothing was changed.")
         }
         if let auto = autoPlan(of: id) {
-            throw AssistantError("\(name)'s plan comes from \(auto.from), not a budget you set, so it can't be changed here. Nothing was changed.")
+            throw AssistantError("\(name)'s plan comes from \(auto.from), not a budget you set, so it can't be changed here. "
+                + "Nothing was changed.")
         }
         let amount = try AppData.optionalCents(args["amount"], "amount")
         if let amount, amount < 0 { throw AssistantError("`amount` should be zero or more. Nothing was changed.") }
@@ -159,12 +160,21 @@ extension AssistantTools {
 
     nonisolated(unsafe) static let coverTool: [String: Any] = [
         "name": "cover_overspending",
-        "description": "Covers a day-to-day category that's gone over its plan this month, as the Budget's \"Cover it\" does: the money moves from another category's plan with room left this month, or from the same category's plan next month (`from`: \"nextMonth\"). Nothing is made up. By default it covers what the category is over by, or what the other category has left if that's less. Refused when the category isn't over, the source has nothing left, or the month is over or closed. \(undoAndSwitch)",
+        "description": "Covers a day-to-day category that's gone over its plan this month, as the Budget's \"Cover it\" does: the "
+            + "money moves from another category's plan with room left this month, or from the same category's plan next month "
+            + "(`from`: \"nextMonth\"). Nothing is made up. By default it covers what the category is over by, or what the other "
+            + "category has left if that's less. Refused when the category isn't over, the source has nothing left, the plan comes "
+            + "from bills, pay or the mortgage, or the month is over or closed. \(undoAndSwitch)",
         "inputSchema": ["type": "object", "required": ["category", "from"],
                         "properties": [
-                            "category": ["type": "string", "description": "The category that's over, a name or path from get_finance_context."],
-                            "from": ["type": "string", "description": "Another category's name or path, or \"nextMonth\" for this category's plan next month."],
-                            "amount": ["type": "number", "description": "Dollars to move, more than zero. Leave out to cover what it's over by (or what the source has left)."],
+                            "category": ["type": "string",
+                                         "description": "The category that's over, a name or path from get_finance_context."],
+                            "from": ["type": "string",
+                                     "description": "Another category's name or path, or \"nextMonth\" for this category's plan "
+                                         + "next month."],
+                            "amount": ["type": "number",
+                                       "description": "Dollars to move, more than zero. Leave out to cover what it's over by (or what the "
+                                           + "source has left)."],
                             "month": ["type": "string", "description": "yyyy-mm. This month when left out."]]]
     ]
 }
@@ -174,10 +184,12 @@ extension AppData {
     func assistantEnvelope(_ value: Any?, _ field: String, in b: BudgetMonth) throws -> BudgetEnvelope {
         let asked = (value as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
         guard let id = categoryID(fromText: asked) else {
-            throw AssistantError("`\(field)`: \"\(asked)\" isn't a category the app has. get_finance_context lists them; use the path when two share a name. Nothing was changed.")
+            throw AssistantError("`\(field)`: \"\(asked)\" isn't a category the app has. get_finance_context lists them; use the path "
+                + "when two share a name. Nothing was changed.")
         }
         guard let e = b.envelopes.first(where: { $0.categories.contains(id) }) else {
-            throw AssistantError("\(path(of: id)) isn't a day-to-day plan on the Budget in \(b.month.monthYear), so it isn't covered or covered from. Nothing was changed.")
+            throw AssistantError("\(path(of: id)) isn't a day-to-day plan on the Budget in \(b.month.monthYear), so it isn't covered "
+                + "or covered from. Nothing was changed.")
         }
         if let auto = e.node.auto {
             throw AssistantError("\(path(of: id))'s plan comes from \(auto.from), so covering wouldn't change it. Nothing was changed.")
@@ -192,7 +204,9 @@ extension AppData {
     mutating func assistantCover(_ args: [String: Any], _ f: AssistantForecast, today: Day) throws -> AssistantResult {
         let month = try AppData.assistantMonth(args["month"], today: today, changing: true)
         let b = BudgetEngine.month(self, projection: f.covering(month.lastOfMonth), month: month)
-        guard b.canCover(today: today) else { throw AssistantError("\(month.monthYear) is over, so its overspending is dealt with when it's closed. Nothing was changed.") }
+        guard b.canCover(today: today) else {
+            throw AssistantError("\(month.monthYear) is over, so its overspending is dealt with when it's closed. Nothing was changed.")
+        }
         guard !isClosed(month) else { throw AssistantError("\(month.monthYear) is closed on the Budget. Nothing was changed.") }
         let e = try assistantEnvelope(args["category"], "category", in: b)
         let name = e.node.category.name
@@ -205,10 +219,14 @@ extension AppData {
             source = .nextMonth
             sourceName = "\(name)'s plan in \(next.monthYear)"
         } else {
-            guard !fromText.isEmpty else { throw AssistantError("It needs `from`: another category, or \"nextMonth\". Nothing was changed.") }
+            guard !fromText.isEmpty else {
+                throw AssistantError("It needs `from`: another category, or \"nextMonth\". Nothing was changed.")
+            }
             let s = try assistantEnvelope(fromText, "from", in: b)
             guard s.id != e.id else { throw AssistantError("\(name) can't be covered from itself. Nothing was changed.") }
-            guard s.left > 0 else { throw AssistantError("\(s.node.category.name) has nothing left in \(month.monthYear) to cover with. Nothing was changed.") }
+            guard s.left > 0 else {
+                throw AssistantError("\(s.node.category.name) has nothing left in \(month.monthYear) to cover with. Nothing was changed.")
+            }
             source = .category(s.id)
             sourceName = s.node.category.name
         }
@@ -219,7 +237,8 @@ extension AppData {
             guard asked <= most else {
                 let why = asked > -e.left ? "more than \(name) is over by" : "more than \(sourceName) has left"
                 // How much that is comes from the budget: said only with reading on.
-                throw AssistantError("That's \(why)\(settings.claudeReads == true ? " (\(Money.format(most)) at most)" : ""). Nothing was changed.")
+                let limit = settings.claudeReads == true ? " (\(Money.format(most)) at most)" : ""
+                throw AssistantError("That's \(why)\(limit). Nothing was changed.")
             }
         }
         let amount = asked ?? most
@@ -228,7 +247,9 @@ extension AppData {
         let what = shown ? "\(Money.format(amount)) of" : amount == -e.left ? "all of" : "as much as \(sourceName) had left of"
         var text = "Covered \(what) \(name)'s overspending in \(month.monthYear) from \(sourceName). The money moved; nothing was made up."
         if case .nextMonth = source { text += " \(name) plans that much less in \(next.monthYear)." }
-        if amount < -e.left { text += " \(name) is still over\(settings.claudeReads == true ? " by \(Money.format(-e.left - amount))" : "")." }
+        if amount < -e.left {
+            text += " \(name) is still over\(settings.claudeReads == true ? " by \(Money.format(-e.left - amount))" : "")."
+        }
         return AssistantResult(text: text, banner: "covered \(Money.format(amount)) of \(name) from \(sourceName).")
     }
 }
