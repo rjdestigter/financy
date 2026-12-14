@@ -330,8 +330,9 @@ public struct MortgageSplitter: Sendable {
         for d in dueThatDate < 2 ? [paid ?? day, day] : [] {
             for off in [0, -1, 1, -2, 2, -3, 3] { if let i = bank[d.adding(days: off)] { return make(i) } }
         }
-        // 2. Still to come after the last known balance: the schedule.
-        if day > m.balanceDate {
+        // 2. Still to come after the last known balance, and not recorded by then: the schedule.
+        let recordedBy = paidRegular.filter { $0.nominal == nominal }.dropFirst(turn - 1).first.map { $0.paid.date <= m.balanceDate }
+        if day > m.balanceDate, recordedBy != true {
             if let r = row(due: nominal, turn: turn) { return make(r.interest) }
             return make(0)
         }
@@ -340,24 +341,26 @@ public struct MortgageSplitter: Sendable {
         //    With X owed after the month's last extra: X = after + payment − tax − interest, and
         //    interest = rate × (X × days + Σ extra × days from the month's start to it).
         let rate = m.dailyRate
-        // Each payment by the day it's paid and the date it's due: two due on different dates can be paid one day. One
-        // recorded by the balance date is on the day it went through, at what it took; the rest are on the schedule.
-        let recorded = paidRegular.filter { $0.paid.date <= m.balanceDate }.sorted { $0.paid.date < $1.paid.date }
+        // Each payment by the day it's paid, its date due and its turn of that date: the recordings for one date in the
+        // order they were made, as their splits are asked for. One recorded by the balance date is on the day it went
+        // through, at what it took; the rest are on the schedule. Two due on different dates can be paid one day.
         var turns: [Day: Int] = [:]
         let placed = m.paymentSchedule.occurrences(from: day.adding(months: -2), through: m.balanceDate.adding(months: 1), calendar: cal)
             .sorted { ($0.actual, $0.nominal) < ($1.actual, $1.nominal) }
-            .map { o -> (day: Day, nominal: Day, turn: Int, paid: Paid?) in
-                let turn = turns[o.nominal, default: 0]
-                turns[o.nominal] = turn + 1
-                let paid = recorded.filter { $0.nominal == o.nominal }.dropFirst(turn).first?.paid
-                return (paid?.date ?? o.actual, o.nominal, turn, paid)
+            .map { o -> (day: Day, scheduled: Day, nominal: Day, turn: Int, paid: Paid?) in
+                let turn = turns[o.nominal, default: 0] + 1
+                turns[o.nominal] = turn
+                let paid = paidRegular.filter { $0.nominal == o.nominal }.dropFirst(turn - 1).first?.paid
+                let by = paid.flatMap { $0.date <= m.balanceDate ? $0 : nil }
+                return (by?.date ?? o.actual, o.actual, o.nominal, turn, by)
             }
             .filter { $0.day <= m.balanceDate }
             .sorted { ($0.day, $0.nominal, $0.turn) < ($1.day, $1.nominal, $1.turn) }
-        let regular = placed.map(\.day), due = placed.map(\.nominal)
-        let ofThis = due.indices.filter { due[$0] == nominal }
-        guard var i = regular.indices.last, !ofThis.isEmpty else { return make(0) }
-        let mine = ofThis[min(turn, ofThis.count) - 1]
+        let regular = placed.map(\.day)
+        func index(due nominal: Day, turn: Int) -> Int? {
+            placed.firstIndex { $0.nominal == nominal && $0.turn == turn } ?? placed.lastIndex { $0.nominal == nominal }
+        }
+        guard var i = regular.indices.last, let mine = index(due: nominal, turn: turn) else { return make(0) }
         // Each extra payment as it went through by the balance date when recorded (one due later too), as planned if
         // not (or only after). A plan switched off only stops the planned ones: what was recorded went through.
         var extras: [Extra] = []
@@ -398,37 +401,32 @@ public struct MortgageSplitter: Sendable {
             // Paid off by a regular payment: the payments due after it never went through. Start from nothing owed after
             // the last one recorded by the balance date, at what it took (the last is often smaller). Property tax
             // paid on its own after the payoff pays nothing off. Of two due one date, the recordings say which it was.
-            let paidOff = paidRegular.filter {
-                $0.paid.date <= m.balanceDate && $0.paid.amount > m.payment(on: actual($0.nominal))?.taxPortion ?? 0
+            let paidOff = paidRegular.indices.filter { k in
+                let r = paidRegular[k]
+                return r.paid.date <= m.balanceDate && r.paid.amount > m.payment(on: actual(r.nominal))?.taxPortion ?? 0
             }
-            // The last of those on its day: two recorded one day are in the order they were paid.
-            let latest = paidOff.map(\.paid.date).max()
-            guard let payoff = paidOff.last(where: { $0.paid.date == latest }) else { return nil }
-            let ofDue = due.indices.filter { due[$0] == payoff.nominal }
-            let turnPaid = paidOff.filter { $0.nominal == payoff.nominal && $0.paid.date <= payoff.paid.date }.count
-            guard !ofDue.isEmpty else { return nil }
-            let last = ofDue[min(turnPaid, ofDue.count) - 1]
-            guard last >= mine else { return nil }
+            // The last of those on its day: two recorded one day are in the order they were recorded.
+            let latest = paidOff.map { paidRegular[$0].paid.date }.max()
+            guard let payoff = paidOff.last(where: { paidRegular[$0].paid.date == latest }) else { return nil }
+            let paidDue = paidRegular[payoff].nominal
+            guard let last = index(due: paidDue, turn: paidRegular[...payoff].filter { $0.nominal == paidDue }.count),
+                  last >= mine else { return nil }
             after = 0
             i = last
-            took[last] = payoff.paid.amount
+            took[last] = paidRegular[payoff].paid.amount
         }
-        // The turns of that date still to come down to this one, from where the work-back starts.
-        var later = max(0, due[...i].filter { $0 == nominal }.count - turn)
         while i >= 0 {
             let d = regular[i], start = i > 0 ? regular[i - 1] : d.adding(months: -1)
             let ex = extrasIn(after: start, through: d)
-            let this = due[i] == nominal
-            let pay = Double(took[i] ?? (this ? amount : m.payment(on: d)?.amount ?? 0))
-            let t = Double(this ? tax : m.payment(on: d)?.taxPortion ?? 0)
+            // What's due is by the schedule's date, whenever it went through.
+            let this = i == mine, scheduled = m.payment(on: placed[i].scheduled)
+            let pay = Double(took[i] ?? (this ? amount : scheduled?.amount ?? 0))
+            let t = Double(this ? tax : scheduled?.taxPortion ?? 0)
             let days = Double(start.days(until: d))
             let weighted = ex.reduce(0.0) { $0 + Double($1.amount) * Double(start.days(until: $1.day)) }
             let x = (after + pay - t - rate * weighted) / (1 + rate * days)
             let interest = rate * (x * days + weighted)
-            if this {
-                if later == 0 { return make(Int(interest.rounded())) }
-                later -= 1
-            }
+            if this { return make(Int(interest.rounded())) }
             after = x + total(ex)
             i -= 1
         }
