@@ -116,7 +116,7 @@ struct MortgageUpdateChecks {
         d.setMortgageBalance(31_250_000, known: d.mortgageBalanceKnown(d.mortgage!))
         expect(d.mortgage!.balanceKnown == Day(2026, 12, 5) && refusal(d, ["balance": 320_000.0, "asOf": "2026-12-03"]) != nil,
                "still known on the 5th")
-        let later = try call(&d, ["balance": 312_000.0, "asOf": "2026-12-08"])
+        let later = try call(&d, ["balance": 312_500.0, "asOf": "2026-12-08"])
         expect(later.banner != nil && d.mortgage!.balanceKnown == Day(2026, 12, 8), later.text)
     }
 
