@@ -158,6 +158,16 @@ struct MortgageUpdateChecks {
         expect(d.mortgage!.payment(on: jan)?.amount == 240_000, "\(d.mortgage!.payments)")
     }
 
+    /// The screen's $2,250.00 from 1 Jan, a holiday paid on 31 Dec, corrected to $2,300.00: February goes by it too.
+    func shiftedCorrection() throws {
+        var d = allowed()
+        d.mortgage!.paymentSchedule.shift = .before
+        d.mortgage!.payments.append(PaymentChange(from: Day(2027, 1, 1), amount: 225_000, taxPortion: 31_000))
+        _ = try call(&d, ["payment": 2_300.0, "paymentFrom": "2027-01-01"])
+        let m = d.mortgage!
+        expect(m.payment(on: Day(2026, 12, 31))?.amount == 230_000 && m.payment(on: Day(2027, 2, 1))?.amount == 230_000, "\(m.payments)")
+    }
+
     /// Each refusal says why and changes nothing.
     func refusals() throws {
         var d = allowed()

@@ -106,6 +106,10 @@ extension AppData {
             }
             let taxPart = tax ?? mortgage!.payment(on: from)?.taxPortion ?? 0
             guard taxPart < payment else { throw AssistantError("The payment is less than its property tax part; give `propertyTax` too.") }
+            // A change the screen made from the due day moves to the day it's paid, so it doesn't win again later.
+            if let asked = paymentFrom, asked != from, let i = mortgage!.payments.lastIndex(where: { $0.from == asked }) {
+                mortgage!.payments[i].from = from
+            }
             setFrom = from
             let same = mortgage!.payments.last { $0.from == from }
             if same?.amount != payment || same?.taxPortion != taxPart {
