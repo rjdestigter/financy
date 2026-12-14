@@ -171,8 +171,7 @@ extension AppData {
     /// fixed. A plan set on a day-to-day category keeps it there instead; "Where Financy puts it" undoes that.
     private mutating func keepDayToDay(_ old: Category, at i: Int, month: Day) {
         guard old.budgetKind == nil else { return }
-        let auto = billCategories.contains(old.id) || mortgageCategories.contains(old.id)
-            || payrollCategories.contains(old.id)
+        let auto = autoPlan(of: old.id) != nil
         let scheduled = regularMonthly(around: month)[old.id] ?? 0
         if budgetKind(old, auto: auto, regularMonthly: scheduled) == .dayToDay
             && budgetKind(categories[i], auto: auto, regularMonthly: scheduled) != .dayToDay {
