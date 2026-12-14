@@ -198,6 +198,12 @@ it. When what's meant isn't clear
   lines adding up to more than the amount, and the same amount already recorded on that account that day unless
   `again` is true; that refusal names the one already there only with reading on
   (`Sources/FinanceCore/AssistantRecord.swift`).
+- `close_budget_month`: closes a finished `month` (yyyy-mm, last month if left out) as the Budget's **Close** sheet does,
+  from the same choices (`AppData.closeChoices`) and with `AppData.closeMonth`. `to` is `nextMonth`, a pot's name, or
+  `Cushion`; "next month" is the first one after it that isn't closed. The app works out the leftover and the
+  assistant never sends it; the answer gives it only with reading on. Without `to`, nothing changes and the answer
+  lists the choices. Refused for a month that isn't over or is already closed, one that finished on plan, and a pot for
+  an overspent month or any other choice the sheet wouldn't offer (`Sources/FinanceCore/AssistantClose.swift`).
 - `update_mortgage`: changes the mortgage `set_up_mortgage` made, as the Mortgage screen does (`setMortgageBalance`,
   `setMortgagePayment`, `saveMortgageExtra`): after a renewal, `rate` with the `balance` and `asOf` it starts from (the
   app holds one rate), `termName` and `renewalDate`; a new `payment` from `paymentFrom` (the next payment day if left
@@ -224,6 +230,16 @@ it. When what's meant isn't clear
   fits; the answer gives how many, without their payees. Refused for both `category` and `transfer` or neither, a
   category or account the app doesn't have, and a rule with the same text and account already there, whose filing
   the answer gives. No tool removes a rule (`Sources/FinanceCore/AssistantPayeeRule.swift`).
+- `manage_category`: changes the category tree as Settings › Categories does. `action` `add` makes `category` (a
+  name) inside `under`, or at the top level when `under` is left out or empty, with no plan
+  (`AppData.addCategory`, as the Budget's add). `rename` gives `category` (a path) the new `name`. `move` puts
+  `category`, with everything inside it, inside `under` or at the top level (`AppData.moveCategory`). What's filed
+  under it stays with it. The screen's name check (`newCategoryProblem`) applies to all three; a rename or move leaves
+  the category itself out (`renameCategoryProblem`, `moveCategoryProblem`). Refused for a category the app doesn't
+  have or has archived, a name two share (give the path), a name already in that group, a name with › in it, more
+  than three levels, a category moved inside itself or to where it already is, and a rename to the name it has.
+  `merge` is refused with "Merging stays in Settings › Categories. Nothing was changed.", and archiving and deleting
+  likewise (`Sources/FinanceCore/AssistantCategory.swift`).
 
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
 still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many. Once

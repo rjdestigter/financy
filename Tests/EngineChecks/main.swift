@@ -158,6 +158,8 @@ run("ImportAfterSetupChecks.laterFileWithAnotherBalance") { try ImportAfterSetup
 run("ImportAfterSetupChecks.laterFileRowsLandOnce") { try ImportAfterSetupChecks().laterFileRowsLandOnce() }
 run("ImportAfterSetupChecks.laterFileAfterAGapIsStillMoreOfIt") { try ImportAfterSetupChecks().laterFileAfterAGapIsStillMoreOfIt() }
 run("ImportAfterSetupChecks.laterFileWithAnotherBalanceAtSetup") { ImportAfterSetupChecks().laterFileWithAnotherBalanceAtSetup() }
+run("IsoDayChecks.impossibleDatesAreRefused") { IsoDayChecks().impossibleDatesAreRefused() }
+run("IsoDayChecks.dataFileStillOpens") { try IsoDayChecks().dataFileStillOpens() }
 run("BankFileDateChecks.impossibleDatesAreRefused") { BankFileDateChecks().impossibleDatesAreRefused() }
 run("BankFileDateChecks.ofxOtherDates") { BankFileDateChecks().ofxOtherDates() }
 run("BankFileDateChecks.realDatesStillRead") { try BankFileDateChecks().realDatesStillRead() }
@@ -548,6 +550,7 @@ run("WealthsimpleSyncChecks.tfsaInAndOut") { WealthsimpleSyncChecks().tfsaInAndO
 run("WealthsimpleSyncChecks.rrspByCalendarYear") { try WealthsimpleSyncChecks().rrspByCalendarYear() }
 run("WealthsimpleSyncChecks.lastYearUpdatesUntilApril") { WealthsimpleSyncChecks().lastYearUpdatesUntilApril() }
 run("WealthsimpleSyncChecks.closedAccountStillCounts") { WealthsimpleSyncChecks().closedAccountStillCounts() }
+run("WealthsimpleSyncChecks.seenAccountsAreOptional") { try WealthsimpleSyncChecks().seenAccountsAreOptional() }
 run("WealthsimpleSyncChecks.closedEmployerRRSPIsThroughPayroll") { WealthsimpleSyncChecks().closedEmployerRRSPIsThroughPayroll() }
 run("WealthsimpleSyncChecks.cardInCreditKeepsItsSign") { WealthsimpleSyncChecks().cardInCreditKeepsItsSign() }
 run("WealthsimpleSyncChecks.pendingDoesntCountYet") { WealthsimpleSyncChecks().pendingDoesntCountYet() }
@@ -665,6 +668,8 @@ run("BudgetPlanChecks.closing") { BudgetPlanChecks().closing() }
 run("BudgetPlanChecks.pots") { BudgetPlanChecks().pots() }
 run("BudgetPlanChecks.planning") { BudgetPlanChecks().planning() }
 run("BudgetPlanChecks.fromHistory") { BudgetPlanChecks().fromHistory() }
+run("BudgetPlanChecks.firstFullMonth") { BudgetPlanChecks().firstFullMonth() }
+run("BudgetPlanChecks.firstFullMonthRule") { BudgetPlanChecks().firstFullMonthRule() }
 run("BudgetPlanChecks.planningAMonthAhead") { BudgetPlanChecks().planningAMonthAhead() }
 run("BudgetPlanChecks.datedPlans") { BudgetPlanChecks().datedPlans() }
 run("BudgetPlanChecks.potFunding") { BudgetPlanChecks().potFunding() }
@@ -907,6 +912,19 @@ run("RecordTransactionChecks.againForASecond") { try RecordTransactionChecks().a
 run("RecordTransactionChecks.undoTakesItBack") { try RecordTransactionChecks().undoTakesItBack() }
 run("RecordTransactionChecks.payStatementSplit") { try RecordTransactionChecks().payStatementSplit() }
 run("RecordTransactionChecks.refusals") { RecordTransactionChecks().refusals() }
+run("ManageCategoryChecks.adds") { try ManageCategoryChecks().adds() }
+run("ManageCategoryChecks.renames") { try ManageCategoryChecks().renames() }
+run("ManageCategoryChecks.moves") { try ManageCategoryChecks().moves() }
+run("ManageCategoryChecks.undoTakesItBack") { try ManageCategoryChecks().undoTakesItBack() }
+run("ManageCategoryChecks.refusals") { try ManageCategoryChecks().refusals() }
+run("AssistantCloseChecks.listsChoicesWithoutTo") { AssistantCloseChecks().listsChoicesWithoutTo() }
+run("AssistantCloseChecks.leftoverToNextMonth") { try AssistantCloseChecks().leftoverToNextMonth() }
+run("AssistantCloseChecks.leftoverToPot") { try AssistantCloseChecks().leftoverToPot() }
+run("AssistantCloseChecks.overspentCoveredByNextMonth") { try AssistantCloseChecks().overspentCoveredByNextMonth() }
+run("AssistantCloseChecks.cushion") { try AssistantCloseChecks().cushion() }
+run("AssistantCloseChecks.sharedPotNames") { try AssistantCloseChecks().sharedPotNames() }
+run("AssistantCloseChecks.undoTakesItBack") { try AssistantCloseChecks().undoTakesItBack() }
+run("AssistantCloseChecks.refusals") { try AssistantCloseChecks().refusals() }
 run("MortgageUpdateChecks.renewal") { try MortgageUpdateChecks().renewal() }
 run("MortgageUpdateChecks.newPayment") { try MortgageUpdateChecks().newPayment() }
 run("MortgageUpdateChecks.extras") { try MortgageUpdateChecks().extras() }

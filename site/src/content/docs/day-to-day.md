@@ -126,7 +126,8 @@ One number to work from: what's yours to spend this month, and how much of it is
   spending faster than planned, the forecast spends at your pace instead, and while your plans come to less than
   your spending estimate it spends the estimate, so it never looks better than you're doing.
 - New to budgeting? **Build my budget**, or **Build from what you spend** beside the Day to day heading, suggests
-  plans from what you spent in the last three months that are over.
+  plans from what you spent in the last three months that are over. If your statements start part way through a
+  month, that month counts only until a full month has passed.
 - **Clear my budget…**, at the end of the day-to-day list, starts over. It asks first, and says what goes and what
   stays: every day-to-day plan goes back to nothing from this month on, months you planned on their own included.
   Categories, transactions, scheduled payments, bills, money set aside, plans for past months and **Spend from**

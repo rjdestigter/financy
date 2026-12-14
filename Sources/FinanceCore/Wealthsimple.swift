@@ -26,6 +26,9 @@ public struct WSAccount: Codable, Hashable, Sendable, Identifiable {
         self.value = value; self.netDeposits = netDeposits
     }
 
+    /// The type kept for an account whose listing names none.
+    public static let unknownType = "UNKNOWN"
+
     public var isOpen: Bool { status.lowercased() == "open" }
     /// Kept in the list of accounts, given a balance and read for history and holdings: open, or worth something.
     public var isShown: Bool { isOpen || value != 0 }
@@ -59,7 +62,7 @@ public struct WSAccount: Codable, Hashable, Sendable, Identifiable {
     /// Reads an account from FetchAllAccountFinancials.
     public init?(json a: WSJSON) {
         guard let id = a["id"] as? String else { return nil }
-        let type = (a["unifiedAccountType"] as? String) ?? (a["type"] as? String) ?? "UNKNOWN"
+        let type = (a["unifiedAccountType"] as? String) ?? (a["type"] as? String) ?? Self.unknownType
         let custodian = (a["custodianAccounts"] as? [WSJSON] ?? []).first {
             ["WS", "TR"].contains($0["branch"] as? String ?? "") && ($0["status"] as? String) == "open"
         }
@@ -251,7 +254,8 @@ enum WSParse {
 
     /// The local day of a timestamp like "2026-11-30T23:15:00.000000+00:00".
     static func day(_ v: Any?) -> Day? {
-        guard let s = v as? String else { return nil }
+        // The date part first, strictly: the formatter counts a day past a month's end on into the next.
+        guard let s = v as? String, Day(iso: String(s.prefix(10))) != nil else { return nil }
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let d = f.date(from: s) { return Day.today(d) }
@@ -282,6 +286,13 @@ public struct WSTaxYear: Codable, Hashable, Sendable {
 }
 
 /// What the app keeps about the Wealthsimple link (the session itself is in the Keychain).
+/// A Wealthsimple account as a sync once listed it: only its id and type.
+public struct WSSeenAccount: Codable, Hashable, Sendable {
+    public var id: String
+    public var type: String
+    public init(id: String, type: String) { self.id = id; self.type = type }
+}
+
 public struct WealthsimpleLink: Codable, Hashable, Sendable {
     public var email: String?
     public var accounts: [WSAccount] = []
@@ -302,6 +313,9 @@ public struct WealthsimpleLink: Codable, Hashable, Sendable {
     /// TFSA room at the start of a year, from CRA My Account.
     public var tfsaRoom: Cents? = nil
     public var tfsaRoomYear: Int? = nil
+    /// Every account a sync has listed, closed and empty ones too, by id and type: what a move from one was once
+    /// Wealthsimple stops listing it. Never pruned; the app rebuilds it from the next sync if it's lost.
+    public var seen: [WSSeenAccount]? = nil
 
     public init(email: String? = nil) { self.email = email }
 
@@ -376,9 +390,18 @@ extension AppData {
         return false
     }
 
-    /// The tax figures for each year that the activity covers in full (from its first of January).
-    public func wealthsimpleTax(_ activities: [WSActivity], accounts: [WSAccount], from: Day, through: Day) -> [WSTaxYear] {
+    /// The tax figures for each year that the activity covers in full (from its first of January). A move from an
+    /// account not in `accounts` is told apart by its type in `seen`.
+    public func wealthsimpleTax(_ activities: [WSActivity], accounts: [WSAccount], seen: [WSSeenAccount] = [],
+                                from: Day, through: Day) -> [WSTaxYear] {
         let byID = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let seenByID = Dictionary(seen.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        /// The account a move came from or went to: as listed when that names its type, otherwise as seen before.
+        func other(_ a: WSActivity) -> WSAccount? {
+            guard let id = a.opposingAccountID else { return nil }
+            if let listed = byID[id], listed.type != WSAccount.unknownType { return listed }
+            return seenByID[id].map { WSAccount(id: $0.id, name: "", type: $0.type, status: "closed", value: 0) } ?? byID[id]
+        }
         let employer = payroll.map { Catalog.key($0.employer) } ?? ""
         var years: [Int: WSTaxYear] = [:]
         for y in (from.month == 1 && from.day == 1 ? from.year : from.year + 1)...max(from.year, through.year) {
@@ -391,7 +414,7 @@ extension AppData {
             // TFSA: money in from outside your TFSAs uses room; money out gives it back next year. Moves between TFSAs
             // and transfers from another institution's TFSA don't count.
             if acct.registration == .tfsa {
-                let otherTFSA = byID[a.opposingAccountID ?? ""]?.registration == .tfsa
+                let otherTFSA = other(a)?.registration == .tfsa
                 let isMove = ["INTERNAL_TRANSFER", "ASSET_MOVEMENT"].contains(a.type)
                 if (a.type == "DEPOSIT" || a.type == "P2P_PAYMENT" || (isMove && !otherTFSA)) && a.amount > 0 {
                     years[a.date.year]!.tfsaContributions = (years[a.date.year]!.tfsaContributions ?? 0) + a.amount
@@ -404,7 +427,7 @@ extension AppData {
             if acct.isRRSP && !acct.isGroup && !isThroughPayroll(acct) {
                 let fromPayroll = !employer.isEmpty && Catalog.key(a.originator ?? "").contains(employer)
                 // A move from another RRSP, or a tax-free transfer from an FHSA, uses no RRSP room and isn't deducted.
-                let from = byID[a.opposingAccountID ?? ""]
+                let from = other(a)
                 let directTransfer = from?.isRRSP == true || from?.registration == .fhsa
                 let isContribution = (a.type == "DEPOSIT" && !fromPayroll)
                     || (["INTERNAL_TRANSFER", "ASSET_MOVEMENT"].contains(a.type) && a.subType != "SOURCE" && !directTransfer)
@@ -442,6 +465,16 @@ extension AppData {
         let everyAccount = ws + link.accounts.filter { a in !ws.contains { $0.id == a.id } }
         let shown = ws.filter(\.isShown)
         link.accounts = shown
+        // A type a sync names replaces one kept before, unless it's the stand-in for none.
+        var seen = link.seen ?? []
+        for a in everyAccount {
+            if let i = seen.firstIndex(where: { $0.id == a.id }) {
+                if a.type != WSAccount.unknownType { seen[i].type = a.type }
+            } else {
+                seen.append(WSSeenAccount(id: a.id, type: a.type))
+            }
+        }
+        link.seen = seen
         // Weekly history: new points replace ones with the same date.
         for h in history ?? [] {
             var all = link.history ?? []
@@ -510,7 +543,7 @@ extension AppData {
         }
 
         // Tax figures.
-        let years = wealthsimpleTax(activities, accounts: everyAccount, from: from, through: today)
+        let years = wealthsimpleTax(activities, accounts: everyAccount, seen: seen, from: from, through: today)
         var cleared: Cents = 0
         if var l = wealthsimple {
             l.tax = l.tax.filter { t in !years.contains { $0.year == t.year } } + years
