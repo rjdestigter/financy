@@ -691,6 +691,8 @@ run("NotInBudgetChecks.oneMonthAtNothingStaysARow") { NotInBudgetChecks().oneMon
 run("NotInBudgetChecks.clearThenAddBack") { NotInBudgetChecks().clearThenAddBack() }
 run("SettingsPlanChecks.pastMonthsKeepTheirPlans") { SettingsPlanChecks().pastMonthsKeepTheirPlans() }
 run("SettingsPlanChecks.dayToDayStaysDayToDay") { SettingsPlanChecks().dayToDayStaysDayToDay() }
+run("TypingRunChecks.sequenceOfEdits") { TypingRunChecks().sequenceOfEdits() }
+run("TypingRunChecks.markCountsChanges") { TypingRunChecks().markCountsChanges() }
 run("BudgetForecastChecks.planEffect") { BudgetForecastChecks().planEffect() }
 run("BudgetForecastChecks.eachMonthsOwnPlans") { BudgetForecastChecks().eachMonthsOwnPlans() }
 run("BudgetForecastChecks.shortForecast") { BudgetForecastChecks().shortForecast() }
