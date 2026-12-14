@@ -48,6 +48,11 @@ struct LearnedRuleChecks {
         var e = household([onVisa], [bought("MAPLE GROCER"), bought("MAPLE GROCER", on: visa)])
         _ = e.review([e.transactions[0].id], as: .category(groceries), learning: true)
         expect(e.payeeRules.count == 2 && e.transactions[1].needsReview, "the Visa's own rule comes first: left for it")
+        var split = bought("INDIGO", on: visa)
+        split.lines = [LineItem(name: "Book", amount: 1_000, categoryID: hardware)]
+        var f = household([], [bought("INDIGO"), split])
+        _ = f.review([f.transactions[0].id], as: .category(groceries), learning: true)
+        expect(f.transactions[1].needsReview && f.transactions[1].categoryID == nil, "a split one waits to be picked")
     }
 
     /// No second rule: not for a payee learned already, one with a rule of the same text, or two picked at once.

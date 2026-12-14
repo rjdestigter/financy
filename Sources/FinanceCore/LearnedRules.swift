@@ -40,11 +40,12 @@ extension AppData {
     }
 
     /// Files what's waiting whose bank words are exactly a new rule's text, when no rule ahead of it files them: a
-    /// longer description the rule's text is part of waits to be picked, so nothing is filed by surprise.
+    /// longer description the rule's text is part of waits to be picked, and so does a split one, so nothing is filed
+    /// by surprise.
     private mutating func fileWaiting(learned made: [PayeeRule]) -> Int {
         let new = Set(made.map(\.id))
         var filed = 0
-        for i in transactions.indices where transactions[i].needsReview {
+        for i in transactions.indices where transactions[i].needsReview && !transactions[i].isSplit {
             let t = transactions[i]
             guard let words = bankDescription(of: t),
                   let rule = payeeRules.first(where: { $0.files && $0.matches(words, accountID: t.accountID) }),
