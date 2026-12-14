@@ -36,9 +36,18 @@ extension AssistantError {
 }
 
 extension AppData {
+    /// Text an assistant may leave out: nil when it's absent, null or blank, refused when it's given but isn't text, so a
+    /// value that can't be read is never taken as one that wasn't given.
+    static func assistantText(_ value: Any?, _ field: String) throws -> String? {
+        guard let value, !(value is NSNull) else { return nil }
+        guard let s = value as? String else { throw AssistantError("`\(field)` should be text.") }
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
+    }
+
     /// A category an assistant names, which the app has and hasn't archived.
     func assistantCategory(_ value: Any?, _ field: String) throws -> UUID? {
-        guard let text = (value as? String)?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
+        guard let text = try AppData.assistantText(value, field) else { return nil }
         guard let id = categoryID(fromText: text), let c = category(id), !c.isArchived else {
             throw AssistantError("`\(field)` “\(text)” isn't a category the app has. get_finance_context lists them; use the path when two share a name. Nothing was changed.")
         }
@@ -59,8 +68,8 @@ extension AppData {
     }
 
     private mutating func recordTransaction(_ args: [String: Any], today: Day) throws -> AssistantResult {
-        func text(_ k: String) -> String { (args[k] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
-        let kindText = text("kind").lowercased()
+        func text(_ k: String) throws -> String { try AppData.assistantText(args[k], k) ?? "" }
+        let kindText = try text("kind").lowercased()
         guard let kind = kindText.isEmpty ? .spending : Manual.Kind(rawValue: kindText) else {
             throw AssistantError("`kind` should be spending, income or transfer. Nothing was changed.")
         }
@@ -98,7 +107,7 @@ extension AppData {
         }
 
         let entry = Manual.Entry(kind: kind, accountID: account.id, toAccountID: to?.id, amount: amount, date: date,
-                                 payee: text("payee"), categoryID: category, memo: text("note"), lines: lines)
+                                 payee: try text("payee"), categoryID: category, memo: try text("note"), lines: lines)
         let ids = Manual.save(entry, from: nil, in: &self)
         guard let t = transactions.first(where: { $0.id == ids.first }) else { throw AssistantError("It couldn't be recorded. Nothing was changed.") }
         let move = assistantMove(signed, account.id, to: to?.id)
@@ -118,7 +127,7 @@ extension AppData {
         guard let value, !(value is NSNull) else { return [] }
         guard let raw = value as? [[String: Any]] else { throw AssistantError("`lines` should be a list of {name, amount, category}. Nothing was changed.") }
         return try raw.enumerated().map { i, l in
-            guard let name = (l["name"] as? String)?.trimmingCharacters(in: .whitespaces), !name.isEmpty else {
+            guard let name = try AppData.assistantText(l["name"], "lines[\(i + 1)].name") else {
                 throw AssistantError("Line \(i + 1) needs a `name`. Nothing was changed.")
             }
             guard let amount = AppData.cents(l["amount"]), amount > 0 else {
