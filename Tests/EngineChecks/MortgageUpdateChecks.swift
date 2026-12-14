@@ -112,6 +112,21 @@ struct MortgageUpdateChecks {
         expect(d.accounts.first { $0.id == d.mortgage!.accountID }!.balanceSetAt == set, "balanceSetAt kept")
     }
 
+    /// Paid a day early when the 1st is a holiday: the new payment starts on 31 Dec, the day the 1 Jan payment is made,
+    /// so that payment is the new amount (invariant: the amount in force on the day paid is the one sent).
+    func holidayShift() throws {
+        for from: String? in [nil, "2027-01-01"] {
+            var d = allowed()
+            d.mortgage!.paymentSchedule.shift = .before
+            var args: [String: Any] = ["payment": 2_200.0]
+            if let from { args["paymentFrom"] = from }
+            _ = try call(&d, args)
+            let cal = BusinessCalendar(years: 2026...2027, settings: d.settings)
+            let jan = d.mortgage!.paymentSchedule.occurrences(from: Day(2026, 12, 15), through: Day(2027, 1, 15), calendar: cal).first { $0.nominal == Day(2027, 1, 1) }
+            expect(jan.map { d.mortgage!.payment(on: $0.actual)?.amount == 220_000 } == true, "\(String(describing: from)): \(String(describing: jan)) \(d.mortgage!.payments)")
+        }
+    }
+
     /// Each refusal says why and changes nothing.
     func refusals() throws {
         var d = allowed()

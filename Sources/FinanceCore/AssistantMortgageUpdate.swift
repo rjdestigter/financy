@@ -100,7 +100,7 @@ extension AppData {
         if let limit, limit != was.prepaymentLimitPerYear { mortgage!.prepaymentLimitPerYear = limit; changes.append("prepayment limit \(Money.format(limit)) a year") }
         var setFrom: Day?
         if let payment {
-            let from = try paymentFrom ?? nextMortgagePayment(onOrAfter: today)
+            let from = try paymentFrom.map(mortgagePaymentStart) ?? nextMortgagePayment(onOrAfter: today)
             guard from >= start else {
                 throw AssistantError("`paymentFrom` (\(from.medium)) is before the balance's date (\(start.medium)), which already counts every payment up to then.")
             }
@@ -140,7 +140,16 @@ extension AppData {
         guard let next = s.occurrences(from: day, through: day.adding(months: 2), calendar: calendar).first else {
             throw AssistantError("The payment has no day coming up to start from; give `paymentFrom`.")
         }
-        return next.nominal
+        return min(next.nominal, next.actual)
+    }
+
+    /// The day a new payment starts for the one due on `day`: a payment moved earlier for a holiday is made, and counted,
+    /// on the earlier day.
+    private func mortgagePaymentStart(_ day: Day) -> Day {
+        guard let s = mortgage?.paymentSchedule else { return day }
+        let calendar = BusinessCalendar(years: (day.year - 1)...(day.year + 1), settings: settings)
+        let o = s.occurrences(from: day.adding(months: -1), through: day.adding(months: 1), calendar: calendar).first { $0.nominal == day }
+        return o.map { min($0.nominal, $0.actual) } ?? day
     }
 
     /// Adds the extra schedule, or changes the one with its name in what's given. Says what changed, or nil.
