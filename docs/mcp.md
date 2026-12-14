@@ -191,8 +191,9 @@ it. When what's meant isn't clear
   `from` another category with room this month, or `nextMonth` (the same category's plan next month). By default it
   moves what it's over by, or what the source has left if that's less (`BudgetMonth.coverAmount`); that worked-out
   amount is in the answer only with reading on. Refused when the category isn't over, the source has nothing left or
-  is the same, `amount` is more than either allows, the category isn't a day-to-day plan, or the month is over or
-  closed (`Sources/FinanceCore/AssistantBudget.swift`).
+  is the same, `amount` is more than either allows, the category isn't a day-to-day plan or isn't on the Budget, its
+  plan comes from bills, pay or the mortgage (covering wouldn't change it), or the month is over or closed
+  (`Sources/FinanceCore/AssistantBudget.swift`).
 - `record_transaction`: money that has already moved and isn't in a statement yet, as **Record a transaction…**
   saves it (`Manual.save`): `kind` (spending, income or transfer), `amount`, `account`, `toAccount` for a transfer,
   `date` (today if left out), `payee`, `note`, `category`, and `lines` for a split. When it fits something scheduled,
