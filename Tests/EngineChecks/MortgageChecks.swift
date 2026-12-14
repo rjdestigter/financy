@@ -368,6 +368,20 @@ struct MortgageChecks {
         let fromParts = MortgageSplitter(parts2.config, transactions: parts2.data.transactions, calendar: cal)
         expect(fromParts.split(nominal: Day(2027, 5, 1), amount: 150_000)?.interest == 80_590, "paid in two parts")
 
+        // Recorded on 5 Jul, after the $0.00 owed as of 1 Jul: as if not recorded, nothing to split. Recorded on 1 Jun from a plan
+        // switched off since: it still went through.
+        var late = paidOff(on: Day(2027, 6, 1), owedAsOf: Day(2027, 7, 1))
+        Manual.record(.init(kind: .transfer, accountID: late.chequing, toAccountID: late.config.accountID, amount: 19_756_623,
+                            date: Day(2027, 7, 5), payee: "Mortgage",
+                            fulfils: .init(key: late.config.extras[0].id, nominal: Day(2027, 6, 1))), in: &late.data)
+        let fromLate = MortgageSplitter(late.config, transactions: late.data.transactions, calendar: cal)
+        expect(fromLate.split(nominal: Day(2027, 5, 1), amount: 150_000) == nil, "recorded after the balance date")
+        var off = paidOff(on: Day(2027, 6, 1), owedAsOf: Day(2027, 7, 1))
+        record(&off, 19_756_623, due: Day(2027, 6, 1), rule: off.config.extras[0].id)
+        off.config.extras[0].enabled = false
+        let fromOff = MortgageSplitter(off.config, transactions: off.data.transactions, calendar: cal)
+        expect(fromOff.split(nominal: Day(2027, 5, 1), amount: 150_000)?.interest == 80_590, "plan switched off since")
+
         // A plan due twice on 1 Jun, paid once: what was recorded counts once.
         var twice = household(extras: [extra("Pay off", 25_000_000, on: [Day(2027, 6, 1), Day(2027, 6, 1)])])
         twice.config.balance = 0

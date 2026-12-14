@@ -337,16 +337,18 @@ public struct MortgageSplitter: Sendable {
         let regular = m.paymentSchedule.occurrences(from: day.adding(months: -2), through: m.balanceDate, calendar: cal)
             .map(\.actual).sorted()
         guard var i = regular.lastIndex(where: { $0 <= m.balanceDate }), regular.contains(day) else { return make(0) }
-        // Each extra payment as it went through when recorded (one due later but paid by then too), as planned if not.
+        // Each extra payment as it went through by the balance date when recorded (one due later too), as planned if
+        // not (or only after). A plan switched off only stops the planned ones: what was recorded went through.
         var extras: [Extra] = []
-        for p in m.extras where p.enabled {
+        for p in m.extras {
             var seen: Set<Day> = []
             for o in p.schedule.occurrences(from: day.adding(months: -2), through: m.balanceDate.adding(months: 1), calendar: cal) {
-                let parts = paidExtras[ExtraDue(plan: p.id, nominal: o.nominal)] ?? []
+                let parts = (paidExtras[ExtraDue(plan: p.id, nominal: o.nominal)] ?? []).filter { $0.date <= m.balanceDate }
                 if parts.isEmpty {
-                    if o.actual <= m.balanceDate { extras.append(Extra(day: o.actual, amount: p.amount.amount(on: o.nominal), paid: nil)) }
-                } else if o.actual <= m.balanceDate || parts.contains(where: { $0.date <= m.balanceDate }),
-                          seen.insert(o.nominal).inserted {
+                    if p.enabled, o.actual <= m.balanceDate {
+                        extras.append(Extra(day: o.actual, amount: p.amount.amount(on: o.nominal), paid: nil))
+                    }
+                } else if seen.insert(o.nominal).inserted {
                     // Two due the same date share what was recorded for it: counted once.
                     extras += parts.map { Extra(day: $0.date, amount: $0.amount, paid: $0) }
                 }
