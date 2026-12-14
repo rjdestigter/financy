@@ -139,7 +139,7 @@ struct SuggestedRulesSection: View {
             }
             if !others.isEmpty {
                 ScrollView {
-                    VStack(spacing: 0) {
+                    LazyVStack(spacing: 0) {
                         ForEach(Array(others.enumerated()), id: \.element.id) { i, t in
                             row(t, ticked: !unticked.contains(t.id), suggestion: s).separated(i > 0)
                         }
