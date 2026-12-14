@@ -904,6 +904,10 @@ run("MortgageUpdateChecks.renewalWithNewPayment") { try MortgageUpdateChecks().r
 run("MortgageUpdateChecks.holidayShift") { try MortgageUpdateChecks().holidayShift() }
 run("MortgageUpdateChecks.sameBalanceTwice") { try MortgageUpdateChecks().sameBalanceTwice() }
 run("MortgageUpdateChecks.midMonthBalance") { try MortgageUpdateChecks().midMonthBalance() }
+run("AssistantPayeeRuleChecks.filesWhatsWaiting") { try AssistantPayeeRuleChecks().filesWhatsWaiting() }
+run("AssistantPayeeRuleChecks.accountAndTransfer") { try AssistantPayeeRuleChecks().accountAndTransfer() }
+run("AssistantPayeeRuleChecks.nothingWaitingAndUndo") { try AssistantPayeeRuleChecks().nothingWaitingAndUndo() }
+run("AssistantPayeeRuleChecks.refusals") { try AssistantPayeeRuleChecks().refusals() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }

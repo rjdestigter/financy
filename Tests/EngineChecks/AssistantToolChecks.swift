@@ -118,7 +118,9 @@ struct AssistantToolChecks {
             Call(tool: "record_transaction", args: ["amount": 180.0, "account": "Everyday Chequing", "payee": "Plumber",
                                                     "category": "Irregular › Home & yard"],
                  needs: .acting, readOnly: false),
-            Call(tool: "update_mortgage", args: ["termName": "6-year fixed"], needs: .acting, readOnly: false, needsMortgage: true)
+            Call(tool: "update_mortgage", args: ["termName": "6-year fixed"], needs: .acting, readOnly: false, needsMortgage: true),
+            Call(tool: "add_payee_rule", args: ["contains": ["northside market"], "category": "Food › Groceries"],
+                 needs: .acting, readOnly: false)
         ]
     }
 
