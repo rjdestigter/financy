@@ -178,6 +178,7 @@ let checkLists: [any CheckList.Type] = [
     AssistantPayeeRuleChecks.self,
     AssistantCloseChecks.self,
     MortgageUpdateChecks.self,
+    IsoDayChecks.self,
 ]
 for list in checkLists { for c in list.checks { run("\(list.typeName).\(c.name)", c.run) } }
 run("CheckListChecks.everyCheckIsListed") { CheckListChecks().everyCheckIsListed(checkLists) }

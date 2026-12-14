@@ -78,7 +78,8 @@ struct TermBillChecks {
         let cases: [([String: Any], String)] = [
             (["frequency": "yearly", "paymentDay": 15], "A yearly bill takes paymentDate"),
             (["frequency": "yearly"], "A yearly bill needs paymentDate"),
-            (["frequency": "yearly", "paymentDate": "100000000-01-01"], "`paymentDate` is more than 50 years from today"),
+            (["frequency": "yearly", "paymentDate": "9999-01-01"], "`paymentDate` is more than 50 years from today"),
+            (["frequency": "yearly", "paymentDate": "100000000-01-01"], "`paymentDate` should be a date"),
             (["frequency": "quarterly", "paymentDate": "2026-09-31"], "`paymentDate` should be a date"),
             (["frequency": "monthly", "paymentDay": 15, "paymentDate": "2026-09-15"], "paymentDate is for a quarterly, semiannual or yearly bill"),
             (["frequency": "weekly", "paymentDay": 15], "frequency should be monthly, quarterly, semiannual or yearly"),
@@ -183,7 +184,7 @@ struct TermBillChecks {
         _ = try call(&d, "set_up_biller", setUpArgs(["frequency": "quarterly", "paymentDate": "2026-09-15"]))
         expect(insurer(d)?.schedule.recurrence == .everyMonths(months: 3, anchor: Day(2026, 9, 15)))
         let data = try JSONEncoder().encode(d)
-        let back = try JSONDecoder().decode(AppData.self, from: data)
+        let back = try JSONDecoder.dataFile().decode(AppData.self, from: data)
         expect(back == d && back.version == 5, "round trip, version \(back.version)")
     }
 
@@ -348,16 +349,20 @@ struct TermBillChecks {
 
     // MARK: From the fifth review (PR 296)
 
-    /// A renewal whose term is misread as starting in the year 100000000 is filed, but moves nothing, and quickly: the
-    /// schedule stays on 15 Sep.
+    /// A renewal whose term is misread as starting in the year 9998 is filed, but moves nothing, and quickly: the
+    /// schedule stays on 15 Sep. One misread as the year 100000000 isn't a date.
     func misreadFarTermMovesNothing() throws {
         var d = household()
         _ = try call(&d, "set_up_biller", setUpArgs())
         let started = Date()
-        _ = try call(&d, "add_bill", bill("2027-07-20", from: "100000000-10-01", to: "100000001-10-01", [410, 154, 90, 18])
+        _ = try call(&d, "add_bill", bill("2027-07-20", from: "9998-10-01", to: "9999-10-01", [410, 154, 90, 18])
                         .merging(["biller": "Prairie Shield Auto"]) { a, _ in a }, today: Day(2027, 7, 25))
         expect(insurer(d)?.schedule.recurrence == .yearly(month: 9, .day(15)), "\(String(describing: insurer(d)?.schedule.recurrence))")
         expect(Date().timeIntervalSince(started) < 5, "quick: \(Date().timeIntervalSince(started)) s")
+        let far = bill("2027-07-20", from: "100000000-10-01", to: "100000001-10-01", [410, 154, 90, 18])
+            .merging(["biller": "Prairie Shield Auto"]) { a, _ in a }
+        do { _ = try call(&d, "add_bill", far, today: Day(2027, 7, 25)); expect(false, "the year 100000000 read as a date") }
+        catch { expect("\(error)".contains("`from` should be a date like 2026-12-15."), "\(error)") }
     }
 }
 

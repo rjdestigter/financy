@@ -251,7 +251,8 @@ enum WSParse {
 
     /// The local day of a timestamp like "2026-11-30T23:15:00.000000+00:00".
     static func day(_ v: Any?) -> Day? {
-        guard let s = v as? String else { return nil }
+        // The date part first, strictly: the formatter counts a day past a month's end on into the next.
+        guard let s = v as? String, Day(iso: String(s.prefix(10))) != nil else { return nil }
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let d = f.date(from: s) { return Day.today(d) }

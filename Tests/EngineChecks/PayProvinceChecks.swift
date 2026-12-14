@@ -75,7 +75,7 @@ struct PayProvinceChecks {
         expect(!ahead.isEmpty && ahead.allSatisfy { $0.total(.qpip) == 1_482 && $0.computedNet == $0.net }, "\(ahead.map { $0.total(.qpip) })")
         expect(ahead.allSatisfy { $0.items.first { $0.kind == .qpip }?.name == "RQAP" })
 
-        let back = try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d))
+        let back = try JSONDecoder.dataFile().decode(AppData.self, from: JSONEncoder().encode(d))
         expect(back.payroll?.statements.first?.items.contains { $0.kind == .qpip } == true, "kept in the file")
     }
 

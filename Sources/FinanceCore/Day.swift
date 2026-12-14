@@ -85,17 +85,33 @@ public struct Day: Hashable, Comparable, Codable, Sendable, CustomStringConverti
         }
     }
 
+    /// "2026-12-15": a four-digit year, a month from 1 to 12 and a day that month has. Nil for anything else.
     public init?(iso: String) {
+        let p = iso.split(separator: "-", omittingEmptySubsequences: false)
+        guard p.count == 3, p[0].count == 4, (1...2).contains(p[1].count), (1...2).contains(p[2].count),
+              p.allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } }),
+              let y = Int(p[0]), let m = Int(p[1]), let d = Int(p[2]), (1...12).contains(m), (1...Day.daysIn(y, m)).contains(d)
+        else { return nil }
+        self.init(y, m, d)
+    }
+
+    /// Any three numbers split by dashes, a day past a month's end counted on into the next: how the data file has
+    /// always been read, so a date edited by hand never stops it opening.
+    init?(rollingISO iso: String) {
         let p = iso.split(separator: "-").compactMap { Int($0) }
         guard p.count == 3 else { return nil }
         self.init(p[0], p[1], p[2])
     }
 
-    // Codable as "YYYY-MM-DD" so the data file stays readable.
+    // Codable as "YYYY-MM-DD" so the data file stays readable. Only a decoder from `JSONDecoder.dataFile()` takes a
+    // date that doesn't exist; any other file is refused, naming the field.
     public init(from decoder: Decoder) throws {
         let s = try decoder.singleValueContainer().decode(String.self)
-        guard let d = Day(iso: s) else {
-            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Bad date \(s)"))
+        let lenient = decoder.userInfo[.rollingDays] as? Bool == true
+        guard let d = Day(iso: s) ?? (lenient ? Day(rollingISO: s) : nil) else {
+            let field = decoder.codingPath.last.map(\.stringValue) ?? "date"
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
+                                                    debugDescription: "“\(field)” should be a date like 2026-12-15."))
         }
         self = d
     }
