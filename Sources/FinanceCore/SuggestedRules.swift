@@ -42,12 +42,15 @@ extension AppData {
     }
 
     /// Imported transactions, other than the one renamed, that the rule would rename now: those whose bank words have
-    /// its text in them and don't have that name yet. Newest first.
+    /// its text in them and don't have that name yet. When the name goes on a rule already there, only those that rule
+    /// is the first to fit, as an import would name them. Newest first.
     public func renames(for s: RenameSuggestion) -> [Transaction] {
-        let rule = s.rule
+        let rule = s.rule, named = ruleToName(s)
         return transactions.filter { t in
-            guard t.id != s.renamedID, !t.isManual, t.payee != s.name, let words = bankDescription(of: t) else { return false }
-            return rule.matches(words, accountID: t.accountID)
+            guard t.id != s.renamedID, !t.isManual, t.payee != s.name, let words = bankDescription(of: t),
+                  rule.matches(words, accountID: t.accountID) else { return false }
+            guard let named else { return true }
+            return payeeRules.first { $0.matches(words, accountID: t.accountID) }?.id == named.id
         }
         .sorted { ($0.date, $0.id.uuidString) > ($1.date, $1.id.uuidString) }
     }

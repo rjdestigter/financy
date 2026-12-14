@@ -64,14 +64,19 @@ struct SuggestedRuleChecks {
         expect(next?.payee == "Bramble Bakery" && next?.memo == "SQ *BRAMBLE 4471" && next?.categoryID == groceries, "\(String(describing: next))")
     }
 
-    /// A rule that already files those words, and names nothing, gets the name instead of a second rule.
+    /// A rule that already files those words, and names nothing, gets the name instead of a second rule. What a rule
+    /// ahead of it fits first isn't listed, as an import wouldn't give it the name.
     func namesTheRuleThatFilesThem() {
+        let tip = PayeeRule(contains: ["tip"], renameTo: "Tips")
         let learned = PayeeRule(contains: ["sq *bramble 4471"], categoryID: groceries)
-        let renamed = bought("SQ *BRAMBLE 4471")
-        var d = household([learned], [renamed])
+        let renamed = bought("SQ *BRAMBLE 4471", day: 3), again = bought("SQ *BRAMBLE 4471", day: 2)
+        let tipped = bought("SQ *BRAMBLE 4471 TIP", day: 1)
+        var d = household([tip, learned], [renamed, again, tipped])
         guard let s = rename(renamed.id, to: "Bramble Bakery", in: &d) else { expect(false, "no suggestion"); return }
         expect(d.ruleToName(s)?.id == learned.id)
-        expect(d.apply(s, renaming: []) == 0)
+        expect(d.renames(for: s).map(\.id) == [again.id], "\(d.renames(for: s).map(\.payee))")
+        expect(d.apply(s, renaming: [again.id, tipped.id]) == 1 && d.transactions[2].payee == "SQ *BRAMBLE 4471 TIP")
+        d.payeeRules.removeFirst()
         expect(d.payeeRules.count == 1 && d.payeeRules[0].id == learned.id && d.payeeRules[0].renameTo == "Bramble Bakery"
                && d.payeeRules[0].categoryID == groceries, "\(d.payeeRules)")
     }
@@ -105,7 +110,7 @@ struct SuggestedRuleChecks {
         let before = d
         d.apply(s, renaming: [card.id])
         let undo = DataUndo(before: before, after: d)
-        expect(undo.isSafe(on: d) && undo.before == before, "Undo goes back to before")
+        expect(undo.isSafe(on: d) && undo.before == before && before.stillFits(s), "Undo goes back to before, where it fits")
         expect(!d.stillFits(s) && d.apply(s, renaming: [card.id]) == nil && d.payeeRules.count == 1, "made once")
         var back = before
         _ = rename(renamed.id, to: "SQ *BRAMBLE 4471", in: &back)
