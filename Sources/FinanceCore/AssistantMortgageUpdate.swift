@@ -178,7 +178,8 @@ extension AppData {
         var said: [String] = []
         if let found = same.first {
             plan = found
-            if start != nil, often == nil { throw AssistantError("To change when “\(found.name)” is paid, give `frequency` with `startDate`.") }
+            // Both together: a schedule's start isn't always the day it's paid on.
+            if (start == nil) != (often == nil) { throw AssistantError("To change when “\(found.name)” is paid, give `frequency` with `startDate`.") }
             if let often {
                 let first = start ?? found.schedule.start
                 plan.schedule.recurrence = often == "once" ? .once(first) : how!.recurrence(from: first)

@@ -201,7 +201,8 @@ struct MortgageUpdateChecks {
             (d, ["extra": ["name": "Year-end lump sum", "enabled": false]], "2 extra schedules are called"),
             (d, ["extra": ["name": "Bonus", "amount": 100.0, "enabled": "no"]], "`extra.enabled` should be true or false"),
             (d, ["extra": ["name": "Bonus", "amount": 100.0, "startDate": "2027-03-01", "endDate": "2027-02-01"]], "before its start"),
-            (d, ["extra": ["name": "Summer", "frequency": "monthly", "startDate": "2027-09-15"]], "before its new start")
+            (d, ["extra": ["name": "Summer", "frequency": "monthly", "startDate": "2027-09-15"]], "before its new start"),
+            (d, ["extra": ["name": "Summer", "frequency": "yearly"]], "give `frequency` with `startDate`")
         ]
         for (data, args, says) in cases {
             let m = refusal(data, args) ?? "went through"
