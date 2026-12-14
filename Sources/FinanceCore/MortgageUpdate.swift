@@ -22,12 +22,18 @@ extension MortgageConfig {
 }
 
 extension AppData {
-    /// The day a mortgage's balance known on `known` is held as of: the last payment day up to it, since interest is
-    /// counted from a payment day.
-    func mortgageHeldDay(_ schedule: Schedule, known: Day) -> Day {
-        let years = (min(schedule.start.year, known.year) - 1)...(max(schedule.start.year, known.year) + 1)
+    /// The day a mortgage's balance known on `known` is held as of: the last payment day up to it, regular or one of
+    /// the extra payments turned on, since interest is counted from a payment, and the forecast pays only those after.
+    func mortgageHeldDay(_ schedule: Schedule, known: Day, extras: [ExtraPaymentPlan] = []) -> Day {
+        let first = ([schedule] + extras.map(\.schedule)).map(\.start.year).min() ?? schedule.start.year
+        let years = (min(first, known.year) - 1)...(max(first, known.year) + 1)
         let calendar = BusinessCalendar(years: years, settings: settings)
-        return schedule.occurrences(from: schedule.start, through: known, calendar: calendar).last?.actual ?? known
+        // From the calendar's first day, not each start: a first payment moved to the day before is still one.
+        let earliest = Day(years.lowerBound, 1, 1)
+        let days = ([schedule] + extras.filter(\.enabled).map(\.schedule)).compactMap {
+            $0.occurrences(from: earliest, through: known, calendar: calendar).last?.actual
+        }
+        return days.max() ?? known
     }
 
     /// The regular payments still to be made after the balance's day, as the payment days go by them through the last
@@ -42,12 +48,17 @@ extension AppData {
         return out
     }
 
+    /// Said under the Mortgage screen's As of when a balance is held as of an earlier payment day than the one picked.
+    public static func mortgageHeldNote(_ held: Day) -> String {
+        "Dated \(held.medium), your last payment day. Your balance hasn't changed since then."
+    }
+
     /// Sets what's owed on the mortgage as known on `known`, and its account to match, as a balance set by hand does.
     /// Returns the day it's held as of, or nil without a mortgage.
     @discardableResult
     public mutating func setMortgageBalance(_ owed: Cents, known: Day, now: Date = Date()) -> Day? {
         guard var m = mortgage else { return nil }
-        let asOf = mortgageHeldDay(m.paymentSchedule, known: known)
+        let asOf = mortgageHeldDay(m.paymentSchedule, known: known, extras: m.extras)
         m.balance = owed
         m.balanceDate = asOf
         mortgage = m

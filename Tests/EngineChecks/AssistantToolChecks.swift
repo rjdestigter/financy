@@ -116,6 +116,7 @@ struct AssistantToolChecks {
                                                     "category": "Irregular › Insurance", "frequency": "yearly", "startDate": "2027-03-01"],
                  needs: .acting, readOnly: false),
             Call(tool: "set_budget_plan", args: ["category": "Food › Groceries", "amount": 600.0], needs: .acting, readOnly: false),
+            Call(tool: "cover_overspending", args: ["category": "Gifts & donations", "from": "nextMonth"], needs: .acting, readOnly: false),
             Call(tool: "edit_scheduled_item", args: ["name": "Netflix", "amount": 22.99], needs: .acting, readOnly: false),
             Call(tool: "record_raise", args: ["from": "2027-04-01", "gross": 4_100], needs: .acting, readOnly: false),
             Call(tool: "record_transaction", args: ["amount": 180.0, "account": "Everyday Chequing", "payee": "Plumber",

@@ -222,6 +222,54 @@ struct MortgageUpdateChecks {
                                                 "frequency": "monthly", "paymentDate": "2026-12-01"], today: today)) == nil
         expect(read, "set_up_mortgage refuses interestRate: true")
     }
+
+    /// The Mortgage screen's Balance and As of (#331): $305,000.00 typed in keeps Dec 1 and shows on the account; Dec 10
+    /// picked is held as of Dec 1, the payment day before, with the note saying so; Jan 1 is a payment day, so it stays.
+    func screenFields() {
+        var d = Demo.make(today: today)
+        func account() -> Account { d.accounts.first { $0.id == d.mortgage!.accountID }! }
+        expect(d.setMortgageBalance(30_500_000, known: d.mortgage!.balanceDate) == Day(2026, 12, 1), "the balance keeps its day")
+        expect(account().balance == -30_500_000 && account().balanceDate == Day(2026, 12, 1), "\(account().balance)")
+        expect(d.setMortgageBalance(d.mortgage!.balance, known: Day(2026, 12, 10)) == Day(2026, 12, 1), "held as of Dec 1")
+        let note = AppData.mortgageHeldNote(Day(2026, 12, 1))
+        expect(note == "Dated Dec 1, 2026, your last payment day. Your balance hasn't changed since then.", note)
+        expect(d.setMortgageBalance(d.mortgage!.balance, known: Day(2027, 1, 1)) == Day(2027, 1, 1), "a payment day stays")
+        expect(account().balanceDate == Day(2027, 1, 1) && d.mortgage!.balance == 30_500_000, "\(account().balanceDate)")
+    }
+
+    /// An extra payment between the regular one and the day picked is in the balance already (Copilot on #354): the
+    /// demo's $2,500 lump sum, moved from Sun Dec 20 to Fri Dec 18. $305,000.00 as of Dec 20 is held as of Dec 18, so
+    /// the forecast doesn't take the lump sum off again: its first payment is Jan 1, from $305,000.00.
+    func extraPaymentIsInTheBalance() {
+        var d = Demo.make(today: today)
+        expect(d.setMortgageBalance(30_500_000, known: Day(2026, 12, 20)) == Day(2026, 12, 18), "\(d.mortgage!.balanceDate)")
+        let rows = MortgageEngine.project(d.mortgage!, calendar: BusinessCalendar(years: 2026...2060)).rows
+        expect(rows.first?.date == Day(2027, 1, 1) && rows.first.map { $0.balance + $0.principal } == 30_500_000,
+               "\(String(describing: rows.first))")
+        // A one-off extra on Sun Dec 20, paid the Friday before: its first payment is before its own start.
+        var once = Demo.make(today: today)
+        for i in once.mortgage!.extras.indices { once.mortgage!.extras[i].enabled = false }
+        once.saveMortgageExtra(ExtraPaymentPlan(name: "One-off", amount: .fixed(100_000),
+                                                schedule: Schedule(.once(Day(2026, 12, 20)), shift: .before, start: Day(2026, 12, 20))))
+        expect(once.setMortgageBalance(30_500_000, known: Day(2026, 12, 20)) == Day(2026, 12, 18), "\(once.mortgage!.balanceDate)")
+        var off = Demo.make(today: today)
+        for i in off.mortgage!.extras.indices { off.mortgage!.extras[i].enabled = false }
+        expect(off.setMortgageBalance(30_500_000, known: Day(2026, 12, 20)) == Day(2026, 12, 1), "an extra turned off isn't paid")
+    }
+
+    /// For any amount and day picked: the account shows what's owed on the mortgage's day, that day is never after the
+    /// one picked, and picking the day it was held as of keeps it there.
+    func screenFieldsAgree() {
+        var d = Demo.make(today: today)
+        for (i, offset) in stride(from: -40, through: 120, by: 7).enumerated() {
+            let picked = today.adding(days: offset), owed = Cents(31_000_000 - i * 12_345)
+            guard let held = d.setMortgageBalance(owed, known: picked) else { return expect(false, "a mortgage") }
+            let m = d.mortgage!, a = d.accounts.first { $0.id == m.accountID }!
+            expect(a.balance == -owed && a.balanceDate == held && m.balance == owed && m.balanceDate == held && held <= picked,
+                   "\(picked): \(held) \(a.balance) \(a.balanceDate)")
+            expect(d.setMortgageBalance(owed, known: held) == held, "\(held) is its own payment day")
+        }
+    }
 }
 
 extension MortgageUpdateChecks: CheckList {
@@ -241,6 +289,9 @@ extension MortgageUpdateChecks: CheckList {
             ("holidayShift", { try MortgageUpdateChecks().holidayShift() }),
             ("sameBalanceTwice", { try MortgageUpdateChecks().sameBalanceTwice() }),
             ("midMonthBalance", { try MortgageUpdateChecks().midMonthBalance() }),
+            ("screenFields", { MortgageUpdateChecks().screenFields() }),
+            ("screenFieldsAgree", { MortgageUpdateChecks().screenFieldsAgree() }),
+            ("extraPaymentIsInTheBalance", { MortgageUpdateChecks().extraPaymentIsInTheBalance() }),
         ]
     }
 }
