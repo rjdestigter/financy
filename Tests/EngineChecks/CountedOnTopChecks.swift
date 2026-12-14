@@ -142,7 +142,7 @@ struct CountedOnTopChecks {
         expect(kept.budgetSpending?.countedOnTop.isEmpty == true, "not asked again")
         expect(kept.balance(h.chequing, on: jan31) == p.balance(h.chequing, on: jan31), "still counted")
         // Saved and opened again, it's still kept.
-        let back = try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(h.data))
+        let back = try JSONDecoder.dataFile().decode(AppData.self, from: JSONEncoder().encode(h.data))
         expect(back.rules.first { $0.id == item }?.keptWithBudget == true)
         // Undone, it's asked about again.
         h.data.rules[i].keptWithBudget = nil

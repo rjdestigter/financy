@@ -119,7 +119,7 @@ public struct DataFile: Sendable {
         if let v = try? JSONDecoder().decode(FileVersion.self, from: raw).version, v > AppData.currentVersion {
             throw DataFileRefusal.newer(version: v)
         }
-        do { return try JSONDecoder().decode(AppData.self, from: raw) } catch {
+        do { return try JSONDecoder.dataFile().decode(AppData.self, from: raw) } catch {
             throw DataFileRefusal.unreadable(detail: error.localizedDescription)
         }
     }
@@ -148,5 +148,19 @@ public struct DataFile: Sendable {
         }
         try bytes.write(to: url, options: [.atomic])
         try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+}
+
+extension CodingUserInfoKey {
+    /// Set on the data file's decoder: a date that doesn't exist reads as it always has (see `Day(from:)`).
+    static let rollingDays = CodingUserInfoKey(rawValue: "rollingDays")!
+}
+
+extension JSONDecoder {
+    /// The decoder for the data file and its copies: dates edited by hand that don't exist still read, so the file opens.
+    public static func dataFile() -> JSONDecoder {
+        let d = JSONDecoder()
+        d.userInfo[.rollingDays] = true
+        return d
     }
 }
