@@ -180,11 +180,22 @@ struct ScheduleTransferChecks {
         // A monthly item becomes twice a month.
         r = try call(&d, ["name": "Gym membership", "frequency": "twiceMonthly", "startDate": "2027-01-20", "secondDay": 5], tool: "edit_scheduled_item")
         expect(d.rules.first { $0.name == "Gym membership" }!.schedule.recurrence == .twiceMonthly(.day(5), .day(20)), r.text)
+        // Its start is on the 20th, which stays when the other day changes, though it's listed second.
+        _ = try call(&d, ["name": "Gym membership", "secondDay": 10], tool: "edit_scheduled_item")
+        expect(d.rules.first { $0.name == "Gym membership" }!.schedule.recurrence == .twiceMonthly(.day(10), .day(20)),
+               "\(d.rules.first { $0.name == "Gym membership" }!.schedule)")
+        // A last business day goes by its holidays even when dates are kept, so `calendar` changes it then.
+        let pay = "Prairie Ridge Engineering"
+        _ = try call(&d, ["name": pay, "shift": "keep", "calendar": "bank"], tool: "edit_scheduled_item")
+        let ps = d.rules.first { $0.name == pay }!.schedule
+        expect(ps.shift == .keep && ps.calendar == .bank && ps.recurrence == .twiceMonthly(.day(15), .lastBusinessDay), "\(ps)")
+        _ = try call(&d, ["name": pay, "calendar": "payroll"], tool: "edit_scheduled_item")
+        expect(d.rules.first { $0.name == pay }!.schedule.calendar == .payroll, "calendar alone on a last business day")
     }
 
     /// Refused, with nothing changed: a transfer without somewhere to go, to its own account or with a category; a
     /// payment with `toAccount`; twice a month without a second day or with the same day twice; a second day that isn't
-    /// one; `secondDay` on another frequency; an unknown shift or calendar; holidays for dates that are kept.
+    /// one; `secondDay` on another frequency, or alone when neither day is the start's; an unknown shift or calendar; holidays for dates that are kept.
     func refusals() throws {
         var d = allowed()
         _ = try call(&d, topUp)
@@ -228,6 +239,8 @@ struct ScheduleTransferChecks {
             (["name": "Gym membership", "shift": "sideways"], "`shift` should be keep, before, after"),
             (["name": "Savings top-up", "secondDay": 1], "`secondDay` is the same day of the month as the other one"),
             (["name": "Savings top-up", "calendar": "federal"], "`calendar` should be bank or payroll"),
+            // Neither of its days is the one it started on (Jan 1, 2025), so which to keep isn't known.
+            (["name": "Prairie Ridge Engineering", "secondDay": 20], "Prairie Ridge Engineering is paid the 15th and the last business day"),
         ]
         for (args, says) in edit {
             let m = refusal(d, args, tool: "edit_scheduled_item") ?? "went through"

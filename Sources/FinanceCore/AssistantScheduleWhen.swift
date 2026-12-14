@@ -92,7 +92,7 @@ extension AppData {
     }
 
     /// `shift` and `calendar` read onto `schedule`: what's left out stays as it is. Holidays matter only to a date that
-    /// moves, so `calendar` is refused on one that keeps its dates, rather than kept where it changes nothing.
+    /// moves or a last business day, so `calendar` is refused otherwise, rather than kept where it changes nothing.
     static func assistantShift(_ args: [String: Any], onto schedule: inout Schedule) throws {
         func word(_ k: String) -> String? {
             guard let v = args[k], !(v is NSNull) else { return nil }
@@ -108,7 +108,7 @@ extension AppData {
             guard let kind = CalendarKind(rawValue: c) else {
                 throw AssistantError("`calendar` should be \(CalendarKind.allCases.map(\.rawValue).joined(separator: " or ")).")
             }
-            guard schedule.shift != .keep else {
+            guard schedule.shift != .keep || schedule.followsDaysOff else {
                 throw AssistantError("`calendar` says whose holidays move a date, and this one keeps its dates: give `shift` "
                     + "before or after too.")
             }

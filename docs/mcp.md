@@ -202,7 +202,7 @@ it. When what's meant isn't clear
 - `edit_scheduled_item`: changes a scheduled item by `name`, as the Scheduled screen's editor does: `newName`,
   `amount` (outright, or from `amountFrom` as a dated step; a yearly rise counts again from then), `frequency` with
   `startDate` (and `secondDay` for twiceMonthly), `startDate` alone, `secondDay` alone on an item already twice a
-  month, `shift` and `calendar` as add_scheduled_item takes them, `endDate` (or `none`), `account`, a transfer's
+  month (the day it started on stays), `shift` and `calendar` as add_scheduled_item takes them, `endDate` (or `none`), `account`, a transfer's
   `toAccount`, `category`, `estimate`, `active` (false pauses it) and `matchText` (replaces its words). New dates and
   a new shift go through `changeSchedule`, so a payment
   already made this period stays paid, and the answer says what moved and the next date. Refused for what the app

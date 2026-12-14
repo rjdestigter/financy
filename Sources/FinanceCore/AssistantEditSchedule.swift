@@ -187,12 +187,18 @@ extension AppData {
                     schedule.start = start
                 }
                 if given("secondDay") {
-                    // A new second day for an item already twice a month; the first stays.
-                    guard case .twiceMonthly(let a, _) = schedule.recurrence else {
+                    // A new second day for an item already twice a month; the day its start falls on stays, as it was the
+                    // first one given. When neither day is that one, which to keep isn't known.
+                    guard case .twiceMonthly(let a, let b) = schedule.recurrence else {
                         throw refuse("`secondDay` is for an item paid twice a month; give `frequency`: twiceMonthly with `startDate` "
                             + "to make \(old.name) one.")
                     }
-                    schedule.recurrence = try AppData.twiceMonthly(a, AppData.assistantSecondDay(args["secondDay"]))
+                    let first = MonthDay.day(schedule.start.day)
+                    guard a == first || b == first else {
+                        throw refuse("\(old.name) is paid the \(a.label) and the \(b.label), and neither is the day it started on, so "
+                            + "which to keep isn't clear: give `frequency`: twiceMonthly with `startDate` and `secondDay`.")
+                    }
+                    schedule.recurrence = try AppData.twiceMonthly(first, AppData.assistantSecondDay(args["secondDay"]))
                 }
             }
             try AppData.assistantShift(args, onto: &schedule)
