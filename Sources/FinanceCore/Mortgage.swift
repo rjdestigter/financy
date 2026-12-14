@@ -105,6 +105,7 @@ public struct MortgageConfig: Codable, Hashable, Sendable {
         }
         // An extra that paid off what was owed settled the interest up to it, as `project` has it: the last one that
         // could have is where the interest starts. What it took is i = rate × (owed before it × days + earlier extras).
+        // Near payoff the balance alone can't always tell which extras did that, as with two in one period (#367).
         for i in since.indices.reversed() {
             let e = since[i], after = Double(balance) + since[(i + 1)...].reduce(0) { $0 + $1.amount }
             let days = Double(r.days(until: e.day))
