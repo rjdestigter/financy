@@ -274,10 +274,12 @@ struct AccountRow: View {
 
     var body: some View {
         let bal = store.currentBalance(account)
+        let fresh = store.freshness(of: account.id)
         Button(action: action) {
             HStack(spacing: 8) {
                 Text(account.name).font(active ? Typo.bodySemibold : Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
                 Spacer(minLength: 8)
+                if fresh?.isLate == true { LateDot() }
                 MoneyText(cents: owed ? -bal : bal, weight: .regular, muted: true, size: 12)
             }
             .padding(.horizontal, 8)
@@ -294,7 +296,8 @@ struct AccountRow: View {
                 Button("Record a transaction…") { store.newEntry(account: account.id) }
             }
         }
-        .help(owed ? "\(account.name): \(Money.format(-bal)) owed" : "\(account.name): \(Money.format(bal))")
+        .help((owed ? "\(account.name): \(Money.format(-bal)) owed" : "\(account.name): \(Money.format(bal))")
+              + (fresh.map { "\n" + LateDot.help($0, today: store.today) } ?? ""))
     }
 }
 
