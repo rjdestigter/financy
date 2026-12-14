@@ -129,7 +129,10 @@ struct EditTransactionChecks {
             (["id": plumber, "toAccount": "High-Interest Savings"], "give transfer: true"),
             (["id": plumber, "category": "Food › Groceries"], "categorize_transaction"),
             (["id": split, "transfer": true, "toAccount": "High-Interest Savings"], "split into lines"),
-            (["id": split, "newAmount": 30.0], "more than $30.00")
+            (["id": split, "newAmount": 30.0], "more than $30.00"),
+            (["id": plumber, "newPayee": ["Plumber"]], "`newPayee` should be text"),
+            (["id": plumber, "note": 5], "`note` should be text"),
+            (["id": plumber, "transfer": "yes"], "`transfer` should be true or false")
         ]
         for (args, says) in cases {
             let m = refusal(d, args) ?? "went through"

@@ -57,13 +57,19 @@ extension AppData {
             if d != e.date { e.date = d; changes.append("date \(d.medium)") }
         }
         if let a = newAccount, a.id != e.accountID { e.accountID = a.id; changes.append("account \(a.name)") }
-        if let p = (args["newPayee"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !p.isEmpty, p != e.payee {
+        if let p = try AppData.assistantText(args["newPayee"], "newPayee"), p != e.payee {
             e.payee = p; changes.append("description “\(p)”")
         }
-        if let n = (args["note"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), n != e.memo {
-            e.memo = n; changes.append(n.isEmpty ? "note cleared" : "note “\(n)”")
+        // An empty note clears it, so blank isn't taken as left out here.
+        if args["note"] != nil, !(args["note"] is NSNull) {
+            guard let raw = args["note"] as? String else { throw AssistantError("`note` should be text.") }
+            let n = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if n != e.memo { e.memo = n; changes.append(n.isEmpty ? "note cleared" : "note “\(n)”") }
         }
 
+        if args["transfer"] != nil, !(args["transfer"] is NSNull), !(args["transfer"] is Bool) {
+            throw AssistantError("`transfer` should be true or false.")
+        }
         let wantsTransfer = args["transfer"] as? Bool
         if args["toAccount"] != nil, wantsTransfer == false || (wantsTransfer == nil && e.kind != .transfer) {
             throw AssistantError("`toAccount` is for a transfer; give transfer: true.")
