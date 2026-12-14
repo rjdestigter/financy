@@ -1,7 +1,7 @@
 import Foundation
 
 /// Overspending you covered and months you closed on the Budget screen. Each is a set of adjustments that add up to
-/// nothing: money moves between categories and months, it isn't made up.
+/// nothing: money moves between categories and months. A plan set over covering adds one alone (`isMakeUp`).
 public struct BudgetBook: Codable, Hashable, Sendable {
     public var adjustments: [BudgetAdjustment] = []
     /// Months whose leftover (or overspending) you've decided what to do with.
@@ -16,6 +16,17 @@ public struct BudgetBook: Codable, Hashable, Sendable {
     public func total(_ target: BudgetAdjustment.Target, in month: Day) -> Cents {
         let m = month.firstOfMonth
         return adjustments.reduce(0) { $0 + ($1.target == target && $1.month == m ? $1.amount : 0) }
+    }
+
+    /// What covering and closing moved, leaving out what a plan set over covering made up for it.
+    public func moved(_ target: BudgetAdjustment.Target, in month: Day) -> Cents {
+        let m = month.firstOfMonth, makeUps = self.makeUps
+        return adjustments.reduce(0) { $0 + ($1.target == target && $1.month == m && !makeUps.contains($1.id) ? $1.amount : 0) }
+    }
+
+    /// The adjustments `setPlan` adds to make up for covering: the only ones made alone, not in a pair.
+    var makeUps: Set<UUID> {
+        Set(Dictionary(grouping: adjustments, by: \.action).values.compactMap { $0.count == 1 ? $0[0].id : nil })
     }
 }
 
@@ -127,7 +138,8 @@ extension AppData {
     /// the plan they had.
     public mutating func setPlan(_ category: UUID, to amount: Cents, month: Day, onlyThisMonth: Bool) {
         // What covering moved in or out of this month stays on top of it, so the month shows the amount you set.
-        if !onlyThisMonth { dropPlanMakeUps(category, from: month) }
+        // Made up already: the new plan makes it up afresh, here and in the months it replaces.
+        dropPlanMakeUps(category, from: month, onlyThisMonth: onlyThisMonth)
         let moved = budgetBook?.total(.plan(category), in: month) ?? 0
         let base = max(amount - moved, 0)
         guard !onlyThisMonth, moved != 0, self.category(category) != nil else {
@@ -141,12 +153,14 @@ extension AppData {
         }
     }
 
-    /// Takes out what `setPlan` added to make up for covering, from `month` on: a plan set from then replaces the
-    /// plans it was made for, and covering goes back on top. It's the book's only change made alone, not in a pair.
-    private mutating func dropPlanMakeUps(_ category: UUID, from month: Day) {
+    /// Takes out what `setPlan` made up for covering, from `month` on (or in it alone): a plan set then replaces the
+    /// plans it was made for, and covering goes back on top.
+    private mutating func dropPlanMakeUps(_ category: UUID, from month: Day, onlyThisMonth: Bool = false) {
         guard var book = budgetBook else { return }
-        let actions = Dictionary(grouping: book.adjustments, by: \.action)
-        book.adjustments.removeAll { $0.target == .plan(category) && $0.month >= month.firstOfMonth && actions[$0.action]?.count == 1 }
+        let m = month.firstOfMonth, makeUps = book.makeUps
+        book.adjustments.removeAll {
+            $0.target == .plan(category) && (onlyThisMonth ? $0.month == m : $0.month >= m) && makeUps.contains($0.id)
+        }
         budgetBook = book
     }
 

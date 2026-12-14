@@ -98,6 +98,18 @@ struct PlanOverCoveringChecks {
         expect(planned(d, gym, dec) == 4_000, "from November on, $60 less the $20 covering took: \(planned(d, gym, dec))")
     }
 
+    /// Review of #370: $20 covered out of Gym, $50 from December on, then $80 for December alone: a plan from November
+    /// on later leaves December at $80, its own plan, whatever was made up for covering before.
+    func monthOnlyPlanStandsAlone() {
+        guard var (d, gym) = withGym() else { return expect(false, "Gym and chequing") }
+        let (g, _) = ids(d)
+        d.cover(g, amount: 2_000, in: dec, from: .category(gym))
+        d.setPlan(gym, to: 5_000, month: dec, onlyThisMonth: false)
+        d.setPlan(gym, to: 8_000, month: dec, onlyThisMonth: true)
+        d.setPlan(gym, to: 6_000, month: Day(2026, 11, 1), onlyThisMonth: false)
+        expect(planned(d, gym, dec) == 8_000, "December: \(planned(d, gym, dec))")
+    }
+
     /// Invariant: however Gym's December was covered and planned, December shows Gym where it did while it was the
     /// month you're in, once it's over too.
     func aMonthKeepsItsPlaceOnceOver() {
@@ -154,6 +166,7 @@ extension PlanOverCoveringChecks: CheckList {
             ("ownAndEarlierMonthsKeep", { PlanOverCoveringChecks().ownAndEarlierMonthsKeep() }),
             ("coveredFromAFixedPlanStaysFixed", { PlanOverCoveringChecks().coveredFromAFixedPlanStaysFixed() }),
             ("pastCoveredMonthKeepsItsPlace", { PlanOverCoveringChecks().pastCoveredMonthKeepsItsPlace() }),
+            ("monthOnlyPlanStandsAlone", { PlanOverCoveringChecks().monthOnlyPlanStandsAlone() }),
             ("aMonthKeepsItsPlaceOnceOver", { PlanOverCoveringChecks().aMonthKeepsItsPlaceOnceOver() }),
             ("everyMonthFollowsTheAmount", { PlanOverCoveringChecks().everyMonthFollowsTheAmount() }),
         ]
