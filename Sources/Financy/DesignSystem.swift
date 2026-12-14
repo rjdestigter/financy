@@ -371,25 +371,85 @@ struct KeyStat: View {
     var valueColor: Color = Palette.ink
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(Typo.secondary).foregroundStyle(Palette.mute)
+            Text(label).font(Typo.secondary).foregroundStyle(Palette.mute).lineLimit(1)
             Text(value).font(Typo.stat).foregroundStyle(valueColor).monospacedDigit().lineLimit(1)
-            if let note { Text(note).font(Typo.secondary).foregroundStyle(Palette.faint).lineLimit(1) }
+            if let note {
+                // The note wraps to the column's width and asks for none of its own, so only the label and figure
+                // decide how many stats fit on a row.
+                Text(note).font(Typo.secondary).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                    .frame(idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// Key numbers side by side with hairlines between them.
+/// Key numbers side by side with hairlines between them, in fewer per row when their figures wouldn't fit.
 struct StatStrip<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            Group(subviews: content) { subviews in
+        Group(subviews: content) { subviews in
+            StatStripLayout {
                 ForEach(Array(subviews.enumerated()), id: \.offset) { i, v in
-                    if i > 0 { Hairline(vertical: true).frame(height: 48).padding(.horizontal, 20) }
+                    if i > 0 { Hairline(vertical: true).layoutValue(key: StatStripLayout.IsHairline.self, value: true) }
                     v
                 }
             }
+        }
+    }
+}
+
+/// Equal columns of key numbers, as many per row as `StatColumns` says fit whole. Rows are top-aligned, so the
+/// figures on a row stay level.
+struct StatStripLayout: Layout {
+    /// Space either side of the hairline between two stats.
+    static let sidePadding: CGFloat = 20
+    /// How tall the hairline between two stats is, from the top of the row.
+    static let hairlineHeight: CGFloat = 48
+    /// Space between rows when the strip takes more than one.
+    static let rowSpacing: CGFloat = 16
+    /// Room a hairline and its padding take between two columns.
+    static var gap: CGFloat { sidePadding * 2 + 1 }
+
+    /// Marks the hairlines among the subviews.
+    struct IsHairline: LayoutValueKey { static let defaultValue = false }
+
+    private struct Arrangement { var columns: Int; var columnWidth: CGFloat; var rowHeights: [CGFloat] }
+
+    private func arrange(_ stats: [LayoutSubview], width proposed: CGFloat?) -> (Arrangement, width: CGFloat) {
+        let natural = stats.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        let n = stats.count
+        let width = proposed.flatMap { $0.isFinite ? $0 : nil } ?? natural * CGFloat(n) + Self.gap * CGFloat(max(n - 1, 0))
+        let c = StatColumns.perRow(count: n, natural: Double(natural), width: Double(width), gap: Double(Self.gap))
+        let cw = max((width - Self.gap * CGFloat(c - 1)) / CGFloat(c), 0)
+        let heights = stride(from: 0, to: n, by: c).map { start in
+            stats[start..<min(start + c, n)].map { $0.sizeThatFits(ProposedViewSize(width: cw, height: nil)).height }.max() ?? 0
+        }
+        return (Arrangement(columns: c, columnWidth: cw, rowHeights: heights), width)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let (a, width) = arrange(subviews.filter { !$0[IsHairline.self] }, width: proposal.width)
+        return CGSize(width: width, height: a.rowHeights.reduce(0, +) + Self.rowSpacing * CGFloat(max(a.rowHeights.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let stats = subviews.filter { !$0[IsHairline.self] }, hairlines = subviews.filter { $0[IsHairline.self] }
+        let (a, _) = arrange(stats, width: bounds.width)
+        var rowTops: [CGFloat] = [], y = bounds.minY
+        for h in a.rowHeights { rowTops.append(y); y += h + Self.rowSpacing }
+        func origin(_ i: Int) -> CGPoint {
+            CGPoint(x: bounds.minX + CGFloat(i % a.columns) * (a.columnWidth + Self.gap), y: rowTops[i / a.columns])
+        }
+        for (i, s) in stats.enumerated() {
+            s.place(at: origin(i), proposal: ProposedViewSize(width: a.columnWidth, height: a.rowHeights[i / a.columns]))
+        }
+        // The hairline after stat i shows only when the next stat is on the same row.
+        for (i, h) in hairlines.enumerated() {
+            let sameRow = (i + 1) % a.columns != 0
+            let o = origin(i)
+            h.place(at: CGPoint(x: o.x + a.columnWidth + Self.sidePadding, y: o.y),
+                    proposal: sameRow ? ProposedViewSize(width: nil, height: Self.hairlineHeight) : .zero)
         }
     }
 }
