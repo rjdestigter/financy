@@ -123,6 +123,23 @@ struct DayToDayChecks {
     }
 }
 
+extension DayToDayChecks {
+    /// The Budget's plans stand in for repeating spending estimates only: not one-time, specific-dates, income or transfers.
+    func budgetReplacesRepeatingSpendingOnly() {
+        let d = Sample.make(), past = Day(2026, 1, 1), today = Day(2026, 12, 5)
+        func rule(_ dir: Direction, _ s: Schedule) -> RecurringRule {
+            RecurringRule(name: "Estimate", direction: dir, amount: .fixed(c(100)), schedule: s, accountID: d.accounts[0].id,
+                          toAccountID: dir == .transfer ? d.accounts[1].id : nil, isEstimate: true)
+        }
+        expect(rule(.expense, Schedule(.weekly(weeks: 1, anchor: past), start: past)).budgetPlansCanReplace)
+        expect(rule(.expense, Schedule(.yearly(month: 12, .day(15)), start: past)).budgetPlansCanReplace)
+        expect(!rule(.expense, Schedule(.once(Day(2027, 1, 10)), start: today)).budgetPlansCanReplace)
+        expect(!rule(.expense, Schedule(.dates([Day(2027, 2, 1), Day(2027, 3, 1)]), start: today)).budgetPlansCanReplace)
+        expect(!rule(.income, Schedule(.monthly(.day(15)), start: past)).budgetPlansCanReplace)
+        expect(!rule(.transfer, Schedule(.monthly(.day(1)), start: past)).budgetPlansCanReplace)
+    }
+}
+
 extension DayToDayChecks: CheckList {
     static var checks: [Check] {
         [
@@ -130,6 +147,7 @@ extension DayToDayChecks: CheckList {
             ("endsOnItsLastPaymentDay", { DayToDayChecks().endsOnItsLastPaymentDay() }),
             ("demoIsItsWeeklyEstimate", { DayToDayChecks().demoIsItsWeeklyEstimate() }),
             ("scheduledTotalsLeaveOutEnded", { DayToDayChecks().scheduledTotalsLeaveOutEnded() }),
+            ("budgetReplacesRepeatingSpendingOnly", { DayToDayChecks().budgetReplacesRepeatingSpendingOnly() }),
         ]
     }
 }
