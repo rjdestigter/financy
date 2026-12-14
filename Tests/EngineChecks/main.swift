@@ -357,6 +357,7 @@ run("SnapshotChecks.totals") { SnapshotChecks().totals() }
 run("SnapshotChecks.weekStarts") { SnapshotChecks().weekStarts() }
 run("SnapshotChecks.months") { SnapshotChecks().months() }
 run("LedgerChecks.pastRows") { LedgerChecks().pastRows() }
+run("LedgerChecks.addedInFinancy") { try LedgerChecks().addedInFinancy() }
 run("LedgerChecks.aheadRows") { LedgerChecks().aheadRows() }
 run("LedgerChecks.skippedRows") { LedgerChecks().skippedRows() }
 run("LedgerChecks.billNotes") { LedgerChecks().billNotes() }
