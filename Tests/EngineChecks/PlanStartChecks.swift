@@ -107,3 +107,14 @@ struct PlanStartChecks {
         expect(a == b, "and the same forecast")
     }
 }
+
+extension PlanStartChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("startsWithAFewTransfers", { PlanStartChecks().startsWithAFewTransfers() }),
+            ("opensAnOldPlan", { try PlanStartChecks().opensAnOldPlan() }),
+            ("endsWork", { PlanStartChecks().endsWork() }),
+            ("startingOver", { PlanStartChecks().startingOver() }),
+        ]
+    }
+}

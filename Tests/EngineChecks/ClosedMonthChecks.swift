@@ -419,3 +419,26 @@ struct ClosedMonthChecks {
         expect(got == added, "as if added from the Budget: \(added)")
     }
 }
+
+extension ClosedMonthChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("householdIsAsSaid", { ClosedMonthChecks().householdIsAsSaid() }),
+            ("planFromThisMonthOn", { ClosedMonthChecks().planFromThisMonthOn() }),
+            ("planOnlyThisMonth", { ClosedMonthChecks().planOnlyThisMonth() }),
+            ("planLessAndCovering", { ClosedMonthChecks().planLessAndCovering() }),
+            ("buildPlans", { ClosedMonthChecks().buildPlans() }),
+            ("buildPlansWithACushionThere", { ClosedMonthChecks().buildPlansWithACushionThere() }),
+            ("removeFromBudget", { ClosedMonthChecks().removeFromBudget() }),
+            ("clearMyBudget", { ClosedMonthChecks().clearMyBudget() }),
+            ("settingsMonthlyBudget", { ClosedMonthChecks().settingsMonthlyBudget() }),
+            ("merging", { ClosedMonthChecks().merging() }),
+            ("mergingKeepsEachMonthsTotal", { ClosedMonthChecks().mergingKeepsEachMonthsTotal() }),
+            ("kindOnThatMonthsPlan", { ClosedMonthChecks().kindOnThatMonthsPlan() }),
+            ("keptPlacementUndone", { ClosedMonthChecks().keptPlacementUndone() }),
+            ("planFromALaterMonth", { ClosedMonthChecks().planFromALaterMonth() }),
+            ("knownDifferenceLaterPlanThenLower", { ClosedMonthChecks().knownDifferenceLaterPlanThenLower() }),
+            ("buildPlansWithANewCushion", { ClosedMonthChecks().buildPlansWithANewCushion() }),
+        ]
+    }
+}

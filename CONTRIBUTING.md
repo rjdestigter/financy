@@ -90,7 +90,9 @@ many, and `CHECKS_JOBS=1` runs them all in one process, as before. A check whose
 name, like one that fails or throws.
 
 To add one, write a method on one of the check types (or a new file beside them), state what must hold with
-`expect(…)`, and add a `run("Name.method") { … }` line to `Tests/EngineChecks/main.swift`. A check can use only
+`expect(…)`, and add it to the `checks` list at the end of its file. A new check type gets a list of its own
+(`extension NewChecks: CheckList`) and a line in `checkLists` in `Tests/EngineChecks/main.swift`.
+`CheckListChecks.everyCheckIsListed` fails when a check is written but not listed. A check can use only
 `FinanceCore`'s public API, on a made-up household: `Tests/EngineChecks/Sample.swift`, the demo
 (`Demo.make(today:)`), or data built in the check. Checks run at the same time as each other, so one that writes
 files or opens a socket does it in a folder of its own, with a UUID in its name, as the others do.

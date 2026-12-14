@@ -153,3 +153,17 @@ struct DaysOffChangeChecks {
                d.text(for: moves) ?? "")
     }
 }
+
+extension DaysOffChangeChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("dayOffAfterPay", { DaysOffChangeChecks().dayOffAfterPay() }),
+            ("dayOffRemoved", { DaysOffChangeChecks().dayOffRemoved() }),
+            ("holidayUnticked", { DaysOffChangeChecks().holidayUnticked() }),
+            ("fixedDayUnaffected", { DaysOffChangeChecks().fixedDayUnaffected() }),
+            ("recordsItselfOnce", { DaysOffChangeChecks().recordsItselfOnce() }),
+            ("leftoverSkipStays", { DaysOffChangeChecks().leftoverSkipStays() }),
+            ("deletedStaysDeleted", { DaysOffChangeChecks().deletedStaysDeleted() }),
+        ]
+    }
+}

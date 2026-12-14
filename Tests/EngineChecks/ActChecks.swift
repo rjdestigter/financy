@@ -303,3 +303,18 @@ struct ActChecks {
         }
     }
 }
+
+extension ActChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("offByDefault", { try ActChecks().offByDefault() }),
+            ("markPaid", { try ActChecks().markPaid() }),
+            ("markPaidFiling", { try ActChecks().markPaidFiling() }),
+            ("markTransfer", { try ActChecks().markTransfer() }),
+            ("skip", { try ActChecks().skip() }),
+            ("categorize", { try ActChecks().categorize() }),
+            ("setBalance", { try ActChecks().setBalance() }),
+            ("listed", { ActChecks().listed() }),
+        ]
+    }
+}

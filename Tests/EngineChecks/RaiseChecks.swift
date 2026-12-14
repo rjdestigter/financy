@@ -241,3 +241,23 @@ struct RaiseChecks {
         expect(p.gross(on: today) == 410_000 && p.salary.count == 2, "the gross set from today, the old one gone: \(p.salary)")
     }
 }
+
+extension RaiseChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("recordsOnlyAfterTheStatements", { RaiseChecks().recordsOnlyAfterTheStatements() }),
+            ("forecastFromTheRaise", { RaiseChecks().forecastFromTheRaise() }),
+            ("statementsTakeOver", { try RaiseChecks().statementsTakeOver() }),
+            ("grossSetKeepsRaises", { RaiseChecks().grossSetKeepsRaises() }),
+            ("sameGrossTakesOver", { try RaiseChecks().sameGrossTakesOver() }),
+            ("statementStepsDontHoldRaises", { try RaiseChecks().statementStepsDontHoldRaises() }),
+            ("needsASalary", { RaiseChecks().needsASalary() }),
+            ("firstStatementReplacesTheGrossSet", { try RaiseChecks().firstStatementReplacesTheGrossSet() }),
+            ("notWhereABonusWas", { try RaiseChecks().notWhereABonusWas() }),
+            ("bonusAfterARaise", { try RaiseChecks().bonusAfterARaise() }),
+            ("statementStepUnderARaise", { try RaiseChecks().statementStepUnderARaise() }),
+            ("replacedRaiseIsSaid", { try RaiseChecks().replacedRaiseIsSaid() }),
+            ("onlyRecordedRaisesAreSaid", { try RaiseChecks().onlyRecordedRaisesAreSaid() }),
+        ]
+    }
+}

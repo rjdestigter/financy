@@ -106,3 +106,13 @@ struct ClosedRunChecks {
         expect(after[0].spent == before[0].spent + amount, "December 2023 spent \(Money.format(after[0].spent))")
     }
 }
+
+extension ClosedRunChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("readsCostTheSame", { ClosedRunChecks().readsCostTheSame() }),
+            ("chainPassesOnInOrder", { ClosedRunChecks().chainPassesOnInOrder() }),
+            ("latePurchaseConservesMoney", { ClosedRunChecks().latePurchaseConservesMoney() }),
+        ]
+    }
+}

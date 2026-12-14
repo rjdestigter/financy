@@ -123,3 +123,14 @@ struct ScheduledItemChecks {
         }
     }
 }
+
+extension ScheduledItemChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("yearlyOnceAYear", { try ScheduledItemChecks().yearlyOnceAYear() }),
+            ("matchTextLinksTheTransaction", { try ScheduledItemChecks().matchTextLinksTheTransaction() }),
+            ("undoRemovesIt", { try ScheduledItemChecks().undoRemovesIt() }),
+            ("refusals", { try ScheduledItemChecks().refusals() }),
+        ]
+    }
+}

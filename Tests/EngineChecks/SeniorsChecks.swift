@@ -133,3 +133,14 @@ struct SeniorsChecks {
         }
     }
 }
+
+extension SeniorsChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("formulas", { SeniorsChecks().formulas() }),
+            ("inTheForecast", { SeniorsChecks().inTheForecast() }),
+            ("yearAfter", { SeniorsChecks().yearAfter() }),
+            ("anyHorizon", { SeniorsChecks().anyHorizon() }),
+        ]
+    }
+}

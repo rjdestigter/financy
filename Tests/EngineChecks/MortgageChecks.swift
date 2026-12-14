@@ -359,3 +359,23 @@ struct MortgageChecks {
         }
     }
 }
+
+extension MortgageChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("firstPayment", { MortgageChecks().firstPayment() }),
+            ("laterPayment", { MortgageChecks().laterPayment() }),
+            ("balanceAfterAYear", { MortgageChecks().balanceAfterAYear() }),
+            ("finalPaymentIsSmaller", { MortgageChecks().finalPaymentIsSmaller() }),
+            ("forecastEachPaymentDay", { MortgageChecks().forecastEachPaymentDay() }),
+            ("budgetPlanForAMonth", { MortgageChecks().budgetPlanForAMonth() }),
+            ("propertyTaxCarried", { MortgageChecks().propertyTaxCarried() }),
+            ("prepayment", { MortgageChecks().prepayment() }),
+            ("splitsRecordedPayments", { MortgageChecks().splitsRecordedPayments() }),
+            ("payoffByLumpSum", { MortgageChecks().payoffByLumpSum() }),
+            ("paymentsAddUp", { MortgageChecks().paymentsAddUp() }),
+            ("paymentsMovedOntoThePayoffDay", { MortgageChecks().paymentsMovedOntoThePayoffDay() }),
+            ("negativeExtraChargesNoInterest", { MortgageChecks().negativeExtraChargesNoInterest() }),
+        ]
+    }
+}

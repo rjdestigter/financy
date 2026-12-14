@@ -360,3 +360,27 @@ struct TermBillChecks {
         expect(Date().timeIntervalSince(started) < 5, "quick: \(Date().timeIntervalSince(started)) s")
     }
 }
+
+extension TermBillChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("yearlyBillerFromAFirstBill", { try TermBillChecks().yearlyBillerFromAFirstBill() }),
+            ("renewalMovesTheDueDateAYear", { try TermBillChecks().renewalMovesTheDueDateAYear() }),
+            ("monthlyBillerAsBefore", { try TermBillChecks().monthlyBillerAsBefore() }),
+            ("forecastOnlyOnTheDueDate", { try TermBillChecks().forecastOnlyOnTheDueDate() }),
+            ("everyFewMonths", { try TermBillChecks().everyFewMonths() }),
+            ("recordedPaymentMovesWithTheTerm", { try TermBillChecks().recordedPaymentMovesWithTheTerm() }),
+            ("nextAfterAWeekendMove", { try TermBillChecks().nextAfterAWeekendMove() }),
+            ("quarterlyRenewalKeepsEarlierPayments", { try TermBillChecks().quarterlyRenewalKeepsEarlierPayments() }),
+            ("everyBillKeepsItsPaymentMonth", { try TermBillChecks().everyBillKeepsItsPaymentMonth() }),
+            ("nextEstimateOnTheNextPayment", { try TermBillChecks().nextEstimateOnTheNextPayment() }),
+            ("earlierRenewalKeepsTheFirstPayment", { try TermBillChecks().earlierRenewalKeepsTheFirstPayment() }),
+            ("laterStartStillHasANextPayment", { try TermBillChecks().laterStartStillHasANextPayment() }),
+            ("renewalTwoWeeksEarlierKeepsLastYear", { try TermBillChecks().renewalTwoWeeksEarlierKeepsLastYear() }),
+            ("twoMovesDontAddATermBefore", { try TermBillChecks().twoMovesDontAddATermBefore() }),
+            ("paidDayByScheduledDate", { try TermBillChecks().paidDayByScheduledDate() }),
+            ("recordedPaymentMovesAcrossNewYear", { try TermBillChecks().recordedPaymentMovesAcrossNewYear() }),
+            ("misreadFarTermMovesNothing", { try TermBillChecks().misreadFarTermMovesNothing() }),
+        ]
+    }
+}

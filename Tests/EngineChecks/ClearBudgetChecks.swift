@@ -151,3 +151,15 @@ struct ClearBudgetChecks {
         }
     }
 }
+
+extension ClearBudgetChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("clearsOnlyDayToDayPlans", { ClearBudgetChecks().clearsOnlyDayToDayPlans() }),
+            ("undoGivesItAllBack", { ClearBudgetChecks().undoGivesItAllBack() }),
+            ("withoutAnEstimate", { ClearBudgetChecks().withoutAnEstimate() }),
+            ("keepsTheBookAndTheAccount", { ClearBudgetChecks().keepsTheBookAndTheAccount() }),
+            ("demo", { ClearBudgetChecks().demo() }),
+        ]
+    }
+}

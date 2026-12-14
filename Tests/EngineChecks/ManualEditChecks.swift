@@ -147,3 +147,17 @@ struct ManualEditChecks {
         expect(transaction(shop.first, d)?.lines?.map(\.itemID) == [bread], "and split into its lines")
     }
 }
+
+extension ManualEditChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("loanPaymentKeepsItsCategory", { ManualEditChecks().loanPaymentKeepsItsCategory() }),
+            ("otherTransfersHaveNone", { ManualEditChecks().otherTransfersHaveNone() }),
+            ("importedChangesOnlyItsFiling", { ManualEditChecks().importedChangesOnlyItsFiling() }),
+            ("editingKeepsItsTime", { ManualEditChecks().editingKeepsItsTime() }),
+            ("transferOpensFromWhereItLeft", { ManualEditChecks().transferOpensFromWhereItLeft() }),
+            ("withoutADescription", { ManualEditChecks().withoutADescription() }),
+            ("linksLinesAndFindsReceipts", { ManualEditChecks().linksLinesAndFindsReceipts() }),
+        ]
+    }
+}

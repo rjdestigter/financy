@@ -136,3 +136,14 @@ struct PotChecks {
         expect(summary(p) == said(10_000, 120_000, Day(2027, 12, 9), short: 0, monthly: nil), summary(p))
     }
 }
+
+extension PotChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("balanceAndMonthlyNeeded", { PotChecks().balanceAndMonthlyNeeded() }),
+            ("paymentLaterThisMonth", { PotChecks().paymentLaterThisMonth() }),
+            ("paymentDueTodayOrOverdue", { PotChecks().paymentDueTodayOrOverdue() }),
+            ("dueThisMonthAddsUp", { PotChecks().dueThisMonthAddsUp() }),
+        ]
+    }
+}

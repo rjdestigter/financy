@@ -1454,3 +1454,220 @@ struct PayrollTests {
         expect((try? AppData.payStatement(args))?.statement.net == 400_000)
     }
 }
+
+extension DayTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("weekdays", { DayTests().weekdays() }),
+            ("roundTrip", { DayTests().roundTrip() }),
+            ("addMonthsClamps", { DayTests().addMonthsClamps() }),
+        ]
+    }
+}
+
+extension HolidayTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("alberta2027", { HolidayTests().alberta2027() }),
+            ("victoriaDayIsMondayBeforeMay25", { HolidayTests().victoriaDayIsMondayBeforeMay25() }),
+        ]
+    }
+}
+
+extension ScheduleTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("salaryFollowsThePayrollCalendar", { ScheduleTests().salaryFollowsThePayrollCalendar() }),
+            ("monthEndMovesToFriday", { ScheduleTests().monthEndMovesToFriday() }),
+            ("familyDayMovesMidMonthPayment", { ScheduleTests().familyDayMovesMidMonthPayment() }),
+            ("seventhMovesToMonday", { ScheduleTests().seventhMovesToMonday() }),
+            ("seasonalAmountsWrapAroundYearEnd", { ScheduleTests().seasonalAmountsWrapAroundYearEnd() }),
+            ("weeklyFromAnchor", { ScheduleTests().weeklyFromAnchor() }),
+        ]
+    }
+}
+
+extension MortgageTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("balancesAfterExtraPayments", { MortgageTests().balancesAfterExtraPayments() }),
+            ("dailyRate", { MortgageTests().dailyRate() }),
+            ("extrasPayOffEarlier", { MortgageTests().extrasPayOffEarlier() }),
+        ]
+    }
+}
+
+extension ImportTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("parsesAccountColumnCSV", { try ImportTests().parsesAccountColumnCSV() }),
+            ("importMatchesAndDedupes", { try ImportTests().importMatchesAndDedupes() }),
+            ("csvQuotes", { ImportTests().csvQuotes() }),
+        ]
+    }
+}
+
+extension ProjectionTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("projectsAndFindsLowPoint", { ProjectionTests().projectsAndFindsLowPoint() }),
+        ]
+    }
+}
+
+extension ManualTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("cardPaymentClearsCard", { ManualTests().cardPaymentClearsCard() }),
+            ("markAsPaidTakesItOffTheForecast", { ManualTests().markAsPaidTakesItOffTheForecast() }),
+            ("skipAndRestore", { ManualTests().skipAndRestore() }),
+            ("statementReplacesTypedEntry", { try ManualTests().statementReplacesTypedEntry() }),
+        ]
+    }
+}
+
+extension InterestTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("paidMonthlyOnDailyBalance", { InterestTests().paidMonthlyOnDailyBalance() }),
+        ]
+    }
+}
+
+extension InvestmentTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("growsWithContributions", { InvestmentTests().growsWithContributions() }),
+        ]
+    }
+}
+
+extension LongRangeTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("paymentsStopAtPayoff", { LongRangeTests().paymentsStopAtPayoff() }),
+        ]
+    }
+}
+
+extension AssetTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("changesByYearlyRate", { AssetTests().changesByYearlyRate() }),
+        ]
+    }
+}
+
+extension AutoRecordTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("recordsDueOccurrencesOnce", { AutoRecordTests().recordsDueOccurrencesOnce() }),
+        ]
+    }
+}
+
+extension CategoryTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("migratesGroupsToTree", { CategoryTests().migratesGroupsToTree() }),
+            ("editsTheTree", { CategoryTests().editsTheTree() }),
+            ("linesKeepTheirCategory", { CategoryTests().linesKeepTheirCategory() }),
+        ]
+    }
+}
+
+extension SplitTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("linesCountUnderTheirCategories", { SplitTests().linesCountUnderTheirCategories() }),
+            ("statementKeepsLines", { try SplitTests().statementKeepsLines() }),
+        ]
+    }
+}
+
+extension BillTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("estimatesEachLine", { BillTests().estimatesEachLine() }),
+            ("forecastUsesBillsThenTheEstimate", { BillTests().forecastUsesBillsThenTheEstimate() }),
+            ("fitsTheTemplateToBills", { BillTests().fitsTheTemplateToBills() }),
+            ("paymentTakesTheBillsLines", { BillTests().paymentTakesTheBillsLines() }),
+            ("untaxedLinesStayOutOfTax", { BillTests().untaxedLinesStayOutOfTax() }),
+        ]
+    }
+}
+
+extension CatalogTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("readsAndChecksReceipts", { try CatalogTests().readsAndChecksReceipts() }),
+            ("matchesAndSplits", { try CatalogTests().matchesAndSplits() }),
+            ("waitsForTheStatement", { try CatalogTests().waitsForTheStatement() }),
+            ("linksMergesAndRecordsCash", { try CatalogTests().linksMergesAndRecordsCash() }),
+            ("returnsAreNotPurchases", { CatalogTests().returnsAreNotPurchases() }),
+        ]
+    }
+}
+
+extension BillFileTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("readsAndFiles", { try BillFileTests().readsAndFiles() }),
+            ("setsUpABillerAndFilesBills", { try BillFileTests().setsUpABillerAndFilesBills() }),
+            ("keepsTheBillsDocument", { try BillFileTests().keepsTheBillsDocument() }),
+        ]
+    }
+}
+
+extension TypedInBalanceTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("oldEntriesDontMoveTheBalance", { TypedInBalanceTests().oldEntriesDontMoveTheBalance() }),
+        ]
+    }
+}
+
+extension BillPaymentTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("billUpdatesARecordedPayment", { try BillPaymentTests().billUpdatesARecordedPayment() }),
+            ("statementReplacesAnEstimatedPayment", { BillPaymentTests().statementReplacesAnEstimatedPayment() }),
+        ]
+    }
+}
+
+extension BudgetFromBillsTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("plansFromBills", { BudgetFromBillsTests().plansFromBills() }),
+        ]
+    }
+}
+
+extension MortgageSplitTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("addsTheCategories", { MortgageSplitTests().addsTheCategories() }),
+            ("futurePaymentsFollowTheSchedule", { MortgageSplitTests().futurePaymentsFollowTheSchedule() }),
+            ("pastPaymentsWorkBackFromTheBalance", { MortgageSplitTests().pastPaymentsWorkBackFromTheBalance() }),
+            ("usesTheBanksNumbers", { MortgageSplitTests().usesTheBanksNumbers() }),
+            ("skipsAGapInTheStatement", { MortgageSplitTests().skipsAGapInTheStatement() }),
+            ("markingAPaymentSplitsIt", { MortgageSplitTests().markingAPaymentSplitsIt() }),
+        ]
+    }
+}
+
+extension PayrollTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("matchesTheStatements", { PayrollTests().matchesTheStatements() }),
+            ("filesAndForecasts", { try PayrollTests().filesAndForecasts() }),
+            ("earlierPaysAreForecast", { try PayrollTests().earlierPaysAreForecast() }),
+            ("oneJobRefundsNoCPPOrEI", { try PayrollTests().oneJobRefundsNoCPPOrEI() }),
+            ("statementsBetweenPayDaysCount", { try PayrollTests().statementsBetweenPayDaysCount() }),
+            ("lateStatementsCountOnce", { try PayrollTests().lateStatementsCountOnce() }),
+            ("roundsHalfCentsUp", { PayrollTests().roundsHalfCentsUp() }),
+            ("refusesAStatementThatDoesntAddUp", { PayrollTests().refusesAStatementThatDoesntAddUp() }),
+        ]
+    }
+}

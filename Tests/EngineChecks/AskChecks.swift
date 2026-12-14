@@ -132,3 +132,14 @@ struct AskChecks {
         expect(told.contains("asking the user") && told.contains("asks the user in its own window"), "the instructions and tools say the app asks")
     }
 }
+
+extension AskChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("switches", { AskChecks().switches() }),
+            ("refusalSaysWhich", { AskChecks().refusalSaysWhich() }),
+            ("asking", { AskChecks().asking() }),
+            ("wording", { AskChecks().wording() }),
+        ]
+    }
+}

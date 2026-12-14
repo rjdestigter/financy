@@ -172,3 +172,17 @@ struct SameDayPaymentsChecks {
         expect(abs(worked[0] - rows[0].interest) <= 5 && worked[1] == 0, "worked back: \(worked)")
     }
 }
+
+extension SameDayPaymentsChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("markedOneAtATime", { SameDayPaymentsChecks().markedOneAtATime() }),
+            ("skippedOneAtATime", { SameDayPaymentsChecks().skippedOneAtATime() }),
+            ("recordedAutomatically", { SameDayPaymentsChecks().recordedAutomatically() }),
+            ("matchedToAStatement", { try SameDayPaymentsChecks().matchedToAStatement() }),
+            ("savedFilesReadTheSame", { try SameDayPaymentsChecks().savedFilesReadTheSame() }),
+            ("payWithAnRRSP", { SameDayPaymentsChecks().payWithAnRRSP() }),
+            ("mortgageInterestOnce", { SameDayPaymentsChecks().mortgageInterestOnce() }),
+        ]
+    }
+}

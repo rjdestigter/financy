@@ -145,3 +145,22 @@ struct RateScenarioTests {
         expect(old.rateScenario == nil)
     }
 }
+
+extension ProfileTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("listCreateSwitchRemove", { ProfileTests().listCreateSwitchRemove() }),
+            ("nothingOfYours", { ProfileTests().nothingOfYours() }),
+            ("demoIsRealistic", { ProfileTests().demoIsRealistic() }),
+        ]
+    }
+}
+
+extension RateScenarioTests: CheckList {
+    static var checks: [Check] {
+        [
+            ("defaults", { RateScenarioTests().defaults() }),
+            ("forecastFollowsTheScenario", { RateScenarioTests().forecastFollowsTheScenario() }),
+        ]
+    }
+}

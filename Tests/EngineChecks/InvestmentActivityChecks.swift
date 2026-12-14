@@ -104,3 +104,14 @@ struct InvestmentActivityChecks {
         expect(funds.map(\.account.id) == ["tfsa"] && funds.first?.funds == ["", "HAND", "VEQT", "VFV", "ZAG"], "\(funds.map(\.funds))")
     }
 }
+
+extension InvestmentActivityChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("wordsSaved", { InvestmentActivityChecks().wordsSaved() }),
+            ("yearsIncomeAndCharges", { InvestmentActivityChecks().yearsIncomeAndCharges() }),
+            ("feesAYear", { InvestmentActivityChecks().feesAYear() }),
+            ("fundsOfAManagedPortfolio", { InvestmentActivityChecks().fundsOfAManagedPortfolio() }),
+        ]
+    }
+}

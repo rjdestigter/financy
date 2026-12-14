@@ -221,3 +221,17 @@ struct JobChecks {
         expect(d.netPay(ofRule: netflix, from: day) == nil, "Netflix isn't pay")
     }
 }
+
+extension JobChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("risingAmounts", { JobChecks().risingAmounts() }),
+            ("secondJobPays", { JobChecks().secondJobPays() }),
+            ("secondJobInRetirement", { JobChecks().secondJobInRetirement() }),
+            ("statementsFileToTheirJob", { try JobChecks().statementsFileToTheirJob() }),
+            ("everydayAccountsCount", { JobChecks().everydayAccountsCount() }),
+            ("futureJobStartsAtItsGross", { JobChecks().futureJobStartsAtItsGross() }),
+            ("scheduledPayShowsItsNetPay", { JobChecks().scheduledPayShowsItsNetPay() }),
+        ]
+    }
+}

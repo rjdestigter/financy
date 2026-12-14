@@ -114,3 +114,14 @@ struct NoCategoryScheduledChecks {
                "\(b.uncategorizedScheduled), left \(before.left) to \(b.left)")
     }
 }
+
+extension NoCategoryScheduledChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("fixedPaymentCounts", { NoCategoryScheduledChecks().fixedPaymentCounts() }),
+            ("paceCountsIt", { NoCategoryScheduledChecks().paceCountsIt() }),
+            ("spendingEstimate", { NoCategoryScheduledChecks().spendingEstimate() }),
+            ("notSpending", { NoCategoryScheduledChecks().notSpending() }),
+        ]
+    }
+}

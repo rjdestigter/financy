@@ -249,3 +249,15 @@ struct MortgageSetUpChecks {
         expect(row?.mark == .notYet && row?.detail.contains("mortgage statement") == true, row?.detail ?? "")
     }
 }
+
+extension MortgageSetUpChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("fromItsStatement", { try MortgageSetUpChecks().fromItsStatement() }),
+            ("replacesItsScheduledPayment", { try MortgageSetUpChecks().replacesItsScheduledPayment() }),
+            ("otherShapes", { try MortgageSetUpChecks().otherShapes() }),
+            ("keepsANewerBalance", { try MortgageSetUpChecks().keepsANewerBalance() }),
+            ("refusals", { try MortgageSetUpChecks().refusals() }),
+        ]
+    }
+}

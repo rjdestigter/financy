@@ -151,3 +151,17 @@ struct NotPlannedYetChecks {
         expect(forecast.spending(p, in: jan) == 71_500, "January, 10% more: \(forecast.spending(p, in: jan))")
     }
 }
+
+extension NotPlannedYetChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("partPlanned", { NotPlannedYetChecks().partPlanned() }),
+            ("coveredByThePlans", { NotPlannedYetChecks().coveredByThePlans() }),
+            ("laterMonthsWithoutPlans", { NotPlannedYetChecks().laterMonthsWithoutPlans() }),
+            ("estimateLoweredOrPaused", { NotPlannedYetChecks().estimateLoweredOrPaused() }),
+            ("cashCheckAndPace", { NotPlannedYetChecks().cashCheckAndPace() }),
+            ("savingsAreNotSpending", { NotPlannedYetChecks().savingsAreNotSpending() }),
+            ("risesWithTheEstimate", { NotPlannedYetChecks().risesWithTheEstimate() }),
+        ]
+    }
+}

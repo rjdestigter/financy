@@ -283,3 +283,19 @@ struct PayProvinceChecks {
         }
     }
 }
+
+extension PayProvinceChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("quebecLinesFit", { try PayProvinceChecks().quebecLinesFit() }),
+            ("qpipStopsAtItsMaximum", { try PayProvinceChecks().qpipStopsAtItsMaximum() }),
+            ("employerMatchInFrench", { try PayProvinceChecks().employerMatchInFrench() }),
+            ("otherProvinces", { try PayProvinceChecks().otherProvinces() }),
+            ("worksInQuebec", { try PayProvinceChecks().worksInQuebec() }),
+            ("quebecComparedWithQPP", { try PayProvinceChecks().quebecComparedWithQPP() }),
+            ("provinceInContext", { try PayProvinceChecks().provinceInContext() }),
+            ("taxEstimateByProvince", { try PayProvinceChecks().taxEstimateByProvince() }),
+            ("calculatorCheckCountsTheYearSoFar", { try PayProvinceChecks().calculatorCheckCountsTheYearSoFar() }),
+        ]
+    }
+}
