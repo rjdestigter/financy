@@ -104,6 +104,33 @@ struct MostlyDepositsChecks {
         expect(amounts(d, card) == [-50_000, -50_000, -210, 10_000], "\(amounts(d, card))")
         expect(d.account(card.id)?.csvMapping?.amountFlipped == true, "the Visa keeps its own")
     }
+
+    /// In setup, where no account is here yet to settle it, the file asks too: nothing is read from it until it's
+    /// answered, and each answer reads every amount that way, the two answers' totals each other's opposite.
+    func setupAsks() {
+        let base = SetupChecks().base()
+        for balance in [false, true] {
+            var draft = SetupDraft()
+            draft.drops = [SetupDraft.Drop(fileName: "savings.csv", text: savingsFile(balance: balance))]
+            let asked = draft.build(on: base, today: today)
+            expect(asked.files.map(\.asksWhichWayIn) == [true] && asked.files[0].problem != nil, "\(balance): \(asked.files)")
+            expect(asked.accounts.isEmpty && asked.data.transactions.isEmpty, "\(balance): nothing read before the answer")
+            var totals: [Cents] = []
+            for (answer, want) in [(true, [-10_000, 210, 50_000, 50_000]), (false, [-50_000, -50_000, -210, 10_000])] {
+                draft.drops[0].positiveIsMoneyIn = answer
+                let built = draft.build(on: base, today: today)
+                guard let made = built.accounts.first, let account = built.data.account(made.id) else {
+                    expect(false, "\(balance), \(answer): no account \(built.files)"); continue
+                }
+                expect(built.files.map(\.asksWhichWayIn) == [false] && built.files[0].problem == nil,
+                       "\(balance), \(answer): \(built.files)")
+                expect(amounts(built.data, account) == want, "\(balance), \(answer): \(amounts(built.data, account))")
+                totals.append(amounts(built.data, account).reduce(0, +))
+                if balance { expect(made.hasBalance && account.balance == (answer ? 190_210 : -190_210), "\(answer): \(account.balance)") }
+            }
+            expect(totals.count == 2 && totals[0] == -totals[1], "\(balance): \(totals)")
+        }
+    }
 }
 
 extension MostlyDepositsChecks: CheckList {
@@ -114,6 +141,7 @@ extension MostlyDepositsChecks: CheckList {
             ("cardFileIsNotSettledByItsBalance", { try MostlyDepositsChecks().cardFileIsNotSettledByItsBalance() }),
             ("balanceThatFitsBothWaysAsks", { try MostlyDepositsChecks().balanceThatFitsBothWaysAsks() }),
             ("savingsLayoutStaysWithSavings", { try MostlyDepositsChecks().savingsLayoutStaysWithSavings() }),
+            ("setupAsks", { MostlyDepositsChecks().setupAsks() }),
         ]
     }
 }
