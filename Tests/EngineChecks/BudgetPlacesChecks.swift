@@ -58,13 +58,13 @@ struct BudgetPlacesChecks {
         expect(!b.shownElsewhere(in: row).contains { $0.id == supplies }, "it's on Home's row already")
     }
 
-    /// What sets a fixed category's plan, by what makes it fixed: its own plan when that's more than the payment, or
-    /// when there's no payment to name.
+    /// What sets a fixed category's plan, by what the Budget plans it at: its own $280 plan when that's more than the
+    /// $230 payment, and the plan when there's no payment to name.
     func fixedNoteSaysWhatSetsThePlan() {
         var (d, _, insurance) = household()
         let i = d.categories.firstIndex { $0.id == insurance }!
         d.categories[i].monthlyBudget = 28_000
-        expect(note(d, insurance) == "Insurance is under Bills and fixed, planned at $280, more than its monthly payment to Prairie Mutual.",
+        expect(note(d, insurance) == "Insurance is under Bills and fixed, planned at $280, its own plan, which covers its monthly payment to Prairie Mutual.",
                note(d, insurance) ?? "not offered")
         d.rules.removeAll { $0.categoryID == insurance }
         d.categories[i].budgetKind = .fixed

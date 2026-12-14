@@ -159,6 +159,9 @@ struct AddCategoryPopover: View {
     var month: Day
     var close: () -> Void
     private let choiceState = State<UUID?>(initialValue: nil)
+    /// The categories you have with no row of their own, worked out once when the popover opens, not on each keystroke:
+    /// finding the pots reads every month's history. Nothing changes them while it's open.
+    private let choicesState = State<[BudgetAddChoice]?>(initialValue: nil)
     private var choice: UUID? { get { choiceState.wrappedValue } nonmutating set { choiceState.wrappedValue = newValue } }
     private let nameState = State<String>(initialValue: "")
     private var name: String { get { nameState.wrappedValue } nonmutating set { nameState.wrappedValue = newValue } }
@@ -179,9 +182,7 @@ struct AddCategoryPopover: View {
         let problem = d.newCategoryProblem(name, under: parent) ?? planProblem
         // An empty name is only refused, not pointed out, until you've typed something.
         let shown = typed.isEmpty ? planProblem : problem
-        let b = BudgetEngine.month(d, projection: store.projection, month: month)
-        let pots = Set(BudgetEngine.pots(d, projection: store.projection, month: month).map(\.id))
-        let choices = b.addChoices(d, pots: pots)
+        let choices = choicesState.wrappedValue ?? []
         VStack(alignment: .leading, spacing: 12) {
             Text("Add a category").font(Typo.bodySemibold)
             if !choices.isEmpty {
@@ -208,6 +209,13 @@ struct AddCategoryPopover: View {
         }
         .padding(16)
         .frame(width: 340)
+        .onAppear { if choicesState.wrappedValue == nil { choicesState.wrappedValue = existingChoices() } }
+    }
+
+    func existingChoices() -> [BudgetAddChoice] {
+        let d = store.data, p = store.projection
+        let pots = Set(BudgetEngine.pots(d, projection: p, month: month).map(\.id))
+        return BudgetEngine.month(d, projection: p, month: month).addChoices(d, pots: pots)
     }
 
     /// The existing categories in the menu, grouped by where they are.

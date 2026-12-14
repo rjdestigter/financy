@@ -44,7 +44,6 @@ extension BudgetMonth {
     /// (`pots`). A heading with nothing of its own isn't one: the categories inside it are.
     public func addChoices(_ data: AppData, pots: Set<UUID>) -> [BudgetAddChoice] {
         let regular = Dictionary(grouping: data.categoryRegularPayments.filter { $0.categoryID != nil }, by: { $0.categoryID! })
-        let regularMonthly = data.regularMonthly(around: month)
         return allNodes.compactMap { n in
             let c = n.category
             guard !c.isArchived, Self.holdsMoney(n) else { return nil }
@@ -57,16 +56,16 @@ extension BudgetMonth {
                 guard !pots.contains(n.id) else { return nil }
                 note = "\(c.name) is under Set aside. It shows there once it has a plan in Settings › Categories."
             case .elsewhere(_):
-                note = Self.fixedNote(n, payments: regular[n.id] ?? [], monthly: regularMonthly[n.id] ?? 0,
-                                      own: data.planned(c, in: month))
+                note = Self.fixedNote(n, payments: regular[n.id] ?? [], own: data.planned(c, in: month))
             }
             return BudgetAddChoice(node: n, path: data.path(of: n.id), place: place, note: note)
         }
     }
 
-    /// What sets a fixed category's plan, in words: its bills, pay or mortgage, its regular payment, or its own plan
-    /// when that's more than the payment or there's no payment to name.
-    static func fixedNote(_ n: BudgetNode, payments: [RecurringRule], monthly: Cents, own: Cents) -> String {
+    /// What sets a fixed category's plan, in words: its bills, pay or mortgage, or its regular payments. The Budget plans
+    /// one with no auto plan at the larger of its own plan and this month's payments (`ownPlanned`), so when its own
+    /// plan is that, it says so; with no payment to name, it gives the plan.
+    static func fixedNote(_ n: BudgetNode, payments: [RecurringRule], own: Cents) -> String {
         let under = "\(n.category.name) is under \(BudgetKind.fixed.label)"
         switch n.auto {
         case .bills: return "\(under). Its bills set its plan."
@@ -74,14 +73,13 @@ extension BudgetMonth {
         case .payroll: return "\(under). What comes off your pay sets its plan."
         case nil: break
         }
-        guard monthly > 0, !payments.isEmpty else {
-            return "\(under), planned at \(Money.format(n.ownPlanned, decimals: false))."
-        }
+        let planned = Money.format(n.ownPlanned, decimals: false)
+        guard !payments.isEmpty else { return "\(under), planned at \(planned)." }
         let monthlyOnly = payments.allSatisfy { $0.schedule.recurrence.perYear == 12 }
         let often = monthlyOnly ? "monthly" : "regular"
         let payment = payments.count == 1 ? "its \(often) payment to \(payments[0].name)" : "its \(often) payments"
-        if own > monthly {
-            return "\(under), planned at \(Money.format(own, decimals: false)), more than \(payment)."
+        if own > 0 && own >= n.ownPlanned {
+            return "\(under), planned at \(planned), its own plan, which covers \(payment)."
         }
         return "\(under). \(payment.prefix(1).uppercased() + payment.dropFirst()) \(payments.count == 1 ? "sets" : "set") its plan."
     }
