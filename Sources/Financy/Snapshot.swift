@@ -4,7 +4,8 @@ import Foundation
 /// A picture of a test copy's window, drawn offscreen so it works with the screen locked or the window behind others:
 /// FINANCES_SNAPSHOT=<path.png> with FINANCES_DATA, and FINANCES_SNAPSHOT_QUIT=1 to quit once it's written.
 /// FINANCES_SNAPSHOT_SIZE=1080x1600 draws it at that size in points instead of the default, and
-/// FINANCES_SNAPSHOT_SCROLL=800 scrolls the screen that far down first, for what's below the window.
+/// FINANCES_SNAPSHOT_SCROLL=800 scrolls the screen that far down first, for what's below the window, and
+/// FINANCES_SNAPSHOT_SIDEBAR=320 holds the sidebar at that width.
 @MainActor
 enum Snapshot {
     /// How long the screen gets to draw, charts and all, once its window is up.
@@ -27,6 +28,16 @@ enum Snapshot {
 
     /// How far down to scroll the screen before drawing it, in points.
     private static var scroll: CGFloat?
+
+    /// The sidebar's narrowest, usual and widest width in points; people drag it between the two ends.
+    static let sidebarWidths: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (230, 250, 320)
+    /// A test copy's sidebar held at one width (FINANCES_SNAPSHOT_SIDEBAR=320, kept within the range above),
+    /// so a picture can show the screen as narrow as a dragged-out sidebar leaves it.
+    static let sidebarWidth: CGFloat? = {
+        guard Store.testFile != nil, let w = ProcessInfo.processInfo.environment["FINANCES_SNAPSHOT_SIDEBAR"].flatMap(Double.init)
+        else { return nil }
+        return min(max(CGFloat(w), sidebarWidths.min), sidebarWidths.max)
+    }()
 
     /// Scrolls the screen, the widest scrolling view in the window (the sidebar is narrower), `scroll` points down.
     private static func scrollScreen(in view: NSView) {
