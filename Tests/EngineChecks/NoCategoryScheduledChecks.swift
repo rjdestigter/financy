@@ -113,6 +113,48 @@ struct NoCategoryScheduledChecks {
         expect(b.uncategorizedScheduled == 0 && b.left == before.left && b.income == before.income,
                "\(b.uncategorizedScheduled), left \(before.left) to \(b.left)")
     }
+
+    /// The plan editor's estimate for a later month (#333): a $1,000 estimate that ends Dec 31 comes to $1,000 in
+    /// December and nothing in January; one rising 10% a year from Dec 1 comes to $400 in December and $440 in January.
+    func estimateInLaterMonths() {
+        let h = BudgetPlanChecks().household()
+        var d = h.data
+        var ending = rule("Everyday", 100_000, day: 20, account: h.chequing, estimate: true)
+        ending.schedule.end = .on(Day(2026, 12, 31))
+        var rising = rule("Groceries run", 40_000, day: 5, account: h.chequing, estimate: true)
+        rising.rises = AmountRise(rate: 0.1, from: Day(2026, 12, 1))
+        d.rules += [ending, rising]
+        let (b, p) = month(d)
+        func estimate(_ m: Day) -> Cents { BudgetEngine.spendingEstimate(d, projection: p, budget: b, today: today, in: m) }
+        let replaced = Set(p.budgetSpending?.replaced ?? [])
+        expect(replaced.isSuperset(of: [ending.id, rising.id]), "the plans stand in for both: \(replaced)")
+        let others = estimate(Day(2027, 1, 1)) - 44_000
+        expect(estimate(today) == p.budgetSpending!.estimatePerMonth && estimate(today) - estimate(Day(2027, 1, 1)) == 100_000 - 4_000,
+               "December \(estimate(today)), January \(estimate(Day(2027, 1, 1)))")
+        expect(others >= 0, "the household's own estimates: \(others)")
+    }
+
+    /// For every month in two years, the estimate is never below nothing, counts only estimates running that month,
+    /// and this month's is the forecast's own figure.
+    func estimateInLaterMonthsInvariant() {
+        let h = BudgetPlanChecks().household()
+        var d = h.data
+        var ending = rule("Everyday", 100_000, day: 20, account: h.chequing, estimate: true)
+        ending.schedule.end = .on(Day(2027, 3, 31))
+        d.rules.append(ending)
+        let (b, p) = month(d)
+        var without = d
+        without.rules.removeAll { $0.id == ending.id }
+        let (b0, p0) = month(without)
+        for k in 0..<24 {
+            let m = today.firstOfMonth.adding(months: k)
+            let e = BudgetEngine.spendingEstimate(d, projection: p, budget: b, today: today, in: m)
+            let e0 = BudgetEngine.spendingEstimate(without, projection: p0, budget: b0, today: today, in: m)
+            expect(e >= 0 && e - e0 == (m <= Day(2027, 3, 1) ? 100_000 : 0), "\(m): \(e) with, \(e0) without")
+        }
+        let now = BudgetEngine.spendingEstimate(d, projection: p, budget: b, today: today, in: today)
+        expect(now == p.budgetSpending?.estimatePerMonth, "now: \(now)")
+    }
 }
 
 extension NoCategoryScheduledChecks: CheckList {
@@ -122,6 +164,8 @@ extension NoCategoryScheduledChecks: CheckList {
             ("paceCountsIt", { NoCategoryScheduledChecks().paceCountsIt() }),
             ("spendingEstimate", { NoCategoryScheduledChecks().spendingEstimate() }),
             ("notSpending", { NoCategoryScheduledChecks().notSpending() }),
+            ("estimateInLaterMonths", { NoCategoryScheduledChecks().estimateInLaterMonths() }),
+            ("estimateInLaterMonthsInvariant", { NoCategoryScheduledChecks().estimateInLaterMonthsInvariant() }),
         ]
     }
 }
