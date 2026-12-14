@@ -195,14 +195,12 @@ extension AppData {
             throw AssistantError("\(path(of: id)) isn't a day-to-day plan on the Budget in \(b.month.monthYear), so it isn't covered "
                 + "or covered from. Nothing was changed.")
         }
+        guard !e.takesCovering else { return e }
         if let auto = e.node.auto {
             throw AssistantError("\(path(of: id))'s plan comes from \(auto.from), so covering wouldn't change it. Nothing was changed.")
         }
-        guard e.inBudget else {
-            throw AssistantError("\(path(of: id)) isn't planned on the Budget in \(b.month.monthYear): set_budget_plan gives it a plan. "
-                + "Nothing was changed.")
-        }
-        return e
+        throw AssistantError("\(path(of: id)) isn't planned on the Budget in \(b.month.monthYear): set_budget_plan gives it a plan. "
+            + "Nothing was changed.")
     }
 
     mutating func assistantCover(_ args: [String: Any], _ f: AssistantForecast, today: Day) throws -> AssistantResult {

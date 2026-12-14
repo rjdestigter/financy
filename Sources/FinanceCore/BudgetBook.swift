@@ -342,7 +342,7 @@ extension BudgetMonth {
 
     /// The other plans with room left this month, most room first: where covering `envelope` can take money from.
     public func coverSources(for envelope: BudgetEnvelope) -> [BudgetEnvelope] {
-        envelopes.filter { $0.id != envelope.id && $0.left > 0 }.sorted { $0.left > $1.left }
+        envelopes.filter { $0.id != envelope.id && $0.takesCovering && $0.left > 0 }.sorted { $0.left > $1.left }
     }
 
     /// What covering `envelope` from `source` moves: what it's over by, or what another plan has left if that's less.
