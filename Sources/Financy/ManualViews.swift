@@ -135,7 +135,7 @@ extension Store {
     /// What recording a scheduled item would write: its amount and accounts, dated today
     /// (or when it was expected, if it's overdue).
     func draft(for shown: ProjectedItem) -> EntryDraft? {
-        let baseID = shown.id.hasSuffix("|in") ? String(shown.id.dropLast(3)) : shown.id
+        let baseID = shown.sideOf ?? shown.id
         guard let it = projection.items.first(where: { $0.id == baseID }),
               let e = Manual.entry(for: it, in: data, today: today) else { return nil }
         return EntryDraft(mode: .markPaid(name: it.name, due: it.isLate ? it.nominal : it.date), opened: .init(entry: e))

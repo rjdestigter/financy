@@ -175,7 +175,7 @@ extension AppData {
                 for it in after.items where it.date >= q.date && it.date < year {
                     let k = it.date < second ? 0 : 1
                     if case .rule(let rid) = it.source, rid == rule.id { moved[k] += Double(-it.amount) / factor(it.date); last = max(last, it.date) }
-                    else if it.id.hasPrefix("retire|held|\(rule.id)") { held[k] += Double(-it.amount) / factor(it.date) }
+                    else if case .retirement(.held(_, rule.id)) = it.source { held[k] += Double(-it.amount) / factor(it.date) }
                 }
                 o.first = Cents(moved[0] + held[0])
                 o.firstHeld = Cents(held[0])

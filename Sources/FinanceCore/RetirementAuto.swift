@@ -129,7 +129,7 @@ extension AppData {
         // Recurring items: where each is in the forecast, and what its first year comes to.
         var first: [UUID: Day] = [:], final: [UUID: Day] = [:], total: [UUID: Double] = [:]
         for it in p.items {
-            guard case .rule(let id) = it.source, !it.id.hasPrefix("payrollRRSP") else { continue }
+            guard case .rule(let id) = it.source, !it.comesWithPay else { continue }
             if first[id] == nil { first[id] = it.date }
             final[id] = it.date
             if let from = first[id], from.days(until: it.date) < 365 {

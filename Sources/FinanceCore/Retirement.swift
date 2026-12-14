@@ -903,15 +903,14 @@ extension AppData {
         // Take-home pay with no job behind it: its tax is off already, so it only sets the bracket the rest falls in.
         var settledPay = taxable
         let takeHomeRules = takeHomePayIDs
-        // Plan incomes by the start of their items' ids, yours and your partner's, whatever they're named.
-        var pensionTaxed: [String: (taxed: Bool, pension: Bool)] = [:]
-        for pen in plan.pensions + (plan.partner?.pensions ?? []) {
-            pensionTaxed["retire|\(RetirementForecastState.planIncomeKey(pen.id))|"] = (pen.taxable, pen.isPension)
-        }
+        // Plan incomes by their own ids, yours and your partner's, whatever they're named.
+        var pensionTaxed: [UUID: (taxed: Bool, pension: Bool)] = [:]
+        for pen in plan.pensions + (plan.partner?.pensions ?? []) { pensionTaxed[pen.id] = (pen.taxable, pen.isPension) }
         let ruleOwners = Dictionary(self.rules.map { ($0.id, $0.owner) }, uniquingKeysWith: { a, _ in a })
         let byID = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // The tax held back from an item, by that item's id.
         var held: [String: Cents] = [:]
-        for it in p.items where it.id.hasPrefix("retire|held|") { held[String(it.id.dropFirst("retire|held|".count))] = -it.amount }
+        for it in p.items { if case .retirement(.held(let from, _)) = it.source { held[from] = -it.amount } }
         var sold: ProjectedItem?, proceeds: ProjectedItem?
         let jobRules = jobRuleIDs, salary = categoryID(role: .salary)
         for it in p.items where it.date >= today {
@@ -926,7 +925,7 @@ extension AppData {
                     if pension { pensionIncome[i][who] += Double(gross) * share }
                 }
             }
-            let who = it.id.contains("|partner|") ? 1 : 0
+            let who = it.source.retirement?.isPartner == true ? 1 : 0
             // Withdrawals of yours, with the tax held back from them. They're drawn from savings unless they go into other
             // savings.
             let ownItem = switch it.source { case .rule, .cardPayment, .mortgagePayment, .mortgageExtra, .budget: true; default: false }
@@ -942,31 +941,34 @@ extension AppData {
                 }
             }
             switch it.source {
-            case .retirement:
-                if it.id.hasPrefix("retire|draw|") {
-                    let gross = deflate(-it.amount + (held[String(it.id.dropFirst("retire|draw|".count))] ?? 0), on: it.date)
+            case .retirement(let kind):
+                switch kind {
+                case .minimum:
+                    let gross = deflate(-it.amount + (held[it.id] ?? 0), on: it.date)
                     years[i].savings += gross
                     years[i].taken[it.accountID, default: 0] += gross
                     let from = byID[it.accountID]
                     fromAccount(gross, from, share: from?.taxedShare ?? 0.25)
-                } else if it.id.hasPrefix("retire|CPP|") {
+                case .cpp:
                     years[i].cpp += real; taxable[i][who] += Double(real)
-                } else if it.id.hasPrefix("retire|OAS|") {
+                case .oas:
                     years[i].oas += real; taxable[i][who] += Double(real); oasBy[i][who] += Double(real)
-                } else if it.id.hasPrefix("retire|Rent|") {
+                case .rent:
                     years[i].rent -= real
                     years[i].spending -= real
-                } else if it.id.hasPrefix("retire|GIS|") || it.id.hasPrefix("retire|Supplement|") {
+                case .gis, .supplement:
                     years[i].supplements += real
-                } else if it.id.hasPrefix("retire|HomeSold|") {
+                case .homeSold:
                     sold = it
-                } else if it.id.hasPrefix("retire|HomeSale|") {
+                case .homeSale:
                     proceeds = it
-                } else if it.id.hasPrefix("retire|pension|"), let kind = pensionTaxed[String(it.id.prefix("retire|pension|".count + 37))],
-                          it.amount > 0 {
+                case .planIncome(let id, _):
+                    guard let taxed = pensionTaxed[id], it.amount > 0 else { break }
                     years[i].pensions += real
-                    if kind.taxed { taxable[i][who] += Double(real) }
-                    if kind.pension { pensionIncome[i][who] += Double(real) }
+                    if taxed.taxed { taxable[i][who] += Double(real) }
+                    if taxed.pension { pensionIncome[i][who] += Double(real) }
+                case .held, .tax:
+                    break
                 }
             case .mortgagePayment, .mortgageExtra, .budget:
                 years[i].spending -= real
@@ -978,7 +980,7 @@ extension AppData {
                 }
                 // What goes out: expenses, and payments into a loan.
                 if it.amount < 0, !it.isTransfer || it.toAccountID.flatMap({ byID[$0] })?.kind == .loan { years[i].spending -= real }
-                guard it.amount > 0, !it.isTransfer, !potIDs.contains(it.accountID), !it.id.hasPrefix("payrollRRSP|") else { continue }
+                guard it.amount > 0, !it.isTransfer, !potIDs.contains(it.accountID), !it.comesWithPay else { continue }
                 var gross = it.amount
                 if jobRules.contains(id), let lines = it.lines, !lines.isEmpty {
                     gross = AppData.payGross(lines, salary: salary)

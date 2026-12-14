@@ -10,9 +10,40 @@ public struct ProjectedItem: Identifiable, Hashable, Sendable {
         /// Estimated interest on savings, growth on an investment, or the change in an asset's value.
         case interest(UUID)
         /// Retirement income from the plan on the Retirement screen: withdrawals, tax, CPP, OAS and pensions.
-        case retirement
+        case retirement(RetirementKind)
         /// Day-to-day spending from your budget's plan, spread over each week.
         case budget
+
+        /// What a retirement item is; nil for anything else.
+        public var retirement: RetirementKind? { if case .retirement(let k) = self { k } else { nil } }
+    }
+    /// Which of the plan's items a retirement item is, so nothing has to be read from its id.
+    public enum RetirementKind: Hashable, Sendable {
+        case cpp(partner: Bool)
+        case oas(partner: Bool)
+        /// A pension or other income from the plan, by its own id.
+        case planIncome(UUID, partner: Bool)
+        case gis(partner: Bool)
+        /// The province's supplement for seniors, paid with GIS.
+        case supplement(partner: Bool)
+        /// Rent once the home's sold.
+        case rent
+        /// The home's value leaving its account when it's sold, and what the sale brings in.
+        case homeSold, homeSale
+        /// Part of a year's minimum coming out of a registered account.
+        case minimum
+        /// Tax held back from the item with id `from`; `rule`, the recurring item that one comes from.
+        case held(from: String, rule: UUID?)
+        /// A retired year's tax, settled the April after.
+        case tax(year: Int)
+
+        /// Whether it's the partner's, on the partner's return.
+        public var isPartner: Bool {
+            switch self {
+            case .cpp(let p), .oas(let p), .planIncome(_, let p), .gis(let p), .supplement(let p): p
+            default: false
+            }
+        }
     }
     public var id: String
     public var date: Day
@@ -35,6 +66,8 @@ public struct ProjectedItem: Identifiable, Hashable, Sendable {
     public var billID: UUID? = nil
     /// What comes off a pay into the group RRSP: it stands for that pay, not a payment of its own.
     public var comesWithPay: Bool = false
+    /// The other side of a transfer, as `Projection.items(for:)` lists it for the account it goes to: the transfer's id.
+    public var sideOf: String? = nil
 }
 
 public struct BalancePoint: Hashable, Sendable {
@@ -73,7 +106,7 @@ public struct Projection: Sendable {
 
     /// A recurring item's next payment: its own, not the payroll RRSP contribution that comes off a pay the same day.
     public func next(ofRule id: UUID) -> ProjectedItem? {
-        items.first { $0.source == .rule(id) && !$0.id.hasPrefix("payrollRRSP") }
+        items.first { $0.source == .rule(id) && !$0.comesWithPay }
     }
 
     /// The same forecast, ending sooner.
@@ -97,6 +130,7 @@ public struct Projection: Sendable {
             guard it.toAccountID == account else { return nil }
             var m = it
             m.id += "|in"
+            m.sideOf = it.id
             m.amount = -it.amount
             m.accountID = account
             m.toAccountID = it.accountID
@@ -438,8 +472,8 @@ public enum ProjectionEngine {
                 // Paid by their age on the day it's paid, in today's dollars, and inflation put back on by exact time.
                 // `key`: what the item's id is known by, a benefit's name or a plan income's own id, so no name a
                 // plan income is given can be taken for CPP, OAS or rent, or for another income of the same name.
-                func pay(_ who: Int, _ key: String, _ name: String, _ detail: String, _ amountOn: (Day) -> Double, _ day: Int, _ taxable: Bool,
-                         pension: Bool, oas: Bool = false) {
+                func pay(_ who: Int, _ key: String, _ kind: ProjectedItem.RetirementKind, _ name: String, _ detail: String,
+                         _ amountOn: (Day) -> Double, _ day: Int, _ taxable: Bool, pension: Bool, oas: Bool = false) {
                     let date = Day(m.year, m.month, min(day, Day.daysIn(m.year, m.month)))
                     guard date >= today, date <= through else { return }
                     let yearly = amountOn(date)
@@ -448,17 +482,20 @@ public enum ProjectionEngine {
                     items.append(ProjectedItem(id: "retire|\(key)|\(who == 1 ? "partner|" : "")\(date)", date: date, nominal: date,
                                                name: who == 1 ? plan.partnerItem(name) : name, detail: detail,
                                                accountID: into.id, amount: amount, toAccountID: nil, categoryID: otherIncome,
-                                               source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
+                                               source: .retirement(kind), isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
                     if taxable { r.add(who, date.year, taxed: true) { $0.taxable += amount } }
                     if pension { r.add(who, date.year) { $0.pension += amount } }
                     if oas { r.add(who, date.year) { $0.oas += amount } }
                 }
                 for (who, benefits) in everyone.enumerated() {
-                    pay(who, "CPP", "CPP", "Canada Pension Plan, from your retirement plan", { benefits.cpp(benefits.plan.age(on: $0)) }, 27, true, pension: false)
-                    pay(who, "OAS", "OAS", "Old Age Security, from your retirement plan", { benefits.oas(benefits.plan.age(on: $0)) }, 27, true, pension: false, oas: true)
+                    let partner = who == 1
+                    pay(who, "CPP", .cpp(partner: partner), "CPP", "Canada Pension Plan, from your retirement plan",
+                        { benefits.cpp(benefits.plan.age(on: $0)) }, 27, true, pension: false)
+                    pay(who, "OAS", .oas(partner: partner), "OAS", "Old Age Security, from your retirement plan",
+                        { benefits.oas(benefits.plan.age(on: $0)) }, 27, true, pension: false, oas: true)
                     for pen in benefits.plan.pensions {
-                        pay(who, RetirementForecastState.planIncomeKey(pen.id), pen.name, "Pension, from your retirement plan",
-                            { benefits.pension(pen, on: $0) }, 25, pen.taxable, pension: pen.isPension)
+                        pay(who, RetirementForecastState.planIncomeKey(pen.id), .planIncome(pen.id, partner: partner), pen.name,
+                            "Pension, from your retirement plan", { benefits.pension(pen, on: $0) }, 25, pen.taxable, pension: pen.isPension)
                     }
                 }
                 m = m.adding(months: 1)
@@ -473,7 +510,7 @@ public enum ProjectionEngine {
             let pots = Set(data.retirementAccounts(plan).map(\.id)), jobRules = data.jobRuleIDs
             let takeHome = data.takeHomePayIDs, salary = data.categoryID(role: .salary)
             let owners = Dictionary(data.rules.map { ($0.id, $0.owner) }, uniquingKeysWith: { a, _ in a })
-            for it in items where it.amount > 0 && !it.isTransfer && !pots.contains(it.accountID) && !it.id.hasPrefix("payrollRRSP|") {
+            for it in items where it.amount > 0 && !it.isTransfer && !pots.contains(it.accountID) && !it.comesWithPay {
                 guard case .rule(let id) = it.source else { continue }
                 let y = it.date.year
                 for (who, share) in plan.returns(owners[id] ?? nil) {
@@ -500,7 +537,7 @@ public enum ProjectionEngine {
                 let f = pow(1 + plan.inflation, Double(today.days(until: m)) / 365.25)
                 items.append(ProjectedItem(id: "retire|Rent|\(m)", date: m, nominal: m, name: "Rent", detail: "After selling your home, from your retirement plan",
                                            accountID: into, amount: -Cents((Double(sale.sale.rentMonthly) * f).rounded()), toAccountID: nil,
-                                           categoryID: rentCat, source: .retirement, isEstimate: true, isTransfer: false,
+                                           categoryID: rentCat, source: .retirement(.rent), isEstimate: true, isTransfer: false,
                                            isLate: false, movedReason: nil))
                 m = m.adding(months: 1)
             }
@@ -619,11 +656,13 @@ public enum ProjectionEngine {
         func credit(_ k: Int, _ i: Int, _ amount: Cents, after current: Int) {
             if k > current { delta[k][i] += amount } else { bal[k] += amount }
         }
-        /// The tax held back from a transfer, listed beside it.
-        func heldBack(_ taken: MoneyOut.Taken, id: String, from a: Account, on d: Day, nominal: Day, name: String) -> ProjectedItem {
+        /// The tax held back from a transfer, listed beside it: `item`'s id and the recurring item it comes from.
+        func heldBack(_ taken: MoneyOut.Taken, id: String, item: String, rule: UUID?, from a: Account, on d: Day, nominal: Day,
+                      name: String) -> ProjectedItem {
             ProjectedItem(id: "retire|held|\(id)", date: d, nominal: nominal, name: "Tax held back", detail: "On \(name)",
                           accountID: a.id, amount: -taken.held, toAccountID: nil, categoryID: data.categoryID(role: .incomeTax),
-                          source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil)
+                          source: .retirement(.held(from: item, rule: rule)), isEstimate: true, isTransfer: false, isLate: false,
+                          movedReason: nil)
         }
         /// What came of taking money out of an account: `paidOff`, it covered what was left of a loan; `by`, the
         /// account it came out of. That's the everyday account for a bill this one couldn't pay, and nil when no account could.
@@ -684,12 +723,13 @@ public enum ProjectionEngine {
             r.out = out
             r.count(taken, from: a, on: d, plan: plan)
             made.append(item)
-            if taken.held > 0 { made.append(heldBack(taken, id: id, from: a, on: d, nominal: nominal, name: n.rule.name)) }
+            if taken.held > 0 { made.append(heldBack(taken, id: id, item: id, rule: n.rule.id, from: a, on: d, nominal: nominal, name: n.rule.name)) }
             return taken.gross
         }
         /// GIS and the province's supplement due on a day, by the year before's income: once it's all in the forecast,
         /// and until then next year's as scheduled.
-        func supplements(on d: Day, _ r: RetirementForecastState) -> [(who: Int, key: String, name: String, amount: Cents)] {
+        func supplements(on d: Day, _ r: RetirementForecastState)
+            -> [(who: Int, key: String, kind: ProjectedItem.RetirementKind, name: String, amount: Cents)] {
             guard d.day == 27, !seniors.isEmpty else { return [] }
             let gets = seniors.map { $0.oas($0.plan.age(on: d)) > 0 }
             guard gets.contains(true) else { return [] }
@@ -698,14 +738,19 @@ public enum ProjectionEngine {
             let people = test.prefix(seniors.count)
             let income = max(0, people.reduce(0) { $0 + $1.net - SeniorsSupplements.payExempt($1.pay) })
             let alberta = max(0, people.reduce(0) { $0 + $1.net - min($1.pay, 3_600) })
-            var out: [(who: Int, key: String, name: String, amount: Cents)] = []
+            var out: [(who: Int, key: String, kind: ProjectedItem.RetirementKind, name: String, amount: Cents)] = []
             for (who, getsOAS) in gets.enumerated() where getsOAS {
                 let h: Pensioners = seniors.count == 1 ? .single : gets.allSatisfy { $0 } ? .both : .one
                 let gis = SeniorsSupplements.gis(income: income, h)
                 let province = SeniorsSupplements.provincial(data.settings.home, income: income, albertaIncome: alberta, h, gis: gis)
-                for (key, name, monthly) in [("GIS", "GIS", gis), ("Supplement", province?.name ?? "", province?.monthly ?? 0)] where monthly > 0 {
+                let partner = who == 1
+                let paid: [(String, ProjectedItem.RetirementKind, String, Double)] = [
+                    ("GIS", .gis(partner: partner), "GIS", gis),
+                    ("Supplement", .supplement(partner: partner), province?.name ?? "", province?.monthly ?? 0),
+                ]
+                for (key, kind, name, monthly) in paid where monthly > 0 {
                     let amount = Cents((monthly * 100 * r.inflated(d, today)).rounded())
-                    if amount > 0 { out.append((who, key, name, amount)) }
+                    if amount > 0 { out.append((who, key, kind, name, amount)) }
                 }
             }
             return out
@@ -785,14 +830,15 @@ public enum ProjectionEngine {
                     made.append(ProjectedItem(id: "retire|HomeSold|\(sale.date)", date: sale.date, nominal: sale.date,
                                               name: "Home sold", detail: "From your retirement plan",
                                               accountID: a.id, amount: -price, toAccountID: nil, categoryID: nil,
-                                              source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
+                                              source: .retirement(.homeSold), isEstimate: true, isTransfer: false, isLate: false,
+                                              movedReason: nil))
                     if let into = saleInto, proceeds > 0 {
                         var detail = "Sold for \(Money.format(price, decimals: false)), less \(Money.format(costs, decimals: false)) in costs"
                         if owed > 0 { detail += " and \(Money.format(owed, decimals: false)) left on the mortgage" }
                         made.append(ProjectedItem(id: "retire|HomeSale|\(sale.date)", date: sale.date, nominal: sale.date,
                                                   name: "Home sale", detail: detail,
                                                   accountID: into, amount: proceeds, toAccountID: nil, categoryID: nil,
-                                                  source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
+                                                  source: .retirement(.homeSale), isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
                         if let t = saleSlot { credit(t, i, proceeds, after: k) }
                     }
                 }
@@ -817,7 +863,10 @@ public enum ProjectionEngine {
                 }
                 items[j].amount = -taken.net
                 items[j].detail = [paidOff ? "Final payment" : it.detail, why ?? "", taken.note ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
-                if taken.held > 0 { made.append(heldBack(taken, id: it.id, from: a, on: it.date, nominal: it.nominal, name: it.name)) }
+                if taken.held > 0 {
+                    let rule: UUID? = if case .rule(let r) = it.source { r } else { nil }
+                    made.append(heldBack(taken, id: it.id, item: it.id, rule: rule, from: a, on: it.date, nominal: it.nominal, name: it.name))
+                }
             }
             // Whole-balance transfers: everything in the account goes.
             for n in wholes {
@@ -842,7 +891,7 @@ public enum ProjectionEngine {
                                               detail: "Not taxed; by the year before's income, from your retirement plan",
                                               accountID: into, amount: x.amount, toAccountID: nil,
                                               categoryID: data.categories.first { $0.isIncome && $0.name == "Other income" }?.id,
-                                              source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
+                                              source: .retirement(x.kind), isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
                 }
                 // What's needed for the year's minimum to be on track, after today's withdrawals.
                 for m in minimums where d.day == minimumDay && bal[m.k] > 0 {
@@ -853,9 +902,12 @@ public enum ProjectionEngine {
                     made.append(ProjectedItem(id: "retire|draw|\(id)", date: d, nominal: d, name: "\(a.name) withdrawal",
                                               detail: (["Part of the year's minimum, from your retirement plan"] + [taken.note].compactMap { $0 })
                                                   .joined(separator: " · "),
-                                              accountID: a.id, amount: -taken.net, toAccountID: into, categoryID: nil, source: .retirement,
-                                              isEstimate: true, isTransfer: true, isLate: false, movedReason: nil))
-                    if taken.held > 0 { made.append(heldBack(taken, id: id, from: a, on: d, nominal: d, name: "the \(a.name) withdrawal")) }
+                                              accountID: a.id, amount: -taken.net, toAccountID: into, categoryID: nil,
+                                              source: .retirement(.minimum), isEstimate: true, isTransfer: true, isLate: false, movedReason: nil))
+                    if taken.held > 0 {
+                        made.append(heldBack(taken, id: id, item: "retire|draw|\(id)", rule: nil, from: a, on: d, nominal: d,
+                                             name: "the \(a.name) withdrawal"))
+                    }
                 }
             }
             // As-needed transfers, once the day's other money is in: each looks at the month ahead in the everyday
@@ -1065,7 +1117,7 @@ struct RetirementForecastState {
                                  name: owing > 0 ? "Income tax owing for \(year)" : "Tax refund for \(year)",
                                  detail: "The year's tax on your income beyond pay from a job, less what was held back, from your retirement plan",
                                  accountID: into, amount: -owing, toAccountID: nil, categoryID: data.categoryID(role: .incomeTax),
-                                 source: .retirement, isEstimate: true, isTransfer: false, isLate: false, movedReason: nil)
+                                 source: .retirement(.tax(year: year)), isEstimate: true, isTransfer: false, isLate: false, movedReason: nil)
         }
     }
 }

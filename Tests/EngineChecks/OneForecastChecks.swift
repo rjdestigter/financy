@@ -86,7 +86,7 @@ struct OneForecastChecks {
         // A shorter forecast shows the same moves as the long one.
         let short = ProjectionEngine.project(d, today: today, months: 12)
         let end = today.adding(months: 10)
-        func moves(_ x: Projection) -> [String] { x.items.filter { ($0.source == .retirement || moved($0)) && $0.date <= end }.map { "\($0.id) \($0.amount)" } }
+        func moves(_ x: Projection) -> [String] { x.items.filter { ($0.source.retirement != nil || moved($0)) && $0.date <= end }.map { "\($0.id) \($0.amount)" } }
         expect(moves(short) == moves(p) && !moves(short).isEmpty, "the calendar and Retirement agree")
     }
 }
