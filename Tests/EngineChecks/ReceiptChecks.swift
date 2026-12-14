@@ -632,3 +632,27 @@ struct ReceiptChecks {
                 taxes: [ReceiptTax(name: "GST", amount: 0.70)], total: 39.70)
     }
 }
+
+extension ReceiptChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("addsUpToTheCent", { try ReceiptChecks().addsUpToTheCent() }),
+            ("matchesWithinItsDays", { ReceiptChecks().matchesWithinItsDays() }),
+            ("matchesTheAmountAndStore", { ReceiptChecks().matchesTheAmountAndStore() }),
+            ("waitsForTheStatement", { ReceiptChecks().waitsForTheStatement() }),
+            ("splitsIntoLinesAndCategories", { ReceiptChecks().splitsIntoLinesAndCategories() }),
+            ("taxesCountUnderTheRowsCategory", { ReceiptChecks().taxesCountUnderTheRowsCategory() }),
+            ("refund", { ReceiptChecks().refund() }),
+            ("returnAndBuy", { ReceiptChecks().returnAndBuy() }),
+            ("couponLine", { ReceiptChecks().couponLine() }),
+            ("itemsBoughtAndPrices", { ReceiptChecks().itemsBoughtAndPrices() }),
+            ("readTwiceIsAddedOnce", { ReceiptChecks().readTwiceIsAddedOnce() }),
+            ("secondPurchaseSameStoreDayAndTotal", { ReceiptChecks().secondPurchaseSameStoreDayAndTotal() }),
+            ("sameReceiptOrAnotherPurchase", { ReceiptChecks().sameReceiptOrAnotherPurchase() }),
+            ("twoPurchasesConserveMoney", { ReceiptChecks().twoPurchasesConserveMoney() }),
+            ("cardDecidesANameTie", { ReceiptChecks().cardDecidesANameTie() }),
+            ("couponTakesOffItsCategory", { ReceiptChecks().couponTakesOffItsCategory() }),
+            ("categoryShareFollowsTheReceipt", { ReceiptChecks().categoryShareFollowsTheReceipt() }),
+        ]
+    }
+}

@@ -165,3 +165,16 @@ struct CoverToolChecks {
         expect(r.banner != nil && undo.isSafe(on: d) && undo.before == before, "Undo takes it back")
     }
 }
+
+extension CoverToolChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("fromAnotherCategory", { try CoverToolChecks().fromAnotherCategory() }),
+            ("fromNextMonth", { try CoverToolChecks().fromNextMonth() }),
+            ("partOfIt", { try CoverToolChecks().partOfIt() }),
+            ("refusals", { try CoverToolChecks().refusals() }),
+            ("reviewCases", { try CoverToolChecks().reviewCases() }),
+            ("undo", { try CoverToolChecks().undo() }),
+        ]
+    }
+}

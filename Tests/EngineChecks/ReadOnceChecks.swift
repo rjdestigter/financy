@@ -79,3 +79,12 @@ struct ReadOnceChecks {
         expect(read > 30 && refused > 100, "read \(read), refused \(refused)")
     }
 }
+
+extension ReadOnceChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("placementGivesWhatTheReaderGave", { try ReadOnceChecks().placementGivesWhatTheReaderGave() }),
+            ("moneyCellsAsBefore", { ReadOnceChecks().moneyCellsAsBefore() }),
+        ]
+    }
+}

@@ -196,3 +196,19 @@ struct ProvincialTaxChecks {
         expect(tax(.nunavut, 0, pension: 0, age: 70) == 0 && tax(.ontario, 15_000, pension: 0, age: 70) == 0, "nothing on a low income")
     }
 }
+
+extension ProvincialTaxChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("tablesHoldTogether", { ProvincialTaxChecks().tablesHoldTogether() }),
+            ("ontario", { ProvincialTaxChecks().ontario() }),
+            ("britishColumbia", { ProvincialTaxChecks().britishColumbia() }),
+            ("basicAmounts", { ProvincialTaxChecks().basicAmounts() }),
+            ("withheldMidYear", { ProvincialTaxChecks().withheldMidYear() }),
+            ("quebecGetsAlbertas", { ProvincialTaxChecks().quebecGetsAlbertas() }),
+            ("payFollowsTheProvince", { ProvincialTaxChecks().payFollowsTheProvince() }),
+            ("matchesTheCRACalculator", { ProvincialTaxChecks().matchesTheCRACalculator() }),
+            ("seniorsCredits", { ProvincialTaxChecks().seniorsCredits() }),
+        ]
+    }
+}

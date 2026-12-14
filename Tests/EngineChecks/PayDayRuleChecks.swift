@@ -83,3 +83,12 @@ struct PayDayRuleChecks {
         expect(PayrollProfile(employer: "Maple Works").payDayStatement(near: d) == nil, "no statements")
     }
 }
+
+extension PayDayRuleChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("sharedRuleAgreesWithTheOldPlaces", { PayDayRuleChecks().sharedRuleAgreesWithTheOldPlaces() }),
+            ("windowEdge", { PayDayRuleChecks().windowEdge() }),
+        ]
+    }
+}

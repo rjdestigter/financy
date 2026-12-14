@@ -115,3 +115,15 @@ struct NotInBudgetChecks {
         expect(d.dayToDayPlans(from: month) == [groceries], "the one plan Clear my budget would clear now")
     }
 }
+
+extension NotInBudgetChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("spendingStillCounts", { NotInBudgetChecks().spendingStillCounts() }),
+            ("sharesThePlanAbove", { NotInBudgetChecks().sharesThePlanAbove() }),
+            ("forecastUnchanged", { NotInBudgetChecks().forecastUnchanged() }),
+            ("oneMonthAtNothingStaysARow", { NotInBudgetChecks().oneMonthAtNothingStaysARow() }),
+            ("clearThenAddBack", { NotInBudgetChecks().clearThenAddBack() }),
+        ]
+    }
+}

@@ -73,3 +73,12 @@ struct AddCategoryChecks {
         expect(demo.newCategoryProblem("Pet care", under: nil) == nil)
     }
 }
+
+extension AddCategoryChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("whereItShows", { AddCategoryChecks().whereItShows() }),
+            ("refusesNames", { AddCategoryChecks().refusesNames() }),
+        ]
+    }
+}
