@@ -896,6 +896,20 @@ run("RecordTransactionChecks.againForASecond") { try RecordTransactionChecks().a
 run("RecordTransactionChecks.undoTakesItBack") { try RecordTransactionChecks().undoTakesItBack() }
 run("RecordTransactionChecks.payStatementSplit") { try RecordTransactionChecks().payStatementSplit() }
 run("RecordTransactionChecks.refusals") { RecordTransactionChecks().refusals() }
+run("MortgageUpdateChecks.renewal") { try MortgageUpdateChecks().renewal() }
+run("MortgageUpdateChecks.newPayment") { try MortgageUpdateChecks().newPayment() }
+run("MortgageUpdateChecks.extras") { try MortgageUpdateChecks().extras() }
+run("MortgageUpdateChecks.interestGuard") { try MortgageUpdateChecks().interestGuard() }
+run("MortgageUpdateChecks.undoTakesItBack") { try MortgageUpdateChecks().undoTakesItBack() }
+run("MortgageUpdateChecks.refusals") { try MortgageUpdateChecks().refusals() }
+run("MortgageUpdateChecks.unusedChange") { try MortgageUpdateChecks().unusedChange() }
+run("MortgageUpdateChecks.shiftedCorrection") { try MortgageUpdateChecks().shiftedCorrection() }
+run("MortgageUpdateChecks.sameDayChanges") { try MortgageUpdateChecks().sameDayChanges() }
+run("MortgageUpdateChecks.recordedPaymentSplitAgain") { try MortgageUpdateChecks().recordedPaymentSplitAgain() }
+run("MortgageUpdateChecks.renewalWithNewPayment") { try MortgageUpdateChecks().renewalWithNewPayment() }
+run("MortgageUpdateChecks.holidayShift") { try MortgageUpdateChecks().holidayShift() }
+run("MortgageUpdateChecks.sameBalanceTwice") { try MortgageUpdateChecks().sameBalanceTwice() }
+run("MortgageUpdateChecks.midMonthBalance") { try MortgageUpdateChecks().midMonthBalance() }
 run("EditTransactionChecks.typedInAmount") { try EditTransactionChecks().typedInAmount() }
 run("EditTransactionChecks.typedInDateAccountPayee") { try EditTransactionChecks().typedInDateAccountPayee() }
 run("EditTransactionChecks.typedInTransferAndBack") { try EditTransactionChecks().typedInTransferAndBack() }

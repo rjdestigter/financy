@@ -15,6 +15,8 @@ struct AssistantToolChecks {
         let needs: AssistantSwitch?
         /// Only looks: the app doesn't save after it (`AssistantTools.readOnly`).
         let readOnly: Bool
+        /// Changes the mortgage, so it's run on the household with the demo's mortgage set up.
+        var needsMortgage = false
     }
 
     enum Outcome {
@@ -32,6 +34,18 @@ struct AssistantToolChecks {
         catch { return .refused(error.localizedDescription) }
     }
     func call(_ d: inout AppData, _ c: Call) -> Outcome { call(&d, c.tool, c.args) }
+
+    /// The household as a call needs it: with the demo's mortgage back on its account, for one that changes it.
+    func base(_ d: AppData, for c: Call) -> AppData {
+        guard c.needsMortgage, d.mortgage == nil, var m = Demo.make(today: today).mortgage,
+              let account = d.accounts.first(where: { $0.kind == .mortgage }), let chequing = d.accounts.first(where: { $0.name == "Everyday Chequing" })
+        else { return d }
+        m.accountID = account.id
+        m.payFromAccountID = chequing.id
+        var with = d
+        with.mortgage = m
+        return with
+    }
 
     func encoded(_ d: AppData) -> Data {
         let e = JSONEncoder()
@@ -104,6 +118,7 @@ struct AssistantToolChecks {
             Call(tool: "record_transaction", args: ["amount": 180.0, "account": "Everyday Chequing", "payee": "Plumber",
                                                     "category": "Irregular › Home & yard"],
                  needs: .acting, readOnly: false),
+            Call(tool: "update_mortgage", args: ["termName": "6-year fixed"], needs: .acting, readOnly: false, needsMortgage: true),
             Call(tool: "edit_transaction", args: ["payee": "Indigo", "date": "2026-12-06", "newPayee": "Indigo Books"],
                  needs: .acting, readOnly: false),
             Call(tool: "add_payee_rule", args: ["contains": ["northside market"], "category": "Food › Groceries"],
@@ -123,13 +138,14 @@ struct AssistantToolChecks {
     /// for that switch and nothing changes, the other switch alone isn't enough, and with it on the same call goes
     /// through. A tool that needs no switch goes through with both off.
     func everyToolHonoursItsSwitch() {
-        let d = household()
-        let table = calls(d)
+        let home = household()
+        let table = calls(home)
         let listed = AssistantTools.list.compactMap { $0["name"] as? String }
         expect(Set(table.map(\.tool)) == Set(listed) && table.count == listed.count,
                "one row per listed tool: missing \(Set(listed).subtracting(table.map(\.tool)).sorted())")
-        let before = encoded(d)
         for c in table {
+            let d = base(home, for: c)
+            let before = encoded(d)
             var off = d
             switch call(&off, c) {
             case .switchOff(let which):
@@ -158,9 +174,10 @@ struct AssistantToolChecks {
     /// A tool listed as only looking changes nothing, so the app is right not to save after it; every other tool in
     /// the table changes the data, so the app saves it and offers Undo. Both switches on.
     func readOnlyToolsChangeNothing() {
-        let d = withSwitches(household(), reading: true, acting: true)
-        let before = encoded(d)
-        for c in calls(d) {
+        let all = withSwitches(household(), reading: true, acting: true)
+        for c in calls(all) {
+            let d = base(all, for: c)
+            let before = encoded(d)
             expect(c.readOnly == AssistantTools.readOnly.contains(c.tool), "\(c.tool): read-only in the table and the tool list disagree")
             var copy = d
             guard let r = call(&copy, c).answer else { expect(false, "\(c.tool) didn't go through"); continue }
@@ -186,7 +203,7 @@ struct AssistantToolChecks {
         expect(cents.count >= 8, "the demo's balances: \(inWords)")
         let acting = withSwitches(d, reading: false, acting: true)
         for c in calls(d) {
-            var copy = acting
+            var copy = base(acting, for: c)
             guard let r = call(&copy, c).answer else { expect(c.needs == .reading, "\(c.tool) didn't go through"); continue }
             let shown = (inWords + inJSON).filter { r.text.contains($0) }
             expect(shown.isEmpty, "\(c.tool) gave \(shown) with reading off: \(r.text)")
@@ -239,7 +256,7 @@ struct AssistantToolChecks {
     func sameCallTwiceIsSafe() {
         let d = withSwitches(household(), reading: false, acting: true)
         for c in calls(d) where !c.readOnly {
-            var once = d
+            var once = base(d, for: c)
             guard call(&once, c).answer != nil else { expect(false, "\(c.tool) didn't go through"); continue }
             var twice = once
             let second = call(&twice, c)

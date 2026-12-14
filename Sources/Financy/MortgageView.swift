@@ -95,8 +95,8 @@ struct MortgageView: View {
         PageSection(title: "Extra payments", subtitle: "\(Money.format(planned, decimals: false)) planned for \(String(nextYear)). Switch a schedule off to see the difference.") {
             LinkButton(title: "Add a schedule", systemImage: "plus") {
                 let p = ExtraPaymentPlan(name: "New schedule", amount: .fixed(100_000),
-                                         schedule: Schedule(.monthly(.day(15)), shift: .before, start: store.today.firstOfMonth.adding(months: 1)),
-                                         matchText: ["phone req", "mortgage", "mtg", "princ"])
+                                         schedule: Schedule(.monthly(.day(ExtraPaymentPlan.usualDay)), shift: .before, start: store.today.firstOfMonth.adding(months: 1)),
+                                         matchText: ExtraPaymentPlan.usualMatchText)
                 store.data.mortgage!.extras.append(p)
                 openPlan = p.id
             }

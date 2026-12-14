@@ -35,6 +35,7 @@ struct AskChecks {
                                                 ("add_scheduled_item", ["name": "Nothing"]),
                                                 ("record_transaction", ["amount": 1.0]),
                                                 ("edit_transaction", ["payee": "Nothing"]),
+                                                ("update_mortgage", ["termName": "Nothing"]),
                                                 ("add_payee_rule", ["contains": ["nothing"]])]
         expect(Set(calls.map(\.0)) == AssistantTools.reading.union(AssistantTools.actions), "every tool behind a switch")
         for (tool, args) in calls {
