@@ -140,5 +140,10 @@ struct EditTransactionChecks {
             let m = refusal(d, args) ?? "went through"
             expect(m.contains(says) && m.contains("Nothing was changed"), "\(args): \(m)")
         }
+        // The lines' total is told only with reading on.
+        expect(refusal(d, ["id": split, "newAmount": 30.0])?.contains("$40.00") == false, "lines' total hidden with reading off")
+        var reading = d
+        reading.settings.claudeReads = true
+        expect(refusal(reading, ["id": split, "newAmount": 30.0])?.contains("$40.00") == true, "lines' total told with reading on")
     }
 }

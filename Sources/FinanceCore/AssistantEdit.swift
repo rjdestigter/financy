@@ -49,7 +49,11 @@ extension AppData {
         if let a = newAmount {
             guard a > 0 else { throw AssistantError("`newAmount` should be dollars, more than zero.") }
             let split = e.lines.reduce(0) { $0 + $1.amount }
-            guard split <= a else { throw AssistantError("Its lines add up to \(Money.format(split)), more than \(Money.format(a)). The user can change the lines in the app.") }
+            guard split <= a else {
+                // Their total only to an assistant that may read the user's transactions.
+                let total = reads ? " \(Money.format(split))," : ""
+                throw AssistantError("Its lines add up to\(total) more than \(Money.format(a)). The user can change the lines in the app.")
+            }
             if a != e.amount { e.amount = a; changes.append("amount \(Money.format(a))") }
         }
         if let d = newDate {
