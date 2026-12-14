@@ -39,7 +39,8 @@ struct ReceiptSplitChecks {
         let after = h.data.transactions.first { $0.id == h.store }!
         expect(after.needsReview == false && after.lines?.count == 5 && after.isFiled, "\(String(describing: after.lines))")
         expect(h.data.receipts?.first?.transactionID == h.store && h.data.waitingReceipts.isEmpty)
-        expect(summary?.banner == "Split MADE-UP WAREHOUSE #12 using its receipt: 4 items in 2 categories.", "\(String(describing: summary?.banner))")
+        expect(summary?.banner == "Split MADE-UP WAREHOUSE #12 using its receipt: 4 items in 2 categories.",
+               "\(String(describing: summary?.banner))")
         // The market row is still waiting, and nothing fits it now.
         let market = h.data.transactions.first { $0.id == h.market }!
         expect(market.needsReview && h.data.receiptToSplit(market) == nil)
@@ -78,8 +79,18 @@ struct ReceiptSplitChecks {
         var h = household(lines: [ReceiptLine(text: "THING", amount: 123.45)])
         let summary = h.data.splitWithReceipts([h.store])
         expect(summary?.splits.first?.stillWaiting == true && h.data.toReview.contains { $0.id == h.store })
-        expect(summary?.banner == "Split MADE-UP WAREHOUSE #12 using its receipt. None of its items has a category yet, so it's still here. Press C to choose one.",
+        expect(summary?.banner == "Split MADE-UP WAREHOUSE #12 using its receipt. "
+               + "It still needs a category, so it's still here. Press C to choose one.",
                "\(String(describing: summary?.banner))")
+        expect(ReceiptSplitSummary(splits: summary!.splits + summary!.splits, noReceipt: 1).banner
+               == "Split 2 purchases using their receipts. 2 still need a category, so they're still here. "
+               + "1 has no receipt and is still here.")
+        // A transaction another receipt is already linked to isn't split again.
+        var linked = household()
+        let other = StoredReceipt(receipt: linked.data.receipts![0].receipt, fileName: "made-up.jpg", transactionID: linked.store)
+        linked.data.receipts!.append(other)
+        expect(linked.data.receiptsToSplit(linked.data.toReview)[linked.store] == nil)
+        expect(!linked.data.receiptSplits([linked.store]).contains { $0.transaction == linked.store })
         var late = household()
         late.data.transactions[0].date = day.adding(days: Receipts.daysAfter + 1)
         late.data.transactions[1].amount = -12_346

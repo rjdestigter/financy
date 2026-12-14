@@ -67,7 +67,8 @@ extension AppData {
     public func receiptSplits(_ ids: Set<UUID>) -> [(transaction: UUID, receipt: StoredReceipt)] {
         let waiting = waitingReceipts
         guard !waiting.isEmpty else { return [] }
-        let rows = toReview.filter { ids.contains($0.id) }
+        let taken = receiptLinked
+        let rows = toReview.filter { ids.contains($0.id) && !taken.contains($0.id) }
         var pairs: [(row: Int, t: Transaction, r: StoredReceipt)] = []
         for (i, t) in rows.enumerated() { for r in waiting where Receipts.fits(r.receipt, t) { pairs.append((i, t, r)) } }
         pairs.sort { a, b in
@@ -102,16 +103,21 @@ public struct ReceiptSplitSummary: Sendable, Equatable {
     public var banner: String {
         func n(_ k: Int, _ one: String, _ many: String) -> String { "\(k) \(k == 1 ? one : many)" }
         if splits.count == 1, noReceipt == 0, let s = splits.first {
+            let items = n(s.items, "item", "items")
             if s.stillWaiting {
-                return "Split \(s.payee) using its receipt. None of its items has a category yet, so it's still here. Press C to choose one."
+                return "Split \(s.payee) using its receipt. It still needs a category, so it's still here. Press C to choose one."
             }
-            if s.categories.count == 1 { return "Split \(s.payee) using its receipt: \(n(s.items, "item", "items")), all in \(s.categories[0])." }
-            return "Split \(s.payee) using its receipt: \(n(s.items, "item", "items")) in \(n(s.categories.count, "category", "categories"))."
+            if s.categories.count == 1 { return "Split \(s.payee) using its receipt: \(items), all in \(s.categories[0])." }
+            return "Split \(s.payee) using its receipt: \(items) in \(n(s.categories.count, "category", "categories"))."
         }
         var text = "Split \(n(splits.count, "purchase", "purchases")) using \(splits.count == 1 ? "its receipt" : "their receipts")."
         let waiting = splits.filter(\.stillWaiting).count
-        if waiting > 0 { text += " \(waiting) \(waiting == 1 ? "has" : "have") no category on any item yet, so \(waiting == 1 ? "it's" : "they're") still here." }
-        if noReceipt > 0 { text += " \(noReceipt) \(noReceipt == 1 ? "has" : "have") no receipt and \(noReceipt == 1 ? "is" : "are") still here." }
+        if waiting > 0 {
+            text += " \(n(waiting, "still needs", "still need")) a category, so \(waiting == 1 ? "it's" : "they're") still here."
+        }
+        if noReceipt > 0 {
+            text += " \(n(noReceipt, "has", "have")) no receipt and \(noReceipt == 1 ? "is" : "are") still here."
+        }
         return text
     }
 }

@@ -231,8 +231,7 @@ extension AppData {
     /// (cards post late), not already split. A row on the receipt's card comes first, then one naming the store, then
     /// the nearest date; with neither card nor name, only a single candidate counts.
     public func transaction(for r: Receipt) -> Transaction? {
-        let ids = Set(transactions.map(\.id))
-        let taken = Set((receipts ?? []).compactMap(\.transactionID)).intersection(ids)
+        let taken = receiptLinked
         let cands = transactions.filter { Receipts.fits(r, $0) && !taken.contains($0.id) }
         let strong = cands.filter { receiptOnCard(r, $0) || Receipts.names(r, $0) }
         let pool = strong.isEmpty ? (cands.count == 1 ? cands : []) : strong
@@ -259,8 +258,9 @@ extension AppData {
     public func receiptsToSplit(_ rows: [Transaction]) -> [UUID: StoredReceipt] {
         let waiting = waitingReceipts
         guard !waiting.isEmpty else { return [:] }
+        let taken = receiptLinked
         var out: [UUID: StoredReceipt] = [:]
-        for t in rows {
+        for t in rows where !taken.contains(t.id) {
             out[t.id] = waiting.filter { Receipts.fits($0.receipt, t) }.min { a, b in
                 let (x, y) = (receiptRank(a.receipt, t), receiptRank(b.receipt, t))
                 return x != y ? x < y : a.added < b.added
@@ -343,6 +343,9 @@ extension AppData {
     }
 
     /// Receipts with no transaction yet, or whose transaction was deleted.
+    /// Transactions a receipt is already linked to: another receipt never splits them.
+    public var receiptLinked: Set<UUID> { Set((receipts ?? []).compactMap(\.transactionID)) }
+
     public var waitingReceipts: [StoredReceipt] {
         let ids = Set(transactions.map(\.id))
         return (receipts ?? []).filter { $0.transactionID.map { !ids.contains($0) } ?? true }
