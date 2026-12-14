@@ -355,19 +355,20 @@ public struct MortgageSplitter: Sendable {
         let rate = m.dailyRate
         // Each payment by the day it's paid, its date due and its turn of that date: the recordings for one date in the
         // order they were made, as their splits are asked for. One recorded by the balance date is on the day it went
-        // through, at what it took; the rest are on the schedule. Two due on different dates can be paid one day.
+        // through, at what it took, after those recorded before it that day; the rest are on the schedule.
         var turns: [Day: Int] = [:]
+        let byDue = Dictionary(grouping: paidRegular.indices, by: { paidRegular[$0].nominal })
         let placed = m.paymentSchedule.occurrences(from: day.adding(months: -2), through: m.balanceDate.adding(months: 1), calendar: cal)
             .sorted { ($0.actual, $0.nominal) < ($1.actual, $1.nominal) }
-            .map { o -> (day: Day, scheduled: Day, nominal: Day, turn: Int, paid: Paid?) in
+            .map { o -> (day: Day, scheduled: Day, nominal: Day, turn: Int, recorded: Int, paid: Paid?) in
                 let turn = turns[o.nominal, default: 0] + 1
                 turns[o.nominal] = turn
-                let paid = paidRegular.filter { $0.nominal == o.nominal }.dropFirst(turn - 1).first?.paid
-                let by = paid.flatMap { $0.date <= m.balanceDate ? $0 : nil }
-                return (by?.date ?? o.actual, o.actual, o.nominal, turn, by)
+                let k = (byDue[o.nominal] ?? []).dropFirst(turn - 1).first.flatMap { paidRegular[$0].paid.date <= m.balanceDate ? $0 : nil }
+                let by = k.map { paidRegular[$0].paid }
+                return (by?.date ?? o.actual, o.actual, o.nominal, turn, k ?? paidRegular.count, by)
             }
             .filter { $0.day <= m.balanceDate }
-            .sorted { ($0.day, $0.nominal, $0.turn) < ($1.day, $1.nominal, $1.turn) }
+            .sorted { ($0.day, $0.recorded, $0.nominal, $0.turn) < ($1.day, $1.recorded, $1.nominal, $1.turn) }
         let regular = placed.map(\.day)
         func index(due nominal: Day, turn: Int) -> Int? {
             placed.firstIndex { $0.nominal == nominal && $0.turn == turn } ?? placed.lastIndex { $0.nominal == nominal }
@@ -438,7 +439,7 @@ public struct MortgageSplitter: Sendable {
             // What's due is by the schedule's date, whenever it went through.
             let this = i == mine, scheduled = m.payment(on: placed[i].scheduled)
             let pay = Double(took[i] ?? (this ? amount : scheduled?.amount ?? 0))
-            let t = Double(this ? tax : scheduled?.taxPortion ?? 0)
+            let t = Double(this ? tax : min(max(scheduled?.taxPortion ?? 0, 0), Int(pay)))
             let days = Double(start.days(until: d))
             let weighted = ex.reduce(0.0) { $0 + Double($1.amount) * Double(start.days(until: $1.day)) }
             let x = (after + pay - t - rate * weighted) / (1 + rate * days)
