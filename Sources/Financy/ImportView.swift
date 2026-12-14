@@ -118,7 +118,12 @@ struct PayeeRulesList: View {
                 LinkButton(title: open ? "Hide rules" : "Show rules") { open.toggle() }
             }
         } content: {
-            if open { table }
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle("Make a rule when I pick a category for a payee",
+                       isOn: Binding(get: { store.learnsRules }, set: { store.learnsRules = $0 }))
+                    .toggleStyle(.checkbox).font(Typo.body)
+                if open { table }
+            }
         }
     }
 

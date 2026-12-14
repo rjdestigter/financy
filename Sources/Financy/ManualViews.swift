@@ -148,9 +148,14 @@ extension Store {
 
     @discardableResult
     func save(_ d: EntryDraft) -> [UUID] {
+        let before = data
         var copy = data
         let ids = Manual.save(d.entry, from: d.opened, in: &copy)
+        let learned = learnsRules ? Manual.learn(from: d.opened, in: &copy) : LearnedRules()
         data = copy
+        if !learned.isEmpty, let t = data.transactions.first(where: { $0.id == ids.first }), let c = data.category(t.categoryID) {
+            notify("Filed \(t.payee) as \(c.name)." + learnedNote(learned, payee: t.payee), undoingTo: before)
+        }
         return ids
     }
 

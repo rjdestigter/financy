@@ -570,9 +570,6 @@ struct CategoryMenu: View {
 
     func set(_ c: UUID?, transfer: Bool) {
         if let onPick { onPick(c, transfer); return }
-        guard let i = store.data.transactions.firstIndex(where: { $0.id == transactionID }) else { return }
-        store.data.transactions[i].categoryID = c
-        store.data.transactions[i].isTransfer = transfer
-        store.data.transactions[i].needsReview = false
+        store.review([transactionID], as: ReviewQueueView.choice(c, transfer: transfer))
     }
 }
