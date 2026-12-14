@@ -325,7 +325,7 @@ struct BudgetView: View {
         let out = b.notInBudget
         let current = monthOffset == 0
         let fraction: Double? = current ? Double(pace.dayOfMonth) / Double(b.daysInMonth) : nil
-        let canCover = store.today <= b.month.lastOfMonth
+        let canCover = b.canCover(today: store.today)
         let planned = b.dayToDayPlanned
         return VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title: "Day to day", subtitle: current ? "The bar is spent. The tick is where you'd be on pace today." : nil) {

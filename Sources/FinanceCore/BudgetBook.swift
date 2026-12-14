@@ -298,3 +298,22 @@ extension BudgetEngine {
         return perMonth > 0 ? .estimates(perMonth) : .nothing
     }
 }
+
+// MARK: - Covering overspending
+
+extension BudgetMonth {
+    /// Overspending can be covered until the month is over.
+    public func canCover(today: Day) -> Bool { today <= month.lastOfMonth }
+
+    /// The other plans with room left this month, most room first: where covering `envelope` can take money from.
+    public func coverSources(for envelope: BudgetEnvelope) -> [BudgetEnvelope] {
+        envelopes.filter { $0.id != envelope.id && $0.left > 0 }.sorted { $0.left > $1.left }
+    }
+
+    /// What covering `envelope` from `source` moves: what it's over by, or what another plan has left if that's less.
+    public func coverAmount(_ envelope: BudgetEnvelope, from source: CoverSource) -> Cents {
+        let over = max(-envelope.left, 0)
+        if case .category(let id) = source, let o = envelopes.first(where: { $0.id == id }) { return min(over, max(o.left, 0)) }
+        return over
+    }
+}

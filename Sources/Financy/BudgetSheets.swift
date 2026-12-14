@@ -336,14 +336,11 @@ struct CoverPopover: View {
     var body: some View {
         let name = envelope.node.category.name
         let over = -envelope.left
-        let options = budget.envelopes.filter { $0.id != envelope.id && $0.left > 0 }.sorted { $0.left > $1.left }.prefix(4)
+        let options = budget.coverSources(for: envelope).prefix(4)
         let next = budget.month.adding(months: 1)
         let nextPlan = store.data.planned(envelope.node.category, in: next)
         let picked = choice ?? options.first.map { .category($0.id) } ?? .nextMonth
-        let amount: Cents = {
-            if case .category(let id) = picked, let o = budget.envelopes.first(where: { $0.id == id }) { return min(over, o.left) }
-            return over
-        }()
+        let amount = budget.coverAmount(envelope, from: picked)
         VStack(alignment: .leading, spacing: 8) {
             Text("\(name) is \(dollars(over)) over. Cover it from…").font(Typo.bodySemibold)
             Text("Only categories with room are listed. Nothing new is made up: the money moves.")
