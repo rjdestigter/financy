@@ -83,7 +83,7 @@ struct PlanStartChecks {
     }
 
     /// Clearing the plan takes the app's transfers with it, so starting again doesn't add them a second time. Your own
-    /// transfers stay, but for one you've marked as needed: with no plan it would move nothing.
+    /// transfers stay, fixed or marked as needed.
     func startingOver() {
         var d = noPlan()
         let chequing = d.accounts.first { $0.kind == .chequing }!, savings = d.accounts.first { $0.kind == .savings }!
@@ -97,8 +97,10 @@ struct PlanStartChecks {
         d.rules.append(marked)
         d.clearPlan()
         expect(d.retirement == nil, "no plan")
-        expect(!d.rules.contains { $0.asNeeded == true || d.isAppMadeTransfer($0) }, "none of its transfers: \(d.rules.filter { $0.asNeeded == true }.map(\.name))")
-        expect(d.rules.contains { $0.id == mine.id }, "your own fixed transfer stays")
+        expect(!d.rules.contains { d.isAppMadeTransfer($0) }, "none of its transfers: \(d.rules.filter { d.isAppMadeTransfer($0) }.map(\.name))")
+        expect(d.rules.contains { $0.id == mine.id } && d.rules.contains { $0.id == marked.id }, "your own transfers stay, fixed and as needed")
+        // Without the one marked as needed, starting again gives what the first start gave.
+        d.deleteRules([marked.id])
         d.startPlan(plan, today: today)
         expect(d.rules.count == first.rules.count, "as many items as the first time: \(first.rules.count), now \(d.rules.count)")
         let a = forecast(first).f.years.map(\.money), b = forecast(d).f.years.map(\.money)
