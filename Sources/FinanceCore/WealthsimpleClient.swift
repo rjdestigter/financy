@@ -449,7 +449,7 @@ public actor WealthsimpleClient {
 /// error codes and messages. Never passwords, codes, tokens, passkey results or account data.
 /// ~/Library/Application Support/Finances/wealthsimple.log
 public enum WealthsimpleLog {
-    static var url: URL {
+    public static var url: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Finances/wealthsimple.log")
     }

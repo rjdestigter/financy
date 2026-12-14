@@ -45,7 +45,7 @@ struct FinancyApp: App {
                 .disabled(store.screensAway)
             }
             CommandGroup(before: .sidebar) {
-                ForEach(Screen.allCases.filter { $0 != .settings }) { s in
+                ForEach(Screen.listed.filter { $0 != .settings }) { s in
                     Button(s.title) { store.open(s) }.keyboardShortcut(s.shortcut, modifiers: [.command])
                         .disabled(store.screensAway)
                 }
