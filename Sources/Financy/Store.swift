@@ -26,6 +26,8 @@ final class Store {
     private(set) var projection: Projection
     /// How up to date each account's statements are, oldest first.
     private(set) var freshness: [AccountFreshness]
+    /// What the menu bar shows: Budget's figure until payday.
+    private(set) var safeToSpend: SafeToSpend
     private(set) var today: Day
     var message: String? {
         didSet { undoAction = nil; lastChange = nil; now.bannerSet(shown: message != nil, wasShown: oldValue != nil) }
@@ -158,6 +160,23 @@ final class Store {
         didSet { UserDefaults.standard.set(learnsRules, forKey: "learnRules") }
     }
 
+    /// Whether the menu bar shows what's safe to spend. On unless turned off in Settings; stored on this Mac only. A
+    /// test copy shares this Mac's setting, so it never changes it and shows the figure only when FINANCES_MENU_BAR=1.
+    var showsMenuBar: Bool = UserDefaults.standard.object(forKey: Store.menuBarKey) as? Bool ?? true {
+        didSet { if Store.testFile == nil { UserDefaults.standard.set(showsMenuBar, forKey: Store.menuBarKey) } }
+    }
+    static let menuBarKey = "showMenuBarFigure"
+    /// The menu bar item is up: the setting, or for a test copy only FINANCES_MENU_BAR=1; never while the data file
+    /// is refused or being set up, when there's no figure to show.
+    var menuBarShown: Bool { Store.menuBarWanted(showsMenuBar) && !screensAway }
+    static func menuBarWanted(_ setting: Bool) -> Bool {
+        Store.testFile == nil ? setting : ProcessInfo.processInfo.environment["FINANCES_MENU_BAR"] == "1"
+    }
+    /// The Mac's setting as saved, for the app to stay open with no window while the menu bar item is up.
+    static var menuBarWantedSaved: Bool {
+        menuBarWanted(UserDefaults.standard.object(forKey: menuBarKey) as? Bool ?? true)
+    }
+
     /// Rules offered after a payee was renamed, newest first, under Suggested rules on Import. Kept in memory only, so
     /// they're gone when the app quits; the data file stays as it is.
     var renameSuggestions: [RenameSuggestion] = []
@@ -249,8 +268,11 @@ final class Store {
         if refusal == nil, loaded.bringUpToDate(today: today), file.exists { try? file.save(loaded) }
         self.refusal = refusal
         self.data = loaded
-        self.projection = ProjectionEngine.project(loaded, today: today)
-        self.freshness = loaded.freshness(today: today)
+        let projection = ProjectionEngine.project(loaded, today: today)
+        let freshness = loaded.freshness(today: today)
+        self.projection = projection
+        self.freshness = freshness
+        self.safeToSpend = SafeToSpend.now(loaded, projection: projection, freshness: freshness, today: today)
         if !file.exists { try? file.save(loaded) }
         // Test copies can open on a screen and account: FINANCES_SCREEN=settings FINANCES_ACCOUNT="EQ".
         let env = ProcessInfo.processInfo.environment
@@ -326,6 +348,7 @@ final class Store {
         today = Store.currentDay()
         projection = ProjectionEngine.project(data, today: today)
         freshness = data.freshness(today: today)
+        safeToSpend = SafeToSpend.now(data, projection: projection, freshness: freshness, today: today)
         longRangeCache = nil
         rangeCache = [:]
         retirementCache = [:]
