@@ -153,7 +153,8 @@ movement in `get_calendar` has an `id`, which the tools below take.
 
 ### Chores (off until you turn them on)
 
-Five tools make one change each, the same as the app's own button (`Manual`, or Scheduled's New item). Like the reading tools they're
+These tools make one change each, the same as the app's own button or editor (`Manual`, or Scheduled's New item
+and editor). Like the reading tools they're
 always listed, but each is refused, changing nothing, until you turn on **Settings → AI assistants → Let assistants
 make changes you ask for** (`Settings.claudeActs`). The two switches are separate: either can be on without the other.
 Adding receipts, bills and pay statements needs neither.
@@ -180,6 +181,15 @@ it. When what's meant isn't clear
   and `matchText`, the words that match its bank transactions on import (the name, without). Refused when an item
   with that name is already scheduled, or the category is income for a payment or the other way round
   (`Sources/FinanceCore/AssistantSchedule.swift`).
+- `edit_scheduled_item`: changes a scheduled item by `name`, as the Scheduled screen's editor does: `newName`,
+  `amount` (outright, or from `amountFrom` as a dated step; a yearly rise counts again from then), `frequency` with
+  `startDate`, `startDate` alone, `endDate` (or `none`), `account`, a transfer's `toAccount`, `category`, `estimate`,
+  `active` (false pauses it) and `matchText` (replaces its words). New dates go through `changeSchedule`, so a payment
+  already made this period stays paid, and the answer says what moved and the next date. Refused for what the app
+  works out (card payments, the mortgage, the retirement plan), the amount of a job's pay, of an item worked out from
+  its bills, of an as-needed or whole-balance transfer, or one set by month of the year; an income category on a
+  payment or the other way round; a transfer to its own account; an end before the start. Nothing is deleted, and
+  one-time items and new transfers aren't added here (`Sources/FinanceCore/AssistantEditSchedule.swift`).
 
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
 still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many. Once
