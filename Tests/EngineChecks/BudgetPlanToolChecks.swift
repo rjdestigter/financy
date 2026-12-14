@@ -180,8 +180,8 @@ struct BudgetPlanToolChecks {
             expect(refusal(d, ["category": "Groceries", "amount": 10, "month": m])?.contains("like 2026-12") == true, m)
         }
 
-        // Covered $117 into Gifts in December, then $300 from December on: December plans $300, and later months what
-        // setPlan leaves (#324). The answer says they differ; the amounts only with reading on.
+        // Covered $117 into Gifts in December, then $300 from December on: December and later months plan $300 (#324),
+        // so the answer has only the amount.
         var gifts = d
         let g = gifts.categoryID(fromText: "Gifts & donations")!, t = gifts.categoryID(fromText: "Takeout")!
         gifts.cover(g, amount: 11_700, in: dec, from: .category(t))
@@ -189,11 +189,11 @@ struct BudgetPlanToolChecks {
         reading.settings.claudeReads = true
         let off = try call(&gifts, ["category": "Gifts & donations", "amount": 300])
         let standing = gifts.basePlan(gifts.category(g)!, in: Day(2027, 1, 1))
-        expect(plan(gifts, "Gifts & donations", dec) == 30_000 && standing == 18_300, "December $300, January \(standing)")
-        expect(off.banner == "changed Gifts & donations's plan from Dec 2026." && amounts(off.text) == ["$300.00"], off.text)
+        expect(plan(gifts, "Gifts & donations", dec) == 30_000 && standing == 30_000, "December $300, January \(standing)")
+        expect(off.banner == "planned $300.00 a month for Gifts & donations from Dec 2026." && amounts(off.text) == ["$300.00"],
+               "\(off.banner ?? "no banner"): \(off.text)")
         let on = try call(&reading, ["category": "Gifts & donations", "amount": 300])
-        expect(amounts(on.text) == ["$300.00", "$183.00"], on.text)
-        expect(!off.text.contains("less") && off.text.contains("a different amount"), "neutral either way: \(off.text)")
+        expect(amounts(on.text) == ["$300.00"], on.text)
 
         // The last month the forecast covers whole: its plan is set, and the answer says what it shows.
         var far = d

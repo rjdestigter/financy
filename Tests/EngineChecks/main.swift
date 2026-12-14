@@ -181,6 +181,7 @@ let checkLists: [any CheckList.Type] = [
     IsoDayChecks.self,
     ManageCategoryChecks.self,
     RaiseToolChecks.self,
+    PlanOverCoveringChecks.self,
     MostlyDepositsChecks.self,
     CoverItChecks.self,
     BudgetPlanToolChecks.self,
