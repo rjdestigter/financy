@@ -57,8 +57,9 @@ enum TestKeys {
 
     /// The way the window gets a real key: its own shortcuts first, then what has its focus. The menu bar's aren't tried.
     private static func send(_ token: String, to window: NSWindow) {
-        var parts = token.split(separator: "+").map(String.init)
-        let name = parts.removeLast()
+        // One character is that key, "+" included; otherwise modifiers come before the last "+".
+        var parts = token.count == 1 ? [token] : token.split(separator: "+").map(String.init)
+        guard let name = parts.popLast(), !name.isEmpty else { return }
         var flags: NSEvent.ModifierFlags = []
         if parts.contains("cmd") { flags.insert(.command) }
         if parts.contains("shift") { flags.insert(.shift) }
