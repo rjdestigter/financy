@@ -105,3 +105,15 @@ struct BudgetAccountChecks {
         expect(old != nil && old?.budgetAccountID == nil, "a file from before reads as nil")
     }
 }
+
+extension BudgetAccountChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("nilIsTheAppsPick", { BudgetAccountChecks().nilIsTheAppsPick() }),
+            ("usesTheChosenAccount", { BudgetAccountChecks().usesTheChosenAccount() }),
+            ("estimateChangesDontMoveTheChoice", { BudgetAccountChecks().estimateChangesDontMoveTheChoice() }),
+            ("goneAccountFallsBack", { BudgetAccountChecks().goneAccountFallsBack() }),
+            ("savedWithTheSettings", { BudgetAccountChecks().savedWithTheSettings() }),
+        ]
+    }
+}

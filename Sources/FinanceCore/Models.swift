@@ -318,6 +318,9 @@ public struct Category: Identifiable, Codable, Hashable, Sendable {
     public var role: CategoryRole? = nil
     /// Where the Budget shows it, when you've moved it: otherwise worked out (`AppData.budgetKind`).
     public var budgetKind: BudgetKind? = nil
+    /// The month ("2026-12") `budgetKind` holds from, when the app kept it there for you; earlier months are worked
+    /// out. Nil: every month.
+    public var budgetKindSince: String? = nil
     /// A different plan for one month, keyed "2026-12", in place of `monthlyBudget`.
     public var monthPlans: [String: Cents]? = nil
     /// `monthlyBudget` applies from this month ("2026-12") on; earlier months use `planHistory`. Nil: every month.

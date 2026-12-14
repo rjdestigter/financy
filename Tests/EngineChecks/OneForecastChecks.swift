@@ -90,3 +90,13 @@ struct OneForecastChecks {
         expect(moves(short) == moves(p) && !moves(short).isEmpty, "the calendar and Retirement agree")
     }
 }
+
+extension OneForecastChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("timeline", { OneForecastChecks().timeline() }),
+            ("pensionsAndHelpers", { OneForecastChecks().pensionsAndHelpers() }),
+            ("demo", { OneForecastChecks().demo() }),
+        ]
+    }
+}

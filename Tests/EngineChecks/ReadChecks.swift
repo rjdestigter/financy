@@ -259,3 +259,17 @@ struct ReadChecks {
         }
     }
 }
+
+extension ReadChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("offByDefault", { try ReadChecks().offByDefault() }),
+            ("offDuringSetup", { try ReadChecks().offDuringSetup() }),
+            ("balances", { try ReadChecks().balances() }),
+            ("balancesToday", { try ReadChecks().balancesToday() }),
+            ("balancesTodayInOnePlace", { try ReadChecks().balancesTodayInOnePlace() }),
+            ("calendar", { try ReadChecks().calendar() }),
+            ("budget", { try ReadChecks().budget() }),
+        ]
+    }
+}

@@ -116,6 +116,7 @@ struct AssistantToolChecks {
                                                     "category": "Irregular › Insurance", "frequency": "yearly", "startDate": "2027-03-01"],
                  needs: .acting, readOnly: false),
             Call(tool: "edit_scheduled_item", args: ["name": "Netflix", "amount": 22.99], needs: .acting, readOnly: false),
+            Call(tool: "record_raise", args: ["from": "2027-04-01", "gross": 4_100], needs: .acting, readOnly: false),
             Call(tool: "record_transaction", args: ["amount": 180.0, "account": "Everyday Chequing", "payee": "Plumber",
                                                     "category": "Irregular › Home & yard"],
                  needs: .acting, readOnly: false),
@@ -663,5 +664,32 @@ struct AssistantToolChecks {
         expect((try? Receipts.read(file)) == nil, "a receipt file with 1e17 is refused")
         let bill = Data(#"{"format": "\#(BillFile.formatName)", "version": 1, "biller": "X", "date": "2026-12-09", "total": 1e17, "lines": [{"name": "A", "amount": 1e17}]}"#.utf8)
         expect((try? BillFiles.read(bill)) == nil, "a bill file with 1e17 is refused")
+    }
+}
+
+extension AssistantToolChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("everyToolHonoursItsSwitch", { AssistantToolChecks().everyToolHonoursItsSwitch() }),
+            ("readOnlyToolsChangeNothing", { AssistantToolChecks().readOnlyToolsChangeNothing() }),
+            ("noBalanceWithReadingOff", { AssistantToolChecks().noBalanceWithReadingOff() }),
+            ("refusalsChangeNothing", { AssistantToolChecks().refusalsChangeNothing() }),
+            ("sameCallTwiceIsSafe", { AssistantToolChecks().sameCallTwiceIsSafe() }),
+            ("undoTakesBackARunOfChanges", { AssistantToolChecks().undoTakesBackARunOfChanges() }),
+            ("amountsAreDollarsToTheCent", { AssistantToolChecks().amountsAreDollarsToTheCent() }),
+            ("addBillHoldsBackThePaymentWithReadingOff", { AssistantToolChecks().addBillHoldsBackThePaymentWithReadingOff() }),
+            ("payrollRRSPIsMarkedWithThePay", { AssistantToolChecks().payrollRRSPIsMarkedWithThePay() }),
+            ("archivedCategoriesAreNotFound", { AssistantToolChecks().archivedCategoriesAreNotFound() }),
+            ("negativePayLineIsOneTimePay", { AssistantToolChecks().negativePayLineIsOneTimePay() }),
+            ("negativePayLineIsTaxedOnItsGross", { AssistantToolChecks().negativePayLineIsTaxedOnItsGross() }),
+            ("negativePayLineRefiledKeepsSalary", { AssistantToolChecks().negativePayLineRefiledKeepsSalary() }),
+            ("negativePayLineRRSPRatesFromItsGross", { AssistantToolChecks().negativePayLineRRSPRatesFromItsGross() }),
+            ("cancellingOneTimePayKeepsRRSPRates", { AssistantToolChecks().cancellingOneTimePayKeepsRRSPRates() }),
+            ("negativePayLineCountsInProjectedGross", { AssistantToolChecks().negativePayLineCountsInProjectedGross() }),
+            ("negativeNetPayIsRefused", { AssistantToolChecks().negativeNetPayIsRefused() }),
+            ("correctionOnlyPayStatementIsRefused", { AssistantToolChecks().correctionOnlyPayStatementIsRefused() }),
+            ("impossibleDatesAreRefused", { AssistantToolChecks().impossibleDatesAreRefused() }),
+            ("hugeAmountsAreRefused", { AssistantToolChecks().hugeAmountsAreRefused() }),
+        ]
     }
 }

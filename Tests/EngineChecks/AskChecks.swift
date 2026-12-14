@@ -34,6 +34,7 @@ struct AskChecks {
                                                 ("set_balance", ["account": d.accounts[0].name, "balance": 1]),
                                                 ("add_scheduled_item", ["name": "Nothing"]),
                                                 ("edit_scheduled_item", ["name": "Nothing"]),
+                                                ("record_raise", ["gross": 1]),
                                                 ("record_transaction", ["amount": 1.0]),
                                                 ("close_budget_month", [:]),
                                                 ("edit_transaction", ["payee": "Nothing"]),
@@ -134,5 +135,16 @@ struct AskChecks {
                && AssistantAsking.Outcome.declinedLately.note.contains("Not now"), notes)
         let told = String(data: AssistantRelay.listAnswer(), encoding: .utf8) ?? ""
         expect(told.contains("asking the user") && told.contains("asks the user in its own window"), "the instructions and tools say the app asks")
+    }
+}
+
+extension AskChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("switches", { AskChecks().switches() }),
+            ("refusalSaysWhich", { AskChecks().refusalSaysWhich() }),
+            ("asking", { AskChecks().asking() }),
+            ("wording", { AskChecks().wording() }),
+        ]
     }
 }

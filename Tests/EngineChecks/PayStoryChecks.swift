@@ -278,3 +278,22 @@ struct PayStoryChecks {
         expect(other.rrspRoomLeft == nil && other.moreRRSPRange == other.whatIfRange, "2026's limit isn't 2027's")
     }
 }
+
+extension PayStoryChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("addsUp", { PayStoryChecks().addsUp() }),
+            ("firstPayOfTheYear", { PayStoryChecks().firstPayOfTheYear() }),
+            ("finishingPays", { PayStoryChecks().finishingPays() }),
+            ("quebecHasNoSteps", { PayStoryChecks().quebecHasNoSteps() }),
+            ("bonusInTheYear", { try PayStoryChecks().bonusInTheYear() }),
+            ("raiseOnlyWhenItsAllTheRaise", { try PayStoryChecks().raiseOnlyWhenItsAllTheRaise() }),
+            ("januaryWithoutAReset", { PayStoryChecks().januaryWithoutAReset() }),
+            ("aPauseIsntDone", { PayStoryChecks().aPauseIsntDone() }),
+            ("raiseForALaterStart", { PayStoryChecks().raiseForALaterStart() }),
+            ("secondAmountGoesOn", { PayStoryChecks().secondAmountGoesOn() }),
+            ("whatIf", { PayStoryChecks().whatIf() }),
+            ("rrspRoom", { PayStoryChecks().rrspRoom() }),
+        ]
+    }
+}

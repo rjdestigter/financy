@@ -315,3 +315,19 @@ struct StatementAccountAgreeChecks {
         expect(byAssistant(infinite.read(name: "Visa ••7788", lastDigits: "7788"), into: renumbered) == .into("Visa Infinite"))
     }
 }
+
+extension StatementAccountAgreeChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("chequingAtTwoBanks", { try StatementAccountAgreeChecks().chequingAtTwoBanks() }),
+            ("twoCards", { try StatementAccountAgreeChecks().twoCards() }),
+            ("twoAtTheSameBank", { try StatementAccountAgreeChecks().twoAtTheSameBank() }),
+            ("cardsMadeByAddAccount", { try StatementAccountAgreeChecks().cardsMadeByAddAccount() }),
+            ("numberWithSpacesOrDashes", { try StatementAccountAgreeChecks().numberWithSpacesOrDashes() }),
+            ("accountWithNoNumber", { try StatementAccountAgreeChecks().accountWithNoNumber() }),
+            ("digitsInsideANumber", { try StatementAccountAgreeChecks().digitsInsideANumber() }),
+            ("sameFourDigits", { try StatementAccountAgreeChecks().sameFourDigits() }),
+            ("digitsOverName", { try StatementAccountAgreeChecks().digitsOverName() }),
+        ]
+    }
+}

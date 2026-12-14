@@ -40,7 +40,8 @@ struct LedgerChecks {
 
         let rows = d.ledgerPast(chequing.id, from: start, through: today, showTransfers: true)
         let said = rows.map { "\($0.name): \($0.detail)" }
-        expect(said == ["First day: Groceries", "Typed in: Added by you · Home · Paid in cash", "Unfiled: Needs a category · €4.50",
+        expect(said == ["First day: Groceries", "Typed in: Added in Financy · Home · Paid in cash",
+                        "Unfiled: Needs a category · €4.50",
                         "Filed, to check: Health", "Transfer: Transfer · Matched to a scheduled item",
                         "Split: Split 5 ways: Groceries, Home, Health…", "Split, some left: Split 2 ways: Groceries, Gifts",
                         "Nothing known: ", "Last day: Groceries"], "\(said)")
@@ -56,6 +57,33 @@ struct LedgerChecks {
         expect(row("Split").lines.count == 5 && row("First day").lines.isEmpty, "lines")
         expect(row("First day").balance == 12_345 && row("Last day").balance == nil, "the bank's balance")
         expect(rows.allSatisfy { r in r.item == nil && tx.contains { $0.id == r.transactionID && $0.amount == r.amount } }, "behind each")
+    }
+
+    /// Whoever adds a transaction that isn't from a statement, Cash flow says "Added in Financy" (#329): one typed in,
+    /// one an assistant records, and one the app records on its day all read the same, never "Added by you". Every
+    /// imported row says nothing of it.
+    func addedInFinancy() throws {
+        let today = Day(2026, 12, 10)
+        var d = Demo.make(today: today)
+        d.settings.claudeActs = true
+        _ = try d.runAssistantTool("record_transaction", ["amount": 180.0, "account": "Everyday Chequing", "payee": "Plumber"],
+                                   today: today, documents: nil)
+        let chequing = account("Everyday Chequing", d)
+        guard let i = d.transactions.lastIndex(where: { $0.accountID == chequing && $0.importHash != nil && $0.date <= today }) else {
+            return expect(false, "an imported row")
+        }
+        d.transactions[i].importHash = nil
+        d.transactions[i].memo = Manual.automaticMemo
+        let rows = d.ledgerPast(chequing, from: today.adding(days: -90), through: today, showTransfers: true)
+        let plumber = rows.first { $0.name == "Plumber" }
+        expect(plumber?.detail.hasPrefix(CashFlowLedger.addedInFinancy) == true, "\(String(describing: plumber?.detail))")
+        let automatic = rows.first { $0.transactionID == d.transactions[i].id }
+        expect(automatic?.detail.hasPrefix(CashFlowLedger.addedInFinancy) == true, "automatic")
+        for r in rows {
+            let manual = d.transactions.first { $0.id == r.transactionID }?.isManual == true
+            expect(r.detail.hasPrefix(CashFlowLedger.addedInFinancy) == manual && !r.detail.contains("Added by you"),
+                   "\(r.name): \(r.detail)")
+        }
     }
 
     /// Expected rows: each with its balance, the sign turned for the account a transfer goes to, and late ones on today.
@@ -186,5 +214,19 @@ struct LedgerChecks {
         var falling = p
         falling.items = p.items.map { var it = $0; it.amount = -abs(it.amount); return it }
         expect(totals("Home", falling).growth == -home.growth, "a loss")
+    }
+}
+
+extension LedgerChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("pastRows", { LedgerChecks().pastRows() }),
+            ("aheadRows", { LedgerChecks().aheadRows() }),
+            ("skippedRows", { LedgerChecks().skippedRows() }),
+            ("billNotes", { LedgerChecks().billNotes() }),
+            ("monthTotals", { LedgerChecks().monthTotals() }),
+            ("aheadTotals", { LedgerChecks().aheadTotals() }),
+            ("addedInFinancy", { try LedgerChecks().addedInFinancy() }),
+        ]
     }
 }

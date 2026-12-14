@@ -72,6 +72,7 @@ public struct AssistantAsk: Sendable, Equatable, Identifiable {
         case "set_balance": return "set an account's balance"
         case "add_scheduled_item": return "add a scheduled payment"
         case "edit_scheduled_item": return "change something that's scheduled"
+        case "record_raise": return "record a raise"
         case "record_transaction": return "record a transaction"
         case "close_budget_month": return "close a month on your budget"
         case "update_mortgage": return "change your mortgage"

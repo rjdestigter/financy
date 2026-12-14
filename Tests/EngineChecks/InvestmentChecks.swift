@@ -475,3 +475,24 @@ struct InvestmentChecks {
         }
     }
 }
+
+extension InvestmentChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("putInAndGrowthForOneAccount", { InvestmentChecks().putInAndGrowthForOneAccount() }),
+            ("putInAndGrowthForAllAccounts", { InvestmentChecks().putInAndGrowthForAllAccounts() }),
+            ("returnsOverOneThreeFiveYearsAndAll", { InvestmentChecks().returnsOverOneThreeFiveYearsAndAll() }),
+            ("thisYearAndLastTwelveMonths", { InvestmentChecks().thisYearAndLastTwelveMonths() }),
+            ("dividendsInterestAndFeesByKind", { InvestmentChecks().dividendsInterestAndFeesByKind() }),
+            ("taxFiguresFromActivity", { InvestmentChecks().taxFiguresFromActivity() }),
+            ("contributionRoom", { InvestmentChecks().contributionRoom() }),
+            ("holdingsCombinedAcrossAccounts", { InvestmentChecks().holdingsCombinedAcrossAccounts() }),
+            ("cashNotInAHolding", { InvestmentChecks().cashNotInAHolding() }),
+            ("accountOpenLessThanAYear", { InvestmentChecks().accountOpenLessThanAYear() }),
+            ("feeRateUnderAYearIsYearly", { InvestmentChecks().feeRateUnderAYearIsYearly() }),
+            ("emptiedAccountCountsInAllAccounts", { InvestmentChecks().emptiedAccountCountsInAllAccounts() }),
+            ("closedAccountKeepsItsGrowth", { InvestmentChecks().closedAccountKeepsItsGrowth() }),
+            ("allAccountsAgreesWithTheChart", { InvestmentChecks().allAccountsAgreesWithTheChart() }),
+        ]
+    }
+}

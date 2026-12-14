@@ -43,6 +43,7 @@ struct ActChecks {
             ("add_scheduled_item", ["name": "Tenant insurance", "amount": 240.0, "account": "Everyday Chequing", "category": "Irregular › Insurance",
                                     "frequency": "yearly", "startDate": "2027-03-01"]),
             ("edit_scheduled_item", ["name": it.name, "amount": 10]),
+            ("record_raise", ["from": "2027-04-01", "gross": 4_100]),
             ("record_transaction", ["amount": 180.0, "account": "Everyday Chequing", "payee": "Plumber"]),
             ("close_budget_month", ["to": "nextMonth"]),
             ("update_mortgage", ["termName": "6-year fixed"]),
@@ -305,5 +306,20 @@ struct ActChecks {
             expect((e != nil) == Manual.canConfirm(it), it.name)
             if let e { expect(e.amount == abs(it.amount) && e.accountID == it.accountID && (e.kind == .transfer) == (it.toAccountID != nil), it.name) }
         }
+    }
+}
+
+extension ActChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("offByDefault", { try ActChecks().offByDefault() }),
+            ("markPaid", { try ActChecks().markPaid() }),
+            ("markPaidFiling", { try ActChecks().markPaidFiling() }),
+            ("markTransfer", { try ActChecks().markTransfer() }),
+            ("skip", { try ActChecks().skip() }),
+            ("categorize", { try ActChecks().categorize() }),
+            ("setBalance", { try ActChecks().setBalance() }),
+            ("listed", { ActChecks().listed() }),
+        ]
     }
 }

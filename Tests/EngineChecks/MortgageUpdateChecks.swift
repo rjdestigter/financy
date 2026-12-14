@@ -223,3 +223,24 @@ struct MortgageUpdateChecks {
         expect(read, "set_up_mortgage refuses interestRate: true")
     }
 }
+
+extension MortgageUpdateChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("renewal", { try MortgageUpdateChecks().renewal() }),
+            ("newPayment", { try MortgageUpdateChecks().newPayment() }),
+            ("extras", { try MortgageUpdateChecks().extras() }),
+            ("interestGuard", { try MortgageUpdateChecks().interestGuard() }),
+            ("undoTakesItBack", { try MortgageUpdateChecks().undoTakesItBack() }),
+            ("refusals", { try MortgageUpdateChecks().refusals() }),
+            ("unusedChange", { try MortgageUpdateChecks().unusedChange() }),
+            ("shiftedCorrection", { try MortgageUpdateChecks().shiftedCorrection() }),
+            ("sameDayChanges", { try MortgageUpdateChecks().sameDayChanges() }),
+            ("recordedPaymentSplitAgain", { try MortgageUpdateChecks().recordedPaymentSplitAgain() }),
+            ("renewalWithNewPayment", { try MortgageUpdateChecks().renewalWithNewPayment() }),
+            ("holidayShift", { try MortgageUpdateChecks().holidayShift() }),
+            ("sameBalanceTwice", { try MortgageUpdateChecks().sameBalanceTwice() }),
+            ("midMonthBalance", { try MortgageUpdateChecks().midMonthBalance() }),
+        ]
+    }
+}

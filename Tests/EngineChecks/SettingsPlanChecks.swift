@@ -34,3 +34,12 @@ struct SettingsPlanChecks {
         expect(h.data.category(h.hobbies)?.budgetKind == .dayToDay, "kept there, so Where Financy puts it can undo it")
     }
 }
+
+extension SettingsPlanChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("pastMonthsKeepTheirPlans", { SettingsPlanChecks().pastMonthsKeepTheirPlans() }),
+            ("dayToDayStaysDayToDay", { SettingsPlanChecks().dayToDayStaysDayToDay() }),
+        ]
+    }
+}

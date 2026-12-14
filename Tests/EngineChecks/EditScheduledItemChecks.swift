@@ -222,3 +222,19 @@ struct EditScheduledItemChecks {
         expect(r.banner != nil && undo.isSafe(on: d) && undo.before == before, "Undo takes it back")
     }
 }
+
+extension EditScheduledItemChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("amountFromADate", { try EditScheduledItemChecks().amountFromADate() }),
+            ("amountOutright", { try EditScheduledItemChecks().amountOutright() }),
+            ("reviewCases", { try EditScheduledItemChecks().reviewCases() }),
+            ("secondReviewCases", { try EditScheduledItemChecks().secondReviewCases() }),
+            ("pauseAndResume", { try EditScheduledItemChecks().pauseAndResume() }),
+            ("newDatesKeepWhatsPaid", { try EditScheduledItemChecks().newDatesKeepWhatsPaid() }),
+            ("otherFields", { try EditScheduledItemChecks().otherFields() }),
+            ("refusals", { try EditScheduledItemChecks().refusals() }),
+            ("undo", { try EditScheduledItemChecks().undo() }),
+        ]
+    }
+}

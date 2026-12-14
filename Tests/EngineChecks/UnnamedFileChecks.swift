@@ -128,3 +128,17 @@ struct UnnamedFileChecks {
         }
     }
 }
+
+extension UnnamedFileChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("newerDownloadAfterSetup", { try UnnamedFileChecks().newerDownloadAfterSetup() }),
+            ("twoAccountsStayApart", { try UnnamedFileChecks().twoAccountsStayApart() }),
+            ("noDaysInCommon", { try UnnamedFileChecks().noDaysInCommon() }),
+            ("besideANamedAccount", { try UnnamedFileChecks().besideANamedAccount() }),
+            ("standInAsAnImportKey", { try UnnamedFileChecks().standInAsAnImportKey() }),
+            ("emptyAccountColumn", { try UnnamedFileChecks().emptyAccountColumn() }),
+            ("partlyNamed", { try UnnamedFileChecks().partlyNamed() }),
+        ]
+    }
+}

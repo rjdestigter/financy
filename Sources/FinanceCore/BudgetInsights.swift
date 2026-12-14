@@ -345,8 +345,13 @@ extension BudgetEngine {
         for (s, amount) in plans {
             for id in s.covers {
                 plan(id, id == s.id ? amount : 0)
-                // Kept where they are: a category planned as part of another stays day to day, sharing its plan.
-                if id != s.id, let i = data.categories.firstIndex(where: { $0.id == id }) { data.categories[i].budgetKind = .dayToDay }
+                // Kept where they are: a category planned as part of another stays day to day, sharing its plan. One
+                // the app kept there from a month keeps that month, or this one if it's earlier.
+                if id != s.id, let i = data.categories.firstIndex(where: { $0.id == id }) {
+                    let since = data.categories[i].budgetKind == .dayToDay ? data.categories[i].budgetKindSince : nil
+                    data.categories[i].budgetKind = .dayToDay
+                    data.categories[i].budgetKindSince = since.map { min($0, AppData.monthKey(month)) }
+                }
             }
         }
         if let c = data.categories.first(where: { $0.name == "Cushion" && $0.parentID == nil }) {
@@ -355,6 +360,7 @@ extension BudgetEngine {
                   let i = data.categories.firstIndex(where: { $0.id == id }) {
             // Planned from `month`, the way a category added from the Budget is: months before it plan nothing (#171).
             data.categories[i].budgetKind = .dayToDay
+            data.categories[i].budgetKindSince = nil
             plan(id, cushion)
         }
     }

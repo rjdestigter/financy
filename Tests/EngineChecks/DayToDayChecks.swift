@@ -122,3 +122,14 @@ struct DayToDayChecks {
         expect(totals(later).out == base.out + c(300), "an item that starts later: \(Money.format(totals(later).out))")
     }
 }
+
+extension DayToDayChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("onlySpendingInEffectToday", { DayToDayChecks().onlySpendingInEffectToday() }),
+            ("endsOnItsLastPaymentDay", { DayToDayChecks().endsOnItsLastPaymentDay() }),
+            ("demoIsItsWeeklyEstimate", { DayToDayChecks().demoIsItsWeeklyEstimate() }),
+            ("scheduledTotalsLeaveOutEnded", { DayToDayChecks().scheduledTotalsLeaveOutEnded() }),
+        ]
+    }
+}
