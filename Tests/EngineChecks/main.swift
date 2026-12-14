@@ -844,6 +844,7 @@ run("TermBillChecks.renewalTwoWeeksEarlierKeepsLastYear") { try TermBillChecks()
 run("TermBillChecks.twoMovesDontAddATermBefore") { try TermBillChecks().twoMovesDontAddATermBefore() }
 run("TermBillChecks.paidDayByScheduledDate") { try TermBillChecks().paidDayByScheduledDate() }
 run("TermBillChecks.recordedPaymentMovesAcrossNewYear") { try TermBillChecks().recordedPaymentMovesAcrossNewYear() }
+run("TermBillChecks.misreadFarTermMovesNothing") { try TermBillChecks().misreadFarTermMovesNothing() }
 run("ScheduledItemChecks.yearlyOnceAYear") { try ScheduledItemChecks().yearlyOnceAYear() }
 run("ScheduledItemChecks.matchTextLinksTheTransaction") { try ScheduledItemChecks().matchTextLinksTheTransaction() }
 run("ScheduledItemChecks.undoRemovesIt") { try ScheduledItemChecks().undoRemovesIt() }

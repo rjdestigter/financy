@@ -345,4 +345,18 @@ struct TermBillChecks {
         let its = p.items.filter { if case .rule(let r) = $0.source { return r == id }; return false }
         expect(its.map(\.nominal) == [Day(2028, 1, 5)], "\(its.map(\.nominal))")
     }
+
+    // MARK: From the fifth review (PR 296)
+
+    /// A renewal whose term is misread as starting in the year 100000000 is filed, but moves nothing, and quickly: the
+    /// schedule stays on 15 Sep.
+    func misreadFarTermMovesNothing() throws {
+        var d = household()
+        _ = try call(&d, "set_up_biller", setUpArgs())
+        let started = Date()
+        _ = try call(&d, "add_bill", bill("2027-07-20", from: "100000000-10-01", to: "100000001-10-01", [410, 154, 90, 18])
+                        .merging(["biller": "Prairie Shield Auto"]) { a, _ in a }, today: Day(2027, 7, 25))
+        expect(insurer(d)?.schedule.recurrence == .yearly(month: 9, .day(15)), "\(String(describing: insurer(d)?.schedule.recurrence))")
+        expect(Date().timeIntervalSince(started) < 5, "quick: \(Date().timeIntervalSince(started)) s")
+    }
 }

@@ -381,7 +381,8 @@ extension AppData {
         if let k = bs.firstIndex(where: { $0.id == bill.id }) { bs[k] = bill } else { bs.append(bill) }
         rules[i].bills = bs.sorted { $0.date < $1.date }
         // Only a bill for a whole term says when terms start: one for a change part way through doesn't.
-        if let today, let from = bill.from, rules[i].bills?.last?.id == bill.id, rules[i].coversWholeTerm(bill),
+        // The term's start through `termStart`, so one misread far from the bill's date moves nothing.
+        if let today, let from = rules[i].termStart(bill.date, bill.from), rules[i].bills?.last?.id == bill.id, rules[i].coversWholeTerm(bill),
            let moved = rules[i].termSchedule(startingOn: from, calendar: BusinessCalendar(years: (from.year - 1)...(from.year + 1), settings: settings)) {
             changeSchedule(of: rule, to: moved, today: today, nearest: true)
         }
