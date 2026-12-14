@@ -267,7 +267,7 @@ public struct MortgageSplit: Hashable, Sendable {
 /// Works out the interest, principal and property tax in regular payments, the best way the data allows:
 /// 1. the bank's own numbers, from the mortgage account's balance before and after the payment (exact);
 /// 2. for payments after the last known balance, the schedule on the Mortgage screen;
-/// 3. for earlier ones, worked back from the last known balance, or from a recorded extra payment that paid it off.
+/// 3. for earlier ones, worked back from the last known balance, or from a recorded payment that paid it off.
 public struct MortgageSplitter: Sendable {
     let m: MortgageConfig
     let cal: BusinessCalendar
@@ -275,6 +275,8 @@ public struct MortgageSplitter: Sendable {
     /// What each recorded extra payment took from the account it's paid from, and when, by plan and due date: one
     /// entry for each time it went through, so one paid in parts lowers what's owed from each part's day.
     let paidExtras: [ExtraDue: [Paid]]
+    /// Each recorded regular payment: when it was due, and what it took and when.
+    let paidRegular: [(nominal: Day, paid: Paid)]
     let projection: MortgageProjection
     var rows: [MortgageRow] { projection.rows }
 
@@ -293,6 +295,10 @@ public struct MortgageSplitter: Sendable {
             paid[ExtraDue(plan: plan, nominal: nominal), default: []].append(Paid(amount: -t.amount, date: t.date))
         }
         paidExtras = paid
+        paidRegular = transactions.compactMap { t in
+            guard t.accountID == m.payFromAccountID, t.ruleID == m.paymentRuleID, let nominal = t.fulfills, t.amount < 0 else { return nil }
+            return (nominal, Paid(amount: -t.amount, date: t.date))
+        }
         let years = max(1, m.balanceDate.year.distance(to: (through ?? m.balanceDate).year) + 1)
         projection = MortgageEngine.project(m, calendar: calendar, maxYears: min(years, 30))
     }
@@ -310,7 +316,7 @@ public struct MortgageSplitter: Sendable {
 
     /// The payment due on `nominal`, of `amount` (what actually went through), paid on `paid`. With two due that date,
     /// `turn` says which: the interest since the payment before is all in the first. Nil when nothing says what was owed:
-    /// before an unrecorded extra payment that paid it off.
+    /// before an unrecorded payment that paid it off.
     public func split(nominal: Day, turn: Int = 1, amount: Cents, paid: Day? = nil) -> MortgageSplit? {
         let day = actual(nominal)
         let tax = min(max(m.payment(on: day)?.taxPortion ?? 0, 0), amount)
@@ -359,6 +365,7 @@ public struct MortgageSplitter: Sendable {
         func extrasIn(after a: Day, through b: Day) -> [Extra] { extras.filter { $0.day > a && $0.day <= b } }
         func total(_ ex: [Extra]) -> Double { Double(ex.reduce(0) { $0 + $1.amount }) }
         var after = Double(m.balance) + total(extrasIn(after: regular[i], through: m.balanceDate))
+        var took: [Day: Cents] = [:]
         if m.balance == 0, extras.contains(where: { $0.day >= day }) {
             // Nothing owed after an extra payment that paid it off says nothing of what was owed before: start from what
             // the latest recorded one took, on the day it went through, the interest since the last regular payment in it.
@@ -372,12 +379,20 @@ public struct MortgageSplitter: Sendable {
             after = (Double(paid.amount) + total(between) + rate * weighted) / (1 + rate * Double(regular[last].days(until: paid.date)))
             extras.removeAll { $0.day > regular[last] }
             i = last
+        } else if m.balance == 0 {
+            // Paid off by a regular payment: the payments due after it never went through. Start from nothing owed after
+            // the last one recorded by the balance date, at what it took (the last is often smaller).
+            guard let payoff = paidRegular.filter({ $0.paid.date <= m.balanceDate }).max(by: { $0.paid.date < $1.paid.date }),
+                  let last = regular.lastIndex(of: actual(payoff.nominal)), regular[last] >= day else { return nil }
+            after = 0
+            i = last
+            took[regular[last]] = payoff.paid.amount
         }
         var later = max(0, dueThatDate - turn)
         while i >= 0 {
             let d = regular[i], start = i > 0 ? regular[i - 1] : d.adding(months: -1)
             let ex = extrasIn(after: start, through: d)
-            let pay = Double(d == day ? amount : m.payment(on: d)?.amount ?? 0)
+            let pay = Double(d == day ? amount : took[d] ?? m.payment(on: d)?.amount ?? 0)
             let t = Double(d == day ? tax : m.payment(on: d)?.taxPortion ?? 0)
             let days = Double(start.days(until: d))
             let weighted = ex.reduce(0.0) { $0 + Double($1.amount) * Double(start.days(until: $1.day)) }
