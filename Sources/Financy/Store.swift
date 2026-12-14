@@ -836,7 +836,7 @@ extension Store {
     /// Plans the check-in's extra as a transfer today, with Undo, which also brings the check-in back.
     func moveExtra(_ c: PaydayCheckIn, to: Account) {
         let before = data, handled = checkInHandled
-        data.planExtraMove(c.extra, from: c.account.id, to: to.id, today: today)
+        data.planExtraMove(c.extra, from: c.account.id, to: to.id, on: c.moveDay(to))
         checkInHandled = c.payday
         notify(c.movedBanner(to), undoingTo: before) { [weak self] in self?.checkInHandled = handled }
     }

@@ -48,7 +48,7 @@ struct PaydayCheckInChecks {
         guard let c = checkIn(d, payday) else { return expect(false, "no check-in") }
         let to = c.choices[0]
         let before = ProjectionEngine.project(d, today: payday)
-        d.planExtraMove(c.extra, from: c.account.id, to: to.id, today: payday)
+        d.planExtraMove(c.extra, from: c.account.id, to: to.id, on: payday)
         let after = ProjectionEngine.project(d, today: payday)
         let end = payday.adding(days: d.settings.lookAheadDays)
         let b = before.daily[c.account.id]!.filter { $0.day >= payday && $0.day <= end }
@@ -92,6 +92,62 @@ struct PaydayCheckInChecks {
         let line = checkIn(r, Day(2026, 12, 12))?.inLine
         expect(line == "In: $1,180 from \(rule.name), yesterday.", "\(String(describing: line))")
     }
+    /// A payday is its scheduled date: an early deposit, a pay recorded beside one that isn't, a forecast shorter than
+    /// the look-ahead, and a balance set on the day of the move.
+    func edges() {
+        let d = Demo.make(today: written)
+        guard let c = checkIn(d, payday) else { return expect(false, "no check-in") }
+        // In a day early, for the 11th: still the 11th's check-in, and done once that's handled.
+        var early = d
+        let rule = early.rules.first { $0.name == c.pays[0].name && $0.direction == .income }!
+        early.transactions.append(Transaction(accountID: c.account.id, date: Day(2026, 12, 10), payee: "Made-up deposit",
+                                              amount: 118_000, categoryID: rule.categoryID, ruleID: rule.id, fulfills: payday))
+        let e = checkIn(early, Day(2026, 12, 12))
+        expect(e?.payday == payday && e?.inLine == "In: $1,180 from \(rule.name), on Thu Dec 10.", "\(String(describing: e?.inLine))")
+        expect(checkIn(early, Day(2026, 12, 12), handled: payday) == nil)
+        // One pay recorded and one not: only the second is "about", and only it is missing.
+        var mixed = c
+        var other = c.pays[0]
+        other.name = "Made-up bonus"; other.amount = 20_000; other.isRecorded = true
+        mixed.pays = [other, c.pays[0]]
+        let pay = Money.format(c.pays[0].amount, decimals: false)
+        expect(mixed.inLine == "In: $200 from Made-up bonus and about \(pay) from \(c.pays[0].name). "
+               + "The pay from \(c.pays[0].name) isn't in your transactions yet.", mixed.inLine)
+        // Looking further ahead than the forecast reaches: nothing is called extra.
+        var short = d
+        short.settings.projectionMonths = 3
+        short.settings.lookAheadDays = 180
+        expect(ProjectionEngine.project(short, today: payday).through < payday.adding(days: 180))
+        expect(checkIn(short, payday) == nil)
+        // Pay recorded and Chequing's balance set today: the move goes on tomorrow, so the forecast still counts it.
+        var set = d
+        set.transactions.append(Transaction(accountID: c.account.id, date: payday, payee: "Made-up deposit", amount: c.pays[0].amount,
+                                            categoryID: rule.categoryID, ruleID: rule.id, fulfills: payday))
+        let i = set.accounts.firstIndex { $0.id == c.account.id }!
+        set.accounts[i].balance = 500_000
+        set.accounts[i].balanceDate = payday
+        guard let s = checkIn(set, payday) else { return expect(false, "no check-in with today's balance") }
+        let to = s.choices[0], tomorrow = payday.adding(days: 1)
+        expect(s.moveDay(to) == tomorrow && s.movedBanner(to).contains("to \(to.name) on Sat Dec 12."), s.movedBanner(to))
+        let before = ProjectionEngine.project(set, today: payday)
+        set.planExtraMove(s.extra, from: s.account.id, to: to.id, on: s.moveDay(to))
+        let after = ProjectionEngine.project(set, today: payday)
+        expect(before.balance(s.account.id, on: tomorrow)! - after.balance(s.account.id, on: tomorrow)! == s.extra)
+    }
+
+    /// As the days pass with nothing imported, the check-in's payday never goes back, and is never older than the
+    /// forecast's matching window.
+    func neverGoesBack() {
+        let d = Demo.make(today: written)
+        var last: Day?
+        for day in (0..<60).map({ written.adding(days: $0) }) {
+            guard let c = checkIn(d, day) else { continue }
+            expect(last.map { c.payday >= $0 } ?? true, "\(day): \(c.payday) after \(String(describing: last))")
+            expect(c.payday >= day.adding(days: -ProjectionEngine.matchWindowDays), "\(day): \(c.payday)")
+            last = c.payday
+        }
+        expect(last != nil)
+    }
 }
 
 extension PaydayCheckInChecks: CheckList {
@@ -102,6 +158,8 @@ extension PaydayCheckInChecks: CheckList {
             ("movingKeepsTheFloor", { PaydayCheckInChecks().movingKeepsTheFloor() }),
             ("skipped", { PaydayCheckInChecks().skipped() }),
             ("wording", { PaydayCheckInChecks().wording() }),
+            ("edges", { PaydayCheckInChecks().edges() }),
+            ("neverGoesBack", { PaydayCheckInChecks().neverGoesBack() }),
         ]
     }
 }

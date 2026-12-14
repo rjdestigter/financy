@@ -8,6 +8,8 @@ public struct PaydayCheckIn: Sendable {
         public var name: String
         public var amount: Cents
         public var isRecorded: Bool
+        /// The day it reached the account, or is forecast to.
+        public var landed: Day
     }
 
     /// What's extra is shown in whole tens of dollars, and not at all below this much.
@@ -15,7 +17,7 @@ public struct PaydayCheckIn: Sendable {
     public static let smallestExtra: Cents = 5_000
 
     public var today: Day
-    /// The day the pays landed (or are due, today).
+    /// The pays' day on the schedule, before any weekend shift: the check-in is done once per payday.
     public var payday: Day
     public var pays: [Pay]
     public var account: Account
@@ -41,7 +43,8 @@ public struct PaydayCheckIn: Sendable {
         let landed = pays.list.reduce(0) { $0 + $1.amount }
         let keep = max(account.lowBalanceAlert ?? 0, 0)
         let window = today.adding(days: data.settings.lookAheadDays)
-        guard let low = p.lowest(account.id, from: today, through: window) else { return nil }
+        // A forecast shorter than the look-ahead can't show a bill near its end, so nothing is called extra.
+        guard p.through >= window, let low = p.lowest(account.id, from: today, through: window) else { return nil }
         let extra = min(low.balance - keep, landed) / roundTo * roundTo
         let choices = data.extraChoices(from: account.id)
         guard extra >= smallestExtra, !choices.isEmpty else { return nil }
@@ -60,37 +63,45 @@ public struct PaydayCheckIn: Sendable {
                              choices: choices)
     }
 
-    /// The latest day on or before today that a pay from the schedule landed in the account, or was due and isn't
-    /// recorded yet, and each pay that day.
+    /// The latest payday whose pays landed in the account, or are due and aren't recorded yet, within the forecast's
+    /// matching window, and each pay that day. Paydays are scheduled dates, so a weekend shift or a late import keeps one.
     static func latestPays(_ data: AppData, projection p: Projection, account: UUID, today: Day) -> (day: Day?, list: [Pay]) {
         let income = Set(data.categories.filter(\.isIncome).map(\.id))
         let payRules = Dictionary(data.rules.filter { $0.direction == .income }.map { ($0.id, $0) }) { a, _ in a }
         let recorded = data.transactions.filter { t in
             t.accountID == account && t.date <= today && t.amount >= BudgetEngine.smallestPay && !t.isTransfer
                 && t.ruleID.map { payRules[$0] != nil } == true
+        }.map { t in
+            (day: t.fulfills ?? t.date, pay: Pay(name: t.ruleID.flatMap { payRules[$0]?.name } ?? t.payee, amount: t.amount,
+                                                 isRecorded: true, landed: t.date))
         }
         let due = p.items.filter { it in
             it.accountID == account && it.date == today && it.amount >= BudgetEngine.smallestPay && !it.isTransfer
                 && it.categoryID.map(income.contains) == true
-        }
-        // A late pay is forecast for today every day until it's recorded: its own date keeps it one payday.
-        func payday(_ it: ProjectedItem) -> Day { it.isLate ? it.nominal : it.date }
-        guard let day = (recorded.map(\.date) + due.map(payday)).max() else { return (nil, []) }
-        let list = recorded.filter { $0.date == day }.map { t in
-            Pay(name: t.ruleID.flatMap { payRules[$0]?.name } ?? t.payee, amount: t.amount, isRecorded: true)
-        } + due.filter { payday($0) == day }.map { Pay(name: $0.name, amount: $0.amount, isRecorded: false) }
-        return (day, list)
+        }.map { it in (day: it.nominal, pay: Pay(name: it.name, amount: it.amount, isRecorded: false, landed: it.date)) }
+        // An unrecorded pay leaves the forecast after the matching window, so older paydays are left alone too.
+        let since = today.adding(days: -ProjectionEngine.matchWindowDays)
+        let pays = (recorded + due).filter { $0.day >= since }
+        guard let day = pays.map(\.day).max() else { return (nil, []) }
+        return (day, pays.filter { $0.day == day }.map(\.pay))
     }
 
     // MARK: Words
 
     /// "In: $2,450 from Acme Payroll, today." or "In: about $2,450 from Acme Payroll. It isn't in your transactions yet."
     public var inLine: String {
-        let recorded = pays.allSatisfy(\.isRecorded)
-        let parts = pays.map { "\(recorded ? "" : "about ")\(Money.format($0.amount, decimals: false)) from \($0.name)" }
-        let list = parts.count == 1 ? parts[0] : parts.dropLast().joined(separator: ", ") + " and " + parts.last!
-        guard recorded else { return "In: \(list). It isn't in your transactions yet." }
-        return "In: \(list), \(PaydayCheckIn.when(payday, today: today))."
+        let list = PaydayCheckIn.list(pays.map { p in
+            "\(p.isRecorded ? "" : "about ")\(Money.format(p.amount, decimals: false)) from \(p.name)"
+        })
+        let missing = pays.filter { !$0.isRecorded }
+        if missing.isEmpty, let landed = pays.map(\.landed).max() {
+            return "In: \(list), \(PaydayCheckIn.when(landed, today: today))."
+        }
+        if missing.count == pays.count {
+            return "In: \(list). \(pays.count == 1 ? "It isn't" : "They aren't") in your transactions yet."
+        }
+        let names = PaydayCheckIn.list(missing.map(\.name))
+        return "In: \(list). The pay from \(names) \(missing.count == 1 ? "isn't" : "aren't") in your transactions yet."
     }
 
     /// "Out before your next pay on Fri Dec 28: $1,310. Rent $1,100, Hydro $130 and 2 more."
@@ -106,7 +117,9 @@ public struct PaydayCheckIn: Sendable {
 
     public var savingsLine: String? { toSavings > 0 ? "Going to savings: \(Money.format(toSavings, decimals: false))." : nil }
 
-    public var spendingLine: String? { forSpending.flatMap { $0 <= 0 ? nil : $0 }.map { "For day-to-day spending: \(Money.format($0, decimals: false))." } }
+    public var spendingLine: String? {
+        forSpending.flatMap { $0 <= 0 ? nil : $0 }.map { "For day-to-day spending: \(Money.format($0, decimals: false))." }
+    }
 
     public var question: String { "\(Money.format(extra, decimals: false)) is extra. Where should it go?" }
 
@@ -118,9 +131,21 @@ public struct PaydayCheckIn: Sendable {
     public func moveTitle(_ to: Account) -> String { "Move to \(to.name)" }
     public var leaveTitle: String { "Leave it in \(account.name)" }
     public func movedBanner(_ to: Account) -> String {
-        "Planned: \(Money.format(extra, decimals: false)) to \(to.name) today. Make the same transfer at your bank."
+        let day = moveDay(to)
+        let when = day == today ? "today" : "on \(day.short)"
+        return "Planned: \(Money.format(extra, decimals: false)) to \(to.name) \(when). Make the same transfer at your bank."
+    }
+
+    /// The day the move goes on the schedule: today, or the day after either account's balance was last set, since
+    /// a balance already counts everything up to its date.
+    public func moveDay(_ to: Account) -> Day {
+        max(today, account.balanceDate.adding(days: 1), to.balanceDate.adding(days: 1))
     }
     public var leftBanner: String { "The \(Money.format(extra, decimals: false)) stays in \(account.name)." }
+
+    static func list(_ parts: [String]) -> String {
+        parts.count < 2 ? parts.joined() : parts.dropLast().joined(separator: ", ") + " and " + parts.last!
+    }
 
     static func when(_ d: Day, today: Day) -> String {
         switch d.days(until: today) {
@@ -143,16 +168,17 @@ extension AppData {
         let sent = Set(rules.filter { $0.isActive && $0.accountID == account }.compactMap(\.toAccountID))
         return accounts.filter { ($0.kind == .savings || $0.kind == .investment) && $0.registration == nil && $0.id != account }
             .sorted { a, b in
-                (a.kind == .savings ? 0 : 1, sent.contains(a.id) ? 0 : 1, a.name) < (b.kind == .savings ? 0 : 1, sent.contains(b.id) ? 0 : 1, b.name)
+                let rank = { (x: Account) in (x.kind == .savings ? 0 : 1, sent.contains(x.id) ? 0 : 1) }
+                return rank(a) != rank(b) ? rank(a) < rank(b) : a.name < b.name
             }
     }
 
-    /// Plans moving what's extra today, as a one-time transfer on the schedule. Returns the new item's id.
+    /// Plans moving what's extra as a one-time transfer on the schedule, on `day`. Returns the new item's id.
     @discardableResult
-    public mutating func planExtraMove(_ amount: Cents, from: UUID, to: UUID, today: Day) -> UUID {
+    public mutating func planExtraMove(_ amount: Cents, from: UUID, to: UUID, on day: Day) -> UUID {
         let name = "Extra to \(account(to)?.name ?? "savings")"
         let rule = RecurringRule(name: name, direction: .transfer, amount: .fixed(amount),
-                                 schedule: Schedule(.once(today), start: today), accountID: from, toAccountID: to)
+                                 schedule: Schedule(.once(day), start: day), accountID: from, toAccountID: to)
         rules.append(rule)
         return rule.id
     }
