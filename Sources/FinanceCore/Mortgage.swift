@@ -90,6 +90,19 @@ public struct MortgageConfig: Codable, Hashable, Sendable {
 
     public var effectiveAnnualRate: Double { pow(1 + dailyRate, Double(daysPerYear)) - 1 }
 
+    /// The interest owed on `balanceDate` since the last regular payment, in cents: on the balance and the extra payments
+    /// since, which paid principal only, for each day before them. None before the first regular payment.
+    public func interestOwedAtBalance(calendar: BusinessCalendar) -> Double {
+        let b = balanceDate
+        let paid = paymentSchedule.occurrences(from: b.adding(months: -Self.nextPaymentMonths), through: b, calendar: calendar)
+        guard let r = paid.map(\.actual).max(), r < b else { return 0 }
+        let extraDays = extras.filter(\.enabled).flatMap { p in
+            p.schedule.occurrences(from: r.adding(days: 1), through: b, calendar: calendar)
+                .map { Double(p.amount.amount(on: $0.nominal)) * Double(r.days(until: $0.actual)) }
+        }
+        return dailyRate * (Double(balance) * Double(r.days(until: b)) + extraDays.reduce(0, +))
+    }
+
     public func payment(on d: Day) -> PaymentChange? {
         payments.sorted { $0.from < $1.from }.last { $0.from <= d } ?? payments.first
     }
@@ -161,7 +174,7 @@ public enum MortgageEngine {
         events.sort { ($0.day, $0.kind.order) < ($1.day, $1.kind.order) }
 
         var bal = Double(m.balance)            // cents, as Double for accrual
-        var accrued = 0.0
+        var accrued = m.interestOwedAtBalance(calendar: calendar)
         var last = m.balanceDate
         var rows: [MortgageRow] = []
         var totalInterest = 0
