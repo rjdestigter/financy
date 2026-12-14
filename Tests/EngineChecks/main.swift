@@ -550,6 +550,7 @@ run("WealthsimpleSyncChecks.tfsaInAndOut") { WealthsimpleSyncChecks().tfsaInAndO
 run("WealthsimpleSyncChecks.rrspByCalendarYear") { try WealthsimpleSyncChecks().rrspByCalendarYear() }
 run("WealthsimpleSyncChecks.lastYearUpdatesUntilApril") { WealthsimpleSyncChecks().lastYearUpdatesUntilApril() }
 run("WealthsimpleSyncChecks.closedAccountStillCounts") { WealthsimpleSyncChecks().closedAccountStillCounts() }
+run("WealthsimpleSyncChecks.seenAccountsAreOptional") { try WealthsimpleSyncChecks().seenAccountsAreOptional() }
 run("WealthsimpleSyncChecks.closedEmployerRRSPIsThroughPayroll") { WealthsimpleSyncChecks().closedEmployerRRSPIsThroughPayroll() }
 run("WealthsimpleSyncChecks.cardInCreditKeepsItsSign") { WealthsimpleSyncChecks().cardInCreditKeepsItsSign() }
 run("WealthsimpleSyncChecks.pendingDoesntCountYet") { WealthsimpleSyncChecks().pendingDoesntCountYet() }
@@ -667,6 +668,8 @@ run("BudgetPlanChecks.closing") { BudgetPlanChecks().closing() }
 run("BudgetPlanChecks.pots") { BudgetPlanChecks().pots() }
 run("BudgetPlanChecks.planning") { BudgetPlanChecks().planning() }
 run("BudgetPlanChecks.fromHistory") { BudgetPlanChecks().fromHistory() }
+run("BudgetPlanChecks.firstFullMonth") { BudgetPlanChecks().firstFullMonth() }
+run("BudgetPlanChecks.firstFullMonthRule") { BudgetPlanChecks().firstFullMonthRule() }
 run("BudgetPlanChecks.planningAMonthAhead") { BudgetPlanChecks().planningAMonthAhead() }
 run("BudgetPlanChecks.datedPlans") { BudgetPlanChecks().datedPlans() }
 run("BudgetPlanChecks.potFunding") { BudgetPlanChecks().potFunding() }
@@ -835,7 +838,11 @@ run("ClosedMonthChecks.mergingKeepsEachMonthsTotal") { ClosedMonthChecks().mergi
 run("ClosedMonthChecks.kindOnThatMonthsPlan") { ClosedMonthChecks().kindOnThatMonthsPlan() }
 run("ClosedMonthChecks.keptPlacementUndone") { ClosedMonthChecks().keptPlacementUndone() }
 run("ClosedMonthChecks.planFromALaterMonth") { ClosedMonthChecks().planFromALaterMonth() }
-run("ClosedMonthChecks.knownDifferenceLaterPlanThenLower") { ClosedMonthChecks().knownDifferenceLaterPlanThenLower() }
+run("ClosedMonthChecks.laterPlanThenLowerKeepsClosedMonths") { ClosedMonthChecks().laterPlanThenLowerKeepsClosedMonths() }
+run("ClosedMonthChecks.keptPlacementWithoutItsMonth") { try ClosedMonthChecks().keptPlacementWithoutItsMonth() }
+run("ClosedMonthChecks.earlierLowerPlanKeepsFromThen") { ClosedMonthChecks().earlierLowerPlanKeepsFromThen() }
+run("ClosedMonthChecks.buildYourBudgetKeepsTheStartMonth") { ClosedMonthChecks().buildYourBudgetKeepsTheStartMonth() }
+run("ClosedMonthChecks.movedYourselfCoversEveryMonth") { ClosedMonthChecks().movedYourselfCoversEveryMonth() }
 run("ClosedMonthChecks.buildPlansWithANewCushion") { ClosedMonthChecks().buildPlansWithANewCushion() }
 run("StatementAccountAgreeChecks.chequingAtTwoBanks") { try StatementAccountAgreeChecks().chequingAtTwoBanks() }
 run("StatementAccountAgreeChecks.twoCards") { try StatementAccountAgreeChecks().twoCards() }
@@ -907,6 +914,11 @@ run("RecordTransactionChecks.againForASecond") { try RecordTransactionChecks().a
 run("RecordTransactionChecks.undoTakesItBack") { try RecordTransactionChecks().undoTakesItBack() }
 run("RecordTransactionChecks.payStatementSplit") { try RecordTransactionChecks().payStatementSplit() }
 run("RecordTransactionChecks.refusals") { RecordTransactionChecks().refusals() }
+run("ManageCategoryChecks.adds") { try ManageCategoryChecks().adds() }
+run("ManageCategoryChecks.renames") { try ManageCategoryChecks().renames() }
+run("ManageCategoryChecks.moves") { try ManageCategoryChecks().moves() }
+run("ManageCategoryChecks.undoTakesItBack") { try ManageCategoryChecks().undoTakesItBack() }
+run("ManageCategoryChecks.refusals") { try ManageCategoryChecks().refusals() }
 run("AssistantCloseChecks.listsChoicesWithoutTo") { AssistantCloseChecks().listsChoicesWithoutTo() }
 run("AssistantCloseChecks.leftoverToNextMonth") { try AssistantCloseChecks().leftoverToNextMonth() }
 run("AssistantCloseChecks.leftoverToPot") { try AssistantCloseChecks().leftoverToPot() }
