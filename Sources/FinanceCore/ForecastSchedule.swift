@@ -195,13 +195,7 @@ enum MortgageForecast {
         for plan in m.extras where plan.enabled {
             for o in plan.schedule.occurrences(from: lookBack, through: through, calendar: cal) {
                 if let saleDate, o.actual >= saleDate { break }
-                var amount = plan.amount.amount(on: o.nominal)
-                if let paidOff, o.actual >= paidOff {
-                    guard o.actual == paidOff,
-                          let row = mp.rows.first(where: { $0.date == o.actual && $0.kind == .extra && $0.planName == plan.name })
-                    else { continue }
-                    amount = row.payment
-                }
+                guard let amount = mp.extraPayment(plan, for: o) else { continue }
                 s.add(.mortgageExtra(plan.id), key: plan.id, o: o, name: "Extra mortgage payment", detail: plan.name,
                       account: m.payFromAccountID, amount: -amount, to: m.accountID,
                       category: data.categoryID(role: .extraMortgage), estimate: false, transfer: true)

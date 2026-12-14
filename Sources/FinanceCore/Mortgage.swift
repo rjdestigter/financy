@@ -160,6 +160,14 @@ public struct MortgageProjection: Sendable {
         guard o.actual == payoffDate else { return nil }
         return rows.filter { $0.kind == .regular && $0.nominal == o.nominal }.dropFirst(o.turn - 1).first?.payment
     }
+
+    /// What leaves the bank for `plan`'s extra payment `o`: its planned amount until it's paid off, its own row in the
+    /// schedule on the payoff day, and nil once there's nothing left to pay.
+    public func extraPayment(_ plan: ExtraPaymentPlan, for o: Occurrence) -> Cents? {
+        guard let payoffDate, o.actual >= payoffDate else { return plan.amount.amount(on: o.nominal) }
+        guard o.actual == payoffDate else { return nil }
+        return rows.first { $0.date == o.actual && $0.kind == .extra && $0.planName == plan.name }?.payment
+    }
 }
 
 public enum MortgageEngine {
@@ -530,7 +538,7 @@ extension AppData {
         }
     }
 
-    /// The regular mortgage payments due between these days, by category (interest, principal, property tax).
+    /// The mortgage payments due between these days, by category: interest, principal, property tax and extra payments.
     public func mortgagePlan(from first: Day, through last: Day) -> [UUID: Cents] {
         guard let m = mortgage else { return [:] }
         let cal = BusinessCalendar(years: (min(first.year, m.balanceDate.year) - 1)...(last.year + 1), settings: settings)
@@ -551,13 +559,25 @@ extension AppData {
                 if let c = l.categoryID ?? categoryID(role: .mortgage) { out[c, default: 0] += l.amount }
             }
         }
+        // Extra payments: what a recorded one took, in the month it went through, as its spending counts; and what the
+        // forecast takes for each one it still has to come, by the forecast's own test of which are paid.
+        if let extra = categoryID(role: .extraMortgage) {
+            // A recorded one went through, whatever's happened to its schedule since: turned off or deleted.
+            for p in splitter.paidExtras.values.joined() where p.date >= first && p.date <= last { out[extra, default: 0] += p.amount }
+            let taken = TakenOccurrences(transactions)
+            for plan in m.extras where plan.enabled {
+                for o in plan.schedule.occurrences(from: first, through: last, calendar: cal) where !taken.contains(plan.id, o) {
+                    if let amount = splitter.projection.extraPayment(plan, for: o) { out[extra, default: 0] += amount }
+                }
+            }
+        }
         return out
     }
 
-    /// Categories planned from the mortgage schedule rather than a budget.
+    /// Categories planned from the mortgage schedule rather than a budget: the regular payment's parts and extra payments.
     public var mortgageCategories: Set<UUID> {
         guard mortgage != nil else { return [] }
         let c = mortgageSplitCategories
-        return Set([c.interest, c.principal, c.tax].compactMap { $0 })
+        return Set([c.interest, c.principal, c.tax, categoryID(role: .extraMortgage)].compactMap { $0 })
     }
 }
