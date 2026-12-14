@@ -831,6 +831,7 @@ extension Store {
 
     /// Takes transactions off the To review queue as chosen, and says so with Undo.
     func review(_ ids: Set<UUID>, as choice: ReviewChoice) {
+        if choice == .splitWithReceipt { return splitWithReceipts(ids) }
         let before = data
         let payee = ids.count == 1 ? data.transactions.first { ids.contains($0.id) }?.payee : nil
         let (count, learned) = data.review(ids, as: choice, learning: learnsRules)
@@ -842,8 +843,17 @@ extension Store {
             text = "Filed \(what) as \(data.category(id)?.name ?? "that category")." + learnedNote(learned, payee: count == 1 ? payee : nil)
         case .transfer: text = "Filed \(what) as \(count == 1 ? "a transfer" : "transfers") between your accounts."
         case .leaveAsIs: text = "Left \(what) without a category. \(count == 1 ? "It's" : "They're") off the list to review."
+        case .splitWithReceipt: return
         }
         notify(text, undoingTo: before)
+    }
+
+    /// Splits these queue rows by their receipts, and says so with Undo, which puts the receipts back to waiting too.
+    /// Rows without a receipt are left as they are; with none at all, nothing happens.
+    func splitWithReceipts(_ ids: Set<UUID>) {
+        let before = data
+        guard let summary = data.splitWithReceipts(ids) else { return }
+        notify(summary.banner, undoingTo: before)
     }
 
     func openCategories(_ id: UUID? = nil) {
