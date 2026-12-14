@@ -135,6 +135,69 @@ struct PaydayCheckInChecks {
         expect(before.balance(s.account.id, on: tomorrow)! - after.balance(s.account.id, on: tomorrow)! == s.extra)
     }
 
+    /// Chequing's balance set on payday, before the pay is imported: the balance counts the pay, and the check-in
+    /// still finds it on the schedule. The day after, it's still that payday; a skipped pay has none (#408).
+    func balanceSetBeforeImport() {
+        let d = Self.withoutCardPayments(Demo.make(today: written))
+        guard let c = checkIn(d, payday) else { return expect(false, "no check-in") }
+        for day in [payday, payday.adding(days: 1)] {
+            guard let s = checkIn(Self.balanceSet(d, c.account.id, on: day), day) else { return expect(false, "none on \(day)") }
+            expect(s.payday == payday && s.pays.count == 1 && s.pays[0].amount == c.pays[0].amount && !s.pays[0].isRecorded
+                   && s.pays[0].landed == payday, "\(day): \(s.pays)")
+            expect(s.extra == c.extra && s.extra == 118_000, "\(day): \(s.extra)")
+        }
+        // The pay recorded too: counted once.
+        var both = Self.balanceSet(d, c.account.id, on: payday)
+        let rule = both.rules.first { $0.name == c.pays[0].name && $0.direction == .income }!
+        both.transactions.append(Transaction(accountID: c.account.id, date: payday, payee: "Made-up deposit",
+                                             amount: c.pays[0].amount, categoryID: rule.categoryID, ruleID: rule.id, fulfills: payday))
+        expect(checkIn(both, payday)?.pays.map(\.isRecorded) == [true], "\(String(describing: checkIn(both, payday)?.pays))")
+        // Skipped, then the balance set: no pay that day.
+        var skip = d
+        Manual.skip(rule: rule.id, nominal: payday, in: &skip)
+        expect(checkIn(Self.balanceSet(skip, c.account.id, on: payday), payday)?.payday != payday)
+        // A balance set ahead of today doesn't bring a pay that hasn't come yet.
+        expect(checkIn(Self.balanceSet(d, c.account.id, on: payday), payday.adding(days: -1))?.payday != payday)
+    }
+
+    /// Setting Chequing's balance to the forecast's own figure for that day changes none of its balances across the
+    /// look-ahead: the pay it counts moves out of the forecast's items and into `inBalance`, with the same amount.
+    func balanceSetChangesNoFigure() {
+        let d = Self.withoutCardPayments(Demo.make(today: written))
+        let account = d.everydayAccount!.id
+        for day in (0...3).map({ payday.adding(days: $0) }) {
+            let end = day.adding(days: d.settings.lookAheadDays)
+            let before = ProjectionEngine.project(d, today: day)
+            let after = ProjectionEngine.project(Self.balanceSet(d, account, on: day), today: day)
+            let mine = { (p: Projection) in p.items.filter { $0.accountID == account && $0.date <= end } }
+            let b = before.daily[account]!.filter { $0.day >= day && $0.day <= end }
+            let a = after.daily[account]!.filter { $0.day >= day && $0.day <= end }
+            expect(a.count == b.count && zip(a, b).allSatisfy { $0.balance == $1.balance }, "\(day)")
+            let gone = Set(mine(before).map(\.id)).subtracting(mine(after).map(\.id))
+            let kept = Dictionary(after.inBalance.map { ($0.id, $0.amount) }) { a, _ in a }
+            expect(after.inBalance.allSatisfy { $0.accountID == account && $0.date <= day }, "\(day): \(after.inBalance.map(\.id))")
+            expect(Set(after.items.map(\.id)).isDisjoint(with: kept.keys), "\(day)")
+            let moved = mine(before).filter { gone.contains($0.id) }
+            expect(moved.allSatisfy { kept[$0.id] == $0.amount } && moved.count == kept.count, "\(day): \(moved.map(\.id)) vs \(kept)")
+        }
+    }
+
+    /// Without the cards' payments, which a balance set on their day still counts again (#416).
+    static func withoutCardPayments(_ d: AppData) -> AppData {
+        var out = d
+        for i in out.accounts.indices where out.accounts[i].kind == .creditCard { out.accounts[i].cardHabit = nil }
+        return out
+    }
+
+    /// The demo with an account's balance set at the end of `day` to what the forecast says it is then.
+    static func balanceSet(_ d: AppData, _ account: UUID, on day: Day) -> AppData {
+        var out = d
+        let i = out.accounts.firstIndex { $0.id == account }!
+        out.accounts[i].balance = ProjectionEngine.project(d, today: day).balance(account, on: day)!
+        out.accounts[i].balanceDate = day
+        return out
+    }
+
     /// When the account earns interest, what the moved money would have earned stays too, so the account still
     /// doesn't go under its alert after the move.
     func interestKeepsTheFloor() {
@@ -177,6 +240,8 @@ extension PaydayCheckInChecks: CheckList {
             ("edges", { PaydayCheckInChecks().edges() }),
             ("interestKeepsTheFloor", { PaydayCheckInChecks().interestKeepsTheFloor() }),
             ("neverGoesBack", { PaydayCheckInChecks().neverGoesBack() }),
+            ("balanceSetBeforeImport", { PaydayCheckInChecks().balanceSetBeforeImport() }),
+            ("balanceSetChangesNoFigure", { PaydayCheckInChecks().balanceSetChangesNoFigure() }),
         ]
     }
 }

@@ -86,8 +86,9 @@ public struct PaydayCheckIn: Sendable {
             (day: t.fulfills ?? t.date, pay: Pay(name: t.ruleID.flatMap { payRules[$0]?.name } ?? t.payee, amount: t.amount,
                                                  isRecorded: true, landed: t.date))
         }
-        let due = p.items.filter { it in
-            it.accountID == account && it.date == today && it.amount >= BudgetEngine.smallestPay && !it.isTransfer
+        // Due today, or already in a balance set before the pay was imported.
+        let due = (p.items.filter { $0.date == today } + p.inBalance.filter { $0.date <= today }).filter { it in
+            it.accountID == account && it.amount >= BudgetEngine.smallestPay && !it.isTransfer
                 && it.categoryID.map(income.contains) == true
         }.map { it in (day: it.nominal, pay: Pay(name: it.name, amount: it.amount, isRecorded: false, landed: it.date)) }
         // An unrecorded pay leaves the forecast after the matching window, so older paydays are left alone too.

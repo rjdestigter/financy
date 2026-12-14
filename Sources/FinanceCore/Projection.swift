@@ -98,6 +98,8 @@ public struct Projection: Sendable {
     public var mortgageBaseline: MortgageProjection?
     /// Occurrences you chose to skip, kept so they can be shown and restored. Not in `items` or balances.
     public var skipped: [ProjectedItem] = []
+    /// Scheduled items from the matching window that an account's balance already counts, so they aren't in `items`.
+    public var inBalance: [ProjectedItem] = []
     /// The rates interest and growth were worked out with.
     public var scenario: RateScenario = .expected
     /// With a retirement plan, the days the money's gone: everything you could spend adds up to less than zero.
@@ -278,6 +280,7 @@ public enum ProjectionEngine {
                              skipped: skippedItems.sorted { ($0.date, $0.name) < ($1.date, $1.name) }, scenario: scenario)
         out.shortfalls = days.shortDays
         out.budgetSpending = budget?.summary
+        out.inBalance = scheduled.inBalance
         out.firstTest = days.s.firstTest
         return out
     }
