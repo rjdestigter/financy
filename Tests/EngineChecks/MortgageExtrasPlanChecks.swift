@@ -54,13 +54,17 @@ struct MortgageExtrasPlanChecks {
         expect(node?.ownPlanned == 0 && node?.isPlanned == false, "\(String(describing: node?.ownPlanned))")
     }
 
-    /// A $10,000.00 lump sum due 3 Jan 2027 that went through at $9,500.00 counts at what it took.
+    /// A $10,000.00 lump sum due 3 Jan 2027 that went through at $9,500.00 counts at what it took, also once the plan is
+    /// turned off.
     func recordedCountsAtWhatItTook() {
         let lump = base.extra("Lump sum", 1_000_000, on: [Day(2027, 1, 3)])
         var (d, h, extra) = household(extras: [lump])
         Manual.record(.init(kind: .transfer, accountID: h.chequing, toAccountID: h.config.accountID, amount: 950_000, date: Day(2027, 1, 3),
                             payee: "Mortgage", fulfils: .init(key: lump.id, nominal: Day(2027, 1, 3))), in: &d)
         expect(plan(d, Day(2027, 1, 1))[extra] == 950_000, "\(plan(d, Day(2027, 1, 1)))")
+        // It went through, so turning the plan off afterwards keeps it planned.
+        d.mortgage?.extras[0].enabled = false
+        expect(plan(d, Day(2027, 1, 1))[extra] == 950_000, "turned off after: \(plan(d, Day(2027, 1, 1)))")
     }
 
     /// A $500.00 extra due 1 Mar 2027 paid early, on 26 Feb, counts in February, the month it went through, and not
