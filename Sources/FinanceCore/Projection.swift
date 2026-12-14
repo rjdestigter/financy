@@ -17,12 +17,13 @@ public struct ProjectedItem: Identifiable, Hashable, Sendable {
         /// What a retirement item is; nil for anything else.
         public var retirement: RetirementKind? { if case .retirement(let k) = self { k } else { nil } }
     }
-    /// Which of the plan's items a retirement item is, so nothing has to be read from its id.
+    /// Which of the plan's items a retirement item is, so nothing has to be read from its id. No ids in it: every item
+    /// copies its source, and a `UUID` in one makes each copy and `case` a call into the runtime.
     public enum RetirementKind: Hashable, Sendable {
         case cpp(partner: Bool)
         case oas(partner: Bool)
-        /// A pension or other income from the plan, by its own id.
-        case planIncome(UUID, partner: Bool)
+        /// A pension or other income from the plan: whether it's taxed, and whether it's pension income.
+        case planIncome(partner: Bool, taxable: Bool, isPension: Bool)
         case gis(partner: Bool)
         /// The province's supplement for seniors, paid with GIS.
         case supplement(partner: Bool)
@@ -32,15 +33,15 @@ public struct ProjectedItem: Identifiable, Hashable, Sendable {
         case homeSold, homeSale
         /// Part of a year's minimum coming out of a registered account.
         case minimum
-        /// Tax held back from the item with id `from`; `rule`, the recurring item that one comes from.
-        case held(from: String, rule: UUID?)
+        /// Tax held back from another item, `ProjectedItem.heldFrom`.
+        case held
         /// A retired year's tax, settled the April after.
         case tax(year: Int)
 
         /// Whether it's the partner's, on the partner's return.
         public var isPartner: Bool {
             switch self {
-            case .cpp(let p), .oas(let p), .planIncome(_, let p), .gis(let p), .supplement(let p): p
+            case .cpp(let p), .oas(let p), .planIncome(let p, _, _), .gis(let p), .supplement(let p): p
             default: false
             }
         }
@@ -68,6 +69,8 @@ public struct ProjectedItem: Identifiable, Hashable, Sendable {
     public var comesWithPay: Bool = false
     /// The other side of a transfer, as `Projection.items(for:)` lists it for the account it goes to: the transfer's id.
     public var sideOf: String? = nil
+    /// For tax held back, the id of the item it's held back from.
+    public var heldFrom: String? = nil
 }
 
 public struct BalancePoint: Hashable, Sendable {
@@ -232,7 +235,7 @@ public enum ProjectionEngine {
                                            today: today, calendar: cal, through: through)
         }
 
-        items.sort(by: inForecastOrder)
+        items.sort { inForecastOrder($0, $1) }
 
         // 3c. Retirement income from the plan: CPP, OAS and pensions, paid into the everyday account each month. Income
         // from work and other recurring items counts toward each retired year's tax as well.
@@ -247,7 +250,7 @@ public enum ProjectionEngine {
         // 3d. Rent once the home's sold, from the everyday account.
         if let sale, let plan, let into = r.into, sale.sale.rentMonthly > 0 {
             items += PlanIncomeForecast.rent(data, plan: plan, sale: sale, into: into, today: today, through: through)
-            items.sort(by: inForecastOrder)
+            items.sort { inForecastOrder($0, $1) }
         }
 
         // 3e. What's scheduled to leave an investment or a registered account, or go into a loan, isn't known until its
@@ -263,7 +266,7 @@ public enum ProjectionEngine {
         if !days.gone.isEmpty { items.removeAll { days.gone.contains($0.id) } }
         if !days.made.isEmpty {
             items += days.made
-            items.sort(by: inForecastOrder)
+            items.sort { inForecastOrder($0, $1) }
         }
         if let m = data.mortgage, let mp = mortgage {
             daily[m.accountID] = MortgageForecast.daily(m, mp.schedule, today: today, days: nDays, saleDate: sale?.date)

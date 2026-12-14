@@ -172,10 +172,13 @@ extension AppData {
                 // The first month apart from the rest: it's the one that refills the everyday account.
                 let second = q.date.adding(months: 1), year = q.date.adding(months: 12)
                 var moved = [0.0, 0.0], held = [0.0, 0.0], last = second
+                let moves = Set(after.items.filter { $0.source == .rule(rule.id) }.map(\.id))
                 for it in after.items where it.date >= q.date && it.date < year {
                     let k = it.date < second ? 0 : 1
                     if case .rule(let rid) = it.source, rid == rule.id { moved[k] += Double(-it.amount) / factor(it.date); last = max(last, it.date) }
-                    else if case .retirement(.held(_, rule.id)) = it.source { held[k] += Double(-it.amount) / factor(it.date) }
+                    else if case .retirement(.held) = it.source, let from = it.heldFrom, moves.contains(from) {
+                        held[k] += Double(-it.amount) / factor(it.date)
+                    }
                 }
                 o.first = Cents(moved[0] + held[0])
                 o.firstHeld = Cents(held[0])

@@ -903,14 +903,11 @@ extension AppData {
         // Take-home pay with no job behind it: its tax is off already, so it only sets the bracket the rest falls in.
         var settledPay = taxable
         let takeHomeRules = takeHomePayIDs
-        // Plan incomes by their own ids, yours and your partner's, whatever they're named.
-        var pensionTaxed: [UUID: (taxed: Bool, pension: Bool)] = [:]
-        for pen in plan.pensions + (plan.partner?.pensions ?? []) { pensionTaxed[pen.id] = (pen.taxable, pen.isPension) }
         let ruleOwners = Dictionary(self.rules.map { ($0.id, $0.owner) }, uniquingKeysWith: { a, _ in a })
         let byID = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         // The tax held back from an item, by that item's id.
         var held: [String: Cents] = [:]
-        for it in p.items { if case .retirement(.held(let from, _)) = it.source { held[from] = -it.amount } }
+        for it in p.items { if case .retirement(.held) = it.source, let from = it.heldFrom { held[from] = -it.amount } }
         var sold: ProjectedItem?, proceeds: ProjectedItem?
         let jobRules = jobRuleIDs, salary = categoryID(role: .salary)
         for it in p.items where it.date >= today {
@@ -962,11 +959,11 @@ extension AppData {
                     sold = it
                 case .homeSale:
                     proceeds = it
-                case .planIncome(let id, _):
-                    guard let taxed = pensionTaxed[id], it.amount > 0 else { break }
+                case .planIncome(_, let taxed, let isPension):
+                    guard it.amount > 0 else { break }
                     years[i].pensions += real
-                    if taxed.taxed { taxable[i][who] += Double(real) }
-                    if taxed.pension { pensionIncome[i][who] += Double(real) }
+                    if taxed { taxable[i][who] += Double(real) }
+                    if isPension { pensionIncome[i][who] += Double(real) }
                 case .held, .tax:
                     break
                 }

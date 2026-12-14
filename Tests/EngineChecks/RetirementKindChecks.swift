@@ -5,7 +5,7 @@ import FinanceCore
 struct RetirementKindChecks {
     let today = Day(2026, 12, 7)
 
-    /// The demo's plan: tax held back points at the item it's held from, each plan income at the plan's pension, and
+    /// The demo's plan: tax held back points at the item it's held from, each plan income carries its pension's terms, and
     /// each year's tax at April 30 the year after. The couple's: the partner's CPP and OAS are marked theirs.
     func kindsNameWhatTheyAre() {
         let demo = Demo.make(today: today)
@@ -14,14 +14,14 @@ struct RetirementKindChecks {
         var held = 0, incomes = 0, taxes = 0
         for it in p.items {
             switch it.source.retirement {
-            case .held(let from, let rule)?:
+            case .held?:
                 held += 1
-                let source = byID[from]
-                let ruleOf: UUID? = if case .rule(let r)? = source?.source { r } else { nil }
-                expect(source?.date == it.date && source?.accountID == it.accountID && rule == ruleOf, "\(it.id) from \(from)")
-            case .planIncome(let id, let partner)?:
+                let source = it.heldFrom.flatMap { byID[$0] }
+                expect(source?.date == it.date && source?.accountID == it.accountID, "\(it.id) from \(it.heldFrom ?? "-")")
+            case .planIncome(let partner, let taxable, let isPension)?:
                 incomes += 1
-                expect(plan.pensions.contains { $0.id == id } && !partner && it.amount > 0, it.id)
+                let pension = plan.pensions.first { it.name == $0.name }
+                expect(pension?.taxable == taxable && pension?.isPension == isPension && !partner && it.amount > 0, it.id)
             case .tax(let year)?:
                 taxes += 1
                 expect(it.date == Day(year + 1, 4, 30), it.id)

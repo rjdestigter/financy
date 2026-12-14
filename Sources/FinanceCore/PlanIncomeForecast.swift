@@ -43,7 +43,8 @@ public enum PlanIncomeForecast {
                 pay(who, "OAS", .oas(partner: partner), "OAS", "Old Age Security, from your retirement plan",
                     { benefits.oas(benefits.plan.age(on: $0)) }, 27, true, pension: false, oas: true)
                 for pen in benefits.plan.pensions {
-                    pay(who, RetirementForecastState.planIncomeKey(pen.id), .planIncome(pen.id, partner: partner), pen.name,
+                    pay(who, RetirementForecastState.planIncomeKey(pen.id), .planIncome(partner: partner, taxable: pen.taxable, isPension: pen.isPension),
+                        pen.name,
                         "Pension, from your retirement plan", { benefits.pension(pen, on: $0) }, 25, pen.taxable, pension: pen.isPension)
                 }
             }

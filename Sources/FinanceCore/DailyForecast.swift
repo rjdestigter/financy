@@ -52,8 +52,9 @@ struct DailyForecast {
         var days: [Int: Day]
     }
 
-    /// What stays the same while it runs. Accounts are worked with by their place in `list`.
-    struct Setup {
+    /// What stays the same while it runs. Accounts are worked with by their place in `list`. A class, so each day's
+    /// steps share it rather than copy it.
+    final class Setup {
         let data: AppData
         let today: Day, through: Day, nDays: Int
         let plan: RetirementPlan?
@@ -65,6 +66,8 @@ struct DailyForecast {
         let slot: [UUID: Int]
         let sale: (date: Day, sale: HomeSale)?
         let saleIndex: Int?, saleInto: UUID?, saleSlot: Int?
+        /// The home's account, sold on day `saleIndex`.
+        let homeSlot: Int?
         /// The everyday account, where the plan's income lands.
         let intoSlot: Int?
         /// A bill still has to be paid when the account it's paid from can't: it comes out of the everyday account.
@@ -79,6 +82,21 @@ struct DailyForecast {
         let seniors: [AppData.RetirementBenefits]
         let firstTest: TestIncome
         let otherIncome: UUID?
+
+        init(data: AppData, today: Day, through: Day, nDays: Int, plan: RetirementPlan?, scenario: RateScenario,
+             accounts: [UUID: Account], skips: ForecastSkips, mortgage: MortgageProjection?, list: [Account], slot: [UUID: Int],
+             sale: (date: Day, sale: HomeSale)?, saleIndex: Int?, saleInto: UUID?, saleSlot: Int?, homeSlot: Int?, intoSlot: Int?,
+             otherwise: Int?,
+             rate: [Double], needs: [Need], wholes: [Need], spendable: [Int], minimums: [(k: Int, from: Int)], maximums: [Int],
+             minimumDay: Int, seniors: [AppData.RetirementBenefits], firstTest: TestIncome, otherIncome: UUID?) {
+            self.data = data; self.today = today; self.through = through; self.nDays = nDays; self.plan = plan
+            self.scenario = scenario; self.accounts = accounts; self.skips = skips; self.mortgage = mortgage; self.list = list
+            self.slot = slot; self.sale = sale; self.saleIndex = saleIndex; self.saleInto = saleInto; self.saleSlot = saleSlot
+            self.homeSlot = homeSlot
+            self.intoSlot = intoSlot; self.otherwise = otherwise; self.rate = rate; self.needs = needs; self.wholes = wholes
+            self.spendable = spendable; self.minimums = minimums; self.maximums = maximums; self.minimumDay = minimumDay
+            self.seniors = seniors; self.firstTest = firstTest; self.otherIncome = otherIncome
+        }
 
         /// Each year's minimum and maximum, from what's in the account as it starts, by its owner's age then.
         func startYear(_ d: Day, _ bal: [Cents], _ out: inout MoneyOut) {
@@ -166,13 +184,13 @@ struct DailyForecast {
             return (costs, owed, max(0, price - costs - owed))
         }
 
-        /// The tax held back from a transfer, listed beside it: `item`'s id and the recurring item it comes from.
-        func heldBack(_ taken: MoneyOut.Taken, id: String, item: String, rule: UUID?, from a: Account, on d: Day, nominal: Day,
+        /// The tax held back from a transfer, listed beside it, the item with id `item`.
+        func heldBack(_ taken: MoneyOut.Taken, id: String, item: String, from a: Account, on d: Day, nominal: Day,
                       name: String) -> ProjectedItem {
             ProjectedItem(id: "retire|held|\(id)", date: d, nominal: nominal, name: "Tax held back", detail: "On \(name)",
                           accountID: a.id, amount: -taken.held, toAccountID: nil, categoryID: data.categoryID(role: .incomeTax),
-                          source: .retirement(.held(from: item, rule: rule)), isEstimate: true, isTransfer: false, isLate: false,
-                          movedReason: nil)
+                          source: .retirement(.held), isEstimate: true, isTransfer: false, isLate: false,
+                          movedReason: nil, heldFrom: item)
         }
     }
 
@@ -275,7 +293,7 @@ struct DailyForecast {
         s = Setup(data: data, today: today, through: through, nDays: nDays, plan: plan, scenario: scenario, accounts: accounts,
                   skips: skips, mortgage: mortgage, list: list, slot: slot, sale: sale,
                   saleIndex: sale.map { today.days(until: $0.date) }, saleInto: saleInto, saleSlot: saleInto.flatMap { slot[$0] },
-                  intoSlot: intoSlot,
+                  homeSlot: sale.flatMap { slot[$0.sale.homeAccountID] }, intoSlot: intoSlot,
                   otherwise: canPay.first { $0 == intoSlot } ?? canPay.first { list[$0].kind == .chequing } ?? canPay.first,
                   rate: rate, needs: needs, wholes: wholes, spendable: spendable, minimums: minimums, maximums: maximums,
                   minimumDay: min(max(plan?.moves?.day ?? 1, 1), 28), seniors: seniors,
@@ -323,11 +341,11 @@ struct DailyForecast {
 
     /// What's scheduled, account by account, and the home sale on its day.
     mutating func scheduled(_ i: Int) {
-        for k in s.list.indices {
-            let a = s.list[k]
+        let home = s.homeSlot, saleIndex = s.saleIndex
+        for k in bal.indices {
             bal[k] += delta[k][i]
-            guard let sale = s.sale, a.id == sale.sale.homeAccountID, i == s.saleIndex, bal[k] > 0 else { continue }
-            let price = bal[k], (costs, owed, proceeds) = s.homeSale(sale, at: price)
+            guard k == home, i == saleIndex, bal[k] > 0, let sale = s.sale else { continue }
+            let a = s.list[k], price = bal[k], (costs, owed, proceeds) = s.homeSale(sale, at: price)
             bal[k] = 0
             accrued[k] = 0
             made.append(ProjectedItem(id: "retire|HomeSold|\(sale.date)", date: sale.date, nominal: sale.date,
@@ -350,13 +368,14 @@ struct DailyForecast {
     /// What's scheduled to leave an investment or go into a loan, now that it's known what's there. Gives whether
     /// something couldn't be paid at all.
     mutating func payLeaving(_ i: Int, on d: Day) -> Bool {
+        let list = s.list
         var unpaid = false
         for j in leaving.byDay[i] ?? [] {
             let it = items[j], a = s.accounts[it.accountID]!
             let (taken, paidOff, by) = s.pass(item: it, counted: leaving.announced[j] ?? 0, &bal, &r.out, year: d.year)
             guard let by else { gone.insert(it.id); unpaid = true; continue }
-            if s.list[by].id != a.id {
-                items[j].accountID = s.list[by].id
+            if list[by].id != a.id {
+                items[j].accountID = list[by].id
                 items[j].detail = [it.detail, "\(a.name) can't pay it"].filter { !$0.isEmpty }.joined(separator: " · ")
                 continue
             }
@@ -369,19 +388,17 @@ struct DailyForecast {
             }
             items[j].amount = -taken.net
             items[j].detail = [paidOff ? "Final payment" : it.detail, why ?? "", taken.note ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
-            if taken.held > 0 {
-                let rule: UUID? = if case .rule(let r) = it.source { r } else { nil }
-                made.append(s.heldBack(taken, id: it.id, item: it.id, rule: rule, from: a, on: it.date, nominal: it.nominal, name: it.name))
-            }
+            if taken.held > 0 { made.append(s.heldBack(taken, id: it.id, item: it.id, from: a, on: it.date, nominal: it.nominal, name: it.name)) }
         }
         return unpaid
     }
 
     /// Whole-balance transfers: everything in the account goes.
     mutating func moveWholeBalances(_ i: Int, on d: Day) {
+        let list = s.list
         for n in s.wholes {
             guard let nominal = n.days[i], bal[n.from] > 0 else { continue }
-            let all = bal[n.from], a = s.list[n.from]
+            let all = bal[n.from], a = list[n.from]
             let gross = move(all, by: n, on: d, nominal: nominal) {
                 $0 == all ? "Everything in \(a.name)" : "What's left of \(a.name)'s yearly maximum"
             }
@@ -396,6 +413,7 @@ struct DailyForecast {
     /// GIS and the province's supplement, and what's needed for each year's minimum to be on track after today's
     /// withdrawals, into the everyday account.
     mutating func planIncome(on d: Day) {
+        let list = s.list
         guard let plan = s.plan, let into = r.into, let c = s.intoSlot else { return }
         let supplements = s.supplements(on: d, r, tests: tests)
         if !supplements.isEmpty, d.year - 1 > s.today.year, tests[d.year - 1] == nil {
@@ -410,7 +428,7 @@ struct DailyForecast {
                                       source: .retirement(x.kind), isEstimate: true, isTransfer: false, isLate: false, movedReason: nil))
         }
         for m in s.minimums where d.day == s.minimumDay && bal[m.k] > 0 {
-            let a = s.list[m.k], due = min(r.out.minimumDue(from: a, on: d), bal[m.k])
+            let a = list[m.k], due = min(r.out.minimumDue(from: a, on: d), bal[m.k])
             guard due > 0 else { continue }
             let taken = s.pass(due, from: m.k, to: c, &bal, &r.out, year: d.year).taken, id = "\(a.id)|\(d)|minimum"
             r.count(taken, from: a, on: d, plan: plan)
@@ -420,7 +438,7 @@ struct DailyForecast {
                                       accountID: a.id, amount: -taken.net, toAccountID: into, categoryID: nil,
                                       source: .retirement(.minimum), isEstimate: true, isTransfer: true, isLate: false, movedReason: nil))
             if taken.held > 0 {
-                made.append(s.heldBack(taken, id: id, item: "retire|draw|\(id)", rule: nil, from: a, on: d, nominal: d,
+                made.append(s.heldBack(taken, id: id, item: "retire|draw|\(id)", from: a, on: d, nominal: d,
                                        name: "the \(a.name) withdrawal"))
             }
         }
@@ -429,6 +447,7 @@ struct DailyForecast {
     /// As-needed transfers, once the day's other money is in: each looks at the month ahead in the everyday account
     /// and moves what brings its lowest point to the comfortable amount, or takes what's above it.
     mutating func moveAsNeeded(_ i: Int, on d: Day) {
+        let list = s.list
         guard let c = s.intoSlot else { return }
         for n in s.needs {
             guard let nominal = n.days[i] else { continue }
@@ -438,7 +457,7 @@ struct DailyForecast {
             if n.to == c {
                 let want = cushion - low
                 guard want >= 100, bal[n.from] > 0 else { continue }
-                func gross(for net: Cents) -> Cents { r.out.gross(for: net, from: s.list[n.from], holding: bal[n.from], year: d.year) }
+                func gross(for net: Cents) -> Cents { r.out.gross(for: net, from: list[n.from], holding: bal[n.from], year: d.year) }
                 var take = gross(for: want)
                 // Taking it uses up the source's minimum and maximum for your own withdrawals from it ahead,
                 // which can bring less in: again with it taken, until taking more changes nothing.
@@ -447,10 +466,10 @@ struct DailyForecast {
                     guard more > take else { break }
                     take = more
                 }
-                let name = s.list[c].name
+                let name = list[c].name
                 _ = move(take, by: n, on: d, nominal: nominal) { _ in "As needed: tops up \(name)" }
             } else if low - cushion >= 100 {
-                let name = s.list[c].name
+                let name = list[c].name
                 _ = move(low - cushion, by: n, on: d, nominal: nominal) { _ in
                     "As needed: what's above the comfortable amount in \(name)"
                 }
@@ -460,18 +479,19 @@ struct DailyForecast {
 
     /// Whether the day's short, then interest, and the day's closing balances.
     mutating func close(on d: Day, unpaid: Bool) {
-        if unpaid || s.spendable.reduce(0, { $0 + r.out.canTake(from: s.list[$1], holding: bal[$1], year: d.year) }) < 0 {
+        let list = s.list, rate = s.rate, spendable = s.spendable
+        if unpaid || spendable.reduce(0, { $0 + r.out.canTake(from: list[$1], holding: bal[$1], year: d.year) }) < 0 {
             shortDays.append(d)
         }
         let monthEnd = d.day == Day.daysIn(d.year, d.month)
-        for k in s.list.indices {
-            if s.rate[k] != 0 {
-                accrued[k] += s.rate[k] * Double(max(bal[k], 0))
+        for k in list.indices {
+            if rate[k] != 0 {
+                accrued[k] += rate[k] * Double(max(bal[k], 0))
                 if monthEnd {
                     let amount = Cents(accrued[k].rounded())
                     if amount != 0 {
                         bal[k] += amount
-                        made.append(ProjectionEngine.interestItem(s.list[k], d, amount, s.data, scenario: s.scenario))
+                        made.append(ProjectionEngine.interestItem(list[k], d, amount, s.data, scenario: s.scenario))
                     }
                     accrued[k] = 0
                 }
@@ -490,14 +510,15 @@ struct DailyForecast {
     /// Makes a transfer with no set amount, once it's known: up to `wanted`, less any tax held back. A skipped one
     /// is listed with what it would move, and the money stays where it is. Gives what left the account.
     mutating func move(_ wanted: Cents, by n: Need, on d: Day, nominal: Day, detail: (_ gross: Cents) -> String) -> Cents {
-        let a = s.list[n.from], id = "\(n.rule.id)|\(nominal)", isSkipped = s.skips.skips(n.rule.id, on: nominal)
+        let list = s.list
+        let a = list[n.from], id = "\(n.rule.id)|\(nominal)", isSkipped = s.skips.skips(n.rule.id, on: nominal)
         var after = bal, out = r.out
         let taken = s.pass(wanted, from: n.from, to: n.to, &after, &out, year: d.year).taken
         guard taken.gross > 0 else { return 0 }
         let arrives = isSkipped ? taken.gross : taken.net
         let item = ProjectedItem(id: id, date: d, nominal: nominal, name: n.rule.name,
                                  detail: ([detail(taken.gross)] + (isSkipped ? [] : [taken.note].compactMap { $0 })).joined(separator: " · "),
-                                 accountID: a.id, amount: -arrives, toAccountID: s.list[n.to].id, categoryID: n.rule.categoryID,
+                                 accountID: a.id, amount: -arrives, toAccountID: list[n.to].id, categoryID: n.rule.categoryID,
                                  source: .rule(n.rule.id), isEstimate: true, isTransfer: true, isLate: false, movedReason: nil)
         if isSkipped { skipped.append(item); return 0 }
         bal = after
@@ -505,7 +526,7 @@ struct DailyForecast {
         r.count(taken, from: a, on: d, plan: s.plan)
         made.append(item)
         if taken.held > 0 {
-            made.append(s.heldBack(taken, id: id, item: id, rule: n.rule.id, from: a, on: d, nominal: nominal, name: n.rule.name))
+            made.append(s.heldBack(taken, id: id, item: id, from: a, on: d, nominal: nominal, name: n.rule.name))
         }
         return taken.gross
     }
@@ -515,12 +536,12 @@ struct DailyForecast {
     /// minimum, GIS and a home sale. `taking`: out of account `k` today first. Other as-needed transfers aren't in it, as
     /// what they move depends on this.
     func lowest(_ c: Int, after i: Int, through end: Int, taking: (k: Int, gross: Cents)? = nil) -> Cents {
+        let list = s.list
         var bal = bal, r = r
         var low = bal[c]
         guard end > i else { return low }
-        let s = s
         /// What's taken counts as income too, which the next year's GIS goes by.
-        func count(_ p: Passed, from k: Int, on d: Day) { r.count(p.taken, from: s.list[k], on: d, plan: s.plan) }
+        func count(_ p: Passed, from k: Int, on d: Day) { r.count(p.taken, from: list[k], on: d, plan: s.plan) }
         if let taking {
             let d = s.today.adding(days: i)
             count(s.pass(taking.gross, from: taking.k, to: c, &bal, &r.out, year: d.year), from: taking.k, on: d)
@@ -529,7 +550,7 @@ struct DailyForecast {
         for j in (i + 1)...end {
             let d = s.today.adding(days: j)
             if d.month == 1 && d.day == 1 { s.startYear(d, bal, &r.out) }
-            for k in s.list.indices { bal[k] += delta[k][j] }
+            for k in list.indices { bal[k] += delta[k][j] }
             if let sale = s.sale, j == s.saleIndex, let home = s.slot[sale.sale.homeAccountID], bal[home] > 0 {
                 let proceeds = s.homeSale(sale, at: bal[home]).proceeds
                 bal[home] = 0
@@ -547,7 +568,7 @@ struct DailyForecast {
                 for x in s.supplements(on: d, r, tests: tests) { bal[c] += x.amount }
                 if d.day == s.minimumDay {
                     for m in s.minimums where bal[m.k] > 0 {
-                        let due = min(r.out.minimumDue(from: s.list[m.k], on: d), bal[m.k])
+                        let due = min(r.out.minimumDue(from: list[m.k], on: d), bal[m.k])
                         if due > 0 { count(s.pass(due, from: m.k, to: c, &bal, &r.out, year: d.year), from: m.k, on: d) }
                     }
                 }

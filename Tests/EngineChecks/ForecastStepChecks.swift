@@ -59,9 +59,8 @@ struct ForecastStepChecks {
         }
         expect(paid(.cpp(partner: false)) == ["2026-12-27 125000", "2027-01-27 125000", "2027-02-27 125000", "2027-03-27 125000"],
                "\(paid(.cpp(partner: false)))")
-        let pension = plan.pensions.first?.id ?? UUID()
-        expect(paid(.planIncome(pension, partner: false)) == ["2026-12-25 333333", "2027-01-25 333333", "2027-02-25 333333", "2027-03-25 333333"],
-               "\(paid(.planIncome(pension, partner: false)))")
+        let pension = ProjectedItem.RetirementKind.planIncome(partner: false, taxable: true, isPension: true)
+        expect(paid(pension) == ["2026-12-25 333333", "2027-01-25 333333", "2027-02-25 333333", "2027-03-25 333333"], "\(paid(pension))")
         expect(paid(.cpp(partner: true)).isEmpty && paid(.oas(partner: true)).count == 4, "Sam: OAS only")
         expect(items.allSatisfy { $0.accountID == into.id && $0.amount > 0 && $0.date >= today && $0.date <= Day(2027, 3, 31) })
     }
