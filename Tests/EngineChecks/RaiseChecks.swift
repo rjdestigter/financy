@@ -268,7 +268,7 @@ struct RaiseChecks {
     /// For any gross and raise, after any number of years, a pay stays between nothing and the most a pay can be (or
     /// its own gross, if that's more), and a raise above nothing never lowers it from one year to the next.
     func raisedStaysInRange() {
-        for base: Cents in [0, 400_000, PayrollProfile.largestRaisedGross, PayrollProfile.largestRaisedGross * 2] {
+        for base: Cents in [0, 400_000, PayrollProfile.largestRaisedGross, PayrollProfile.largestRaisedGross * 2, .max] {
             for raise in [-3.0, -1.0, -0.5, 0.02, 1.0, 5.0, 1e300, .infinity] {
                 var last: Cents = 0
                 for n in [0, 1, 13, 34, 200, 5_000] {

@@ -236,10 +236,11 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
     /// more), so a large raise over a long forecast stops growing instead of running out of whole cents (#349). A cut
     /// of all of it or more leaves nothing, every year after.
     public static func raised(_ base: Cents, by raise: Double, times n: Int) -> Cents {
-        let most = Double(max(base, largestRaisedGross))
+        let most = max(base, largestRaisedGross)
         let grown = Double(base) * pow(max(1 + raise, 0), Double(n))
-        guard grown.isFinite else { return grown > 0 ? Cents(most) : 0 }
-        return Cents(min(max(grown, 0), most).rounded())
+        // Compared in Double, but the most is returned as it is: as a Double it can round past every whole cent.
+        guard !grown.isNaN, grown < Double(most) else { return grown.isNaN ? 0 : most }
+        return Cents(max(grown, 0).rounded())
     }
 
     /// Where what's known of the salary ends and raises you've recorded begin: the newest statement with regular pay,
