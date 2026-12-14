@@ -178,9 +178,15 @@ final class Store {
         didSet { if Store.testFile == nil { UserDefaults.standard.set(showsMenuBar, forKey: Store.menuBarKey) } }
     }
     static let menuBarKey = "showMenuBarFigure"
-    /// The menu bar item is up: the setting, and for a test copy only when asked for.
-    var menuBarShown: Bool {
-        showsMenuBar && (Store.testFile == nil || ProcessInfo.processInfo.environment["FINANCES_MENU_BAR"] == "1")
+    /// The menu bar item is up: the setting, or for a test copy only FINANCES_MENU_BAR=1; never while the data file
+    /// is refused or being set up, when there's no figure to show.
+    var menuBarShown: Bool { Store.menuBarWanted(showsMenuBar) && !screensAway }
+    static func menuBarWanted(_ setting: Bool) -> Bool {
+        Store.testFile == nil ? setting : ProcessInfo.processInfo.environment["FINANCES_MENU_BAR"] == "1"
+    }
+    /// The Mac's setting as saved, for the app to stay open with no window while the menu bar item is up.
+    static var menuBarWantedSaved: Bool {
+        menuBarWanted(UserDefaults.standard.object(forKey: menuBarKey) as? Bool ?? true)
     }
 
     /// What the banner adds when filing made rules: that those payees file themselves from now on.
