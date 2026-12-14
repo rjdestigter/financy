@@ -18,6 +18,7 @@ struct SafeToSpendLabel: View {
 /// statements and what waits to be reviewed. Every row opens the screen it comes from.
 struct SafeToSpendMenu: View {
     @Environment(Store.self) private var store
+    @Environment(\.openWindow) private var openWindow
     static let width: CGFloat = 320
 
     var body: some View {
@@ -41,24 +42,27 @@ struct SafeToSpendMenu: View {
             }
             if let review = s.reviewLine {
                 Divider().padding(.vertical, 4)
-                MenuRow(text: review) { SafeToSpendMenu.bringForward(); store.openReview() }
+                MenuRow(text: review) { bringForward(); store.openReview() }
             }
             Divider().padding(.vertical, 4)
-            MenuRow(text: "Open Financy") { SafeToSpendMenu.bringForward() }
+            MenuRow(text: "Open Financy") { bringForward() }
         }
         .padding(8)
         .frame(width: SafeToSpendMenu.width, alignment: .leading)
     }
 
     func open(_ screen: Screen) {
-        SafeToSpendMenu.bringForward()
+        bringForward()
         store.open(screen)
     }
 
-    /// Brings the app and its main window to the front, out of the Dock if it was minimised.
-    static func bringForward() {
+    /// Brings the app and its main window to the front, out of the Dock if it was minimised, or opens it again if
+    /// it was closed.
+    func bringForward() {
         NSApp.activate(ignoringOtherApps: true)
-        guard let window = NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) else { return }
+        guard let window = NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) else {
+            return openWindow(id: FinancyApp.mainWindow)
+        }
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
     }

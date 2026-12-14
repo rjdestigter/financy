@@ -6,12 +6,14 @@ import FinanceCore
 struct FinancyApp: App {
     /// The main window's size when it first opens, and a snapshot's.
     static let defaultWindowSize = CGSize(width: 1360, height: 900)
+    /// The main window's id, for opening it again from the menu bar once it's closed.
+    static let mainWindow = "main"
     private let storeState = State<Store>(initialValue: Store())
     private var store: Store { get { storeState.wrappedValue } nonmutating set { storeState.wrappedValue = newValue } }
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        WindowGroup("Financy") {
+        WindowGroup("Financy", id: FinancyApp.mainWindow) {
             RootView()
                 .environment(store)
                 .frame(minWidth: 1080, minHeight: 700)
@@ -84,5 +86,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor static var opensInBackground: Bool {
         Store.testFile != nil && ProcessInfo.processInfo.environment["FINANCES_BACKGROUND"] == "1"
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// Closing the window quits, unless the menu bar item is up: it stays, and opens the window again.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !Store.menuBarWantedSaved }
 }
