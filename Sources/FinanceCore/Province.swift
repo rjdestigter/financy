@@ -45,12 +45,9 @@ public enum Province: String, Codable, CaseIterable, Hashable, Sendable, Identif
     /// The pension plan a job here pays into, as pay statements name it: QPP in Quebec, CPP everywhere else.
     public var pension: String { self == .quebec ? "QPP" : "CPP" }
 
-    /// What the pay calculator can be held against on a pay statement from here. Income tax only where the
-    /// province's own rules are built; CPP and EI everywhere but Quebec, which has QPP, QPIP and its own EI rate.
-    public var payChecks: [PayItemKind] {
-        if self == .quebec { return [] }
-        return rulesBuilt ? [.incomeTax, .cpp, .cpp2, .ei] : [.cpp, .cpp2, .ei]
-    }
+    /// What the pay calculator can be held against on a pay statement from here: income tax only where the province's
+    /// own rules are built; CPP (QPP in Quebec), its second amount and EI everywhere. QPIP isn't worked out.
+    public var payChecks: [PayItemKind] { rulesBuilt ? [.incomeTax, .cpp, .cpp2, .ei] : [.cpp, .cpp2, .ei] }
 
     /// What to say beside pay and tax when the province's own rules aren't built. Nil everywhere but Quebec.
     public var rulesNotice: String? {
