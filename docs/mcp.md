@@ -180,6 +180,14 @@ it. When what's meant isn't clear
   and `matchText`, the words that match its bank transactions on import (the name, without). Refused when an item
   with that name is already scheduled, or the category is income for a payment or the other way round
   (`Sources/FinanceCore/AssistantSchedule.swift`).
+- `record_transaction`: money that has already moved and isn't in a statement yet, as **Record a transaction…**
+  saves it (`Manual.save`): `kind` (spending, income or transfer), `amount`, `account`, `toAccount` for a transfer,
+  `date` (today if left out), `payee`, `note`, `category`, and `lines` for a split. When it fits something scheduled,
+  it's matched as the sheet matches it: the answer names the item and says it's off the forecast. Refused for a date
+  after today, the mortgage's account, an archived category, a transfer to the same account or with a category,
+  lines adding up to more than the amount, and the same amount already recorded on that account that day unless
+  `again` is true; that refusal names the one already there only with reading on
+  (`Sources/FinanceCore/AssistantRecord.swift`).
 
 Each shows in the app's banner with Undo. Several in a row from the same assistant count as one run: while its banner is
 still up and nothing else has changed the data, Undo takes back all of them, and the banner says how many. Once

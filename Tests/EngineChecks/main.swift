@@ -533,6 +533,7 @@ run("InvestmentChecks.cashNotInAHolding") { InvestmentChecks().cashNotInAHolding
 run("InvestmentChecks.accountOpenLessThanAYear") { InvestmentChecks().accountOpenLessThanAYear() }
 run("InvestmentChecks.feeRateUnderAYearIsYearly") { InvestmentChecks().feeRateUnderAYearIsYearly() }
 run("InvestmentChecks.emptiedAccountCountsInAllAccounts") { InvestmentChecks().emptiedAccountCountsInAllAccounts() }
+run("InvestmentChecks.closedAccountKeepsItsGrowth") { InvestmentChecks().closedAccountKeepsItsGrowth() }
 run("InvestmentChecks.allAccountsAgreesWithTheChart") { InvestmentChecks().allAccountsAgreesWithTheChart() }
 run("WealthsimpleSyncChecks.pendingWaitsThenComesInOnce") { WealthsimpleSyncChecks().pendingWaitsThenComesInOnce() }
 run("WealthsimpleSyncChecks.cancelledOrRejectedDropped") { WealthsimpleSyncChecks().cancelledOrRejectedDropped() }
@@ -884,6 +885,14 @@ run("ScheduledItemChecks.yearlyOnceAYear") { try ScheduledItemChecks().yearlyOnc
 run("ScheduledItemChecks.matchTextLinksTheTransaction") { try ScheduledItemChecks().matchTextLinksTheTransaction() }
 run("ScheduledItemChecks.undoRemovesIt") { try ScheduledItemChecks().undoRemovesIt() }
 run("ScheduledItemChecks.refusals") { try ScheduledItemChecks().refusals() }
+run("RecordTransactionChecks.spending") { try RecordTransactionChecks().spending() }
+run("RecordTransactionChecks.matchesScheduled") { try RecordTransactionChecks().matchesScheduled() }
+run("RecordTransactionChecks.transferBothSides") { try RecordTransactionChecks().transferBothSides() }
+run("RecordTransactionChecks.split") { try RecordTransactionChecks().split() }
+run("RecordTransactionChecks.againForASecond") { try RecordTransactionChecks().againForASecond() }
+run("RecordTransactionChecks.undoTakesItBack") { try RecordTransactionChecks().undoTakesItBack() }
+run("RecordTransactionChecks.payStatementSplit") { try RecordTransactionChecks().payStatementSplit() }
+run("RecordTransactionChecks.refusals") { RecordTransactionChecks().refusals() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }
