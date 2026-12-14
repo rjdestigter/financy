@@ -45,6 +45,16 @@ extension AppData {
         return t.isEmpty ? nil : t
     }
 
+    /// A note an assistant gives: the app's own note for entries it records by itself is refused, as it lets a pay
+    /// statement change the amount.
+    static func assistantNote(_ value: Any?) throws -> String? {
+        let note = try assistantText(value, "note")
+        guard note?.caseInsensitiveCompare(Manual.automaticMemo) != .orderedSame else {
+            throw AssistantError("`note` “\(Manual.automaticMemo)” is kept for what the app records by itself. Use other words, or leave it out.")
+        }
+        return note
+    }
+
     /// A category an assistant names, which the app has and hasn't archived.
     func assistantCategory(_ value: Any?, _ field: String) throws -> UUID? {
         guard let text = try AppData.assistantText(value, field) else { return nil }
@@ -107,7 +117,7 @@ extension AppData {
         }
 
         let entry = Manual.Entry(kind: kind, accountID: account.id, toAccountID: to?.id, amount: amount, date: date,
-                                 payee: try text("payee"), categoryID: category, memo: try text("note"), lines: lines)
+                                 payee: try text("payee"), categoryID: category, memo: try AppData.assistantNote(args["note"]) ?? "", lines: lines)
         let ids = Manual.save(entry, from: nil, in: &self)
         guard let t = transactions.first(where: { $0.id == ids.first }) else { throw AssistantError("It couldn't be recorded. Nothing was changed.") }
         let move = assistantMove(signed, account.id, to: to?.id)

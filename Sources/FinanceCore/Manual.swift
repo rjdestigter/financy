@@ -2,6 +2,9 @@ import Foundation
 
 /// Changes you make by hand: transactions you type in, balances you correct, occurrences you skip.
 public enum Manual {
+    /// The note on an entry the app records from the forecast by itself; a pay statement may then set its amount.
+    public static let automaticMemo = "Recorded automatically"
+
     public enum Kind: String, CaseIterable, Sendable {
         case spending, income, transfer
     }
@@ -157,7 +160,7 @@ public enum Manual {
             let kind: Kind = it.toAccountID != nil ? .transfer : it.amount > 0 ? .income : .spending
             let ids = record(Entry(kind: kind, accountID: it.accountID, toAccountID: it.toAccountID, amount: abs(it.amount),
                                    date: it.isLate ? min(it.nominal, today) : it.date, payee: it.name, categoryID: it.categoryID,
-                                   memo: "Recorded automatically", fulfils: Fulfilment(key: id, nominal: it.nominal),
+                                   memo: Manual.automaticMemo, fulfils: Fulfilment(key: id, nominal: it.nominal),
                                    lines: it.toAccountID == nil ? (it.lines ?? []) : []),
                              in: &data, recordedAt: now)
             // The side a transfer arrives on, in an account whose balance is as of a later day, is in that balance

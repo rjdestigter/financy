@@ -147,7 +147,8 @@ struct RecordTransactionChecks {
             (with(["kind": ["income"]]), "`kind` should be text"),
             (with(["category": 123]), "`category` should be text"),
             (with(["payee": ["Plumber"]]), "`payee` should be text"),
-            (with(["lines": [["name": "A", "amount": 5.0, "category": ["Food"]]]]), "`lines[1].category` should be text")
+            (with(["lines": [["name": "A", "amount": 5.0, "category": ["Food"]]]]), "`lines[1].category` should be text"),
+            (with(["note": "recorded automatically"]), "is kept for what the app records by itself")
         ]
         for (args, says) in cases {
             let m = refusal(d, args) ?? "went through"
