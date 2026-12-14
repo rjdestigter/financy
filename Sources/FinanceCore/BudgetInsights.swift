@@ -48,6 +48,15 @@ public struct BudgetPot: Identifiable, Sendable {
     public var onTrack: Bool { target != nil && short == 0 }
 }
 
+public extension Array where Element == Int {
+    /// The middle value, or the two middle ones averaged (rounded toward zero); nil when empty.
+    var median: Int? {
+        let s = sorted()
+        guard !s.isEmpty else { return nil }
+        return s.count % 2 == 1 ? s[s.count / 2] : (s[s.count / 2 - 1] + s[s.count / 2]) / 2
+    }
+}
+
 /// A category's spending in past months, to plan from.
 public struct SpendingHistory: Sendable {
     /// Full months before the one being planned, oldest first, from when there's data.
@@ -56,11 +65,7 @@ public struct SpendingHistory: Sendable {
         let last = months.suffix(3)
         return last.isEmpty ? nil : last.reduce(0) { $0 + $1.spent } / last.count
     }
-    public var median: Cents? {
-        let s = months.map(\.spent).sorted()
-        guard !s.isEmpty else { return nil }
-        return s.count % 2 == 1 ? s[s.count / 2] : (s[s.count / 2 - 1] + s[s.count / 2]) / 2
-    }
+    public var median: Cents? { months.map(\.spent).median }
     /// The same month a year before.
     public func sameMonthLastYear(as month: Day) -> Cents? {
         let target = month.firstOfMonth.adding(months: -12)

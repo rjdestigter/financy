@@ -24,6 +24,8 @@ final class Store {
     /// Typing in Settings › Categories' Monthly budget field while nothing else touches the data (`planFromThisMonth`).
     @ObservationIgnored private var settingsPlanRun: PlanTyping?
     private(set) var projection: Projection
+    /// How up to date each account's statements are, oldest first.
+    private(set) var freshness: [AccountFreshness]
     private(set) var today: Day
     var message: String? {
         didSet { undoAction = nil; lastChange = nil; now.bannerSet(shown: message != nil, wasShown: oldValue != nil) }
@@ -203,6 +205,7 @@ final class Store {
         self.refusal = refusal
         self.data = loaded
         self.projection = ProjectionEngine.project(loaded, today: today)
+        self.freshness = loaded.freshness(today: today)
         if !file.exists { try? file.save(loaded) }
         // Test copies can open on a screen and account: FINANCES_SCREEN=settings FINANCES_ACCOUNT="EQ".
         let env = ProcessInfo.processInfo.environment
@@ -273,6 +276,7 @@ final class Store {
         revision += 1
         today = Store.currentDay()
         projection = ProjectionEngine.project(data, today: today)
+        freshness = data.freshness(today: today)
         longRangeCache = nil
         rangeCache = [:]
         retirementCache = [:]
@@ -686,6 +690,7 @@ final class Store {
     var mainAccount: Account? { data.accounts.first { $0.kind == .chequing } }
 
     /// An account's balance today: the forecast's at the end of today (`AppData.balanceToday`).
+    func freshness(of id: UUID) -> AccountFreshness? { freshness.first { $0.accountID == id } }
     func currentBalance(_ a: Account) -> Cents { data.balanceToday(a, projection, today: today) }
 
     /// Sum of what's owed on cards, as a positive number.
