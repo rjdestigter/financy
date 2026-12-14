@@ -222,11 +222,7 @@ struct PayStubView<Math: View>: View {
             HStack(spacing: 10) {
                 Text("More RRSP").font(Typo.secondary).foregroundStyle(Palette.mute)
                 // Rounded as it moves rather than with a step, which would draw a tick mark at every one.
-                // The RRSP end is your room left, to the dollar: rounding stops there.
-                Slider(value: Binding(get: { whatIfState.wrappedValue }, set: {
-                    let unit = ($0 < 0 ? more : range) >= 10_000 ? 500.0 : 100.0
-                    whatIfState.wrappedValue = story.inRange(($0 / unit).rounded() * unit)
-                }), in: -more...range)
+                Slider(value: Binding(get: { whatIfState.wrappedValue }, set: { whatIfState.wrappedValue = story.slid($0) }), in: -more...range)
                     .accessibilityLabel("More RRSP or a raise")
                     .accessibilityValue(what.change < 0 ? "\(m(what.change)) more RRSP a year" : what.change > 0 ? "A \(m(what.change)) raise a year" : "No change")
                 Text("A raise").font(Typo.secondary).foregroundStyle(Palette.mute)
