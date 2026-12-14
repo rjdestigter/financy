@@ -26,9 +26,12 @@ extension AppData {
     /// the extra payments turned on, since interest is counted from a payment, and the forecast pays only those after.
     func mortgageHeldDay(_ schedule: Schedule, known: Day, extras: [ExtraPaymentPlan] = []) -> Day {
         let first = ([schedule] + extras.map(\.schedule)).map(\.start.year).min() ?? schedule.start.year
-        let calendar = BusinessCalendar(years: (min(first, known.year) - 1)...(max(first, known.year) + 1), settings: settings)
+        let years = (min(first, known.year) - 1)...(max(first, known.year) + 1)
+        let calendar = BusinessCalendar(years: years, settings: settings)
+        // From the calendar's first day, not each start: a first payment moved to the day before is still one.
+        let earliest = Day(years.lowerBound, 1, 1)
         let days = ([schedule] + extras.filter(\.enabled).map(\.schedule)).compactMap {
-            $0.occurrences(from: $0.start, through: known, calendar: calendar).last?.actual
+            $0.occurrences(from: earliest, through: known, calendar: calendar).last?.actual
         }
         return days.max() ?? known
     }

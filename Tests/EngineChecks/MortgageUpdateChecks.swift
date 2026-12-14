@@ -246,6 +246,12 @@ struct MortgageUpdateChecks {
         let rows = MortgageEngine.project(d.mortgage!, calendar: BusinessCalendar(years: 2026...2060)).rows
         expect(rows.first?.date == Day(2027, 1, 1) && rows.first.map { $0.balance + $0.principal } == 30_500_000,
                "\(String(describing: rows.first))")
+        // A one-off extra on Sun Dec 20, paid the Friday before: its first payment is before its own start.
+        var once = Demo.make(today: today)
+        for i in once.mortgage!.extras.indices { once.mortgage!.extras[i].enabled = false }
+        once.saveMortgageExtra(ExtraPaymentPlan(name: "One-off", amount: .fixed(100_000),
+                                                schedule: Schedule(.once(Day(2026, 12, 20)), shift: .before, start: Day(2026, 12, 20))))
+        expect(once.setMortgageBalance(30_500_000, known: Day(2026, 12, 20)) == Day(2026, 12, 18), "\(once.mortgage!.balanceDate)")
         var off = Demo.make(today: today)
         for i in off.mortgage!.extras.indices { off.mortgage!.extras[i].enabled = false }
         expect(off.setMortgageBalance(30_500_000, known: Day(2026, 12, 20)) == Day(2026, 12, 1), "an extra turned off isn't paid")
