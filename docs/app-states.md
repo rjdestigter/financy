@@ -86,6 +86,9 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
   `escape`, `tab`, `space` or a letter) with `cmd+` or `shift+` in front if wanted; `type:abc` types the letters. They
   go to the window's own shortcuts and then to what has its focus, as a real key does, but never to the menu bar.
 - If no window comes up within 30 seconds, it writes why to standard error, and quits if asked to.
+- `--env FINANCES_MENU_PREVIEW=1` draws the menu bar's safe-to-spend menu over the window's top right corner, for a
+  picture of it: the menu bar itself can't be drawn. A test copy puts nothing in the menu bar unless
+  `--env FINANCES_MENU_BAR=1` asks for it, and never changes the Mac's own setting for it.
 
 The code is `Sources/Financy/Snapshot.swift`.
 

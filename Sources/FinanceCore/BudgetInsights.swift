@@ -171,11 +171,16 @@ extension BudgetEngine {
         return BudgetPace(status: status, expectedByToday: expected, daysLeft: daysLeft, perWeek: perWeek, dayOfMonth: dayOfMonth)
     }
 
-    /// The next pay after today (income from the schedule), within the month: its day and what lands.
-    public static func nextPay(_ data: AppData, projection p: Projection, month: Day) -> (day: Day, amount: Cents)? {
+    /// Income from the schedule smaller than this isn't a pay.
+    public static let smallestPay: Cents = 10_000
+
+    /// The next pay after today (income from the schedule), within the month or, `beyondMonth`, whenever it comes: its
+    /// day and what lands.
+    public static func nextPay(_ data: AppData, projection p: Projection, month: Day,
+                               beyondMonth: Bool = false) -> (day: Day, amount: Cents)? {
         let income = Set(data.categories.filter(\.isIncome).map(\.id))
         guard let first = p.items.first(where: { it in
-            it.date > p.today && it.date <= month.lastOfMonth && it.amount >= 10_000 && !it.isTransfer
+            it.date > p.today && (beyondMonth || it.date <= month.lastOfMonth) && it.amount >= smallestPay && !it.isTransfer
                 && it.categoryID.map(income.contains) == true
         }) else { return nil }
         // Everything that lands from the schedule that day, less what comes off it.

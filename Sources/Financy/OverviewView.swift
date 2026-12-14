@@ -16,6 +16,7 @@ struct OverviewView: View {
         Group {
             if let acct = store.mainAccount {
                 Page {
+                    PaydayCheckInCard()
                     Hero(account: acct)
                     ToReviewCard()
                     NextStepsCard()

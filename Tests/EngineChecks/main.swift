@@ -48,6 +48,8 @@ if CommandLine.arguments.contains("states") { statesReport(); exit(0) }
 // Every checks type, in the order they run: each lists its own checks (CheckList.swift).
 let checkLists: [any CheckList.Type] = [
     AccountFreshnessChecks.self,
+    SafeToSpendChecks.self,
+    PaydayCheckInChecks.self,
     ReceiptSplitChecks.self,
     RetirementKindChecks.self,
     ForecastStepChecks.self,
