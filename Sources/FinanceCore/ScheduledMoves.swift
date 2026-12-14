@@ -147,8 +147,8 @@ extension AppData {
     @discardableResult
     public mutating func suggestTransfers(today: Day) -> Int {
         guard let plan = resolvedRetirement, let everyday = everydayAccount(plan) else { return 0 }
-        let mine = rules.filter { !isAppMadeTransfer($0) }
-        rules = mine
+        // Through deleteRules, so payments tied to them are let go too.
+        deleteRules(Set(rules.filter { isAppMadeTransfer($0) }.map(\.id)))
         let end = plan.endDay(today: today)
         if let extra = extraAccount(plan) ?? extraChoices(plan).first {
             rules.append(asNeededTransfer(from: everyday, to: extra, start: today, end: nil))
