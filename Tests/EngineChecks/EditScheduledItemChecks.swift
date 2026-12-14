@@ -1,0 +1,170 @@
+import Foundation
+import FinanceCore
+
+/// edit_scheduled_item (`AssistantEditSchedule.swift`): an assistant changes a scheduled item the way the Scheduled
+/// screen's editor does. New dates go through `changeSchedule`, a new amount from a date becomes a dated step, and
+/// what the app works out is refused with nothing changed. Made-up items on the demo household, reading off unless said.
+struct EditScheduledItemChecks {
+    let today = Day(2026, 12, 5)
+
+    func allowed() -> AppData {
+        var d = Demo.make(today: today)
+        d.settings.claudeActs = true
+        return d
+    }
+    func call(_ d: inout AppData, _ args: [String: Any]) throws -> AssistantResult {
+        try d.runAssistantTool("edit_scheduled_item", args, today: today, documents: nil)
+    }
+    func refusal(_ d: AppData, _ args: [String: Any]) -> String? {
+        var copy = d
+        do { _ = try copy.runAssistantTool("edit_scheduled_item", args, today: today, documents: nil); return nil } catch {
+            expect(copy == d, "refused but changed something: \(args)")
+            return error.localizedDescription
+        }
+    }
+    func rule(_ d: AppData, _ name: String) -> RecurringRule? { d.rules.first { $0.name == name } }
+    func payments(_ d: AppData, _ name: String, months: Int = 6) -> [(Day, Cents)] {
+        guard let id = rule(d, name)?.id else { return [] }
+        return ProjectionEngine.project(d, today: today, months: months).items
+            .filter { if case .rule(id) = $0.source { return true }; return false }.map { ($0.nominal, $0.amount) }
+    }
+    func amounts(_ s: String) -> Set<String> {
+        let re = try! NSRegularExpression(pattern: "\\$[0-9,]+(\\.[0-9]{2})?")
+        return Set(re.matches(in: s, range: NSRange(s.startIndex..., in: s)).map { String(s[Range($0.range, in: s)!]) })
+    }
+
+    /// Daycare goes from $650 to $700 from 1 Mar 2027: February is still $650, March on $700, and nothing else changes.
+    func amountFromADate() throws {
+        let before = allowed()
+        var d = before
+        let r = try call(&d, ["name": "little explorers daycare", "amount": 700, "amountFrom": "2027-03-01"])
+        guard let item = rule(d, "Little Explorers Daycare") else { return expect(false, "no daycare") }
+        expect(item.amount == .steps([AmountStep(from: item.schedule.start, amount: 65_000), AmountStep(from: Day(2027, 3, 1), amount: 70_000)]), "\(item.amount)")
+        let p = payments(d, "Little Explorers Daycare")
+        expect(p.first { $0.0 == Day(2027, 2, 1) }?.1 == -65_000 && p.first { $0.0 == Day(2027, 3, 1) }?.1 == -70_000
+               && p.first { $0.0 == Day(2027, 5, 1) }?.1 == -70_000, "\(p)")
+        var same = d
+        same.rules = before.rules
+        expect(same == before && d.rules.filter { $0.name != "Little Explorers Daycare" } == before.rules.filter { $0.name != "Little Explorers Daycare" },
+               "only the daycare changed")
+        expect(r.banner == "changed Little Explorers Daycare: amount.", r.banner ?? r.text)
+        expect(amounts(r.text) == ["$700.00"], "with reading off, only the amount sent: \(r.text)")
+        // With reading on, it says what it was.
+        var reading = before
+        reading.settings.claudeReads = true
+        let on = try call(&reading, ["name": "Little Explorers Daycare", "amount": 700, "amountFrom": "2027-03-01"])
+        expect(amounts(on.text) == ["$700.00", "$650.00"], on.text)
+    }
+
+    /// Outright: Netflix is $22.99 from its next payment on. A dated amount takes a later step in place of those
+    /// after it, and one from the item's start replaces the amount.
+    func amountOutright() throws {
+        var d = allowed()
+        _ = try call(&d, ["name": "Netflix", "amount": 22.99])
+        expect(rule(d, "Netflix")?.amount == .fixed(2_299) && payments(d, "Netflix").first?.1 == -2_299, "\(payments(d, "Netflix"))")
+        guard let n = rule(d, "Netflix") else { return }
+        expect(n.amount(25_00, from: n.schedule.start) == .fixed(2_500), "from the start: outright")
+        var s = n
+        s.amount = .steps([AmountStep(from: n.schedule.start, amount: 2_000), AmountStep(from: Day(2027, 6, 1), amount: 2_400)])
+        expect(s.amount(2_200, from: Day(2027, 3, 1)) == .steps([AmountStep(from: n.schedule.start, amount: 2_000), AmountStep(from: Day(2027, 3, 1), amount: 2_200)]),
+               "the June step goes")
+    }
+
+    /// Paused, the gym is off the forecast and still there; started again, it's back.
+    func pauseAndResume() throws {
+        var d = allowed()
+        let count = d.rules.count
+        let r = try call(&d, ["name": "Gym", "active": false])
+        expect(rule(d, "Gym membership")?.isActive == false && payments(d, "Gym membership").isEmpty && d.rules.count == count, r.text)
+        expect(r.banner == "changed Gym membership: paused.", r.banner ?? r.text)
+        _ = try call(&d, ["name": "Gym", "active": true])
+        expect(rule(d, "Gym membership")?.isActive == true && payments(d, "Gym membership").count == 6)
+        let again = try call(&d, ["name": "Gym", "active": true])
+        expect(again.banner == nil, again.text)
+    }
+
+    /// New dates go through changeSchedule: daycare paid on 1 Dec moves to the 5th, December stays paid, and the data is
+    /// what the editor's own change leaves.
+    func newDatesKeepWhatsPaid() throws {
+        let before = allowed()
+        guard let item = rule(before, "Little Explorers Daycare"),
+              before.transactions.contains(where: { $0.ruleID == item.id && $0.fulfills == Day(2026, 12, 1) }) else {
+            return expect(false, "the demo paid December's daycare")
+        }
+        var d = before
+        let r = try call(&d, ["name": "Little Explorers Daycare", "frequency": "monthly", "startDate": "2026-12-05"])
+        var screen = before
+        var s = item.schedule
+        s.recurrence = .monthly(.day(5)); s.start = Day(2026, 12, 5)
+        let moves = screen.changeSchedule(of: item.id, to: s, today: today)
+        expect(d == screen && !moves.isEmpty, "the same as the editor")
+        expect(payments(d, "Little Explorers Daycare").first?.0 == Day(2027, 1, 5), "December isn't expected again")
+        expect(r.text.contains("stays paid") && r.text.contains("Next: Jan 5, 2027"), r.text)
+        // An end date, and "none" to take it away.
+        _ = try call(&d, ["name": "Little Explorers Daycare", "endDate": "2027-06-30"])
+        expect(payments(d, "Little Explorers Daycare", months: 12).count == 6)
+        _ = try call(&d, ["name": "Little Explorers Daycare", "endDate": "none"])
+        expect(rule(d, "Little Explorers Daycare")?.schedule.end == .never)
+    }
+
+    /// Account, category, name and matching words; a job's pay can move account even though its amount can't change.
+    func otherFields() throws {
+        var d = allowed()
+        _ = try call(&d, ["name": "Spotify", "newName": "Spotify Family", "account": "Cashback Mastercard",
+                          "category": "Subscriptions", "matchText": ["Spotify", "SPOTIFY AB"]])
+        guard let s = rule(d, "Spotify Family") else { return expect(false, "renamed") }
+        expect(s.accountID == d.accounts.first { $0.name == "Cashback Mastercard" }?.id && s.matchText == ["spotify", "spotify ab"], "\(s)")
+        guard let pay = d.jobs.first?.ruleID.flatMap({ id in d.rules.first { $0.id == id } }) else { return expect(false, "a job") }
+        _ = try call(&d, ["name": pay.name, "account": "High-Interest Savings"])
+        expect(d.rule(pay.id)?.accountID == d.accounts.first { $0.name == "High-Interest Savings" }?.id)
+    }
+
+    /// Refused, with nothing changed.
+    func refusals() throws {
+        let d = allowed()
+        var seasonal = d
+        let gym = seasonal.rules.firstIndex { $0.name == "Gym membership" }!
+        seasonal.rules[gym].amount = .seasonal([SeasonPeriod(1, 6, 6_000), SeasonPeriod(7, 12, 7_000)])
+        let card = ProjectionEngine.project(d, today: today).items.first { if case .cardPayment = $0.source { return true }; return false }
+        let pay = d.jobs.first?.ruleID.flatMap { id in d.rules.first { $0.id == id }?.name } ?? "no job"
+        let cases: [(AppData, [String: Any], String)] = [
+            (d, ["name": "Yacht club", "amount": 10], "Nothing scheduled is called"),
+            (d, ["name": "s", "amount": 10], "More than one item matches"),
+            (d, ["name": card?.name ?? "no card payment", "amount": 10], "worked out by the app"),
+            (d, ["name": pay, "amount": 10], "record a raise"),
+            (d, ["name": "Enmax", "amount": 10], "from its bills"),
+            (seasonal, ["name": "Gym membership", "amount": 10], "month of the year"),
+            (seasonal, ["name": "Gym membership", "amount": 10, "amountFrom": "2027-01-01"], "month of the year"),
+            (d, ["name": "Bow Valley Health", "amount": 10], "set dates"),
+            (d, ["name": "Netflix", "amount": 0], "more than zero"),
+            (d, ["name": "Netflix", "amountFrom": "2027-01-01"], "needs the `amount`"),
+            (d, ["name": "Netflix", "category": "Salary"], "income category"),
+            (d, ["name": "Canada Child Benefit", "category": "Groceries"], "spending category"),
+            (d, ["name": "Savings", "toAccount": "Everyday Chequing"], "account it comes from"),
+            (d, ["name": "Netflix", "toAccount": "Everyday Chequing"], "isn't a transfer"),
+            (d, ["name": "Netflix", "endDate": "2020-01-01"], "before the start"),
+            (d, ["name": "Netflix", "frequency": "monthly"], "needs the `startDate`"),
+            (d, ["name": "Netflix", "frequency": "daily", "startDate": "2027-01-01"], "`frequency` should be"),
+            (d, ["name": "Netflix", "newName": "spotify"], "already scheduled"),
+            (d, ["name": "Netflix", "matchText": [" "]], "at least one word"),
+            (d, ["name": "Netflix", "startDate": "2027-02-30"], "like 2026-12-15")
+        ]
+        for (data, args, says) in cases {
+            let m = refusal(data, args)
+            expect(m?.contains(says) == true, "\(args): \(m ?? "went through")")
+        }
+        var off = d
+        off.settings.claudeActs = nil
+        do { _ = try call(&off, ["name": "Netflix", "amount": 5]); expect(false, "needs the switch") }
+        catch let e as AssistantSwitchOff { expect(e.which == .acting) }
+    }
+
+    /// Undo puts the item back as it was.
+    func undo() throws {
+        let before = allowed()
+        var d = before
+        let r = try call(&d, ["name": "Netflix", "amount": 24.99, "active": false])
+        let undo = DataUndo(before: before, after: d)
+        expect(r.banner != nil && undo.isSafe(on: d) && undo.before == before, "Undo takes it back")
+    }
+}

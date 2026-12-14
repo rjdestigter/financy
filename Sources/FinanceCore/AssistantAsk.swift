@@ -71,6 +71,7 @@ public struct AssistantAsk: Sendable, Equatable, Identifiable {
         case "categorize_transaction": return "file a transaction under a category"
         case "set_balance": return "set an account's balance"
         case "add_scheduled_item": return "add a scheduled payment"
+        case "edit_scheduled_item": return "change something that's scheduled"
         default: return which == .reading ? "see your balances, transactions and budget" : "make a change"
         }
     }

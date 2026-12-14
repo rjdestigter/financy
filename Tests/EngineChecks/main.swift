@@ -879,6 +879,13 @@ run("ScheduledItemChecks.yearlyOnceAYear") { try ScheduledItemChecks().yearlyOnc
 run("ScheduledItemChecks.matchTextLinksTheTransaction") { try ScheduledItemChecks().matchTextLinksTheTransaction() }
 run("ScheduledItemChecks.undoRemovesIt") { try ScheduledItemChecks().undoRemovesIt() }
 run("ScheduledItemChecks.refusals") { try ScheduledItemChecks().refusals() }
+run("EditScheduledItemChecks.amountFromADate") { try EditScheduledItemChecks().amountFromADate() }
+run("EditScheduledItemChecks.amountOutright") { try EditScheduledItemChecks().amountOutright() }
+run("EditScheduledItemChecks.pauseAndResume") { try EditScheduledItemChecks().pauseAndResume() }
+run("EditScheduledItemChecks.newDatesKeepWhatsPaid") { try EditScheduledItemChecks().newDatesKeepWhatsPaid() }
+run("EditScheduledItemChecks.otherFields") { try EditScheduledItemChecks().otherFields() }
+run("EditScheduledItemChecks.refusals") { try EditScheduledItemChecks().refusals() }
+run("EditScheduledItemChecks.undo") { try EditScheduledItemChecks().undo() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }
