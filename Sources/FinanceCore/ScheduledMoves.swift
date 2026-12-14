@@ -101,7 +101,7 @@ extension AppData {
         let from = short ? other.id : gap.accountID, to = short ? gap.accountID : other.id
         let start = short ? gap.from : max(gap.from, today)
         var r = RecurringRule(name: "\(account(from)?.name ?? "Account") to \(account(to)?.name ?? "account")",
-                              detail: short ? "Covers a short stretch in your plan" : "Puts away cash that was piling up",
+                              detail: short ? AppData.shortStretchDetail : AppData.pilingUpDetail,
                               direction: .transfer, amount: .fixed(amount),
                               schedule: Schedule(.monthly(.day(1)), start: start, end: .on(gap.to)),
                               accountID: from, toAccountID: to, isEstimate: true)
@@ -115,16 +115,25 @@ extension AppData {
         return r
     }
 
-    /// Transfers the app made (converted from the old rules by an earlier version, drafted for a gap, or suggested), as opposed to yours.
+    /// The note on a transfer the app makes to move what's needed.
+    public static let asNeededDetail = "As needed"
+    /// The notes on a transfer the app drafts for a stretch that goes short, or where cash piles up.
+    public static let shortStretchDetail = "Covers a short stretch in your plan"
+    public static let pilingUpDetail = "Puts away cash that was piling up"
+    /// The note on a transfer an earlier version made from a plan's money rules.
+    public static let moneyRulesDetail = "Was moved by your plan's money rules"
+    /// Every note the app gives the transfers it makes. A transfer with another note is yours, whatever it moves.
+    public static var appMadeDetails: Set<String> { [asNeededDetail, shortStretchDetail, pilingUpDetail, moneyRulesDetail, playedDetail] }
+
+    /// Transfers the app made (converted from the old rules by an earlier version, drafted for a gap, or suggested), as
+    /// opposed to yours: told by their note, so one you made as needed, or whose note you changed, is yours.
     public func isAppMadeTransfer(_ r: RecurringRule) -> Bool {
-        r.direction == .transfer && (r.asNeeded == true || r.detail == "Was moved by your plan's money rules"
-                                     || r.detail == "Covers a short stretch in your plan" || r.detail == "Puts away cash that was piling up"
-                                     || r.detail == AppData.playedDetail)
+        r.direction == .transfer && AppData.appMadeDetails.contains(r.detail)
     }
 
     /// A transfer with no set amount between the everyday account and another.
     public func asNeededTransfer(from: Account, to: Account, start: Day, end: Day?) -> RecurringRule {
-        var r = RecurringRule(name: "\(from.name) to \(to.name)", detail: "As needed", direction: .transfer, amount: .fixed(0),
+        var r = RecurringRule(name: "\(from.name) to \(to.name)", detail: AppData.asNeededDetail, direction: .transfer, amount: .fixed(0),
                               schedule: Schedule(.monthly(.day(1)), start: start, end: end.map { .on($0) } ?? .never),
                               accountID: from.id, toAccountID: to.id, isEstimate: true)
         r.asNeeded = true

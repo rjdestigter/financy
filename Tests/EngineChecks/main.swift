@@ -645,6 +645,8 @@ run("ScheduledMovesChecks.skippedAsNeeded") { ScheduledMovesChecks().skippedAsNe
 run("ScheduledMovesChecks.topUpSeesTaxHeldBack") { ScheduledMovesChecks().topUpSeesTaxHeldBack() }
 run("ScheduledMovesChecks.topUpUsesTheMinimum") { ScheduledMovesChecks().topUpUsesTheMinimum() }
 run("ScheduledMovesChecks.ownWithdrawalsPastTheEnd") { ScheduledMovesChecks().ownWithdrawalsPastTheEnd() }
+run("ScheduledMovesChecks.yourAsNeededTransferStays") { ScheduledMovesChecks().yourAsNeededTransferStays() }
+run("ScheduledMovesChecks.asNeededWithoutAPlanMovesNothing") { ScheduledMovesChecks().asNeededWithoutAPlanMovesNothing() }
 run("PlanEndChecks.everyFeatureStopsOnTheSameDay") { PlanEndChecks().everyFeatureStopsOnTheSameDay() }
 run("PlanEndChecks.endDay") { PlanEndChecks().endDay() }
 run("TodaysDollarsChecks.rule") { TodaysDollarsChecks().rule() }
