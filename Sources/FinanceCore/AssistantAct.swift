@@ -51,7 +51,8 @@ extension AssistantTools {
     ]
 
     /// Tools that change something with one of the app's own actions.
-    public static let actions: Set<String> = ["mark_paid", "skip_occurrence", "categorize_transaction", "set_balance", "add_scheduled_item"]
+    public static let actions: Set<String> = ["mark_paid", "skip_occurrence", "categorize_transaction", "set_balance", "add_scheduled_item",
+                                                 "record_transaction"]
 }
 
 extension AppData {
