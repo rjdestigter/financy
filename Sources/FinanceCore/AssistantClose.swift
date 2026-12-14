@@ -69,7 +69,9 @@ extension AppData {
             case .pot: false
             }
         }
-        let pots = choices.filter { c in c.kind == .pot && (c.name.lowercased() == raw || potID(c).map { path(of: $0).lowercased() == raw } == true) }
+        // A pot's whole path first, as the choices list it, so one at the top level is picked by its own name.
+        let exact = choices.filter { c in c.kind == .pot && potID(c).map { path(of: $0).lowercased() == raw } == true }
+        let pots = exact.isEmpty ? choices.filter { $0.kind == .pot && $0.name.lowercased() == raw } : exact
         guard reserved != nil || pots.count < 2 else {
             throw AssistantError("\(pots.count) pots are called “\(to ?? "")”. Give its path: \(pots.compactMap(potID).map { path(of: $0) }.joined(separator: " or ")).")
         }

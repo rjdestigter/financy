@@ -86,19 +86,26 @@ struct AssistantCloseChecks {
         expect(base.plan(d, id, dec) == 45_000, "Cushion \(base.plan(d, id, dec).map { Money.format($0) } ?? "none")")
     }
 
-    /// Two pots called "Car insurance", one under Second car: the bare name is refused, naming both paths, and a path picks
-    /// one. A pot called "Next month" doesn't take the place of next month's day to day.
+    /// Two pots called "Tires", under Second car and Third car: the bare name is refused, naming both paths, and each path
+    /// picks one. "Car insurance" picks the top-level pot, not Second car › Car insurance. "Next month" isn't a pot's.
     func sharedPotNames() throws {
         var (d, h) = allowed()
-        guard let car = d.addCategory(name: "Second car", under: nil), let second = d.addCategory(name: "Car insurance", under: car),
-              let odd = d.addCategory(name: "Next month", under: nil) else { return expect(false, "the pots") }
-        for id in [car, second, odd] { d.categories[d.categories.firstIndex { $0.id == id }!].isIrregular = true }
-        for id in [second, odd] { d.setMonthlyBudget(id, to: 5_000, today: today) }
-        let m = refusal(d, ["to": "Car insurance"]) ?? "went through"
-        expect(m.contains("2 pots are called") && m.contains(d.path(of: second)) && m.contains(d.path(of: h.insurance)), m)
-        var picked = d
-        _ = try call(&picked, ["to": d.path(of: second)])
-        expect(picked.budgetBook?.adjustments.contains { $0.target == .pot(second) } == true, "the second car's pot")
+        guard let car = d.addCategory(name: "Second car", under: nil), let third = d.addCategory(name: "Third car", under: nil),
+              let second = d.addCategory(name: "Car insurance", under: car), let tires2 = d.addCategory(name: "Tires", under: car),
+              let tires3 = d.addCategory(name: "Tires", under: third), let odd = d.addCategory(name: "Next month", under: nil)
+        else { return expect(false, "the pots") }
+        let all = [car, third, second, tires2, tires3, odd]
+        for id in all { d.categories[d.categories.firstIndex { $0.id == id }!].isIrregular = true }
+        for id in [second, tires2, tires3, odd] { d.setMonthlyBudget(id, to: 5_000, today: today) }
+        func into(_ to: String) throws -> UUID? {
+            var copy = d
+            _ = try call(&copy, ["to": to])
+            return copy.budgetBook?.adjustments.compactMap { if case .pot(let c) = $0.target { c } else { nil } }.first
+        }
+        let m = refusal(d, ["to": "Tires"]) ?? "went through"
+        expect(m.contains("2 pots are called") && m.contains(d.path(of: tires2)) && m.contains(d.path(of: tires3)), m)
+        expect(try into(d.path(of: tires2)) == tires2 && into(d.path(of: tires3)) == tires3, "each path picks its pot")
+        expect(try into("Car insurance") == h.insurance && into(d.path(of: second)) == second, "the top-level pot by its name")
         var next = d
         _ = try call(&next, ["to": "next month"])
         let moved = next.budgetBook?.adjustments ?? []
