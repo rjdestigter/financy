@@ -324,6 +324,90 @@ struct MortgageUpdateChecks {
         expect(off.setMortgageBalance(30_500_000, known: Day(2026, 12, 20)) == Day(2026, 12, 1), "an extra turned off isn't paid")
     }
 
+    /// $305,000.00 owed known on 20 Dec is held as of the 18th, the year-end lump sum's day. Jan 1 still pays the
+    /// interest since Dec 1: the same row as from $307,500.00 owed on Dec 1 with the lump sum still to come.
+    func heldOnAnExtraPaysTheInterestSinceTheRegular() {
+        var held = Demo.make(today: today)
+        held.setMortgageBalance(30_500_000, known: Day(2026, 12, 20))
+        var before = Demo.make(today: today).mortgage!
+        before.balance = 30_750_000
+        before.balanceDate = Day(2026, 12, 1)
+        let m = held.mortgage!
+        let a = firstRegular(m), b = firstRegular(before)
+        expect(a?.date == Day(2027, 1, 1) && a?.interest == b?.interest && a?.balance == b?.balance,
+               "\(String(describing: a)) vs \(String(describing: b))")
+        // 31 days on $305,000.00 and 17 more on the $2,500.00 paid on the 18th: not only the 14 days since.
+        expect(a?.interest == Int((m.dailyRate * (30_500_000 * 31 + 250_000 * 17)).rounded()), "\(String(describing: a))")
+    }
+
+    /// An extra on the regular payment's day, two in one month, and a balance from the day the loan was made.
+    func heldInterestEdges() {
+        func mortgage(_ extras: [ExtraPaymentPlan], known: Day) -> MortgageConfig {
+            var d = Demo.make(today: today)
+            d.mortgage!.extras = extras
+            d.setMortgageBalance(30_000_000, known: known)
+            return d.mortgage!
+        }
+        let monthly = ExtraPaymentPlan(name: "With the payment", amount: .fixed(100_000), schedule: Schedule(.monthly(.day(1)),
+                                                                                                          start: Day(2026, 1, 1)))
+        let same = mortgage([monthly], known: Day(2026, 12, 10))
+        expect(same.balanceDate == Day(2026, 12, 1) && same.interestOwedAtBalance(calendar: calendar) == 0, "\(same.balanceDate)")
+        expect(firstRegular(same)?.interest == Int((same.dailyRate * 30_000_000 * 31).rounded()), "same day")
+
+        func once(_ day: Day, _ amount: Cents) -> ExtraPaymentPlan {
+            ExtraPaymentPlan(name: "Once", amount: .fixed(amount), schedule: Schedule(.once(day), start: day))
+        }
+        let two = mortgage([once(Day(2026, 12, 8), 100_000), once(Day(2026, 12, 15), 200_000)], known: Day(2026, 12, 16))
+        let owed = two.dailyRate * Double(30_000_000 * 14 + 100_000 * 7 + 200_000 * 14)
+        expect(two.balanceDate == Day(2026, 12, 15) && abs(two.interestOwedAtBalance(calendar: calendar) - owed) < 0.001,
+               "\(two.balanceDate) \(two.interestOwedAtBalance(calendar: calendar)) \(owed)")
+        var fromDec1 = two
+        fromDec1.balance = 30_300_000
+        fromDec1.balanceDate = Day(2026, 12, 1)
+        expect(firstRegular(two)?.interest == firstRegular(fromDec1)?.interest, "two extras")
+
+        var made = mortgage([], known: Day(2026, 12, 7))
+        made.paymentSchedule = Schedule(.monthly(.day(1)), start: Day(2027, 1, 1))
+        made.balanceDate = Day(2026, 12, 7)
+        expect(made.interestOwedAtBalance(calendar: calendar) == 0
+               && firstRegular(made)?.interest == Int((made.dailyRate * 30_000_000 * 25).rounded()), "made on Dec 7")
+    }
+
+    /// Starting the forecast from what's owed on any day gives the same payments after it as starting from Dec 1: each
+    /// one's interest and the balance after it, to the cent, whether that day is a regular payment's, an extra's or neither.
+    /// The demo's, with a mid-month extra too, and a small one whose last extra is short of what's owed plus interest:
+    /// it pays the interest, so a balance after it owes none from before it.
+    func heldInterestInvariant() {
+        var m = Demo.make(today: today).mortgage!
+        m.extras.append(ExtraPaymentPlan(name: "Mid-month", amount: .fixed(50_000),
+                                         schedule: Schedule(.monthly(.day(15)), shift: .before, start: Day(2027, 1, 1))))
+        restartsMatch(m, days: 480)
+        let small = MortgageChecks()
+        restartsMatch(small.household(owed: 500_000, payment: 100_000, tax: 10_000,
+                                      extras: [small.extra("Some", 300_000, on: [Day(2027, 2, 10)]),
+                                               small.extra("Most", 22_900, on: [Day(2027, 3, 20)])]).config, days: 120)
+    }
+
+    func restartsMatch(_ m: MortgageConfig, days: Int) {
+        let all = MortgageEngine.project(m, calendar: calendar).rows
+        for offset in 0...days {
+            let day = m.balanceDate.adding(days: offset)
+            var from = m
+            from.balance = all.last { $0.date <= day }?.balance ?? m.balance
+            from.balanceDate = day
+            let want = all.filter { $0.date > day }.prefix(12), got = MortgageEngine.project(from, calendar: calendar).rows.prefix(12)
+            let same = want.count == got.count && zip(want, got).allSatisfy {
+                $0.date == $1.date && $0.kind == $1.kind && abs($0.interest - $1.interest) <= 1 && abs($0.balance - $1.balance) <= 1
+            }
+            expect(same, "from \(day): \(String(describing: want.first)) vs \(String(describing: got.first))")
+        }
+    }
+
+    var calendar: BusinessCalendar { BusinessCalendar(years: 2025...2060) }
+    func firstRegular(_ m: MortgageConfig) -> MortgageRow? {
+        MortgageEngine.project(m, calendar: calendar).rows.first { $0.kind == .regular }
+    }
+
     /// For any amount and day picked: the account shows what's owed on the mortgage's day, that day is never after the
     /// one picked, and picking the day it was held as of keeps it there.
     func screenFieldsAgree() {
@@ -363,6 +447,9 @@ extension MortgageUpdateChecks: CheckList {
             ("knownDayWithoutTheField", { try MortgageUpdateChecks().knownDayWithoutTheField() }),
             ("knownDayInvariant", { try MortgageUpdateChecks().knownDayInvariant() }),
             ("knownDayAndAFile", { try MortgageUpdateChecks().knownDayAndAFile() }),
+            ("heldOnAnExtraPaysTheInterestSinceTheRegular", { MortgageUpdateChecks().heldOnAnExtraPaysTheInterestSinceTheRegular() }),
+            ("heldInterestEdges", { MortgageUpdateChecks().heldInterestEdges() }),
+            ("heldInterestInvariant", { MortgageUpdateChecks().heldInterestInvariant() }),
         ]
     }
 }
