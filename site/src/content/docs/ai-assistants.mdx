@@ -31,11 +31,14 @@ import { Aside, Card, CardGrid, Steps } from '@astrojs/starlight/components';
 <Steps>
 
 1. Choose **Let an AI assistant set it up** on the welcome screen. Or, later, open **Settings › AI assistants**.
-2. Click **Connect an assistant…**. One click adds Financy to Claude's desktop app. For any other assistant that
-   supports MCP, there's a line to copy.
-3. Choose what it may do. See the two switches below.
-4. Hand it your files and say: "Set up Financy. Here are my statements, pay statements and bills."
-5. Check what it did.
+2. Click **Connect an assistant…**.
+3. For Claude's desktop app, click **Add to Claude's Settings**. For any other assistant that supports MCP, copy the
+   line it shows into that assistant.
+4. Quit Claude and open it again. It reads its settings when it starts. The line at the bottom of the window says
+   when it's connected.
+5. Choose what it may do. See the two switches below.
+6. Hand it your files and say: "Set up Financy. Here are my statements, pay statements and bills."
+7. Check what it did.
 
 </Steps>
 
@@ -54,7 +57,11 @@ It can also add an account you have no statement for yet. Say, a card you only k
 Each thing it adds shows in the app with **Undo**.
 
 <Aside type="note" title="A PDF statement has to add up to the cent">
-	A statement's **opening balance** is what the account held when it started. Its **closing balance** is what it held at the end. A statement read from a PDF is refused unless its rows carry the opening balance to the closing one, to the cent.
+
+A statement's **opening balance** is the balance on its first day. Its **closing balance** is the balance on its last day. On a credit card or loan, both are what you owed.
+
+A statement read from a PDF is refused unless its rows carry the opening balance to the closing one, to the cent.
+
 </Aside>
 
 ## Choose what it may see and change
