@@ -24,7 +24,7 @@ extension AssistantTools {
 }
 
 extension AppData {
-    mutating func assistantSetBudgetPlan(_ args: [String: Any], _ f: AssistantForecast, today: Day) throws -> AssistantResult {
+    mutating func assistantSetBudgetPlan(_ args: [String: Any], today: Day) throws -> AssistantResult {
         let asked = (args["category"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
         guard let id = categoryID(fromText: asked), let c = category(id) else {
             let archived = categories.contains { $0.isArchived && ($0.name.lowercased() == asked.lowercased() || path(of: $0.id).lowercased() == asked.lowercased()) }
@@ -52,7 +52,8 @@ extension AppData {
             throw AssistantError("\(error.localizedDescription) Nothing was changed.")
         }
         let only = args["onlyThisMonth"] as? Bool == true
-        if amount != nil {
+        // A month given is checked even when only `showUnder` is: it's refused the same way.
+        if amount != nil || !(args["month"] == nil || args["month"] is NSNull) {
             guard month >= today.firstOfMonth else {
                 throw AssistantError("\(month.monthYear) is over: a past month keeps the plan it had. Nothing was changed.")
             }
@@ -63,6 +64,7 @@ extension AppData {
         }
 
         var done: [String] = [], banner: [String] = []
+        let reads = settings.claudeReads == true
         if let k = place {
             if c.budgetKind == k {
                 done.append(k.map { "\(name) is already under \($0.label)." } ?? "\(name) is already where Financy puts it.")
@@ -73,46 +75,54 @@ extension AppData {
             }
         }
         if let amount {
-            // What the screen would say, worked out before the change: the plans it's held against are this month's.
-            let p = f.covering(month.lastOfMonth)
-            let before = BudgetEngine.month(self, projection: p, month: month)
-            let node = before.allNodes.first { $0.id == id }
-            // `showUnder` has moved it already, so this is where it shows after the change.
-            let estimate = node?.kind == .dayToDay
-                ? BudgetEngine.estimateStillSpent(self, projection: p, budget: before, today: today, category: id,
-                                                  from: node?.ownPlanned ?? 0, to: amount, onlyThisMonth: only)
-                : nil
             let was = categories
             setPlan(id, to: amount, month: month, onlyThisMonth: only)
-            let now = planned(category(id)!, in: month)
+            // A plan can keep a category day to day (`keepDayToDay`); a place asked for in the same call stays.
+            if let k = place { setBudgetKind(id, k) }
             let scope = only ? "for \(month.monthYear) only" : "a month from \(month.monthYear) on"
             if categories == was {
-                done.append("\(name) already has \(Money.format(amount)) planned for \(month.monthYear).")
+                done.append("\(name)'s plan \(scope) is already set that way.")
             } else {
+                let saved = category(id)!
+                let thisMonth = planned(saved, in: month)
+                let standing = only ? amount : standingPlan(saved, in: month.adding(months: 1))
                 var s = "Planned \(Money.format(amount)) for \(name) \(scope)."
                 s += only ? " The months around it keep their plans." : " The months before keep the plans they had."
                 if !only {
                     let key = AppData.monthKey(month)
-                    let own = (category(id)?.monthPlans ?? [:]).keys.filter { $0 > key }.sorted()
+                    let own = (saved.monthPlans ?? [:]).keys.filter { $0 > key }.sorted()
                     if !own.isEmpty { s += " \(own.count == 1 ? "One later month keeps its" : "\(own.count) later months keep their") own plan (\(own.prefix(6).joined(separator: ", ")))." }
                 }
-                if now != amount {
-                    // Covering moved more into it this month than the plan: it stays on top.
-                    s += settings.claudeReads == true
-                        ? " Covering overspending moved \(Money.format(now)) into it for \(month.monthYear), so that month's plan is \(Money.format(now))."
-                        : " Covering overspending moved more than that into it for \(month.monthYear), and that stays on top."
+                let differs = thisMonth != amount || standing != amount
+                if differs {
+                    // Covering overspending moved money into or out of the month, which the plan is set around.
+                    s += reads
+                        ? " With what covering moved, \(month.monthYear)'s plan is \(Money.format(thisMonth))\(standing != amount ? " and later months plan \(Money.format(standing))" : "")."
+                        : " Covering moved money into or out of it for \(month.monthYear), so \(standing != amount ? "that month and the months after" : "that month") plan a different amount; get_budget shows it."
                 }
-                if let estimate {
-                    s += settings.claudeReads == true
+                if let estimate = estimateStillSpent(after: id, month: month, onlyThisMonth: only, today: today) {
+                    s += reads
                         ? " Cash flow still spends the \(Money.format(estimate))-a-month spending estimate until the plans add up to it."
                         : " Cash flow still spends the spending estimate until the plans add up to it."
                 }
                 done.append(s)
-                banner.append(only ? "planned \(Money.format(amount)) for \(c.name) for \(month.monthYear)"
+                banner.append(differs ? "changed \(c.name)'s plan \(only ? "for" : "from") \(month.monthYear)"
+                              : only ? "planned \(Money.format(amount)) for \(c.name) for \(month.monthYear)"
                               : "planned \(Money.format(amount)) a month for \(c.name) from \(month.monthYear)")
             }
         }
         guard !banner.isEmpty else { return AssistantResult(text: done.joined(separator: " ") + " Nothing changed.") }
         return AssistantResult(text: done.joined(separator: " "), banner: banner.joined(separator: " and ") + ".")
+    }
+
+    /// The spending estimate Cash flow still spends with the plans as they now are, for a day-to-day category:
+    /// worked out after the change, so a category just moved, or a plan held up by covering, counts as it ends up.
+    func estimateStillSpent(after category: UUID, month: Day, onlyThisMonth: Bool, today: Day) -> Cents? {
+        let months = (month.year - today.year) * 12 + month.month - today.month + 1
+        let p = ProjectionEngine.project(self, today: today, months: min(max(months, 1), AssistantTools.longRangeMonths))
+        let b = BudgetEngine.month(self, projection: p, month: month)
+        guard let node = b.allNodes.first(where: { $0.id == category }), node.kind == .dayToDay else { return nil }
+        return BudgetEngine.estimateStillSpent(self, projection: p, budget: b, today: today, category: category,
+                                               from: node.ownPlanned, to: node.ownPlanned, onlyThisMonth: onlyThisMonth)
     }
 }

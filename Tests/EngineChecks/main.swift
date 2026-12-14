@@ -885,6 +885,7 @@ run("BudgetPlanToolChecks.touchesNothingElse") { try BudgetPlanToolChecks().touc
 run("BudgetPlanToolChecks.showUnder") { try BudgetPlanToolChecks().showUnder() }
 run("BudgetPlanToolChecks.estimateOnlyWhenReading") { try BudgetPlanToolChecks().estimateOnlyWhenReading() }
 run("BudgetPlanToolChecks.refusals") { try BudgetPlanToolChecks().refusals() }
+run("BudgetPlanToolChecks.reviewCases") { try BudgetPlanToolChecks().reviewCases() }
 run("BudgetPlanToolChecks.undo") { try BudgetPlanToolChecks().undo() }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }

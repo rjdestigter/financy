@@ -108,6 +108,9 @@ struct BudgetPlanToolChecks {
         let on = try call(&reading, ["category": "Groceries", "amount": 10])
         expect(off.text.contains("still spends the spending estimate") && amounts(off.text) == ["$10.00"], off.text)
         expect(on.text.contains("-a-month spending estimate") && amounts(on.text).count == 2, on.text)
+        // Moved into Day to day in the same call, Travel's plan counts against the estimate as it ends up.
+        let moved = try call(&d, ["category": "Travel", "amount": 5, "showUnder": "dayToDay"])
+        expect(moved.text.contains("still spends the spending estimate"), moved.text)
     }
 
     /// Refused, with nothing changed.
@@ -142,6 +145,40 @@ struct BudgetPlanToolChecks {
         d.settings.claudeActs = nil
         do { _ = try call(&d, ["category": "Groceries", "amount": 10]); expect(false, "needs the switch") }
         catch let e as AssistantSwitchOff { expect(e.which == .acting) }
+    }
+
+    /// Review of #319: a month given with `showUnder` alone is checked too; `auto` stays where Financy puts it when the
+    /// plan in the same call would keep the category day to day; and covering this month is said, not hidden.
+    func reviewCases() throws {
+        let d = allowed()
+        let past = refusal(d, ["category": "Groceries", "showUnder": "fixed", "month": "2026-11"])
+        expect(past?.contains("is over") == true, past ?? "went through")
+        var closed = d
+        closed.closeMonth(dec, leftover: 0, to: .nextMonth, label: "next month")
+        expect(refusal(closed, ["category": "Groceries", "showUnder": "fixed", "month": "2026-12"])?.contains("is closed") == true)
+        expect((try? { var e = d; return try call(&e, ["category": "Groceries", "showUnder": "fixed"]) }()) != nil, "no month: it goes through")
+
+        // Swim lessons ($96 a month) is filed under Kids' activities: a $0 plan would make it Bills and fixed, so setPlan
+        // keeps it day to day, unless auto was asked for.
+        var kids = d
+        let k = kids.categoryID(fromText: "Kids' activities")!
+        kids.categories[kids.categories.firstIndex { $0.id == k }!].budgetKind = .dayToDay
+        _ = try call(&kids, ["category": "Kids' activities", "amount": 0, "showUnder": "auto"])
+        expect(kids.category(k)?.budgetKind == nil, "auto stays")
+
+        // Covered $117 into Gifts in December, then $300 from December on: December plans $300, and later months what
+        // setPlan leaves (#324). The answer says they differ; the amounts only with reading on.
+        var gifts = d
+        let g = gifts.categoryID(fromText: "Gifts & donations")!, t = gifts.categoryID(fromText: "Takeout")!
+        gifts.cover(g, amount: 11_700, in: dec, from: .category(t))
+        var reading = gifts
+        reading.settings.claudeReads = true
+        let off = try call(&gifts, ["category": "Gifts & donations", "amount": 300])
+        let standing = gifts.basePlan(gifts.category(g)!, in: Day(2027, 1, 1))
+        expect(plan(gifts, "Gifts & donations", dec) == 30_000 && standing == 18_300, "December $300, January \(standing)")
+        expect(off.banner == "changed Gifts & donations's plan from Dec 2026." && amounts(off.text) == ["$300.00"], off.text)
+        let on = try call(&reading, ["category": "Gifts & donations", "amount": 300])
+        expect(amounts(on.text) == ["$300.00", "$183.00"], on.text)
     }
 
     /// Undo puts the plans back as they were.

@@ -284,7 +284,7 @@ extension AppData {
             case "skip_occurrence": return try assistantSkip(args, f, today: today)
             case "categorize_transaction": return try assistantCategorize(args)
             case "add_scheduled_item": return try assistantAddScheduledItem(args, today: today)
-            case "set_budget_plan": return try assistantSetBudgetPlan(args, f, today: today)
+            case "set_budget_plan": return try assistantSetBudgetPlan(args, today: today)
             default: return try assistantSetBalance(args, f, today: today)
             }
         }
