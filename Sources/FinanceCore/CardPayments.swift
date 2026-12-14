@@ -99,8 +99,9 @@ public enum CardPayments {
 
     /// One payment from `payer` into the card. With `due`, it's late: due then, paid on `d`.
     static func payment(_ card: Account, _ payer: UUID, _ d: Day, _ amount: Cents, _ detail: String, due: Day? = nil) -> ProjectedItem {
-        ProjectedItem(id: "card|\(card.id)|\(d)|\(detail)|\(amount)", date: d, nominal: due ?? d, name: "\(card.name) payment", detail: detail,
-                      accountID: payer, amount: -amount, toAccountID: card.id, categoryID: nil,
+        ProjectedItem(id: "card|\(card.id)|\(d)|\(detail)|\(amount)", date: d, nominal: due ?? d,
+                      name: "\(card.name) payment", detail: detail, accountID: payer, amount: -amount,
+                      toAccountID: card.id, categoryID: nil,
                       source: .cardPayment(card.id), isEstimate: false, isTransfer: true, isLate: due != nil, movedReason: nil)
     }
 }

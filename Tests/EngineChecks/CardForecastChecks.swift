@@ -411,10 +411,12 @@ struct CardForecastChecks {
             return (ProjectionEngine.project(d, today: today, months: 3), visa)
         }
         let (p, visa) = forecast(today: Day(2027, 2, 16))
-        expect(payments(p, to: visa) == [line(Day(2027, 2, 16), 80_000, "Pays the current statement"),
-                                         line(Day(2027, 4, 15), 10_000, "Pays the statement closing Sat Mar 20")], "\(payments(p, to: visa))")
+        let expected = [line(Day(2027, 2, 16), 80_000, "Pays the current statement"),
+                        line(Day(2027, 4, 15), 10_000, "Pays the statement closing Sat Mar 20")]
+        expect(payments(p, to: visa) == expected, "\(payments(p, to: visa))")
         let overdue = p.items.first { $0.source == .cardPayment(visa.id) && $0.date == Day(2027, 2, 16) }
-        expect(overdue?.isLate == true && overdue?.nominal == Day(2027, 2, 12), "late, expected 12 Feb: \(String(describing: overdue?.nominal))")
+        expect(overdue?.isLate == true && overdue?.nominal == Day(2027, 2, 12),
+               "late, expected 12 Feb: \(String(describing: overdue?.nominal))")
         let (q, v) = forecast(today: Day(2027, 2, 13))
         let moved = q.items.first { $0.source == .cardPayment(v.id) && $0.date == Day(2027, 2, 13) }
         expect(moved?.isLate == false && moved?.amount == -80_000, "moved back, not late")
