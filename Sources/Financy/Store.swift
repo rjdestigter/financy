@@ -99,6 +99,9 @@ final class Store {
     /// Scroll Settings to Categories, and open this one if set.
     var focusCategories = false
     var focusCategory: UUID?
+    /// Put the keyboard in Import's To review queue when it next shows: Overview's card was used.
+    var focusReview = false
+
     /// The day Calendar shows (today when nil), and whether it shows that day, its week or its month.
     var snapshotDay: Day?
     var snapshotSpan = CalendarSpan.day
@@ -771,6 +774,28 @@ extension Store {
         }
         typing.mark = now
         settingsPlanRun = typing
+    }
+
+    /// Opens Import with the keyboard in its To review queue.
+    func openReview() {
+        focusReview = true
+        open(.importRules)
+    }
+
+    /// Takes transactions off the To review queue as chosen, and says so with Undo.
+    func review(_ ids: Set<UUID>, as choice: ReviewChoice) {
+        let before = data
+        let payee = ids.count == 1 ? data.transactions.first { ids.contains($0.id) }?.payee : nil
+        let count = data.review(ids, as: choice)
+        guard count > 0 else { return }
+        let what = count == 1 ? (payee ?? "1 transaction") : "\(count) transactions"
+        let text: String
+        switch choice {
+        case .category(let id): text = "Filed \(what) as \(data.category(id)?.name ?? "that category")."
+        case .transfer: text = "Filed \(what) as \(count == 1 ? "a transfer" : "transfers") between your accounts."
+        case .leaveAsIs: text = "Left \(what) without a category. \(count == 1 ? "It's" : "They're") off the list to review."
+        }
+        notify(text, undoingTo: before)
     }
 
     func openCategories(_ id: UUID? = nil) {

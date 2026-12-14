@@ -27,7 +27,8 @@ enum Snapshot {
             // At the default size, every time; the size isn't kept, so the app's own window opens as it did.
             window.setFrameAutosaveName("")
             window.setContentSize(FinancyApp.defaultWindowSize)
-            DispatchQueue.main.asyncAfter(deadline: .now() + settleSeconds) { finish(view, to: url, quit: quit) }
+            // Keys typed into the copy (FINANCES_KEYS) are all in first.
+            DispatchQueue.main.asyncAfter(deadline: .now() + settleSeconds + TestKeys.seconds) { finish(view, to: url, quit: quit) }
         } else if waited < giveUpSeconds {
             DispatchQueue.main.asyncAfter(deadline: .now() + pollSeconds) { waitForWindow(url, quit: quit, waited: waited + pollSeconds) }
         } else {

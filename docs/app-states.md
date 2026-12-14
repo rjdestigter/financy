@@ -20,6 +20,7 @@ what it says, comes back the same after it's saved and opened, opens on screens 
 | `demo` | The demo household: about two years of activity, a mortgage, pay, bills and investments, in Alberta | Overview |
 | `playToShort` | The demo's plan played over, up to its first question about coming up short | Plan |
 | `quebec` | The demo household in Quebec, where the Pay and Plan screens say which rules aren't built | Pay |
+| `toReview` | The demo just after an import: two weeks of purchases from payees without a rule wait on Overview's "to review" card and Import's queue | Import |
 
 Every state is on 2026-12-07 (`AppStates.today`), so its facts don't move from one day to the next.
 
@@ -75,6 +76,10 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
 - `--env FINANCES_RULE="Gym membership"` opens Scheduled (`FINANCES_SCREEN=recurring`) on the item of that name
   rather than the first one.
 - It's the window's content: the sidebar and the screen, without the title bar. Sheets and menus aren't in it.
+- `--env "FINANCES_KEYS=down shift+down c type:take return"` presses those keys in the copy first, one every 0.4 s
+  after the window has been up 1.5 s, and the picture waits for the last. Each is a key (`down`, `up`, `return`,
+  `escape`, `tab`, `space` or a letter) with `cmd+` or `shift+` in front if wanted; `type:abc` types the letters. They
+  go to the window's own shortcuts and then to what has its focus, as a real key does, but never to the menu bar.
 - If no window comes up within 30 seconds, it writes why to standard error, and quits if asked to.
 
 The code is `Sources/Financy/Snapshot.swift`.

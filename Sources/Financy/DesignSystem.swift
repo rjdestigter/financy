@@ -130,15 +130,30 @@ struct Page<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: spacing) { content }
-                .padding(.horizontal, Metrics.pagePadding)
-                .padding(.top, Metrics.pageTop)
-                .padding(.bottom, 56)
-                .frame(maxWidth: maxWidth, alignment: .leading)
-                .frame(maxWidth: .infinity)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: spacing) { content }
+                    .padding(.horizontal, Metrics.pagePadding)
+                    .padding(.top, Metrics.pageTop)
+                    .padding(.bottom, 56)
+                    .frame(maxWidth: maxWidth, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                    .environment(\.pageScroll, proxy)
+            }
         }
         .background(Palette.bg)
+    }
+}
+
+private struct PageScrollKey: EnvironmentKey {
+    static var defaultValue: ScrollViewProxy? { nil }
+}
+
+extension EnvironmentValues {
+    /// Scrolls the page a view is on, to keep something the keyboard moved to in sight. Nil outside a `Page`.
+    var pageScroll: ScrollViewProxy? {
+        get { self[PageScrollKey.self] }
+        set { self[PageScrollKey.self] = newValue }
     }
 }
 
