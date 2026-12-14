@@ -35,6 +35,7 @@ struct AskChecks {
                                                 ("add_scheduled_item", ["name": "Nothing"]),
                                                 ("set_budget_plan", ["category": "Nothing"]),
                                                 ("cover_overspending", ["category": "Nothing"]),
+                                                ("edit_scheduled_item", ["name": "Nothing"]),
                                                 ("record_raise", ["gross": 1]),
                                                 ("record_transaction", ["amount": 1.0]),
                                                 ("close_budget_month", [:]),

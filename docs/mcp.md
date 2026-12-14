@@ -153,8 +153,8 @@ movement in `get_calendar` has an `id`, which the tools below take.
 
 ### Chores (off until you turn them on)
 
-These tools make one change each, the same as the app's own button or editor (`Manual`, Scheduled's New item, the
-Budget's plan editor). Like the reading tools they're
+These tools make one change each, the same as the app's own button or editor (`Manual`, Scheduled's New item
+and editor, the Budget's plan editor). Like the reading tools they're
 always listed, but each is refused, changing nothing, until you turn on **Settings → AI assistants → Let assistants
 make changes you ask for** (`Settings.claudeActs`). The two switches are separate: either can be on without the other.
 Adding receipts, bills and pay statements needs neither.
@@ -194,6 +194,15 @@ it. When what's meant isn't clear
   is the same, `amount` is more than either allows, the category isn't a day-to-day plan or isn't on the Budget, its
   plan comes from bills, pay or the mortgage (covering wouldn't change it), or the month is over or closed
   (`Sources/FinanceCore/AssistantBudget.swift`).
+- `edit_scheduled_item`: changes a scheduled item by `name`, as the Scheduled screen's editor does: `newName`,
+  `amount` (outright, or from `amountFrom` as a dated step; a yearly rise counts again from then), `frequency` with
+  `startDate`, `startDate` alone, `endDate` (or `none`), `account`, a transfer's `toAccount`, `category`, `estimate`,
+  `active` (false pauses it) and `matchText` (replaces its words). New dates go through `changeSchedule`, so a payment
+  already made this period stays paid, and the answer says what moved and the next date. Refused for what the app
+  works out (card payments, the mortgage, the retirement plan), the amount of a job's pay, of an item worked out from
+  its bills, of an as-needed or whole-balance transfer, or one set by month of the year; an income category on a
+  payment or the other way round; a transfer to its own account; an end before the start. Nothing is deleted, and
+  one-time items and new transfers aren't added here (`Sources/FinanceCore/AssistantEditSchedule.swift`).
 - `record_raise`: a raise at a job that no pay statement shows yet, the Pay screen's "Record a raise": `from` (the day
   the new pay starts) with one of `gross` a pay, `annualSalary` (divided by the job's pays a year) or `percent` more
   than the pay before (below zero for a cut). `job` names the employer when there's more than one. A raise already
