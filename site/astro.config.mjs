@@ -30,6 +30,7 @@ export default defineConfig({
 								{ label: 'All screens', slug: 'day-to-day' },
 								'overview',
 								'cash-flow',
+								'where-it-went',
 								'calendar',
 								'scheduled',
 								'budget',

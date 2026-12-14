@@ -115,6 +115,24 @@ public enum ReceiptError: LocalizedError {
 public enum Receipts {
     static func cents(_ dollars: Double) -> Cents { Int((dollars * 100).rounded()) }
 
+    /// Days a card can post a purchase before and after the receipt's date.
+    public static let daysBefore = 1
+    public static let daysAfter = 5
+
+    /// Whether a transaction could be the one a receipt was paid with: the same amount, from the day before the
+    /// receipt to five days after (cards post late), not a transfer and not already split.
+    public static func fits(_ r: Receipt, _ t: Transaction) -> Bool {
+        let days = r.date.days(until: t.date)
+        return !t.isTransfer && !t.isSplit && t.amount == -r.totalCents && days >= -daysBefore && days <= daysAfter
+    }
+
+    /// Whether the transaction's description or note names the receipt's store.
+    static func names(_ r: Receipt, _ t: Transaction) -> Bool {
+        let words = Catalog.key(r.store).split(separator: " ").filter { $0.count >= 3 && !$0.allSatisfy(\.isNumber) }
+        let p = Catalog.key(t.payee + " " + t.memo)
+        return words.contains { p.contains($0) }
+    }
+
     /// The refusal for a receipt's or bill's figures when one is past what the app can hold (`Money.largestDollars`),
     /// which would stop it when turned into cents; nil when they all fit.
     static func pastLargest(_ amounts: [Double]) -> String? {
@@ -213,27 +231,42 @@ extension AppData {
     /// (cards post late), not already split. A row on the receipt's card comes first, then one naming the store, then
     /// the nearest date; with neither card nor name, only a single candidate counts.
     public func transaction(for r: Receipt) -> Transaction? {
-        let words = Catalog.key(r.store).split(separator: " ").filter { $0.count >= 3 && !$0.allSatisfy(\.isNumber) }
-        let ids = Set(transactions.map(\.id))
-        let taken = Set((receipts ?? []).compactMap(\.transactionID)).intersection(ids)
-        let cands = transactions.filter { t in
-            !t.isTransfer && t.amount == -r.totalCents && !t.isSplit && !taken.contains(t.id)
-                && r.date.days(until: t.date) >= -1 && r.date.days(until: t.date) <= 5
-        }
-        func named(_ t: Transaction) -> Bool {
-            let p = Catalog.key(t.payee + " " + t.memo)
-            return words.contains { p.contains($0) }
-        }
-        func card(_ t: Transaction) -> Bool {
-            guard let l4 = r.payment?.last4, !l4.isEmpty, let k = account(t.accountID)?.importKey else { return false }
-            return k.contains(l4)
-        }
-        let strong = cands.filter { named($0) || card($0) }
+        let taken = receiptLinked
+        let cands = transactions.filter { Receipts.fits(r, $0) && !taken.contains($0.id) }
+        let strong = cands.filter { receiptOnCard(r, $0) || Receipts.names(r, $0) }
         let pool = strong.isEmpty ? (cands.count == 1 ? cands : []) : strong
-        func rank(_ t: Transaction) -> (Int, Int, Int) {
-            (card(t) ? 0 : 1, named(t) ? 0 : 1, abs(r.date.days(until: t.date)))
+        return pool.min { receiptRank(r, $0) < receiptRank(r, $1) }
+    }
+
+    /// The receipt was paid on this transaction's card: its last four digits are in the account's import key.
+    func receiptOnCard(_ r: Receipt, _ t: Transaction) -> Bool {
+        guard let l4 = r.payment?.last4, !l4.isEmpty, let k = account(t.accountID)?.importKey else { return false }
+        return k.contains(l4)
+    }
+
+    /// How likely a receipt and a transaction that fit are the same purchase, best first: on its card, naming the
+    /// store, then the nearest date.
+    func receiptRank(_ r: Receipt, _ t: Transaction) -> (Int, Int, Int) {
+        (receiptOnCard(r, t) ? 0 : 1, Receipts.names(r, t) ? 0 : 1, abs(r.date.days(until: t.date)))
+    }
+
+    /// The waiting receipt to split a transaction by: the best that fits it, the earlier added on a tie; nil when none
+    /// fits.
+    public func receiptToSplit(_ t: Transaction) -> StoredReceipt? { receiptsToSplit([t])[t.id] }
+
+    /// `receiptToSplit` for each of these rows at once, looking up what's waiting only once.
+    public func receiptsToSplit(_ rows: [Transaction]) -> [UUID: StoredReceipt] {
+        let waiting = waitingReceipts
+        guard !waiting.isEmpty else { return [:] }
+        let taken = receiptLinked
+        var out: [UUID: StoredReceipt] = [:]
+        for t in rows where !taken.contains(t.id) {
+            out[t.id] = waiting.filter { Receipts.fits($0.receipt, t) }.min { a, b in
+                let (x, y) = (receiptRank(a.receipt, t), receiptRank(b.receipt, t))
+                return x != y ? x < y : a.added < b.added
+            }
         }
-        return pool.min { rank($0) < rank($1) }
+        return out
     }
 
     /// Gives a transaction a receipt's lines, and a category when it has none: the one most of the receipt is under.
@@ -310,6 +343,9 @@ extension AppData {
     }
 
     /// Receipts with no transaction yet, or whose transaction was deleted.
+    /// Transactions a receipt is already linked to: another receipt never splits them.
+    public var receiptLinked: Set<UUID> { Set((receipts ?? []).compactMap(\.transactionID)) }
+
     public var waitingReceipts: [StoredReceipt] {
         let ids = Set(transactions.map(\.id))
         return (receipts ?? []).filter { $0.transactionID.map { !ids.contains($0) } ?? true }

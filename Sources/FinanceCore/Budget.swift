@@ -267,6 +267,13 @@ struct BudgetScope {
     }
 
     func counts(_ t: Transaction) -> Bool { !isMortgageSide(t) && savingsTransfer(t) == nil }
+
+    /// What a transaction counts as: each part under its category, signed like `amount`, nil while it isn't filed. A
+    /// transfer between accounts with no category counts as nothing, and so does anything `counts` leaves out.
+    func parts(_ t: Transaction) -> [(categoryID: UUID?, amount: Cents, line: LineItem?)] {
+        guard counts(t) else { return [] }
+        return t.allocations.filter { $0.categoryID != nil || !t.isTransfer }
+    }
 }
 
 public enum BudgetEngine {
@@ -341,9 +348,9 @@ public enum BudgetEngine {
                 continue
             }
             // A split transaction counts each line under its own category.
-            for a in t.allocations {
+            for a in scope.parts(t) {
                 guard let c = a.categoryID else {
-                    if !t.isTransfer && a.amount < 0 {
+                    if a.amount < 0 {
                         uncategorized += -a.amount
                         byDay.append((t.date.day, nil, -a.amount))
                     }

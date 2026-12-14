@@ -452,6 +452,7 @@ extension BudgetPlanChecks {
         var over = BudgetEngine.billsOver(h.data, month: today)
         expect(over.count == 1 && over.first?.name == "Phone" && over.first?.over == 1_200 && over.first?.expected == 8_000,
                "\(over.map { "\($0.name) \($0.over)" })")
+        expect(over.first?.categoryID == h.phone, "it's filed under Phone")
         paid("Pottery class", -4_000)
         expect(BudgetEngine.billsOver(h.data, month: today).map(\.name) == ["Phone"], "paid for less says nothing")
         // A payment with nothing scheduled says nothing, and neither does one with no item behind it.

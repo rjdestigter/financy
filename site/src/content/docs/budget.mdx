@@ -7,7 +7,19 @@ import { Aside, Card, CardGrid, Steps, Badge } from '@astrojs/starlight/componen
 
 <p class="tldr">The Budget answers one question: <strong>how much can I still spend this month?</strong></p>
 
-![The Budget screen: what's left to spend, how it's pacing, and day-to-day categories beside bills and money set aside](../../assets/screens/budget.jpg)
+![The Budget screen's list: Day to day, with each category's plan and what's left, then Set aside, then the start of Bills and fixed](../../assets/screens/budget.jpg)
+
+Below your number and the chart is one list, in four sections:
+
+| Section | What's in it | Its figures |
+| --- | --- | --- |
+| Day to day | Spending you decide as you go: the part you plan | Spent, planned, and what's left |
+| Not in your budget | Day-to-day categories with no plan. Their spending still comes out of what's left | Spent |
+| Set aside | Transfers into savings, and pots for costs that come once or twice a year | This month, and what's in the pot |
+| Bills and fixed | What your schedule already plans: bills, the mortgage, what comes off your pay | Paid, and still to come |
+
+Only Day to day has **Yours to spend** and **Left**. The other sections are already taken out of it, so nothing adds
+the sections together.
 
 ## The Budget at a glance
 
@@ -22,12 +34,13 @@ import { Aside, Card, CardGrid, Steps, Badge } from '@astrojs/starlight/componen
 		A bar for each, like Groceries or Takeout. The tick shows where you'd be on pace today.
 	</Card>
 	<Card title="Bills plan themselves" icon="approve-check">
-		They come from Scheduled. You only plan day-to-day spending. A bill payment you skip comes off.
+		They come from Scheduled. Each category under Bills and fixed shows what's paid and what's still to come. A
+		bill payment you skip comes off.
 	</Card>
 </CardGrid>
 
 <Aside type="tip" title="Bills that come in high get flagged">
-	The Budget tells you, such as "Phone came in $12 over its estimate".
+	The Budget tells you on the bill's row, such as "Phone came in $12 over its estimate".
 </Aside>
 
 ## Change a plan
@@ -60,7 +73,7 @@ When a category goes over, move money in from:
 
 <Steps>
 
-1. Click **Add a category** under the day-to-day list.
+1. Click **Add a category** at the end of the day-to-day list.
 2. Give it a name, like "Coffee".
 3. Pick the group it goes in, or none for a group of its own.
 4. If you like, type what to plan a month.
@@ -90,15 +103,14 @@ budget** set there works like a plan on the Budget: from this month on, with ear
 
 </Steps>
 
-Removed categories gather in one row at the bottom:
-
-<p class="example">Not in your budget · 3 categories · $42 spent</p>
+Removed categories go under **Not in your budget**, the section after Day to day:
 
 - What's spent there still counts against what's left.
-- Click the row to see them. **Add to budget** brings one back.
+- Ones with nothing spent this month wait behind **Show more**.
+- **Add to budget** brings one back.
 
 <details>
-<summary>Which categories end up in that row</summary>
+<summary>Which categories end up there</summary>
 
 Ones with no plan of their own, and no group plan to share. A category you plan at $0 for one month only keeps its
 own row.
@@ -134,7 +146,8 @@ to pay.
 
 ## Save up for yearly costs
 
-Some costs come once or twice a year. Money for them builds up in pots. Each pot warns you when it'll fall short.
+Some costs come once or twice a year. Money for them builds up in pots, under Set aside. Each pot warns you when
+it'll fall short. A pot with nothing in it yet still has a row: click its amount to start setting money aside.
 
 ## Spending with no category still counts
 
@@ -156,7 +169,7 @@ If your statements start part way through a month, that month counts only until 
 
 ## Start over
 
-**Clear my budget…**, at the end of the day-to-day list, wipes your day-to-day plans from this month on. It asks
+**Clear my budget…**, under the day-to-day list, wipes your day-to-day plans from this month on. It asks
 first.
 
 | Goes <Badge text="reset" variant="caution" /> | Stays <Badge text="kept" variant="success" /> |

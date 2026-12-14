@@ -14,6 +14,7 @@ struct ImportView: View {
                 ReviewQueueView()
                 dropZone
                 ReceiptsSection()
+                SuggestedRulesSection()
                 PayeeRulesList()
             }
             Hairline(vertical: true)
@@ -99,6 +100,90 @@ struct ImportView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.line))
         }
+    }
+}
+
+/// Rules offered after a payee was renamed: each lists what it would rename now, ticked, to untick before making it.
+struct SuggestedRulesSection: View {
+    @Environment(Store.self) private var store
+    /// Per suggestion, the transactions unticked so they keep the name they have.
+    private let leftState = State<[String: Set<UUID>]>(initialValue: [:])
+    private var left: [String: Set<UUID>] { get { leftState.wrappedValue } nonmutating set { leftState.wrappedValue = newValue } }
+
+    /// How tall the list of transactions gets before it scrolls.
+    static let listHeight: CGFloat = 220
+
+    var body: some View {
+        let shown = store.renameSuggestions.filter { store.data.stillFits($0) }
+        if !shown.isEmpty {
+            PageSection(title: "Suggested rules",
+                        subtitle: "You renamed these payees. A rule gives them that name on every import from now on.") {
+                VStack(alignment: .leading, spacing: 16) {
+                    ForEach(shown) { card($0) }
+                }
+            }
+        }
+    }
+
+    func card(_ s: RenameSuggestion) -> some View {
+        let others = store.data.renames(for: s)
+        let unticked = left[s.id] ?? []
+        let naming = store.data.ruleToName(s) != nil
+        return VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Call “\(s.bankWords)” \(s.name)").font(Typo.bodySemibold).foregroundStyle(Palette.ink)
+                Text(others.isEmpty ? "Nothing else has these words yet, so only imports to come get the name."
+                     : "\(others.count) more transaction\(others.count == 1 ? " has" : "s have") these words. "
+                        + "Untick any that should keep the name they have.")
+                    .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+            }
+            if !others.isEmpty {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(others.enumerated()), id: \.element.id) { i, t in
+                            row(t, ticked: !unticked.contains(t.id), suggestion: s).separated(i > 0)
+                        }
+                    }
+                }
+                .frame(maxHeight: Self.listHeight)
+                .fixedSize(horizontal: false, vertical: others.count < 6)
+            }
+            HStack(spacing: 12) {
+                Button(naming ? "Add this name to the rule" : "Make this rule") {
+                    store.apply(s, renaming: Set(others.map(\.id)).subtracting(unticked))
+                    left[s.id] = nil
+                }
+                .buttonStyle(.borderedProminent)
+                Button("Not now") {
+                    store.renameSuggestions.removeAll { $0.id == s.id }
+                    left[s.id] = nil
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line))
+    }
+
+    func row(_ t: FinanceCore.Transaction, ticked: Bool, suggestion s: RenameSuggestion) -> some View {
+        HStack(spacing: 14) {
+            Toggle(isOn: Binding(get: { ticked }, set: { on in
+                var u = left[s.id] ?? []
+                if on { u.remove(t.id) } else { u.insert(t.id) }
+                left[s.id] = u
+            })) { EmptyView() }
+                .toggleStyle(.checkbox).labelsHidden()
+                .accessibilityLabel("Rename \(t.payee) on \(t.date.medium)")
+            Text(t.date.medium).font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
+                .frame(width: 96, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t.payee).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
+                Text(store.accountName(t.accountID)).font(Typo.secondary).foregroundStyle(Palette.faint)
+            }
+            Spacer(minLength: 12)
+            MoneyText(cents: t.amount, sign: true).frame(width: 96, alignment: .trailing)
+        }
+        .padding(.vertical, 6)
     }
 }
 
