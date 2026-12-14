@@ -38,7 +38,7 @@ extension AppData {
         fileWaiting(by: payeeRules.filter(\.files))
     }
 
-    mutating func fileWaiting(by rules: [PayeeRule]) -> Int {
+    private mutating func fileWaiting(by rules: [PayeeRule]) -> Int {
         var filed = 0
         for i in transactions.indices where transactions[i].needsReview {
             let t = transactions[i]

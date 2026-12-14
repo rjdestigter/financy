@@ -27,13 +27,27 @@ struct LearnedRuleChecks {
         let total = d.transactions.reduce(0) { $0 + $1.amount }
         let (taken, learned) = d.review([first.id], as: .category(groceries), learning: true)
         expect(taken == 1 && learned.rules.count == 1 && learned.filed == 1, "\(taken) \(learned)")
-        expect(d.payeeRules.count == 2 && d.payeeRules[0] == typed, "the typed rule stays first")
-        let rule = d.payeeRules[1]
+        guard d.payeeRules.count == 2, let rule = d.payeeRules.last else { expect(false, "\(d.payeeRules)"); return }
+        expect(d.payeeRules[0] == typed, "the typed rule stays first")
         expect(rule.contains == ["maple grocer 12"] && rule.categoryID == groceries && !rule.isTransfer
                && rule.accountID == nil && rule.renameTo == nil, "\(rule)")
         expect(d.transactions[1].categoryID == groceries && !d.transactions[1].needsReview, "the other one waiting from that payee")
         expect(d.transactions[2].needsReview && d.transactions[2].categoryID == nil, "another payee is left waiting")
         expect(d.transactions.reduce(0) { $0 + $1.amount } == total, "no money moves")
+    }
+
+    /// What else is waiting is filed only when its bank words are exactly the rule's, and no rule ahead of it files it.
+    func filesOnlyExactMatches() {
+        let onVisa = PayeeRule(contains: ["maple"], categoryID: hardware, accountID: visa.id)
+        let picked = bought("INDIGO"), longer = bought("INDIGO PARKING"), card = bought("Indigo", on: visa)
+        var d = household([onVisa], [picked, longer, card, bought("MAPLE GROCER", on: visa)])
+        let learned = d.review([picked.id], as: .category(groceries), learning: true).learned
+        expect(learned.rules.map(\.contains) == [["indigo"]] && learned.filed == 1, "\(learned)")
+        expect(d.transactions[1].needsReview, "a longer description waits to be picked")
+        expect(d.transactions[2].categoryID == groceries && !d.transactions[2].needsReview, "the same words on the Visa")
+        var e = household([onVisa], [bought("MAPLE GROCER"), bought("MAPLE GROCER", on: visa)])
+        _ = e.review([e.transactions[0].id], as: .category(groceries), learning: true)
+        expect(e.payeeRules.count == 2 && e.transactions[1].needsReview, "the Visa's own rule comes first: left for it")
     }
 
     /// No second rule: not for a payee learned already, one with a rule of the same text, or two picked at once.
@@ -100,6 +114,9 @@ struct LearnedRuleChecks {
         var d = household([renaming], [t])
         let learned = d.review([t.id], as: .category(groceries), learning: true).learned
         expect(learned.rules.map(\.contains) == [["sq *bramble 4471"]], "\(learned.rules.map(\.contains))")
+        // With that rule gone, the memo alone doesn't say what the bank wrote: nothing is learned.
+        var gone = household([], [t])
+        expect(gone.review([t.id], as: .category(groceries), learning: true).learned.isEmpty && gone.payeeRules.isEmpty)
     }
 
     /// The sheet: a new category on an imported transaction makes a rule; saving it unchanged doesn't.
@@ -116,6 +133,15 @@ struct LearnedRuleChecks {
         Manual.save(e, from: opened, in: &d)
         let learned = Manual.learn(from: opened, in: &d)
         expect(learned.rules.count == 1 && d.payeeRules.first?.categoryID == groceries, "\(d.payeeRules)")
+        // A new description saved with the new category isn't the bank's: nothing is learned.
+        var f = household([], [t])
+        f.transactions[0].needsReview = false
+        guard let o = Manual.opened(t.id, in: f) else { return }
+        var renamed = o.entry
+        renamed.payee = "Maple Grocer"
+        renamed.categoryID = groceries
+        Manual.save(renamed, from: o, in: &f)
+        expect(Manual.learn(from: o, in: &f).isEmpty && f.payeeRules.isEmpty, "\(f.payeeRules)")
     }
 
     /// categorize_transaction learns when the app's switch is on, says so, and files the twin waiting on the Visa.
@@ -150,6 +176,7 @@ extension LearnedRuleChecks: CheckList {
     static var checks: [Check] {
         [
             ("queueFilingLearns", { LearnedRuleChecks().queueFilingLearns() }),
+            ("filesOnlyExactMatches", { LearnedRuleChecks().filesOnlyExactMatches() }),
             ("noDuplicateRule", { LearnedRuleChecks().noDuplicateRule() }),
             ("typedRuleWins", { LearnedRuleChecks().typedRuleWins() }),
             ("undoRemovesBoth", { LearnedRuleChecks().undoRemovesBoth() }),

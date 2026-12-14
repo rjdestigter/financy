@@ -12,22 +12,23 @@ public struct LearnedRules: Sendable, Equatable {
 }
 
 extension AppData {
-    /// The bank's own words for an imported transaction: its payee, or the memo when a rule renamed it on import.
-    func bankDescription(of t: Transaction) -> String {
-        let renamedFrom = payeeRules.contains { $0.renameTo == t.payee && $0.matches(t.memo, accountID: t.accountID) }
-        return renamedFrom ? t.memo : t.payee
+    /// The bank's own words for an imported transaction, as a learned rule holds them: its payee, or the memo a rule
+    /// moved them to when it renamed it. Nil when a memo no rule explains leaves that unclear.
+    func bankDescription(of t: Transaction) -> String? {
+        let renamed = payeeRules.contains { $0.renameTo == t.payee && $0.matches(t.memo, accountID: t.accountID) }
+        let words = renamed ? t.memo : t.memo.isEmpty ? t.payee : nil
+        return words?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
-    /// Makes a rule for each of these payees, as now filed under a category, and files what's waiting that the new
-    /// rules fit. A payee another rule already files, or with the same text, is left to that rule; so are transfers,
+    /// Makes a rule for each of these payees, as now filed under a category, and files what's waiting from the same
+    /// payee. A payee another rule already files, or with the same text, is left to that rule; so are transfers,
     /// split ones and those typed in by hand. New rules go last, so none shadows one the person made.
     @discardableResult
     public mutating func learnRules(from ids: Set<UUID>) -> LearnedRules {
         var made: [PayeeRule] = []
         for t in transactions where ids.contains(t.id) {
-            guard !t.isManual, !t.isTransfer, !t.isSplit, let category = t.categoryID else { continue }
-            let text = bankDescription(of: t).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            guard text.count >= PayeeRule.shortestText else { continue }
+            guard !t.isManual, !t.isTransfer, !t.isSplit, let category = t.categoryID,
+                  let text = bankDescription(of: t), text.count >= PayeeRule.shortestText else { continue }
             let known = payeeRules + made
             guard !known.contains(where: { ($0.files && $0.matches(text, accountID: t.accountID)) || $0.hasSameText(as: [text], accountID: nil) })
             else { continue }
@@ -35,7 +36,24 @@ extension AppData {
         }
         guard !made.isEmpty else { return LearnedRules() }
         payeeRules.append(contentsOf: made)
-        return LearnedRules(rules: made, filed: fileWaiting(by: made))
+        return LearnedRules(rules: made, filed: fileWaiting(learned: made))
+    }
+
+    /// Files what's waiting whose bank words are exactly a new rule's text, when no rule ahead of it files them: a
+    /// longer description the rule's text is part of waits to be picked, so nothing is filed by surprise.
+    private mutating func fileWaiting(learned made: [PayeeRule]) -> Int {
+        let new = Set(made.map(\.id))
+        var filed = 0
+        for i in transactions.indices where transactions[i].needsReview {
+            let t = transactions[i]
+            guard let words = bankDescription(of: t),
+                  let rule = payeeRules.first(where: { $0.files && $0.matches(words, accountID: t.accountID) }),
+                  new.contains(rule.id), rule.contains == [words] else { continue }
+            transactions[i].categoryID = rule.categoryID
+            transactions[i].needsReview = false
+            filed += 1
+        }
+        return filed
     }
 
     /// Takes these off the To review queue as chosen and, when `learning`, makes rules from a category picked
@@ -50,9 +68,11 @@ extension AppData {
 
 extension Manual {
     /// After the sheet saved an imported transaction under a new category, makes a rule for its payee (`learnRules`).
+    /// Not when its description or note changed too: the next import wouldn't have those words.
     public static func learn(from opened: Opened?, in data: inout AppData) -> LearnedRules {
         guard let was = opened?.transaction, !was.isManual,
               let now = data.transactions.first(where: { $0.id == was.id }),
+              now.payee == was.payee, now.memo == was.memo,
               now.categoryID != was.categoryID || now.isTransfer != was.isTransfer else { return LearnedRules() }
         return data.learnRules(from: [now.id])
     }
