@@ -282,3 +282,18 @@ struct OneTimePayChecks {
         expect(two.payroll == main && two.jobs[1].gross(on: opened) == 300_000, "\(two.jobs[1].salary)")
     }
 }
+
+extension OneTimePayChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("bonusIsNotSalary", { try OneTimePayChecks().bonusIsNotSalary() }),
+            ("bonusOnItsOwnBeforeAPayDay", { try OneTimePayChecks().bonusOnItsOwnBeforeAPayDay() }),
+            ("bonusDepositNearTheRegularPay", { try OneTimePayChecks().bonusDepositNearTheRegularPay() }),
+            ("goesByTheName", { try OneTimePayChecks().goesByTheName() }),
+            ("onlyABonus", { try OneTimePayChecks().onlyABonus() }),
+            ("bonusAndQPIP", { try OneTimePayChecks().bonusAndQPIP() }),
+            ("refiledAsABonus", { try OneTimePayChecks().refiledAsABonus() }),
+            ("correctedOnOpening", { try OneTimePayChecks().correctedOnOpening() }),
+        ]
+    }
+}

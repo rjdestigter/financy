@@ -188,3 +188,16 @@ struct LedgerChecks {
         expect(totals("Home", falling).growth == -home.growth, "a loss")
     }
 }
+
+extension LedgerChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("pastRows", { LedgerChecks().pastRows() }),
+            ("aheadRows", { LedgerChecks().aheadRows() }),
+            ("skippedRows", { LedgerChecks().skippedRows() }),
+            ("billNotes", { LedgerChecks().billNotes() }),
+            ("monthTotals", { LedgerChecks().monthTotals() }),
+            ("aheadTotals", { LedgerChecks().aheadTotals() }),
+        ]
+    }
+}

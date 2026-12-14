@@ -129,3 +129,12 @@ struct TypingRunChecks {
         expect(kept.edits == 1 && kept.banners == 1, "own change: \(kept.edits) \(kept.banners)")
     }
 }
+
+extension TypingRunChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("sequenceOfEdits", { TypingRunChecks().sequenceOfEdits() }),
+            ("markCountsChanges", { TypingRunChecks().markCountsChanges() }),
+        ]
+    }
+}

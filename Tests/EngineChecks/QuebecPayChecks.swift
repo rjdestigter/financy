@@ -132,3 +132,16 @@ struct QuebecPayChecks {
                && !ontario.contains { $0.contains("QPP") }, "\(ontario)")
     }
 }
+
+extension QuebecPayChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("takesQPPAndQuebecEI", { QuebecPayChecks().takesQPPAndQuebecEI() }),
+            ("takesThe2026Figures", { QuebecPayChecks().takesThe2026Figures() }),
+            ("stopsAtQuebecsMaximums", { QuebecPayChecks().stopsAtQuebecsMaximums() }),
+            ("estimateHoldsToQuebecsMaximums", { QuebecPayChecks().estimateHoldsToQuebecsMaximums() }),
+            ("elsewhereKeepsCPP", { QuebecPayChecks().elsewhereKeepsCPP() }),
+            ("quebecHomeSaysQPP", { QuebecPayChecks().quebecHomeSaysQPP() }),
+        ]
+    }
+}

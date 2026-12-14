@@ -70,3 +70,12 @@ struct IsoDayChecks {
         expect((try? JSONDecoder().decode(Day.self, from: Data(#""2026-11-31""#.utf8))) == nil, "only the data file reads it")
     }
 }
+
+extension IsoDayChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("impossibleDatesAreRefused", { IsoDayChecks().impossibleDatesAreRefused() }),
+            ("dataFileStillOpens", { try IsoDayChecks().dataFileStillOpens() }),
+        ]
+    }
+}

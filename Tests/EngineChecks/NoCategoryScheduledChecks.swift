@@ -156,3 +156,16 @@ struct NoCategoryScheduledChecks {
         expect(now == p.budgetSpending?.estimatePerMonth, "now: \(now)")
     }
 }
+
+extension NoCategoryScheduledChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("fixedPaymentCounts", { NoCategoryScheduledChecks().fixedPaymentCounts() }),
+            ("paceCountsIt", { NoCategoryScheduledChecks().paceCountsIt() }),
+            ("spendingEstimate", { NoCategoryScheduledChecks().spendingEstimate() }),
+            ("notSpending", { NoCategoryScheduledChecks().notSpending() }),
+            ("estimateInLaterMonths", { NoCategoryScheduledChecks().estimateInLaterMonths() }),
+            ("estimateInLaterMonthsInvariant", { NoCategoryScheduledChecks().estimateInLaterMonthsInvariant() }),
+        ]
+    }
+}

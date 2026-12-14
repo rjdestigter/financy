@@ -528,3 +528,23 @@ struct BillChecks {
         expect(d.rules[0].bill?.meters.first?.usage[11] == 0, "December's use \(d.rules[0].bill?.meters.first?.usage ?? [])")
     }
 }
+
+extension BillChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("templateLinesFiled", { try BillChecks().templateLinesFiled() }),
+            ("lineNotOnTheTemplate", { try BillChecks().lineNotOnTheTemplate() }),
+            ("ratesAndNextEstimateFromReadings", { try BillChecks().ratesAndNextEstimateFromReadings() }),
+            ("forecastTakesTheBillsAmount", { try BillChecks().forecastTakesTheBillsAmount() }),
+            ("correctedCopySameDate", { try BillChecks().correctedCopySameDate() }),
+            ("billOnThePaymentDayAndMonthEnd", { try BillChecks().billOnThePaymentDayAndMonthEnd() }),
+            ("paymentAfterTheBillLinksAndSplits", { try BillChecks().paymentAfterTheBillLinksAndSplits() }),
+            ("paymentBeforeTheBillCloseToTheEstimate", { try BillChecks().paymentBeforeTheBillCloseToTheEstimate() }),
+            ("oneOffFeeLeavesTheGSTRate", { try BillChecks().oneOffFeeLeavesTheGSTRate() }),
+            ("useOnlyOnTheUsageLine", { try BillChecks().useOnlyOnTheUsageLine() }),
+            ("useFromUsageLinesThatDiffer", { try BillChecks().useFromUsageLinesThatDiffer() }),
+            ("paymentBeforeTheBillSplitByItsLines", { try BillChecks().paymentBeforeTheBillSplitByItsLines() }),
+            ("paymentBeforeTheBillFarFromTheEstimate", { try BillChecks().paymentBeforeTheBillFarFromTheEstimate() }),
+        ]
+    }
+}
