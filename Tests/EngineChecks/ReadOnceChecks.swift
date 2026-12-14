@@ -50,7 +50,9 @@ struct ReadOnceChecks {
     }
 
     /// The old reader's two money rules, copied: the check that a cell may be read, and how it was read after.
-    func oldFits(_ s: String) -> Cents? { s.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : Money.parse(s).flatMap { $0 >= 0 ? $0 : nil } }
+    func oldFits(_ s: String) -> Cents? {
+        s.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : Money.parse(s).flatMap { $0 >= 0 ? $0 : nil }
+    }
     func oldAmount(out: String, into: String) -> Cents { (Money.parse(into) ?? 0) - (Money.parse(out) ?? 0) }
 
     /// Every pair of money cells, empty, zero, a cent, negative, with thousands, a dollar sign, brackets, words, money

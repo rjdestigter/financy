@@ -1230,7 +1230,8 @@ extension AppData {
             guard t.amount > 0, t.accountID == r.accountID, t.ruleID == r.id || t.ruleID == nil, isPayLines(t.lines) else { continue }
             // A deposit the app recorded from the forecast takes the statement's amount. It's a pay day's.
             let estimated = t.isManual && t.ruleID == r.id && t.memo == "Recorded automatically"
-            guard let s = estimated ? p.payDayStatement(near: t.date) : p.statement(near: t.date), s.net == t.amount || estimated else { continue }
+            guard let s = estimated ? p.payDayStatement(near: t.date) : p.statement(near: t.date),
+                  s.net == t.amount || estimated else { continue }
             transactions[i].amount = s.net
             transactions[i].lines = payLines(s)
             if transactions[i].categoryID == nil { transactions[i].categoryID = categoryID(role: .salary) ?? r.categoryID }
