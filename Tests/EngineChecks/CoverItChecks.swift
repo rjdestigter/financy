@@ -39,6 +39,21 @@ struct CoverItChecks {
         expect(b.coverSources(for: utilities).allSatisfy(\.takesCovering), "sources take covering")
     }
 
+    /// Review of #360: Utilities planned by its bills, with Telus's $243.50 paid at $200, has $43.50 left, and still
+    /// isn't somewhere to cover Gifts from: its plan wouldn't give the money up.
+    func billsPlanWithRoomIsNoSource() {
+        var d = Demo.make(today: today)
+        let utilities = d.categoryID(fromText: "Utilities")!
+        d.categories[d.categories.firstIndex { $0.id == utilities }!].budgetKind = .dayToDay
+        guard let telus = d.rules.first(where: { $0.name == "Telus" }) else { return expect(false, "no Telus in the demo") }
+        d.transactions.append(Transaction(accountID: telus.accountID, date: Day(2026, 12, 6), payee: "Telus", amount: -20_000,
+                                          categoryID: telus.categoryID, ruleID: telus.id, fulfills: Day(2026, 12, 8)))
+        guard let gifts = envelope(d, "Gifts & donations"), let u = envelope(d, "Utilities") else { return expect(false, "no envelopes") }
+        expect(u.node.auto == .bills && u.left == 4_350, "Utilities has room: \(u.left)")
+        let sources = budget(d).coverSources(for: gifts).map(\.node.category.name)
+        expect(!sources.contains("Utilities") && sources.contains("Takeout"), "sources: \(sources)")
+    }
+
     /// Covering Gifts from each source offered moves the amount: Gifts' left rises by it, the source's falls by it,
     /// and what's left this month doesn't move.
     func everySourceMovesTheMoney() {
@@ -65,6 +80,7 @@ extension CoverItChecks: CheckList {
         [
             ("billsPlanIsLeftOut", { CoverItChecks().billsPlanIsLeftOut() }),
             ("everySourceMovesTheMoney", { CoverItChecks().everySourceMovesTheMoney() }),
+            ("billsPlanWithRoomIsNoSource", { CoverItChecks().billsPlanWithRoomIsNoSource() }),
         ]
     }
 }
