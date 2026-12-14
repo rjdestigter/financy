@@ -137,9 +137,9 @@ struct PayView: View {
                     let before = i > 0 ? coming[i - 1] : thisYear.max { $0.payDate < $1.payDate }
                     payRow(row.pay, note: change(from: before, to: row.pay), opens: .forecast(row.day))
                     if open == .forecast(row.day), let story = store.data.payStory(of: p, scheduled: row.day) {
-                        // The limit is entered on Investments, which needs Wealthsimple, and only for this year.
+                        // The limit is entered below, in Tax for the year, and only for this year.
                         PayStubView(story: story, depositTo: store.data.account(rule?.accountID)?.name,
-                                    canEnterRoom: store.data.wealthsimple?.accounts.isEmpty == false && row.pay.payDate.year == today.year) { forecastMath(story) }
+                                    canEnterRoom: row.pay.payDate.year == today.year) { forecastMath(story) }
                     }
                 }
                 if rest > 0 {
