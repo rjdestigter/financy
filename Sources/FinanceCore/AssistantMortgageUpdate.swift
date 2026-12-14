@@ -76,9 +76,12 @@ extension AppData {
 
         var changes: [String] = []
         if let balance, let known {
-            if setMortgageBalance(balance, known: known)! < was.balanceDate {
+            // By the day it's known, not the payment day it's held as of: a balance imported mid-month is older than a
+            // statement after it, though that statement is held as of an earlier payment day.
+            guard known >= was.balanceDate else {
                 throw AssistantError("The app has a newer balance than \(known.medium) already. Give one as of then or later.")
             }
+            setMortgageBalance(balance, known: known)
             changes.append("balance \(Money.format(balance)) as of \(known.medium)")
         }
         if let percent, percent / 100 != was.annualRate {

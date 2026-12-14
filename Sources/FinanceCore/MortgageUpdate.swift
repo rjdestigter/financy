@@ -27,7 +27,8 @@ extension AppData {
     /// The day a mortgage's balance known on `known` is held as of: the last payment day up to it, since interest is
     /// counted from a payment day.
     func mortgageHeldDay(_ schedule: Schedule, known: Day) -> Day {
-        let calendar = BusinessCalendar(years: (schedule.start.year - 1)...(known.year + 1), settings: settings)
+        let years = (min(schedule.start.year, known.year) - 1)...(max(schedule.start.year, known.year) + 1)
+        let calendar = BusinessCalendar(years: years, settings: settings)
         return schedule.occurrences(from: schedule.start, through: known, calendar: calendar).last?.actual ?? known
     }
 

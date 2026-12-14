@@ -89,6 +89,14 @@ struct MortgageUpdateChecks {
         expect(undo.isSafe(on: d) && undo.before == before, "Undo takes it back")
     }
 
+    /// A balance imported as of 3 Dec is older than a statement's as of 5 Dec, though that one is held as of the 1st.
+    func midMonthBalance() throws {
+        var d = allowed()
+        d.mortgage!.balanceDate = Day(2026, 12, 3)
+        _ = try call(&d, ["balance": 310_000.0, "asOf": "2026-12-05"])
+        expect(d.mortgage!.balance == 31_000_000 && d.mortgage!.balanceDate == Day(2026, 12, 1), "\(d.mortgage!.balance) \(d.mortgage!.balanceDate)")
+    }
+
     /// Each refusal says why and changes nothing.
     func refusals() throws {
         var d = allowed()
@@ -101,6 +109,7 @@ struct MortgageUpdateChecks {
             (d, ["balance": 310_000.0], "go together"),
             (d, ["balance": 310_000.0, "asOf": "2026-12-11"], "after today"),
             (d, ["balance": 320_000.0, "asOf": "2026-11-20"], "newer balance"),
+            (d, ["balance": 320_000.0, "asOf": "2019-12-01"], "newer balance"),
             (d, ["balance": 310_000.0, "asOf": "2026-12-05", "rate": 0.1], "doesn't look like a mortgage's"),
             (d, ["balance": 310_000.0, "asOf": "2026-12-05", "rate": 30.0], "doesn't look like a mortgage's"),
             (d, ["balance": 310_000.0, "asOf": "2026-12-05", "rate": true], "`rate` should be the yearly rate"),
