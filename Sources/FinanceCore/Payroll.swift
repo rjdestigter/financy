@@ -182,6 +182,14 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
     /// after your last known salary. Nil: no raises.
     public var yearlyRaise: Double? = nil
     public var raiseMonth: Int? = nil
+    /// The month the yearly raise lands, 1–12: January when not set.
+    public var raiseMonthNumber: Int { min(max(raiseMonth ?? 1, 1), 12) }
+
+    /// The first day a yearly raise lands after `day`: after a recorded raise, the yearly ones start again from it.
+    public func nextYearlyRaise(after day: Day) -> Day {
+        let first = Day(day.year, raiseMonthNumber, 1)
+        return first > day ? first : first.adding(months: 12)
+    }
 
     public init(employer: String, ruleID: UUID? = nil, periodsPerYear: Int = 24, salary: [SalaryStep] = [],
                 rrspRate: Double = 0, employerRRSPRate: Double = 0, statements: [PayStatement] = [],
@@ -213,7 +221,7 @@ public struct PayrollProfile: Codable, Hashable, Sendable {
         let start = set ?? d
         let seen = paid.last { $0 <= d }
         let from = max(start, startsOn ?? start, seen ?? start)
-        let month = min(max(raiseMonth ?? 1, 1), 12)
+        let month = raiseMonthNumber
         var n = 0
         for y in from.year...max(from.year, d.year) {
             let r = Day(y, month, 1)
@@ -890,7 +898,7 @@ public enum PayrollEngine {
                     l.note = "the raise you recorded from \(set.medium)"
                 } else { l.note = "salary" + (f.salary.set.map { " from \($0.medium)" } ?? "") }
                 if f.salary.raises > 0, let raise = p.yearlyRaise {
-                    let month = Day(2000, min(max(p.raiseMonth ?? 1, 1), 12), 1).monthName
+                    let month = Day(2000, p.raiseMonthNumber, 1).monthName
                     l.note += f.salary.raises == 1 ? ", raised in \(month)" : ", raised each \(month)"
                     l.base = f.salary.base
                     l.rate = factor(1 + raise, power: f.salary.raises, on: d(f.salary.base), giving: i.amount)
