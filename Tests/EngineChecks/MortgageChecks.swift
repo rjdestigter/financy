@@ -300,6 +300,50 @@ struct MortgageChecks {
         expect(b.data.mortgagePlan(from: Day(2027, 4, 1), through: Day(2027, 4, 30)).isEmpty, "nothing planned after payoff")
     }
 
+    /// A plan deleted after its payments were recorded: they went through all the same, so every split worked back
+    /// past them is what it was with the plan there. A $10,000.00 lump sum on 15 Mar, then $0.00 owed after a payoff
+    /// on 1 Jun, recorded too: 1 Feb to 1 May split as before the delete, and the splits add up to what was paid.
+    func deletedPlanStillCounts() {
+        let lump = extra("Lump sum", 1_000_000, on: [Day(2027, 3, 15)]), payoff = extra("Pay off", 25_000_000, on: [Day(2027, 6, 1)])
+        var h = household(extras: [lump, payoff])
+        h.config.balance = 0
+        h.config.balanceDate = Day(2027, 7, 1)
+        h.data.mortgage = h.config
+        func record(_ amount: Cents, on day: Day, plan: UUID) {
+            Manual.record(.init(kind: .transfer, accountID: h.chequing, toAccountID: h.config.accountID, amount: amount, date: day,
+                                payee: "Mortgage", fulfils: .init(key: plan, nominal: day)), in: &h.data)
+        }
+        let due = [Day(2027, 2, 1), Day(2027, 3, 1), Day(2027, 4, 1), Day(2027, 5, 1)]
+        for d in due { record(150_000, on: d, plan: h.config.paymentRuleID) }
+        record(1_000_000, on: Day(2027, 3, 15), plan: lump.id)
+        record(18_700_000, on: Day(2027, 6, 1), plan: payoff.id)
+        func splits(_ m: MortgageConfig) -> [MortgageSplit?] {
+            let s = MortgageSplitter(m, transactions: h.data.transactions, calendar: cal)
+            return due.map { s.split(nominal: $0, amount: 150_000) }
+        }
+        let kept = splits(h.config)
+        expect(kept.allSatisfy { $0 != nil }, "split with the plans: \(kept)")
+        var deleted = h.config
+        deleted.extras = []
+        expect(splits(deleted) == kept, "\(splits(deleted)) vs \(kept)")
+        deleted.extras = [payoff]
+        expect(splits(deleted) == kept, "only the lump sum's plan deleted")
+        expect(kept.allSatisfy { ($0?.total ?? 0) == 150_000 }, "each split adds up to the payment")
+        // On the mortgage's statement, the lump sum is still an extra payment, not a regular one with its own figure.
+        func row(_ day: Day, _ amount: Cents, owed: Cents, plan: UUID) -> Transaction {
+            var t = Transaction(accountID: h.config.accountID, date: day, payee: "Mortgage", amount: amount, bankBalance: -owed)
+            t.ruleID = plan; t.fulfills = day
+            return t
+        }
+        let statement = [row(Day(2027, 2, 1), 150_000, owed: 19_953_893, plan: h.config.paymentRuleID),
+                         row(Day(2027, 3, 1), 150_000, owed: 19_880_000, plan: h.config.paymentRuleID),
+                         row(Day(2027, 3, 15), 1_000_000, owed: 18_917_000, plan: lump.id),
+                         row(Day(2027, 4, 1), 150_000, owed: 18_850_000, plan: h.config.paymentRuleID)]
+        let bank = MortgageEngine.bankInterest(transactions: statement, config: h.config, calendar: cal)
+        expect(bank[Day(2027, 3, 15)] == nil && bank[Day(2027, 4, 1)] != nil, "\(bank)")
+        expect(MortgageEngine.bankInterest(transactions: statement, config: deleted, calendar: cal) == bank, "the same with it deleted")
+    }
+
     /// #283: working back from $0.00 owed after a lump sum that paid it off starts from what the lump sum took, recorded,
     /// not its planned $250,000.00: any lump sum that big leaves $0.00, so the balance can't say what was owed before it.
     /// - On a payment day: $197,566.23 taken on 1 Jun after the regular payment, so $197,566.23 was owed after
@@ -511,6 +555,7 @@ extension MortgageChecks: CheckList {
             ("paymentsMovedOntoThePayoffDay", { MortgageChecks().paymentsMovedOntoThePayoffDay() }),
             ("negativeExtraChargesNoInterest", { MortgageChecks().negativeExtraChargesNoInterest() }),
             ("workBackFromAPayoff", { MortgageChecks().workBackFromAPayoff() }),
+            ("deletedPlanStillCounts", { MortgageChecks().deletedPlanStillCounts() }),
             ("workBackKeepsThePayment", { MortgageChecks().workBackKeepsThePayment() }),
         ]
     }
