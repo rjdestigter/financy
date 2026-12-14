@@ -1131,7 +1131,8 @@ struct MortgageSplitTests {
         expect(d.category(parent)?.monthlyBudget == 180_000 - 160_000, "\(d.category(parent)!.monthlyBudget)")
         // Savings interest still goes to its own Interest category, not the mortgage's.
         expect(d.categoryID(role: .interest) != c.interest)
-        expect(d.mortgageCategories == Set([c.interest!, c.principal!, c.tax!]))
+        // Extra mortgage payments is planned by the mortgage too.
+        expect(d.mortgageCategories == Set([c.interest!, c.principal!, c.tax!, d.categoryID(role: .extraMortgage)!]))
     }
 
     /// Payments still to come split the way the Mortgage screen's schedule does.

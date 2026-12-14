@@ -158,7 +158,9 @@ struct CategoryDetail: View {
                         }
                     } else if !c.isIncome && store.data.mortgageCategories.contains(id) {
                         Field(label: "Monthly budget") {
-                            Text("Planned from each month's mortgage payment, split into interest, principal and property tax on the Mortgage screen's schedule.")
+                            Text(c.role == .extraMortgage
+                                 ? "Planned from the extra payments set on the Mortgage screen."
+                                 : "Planned from each month's mortgage payment, split into interest, principal and property tax on the Mortgage screen's schedule.")
                                 .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
                         }
                     } else if !c.isIncome && store.data.billCategories.contains(id) {

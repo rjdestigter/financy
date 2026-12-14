@@ -538,7 +538,7 @@ extension AppData {
         }
     }
 
-    /// The regular mortgage payments due between these days, by category (interest, principal, property tax).
+    /// The mortgage payments due between these days, by category: interest, principal, property tax and extra payments.
     public func mortgagePlan(from first: Day, through last: Day) -> [UUID: Cents] {
         guard let m = mortgage else { return [:] }
         let cal = BusinessCalendar(years: (min(first.year, m.balanceDate.year) - 1)...(last.year + 1), settings: settings)
@@ -559,13 +559,25 @@ extension AppData {
                 if let c = l.categoryID ?? categoryID(role: .mortgage) { out[c, default: 0] += l.amount }
             }
         }
+        // Extra payments: what a recorded one took, or what the forecast takes for one still to come.
+        if let extra = categoryID(role: .extraMortgage) {
+            for plan in m.extras where plan.enabled {
+                for o in plan.schedule.occurrences(from: first, through: last, calendar: cal) {
+                    let parts = splitter.paidExtras[.init(plan: plan.id, nominal: o.nominal)] ?? []
+                    // Two due the same date share what was recorded for it: counted once.
+                    let amount = parts.isEmpty ? splitter.projection.extraPayment(plan, for: o)
+                        : o.turn == 1 ? parts.reduce(0) { $0 + $1.amount } : nil
+                    if let amount { out[extra, default: 0] += amount }
+                }
+            }
+        }
         return out
     }
 
-    /// Categories planned from the mortgage schedule rather than a budget.
+    /// Categories planned from the mortgage schedule rather than a budget: the regular payment's parts and extra payments.
     public var mortgageCategories: Set<UUID> {
         guard mortgage != nil else { return [] }
         let c = mortgageSplitCategories
-        return Set([c.interest, c.principal, c.tax].compactMap { $0 })
+        return Set([c.interest, c.principal, c.tax, categoryID(role: .extraMortgage)].compactMap { $0 })
     }
 }
