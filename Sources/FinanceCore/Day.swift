@@ -32,6 +32,8 @@ public struct Day: Hashable, Comparable, Codable, Sendable, CustomStringConverti
 
     public var firstOfMonth: Day { Day(year, month, 1) }
     public var lastOfMonth: Day { Day(year, month, Day.daysIn(year, month)) }
+    /// `day` in that month, or the month's last day when the month is shorter: the 31st of April is the 30th.
+    public static func clamped(year: Int, month: Int, day: Int) -> Day { Day(year, month, min(day, daysIn(year, month))) }
 
     public static func < (a: Day, b: Day) -> Bool { a.serial < b.serial }
 
