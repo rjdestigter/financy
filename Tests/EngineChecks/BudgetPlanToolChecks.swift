@@ -201,6 +201,29 @@ struct BudgetPlanToolChecks {
         expect(plan(far, "Groceries", Day(2046, 11, 1)) == 1_000 && last.text.contains("Planned $10.00"), last.text)
     }
 
+    /// Review of #370, a plan set over covering. $117 covered into Gifts, $300 and then $50 from December on: December
+    /// shows the $117 covering moved, and the answer says covering did it. Takeout, $20 covered out of it, set back to
+    /// its own plan: only the book changes, and it's a change with a banner; asked again, it's already set.
+    func overCovering() throws {
+        var d = allowed()
+        d.settings.claudeReads = true
+        let g = d.categoryID(fromText: "Gifts & donations")!, t = d.categoryID(fromText: "Takeout")!
+        d.cover(g, amount: 11_700, in: dec, from: .category(t))
+        _ = try call(&d, ["category": "Gifts & donations", "amount": 300])
+        let low = try call(&d, ["category": "Gifts & donations", "amount": 50])
+        expect(plan(d, "Gifts & donations", dec) == 11_700 && low.text.contains("covering overspending moved"), low.text)
+
+        var e = allowed()
+        let g2 = e.categoryID(fromText: "Gifts & donations")!, t2 = e.categoryID(fromText: "Takeout")!
+        let own = e.category(t2)!.monthlyBudget
+        e.cover(g2, amount: 2_000, in: dec, from: .category(t2))
+        let back = try call(&e, ["category": "Takeout", "amount": Double(own) / 100])
+        expect(plan(e, "Takeout", dec) == own && back.banner != nil, "\(plan(e, "Takeout", dec)): \(back.text)")
+        let book = e.budgetBook
+        let again = try call(&e, ["category": "Takeout", "amount": Double(own) / 100])
+        expect(again.text.contains("already set") && e.budgetBook == book, again.text)
+    }
+
     /// Undo puts the plans back as they were.
     func undo() throws {
         let before = allowed()
@@ -221,6 +244,7 @@ extension BudgetPlanToolChecks: CheckList {
             ("estimateOnlyWhenReading", { try BudgetPlanToolChecks().estimateOnlyWhenReading() }),
             ("refusals", { try BudgetPlanToolChecks().refusals() }),
             ("reviewCases", { try BudgetPlanToolChecks().reviewCases() }),
+            ("overCovering", { try BudgetPlanToolChecks().overCovering() }),
             ("undo", { try BudgetPlanToolChecks().undo() }),
         ]
     }
