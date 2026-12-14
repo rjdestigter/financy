@@ -126,9 +126,19 @@ extension AppData {
     /// Sets a category's plan: from `month` on (its monthly budget), or for that month only. Months before it keep
     /// the plan they had.
     public mutating func setPlan(_ category: UUID, to amount: Cents, month: Day, onlyThisMonth: Bool) {
-        // What covering moved in or out stays on top of the plan you set.
+        // What covering moved in or out of this month stays on top of it, so the month shows the amount you set.
         let moved = budgetBook?.total(.plan(category), in: month) ?? 0
-        setBasePlan(category, to: max(amount - moved, 0), month: month, onlyThisMonth: onlyThisMonth)
+        guard !onlyThisMonth, moved != 0, let old = self.category(category) else {
+            return setBasePlan(category, to: max(amount - moved, 0), month: month, onlyThisMonth: onlyThisMonth)
+        }
+        // Covering moved it for this month alone: later months plan the amount itself, and keep plans of their own.
+        // Where the Budget shows it is judged once, against the category as it was.
+        let next = month.firstOfMonth.adding(months: 1)
+        let own = old.monthPlans?[AppData.monthKey(next)]
+        writeBasePlan(category, to: max(amount - moved, 0), month: month, onlyThisMonth: false)
+        writeBasePlan(category, to: amount, month: next, onlyThisMonth: false)
+        if let own { writeBasePlan(category, to: own, month: next, onlyThisMonth: true) }
+        if let i = categories.firstIndex(where: { $0.id == category }) { keepDayToDay(old, at: i, month: month) }
     }
 
     /// Settings › Categories' Monthly budget: the plan you set for a category, from this month on, the way the Budget
@@ -139,6 +149,13 @@ extension AppData {
 
     /// Sets the plan you set for a category, before covering.
     public mutating func setBasePlan(_ category: UUID, to base: Cents, month: Day, onlyThisMonth: Bool) {
+        guard let old = self.category(category) else { return }
+        writeBasePlan(category, to: base, month: month, onlyThisMonth: onlyThisMonth)
+        if !onlyThisMonth, let i = categories.firstIndex(where: { $0.id == category }) { keepDayToDay(old, at: i, month: month) }
+    }
+
+    /// `setBasePlan` without keeping where the Budget shows it, for a change made in more than one step.
+    private mutating func writeBasePlan(_ category: UUID, to base: Cents, month: Day, onlyThisMonth: Bool) {
         guard let i = categories.firstIndex(where: { $0.id == category }) else { return }
         let key = AppData.monthKey(month)
         var c = categories[i]
@@ -161,9 +178,7 @@ extension AppData {
             c.monthPlans?[key] = nil
             if c.monthPlans?.isEmpty == true { c.monthPlans = nil }
         }
-        let old = categories[i]
         categories[i] = c
-        if !onlyThisMonth { keepDayToDay(old, at: i, month: month) }
     }
 
     /// Where the Budget shows a category is worked out from its plan when you haven't put it somewhere yourself, so

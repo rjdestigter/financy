@@ -383,9 +383,11 @@ struct LoanTerms: View {
     var body: some View {
         let m = Binding(get: { store.data.mortgage! }, set: { store.data.mortgage = $0 })
         let cfg = m.wrappedValue
-        // Leaving the field without a change writes it again: that's no new balance, so its day stays.
+        // Leaving the field without a change writes it again: that's no new balance, so its day stays. A new amount is
+        // a correction for the day the balance was known, not the payment day it's held as of.
         let balance = Binding(get: { cfg.balance }, set: { v in
-            if v != store.data.mortgage!.balance { setBalance(v, known: store.data.mortgage!.balanceDate) }
+            let d = store.data
+            if v != d.mortgage!.balance { setBalance(v, known: d.mortgageBalanceKnown(d.mortgage!)) }
         })
         let asOf = Binding(get: { asOfDraft ?? cfg.balanceDate }, set: { day in
             heldNote = nil

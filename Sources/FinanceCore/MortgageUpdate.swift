@@ -36,6 +36,14 @@ extension AppData {
         return days.max() ?? known
     }
 
+    /// The day the mortgage's balance was known: `balanceKnown` while that day is still held as of `balanceDate`, and
+    /// `balanceDate` once something else has dated the balance (an import, a balance set by hand, an older app).
+    public func mortgageBalanceKnown(_ m: MortgageConfig) -> Day {
+        guard let known = m.balanceKnown, mortgageHeldDay(m.paymentSchedule, known: known, extras: m.extras) == m.balanceDate
+        else { return m.balanceDate }
+        return known
+    }
+
     /// The regular payments still to be made after the balance's day, as the payment days go by them through the last
     /// change. The one already counted in the balance, and a change no payment day uses, aren't among them.
     func mortgagePaymentsAhead(_ m: MortgageConfig) -> [PaymentChange] {
@@ -61,6 +69,7 @@ extension AppData {
         let asOf = mortgageHeldDay(m.paymentSchedule, known: known, extras: m.extras)
         m.balance = owed
         m.balanceDate = asOf
+        m.balanceKnown = known
         mortgage = m
         // An account that already shows it keeps the time it was set, which decides what backdated entries count.
         if let i = accounts.firstIndex(where: { $0.id == m.accountID }),

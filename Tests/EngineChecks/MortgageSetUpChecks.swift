@@ -60,6 +60,7 @@ struct MortgageSetUpChecks {
         expect(d.account(m.payFromAccountID)?.name == "Everyday Chequing", "the only chequing account pays it")
         // Interest is counted from a payment day: the balance at the end of November is the one after the 1st's payment.
         expect(m.balance == 24_000_000 && m.balanceDate == Day(2026, 11, 1) && account.balanceDate == m.balanceDate, "\(m.balanceDate)")
+        expect(m.balanceKnown == Day(2026, 11, 30), "the statement's day is kept: \(String(describing: m.balanceKnown))")
         expect(m.annualRate == 0.045 && m.compounding == .semiAnnual && m.paymentSchedule.recurrence == .monthly(.day(1)))
         expect(m.currentPayment?.amount == 165_000 && m.currentPayment?.taxPortion == 20_000 && m.payments.count == 1)
         expect(m.originalAmount == 30_000_000 && m.termName == "5-year fixed" && m.termStart == Day(2024, 6, 1) && m.renewalDate == Day(2029, 6, 1))
@@ -179,7 +180,7 @@ struct MortgageSetUpChecks {
         guard let m = f.mortgage else { return expect(false, "no mortgage") }
         expect(m.balance == 23_950_000 && f.account(held.id)?.balance == -23_950_000 && f.account(held.id)?.balanceDate == Day(2026, 12, 5), "the account keeps its balance and its day")
         // Interest runs from the 1st's payment, not from the 5th: January's has a full month in it.
-        expect(m.balanceDate == Day(2026, 12, 1), "\(m.balanceDate)")
+        expect(m.balanceDate == Day(2026, 12, 1) && m.balanceKnown == Day(2026, 12, 5), "\(m.balanceDate)")
         let january = MortgageEngine.project(m, calendar: BusinessCalendar(years: 2026...2060, settings: f.settings)).rows.first { $0.kind == .regular }
         expect(january?.date == Day(2027, 1, 1) && (85_000...95_000).contains(january?.interest ?? 0), "\(String(describing: january))")
 

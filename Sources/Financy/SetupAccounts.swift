@@ -26,6 +26,7 @@ struct SetupAccounts: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(file.fileName).font(SetupType.bodySemibold)
                             Text(file.problem ?? "").fixedSize(horizontal: false, vertical: true)
+                            if file.asksWhichWayIn { whichWayIn(file).padding(.top, 6) }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         SetupRemoveButton(help: "Dismiss") { model.remove(file: file.id) }
@@ -80,6 +81,7 @@ struct SetupAccounts: View {
                 // Taken as its own account, it couldn't be read for certain. It can still be more of the other.
                 if let problem = file.problem {
                     Text("As its own account: \(problem)").fixedSize(horizontal: false, vertical: true)
+                    if file.asksWhichWayIn { whichWayIn(file) }
                 }
                 Picker("", selection: Binding(get: { file.apart ?? true }, set: { model.setApart($0, file: file.id) })) {
                     Text("Its own account").tag(true)
@@ -89,6 +91,17 @@ struct SetupAccounts: View {
                 .accessibilityLabel("Which account \(file.fileName) belongs to")
             }
         }
+    }
+
+    /// Asks for a CSV whose sign is all that's in doubt, as Import does: its positive amounts, money in or money out.
+    func whichWayIn(_ file: SetupDraft.File) -> some View {
+        HStack(spacing: 8) {
+            Text("Are the positive amounts money in?")
+            Button("Yes, money in") { model.setMoneyIn(true, file: file.id) }
+            Button("No, money out") { model.setMoneyIn(false, file: file.id) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Which way the amounts in \(file.fileName) go")
     }
 
     @ViewBuilder var byHand: some View {
