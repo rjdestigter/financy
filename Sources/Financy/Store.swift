@@ -364,6 +364,9 @@ final class Store {
         // path: FINANCES_ELSEWHERE=/path/other.json. The app's next save then finds it changed.
         if Store.testFile != nil, refusal == nil, let other = env["FINANCES_ELSEWHERE"].map({ URL(fileURLWithPath: $0) }),
            let bytes = try? Data(contentsOf: other) { try? bytes.write(to: file.url, options: [.atomic]) }
+        // …and have the transaction sheet open on the newest transaction with this payee: FINANCES_ENTRY="Costco".
+        if Store.testFile != nil, refusal == nil, let payee = env["FINANCES_ENTRY"],
+           let t = data.transactions.filter({ $0.payee == payee }).max(by: { $0.date < $1.date }) { edit(t.id) }
         // …and rename the newest imported payee with that name, as the transaction sheet does:
         // FINANCES_RENAME="Real Canadian Superstore=Superstore".
         if Store.testFile != nil, refusal == nil, let pair = env["FINANCES_RENAME"]?.split(separator: "=", maxSplits: 1),
@@ -605,18 +608,21 @@ final class Store {
     }
 
     /// A save that didn't go to the file. One refused because the file was changed somewhere else opens those changes
-    /// and says where what was done here is kept.
+    /// and says where what was done here is kept. An open transaction sheet is closed: it was started on the older data.
     private func saveFailed(_ error: Error) {
         guard let changed = error as? ChangedElsewhere else { message = "Couldn't save: \(error.localizedDescription)"; return }
         unsaved = false
-        openFile()
-        notify("This file was changed somewhere else, so Financy opened those changes. What you just did here is kept in a copy "
-               + "in the same folder: \(changed.copy.lastPathComponent).")
+        let sheetOpen = entry != nil
+        // Gone since: what's here stays shown, and so does the sheet. Refused: the file's screen takes their place.
+        let opened = openFile(), closed = sheetOpen && entry == nil
+        if opened { notify(changed.notice(closedTransaction: closed)) }
+        else { message = changed.notice(opened: false, closedTransaction: closed) }
     }
 
-    /// Opens the data file again, as saved somewhere else, in place of what's shown. Undo is dropped: it would put back
-    /// what was here before, over those changes.
-    private func openFile() {
+    /// Opens the data file again, as saved somewhere else, in place of what's shown; false when it couldn't. Undo is
+    /// dropped and a transaction sheet closed unsaved: both were started on what was here, and would go over those changes.
+    @discardableResult
+    private func openFile() -> Bool {
         saveTask?.cancel()
         do {
             var loaded = try file.load()
@@ -625,6 +631,7 @@ final class Store {
             // The file's assistant history, when it has one, takes the place of this one's (`assistantActivity`).
             if let a = loaded.assistantActivity { assistantActivity = a }
             loaded.assistantActivity = nil
+            entry = nil
             data = loaded
             // A migrated file is saved below with its backup: it isn't what the file holds.
             lastSavedData = migrated ? nil : loaded
@@ -632,11 +639,14 @@ final class Store {
             undoAction = nil; lastChange = nil; assistantRun = nil; settingsPlanRun = nil
             retirementTrial = nil; trialBefore = [:]
             if migrated { saveNow() }
+            return true
         } catch let refused as DataFileRefusal {
+            entry = nil
             refusal = refused
         } catch {
             // Gone since: it's made again from what's here on the next save.
         }
+        return false
     }
 
     /// Writes a save still waiting when the app quits: a change, or an assistant's look or a Clear made just before.
