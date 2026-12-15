@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">Financy</string>
+    <string name="start_explainer">Open the Financy file your Mac uses, from Google Drive or another shared folder. Changes you make here go into that file.</string>
+    <string name="open_file">Open your file</string>
+    <string name="try_demo">Try with a made-up household</string>
+    <string name="demo_household">Made-up household</string>
+    <string name="close">Close</string>
+    <string name="ok">OK</string>
+    <string name="save_copy">Save the copy</string>
+
+    <string name="tab_overview">Overview</string>
+    <string name="tab_coming_up">Coming up</string>
+    <string name="tab_cash_flow">Cash flow</string>
+    <string name="tab_budget">Budget</string>
+    <string name="empty_overview">Your overview will show here.</string>
+    <string name="empty_coming_up">What\'s coming up will show here.</string>
+    <string name="empty_cash_flow">Money in and out of each account will show here.</string>
+    <string name="empty_budget">How your spending is pacing will show here.</string>
+
+    <string name="changed_elsewhere">This file was changed somewhere else, so Financy didn\'t save over it and opened the newer one. What you just did is kept in a copy on this phone: tap Save the copy to put it beside the file.</string>
+    <string name="copy_saved">The copy is saved.</string>
+    <string name="cant_reach_file">Financy can\'t reach this file. Check you\'re online, or open it again.</string>
+    <string name="engine_broken">Something went wrong inside Financy. Close it and try again.</string>
+</resources>
