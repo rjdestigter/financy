@@ -8,6 +8,9 @@ public enum DataFileRefusal: Error, Equatable, Sendable, LocalizedError {
     case newer(version: Int)
     /// A save to a file the app couldn't read when it opened it. Nothing was written.
     case notSaved
+    /// The folder picked for the file isn't there: moved, renamed, or the app that syncs it isn't running. Nothing is
+    /// made in its place.
+    case folderMissing(folder: String)
 
     public var errorDescription: String? {
         switch self {
@@ -17,6 +20,9 @@ public enum DataFileRefusal: Error, Equatable, Sendable, LocalizedError {
             "This data file was made by a newer Financy (file version \(v); this one reads up to \(AppData.currentVersion)). Update the app to open it."
         case .notSaved:
             "Not saved: Financy couldn't read this data file when it opened it, so it doesn't change the file or its backup."
+        case .folderMissing(let folder):
+            "Financy can't find the folder this household's file is kept in: \(folder). It may have been moved or "
+                + "renamed, or the app that syncs it, like Google Drive, isn't running."
         }
     }
 }
