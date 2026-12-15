@@ -102,8 +102,12 @@ public struct DataFile: Sendable {
     public let url: URL
     /// Shared by copies of this value, so the app's saves, made from copies, all know what was last read or written.
     let seen = LastSeen()
+    /// For a file in a folder the person picked: a missing folder is refused, never made, so a synced folder that's
+    /// offline doesn't get a new, empty file in its place.
+    public let folderMustExist: Bool
 
-    public init(url: URL? = nil) {
+    public init(url: URL? = nil, folderMustExist: Bool = false) {
+        self.folderMustExist = folderMustExist
         if let url { self.url = url; return }
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Finances", isDirectory: true)
@@ -123,6 +127,7 @@ public struct DataFile: Sendable {
     }
 
     private func read() throws -> AppData {
+        try checkFolder()
         let raw: Data
         do { raw = try Data(contentsOf: url) } catch {
             // Nothing there, nothing to keep: the app makes the file.
@@ -155,6 +160,13 @@ public struct DataFile: Sendable {
 
     private struct FileVersion: Decodable { var version: Int }
 
+    /// Throws `.folderMissing` when the file's folder must be there and isn't.
+    func checkFolder() throws(DataFileRefusal) {
+        let folder = url.deletingLastPathComponent()
+        guard folderMustExist, !FileManager.default.isFolder(folder) else { return }
+        throw DataFileRefusal.folderMissing(folder: folder.path)
+    }
+
     /// Where `save` keeps the copy before each save.
     public var backupURL: URL { url.deletingPathExtension().appendingPathExtension("backup.json") }
 
@@ -182,8 +194,11 @@ public struct DataFile: Sendable {
     public func save(_ data: AppData, at date: Date = Date(), keepBackup: Bool = false) throws {
         guard canSave else { throw DataFileRefusal.notSaved }
         let fm = FileManager.default
-        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
-                               attributes: [.posixPermissions: 0o700])
+        try checkFolder()
+        if !folderMustExist {
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                   attributes: [.posixPermissions: 0o700])
+        }
         let bytes = try DataFile.encode(data)
         // One read decides it: a file that can't be read now isn't saved over, nor is its backup replaced.
         let now = try currentBytes()

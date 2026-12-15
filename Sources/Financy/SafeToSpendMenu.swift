@@ -69,7 +69,7 @@ struct SafeToSpendMenu: View {
 
     /// A test copy draws the menu over its window, for a picture of it: FINANCES_MENU_PREVIEW=1.
     @MainActor static var previewInWindow: Bool {
-        Store.testFile != nil && ProcessInfo.processInfo.environment["FINANCES_MENU_PREVIEW"] == "1"
+        Store.isTestCopy && ProcessInfo.processInfo.environment["FINANCES_MENU_PREVIEW"] == "1"
     }
 }
 

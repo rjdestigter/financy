@@ -208,7 +208,7 @@ struct PayeeRulesList: View {
     @Environment(Store.self) private var store
     /// Open from the start in a test copy given FINANCES_RULES=open, for a picture of the rules.
     private let openState = State<Bool>(
-        initialValue: Store.testFile != nil && ProcessInfo.processInfo.environment["FINANCES_RULES"] == "open")
+        initialValue: Store.isTestCopy && ProcessInfo.processInfo.environment["FINANCES_RULES"] == "open")
     private var open: Bool { get { openState.wrappedValue } nonmutating set { openState.wrappedValue = newValue } }
 
     var body: some View {

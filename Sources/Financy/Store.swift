@@ -34,7 +34,7 @@ final class Store {
     /// shares this Mac's settings, so it keeps it in memory only.
     var checkInHandled: Day? {
         didSet {
-            if Store.testFile == nil { UserDefaults.standard.set(checkInHandled?.description, forKey: checkInKey) }
+            if !Store.isTestCopy { UserDefaults.standard.set(checkInHandled?.description, forKey: checkInKey) }
             checkIn = PaydayCheckIn.now(data, projection: projection, today: today, handled: checkInHandled)
         }
     }
@@ -204,7 +204,7 @@ final class Store {
     /// System, light or dark. Stored on this Mac only.
     var appearance: Appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
         didSet {
-            UserDefaults.standard.set(appearance.rawValue, forKey: "appearance")
+            if !Store.isTestCopy { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
             appearance.apply()
         }
     }
@@ -212,20 +212,20 @@ final class Store {
     /// Picking a category for an imported transaction makes a rule for its payee (`AppData.learnRules`). On unless
     /// turned off on Import; stored on this Mac only, so the data file stays as it is.
     var learnsRules: Bool = UserDefaults.standard.object(forKey: "learnRules") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(learnsRules, forKey: "learnRules") }
+        didSet { if !Store.isTestCopy { UserDefaults.standard.set(learnsRules, forKey: "learnRules") } }
     }
 
     /// Whether the menu bar shows what's safe to spend. On unless turned off in Settings; stored on this Mac only. A
     /// test copy shares this Mac's setting, so it never changes it and shows the figure only when FINANCES_MENU_BAR=1.
     var showsMenuBar: Bool = UserDefaults.standard.object(forKey: Store.menuBarKey) as? Bool ?? true {
-        didSet { if Store.testFile == nil { UserDefaults.standard.set(showsMenuBar, forKey: Store.menuBarKey) } }
+        didSet { if !Store.isTestCopy { UserDefaults.standard.set(showsMenuBar, forKey: Store.menuBarKey) } }
     }
     static let menuBarKey = "showMenuBarFigure"
     /// The menu bar item is up: the setting, or for a test copy only FINANCES_MENU_BAR=1; never while the data file
     /// is refused or being set up, when there's no figure to show.
     var menuBarShown: Bool { Store.menuBarWanted(showsMenuBar) && !screensAway }
     static func menuBarWanted(_ setting: Bool) -> Bool {
-        Store.testFile == nil ? setting : ProcessInfo.processInfo.environment["FINANCES_MENU_BAR"] == "1"
+        !Store.isTestCopy ? setting : ProcessInfo.processInfo.environment["FINANCES_MENU_BAR"] == "1"
     }
     /// The Mac's setting as saved, for the app to stay open with no window while the menu bar item is up.
     static var menuBarWantedSaved: Bool {
@@ -275,6 +275,9 @@ final class Store {
     @ObservationIgnored private(set) var setupLaunch: (files: [URL], step: String?) = ([], nil)
 
     @ObservationIgnored private let file: DataFile
+    /// Where the data file would be on this Mac: the documents, the Inbox and the assistant's socket are beside it,
+    /// also when the file itself is kept in a folder the person picked.
+    @ObservationIgnored let home: URL
     /// Why the data file wasn't read, when it wasn't: the app then shows only that (`RefusedFileView`), saves nothing
     /// to the file (`DataFile` refuses it too), and doesn't start the Inbox, the Wealthsimple sync or recording due
     /// items. An assistant's tool calls are answered with the reason. Set later too, when the file is opened again and
@@ -288,7 +291,7 @@ final class Store {
     /// The Downloads files looked at while `importFromDownloads` is on.
     @ObservationIgnored private lazy var downloadsWatch = DownloadsWatch(
         undone: Set(undoneDownloadsKey.flatMap { UserDefaults.standard.stringArray(forKey: $0) } ?? []))
-    @ObservationIgnored var documents: BillDocuments { BillDocuments(dataFile: file.url) }
+    @ObservationIgnored var documents: BillDocuments { BillDocuments(dataFile: home) }
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     /// A change here that isn't in the file yet: the file isn't opened again on its own while there is one.
     @ObservationIgnored private var unsaved = false
@@ -297,16 +300,22 @@ final class Store {
 
     /// For trying the app out: FINANCES_DATA points at another data file and FINANCES_TODAY (yyyy-mm-dd) sets the date.
     static let testFile: URL? = ProcessInfo.processInfo.environment["FINANCES_DATA"].map { URL(fileURLWithPath: $0) }
+    /// A test copy: on its own data file, or on its own profiles folder (FINANCES_PROFILES, for trying where a
+    /// household's file is kept). Either way it leaves your settings, sign-ins and Wealthsimple alone.
+    static let isTestCopy = testFile != nil || ProcessInfo.processInfo.environment["FINANCES_PROFILES"] != nil
     static func currentDay() -> Day {
         ProcessInfo.processInfo.environment["FINANCES_TODAY"].flatMap { Day(iso: $0) } ?? Day.today()
     }
 
     init(file: DataFile? = nil) {
         let profile = Store.testFile == nil ? ProfileStore.standard.current : nil
-        let file = file ?? DataFile(url: Store.testFile ?? profile.map { ProfileStore.standard.dataURL($0.id) })
+        let file = file ?? Store.testFile.map { DataFile(url: $0) }
+            ?? profile.map { ProfileStore.standard.dataFile($0.id) } ?? DataFile()
         self.file = file
+        self.home = Store.testFile ?? profile.map { ProfileStore.standard.localDataURL($0.id) } ?? file.url
         self.profile = profile
-        wealthsimple = WealthsimpleModel(keychainAccount: ProfileStore.keychainAccount(profile?.id ?? "test"))
+        // A test copy on its own profiles (FINANCES_PROFILES) never reaches your Wealthsimple sign-in.
+        wealthsimple = WealthsimpleModel(keychainAccount: ProfileStore.keychainAccount(Store.isTestCopy ? "test" : profile?.id ?? "test"))
         let today = Store.currentDay()
         self.today = today
         var loaded: AppData
@@ -338,42 +347,42 @@ final class Store {
         self.projection = projection
         self.freshness = freshness
         self.safeToSpend = SafeToSpend.now(loaded, projection: projection, freshness: freshness, today: today)
-        let handled = Store.testFile == nil
+        let handled = !Store.isTestCopy
             ? UserDefaults.standard.string(forKey: "checkIn.handledPayDate.\(profile?.id ?? "default")").flatMap { Day(iso: $0) } : nil
         self.checkInHandled = handled
         self.checkIn = PaydayCheckIn.now(loaded, projection: projection, today: today, handled: handled)
         if !file.exists { try? file.save(loaded) }
         // Test copies can open on a screen and account: FINANCES_SCREEN=settings FINANCES_ACCOUNT="EQ".
         let env = ProcessInfo.processInfo.environment
-        if Store.testFile != nil, let s = env["FINANCES_SCREEN"].flatMap(Screen.init(rawValue:)) {
+        if Store.isTestCopy, let s = env["FINANCES_SCREEN"].flatMap(Screen.init(rawValue:)) {
             let account = loaded.accounts.first { $0.name == env["FINANCES_ACCOUNT"] }?.id
             screen = s
             if s == .settings { focusAccount = account } else { cashFlowAccount = account }
         }
         // …and Scheduled on one item, by name: FINANCES_RULE="Gym membership".
-        if Store.testFile != nil, let name = env["FINANCES_RULE"] { focusRule = loaded.rules.first { $0.name == name }?.id }
+        if Store.isTestCopy, let name = env["FINANCES_RULE"] { focusRule = loaded.rules.first { $0.name == name }?.id }
         // …and the Budget on another month: FINANCES_MONTH=2026-09.
-        if Store.testFile != nil, let m = env["FINANCES_MONTH"].flatMap({ Day(iso: $0 + "-01") }) { budgetMonth = m }
+        if Store.isTestCopy, let m = env["FINANCES_MONTH"].flatMap({ Day(iso: $0 + "-01") }) { budgetMonth = m }
         // …and the Budget on Until payday: FINANCES_BUDGET=payday.
-        if Store.testFile != nil, env["FINANCES_BUDGET"] == "payday" { budgetUntilPayday = true }
+        if Store.isTestCopy, env["FINANCES_BUDGET"] == "payday" { budgetUntilPayday = true }
         // …and import files at launch: FINANCES_IMPORT=/path/a.json:/path/b.csv.
         // While the setup is waiting they're dropped into it instead.
-        let dropped = Store.testFile == nil ? [] : (env["FINANCES_IMPORT"] ?? "").split(separator: ":").map { URL(fileURLWithPath: String($0)) }
+        let dropped = !Store.isTestCopy ? [] : (env["FINANCES_IMPORT"] ?? "").split(separator: ":").map { URL(fileURLWithPath: String($0)) }
         if settingUp {
-            if Store.testFile != nil { setupLaunch = (dropped, env["FINANCES_SETUP"]) }
+            if Store.isTestCopy { setupLaunch = (dropped, env["FINANCES_SETUP"]) }
         } else if !dropped.isEmpty, refusal == nil {
             importFiles(dropped)
         }
         // …and have its data file saved somewhere else first, as a phone on the same file would, with the file at this
         // path: FINANCES_ELSEWHERE=/path/other.json. The app's next save then finds it changed.
-        if Store.testFile != nil, refusal == nil, let other = env["FINANCES_ELSEWHERE"].map({ URL(fileURLWithPath: $0) }),
+        if Store.isTestCopy, refusal == nil, let other = env["FINANCES_ELSEWHERE"].map({ URL(fileURLWithPath: $0) }),
            let bytes = try? Data(contentsOf: other) { try? bytes.write(to: file.url, options: [.atomic]) }
         // …and have the transaction sheet open on the newest transaction with this payee: FINANCES_ENTRY="Costco".
-        if Store.testFile != nil, refusal == nil, let payee = env["FINANCES_ENTRY"],
+        if Store.isTestCopy, refusal == nil, let payee = env["FINANCES_ENTRY"],
            let t = data.transactions.filter({ $0.payee == payee }).max(by: { $0.date < $1.date }) { edit(t.id) }
         // …and rename the newest imported payee with that name, as the transaction sheet does:
         // FINANCES_RENAME="Real Canadian Superstore=Superstore".
-        if Store.testFile != nil, refusal == nil, let pair = env["FINANCES_RENAME"]?.split(separator: "=", maxSplits: 1),
+        if Store.isTestCopy, refusal == nil, let pair = env["FINANCES_RENAME"]?.split(separator: "=", maxSplits: 1),
            pair.count == 2 { rename(String(pair[0]), to: String(pair[1])) }
         appearance.apply()
         // An assistant still reaches the app on a refused file, to be told why it can't help.
@@ -386,7 +395,7 @@ final class Store {
         watchFile()
         saveOnQuit()
         // Wealthsimple balances and activity, if you're signed in and it's been a while. Not for test copies.
-        if Store.testFile == nil { Task { await wealthsimple.syncIfDue(self) } }
+        if !Store.isTestCopy { Task { await wealthsimple.syncIfDue(self) } }
         // Record items when a new day starts, or when the Mac wakes on a later day.
         for name in [Notification.Name.NSCalendarDayChanged, NSApplication.didBecomeActiveNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -420,6 +429,8 @@ final class Store {
     }
 
     var dataFileURL: URL { file.url }
+    /// The folder picked for this household's file; nil when it's kept on this Mac (`FileFolderRow`).
+    var keptIn: URL? { profile?.fileFolder.map { URL(fileURLWithPath: $0, isDirectory: true) } }
 
     /// Goes up every time the data changes, for views that keep something worked out from it.
     @ObservationIgnored private(set) var revision = 0
@@ -692,12 +703,14 @@ final class Store {
     /// Saves now. False when the file was changed somewhere else and was opened in place of this data, which is kept in
     /// a copy: a banner or Undo for the change would then be about data that's no longer shown.
     @discardableResult
-    func saveNow() -> Bool {
+    /// `strict`: false on any failure, for a step that reads the file from disk next (moving it), not only when it was
+    /// changed somewhere else.
+    func saveNow(strict: Bool = false) -> Bool {
         saveTask?.cancel()
         guard refusal == nil else { return true }
         do { try file.save(savedData, keepBackup: data == lastSavedData); unsaved = false; lastSavedData = data } catch {
             saveFailed(error)
-            return !(error is ChangedElsewhere)
+            return !strict && !(error is ChangedElsewhere)
         }
         return true
     }
@@ -802,7 +815,7 @@ final class Store {
 
     /// Listens for financy-mcp, which relays an AI assistant's tool calls to the app (`AssistantSocket`).
     func startAssistantSocket() {
-        let path = AssistantSocket.path(dataFile: file.url)
+        let path = AssistantSocket.path(dataFile: home)
         do {
             socket = try AssistantSocket.listen(path) { [weak self] line in
                 DispatchQueue.main.sync {
@@ -851,7 +864,7 @@ final class Store {
     func importDownloads() {
         let real = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         guard refusal == nil, !settingUp,
-              let folder = DownloadsFolder.watched(data.settings, testCopy: Store.testFile != nil,
+              let folder = DownloadsFolder.watched(data.settings, testCopy: Store.isTestCopy,
                                                    environment: ProcessInfo.processInfo.environment, downloads: real) else {
             downloadsWatch = DownloadsWatch(undone: downloadsWatch.undone)
             return
@@ -889,7 +902,7 @@ final class Store {
     /// Where the Downloads files whose import was undone are kept: on this Mac, for this profile. A test copy keeps
     /// them in memory only.
     private var undoneDownloadsKey: String? {
-        Store.testFile == nil ? "downloads.undone.\(profile?.id ?? "default")" : nil
+        !Store.isTestCopy ? "downloads.undone.\(profile?.id ?? "default")" : nil
     }
 
     private func keepUndoneDownloads() {
@@ -901,7 +914,7 @@ final class Store {
     /// them, with Undo.
     func importInbox() {
         guard refusal == nil else { return }
-        let inbox = Inbox(dataFile: file.url)
+        let inbox = Inbox(dataFile: home)
         let files = inbox.pending().filter { !inboxHandled.contains($0.path) }
         guard !files.isEmpty else { return }
         let before = data

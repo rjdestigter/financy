@@ -10,8 +10,13 @@ public struct Profile: Codable, Hashable, Sendable, Identifiable {
     public var name: String
     /// Made up by the app to show people; it can be made again with today's dates.
     public var isDemo: Bool?
+    /// The folder its data file is kept in, when the person picked one (a synced folder a phone can open it from).
+    /// Nil: the profile's own folder on this Mac.
+    public var fileFolder: String?
 
-    public init(id: String, name: String, isDemo: Bool? = nil) { self.id = id; self.name = name; self.isDemo = isDemo }
+    public init(id: String, name: String, isDemo: Bool? = nil, fileFolder: String? = nil) {
+        self.id = id; self.name = name; self.isDemo = isDemo; self.fileFolder = fileFolder
+    }
 
     public static let defaultID = "default"
     public var isDefault: Bool { id == Profile.defaultID }
@@ -29,7 +34,10 @@ public struct ProfileStore: Sendable {
     public let root: URL
 
     public init(root: URL) { self.root = root }
-    public static let standard = ProfileStore(root: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    /// The Finances folder, or for a test copy the folder FINANCES_PROFILES names, so it has profiles of its own.
+    public static let standard = ProfileStore(root: ProcessInfo.processInfo.environment["FINANCES_PROFILES"]
+        .map { URL(fileURLWithPath: $0, isDirectory: true) }
+        ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Finances", isDirectory: true))
 
     var listURL: URL { root.appendingPathComponent("profiles.json") }
@@ -57,7 +65,13 @@ public struct ProfileStore: Sendable {
     public func folder(_ id: String) -> URL {
         id == Profile.defaultID ? root : root.appendingPathComponent("Profiles", isDirectory: true).appendingPathComponent(id, isDirectory: true)
     }
-    public func dataURL(_ id: String) -> URL { folder(id).appendingPathComponent("finances.json") }
+    /// The profile's data file: in the folder picked for it, if there is one (`ProfileStore+FileFolder`).
+    public func dataURL(_ id: String) -> URL {
+        chosenFolder(id)?.appendingPathComponent(ProfileStore.fileName) ?? localDataURL(id)
+    }
+    /// Where the data file is when it's kept on this Mac. Its documents, Inbox and assistant socket are always beside it.
+    public func localDataURL(_ id: String) -> URL { folder(id).appendingPathComponent(ProfileStore.fileName) }
+    public static let fileName = "finances.json"
 
     /// The Keychain item for a profile's Wealthsimple session; your own keeps the name it always had.
     public static func keychainAccount(_ id: String) -> String { id == Profile.defaultID ? "session" : "session-\(id)" }

@@ -63,6 +63,15 @@ struct PrivacyView: View {
     /// be anywhere, /tmp included, so only the file itself is shown.
     var everything: URL { store.profile == nil ? store.dataFileURL : ProfileStore.standard.root }
 
+    /// For deleting it all: the households whose file is kept in a folder picked for it, which isn't in the Finances folder.
+    var keptElsewhere: String {
+        let away = ProfileStore.standard.load().profiles.compactMap { p in p.fileFolder.map { "“\(p.name)” in \($0)" } }
+        guard !away.isEmpty else { return "" }
+        return " Some files are kept in folders you chose: " + away.joined(separator: "; ") + ". Move each folder's " +
+            "finances.json, finances.backup.json and the files named “finances (…)” to the Trash too, and the same files in " +
+            "any folder they were kept in before."
+    }
+
     // MARK: Where it's kept
 
     @ViewBuilder var kept: some View {
@@ -71,7 +80,9 @@ struct PrivacyView: View {
             Bullets(lines: [
                 "Your accounts, transactions, budget, plan and settings are all in this one file.",
                 "The version before your last change is kept beside it, as finances.backup.json.",
-                "Bills and pay statements you've attached are in the Documents folder beside it.",
+                store.keptIn == nil ? "Bills and pay statements you've attached are in the Documents folder beside it."
+                    : "It's in a folder you chose, so whatever syncs that folder has a copy. Bills and pay statements you've " +
+                      "attached stay on this Mac, in the profile's Documents folder.",
                 "Your Wealthsimple sign-in, when you've signed in, is in your Mac's Keychain, not the file.",
                 "Wealthsimple sign-ins and syncs are noted in \(WealthsimpleLog.url.lastPathComponent), for working out what went " +
                     "wrong. It holds no passwords, codes or account details.",
@@ -160,7 +171,8 @@ struct PrivacyView: View {
             Step(n: 4, text: store.profile == nil
                  ? "Move this file to the Trash, with finances.backup.json and the Documents folder beside it, " +
                    "then empty the Trash."
-                 : "Move the Finances folder to the Trash, then empty the Trash. It holds every profile, the demo included.")
+                 : "Move the Finances folder to the Trash, then empty the Trash. It holds every profile, the demo included." +
+                   keptElsewhere)
             PathBox(url: everything)
             Button(store.profile == nil ? "Show the file in Finder" : "Show the folder in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([everything])

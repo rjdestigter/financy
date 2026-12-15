@@ -84,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A test copy opened with FINANCES_BACKGROUND=1 stays behind the app in front, so a check or a picture of a
     /// screen doesn't take it over. Only a copy on its own data file (FINANCES_DATA); the app itself always comes forward.
     @MainActor static var opensInBackground: Bool {
-        Store.testFile != nil && ProcessInfo.processInfo.environment["FINANCES_BACKGROUND"] == "1"
+        Store.isTestCopy && ProcessInfo.processInfo.environment["FINANCES_BACKGROUND"] == "1"
     }
     /// Closing the window quits, unless the menu bar item is up: it stays, and opens the window again.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !Store.menuBarWantedSaved }

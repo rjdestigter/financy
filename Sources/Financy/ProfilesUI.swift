@@ -12,7 +12,7 @@ enum ProfileActions {
     static func open(_ id: String, from store: Store) {
         guard id != store.profile?.id else { return }
         // From one's own profile to a demo, by whichever way: "Set up my own" on the demo leads back here.
-        if let here = store.profile, !here.demo, profiles.load().profiles.first(where: { $0.id == id })?.demo == true {
+        if !Store.isTestCopy, let here = store.profile, !here.demo, profiles.load().profiles.first(where: { $0.id == id })?.demo == true {
             UserDefaults.standard.set(here.id, forKey: returnKey)
         }
         // Changed somewhere else: the app stays, to say so.
@@ -121,13 +121,14 @@ enum ProfileActions {
         let a = NSAlert()
         a.messageText = "Delete the profile “\(p.name)”?"
         a.informativeText = "Its folder, with its data and documents, goes to the Trash, and the app opens your own profile."
+            + (store.keptIn.map { " Its file in “\($0.lastPathComponent)” stays where it is." } ?? "")
         a.alertStyle = .warning
         a.addButton(withTitle: "Move to Trash")
         a.addButton(withTitle: "Cancel")
         guard a.runModal() == .alertFirstButtonReturn else { return }
         // Changed somewhere else: the app stays, to say so.
         guard store.saveNow() else { return }
-        WealthsimpleKeychain.delete(account: ProfileStore.keychainAccount(p.id))
+        if !Store.isTestCopy { WealthsimpleKeychain.delete(account: ProfileStore.keychainAccount(p.id)) }
         do { try profiles.remove(p.id) } catch { store.message = "Couldn't delete the profile: \(error.localizedDescription)"; return }
         relaunch()
     }
@@ -152,13 +153,19 @@ enum ProfileActions {
         relaunch()
     }
 
+    /// What a test copy opens again with, so it comes back as the same test copy, never as the app on your own profiles.
+    static let keptForTestCopy = ["FINANCES_DATA", "FINANCES_PROFILES", "FINANCES_TODAY", "FINANCES_SETUP", "FINANCES_BACKGROUND"]
+
     /// Quits, and opens the app again once this copy has gone.
     static func relaunch() {
         let bundle = Bundle.main.bundleURL
         if bundle.pathExtension == "app" {
+            let env = ProcessInfo.processInfo.environment
+            let test = Store.isTestCopy ? ["-n", "-g"] + keptForTestCopy.flatMap { k in env[k].map { ["--env", "\(k)=\($0)"] } ?? [] } : []
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/bin/sh")
-            p.arguments = ["-c", "while kill -0 \(getpid()) 2>/dev/null; do sleep 0.2; done; /usr/bin/open \"$1\"", "relaunch", bundle.path]
+            p.arguments = ["-c", "while kill -0 \(getpid()) 2>/dev/null; do sleep 0.2; done; /usr/bin/open \"$@\"", "relaunch"]
+                + test + [bundle.path]
             try? p.run()
         }
         NSApp.terminate(nil)
