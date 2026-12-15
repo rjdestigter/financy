@@ -51,8 +51,7 @@ struct BudgetView: View {
         let m = month
         let b = BudgetEngine.month(store.data, projection: store.projection, month: m)
         let pace = BudgetEngine.pace(b, today: store.today)
-        let payday = monthOffset == 0
-            ? BudgetEngine.untilPayday(store.data, projection: store.projection, in: b, today: store.today) : nil
+        let payday = BudgetEngine.untilPayday(store.data, projection: store.projection, in: b, today: store.today)
 
         Page(maxWidth: Metrics.maxContent, spacing: 24) {
             if monthOffset == 0 { closeLastMonthPrompt }

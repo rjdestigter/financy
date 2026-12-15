@@ -75,7 +75,7 @@ extension AppData {
     /// An account an assistant names that a transaction can be typed into: the mortgage's is kept by its own payments.
     func assistantEntryAccount(_ value: Any?) throws -> Account {
         let a = try assistantAccount(value)
-        guard a.kind != .mortgage else {
+        guard a.takesTypedEntries else {
             throw AssistantError("\(a.name) is the mortgage: its payments are recorded with mark_paid on the mortgage payment. Nothing was changed.")
         }
         return a

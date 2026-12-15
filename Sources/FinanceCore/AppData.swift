@@ -92,8 +92,13 @@ public struct ImportRecord: Codable, Hashable, Sendable, Identifiable {
 /// A file this run of the app couldn't read, or that a newer Financy wrote, is never saved over: `load` throws a
 /// `DataFileRefusal` for it, and from then on `save` to that file throws `.notSaved` and leaves the file and its backup
 /// as they are, until the app is opened again (`RefusedFiles`). A file that isn't there isn't refused.
+///
+/// A file changed somewhere else since this `DataFile` read or wrote it is never saved over either: `save` keeps what
+/// it was given in a new copy beside it and throws `ChangedElsewhere`, for the caller to open the file again.
 public struct DataFile: Sendable {
     public let url: URL
+    /// Shared by copies of this value, so the app's saves, made from copies, all know what was last read or written.
+    let seen = LastSeen()
 
     public init(url: URL? = nil) {
         if let url { self.url = url; return }
@@ -118,9 +123,16 @@ public struct DataFile: Sendable {
         let raw: Data
         do { raw = try Data(contentsOf: url) } catch {
             // Nothing there, nothing to keep: the app makes the file.
-            guard exists else { throw error }
+            guard exists else { seen.set(.absent); throw error }
             throw DataFileRefusal.unreadable(detail: error.localizedDescription)
         }
+        seen.set(.bytes(raw))
+        return try DataFile.decode(raw)
+    }
+
+    /// A data file's bytes read the way the app reads its file, wherever they came from: a `DataFileRefusal` for a
+    /// file a newer Financy wrote or one that can't be read.
+    public static func decode(_ raw: Data) throws(DataFileRefusal) -> AppData {
         // A newer Financy's file is refused by name, before any of it is read: read in part, it would be saved without
         // the rest.
         if let v = try? JSONDecoder().decode(FileVersion.self, from: raw).version, v > AppData.currentVersion {
@@ -129,6 +141,13 @@ public struct DataFile: Sendable {
         do { return try JSONDecoder.dataFile().decode(AppData.self, from: raw) } catch {
             throw DataFileRefusal.unreadable(detail: error.localizedDescription)
         }
+    }
+
+    /// The bytes `save` writes for this data.
+    public static func encode(_ data: AppData) throws -> Data {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try enc.encode(data)
     }
 
     private struct FileVersion: Decodable { var version: Int }
@@ -140,21 +159,42 @@ public struct DataFile: Sendable {
     /// saving replaces both.
     public var canSave: Bool { !RefusedFiles.shared.isRefused(url) && !RefusedFiles.shared.isRefused(backupURL) }
 
-    public func save(_ data: AppData) throws {
+    /// True when the file is there and isn't what this `DataFile` last read or wrote: someone else saved it since.
+    /// False when it knows nothing of the file yet, or the file isn't there.
+    public var changedElsewhere: Bool { (try? currentBytes()).map { changed(to: $0) } ?? false }
+
+    /// Whether `now`, the file's bytes, aren't what this `DataFile` last read or wrote. Nil is no file: not a change.
+    func changed(to now: Data?) -> Bool {
+        guard let now else { return false }
+        switch seen.current {
+        case .unknown: return false
+        case .absent: return true
+        case .bytes(let last): return now != last
+        }
+    }
+
+    /// Saves `data` over the file, keeping the copy before as the backup. Throws `ChangedElsewhere`, with the file and
+    /// its backup left as they are, when the file was changed somewhere else since this `DataFile` last read or wrote it.
+    public func save(_ data: AppData, at date: Date = Date()) throws {
         guard canSave else { throw DataFileRefusal.notSaved }
         let fm = FileManager.default
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
                                attributes: [.posixPermissions: 0o700])
-        let enc = JSONEncoder()
-        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let bytes = try enc.encode(data)
-        if fm.fileExists(atPath: url.path) {
+        let bytes = try DataFile.encode(data)
+        // One read decides it: a file that can't be read now isn't saved over, nor is its backup replaced.
+        let now = try currentBytes()
+        if changed(to: now) { throw ChangedElsewhere(copy: try keepCopy(bytes, at: date)) }
+        if now != nil {
             let backup = backupURL
             try? fm.removeItem(at: backup)
             try? fm.copyItem(at: url, to: backup)
+            try bytes.write(to: url, options: [.atomic])
+        } else if try !makeFile(bytes) {
+            // Made somewhere else between the look and the write.
+            throw ChangedElsewhere(copy: try keepCopy(bytes, at: date))
         }
-        try bytes.write(to: url, options: [.atomic])
         try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        seen.set(.bytes(bytes))
     }
 }
 

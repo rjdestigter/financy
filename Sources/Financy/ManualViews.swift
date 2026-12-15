@@ -135,9 +135,7 @@ extension Store {
     /// What recording a scheduled item would write: its amount and accounts, dated today
     /// (or when it was expected, if it's overdue).
     func draft(for shown: ProjectedItem) -> EntryDraft? {
-        let baseID = shown.sideOf ?? shown.id
-        guard let it = projection.items.first(where: { $0.id == baseID }),
-              let e = Manual.entry(for: it, in: data, today: today) else { return nil }
+        guard let (it, e) = Manual.entry(forShown: shown.id, in: projection, data: data) else { return nil }
         return EntryDraft(mode: .markPaid(name: it.name, due: it.isLate ? it.expectedOn : it.date), opened: .init(entry: e))
     }
 
@@ -331,7 +329,7 @@ struct EntrySheet: View {
 
     func accountPicker(_ sel: Binding<UUID>, title: String) -> some View {
         Picker(title, selection: sel) {
-            ForEach(store.data.accounts.filter { $0.kind != .mortgage }) { Text($0.name).tag($0.id) }
+            ForEach(store.data.accounts.filter(\.takesTypedEntries)) { Text($0.name).tag($0.id) }
         }
         .menuField()
     }
@@ -415,7 +413,7 @@ struct ScheduledActions: View {
             let verb = store.confirmVerb(item)
             Button("Mark as \(verb)") { store.confirm([item]) }
             Button("Mark as \(verb) with changes…") { store.markPaid(item) }
-            if case .rule = item.source, !item.isLate {
+            if Manual.canSkip(item) {
                 Button("Skip this one") { store.skip(item, true) }
             }
             if let range = store.moveRange(item) {

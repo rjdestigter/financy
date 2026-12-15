@@ -25,6 +25,14 @@ public extension RecurringRule {
             .filter { inRange($0.actual) || (orPlanned && $0.planned.map(inRange) == true) }
     }
 
+    /// The payment scheduled for `nominal`, on the day you moved it to if you did, with the day it was planned for.
+    /// Looked for between its date and the day off a weekend or holiday it would go on, however long the days off.
+    func occurrence(due nominal: Day, calendar cal: BusinessCalendar) -> Occurrence? {
+        let planned = cal.adjust(nominal, schedule.shift, schedule.calendar)
+        return occurrences(from: min(nominal, planned), through: max(nominal, planned), calendar: cal, orPlanned: true)
+            .first { $0.nominal == nominal }
+    }
+
     /// Puts each moved payment on its day, in date order. A move on a date with two payments of the item (twice a month
     /// on the 30th and the last day, in a month of 30 days) is left out: it can't say which of them it is.
     static func applying(_ moves: [ScheduleMove], to os: [Occurrence]) -> [Occurrence] {
