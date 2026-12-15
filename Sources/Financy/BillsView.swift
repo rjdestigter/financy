@@ -154,7 +154,9 @@ struct BillsView: View {
 /// Stacked bars: what each bill paid for.
 struct BillMixChart: View {
     var rows: [BillSummary]
-    struct Part: Identifiable { var id: String; var label: String; var kind: String; var value: Double }
+    private let plotWidthState = State<CGFloat>(initialValue: 0)
+    private var plotWidth: CGFloat { get { plotWidthState.wrappedValue } nonmutating set { plotWidthState.wrappedValue = newValue } }
+    struct Part: Identifiable { var id: String; var bill: String; var kind: String; var value: Double }
     static let kinds: [(String, Color)] = [
         ("Use", dynamicColor(0x2F6FD0, 0x6AA3F0)),
         ("Delivery & fees", dynamicColor(0x9AA3AF, 0x6B7280)),
@@ -164,7 +166,7 @@ struct BillMixChart: View {
     var body: some View {
         let parts = rows.flatMap { r in
             [("Use", r.usage), ("Delivery & fees", r.fees), ("Tax", r.tax)].map { k, v in
-                Part(id: "\(r.id)|\(k)", label: BillsLabel.short(r.bill.date), kind: k, value: Double(v) / 100)
+                Part(id: "\(r.id)|\(k)", bill: r.id.uuidString, kind: k, value: Double(v) / 100)
             }
         }
         VStack(alignment: .leading, spacing: 10) {
@@ -177,9 +179,10 @@ struct BillMixChart: View {
                 }
             }
             Chart(parts) { p in
-                BarMark(x: .value("Bill", p.label), y: .value("Amount", p.value), width: .ratio(0.62))
+                BarMark(x: .value("Bill", p.bill), y: .value("Amount", p.value), width: .ratio(0.62))
                     .foregroundStyle(by: .value("Kind", p.kind))
             }
+            .chartPlotStyle { $0.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { plotWidth = $0 } }
             .chartForegroundStyleScale(domain: Self.kinds.map(\.0), range: Self.kinds.map(\.1))
             .chartLegend(.hidden)
             .chartYAxis {
@@ -190,9 +193,7 @@ struct BillMixChart: View {
                     }
                 }
             }
-            .chartXAxis {
-                AxisMarks { _ in AxisValueLabel().font(Typo.micro).foregroundStyle(Palette.faint) }
-            }
+            .chartXAxis { BillsLabel.axis(rows.map { ($0.id, $0.bill.date) }, width: plotWidth) }
         }
     }
 }
@@ -201,12 +202,14 @@ struct BillMixChart: View {
 struct UsageChart: View {
     var meter: BillMeter
     var rows: [BillSummary]
-    struct Point: Identifiable { var id: UUID; var label: String; var used: Double; var price: Double? }
+    private let plotWidthState = State<CGFloat>(initialValue: 0)
+    private var plotWidth: CGFloat { get { plotWidthState.wrappedValue } nonmutating set { plotWidthState.wrappedValue = newValue } }
+    struct Point: Identifiable { var id: UUID; var date: Day; var used: Double; var price: Double? }
 
     var body: some View {
         let pts = rows.compactMap { r -> Point? in
             guard let m = r.meters.first(where: { $0.meter.id == meter.id }) else { return nil }
-            return Point(id: r.id, label: BillsLabel.short(r.bill.date), used: m.used, price: m.price)
+            return Point(id: r.id, date: r.bill.date, used: m.used, price: m.price)
         }
         let total = pts.reduce(0) { $0 + $1.used }
         let prices = pts.compactMap(\.price)
@@ -221,14 +224,15 @@ struct UsageChart: View {
                 }
             }
             Chart(pts) { p in
-                BarMark(x: .value("Bill", p.label), y: .value(meter.unit, p.used), width: .ratio(0.62))
+                BarMark(x: .value("Bill", p.id.uuidString), y: .value(meter.unit, p.used), width: .ratio(0.62))
                     .foregroundStyle(BillsLabel.color(meter.unit))
                     .annotation(position: .top, spacing: 2) {
                         Text(fmt(p.used)).font(Typo.micro).foregroundStyle(Palette.faint)
                     }
             }
             .chartYAxis(.hidden)
-            .chartXAxis { AxisMarks { _ in AxisValueLabel().font(Typo.micro).foregroundStyle(Palette.faint) } }
+            .chartPlotStyle { $0.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { plotWidth = $0 } }
+            .chartXAxis { BillsLabel.axis(pts.map { ($0.id, $0.date) }, width: plotWidth) }
         }
         .frame(maxWidth: .infinity)
     }
@@ -240,8 +244,24 @@ struct UsageChart: View {
 }
 
 enum BillsLabel {
-    /// "Nov ’26".
-    static func short(_ d: Day) -> String { "\(Day.monthNames[d.month - 1]) ’\(String(format: "%02d", d.year % 100))" }
+    /// One label under each bill's bar, keyed by the bill's id, shortened to fit `width` points of plot.
+    static func axis(_ bills: [(id: UUID, date: Day)], width: CGFloat) -> some AxisContent {
+        let slot = bills.isEmpty ? 0 : Double(width) / Double(bills.count)
+        let labels = BillAxis.labels(bills.map(\.date), slotWidth: slot)
+        let byID = Dictionary(zip(bills.map(\.id.uuidString), labels), uniquingKeysWith: { a, _ in a })
+        let twoLines = labels.contains { $0.year != nil }
+        return AxisMarks { v in
+            AxisValueLabel {
+                if let id = v.as(String.self), let l = byID[id] {
+                    VStack(spacing: 0) {
+                        Text(l.month)
+                        if twoLines { Text(l.year ?? " ") }
+                    }
+                    .font(Typo.micro).foregroundStyle(Palette.faint)
+                }
+            }
+        }
+    }
     /// "Oct 13".
     static func monthDay(_ d: Day) -> String { "\(Day.monthNames[d.month - 1]) \(d.day)" }
 
