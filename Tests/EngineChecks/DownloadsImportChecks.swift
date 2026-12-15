@@ -45,8 +45,8 @@ struct DownloadsImportChecks {
     func look(_ watch: inout DownloadsWatch, _ dir: URL, at after: TimeInterval, into data: inout AppData) -> [String] {
         var names: [String] = []
         for f in watch.ready(DownloadsFolder(url: dir).files() ?? [], now: start.addingTimeInterval(after)) {
-            guard let raw = try? Data(contentsOf: f.url), let text = BankFormats.text(from: raw),
-                  data.importFromDownloads(text, fileName: f.url.lastPathComponent, today: today) != nil else { continue }
+            guard let raw = try? Data(contentsOf: f.url), let text = BankFormats.text(from: raw) else { continue }
+            guard data.importFromDownloads(text, fileName: f.url.lastPathComponent, today: today) != nil else { continue }
             names.append(f.url.lastPathComponent)
         }
         return names
@@ -88,6 +88,7 @@ struct DownloadsImportChecks {
         _ = look(&watch, dir, at: 20, into: &data)
         expect(look(&watch, dir, at: 30, into: &data).isEmpty, "a re-saved file adds nothing")
         expect(data.transactions == once.transactions && data.imports == once.imports, "\(data.imports.count) imports")
+
     }
 
     /// A file that matches no account, or matches only by a guess, is left alone, and nothing in the household
@@ -102,7 +103,10 @@ struct DownloadsImportChecks {
         // One row for the demo's chequing, one for an account that isn't here.
         let mixed = "\"FullAccount\",Date,\"Description\",\"ChequeNumber\",\"DebitAmount\",\"CreditAmount\",\"Balance\"\n"
             + "\"chq-4821\",12/05/2026,\"MADE-UP GROCER\",,45.10,,\n\"zzz-0000\",12/05/2026,\"MADE-UP CAFE\",,4.50,,\n"
-        for (name, text) in [("unknown card", unknownCard), ("other bank", otherBank), ("unnamed", unnamed), ("mixed", mixed),
+        // The same, its unknown row stopping short: a reader that skipped it would take the rest.
+        let short = "\"FullAccount\",Date,\"Description\",\"ChequeNumber\",\"DebitAmount\",\"CreditAmount\",\"Balance\"\n"
+            + "\"chq-4821\",12/05/2026,\"MADE-UP GROCER\",,45.10,,\n\"zzz-0000\",12/05/2026,\"MADE-UP CAFE\",,4.50\n"
+        for (name, text) in [("short row", short), ("unknown card", unknownCard), ("other bank", otherBank), ("unnamed", unnamed), ("mixed", mixed),
                              ("not a statement", "Just some notes.\n"), ("empty", "")] {
             var data = d
             expect(data.downloadMatch(text) == nil, name)

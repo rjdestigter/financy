@@ -98,7 +98,9 @@ public extension AppData {
     /// number the file gives (an import key) or the layout an account keeps. Nil for any other file, which isn't read
     /// further, and for a file without an account of its own, which a drop on the window would place by guessing.
     func downloadMatch(_ text: String) -> Set<UUID>? {
-        guard let rows = try? BankFormats.read(text, accounts: accounts).rows, !rows.isEmpty else { return nil }
+        guard let read = try? BankFormats.read(text, accounts: accounts), !read.rows.isEmpty,
+              read.format != BankFormats.accountColumnFormat || BankFormats.everyRowRead(CSV.parse(text)) else { return nil }
+        let rows = read.rows
         let owners = Importer.owners(of: rows, among: accounts)
         var ids = Set<UUID>()
         for row in rows {
