@@ -85,6 +85,9 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
 - `--env FINANCES_ELSEWHERE=/tmp/other.json` saves that file's bytes over the copy's data file just after it's read,
   as a phone on the same shared file would, so the copy's next save (`FINANCES_RENAME`) finds it changed somewhere
   else and shows the notice (with `FINANCES_DATA`).
+- `--env FINANCES_ENTRY=Costco` opens the transaction sheet on the newest transaction with that payee, as a click on
+  it would (with `FINANCES_DATA`). With `FINANCES_ELSEWHERE` and `FINANCES_RENAME`, the sheet is open when the save
+  finds the file changed.
 - `--env FINANCES_RULES=open` shows Import's rules list unfolded (`FINANCES_SCREEN=importRules`, with `FINANCES_DATA`).
 - It's the window's content: the sidebar and the screen, without the title bar. Sheets and menus aren't in it.
 - `--env "FINANCES_KEYS=down shift+down c type:take return"` presses those keys in the copy first, one every 0.4 s

@@ -364,6 +364,9 @@ final class Store {
         // path: FINANCES_ELSEWHERE=/path/other.json. The app's next save then finds it changed.
         if Store.testFile != nil, refusal == nil, let other = env["FINANCES_ELSEWHERE"].map({ URL(fileURLWithPath: $0) }),
            let bytes = try? Data(contentsOf: other) { try? bytes.write(to: file.url, options: [.atomic]) }
+        // …and have the transaction sheet open on the newest transaction with this payee: FINANCES_ENTRY="Costco".
+        if Store.testFile != nil, refusal == nil, let payee = env["FINANCES_ENTRY"],
+           let t = loaded.transactions.filter({ $0.payee == payee }).max(by: { $0.date < $1.date }) { edit(t.id) }
         // …and rename the newest imported payee with that name, as the transaction sheet does:
         // FINANCES_RENAME="Real Canadian Superstore=Superstore".
         if Store.testFile != nil, refusal == nil, let pair = env["FINANCES_RENAME"]?.split(separator: "=", maxSplits: 1),
