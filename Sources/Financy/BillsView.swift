@@ -156,7 +156,7 @@ struct BillMixChart: View {
     var rows: [BillSummary]
     private let plotWidthState = State<CGFloat>(initialValue: 0)
     private var plotWidth: CGFloat { get { plotWidthState.wrappedValue } nonmutating set { plotWidthState.wrappedValue = newValue } }
-    struct Part: Identifiable { var id: String; var bill: String; var kind: String; var value: Double }
+    struct Part: Identifiable { var id: String; var bill: String; var date: Day; var kind: String; var cents: Cents }
     static let kinds: [(String, Color)] = [
         ("Use", dynamicColor(0x2F6FD0, 0x6AA3F0)),
         ("Delivery & fees", dynamicColor(0x9AA3AF, 0x6B7280)),
@@ -166,7 +166,7 @@ struct BillMixChart: View {
     var body: some View {
         let parts = rows.flatMap { r in
             [("Use", r.usage), ("Delivery & fees", r.fees), ("Tax", r.tax)].map { k, v in
-                Part(id: "\(r.id)|\(k)", bill: r.id.uuidString, kind: k, value: Double(v) / 100)
+                Part(id: "\(r.id)|\(k)", bill: r.id.uuidString, date: r.bill.date, kind: k, cents: v)
             }
         }
         VStack(alignment: .leading, spacing: 10) {
@@ -179,8 +179,10 @@ struct BillMixChart: View {
                 }
             }
             Chart(parts) { p in
-                BarMark(x: .value("Bill", p.bill), y: .value("Amount", p.value), width: .ratio(0.62))
+                BarMark(x: .value("Bill", p.bill), y: .value("Amount", Double(p.cents) / 100), width: .ratio(0.62))
                     .foregroundStyle(by: .value("Kind", p.kind))
+                    .accessibilityLabel("\(p.date.medium) bill, \(p.kind)")
+                    .accessibilityValue(Money.format(p.cents))
             }
             .chartPlotStyle { $0.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { plotWidth = $0 } }
             .chartForegroundStyleScale(domain: Self.kinds.map(\.0), range: Self.kinds.map(\.1))
@@ -226,6 +228,8 @@ struct UsageChart: View {
             Chart(pts) { p in
                 BarMark(x: .value("Bill", p.id.uuidString), y: .value(meter.unit, p.used), width: .ratio(0.62))
                     .foregroundStyle(BillsLabel.color(meter.unit))
+                    .accessibilityLabel("\(p.date.medium) bill")
+                    .accessibilityValue("\(fmt(p.used)) \(meter.unit)")
                     .annotation(position: .top, spacing: 2) {
                         Text(fmt(p.used)).font(Typo.micro).foregroundStyle(Palette.faint)
                     }
