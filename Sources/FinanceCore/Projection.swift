@@ -80,6 +80,8 @@ public struct ProjectedItem: Identifiable, Hashable, Sendable {
     public var heldFrom: String? = nil
     /// The day you moved it to, and the day it was due before (`RecurringRule.moved`).
     public var moved: MovedPayment? = nil
+    /// For a card payment that can be moved: which one it is, and the days it can go on.
+    public var cardSlot: CardPaymentSlot? = nil
 
     /// The day it's expected, for one that's late: the day you moved it to, or its scheduled date.
     public var expectedOn: Day { moved?.to ?? nominal }
@@ -253,7 +255,7 @@ public enum ProjectionEngine {
         for card in data.accounts where card.kind == .creditCard && card.paidFrom != nil && card.cardHabit != nil {
             items += CardPayments.payments(card: card, balance: start[card.id] ?? card.balance,
                                            moves: CardPayments.moves(onto: card.id, in: items), recorded: data.transactions,
-                                           today: today, calendar: cal, through: through)
+                                           today: today, calendar: cal, through: through, ruleName: { data.rule($0)?.name })
         }
 
         items.sort { inForecastOrder($0, $1) }
