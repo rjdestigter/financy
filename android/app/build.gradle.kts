@@ -2,6 +2,8 @@ import javax.inject.Inject
 import org.gradle.process.ExecOperations
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
+val releaseVersion: String? = providers.gradleProperty("financy.version").orNull
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -17,10 +19,26 @@ android {
         applicationId = "io.github.rjdestigter.financy"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        // From the release tag in CI (-Pfinancy.version=0.6); "dev" for builds made anywhere else.
+        versionCode = releaseVersion?.let(::versionCodeOf) ?: 1
+        versionName = releaseVersion ?: "dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+
+    // The key every release is signed with, so each one installs over the last. CI writes it from the repository's
+    // secrets (.github/workflows/android.yml); without it the release APK is built unsigned.
+    signingConfigs {
+        val keystore = providers.environmentVariable("FINANCY_KEYSTORE").orNull
+        if (keystore != null) {
+            create("release") {
+                storeFile = file(keystore)
+                // A PKCS12 keystore has one password, for the store and the key.
+                storePassword = providers.environmentVariable("FINANCY_KEYSTORE_PASSWORD").get()
+                keyPassword = storePassword
+                keyAlias = "financy"
+            }
+        }
     }
 
     buildTypes {
@@ -29,6 +47,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
     compileOptions {
@@ -42,6 +61,17 @@ android {
         // The libraries are stripped when they're built (scripts/android-libs.sh).
         jniLibs.keepDebugSymbols += "**/*.so"
     }
+}
+
+/** MAJOR.MINOR[.PATCH] as a versionCode that grows with each release: 0.6 is 600, 0.2.2 is 202, 1.0 is 10000. */
+fun versionCodeOf(version: String): Int {
+    val parts = version.split(".").map { it.toIntOrNull() ?: -1 }
+    require(parts.size in 2..3 && parts.all { it >= 0 } && parts.drop(1).all { it < 100 }) {
+        "Version $version isn't MAJOR.MINOR[.PATCH] with MINOR and PATCH under 100"
+    }
+    val code = parts[0] * 10000 + parts[1] * 100 + parts.getOrElse(2) { 0 }
+    require(code > 0) { "Version $version gives no versionCode" }
+    return code
 }
 
 kotlin {

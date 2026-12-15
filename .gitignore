@@ -7,3 +7,8 @@ build/
 site/node_modules/
 site/dist/
 site/.astro/
+
+# Android signing keys: never in the repository (README › Get it on Android).
+*.jks
+*.keystore
+*.p12
