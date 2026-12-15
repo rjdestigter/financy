@@ -237,6 +237,29 @@ struct MovedPaymentChecks {
         expect(older.rule(hydro)?.moved == nil && due(older, hydro, today).first == "2026-12-15 on 2026-12-15")
     }
 
+    /// edit_scheduled_item's `moveOne`: moves one payment as the app does, with the banner; refuses, changing nothing, a
+    /// move into the past or past the next payment, and alongside other changes; `to` its planned day puts it back.
+    func assistantMoveOne() throws {
+        let (d0, _, hydro, _) = household()
+        var d = d0
+        let r = try d.runAssistantTool("edit_scheduled_item", ["name": "hydro", "moveOne": ["due": "2026-12-15", "to": "2026-12-18"]],
+                                       today: today, documents: nil)
+        expect(d.rule(hydro)?.moved == [ScheduleMove(from: dec15, to: dec18)], "\(d.rule(hydro)?.moved ?? [])")
+        expect(r.banner == "moved Hydro to Dec 18, 2026.", r.banner ?? "")
+        for args: [String: Any] in [["name": "hydro", "moveOne": ["due": "2026-12-15", "to": "2026-12-01"]],
+                                    ["name": "hydro", "moveOne": ["due": "2026-12-15", "to": "2027-01-20"]],
+                                    ["name": "hydro", "amount": 130, "moveOne": ["due": "2026-12-15", "to": "2026-12-18"]],
+                                    ["name": "groceries", "moveOne": ["due": "2026-12-12", "to": "2026-12-13"]]] {
+            var copy = d0
+            do { _ = try copy.runAssistantTool("edit_scheduled_item", args, today: today, documents: nil); expect(false, "not refused: \(args)") }
+            catch { expect(copy == d0, "refused but changed: \(args)") }
+        }
+        // Named by the day it's shown on now, `to` its planned day puts it back.
+        _ = try d.runAssistantTool("edit_scheduled_item", ["name": "hydro", "moveOne": ["due": "2026-12-18", "to": "2026-12-15"]],
+                                   today: today, documents: nil)
+        expect(d == d0, "put back")
+    }
+
     /// What the banner and the row say.
     func wording() {
         var (d, _, hydro, _) = household()
@@ -264,6 +287,7 @@ extension MovedPaymentChecks: CheckList {
             ("scheduleEditCarriesMove", { MovedPaymentChecks().scheduleEditCarriesMove() }),
             ("putBackAndSkip", { MovedPaymentChecks().putBackAndSkip() }),
             ("olderAppDropsField", { try MovedPaymentChecks().olderAppDropsField() }),
+            ("assistantMoveOne", { try MovedPaymentChecks().assistantMoveOne() }),
             ("wording", { MovedPaymentChecks().wording() }),
         ]
     }
