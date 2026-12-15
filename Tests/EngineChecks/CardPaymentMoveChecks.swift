@@ -234,6 +234,24 @@ struct CardPaymentMoveChecks {
         both.statement = dec18
         expect(both.key == nil, "both keys: ignored")
     }
+
+    /// The assistant names a card payment by the card and its charge or statement, and says where to move it.
+    func assistantNames() {
+        let h = household()
+        var d = h.data
+        let it = forecast(d, today).items.first { $0.source == .cardPayment(h.mastercard) && $0.detail == "Covers hydro" }!
+        expect(d.cardPaymentName(it) == "the Cashback Mastercard payment covering Hydro of Dec 15, 2026", d.cardPaymentName(it) ?? "")
+        let st = forecast(d, today).items.first { $0.source == .cardPayment(h.visa) && $0.cardSlot?.key == .statement(closing: dec18) }!
+        expect(d.cardPaymentName(st) == "the Rewards Visa payment for the statement closing Dec 18, 2026", d.cardPaymentName(st) ?? "")
+        do {
+            _ = try d.runAssistantTool("skip_occurrence", ["id": it.id], today: today, documents: nil)
+            expect(false, "a card payment skipped")
+        } catch {
+            let text = (error as? AssistantError)?.message ?? "\(error)"
+            expect(text.contains("The Cashback Mastercard payment covering Hydro") && text.contains("Move this one"), text)
+            expect(d == h.data)
+        }
+    }
 }
 
 extension ProjectedItem.Source {
@@ -249,6 +267,7 @@ extension CardPaymentMoveChecks: CheckList {
             ("totalsKept", { CardPaymentMoveChecks().totalsKept() }),
             ("putBackAndHabit", { CardPaymentMoveChecks().putBackAndHabit() }),
             ("savedField", { try CardPaymentMoveChecks().savedField() }),
+            ("assistantNames", { CardPaymentMoveChecks().assistantNames() }),
         ]
     }
 }

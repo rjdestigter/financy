@@ -67,6 +67,10 @@ extension AppData {
         }
         // What the app works out itself is on the forecast without an item of its own.
         if let it = f.near.items.first(where: { Catalog.key($0.name).contains(key) }) {
+            if let card = cardPaymentName(it, startingSentence: true) {
+                throw AssistantError("\(card) is worked out by the app from what's on the card, not a "
+                    + "scheduled item, so it can't be changed here. \(AppData.cardMoveHint) Nothing was changed.")
+            }
             if case .rule = it.source {} else {
                 throw AssistantError("\(it.name) is worked out by the app (a card payment, the mortgage or the retirement plan), not a "
                     + "scheduled item, so it can't be changed here. Nothing was changed.")
