@@ -94,7 +94,11 @@ val buildFinanceLibs = tasks.register<FinanceLibsTask>("buildFinanceLibs") {
         repo.file("scripts/android-libs.sh"),
         layout.projectDirectory.dir("src/main/c"),
     )
-    providers.gradleProperty("financy.jniLibs").orNull?.let { prebuilt.set(file(it).path) }
+    providers.gradleProperty("financy.jniLibs").orNull?.let {
+        prebuilt.set(file(it).path)
+        // Their contents, so libraries rebuilt in the same place are copied again.
+        sources.from(file(it))
+    }
     script.set(repo.file("scripts/android-libs.sh"))
     outputDir.set(layout.buildDirectory.dir("generated/financyJniLibs"))
 }
