@@ -30,7 +30,7 @@ class DemoHouseholdTest {
             compose.onNodeWithText(tab).assertIsDisplayed()
         }
         compose.onNodeWithText("Budget").performClick()
-        compose.onNodeWithText("How your spending is pacing will show here.").assertIsDisplayed()
+        compose.waitUntil(timeoutMillis = 30_000) { compose.onAllNodes(hasText("Set aside")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Open your file").assertIsDisplayed()
     }

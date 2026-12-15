@@ -3,6 +3,7 @@ package io.github.rjdestigter.financy
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -64,8 +65,13 @@ class OverviewTest {
     @Test
     fun anAccountOpensCashFlow() {
         openDemo()
-        val account = expected().accounts.last()
+        // Not the mortgage: Cash flow doesn't offer it, as on the Mac.
+        val account = expected().accounts.last { it.name != "Mortgage" }
         compose.onNode(hasContentDescription("${account.name}, ", substring = true)).performScrollTo().performClick()
         compose.onNodeWithText("Cash flow").assertIsSelected()
+        // Open on that account.
+        compose.waitUntil(timeoutMillis = 30_000) {
+            compose.onAllNodes(hasTestTag("accountPicker") and hasText(account.name)).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 }
