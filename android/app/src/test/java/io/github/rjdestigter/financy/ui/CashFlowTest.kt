@@ -43,6 +43,12 @@ class CashFlowTest {
     }
 
     @Test
+    fun cashIsByKindAsOnTheMac() {
+        val kinds = listOf("chequing", "savings", "cash", "creditCard", "loan", "investment", "asset")
+        assertEquals(listOf("chequing", "savings", "cash"), kinds.filter { CashFlow.Account("a", "A", it, 0).isCash })
+    }
+
+    @Test
     fun moneyIsWrittenAsOnTheMac() {
         assertEquals("$1,234.56", CashFlow.money(123_456))
         assertEquals("−$45.20", CashFlow.money(-4_520))

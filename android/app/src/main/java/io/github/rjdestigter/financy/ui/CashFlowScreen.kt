@@ -65,7 +65,10 @@ internal object CashFlow {
     const val DAYS_BACK = 30L
     const val DAYS_AHEAD = 60L
 
-    data class Account(val id: String, val name: String, val kind: String, val balance: Long, val countsAsCash: Boolean)
+    data class Account(val id: String, val name: String, val kind: String, val balance: Long) {
+        /** Money you can spend: its balance going below zero is a warning, as on the Mac (`AccountKind.isCash`). */
+        val isCash: Boolean get() = kind == "chequing" || kind == "savings" || kind == "cash"
+    }
 
     data class Row(
         val id: String,
@@ -88,8 +91,7 @@ internal object CashFlow {
     fun accounts(context: JSONObject): List<Account> {
         val list = context.getJSONArray("accounts")
         return (0 until list.length()).map { list.getJSONObject(it) }.filter { it.getString("kind") != "mortgage" }.map {
-            Account(it.getString("id"), it.getString("name"), it.getString("kind"), it.getLong("balance"),
-                it.optBoolean("countsAsCashOnHand"))
+            Account(it.getString("id"), it.getString("name"), it.getString("kind"), it.getLong("balance"))
         }
     }
 
@@ -220,20 +222,20 @@ private fun AccountLedger(
             else -> {
                 val points = CashFlow.points(shown, account.balance)
                 item { Figures(account, shown, points) }
-                item { BalanceChart(shown, points, account.countsAsCash) }
+                item { BalanceChart(shown, points, account.isCash) }
                 val recorded = shown.rows.filter { it.isRecorded }
                 val expected = shown.rows.filter { !it.isRecorded }
                 item { SectionTitle(stringResource(R.string.cash_flow_recorded)) }
                 if (recorded.isEmpty()) {
                     item { Message(stringResource(R.string.cash_flow_nothing_recorded, account.name)) }
                 }
-                items(recorded, key = { "r" + it.id }) { LedgerRow(it, account.countsAsCash) }
+                items(recorded, key = { "r" + it.id }) { LedgerRow(it, account.isCash) }
                 item { TodayLine(today, account.balance) }
                 item { SectionTitle(stringResource(R.string.cash_flow_expected)) }
                 if (expected.isEmpty()) {
                     item { Message(stringResource(R.string.cash_flow_nothing_expected, account.name)) }
                 }
-                items(expected, key = { "e" + it.id }) { LedgerRow(it, account.countsAsCash) }
+                items(expected, key = { "e" + it.id }) { LedgerRow(it, account.isCash) }
             }
         }
     }
