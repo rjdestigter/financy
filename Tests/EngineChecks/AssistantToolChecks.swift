@@ -76,6 +76,8 @@ struct AssistantToolChecks {
     /// need acting; what files a document the person handed over, or only says what's set up, needs neither.
     func calls(_ d: AppData) -> [Call] {
         let gym = ProjectionEngine.project(d, today: today).items.first { $0.name == "Gym membership" && Manual.canConfirm($0) }
+        let items = d.catalog
+        let written = items.first { !$0.aliases.isEmpty } ?? CatalogItem(name: "no item written another way", aliases: ["none"])
         let telusLines: [[String: Any]] = [["name": "Internet 1 Gbps", "amount": 85.0], ["name": "Mobile, 2 lines", "amount": 115.0],
                                            ["name": "Phone payment", "amount": 33.5], ["name": "GST", "amount": 10.0]]
         return [
@@ -129,7 +131,16 @@ struct AssistantToolChecks {
                  needs: .acting, readOnly: false),
             Call(tool: "add_payee_rule", args: ["contains": ["northside market"], "category": "Food › Groceries"],
                  needs: .acting, readOnly: false),
-            Call(tool: "manage_category", args: ["action": "add", "category": "Pets", "under": "Home"], needs: .acting, readOnly: false)
+            Call(tool: "manage_category", args: ["action": "add", "category": "Pets", "under": "Home"], needs: .acting, readOnly: false),
+            Call(tool: "list_items", args: [:], needs: nil, readOnly: true),
+            Call(tool: "get_transaction", args: ["id": d.transactions[0].id.uuidString], needs: .reading, readOnly: true),
+            Call(tool: "update_transaction", args: ["id": d.transactions[0].id.uuidString, "note": "Checked"], needs: .acting, readOnly: false),
+            Call(tool: "delete_transaction", args: ["id": d.transactions[0].id.uuidString], needs: .acting, readOnly: false),
+            Call(tool: "rename_item", args: ["item": items[0].name, "newName": "Renamed item"], needs: .acting, readOnly: false),
+            Call(tool: "merge_items", args: ["item": items[0].name, "into": items[1].name], needs: .acting, readOnly: false),
+            Call(tool: "delete_item", args: ["item": items[0].name, "reassignTo": items[1].name], needs: .acting, readOnly: false),
+            Call(tool: "add_written_as", args: ["item": items[0].name, "text": "MADE UP TEXT"], needs: .acting, readOnly: false),
+            Call(tool: "remove_written_as", args: ["item": written.name, "text": written.aliases[0]], needs: .acting, readOnly: false)
         ]
     }
 
@@ -188,9 +199,10 @@ struct AssistantToolChecks {
             expect(c.readOnly == AssistantTools.readOnly.contains(c.tool), "\(c.tool): read-only in the table and the tool list disagree")
             var copy = d
             guard let r = call(&copy, c).answer else { expect(false, "\(c.tool) didn't go through"); continue }
-            if c.readOnly {
-                expect(encoded(copy) == before, "\(c.tool) only looks, but changed the data")
-                expect(r.banner == nil, "\(c.tool) only looks, but has a banner: \(r.banner ?? "")")
+            if c.readOnly || r.confirm != nil {
+                // A delete is asked in the app first, so the tool itself changes nothing.
+                expect(encoded(copy) == before, "\(c.tool) only looks or asks, but changed the data")
+                expect(r.banner == nil, "\(c.tool) only looks or asks, but has a banner: \(r.banner ?? "")")
             } else {
                 expect(encoded(copy) != before, "\(c.tool) changed nothing: \(r.text)")
             }

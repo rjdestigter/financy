@@ -17,6 +17,10 @@ struct AssistantAsks: View {
                         store.answer(ask, allow: $0)
                     }
                 }
+                let confirms = store.assistantConfirms.filter { context.date.timeIntervalSince($0.date) < AssistantConfirm.lapse }
+                ForEach(Array(confirms.enumerated()), id: \.element.id) { position, c in
+                    AssistantConfirmBanner(confirm: c, position: asks.count + position) { store.answer(c, delete: $0) }
+                }
             }
         }
     }
@@ -56,6 +60,41 @@ struct AssistantAskBanner: View {
         .task(id: [ask.date.timeIntervalSinceReferenceDate, Double(position)]) {
             armed = false
             // A wait cut short (the question changed or moved again) leaves Turn On to the wait that replaced it.
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            armed = true
+        }
+    }
+}
+
+/// An assistant's delete, waiting for the person: what it is, and Keep or Delete. Delete waits a moment after it
+/// appears or moves, as Turn On does, so a click meant for something else can't delete.
+struct AssistantConfirmBanner: View {
+    var confirm: AssistantConfirm
+    var position: Int
+    var answer: (_ delete: Bool) -> Void
+    private let armedState = State<Bool>(initialValue: false)
+    private var armed: Bool { get { armedState.wrappedValue } nonmutating set { armedState.wrappedValue = newValue } }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "trash").foregroundStyle(Palette.acc).font(.system(size: 14))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(confirm.line).font(Typo.bodySemibold).foregroundStyle(Palette.ink)
+                Text("It's deleted only if you choose Delete, and you can undo it.").font(Typo.secondary).foregroundStyle(Palette.mute)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) {
+                Button("Keep") { answer(false) }
+                Button("Delete", role: .destructive) { answer(true) }.buttonStyle(.borderedProminent).disabled(!armed)
+            }
+            .controlSize(.regular)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Palette.accSoft))
+        .padding(.horizontal, Metrics.pagePadding - 8).padding(.top, 8)
+        .task(id: [confirm.date.timeIntervalSinceReferenceDate, Double(position)]) {
+            armed = false
             do { try await Task.sleep(for: .seconds(1)) } catch { return }
             armed = true
         }
