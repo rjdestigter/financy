@@ -202,25 +202,28 @@ private fun ComingUpContent(household: Household) {
         load()
     }
 
-    Box(Modifier.fillMaxSize()) {
-        val current = shown
-        when {
-            current == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-            else -> ComingUpList(
-                current,
-                enabled = !busy,
-                onMark = { item ->
-                    act(call("markPaid", item)) { result -> markedText(context, item, result, current) }
-                },
-                onSkip = { item ->
-                    act(call("skip", item)) { context.getString(R.string.upcoming_skipped_one, item.name, dayShort(item.date)) }
-                },
-                onUnskip = { item ->
-                    act(call("unskip", item)) { context.getString(R.string.upcoming_unskipped_one, item.name, dayShort(item.date)) }
-                },
-            )
+    // The snackbar sits below the list, not over it: on a small screen it would cover the row just changed.
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            val current = shown
+            when {
+                current == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                else -> ComingUpList(
+                    current,
+                    enabled = !busy,
+                    onMark = { item ->
+                        act(call("markPaid", item)) { result -> markedText(context, item, result, current) }
+                    },
+                    onSkip = { item ->
+                        act(call("skip", item)) { context.getString(R.string.upcoming_skipped_one, item.name, dayShort(item.date)) }
+                    },
+                    onUnskip = { item ->
+                        act(call("unskip", item)) { context.getString(R.string.upcoming_unskipped_one, item.name, dayShort(item.date)) }
+                    },
+                )
+            }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        SnackbarHost(snackbar)
     }
 }
 
@@ -276,8 +279,7 @@ private fun ComingUpList(
                 HorizontalDivider()
             }
         }
-        // Room for the snackbar over the last row.
-        item { Spacer(Modifier.height(96.dp)) }
+        item { Spacer(Modifier.height(16.dp)) }
     }
 }
 
