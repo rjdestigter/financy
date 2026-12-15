@@ -625,7 +625,8 @@ final class Store {
             if let a = loaded.assistantActivity { assistantActivity = a }
             loaded.assistantActivity = nil
             data = loaded
-            lastSavedData = loaded
+            // A migrated file is saved below with its backup: it isn't what the file holds.
+            lastSavedData = migrated ? nil : loaded
             openingFile = false
             undoAction = nil; lastChange = nil; assistantRun = nil; settingsPlanRun = nil
             retirementTrial = nil; trialBefore = [:]
@@ -915,7 +916,10 @@ final class Store {
             let forecast = AssistantForecast(near: projection, far: { [self] in MainActor.assumeIsolated { self.longRange } })
             let r = try copy.runAssistantTool(tool, args, today: today, documents: documents, forecast: forecast, client: who,
                                              learnRules: learnsRules)
-            assistantActivity.record(tool, by: who, result: r, dataChanged: copy != before, at: Date())
+            let dataChanged = copy != before
+            if AssistantTools.readOnly.contains(tool) {
+                assistantActivity.record(tool, by: who, result: r, dataChanged: false, at: Date())
+            }
             if let c = r.confirm {
                 // Asked in the app's own window; nothing changes until the person answers. A newer ask for the same
                 // transaction takes the place of the earlier one.
@@ -931,6 +935,8 @@ final class Store {
                     return AssistantRelay.answer(false, "Not done: this data file was just changed somewhere else, so Financy opened "
                                                  + "those changes instead. Ask again to make the change on them.", relay: relay)
                 }
+                // Only once it's saved: a change turned away because the file changed elsewhere didn't happen.
+                assistantActivity.record(tool, by: who, result: r, dataChanged: dataChanged, at: Date())
                 if let b = r.banner(by: who) {
                     let start = running?.before ?? before, count = (running?.count ?? 0) + 1
                     notify(b, undoingTo: start,
@@ -970,9 +976,8 @@ final class Store {
             notify("That transaction changed after \(c.who ?? "your assistant") asked, so nothing was deleted. It can ask again.")
             return
         }
-        assistantActivity.record("delete_transaction", by: c.who, changed: true, at: Date())
         data = copy
-        saveNow()
+        if saveNow() { assistantActivity.record("delete_transaction", by: c.who, changed: true, at: Date()) }
         notify("Deleted \(what), as \(c.who ?? "your assistant") asked.", undoingTo: before)
     }
 
