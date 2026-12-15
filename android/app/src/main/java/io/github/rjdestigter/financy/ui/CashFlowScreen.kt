@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -126,7 +127,8 @@ internal object CashFlow {
     fun lowest(points: List<Point>, today: LocalDate): Point? = points.filter { it.date >= today }.minByOrNull { it.balance }
 
     /** The balance at the end of what's shown: the last point, held until the last day. */
-    fun closing(points: List<Point>, through: LocalDate): Point? = points.lastOrNull { it.date <= through }?.let { Point(through, it.balance) }
+    fun closing(points: List<Point>, through: LocalDate): Point? =
+        points.lastOrNull { it.date <= through }?.let { Point(through, it.balance) }
 
     private val symbols = DecimalFormatSymbols(Locale.US)
 
@@ -310,63 +312,74 @@ private fun BalanceChart(ledger: CashFlow.Ledger, points: List<CashFlow.Point>, 
     val below = MaterialTheme.colorScheme.error
     val low = CashFlow.lowest(points, ledger.today)
     val summary = chartSummary(ledger, points, low)
-    Canvas(
-        Modifier.fillMaxWidth().height(140.dp).padding(vertical = 12.dp).testTag("balanceChart")
-            .semantics { contentDescription = summary },
-    ) {
-        val first = points.first().date
-        val last = maxOf(points.last().date, ledger.through)
-        val span = ChronoUnit.DAYS.between(first, last).coerceAtLeast(1).toFloat()
-        val top = maxOf(points.maxOf { it.balance }, 0L).toFloat()
-        val bottom = minOf(points.minOf { it.balance }, 0L).toFloat()
-        val range = (top - bottom).takeIf { it > 0f } ?: 1f
-        fun x(date: LocalDate) = ChronoUnit.DAYS.between(first, date) / span * size.width
-        fun y(balance: Long) = (top - balance) / range * size.height
+    Column {
+        Canvas(
+            Modifier.fillMaxWidth().height(140.dp).padding(top = 12.dp, bottom = 4.dp).testTag("balanceChart")
+                .semantics { contentDescription = summary },
+        ) {
+            val first = points.first().date
+            val last = maxOf(points.last().date, ledger.through)
+            val span = ChronoUnit.DAYS.between(first, last).coerceAtLeast(1).toFloat()
+            val top = maxOf(points.maxOf { it.balance }, 0L).toFloat()
+            val bottom = minOf(points.minOf { it.balance }, 0L).toFloat()
+            val range = (top - bottom).takeIf { it > 0f } ?: 1f
+            fun x(date: LocalDate) = ChronoUnit.DAYS.between(first, date) / span * size.width
+            fun y(balance: Long) = (top - balance) / range * size.height
 
-        // Zero, in red when the balance goes below it; and today.
-        drawLine(if (isCash && bottom < 0) below else guide, Offset(0f, y(0)), Offset(size.width, y(0)), strokeWidth = 2f)
-        val todayX = x(ledger.today)
-        drawLine(guide, Offset(todayX, 0f), Offset(todayX, size.height), strokeWidth = 2f)
+            // Zero, in red when the balance goes below it; and today.
+            drawLine(if (isCash && bottom < 0) below else guide, Offset(0f, y(0)), Offset(size.width, y(0)), strokeWidth = 2f)
+            val todayX = x(ledger.today)
+            drawLine(guide, Offset(todayX, 0f), Offset(todayX, size.height), strokeWidth = 2f)
 
-        // A step for each change: a balance holds until the next row's day.
-        fun path(from: List<CashFlow.Point>, until: LocalDate): Path = Path().apply {
-            from.forEachIndexed { i, p ->
-                if (i == 0) {
-                    moveTo(x(p.date), y(p.balance))
-                } else {
-                    lineTo(x(p.date), y(from[i - 1].balance))
-                    lineTo(x(p.date), y(p.balance))
+            // A step for each change: a balance holds until the next row's day.
+            fun path(from: List<CashFlow.Point>, until: LocalDate): Path = Path().apply {
+                from.forEachIndexed { i, p ->
+                    if (i == 0) {
+                        moveTo(x(p.date), y(p.balance))
+                    } else {
+                        lineTo(x(p.date), y(from[i - 1].balance))
+                        lineTo(x(p.date), y(p.balance))
+                    }
                 }
+                lineTo(x(until), y(from.last().balance))
             }
-            lineTo(x(until), y(from.last().balance))
+            val past = points.filter { it.date <= ledger.today }
+            val ahead = points.filter { it.date >= ledger.today }
+            val stroke = 3.dp.toPx()
+            if (past.isNotEmpty()) drawPath(path(past, ledger.today), line, style = Stroke(stroke))
+            if (ahead.isNotEmpty()) {
+                drawPath(path(ahead, last), line.copy(alpha = 0.7f),
+                    style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))))
+            }
+            if (low != null) {
+                val dot = if (isCash && low.balance < 0) below else line
+                drawCircle(dot, radius = 5.dp.toPx(), center = Offset(x(low.date), y(low.balance)))
+            }
         }
-        val past = points.filter { it.date <= ledger.today }
-        val ahead = points.filter { it.date >= ledger.today }
-        val stroke = 3.dp.toPx()
-        if (past.isNotEmpty()) drawPath(path(past, ledger.today), line, style = Stroke(stroke))
-        if (ahead.isNotEmpty()) {
-            drawPath(path(ahead, last), line.copy(alpha = 0.7f),
-                style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))))
-        }
-        if (low != null) {
-            drawCircle(if (isCash && low.balance < 0) below else line, radius = 5.dp.toPx(), center = Offset(x(low.date), y(low.balance)))
+        // The days the chart runs between; TalkBack has them in the summary.
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.SpaceBetween) {
+            val style = MaterialTheme.typography.labelSmall
+            val color = MaterialTheme.colorScheme.onSurfaceVariant
+            Text(CashFlow.short(points.first().date), style = style, color = color)
+            Text(CashFlow.short(maxOf(points.last().date, ledger.through)), style = style, color = color)
         }
     }
 }
 
-/** What the chart shows, in words: where it starts, today, the lowest ahead and the end. */
+/** What the chart shows, in words: where it starts (when that's before today), today, the lowest ahead and the end. */
 @Composable
 private fun chartSummary(ledger: CashFlow.Ledger, points: List<CashFlow.Point>, low: CashFlow.Point?): String {
     val start = points.first()
     val end = CashFlow.closing(points, ledger.through) ?: points.last()
     val today = points.first { it.date == ledger.today }
-    return stringResource(
-        R.string.cash_flow_chart_summary,
-        CashFlow.money(start.balance), CashFlow.medium(start.date),
+    val ahead = stringResource(
+        R.string.cash_flow_chart_ahead,
         CashFlow.money(today.balance),
         CashFlow.money(low?.balance ?: today.balance), CashFlow.medium(low?.date ?: ledger.today),
         CashFlow.money(end.balance), CashFlow.medium(end.date),
     )
+    if (start.date == ledger.today) return stringResource(R.string.cash_flow_chart, ahead)
+    return stringResource(R.string.cash_flow_chart_from, CashFlow.money(start.balance), CashFlow.medium(start.date), ahead)
 }
 
 @Composable

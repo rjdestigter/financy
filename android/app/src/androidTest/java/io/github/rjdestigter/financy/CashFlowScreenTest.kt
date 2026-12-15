@@ -1,5 +1,7 @@
 package io.github.rjdestigter.financy
 
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -19,7 +21,7 @@ class CashFlowScreenTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 
-    private fun waitFor(matcher: androidx.compose.ui.test.SemanticsMatcher) =
+    private fun waitFor(matcher: SemanticsMatcher) =
         compose.waitUntil(timeoutMillis = 30_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 
     @Test
@@ -33,7 +35,7 @@ class CashFlowScreenTest {
         compose.onNodeWithTag("accountPicker").assert(hasText("Everyday Chequing"))
         compose.onNodeWithTag("balanceChart").assert(hasContentDescription("Balance chart.", substring = true))
         compose.onNodeWithTag("balanceChart").assert(hasContentDescription("today, lowest", substring = true))
-        waitFor(hasContentDescription(" out, ", substring = true))
+        waitFor(hasContentDescription("00 out", substring = true))
 
         // Another account, picked from the list.
         compose.onNodeWithTag("accountPicker").performClick()
