@@ -60,6 +60,7 @@ let checkLists: [any CheckList.Type] = [
     ReviewQueueChecks.self,
     LearnedRuleChecks.self,
     BankDescriptionChecks.self,
+    WholeRuleChecks.self,
     ReviewedStateChecks.self,
     DownloadPageChecks.self,
     SuggestedRuleChecks.self,

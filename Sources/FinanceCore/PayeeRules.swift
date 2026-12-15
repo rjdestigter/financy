@@ -12,9 +12,11 @@ extension PayeeRule {
     /// The fewest letters a rule's text may have: shorter would file payees nobody meant.
     public static let shortestText = 3
 
-    /// The same text (ignoring capitals and order) on the same account: a second one would add nothing.
-    public func hasSameText(as words: [String], accountID acct: UUID?) -> Bool {
-        Set(contains.map { $0.lowercased() }) == Set(words.map { $0.lowercased() }) && accountID == acct
+    /// The same text (ignoring capitals and order) on the same account, matched the same way: a second one would add
+    /// nothing. A whole rule and a part rule with the same text fit different descriptions, so they aren't the same.
+    public func hasSameText(as words: [String], accountID acct: UUID?, whole: Bool = false) -> Bool {
+        func key(_ s: String) -> String { whole ? PayeeRule.wholeText(s) : s.lowercased() }
+        return isWhole == whole && Set(contains.map(key)) == Set(words.map(key)) && accountID == acct
     }
 
     /// Says where what it fits goes: a category, or a transfer. One with nothing chosen yet files nothing.
@@ -38,11 +40,15 @@ extension AppData {
         fileWaiting(by: payeeRules.filter(\.files))
     }
 
+    /// A whole rule is held to an imported one's bank words, since a rule may have renamed the payee since; one whose
+    /// words are unclear is left to the other rules.
     private mutating func fileWaiting(by rules: [PayeeRule]) -> Int {
         var filed = 0
         for i in transactions.indices where transactions[i].needsReview {
-            let t = transactions[i]
-            guard let rule = rules.first(where: { $0.matches(t.payee, accountID: t.accountID) }) else { continue }
+            let t = transactions[i], words = t.isManual ? t.payee : bankWords(of: t)
+            guard let rule = rules.first(where: { r in
+                r.isWhole ? words.map { r.matches($0, accountID: t.accountID) } ?? false : r.matches(t.payee, accountID: t.accountID)
+            }) else { continue }
             transactions[i].categoryID = rule.categoryID
             transactions[i].isTransfer = rule.isTransfer
             transactions[i].needsReview = false
