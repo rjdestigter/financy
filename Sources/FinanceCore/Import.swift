@@ -270,7 +270,7 @@ public enum Importer {
 
         for (i, (row, acct, hash)) in fresh.enumerated() {
             var t = Transaction(accountID: acct.id, date: row.date, payee: row.description, amount: row.amount,
-                                bankBalance: row.balance, importHash: hash)
+                                bankBalance: row.balance, importHash: hash, bankDescription: row.description)
             // The first rule that fits and says where it goes files it, as Re-apply does. A new name for the payee
             // comes from the first that fits.
             let fitting = data.payeeRules.filter { $0.matches(row.description, accountID: acct.id) }

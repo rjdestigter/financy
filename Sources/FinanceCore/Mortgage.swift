@@ -43,6 +43,20 @@ public struct ExtraPaymentPlan: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// The interest owed on a mortgage balance's day as the forecast before it had it, kept with the balance and day it was
+/// worked out for: near payoff the balance alone can't say which extra payments settled the interest.
+public struct BalanceInterest: Codable, Hashable, Sendable {
+    /// Cents of interest built up since the last regular payment and not yet paid.
+    public var owed: Double
+    public var balance: Cents
+    public var day: Day
+
+    public init(owed: Double, balance: Cents, day: Day) { self.owed = owed; self.balance = balance; self.day = day }
+
+    /// Below this many cents apart, a figure worked out is the one the balance alone gives, so it isn't kept.
+    public static let sameAsGuess = 0.000_001
+}
+
 public struct MortgageConfig: Codable, Hashable, Sendable {
     public var accountID: UUID
     public var payFromAccountID: UUID
@@ -53,6 +67,9 @@ public struct MortgageConfig: Codable, Hashable, Sendable {
     public var balanceDate: Day
     /// The day that balance was known, when it was given as of a later day than the payment it's held after.
     public var balanceKnown: Day?
+    /// The interest owed on `balanceDate`, when the balance alone would give the wrong figure; ignored once the balance
+    /// or its day no longer match.
+    public var balanceInterest: BalanceInterest?
     public var annualRate: Double
     public var compounding: Compounding
     public var daysPerYear: Int
@@ -70,14 +87,15 @@ public struct MortgageConfig: Codable, Hashable, Sendable {
                 annualRate: Double, compounding: Compounding = .semiAnnual, daysPerYear: Int = 365,
                 payments: [PaymentChange], paymentSchedule: Schedule, originalAmount: Cents, termName: String,
                 termStart: Day?, renewalDate: Day?, prepaymentLimitPerYear: Cents? = nil,
-                extras: [ExtraPaymentPlan] = [], paymentMatchText: [String] = [], balanceKnown: Day? = nil) {
+                extras: [ExtraPaymentPlan] = [], paymentMatchText: [String] = [], balanceKnown: Day? = nil,
+                balanceInterest: BalanceInterest? = nil) {
         self.accountID = accountID; self.payFromAccountID = payFromAccountID; self.paymentRuleID = paymentRuleID
         self.balance = balance; self.balanceDate = balanceDate; self.annualRate = annualRate
         self.compounding = compounding; self.daysPerYear = daysPerYear; self.payments = payments
         self.paymentSchedule = paymentSchedule; self.originalAmount = originalAmount; self.termName = termName
         self.termStart = termStart; self.renewalDate = renewalDate
         self.prepaymentLimitPerYear = prepaymentLimitPerYear; self.extras = extras; self.paymentMatchText = paymentMatchText
-        self.balanceKnown = balanceKnown
+        self.balanceKnown = balanceKnown; self.balanceInterest = balanceInterest
     }
 
     /// Interest rate per day. Canadian fixed mortgages compound semi-annually,
@@ -93,8 +111,8 @@ public struct MortgageConfig: Codable, Hashable, Sendable {
 
     public var effectiveAnnualRate: Double { pow(1 + dailyRate, Double(daysPerYear)) - 1 }
 
-    /// The interest owed on `balanceDate` since the last regular payment, in cents: on the balance and the extra payments
-    /// since, which paid principal only, for each day before them. None before the first regular payment.
+    /// The interest owed on `balanceDate` since the last regular payment, in cents: `balanceInterest` when it's for this
+    /// balance and day, else worked out on the balance and the extra payments since. None before the first regular payment.
     public func interestOwedAtBalance(calendar: BusinessCalendar) -> Double {
         let b = balanceDate
         let paid = paymentSchedule.occurrences(from: b.adding(months: -Self.nextPaymentMonths), through: b, calendar: calendar)
@@ -106,9 +124,11 @@ public struct MortgageConfig: Codable, Hashable, Sendable {
         func owed(from s: Day, _ extras: ArraySlice<(day: Day, amount: Double)>) -> Double {
             Double(balance) * Double(s.days(until: b)) + extras.reduce(0) { $0 + $1.amount * Double(s.days(until: $1.day)) }
         }
+        // A fact about that day: an extra switched off or a new rate since doesn't change it.
+        if let kept = balanceInterest, kept.balance == balance, kept.day == b, kept.owed.isFinite, kept.owed >= 0 { return kept.owed }
         // An extra that paid off what was owed settled the interest up to it, as `project` has it: the last one that
         // could have is where the interest starts. What it took is i = rate × (owed before it × days + earlier extras).
-        // Near payoff the balance alone can't always tell which extras did that, as with two in one period (#367).
+        // Near payoff the balance alone can't always tell which extras did that, as with two in one period.
         for i in since.indices.reversed() {
             let e = since[i], after = Double(balance) + since[(i + 1)...].reduce(0) { $0 + $1.amount }
             let days = Double(r.days(until: e.day))
@@ -141,6 +161,8 @@ public struct MortgageRow: Hashable, Sendable {
     public var tax: Cents
     public var principal: Cents
     public var balance: Cents
+    /// Cents of interest built up and not yet paid, after this row.
+    public var interestOwed: Double
     public var planName: String?
     public var movedReason: String?
 }
@@ -222,7 +244,7 @@ public enum MortgageEngine {
                 extrasByYear[e.day.year, default: 0] += principal
                 rows.append(MortgageRow(date: e.day, nominal: e.nominal, kind: .extra, payment: principal + interest,
                                         interest: interest, tax: 0, principal: principal, balance: Int(bal.rounded()),
-                                        planName: e.name, movedReason: e.moved))
+                                        interestOwed: accrued, planName: e.name, movedReason: e.moved))
             } else {
                 let interest = Int(accrued.rounded())
                 accrued = 0
@@ -236,7 +258,8 @@ public enum MortgageEngine {
                 bal -= Double(principal)
                 totalInterest += interest
                 rows.append(MortgageRow(date: e.day, nominal: e.nominal, kind: .regular, payment: payment, interest: interest, tax: tax,
-                                        principal: principal, balance: Int(bal.rounded()), planName: nil, movedReason: e.moved))
+                                        principal: principal, balance: Int(bal.rounded()), interestOwed: 0, planName: nil,
+                                        movedReason: e.moved))
             }
             if bal <= 0.5 { payoff = e.day; bal = 0 }
         }
@@ -253,6 +276,18 @@ public enum MortgageEngine {
         }
         return MortgageProjection(rows: rows, payoffDate: payoff, totalInterest: totalInterest,
                                   extrasByYear: extrasByYear, monthEndBalances: monthEnds)
+    }
+
+    /// What's owed on `day`, on or after the balance's day, as the forecast has it: the balance after that day's payments
+    /// and the interest built up since it was last charged, in cents.
+    public static func owed(_ m: MortgageConfig, on day: Day, calendar: BusinessCalendar) -> (balance: Cents, interest: Double) {
+        let atBalance = (balance: m.balance, interest: m.interestOwedAtBalance(calendar: calendar))
+        guard day > m.balanceDate else { return atBalance }
+        let rows = project(m, calendar: calendar, maxYears: day.year - m.balanceDate.year + 1).rows
+        let last = rows.last { $0.date <= day }
+        let (balance, interest, from) = last.map { ($0.balance, $0.interestOwed, $0.date) }
+            ?? (atBalance.balance, atBalance.interest, m.balanceDate)
+        return (balance, interest + Double(balance) * m.dailyRate * Double(from.days(until: day)))
     }
 
     /// Interest the bank actually charged on each regular payment, worked out from consecutive

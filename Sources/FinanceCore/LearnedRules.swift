@@ -12,12 +12,13 @@ public struct LearnedRules: Sendable, Equatable {
 }
 
 extension AppData {
-    /// The bank's own words for an imported transaction, as a learned rule holds them: its payee, or the memo a rule
-    /// moved them to when it renamed it. Nil when a memo no rule explains leaves that unclear.
+    /// The bank's own words for an imported transaction, lowercased as a learned rule holds them (`bankWords(of:)`).
     func bankDescription(of t: Transaction) -> String? { bankWords(of: t)?.lowercased() }
 
-    /// Those words as the bank printed them.
+    /// Those words as the bank printed them: kept on import, or for one imported before they were kept, its payee or
+    /// the memo a rule moved them to when it renamed it. Nil when a memo no rule explains leaves that unclear.
     func bankWords(of t: Transaction) -> String? {
+        if let kept = t.bankDescription { return kept.trimmingCharacters(in: .whitespacesAndNewlines) }
         let renamed = payeeRules.contains { $0.renameTo == t.payee && $0.matches(t.memo, accountID: t.accountID) }
         let words = renamed ? t.memo : t.memo.isEmpty ? t.payee : nil
         return words?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -88,12 +89,12 @@ extension AppData {
 
 extension Manual {
     /// After the sheet saved an imported transaction under a new category, makes a rule for its payee (`learnRules`).
-    /// Not when its note changed too, which leaves the bank's words unclear. Given a new name in the same save, it learns
-    /// from the words it was opened with, which the next import has.
+    /// Not when its note changed too and no description was kept on import, which leaves the bank's words unclear. Given
+    /// a new name in the same save, it learns from the words it was opened with, which the next import has.
     public static func learn(from opened: Opened?, in data: inout AppData) -> LearnedRules {
         guard let was = opened?.transaction, !was.isManual,
               let now = data.transactions.first(where: { $0.id == was.id }),
-              now.memo == was.memo,
+              now.memo == was.memo || was.bankDescription != nil,
               now.categoryID != was.categoryID || now.isTransfer != was.isTransfer else { return LearnedRules() }
         // Renamed in the same save: the bank's words are the ones it was opened with.
         guard now.payee != was.payee else { return data.learnRules(from: [now.id]) }

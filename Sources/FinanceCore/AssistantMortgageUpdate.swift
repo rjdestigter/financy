@@ -84,6 +84,7 @@ extension AppData {
             let account = accounts.first { $0.id == was.accountID }
             setMortgageBalance(balance, known: known)
             if mortgage!.balance != was.balance || mortgage!.balanceDate != was.balanceDate || mortgage!.balanceKnown != was.balanceKnown
+                || mortgage!.balanceInterest != was.balanceInterest
                 || accounts.first(where: { $0.id == was.accountID }) != account {
                 changes.append("balance \(Money.format(balance)) as of \(known.medium)")
             }

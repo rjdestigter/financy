@@ -57,9 +57,9 @@ extension AppData {
 
     /// Makes the suggested rule, first in the list so its name wins for those words, or adds the name to the rule
     /// that has them (`ruleToName`), and renames the transactions
-    /// picked from `renames(for:)` as an import would: the new name, with the bank's words kept as the note. The
-    /// renamed one keeps its words too, when its note is empty. Returns how many others it renamed; nil when it no
-    /// longer fits.
+    /// picked from `renames(for:)` as an import would: the new name, with the bank's words as the note unless a note of
+    /// the person's is there. The renamed one keeps its words too, when its note is empty. Returns how many others it
+    /// renamed; nil when it no longer fits.
     @discardableResult
     public mutating func apply(_ s: RenameSuggestion, renaming picked: Set<UUID>) -> Int? {
         guard stillFits(s) else { return nil }
@@ -70,7 +70,7 @@ extension AppData {
             if t.id == s.renamedID {
                 if t.memo.isEmpty { transactions[i].memo = s.bankWords }
             } else if others.contains(t.id), let words = bankWords(of: t) {
-                transactions[i].memo = words
+                if t.memo.isEmpty { transactions[i].memo = words }
                 transactions[i].payee = s.name
                 renamed += 1
             }
