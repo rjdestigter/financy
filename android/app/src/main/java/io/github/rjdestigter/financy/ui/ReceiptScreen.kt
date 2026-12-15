@@ -21,10 +21,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
@@ -78,43 +78,52 @@ private val lastFour = Regex("""\d{4}""")
  * matched to the purchase it paid for and splits it into the lines, or waits for the statement with it.
  */
 @Composable
-fun ReceiptScreen(model: HouseholdModel, household: Household, notice: @Composable () -> Unit, onClose: () -> Unit,
-                  onDone: (EntryDone?) -> Unit) {
-    val context = LocalContext.current
-    val sender = remember(household.session) { EntrySender(model, household) }
+fun ReceiptScreen(model: HouseholdModel, entries: EntryModel, household: Household, notice: @Composable () -> Unit,
+                  onClose: () -> Unit) {
+    val context = LocalContext.current.applicationContext
     val shown = rememberEntryContext(model, household)
+    val saving = entries.saving.collectAsStateWithLifecycle().value?.session == household.session
     val taxName = stringResource(R.string.receipt_tax)
 
     var store by rememberSaveable { mutableStateOf("") }
     var date by rememberSaveable { mutableStateOf<String?>(null) }
+    var time by rememberSaveable { mutableStateOf("") }
     val lines = rememberSaveable(saver = linesSaver) { mutableListOf(ReceiptLineDraft()).toMutableStateList() }
     val taxes = rememberSaveable(saver = taxesSaver) { mutableListOf(ReceiptTaxDraft(taxName)).toMutableStateList() }
     var total by rememberSaveable { mutableStateOf("") }
     var card by rememberSaveable { mutableStateOf("") }
-    var refused by rememberSaveable { mutableStateOf<String?>(null) }
 
     val ctx = shown
     val day = date?.let(LocalDate::parse) ?: ctx?.today
     val sum = EntryWords.sum(lines.map { EntryWords.Line(it.amount, it.discount) }, taxes.map { it.amount }, total)
     val valid = ctx != null && day != null && day <= ctx.today && store.isNotBlank() &&
         lines.all { it.text.isNotBlank() } && (EntryWords.cents(total) ?: 0) > 0 &&
-        sum is EntryWords.Sum.Of && sum.addsUp && (card.isEmpty() || lastFour.matches(card))
+        sum is EntryWords.Sum.Of && sum.addsUp && (card.isEmpty() || lastFour.matches(card)) &&
+        (time.isBlank() || EntryWords.time(time) != null)
 
     fun add() {
         if (!valid || ctx == null || day == null) return
-        refused = null
-        val receipt = receiptJson(store.trim(), day, lines, taxes, total, card, ctx)
-        sender.send(JSONObject().put("call", "addReceipt").put("receipt", receipt), onRefused = { refused = it }) { result ->
-            onDone(result?.let { addedText(context, store.trim(), it) })
+        val receipt = receiptJson(store.trim(), day, EntryWords.time(time), lines, taxes, total, card, ctx)
+        // The words are settled now, from what's sent: the form can still be edited while it saves.
+        val name = store.trim()
+        val said = mapOf(
+            "matched" to context.getString(R.string.receipt_matched, name),
+            "updated" to context.getString(R.string.receipt_updated, name),
+            "waiting" to context.getString(R.string.receipt_waiting, name),
+        )
+        entries.send(model, EntryForm.Receipt, JSONObject().put("call", "addReceipt").put("receipt", receipt)) { result ->
+            val kind = result.optJSONObject("receipt")?.optString("kind")
+            EntryDone(said[kind] ?: said.getValue("waiting"), result.optString("undo").ifEmpty { null })
         }
     }
 
-    EntryStepEnded(model, sender)
     EntryFrame(
         title = stringResource(R.string.receipt_title),
         subtitle = stringResource(R.string.receipt_subtitle),
         action = stringResource(R.string.receipt_add),
-        enabled = valid && !sender.waiting,
+        enabled = valid && !saving,
+        saving = saving,
+        refused = entries.refused.collectAsStateWithLifecycle().value,
         loading = ctx == null,
         notice = notice,
         onClose = onClose,
@@ -124,6 +133,18 @@ fun ReceiptScreen(model: HouseholdModel, household: Household, notice: @Composab
         EntryTextField(stringResource(R.string.receipt_store), store, { store = it },
             stringResource(R.string.receipt_store_hint), "receiptStore")
         EntryDateField(day, ctx.today) { date = it.toString() }
+        val wrongTime = time.isNotBlank() && EntryWords.time(time) == null
+        OutlinedTextField(
+            value = time,
+            onValueChange = { time = it },
+            label = { Text(stringResource(R.string.receipt_time)) },
+            placeholder = { Text(stringResource(R.string.receipt_time_hint)) },
+            supportingText = { Text(stringResource(if (wrongTime) R.string.receipt_time_wrong else R.string.receipt_time_why)) },
+            isError = wrongTime,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth().testTag("receiptTime"),
+        )
 
         Heading(stringResource(R.string.receipt_lines))
         lines.forEachIndexed { i, line ->
@@ -176,7 +197,6 @@ fun ReceiptScreen(model: HouseholdModel, household: Household, notice: @Composab
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
             modifier = Modifier.fillMaxWidth().testTag("receiptCard"),
         )
-        refused?.let { EntryProblem(it) }
     }
 }
 
@@ -244,6 +264,7 @@ private fun AddsUp(sum: EntryWords.Sum) {
 private fun receiptJson(
     store: String,
     day: LocalDate,
+    time: String?,
     lines: List<ReceiptLineDraft>,
     taxes: List<ReceiptTaxDraft>,
     total: String,
@@ -265,19 +286,7 @@ private fun receiptJson(
         .put("date", day.toString()).put("lines", items).put("taxes", taxed)
         .put("total", EntryWords.dollars(EntryWords.cents(total) ?: 0)).put("source", "Financy on Android")
     if (card.isNotEmpty()) receipt.put("payment", JSONObject().put("last4", card))
+    // Tells two purchases alike apart: the same store, day and total at another time is a receipt of its own.
+    time?.let { receipt.put("time", it) }
     return receipt
-}
-
-/** What became of the receipt: matched to its purchase, waiting for its statement, or replacing one added before. */
-private fun addedText(context: android.content.Context, store: String, result: JSONObject): EntryDone {
-    val kind = result.optJSONObject("receipt")?.optString("kind")
-    val message = context.getString(
-        when (kind) {
-            "matched" -> R.string.receipt_matched
-            "updated" -> R.string.receipt_updated
-            else -> R.string.receipt_waiting
-        },
-        store,
-    )
-    return EntryDone(message, result.optString("undo").ifEmpty { null })
 }

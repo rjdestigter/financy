@@ -76,6 +76,9 @@ class EntryTest {
     fun aReceiptMustAddUpToItsTotal() {
         open("Add a receipt")
         compose.onNodeWithTag("receiptStore").performTextInput("Maple Grocer")
+        compose.onNodeWithTag("receiptTime").performTextInput("25:00")
+        compose.onNodeWithText("Type a time like 14:05.").assertExists()
+        compose.onNodeWithTag("receiptTime").performTextReplacement("9:05")
         compose.onNodeWithTag("receiptLine:0").performTextInput("BREAD WW")
         compose.onNodeWithTag("receiptAmount:0").performTextInput("4.99")
         compose.onNodeWithTag("receiptAddLine").performScrollTo().performClick()

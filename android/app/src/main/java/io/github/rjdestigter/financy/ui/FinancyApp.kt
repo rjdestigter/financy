@@ -43,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.rjdestigter.financy.AppState
 import io.github.rjdestigter.financy.Household
 import io.github.rjdestigter.financy.HouseholdModel
@@ -149,11 +151,20 @@ private fun HouseholdScreen(model: HouseholdModel, household: Household, onClose
         }
     }
 
-    /** What the form did, with Undo while this household is still the one open. */
-    fun done(result: EntryDone?) {
-        form = null
+    // Back on every tab: one without a list (or one not scrolled yet) has no way to bring it back.
+    LaunchedEffect(tab) { showAdd = true }
+
+    // A form's save ended: close that form, and say what it did with Undo while its household is still the one open.
+    val entries: EntryModel = viewModel()
+    val ended by entries.ended.collectAsStateWithLifecycle()
+    LaunchedEffect(ended) {
+        val end = ended ?: return@LaunchedEffect
+        entries.handled()
+        // Closed also when a newer file opened meanwhile: its notice says what happened.
+        if (form == end.form) form = null
         showAdd = true
-        result ?: return
+        val result = end.done?.takeIf { end.session == household.session } ?: return@LaunchedEffect
+        // Its own scope: this effect restarts once `ended` is handled, which would take the snackbar down with it.
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             val undo = result.undo
@@ -169,8 +180,8 @@ private fun HouseholdScreen(model: HouseholdModel, household: Household, onClose
     }
 
     when (form) {
-        EntryForm.Transaction -> return EntryScreen(model, household, notice, onClose = { form = null }, onDone = ::done)
-        EntryForm.Receipt -> return ReceiptScreen(model, household, notice, onClose = { form = null }, onDone = ::done)
+        EntryForm.Transaction -> return EntryScreen(model, entries, household, notice, onClose = { form = null })
+        EntryForm.Receipt -> return ReceiptScreen(model, entries, household, notice, onClose = { form = null })
         null -> {}
     }
     val title = when (household) {
@@ -196,7 +207,12 @@ private fun HouseholdScreen(model: HouseholdModel, household: Household, onClose
                 }
             }
         },
-        floatingActionButton = { AddButton(visible = showAdd, onPick = { form = it }) },
+        floatingActionButton = {
+            AddButton(visible = showAdd, onPick = {
+                entries.opened()
+                form = it
+            })
+        },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp).nestedScroll(hideOnScroll)) {

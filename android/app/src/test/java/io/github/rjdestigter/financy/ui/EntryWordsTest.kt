@@ -24,7 +24,19 @@ class EntryWordsTest {
 
     @Test
     fun notAmounts() {
-        for (typed in listOf("", " ", "12.345", "-5", "abc", "1.2.3", "$", ".", "12,34.5x")) assertNull(typed, EntryWords.cents(typed))
+        for (typed in listOf("", " ", "12.345", "-5", "abc", "1.2.3", "$", ".", "12,34.5x", "42,50", "1,23", "1234,567", ",5"))
+            assertNull(typed, EntryWords.cents(typed))
+        assertEquals(1_234_567_890L, EntryWords.cents("12,345,678.90"))
+        assertEquals(123_400L, EntryWords.cents("1,234"))
+    }
+
+    @Test
+    fun printedTimes() {
+        assertEquals("09:05", EntryWords.time("9:05"))
+        assertEquals("14:05", EntryWords.time(" 14:05 "))
+        assertEquals("00:00", EntryWords.time("0.00"))
+        assertEquals("23:59", EntryWords.time("23:59"))
+        for (typed in listOf("", "24:00", "12:60", "1405", "2pm", "12:5")) assertNull(typed, EntryWords.time(typed))
     }
 
     @Test

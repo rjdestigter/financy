@@ -50,12 +50,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.rjdestigter.financy.AppState
 import io.github.rjdestigter.financy.Household
 import io.github.rjdestigter.financy.HouseholdModel
 import io.github.rjdestigter.financy.R
@@ -76,12 +77,14 @@ data class EntryDone(val message: String, val undo: String?)
 
 /** The forms' plain logic: amounts as typed, and the receipt's add-up rule. No Android in here, so it's unit tested. */
 object EntryWords {
-    private val typed = Regex("""\d{1,9}(\.\d{0,2})?|\.\d{1,2}""")
+    /** Commas only between thousands, so "42,50" isn't read as $4,250.00. */
+    private val typed = Regex("""(\d{1,3}(,\d{3}){1,2}|\d{1,9})(\.\d{0,2})?|\.\d{1,2}""")
 
     /** "12", "12.5", "1,234.56" or "$12.34" in cents; null for anything else, more than two decimals included. */
     fun cents(text: String): Long? {
-        val t = text.trim().removePrefix("$").replace(",", "").trim()
-        if (!typed.matches(t)) return null
+        val typedText = text.trim().removePrefix("$").trim()
+        if (!typed.matches(typedText)) return null
+        val t = typedText.replace(",", "")
         val whole = t.substringBefore('.').ifEmpty { "0" }.toLong()
         val part = t.substringAfter('.', "").padEnd(2, '0').toLong()
         return whole * CENTS_PER_DOLLAR + part
@@ -128,10 +131,21 @@ object EntryWords {
     fun day(day: LocalDate): String =
         "${WEEKDAYS[day.dayOfWeek.value - 1]} ${MONTHS[day.monthValue - 1]} ${day.dayOfMonth}, ${day.year}"
 
+    private val clock = Regex("""(\d{1,2})[:.](\d{2})""")
+
+    /** A printed time, "9:05" or "14:05", as the receipt file's 24-hour "09:05"; null when it isn't one. */
+    fun time(text: String): String? {
+        val (h, m) = clock.matchEntire(text.trim())?.destructured ?: return null
+        if (h.toInt() > LAST_HOUR || m.toInt() > LAST_MINUTE) return null
+        return "${h.padStart(2, '0')}:$m"
+    }
+
     /** Dollars for the receipt file: exact, from cents. */
     fun dollars(cents: Long): java.math.BigDecimal = java.math.BigDecimal.valueOf(cents, 2)
 
     const val CENTS_PER_DOLLAR = 100L
+    private const val LAST_HOUR = 23
+    private const val LAST_MINUTE = 59
 }
 
 /** What the forms pick from: the engine's `context` (docs/android.md › Reading). */
@@ -164,40 +178,14 @@ data class EntryContext(val today: LocalDate, val accounts: List<Account>, val c
     }
 }
 
-/**
- * Reads what the form picks from, and sends its change through the model, so a shared file is saved by the Mac's rule.
- * `onDone` gets null when the save opened a newer file instead: its notice says what happened.
- */
-internal class EntrySender(private val model: HouseholdModel, private val household: Household) {
-    var waiting by mutableStateOf(false)
-        private set
-
-    fun send(request: JSONObject, onRefused: (String) -> Unit, onDone: (JSONObject?) -> Unit) {
-        waiting = true
-        model.change(request) { answer ->
-            waiting = false
-            when {
-                model.state.value.household?.session != household.session -> onDone(null)
-                answer is Answer.Refused -> onRefused(answer.message)
-                answer is Answer.Ok -> onDone(answer.result)
-            }
-        }
-    }
-
-    /** The model's step ended without an answer (the file out of reach): its notice says why; the form can try again. */
-    fun stepEnded() {
-        waiting = false
-    }
-}
-
 /** Record a transaction: the Mac's "Record a transaction" sheet, for something that's already happened. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EntryScreen(model: HouseholdModel, household: Household, notice: @Composable () -> Unit, onClose: () -> Unit,
-                onDone: (EntryDone?) -> Unit) {
-    val context = LocalContext.current
-    val sender = remember(household.session) { EntrySender(model, household) }
+fun EntryScreen(model: HouseholdModel, entries: EntryModel, household: Household, notice: @Composable () -> Unit,
+                onClose: () -> Unit) {
+    val context = LocalContext.current.applicationContext
     val shown = rememberEntryContext(model, household)
+    val saving = entries.saving.collectAsStateWithLifecycle().value?.session == household.session
 
     var kind by rememberSaveable { mutableStateOf("spending") }
     var amount by rememberSaveable { mutableStateOf("") }
@@ -207,7 +195,6 @@ fun EntryScreen(model: HouseholdModel, household: Household, notice: @Composable
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var payee by rememberSaveable { mutableStateOf("") }
     var memo by rememberSaveable { mutableStateOf("") }
-    var refused by rememberSaveable { mutableStateOf<String?>(null) }
 
     val ctx = shown
     val day = date?.let(LocalDate::parse) ?: ctx?.today
@@ -219,21 +206,21 @@ fun EntryScreen(model: HouseholdModel, household: Household, notice: @Composable
 
     fun record() {
         if (!valid || ctx == null || day == null || from == null || cents == null) return
-        refused = null
         val request = JSONObject().put("call", "record").put("kind", kind).put("accountID", from)
             .put("amount", cents).put("date", day.toString()).put("payee", payee.trim()).put("memo", memo.trim())
         if (transfer) request.put("toAccountID", toAccount) else category?.let { request.put("categoryID", it) }
-        sender.send(request, onRefused = { refused = it }) { result ->
-            onDone(result?.let { recordedText(context, kind, payee.trim(), cents, ctx.name(from), ctx.name(toAccount), it) })
-        }
+        // The words are settled now, from what's sent: the form can still be edited while it saves.
+        val message = recordedText(context, kind, payee.trim(), cents, ctx.name(from), ctx.name(toAccount))
+        entries.send(model, EntryForm.Transaction, request) { EntryDone(message, it.optString("undo").ifEmpty { null }) }
     }
 
-    EntryStepEnded(model, sender)
     EntryFrame(
         title = stringResource(R.string.entry_title),
         subtitle = stringResource(R.string.entry_subtitle),
         action = stringResource(R.string.entry_record),
-        enabled = valid && !sender.waiting,
+        enabled = valid && !saving,
+        saving = saving,
+        refused = entries.refused.collectAsStateWithLifecycle().value,
         loading = ctx == null,
         notice = notice,
         onClose = onClose,
@@ -273,7 +260,6 @@ fun EntryScreen(model: HouseholdModel, household: Household, notice: @Composable
         }
         EntryTextField(stringResource(R.string.entry_payee), payee, { payee = it }, stringResource(placeholder), "entryPayee")
         EntryTextField(stringResource(R.string.entry_note), memo, { memo = it }, stringResource(R.string.entry_optional), "entryNote")
-        refused?.let { EntryProblem(it) }
     }
 }
 
@@ -285,14 +271,13 @@ private fun recordedText(
     cents: Long,
     from: String,
     to: String,
-    result: JSONObject,
-): EntryDone {
+): String {
     val money = when (kind) {
         "income" -> EntryWords.money(cents, sign = true)
         "transfer" -> EntryWords.money(cents)
         else -> EntryWords.money(-cents)
     }
-    val message = when {
+    return when {
         kind == "transfer" && payee.isEmpty() -> context.getString(R.string.entry_recorded_transfer_unnamed, money, from, to)
         kind == "transfer" -> context.getString(R.string.entry_recorded_transfer, payee, money, from, to)
         kind == "income" && payee.isEmpty() -> context.getString(R.string.entry_recorded_in_unnamed, money, from)
@@ -300,7 +285,6 @@ private fun recordedText(
         payee.isEmpty() -> context.getString(R.string.entry_recorded_out_unnamed, money, from)
         else -> context.getString(R.string.entry_recorded_out, payee, money, from)
     }
-    return EntryDone(message, result.optString("undo").ifEmpty { null })
 }
 
 /** The engine's `context` for this household, read once. */
@@ -315,15 +299,6 @@ internal fun rememberEntryContext(model: HouseholdModel, household: Household): 
     return shown
 }
 
-/** When the model's step ends without an answer, the form takes taps again. */
-@Composable
-internal fun EntryStepEnded(model: HouseholdModel, sender: EntrySender) {
-    val state: AppState by model.state.collectAsStateWithLifecycle()
-    LaunchedEffect(state.opening) {
-        if (!state.opening && sender.waiting) sender.stepEnded()
-    }
-}
-
 /**
  * A form over the whole screen: Close and its action at the top, the title as a heading in the scrolling content, so
  * nothing is cut off at the largest font size.
@@ -335,19 +310,25 @@ internal fun EntryFrame(
     subtitle: String,
     action: String,
     enabled: Boolean,
+    saving: Boolean,
+    refused: String?,
     loading: Boolean,
     notice: @Composable () -> Unit,
     onClose: () -> Unit,
     onAction: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    BackHandler(onBack = onClose)
+    // While it saves, Back and Close wait: the save closes the form when it ends.
+    BackHandler { if (!saving) onClose() }
+    val scroll = rememberScrollState()
+    // A refusal shows at the top, by the action, and the form scrolls up to it.
+    LaunchedEffect(refused) { if (refused != null) scroll.animateScrollTo(0) }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {},
                 navigationIcon = {
-                    IconButton(onClick = onClose, modifier = Modifier.testTag("entryClose")) {
+                    IconButton(onClick = onClose, enabled = !saving, modifier = Modifier.testTag("entryClose")) {
                         Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.entry_close))
                     }
                 },
@@ -360,11 +341,12 @@ internal fun EntryFrame(
         },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState())
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(scroll)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             notice()
+            refused?.let { EntryProblem(it) }
             Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (loading) {
@@ -498,6 +480,6 @@ internal fun EntryProblem(text: String) {
         text,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.testTag("entryProblem"),
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }.testTag("entryProblem"),
     )
 }

@@ -41,6 +41,10 @@
     <string name="receipt_add">Add</string>
     <string name="receipt_store">Store</string>
     <string name="receipt_store_hint">As printed, e.g. Costco Wholesale</string>
+    <string name="receipt_time">Time (optional)</string>
+    <string name="receipt_time_hint">As printed, e.g. 14:05</string>
+    <string name="receipt_time_why">Tells two purchases alike apart.</string>
+    <string name="receipt_time_wrong">Type a time like 14:05.</string>
     <string name="receipt_lines">What was bought</string>
     <string name="receipt_line_text">Line %1$d</string>
     <string name="receipt_line_hint">As printed, e.g. KS MILK 4L</string>

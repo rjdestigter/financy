@@ -99,7 +99,10 @@ class HouseholdModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A change to the household (`markPaid`, `record` …): saved to a shared file when the engine says it changed. */
-    fun change(request: JSONObject, done: (Answer) -> Unit = {}) = perform {
+    fun change(request: JSONObject, done: (Answer) -> Unit = {}) = change(request, failed = {}, done)
+
+    /** As `change`, with `failed` run instead of `done` when the step ends without an answer (the file out of reach). */
+    fun change(request: JSONObject, failed: () -> Unit, done: (Answer) -> Unit) = perform(failed) {
         val household = _state.value.household ?: return@perform
         val answer = engine().call(household.session, request.put("today", LocalDate.now().toString()))
         if (answer is Answer.Ok && answer.result.optBoolean("dirty")) unsaved = true
@@ -224,13 +227,15 @@ class HouseholdModel(app: Application) : AndroidViewModel(app) {
         engine = it
     }
 
-    /** One step at a time, off the main thread; a failure becomes a plain message. */
-    private fun perform(step: suspend () -> Unit) {
+    /** One step at a time, off the main thread; a failure becomes a plain message, and `failed` runs. */
+    private fun perform(failed: () -> Unit = {}, step: suspend () -> Unit) {
         viewModelScope.launch {
             lock.withLock {
                 _state.update { it.copy(opening = true) }
+                var finished = false
                 try {
                     withContext(Dispatchers.IO) { step() }
+                    finished = true
                 } catch (e: IOException) {
                     _state.update { it.copy(message = text(R.string.cant_reach_file)) }
                 } catch (e: SecurityException) {
@@ -245,6 +250,7 @@ class HouseholdModel(app: Application) : AndroidViewModel(app) {
                     _state.update { it.copy(message = text(R.string.engine_broken)) }
                 } finally {
                     _state.update { it.copy(opening = false) }
+                    if (!finished) failed()
                 }
             }
         }
