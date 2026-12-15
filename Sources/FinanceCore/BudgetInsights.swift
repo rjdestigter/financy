@@ -207,9 +207,10 @@ extension BudgetEngine {
         return order.compactMap { byKey[$0] }.sorted { ($0.date, $0.name) < ($1.date, $1.name) }
     }
 
-    /// The stretch from today to the next pay, or nil when no pay is due in the rest of the month.
+    /// The stretch from today to the next pay, or nil when no pay is due in the rest of the month. Only today's month has
+    /// one: another month's next pay after today isn't in it.
     public static func untilPayday(_ data: AppData, projection p: Projection, in b: BudgetMonth, today: Day) -> UntilPayday? {
-        guard let pay = nextPay(data, projection: p, month: b.month) else { return nil }
+        guard b.month == today.firstOfMonth, let pay = nextPay(data, projection: p, month: b.month) else { return nil }
         let days = max(today.days(until: pay.day), 1)
         let amount: Cents = max(b.left, 0) * days / max(pace(b, today: today).daysLeft, 1)
         let bills = fixedPayments(data, projection: p, in: b)
