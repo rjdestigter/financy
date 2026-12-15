@@ -23,7 +23,9 @@ class DemoHouseholdTest {
         compose.waitUntil(timeoutMillis = 30_000) {
             compose.onAllNodes(hasText("Made-up household")).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("Your overview will show here.").assertIsDisplayed()
+        compose.waitUntil(timeoutMillis = 30_000) {
+            compose.onAllNodes(hasText("At a glance")).fetchSemanticsNodes().isNotEmpty()
+        }
         for (tab in listOf("Overview", "Coming up", "Cash flow", "Budget")) {
             compose.onNodeWithText(tab).assertIsDisplayed()
         }
