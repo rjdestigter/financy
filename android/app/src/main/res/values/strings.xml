@@ -17,6 +17,24 @@
     <string name="empty_cash_flow">Money in and out of each account will show here.</string>
     <string name="empty_budget">How your spending is pacing will show here.</string>
 
+    <!-- Cash flow -->
+    <string name="cash_flow_account">Account</string>
+    <string name="cash_flow_no_accounts">No accounts yet. Add one in Financy on your Mac.</string>
+    <string name="cash_flow_today">Today</string>
+    <string name="cash_flow_lowest">Lowest</string>
+    <string name="cash_flow_in_days">In %1$d days</string>
+    <string name="cash_flow_recorded">Recorded</string>
+    <string name="cash_flow_expected">Expected</string>
+    <string name="cash_flow_nothing_recorded">Nothing for %1$s in the last 30 days.</string>
+    <string name="cash_flow_nothing_expected">Nothing scheduled for %1$s in this period.</string>
+    <string name="cash_flow_today_line">Today · %1$s</string>
+    <string name="cash_flow_today_spoken">Today, balance %1$s</string>
+    <string name="cash_flow_out">%1$s out</string>
+    <string name="cash_flow_in">%1$s in</string>
+    <string name="cash_flow_skipped">skipped</string>
+    <string name="cash_flow_balance_after">balance %1$s</string>
+    <string name="cash_flow_chart_summary">Balance chart. %1$s on %2$s, %3$s today, lowest %4$s on %5$s, and %6$s on %7$s.</string>
+
     <string name="changed_elsewhere">This file was changed somewhere else, so Financy didn\'t save over it and opened the newer one. What you just did is kept in a copy on this phone: tap Save the copy to put it beside the file.</string>
     <string name="changed_elsewhere_not_opened">This file was changed somewhere else, so Financy didn\'t save over it, and it couldn\'t open the file again. What you just did is kept in a copy on this phone: tap Save the copy to put it beside the file.</string>
     <string name="copy_waiting">A change you made is kept in a copy on this phone. Tap Save the copy to put it beside your file.</string>

@@ -67,7 +67,7 @@ fun FinancyApp(model: HouseholdModel, onOpenFile: () -> Unit, onSaveCopy: (name:
     if (household == null) {
         StartScreen(opening = state.opening, onOpenFile = onOpenFile, onDemo = model::openDemo, notice = notice)
     } else {
-        HouseholdScreen(household, onClose = model::close, notice = notice)
+        HouseholdScreen(model, household, onClose = model::close, notice = notice)
     }
 }
 
@@ -103,8 +103,10 @@ private fun StartScreen(opening: Boolean, onOpenFile: () -> Unit, onDemo: () -> 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HouseholdScreen(household: Household, onClose: () -> Unit, notice: @Composable () -> Unit) {
+private fun HouseholdScreen(model: HouseholdModel, household: Household, onClose: () -> Unit, notice: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.Overview) }
+    // The account Cash flow shows: null for its first chequing account. Overview sets it to open a tapped account.
+    var cashFlowAccount by rememberSaveable(household.session) { mutableStateOf<String?>(null) }
     val title = when (household) {
         is Household.Demo -> stringResource(R.string.demo_household)
         is Household.Shared -> household.name
@@ -131,13 +133,16 @@ private fun HouseholdScreen(household: Household, onClose: () -> Unit, notice: @
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             notice()
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    stringResource(tab.empty),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
+            when (tab) {
+                Tab.CashFlow -> CashFlowScreen(model, household, cashFlowAccount) { cashFlowAccount = it }
+                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        stringResource(tab.empty),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
     }
