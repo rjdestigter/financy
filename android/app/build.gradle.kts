@@ -25,7 +25,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 shrinks the Kotlin and Compose code and drops unused resources (rules: proguard-rules.pro).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
     compileOptions {
@@ -106,6 +109,12 @@ val buildFinanceLibs = tasks.register<FinanceLibsTask>("buildFinanceLibs") {
 androidComponents {
     onVariants { variant ->
         variant.sources.jniLibs?.addGeneratedSourceDirectory(buildFinanceLibs, FinanceLibsTask::outputDir)
+    }
+    // The release is for phones, which are arm64-v8a: x86_64 is for the emulator and the tests, which use debug builds.
+    // Its libraries are packed compressed: a much smaller download, unpacked once when it's installed.
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.add("lib/x86_64/**")
+        variant.packaging.jniLibs.useLegacyPackaging.set(true)
     }
 }
 
