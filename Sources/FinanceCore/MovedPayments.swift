@@ -14,28 +14,28 @@ public extension RecurringRule {
     func occurrences(from: Day, through: Day, calendar cal: BusinessCalendar, orPlanned: Bool = false) -> [Occurrence] {
         let moves = moved ?? []
         guard !moves.isEmpty else { return schedule.occurrences(from: from, through: through, calendar: cal) }
-        // A payment planned outside the range can be moved into it.
-        let into = moves.filter { $0.to >= from && $0.to <= through }.map(\.from)
-        let lo = into.min().map { min(from, $0.adding(days: -ScheduleMove.shiftReach)) } ?? from
-        let hi = into.max().map { max(through, $0.adding(days: ScheduleMove.shiftReach)) } ?? through
+        // A payment planned outside the range can be moved into it: its scheduled date and the day off a weekend or
+        // holiday it would have gone on are both in reach, however long the days off.
+        let into = moves.filter { $0.to >= from && $0.to <= through }
+            .flatMap { [$0.from, cal.adjust($0.from, schedule.shift, schedule.calendar)] }
+        let lo = into.min().map { min(from, $0) } ?? from
+        let hi = into.max().map { max(through, $0) } ?? through
         func inRange(_ d: Day) -> Bool { d >= from && d <= through }
         return Self.applying(moves, to: schedule.occurrences(from: lo, through: hi, calendar: cal))
             .filter { inRange($0.actual) || (orPlanned && $0.planned.map(inRange) == true) }
     }
 
-    /// Puts each moved payment on its day, in date order. A date's moves take its last payments: a match takes the
-    /// first (`Settlements`), so a move stays with the payment still to come.
+    /// Puts each moved payment on its day, in date order. A move on a date with two payments of the item (twice a month
+    /// on the 30th and the last day, in a month of 30 days) is left out: it can't say which of them it is.
     static func applying(_ moves: [ScheduleMove], to os: [Occurrence]) -> [Occurrence] {
-        var tos: [Day: [Day]] = [:]
-        for m in moves { tos[m.from, default: []].append(m.to) }
+        var tos: [Day: Day] = [:]
+        for m in moves { tos[m.from] = m.to }
         let count = Dictionary(os.map { ($0.nominal, 1) }, uniquingKeysWith: +)
         return os.map { o in
-            guard let ts = tos[o.nominal] else { return o }
-            let k = o.turn - 1 - (count[o.nominal, default: 0] - ts.count)
-            guard ts.indices.contains(k), ts[k] != o.actual else { return o }
+            guard let to = tos[o.nominal], count[o.nominal] == 1, to != o.actual else { return o }
             var m = o
             m.planned = o.actual
-            m.actual = ts[k]
+            m.actual = to
             m.movedReason = "You moved this from \(o.actual.short)"
             return m
         }.sorted { ($0.actual, $0.nominal, $0.turn) < ($1.actual, $1.nominal, $1.turn) }
@@ -59,6 +59,8 @@ public enum MoveRefusal: Error, Hashable, Sendable {
     case noPayment
     /// It's already recorded, or skipped.
     case recorded, skipped
+    /// Its date has two payments of the item, so which one is meant can't be told.
+    case sharedDate
     /// Before today.
     case past
     /// On or before the item's previous payment, or on or after its next one.
@@ -71,6 +73,7 @@ public enum MoveRefusal: Error, Hashable, Sendable {
         case .noPayment: "There's no payment of it due that day."
         case .recorded: "That payment is already recorded."
         case .skipped: "That payment is skipped. Put it back first."
+        case .sharedDate: "That date has two payments of it, so neither can be moved."
         case .past: "A payment can't be moved to a day that's already gone."
         case .notAfter(let d): "It has to stay after the payment before it, on \(d.medium)."
         case .notBefore(let d): "It has to stay before the next payment, on \(d.medium)."
@@ -96,6 +99,8 @@ public struct MoveRange: Hashable, Sendable {
     public func earliest(today: Day) -> Day { max(today, previous?.adding(days: 1) ?? today) }
     /// To the day before the next payment.
     public var latest: Day { next?.adding(days: -1) ?? lastWithoutNext }
+    /// Whether there's any day it can go on now, other than its planned day: none when the next payment is today.
+    public func hasRoom(today: Day) -> Bool { earliest(today: today) <= latest }
     /// Whether `day` falls between the payments before and after it.
     func fits(_ day: Day) -> Bool { previous.map { day > $0 } ?? true && day <= latest }
 }
@@ -128,8 +133,8 @@ public extension AppData {
         let reach = 2 * r.schedule.periodDays + ScheduleMove.shiftReach
         let all = r.occurrences(from: nominal.adding(days: -reach), through: nominal.adding(days: reach), calendar: cal)
             .sorted { ($0.nominal, $0.turn) < ($1.nominal, $1.turn) }
-        // The date's last payment: the one a move takes.
-        guard let k = all.lastIndex(where: { $0.nominal == nominal }) else { return .failure(.noPayment) }
+        guard let k = all.firstIndex(where: { $0.nominal == nominal }) else { return .failure(.noPayment) }
+        if all.lastIndex(where: { $0.nominal == nominal }) != k { return .failure(.sharedDate) }
         let o = all[k], s = settlements
         if s.isMatched(r.id, o) { return .failure(.recorded) }
         if s.isSkipped(r.id, o) { return .failure(.skipped) }
@@ -155,7 +160,7 @@ public extension AppData {
         }
         guard let i = rules.firstIndex(where: { $0.id == id }) else { return .failure(.notMovable) }
         var moves = rules[i].moved ?? []
-        let mine = moves.lastIndex { $0.from == nominal }
+        let mine = moves.firstIndex { $0.from == nominal }
         if day == range.planned {
             if let mine { moves.remove(at: mine) }
         } else if let mine {

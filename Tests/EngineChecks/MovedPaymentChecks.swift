@@ -175,21 +175,21 @@ struct MovedPaymentChecks {
         }
     }
 
-    /// Two payments on one date (twice a month on the 30th and the last day, in April): with one recorded, a move takes the
-    /// one still to come.
+    /// Two payments on one date (twice a month on the 30th and the last day, in April): which one a move means can't be told,
+    /// so it's refused, and a move saved there before the dates changed is left out.
     func twoOnOneDate() {
-        var (d, chequing, hydro, _) = household()
-        d.rules[0].schedule = Schedule(.twiceMonthly(.day(30), .last), start: Day(2026, 1, 30))
+        var (d, _, hydro, _) = household()
         let apr30 = Day(2027, 4, 30), may3 = Day(2027, 5, 3), t = Day(2027, 4, 20)
         d.accounts[0].balanceDate = Day(2027, 4, 19)
-        Manual.record(Manual.Entry(kind: .spending, accountID: chequing, amount: 12_000, date: t, payee: "Hydro",
-                                   fulfils: .init(key: hydro, nominal: apr30)), in: &d, recordedAt: Self.at)
+        d.rules[0].schedule = Schedule(.monthly(.day(30)), start: Day(2026, 1, 30))
+        expect(move(&d, hydro, apr30, to: may3, today: t) == nil)
+        d.rules[0].schedule = Schedule(.twiceMonthly(.day(30), .last), start: Day(2026, 1, 30))
         func april(_ d: AppData) -> [String] {
             forecast(d, t).items.filter { $0.source == .rule(hydro) && $0.nominal == apr30 }.map { "\($0.date)" }
         }
-        expect(april(d) == ["2027-04-30"], "\(april(d))")
-        expect(move(&d, hydro, apr30, to: may3, today: t) == nil)
-        expect(april(d) == ["2027-05-03"], "\(april(d))")
+        expect(april(d) == ["2027-04-30", "2027-04-30"], "the saved move is left out: \(april(d))")
+        var copy = d
+        expect(move(&copy, hydro, apr30, to: Day(2027, 5, 4), today: t) == .sharedDate && copy == d)
     }
 
     /// New dates carry a move along to the payment in the same period, still going out on the day picked; one the new
