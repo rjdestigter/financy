@@ -94,7 +94,7 @@ public extension AppData {
     /// The median gap between the days this account was in an import, within `cycleDayRange`, once there are
     /// enough of them; otherwise the default.
     private func usualCycle(_ account: Account, calendar: Calendar) -> Int {
-        let days = Set(imports.filter { $0.problem == nil && $0.accountNames.contains(account.name) }
+        let days = Set(imports.filter { $0.problem == nil && $0.covers(account) }
             .map { Day.today($0.date, calendar: calendar) }).sorted()
         let gaps = zip(days, days.dropFirst()).map { $0.days(until: $1) }
         guard gaps.count >= AccountFreshness.gapsForOwnCycle, let middle = gaps.median else { return AccountFreshness.defaultCycleDays }

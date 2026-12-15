@@ -292,6 +292,7 @@ public enum Importer {
                 t.recordedAt = m.recordedAt
                 t.pairID = m.pairID
                 t.lines = m.lines
+                t.receiptID = m.receiptID
                 if !m.memo.isEmpty { t.memo = m.memo }
                 // A receipt matched to the typed-in entry moves to the statement's copy.
                 if let k = data.receipts?.firstIndex(where: { $0.transactionID == m.id }) { data.receipts![k].transactionID = t.id }
@@ -311,7 +312,7 @@ public enum Importer {
                     t.categoryID = m.categoryID ?? t.categoryID
                     t.pairID = m.pairID
                     // Its lines only still fit when they add up to what was actually paid.
-                    if t.lines == nil, let ls = m.lines, ls.reduce(0, { $0 + $1.amount }) == abs(t.amount) { t.lines = ls }
+                    if t.lines == nil, let ls = m.lines, ls.reduce(0, { $0 + $1.amount }) == abs(t.amount) { t.lines = ls; t.receiptID = m.receiptID }
                     if !m.memo.isEmpty { t.memo = m.memo }
                     if let k = data.receipts?.firstIndex(where: { $0.transactionID == m.id }) { data.receipts![k].transactionID = t.id }
                 }
@@ -360,7 +361,9 @@ public enum Importer {
                 }
             }
         }
-        record.accountNames = touched.compactMap { data.account($0)?.name }.sorted()
+        let recorded = touched.compactMap { data.account($0) }
+        record.accountNames = recorded.map(\.name).sorted()
+        record.accountIDs = recorded.map(\.id).sorted { $0.uuidString < $1.uuidString }
         if record.added == 0 && record.duplicates == 0 && !unknown.isEmpty {
             record.problem = "No account matched. Set an import key on the account (e.g. “cheq-0” or the card's last 4 digits)."
         }
