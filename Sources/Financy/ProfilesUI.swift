@@ -93,7 +93,7 @@ enum ProfileActions {
             panel.message = "This is your own data: keep it private. To share the app with people, export the demo profile instead."
         }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try DataFile(url: url).save(store.data); store.notify("Exported a copy to \(url.lastPathComponent).") }
+        do { try DataFile(url: url).save(store.savedData); store.notify("Exported a copy to \(url.lastPathComponent).") }
         catch { store.message = "Couldn't export: \(error.localizedDescription)" }
     }
 

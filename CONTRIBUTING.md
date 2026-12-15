@@ -93,9 +93,10 @@ anyway, and more as other runs finish. `CHECKS_JOBS=<n>` sets how many, whatever
 one that fails or throws.
 
 To add one, write a method on one of the check types (or a new file beside them), state what must hold with
-`expect(…)`, and add it to the `checks` list at the end of its file. A new check type gets a list of its own
-(`extension NewChecks: CheckList`) and a line in `checkLists` in `Tests/EngineChecks/main.swift`.
-`CheckListChecks.everyCheckIsListed` fails when a check is written but not listed. A check can use only
+`expect(…)`, and add it to the `checks` list at the end of its file. A new check type gets a list of its own, on a
+line written exactly `extension NewChecks: CheckList {`, and nothing else: the build finds that line and runs the type
+(`Tests/CheckListGen`), so `main.swift` doesn't change. `CheckListChecks.everyCheckIsListed` fails when a check is
+written but not listed, or a type named …Checks or …Tests isn't a `CheckList`. A check can use only
 `FinanceCore`'s public API, on a made-up household: `Tests/EngineChecks/Sample.swift`, the demo
 (`Demo.make(today:)`), or data built in the check. Checks run at the same time as each other, so one that writes
 files or opens a socket does it in a folder of its own, with a UUID in its name, as the others do.
@@ -116,22 +117,28 @@ one to three minutes, most of it the build. Skip the hook for one push with `git
 
 ### On GitHub
 
-GitHub runs two jobs (`.github/workflows/checks.yml`) on `main`, and on any branch when you start the workflow by
-hand from the Actions tab (Run workflow). Neither runs on pull requests: GitHub's Macs are often all busy, and the
-jobs were cancelled before they started about one run in five. The hook above does what the first one does. A third
-job, for Linux, runs only when you start the workflow by hand.
+GitHub runs the workflow `.github/workflows/checks.yml` on `main`, on pull requests, and on any branch when you start
+it by hand from the Actions tab (Run workflow). On pull requests only the three jobs on GitHub's Linux machines run,
+and only when the pull request changes something they build or read: GitHub's Macs are often all busy, and the Mac jobs were cancelled
+before they started about one run in five. The hook above does what the first Mac job does.
 
-- **Checks**: everything built in release mode with the toolchain the app is developed with, then the checks.
-- **Builds with Xcode 26**: `scripts/build-app.sh` with the previous Xcode. Its compiler gives up on long chained
-  expressions the newer one gets through ("unable to type-check this expression in reasonable time"). When it
-  does, split the expression into steps with the types written out.
-- **Checks on Linux**, by hand only: `FinanceCore` and the checks, built and run in the official Swift image of the
-  same version. It shows whether the engine is still able to run off the Mac, as a helper program for a version of the app on Windows or Linux.
+- **Checks**, on a Mac, not on pull requests: everything built in release mode with the toolchain the app is
+  developed with, then the checks.
+- **Builds with Xcode 26**, on a Mac, not on pull requests: `scripts/build-app.sh` with the previous Xcode. Its
+  compiler gives up on long chained expressions the newer one gets through ("unable to type-check this expression in
+  reasonable time"). When it does, split the expression into steps with the types written out.
+- **Checks on Linux**: `FinanceCore` and the checks, built and run in the official Swift image of the same version.
+  It shows whether the engine is still able to run off the Mac, as a helper program for a version of the app on
+  Windows or Linux.
   Only the engine and the checks are built there: the app (SwiftUI and AppKit) and the connector are Mac-only. Off
   the Mac the engine keeps the Wealthsimple sign-in in memory instead of the Keychain, deletes a removed profile's
   folder instead of moving it to the Trash, and uses Glibc for the assistant socket. Anything Apple-only in
   `FinanceCore` (Security, Darwin, `FileManager.trashItem`) goes behind `#if canImport(…)`, with the Mac's
   behaviour kept as it is.
+- **Checks on Android**: the same, built with the Swift SDK for Android and run on an Android emulator
+  (`scripts/android-checks.sh`).
+- **Android app**: the phone app in `android/`, built, with its unit tests and its Compose tests on an emulator
+  ([docs/android.md](docs/android.md)).
 
 A job that shows as cancelled with no steps never got a machine from GitHub. Re-run it; there's nothing to fix.
 
