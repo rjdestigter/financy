@@ -23,17 +23,21 @@ struct StatementsList: View {
     }
 
     func row(_ f: AccountFreshness) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(store.accountName(f.accountID)).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
-            Spacer(minLength: 8)
-            if f.isLate { LateDot() }
-            Text(f.phrase(today: store.today))
-                .font(Typo.secondary).monospacedDigit().lineLimit(1).fixedSize()
-                .foregroundStyle(f.isLate ? Palette.warn : f.through == nil ? Palette.faint : Palette.mute)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(store.accountName(f.accountID)).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
+                Spacer(minLength: 8)
+                if f.isLate { LateDot() }
+                Text(f.phrase(today: store.today))
+                    .font(Typo.secondary).monospacedDigit().lineLimit(1).fixedSize()
+                    .foregroundStyle(f.isLate ? Palette.warn : f.through == nil ? Palette.faint : Palette.mute)
+            }
+            .help(f.isLate ? lateHelp(f) : "")
+            .accessibilityElement(children: .combine)
+            // Out of date: one click to the bank's download page, or a way to add it.
+            if f.isLate, let a = store.data.account(f.accountID) { DownloadPageButton(account: a) }
         }
         .padding(.vertical, 8)
-        .help(f.isLate ? lateHelp(f) : "")
-        .accessibilityElement(children: .combine)
     }
 
     func lateHelp(_ f: AccountFreshness) -> String {
@@ -80,5 +84,123 @@ struct LateHeadlineNote: View {
             return "This may be off: \(names[0]) only has statements up to \(day)."
         }
         return "This may be off: \(names.formatted(.list(type: .and))) are missing recent statements."
+    }
+}
+
+/// Which account the "Add the download page" sheet is for.
+struct DownloadPageRequest: Identifiable { let id: UUID }
+
+/// On an out-of-date account: "Download from example.com", which opens the account's saved page in the browser, or
+/// "Add the download page…" when it has none.
+struct DownloadPageButton: View {
+    @Environment(Store.self) private var store
+    var account: Account
+
+    var body: some View {
+        if let site = account.downloadSite {
+            LinkButton(title: "Download from \(site)", systemImage: "arrow.up.forward.square") { store.openDownloadPage(account.id) }
+                .help("Opens \(account.downloadURL?.absoluteString ?? site) in your browser")
+        } else {
+            LinkButton(title: "Add the download page…") { store.downloadPageFor = DownloadPageRequest(id: account.id) }
+                .help("The page at your bank where you download \(account.name)'s statements")
+        }
+    }
+}
+
+/// The same two choices in an account's menu, with a way to change a page that's set.
+struct DownloadPageMenuItems: View {
+    @Environment(Store.self) private var store
+    var account: Account
+
+    var body: some View {
+        if let site = account.downloadSite {
+            Button("Download from \(site)") { store.openDownloadPage(account.id) }
+            Button("Change the download page…") { store.downloadPageFor = DownloadPageRequest(id: account.id) }
+        } else {
+            Button("Add the download page…") { store.downloadPageFor = DownloadPageRequest(id: account.id) }
+        }
+    }
+}
+
+/// Asks for the page at the person's bank where an account's statements are downloaded. Only https links are kept.
+struct DownloadPageSheet: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var accountID: UUID
+    private let textState: State<String>
+    private var text: String { get { textState.wrappedValue } nonmutating set { textState.wrappedValue = newValue } }
+
+    init(accountID: UUID, current: String?) {
+        self.accountID = accountID
+        textState = State(initialValue: current ?? "")
+    }
+
+    var body: some View {
+        let name = store.accountName(accountID)
+        let typed = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let checked = Account.checkDownloadPage(text)
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Download page for \(name)").font(Typo.section).foregroundStyle(Palette.ink)
+                Text("Paste the address of the page at your bank where you download \(name)'s statements. When they're out "
+                     + "of date, one click opens it.")
+                    .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+            }
+            Field(label: "Page", hint: typed ? DownloadPageField.problem(checked) : nil) {
+                Input(placeholder: "https://", text: textState.projectedValue)
+            }
+            Text("Financy only opens this page in your browser. It never signs in or downloads anything itself.")
+                .font(Typo.label).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save") {
+                    guard case .success(let url) = checked else { return }
+                    store.setDownloadPage(accountID, to: url)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+                .disabled((try? checked.get()) == nil)
+            }
+        }
+        .padding(28)
+        .frame(width: 440)
+        .background(Palette.bg)
+        .controlSize(.large)
+    }
+}
+
+/// Settings › Accounts: the account's download page, kept as soon as what's typed is an https link, cleared when emptied.
+struct DownloadPageField: View {
+    @Environment(Store.self) private var store
+    var account: Account
+    private let textState: State<String>
+    private var text: String { get { textState.wrappedValue } nonmutating set { textState.wrappedValue = newValue } }
+
+    init(account: Account) {
+        self.account = account
+        textState = State(initialValue: account.downloadPage ?? "")
+    }
+
+    var body: some View {
+        let typed = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        Field(label: "Download page", hint: typed ? DownloadPageField.problem(Account.checkDownloadPage(text))
+                ?? "Opened in your browser when its statements are out of date. Financy never signs in or downloads anything."
+                : "The page at your bank where you download its statements, starting with https://") {
+            Input(placeholder: "https://", text: Binding(get: { text }, set: { new in
+                text = new
+                if new.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    store.setDownloadPage(account.id, to: nil)
+                } else if let url = Account.downloadURL(from: new) {
+                    store.setDownloadPage(account.id, to: url)
+                }
+            }))
+        }
+    }
+
+    /// What's wrong with the typed page, or nil when it will be kept.
+    static func problem(_ checked: Result<URL, Account.DownloadPageProblem>) -> String? {
+        if case .failure(let p) = checked { return p.message }
+        return nil
     }
 }

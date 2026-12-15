@@ -125,6 +125,9 @@ struct RootView: View {
             BalanceSheet(accountID: r.id, current: a.map { store.currentBalance($0) } ?? 0,
                          isDebt: a?.kind.isDebt ?? false)
         }
+        .sheet(item: $store.downloadPageFor) { r in
+            DownloadPageSheet(accountID: r.id, current: store.data.account(r.id)?.downloadPage)
+        }
     }
 }
 
@@ -311,6 +314,10 @@ struct AccountRow: View {
             Button("Update balance…") { store.balanceFor = BalanceRequest(id: account.id) }
             if account.kind != .mortgage {
                 Button("Record a transaction…") { store.newEntry(account: account.id) }
+            }
+            if fresh?.state == .statements || fresh?.state == .noStatements {
+                Divider()
+                DownloadPageMenuItems(account: account)
             }
         }
         .help((owed ? "\(account.name): \(Money.format(-bal)) owed" : "\(account.name): \(Money.format(bal))")
