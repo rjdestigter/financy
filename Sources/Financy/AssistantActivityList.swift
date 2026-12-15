@@ -22,7 +22,7 @@ struct AssistantActivityList: View {
             if all.isEmpty {
                 Text("No assistant has used Financy yet.").font(Typo.secondary).foregroundStyle(Palette.ink)
             } else {
-                ForEach(Self.days(shown), id: \.title) { day in
+                ForEach(Self.days(shown), id: \.day) { day in
                     Text(day.title).font(Typo.label).foregroundStyle(Palette.faint).padding(.top, 4)
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(day.entries.enumerated()), id: \.element.id) { i, e in
@@ -46,13 +46,17 @@ struct AssistantActivityList: View {
         }
     }
 
-    /// Entries, newest first, under "Today", "Yesterday" or the date.
-    static func days(_ entries: [AssistantActivity], calendar: Calendar = .current) -> [(title: String, entries: [AssistantActivity])] {
-        var out: [(title: String, entries: [AssistantActivity])] = []
+    /// Entries, newest first, under "Today", "Yesterday" or the date, with the year when it isn't this year.
+    static func days(_ entries: [AssistantActivity], calendar: Calendar = .current, now: Date = Date())
+        -> [(day: Date, title: String, entries: [AssistantActivity])] {
+        var out: [(day: Date, title: String, entries: [AssistantActivity])] = []
         for e in entries {
-            let title = calendar.isDateInToday(e.at) ? "Today"
-                : calendar.isDateInYesterday(e.at) ? "Yesterday" : e.at.formatted(.dateTime.month(.abbreviated).day())
-            if out.last?.title == title { out[out.count - 1].entries.append(e) } else { out.append((title, [e])) }
+            let day = calendar.startOfDay(for: e.at)
+            if out.last?.day == day { out[out.count - 1].entries.append(e); continue }
+            let thisYear = calendar.isDate(e.at, equalTo: now, toGranularity: .year)
+            let title = calendar.isDateInToday(e.at) ? "Today" : calendar.isDateInYesterday(e.at) ? "Yesterday"
+                : e.at.formatted(thisYear ? .dateTime.month(.abbreviated).day() : .dateTime.month(.abbreviated).day().year())
+            out.append((day, title, [e]))
         }
         return out
     }
