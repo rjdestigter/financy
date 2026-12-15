@@ -14,7 +14,7 @@ This page is the contract. `Tests/EngineChecks/MobileChecks.swift` checks every 
 ## The C functions
 
 Text is UTF-8 and NUL-terminated. Every string a function returns is the caller's, given back with `financy_free`;
-bytes are given back with `financy_free_bytes`. Kotlin calls them through a small JNI shim (issue #427).
+bytes are given back with `financy_free_bytes`. Kotlin calls them through a small JNI shim (`android/app/src/main/c/financy_jni.c`).
 
 | Function | What it does |
 |---|---|
@@ -147,4 +147,33 @@ the same item on copies that have drifted apart is what it prevents. Until then 
 ## Building
 
 `FinanceMobile` builds wherever `FinanceCore` does: on the Mac (the checks use it) and on Linux (the `linux` job in
-`checks.yml` builds the checks, and with them the bridge). It uses Foundation only. The Android build is issue #425.
+`checks.yml` builds the checks, and with them the bridge). It uses Foundation only. The `FinanceMobile` product is a
+dynamic library: on Android it's `libFinanceMobile.so`, with the Swift runtime linked in.
+
+## The phone app
+
+`android/` is the app: Kotlin, Jetpack Compose and Material 3, for phones running Android 9 (API 28) or later.
+
+- **Native libraries.** The Gradle task `buildFinanceLibs` runs `scripts/android-libs.sh`, which builds
+  `libFinanceMobile.so` with the Swift SDK for Android, the JNI shim with the NDK's clang, and copies the NDK's
+  `libc++_shared.so` beside them, for arm64-v8a and x86_64. It needs `ANDROID_NDK_HOME`, and `SWIFT_ANDROID` when the
+  `swift` on the path isn't the one the Swift SDK for Android is installed for. `-Pfinancy.jniLibs=<dir>` takes them
+  ready-built instead (CI builds them in the Swift image).
+- **The file.** "Open your file" picks it with the Storage Access Framework, so it can be in Google Drive, and keeps
+  the permission: the app opens it again next time. Opening never writes to it. A change is saved by the Mac's rule
+  (`DataFile.save`): the file is read again right before the write, and if it isn't what was last read or written,
+  it's left alone. What was to be saved is kept in the app's own storage, the newer file is opened, and "Save the copy"
+  puts it beside the file (`finances (copy 2026-12-07 09.05).json`). Before each write the file as it was is kept in
+  the app's storage, as the Mac keeps `finances.backup.json`. `SharedFile` is the rule; `SharedFileTest` checks it.
+- **"Try with a made-up household"** opens the demo household (`financy_demo`). It's never saved.
+
+Building and testing, with JDK 17 and the Android SDK (`ANDROID_HOME`):
+
+```bash
+cd android
+./gradlew :app:testDebugUnitTest            # the save rule, on the computer
+./gradlew :app:assembleDebug                # the APK, native libraries included
+./gradlew :app:connectedDebugAndroidTest    # the Compose tests, on a running emulator or phone
+```
+
+The "Android app" job in `checks.yml` does all three when the workflow is started by hand.

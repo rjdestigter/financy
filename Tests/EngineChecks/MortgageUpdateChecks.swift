@@ -421,6 +421,126 @@ struct MortgageUpdateChecks {
             expect(d.setMortgageBalance(owed, known: held) == held, "\(held) is its own payment day")
         }
     }
+
+    // MARK: - One-time extra payments
+
+    func extra(_ d: AppData, _ name: String) -> ExtraPaymentPlan? { d.mortgage!.extras.first { $0.name == name } }
+    func extraRows(_ d: AppData) -> [MortgageRow] {
+        MortgageEngine.project(d.mortgage!, calendar: BusinessCalendar(years: 2026...2060, settings: d.settings)).rows.filter { $0.kind == .extra }
+    }
+
+    /// A one-time extra of $1,500.00 today, Thu 10 Dec, without a name: named by its day, and a second one that day gets
+    /// a number rather than changing the first. With a name, it's called that. Each is on the forecast, from chequing
+    /// to the mortgage, and the payoff takes the whole amount off what's owed (invariant: payment = principal).
+    func oneTimeToday() throws {
+        var d = allowed()
+        _ = try call(&d, ["extra": ["amount": 1_500.0, "frequency": "once", "startDate": "2026-12-10"]])
+        let first = extra(d, "Extra payment, Dec 10, 2026")
+        expect(first?.amount == .fixed(150_000) && first?.schedule.recurrence == .once(today) && first?.enabled == true
+               && first?.matchText == ExtraPaymentPlan.usualMatchText, "\(d.mortgage!.extras.map(\.name))")
+        _ = try call(&d, ["extra": ["amount": 500.0, "frequency": "once", "startDate": "2026-12-10"]])
+        expect(first == extra(d, "Extra payment, Dec 10, 2026") && extra(d, "Extra payment, Dec 10, 2026 (2)")?.amount == .fixed(50_000),
+               "\(d.mortgage!.extras.map(\.name))")
+        _ = try call(&d, ["extra": ["name": "Bonus", "amount": 250.0, "frequency": "once", "startDate": "2026-12-10"]])
+        expect(extra(d, "Bonus")?.schedule.recurrence == .once(today), "\(d.mortgage!.extras.map(\.name))")
+
+        // Chequing's balance is as of today, so today's payments show as in it, as any extra's would.
+        let p = ProjectionEngine.project(d, today: today, months: 1)
+        let due = (p.items + p.inBalance).filter {
+            if case .mortgageExtra = $0.source { $0.date == today } else { false }
+        }
+        expect(due.map(\.amount).sorted() == [-150_000, -50_000, -25_000] && due.allSatisfy {
+            $0.accountID == d.mortgage!.payFromAccountID && $0.toAccountID == d.mortgage!.accountID
+        }, "\(due.map { "\($0.date) \($0.amount)" })")
+        let rows = extraRows(d).filter { $0.date == today }
+        expect(rows.map(\.payment).sorted() == [25_000, 50_000, 150_000] && rows.allSatisfy { $0.principal == $0.payment && $0.interest == 0 },
+               "\(rows.map { "\($0.payment) \($0.principal)" })")
+    }
+
+    /// A one-time extra the bank took today matches the payment when the statement comes in.
+    func oneTimeMatchesTheBank() throws {
+        var d = allowed()
+        _ = try call(&d, ["extra": ["amount": 1_500.0, "frequency": "once", "startDate": "2026-12-10"]])
+        let plan = extra(d, "Extra payment, Dec 10, 2026")!
+        var row = ParsedRow(accountText: "Chequing", date: today, description: "MTG PREPAYMENT", amount: -150_000, balance: nil)
+        row.accountID = d.mortgage!.payFromAccountID
+        _ = Importer.apply([row], fileName: "dec.csv", to: &d, today: today)
+        let t = d.transactions.first { $0.date == today && $0.amount == -150_000 }
+        expect(t?.ruleID == plan.id && t?.fulfills == today, "\(String(describing: t))")
+    }
+
+    /// Earlier days: on Mon 7 Dec, after the balance's day (the 1st), it comes off what's owed; on 20 Nov, before it,
+    /// the balance already counts it, so the payoff stays the same, and the answer says so.
+    func oneTimeInThePast() throws {
+        var d = allowed()
+        func seen(_ d: AppData) -> [String] { extraRows(d).map { "\($0.date) \($0.principal)" } }
+        let before = seen(d)
+        let r = try call(&d, ["extra": ["amount": 1_000.0, "frequency": "once", "startDate": "2026-11-20"]])
+        expect(extra(d, "Extra payment, Nov 20, 2026")?.schedule.recurrence == .once(Day(2026, 11, 20)) && seen(d) == before
+               && r.text.contains("already counts it"), r.text)
+        let r2 = try call(&d, ["extra": ["amount": 1_000.0, "frequency": "once", "startDate": "2026-12-07"]])
+        let dec7 = extraRows(d).filter { $0.date == Day(2026, 12, 7) }
+        expect(dec7.map(\.principal) == [100_000] && !r2.text.contains("already counts it"), "\(dec7.map(\.principal)) \(r2.text)")
+    }
+
+    /// What the answer and the banner say for a new one-time extra, a new repeating one, and a change with others.
+    func oneTimeWording() throws {
+        var d = allowed()
+        let r = try call(&d, ["extra": ["amount": 1_500.0, "frequency": "once", "startDate": "2026-12-10"]])
+        expect(r.text == "Added a one-time extra payment of $1,500.00 on Thu Dec 10, 2026, straight to principal, called “Extra payment, Dec 10, 2026”."
+               + " The Mortgage screen and the forecast go by it now.", r.text)
+        expect(r.banner == "added a one-time extra payment of $1,500.00 on Thu Dec 10, 2026, straight to principal, called “Extra payment, Dec 10, 2026”.",
+               r.banner ?? "no banner")
+        let monthly = try call(&d, ["extra": ["name": "Monthly top-up", "amount": 200.0, "startDate": "2027-01-15"]])
+        expect(monthly.text.hasPrefix("Added an extra payment of $200.00 monthly from Fri Jan 15, 2027, straight to principal"), monthly.text)
+        let both = try call(&d, ["termName": "5-year fixed, renewed", "extra": ["amount": 100.0, "frequency": "once", "startDate": "2027-02-01"]])
+        expect(both.text.hasPrefix("Changed the mortgage: term “5-year fixed, renewed”, added a one-time extra payment of $100.00"), both.text)
+        // Sun Dec 20 is paid Fri Dec 18; with the balance as of the 18th, it already counts it (Copilot on #455).
+        var later = allowed()
+        later.mortgage!.balanceDate = Day(2026, 12, 18)
+        let sunday = try call(&later, ["extra": ["amount": 100.0, "frequency": "once", "startDate": "2026-12-20"]])
+        expect(sunday.text.hasPrefix("Added a one-time extra payment of $100.00 on Fri Dec 18, 2026 (the business day before Sun Dec 20),")
+               && sunday.text.contains("called “Extra payment, Dec 20, 2026”; the balance, as of Dec 18, 2026, already counts it"), sunday.text)
+        // Days off from Dec 15 to 23: a one-time Dec 23 is paid Mon Dec 14, more than a week before (Copilot on #455).
+        var off = allowed()
+        off.settings.extraDaysOff = (15...23).map { Day(2026, 12, $0) }
+        off.mortgage!.balanceDate = Day(2026, 12, 14)
+        let long = try call(&off, ["extra": ["amount": 100.0, "frequency": "once", "startDate": "2026-12-23"]])
+        expect(long.text.contains("on Mon Dec 14, 2026 (the business day before Wed Dec 23)") && long.text.contains("already counts it"), long.text)
+        let unnamed = refusal(d, ["extra": ["amount": 100.0, "frequency": "monthly"]]) ?? "went through"
+        expect(unnamed.contains("needs a `name`, unless it's a one-time extra payment"), unnamed)
+    }
+
+    /// The tool listing says plainly that `extra` takes a one-time payment.
+    func listingSaysOneTime() {
+        let tool = AssistantTools.list.first { $0["name"] as? String == "update_mortgage" }!
+        let schema = tool["inputSchema"] as! [String: Any]
+        let extra = (schema["properties"] as! [String: Any])["extra"] as! [String: Any]
+        let fields = extra["properties"] as! [String: Any]
+        expect((tool["description"] as! String).contains("one-time extra payment") && (extra["description"] as! String).contains("one-time")
+               && ((fields["frequency"] as! [String: Any])["description"] as! String).contains("\"once\" for a one-time")
+               && extra["required"] == nil, "\(tool["description"]!)")
+    }
+
+    /// get_finance_context lists the extras by name, with how often and when, and no amounts: the demo's yearly lump sum
+    /// (next on Fri 18 Dec, as the 20th is a Sunday) and a one-time one just added.
+    func contextListsExtras() throws {
+        var d = allowed()
+        _ = try call(&d, ["extra": ["amount": 1_500.0, "frequency": "once", "startDate": "2026-12-10"]])
+        let text = try d.runAssistantTool("get_finance_context", [:], today: today, documents: nil).text
+        let json = try JSONSerialization.jsonObject(with: Data(text.utf8)) as! [String: Any]
+        let extras = (json["mortgage"] as? [String: Any])?["extraPayments"] as? [[String: Any]] ?? []
+        let lump = extras.first { $0["name"] as? String == "Year-end lump sum" }
+        let once = extras.first { $0["name"] as? String == "Extra payment, Dec 10, 2026" }
+        expect(lump?["frequency"] as? String == "yearly" && lump?["nextDue"] as? String == "2026-12-18" && lump?["enabled"] as? Bool == true
+               && once?["frequency"] as? String == "once" && once?["date"] as? String == "2026-12-10"
+               && extras.allSatisfy { $0["amount"] == nil }, "\(extras)")
+        var none = d
+        none.mortgage = nil
+        let plain = try none.runAssistantTool("get_finance_context", [:], today: today, documents: nil).text
+        let without = try JSONSerialization.jsonObject(with: Data(plain.utf8)) as! [String: Any]
+        expect(without["mortgage"] == nil, "no mortgage, no list")
+    }
 }
 
 extension MortgageUpdateChecks: CheckList {
@@ -450,6 +570,12 @@ extension MortgageUpdateChecks: CheckList {
             ("heldOnAnExtraPaysTheInterestSinceTheRegular", { MortgageUpdateChecks().heldOnAnExtraPaysTheInterestSinceTheRegular() }),
             ("heldInterestEdges", { MortgageUpdateChecks().heldInterestEdges() }),
             ("heldInterestInvariant", { MortgageUpdateChecks().heldInterestInvariant() }),
+            ("oneTimeToday", { try MortgageUpdateChecks().oneTimeToday() }),
+            ("oneTimeMatchesTheBank", { try MortgageUpdateChecks().oneTimeMatchesTheBank() }),
+            ("oneTimeInThePast", { try MortgageUpdateChecks().oneTimeInThePast() }),
+            ("oneTimeWording", { try MortgageUpdateChecks().oneTimeWording() }),
+            ("listingSaysOneTime", { MortgageUpdateChecks().listingSaysOneTime() }),
+            ("contextListsExtras", { try MortgageUpdateChecks().contextListsExtras() }),
         ]
     }
 }
