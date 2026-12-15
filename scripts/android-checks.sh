@@ -13,7 +13,10 @@ SWIFT_SDK_URL=https://download.swift.org/swift-6.4.3-release/android-sdk/swift-6
 SWIFT_SDK_CHECKSUM=a78839edf4ec161e03b9f1e22a0ef94e565ece3f3ce5c03e3c79246c6b71f0a9
 SWIFT_SDK=swift-6.4.3-RELEASE_android
 TRIPLE=x86_64-unknown-linux-android28
-BUILD=(swift build -c release --product EngineChecks --swift-sdk "$SWIFT_SDK" --triple "$TRIPLE" --static-swift-stdlib)
+BUILD=(swift build -c release --product EngineChecks --swift-sdk "$SWIFT_SDK" --triple "$TRIPLE")
+# The Swift runtime linked in, so only the NDK's libc++ goes beside the checks. The SDK's static libcurl (for
+# FoundationNetworking) leaves out the OpenSSL and zlib it needs, so they're named here.
+STATIC=(--static-swift-stdlib -Xlinker -lssl -Xlinker -lcrypto -Xlinker -lz)
 
 build() {
   cd "$DEVICE_ROOT"
@@ -22,10 +25,20 @@ build() {
   # Older bundles link the NDK in with a script of their own; newer ones read ANDROID_NDK_HOME.
   setup=$(find "$HOME/.swiftpm" "$HOME/.config/swiftpm" -name setup-android-sdk.sh 2>/dev/null | head -1 || true)
   if [[ -n "$setup" ]]; then "$setup"; fi
-  "${BUILD[@]}"
-  bin="$("${BUILD[@]}" --show-bin-path)/EngineChecks"
+  rm -rf .build/android-libs
+  if "${BUILD[@]}" "${STATIC[@]}"; then
+    bin="$("${BUILD[@]}" "${STATIC[@]}" --show-bin-path)/EngineChecks"
+  else
+    # Linked against the SDK's shared runtime instead: those libraries go beside the checks on the device.
+    echo "The static link failed: linking the Swift runtime as shared libraries instead."
+    "${BUILD[@]}"
+    bin="$("${BUILD[@]}" --show-bin-path)/EngineChecks"
+    mkdir -p .build/android-libs
+    find "$HOME/.swiftpm/swift-sdks/$SWIFT_SDK.artifactbundle" -path '*x86_64*' -name '*.so*' ! -path '*/ndk-sysroot/*' \
+      -exec cp -L {} .build/android-libs/ \;
+    ls .build/android-libs
+  fi
   cp "$bin" .build/EngineChecks-android
-  file .build/EngineChecks-android 2>/dev/null || true
   # The container builds as root; the runner's user pushes the result.
   chmod -R a+rX .build
 }
@@ -38,6 +51,7 @@ run() {
   adb shell -T "cd $DEVICE_ROOT && tar xf /data/local/tmp/tree.tar && rm /data/local/tmp/tree.tar"
   adb push .build/EngineChecks-android "$DEVICE_ROOT/EngineChecks"
   adb push "$libcxx" /data/local/tmp/libc++_shared.so
+  if [[ -d .build/android-libs ]]; then adb push .build/android-libs/. /data/local/tmp/; fi
   adb shell -T "getprop ro.build.version.release; getprop ro.product.cpu.abi"
   # One process: the checks' own workers are a Mac and Linux speed-up, not part of what's checked here.
   adb shell -T "cd $DEVICE_ROOT && chmod 755 EngineChecks && TMPDIR=$DEVICE_ROOT/.tmp HOME=$DEVICE_ROOT/.home \
