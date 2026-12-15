@@ -8,8 +8,6 @@ extension ExtraPaymentPlan {
     public static let usualMatchText = ["phone req", "mortgage", "mtg", "princ"]
     /// The day of the month a new schedule is paid on, until the person says otherwise.
     public static let usualDay = 15
-    /// How many days a payment can move earlier for a weekend and a holiday run together.
-    static let moveDays = 7
 }
 
 extension MortgageConfig {

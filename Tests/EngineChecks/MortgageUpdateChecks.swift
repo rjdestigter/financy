@@ -501,6 +501,12 @@ struct MortgageUpdateChecks {
         let sunday = try call(&later, ["extra": ["amount": 100.0, "frequency": "once", "startDate": "2026-12-20"]])
         expect(sunday.text.hasPrefix("Added a one-time extra payment of $100.00 on Fri Dec 18, 2026 (the business day before Sun Dec 20),")
                && sunday.text.contains("called “Extra payment, Dec 20, 2026”; the balance, as of Dec 18, 2026, already counts it"), sunday.text)
+        // Days off from Dec 15 to 23: a one-time Dec 23 is paid Mon Dec 14, more than a week before (Copilot on #455).
+        var off = allowed()
+        off.settings.extraDaysOff = (15...23).map { Day(2026, 12, $0) }
+        off.mortgage!.balanceDate = Day(2026, 12, 14)
+        let long = try call(&off, ["extra": ["amount": 100.0, "frequency": "once", "startDate": "2026-12-23"]])
+        expect(long.text.contains("on Mon Dec 14, 2026 (the business day before Wed Dec 23)") && long.text.contains("already counts it"), long.text)
         let unnamed = refusal(d, ["extra": ["amount": 100.0, "frequency": "monthly"]]) ?? "went through"
         expect(unnamed.contains("needs a `name`, unless it's a one-time extra payment"), unnamed)
     }

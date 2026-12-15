@@ -238,9 +238,8 @@ extension AppData {
 
     /// The day a schedule's first payment is made, moved for a weekend or holiday as the forecast moves it.
     private func firstPaidDay(_ s: Schedule) -> Day {
-        let calendar = BusinessCalendar(years: (s.start.year - 1)...(s.start.year + 1), settings: settings)
-        let first = s.occurrences(from: s.start.adding(days: -ExtraPaymentPlan.moveDays), through: s.start.adding(months: 1), calendar: calendar).first
-        return first?.actual ?? s.start
+        let day = s.placedOn
+        return BusinessCalendar(years: (day.year - 1)...(day.year + 1), settings: settings).adjust(day, s.shift, s.calendar)
     }
 
     /// The day a new extra payment is made when none is given: the usual day of next month.
