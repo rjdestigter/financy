@@ -139,6 +139,7 @@ private fun HouseholdScreen(model: HouseholdModel, household: Household, onClose
                     cashFlowAccount = it
                     tab = Tab.CashFlow
                 })
+                Tab.ComingUp -> ComingUpScreen(household)
                 Tab.CashFlow -> CashFlowScreen(model, household, cashFlowAccount) { cashFlowAccount = it }
                 Tab.Budget -> BudgetScreen(household.session, model::change)
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
