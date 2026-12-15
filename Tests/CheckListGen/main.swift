@@ -10,10 +10,13 @@ guard let output = arguments.first else {
 var names: [String] = [], unread: [String] = []
 for path in arguments.dropFirst() {
     let text = try String(contentsOfFile: path, encoding: .utf8)
-    for line in text.split(separator: "\n") {
-        if let m = line.firstMatch(of: /^extension (\w+): CheckList \{$/) {
+    var inComment = false, inString = false
+    for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        guard let code = code(of: line, inComment: &inComment, inString: &inString) else { continue }
+        if let m = code.firstMatch(of: /^extension (\w+): CheckList \{$/) {
             names.append(String(m.1))
-        } else if line.contains(/^\s*(?:\w+\s+)*(?:struct|class|enum|actor|extension)\s+\w+\s*:[^{]*\bCheckList\b/) {
+        } else if code.contains(/(?:^|[:,])\s*CheckList\s*(?:\{|,|where\b|$)/) {
+            // As a conformance, or the end of one split over lines: anything but the one form would be missed.
             unread.append("\(path): \(line)")
         }
     }
@@ -33,3 +36,29 @@ let swift = """
     """
 let url = URL(fileURLWithPath: output)
 if (try? String(contentsOf: url, encoding: .utf8)) != swift { try swift.write(to: url, atomically: true, encoding: .utf8) }
+
+/// The part of `line` that's code, leaving out comments and multi-line strings, which `inComment` and `inString`
+/// carry from one line to the next; nil when there's none.
+func code(of line: Substring, inComment: inout Bool, inString: inout Bool) -> Substring? {
+    var rest = line
+    if inComment {
+        guard let end = rest.firstRange(of: "*/") else { return nil }
+        inComment = false
+        rest = rest[end.upperBound...]
+    }
+    if inString {
+        guard let end = rest.firstRange(of: "\"\"\"") else { return nil }
+        inString = false
+        rest = rest[end.upperBound...]
+    }
+    if let comment = rest.firstRange(of: "//") { rest = rest[..<comment.lowerBound] }
+    if let open = rest.firstRange(of: "/*") {
+        if rest[open.upperBound...].firstRange(of: "*/") == nil { inComment = true }
+        rest = rest[..<open.lowerBound]
+    }
+    if let open = rest.firstRange(of: "\"\"\""), rest[open.upperBound...].firstRange(of: "\"\"\"") == nil {
+        inString = true
+        rest = rest[..<open.lowerBound]
+    }
+    return rest
+}
