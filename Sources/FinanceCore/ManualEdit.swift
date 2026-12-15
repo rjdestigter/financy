@@ -72,6 +72,7 @@ extension Manual {
         data.transactions[i].categoryID = e.categoryID
         data.transactions[i].lines = e.kind == .transfer || e.lines.isEmpty ? nil : e.lines
         data.transactions[i].needsReview = !data.transactions[i].isFiled
+        data.transactions[i].markReviewed()
     }
 
     /// The category to record. The sheet doesn't show one for a transfer, so a transfer keeps the one it was opened

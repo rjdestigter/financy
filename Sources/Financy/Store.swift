@@ -252,8 +252,9 @@ final class Store {
     @ObservationIgnored private let file: DataFile
     /// Why the data file wasn't read, when it wasn't: the app then shows only that (`RefusedFileView`), saves nothing
     /// to the file (`DataFile` refuses it too), and doesn't start the Inbox, the Wealthsimple sync or recording due
-    /// items. An assistant's tool calls are answered with the reason.
-    let refusal: DataFileRefusal?
+    /// items. An assistant's tool calls are answered with the reason. Set later too, when the file is opened again and
+    /// someone else left it in a state this app can't read.
+    private(set) var refusal: DataFileRefusal?
     /// The app's screens are away: the first-run setup or the refused file is shown in their place.
     var screensAway: Bool { settingUp || refusal != nil }
     @ObservationIgnored private var socket: Int32?
@@ -261,6 +262,10 @@ final class Store {
     @ObservationIgnored private var inboxHandled: Set<String> = []
     @ObservationIgnored var documents: BillDocuments { BillDocuments(dataFile: file.url) }
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    /// A change here that isn't in the file yet: the file isn't opened again on its own while there is one.
+    @ObservationIgnored private var unsaved = false
+    /// The data is being set from the file, so there's nothing to save.
+    @ObservationIgnored private var openingFile = false
 
     /// For trying the app out: FINANCES_DATA points at another data file and FINANCES_TODAY (yyyy-mm-dd) sets the date.
     static let testFile: URL? = ProcessInfo.processInfo.environment["FINANCES_DATA"].map { URL(fileURLWithPath: $0) }
@@ -278,14 +283,13 @@ final class Store {
         self.today = today
         var loaded: AppData
         var refusal: DataFileRefusal?
-        if file.exists {
-            do { loaded = try file.load() }
-            catch {
-                // Nothing of it is shown or kept: the app says why and saves nothing (`RefusedFileView`).
-                loaded = Store.startingData(profile, today: today)
-                refusal = error as? DataFileRefusal ?? .unreadable(detail: error.localizedDescription)
-            }
-        } else {
+        // Read even when there's no file, so a file made somewhere else before the first save isn't saved over.
+        do { loaded = try file.load() } catch let refused as DataFileRefusal {
+            // Nothing of it is shown or kept: the app says why and saves nothing (`RefusedFileView`).
+            loaded = Store.startingData(profile, today: today)
+            refusal = refused
+        } catch {
+            // No file (`load` refuses any file that's there and can't be read).
             loaded = Store.startingData(profile, today: today)
             // Someone's first time in this profile: it's set up from their statements before anything else.
             // (A test copy can go straight in with FINANCES_SETUP=skip.)
@@ -327,6 +331,10 @@ final class Store {
         } else if !dropped.isEmpty, refusal == nil {
             importFiles(dropped)
         }
+        // …and have its data file saved somewhere else first, as a phone on the same file would, with the file at this
+        // path: FINANCES_ELSEWHERE=/path/other.json. The app's next save then finds it changed.
+        if Store.testFile != nil, refusal == nil, let other = env["FINANCES_ELSEWHERE"].map({ URL(fileURLWithPath: $0) }),
+           let bytes = try? Data(contentsOf: other) { try? bytes.write(to: file.url, options: [.atomic]) }
         // …and rename the newest imported payee with that name, as the transaction sheet does:
         // FINANCES_RENAME="Real Canadian Superstore=Superstore".
         if Store.testFile != nil, refusal == nil, let pair = env["FINANCES_RENAME"]?.split(separator: "=", maxSplits: 1),
@@ -338,6 +346,7 @@ final class Store {
         autoRecordDue()
         // Files wait in the Inbox folder until the app opens a file it can read.
         startInbox()
+        watchFile()
         // Wealthsimple balances and activity, if you're signed in and it's been a while. Not for test copies.
         if Store.testFile == nil { Task { await wealthsimple.syncIfDue(self) } }
         // Record items when a new day starts, or when the Mac wakes on a later day.
@@ -550,17 +559,71 @@ final class Store {
     }
 
     private func scheduleSave() {
+        guard !openingFile else { return }
         saveTask?.cancel()
         guard refusal == nil else { return }
+        unsaved = true
         let snapshot = data
         let file = self.file
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
-            do { try file.save(snapshot) }
-            catch { self?.message = "Couldn't save: \(error.localizedDescription)" }
+            do { try file.save(snapshot); self?.unsaved = false }
+            catch { self?.saveFailed(error) }
         }
     }
+
+    /// A save that didn't go to the file. One refused because the file was changed somewhere else opens those changes
+    /// and says where what was done here is kept.
+    private func saveFailed(_ error: Error) {
+        guard let changed = error as? ChangedElsewhere else { message = "Couldn't save: \(error.localizedDescription)"; return }
+        unsaved = false
+        openFile()
+        notify("This file was changed somewhere else, so Financy opened those changes. What you just did here is kept in a copy "
+               + "in the same folder: \(changed.copy.lastPathComponent).")
+    }
+
+    /// Opens the data file again, as saved somewhere else, in place of what's shown. Undo is dropped: it would put back
+    /// what was here before, over those changes.
+    private func openFile() {
+        saveTask?.cancel()
+        do {
+            var loaded = try file.load()
+            let migrated = loaded.bringUpToDate(today: today)
+            openingFile = true
+            data = loaded
+            openingFile = false
+            undoAction = nil; lastChange = nil; assistantRun = nil; settingsPlanRun = nil
+            retirementTrial = nil; trialBefore = [:]
+            if migrated { saveNow() }
+        } catch let refused as DataFileRefusal {
+            refusal = refused
+        } catch {
+            // Gone since: it's made again from what's here on the next save.
+        }
+    }
+
+    /// Opens the file again when it was saved somewhere else and nothing here is waiting to be saved: when the app
+    /// comes to the front, and every few seconds while it's there.
+    private func watchFile() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.openFileIfChanged() }
+        }
+        Timer.scheduledTimer(withTimeInterval: Store.fileCheckSeconds, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { if NSApp.isActive { self?.openFileIfChanged() } }
+        }
+    }
+
+    /// Not while something is being edited in a sheet, a dialog or a text field: what's typed there was started on the
+    /// data shown, and a field puts its text back when it's left.
+    private func openFileIfChanged() {
+        let editing = entry != nil || NSApp.modalWindow != nil || NSApp.windows.contains { $0.attachedSheet != nil }
+            || NSApp.keyWindow?.firstResponder is NSText
+        guard !unsaved, !editing, refusal == nil, file.changedElsewhere else { return }
+        openFile()
+    }
+    static let fileCheckSeconds: TimeInterval = 5
 
     /// What a profile starts from: a demo the demo household, any other an empty file.
     static func startingData(_ p: Profile?, today: Day) -> AppData {
@@ -568,10 +631,17 @@ final class Store {
     }
     func startingData() -> AppData { Store.startingData(profile, today: today) }
 
-    func saveNow() {
+    /// Saves now. False when the file was changed somewhere else and was opened in place of this data, which is kept in
+    /// a copy: a banner or Undo for the change would then be about data that's no longer shown.
+    @discardableResult
+    func saveNow() -> Bool {
         saveTask?.cancel()
-        guard refusal == nil else { return }
-        do { try file.save(data) } catch { message = "Couldn't save: \(error.localizedDescription)" }
+        guard refusal == nil else { return true }
+        do { try file.save(data); unsaved = false } catch {
+            saveFailed(error)
+            return !(error is ChangedElsewhere)
+        }
+        return true
     }
 
     // MARK: Import
@@ -713,7 +783,7 @@ final class Store {
             if !inbox.finish(f, ok: r.ok, note: r.note) { inboxHandled.insert(f.path) }
             notes.append(r.note)
         }
-        saveNow()
+        guard saveNow() else { return }
         notify("From the Inbox folder: " + notes.joined(separator: "\n"), undoingTo: before)
     }
 
@@ -753,7 +823,10 @@ final class Store {
             if !AssistantTools.readOnly.contains(tool) {
                 let running = assistantRun.flatMap { $0.mark == now && $0.who == who ? $0 : nil }
                 data = copy
-                saveNow()
+                guard saveNow() else {
+                    return AssistantRelay.answer(false, "Not done: this data file was just changed somewhere else, so Financy opened "
+                                                 + "those changes instead. Ask again to make the change on them.", relay: relay)
+                }
                 if let b = r.banner(by: who) {
                     let start = running?.before ?? before, count = (running?.count ?? 0) + 1
                     notify(b, undoingTo: start,
@@ -935,6 +1008,8 @@ extension Store {
         if choice == .splitWithReceipt { return splitWithReceipts(ids) }
         let before = data
         let payee = ids.count == 1 ? data.transactions.first { ids.contains($0.id) }?.payee : nil
+        let waiting = data.transactions.filter { ids.contains($0.id) && $0.isToReview }
+        let byRules = waiting.filter(\.isFiledByRuleToReview).count
         let (count, learned) = data.review(ids, as: choice, learning: learnsRules)
         guard count > 0 else { return }
         let what = count == 1 ? (payee ?? "1 transaction") : "\(count) transactions"
@@ -943,10 +1018,18 @@ extension Store {
         case .category(let id):
             text = "Filed \(what) as \(data.category(id)?.name ?? "that category")." + learnedNote(learned, payee: count == 1 ? payee : nil)
         case .transfer: text = "Filed \(what) as \(count == 1 ? "a transfer" : "transfers") between your accounts."
+        case .leaveAsIs where byRules == waiting.count: text = "Kept \(what) as your rules filed \(count == 1 ? "it" : "them")."
+        case .leaveAsIs where byRules > 0:
+            text = "Took \(what) off the list to review. The ones your rules filed keep their category."
         case .leaveAsIs: text = "Left \(what) without a category. \(count == 1 ? "It's" : "They're") off the list to review."
         case .splitWithReceipt: return
         }
         notify(text, undoingTo: before)
+    }
+
+    /// Keeps everything on the queue that a payee rule filed as it was filed, with Undo.
+    func keepFiledByRules() {
+        review(Set(data.transactions.filter(\.isFiledByRuleToReview).map(\.id)), as: .leaveAsIs)
     }
 
     /// Splits these queue rows by their receipts, and says so with Undo, which puts the receipts back to waiting too.

@@ -20,7 +20,7 @@ what it says, comes back the same after it's saved and opened, opens on screens 
 | `demo` | The demo household: about two years of activity, a mortgage, pay, bills and investments, in Alberta | Overview |
 | `playToShort` | The demo's plan played over, up to its first question about coming up short | Plan |
 | `quebec` | The demo household in Quebec, where the Pay and Plan screens say which rules aren't built | Pay |
-| `toReview` | The demo just after an import: two weeks of purchases from payees without a rule wait on Overview's "to review" card and Import's queue | Import |
+| `toReview` | The demo just after an import: two weeks of purchases wait on Overview's "to review" card and Import's queue, those from payees without a rule for a category, the rest for a look at how a rule filed them | Import |
 
 Every state is on 2026-12-07 (`AppStates.today`), so its facts don't move from one day to the next.
 
@@ -82,6 +82,10 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
   rather than the first one.
 - `--env "FINANCES_RENAME=Real Canadian Superstore=Superstore"` renames the newest imported transaction with the first
   name to the second, as the transaction sheet saves it, so Import shows the rule it suggests (with `FINANCES_DATA`).
+- `--env FINANCES_ELSEWHERE=/tmp/other.json` saves that file's bytes over the copy's data file just after it's read,
+  as a phone on the same shared file would, so the copy's next save (`FINANCES_RENAME`) finds it changed somewhere
+  else and shows the notice (with `FINANCES_DATA`).
+- `--env FINANCES_RULES=open` shows Import's rules list unfolded (`FINANCES_SCREEN=importRules`, with `FINANCES_DATA`).
 - It's the window's content: the sidebar and the screen, without the title bar. Sheets and menus aren't in it.
 - `--env "FINANCES_KEYS=down shift+down c type:take return"` presses those keys in the copy first, one every 0.4 s
   after the window has been up 1.5 s, and the picture waits for the last. Each is a key (`down`, `up`, `return`,

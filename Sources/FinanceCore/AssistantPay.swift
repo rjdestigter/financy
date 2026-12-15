@@ -45,7 +45,7 @@ extension AssistantTools {
 extension AppData {
     /// A number an assistant sent. JSON's true and false come as numbers too, and aren't one.
     static func number(_ v: Any?) -> Double? {
-        guard let n = v as? NSNumber, String(cString: n.objCType) != "c" else { return nil }
+        guard let n = v as? NSNumber, !n.isJSONBool else { return nil }
         return n.doubleValue
     }
 

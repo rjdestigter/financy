@@ -19,9 +19,9 @@ public struct RenameSuggestion: Identifiable, Sendable, Equatable {
     /// One suggestion per set of bank words: renaming them again replaces it.
     public var id: String { text }
     /// The rule's text: the bank words, as rules hold them.
-    public var text: String { bankWords.lowercased() }
-    /// The rule it makes. It renames only, so filing keeps to the rules that file.
-    public var rule: PayeeRule { PayeeRule(contains: [text], renameTo: name) }
+    public var text: String { PayeeRule.wholeText(bankWords) }
+    /// The rule it makes, for those whole bank words. It renames only, so filing keeps to the rules that file.
+    public var rule: PayeeRule { PayeeRule(contains: [text], renameTo: name, whole: true) }
 }
 
 extension AppData {
@@ -29,25 +29,25 @@ extension AppData {
     /// already, and a rule with the same text, if there is one, is the first that fits them (`ruleToName`).
     public func stillFits(_ s: RenameSuggestion) -> Bool {
         guard let t = transactions.first(where: { $0.id == s.renamedID }), t.payee == s.name else { return false }
-        let first = payeeRules.first { $0.matches(s.text, accountID: t.accountID) }
+        let first = payeeRules.first { $0.matches(s.bankWords, accountID: t.accountID) }
         if first?.renameTo != nil { return false }
-        let same = payeeRules.filter { $0.hasSameText(as: [s.text], accountID: nil) }
+        let same = payeeRules.filter { $0.hasSameText(as: [s.text], accountID: nil, whole: true) }
         return same.isEmpty || (same.count == 1 && same[0].id == first?.id)
     }
 
-    /// A rule with the suggestion's text that names nothing yet: the suggestion adds the name to it, rather than a
+    /// A whole rule with the suggestion's text that names nothing yet: the suggestion adds the name to it, rather than a
     /// second rule with the same words. Nil when there's none and a new rule is made.
     public func ruleToName(_ s: RenameSuggestion) -> PayeeRule? {
-        payeeRules.first { $0.hasSameText(as: [s.text], accountID: nil) && $0.renameTo == nil }
+        payeeRules.first { $0.hasSameText(as: [s.text], accountID: nil, whole: true) && $0.renameTo == nil }
     }
 
-    /// Imported transactions, other than the one renamed, that the rule would rename now: those whose bank words have
-    /// its text in them and don't have that name yet. When the name goes on a rule already there, only those that rule
+    /// Imported transactions, other than the one renamed, that the rule would rename now: those whose bank words are
+    /// its text and don't have that name yet. When the name goes on a rule already there, only those that rule
     /// is the first to fit, as an import would name them. Newest first.
     public func renames(for s: RenameSuggestion) -> [Transaction] {
         let rule = s.rule, named = ruleToName(s)
         return transactions.filter { t in
-            guard t.id != s.renamedID, !t.isManual, t.payee != s.name, let words = bankDescription(of: t),
+            guard t.id != s.renamedID, !t.isManual, t.payee != s.name, let words = bankWords(of: t),
                   rule.matches(words, accountID: t.accountID) else { return false }
             guard let named else { return true }
             return payeeRules.first { $0.matches(words, accountID: t.accountID) }?.id == named.id

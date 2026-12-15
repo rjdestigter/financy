@@ -1,4 +1,8 @@
 import Foundation
+#if canImport(Android)
+// Foundation brings in the C library on the Mac and Linux, not on Android.
+import Android
+#endif
 import FinanceCore
 
 nonisolated(unsafe) var failures = 0
@@ -61,6 +65,8 @@ let checkLists: [any CheckList.Type] = [
     ReviewQueueChecks.self,
     LearnedRuleChecks.self,
     BankDescriptionChecks.self,
+    WholeRuleChecks.self,
+    ReviewedStateChecks.self,
     DownloadPageChecks.self,
     SuggestedRuleChecks.self,
     WhereItWentChecks.self,
@@ -78,6 +84,7 @@ let checkLists: [any CheckList.Type] = [
     CSVReaderChoiceChecks.self,
     StatementAccountChecks.self,
     RefusedFileChecks.self,
+    SharedFileChecks.self,
     ImportAfterSetupChecks.self,
     BankFileDateChecks.self,
     DemoCardChecks.self,

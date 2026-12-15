@@ -231,8 +231,11 @@ public struct Transaction: Identifiable, Codable, Hashable, Sendable {
     /// The receipt its lines came from. When that receipt is removed, another receipt can split it again.
     public var receiptID: UUID? = nil
     /// What the bank file or statement called it, exactly as given, set on import and never changed after. Nil for
-    /// entries typed in by hand and those imported before it was kept. `AppData.bankDescription(of:)` reads it.
+    /// entries typed in by hand and those imported before it was kept. `AppData.bankWords(of:)` reads it.
     public fileprivate(set) var bankDescription: String? = nil
+    /// True while a payee rule's filing of an import waits for a look on To review; nil once looked at, and for
+    /// everything else, so older files and older apps read it as looked at. Changed only through the writers below.
+    public fileprivate(set) var awaitingReview: Bool? = nil
 
     /// Typed in by hand rather than imported.
     public var isManual: Bool { importHash == nil }
@@ -693,27 +696,46 @@ public struct TakenOver: Codable, Hashable, Sendable {
 
 // MARK: - Import rules
 
-/// "When the description contains … file it as …".
+/// "When the description contains (or is exactly) … file it as …".
 public struct PayeeRule: Identifiable, Codable, Hashable, Sendable {
     public var id: UUID
-    /// Any of these (case-insensitive) matches.
+    /// Any of these (case-insensitive) matches: as part of the description, or as all of it when `isWhole`.
     public var contains: [String]
     public var categoryID: UUID?
     public var isTransfer: Bool
     public var renameTo: String?
     /// Only apply to this account, if set.
     public var accountID: UUID?
+    /// True when the text must be the whole description, as for rules made from a payee's bank words. Nil, the only
+    /// other value written, is part of it: what every rule did before, and what an older app reads it as.
+    public var whole: Bool? = nil
 
     public init(id: UUID = UUID(), contains: [String], categoryID: UUID? = nil, isTransfer: Bool = false,
-                renameTo: String? = nil, accountID: UUID? = nil) {
+                renameTo: String? = nil, accountID: UUID? = nil, whole: Bool = false) {
         self.id = id; self.contains = contains; self.categoryID = categoryID; self.isTransfer = isTransfer
-        self.renameTo = renameTo; self.accountID = accountID
+        self.renameTo = renameTo; self.accountID = accountID; self.isWhole = whole
+    }
+
+    /// Whether the text must be the whole description (`whole`).
+    public var isWhole: Bool {
+        get { whole == true }
+        set { whole = newValue ? true : nil }
     }
 
     public func matches(_ text: String, accountID acct: UUID) -> Bool {
         if let a = accountID, a != acct { return false }
+        if isWhole {
+            let t = PayeeRule.wholeText(text)
+            return contains.contains { PayeeRule.wholeText($0) == t }
+        }
         let t = text.lowercased()
         return contains.contains { t.contains($0.lowercased()) }
+    }
+
+    /// A description as a whole rule compares it: lowercased, with spaces at the ends dropped and runs of them made
+    /// one, since banks pad their descriptions.
+    public static func wholeText(_ text: String) -> String {
+        text.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }
 
@@ -849,6 +871,15 @@ extension Transaction {
     mutating func takeLink(from other: Transaction) { ruleID = other.ruleID; fulfills = other.fulfills }
     /// Gives back a tie kept before a change.
     mutating func restore(_ l: RuleLink) { ruleID = l.ruleID; fulfills = l.fulfills }
+}
+
+// `awaitingReview` is set only here: an import marks what a payee rule filed, and someone looking at it clears it.
+
+extension Transaction {
+    /// Waits on To review for someone to check the payee rule's filing.
+    mutating func awaitReview() { awaitingReview = true }
+    /// Off To review: someone looked at it, in the queue, the transaction's sheet or through an assistant.
+    public mutating func markReviewed() { awaitingReview = nil }
 }
 
 extension RecurringRule {
