@@ -84,6 +84,8 @@ final class Store {
     var assistantPresence = AssistantPresence()
     /// What the app is asking the person after an assistant was refused for want of a switch (`AssistantAsking`).
     var assistantAsking = AssistantAsking()
+    /// Deletes an assistant asked for, waiting for the person to say Delete or Keep (`AssistantConfirm`).
+    var assistantConfirms: [AssistantConfirm] = []
     /// Wealthsimple sign-in and sync.
     @ObservationIgnored let wealthsimple: WealthsimpleModel
     /// The profile that's open; a test copy (FINANCES_DATA) has none.
@@ -149,8 +151,24 @@ final class Store {
     }
     /// The transaction sheet, when open.
     var entry: EntryDraft?
+    /// The scheduled payment being moved to another day, when its sheet is open.
+    var moving: ProjectedItem?
     /// The balance sheet, when open.
     var balanceFor: BalanceRequest?
+    /// The sheet asking for an account's download page, when open.
+    var downloadPageFor: DownloadPageRequest?
+
+    /// Keeps an account's download page (an https link, from `Account.checkDownloadPage`), or clears it.
+    func setDownloadPage(_ id: UUID, to url: URL?) {
+        guard let i = data.accounts.firstIndex(where: { $0.id == id }), data.accounts[i].downloadPage != url?.absoluteString else { return }
+        data.accounts[i].downloadPage = url?.absoluteString
+    }
+
+    /// Opens an account's download page in the browser. Financy never fetches it itself.
+    func openDownloadPage(_ id: UUID) {
+        guard let url = data.account(id)?.downloadURL else { return }
+        NSWorkspace.shared.open(url)
+    }
 
     func open(_ s: Screen, account: UUID? = nil, rule: UUID? = nil) {
         if let account { cashFlowAccount = account } else if s == .cashFlow { cashFlowAccount = nil }
@@ -794,6 +812,14 @@ final class Store {
             let r = try copy.runAssistantTool(tool, args, today: today, documents: documents, forecast: forecast, client: who,
                                              learnRules: learnsRules)
             if let looked = r.looked { lastAssistantRead = (who, looked, Date()) }
+            if let c = r.confirm {
+                // Asked in the app's own window; nothing changes until the person answers. A newer ask for the same
+                // transaction takes the place of the earlier one.
+                assistantConfirms.removeAll { $0.transactionID == c.transactionID }
+                assistantConfirms.append(c)
+                if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+                return AssistantRelay.answer(true, r.text, relay: relay)
+            }
             if !AssistantTools.readOnly.contains(tool) {
                 let running = assistantRun.flatMap { $0.mark == now && $0.who == who ? $0 : nil }
                 data = copy
@@ -822,6 +848,27 @@ final class Store {
         } catch {
             return AssistantRelay.answer(false, error.localizedDescription, relay: relay)
         }
+    }
+
+    /// The person's answer to an assistant's delete: Delete, with Undo, or Keep.
+    func answer(_ c: AssistantConfirm, delete: Bool) {
+        assistantConfirms.removeAll { $0.id == c.id }
+        guard delete else { return }
+        let before = data
+        var copy = data
+        let what: String
+        switch copy.confirmDelete(c) {
+        case .deleted(let w): what = w
+        case .gone:
+            notify("That transaction isn't there any more, so nothing was deleted.")
+            return
+        case .changed:
+            notify("That transaction changed after \(c.who ?? "your assistant") asked, so nothing was deleted. It can ask again.")
+            return
+        }
+        data = copy
+        saveNow()
+        notify("Deleted \(what), as \(c.who ?? "your assistant") asked.", undoingTo: before)
     }
 
     /// The person's answer to the app's question about a switch: Turn On, with Undo, or Not now.
@@ -961,6 +1008,8 @@ extension Store {
         if choice == .splitWithReceipt { return splitWithReceipts(ids) }
         let before = data
         let payee = ids.count == 1 ? data.transactions.first { ids.contains($0.id) }?.payee : nil
+        let waiting = data.transactions.filter { ids.contains($0.id) && $0.isToReview }
+        let byRules = waiting.filter(\.isFiledByRuleToReview).count
         let (count, learned) = data.review(ids, as: choice, learning: learnsRules)
         guard count > 0 else { return }
         let what = count == 1 ? (payee ?? "1 transaction") : "\(count) transactions"
@@ -969,10 +1018,18 @@ extension Store {
         case .category(let id):
             text = "Filed \(what) as \(data.category(id)?.name ?? "that category")." + learnedNote(learned, payee: count == 1 ? payee : nil)
         case .transfer: text = "Filed \(what) as \(count == 1 ? "a transfer" : "transfers") between your accounts."
+        case .leaveAsIs where byRules == waiting.count: text = "Kept \(what) as your rules filed \(count == 1 ? "it" : "them")."
+        case .leaveAsIs where byRules > 0:
+            text = "Took \(what) off the list to review. The ones your rules filed keep their category."
         case .leaveAsIs: text = "Left \(what) without a category. \(count == 1 ? "It's" : "They're") off the list to review."
         case .splitWithReceipt: return
         }
         notify(text, undoingTo: before)
+    }
+
+    /// Keeps everything on the queue that a payee rule filed as it was filed, with Undo.
+    func keepFiledByRules() {
+        review(Set(data.transactions.filter(\.isFiledByRuleToReview).map(\.id)), as: .leaveAsIs)
     }
 
     /// Splits these queue rows by their receipts, and says so with Undo, which puts the receipts back to waiting too.

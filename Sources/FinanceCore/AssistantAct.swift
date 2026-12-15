@@ -54,7 +54,8 @@ extension AssistantTools {
     public static let actions: Set<String> = ["mark_paid", "skip_occurrence", "categorize_transaction", "set_balance", "add_scheduled_item",
                                                  "set_budget_plan", "cover_overspending", "record_raise", "edit_scheduled_item",
                                                  "record_transaction", "edit_transaction", "update_mortgage", "close_budget_month",
-                                                 "add_payee_rule", "manage_category"]
+                                                 "add_payee_rule", "manage_category", "update_transaction", "delete_transaction",
+                                                 "rename_item", "merge_items", "delete_item", "add_written_as", "remove_written_as"]
 }
 
 extension AppData {
@@ -186,7 +187,7 @@ extension AppData {
         Manual.save(e, from: .init(entry: expected), in: &self)
         let signed = e.kind == .income ? e.amount : -e.amount
         let what = "\(it.name) as \(verb): \(assistantMove(signed, e.accountID, to: e.toAccountID))"
-        var text = "Marked \(what), dated \(e.date.medium). It was expected \(it.isLate ? it.nominal.medium + " and was overdue" : it.date.medium)."
+        var text = "Marked \(what), dated \(e.date.medium). It was expected \(it.isLate ? it.expectedOn.medium + " and was overdue" : it.date.medium)."
         if abs(it.amount) != e.amount { text += " The expected amount was \(Money.format(abs(it.amount)))." }
         text += " It now counts in the balance and is off the forecast."
         return AssistantResult(text: text, banner: "marked \(what).")
@@ -207,7 +208,7 @@ extension AppData {
             return AssistantResult(text: "Put back \(what). It's on the forecast again.", banner: "put back \(it.name) on \(it.date.medium).")
         }
         guard !it.isLate else {
-            throw AssistantError("\(it.name) was due \(it.nominal.medium) and is overdue, so it can't be skipped here. If it was paid, mark it as paid; otherwise the user can change it in the app.")
+            throw AssistantError("\(it.name) was due \(it.expectedOn.medium) and is overdue, so it can't be skipped here. If it was paid, mark it as paid; otherwise the user can change it in the app.")
         }
         Manual.skip(rule: rule, nominal: it.nominal, in: &self)
         return AssistantResult(text: "Skipped \(what). It's off the forecast; the rest of its schedule is unchanged. skip_occurrence with restore puts it back.",
@@ -231,9 +232,18 @@ extension AppData {
             throw AssistantError("\(what) is a move between the user's own accounts, which isn't filed under a category. The user can change that in the app.")
         }
         let was = t.categoryID.map { path(of: $0) }
-        guard t.categoryID != cat else { return AssistantResult(text: "\(what) is already under \(path(of: cat)). Nothing changed.") }
+        guard t.categoryID != cat else {
+            // Already there by a payee rule and waiting for a look: saying so is the look.
+            guard t.awaitingReview == true else {
+                return AssistantResult(text: "\(what) is already under \(path(of: cat)). Nothing changed.")
+            }
+            transactions[i].markReviewed()
+            return AssistantResult(text: "\(what) stays under \(path(of: cat)), as a payee rule filed it. It's off the list to review.",
+                                   banner: "checked \(t.payee) (\(t.date.medium)) is right under \(c.name).")
+        }
         transactions[i].categoryID = cat
         transactions[i].needsReview = !transactions[i].isFiled
+        transactions[i].markReviewed()
         let learned = learning ? learnRules(from: [t.id]) : LearnedRules()
         var text = "Filed \(what) under \(path(of: cat)). \(was.map { "It was under \($0)." } ?? "It had no category.")"
         guard let rule = learned.rules.first else {

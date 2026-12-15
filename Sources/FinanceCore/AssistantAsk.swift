@@ -81,6 +81,10 @@ public struct AssistantAsk: Sendable, Equatable, Identifiable {
         case "edit_transaction": return "change a transaction"
         case "add_payee_rule": return "add a rule that files transactions"
         case "manage_category": return "change your categories"
+        case "get_transaction": return "see a transaction"
+        case "update_transaction": return "change a transaction"
+        case "delete_transaction": return "delete a transaction"
+        case "rename_item", "merge_items", "delete_item", "add_written_as", "remove_written_as": return "change your item catalogue"
         default: return which == .reading ? "see your balances, transactions and budget" : "make a change"
         }
     }

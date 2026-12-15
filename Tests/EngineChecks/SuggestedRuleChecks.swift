@@ -26,7 +26,8 @@ struct SuggestedRuleChecks {
         return Manual.suggestion(from: o, in: d)
     }
 
-    /// Renaming suggests a rule for the bank's words, listing the other imported ones that have them, newest first.
+    /// Renaming suggests a rule for the bank's words, listing the other imported ones with just those words, newest
+    /// first: not one with more words after them.
     func renameSuggests() {
         let renamed = bought("SQ *BRAMBLE 4471", day: 3), card = bought("sq *bramble 4471", on: visa, day: 4)
         let tip = bought("SQ *BRAMBLE 4471 TIP", day: 2), named = bought("Bramble Bakery", day: 1)
@@ -35,7 +36,7 @@ struct SuggestedRuleChecks {
         var d = household([], [renamed, card, tip, named, typed, bought("BRAMBLE BOOKS")])
         guard let s = rename(renamed.id, to: "Bramble Bakery", in: &d) else { expect(false, "no suggestion"); return }
         expect(s.bankWords == "SQ *BRAMBLE 4471" && s.text == "sq *bramble 4471" && s.name == "Bramble Bakery", "\(s)")
-        expect(d.renames(for: s).map(\.id) == [card.id, tip.id], "\(d.renames(for: s).map(\.payee))")
+        expect(d.renames(for: s).map(\.id) == [card.id] && s.rule.isWhole, "\(d.renames(for: s).map(\.payee))")
         expect(d.payeeRules.isEmpty, "nothing changes until it's made")
     }
 
@@ -68,7 +69,7 @@ struct SuggestedRuleChecks {
     /// ahead of it fits first isn't listed, as an import wouldn't give it the name.
     func namesTheRuleThatFilesThem() {
         let tip = PayeeRule(contains: ["tip"], renameTo: "Tips")
-        let learned = PayeeRule(contains: ["sq *bramble 4471"], categoryID: groceries)
+        let learned = PayeeRule(contains: ["sq *bramble 4471"], categoryID: groceries, whole: true)
         let renamed = bought("SQ *BRAMBLE 4471", day: 3), again = bought("SQ *BRAMBLE 4471", day: 2)
         let tipped = bought("SQ *BRAMBLE 4471 TIP", day: 1)
         var d = household([tip, learned], [renamed, again, tipped])
@@ -130,7 +131,7 @@ struct SuggestedRuleChecks {
         var e = household([PayeeRule(contains: ["bramble"], renameTo: "Bramble")], [named])
         expect(rename(named.id, to: "Bramble Bakery", in: &e) == nil, "a rule names them already")
         var f = household([PayeeRule(contains: ["sq *"], categoryID: groceries),
-                           PayeeRule(contains: ["sq *bramble 4471"], categoryID: groceries)], [bought("SQ *BRAMBLE 4471")])
+                           PayeeRule(contains: ["sq *bramble 4471"], categoryID: groceries, whole: true)], [bought("SQ *BRAMBLE 4471")])
         expect(rename(f.transactions[0].id, to: "Bramble Bakery", in: &f) == nil, "a same-text rule another one shadows")
     }
 

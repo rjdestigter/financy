@@ -36,6 +36,8 @@ Paths are from the repository's top folder.
     (`Manual.save`). An imported transaction changes only in how it's filed. One typed in is recorded again, with the time
     it was first recorded, and a loan payment keeps its category while it still goes to the same account.
   - `PayeeRules`: the Import screen's **File all like this…** and **Re-apply to uncategorized**, which file what's waiting for a category by payee rule.
+    A rule matches part of a description, or all of it (`PayeeRule.whole`, "is exactly" on Import): rules made from a
+    payee's bank words, learned or suggested, match all of it. An older app drops the field, and reads them as part.
   - `Categories`: the category tree (up to three levels, `parentID`), with add, move, merge, archive and delete, and
     the migration from version 1's group names. The app files mortgage payments and interest by `role`, not by name.
   - `Budget`: monthly planned, spent and still-scheduled amounts. A category's planned amount is its own budget plus
@@ -280,6 +282,14 @@ free payment in the same period: this month's rent paid on the 1st is still this
 so it isn't expected again. Each payment moves on its own, so two on one date go to the month's first and second.
 Only recent ones move (the forecast's week of late payments and one period before it, a whole month for one paid by
 the month), and only onto a payment nothing stands for yet. The Scheduled editor says what moved, with Undo.
+
+One payment can also be moved to another day, just that once: Cash flow's "Move this one…", or `edit_scheduled_item`'s
+`moveOne`. It's saved as its scheduled date and the day picked (`RecurringRule.moved`), so the scheduled date stays what
+a transaction or a skip stands for. `RecurringRule.occurrences` puts it on the day picked, with no move off a weekend,
+for the forecast, recording, the budget's bills and matching; a bank row matches on the nearer of the two days. It
+can't go into the past, or onto or past the item's payment before or after it (`AppData.moveRange`), nor be on a date
+with two of the item's payments, which it couldn't tell apart. A skip takes the move back, and new dates carry it to
+the payment in the same period. An older app drops it, and the payment is back on its scheduled date.
 
 The days off change an item's dates too, when it's paid on the last business day: once the 31st is a day off, the
 last business day is the 30th, and pay recorded for the 31st would stand for a date the item no longer has. So every

@@ -37,7 +37,8 @@ struct ScheduledItems {
         let item = ProjectedItem(id: id, date: counted || !late ? o.actual : today, nominal: o.nominal, name: name, detail: detail,
                                  accountID: account, amount: amount, toAccountID: to, categoryID: category,
                                  source: source, isEstimate: estimate, isTransfer: transfer, isLate: late && !counted,
-                                 movedReason: o.movedReason, lines: lines, billID: billID)
+                                 movedReason: o.movedReason, lines: lines, billID: billID,
+                                 moved: o.planned.map { MovedPayment(planned: $0, to: o.actual) })
         if counted { inBalance.append(item) } else if skip { skipped.append(item) } else { items.append(item) }
     }
 
@@ -89,7 +90,7 @@ enum RuleForecast {
             // A utility bill: the bill's own amount once it's arrived, otherwise the template's estimate.
             let received = r.amountFromBills ? r.billsByPayment(calendar: cal) : [:]
             let ownDraw = isOwnDraw(r)
-            for o in r.schedule.occurrences(from: lookBack, through: ownDraw ? lastYearEnd : through, calendar: cal) {
+            for o in r.occurrences(from: lookBack, through: ownDraw ? lastYearEnd : through, calendar: cal) {
                 if let stops, stops.rules.contains(r.id), o.actual >= stops.from { continue }
                 var e = r.expectedPayment(on: o.nominal, received: received, inflation: inflation)
                 if isPay, let p = pays[o.nominal] {
