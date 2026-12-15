@@ -366,11 +366,15 @@ struct LoanTerms: View {
     private let noteState = State<Day?>(initialValue: nil)
     private var heldNote: Day? { get { noteState.wrappedValue } nonmutating set { noteState.wrappedValue = newValue } }
     @FocusState private var asOfFocused: Bool
+    /// The balance before this visit's first edit of Balance or As of, which each write on their own.
+    private let startState = State<MortgageBalanceStart?>(initialValue: nil)
+    private var start: MortgageBalanceStart? { get { startState.wrappedValue } nonmutating set { startState.wrappedValue = newValue } }
 
     /// Balance and As of set the mortgage and its account together, as everywhere else does (#331).
     private func setBalance(_ owed: Cents, known: Day) {
         heldNote = nil
-        guard let held = store.data.setMortgageBalance(owed, known: known) else { return }
+        if start == nil, let m = store.data.mortgage { start = MortgageBalanceStart(m) }
+        guard let held = store.data.setMortgageBalance(owed, known: known, since: start) else { return }
         if held != known { heldNote = held }
     }
 

@@ -193,6 +193,7 @@ let checkLists: [any CheckList.Type] = [
     AssistantPayeeRuleChecks.self,
     AssistantCloseChecks.self,
     MortgageUpdateChecks.self,
+    BalanceInterestChecks.self,
     IsoDayChecks.self,
     ManageCategoryChecks.self,
     RaiseToolChecks.self,
