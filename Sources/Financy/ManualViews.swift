@@ -138,7 +138,7 @@ extension Store {
         let baseID = shown.sideOf ?? shown.id
         guard let it = projection.items.first(where: { $0.id == baseID }),
               let e = Manual.entry(for: it, in: data, today: today) else { return nil }
-        return EntryDraft(mode: .markPaid(name: it.name, due: it.isLate ? it.nominal : it.date), opened: .init(entry: e))
+        return EntryDraft(mode: .markPaid(name: it.name, due: it.isLate ? it.expectedOn : it.date), opened: .init(entry: e))
     }
 
     func edit(_ id: UUID) {
@@ -417,6 +417,10 @@ struct ScheduledActions: View {
             Button("Mark as \(verb) with changes…") { store.markPaid(item) }
             if case .rule = item.source, !item.isLate {
                 Button("Skip this one") { store.skip(item, true) }
+            }
+            if let range = store.moveRange(item) {
+                if range.hasRoom(today: store.today) { Button("Move this one…") { store.moving = item } }
+                if range.isMoved { Button("Put back on \(range.planned.short)") { store.move(item, to: range.planned) } }
             }
         }
         Divider()

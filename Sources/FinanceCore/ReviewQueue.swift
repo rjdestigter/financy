@@ -1,7 +1,7 @@
 import Foundation
 
-// The To review queue on Import: what an import couldn't file (`Transaction.needsReview`), cleared a batch at a
-// time, by keyboard or mouse. Payees with a rule never reach it: the rule files them as they come in.
+// The To review queue on Import: what an import couldn't file (`Transaction.needsReview`), then what a payee rule
+// filed as it came in (`Transaction.awaitingReview`), cleared a batch at a time, by keyboard or mouse.
 
 /// What the queue does with a transaction it takes off.
 public enum ReviewChoice: Sendable, Equatable {
@@ -13,28 +13,64 @@ public enum ReviewChoice: Sendable, Equatable {
     /// Split by the receipt that fits it (`receiptToSplit`), each line under its own category. It stays waiting when
     /// none of the receipt's lines has a category; one without a receipt is left alone.
     case splitWithReceipt
+
+    var isCategory: Bool { if case .category = self { true } else { false } }
 }
 
 public enum ReviewQueue {
     /// How many the queue shows at once. The next ones come up as these are cleared.
     public static let batchSize = 25
+
+    /// What's waiting, in words for someone new to it: what needs a category, then what the rules filed.
+    public static func summary(needCategory: Int, filedByRules: Int) -> String? {
+        guard needCategory + filedByRules > 0 else { return nil }
+        var text = "New from your imports."
+        if needCategory > 0 { text += " \(needCategory) \(needCategory == 1 ? "needs" : "need") a category." }
+        if filedByRules > 0 {
+            text += " \(filedByRules) \(filedByRules == 1 ? "was" : "were") filed by your rules: check "
+                + "\(filedByRules == 1 ? "it's" : "they're") right."
+        }
+        return text
+    }
+}
+
+extension Transaction {
+    /// On the To review queue: it needs a category, or a payee rule filed it and nobody has looked yet.
+    public var isToReview: Bool { needsReview || isFiledByRuleToReview }
+    /// Filed by a payee rule on import and waiting for a look.
+    public var isFiledByRuleToReview: Bool { awaitingReview == true && !needsReview }
 }
 
 extension AppData {
-    /// Waiting for a category, newest first; on one day, in the order they were imported.
+    /// Waiting for a look: what needs a category first, then what a rule filed; each newest first, and on one day in
+    /// the order they were imported.
     public var toReview: [Transaction] {
-        transactions.enumerated().filter { $0.element.needsReview }
-            .sorted { $0.element.date != $1.element.date ? $0.element.date > $1.element.date : $0.offset < $1.offset }
+        transactions.enumerated().filter { $0.element.isToReview }
+            .sorted { a, b in
+                let (x, y) = (a.element.needsReview, b.element.needsReview)
+                if x != y { return x }
+                return a.element.date != b.element.date ? a.element.date > b.element.date : a.offset < b.offset
+            }
             .map(\.element)
     }
 
-    public var toReviewCount: Int { transactions.reduce(0) { $0 + ($1.needsReview ? 1 : 0) } }
+    public var toReviewCount: Int { transactions.reduce(0) { $0 + ($1.isToReview ? 1 : 0) } }
+
+    /// How many on the queue a payee rule filed.
+    public var filedByRulesToReview: Int { transactions.reduce(0) { $0 + ($1.isFiledByRuleToReview ? 1 : 0) } }
+
+    /// The queue in words, for Overview's card and the queue's heading.
+    public var toReviewSummary: String? {
+        let rules = filedByRulesToReview
+        return ReviewQueue.summary(needCategory: toReviewCount - rules, filedByRules: rules)
+    }
 
     /// The part of the queue shown now.
     public var reviewBatch: [Transaction] { Array(toReview.prefix(ReviewQueue.batchSize)) }
 
     /// Takes these off the queue as chosen; ones not waiting are left alone. It's the one place the queue changes a
-    /// transaction, so anything learned from a choice belongs here. Returns how many it took off.
+    /// transaction, so anything learned from a choice belongs here. Leaving one a rule filed as it is keeps the
+    /// rule's category. Returns how many it took off.
     @discardableResult
     public mutating func review(_ ids: Set<UUID>, as choice: ReviewChoice) -> Int {
         if choice == .splitWithReceipt {
@@ -43,18 +79,23 @@ extension AppData {
                 guard let i = receipts?.firstIndex(where: { $0.id == r.id }) else { continue }
                 receipts![i].transactionID = t
                 apply(receipts![i], to: t)
-                if transactions.first(where: { $0.id == t })?.needsReview == false { count += 1 }
+                guard let k = transactions.firstIndex(where: { $0.id == t }) else { continue }
+                transactions[k].markReviewed()
+                if !transactions[k].isToReview { count += 1 }
             }
             return count
         }
         var count = 0
-        for i in transactions.indices where transactions[i].needsReview && ids.contains(transactions[i].id) {
+        for i in transactions.indices where transactions[i].isToReview && ids.contains(transactions[i].id) {
+            // A rule-filed split's categories are on its lines, which a category picked here wouldn't change.
+            if transactions[i].isFiledByRuleToReview, transactions[i].isSplit, choice == .transfer || choice.isCategory { continue }
             switch choice {
             case .category(let id): transactions[i].categoryID = id; transactions[i].isTransfer = false
             case .transfer: transactions[i].categoryID = nil; transactions[i].isTransfer = true
             case .leaveAsIs, .splitWithReceipt: break
             }
             transactions[i].needsReview = false
+            transactions[i].markReviewed()
             count += 1
         }
         return count
@@ -135,7 +176,7 @@ extension AppData {
         let splits = plan.compactMap { t, r -> ReceiptSplitSummary.Split? in
             guard let tx = transactions.first(where: { $0.id == t }) else { return nil }
             let names = Set((tx.lines ?? []).compactMap(\.categoryID)).compactMap { category($0)?.name }.sorted()
-            return .init(payee: tx.payee, items: r.receipt.lines.count, categories: names, stillWaiting: tx.needsReview)
+            return .init(payee: tx.payee, items: r.receipt.lines.count, categories: names, stillWaiting: tx.isToReview)
         }
         return ReceiptSplitSummary(splits: splits, noReceipt: waiting.count - plan.count)
     }

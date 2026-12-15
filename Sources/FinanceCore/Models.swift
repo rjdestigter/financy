@@ -230,6 +230,9 @@ public struct Transaction: Identifiable, Codable, Hashable, Sendable {
     /// What the bank file or statement called it, exactly as given, set on import and never changed after. Nil for
     /// entries typed in by hand and those imported before it was kept. `AppData.bankWords(of:)` reads it.
     public fileprivate(set) var bankDescription: String? = nil
+    /// True while a payee rule's filing of an import waits for a look on To review; nil once looked at, and for
+    /// everything else, so older files and older apps read it as looked at. Changed only through the writers below.
+    public fileprivate(set) var awaitingReview: Bool? = nil
 
     /// Typed in by hand rather than imported.
     public var isManual: Bool { importHash == nil }
@@ -618,6 +621,8 @@ public struct RecurringRule: Identifiable, Codable, Hashable, Sendable {
     /// Scheduled dates (before any weekend shift) left out of the forecast, one for each payment: a date with two
     /// skipped is here twice.
     public fileprivate(set) var skipped: [Day]?
+    /// Payments you moved to another day, just that once. An older app drops this and keeps them on their planned day.
+    public fileprivate(set) var moved: [ScheduleMove]? = nil
     /// When set, each occurrence from this day on is recorded as a transaction on the day it's due.
     public var autoRecordFrom: Day? = nil
     /// Scheduled dates (before any weekend shift) already recorded automatically, so one you delete stays deleted.
@@ -669,6 +674,14 @@ public struct RecurringRule: Identifiable, Codable, Hashable, Sendable {
         let a = amount.amount(on: day)
         return direction == .income ? a : -a
     }
+}
+
+/// One payment you moved to another day: its scheduled date (before any weekend shift), which stays its identity, and
+/// the day it goes out instead, as picked, with no move off a weekend or holiday.
+public struct ScheduleMove: Codable, Hashable, Sendable {
+    public var from: Day
+    public var to: Day
+    public init(from: Day, to: Day) { self.from = from; self.to = to }
 }
 
 /// A transfer an answer took over from, and the end it had before.
@@ -841,6 +854,7 @@ extension Account {
 
 // These four fields are set only here. `Settlements` reads them; `AppData.noteRecordedByApp`, `Manual.skip`,
 // `Manual.unskip`, `AppData.keepSettled`, `AppData.deleteRules` and `AppData.replaceRules` say when they change.
+// `RecurringRule.moved` is set here too, by `AppData.movePayment`, `AppData.dropMove` and `AppData.carryMoves`.
 
 public extension Transaction {
     /// Makes it stand for a scheduled payment, its item and date, or (nil) for none.
@@ -856,9 +870,20 @@ extension Transaction {
     mutating func restore(_ l: RuleLink) { ruleID = l.ruleID; fulfills = l.fulfills }
 }
 
+// `awaitingReview` is set only here: an import marks what a payee rule filed, and someone looking at it clears it.
+
+extension Transaction {
+    /// Waits on To review for someone to check the payee rule's filing.
+    mutating func awaitReview() { awaitingReview = true }
+    /// Off To review: someone looked at it, in the queue, the transaction's sheet or through an assistant.
+    public mutating func markReviewed() { awaitingReview = nil }
+}
+
 extension RecurringRule {
     /// The scheduled dates skipped, one for each payment.
     mutating func setSkipped(_ days: [Day]?) { skipped = days }
     /// The scheduled dates the app has recorded a payment for.
     mutating func setRecordedByApp(_ days: [Day]?) { autoRecorded = days }
+    /// The payments moved to another day.
+    mutating func setMoved(_ moves: [ScheduleMove]?) { moved = moves?.isEmpty == true ? nil : moves }
 }

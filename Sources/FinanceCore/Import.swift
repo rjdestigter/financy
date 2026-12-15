@@ -274,7 +274,8 @@ public enum Importer {
             // The first rule that fits and says where it goes files it, as Re-apply does. A new name for the payee
             // comes from the first that fits.
             let fitting = data.payeeRules.filter { $0.matches(row.description, accountID: acct.id) }
-            if let pr = fitting.first(where: \.files) {
+            let byRule = fitting.first(where: \.files)
+            if let pr = byRule {
                 t.categoryID = pr.categoryID
                 t.isTransfer = pr.isTransfer
             }
@@ -319,6 +320,10 @@ public enum Importer {
             }
             if t.categoryID == nil, !t.isTransfer, let r = data.rule(t.ruleID) { t.categoryID = r.categoryID }
             t.needsReview = !t.isFiled
+            // A payee rule's filing waits for a look, unless you filed it when you typed it in, or it's a scheduled
+            // payment or a mortgage's, which were settled when they were set up.
+            if byRule != nil, t.isFiled, t.ruleID == nil, acct.kind != .mortgage,
+               !(typedIn[i]?.isFiled ?? false) { t.awaitReview() }
             if t.ruleID != nil { record.matched += 1 }
             if t.needsReview { record.needsReview += 1 }
             newTx.append(t)
@@ -470,7 +475,10 @@ public enum Importer {
         let window = ProjectionEngine.matchWindowDays
         let from = t.date.adding(days: -window - 3), to = t.date.adding(days: window)
 
-        struct Candidate { var key: UUID; var schedule: Schedule; var expected: (Day) -> Cents; var text: [String]; var loose: Bool }
+        // A rule's payments are on the days you moved them to, and a row may match either day.
+        struct Candidate {
+            var key: UUID; var occurrences: (Day, Day) -> [Occurrence]; var expected: (Day) -> Cents; var text: [String]; var loose: Bool
+        }
         var cands: [Candidate] = []
         var jobPays: [UUID: [Day: (pay: PayStatement, isStatement: Bool)]] = [:]
         for j in data.jobs { if let id = j.ruleID { jobPays[id] = data.pays(of: j, through: to.adding(days: 40)) } }
@@ -489,13 +497,14 @@ public enum Importer {
                 let a = isPay ? (pays[d]?.pay.net ?? r.amount.amount(on: d)) : r.expectedPayment(on: d, received: received).amount
                 return r.direction == .income ? a : -a
             }
-            cands.append(Candidate(key: r.id, schedule: r.schedule, expected: expected, text: r.matchText, loose: loose))
+            cands.append(Candidate(key: r.id, occurrences: { r.occurrences(from: $0, through: $1, calendar: cal, orPlanned: true) },
+                                   expected: expected, text: r.matchText, loose: loose))
         }
         if let m = data.mortgage, m.payFromAccountID == t.accountID {
-            cands.append(Candidate(key: m.paymentRuleID, schedule: m.paymentSchedule,
+            cands.append(Candidate(key: m.paymentRuleID, occurrences: { m.paymentSchedule.occurrences(from: $0, through: $1, calendar: cal) },
                                    expected: { -(m.payment(on: $0)?.amount ?? 0) }, text: m.paymentMatchText, loose: false))
             for p in m.extras {
-                cands.append(Candidate(key: p.id, schedule: p.schedule, expected: { -p.amount.amount(on: $0) },
+                cands.append(Candidate(key: p.id, occurrences: { p.schedule.occurrences(from: $0, through: $1, calendar: cal) }, expected: { -p.amount.amount(on: $0) },
                                        text: p.matchText, loose: true))
             }
         }
@@ -503,7 +512,7 @@ public enum Importer {
         var best: (key: UUID, nominal: Day, score: Int)?
         for c in cands {
             if !c.text.isEmpty && !c.text.contains(where: { desc.contains($0.lowercased()) }) { continue }
-            for o in c.schedule.occurrences(from: from, through: to, calendar: cal) {
+            for o in c.occurrences(from, to) {
                 guard !taken.isMatched(c.key, o) else { continue }
                 let exp = c.expected(o.nominal)
                 guard exp != 0, (exp > 0) == (t.amount > 0) else { continue }
@@ -511,8 +520,9 @@ public enum Importer {
                 let tol = c.loose ? max(abs(exp) * 45 / 100, 2_000) : max(abs(exp) / 50, 100)
                 guard diff <= tol else { continue }
                 // Without description text, only exact amounts within a few days count.
-                if c.text.isEmpty && (diff > 0 || abs(o.actual.days(until: t.date)) > 3) { continue }
-                let score = abs(o.actual.days(until: t.date)) * 1000 + diff
+                let away = o.daysAway(from: t.date)
+                if c.text.isEmpty && (diff > 0 || away > 3) { continue }
+                let score = away * 1000 + diff
                 if best == nil || score < best!.score { best = (c.key, o.nominal, score) }
             }
         }
@@ -538,6 +548,8 @@ extension AppData {
         guard !moves.isEmpty, let low = days.min(), let high = days.max() else { return 0 }
         var filed = 0
         func file(_ i: Int) {
+            // Settled when it was scheduled, so a payee rule's filing of it needs no look.
+            if new.contains(transactions[i].id) { transactions[i].markReviewed() }
             guard !transactions[i].isFiled else { return }
             if transactions[i].needsReview && new.contains(transactions[i].id) { filed += 1 }
             transactions[i].isTransfer = true

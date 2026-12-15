@@ -198,7 +198,7 @@ struct PayeeRulesList: View {
     var body: some View {
         let n = store.data.payeeRules.count
         PageSection(title: "Rules (advanced)",
-                    subtitle: "Rules file a payee for you on every import, so it doesn't come up to review. "
+                    subtitle: "Rules file a payee for you on every import, so you only check it's right. "
                         + (open ? "Checked top to bottom; the first one that matches wins." : "You have \(n) rule\(n == 1 ? "" : "s").")) {
             HStack(spacing: 16) {
                 if open { LinkButton(title: "Re-apply to uncategorized") { reapply() } }
