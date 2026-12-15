@@ -126,11 +126,7 @@ jobs:
           script: scripts/android-checks.sh run
 
       - name: Checks summary
-        shell: bash
-        run: |
-          grep -E "✘|failed|passed|exit status" checks.txt || true
-          echo "Android: $(grep -c '^✔' checks.txt) checks passed, $(grep -c '^✘' checks.txt) failed" >> "$GITHUB_STEP_SUMMARY"
-          grep -q '^exit status 0$' checks.txt
+        run: scripts/android-checks.sh verdict
 
   older-xcode:
     name: Builds with Xcode 26

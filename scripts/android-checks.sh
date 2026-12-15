@@ -3,7 +3,9 @@
 #   scripts/android-checks.sh build   in the Swift image, with the repo at /data/local/tmp/financy and the NDK at
 #                                     $ANDROID_NDK_HOME: installs the Swift SDK for Android and builds EngineChecks.
 #   scripts/android-checks.sh run     on the runner, with an emulator up: pushes the checks and the repo to it, runs
-#                                     them, and writes checks.txt.
+#                                     them, and writes checks.txt and the emulator's SELinux refusals to avc.txt.
+#   scripts/android-checks.sh verdict passes only if every check passed, or the only failures are KNOWN ones and
+#                                     avc.txt shows the refusal that explains them. Writes the step summary.
 # The repo sits at the same path on the device as at build time, so the checks that read files beside them
 # (#filePath) find them.
 set -euo pipefail
@@ -17,6 +19,10 @@ BUILD=(swift build -c release --product EngineChecks --swift-sdk "$SWIFT_SDK" --
 # The Swift runtime linked in, so only the NDK's libc++ goes beside the checks. The SDK's static libcurl (for
 # FoundationNetworking) leaves out the OpenSSL and zlib it needs, so they're named here.
 STATIC=(--static-swift-stdlib -Xlinker -lssl -Xlinker -lcrypto -Xlinker -lz)
+# Checks that fail only because adb runs them, not because of the engine. socketRoundTrip opens a Unix socket file
+# beside its data file, and SELinux doesn't let adb's shell make one in /data/local/tmp (an app may, in its own folder).
+KNOWN=(RelayChecks.socketRoundTrip)
+KNOWN_CAUSE='avc: +denied .*scontext=u:r:shell:.*tclass=sock_file'
 
 build() {
   cd "$DEVICE_ROOT"
@@ -57,6 +63,26 @@ run() {
   adb shell -T "cd $DEVICE_ROOT && chmod 755 EngineChecks && TMPDIR=$DEVICE_ROOT/.tmp HOME=$DEVICE_ROOT/.home \
     LD_LIBRARY_PATH=/data/local/tmp CHECKS_JOBS=1 ./EngineChecks; echo \"exit status \$?\"" > checks.txt || true
   tail -5 checks.txt
+  adb logcat -d -b all > "$RUNNER_TEMP/logcat.txt" || true
+  grep -E "$KNOWN_CAUSE" "$RUNNER_TEMP/logcat.txt" > avc.txt || true
+  echo "SELinux refusals in the emulator's log:"; grep -E 'avc: +denied' "$RUNNER_TEMP/logcat.txt" | tail -5 || true
+}
+
+verdict() {
+  passed=$(grep -c '^✔' checks.txt || true)
+  failed=$(sed -n 's/^✘ //p' checks.txt | sort || true)
+  grep -E "✘|exit status" checks.txt || true
+  unexplained=$(comm -23 <(echo "$failed" | sed '/^$/d') <(printf '%s\n' "${KNOWN[@]}" | sort))
+  known=$(comm -12 <(echo "$failed" | sed '/^$/d') <(printf '%s\n' "${KNOWN[@]}" | sort))
+  line="Android: $passed checks passed, $(echo "$failed" | sed '/^$/d' | wc -l | tr -d ' ') failed"
+  if [[ -n "$known" ]]; then
+    line="$line ($(echo "$known" | wc -l | tr -d ' ') known: $(echo $known), refused by SELinux for adb's shell)"
+    echo "SELinux refusals:"; cat avc.txt
+  fi
+  echo "$line" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  if [[ -n "$unexplained" ]]; then echo "Not explained: $(echo $unexplained)"; return 1; fi
+  if [[ -n "$known" && ! -s avc.txt ]]; then echo "No SELinux refusal in the emulator's log explains $(echo $known)."; return 1; fi
+  grep -qE '^exit status (0|1)$' checks.txt || { echo "The checks didn't finish."; return 1; }
 }
 
 "$@"
