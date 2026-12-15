@@ -430,6 +430,76 @@ struct BillChecks {
                "\(String(describing: split))")
     }
 
+    /// Power's payments of `amounts` from chequing, by date, from the bank's statement, imported on `today`.
+    func importPayments(_ rows: [(Day, Cents)], into d: inout AppData, today: Day) {
+        let parsed = rows.enumerated().map { i, r in
+            ParsedRow(accountText: "CHQ-1", date: r.0, description: "POWER CO PAYMENT", amount: -r.1, index: i)
+        }
+        _ = Importer.apply(parsed, fileName: "chq.csv", to: &d, today: today)
+    }
+
+    /// Power's 15 Dec 2026 payment moved to Sun 10 Jan 2027 on Mon 7 Dec (#447). A $157.50 payment from the statement on
+    /// Fri 8 Jan is too far off the $105.00 estimate to match when it's imported. When the $157.50 bill of 20 Nov comes in,
+    /// the payment is matched to it: 2 days from the day it was moved to, though 24 from its date. Not moved, the same
+    /// payment is left unmatched, as before. Moved, with payments on Fri 11 Dec (4 days from its date) and Sat 9 Jan
+    /// (1 day from the day it was moved to), the nearer one, 9 Jan, is matched.
+    func movedPaymentRematchesNearItsDay() throws {
+        let dec15 = Day(2026, 12, 15), jan8 = Day(2027, 1, 8), jan9 = Day(2027, 1, 9), jan10 = Day(2027, 1, 10)
+        let bill = powerBill(Day(2026, 11, 20), energy: 150.00, gst: 7.50)
+        func moved() throws -> AppData {
+            var d = try power()
+            let move = d.movePayment(rule: d.rules[0].id, nominal: dec15, to: jan10, today: Day(2026, 12, 7))
+            expect((try? move.get()) != nil, "Power's December payment moves to 10 Jan: \(move)")
+            return d
+        }
+        var d = try moved()
+        importPayments([(jan8, 15_750)], into: &d, today: jan9)
+        expect(d.transactions.count == 1 && d.transactions[0].ruleID == nil, "the import leaves it unmatched: \(d.transactions)")
+        _ = try d.fileBill(bill)
+        let t = d.transactions[0]
+        expect(t.ruleID == d.rules[0].id && t.fulfills == dec15 && t.amount == -15_750, "\(String(describing: t.fulfills))")
+        expect(t.lines?.map(\.amount) == [15_000, 750], "\(String(describing: t.lines))")
+        let due = ProjectionEngine.project(d, today: jan9, months: 2).items.filter { $0.source == .rule(d.rules[0].id) && $0.nominal == dec15 }
+        expect(due.isEmpty, "December's payment is off the forecast: \(due.map(\.date))")
+
+        var still = try power()
+        importPayments([(jan8, 15_750)], into: &still, today: jan9)
+        _ = try still.fileBill(bill)
+        expect(still.transactions.first?.ruleID == nil, "not moved, it's too far from 15 Dec: \(still.transactions)")
+
+        var two = try moved()
+        importPayments([(Day(2026, 12, 11), 15_750), (jan9, 15_750)], into: &two, today: jan10)
+        expect(two.transactions.allSatisfy { $0.ruleID == nil }, "\(two.transactions)")
+        _ = try two.fileBill(bill)
+        let matched = two.transactions.filter { $0.fulfills == dec15 }.map(\.date)
+        expect(matched == [jan9], "the nearer one: \(matched)")
+    }
+
+    /// Totals are kept: for every day Power's December payment can be moved to from Mon 7 Dec, a $157.50 payment from the
+    /// statement 2 days before it, left unmatched at import, is matched to it when the bill comes in. The statement's
+    /// payments add up to the same, exactly one stands for December's payment, and it's off the forecast.
+    func movedPaymentRematchesOnEveryDay() throws {
+        let dec15 = Day(2026, 12, 15), today = Day(2026, 12, 7)
+        let base = try power()
+        guard case .success(let range) = base.moveRange(rule: base.rules[0].id, nominal: dec15) else { return expect(false, "no move range") }
+        var day = range.earliest(today: today), tried = 0
+        while day <= range.latest {
+            var d = base
+            if day != range.planned { _ = d.movePayment(rule: d.rules[0].id, nominal: dec15, to: day, today: today) }
+            let row = day.adding(days: -2), after = day.adding(days: 1)
+            importPayments([(row, 15_750)], into: &d, today: max(row, after))
+            let total = d.transactions.reduce(0) { $0 + $1.amount }
+            _ = try d.fileBill(powerBill(Day(2026, 11, 20), energy: 150.00, gst: 7.50))
+            let settling = d.transactions.filter { $0.ruleID == d.rules[0].id && $0.fulfills == dec15 }
+            let left = ProjectionEngine.project(d, today: after, months: 2).items.filter { $0.source == .rule(d.rules[0].id) && $0.nominal == dec15 }
+            expect(d.transactions.reduce(0) { $0 + $1.amount } == total && settling.map(\.date) == [row] && left.isEmpty,
+                   "moved to \(day): \(settling.map(\.date)), \(left.map(\.date))")
+            tried += 1
+            day = day.adding(days: 1)
+        }
+        expect(tried > 30, "\(tried) days")
+    }
+
     // MARK: - A one-off line, and use without a reading
 
     /// Power with its 20 Oct bill ($105.00), GST at 5%. Its 20 Nov bill has a $50.00 reconnection fee that isn't on the
@@ -545,6 +615,8 @@ extension BillChecks: CheckList {
             ("useFromUsageLinesThatDiffer", { try BillChecks().useFromUsageLinesThatDiffer() }),
             ("paymentBeforeTheBillSplitByItsLines", { try BillChecks().paymentBeforeTheBillSplitByItsLines() }),
             ("paymentBeforeTheBillFarFromTheEstimate", { try BillChecks().paymentBeforeTheBillFarFromTheEstimate() }),
+            ("movedPaymentRematchesNearItsDay", { try BillChecks().movedPaymentRematchesNearItsDay() }),
+            ("movedPaymentRematchesOnEveryDay", { try BillChecks().movedPaymentRematchesOnEveryDay() }),
         ]
     }
 }
