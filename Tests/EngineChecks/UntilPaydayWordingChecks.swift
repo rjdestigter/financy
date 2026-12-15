@@ -10,17 +10,19 @@ struct UntilPaydayWordingChecks {
     /// Each shape of the list, from nothing to more bills than it names.
     func eachCase() {
         let rent = (name: "Rent", amount: Cents(180_000)), phone = (name: "Phone", amount: Cents(5_500))
+        // The Mac's own way of writing $1,800 (a space in fr_CA), as the line uses.
+        let r = Money.format(rent.amount, decimals: false)
         let cases: [(String, String)] = [
             (say([]), "Nothing fixed goes out before then."),
             (say([], savings: 0), "Nothing fixed goes out before then."),
             (say([phone]), "Phone ($55) goes out before then and is already counted."),
             (say([], savings: 80_000), "The $800 to savings goes out before then and is already counted."),
-            (say([rent, phone]), "Rent ($1,800) and Phone ($55) go out before then and are already counted."),
+            (say([rent, phone]), "Rent (\(r)) and Phone ($55) go out before then and are already counted."),
             (say([phone], savings: 20_000), "Phone ($55) and the $200 to savings go out before then and are already counted."),
             (say([rent, phone], savings: 20_000),
-             "Rent ($1,800), Phone ($55) and the $200 to savings go out before then and are already counted."),
+             "Rent (\(r)), Phone ($55) and the $200 to savings go out before then and are already counted."),
             (say([rent, phone, (name: "Internet", amount: 9_000)]),
-             "Rent ($1,800) and Phone ($55) go out before then and are already counted."),
+             "Rent (\(r)) and Phone ($55) go out before then and are already counted."),
         ]
         for (said, want) in cases { expect(said == want, said) }
     }
