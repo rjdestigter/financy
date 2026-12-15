@@ -153,6 +153,28 @@ struct AssistantActivityChecks {
         let back = try DataFile(url: file.url).load()
         expect(back.assistantActivity == log && back == d, "\(back.assistantActivity ?? [])")
     }
+
+    /// A save that adds only to the history leaves the backup as the version before the last real change.
+    func aLookKeepsTheBackup() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("activity-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = DataFile(url: dir.appendingPathComponent("finances.json"))
+        var d = Demo.make(today: today)
+        try file.save(d)
+        let first = d
+        d.settings.claudeReads = true
+        try file.save(d)
+        func backup() throws -> AppData { try DataFile.decode(Data(contentsOf: file.backupURL)) }
+        expect(try backup() == first, "a real change keeps the version before it")
+        var looked = d
+        looked.assistantActivity = [AssistantActivity(assistant: "Claude", tool: "get_balances", changed: false, at: noon)]
+        try file.save(looked, keepBackup: true)
+        expect(try backup() == first && (try file.load()) == looked, "the look is saved and the backup is as it was")
+        d.settings.claudeActs = true
+        d.assistantActivity = looked.assistantActivity
+        try file.save(d)
+        expect(try backup() == looked, "the next real change moves the backup on")
+    }
 }
 
 extension AssistantActivityChecks: CheckList {
@@ -165,6 +187,7 @@ extension AssistantActivityChecks: CheckList {
          ("holdsNoMoneyDetails", { try AssistantActivityChecks().holdsNoMoneyDetails() }),
          ("everyToolHasPastWords", { AssistantActivityChecks().everyToolHasPastWords() }),
          ("oldFileReadsAsBefore", { try AssistantActivityChecks().oldFileReadsAsBefore() }),
-         ("survivesSaveAndReload", { try AssistantActivityChecks().survivesSaveAndReload() })]
+         ("survivesSaveAndReload", { try AssistantActivityChecks().survivesSaveAndReload() }),
+         ("aLookKeepsTheBackup", { try AssistantActivityChecks().aLookKeepsTheBackup() })]
     }
 }

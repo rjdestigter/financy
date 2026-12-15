@@ -82,6 +82,9 @@ final class Store {
     private(set) var assistantActivity: [AssistantActivity] = [] {
         didSet { if assistantActivity != oldValue { scheduleSave() } }
     }
+    /// `data` as last read from or written to the file. A save while it's still the same changes only the history, so
+    /// it leaves the backup as the version before the last real change.
+    @ObservationIgnored private var lastSavedData: AppData?
     /// What's written to the data file and to copies of it: `data` with the assistant history.
     var savedData: AppData {
         var d = data
@@ -327,6 +330,7 @@ final class Store {
         self.assistantActivity = loaded.assistantActivity ?? []
         loaded.assistantActivity = nil
         self.data = loaded
+        self.lastSavedData = loaded
         let projection = ProjectionEngine.project(loaded, today: today)
         let freshness = loaded.freshness(today: today)
         self.projection = projection
@@ -589,12 +593,12 @@ final class Store {
         saveTask?.cancel()
         guard refusal == nil else { return }
         unsaved = true
-        let snapshot = savedData
+        let snapshot = savedData, written = data, keepBackup = data == lastSavedData
         let file = self.file
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
-            do { try file.save(snapshot); self?.unsaved = false }
+            do { try file.save(snapshot, keepBackup: keepBackup); self?.unsaved = false; self?.lastSavedData = written }
             catch { self?.saveFailed(error) }
         }
     }
@@ -621,6 +625,7 @@ final class Store {
             if let a = loaded.assistantActivity { assistantActivity = a }
             loaded.assistantActivity = nil
             data = loaded
+            lastSavedData = loaded
             openingFile = false
             undoAction = nil; lastChange = nil; assistantRun = nil; settingsPlanRun = nil
             retirementTrial = nil; trialBefore = [:]
@@ -666,7 +671,7 @@ final class Store {
     func saveNow() -> Bool {
         saveTask?.cancel()
         guard refusal == nil else { return true }
-        do { try file.save(savedData); unsaved = false } catch {
+        do { try file.save(savedData, keepBackup: data == lastSavedData); unsaved = false; lastSavedData = data } catch {
             saveFailed(error)
             return !(error is ChangedElsewhere)
         }
