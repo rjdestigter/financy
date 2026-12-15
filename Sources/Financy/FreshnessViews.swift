@@ -170,7 +170,8 @@ struct DownloadPageSheet: View {
     }
 }
 
-/// Settings › Accounts: the account's download page, kept as soon as what's typed is an https link, cleared when emptied.
+/// Settings › Accounts: the account's download page. What's typed is a draft, kept on Return or Save once it's an https
+/// link (emptied, it clears the page), so a half-typed address is never saved.
 struct DownloadPageField: View {
     @Environment(Store.self) private var store
     var account: Account
@@ -183,22 +184,33 @@ struct DownloadPageField: View {
     }
 
     var body: some View {
-        let typed = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        Field(label: "Download page", hint: typed ? DownloadPageField.problem(Account.checkDownloadPage(text))
-                ?? "Opened in your browser when its statements are out of date. Financy never signs in or downloads anything."
-                : "The page at your bank where you download its statements, starting with https://") {
-            Input(placeholder: "https://", text: Binding(get: { text }, set: { new in
-                text = new
-                if new.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    store.setDownloadPage(account.id, to: nil)
-                } else if let url = Account.downloadURL(from: new) {
-                    store.setDownloadPage(account.id, to: url)
+        let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let checked = Account.checkDownloadPage(text)
+        let draft: String? = empty ? nil : (try? checked.get())?.absoluteString
+        let changed = empty ? account.downloadPage != nil : draft != account.downloadPage
+        Field(label: "Download page", hint: empty ? "The page at your bank where you download its statements, starting with https://"
+                : DownloadPageField.problem(checked)
+                ?? "Opened in your browser when its statements are out of date. Financy never signs in or downloads anything.") {
+            HStack(spacing: 8) {
+                Input(placeholder: "https://", text: textState.projectedValue)
+                    .onSubmit { save() }
+                if changed {
+                    Button(empty ? "Clear" : "Save") { save() }.disabled(!empty && draft == nil)
                 }
-            }))
+            }
         }
-        // Changed elsewhere (the sheet): show the saved page, but leave typed text that only differs by normalizing.
+        // Changed elsewhere (the sheet): show the saved page, unless the draft already stands for it.
         .onChange(of: account.downloadPage) { _, saved in
             if Account.downloadURL(from: text)?.absoluteString != saved { text = saved ?? "" }
+        }
+    }
+
+    /// Keeps the draft when it's an https link, clears the page when it's empty, and otherwise leaves the page as it was.
+    func save() {
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            store.setDownloadPage(account.id, to: nil)
+        } else if let url = Account.downloadURL(from: text) {
+            store.setDownloadPage(account.id, to: url)
         }
     }
 
