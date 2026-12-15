@@ -1,0 +1,117 @@
+name: Android release
+
+# When a release is published (gh release create, or on the Releases page): builds the phone app's release APK and
+# attaches it to the release as Financy-<version>.apk, for installing on an Android phone by hand (README › Get it on
+# Android). Run by hand (Run workflow) with a release's tag to build or attach it again.
+# The APK is signed with the key in the repository's secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD
+# (scripts/android-signing-key.sh makes them), so each release installs over the last. Without them it's built
+# unsigned, kept only as this run's artifact, and not attached: an APK signed with any other key couldn't be updated.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, e.g. v0.7
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Release APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      # To attach the APK to the release.
+      contents: write
+    env:
+      SWIFT_IMAGE: swift:6.4.3-noble@sha256:2bc2056cd84d930f86b8a292858f7696b0e469e95d06cd74f4a542666dd32222
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      # Relative to android/app, where the Gradle task buildFinanceLibs copies them from.
+      LIBS: build/financy-libs
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+
+      # v0.6 is version 0.6; build.gradle.kts turns it into versionCode 600 and refuses a tag it can't.
+      - name: Version
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::Tag $TAG isn't vMAJOR.MINOR[.PATCH]"; exit 1; }
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      # As in the "Android app" job of checks.yml.
+      - name: Android NDK
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          ndk=$("$sdkmanager" --list 2>/dev/null | grep -o 'ndk;30\.[0-9.]*' | sort -V | tail -1)
+          [[ -n "$ndk" ]] || { echo "No NDK r30 on Google's list"; "$sdkmanager" --list | grep 'ndk;'; exit 1; }
+          echo "Installing $ndk"
+          yes | "$sdkmanager" --install "$ndk" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/${ndk/;//}" >> "$GITHUB_ENV"
+
+      # Phones only: the release carries arm64-v8a alone.
+      - name: Build the native libraries
+        run: |
+          docker run --rm -v "$PWD:/src" -v "$ANDROID_NDK_HOME:/ndk:ro" -e ANDROID_NDK_HOME=/ndk -e ABIS=arm64-v8a \
+            "$SWIFT_IMAGE" bash -c "cd /src && scripts/android-checks.sh sdk && scripts/android-libs.sh android/app/$LIBS \
+              && chmod -R a+rwX .build android/app/build"
+
+      - name: The signing key
+        if: env.KEYSTORE_BASE64 != ''
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/financy.p12"
+          echo "FINANCY_KEYSTORE=$RUNNER_TEMP/financy.p12" >> "$GITHUB_ENV"
+
+      - name: Build the APK
+        working-directory: android
+        env:
+          FINANCY_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          ./gradlew --no-daemon :app:assembleRelease -Pfinancy.jniLibs="$LIBS" -Pfinancy.version="$VERSION"
+          rm -f "$RUNNER_TEMP/financy.p12"
+          apk=$(ls app/build/outputs/apk/release/*.apk)
+          mkdir -p "$RUNNER_TEMP/out"
+          if [[ -n "$KEYSTORE_BASE64" ]]; then
+            name="Financy-$VERSION.apk"
+            "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
+          else
+            name="Financy-$VERSION-unsigned.apk"
+          fi
+          cp "$apk" "$RUNNER_TEMP/out/$name"
+          echo "APK=$RUNNER_TEMP/out/$name" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-apk
+          path: ${{ env.APK }}
+          if-no-files-found: error
+
+      - name: Attach it to the release
+        if: env.KEYSTORE_BASE64 != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Summary
+        if: always()
+        run: |
+          size=$(du -h "$APK" 2>/dev/null | cut -f1)
+          if [[ -z "$KEYSTORE_BASE64" ]]; then
+            echo "::warning::No signing key in the repository's secrets: the APK is unsigned and wasn't attached to $TAG"
+            echo "Android $TAG: unsigned APK ($size), not attached: the signing key's secrets are missing." \
+              >> "$GITHUB_STEP_SUMMARY"
+          else
+            sha=$(grep -m1 'certificate SHA-256 digest' "$RUNNER_TEMP/certs.txt" | sed 's/.*: //')
+            echo "Android $TAG: $(basename "$APK") ($size), signed with certificate SHA-256 $sha." >> "$GITHUB_STEP_SUMMARY"
+          fi
