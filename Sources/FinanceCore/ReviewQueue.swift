@@ -76,7 +76,7 @@ extension AppData {
             for (t, r) in receiptSplits(ids) {
                 guard let i = receipts?.firstIndex(where: { $0.id == r.id }) else { continue }
                 receipts![i].transactionID = t
-                apply(r.receipt, to: t)
+                apply(receipts![i], to: t)
                 guard let k = transactions.firstIndex(where: { $0.id == t }) else { continue }
                 transactions[k].markReviewed()
                 if !transactions[k].isToReview { count += 1 }
@@ -104,10 +104,13 @@ extension AppData {
     public func receiptSplits(_ ids: Set<UUID>) -> [(transaction: UUID, receipt: StoredReceipt)] {
         let waiting = waitingReceipts
         guard !waiting.isEmpty else { return [] }
-        let taken = receiptLinked
+        let taken = receiptLinked, receiptIDs = Set((receipts ?? []).map(\.id))
         let rows = toReview.filter { ids.contains($0.id) && !taken.contains($0.id) }
+        let cards = Dictionary(uniqueKeysWithValues: waiting.map { ($0.id, receiptCard($0.receipt)) })
         var pairs: [(row: Int, t: Transaction, r: StoredReceipt)] = []
-        for (i, t) in rows.enumerated() { for r in waiting where Receipts.fits(r.receipt, t) { pairs.append((i, t, r)) } }
+        for (i, t) in rows.enumerated() {
+            for r in waiting where receiptCanTake(r.receipt, t, card: cards[r.id]!, receiptIDs: receiptIDs, linked: taken) { pairs.append((i, t, r)) }
+        }
         pairs.sort { a, b in
             let (x, y) = (receiptRank(a.r.receipt, a.t), receiptRank(b.r.receipt, b.t))
             return x != y ? x < y : a.row != b.row ? a.row < b.row : a.r.added < b.r.added
