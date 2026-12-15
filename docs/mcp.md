@@ -175,7 +175,7 @@ it. When what's meant isn't clear
   not what the app works out itself (card payments, the mortgage), and not the payroll RRSP contribution.
 - `categorize_transaction`: files a recorded transaction under a category, by `id` or by `payee`, `date` and, if
   needed, `amount`. One split into lines, or a move between accounts, is left alone. An imported one's payee also
-  gets a rule, last in the list, unless a rule already files it or **Make a rule when I pick a category for a payee**
+  gets a rule for that whole description, last in the list, unless a rule already files it or **Make a rule when I pick a category for a payee**
   is off on Import (`AppData.learnRules`). Others waiting with exactly the same description are filed with it. The
   answer says when, and Undo takes it all back.
 - `set_balance`: what an account shows now, like "Update balance". A debt is given as the amount owed.

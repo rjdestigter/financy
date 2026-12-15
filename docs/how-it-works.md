@@ -36,6 +36,8 @@ Paths are from the repository's top folder.
     (`Manual.save`). An imported transaction changes only in how it's filed. One typed in is recorded again, with the time
     it was first recorded, and a loan payment keeps its category while it still goes to the same account.
   - `PayeeRules`: the Import screen's **File all like this…** and **Re-apply to uncategorized**, which file what's waiting for a category by payee rule.
+    A rule matches part of a description, or all of it (`PayeeRule.whole`, "is exactly" on Import): rules made from a
+    payee's bank words, learned or suggested, match all of it. An older app drops the field, and reads them as part.
   - `Categories`: the category tree (up to three levels, `parentID`), with add, move, merge, archive and delete, and
     the migration from version 1's group names. The app files mortgage payments and interest by `role`, not by name.
   - `Budget`: monthly planned, spent and still-scheduled amounts. A category's planned amount is its own budget plus
