@@ -71,8 +71,7 @@ extension AppData {
         func pool(_ p: Projection) -> [ProjectedItem] { skipped ? p.skipped : p.items }
 
         if let raw = (args["id"] as? String)?.trimmingCharacters(in: .whitespaces), !raw.isEmpty {
-            var id = raw.hasPrefix("skip|") ? String(raw.dropFirst(5)) : raw
-            if id.hasSuffix("|in") { id = String(id.dropLast(3)) }
+            let id = ProjectedItem.movementID(raw.hasPrefix("skip|") ? String(raw.dropFirst(5)) : raw)
             if let it = pool(f.near).first(where: { $0.id == id }) ?? pool(f.far()).first(where: { $0.id == id }) { return it }
             if let u = UUID(uuidString: id), transactions.contains(where: { $0.id == u }) {
                 throw AssistantError("That id is a transaction that's already recorded, not something expected.")
@@ -163,25 +162,33 @@ extension AppData {
     /// skipping it would mark or skip the whole pay.
     func refusePayrollRRSP(_ it: ProjectedItem) throws {
         guard it.comesWithPay else { return }
-        let pay: String = { if case .rule(let id) = it.source, let r = rule(id) { return " (\(r.name))" }; return "" }()
-        throw AssistantError("The payroll RRSP contribution comes with the pay\(pay): mark or skip the pay itself. Nothing was changed.")
+        throw payrollRRSPRefusal(it)
     }
+
+    func payrollRRSPRefusal(_ it: ProjectedItem) -> AssistantError {
+        let pay: String = { if case .rule(let id) = it.source, let r = rule(id) { return " (\(r.name))" }; return "" }()
+        return AssistantError("The payroll RRSP contribution comes with the pay\(pay): mark or skip the pay itself. Nothing was changed.")
+    }
+
+    static let amountNotPositive = "`amount` should be dollars, more than zero."
 
     mutating func assistantMarkPaid(_ args: [String: Any], _ f: AssistantForecast, today: Day) throws -> AssistantResult {
         let it = try assistantExpected(args, f)
         try refusePayrollRRSP(it)
-        guard let expected = Manual.entry(for: it, in: self, today: today) else {
-            throw AssistantError("\(it.name) is interest or growth: it arrives with the statement and can't be marked.")
-        }
-        var e = expected
+        var amount: Cents?
         if let raw = args["amount"], !(raw is NSNull) {
-            guard let a = AppData.cents(raw), a > 0 else { throw AssistantError("`amount` should be dollars, more than zero.") }
-            // A different amount no longer adds up to the bill's lines, so it's recorded whole.
-            if a != e.amount { e.amount = a; e.lines = [] }
+            guard let a = AppData.cents(raw) else { throw AssistantError(Self.amountNotPositive) }
+            amount = a
         }
-        if let d = try AppData.assistantDay(args["date"], "date") {
-            guard d <= today else { throw AssistantError("`date` is after today. Something that hasn't happened yet can't be marked.") }
-            e.date = d
+        let date = try AppData.assistantDay(args["date"], "date")
+        let expected: Manual.Entry, e: Manual.Entry
+        do { (expected, e) = try Manual.marked(it, amount: amount, date: date, in: self, today: today) } catch {
+            switch error {
+            case .comesWithPay: throw payrollRRSPRefusal(it)
+            case .notMarkable: throw AssistantError("\(it.name) is interest or growth: it arrives with the statement and can't be marked.")
+            case .amountNotPositive: throw AssistantError(Self.amountNotPositive)
+            case .dateAfterToday: throw AssistantError("`date` is after today. Something that hasn't happened yet can't be marked.")
+            }
         }
         let verb = Manual.verb(for: it, in: self)
         Manual.save(e, from: .init(entry: expected), in: &self)

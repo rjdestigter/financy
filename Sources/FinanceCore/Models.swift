@@ -17,6 +17,9 @@ public enum Money {
         return Int((dollars * 100).rounded())
     }
 
+    /// Whether cents from outside the app (the phone's requests) are within `largestDollars`, either way.
+    public static func isWithinLargest(_ cents: Cents) -> Bool { cents.magnitude <= Money.cents(largestDollars).magnitude }
+
     /// "$1,234.56" or "−$1,234.56"
     public static func format(_ c: Cents, sign: Bool = false, decimals: Bool = true) -> String {
         let f = NumberFormatter()
