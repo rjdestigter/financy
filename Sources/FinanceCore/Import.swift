@@ -111,7 +111,7 @@ public enum BankFormats {
         guard let first = table.first else { throw ImportError.empty }
         let header = first.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
         if header.contains("fullaccount") && header.contains("debitamount") {
-            return ("Bank CSV", try withAccountColumn(table))
+            return (accountColumnFormat, try withAccountColumn(table))
         }
         // A layout someone confirmed for one of their accounts comes before the reader for files with no headings, which takes any file
         // that starts with a date.
@@ -142,6 +142,20 @@ public enum BankFormats {
         guard let one = fits.first else { return nil }
         guard fits.count == 1 else { throw ImportError.severalAccounts(fits.map(\.account.name)) }
         return one.rows.map { var row = $0; row.accountID = one.account.id; return row }
+    }
+
+    static let accountColumnFormat = "Bank CSV"
+
+    /// Whether every row of a file with an account column that has anything in it is long enough to be read: one
+    /// that stops short is skipped by `withAccountColumn`, so the file is more than its rows say.
+    static func everyRowRead(_ table: [[String]]) -> Bool {
+        guard let header = table.first else { return false }
+        let h = header.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        let needed = ["fullaccount", "date", "description", "debitamount", "creditamount"].compactMap { h.firstIndex(of: $0) }
+        guard needed.count == 5, let last = needed.max() else { return false }
+        return table.dropFirst().allSatisfy { r in
+            r.count > last || r.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+        }
     }
 
     /// "FullAccount",Date,"Description","ChequeNumber","DebitAmount","CreditAmount","Balance"
