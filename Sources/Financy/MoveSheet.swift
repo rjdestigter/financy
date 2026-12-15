@@ -33,6 +33,8 @@ struct MoveSheet: View {
     var range: MoveRange
     private let dayState: State<Day>
     private var day: Day { get { dayState.wrappedValue } nonmutating set { dayState.wrappedValue = newValue } }
+    private let refusedState = State<MoveRefusal?>(initialValue: nil)
+    private var refused: MoveRefusal? { get { refusedState.wrappedValue } nonmutating set { refusedState.wrappedValue = newValue } }
 
     init(item: ProjectedItem, range: MoveRange) {
         self.item = item
@@ -48,19 +50,24 @@ struct MoveSheet: View {
                 Text("Just this payment: the rest stay on their days. Planned for \(range.planned.short).")
                     .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
             }
-            DatePicker("Day", selection: Binding(get: { day.date }, set: { day = Day.today($0) }),
+            DatePicker("Day", selection: Binding(get: { day.date }, set: { day = Day.today($0); refused = nil }),
                        in: earliest.date...max(earliest, range.latest).date, displayedComponents: .date)
                 .datePickerStyle(.graphical).labelsHidden()
-            if day.firstOfMonth != range.current.firstOfMonth {
+            if let refused {
+                Text(refused.text).font(Typo.secondary).foregroundStyle(Palette.warn).fixedSize(horizontal: false, vertical: true)
+            } else if day.firstOfMonth != range.current.firstOfMonth {
                 Text("This moves it into \(day.monthName)'s budget.")
                     .font(Typo.secondary).foregroundStyle(Palette.mute)
             }
             HStack(spacing: 10) {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Move") { store.move(item, to: day); dismiss() }
+                Button("Move") {
+                    refused = store.move(item, to: day)
+                    if refused == nil { dismiss() }
+                }
                     .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
-                    .disabled(day == range.current)
+                    .disabled(day == range.current || !range.hasRoom(today: store.today))
             }
         }
         .padding(28)
