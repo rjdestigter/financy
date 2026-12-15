@@ -13,6 +13,7 @@ struct ImportView: View {
                 // What's waiting comes first, and stays put once it's cleared, so the keyboard isn't lost.
                 ReviewQueueView()
                 dropZone
+                downloadsToggle
                 ReceiptsSection()
                 SuggestedRulesSection()
                 PayeeRulesList()
@@ -55,6 +56,21 @@ struct ImportView: View {
         .onDrop(of: [.fileURL], isTargeted: targetedState.projectedValue) { providers in
             loadURLs(providers) { store.importFiles($0) }
             return true
+        }
+    }
+
+    /// Imports bank files saved to Downloads that match an account (`Store.importDownloads`).
+    var downloadsToggle: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("Import bank files from Downloads when they match an account",
+                   isOn: Binding(get: { store.data.settings.importFromDownloads == true },
+                                 set: { store.data.settings.importFromDownloads = $0 ? true : nil }))
+                .toggleStyle(.checkbox).font(Typo.body)
+            Text("When a bank file you download belongs to one of your accounts, Financy adds its transactions for you. "
+                 + "The file stays in Downloads; Financy never moves or deletes it. "
+                 + "Your Mac may ask you to let Financy read the Downloads folder.")
+                .font(Typo.secondary).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 20)
         }
     }
 
