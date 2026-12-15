@@ -124,12 +124,8 @@ public struct MortgageConfig: Codable, Hashable, Sendable {
         func owed(from s: Day, _ extras: ArraySlice<(day: Day, amount: Double)>) -> Double {
             Double(balance) * Double(s.days(until: b)) + extras.reduce(0) { $0 + $1.amount * Double(s.days(until: $1.day)) }
         }
-        // As if the extras paid principal only: the most that can be owed, so a kept figure above it isn't this balance's.
-        let most = dailyRate * owed(from: r, since[...])
-        if let kept = balanceInterest, kept.balance == balance, kept.day == b, kept.owed.isFinite,
-           (0...most + BalanceInterest.sameAsGuess).contains(kept.owed) {
-            return kept.owed
-        }
+        // A fact about that day: an extra switched off or a new rate since doesn't change it.
+        if let kept = balanceInterest, kept.balance == balance, kept.day == b, kept.owed.isFinite, kept.owed >= 0 { return kept.owed }
         // An extra that paid off what was owed settled the interest up to it, as `project` has it: the last one that
         // could have is where the interest starts. What it took is i = rate × (owed before it × days + earlier extras).
         // Near payoff the balance alone can't always tell which extras did that, as with two in one period.
@@ -140,7 +136,7 @@ public struct MortgageConfig: Codable, Hashable, Sendable {
             let took = dailyRate * ((after + e.amount) * days + earlier) / (1 + dailyRate * days)
             if took <= e.amount, after <= took.rounded() { return dailyRate * owed(from: e.day, since[(i + 1)...]) }
         }
-        return most
+        return dailyRate * owed(from: r, since[...])
     }
 
     public func payment(on d: Day) -> PaymentChange? {

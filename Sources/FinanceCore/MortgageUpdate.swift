@@ -21,6 +21,25 @@ extension MortgageConfig {
     static let nextPaymentMonths = 13
 }
 
+/// A mortgage's balance before the Mortgage screen's Balance and As of change it, a keystroke and a field at a time: the
+/// interest owed on the new balance's day comes from the forecast it gives, not from a half-typed one.
+public struct MortgageBalanceStart: Hashable, Sendable {
+    var balance: Cents
+    var balanceDate: Day
+    var balanceKnown: Day?
+    var balanceInterest: BalanceInterest?
+
+    public init(_ m: MortgageConfig) {
+        balance = m.balance; balanceDate = m.balanceDate; balanceKnown = m.balanceKnown; balanceInterest = m.balanceInterest
+    }
+
+    func applied(to m: MortgageConfig) -> MortgageConfig {
+        var m = m
+        m.balance = balance; m.balanceDate = balanceDate; m.balanceKnown = balanceKnown; m.balanceInterest = balanceInterest
+        return m
+    }
+}
+
 extension AppData {
     /// The day a mortgage's balance known on `known` is held as of: the last payment day up to it, regular or one of
     /// the extra payments turned on, since interest is counted from a payment, and the forecast pays only those after.
@@ -62,11 +81,11 @@ extension AppData {
     }
 
     /// Sets what's owed on the mortgage as known on `known`, and its account to match, as a balance set by hand does.
-    /// Returns the day it's held as of, or nil without a mortgage.
+    /// `since`: the balance before a run of edits, whose forecast the interest owed is taken from. Returns the held day.
     @discardableResult
-    public mutating func setMortgageBalance(_ owed: Cents, known: Day, now: Date = Date()) -> Day? {
+    public mutating func setMortgageBalance(_ owed: Cents, known: Day, since: MortgageBalanceStart? = nil, now: Date = Date()) -> Day? {
         guard var m = mortgage else { return nil }
-        let was = m
+        let was = since?.applied(to: m) ?? m
         let asOf = mortgageHeldDay(m.paymentSchedule, known: known, extras: m.extras)
         m.balance = owed
         m.balanceDate = asOf

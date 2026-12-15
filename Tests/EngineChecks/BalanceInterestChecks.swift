@@ -62,7 +62,7 @@ struct BalanceInterestChecks {
 
     /// Nothing is kept where the balance alone gets it right, or the forecast came to another balance: a held day that's
     /// a regular payment's, an extra's far from payoff, and a balance $5.00 off. A kept figure is ignored once the
-    /// balance or its day changes, or when it's more than the balance could owe.
+    /// balance changes.
     func keptOnlyWhenNeeded() {
         var demo = Demo.make(today: Day(2026, 12, 10))
         demo.setMortgageBalance(30_500_000, known: Day(2026, 12, 20))
@@ -80,13 +80,38 @@ struct BalanceInterestChecks {
         var changed = kept
         changed.balance = 34
         expect(changed.interestOwedAtBalance(calendar: cal) > 20_000, "another balance: the guess")
-        changed = kept
-        changed.balanceInterest!.owed = 1_000_000
-        let guess = changed.interestOwedAtBalance(calendar: cal)
-        expect(guess > 20_000 && guess < 1_000_000, "too much: \(guess)")
         // Given again for the same day, it's kept: the forecast before is the kept one.
         d.setMortgageBalance(33, known: Day(2027, 1, 28))
         expect(d.mortgage!.balanceInterest == kept.balanceInterest, "\(String(describing: d.mortgage!.balanceInterest))")
+    }
+
+    /// Switching the Jan 10 extra off and a new rate afterwards keep the part-paid interest: Feb 1 still charges it, and
+    /// 12 days on $1.00 at the new rate.
+    func keptThroughLaterEdits() {
+        var d = partPaid
+        d.setMortgageBalance(100, known: Day(2027, 1, 20))
+        let kept = d.mortgage!.balanceInterest!.owed
+        d.mortgage!.extras[0].enabled = false
+        d.mortgage!.annualRate = 0.06
+        let m = d.mortgage!
+        let feb = regular(m, Day(2027, 2, 1))
+        expect(feb?.interest == Int((kept + m.dailyRate * 100 * 12).rounded()), base.seen(feb))
+    }
+
+    /// The Mortgage screen writes Balance a keystroke at a time and As of after it, each on its own: the interest comes
+    /// from the forecast before the first keystroke, so Copilot's example still charges $0.00 on Feb 1.
+    func screenEditsInTurn() {
+        var d = twoSettling
+        let start = MortgageBalanceStart(d.mortgage!)
+        for typed: Cents in [3, 33] { d.setMortgageBalance(typed, known: d.mortgageBalanceKnown(d.mortgage!), since: start) }
+        expect(d.mortgage!.balanceDate == Day(2027, 1, 1), "\(d.mortgage!.balanceDate)")
+        d.setMortgageBalance(33, known: Day(2027, 1, 25), since: start)
+        expect(d.mortgage!.balanceInterest?.owed == 0 && regular(d.mortgage!, Day(2027, 2, 1))?.interest == 0,
+               "\(String(describing: d.mortgage!.balanceInterest))")
+        var without = twoSettling
+        without.setMortgageBalance(33, known: Day(2027, 1, 1))
+        without.setMortgageBalance(33, known: Day(2027, 1, 25))
+        expect(without.mortgage!.balanceInterest == nil, "from the half-typed balance, nothing matches")
     }
 
     /// Written only when kept, and a kept 0 reads back as 0, not as missing. A file without it reads back equal.
@@ -134,6 +159,8 @@ extension BalanceInterestChecks: CheckList {
             ("twoSettlingExtras", { try BalanceInterestChecks().twoSettlingExtras() }),
             ("partPaidInterest", { BalanceInterestChecks().partPaidInterest() }),
             ("keptOnlyWhenNeeded", { BalanceInterestChecks().keptOnlyWhenNeeded() }),
+            ("keptThroughLaterEdits", { BalanceInterestChecks().keptThroughLaterEdits() }),
+            ("screenEditsInTurn", { BalanceInterestChecks().screenEditsInTurn() }),
             ("survivesSaveAndReload", { try BalanceInterestChecks().survivesSaveAndReload() }),
             ("restartsMatchNearPayoff", { BalanceInterestChecks().restartsMatchNearPayoff() }),
         ]
