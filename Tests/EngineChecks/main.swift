@@ -49,6 +49,7 @@ if CommandLine.arguments.contains("states") { statesReport(); exit(0) }
 let checkLists: [any CheckList.Type] = [
     StatColumnsChecks.self,
     MovedPaymentChecks.self,
+    BillAxisChecks.self,
     AccountFreshnessChecks.self,
     SafeToSpendChecks.self,
     PaydayCheckInChecks.self,
