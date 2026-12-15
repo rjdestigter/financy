@@ -77,9 +77,32 @@ final class Store {
     var lastImport: ImportOutcome?
     /// Files dropped or chosen whose amounts' direction you're asked about, one at a time, the first one showing.
     var signQuestions: [SignQuestion] = []
-    /// What an assistant last read through the connector, which one (nil if it gave no name) and when, shown in
-    /// Settings. Not kept between launches.
-    var lastAssistantRead: (who: String?, what: String, date: Date)?
+    /// What assistants looked at and changed, oldest first. Saved in the data file (`savedData`) but kept out of `data`,
+    /// so putting the data back, as Undo does, never takes the history back with it.
+    private(set) var assistantActivity: [AssistantActivity] = [] {
+        didSet { if assistantActivity != oldValue { scheduleSave() } }
+    }
+    /// `data` as last read from or written to the file. A save while it's still the same changes only the history, so
+    /// it leaves the backup as the version before the last real change.
+    @ObservationIgnored private var lastSavedData: AppData?
+    /// What's written to the data file and to copies of it: `data` with the assistant history.
+    var savedData: AppData {
+        var d = data
+        d.assistantActivity = assistantActivity.isEmpty ? nil : assistantActivity
+        return d
+    }
+
+    /// Empties the assistant history, with Undo putting it back.
+    func clearAssistantActivity() {
+        let cleared = assistantActivity
+        guard !cleared.isEmpty else { return }
+        assistantActivity = []
+        notify("Cleared the assistant history.") { [weak self] in
+            guard let self else { return }
+            assistantActivity = assistantActivity.restoring(cleared: cleared)
+            message = nil
+        }
+    }
     /// Which assistants' connectors have reached the app lately (`AssistantPresence`).
     var assistantPresence = AssistantPresence()
     /// What the app is asking the person after an assistant was refused for want of a switch (`AssistantAsking`).
@@ -304,7 +327,10 @@ final class Store {
         // so anything the migration created keeps the same id next time; the original is kept as the backup.
         if refusal == nil, loaded.bringUpToDate(today: today), file.exists { try? file.save(loaded) }
         self.refusal = refusal
+        self.assistantActivity = loaded.assistantActivity ?? []
+        loaded.assistantActivity = nil
         self.data = loaded
+        self.lastSavedData = loaded
         let projection = ProjectionEngine.project(loaded, today: today)
         let freshness = loaded.freshness(today: today)
         self.projection = projection
@@ -351,6 +377,7 @@ final class Store {
         startInbox()
         startDownloads()
         watchFile()
+        saveOnQuit()
         // Wealthsimple balances and activity, if you're signed in and it's been a while. Not for test copies.
         if Store.testFile == nil { Task { await wealthsimple.syncIfDue(self) } }
         // Record items when a new day starts, or when the Mac wakes on a later day.
@@ -567,12 +594,12 @@ final class Store {
         saveTask?.cancel()
         guard refusal == nil else { return }
         unsaved = true
-        let snapshot = data
+        let snapshot = savedData, written = data, keepBackup = data == lastSavedData
         let file = self.file
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
-            do { try file.save(snapshot); self?.unsaved = false }
+            do { try file.save(snapshot, keepBackup: keepBackup); self?.unsaved = false; self?.lastSavedData = written }
             catch { self?.saveFailed(error) }
         }
     }
@@ -595,7 +622,12 @@ final class Store {
             var loaded = try file.load()
             let migrated = loaded.bringUpToDate(today: today)
             openingFile = true
+            // The file's assistant history, when it has one, takes the place of this one's (`assistantActivity`).
+            if let a = loaded.assistantActivity { assistantActivity = a }
+            loaded.assistantActivity = nil
             data = loaded
+            // A migrated file is saved below with its backup: it isn't what the file holds.
+            lastSavedData = migrated ? nil : loaded
             openingFile = false
             undoAction = nil; lastChange = nil; assistantRun = nil; settingsPlanRun = nil
             retirementTrial = nil; trialBefore = [:]
@@ -604,6 +636,14 @@ final class Store {
             refusal = refused
         } catch {
             // Gone since: it's made again from what's here on the next save.
+        }
+    }
+
+    /// Writes a save still waiting when the app quits: a change, or an assistant's look or a Clear made just before.
+    private func saveOnQuit() {
+        let quit = NSApplication.willTerminateNotification
+        NotificationCenter.default.addObserver(forName: quit, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.unsaved == true { self?.saveNow() } }
         }
     }
 
@@ -641,7 +681,7 @@ final class Store {
     func saveNow() -> Bool {
         saveTask?.cancel()
         guard refusal == nil else { return true }
-        do { try file.save(data); unsaved = false } catch {
+        do { try file.save(savedData, keepBackup: data == lastSavedData); unsaved = false; lastSavedData = data } catch {
             saveFailed(error)
             return !(error is ChangedElsewhere)
         }
@@ -885,7 +925,10 @@ final class Store {
             let forecast = AssistantForecast(near: projection, far: { [self] in MainActor.assumeIsolated { self.longRange } })
             let r = try copy.runAssistantTool(tool, args, today: today, documents: documents, forecast: forecast, client: who,
                                              learnRules: learnsRules)
-            if let looked = r.looked { lastAssistantRead = (who, looked, Date()) }
+            let dataChanged = copy != before
+            if AssistantTools.readOnly.contains(tool) {
+                assistantActivity.record(tool, by: who, result: r, dataChanged: false, at: Date())
+            }
             if let c = r.confirm {
                 // Asked in the app's own window; nothing changes until the person answers. A newer ask for the same
                 // transaction takes the place of the earlier one.
@@ -901,6 +944,8 @@ final class Store {
                     return AssistantRelay.answer(false, "Not done: this data file was just changed somewhere else, so Financy opened "
                                                  + "those changes instead. Ask again to make the change on them.", relay: relay)
                 }
+                // Only once it's saved: a change turned away because the file changed elsewhere didn't happen.
+                assistantActivity.record(tool, by: who, result: r, dataChanged: dataChanged, at: Date())
                 if let b = r.banner(by: who) {
                     let start = running?.before ?? before, count = (running?.count ?? 0) + 1
                     notify(b, undoingTo: start,
@@ -941,7 +986,7 @@ final class Store {
             return
         }
         data = copy
-        saveNow()
+        if saveNow() { assistantActivity.record("delete_transaction", by: c.who, changed: true, at: Date()) }
         notify("Deleted \(what), as \(c.who ?? "your assistant") asked.", undoingTo: before)
     }
 

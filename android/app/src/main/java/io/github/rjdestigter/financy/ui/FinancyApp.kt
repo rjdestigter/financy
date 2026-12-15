@@ -134,6 +134,11 @@ private fun HouseholdScreen(model: HouseholdModel, household: Household, onClose
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             notice()
             when (tab) {
+                // A tapped account opens Cash flow on it.
+                Tab.Overview -> OverviewScreen(household, onOpenAccount = {
+                    cashFlowAccount = it
+                    tab = Tab.CashFlow
+                })
                 Tab.CashFlow -> CashFlowScreen(model, household, cashFlowAccount) { cashFlowAccount = it }
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(

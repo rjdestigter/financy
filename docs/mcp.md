@@ -152,7 +152,8 @@ Four tools show an assistant your money. They're always listed, but each is refu
 switch is, until you turn on **Settings → AI assistants → Let assistants see balances, transactions and the budget**
 (kept with the profile's data as `Settings.claudeReads`; the name is from when Claude was the only assistant). What
 they return becomes part of your conversation with that assistant, so it goes wherever that conversation goes,
-usually off your Mac. They change nothing. Settings shows which assistant last looked, and at what.
+usually off your Mac. They change nothing. Settings and the privacy page list what each assistant looked at and
+changed (`AssistantActivity`), never amounts or names.
 
 - `get_balances`: every account's balance today, cash on hand, what's owed on cards and net worth; for each cash
   account its alert and its lowest point in the look-ahead window (the figure on Overview).
