@@ -47,6 +47,7 @@ if let path = ProcessInfo.processInfo.environment["FINANCES_WRITE_DEMO"] {
 if CommandLine.arguments.contains("states") { statesReport(); exit(0) }
 // Every checks type, in the order they run: each lists its own checks (CheckList.swift).
 let checkLists: [any CheckList.Type] = [
+    MobileChecks.self,
     StatColumnsChecks.self,
     AccountFreshnessChecks.self,
     SafeToSpendChecks.self,

@@ -166,7 +166,8 @@ public enum Receipts {
         return r
     }
 
-    static func describe(_ error: Error) -> String {
+    /// A file that couldn't be decoded, in words: which field is missing or has the wrong kind of value.
+    public static func describe(_ error: Error) -> String {
         if case DecodingError.keyNotFound(let k, _) = error { return "“\(k.stringValue)” is missing." }
         if case DecodingError.typeMismatch(_, let c) = error { return "“\(c.codingPath.map(\.stringValue).joined(separator: "."))” has the wrong kind of value." }
         if case DecodingError.dataCorrupted(let c) = error { return c.debugDescription }
