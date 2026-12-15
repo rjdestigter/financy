@@ -22,6 +22,11 @@ public enum FileFolderRefusal: Error, Equatable, Sendable, LocalizedError {
     case unreadable(DataFileRefusal)
     /// Already kept on this Mac.
     case alreadyOnMac
+    /// The folder has a backup file but no data file: it isn't saved over, and this household's backup isn't parted
+    /// from its file.
+    case backupAlreadyThere(URL)
+    /// The file was saved somewhere else (a phone, say) while it was being copied: the copies were taken away.
+    case changedWhileMoving(URL)
 
     public var errorDescription: String? {
         switch self {
@@ -35,6 +40,11 @@ public enum FileFolderRefusal: Error, Equatable, Sendable, LocalizedError {
             "The copy in \(u.deletingLastPathComponent().path) didn't read back the same, so it was taken away and nothing moved."
         case .unreadable(let r): r.errorDescription
         case .alreadyOnMac: "This household's file is already kept on this Mac."
+        case .backupAlreadyThere(let u):
+            "There's already a \(u.lastPathComponent) in \(u.deletingLastPathComponent().path). Financy won't save over it: move it "
+                + "away or pick another folder."
+        case .changedWhileMoving(let u):
+            "\(u.lastPathComponent) was changed somewhere else while Financy was copying it, so nothing moved. Try again."
         }
     }
 }
@@ -71,8 +81,8 @@ extension ProfileStore {
         try check(folder, for: id)
         let from = dataURL(id), to = folder.appendingPathComponent(ProfileStore.fileName)
         if FileManager.default.fileExists(atPath: to.path) { throw FileFolderRefusal.fileAlreadyThere(to) }
-        try copyChecked(from, to: to)
-        try point(id, at: folder, undoing: to)
+        let copied = try copyChecked(from, to: to)
+        try point(id, at: folder, undoing: copied)
         return leave(from, for: to, name: ProfileStore.beforeMove, note: ProfileStore.movedNote(to: to, at: date))
     }
 
@@ -83,7 +93,7 @@ extension ProfileStore {
         let from = dataURL(id), to = folder.appendingPathComponent(ProfileStore.fileName)
         guard let bytes = try? Data(contentsOf: to) else { throw FileFolderRefusal.noFile(to) }
         do { _ = try DataFile.decode(bytes) } catch { throw FileFolderRefusal.unreadable(error) }
-        try point(id, at: folder, undoing: nil)
+        try point(id, at: folder, undoing: Copied(from: from, source: nil, made: []))
         return leave(from, for: to, name: ProfileStore.beforeMove, note: ProfileStore.movedNote(to: to, at: date))
     }
 
@@ -94,8 +104,8 @@ extension ProfileStore {
         guard FileManager.default.isFolder(folder) else { throw FileFolderRefusal.folderMissing(folder) }
         let from = dataURL(id), to = localDataURL(id)
         if FileManager.default.fileExists(atPath: to.path) { throw FileFolderRefusal.fileAlreadyThere(to) }
-        try copyChecked(from, to: to)
-        try point(id, at: nil, undoing: to)
+        let copied = try copyChecked(from, to: to)
+        try point(id, at: nil, undoing: copied)
         return leave(from, for: to, name: ProfileStore.movedBack, note: ProfileStore.movedBackNote(to: to, at: date))
     }
 
@@ -114,8 +124,7 @@ extension ProfileStore {
     public func useCopyLeftOnMac(_ id: String, copy: URL) throws -> FileMove {
         let to = localDataURL(id)
         if FileManager.default.fileExists(atPath: to.path) { throw FileFolderRefusal.fileAlreadyThere(to) }
-        try copyChecked(copy, to: to, withBackup: false)
-        try point(id, at: nil, undoing: to)
+        try point(id, at: nil, undoing: try copyChecked(copy, to: to, withBackup: false))
         return FileMove(file: to, keptAs: nil, problem: nil)
     }
 
@@ -136,19 +145,33 @@ extension ProfileStore {
 
     static func key(_ url: URL) -> String { url.standardizedFileURL.resolvingSymlinksInPath().path }
 
+    /// What a copy made, to check its source again before the move counts and to take away only those files if not.
+    struct Copied {
+        let from: URL
+        /// The source's bytes as copied; nil when nothing was copied.
+        let source: Data?
+        let made: [URL]
+
+        func takeAway() { for u in made { try? FileManager.default.removeItem(at: u) } }
+    }
+
     /// Copies `from` to `to` (a new file, never over one) and its backup beside it, and reads both back: when either
-    /// doesn't match, the copies made are taken away again and it throws.
-    func copyChecked(_ from: URL, to: URL, withBackup: Bool = true) throws {
+    /// doesn't match, or a backup file is there already, the copies made are taken away again and it throws.
+    func copyChecked(_ from: URL, to: URL, withBackup: Bool = true) throws -> Copied {
         let fm = FileManager.default
         guard let bytes = try? Data(contentsOf: from) else { throw FileFolderRefusal.noFile(from) }
         do { _ = try DataFile.decode(bytes) } catch { throw FileFolderRefusal.unreadable(error) }
+        let backupTo = DataFile(url: to).backupURL
+        if withBackup, fm.fileExists(atPath: backupTo.path) { throw FileFolderRefusal.backupAlreadyThere(backupTo) }
         try ProfileStore.make(to, bytes)
-        let backup = DataFile(url: from).backupURL, backupTo = DataFile(url: to).backupURL
-        guard withBackup, let saved = try? Data(contentsOf: backup), !fm.fileExists(atPath: backupTo.path) else { return }
+        guard withBackup, let saved = try? Data(contentsOf: DataFile(url: from).backupURL) else {
+            return Copied(from: from, source: bytes, made: [to])
+        }
         do { try ProfileStore.make(backupTo, saved) } catch {
             try? fm.removeItem(at: to)
             throw error
         }
+        return Copied(from: from, source: bytes, made: [to, backupTo])
     }
 
     /// Makes `url` from `bytes` where there's no file, and reads it back; one that doesn't match is taken away again.
@@ -161,16 +184,18 @@ extension ProfileStore {
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 
-    /// Saves the profile's folder (nil: its own on this Mac). If that fails, the copy just made is taken away.
-    func point(_ id: String, at folder: URL?, undoing copy: URL?) throws {
+    /// Saves the profile's folder (nil: its own on this Mac), once the file copied is still as it was when copied. If
+    /// it isn't, or the save fails, the files the copy made are taken away.
+    func point(_ id: String, at folder: URL?, undoing copied: Copied) throws {
+        if let source = copied.source, (try? Data(contentsOf: copied.from)) != source {
+            copied.takeAway()
+            throw FileFolderRefusal.changedWhileMoving(copied.from)
+        }
         var list = load()
         guard let i = list.profiles.firstIndex(where: { $0.id == id }) else { throw FileFolderRefusal.noFile(localDataURL(id)) }
         list.profiles[i].fileFolder = folder?.standardizedFileURL.path
         do { try save(list) } catch {
-            if let copy {
-                try? FileManager.default.removeItem(at: copy)
-                try? FileManager.default.removeItem(at: DataFile(url: copy).backupURL)
-            }
+            copied.takeAway()
             throw error
         }
     }

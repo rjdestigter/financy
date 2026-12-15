@@ -79,6 +79,15 @@ struct FileFolderChecks {
         expect(refusal { try store.moveFile(id, to: drive) } == .fileAlreadyThere(there))
         expect(bytes(there) == theirs && bytes(local) == saved && store.chosenFolder(id) == nil, "nothing changed")
 
+        // Only a backup there: refused too, so this household's backup isn't parted from its file; nothing is left behind.
+        let lone = temp("lone")
+        let loneBackup = lone.appendingPathComponent("finances.backup.json")
+        try! theirs.write(to: loneBackup)
+        expect(refusal { try store.moveFile(id, to: lone) } == .backupAlreadyThere(loneBackup))
+        expect(bytes(loneBackup) == theirs && !fm.fileExists(atPath: lone.appendingPathComponent("finances.json").path))
+        expect(bytes(local) == saved && store.chosenFolder(id) == nil, "nothing changed")
+        try? fm.removeItem(at: lone)
+
         let elsewhere = temp("broken")
         try! Data("{ not a data file".utf8).write(to: elsewhere.appendingPathComponent("finances.json"))
         if case .unreadable = refusal({ try store.useFile(id, in: elsewhere) }) {} else { expect(false, "an unreadable file opened") }
