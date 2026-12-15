@@ -238,6 +238,8 @@ public struct ReceiptAdded: Sendable {
     public var waitingBecause: String?
     /// For a receipt read again that had been matched in an account its card isn't on: what it let go of.
     public var released: String?
+    /// The transaction it was let go from, when it was.
+    public var releasedFrom: UUID?
 }
 
 extension Account {
@@ -360,7 +362,8 @@ extension AppData {
                     itemID = other.id
                     notes.append("“\(l.text)” now links to the catalogue item “\(other.name)” instead of “\(old.name)”.")
                 } else {
-                    let used = itemUses(id, except: target)
+                    // This receipt's own earlier lines count: two lines printed alike but named apart aren't one item.
+                    let used = itemUses(id, except: target) + out.filter { $0.itemID == id }.count
                     if names == .rename || (names == .auto && used == 0) {
                         updateItem(id) { $0.name = n }
                         // The printed text was the item's name: it stays a way the item is written.
@@ -504,6 +507,7 @@ extension AppData {
                 _ = deleteReceipt(s.id, clearingLines: true)
                 s.transactionID = nil
                 receipts!.insert(s, at: i)
+                out.releasedFrom = tx.id
                 out.released = "It was matched to “\(tx.payee)” on \(tx.date.medium) in \(account(tx.accountID)?.name ?? "another account"), which its card isn't on, so that transaction's lines from it were taken off (id \(tx.id.uuidString))\(tx.isManual ? "; that transaction was typed in, maybe recorded from this receipt: delete_transaction can remove it if the user says so" : "")."
             }
             // Still matched: its transaction's lines are rewritten. Waiting: it's matched now if it can be.
@@ -617,6 +621,9 @@ extension AppData {
             transactions[i].receiptID = nil
             if let s, transactions[i].memo == "Receipt from \(s.receipt.store)" { transactions[i].memo = "" }
             transactions[i].needsReview = !transactions[i].isFiled
+        } else if !clearingLines, transactions[i].receiptID == nil, transactions[i].isSplit {
+            // Saved before lines kept where they came from: they're this receipt's, so another receipt can replace them.
+            transactions[i].receiptID = id
         }
         return tid
     }

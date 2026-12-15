@@ -767,8 +767,14 @@ final class Store {
         guard delete else { return }
         let before = data
         var copy = data
-        guard let what = copy.confirmDelete(c) else {
+        let what: String
+        switch copy.confirmDelete(c) {
+        case .deleted(let w): what = w
+        case .gone:
             notify("That transaction isn't there any more, so nothing was deleted.")
+            return
+        case .changed:
+            notify("That transaction changed after \(c.who ?? "your assistant") asked, so nothing was deleted. It can ask again.")
             return
         }
         data = copy

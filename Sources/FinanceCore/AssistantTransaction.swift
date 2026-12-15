@@ -70,13 +70,25 @@ extension AppData {
         "“\(t.payee)” on \(t.date.medium), \(assistantMove(t.amount, t.accountID))"
     }
 
+    /// What choosing Delete did.
+    public enum ConfirmedDelete: Equatable, Sendable {
+        /// Deleted; what it was, for the banner.
+        case deleted(String)
+        /// It isn't there any more.
+        case gone
+        /// It changed after the question was asked (its description, date, amount or account), so it wasn't deleted:
+        /// the person said yes to what it was, not to what it is now.
+        case changed
+    }
+
     /// The person chose Delete: deletes the transaction (and the other side of a transfer typed in), if it's still
-    /// here. Returns what was deleted, for the banner, or nil when it's gone already.
-    public mutating func confirmDelete(_ c: AssistantConfirm) -> String? {
-        guard let t = transactions.first(where: { $0.id == c.transactionID }) else { return nil }
+    /// here and still what the question named.
+    public mutating func confirmDelete(_ c: AssistantConfirm) -> ConfirmedDelete {
+        guard let t = transactions.first(where: { $0.id == c.transactionID }) else { return .gone }
         let what = describe(t)
+        guard what == c.what else { return .changed }
         Manual.delete(t.id, in: &self)
-        return what
+        return .deleted(what)
     }
 
     func transactionByID(_ args: [String: Any]) throws -> Int {
@@ -251,16 +263,11 @@ extension AppData {
             var e = opened.entry
             if let a = newAccount, a.id != e.accountID { e.accountID = a.id; changes.append("account \(a.name)") }
             if let d = newDate, d != e.date { e.date = d; changes.append("date \(d.medium)") }
-            // Its receipt goes with it. It's held aside while the transaction is recorded again, so it isn't matched
-            // again on the way and its lines put back over the ones just given.
-            // Every receipt is held aside while it's recorded again, so none is matched on the way: its own isn't
-            // matched again with its lines put back over the ones just given, and no other takes it. Its own then
-            // follows it to the new id, and waiting ones are matched once that's done.
-            let held = receipts
-            receipts = nil
+            // Its receipt goes with it to the new id before waiting ones are matched, so its lines aren't put back
+            // over the ones just given (`Manual.save` does that for the app's own sheet too).
             id = Manual.save(e, from: opened, in: &self).first ?? t.id
-            receipts = held?.map { r in var r = r; if r.transactionID == t.id { r.transactionID = id }; return r }
-            if let n = transactions.firstIndex(where: { $0.id == id }) { transactions[n].receiptID = updated.receiptID }
+        } else {
+            // Left with no lines, a receipt waiting for it can match it now.
             matchWaitingReceipts()
         }
         linkLines()
@@ -283,7 +290,8 @@ extension AppData {
         let told = settings.allows(.reading) ? what : "the transaction"
         var text = "Financy is asking the user, in its own window, whether to delete \(told). Nothing is deleted unless they choose Delete there; tell them to look at Financy. get_transaction says afterwards whether it's still there."
         if let s = (receipts ?? []).first(where: { $0.transactionID == t.id }) { text += " If it's deleted, the receipt from \(s.receipt.store) goes back to waiting." }
-        if Manual.partner(of: t, in: self) != nil { text += " The other side of this transfer goes with it." }
+        // Only a side typed in goes with it: one from a statement stays.
+        if Manual.partner(of: t, in: self)?.isManual == true { text += " The other side of this transfer goes with it." }
         var r = AssistantResult(text: text)
         r.confirm = AssistantConfirm(transactionID: t.id, what: what, who: client, date: Date())
         return r

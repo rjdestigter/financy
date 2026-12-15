@@ -205,6 +205,60 @@ struct AssistantTransactionChecks {
         expect(l.data.transactions[0].lines?[1].itemID == l.data.item(matching: "Almond milk 1.75 L")?.id, "the older line wasn't linked")
     }
 
+    /// Third review. A delete asked about a transaction since changed isn't done. The app's own sheet saving a
+    /// typed-in transaction keeps its receipt and the lines saved. Lines cleared in place let a waiting receipt match.
+    /// Two lines printed alike but named apart become two items. A receipt removed from older data, keeping its lines,
+    /// leaves them replaceable. With reading off, a receipt let go from the wrong account names nothing it held.
+    func thirdReviewFixes() throws {
+        var (h, _, amex) = setUp()
+        let asked = try run(&h.data, "delete_transaction", ["id": amex.uuidString])
+        _ = try run(&h.data, "update_transaction", ["id": amex.uuidString, "description": "Renamed"])
+        expect(h.data.confirmDelete(asked.confirm!) == .changed && cards.tx(h, amex) != nil)
+
+        var m = cards.household()
+        _ = try run(&m.data, "add_receipt", try cards.args(cards.oilChange(last4: nil)))
+        _ = try run(&m.data, "record_transaction", ["amount": 193.17, "account": "American Express", "date": "2026-12-10", "payee": "Shop payee"])
+        let typed = m.data.receipts![0].transactionID!
+        var e = Manual.opened(typed, in: m.data)!.entry
+        e.lines[0].name = "Edited in the sheet"
+        let saved = Manual.save(e, from: Manual.opened(typed, in: m.data), in: &m.data).first!
+        expect(m.data.receipts![0].transactionID == saved && cards.tx(m, saved)?.lines?.first?.name == "Edited in the sheet",
+               "\(cards.tx(m, saved)?.lines?.map(\.name) ?? [])")
+
+        var w = cards.household()
+        let row = cards.row(&w, "CANADIAN TIRE #285", -19_317, on: cards.dec10, in: w.amex)
+        w.data.transactions[0].lines = [LineItem(name: "A", amount: 10_000), LineItem(name: "B", amount: 9_317)]
+        w.data.addReceipt(cards.oilChange(last4: nil), fileName: "o.json")
+        expect(w.data.waitingReceipts.count == 1)
+        let cleared = try run(&w.data, "update_transaction", ["id": row.uuidString, "lines": [Any]()])
+        expect(w.data.waitingReceipts.isEmpty && cleared.text.contains("now matched"), cleared.text)
+
+        var p = cards.household()
+        p.data.addReceipt(Receipt(store: "Market", date: cards.dec10, lines: [ReceiptLine(text: "PRODUCE", name: "Apples", amount: 2),
+                                                                             ReceiptLine(text: "PRODUCE", name: "Oranges", amount: 3)], total: 5),
+                          fileName: "p.json")
+        let names = Set(p.data.catalog.map(\.name))
+        expect(names.contains("Apples") && names.contains("Oranges"), "\(names)")
+
+        var o = cards.household()
+        _ = cards.row(&o, "CANADIAN TIRE #285", -19_317, on: cards.dec10, in: o.amex)
+        o.data.addReceipt(cards.oilChange(last4: nil), fileName: "o.json")
+        let tid = o.data.receipts![0].transactionID!
+        let n = o.data.transactions.firstIndex { $0.id == tid }!
+        o.data.transactions[n].receiptID = nil
+        o.data.transactions[n].memo = "My own note"
+        o.data.deleteReceipt(o.data.receipts![0].id, clearingLines: false)
+        expect(o.data.addReceipt(cards.oilChange(last4: nil), fileName: "o.json") != .waiting, "older lines weren't freed")
+
+        var r = cards.household()
+        _ = cards.row(&r, "CANADIAN TIRE #285", -19_317, on: cards.dec10, in: r.tire)
+        r.data.transactions[0].payee = "Private payee"
+        r.data.receipts = [StoredReceipt(receipt: cards.oilChange(), fileName: "o.json", added: Date(), transactionID: r.data.transactions[0].id)]
+        r.data.settings.claudeReads = nil
+        let again = try run(&r.data, "add_receipt", try cards.args(cards.oilChange()))
+        expect(!again.text.contains("Private payee") && again.text.contains("isn't on"), again.text)
+    }
+
     // MARK: - delete_transaction
 
     /// The tool deletes nothing: it hands the app a question naming the transaction. The person's Delete removes it,
@@ -217,8 +271,8 @@ struct AssistantTransactionChecks {
         expect(h.data.transactions == before && r.banner == nil && r.text.contains("asking the user"), r.text)
         guard let c = r.confirm else { return expect(false, "no question for the app") }
         expect(c.transactionID == amex && c.line.contains("asked to delete “COSTCO WHOLESALE W548”"), c.line)
-        expect(h.data.confirmDelete(c) != nil && cards.tx(h, amex) == nil && h.data.waitingReceipts.count == 1)
-        expect(h.data.confirmDelete(c) == nil, "deleted twice")
+        expect(h.data.confirmDelete(c) != .gone && cards.tx(h, amex) == nil && h.data.waitingReceipts.count == 1)
+        expect(h.data.confirmDelete(c) == .gone, "deleted twice")
         h.data.settings.claudeActs = nil
         expect(refused(h.data, "delete_transaction", ["id": before[0].id.uuidString])?.contains(AssistantTools.actingSwitch) == true)
     }
@@ -273,6 +327,7 @@ extension AssistantTransactionChecks: CheckList {
             ("catalogueTools", { try AssistantTransactionChecks().catalogueTools() }),
             ("reviewFixes", { try AssistantTransactionChecks().reviewFixes() }),
             ("secondReviewFixes", { try AssistantTransactionChecks().secondReviewFixes() }),
+            ("thirdReviewFixes", { try AssistantTransactionChecks().thirdReviewFixes() }),
         ]
     }
 }

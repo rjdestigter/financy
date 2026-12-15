@@ -39,6 +39,13 @@ extension Manual {
         var e = e
         e.categoryID = category(of: e, from: opened)
         let ids = record(e, in: &data, recordedAt: opened?.transaction?.recordedAt ?? now)
+        // A receipt matched to it stays matched to it, and its lines stay ones that receipt gave, so the receipt isn't
+        // matched again below with its own lines put back over the ones just saved.
+        if let t = opened?.transaction,
+           let to = ids.first(where: { id in data.transactions.first { $0.id == id }?.accountID == t.accountID }) ?? ids.first {
+            for k in (data.receipts ?? []).indices where data.receipts![k].transactionID == t.id { data.receipts![k].transactionID = to }
+            if let n = data.transactions.firstIndex(where: { $0.id == to }) { data.transactions[n].receiptID = t.receiptID }
+        }
         // Lines named like a catalogue item link to it, and a receipt waiting for this purchase can match.
         data.linkLines()
         data.matchWaitingReceipts()

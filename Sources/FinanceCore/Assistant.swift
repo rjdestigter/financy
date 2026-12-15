@@ -486,7 +486,11 @@ extension AppData {
                 ?? "No transaction matches it yet (same amount, from the day before to five days after, in an account its card can be in), so it will be matched when the statement with that purchase is imported.")
         case .updated(let id):
             s = "This receipt (\(what)) was already in the app; it's been replaced with this copy."
-            if let r = added.released { s += " " + r }
+            if let r = added.released {
+                // What that transaction holds only to an assistant that may read transactions.
+                s += " " + (settings.allows(.reading) ? r
+                    : "It was matched to a transaction in an account its card isn't on, so the lines it gave that transaction were taken off" + (added.releasedFrom.map { " (id \($0.uuidString))" } ?? "") + ".")
+            }
             if let id {
                 s += " Status: matched to \(on(id))."
                 // What the lines were is the user's own; only an assistant that may read transactions is told.
