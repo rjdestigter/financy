@@ -97,6 +97,10 @@ struct BudgetView: View {
                 store.budgetMonth = nil
                 monthOffset = (m.year - store.today.year) * 12 + (m.month - store.today.month)
             }
+            if store.budgetUntilPayday {
+                store.budgetUntilPayday = false
+                untilPayday = true
+            }
             // The first-run setup was left with Build my budget.
             guard store.buildBudget else { return }
             store.buildBudget = false
@@ -174,23 +178,13 @@ struct BudgetView: View {
                 Text("for \(u.days) \(u.days == 1 ? "day" : "days")").font(Typo.heroAside).foregroundStyle(Palette.mute)
             }
             .padding(.top, 6)
-            HeroLine(text: "About \(dollars(u.perDay)) a day. \(beforePayday(u))", color: Palette.acc, strong: true)
+            HeroLine(text: "About \(dollars(u.perDay)) a day. \(u.alreadyCounted)", color: Palette.acc, strong: true)
                 .padding(.top, 12)
             HeroLine(text: "Your \(dollars(u.pay)) pay lands \(relativeDayInline(u.payday, today: store.today)). "
                      + "\(b.month.monthName)'s plan picks up from there.", color: Palette.field)
                 .padding(.top, 6)
             cashLine(b, through: min(u.payday, b.month.lastOfMonth)).padding(.top, 6)
         }
-    }
-
-    /// What goes out before payday that's already counted.
-    func beforePayday(_ u: UntilPayday) -> String {
-        var parts = u.goingOut.prefix(2).map { "\($0.name) (\(dollars($0.amount)))" }
-        let saving = u.toSavings
-        if saving > 0 { parts.append("the \(dollars(saving)) to savings") }
-        if parts.isEmpty { return "Nothing fixed goes out before then." }
-        let list = parts.count == 1 ? parts[0] : parts.dropLast().joined(separator: ", ") + " and " + parts.last!
-        return "\(list.prefix(1).uppercased() + list.dropFirst()) \(parts.count == 1 && saving == 0 ? "goes" : "go") out before then and \(parts.count == 1 && saving == 0 ? "is" : "are") already counted."
     }
 
     func paceSentence(_ b: BudgetMonth, _ p: BudgetPace) -> (text: String, warn: Bool) {
