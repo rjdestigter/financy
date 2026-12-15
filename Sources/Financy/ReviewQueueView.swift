@@ -1,8 +1,9 @@
 import SwiftUI
 import FinanceCore
 
-/// Import's To review queue: what an import couldn't file, a batch at a time, cleared by keyboard or mouse.
-/// ↑↓ move (with Shift to pick more), C or Return chooses a category, R leaves it as is, ⌘A picks all, ⌘Z undoes.
+/// Import's To review queue: what an import couldn't file, then what your rules filed, a batch at a time, cleared by
+/// keyboard or mouse. ↑↓ move (with Shift to pick more), C or Return chooses a category, R leaves it as is (keeping a
+/// rule's category), ⌘A picks all, ⌘Z undoes.
 struct ReviewQueueView: View {
     @Environment(Store.self) private var store
     @Environment(\.pageScroll) private var scroll
@@ -24,7 +25,7 @@ struct ReviewQueueView: View {
     var body: some View {
         let count = store.data.toReviewCount
         let batch = store.data.reviewBatch
-        PageSection(title: "To review", subtitle: subtitle(count: count, shown: batch.count)) {
+        PageSection(title: "To review", subtitle: subtitle(store.data.toReviewSummary, count: count, shown: batch.count)) {
             if count > 0 { Tag(text: "\(count) left", tone: .warn) }
         } content: {
             // One host for the keys, empty or not, so ⌘Z still takes back the choice that cleared the last row.
@@ -49,27 +50,28 @@ struct ReviewQueueView: View {
         }
     }
 
-    func subtitle(count: Int, shown: Int) -> String? {
-        guard count > 0 else { return nil }
-        let what = "New transactions that don't have a category yet. Choose one for each, or leave it as is."
+    func subtitle(_ what: String?, count: Int, shown: Int) -> String? {
+        guard let what else { return nil }
         return count > shown ? what + " Showing \(shown) of \(count): the next ones come up as you clear these." : what
     }
 
     var caughtUp: some View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.acc)
-            Text("All caught up. New payees show up here after an import.").font(Typo.body).foregroundStyle(Palette.mute)
+            Text("All caught up. What your next import brings in shows up here.").font(Typo.body).foregroundStyle(Palette.mute)
         }
         .padding(.vertical, 6)
     }
 
     func queue(_ batch: [FinanceCore.Transaction]) -> some View {
         let receipts = store.data.receiptsToSplit(batch)
+        let firstByRule = batch.firstIndex(where: \.isFiledByRuleToReview)
         return VStack(alignment: .leading, spacing: 10) {
             keyHints(receipts)
             VStack(spacing: 0) {
                 ForEach(Array(batch.enumerated()), id: \.element.id) { i, t in
-                    row(t, receipt: receipts[t.id]).separated(i > 0).id(t.id)
+                    if i == firstByRule { filedByRulesHeader.padding(.top, i > 0 ? 18 : 0) }
+                    row(t, receipt: receipts[t.id]).separated(i > 0 && i != firstByRule).id(t.id)
                     if picking, cursor.current == t.id { picker.padding(.vertical, 8).id(Self.pickerID) }
                 }
             }
@@ -82,11 +84,30 @@ struct ReviewQueueView: View {
             hint("C", "choose a category")
             // Only while a row it would act on has a receipt that fits.
             if cursor.targets.contains(where: { receipts[$0] != nil }) { hint("S", "split with receipt") }
-            hint("R", "leave as is")
+            hint("R", rowsFiledByRules ? "looks right" : "leave as is")
             hint("⌘A", "select all")
             hint("⌘Z", "undo")
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Every row a choice would act on was filed by a rule, so R keeps the rule's category.
+    var rowsFiledByRules: Bool {
+        let picked = store.data.reviewBatch.filter { cursor.targets.contains($0.id) }
+        return !picked.isEmpty && picked.allSatisfy(\.isFiledByRuleToReview)
+    }
+
+    /// Above what your rules filed: how many, and a button that keeps them all as filed.
+    var filedByRulesHeader: some View {
+        let n = store.data.filedByRulesToReview
+        return HStack(spacing: 10) {
+            Text("Filed by your rules (\(n))").font(Typo.secondaryMedium).foregroundStyle(Palette.ink)
+            Spacer()
+            Button(n == 1 ? "Looks right" : "All look right") { store.keepFiledByRules() }
+                .help("Keeps \(n == 1 ? "it" : "all \(n)") under the category your rules gave, and takes "
+                      + "\(n == 1 ? "it" : "them") off this list.")
+        }
+        .padding(.bottom, 6)
     }
 
     func hint(_ key: String, _ what: String) -> some View {
@@ -100,12 +121,14 @@ struct ReviewQueueView: View {
 
     func row(_ t: FinanceCore.Transaction, receipt: StoredReceipt?) -> some View {
         let picked = cursor.selected.contains(t.id)
+        let byRule = t.isFiledByRuleToReview
         return HStack(spacing: 14) {
             Text(t.date.short).font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
                 .frame(width: 84, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.payee).font(Typo.bodyMedium).foregroundStyle(Palette.ink).lineLimit(1)
-                Text(store.accountName(t.accountID)).font(Typo.secondary).foregroundStyle(Palette.faint)
+                Text(store.accountName(t.accountID) + (byRule ? " · filed by your rule" : ""))
+                    .font(Typo.secondary).foregroundStyle(Palette.faint)
             }
             Spacer(minLength: 12)
             MoneyText(cents: t.amount, sign: true).frame(width: 96, alignment: .trailing)
@@ -114,11 +137,18 @@ struct ReviewQueueView: View {
                     .help("You have a receipt for this purchase (\(r.receipt.store), \(monthDay(r.receipt.date))). Files each item on it "
                           + "under its own category, instead of the whole amount under one. Press S.")
             }
-            CategoryMenu(transactionID: t.id, label: "File as…") { cat, transfer in
-                review([t.id], as: Self.choice(cat, transfer: transfer))
-            }
-            CategoryMenu(transactionID: t.id, label: "File all like this…") { cat, transfer in
-                fileAll(like: t, category: cat, transfer: transfer)
+            if byRule {
+                Tag(text: t.isTransfer ? "Transfer" : store.categoryName(t.categoryID), tone: .accent)
+                CategoryMenu(transactionID: t.id, label: "Change…") { cat, transfer in
+                    review([t.id], as: Self.choice(cat, transfer: transfer))
+                }
+            } else {
+                CategoryMenu(transactionID: t.id, label: "File as…") { cat, transfer in
+                    review([t.id], as: Self.choice(cat, transfer: transfer))
+                }
+                CategoryMenu(transactionID: t.id, label: "File all like this…") { cat, transfer in
+                    fileAll(like: t, category: cat, transfer: transfer)
+                }
             }
         }
         .rowChrome(selected: picked, minHeight: 46)

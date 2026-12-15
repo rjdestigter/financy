@@ -888,6 +888,8 @@ extension Store {
         if choice == .splitWithReceipt { return splitWithReceipts(ids) }
         let before = data
         let payee = ids.count == 1 ? data.transactions.first { ids.contains($0.id) }?.payee : nil
+        let waiting = data.transactions.filter { ids.contains($0.id) && $0.isToReview }
+        let byRules = waiting.filter(\.isFiledByRuleToReview).count
         let (count, learned) = data.review(ids, as: choice, learning: learnsRules)
         guard count > 0 else { return }
         let what = count == 1 ? (payee ?? "1 transaction") : "\(count) transactions"
@@ -896,10 +898,18 @@ extension Store {
         case .category(let id):
             text = "Filed \(what) as \(data.category(id)?.name ?? "that category")." + learnedNote(learned, payee: count == 1 ? payee : nil)
         case .transfer: text = "Filed \(what) as \(count == 1 ? "a transfer" : "transfers") between your accounts."
+        case .leaveAsIs where byRules == waiting.count: text = "Kept \(what) as your rules filed \(count == 1 ? "it" : "them")."
+        case .leaveAsIs where byRules > 0:
+            text = "Took \(what) off the list to review. The ones your rules filed keep their category."
         case .leaveAsIs: text = "Left \(what) without a category. \(count == 1 ? "It's" : "They're") off the list to review."
         case .splitWithReceipt: return
         }
         notify(text, undoingTo: before)
+    }
+
+    /// Keeps everything on the queue that a payee rule filed as it was filed, with Undo.
+    func keepFiledByRules() {
+        review(Set(data.transactions.filter(\.isFiledByRuleToReview).map(\.id)), as: .leaveAsIs)
     }
 
     /// Splits these queue rows by their receipts, and says so with Undo, which puts the receipts back to waiting too.

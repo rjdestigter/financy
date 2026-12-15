@@ -73,7 +73,8 @@ struct OverviewView: View {
 
 // MARK: - To review
 
-/// What imports brought in that still needs a category, with the way to Import's queue. Gone once it's all cleared.
+/// What imports brought in that still needs a category or a look at how a rule filed it, with the way to Import's
+/// queue. Gone once it's all cleared.
 struct ToReviewCard: View {
     @Environment(Store.self) private var store
 
@@ -88,7 +89,7 @@ struct ToReviewCard: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(count) to review").font(Typo.bodySemibold).foregroundStyle(Palette.ink)
-                    Text("New transactions that don't have a category yet. Choose one for each, or leave it as is.")
+                    Text(store.data.toReviewSummary ?? "")
                         .font(Typo.secondary).foregroundStyle(Palette.mute)
                 }
                 Spacer(minLength: 16)
