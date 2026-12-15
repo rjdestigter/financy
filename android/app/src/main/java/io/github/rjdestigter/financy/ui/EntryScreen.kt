@@ -1,6 +1,8 @@
 package io.github.rjdestigter.financy.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -410,8 +412,14 @@ internal fun EntryTextField(label: String, value: String, onChange: (String) -> 
 @Composable
 internal fun EntryDateField(day: LocalDate, today: LocalDate, onPick: (LocalDate) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    // A tap anywhere on the field opens the calendar, not only on its icon.
+    val presses = remember { MutableInteractionSource() }
+    LaunchedEffect(presses) {
+        presses.interactions.collect { if (it is PressInteraction.Release) open = true }
+    }
     OutlinedTextField(
         value = EntryWords.day(day),
+        interactionSource = presses,
         onValueChange = {},
         readOnly = true,
         label = { Text(stringResource(R.string.entry_date)) },

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -32,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -205,9 +207,13 @@ private fun LineFields(
         }
         EntryAmountField(stringResource(R.string.receipt_line_amount, number), line.amount,
             { onChange(line.copy(amount = it)) }, "receiptAmount:$index")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = line.discount, onCheckedChange = { onChange(line.copy(discount = it)) },
-                modifier = Modifier.testTag("receiptDiscount:$index"))
+        // One toggle with its words, so TalkBack reads them and a tap on them ticks it.
+        Row(
+            Modifier.fillMaxWidth().toggleable(line.discount, role = Role.Checkbox) { onChange(line.copy(discount = it)) }
+                .testTag("receiptDiscount:$index"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = line.discount, onCheckedChange = null, modifier = Modifier.padding(12.dp))
             Text(stringResource(R.string.receipt_discount), style = MaterialTheme.typography.bodyMedium)
         }
         EntryPicker(stringResource(R.string.receipt_line_category, number), categories.map { it.id to it.path },
