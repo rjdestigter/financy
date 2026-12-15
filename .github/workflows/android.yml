@@ -109,9 +109,14 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          size=$(du -h "$APK" 2>/dev/null | cut -f1)
+          if [[ -z "${APK:-}" || ! -f "$APK" ]]; then
+            echo "Android $TAG: no APK, the build stopped before one was made (see the steps above)." \
+              >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          size=$(du -h "$APK" | cut -f1)
           if [[ -z "$KEYSTORE_BASE64" ]]; then
-            echo "::warning::No signing key in the repository's secrets: the APK is unsigned and wasn't attached to $TAG"
+            echo "::warning::The signing key's two secrets aren't both set: the APK is unsigned and wasn't attached to $TAG"
             echo "Android $TAG: unsigned APK ($size), not attached: the signing key's secrets are missing." \
               >> "$GITHUB_STEP_SUMMARY"
           else
