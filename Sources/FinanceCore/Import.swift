@@ -274,7 +274,8 @@ public enum Importer {
             // The first rule that fits and says where it goes files it, as Re-apply does. A new name for the payee
             // comes from the first that fits.
             let fitting = data.payeeRules.filter { $0.matches(row.description, accountID: acct.id) }
-            if let pr = fitting.first(where: \.files) {
+            let byRule = fitting.first(where: \.files)
+            if let pr = byRule {
                 t.categoryID = pr.categoryID
                 t.isTransfer = pr.isTransfer
             }
@@ -318,6 +319,10 @@ public enum Importer {
             }
             if t.categoryID == nil, !t.isTransfer, let r = data.rule(t.ruleID) { t.categoryID = r.categoryID }
             t.needsReview = !t.isFiled
+            // A payee rule's filing waits for a look, unless you filed it when you typed it in, or it's a scheduled
+            // payment or a mortgage's, which were settled when they were set up.
+            if byRule != nil, t.isFiled, t.ruleID == nil, acct.kind != .mortgage,
+               !(typedIn[i].map { $0.categoryID != nil || $0.isTransfer } ?? false) { t.awaitReview() }
             if t.ruleID != nil { record.matched += 1 }
             if t.needsReview { record.needsReview += 1 }
             newTx.append(t)

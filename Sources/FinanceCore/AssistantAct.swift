@@ -234,6 +234,7 @@ extension AppData {
         guard t.categoryID != cat else { return AssistantResult(text: "\(what) is already under \(path(of: cat)). Nothing changed.") }
         transactions[i].categoryID = cat
         transactions[i].needsReview = !transactions[i].isFiled
+        transactions[i].markReviewed()
         let learned = learning ? learnRules(from: [t.id]) : LearnedRules()
         var text = "Filed \(what) under \(path(of: cat)). \(was.map { "It was under \($0)." } ?? "It had no category.")"
         guard let rule = learned.rules.first else {

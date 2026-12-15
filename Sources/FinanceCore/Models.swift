@@ -222,6 +222,9 @@ public struct Transaction: Identifiable, Codable, Hashable, Sendable {
     /// What the bank file or statement called it, exactly as given, set on import and never changed after. Nil for
     /// entries typed in by hand and those imported before it was kept. `AppData.bankDescription(of:)` reads it.
     public fileprivate(set) var bankDescription: String? = nil
+    /// True while a payee rule's filing of an import waits for a look on To review; nil once looked at, and for
+    /// everything else, so older files and older apps read it as looked at. Changed only through the writers below.
+    public fileprivate(set) var awaitingReview: Bool? = nil
 
     /// Typed in by hand rather than imported.
     public var isManual: Bool { importHash == nil }
@@ -827,6 +830,15 @@ extension Transaction {
     mutating func takeLink(from other: Transaction) { ruleID = other.ruleID; fulfills = other.fulfills }
     /// Gives back a tie kept before a change.
     mutating func restore(_ l: RuleLink) { ruleID = l.ruleID; fulfills = l.fulfills }
+}
+
+// `awaitingReview` is set only here: an import marks what a payee rule filed, and someone looking at it clears it.
+
+extension Transaction {
+    /// Waits on To review for someone to check the payee rule's filing.
+    mutating func awaitReview() { awaitingReview = true }
+    /// Off To review: someone looked at it, in the queue, the transaction's sheet or through an assistant.
+    public mutating func markReviewed() { awaitingReview = nil }
 }
 
 extension RecurringRule {
