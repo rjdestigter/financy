@@ -442,7 +442,8 @@ struct BillChecks {
     /// Fri 8 Jan is too far off the $105.00 estimate to match when it's imported. When the $157.50 bill of 20 Nov comes in,
     /// the payment is matched to it: 2 days from the day it was moved to, though 24 from its date. Not moved, the same
     /// payment is left unmatched, as before. Moved, with payments on Fri 11 Dec (4 days from its date) and Sat 9 Jan
-    /// (1 day from the day it was moved to), the nearer one, 9 Jan, is matched.
+    /// (1 day from the day it was moved to), the nearer one, 9 Jan, is matched. So is 8 Jan when days off had put
+    /// the payment on 24 Dec before it was moved.
     func movedPaymentRematchesNearItsDay() throws {
         let dec15 = Day(2026, 12, 15), jan8 = Day(2027, 1, 8), jan9 = Day(2027, 1, 9), jan10 = Day(2027, 1, 10)
         let bill = powerBill(Day(2026, 11, 20), energy: 150.00, gst: 7.50)
@@ -473,6 +474,16 @@ struct BillChecks {
         _ = try two.fileBill(bill)
         let matched = two.transactions.filter { $0.fulfills == dec15 }.map(\.date)
         expect(matched == [jan9], "the nearer one: \(matched)")
+
+        // Days off from 15 to 23 Dec put the payment on Thu 24 Dec, 9 days after its date, before it's moved to 10 Jan.
+        var off = try power()
+        off.rules[0].schedule.shift = .after
+        off.settings.extraDaysOff = (15...23).map { Day(2026, 12, $0) }
+        let move = off.movePayment(rule: off.rules[0].id, nominal: dec15, to: jan10, today: Day(2026, 12, 7))
+        expect((try? move.get())?.planned == Day(2026, 12, 24), "planned for 24 Dec: \(move)")
+        importPayments([(jan8, 15_750)], into: &off, today: jan9)
+        _ = try off.fileBill(bill)
+        expect(off.transactions.first?.fulfills == dec15, "after long days off: \(off.transactions)")
     }
 
     /// Totals are kept: for every day Power's December payment can be moved to from Mon 7 Dec, a $157.50 payment from the

@@ -26,9 +26,10 @@ public extension RecurringRule {
     }
 
     /// The payment scheduled for `nominal`, on the day you moved it to if you did, with the day it was planned for.
+    /// Looked for between its date and the day off a weekend or holiday it would go on, however long the days off.
     func occurrence(due nominal: Day, calendar cal: BusinessCalendar) -> Occurrence? {
-        let reach = ScheduleMove.shiftReach
-        return occurrences(from: nominal.adding(days: -reach), through: nominal.adding(days: reach), calendar: cal, orPlanned: true)
+        let planned = cal.adjust(nominal, schedule.shift, schedule.calendar)
+        return occurrences(from: min(nominal, planned), through: max(nominal, planned), calendar: cal, orPlanned: true)
             .first { $0.nominal == nominal }
     }
 
