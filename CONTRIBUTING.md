@@ -85,9 +85,12 @@ Run all of them with `-c release` before you commit: without it they take severa
 
 They run several at a time, each in its own copy of the program, which takes the next check no other copy has
 taken. The output is printed when they're all done, in the order of the `run` lines, the same as one at a time. By
-default half the cores are used, leaving the rest for whatever else the Mac is doing; `CHECKS_JOBS=<n>` sets how
-many, and `CHECKS_JOBS=1` runs them all in one process, as before. A check whose copy crashes or is killed fails by
-name, like one that fails or throws.
+default half the cores are used, leaving the rest for whatever else the Mac is doing, and that half is shared by
+every run on the Mac: each copy holds one of the Mac's slots (`Tests/EngineChecks/WorkerSlots.swift`), so several
+worktrees running the checks at once don't each take half. A run that finds the slots all held starts one copy
+anyway, and more as other runs finish. `CHECKS_JOBS=<n>` sets how many, whatever else is running, and
+`CHECKS_JOBS=1` runs them all in one process, as before. A check whose copy crashes or is killed fails by name, like
+one that fails or throws.
 
 To add one, write a method on one of the check types (or a new file beside them), state what must hold with
 `expect(…)`, and add it to the `checks` list at the end of its file. A new check type gets a list of its own

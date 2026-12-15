@@ -220,6 +220,7 @@ let checkLists: [any CheckList.Type] = [
     CoverToolChecks.self,
     EditScheduledItemChecks.self,
     ScheduleTransferChecks.self,
+    WorkerSlotChecks.self,
 ]
 for list in checkLists { for c in list.checks { run("\(list.typeName).\(c.name)", c.run) } }
 run("CheckListChecks.everyCheckIsListed") { CheckListChecks().everyCheckIsListed(checkLists) }

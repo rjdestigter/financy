@@ -20,12 +20,17 @@ func print(_ items: Any..., separator: String = " ", terminator: String = "\n") 
 /// killed counts as failed, by name.
 ///
 /// CHECKS_JOBS=<n> sets how many run at once; CHECKS_JOBS=1 runs them all in this process, one after another, as
-/// before. Left out, it's half the cores, leaving the rest for whatever else the Mac is doing.
+/// before. Left out, it's half the cores, leaving the rest for whatever else the Mac is doing, and that half is shared
+/// by every run on the machine: each worker holds one of the machine's slots (WorkerSlots.swift). A run whose slots
+/// are all held by other runs still starts one worker, and starts more as the other runs let go of theirs.
 enum Workers {
     /// Set on the copies this program starts: "list" names the checks and runs none; a folder makes it a worker
     /// that takes its checks by creating a file per check there.
     static let roleKey = "ENGINE_CHECKS_WORKER"
     static let countKey = "ENGINE_CHECKS_COUNT"
+    /// Set on a copy that only takes a slot in the pool in this folder, says "held" and waits to be killed, for
+    /// WorkerSlotChecks.
+    static let holdKey = "ENGINE_CHECKS_HOLD_SLOT"
     /// Starts and ends each check's output in a worker's log, and each name in the list.
     static let mark = "\u{1E}"
 
@@ -33,6 +38,7 @@ enum Workers {
 
     nonisolated(unsafe) static var role: Role = {
         let env = ProcessInfo.processInfo.environment
+        if let folder = env[holdKey] { holdSlot(in: folder) }
         switch env[roleKey] {
         case "list"?: return .lister
         case let folder?:
@@ -43,10 +49,13 @@ enum Workers {
     /// The place of the current check among those CHECKS lets through, counted the same way in every process.
     nonisolated(unsafe) static var index = -1
 
-    static var jobs: Int {
-        if let n = ProcessInfo.processInfo.environment["CHECKS_JOBS"].flatMap(Int.init), n > 0 { return n }
-        return max(1, ProcessInfo.processInfo.activeProcessorCount / 2)
+    static var jobs: Int { asked ?? share }
+    /// CHECKS_JOBS, when it's set: that many, whatever other runs are doing.
+    static var asked: Int? {
+        ProcessInfo.processInfo.environment["CHECKS_JOBS"].flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil }
     }
+    /// Half the cores: the most one run starts, and the most all the runs on the machine have going together.
+    static var share: Int { max(1, ProcessInfo.processInfo.activeProcessorCount / 2) }
 
     /// Whether this process runs the check called `name` now. Only checks CHECKS lets through come here.
     static func take(_ name: String) -> Bool {
@@ -88,23 +97,62 @@ enum Workers {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("engine-checks-\(UUID().uuidString)")
         try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        print("Running \(names.count) checks, \(jobs) at a time (CHECKS_JOBS=1 runs them one after another)…")
 
-        let workers = (0..<jobs).map { k -> (Process, URL) in
-            let log = folder.appendingPathComponent("worker-\(k).log")
+        // Each worker holds one of the machine's slots while it runs, unless CHECKS_JOBS says how many, or there's
+        // no pool to share.
+        var shared = asked == nil
+        /// Whether one more worker may start now, and the slot it holds if it does.
+        func another() -> (may: Bool, slot: Slot?) {
+            guard shared else { return (true, nil) }
+            switch SlotPool.machine.take() {
+            case let .slot(s): return (true, s)
+            case .allHeld: return (false, nil)
+            case .noPool: shared = false; return (true, nil)
+            }
+        }
+        var workers: [(process: Process, log: URL, slot: Slot?)] = []
+        func start(_ slot: Slot?) {
+            let log = folder.appendingPathComponent("worker-\(workers.count).log")
             FileManager.default.createFile(atPath: log.path, contents: nil)
             let handle = try! FileHandle(forWritingTo: log)
             let p = copy([roleKey: folder.path, countKey: "\(names.count)"])
             p.standardOutput = handle
             p.standardError = handle
             try! p.run()
-            return (p, log)
+            workers.append((p, log, slot))
         }
+        while workers.count < jobs {
+            let (may, slot) = another()
+            guard may else { break }
+            start(slot)
+        }
+        // Every slot held by other runs: one worker anyway, so no run waits for another to end.
+        if workers.isEmpty { start(nil) }
+        if workers.count == jobs {
+            print("Running \(names.count) checks, \(jobs) at a time (CHECKS_JOBS=1 runs them one after another)…")
+        } else {
+            print("Running \(names.count) checks, \(workers.count) at a time while other runs of the checks use the rest of"
+                  + " this machine's \(share), and up to \(jobs) as they finish (CHECKS_JOBS=<n> sets how many)…")
+        }
+        // Until they've all ended: a slot goes back as soon as its worker ends. A slot another run lets go of goes
+        // first to the worker started without one, then starts one more worker, while some checks are still to be
+        // taken.
+        while workers.contains(where: { $0.process.isRunning }) {
+            for w in workers where !w.process.isRunning { w.slot?.release() }
+            if shared, let k = workers.firstIndex(where: { $0.slot == nil && $0.process.isRunning }) {
+                if case let .slot(s) = SlotPool.machine.take() { workers[k].slot = s }
+            } else if workers.count < jobs, untaken(folder, of: names.count) {
+                let (may, slot) = another()
+                if may { start(slot) }
+            }
+            usleep(100_000)
+        }
+        workers.forEach { $0.slot?.release() }
 
         // What each check printed, by its place in the list, and whether it got to its end.
         var output = [Int: (text: [String], failed: Int?, worker: Int)]()
         var stray = [Int: [String]]()
-        for (k, (p, log)) in workers.enumerated() {
+        for (k, (p, log, _)) in workers.enumerated() {
             p.waitUntilExit()
             var at: Int?
             let text = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
@@ -147,14 +195,34 @@ enum Workers {
             }
         }
         // A worker that went wrong outside any check: what it printed, and how it ended.
-        for (k, (p, _)) in workers.enumerated() where p.terminationReason != .exit || p.terminationStatus != 0 || stray[k] != nil {
+        for (k, (p, _, _)) in workers.enumerated() where p.terminationReason != .exit || p.terminationStatus != 0 || stray[k] != nil {
             stray[k]?.forEach { print("  \($0)") }
             if p.terminationReason != .exit || p.terminationStatus != 0,
                !output.values.contains(where: { $0.worker == k && $0.failed == nil }) {
-                print("  ✘ worker \(k + 1) of \(jobs) \(ending(k)) outside a check")
+                print("  ✘ worker \(k + 1) of \(workers.count) \(ending(k)) outside a check")
                 failures += 1
             }
         }
+    }
+
+    /// Whether some of the `count` checks haven't been taken by a worker yet.
+    private static func untaken(_ folder: URL, of count: Int) -> Bool {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return files.lazy.filter { $0.hasSuffix(".taken") }.count < count
+    }
+
+    /// For WorkerSlotChecks: takes the slot in the pool of one in `folder`, says so, and holds it until killed, or
+    /// for 30 seconds at most, or until the process that started it is gone, so it never outlives its check.
+    private static func holdSlot(in folder: String) -> Never {
+        guard case let .slot(slot) = SlotPool(folder: folder, size: 1).take() else {
+            print("not held")
+            exit(1)
+        }
+        print("held")
+        let parent = getppid()
+        for _ in 0..<300 where getppid() == parent { usleep(100_000) }
+        slot.release()
+        exit(2)
     }
 
     /// The names of the checks CHECKS lets through, in order, from a copy that runs none of them.
@@ -174,7 +242,7 @@ enum Workers {
     }
 
     /// This program, with the same environment and folder but no arguments, so it runs no report.
-    private static func copy(_ extra: [String: String]) -> Process {
+    static func copy(_ extra: [String: String]) -> Process {
         let p = Process()
         p.executableURL = Bundle.main.executableURL
         p.arguments = []
