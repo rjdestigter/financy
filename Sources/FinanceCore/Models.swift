@@ -775,6 +775,9 @@ public struct Settings: Codable, Hashable, Sendable {
     /// The account the forecast takes the budget's day-to-day spending from, once you've chosen one on the Budget
     /// screen. Nil, or an account that's gone, is the app's own pick (`BudgetEngine.spendingAccount`).
     public var budgetAccountID: UUID? = nil
+    /// The app imports bank files saved to the Downloads folder that match an account (`DownloadsFolder`).
+    /// Nil is off, and nothing is watched.
+    public var importFromDownloads: Bool? = nil
 
     /// The province or territory the household lives in.
     public var home: Province {
