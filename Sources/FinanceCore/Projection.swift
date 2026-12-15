@@ -236,8 +236,8 @@ public enum ProjectionEngine {
         let sale = planned.flatMap { $0.date <= through ? $0 : nil }
 
         // 1. Recurring rules, then 2. the mortgage.
-        let afterEnd = RuleForecast.add(data, to: &scheduled, calendar: cal, through: through, plan: plan,
-                                     stops: planned.map { ($0.date, Set($0.sale.stops)) })
+        let stops = planned.map { (from: $0.date, rules: Set($0.sale.stops)) }
+        let afterEnd = RuleForecast.add(data, to: &scheduled, calendar: cal, through: through, plan: plan, stops: stops)
         let mortgage = MortgageForecast.add(data, to: &scheduled, calendar: cal, through: through, saleDate: sale?.date)
 
         // 2b. Day-to-day spending: your budget's plan once you've made one, in place of the spending estimates, except
@@ -252,11 +252,8 @@ public enum ProjectionEngine {
         for a in data.accounts { start[a.id] = currentBalance(a, data.transactions, today: today) }
 
         // 3. Credit card payments follow each card's habit.
-        for card in data.accounts where card.kind == .creditCard && card.paidFrom != nil && card.cardHabit != nil {
-            items += CardPayments.payments(card: card, balance: start[card.id] ?? card.balance,
-                                           moves: CardPayments.moves(onto: card.id, in: items), recorded: data.transactions,
-                                           today: today, calendar: cal, through: through, ruleName: { data.rule($0)?.name })
-        }
+        items += CardPayments.forecast(data, items: items, start: start, accounts: accounts, skips: skips, today: today, calendar: cal,
+                                       through: through, stops: stops)
 
         items.sort { inForecastOrder($0, $1) }
 

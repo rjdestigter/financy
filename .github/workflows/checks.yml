@@ -142,7 +142,8 @@ jobs:
   android-app:
     name: Android app
     # The phone app in android/: its native libraries built in the Swift image (scripts/android-libs.sh), then the
-    # APK, its unit tests and its Compose tests on an Android emulator.
+    # APK, its unit tests and its Compose tests on an Android emulator, and the release APK (unsigned), which R8
+    # shrinks (.github/workflows/android.yml makes the one a release carries).
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -176,7 +177,7 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest \
-            -Pfinancy.jniLibs="$LIBS"
+            :app:assembleRelease -Pfinancy.jniLibs="$LIBS"
 
       # The emulator needs /dev/kvm, which the runner's user can't open by default.
       - name: Let the emulator use KVM

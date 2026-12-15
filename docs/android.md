@@ -176,5 +176,26 @@ cd android
 ./gradlew :app:connectedDebugAndroidTest    # the Compose tests, on a running emulator or phone
 ```
 
-The "Android app" job in `checks.yml` does all three, on pull requests that change something it reads, on `main`,
-and when the workflow is started by hand.
+The "Android app" job in `checks.yml` does all three, and builds the release APK, on pull requests that change
+something it reads, on `main`, and when the workflow is started by hand.
+
+### The release APK
+
+`./gradlew :app:assembleRelease -Pfinancy.version=0.7` builds the APK a release carries. It differs from the debug
+build so it's small enough to download to a phone:
+
+- arm64-v8a only: phones. x86_64 is for the emulator and the tests, which use debug builds.
+- The native libraries are packed compressed (`useLegacyPackaging`), and unpacked once when the app is installed.
+  Most of `libFinanceMobile.so` is ICU's data for Foundation (about 34 MB), which compresses well.
+- `libFinanceMobile.so` exports only the bridge's `financy_*` functions, and `libc++_shared.so` is stripped.
+- R8 shrinks the Kotlin and Compose code. `proguard-rules.pro` keeps `NativeBridge`, which the JNI shim finds by name.
+- `versionName` is the version, and `versionCode` is MAJOR × 10000 + MINOR × 100 + PATCH (0.7 is 700), so each
+  release installs over the last. Builds without `financy.version` are version `dev`, code 1.
+- It's signed when `FINANCY_KEYSTORE` (a PKCS12 file, key alias `financy`) and `FINANCY_KEYSTORE_PASSWORD` are set,
+  and built unsigned when they aren't.
+
+`.github/workflows/android.yml` builds it when a release is published and attaches it as `Financy-<version>.apk`,
+signed with the key in the repository's secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`.
+`scripts/android-signing-key.sh` makes that key, once, and sets the secrets. Without them the APK is built unsigned,
+kept as the run's artifact and not attached. Every release must be signed with the same key, or phones won't install
+it over the one they have.

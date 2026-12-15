@@ -70,6 +70,21 @@ scripts/build-app.sh --install
 
 That builds the app, copies it to Applications and opens it.
 
+### Get it on Android
+
+A phone version, for Android 9 or later. It isn't in the Play Store: you install it from here.
+
+1. **Download.** On your phone, open the [latest release](../../releases/latest) and tap the `.apk` file under
+   Assets.
+2. **Allow the install.** Open the download. Android asks whether your browser may install apps: tap **Settings**,
+   turn on **Allow from this source**, go back and tap **Install**. If Play Protect says it doesn't know the app,
+   tap **More details › Install anyway**.
+3. **Open your file.** Put your Financy file in Google Drive from your Mac, then in the app tap **Open your file**
+   and pick it from Drive. **Try with a made-up household** shows the app without your own figures.
+
+For a newer version, download and install the newer release the same way: it installs over the one you have and
+keeps your file.
+
 ## Getting started
 
 The first time it opens, Financy walks you through setting up:

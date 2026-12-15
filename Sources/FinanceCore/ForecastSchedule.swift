@@ -42,6 +42,21 @@ struct ScheduledItems {
         if counted { inBalance.append(item) } else if skip { skipped.append(item) } else { items.append(item) }
     }
 
+    /// Puts in one occurrence of a recurring item, `e` signed by its direction. A pay's lines go with it; it's no estimate.
+    mutating func add(_ r: RecurringRule, o: Occurrence, _ e: ExpectedPayment, isPay: Bool) {
+        switch r.direction {
+        case .income:
+            add(.rule(r.id), key: r.id, o: o, name: r.name, detail: r.detail, account: r.accountID, amount: e.amount,
+                to: nil, category: r.categoryID, estimate: r.isEstimate && !isPay, transfer: false, lines: isPay ? e.lines : nil)
+        case .expense:
+            add(.rule(r.id), key: r.id, o: o, name: r.name, detail: r.detail, account: r.accountID, amount: -e.amount,
+                to: nil, category: r.categoryID, estimate: r.isEstimate, transfer: false, lines: e.lines, billID: e.billID)
+        case .transfer:
+            add(.rule(r.id), key: r.id, o: o, name: r.name, detail: r.detail, account: r.accountID, amount: -e.amount,
+                to: r.toAccountID, category: r.categoryID, estimate: r.isEstimate, transfer: true)
+        }
+    }
+
     /// Your budget's day-to-day plan in place of the spending estimates it replaces, except in a month it keeps them.
     mutating func spend(_ budget: (items: [ProjectedItem], summary: BudgetSpending, keep: Set<Day>)) {
         let gone = Set(budget.summary.replaced)
@@ -81,7 +96,7 @@ enum RuleForecast {
         let lastYearEnd = Day(through.year, 12, 31)
         let inflation = data.inflationRate
         let jobs = Dictionary(data.jobs.compactMap { j in j.ruleID.map { ($0, j) } }, uniquingKeysWith: { a, _ in a })
-        for r in data.rules where r.isActive && r.asNeeded != true && r.wholeBalance != true {
+        for r in data.rules where schedules(r) {
             let job = jobs[r.id], isPay = job != nil
             let pays = job.map { data.pays(of: $0, through: through) } ?? [:]
             let payrollRRSP = job?.rrspAccountID.flatMap { accounts[$0] }
@@ -120,21 +135,14 @@ enum RuleForecast {
                     }
                     continue
                 }
-                switch r.direction {
-                case .income:
-                    s.add(.rule(r.id), key: r.id, o: o, name: r.name, detail: r.detail, account: r.accountID, amount: amt,
-                          to: nil, category: r.categoryID, estimate: r.isEstimate && !isPay, transfer: false, lines: isPay ? lines : nil)
-                case .expense:
-                    s.add(.rule(r.id), key: r.id, o: o, name: r.name, detail: r.detail, account: r.accountID, amount: -amt,
-                          to: nil, category: r.categoryID, estimate: r.isEstimate, transfer: false, lines: lines, billID: billID)
-                case .transfer:
-                    s.add(.rule(r.id), key: r.id, o: o, name: r.name, detail: r.detail, account: r.accountID, amount: -amt,
-                          to: r.toAccountID, category: r.categoryID, estimate: r.isEstimate, transfer: true)
-                }
+                s.add(r, o: o, ExpectedPayment(amount: amt, lines: lines, billID: billID), isPay: isPay)
             }
         }
         return later
     }
+
+    /// Whether the recurring item's occurrences are scheduled in the forecast: not one paid as needed or by whole balance.
+    static func schedules(_ r: RecurringRule) -> Bool { r.isActive && r.asNeeded != true && r.wholeBalance != true }
 }
 
 /// The mortgage in the forecast: its payments leave the paying account until it's paid off, and the property tax
