@@ -74,6 +74,54 @@ struct SharedFileChecks {
         expect(try mac.load().accounts.last?.name == "Mac again", "the save after opening it again isn't in the file")
     }
 
+    /// A transaction sheet open when the file is opened again was started on the older data: saved into the newer
+    /// data it would bring back a transaction deleted elsewhere, so the app closes it unsaved. The copy keeps what the
+    /// Mac had changed, and the file stays the phone's.
+    func sheetOpenAcrossReopen() throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("finances.json")
+        var start = with("Start", balance: 100_00)
+        let account = start.accounts[0].id
+        let typed = Manual.Entry(kind: .spending, accountID: account, amount: 18_40, date: today, payee: "Farmers' market")
+        guard let id = Manual.record(typed, in: &start).first else { return expect(false, "nothing recorded") }
+        try DataFile(url: url).save(start)
+        let mac = DataFile(url: url)
+        let older = try mac.load()
+        guard let sheet = Manual.opened(id, in: older) else { return expect(false, "the sheet doesn't open") }
+        // The phone deletes it and saves; the Mac then saves a change of its own, made before the sheet was opened.
+        let phone = DataFile(url: url)
+        var phoneData = try phone.load()
+        Manual.delete(id, in: &phoneData)
+        try phone.save(phoneData)
+        let phoneBytes = bytes(url)
+        var macData = older
+        macData.accounts.append(Account(name: "Mac", kind: .chequing, balance: 7_25, balanceDate: today))
+        let copy = try copyFrom(mac, macData)
+
+        expect(bytes(url) == phoneBytes, "the phone's save was written over")
+        let kept = try copy.map { try DataFile(url: $0).load() }
+        expect(kept?.accounts.last.map { ($0.name, $0.balance) } ?? ("", 0) == ("Mac", 7_25), "the copy lost the Mac's change")
+        expect(kept?.transactions.contains { $0.id == id } == true, "the copy lost the typed-in transaction")
+        let newer = try mac.load()
+        expect(!newer.transactions.contains { $0.id == id }, "the phone's delete isn't read")
+        // Why the sheet is closed: its save would put the deleted transaction back into the newer data.
+        var saved = newer
+        Manual.save(sheet.entry, from: sheet, in: &saved)
+        expect(saved.transactions.filter { $0.payee == "Farmers' market" && $0.amount == -18_40 }.count == 1,
+               "the older sheet's save no longer brings the transaction back; the app may not need to close it")
+    }
+
+    /// The notice after opening the changes says a transaction sheet was closed only when one was.
+    func reopenNoticeWording() {
+        let changed = ChangedElsewhere(copy: URL(fileURLWithPath: "/x/finances (copy 2026-12-07 19.42).json"))
+        let plain = "This file was changed somewhere else, so Financy opened those changes. What you just did here is kept in a "
+            + "copy in the same folder: finances (copy 2026-12-07 19.42).json."
+        expect(changed.notice(closedTransaction: false) == plain, changed.notice(closedTransaction: false))
+        expect(changed.notice(closedTransaction: true) == plain + " The transaction you were filling in was closed without "
+               + "being saved and isn't in the copy, so please enter it again.", changed.notice(closedTransaction: true))
+    }
+
     /// Copies kept in the same minute get names of their own, and a file already there by that name is left alone.
     func copyNamesNeverCollide() throws {
         let dir = try scratch()
@@ -174,6 +222,8 @@ extension SharedFileChecks: CheckList {
             ("missingSaves", { try SharedFileChecks().missingSaves() }),
             ("unreadableAtSaveIsLeft", { try SharedFileChecks().unreadableAtSaveIsLeft() }),
             ("refusedAndUnreadStayAsTheyWere", { try SharedFileChecks().refusedAndUnreadStayAsTheyWere() }),
+            ("sheetOpenAcrossReopen", { try SharedFileChecks().sheetOpenAcrossReopen() }),
+            ("reopenNoticeWording", { SharedFileChecks().reopenNoticeWording() }),
         ]
     }
 }

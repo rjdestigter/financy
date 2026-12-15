@@ -608,13 +608,14 @@ final class Store {
     }
 
     /// A save that didn't go to the file. One refused because the file was changed somewhere else opens those changes
-    /// and says where what was done here is kept.
+    /// and says where what was done here is kept. An open transaction sheet is closed: it was started on the older data.
     private func saveFailed(_ error: Error) {
         guard let changed = error as? ChangedElsewhere else { message = "Couldn't save: \(error.localizedDescription)"; return }
         unsaved = false
+        let closing = entry != nil
+        entry = nil
         openFile()
-        notify("This file was changed somewhere else, so Financy opened those changes. What you just did here is kept in a copy "
-               + "in the same folder: \(changed.copy.lastPathComponent).")
+        notify(changed.notice(closedTransaction: closing))
     }
 
     /// Opens the data file again, as saved somewhere else, in place of what's shown. Undo is dropped: it would put back

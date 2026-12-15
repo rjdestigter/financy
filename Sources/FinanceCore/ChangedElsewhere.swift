@@ -5,9 +5,20 @@ import Foundation
 public struct ChangedElsewhere: Error, Equatable, Sendable, LocalizedError {
     public let copy: URL
 
+    public init(copy: URL) { self.copy = copy }
+
     public var errorDescription: String? {
         "This file was changed somewhere else, so Financy didn't save over it. What you just did is kept in a copy: "
             + "\(copy.lastPathComponent)."
+    }
+
+    /// What the app says once it has opened those changes. A transaction sheet open then is closed unsaved: it was
+    /// started on the older data, and saved now it could go over what was changed elsewhere.
+    public func notice(closedTransaction: Bool) -> String {
+        "This file was changed somewhere else, so Financy opened those changes. What you just did here is kept in a copy "
+            + "in the same folder: \(copy.lastPathComponent)."
+            + (closedTransaction ? " The transaction you were filling in was closed without being saved and isn't in the copy, "
+                + "so please enter it again." : "")
     }
 }
 
