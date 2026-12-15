@@ -277,9 +277,9 @@ One payment can also be moved to another day, just that once: Cash flow's "Move 
 `moveOne`. It's saved as its scheduled date and the day picked (`RecurringRule.moved`), so the scheduled date stays what
 a transaction or a skip stands for. `RecurringRule.occurrences` puts it on the day picked, with no move off a weekend,
 for the forecast, recording, the budget's bills and matching; a bank row matches on the nearer of the two days. It
-can't go into the past, or onto or past the item's payment before or after it (`AppData.moveRange`). A skip takes the
-move back, and new dates carry it to the payment in the same period. An older app drops it, and the payment is back
-on its scheduled date.
+can't go into the past, or onto or past the item's payment before or after it (`AppData.moveRange`), nor be on a date
+with two of the item's payments, which it couldn't tell apart. A skip takes the move back, and new dates carry it to
+the payment in the same period. An older app drops it, and the payment is back on its scheduled date.
 
 The days off change an item's dates too, when it's paid on the last business day: once the 31st is a day off, the
 last business day is the 30th, and pay recorded for the 31st would stand for a date the item no longer has. So every
