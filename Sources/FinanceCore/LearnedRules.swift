@@ -49,10 +49,12 @@ extension AppData {
     }
 
     /// Adds the category to the whole rule with this text that names the payee and files nothing (a suggested rule), so
-    /// one rule does both. Being whole, it can't shadow a longer description another rule files.
+    /// one rule does both. Not when a filing rule's words are in that text, spaced some other way: those it would take.
     private mutating func fileByNamingRule(_ text: String, category: UUID) -> PayeeRule? {
         guard let i = payeeRules.firstIndex(where: { $0.hasSameText(as: [text], accountID: nil, whole: true)
-                                                     && $0.renameTo != nil && !$0.files }) else { return nil }
+                                                     && $0.renameTo != nil && !$0.files }),
+              !payeeRules.contains(where: { r in r.files && r.contains.contains { text.contains(PayeeRule.wholeText($0)) } })
+        else { return nil }
         payeeRules[i].categoryID = category
         return payeeRules[i]
     }

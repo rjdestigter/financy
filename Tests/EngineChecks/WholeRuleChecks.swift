@@ -120,6 +120,14 @@ struct WholeRuleChecks {
         expect(named.rules.count == 1 && named.filed == 1 && e.transactions.allSatisfy { $0.categoryID == groceries },
                "the naming rule, with the same words, files the other: \(named)")
 
+        // A filing rule spaced otherwise keeps what it files: the naming rule ahead of it isn't given a category.
+        let naming = PayeeRule(contains: ["maple grocer"], renameTo: "Maple", whole: true)
+        let spaced = PayeeRule(contains: ["maple  grocer"], categoryID: hardware)
+        var h = household([naming, spaced])
+        importing(["MAPLE GROCER"], into: &h)
+        _ = h.review([h.transactions[0].id], as: .category(groceries), learning: true)
+        expect(h.payeeRules == [naming, spaced], "\(h.payeeRules)")
+
         var f = household([PayeeRule(contains: ["maple  grocer"], renameTo: "Maple")])
         importing(["MAPLE  GROCER"], into: &f)
         f.transactions[0].payee = "Maple Grocer"
