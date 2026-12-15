@@ -46,7 +46,7 @@ data class AppState(
     val opening: Boolean = false,
     /** A plain sentence to show until it's dismissed. */
     val message: String? = null,
-    /** A save kept on the phone because the file changed elsewhere, waiting to be put beside the file. */
+    /** The oldest save kept on the phone (the file changed elsewhere), waiting to be put beside the file. */
     val pendingCopy: KeptCopy? = null,
 )
 
@@ -66,8 +66,8 @@ class HouseholdModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     init {
-        // A save kept on the phone that wasn't put beside the file yet, also when Android ended the app meanwhile.
-        _state.update { it.copy(pendingCopy = restorePendingCopy()) }
+        // Saves kept on the phone that weren't put beside the file yet, also when Android ended the app meanwhile.
+        refreshPending()
         // The file opened last time, while the permission to it is still held.
         val last = prefs.getString(LAST_FILE, null)?.let(Uri::parse)
         if (last != null && resolver.persistedUriPermissions.any { it.uri == last && it.isWritePermission }) {
@@ -94,7 +94,6 @@ class HouseholdModel(app: Application) : AndroidViewModel(app) {
     /** Back to the start, forgetting the file. */
     fun close() = perform {
         closeSession()
-        unsaved = false
         prefs.edit().remove(LAST_FILE).apply()
         _state.update { it.copy(household = null) }
     }
@@ -114,7 +113,7 @@ class HouseholdModel(app: Application) : AndroidViewModel(app) {
         val copy = _state.value.pendingCopy ?: return@perform
         SafDocument.write(resolver, target, File(copy.path).readBytes())
         File(copy.path).delete()
-        setPendingCopy(null)
+        refreshPending()
         _state.update { it.copy(message = text(R.string.copy_saved)) }
     }
 
@@ -127,7 +126,7 @@ class HouseholdModel(app: Application) : AndroidViewModel(app) {
             is SaveResult.ChangedElsewhere -> {
                 // Kept before anything else can fail, so "Save the copy" is offered whatever happens next.
                 unsaved = false
-                setPendingCopy(result.copy)
+                refreshPending()
                 // The newer file, opened in place of this one; back to the start when it can't be.
                 val newer = try {
                     open(household.uri)
@@ -148,19 +147,8 @@ class HouseholdModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun setPendingCopy(copy: KeptCopy?) {
-        prefs.edit().apply {
-            if (copy == null) remove(PENDING_NAME).remove(PENDING_PATH)
-            else putString(PENDING_NAME, copy.name).putString(PENDING_PATH, copy.path)
-        }.commit()
-        _state.update { it.copy(pendingCopy = copy) }
-    }
-
-    private fun restorePendingCopy(): KeptCopy? {
-        val name = prefs.getString(PENDING_NAME, null) ?: return null
-        val path = prefs.getString(PENDING_PATH, null) ?: return null
-        return KeptCopy(name, path).takeIf { File(path).exists() }
-    }
+    /** Every copy waits in the app's storage until it's saved beside the file: the oldest is offered first. */
+    private fun refreshPending() = _state.update { it.copy(pendingCopy = kept.waiting().firstOrNull()) }
 
     /** Reads the file and opens it with the engine; null (with a message) when it can't be. */
     private fun open(uri: Uri): Household.Shared? {
@@ -190,7 +178,21 @@ class HouseholdModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun closeSession() = synchronized(this) {
-        _state.value.household?.let { engine?.close(it.session) }
+        val household = _state.value.household ?: return@synchronized
+        if (household is Household.Shared && unsaved) keepUnsaved(household)
+        engine?.close(household.session)
+    }
+
+    /** A change a failed save left only in the engine, kept as a copy before its session ends. */
+    private fun keepUnsaved(household: Household.Shared) {
+        try {
+            val bytes = engine?.bytesToSave(household.session) ?: return
+            kept.keepCopy(SharedFile.copyName(household.file.document.name, LocalDateTime.now()), bytes)
+            unsaved = false
+            refreshPending()
+        } catch (e: IOException) {
+            Log.e(TAG, "A change couldn't be kept", e)
+        }
     }
 
     /** The engine keeps sessions for the whole process: one this model opened ends with it. */
@@ -245,8 +247,6 @@ class HouseholdModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val LAST_FILE = "lastFile"
-        const val PENDING_NAME = "pendingCopyName"
-        const val PENDING_PATH = "pendingCopyPath"
         const val TAG = "Financy"
     }
 }
