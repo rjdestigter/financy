@@ -49,7 +49,7 @@ extension AppData {
     /// numbers carry the "c" type), so 1, 0 or "yes" are never taken for one.
     static func assistantFlag(_ value: Any?, _ field: String) throws -> Bool? {
         guard let value, !(value is NSNull) else { return nil }
-        guard let n = value as? NSNumber, String(cString: n.objCType) == "c" else { throw AssistantError("`\(field)` should be true or false.") }
+        guard let n = value as? NSNumber, n.isJSONBool else { throw AssistantError("`\(field)` should be true or false.") }
         return n.boolValue
     }
 
@@ -159,4 +159,10 @@ extension AppData {
             return LineItem(name: name, amount: amount, categoryID: try assistantCategory(l["category"], "lines[\(i + 1)].category"))
         }
     }
+}
+
+extension NSNumber {
+    /// Whether this is JSON's true or false: JSONSerialization gives those as numbers too, of C's char type ("c") on the
+    /// Mac and off it, so an assistant's true is never taken for 1, nor 1 for true.
+    var isJSONBool: Bool { String(cString: objCType) == "c" }
 }
