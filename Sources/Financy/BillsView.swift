@@ -263,16 +263,31 @@ struct BillTable: View {
     @Binding var open: UUID?
     var edit: (Bill) -> Void
 
+    /// Column widths in points; with two meters the table fits beside the widest sidebar at the smallest window.
+    enum Width {
+        static let statement: CGFloat = 110, reading: CGFloat = 60, use: CGFloat = 70, fees: CGFloat = 100
+        static let tax: CGFloat = 70, total: CGFloat = 80, chevron: CGFloat = 22
+    }
+
     var body: some View {
-        let meters = rule.bill?.meters ?? []
-        VStack(spacing: 0) {
+        // Without room for every meter's reading, none are shown; the usage charts above carry them bill by bill.
+        ViewThatFits(in: .horizontal) {
+            table(readings: rule.bill?.meters ?? [])
+            table(readings: [])
+        }
+    }
+
+    func table(readings meters: [BillMeter]) -> some View {
+        // Readings left out of the columns are listed in each bill's details instead.
+        let unlisted = meters.isEmpty ? rule.bill?.meters ?? [] : []
+        return VStack(spacing: 0) {
             HStack(spacing: 12) {
-                head("Statement", width: 170, leading: true)
-                ForEach(meters) { m in head(m.unit, width: 70) }
-                head("Use", width: 80); head("Delivery & fees", width: 110); head("Tax", width: 70)
+                head("Statement", width: Width.statement, leading: true)
+                ForEach(meters) { m in head(m.unit, width: Width.reading) }
+                head("Use", width: Width.use); head("Delivery & fees", width: Width.fees); head("Tax", width: Width.tax)
                 Spacer(minLength: 0)
-                head("Total", width: 90)
-                Color.clear.frame(width: 22, height: 1)
+                head("Total", width: Width.total)
+                Color.clear.frame(width: Width.chevron, height: 1)
             }
             .padding(.horizontal, Metrics.rowBleed).padding(.bottom, 6)
             Hairline()
@@ -291,23 +306,24 @@ struct BillTable: View {
                                     Text("\(BillsLabel.monthDay(f)) – \(BillsLabel.monthDay(t))").font(Typo.label).foregroundStyle(Palette.faint)
                                 }
                             }
-                            .frame(width: 170, alignment: .leading)
+                            .frame(width: Width.statement, alignment: .leading)
                             ForEach(meters) { m in
                                 Text(r.bill.reading(m.id).map { $0.formatted(.number.precision(.fractionLength(0...2))) } ?? "—")
-                                    .font(Typo.body).monospacedDigit().foregroundStyle(Palette.ink).frame(width: 70, alignment: .trailing)
+                                    .font(Typo.body).monospacedDigit().foregroundStyle(Palette.ink)
+                                    .frame(width: Width.reading, alignment: .trailing)
                             }
-                            MoneyText(cents: r.usage, weight: .regular, muted: true).frame(width: 80, alignment: .trailing)
-                            MoneyText(cents: r.fees, weight: .regular, muted: true).frame(width: 110, alignment: .trailing)
-                            MoneyText(cents: r.tax, weight: .regular, muted: true).frame(width: 70, alignment: .trailing)
+                            MoneyText(cents: r.usage, weight: .regular, muted: true).frame(width: Width.use, alignment: .trailing)
+                            MoneyText(cents: r.fees, weight: .regular, muted: true).frame(width: Width.fees, alignment: .trailing)
+                            MoneyText(cents: r.tax, weight: .regular, muted: true).frame(width: Width.tax, alignment: .trailing)
                             Spacer(minLength: 0)
-                            MoneyText(cents: r.total).frame(width: 90, alignment: .trailing)
+                            MoneyText(cents: r.total).frame(width: Width.total, alignment: .trailing)
                             Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.faint)
-                                .rotationEffect(.degrees(open == r.id ? 90 : 0)).frame(width: 22)
+                                .rotationEffect(.degrees(open == r.id ? 90 : 0)).frame(width: Width.chevron)
                         }
                         .rowChrome(minHeight: 44)
                     }
                     .buttonStyle(.plain)
-                    if open == r.id { lines(r.bill) }
+                    if open == r.id { lines(r.bill, readings: unlisted) }
                 }
                 .separated(i > 0)
             }
@@ -335,8 +351,15 @@ struct BillTable: View {
         }
     }
 
-    func lines(_ b: Bill) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+    func lines(_ b: Bill, readings meters: [BillMeter]) -> some View {
+        let read = meters.compactMap { m in
+            b.reading(m.id).map { "\($0.formatted(.number.precision(.fractionLength(0...2)))) \(m.unit)" }
+        }
+        return VStack(alignment: .leading, spacing: 0) {
+            if !read.isEmpty {
+                Text("Readings: " + read.joined(separator: " · ")).font(Typo.label).foregroundStyle(Palette.faint)
+                    .frame(minHeight: 24)
+            }
             ForEach(rule.filed(b.lines)) { l in
                 HStack(spacing: 10) {
                     Dot(color: store.dotColor(category: l.categoryID ?? rule.categoryID), size: 6)
@@ -376,6 +399,8 @@ struct BillTable: View {
 // MARK: - Template editor
 
 struct TemplateEditor: View {
+    /// A month's typical-use field: its usual width, and the least it shares the row down to.
+    static let monthField: (min: CGFloat, ideal: CGFloat) = (44, 52)
     @Environment(Store.self) private var store
     var rule: RecurringRule
     var next: ProjectedItem?
@@ -393,9 +418,9 @@ struct TemplateEditor: View {
             if !t.meters.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     GroupLabel(text: "Typical use on the bill paid each month")
+                    // Each meter's name sits above its twelve months, so the year stays on one line in a narrow window.
                     Grid(alignment: .trailing, horizontalSpacing: 6, verticalSpacing: 6) {
                         GridRow {
-                            Text("").gridColumnAlignment(.leading)
                             ForEach(0..<12, id: \.self) { m in
                                 Text(Day.monthNames[m]).font(Typo.label).foregroundStyle(m + 1 == estDay.month ? Palette.acc : Palette.faint)
                             }
@@ -403,6 +428,9 @@ struct TemplateEditor: View {
                         ForEach(t.meters) { m in
                             GridRow {
                                 Text("\(m.name) (\(m.unit))").font(Typo.secondary).foregroundStyle(Palette.mute)
+                                    .gridCellColumns(12).gridCellAnchor(.leading).padding(.top, 4)
+                            }
+                            GridRow {
                                 ForEach(0..<12, id: \.self) { k in
                                     NumberField(value: Binding(get: { m.usage(month: k + 1) }, set: { v in
                                         // Typing in your own figure stops the bills overwriting it.
@@ -411,7 +439,7 @@ struct TemplateEditor: View {
                                             tt.followsBills = false
                                         }
                                     }), digits: m.unit.lowercased() == "kwh" ? 0 : 1)
-                                    .frame(width: 52)
+                                    .frame(minWidth: Self.monthField.min, idealWidth: Self.monthField.ideal, maxWidth: Self.monthField.ideal)
                                 }
                             }
                         }
