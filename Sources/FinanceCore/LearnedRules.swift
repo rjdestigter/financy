@@ -80,6 +80,7 @@ extension AppData {
     /// Takes these off the To review queue as chosen and, when `learning`, makes rules from a category picked
     /// for them (`learnRules`).
     public mutating func review(_ ids: Set<UUID>, as choice: ReviewChoice, learning: Bool) -> (taken: Int, learned: LearnedRules) {
+        // Only what needed a category teaches: one a rule filed already has a rule, and a second would fight it.
         let waiting = Set(transactions.filter { $0.needsReview && ids.contains($0.id) }.map(\.id))
         let taken = review(ids, as: choice)
         guard learning, case .category = choice else { return (taken, LearnedRules()) }
