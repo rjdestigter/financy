@@ -69,6 +69,13 @@ public struct ProjectedItem: Identifiable, Hashable, Sendable {
     public var comesWithPay: Bool = false
     /// The other side of a transfer, as `Projection.items(for:)` lists it for the account it goes to: the transfer's id.
     public var sideOf: String? = nil
+    /// Ends the id of the side a transfer arrives on, after the transfer's own id.
+    public static let incomingSuffix = "|in"
+
+    /// The movement an id names as a list shows it: the transfer itself, for the side a transfer arrives on.
+    public static func movementID(_ shown: String) -> String {
+        shown.hasSuffix(incomingSuffix) ? String(shown.dropLast(incomingSuffix.count)) : shown
+    }
     /// For tax held back, the id of the item it's held back from.
     public var heldFrom: String? = nil
 }
@@ -134,7 +141,7 @@ public struct Projection: Sendable {
             if it.accountID == account { return it }
             guard it.toAccountID == account else { return nil }
             var m = it
-            m.id += "|in"
+            m.id += ProjectedItem.incomingSuffix
             m.sideOf = it.id
             m.amount = -it.amount
             m.accountID = account

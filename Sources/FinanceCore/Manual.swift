@@ -214,6 +214,48 @@ public enum Manual {
                      fulfils: fulfils, lines: kind == .transfer ? [] : (it.lines ?? []))
     }
 
+    /// What marking an item shown in a list records (`entry(for:in:today:)`), the side a transfer arrives on marking the
+    /// transfer. Nil when it's no longer expected or can't be marked.
+    public static func entry(forShown id: String, in p: Projection, data: AppData) -> (item: ProjectedItem, entry: Entry)? {
+        guard let it = p.items.first(where: { $0.id == ProjectedItem.movementID(id) }), let e = entry(for: it, in: data, today: p.today) else { return nil }
+        return (it, e)
+    }
+
+    /// Why a scheduled item wasn't marked as happened.
+    public enum MarkRefusal: Error, Equatable, Sendable {
+        /// The payroll RRSP contribution stands for its pay: marking it would mark the whole pay.
+        case comesWithPay
+        /// Interest or growth, or the budget's spending: nothing to mark.
+        case notMarkable
+        case amountNotPositive
+        case dateAfterToday
+    }
+
+    /// What marking a scheduled item as happened records, with the amount or date it actually had when given. A
+    /// different amount no longer adds up to a bill's lines, so it's recorded whole. Save `entry` from `expected`.
+    public static func marked(_ it: ProjectedItem, amount: Cents? = nil, date: Day? = nil, in data: AppData,
+                              today: Day) throws(MarkRefusal) -> (expected: Entry, entry: Entry) {
+        guard !it.comesWithPay else { throw .comesWithPay }
+        guard let expected = entry(for: it, in: data, today: today) else { throw .notMarkable }
+        var e = expected
+        if let amount {
+            guard amount > 0 else { throw .amountNotPositive }
+            if amount != e.amount { e.amount = amount; e.lines = [] }
+        }
+        if let date {
+            guard date <= today else { throw .dateAfterToday }
+            e.date = date
+        }
+        return (expected, e)
+    }
+
+    /// Scheduled items one occurrence of can be skipped: a recurring item's, not one that's overdue (mark it paid or
+    /// change it instead), and not what the app works out (a card payment, the mortgage, interest, the budget).
+    public static func canSkip(_ it: ProjectedItem) -> Bool {
+        guard canConfirm(it), case .rule = it.source else { return false }
+        return !it.isLate
+    }
+
     /// Skips a payment due on `nominal`: one of them, when there are two on that date.
     public static func skip(rule: UUID, nominal: Day, in data: inout AppData) {
         guard let i = data.rules.firstIndex(where: { $0.id == rule }) else { return }
