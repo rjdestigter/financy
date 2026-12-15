@@ -68,6 +68,21 @@ struct BankDescriptionChecks {
                "\(d.payeeRules)")
     }
 
+    /// Accepting a rename suggestion names another imported one with the same bank words, and keeps its note.
+    func renameKeepsNote() {
+        var d = imported("MAPLE GROCER 12")
+        let row = ParsedRow(accountText: "CHQ-1", date: Day(2026, 12, 7), description: "MAPLE GROCER 12", amount: -1_100, index: 0)
+        _ = Importer.apply([row], fileName: "december-2.csv", to: &d, today: today)
+        guard d.transactions.count == 2 else { expect(false, "both imported"); return }
+        d.transactions[1].memo = "for the party"
+        let s = RenameSuggestion(bankWords: "MAPLE GROCER 12", name: "Maple Grocer", renamedID: d.transactions[0].id)
+        d.transactions[0].payee = s.name
+        expect(d.renames(for: s).map(\.id) == [d.transactions[1].id], "the other one is offered")
+        expect(d.apply(s, renaming: [d.transactions[1].id]) == 1, "it renames the other one")
+        expect(d.transactions[1].payee == "Maple Grocer" && d.transactions[1].memo == "for the party", "\(d.transactions[1])")
+        expect(d.transactions[0].memo == "MAPLE GROCER 12", "the renamed one, its note empty, gets the bank's words")
+    }
+
     /// A file saved before the description was kept reads as it did: no description, and learning falls back to the
     /// memo a rename rule explains. Nothing is written for it either, so the file stays as an older app wrote it.
     func olderFileReadsTheSame() {
@@ -109,6 +124,7 @@ extension BankDescriptionChecks: CheckList {
             ("renamedEarlierLearnsBankWords", { BankDescriptionChecks().renamedEarlierLearnsBankWords() }),
             ("typedNoteIsNotBankWords", { BankDescriptionChecks().typedNoteIsNotBankWords() }),
             ("sheetWithNewNoteLearns", { BankDescriptionChecks().sheetWithNewNoteLearns() }),
+            ("renameKeepsNote", { BankDescriptionChecks().renameKeepsNote() }),
             ("olderFileReadsTheSame", { BankDescriptionChecks().olderFileReadsTheSame() }),
             ("survivesSaveAndReload", { BankDescriptionChecks().survivesSaveAndReload() }),
         ]
