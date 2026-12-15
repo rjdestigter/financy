@@ -475,6 +475,10 @@ extension AppData {
         let what = "\(r.store), \(Money.format(r.totalCents)) on \(r.date.medium)"
         func on(_ id: UUID) -> String {
             guard let t = transactions.first(where: { $0.id == id }) else { return "a transaction" }
+            // Its description and date only to an assistant that may read transactions.
+            guard settings.allows(.reading) else {
+                return "a transaction in \(account(t.accountID)?.name ?? "an account") (transaction id \(t.id.uuidString))"
+            }
             return "“\(t.payee)” on \(t.date.medium) in \(account(t.accountID)?.name ?? "an account") (transaction id \(t.id.uuidString))"
         }
         var s: String

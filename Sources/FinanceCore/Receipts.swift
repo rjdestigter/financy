@@ -616,12 +616,14 @@ extension AppData {
         let s = receipts?.first { $0.id == id }
         receipts = (receipts ?? []).filter { $0.id != id }
         guard let tid = s?.transactionID, let i = transactions.firstIndex(where: { $0.id == tid }) else { return nil }
-        if clearingLines, transactions[i].receiptID == id || transactions[i].receiptID == nil {
+        // Lines a bill gave (as when the bill came after the receipt) aren't the receipt's to take off.
+        let fromBill = transactions[i].lines?.contains { $0.billLineID != nil } == true
+        if clearingLines, !fromBill, transactions[i].receiptID == id || transactions[i].receiptID == nil {
             transactions[i].lines = nil
             transactions[i].receiptID = nil
             if let s, transactions[i].memo == "Receipt from \(s.receipt.store)" { transactions[i].memo = "" }
             transactions[i].needsReview = !transactions[i].isFiled
-        } else if !clearingLines, transactions[i].receiptID == nil, transactions[i].isSplit {
+        } else if !clearingLines, !fromBill, transactions[i].receiptID == nil, transactions[i].isSplit {
             // Saved before lines kept where they came from: they're this receipt's, so another receipt can replace them.
             transactions[i].receiptID = id
         }

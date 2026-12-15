@@ -170,6 +170,9 @@ extension AppData {
             } else {
                 // Unlinked, a line named like an item would be linked again by the app (`linkLines`).
                 if let it = item(matching: l.name) {
+                    guard settings.allows(.reading) else {
+                        throw AssistantError("That line's name is how a catalogue item is named or written, so the app links the line to it. Give the line another name, or take that writing off the item with remove_written_as.")
+                    }
                     throw AssistantError("“\(l.name)” is how the catalogue item “\(it.name)” is named or written, so the app links the line to it. Give the line another name, or take that writing off the item with remove_written_as.")
                 }
                 l.itemID = nil

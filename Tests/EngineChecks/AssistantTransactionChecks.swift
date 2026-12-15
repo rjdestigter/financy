@@ -259,6 +259,42 @@ struct AssistantTransactionChecks {
         expect(!again.text.contains("Private payee") && again.text.contains("isn't on"), again.text)
     }
 
+    /// Fourth review. With reading off, a receipt read again names its transaction only by account and id, and an
+    /// unlink refused names no line. A typed-in purchase made a transfer in the sheet lets its receipt wait. Clearing
+    /// a receipt's lines leaves lines a bill gave.
+    func fourthReviewFixes() throws {
+        var h = cards.household()
+        let row = cards.row(&h, "CANADIAN TIRE #285", -19_317, on: cards.dec10, in: h.amex)
+        _ = try run(&h.data, "add_receipt", try cards.args(cards.oilChange()))
+        h.data.transactions[h.data.transactions.firstIndex { $0.id == row }!].payee = "Private payee"
+        h.data.settings.claudeReads = nil
+        let again = try run(&h.data, "add_receipt", try cards.args(cards.oilChange()))
+        expect(!again.text.contains("Private payee") && again.text.contains(row.uuidString), again.text)
+        let name = h.data.transactions.first { $0.id == row }!.lines![0].name
+        h.data.addItem(name: name)
+        let why = refused(h.data, "update_transaction", ["id": row.uuidString, "editLines": [["line": 1, "item": ""]]])
+        expect(why?.contains("remove_written_as") == true && why?.contains(name) == false, why ?? "")
+
+        var m = cards.household()
+        _ = try run(&m.data, "add_receipt", try cards.args(cards.oilChange(last4: nil)))
+        _ = try run(&m.data, "record_transaction", ["amount": 193.17, "account": "American Express", "date": "2026-12-10", "payee": "Shop payee"])
+        let typed = m.data.receipts![0].transactionID!
+        var e = Manual.opened(typed, in: m.data)!.entry
+        e.kind = .transfer; e.toAccountID = m.chequing; e.lines = []
+        _ = Manual.save(e, from: Manual.opened(typed, in: m.data), in: &m.data)
+        let r = m.data.receipts![0].transactionID
+        expect(r == nil || m.data.transactions.first { $0.id == r }?.isTransfer == false, "a receipt stayed on a transfer")
+
+        var b = cards.household()
+        let paid = cards.row(&b, "CANADIAN TIRE #285", -19_317, on: cards.dec10, in: b.amex)
+        b.data.addReceipt(cards.oilChange(), fileName: "o.json")
+        let k = b.data.transactions.firstIndex { $0.id == paid }!
+        b.data.transactions[k].lines = [LineItem(name: "Bill line", amount: 19_317, billLineID: UUID())]
+        b.data.transactions[k].receiptID = nil
+        b.data.deleteReceipt(b.data.receipts![0].id, clearingLines: true)
+        expect(b.data.transactions[k].lines?.first?.name == "Bill line", "the bill's lines were taken off")
+    }
+
     // MARK: - delete_transaction
 
     /// The tool deletes nothing: it hands the app a question naming the transaction. The person's Delete removes it,
@@ -328,6 +364,7 @@ extension AssistantTransactionChecks: CheckList {
             ("reviewFixes", { try AssistantTransactionChecks().reviewFixes() }),
             ("secondReviewFixes", { try AssistantTransactionChecks().secondReviewFixes() }),
             ("thirdReviewFixes", { try AssistantTransactionChecks().thirdReviewFixes() }),
+            ("fourthReviewFixes", { try AssistantTransactionChecks().fourthReviewFixes() }),
         ]
     }
 }
