@@ -377,6 +377,7 @@ final class Store {
         startInbox()
         startDownloads()
         watchFile()
+        saveOnQuit()
         // Wealthsimple balances and activity, if you're signed in and it's been a while. Not for test copies.
         if Store.testFile == nil { Task { await wealthsimple.syncIfDue(self) } }
         // Record items when a new day starts, or when the Mac wakes on a later day.
@@ -635,6 +636,14 @@ final class Store {
             refusal = refused
         } catch {
             // Gone since: it's made again from what's here on the next save.
+        }
+    }
+
+    /// Writes a save still waiting when the app quits: a change, or an assistant's look or a Clear made just before.
+    private func saveOnQuit() {
+        let quit = NSApplication.willTerminateNotification
+        NotificationCenter.default.addObserver(forName: quit, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.unsaved == true { self?.saveNow() } }
         }
     }
 
