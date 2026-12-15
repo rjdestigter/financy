@@ -59,6 +59,15 @@ struct BankDescriptionChecks {
         expect(d.transactions[0].memo == "sq *bramble gift card", "the note stays the person's")
     }
 
+    /// The sheet: a new note saved with a new name and category still learns the kept description, not the note.
+    func sheetWithNewNoteLearns() {
+        var d = imported("MAPLE GROCER 12")
+        let opened = saveSheet(&d) { $0.payee = "Maple Grocer"; $0.memo = "for the party"; $0.categoryID = groceries }
+        let learned = Manual.learn(from: opened, in: &d)
+        expect(learned.rules.map(\.contains) == [["maple grocer 12"]] && d.payeeRules.first?.categoryID == groceries,
+               "\(d.payeeRules)")
+    }
+
     /// A file saved before the description was kept reads as it did: no description, and learning falls back to the
     /// memo a rename rule explains. Nothing is written for it either, so the file stays as an older app wrote it.
     func olderFileReadsTheSame() {
@@ -99,6 +108,7 @@ extension BankDescriptionChecks: CheckList {
             ("importKeepsIt", { BankDescriptionChecks().importKeepsIt() }),
             ("renamedEarlierLearnsBankWords", { BankDescriptionChecks().renamedEarlierLearnsBankWords() }),
             ("typedNoteIsNotBankWords", { BankDescriptionChecks().typedNoteIsNotBankWords() }),
+            ("sheetWithNewNoteLearns", { BankDescriptionChecks().sheetWithNewNoteLearns() }),
             ("olderFileReadsTheSame", { BankDescriptionChecks().olderFileReadsTheSame() }),
             ("survivesSaveAndReload", { BankDescriptionChecks().survivesSaveAndReload() }),
         ]

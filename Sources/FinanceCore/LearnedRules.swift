@@ -89,12 +89,12 @@ extension AppData {
 
 extension Manual {
     /// After the sheet saved an imported transaction under a new category, makes a rule for its payee (`learnRules`).
-    /// Not when its note changed too, which leaves the bank's words unclear. Given a new name in the same save, it learns
-    /// from the words it was opened with, which the next import has.
+    /// Not when its note changed too and no description was kept on import, which leaves the bank's words unclear. Given
+    /// a new name in the same save, it learns from the words it was opened with, which the next import has.
     public static func learn(from opened: Opened?, in data: inout AppData) -> LearnedRules {
         guard let was = opened?.transaction, !was.isManual,
               let now = data.transactions.first(where: { $0.id == was.id }),
-              now.memo == was.memo,
+              now.memo == was.memo || was.bankDescription != nil,
               now.categoryID != was.categoryID || now.isTransfer != was.isTransfer else { return LearnedRules() }
         // Renamed in the same save: the bank's words are the ones it was opened with.
         guard now.payee != was.payee else { return data.learnRules(from: [now.id]) }
