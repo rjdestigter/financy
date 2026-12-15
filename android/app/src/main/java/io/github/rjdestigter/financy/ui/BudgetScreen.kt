@@ -40,6 +40,7 @@ import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeParseException
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -278,6 +279,8 @@ fun BudgetScreen(session: Long, read: (JSONObject, (Answer) -> Unit) -> Unit, mo
                 is Answer.Ok -> try {
                     BudgetLoad.Shown(BudgetFigures.from(answer.result))
                 } catch (e: JSONException) {
+                    BudgetLoad.Refused(UNREADABLE)
+                } catch (e: DateTimeParseException) {
                     BudgetLoad.Refused(UNREADABLE)
                 }
                 is Answer.Refused -> BudgetLoad.Refused(answer.message)
