@@ -17,7 +17,7 @@ See `example-receipt.json`.
 | `taxes` | no | `[{ "name": "GST", "amount": 1.00 }]`. |
 | `subtotal` | no | As printed; not checked. |
 | `total` | yes | What was paid, in dollars. Negative for a refund. |
-| `payment` | no | `{ "method": "Visa", "last4": "4021" }`. `last4` picks the account when it's in the account's import key. |
+| `payment` | no | `{ "method": "Visa", "last4": "4021" }`. `last4` picks the account: one whose import key ends in those digits or that lists them under Settings › Accounts › Card numbers (an account can have several: a second card, the number a phone wallet prints). Without `last4`, a `method` naming a kind of card picks accounts named for it, `Debit` picks bank accounts, and `Cash` matches no statement. |
 | `source` | no | Where it came from, e.g. a photo's file name. |
 | `note` | no | Anything else. |
 
@@ -42,14 +42,16 @@ Each line:
 
 ## What the app does with it
 
-1. Finds the transaction it was paid with: the same amount, dated from the receipt's day to five days after, not
-   already split, with the store's name in the description or the card's last four digits on the account. A row on
-   the receipt's card comes first, then one with the store's name, then the nearest date. Without either, it only
-   matches when there's a single candidate.
+1. Finds the transaction it was paid with: the same amount, dated from the day before the receipt to five days
+   after, not already split by another receipt, in an account the receipt's card can be in (see `payment`), with the
+   store's name in the description or on the receipt's card. A card number no account has matches nothing: the
+   receipt waits until the number is added to an account. A row on the receipt's card comes first, then one with the
+   store's name, then the nearest date. Without either, it only matches when there's a single candidate. A
+   transaction whose lines came from a receipt since removed can be matched again.
 2. Gives that transaction the receipt's lines (taxes last, under the transaction's category), and a category if it
    had none: the one most of the receipt is under.
 3. If nothing matches yet, the receipt waits on the Import screen and is matched when the statement is imported,
-   or you can record it as a transaction yourself (for cash).
+   or you can record it as a transaction yourself (for cash), in an account its card is on.
 4. Reading the same receipt again replaces the earlier copy: the same store, date and total, and the same `time` when
    both have one, or else the same lines as printed (so a corrected amount replaces). Another purchase from the store
    that day for the same total, at another time or with other lines, is a receipt of its own.
