@@ -212,7 +212,9 @@ extension AppData {
             let recurrence: Recurrence = often == "once" ? .once(first) : (how ?? .monthly).recurrence(from: first)
             plan = ExtraPaymentPlan(name: name, amount: .fixed(amount), schedule: Schedule(recurrence, shift: .before, start: first),
                                     matchText: ExtraPaymentPlan.usualMatchText)
-            let when = "\(first.short), \(first.year)"
+            // Said by the day it's paid: a weekend or holiday moves it to the business day before.
+            let paid = firstPaidDay(plan.schedule)
+            let when = "\(paid.short), \(paid.year)" + (paid == first ? "" : " (the business day before \(first.short))")
             said.append(often == "once" ? "added a one-time extra payment of \(Money.format(amount)) on \(when)"
                                         : "added an extra payment of \(Money.format(amount)) \(often ?? "monthly") from \(when)")
         }
@@ -229,9 +231,16 @@ extension AppData {
         saveMortgageExtra(plan)
         guard same.isEmpty else { return ("extra “\(plan.name)”: \(said.joined(separator: ", "))", false) }
         // A payment before the balance's day is already in what's owed, so it changes nothing ahead.
-        let counted = plan.schedule.start <= mortgage!.balanceDate
+        let counted = firstPaidDay(plan.schedule) <= mortgage!.balanceDate
             ? "; the balance, as of \(mortgage!.balanceDate.medium), already counts it" : ""
         return ("\(said.joined(separator: ", ")), straight to principal, called “\(plan.name)”\(counted)", true)
+    }
+
+    /// The day a schedule's first payment is made, moved for a weekend or holiday as the forecast moves it.
+    private func firstPaidDay(_ s: Schedule) -> Day {
+        let calendar = BusinessCalendar(years: (s.start.year - 1)...(s.start.year + 1), settings: settings)
+        let first = s.occurrences(from: s.start.adding(days: -ExtraPaymentPlan.moveDays), through: s.start.adding(months: 1), calendar: calendar).first
+        return first?.actual ?? s.start
     }
 
     /// The day a new extra payment is made when none is given: the usual day of next month.
