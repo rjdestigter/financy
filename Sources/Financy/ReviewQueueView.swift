@@ -137,7 +137,11 @@ struct ReviewQueueView: View {
                     .help("You have a receipt for this purchase (\(r.receipt.store), \(monthDay(r.receipt.date))). Files each item on it "
                           + "under its own category, instead of the whole amount under one. Press S.")
             }
-            if byRule {
+            if byRule, t.isSplit {
+                // Its lines carry the categories (a receipt matched it), so they're changed in the sheet.
+                Tag(text: "Split, \(t.lines?.count ?? 0) lines", tone: .accent)
+                Button("Change…") { store.edit(t.id) }.buttonStyle(.borderless).tint(Palette.acc).font(Typo.secondaryMedium)
+            } else if byRule {
                 Tag(text: t.isTransfer ? "Transfer" : store.categoryName(t.categoryID), tone: .accent)
                 CategoryMenu(transactionID: t.id, label: "Change…") { cat, transfer in
                     review([t.id], as: Self.choice(cat, transfer: transfer))
