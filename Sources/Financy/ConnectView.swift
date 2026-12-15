@@ -15,7 +15,7 @@ enum ConnectTarget {
     /// (FINANCES_CLAUDE_CONFIG) and never the real one.
     static var claudeConfig: URL? {
         if let path = ProcessInfo.processInfo.environment["FINANCES_CLAUDE_CONFIG"] { return URL(fileURLWithPath: path) }
-        guard Store.testFile == nil else { return nil }
+        guard !Store.isTestCopy else { return nil }
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Claude/claude_desktop_config.json")
     }

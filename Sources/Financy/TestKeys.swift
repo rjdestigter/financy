@@ -10,7 +10,7 @@ enum TestKeys {
     static let gapSeconds: TimeInterval = 0.4
 
     static var asked: [String] {
-        guard Store.testFile != nil, let keys = ProcessInfo.processInfo.environment["FINANCES_KEYS"] else { return [] }
+        guard Store.isTestCopy, let keys = ProcessInfo.processInfo.environment["FINANCES_KEYS"] else { return [] }
         return keys.split(separator: " ").map(String.init)
     }
 

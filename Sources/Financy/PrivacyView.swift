@@ -71,7 +71,9 @@ struct PrivacyView: View {
             Bullets(lines: [
                 "Your accounts, transactions, budget, plan and settings are all in this one file.",
                 "The version before your last change is kept beside it, as finances.backup.json.",
-                "Bills and pay statements you've attached are in the Documents folder beside it.",
+                store.keptIn == nil ? "Bills and pay statements you've attached are in the Documents folder beside it."
+                    : "It's in a folder you chose, so whatever syncs that folder has a copy. Bills and pay statements you've " +
+                      "attached stay on this Mac, in the profile's Documents folder.",
                 "Your Wealthsimple sign-in, when you've signed in, is in your Mac's Keychain, not the file.",
                 "Wealthsimple sign-ins and syncs are noted in \(WealthsimpleLog.url.lastPathComponent), for working out what went " +
                     "wrong. It holds no passwords, codes or account details.",
@@ -160,7 +162,9 @@ struct PrivacyView: View {
             Step(n: 4, text: store.profile == nil
                  ? "Move this file to the Trash, with finances.backup.json and the Documents folder beside it, " +
                    "then empty the Trash."
-                 : "Move the Finances folder to the Trash, then empty the Trash. It holds every profile, the demo included.")
+                 : "Move the Finances folder to the Trash, then empty the Trash. It holds every profile, the demo included." +
+                   (store.keptIn.map { " This household's file is in “\($0.lastPathComponent)”: move finances.json and " +
+                       "finances.backup.json there to the Trash too." } ?? ""))
             PathBox(url: everything)
             Button(store.profile == nil ? "Show the file in Finder" : "Show the folder in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([everything])

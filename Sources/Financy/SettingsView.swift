@@ -78,7 +78,8 @@ struct SettingsView: View {
                 assistants
             }
             .id("assistants")
-            SettingsSection(title: "Your data", detail: "Stored only on this Mac. Bank statements you import yourself; only Wealthsimple is read directly, when you've signed in.") {
+            SettingsSection(title: "Your data", detail: (store.keptIn == nil ? "Stored only on this Mac. " : "Stored in a folder you chose. ") +
+                            "Bank statements you import yourself; only Wealthsimple is read directly, when you've signed in.") {
                 dataSection
             }
             SettingsSection(title: "About Financy", detail: "What its figures are, and aren't.", last: true) {
@@ -241,6 +242,7 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Palette.side))
             Text("The previous version is kept as finances.backup.json next to it.").font(Typo.secondary).foregroundStyle(Palette.faint)
+            FileFolderRow()
             LinkButton(title: "Who can see your data, and how to take it out or delete it", systemImage: "lock") { store.open(.privacy) }
             HStack(spacing: 8) {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.dataFileURL]) }

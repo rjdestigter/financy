@@ -18,7 +18,12 @@ import FinanceCore
 let env = ProcessInfo.processInfo.environment
 /// Looked up on each call, so switching profiles in the app while this server runs follows the open one.
 nonisolated var dataURL: URL { env["FINANCES_DATA"].map { URL(fileURLWithPath: $0) } ?? ProfileStore.standard.dataURL(ProfileStore.standard.current.id) }
-nonisolated var socketPath: String { AssistantSocket.path(dataFile: dataURL) }
+/// The socket is beside where the file would be on this Mac, also when the file is kept in a folder the person picked.
+nonisolated var socketPath: String {
+    let profiles = ProfileStore.standard
+    let home = env["FINANCES_DATA"].map { URL(fileURLWithPath: $0) } ?? profiles.localDataURL(profiles.current.id)
+    return AssistantSocket.path(dataFile: home)
+}
 /// Seconds between checks of the app's tool list while the AI app is idle (FINANCES_MCP_WATCH; 0 turns it off).
 let watchInterval = env["FINANCES_MCP_WATCH"].flatMap(Double.init) ?? 30
 

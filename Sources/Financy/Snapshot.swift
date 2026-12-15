@@ -19,7 +19,7 @@ enum Snapshot {
 
     /// Starts waiting for the window when a test copy was asked for a picture; does nothing otherwise.
     static func startIfAsked(environment env: [String: String] = ProcessInfo.processInfo.environment) {
-        guard Store.testFile != nil, let path = env["FINANCES_SNAPSHOT"], !path.isEmpty else { return }
+        guard Store.isTestCopy, let path = env["FINANCES_SNAPSHOT"], !path.isEmpty else { return }
         let quit = env["FINANCES_SNAPSHOT_QUIT"] == "1"
         let size = env["FINANCES_SNAPSHOT_SIZE"].flatMap(size(from:)) ?? FinancyApp.defaultWindowSize
         scroll = env["FINANCES_SNAPSHOT_SCROLL"].flatMap(Double.init).map { CGFloat($0) }
@@ -34,7 +34,7 @@ enum Snapshot {
     /// A test copy's sidebar held at one width (FINANCES_SNAPSHOT_SIDEBAR=320, kept within the range above),
     /// so a picture can show the screen as narrow as a dragged-out sidebar leaves it.
     static let sidebarWidth: CGFloat? = {
-        guard Store.testFile != nil, let w = ProcessInfo.processInfo.environment["FINANCES_SNAPSHOT_SIDEBAR"].flatMap(Double.init)
+        guard Store.isTestCopy, let w = ProcessInfo.processInfo.environment["FINANCES_SNAPSHOT_SIDEBAR"].flatMap(Double.init)
         else { return nil }
         return min(max(CGFloat(w), sidebarWidths.min), sidebarWidths.max)
     }()
