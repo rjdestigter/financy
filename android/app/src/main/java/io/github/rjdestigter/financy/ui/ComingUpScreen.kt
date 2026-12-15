@@ -135,7 +135,8 @@ private fun ComingUpContent(household: Household) {
 
     fun load() = read(model) {
         shown = it
-        busy = false
+        // A refresh read before a change still queued (on resume, say) leaves the rows waiting for that change.
+        if (!waiting) busy = false
     }
 
     fun current() = model.state.value.household?.session == household.session
