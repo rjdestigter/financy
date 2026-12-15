@@ -140,6 +140,7 @@ private fun HouseholdScreen(model: HouseholdModel, household: Household, onClose
                     tab = Tab.CashFlow
                 })
                 Tab.CashFlow -> CashFlowScreen(model, household, cashFlowAccount) { cashFlowAccount = it }
+                Tab.Budget -> BudgetScreen(household.session, model::change)
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         stringResource(tab.empty),
