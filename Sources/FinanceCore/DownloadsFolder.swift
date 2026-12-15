@@ -33,13 +33,20 @@ public struct DownloadsFolder: Sendable {
         public var url: URL
         public var modified: Date
         public var size: Int
+
+        public init(url: URL, modified: Date, size: Int) { self.url = url; self.modified = modified; self.size = size }
+
+        /// The file as it is now, in words that can be kept between launches.
+        public var key: String { "\(url.path)|\(Int(modified.timeIntervalSince1970))|\(size)" }
     }
 
     /// The bank files at the top level, oldest first. Hidden files, folders and files too big to read are left out.
-    public func files() -> [Seen] {
+    /// Nil when the folder can't be read.
+    public func files() -> [Seen]? {
         let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
-        let list = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys,
-                                                                 options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants])) ?? []
+        guard let list = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys,
+                                                                      options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants])
+        else { return nil }
         return list.compactMap { u -> Seen? in
             guard DownloadsFolder.extensions.contains(u.pathExtension.lowercased()),
                   let v = try? u.resourceValues(forKeys: Set(keys)), v.isRegularFile == true,
@@ -50,22 +57,39 @@ public struct DownloadsFolder: Sendable {
     }
 }
 
-/// What the watch has seen from one look at the folder to the next. A file is ready once it looks the same two looks
-/// running, so one still being saved isn't read half-written, and it's taken once: it comes back only when saved again.
+/// What the watch has seen from one look at the folder to the next. A file is ready once it has stayed as it is for
+/// `settle` seconds, so one still being saved isn't read half-written, and it's taken once: it comes back only when
+/// saved again. At most `perLook` files are taken at a time, so a full folder is read a few files a look. A file
+/// whose import was undone (`undone`, by `Seen.key`) is never taken again as it is.
 public struct DownloadsWatch: Sendable {
-    private var lastLook: Set<DownloadsFolder.Seen> = []
+    /// How long a file must stay unchanged before it's read, however often the folder is looked at.
+    public static let settle: TimeInterval = 4
+    /// The most files read in one look; the rest wait for the next.
+    public static let perLook = 3
+    private var firstSeen: [DownloadsFolder.Seen: Date] = [:]
     private var taken: Set<DownloadsFolder.Seen> = []
+    /// Files whose import was undone, kept between launches by the app. Files no longer in the folder as they were
+    /// are dropped from it.
+    public private(set) var undone: Set<String>
 
-    public init() {}
+    public init(undone: Set<String> = []) { self.undone = undone }
 
-    /// The files of this look that are ready, and marks them taken.
-    public mutating func ready(_ files: [DownloadsFolder.Seen]) -> [DownloadsFolder.Seen] {
-        defer { lastLook = Set(files) }
-        let out = files.filter { lastLook.contains($0) && !taken.contains($0) }
+    /// Marks these files' import undone, so they aren't taken again unless saved again.
+    public mutating func undo(_ files: [DownloadsFolder.Seen]) { undone.formUnion(files.map(\.key)) }
+
+    /// The files of this look, at `now`, that are ready, and marks them taken.
+    public mutating func ready(_ files: [DownloadsFolder.Seen], now: Date) -> [DownloadsFolder.Seen] {
+        let here = Set(files)
+        // Files gone from the folder, or saved again, are forgotten as they were.
+        firstSeen = firstSeen.filter { here.contains($0.key) }
+        taken.formIntersection(here)
+        undone.formIntersection(files.map(\.key))
+        for f in files where firstSeen[f] == nil { firstSeen[f] = now }
+        let out = files.filter { f in
+            !taken.contains(f) && !undone.contains(f.key) && now.timeIntervalSince(firstSeen[f] ?? now) >= DownloadsWatch.settle
+        }.prefix(DownloadsWatch.perLook)
         taken.formUnion(out)
-        // Files gone from the folder are forgotten.
-        taken.formIntersection(files)
-        return out
+        return Array(out)
     }
 }
 

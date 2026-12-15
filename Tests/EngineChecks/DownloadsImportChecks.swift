@@ -38,11 +38,13 @@ struct DownloadsImportChecks {
         return u
     }
 
-    /// One look at the folder: imports what's ready as the app does (`Store.importDownloads`), and returns the names
-    /// imported.
-    func look(_ watch: inout DownloadsWatch, _ dir: URL, into data: inout AppData) -> [String] {
+    let start = Date(timeIntervalSince1970: 1_796_000_000)
+
+    /// One look at the folder `after` seconds from `start`: imports what's ready as the app does
+    /// (`Store.importDownloads`), and returns the names imported.
+    func look(_ watch: inout DownloadsWatch, _ dir: URL, at after: TimeInterval, into data: inout AppData) -> [String] {
         var names: [String] = []
-        for f in watch.ready(DownloadsFolder(url: dir).files()) {
+        for f in watch.ready(DownloadsFolder(url: dir).files() ?? [], now: start.addingTimeInterval(after)) {
             guard let raw = try? Data(contentsOf: f.url), let text = BankFormats.text(from: raw),
                   data.importFromDownloads(text, fileName: f.url.lastPathComponent, today: today) != nil else { continue }
             names.append(f.url.lastPathComponent)
@@ -62,8 +64,9 @@ struct DownloadsImportChecks {
         let before = data
         var watch = DownloadsWatch()
 
-        expect(look(&watch, dir, into: &data).isEmpty, "the first look waits for the file to stay put")
-        expect(look(&watch, dir, into: &data) == ["statement.ofx"])
+        expect(look(&watch, dir, at: 0, into: &data).isEmpty, "the first look waits for the file to stay put")
+        expect(look(&watch, dir, at: 1, into: &data).isEmpty, "looks close together don't hurry it")
+        expect(look(&watch, dir, at: DownloadsWatch.settle, into: &data) == ["statement.ofx"])
         let added = data.transactions.filter { t in !before.transactions.contains { $0.id == t.id } }
         expect(added.count == 2 && added.allSatisfy { $0.accountID == visa.id }, "\(added.map(\.payee))")
         expect(added.map(\.amount).sorted() == [-6_115, -2_340], "\(added.map(\.amount))")
@@ -76,14 +79,14 @@ struct DownloadsImportChecks {
 
         // Looked at again, it isn't taken twice; and the file is where it was, as it was.
         let once = data
-        expect(look(&watch, dir, into: &data).isEmpty && data.transactions == once.transactions && data.imports == once.imports)
+        expect(look(&watch, dir, at: 10, into: &data).isEmpty && data.transactions == once.transactions && data.imports == once.imports)
         expect(FileManager.default.fileExists(atPath: file.path) && (try? Data(contentsOf: file)) == bytes, "the file is left as it is")
 
         // The same statement saved again, under another name too: its rows are here, so nothing is added or listed.
         _ = write(visaOFX(), "statement (1).ofx", in: dir)
         try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: file.path)
-        _ = look(&watch, dir, into: &data)
-        expect(look(&watch, dir, into: &data).isEmpty, "a re-saved file adds nothing")
+        _ = look(&watch, dir, at: 20, into: &data)
+        expect(look(&watch, dir, at: 30, into: &data).isEmpty, "a re-saved file adds nothing")
         expect(data.transactions == once.transactions && data.imports == once.imports, "\(data.imports.count) imports")
     }
 
@@ -118,11 +121,40 @@ struct DownloadsImportChecks {
         _ = write(visaOFX(), "statement.pdf", in: dir)
         _ = write(String(repeating: "x", count: DownloadsFolder.largestFile + 1), "huge.csv", in: dir)
         let kept = write(unknownCard, "Other.QFX", in: dir)
-        expect(DownloadsFolder(url: dir).files().map(\.url.lastPathComponent) == ["Other.QFX"],
-               "\(DownloadsFolder(url: dir).files().map(\.url.lastPathComponent))")
+        let listed = DownloadsFolder(url: dir).files()?.map(\.url.lastPathComponent)
+        expect(listed == ["Other.QFX"], "\(String(describing: listed))")
+        expect(DownloadsFolder(url: dir.appendingPathComponent("gone")).files() == nil, "an unreadable folder is said, not empty")
         var data = d, watch = DownloadsWatch()
-        expect(look(&watch, dir, into: &data).isEmpty && look(&watch, dir, into: &data).isEmpty && data == d)
+        expect(look(&watch, dir, at: 0, into: &data).isEmpty && look(&watch, dir, at: 10, into: &data).isEmpty && data == d)
         expect(FileManager.default.fileExists(atPath: kept.path), "left where it is")
+    }
+
+    /// The watch reads a full folder a few files a look, and never takes again a file whose import was undone, as it
+    /// is, after a restart too; saved again, it's a new file. Undone files gone from the folder are forgotten.
+    func watchPacesAndKeepsUndo() {
+        let files = (0..<7).map { i in
+            DownloadsFolder.Seen(url: URL(fileURLWithPath: "/made-up/Downloads/s\(i).ofx"), modified: start, size: 100 + i)
+        }
+        var watch = DownloadsWatch()
+        expect(watch.ready(files, now: start).isEmpty)
+        let first = watch.ready(files, now: start.addingTimeInterval(DownloadsWatch.settle))
+        let second = watch.ready(files, now: start.addingTimeInterval(10))
+        let third = watch.ready(files, now: start.addingTimeInterval(15))
+        expect(first.count == DownloadsWatch.perLook && second.count == DownloadsWatch.perLook && third.count == 1,
+               "\(first.count) \(second.count) \(third.count)")
+        expect(Set(first + second + third) == Set(files) && watch.ready(files, now: start.addingTimeInterval(20)).isEmpty)
+
+        watch.undo([files[0]])
+        var restarted = DownloadsWatch(undone: watch.undone)
+        _ = restarted.ready(files, now: start)
+        let again = restarted.ready(files, now: start.addingTimeInterval(DownloadsWatch.settle))
+        expect(!again.contains(files[0]) && again.count == DownloadsWatch.perLook, "\(again.map { $0.url.lastPathComponent })")
+        var resaved = files
+        resaved[0].modified = start.addingTimeInterval(60)
+        var later = DownloadsWatch(undone: watch.undone)
+        _ = later.ready([resaved[0]], now: start.addingTimeInterval(60))
+        expect(later.ready([resaved[0]], now: start.addingTimeInterval(70)) == [resaved[0]], "saved again, it's new")
+        expect(later.undone.isEmpty, "the undone copy is gone from the folder, and forgotten")
     }
 
     /// With the setting off nothing is watched. A test copy watches only the folder its environment names, never the
@@ -178,6 +210,7 @@ extension DownloadsImportChecks: CheckList {
         [
             ("matchingFileImportedOnce", { DownloadsImportChecks().matchingFileImportedOnce() }),
             ("nonMatchingFileLeftAlone", { DownloadsImportChecks().nonMatchingFileLeftAlone() }),
+            ("watchPacesAndKeepsUndo", { DownloadsImportChecks().watchPacesAndKeepsUndo() }),
             ("settingOffWatchesNothing", { DownloadsImportChecks().settingOffWatchesNothing() }),
             ("oldFileReadsAsNow", { DownloadsImportChecks().oldFileReadsAsNow() }),
             ("survivesSaveAndReload", { DownloadsImportChecks().survivesSaveAndReload() }),

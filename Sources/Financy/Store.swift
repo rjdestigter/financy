@@ -260,7 +260,8 @@ final class Store {
     /// Inbox files that couldn't be moved out after importing, so they aren't imported again.
     @ObservationIgnored private var inboxHandled: Set<String> = []
     /// The Downloads files looked at while `importFromDownloads` is on.
-    @ObservationIgnored private var downloadsWatch = DownloadsWatch()
+    @ObservationIgnored private lazy var downloadsWatch = DownloadsWatch(
+        undone: Set(undoneDownloadsKey.flatMap { UserDefaults.standard.stringArray(forKey: $0) } ?? []))
     @ObservationIgnored var documents: BillDocuments { BillDocuments(dataFile: file.url) }
     @ObservationIgnored private var saveTask: Task<Void, Never>?
 
@@ -728,25 +729,45 @@ final class Store {
         guard refusal == nil, !settingUp,
               let folder = DownloadsFolder.watched(data.settings, testCopy: Store.testFile != nil,
                                                    environment: ProcessInfo.processInfo.environment, downloads: real) else {
-            downloadsWatch = DownloadsWatch()
+            downloadsWatch = DownloadsWatch(undone: downloadsWatch.undone)
             return
         }
-        let ready = downloadsWatch.ready(folder.files())
+        guard let files = folder.files() else { return }
+        let wasUndone = downloadsWatch.undone
+        let ready = downloadsWatch.ready(files, now: Date())
+        if downloadsWatch.undone != wasUndone { keepUndoneDownloads() }
         guard !ready.isEmpty else { return }
         let before = data
-        var copy = data, notes: [String] = [], last: ImportOutcome?
+        var copy = data, notes: [String] = [], last: ImportOutcome?, imported: [DownloadsFolder.Seen] = []
         for f in ready {
             guard let raw = try? Data(contentsOf: f.url), raw.count <= DownloadsFolder.largestFile,
                   let text = BankFormats.text(from: raw),
                   let taken = copy.importFromDownloads(text, fileName: f.url.lastPathComponent, today: today) else { continue }
             notes.append(Store.note(fileName: f.url.lastPathComponent, taken))
             last = taken.outcome
+            imported.append(f)
         }
         guard !notes.isEmpty else { return }
         data = copy
         lastImport = last
+        // The banner first, so a failed save's message takes its place rather than being hidden by it.
+        // An undone file stays out, after a restart too, until it's saved again.
+        notify("From Downloads: " + notes.joined(separator: "\n"), undoingTo: before) { [weak self] in
+            self?.downloadsWatch.undo(imported)
+            self?.keepUndoneDownloads()
+        }
         saveNow()
-        notify("From Downloads: " + notes.joined(separator: "\n"), undoingTo: before)
+    }
+
+    /// Where the Downloads files whose import was undone are kept: on this Mac, for this profile. A test copy keeps
+    /// them in memory only.
+    private var undoneDownloadsKey: String? {
+        Store.testFile == nil ? "downloads.undone.\(profile?.id ?? "default")" : nil
+    }
+
+    private func keepUndoneDownloads() {
+        guard let key = undoneDownloadsKey else { return }
+        UserDefaults.standard.set(downloadsWatch.undone.sorted(), forKey: key)
     }
 
     /// Imports what's waiting in the inbox, moving each file to Done or Failed with a note. One banner for all of
