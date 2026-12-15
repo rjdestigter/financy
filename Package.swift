@@ -8,7 +8,8 @@ let package = Package(
         .executable(name: "Financy", targets: ["Financy"]),
         .executable(name: "financy-mcp", targets: ["FinancyMCP"]),
         .library(name: "FinanceCore", targets: ["FinanceCore"]),
-        .library(name: "FinanceMobile", targets: ["FinanceMobile"])
+        // Dynamic: the phone app loads it as libFinanceMobile.so (android/, scripts/android-libs.sh).
+        .library(name: "FinanceMobile", type: .dynamic, targets: ["FinanceMobile"])
     ],
     targets: [
         .target(name: "FinanceCore"),
