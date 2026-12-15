@@ -219,6 +219,9 @@ public struct Transaction: Identifiable, Codable, Hashable, Sendable {
     /// What it was made up of, e.g. the lines of a receipt or a utility bill. Anything the lines don't
     /// cover stays under `categoryID`.
     public var lines: [LineItem]? = nil
+    /// What the bank file or statement called it, exactly as given, set on import and never changed after. Nil for
+    /// entries typed in by hand and those imported before it was kept. `AppData.bankDescription(of:)` reads it.
+    public fileprivate(set) var bankDescription: String? = nil
 
     /// Typed in by hand rather than imported.
     public var isManual: Bool { importHash == nil }
@@ -248,11 +251,11 @@ public struct Transaction: Identifiable, Codable, Hashable, Sendable {
     public init(id: UUID = UUID(), accountID: UUID, date: Day, payee: String, amount: Cents,
                 categoryID: UUID? = nil, isTransfer: Bool = false, ruleID: UUID? = nil, fulfills: Day? = nil,
                 memo: String = "", bankBalance: Cents? = nil, foreignAmount: String? = nil,
-                needsReview: Bool = false, importHash: String? = nil) {
+                needsReview: Bool = false, importHash: String? = nil, bankDescription: String? = nil) {
         self.id = id; self.accountID = accountID; self.date = date; self.payee = payee; self.amount = amount
         self.categoryID = categoryID; self.isTransfer = isTransfer; self.ruleID = ruleID; self.fulfills = fulfills
         self.memo = memo; self.bankBalance = bankBalance; self.foreignAmount = foreignAmount
-        self.needsReview = needsReview; self.importHash = importHash
+        self.needsReview = needsReview; self.importHash = importHash; self.bankDescription = bankDescription
     }
 }
 
