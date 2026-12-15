@@ -73,6 +73,10 @@ public enum MoveRefusal: Error, Hashable, Sendable {
     case past
     /// On or before the item's previous payment, or on or after its next one.
     case notAfter(Day), notBefore(Day)
+    /// A card payment before the charge it covers is on the card, or before its statement closes.
+    case beforeCharge(Day), beforeStatement(Day)
+    /// A card's statement paid after its due date, or a late one on or after the next statement closes.
+    case pastDue(Day), beforeNextStatement(Day)
 
     /// What the app and the assistant say.
     public var text: String {
@@ -85,6 +89,10 @@ public enum MoveRefusal: Error, Hashable, Sendable {
         case .past: "A payment can't be moved to a day that's already gone."
         case .notAfter(let d): "It has to stay after the payment before it, on \(d.medium)."
         case .notBefore(let d): "It has to stay before the next payment, on \(d.medium)."
+        case .beforeCharge(let d): "It can't be paid before the charge it covers, on \(d.medium)."
+        case .beforeStatement(let d): "It can't be paid before the statement closes, on \(d.medium)."
+        case .pastDue(let d): "The statement is due \(d.medium): paying it later would be late."
+        case .beforeNextStatement(let d): "It has to be paid before the next statement closes, on \(d.medium)."
         }
     }
 }
@@ -102,6 +110,11 @@ public struct MoveRange: Hashable, Sendable {
     /// How far it can go with no payment after it, or before it: one period from its planned day.
     var lastWithoutNext: Day
     var firstWithoutPrevious: Day
+    /// Whether moving it into another month moves it into that month's budget: not a card payment's, which pays charges
+    /// already counted.
+    public var countsInBudget = true
+    /// Whether its planned day is still free to go back to: a card payment's neighbour may have been moved past it.
+    public var canPutBack = true
 
     public var isMoved: Bool { current != planned }
     /// From the later of today and the day after the payment before it.
@@ -120,7 +133,9 @@ public struct PaymentMoved: Hashable, Sendable {
     public var planned: Day
     public var was: Day
     public var now: Day
-    public var newMonth: Bool { was.firstOfMonth != now.firstOfMonth }
+    /// Whether it counts in the month's budget it's paid in: not a card payment.
+    public var countsInBudget = true
+    public var newMonth: Bool { countsInBudget && was.firstOfMonth != now.firstOfMonth }
 
     public var text: String {
         let what = now == planned ? "Put \(name) back on \(now.medium)." : "Moved \(name) to \(now.medium), from \(planned.medium)."

@@ -54,6 +54,7 @@ let checkLists: [any CheckList.Type] = [
     MobileChecks.self,
     StatColumnsChecks.self,
     MovedPaymentChecks.self,
+    CardPaymentMoveChecks.self,
     BillAxisChecks.self,
     AccountFreshnessChecks.self,
     SafeToSpendChecks.self,

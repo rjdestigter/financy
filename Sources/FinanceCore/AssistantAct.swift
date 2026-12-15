@@ -206,8 +206,13 @@ extension AppData {
         let restore = args["restore"] as? Bool == true
         let it = try assistantExpected(args, f, skipped: restore)
         try refusePayrollRRSP(it)
+        if let card = cardPaymentName(it, startingSentence: true) {
+            throw AssistantError("Only scheduled items can be skipped. \(card) is worked out by the app from what's on the card. "
+                + AppData.cardMoveHint)
+        }
         guard case .rule(let rule) = it.source else {
-            throw AssistantError("Only scheduled items can be skipped. \(it.name) is worked out by the app (a card payment, the mortgage or the retirement plan).")
+            throw AssistantError("Only scheduled items can be skipped. \(it.name) is worked out by the app (the mortgage or the "
+                + "retirement plan).")
         }
         let what = "\(it.name) on \(it.date.medium) (\(assistantMove(it.amount, it.accountID, to: it.toAccountID)))"
         if restore {
