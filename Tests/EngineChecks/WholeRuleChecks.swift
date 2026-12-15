@@ -102,6 +102,36 @@ struct WholeRuleChecks {
         expect(s.rule.isWhole, "\(s.rule)")
         expect(d.renames(for: s).map(\.payee) == ["maple  grocer"], "\(d.renames(for: s).map(\.payee))")
     }
+
+    /// Rules ahead are held to the bank's words as printed, double spaces and all, as an import holds them; only the
+    /// whole rule's own text is tidied. One imported before its words were kept, with a memo no rule explains, isn't
+    /// filed by a whole rule on Re-apply.
+    func printedWordsKept() {
+        var d = household([PayeeRule(contains: ["maple grocer"], categoryID: hardware)])
+        importing(["MAPLE  GROCER", "MAPLE  GROCER"], into: &d)
+        expect(d.transactions.allSatisfy { $0.needsReview }, "the typed rule doesn't fit the doubled space")
+        let learned = d.review([d.transactions[0].id], as: .category(groceries), learning: true).learned
+        expect(learned.rules.map(\.contains) == [["maple grocer"]] && learned.filed == 1 && filed(d, "MAPLE  GROCER") == groceries,
+               "\(learned)")
+
+        var e = household([PayeeRule(contains: ["maple  grocer"], renameTo: "Maple", whole: true)])
+        importing(["MAPLE GROCER", "MAPLE GROCER"], into: &e)
+        let named = e.review([e.transactions[0].id], as: .category(groceries), learning: true).learned
+        expect(named.rules.count == 1 && named.filed == 1 && e.transactions.allSatisfy { $0.categoryID == groceries },
+               "the naming rule, with the same words, files the other: \(named)")
+
+        var f = household([PayeeRule(contains: ["maple  grocer"], renameTo: "Maple")])
+        importing(["MAPLE  GROCER"], into: &f)
+        f.transactions[0].payee = "Maple Grocer"
+        let s = RenameSuggestion(bankWords: "MAPLE  GROCER", name: "Maple Grocer", renamedID: f.transactions[0].id)
+        expect(!f.stillFits(s), "a rule names those printed words already")
+
+        let older = FinanceCore.Transaction(accountID: chequing.id, date: Day(2026, 12, 5), payee: "Indigo", amount: -2_400,
+                                            memo: "INDIGO PARKING", needsReview: true, importHash: "made-up|indigo-parking")
+        var g = household([PayeeRule(contains: ["indigo"], categoryID: groceries, whole: true)])
+        g.transactions = [older]
+        expect(g.fileWaiting() == 0 && g.transactions[0].needsReview, "its bank words are unclear: it waits")
+    }
 }
 
 extension WholeRuleChecks: CheckList {
@@ -114,6 +144,7 @@ extension WholeRuleChecks: CheckList {
             ("reapplyUsesBankWords", { WholeRuleChecks().reapplyUsesBankWords() }),
             ("learningBesidePartNamingRule", { WholeRuleChecks().learningBesidePartNamingRule() }),
             ("suggestedRuleIsWhole", { WholeRuleChecks().suggestedRuleIsWhole() }),
+            ("printedWordsKept", { WholeRuleChecks().printedWordsKept() }),
         ]
     }
 }

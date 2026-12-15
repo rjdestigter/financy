@@ -29,7 +29,7 @@ extension AppData {
     /// already, and a rule with the same text, if there is one, is the first that fits them (`ruleToName`).
     public func stillFits(_ s: RenameSuggestion) -> Bool {
         guard let t = transactions.first(where: { $0.id == s.renamedID }), t.payee == s.name else { return false }
-        let first = payeeRules.first { $0.matches(s.text, accountID: t.accountID) }
+        let first = payeeRules.first { $0.matches(s.bankWords, accountID: t.accountID) }
         if first?.renameTo != nil { return false }
         let same = payeeRules.filter { $0.hasSameText(as: [s.text], accountID: nil, whole: true) }
         return same.isEmpty || (same.count == 1 && same[0].id == first?.id)
@@ -47,7 +47,7 @@ extension AppData {
     public func renames(for s: RenameSuggestion) -> [Transaction] {
         let rule = s.rule, named = ruleToName(s)
         return transactions.filter { t in
-            guard t.id != s.renamedID, !t.isManual, t.payee != s.name, let words = bankDescription(of: t),
+            guard t.id != s.renamedID, !t.isManual, t.payee != s.name, let words = bankWords(of: t),
                   rule.matches(words, accountID: t.accountID) else { return false }
             guard let named else { return true }
             return payeeRules.first { $0.matches(words, accountID: t.accountID) }?.id == named.id

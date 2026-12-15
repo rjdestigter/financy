@@ -12,9 +12,6 @@ public struct LearnedRules: Sendable, Equatable {
 }
 
 extension AppData {
-    /// The bank's own words for an imported transaction, as a learned rule holds them (`bankWords(of:)`, `wholeText`).
-    func bankDescription(of t: Transaction) -> String? { bankWords(of: t).map(PayeeRule.wholeText) }
-
     /// Those words as the bank printed them: kept on import, or for one imported before they were kept, its payee or
     /// the memo a rule moved them to when it renamed it. Nil when a memo no rule explains leaves that unclear.
     func bankWords(of t: Transaction) -> String? {
@@ -33,11 +30,13 @@ extension AppData {
     public mutating func learnRules(from ids: Set<UUID>, words: [UUID: String] = [:]) -> LearnedRules {
         var made: [PayeeRule] = [], filing: [PayeeRule] = []
         for t in transactions where ids.contains(t.id) {
-            guard !t.isManual, !t.isTransfer, !t.isSplit, let category = t.categoryID,
-                  let text = words[t.id].map(PayeeRule.wholeText) ?? bankDescription(of: t), text.count >= PayeeRule.shortestText
+            // Rules ahead are checked against the words as printed, as an import does; a whole rule keeps them tidied.
+            guard !t.isManual, !t.isTransfer, !t.isSplit, let category = t.categoryID, let printed = words[t.id] ?? bankWords(of: t)
             else { continue }
+            let text = PayeeRule.wholeText(printed)
+            guard text.count >= PayeeRule.shortestText else { continue }
             let known = payeeRules + made
-            guard !known.contains(where: { $0.files && $0.matches(text, accountID: t.accountID) }) else { continue }
+            guard !known.contains(where: { $0.files && $0.matches(printed, accountID: t.accountID) }) else { continue }
             if known.contains(where: { $0.hasSameText(as: [text], accountID: nil, whole: true) }) {
                 if let named = fileByNamingRule(text, category: category) { filing.append(named) }
                 continue
@@ -52,8 +51,8 @@ extension AppData {
     /// Adds the category to the whole rule with this text that names the payee and files nothing (a suggested rule), so
     /// one rule does both. Being whole, it can't shadow a longer description another rule files.
     private mutating func fileByNamingRule(_ text: String, category: UUID) -> PayeeRule? {
-        guard let i = payeeRules.firstIndex(where: { $0.hasSameText(as: [text], accountID: nil, whole: true) && $0.renameTo != nil && !$0.files })
-        else { return nil }
+        guard let i = payeeRules.firstIndex(where: { $0.hasSameText(as: [text], accountID: nil, whole: true)
+                                                     && $0.renameTo != nil && !$0.files }) else { return nil }
         payeeRules[i].categoryID = category
         return payeeRules[i]
     }
@@ -66,9 +65,9 @@ extension AppData {
         var filed = 0
         for i in transactions.indices where transactions[i].needsReview && !transactions[i].isSplit {
             let t = transactions[i]
-            guard let words = bankDescription(of: t),
+            guard let words = bankWords(of: t),
                   let rule = payeeRules.first(where: { $0.files && $0.matches(words, accountID: t.accountID) }),
-                  new.contains(rule.id), rule.contains == [words] else { continue }
+                  new.contains(rule.id) else { continue }
             transactions[i].categoryID = rule.categoryID
             transactions[i].needsReview = false
             filed += 1

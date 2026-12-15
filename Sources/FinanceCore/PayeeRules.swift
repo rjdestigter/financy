@@ -40,12 +40,15 @@ extension AppData {
         fileWaiting(by: payeeRules.filter(\.files))
     }
 
-    /// A whole rule is held to the bank's words, since a rule may have renamed the payee since.
+    /// A whole rule is held to an imported one's bank words, since a rule may have renamed the payee since; one whose
+    /// words are unclear is left to the other rules.
     private mutating func fileWaiting(by rules: [PayeeRule]) -> Int {
         var filed = 0
         for i in transactions.indices where transactions[i].needsReview {
-            let t = transactions[i], words = bankWords(of: t) ?? t.payee
-            guard let rule = rules.first(where: { $0.matches($0.isWhole ? words : t.payee, accountID: t.accountID) }) else { continue }
+            let t = transactions[i], words = t.isManual ? t.payee : bankWords(of: t)
+            guard let rule = rules.first(where: { r in
+                r.isWhole ? words.map { r.matches($0, accountID: t.accountID) } ?? false : r.matches(t.payee, accountID: t.accountID)
+            }) else { continue }
             transactions[i].categoryID = rule.categoryID
             transactions[i].isTransfer = rule.isTransfer
             transactions[i].needsReview = false

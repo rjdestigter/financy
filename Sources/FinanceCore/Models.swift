@@ -228,7 +228,7 @@ public struct Transaction: Identifiable, Codable, Hashable, Sendable {
     /// The receipt its lines came from. When that receipt is removed, another receipt can split it again.
     public var receiptID: UUID? = nil
     /// What the bank file or statement called it, exactly as given, set on import and never changed after. Nil for
-    /// entries typed in by hand and those imported before it was kept. `AppData.bankDescription(of:)` reads it.
+    /// entries typed in by hand and those imported before it was kept. `AppData.bankWords(of:)` reads it.
     public fileprivate(set) var bankDescription: String? = nil
 
     /// Typed in by hand rather than imported.
