@@ -82,6 +82,7 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
   rather than the first one.
 - `--env "FINANCES_RENAME=Real Canadian Superstore=Superstore"` renames the newest imported transaction with the first
   name to the second, as the transaction sheet saves it, so Import shows the rule it suggests (with `FINANCES_DATA`).
+- `--env FINANCES_RULES=open` shows Import's rules list unfolded (`FINANCES_SCREEN=import`, with `FINANCES_DATA`).
 - It's the window's content: the sidebar and the screen, without the title bar. Sheets and menus aren't in it.
 - `--env "FINANCES_KEYS=down shift+down c type:take return"` presses those keys in the copy first, one every 0.4 s
   after the window has been up 1.5 s, and the picture waits for the last. Each is a key (`down`, `up`, `return`,

@@ -190,7 +190,9 @@ struct SuggestedRulesSection: View {
 /// The payee rules, folded away: the queue above is where most filing happens now.
 struct PayeeRulesList: View {
     @Environment(Store.self) private var store
-    private let openState = State<Bool>(initialValue: false)
+    /// Open from the start in a test copy given FINANCES_RULES=open, for a picture of the rules.
+    private let openState = State<Bool>(
+        initialValue: Store.testFile != nil && ProcessInfo.processInfo.environment["FINANCES_RULES"] == "open")
     private var open: Bool { get { openState.wrappedValue } nonmutating set { openState.wrappedValue = newValue } }
 
     var body: some View {
@@ -215,7 +217,7 @@ struct PayeeRulesList: View {
     var table: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                ColumnHeader(text: "When the description contains")
+                ColumnHeader(text: "When the description")
                 ColumnHeader(text: "File it as").frame(width: 260)
                 Color.clear.frame(width: 22, height: 1)
             }
@@ -223,9 +225,15 @@ struct PayeeRulesList: View {
             ForEach(store.data.payeeRules) { r in
                 let b = store.binding(\.data.payeeRules, id: r.id, fallback: r)
                 HStack(spacing: 12) {
+                    Picker("Matches", selection: Binding(get: { b.wrappedValue.isWhole }, set: { b.wrappedValue.isWhole = $0 })) {
+                        Text("contains").tag(false)
+                        Text("is exactly").tag(true)
+                    }
+                    .menuField(width: 110)
                     Input(placeholder: "e.g. superstore, no frills", text: Binding(
                         get: { b.wrappedValue.contains.joined(separator: ", ") },
-                        set: { b.wrappedValue.contains = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }),
+                        set: { b.wrappedValue.contains = Self.texts($0, whole: b.wrappedValue.isWhole
+                                                                        && b.wrappedValue.contains.count <= 1) }),
                           monospaced: true)
                     Picker("File as", selection: Binding<String>(
                         get: { r.isTransfer && r.categoryID == nil ? "transfer" : r.categoryID?.uuidString ?? "" },
@@ -250,6 +258,12 @@ struct PayeeRulesList: View {
             }
             .padding(.top, 10)
         }
+    }
+
+    /// The rule's texts as typed: split at commas, unless it's one whole description, which may have a comma in it.
+    static func texts(_ typed: String, whole: Bool) -> [String] {
+        let parts = whole ? [Substring(typed)] : typed.split(separator: ",")
+        return parts.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
     func reapply() {
