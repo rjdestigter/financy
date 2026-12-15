@@ -509,6 +509,26 @@ struct MortgageUpdateChecks {
                && ((fields["frequency"] as! [String: Any])["description"] as! String).contains("\"once\" for a one-time")
                && extra["required"] == nil, "\(tool["description"]!)")
     }
+
+    /// get_finance_context lists the extras by name, with how often and when, and no amounts: the demo's yearly lump sum
+    /// (next on Fri 18 Dec, as the 20th is a Sunday) and a one-time one just added.
+    func contextListsExtras() throws {
+        var d = allowed()
+        _ = try call(&d, ["extra": ["amount": 1_500.0, "frequency": "once", "startDate": "2026-12-10"]])
+        let text = try d.runAssistantTool("get_finance_context", [:], today: today, documents: nil).text
+        let json = try JSONSerialization.jsonObject(with: Data(text.utf8)) as! [String: Any]
+        let extras = (json["mortgage"] as? [String: Any])?["extraPayments"] as? [[String: Any]] ?? []
+        let lump = extras.first { $0["name"] as? String == "Year-end lump sum" }
+        let once = extras.first { $0["name"] as? String == "Extra payment, Dec 10, 2026" }
+        expect(lump?["frequency"] as? String == "yearly" && lump?["nextDue"] as? String == "2026-12-18" && lump?["enabled"] as? Bool == true
+               && once?["frequency"] as? String == "once" && once?["date"] as? String == "2026-12-10"
+               && extras.allSatisfy { $0["amount"] == nil }, "\(extras)")
+        var none = d
+        none.mortgage = nil
+        let plain = try none.runAssistantTool("get_finance_context", [:], today: today, documents: nil).text
+        let without = try JSONSerialization.jsonObject(with: Data(plain.utf8)) as! [String: Any]
+        expect(without["mortgage"] == nil, "no mortgage, no list")
+    }
 }
 
 extension MortgageUpdateChecks: CheckList {
@@ -543,6 +563,7 @@ extension MortgageUpdateChecks: CheckList {
             ("oneTimeInThePast", { try MortgageUpdateChecks().oneTimeInThePast() }),
             ("oneTimeWording", { try MortgageUpdateChecks().oneTimeWording() }),
             ("listingSaysOneTime", { MortgageUpdateChecks().listingSaysOneTime() }),
+            ("contextListsExtras", { try MortgageUpdateChecks().contextListsExtras() }),
         ]
     }
 }

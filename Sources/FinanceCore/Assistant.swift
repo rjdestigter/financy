@@ -199,7 +199,7 @@ public enum AssistantTools {
     public static var list: [[String: Any]] {
         [
             ["name": "get_finance_context",
-             "description": "What the Financy app knows that a receipt, bill or pay statement should use: today's date, the province the household is in (and whether pay and tax are worked out with its own rules yet), categories, catalogue items (names, units, how they're written on receipts), billers with their bill templates (meters and lines), how often each is paid (frequency) and when next (nextDue), and last bill, accounts by name and kind with the last four digits of their cards (a receipt's card is matched by these), receipts waiting for their statement (with payment last4 and why, when it's their card), and the latest receipts matched, each with its transaction's id, account and payment last4. No balances or amounts of transactions. Call this before the other tools.",
+             "description": "What the Financy app knows that a receipt, bill or pay statement should use: today's date, the province the household is in (and whether pay and tax are worked out with its own rules yet), categories, catalogue items (names, units, how they're written on receipts), billers with their bill templates (meters and lines), how often each is paid (frequency) and when next (nextDue), and last bill, accounts by name and kind with the last four digits of their cards (a receipt's card is matched by these), receipts waiting for their statement (with payment last4 and why, when it's their card), the latest receipts matched, each with its transaction's id, account and payment last4, and the mortgage's extra payments by name (one-time or how often, when, whether on), which update_mortgage changes by name. No balances or amounts of transactions. Call this before the other tools.",
              "inputSchema": ["type": "object", "properties": [String: Any]()],
              "annotations": ["readOnlyHint": true]],
             setupTool,
@@ -421,7 +421,7 @@ extension AppData {
         var province: [String: Any] = ["name": settings.home.name, "code": settings.home.rawValue, "payAndTaxRulesBuilt": settings.home.rulesBuilt,
                                      "retirementPlanRulesBuilt": settings.home.planRulesBuilt]
         if let notice = settings.home.notices { province["note"] = notice }
-        return AppData.json([
+        var context: [String: Any] = [
             "today": today.description,
             "province": province,
             "categories": cats,
@@ -442,7 +442,25 @@ extension AppData {
                 }
                 return o
             } ?? [:]
-        ] as [String: Any])
+        ]
+        if let m = mortgage { context["mortgage"] = ["extraPayments": m.extras.map { mortgageExtraContext($0, today: today, calendar: cal) }] }
+        return AppData.json(context)
+    }
+
+    /// An extra mortgage payment as get_finance_context lists it: no amount, as it gives none of the household's money.
+    func mortgageExtraContext(_ p: ExtraPaymentPlan, today: Day, calendar: BusinessCalendar) -> [String: Any] {
+        var o: [String: Any] = ["name": p.name, "enabled": p.enabled]
+        if case .once(let day) = p.schedule.recurrence {
+            o["frequency"] = "once"; o["date"] = day.description
+        } else {
+            o["frequency"] = HowOften(p.schedule.recurrence)?.rawValue ?? p.schedule.recurrence.label
+            o["startDate"] = p.schedule.start.description
+            if case .on(let last) = p.schedule.end { o["endDate"] = last.description }
+            if p.enabled, let next = p.schedule.occurrences(from: today, through: today.adding(months: 24), calendar: calendar).first {
+                o["nextDue"] = next.actual.description
+            }
+        }
+        return o
     }
 
     /// Reads a receipt or bill from a tool's arguments with the file reader, checking its dates first: the reader
