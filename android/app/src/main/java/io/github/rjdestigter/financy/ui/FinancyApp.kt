@@ -67,7 +67,7 @@ fun FinancyApp(model: HouseholdModel, onOpenFile: () -> Unit, onSaveCopy: (name:
     if (household == null) {
         StartScreen(opening = state.opening, onOpenFile = onOpenFile, onDemo = model::openDemo, notice = notice)
     } else {
-        HouseholdScreen(household, onClose = model::close, notice = notice)
+        HouseholdScreen(household, model, onClose = model::close, notice = notice)
     }
 }
 
@@ -103,7 +103,7 @@ private fun StartScreen(opening: Boolean, onOpenFile: () -> Unit, onDemo: () -> 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HouseholdScreen(household: Household, onClose: () -> Unit, notice: @Composable () -> Unit) {
+private fun HouseholdScreen(household: Household, model: HouseholdModel, onClose: () -> Unit, notice: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.Overview) }
     val title = when (household) {
         is Household.Demo -> stringResource(R.string.demo_household)
@@ -131,7 +131,7 @@ private fun HouseholdScreen(household: Household, onClose: () -> Unit, notice: @
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             notice()
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (tab == Tab.Budget) BudgetScreen(household.session, model::change) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     stringResource(tab.empty),
                     style = MaterialTheme.typography.bodyLarge,
