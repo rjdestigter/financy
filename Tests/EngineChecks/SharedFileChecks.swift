@@ -118,8 +118,9 @@ struct SharedFileChecks {
         let plain = "This file was changed somewhere else, so Financy opened those changes. What you just did here is kept in a "
             + "copy in the same folder: finances (copy 2026-12-07 19.42).json."
         expect(changed.notice(closedTransaction: false) == plain, changed.notice(closedTransaction: false))
-        expect(changed.notice(closedTransaction: true) == plain + " The transaction you were filling in was closed without "
-               + "being saved and isn't in the copy, so please enter it again.", changed.notice(closedTransaction: true))
+        expect(changed.notice(closedTransaction: true) == plain + " The transaction you had open was closed without saving "
+               + "what you typed in it, and that isn't in the copy either. Please look it over and make that change again if "
+               + "it's still needed.", changed.notice(closedTransaction: true))
     }
 
     /// Copies kept in the same minute get names of their own, and a file already there by that name is left alone.

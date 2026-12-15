@@ -17,8 +17,8 @@ public struct ChangedElsewhere: Error, Equatable, Sendable, LocalizedError {
     public func notice(closedTransaction: Bool) -> String {
         "This file was changed somewhere else, so Financy opened those changes. What you just did here is kept in a copy "
             + "in the same folder: \(copy.lastPathComponent)."
-            + (closedTransaction ? " The transaction you were filling in was closed without being saved and isn't in the copy, "
-                + "so please enter it again." : "")
+            + (closedTransaction ? " The transaction you had open was closed without saving what you typed in it, and that "
+                + "isn't in the copy either. Please look it over and make that change again if it's still needed." : "")
     }
 }
 
