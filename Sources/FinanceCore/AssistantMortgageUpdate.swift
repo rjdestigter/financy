@@ -7,7 +7,7 @@ import Foundation
 extension AssistantTools {
     nonisolated(unsafe) static let updateMortgageTool: [String: Any] = [
         "name": "update_mortgage",
-        "description": "Changes the mortgage that's set up, as the app's Mortgage screen does: after a renewal (`rate` with the `balance` and `asOf` it starts from, `termName`, `renewalDate`), a new regular payment from a day on (`payment`, `paymentFrom`, `propertyTax`), the yearly prepayment limit, or an extra payment schedule (`extra`: adds one, or changes the one with that name; `enabled` false switches it off). How often the payment is made and the account it comes from stay as they are. Refused when a payment wouldn't cover its interest. \(undoAndSwitch)",
+        "description": "Changes the mortgage that's set up, as the app's Mortgage screen does: after a renewal (`rate` with the `balance` and `asOf` it starts from, `termName`, `renewalDate`), a new regular payment from a day on (`payment`, `paymentFrom`, `propertyTax`), the yearly prepayment limit, or an extra payment straight to principal (`extra`): a one-time extra payment (`frequency` \"once\", `startDate` the day it's paid, today or earlier too; `name` can be left out) or a repeating one. An `extra` with the name of one already there changes it (get_finance_context lists them); `enabled` false switches it off. How often the payment is made and the account it comes from stay as they are. Refused when a payment wouldn't cover its interest. \(undoAndSwitch)",
         "inputSchema": ["type": "object",
                         "properties": [
                             "balance": ["type": "number", "description": "What's owed, dollars, as of `asOf`."],
@@ -19,15 +19,20 @@ extension AssistantTools {
                             "payment": ["type": "number", "description": "The whole regular payment leaving the bank account, property tax included."],
                             "paymentFrom": ["type": "string", "description": "yyyy-mm-dd of the first payment of that amount; the next payment day if left out."],
                             "propertyTax": ["type": "number", "description": "With `payment`: the part of it that goes to property tax."],
-                            "extra": ["type": "object", "required": ["name"], "description": "An extra payment schedule, straight to principal.",
+                            "extra": ["type": "object",
+                                      "description": "An extra payment straight to principal: one-time (`frequency` \"once\") or repeating.",
                                       "properties": [
-                                        "name": ["type": "string"],
+                                        "name": ["type": "string", "description": "Needed for a repeating one. A one-time one without it is called \"\(extraNameStart), <its day>\"."],
                                         "amount": ["type": "number", "description": "Dollars each time; needed for a new one."],
-                                        "frequency": ["type": "string", "enum": ["once"] + scheduleFrequencies.map(\.rawValue)],
-                                        "startDate": ["type": "string", "description": "yyyy-mm-dd of the first one."],
+                                        "frequency": ["type": "string", "enum": ["once"] + scheduleFrequencies.map(\.rawValue),
+                                                      "description": "\"once\" for a one-time extra payment; monthly if left out."],
+                                        "startDate": ["type": "string", "description": "yyyy-mm-dd of the first one, or of the one-time one: today or earlier is fine."],
                                         "endDate": ["type": "string", "description": "yyyy-mm-dd of the last one."],
                                         "enabled": ["type": "boolean", "description": "false switches it off; it isn't deleted."]]]]]
     ]
+
+    /// How a one-time extra payment's name starts when the assistant gives none; its day follows.
+    static let extraNameStart = "Extra payment"
 }
 
 extension AppData {
@@ -119,9 +124,13 @@ extension AppData {
                 changes.append("payment \(Money.format(payment)) from \(from.medium)\(tax.map { " (property tax \(Money.format($0)))" } ?? "")")
             }
         }
+        var added: String?
         if let given = args["extra"], !(given is NSNull) {
-            guard let extra = given as? [String: Any] else { throw AssistantError("`extra` should be an object with a `name`.") }
-            if let said = try updateExtra(extra, today: today) { changes.append(said) }
+            guard let extra = given as? [String: Any] else { throw AssistantError("`extra` should be an object, with a `name` for a repeating one.") }
+            if let said = try updateExtra(extra, today: today) {
+                changes.append(said.text)
+                if said.added { added = said.text }
+            }
         }
 
         // A payment that doesn't cover its interest never pays anything off: a figure was misread.
@@ -138,6 +147,10 @@ extension AppData {
         // Payments already recorded are split again by the mortgage as it is now, as setting it up and importing do.
         splitMortgagePayments()
         let list = changes.joined(separator: ", ")
+        if let added, changes.count == 1 {
+            let sentence = added.prefix(1).uppercased() + added.dropFirst()
+            return AssistantResult(text: "\(sentence). The Mortgage screen and the forecast go by it now.", banner: "\(added).")
+        }
         return AssistantResult(text: "Changed the mortgage: \(list). The Mortgage screen and the forecast go by it now.", banner: "updated the mortgage: \(list).")
     }
 
@@ -160,19 +173,24 @@ extension AppData {
         return o.map { min($0.nominal, $0.actual) } ?? day
     }
 
-    /// Adds the extra schedule, or changes the one with its name in what's given. Says what changed, or nil.
-    private mutating func updateExtra(_ e: [String: Any], today: Day) throws -> String? {
-        guard let name = try AppData.assistantText(e["name"], "extra.name") else { throw AssistantError("`extra` needs a `name`.") }
-        let same = mortgage!.extras.filter { $0.name.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(name) == .orderedSame }
+    /// Adds the extra payment, or changes the one with its name in what's given. Says what changed, and whether it's new;
+    /// nil when nothing did.
+    private mutating func updateExtra(_ e: [String: Any], today: Day) throws -> (text: String, added: Bool)? {
+        let given = try AppData.assistantText(e["name"], "extra.name")
+        let often = try AppData.assistantText(e["frequency"], "extra.frequency")?.lowercased()
+        let start = try AppData.assistantDay(e["startDate"], "extra.startDate")
+        guard given != nil || often == "once" else {
+            throw AssistantError("`extra` needs a `name`, unless it's a one-time extra payment (`frequency` \"once\"), which is named by its day.")
+        }
+        let name = given ?? unusedExtraName(on: start ?? AppData.usualExtraStart(today))
+        let same = given == nil ? [] : mortgage!.extras.filter { $0.name.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(name) == .orderedSame }
         guard same.count < 2 else { throw AssistantError("\(same.count) extra schedules are called “\(name)”. The user tells them apart on the Mortgage screen.") }
         let amount = try AppData.optionalCents(e["amount"], "extra.amount")
         if let amount, amount <= 0 { throw AssistantError("`extra.amount` should be dollars, more than zero.") }
-        let often = try AppData.assistantText(e["frequency"], "extra.frequency")?.lowercased()
         let how = often.flatMap(HowOften.init(rawValue:))
         if let often, often != "once", how.map(AssistantTools.scheduleFrequencies.contains) != true {
             throw AssistantError("`extra.frequency` should be once or \(HowOften.list(AssistantTools.scheduleFrequencies)).")
         }
-        let start = try AppData.assistantDay(e["startDate"], "extra.startDate")
         let end = try AppData.assistantDay(e["endDate"], "extra.endDate")
         let enabled = try AppData.assistantFlag(e["enabled"], "extra.enabled")
 
@@ -189,12 +207,16 @@ extension AppData {
                 said.append("\(often) from \(first.medium)")
             }
         } else {
-            guard let amount else { throw AssistantError("A new extra schedule needs its `amount`.") }
-            let first = start ?? today.firstOfMonth.adding(months: 1).adding(days: ExtraPaymentPlan.usualDay - 1)
+            guard let amount else { throw AssistantError("A new extra payment needs its `amount`.") }
+            let first = start ?? AppData.usualExtraStart(today)
             let recurrence: Recurrence = often == "once" ? .once(first) : (how ?? .monthly).recurrence(from: first)
             plan = ExtraPaymentPlan(name: name, amount: .fixed(amount), schedule: Schedule(recurrence, shift: .before, start: first),
                                     matchText: ExtraPaymentPlan.usualMatchText)
-            said.append("\(Money.format(amount)) \(often ?? "monthly") from \(first.medium)")
+            // Said by the day it's paid: a weekend or holiday moves it to the business day before.
+            let paid = firstPaidDay(plan.schedule)
+            let when = "\(paid.short), \(paid.year)" + (paid == first ? "" : " (the business day before \(first.short))")
+            said.append(often == "once" ? "added a one-time extra payment of \(Money.format(amount)) on \(when)"
+                                        : "added an extra payment of \(Money.format(amount)) \(often ?? "monthly") from \(when)")
         }
         if let amount, plan.amount != .fixed(amount), same.first != nil { plan.amount = .fixed(amount); said.insert(Money.format(amount), at: 0) }
         if let end {
@@ -207,6 +229,30 @@ extension AppData {
         if let enabled, enabled != plan.enabled { plan.enabled = enabled; said.append(enabled ? "switched on" : "switched off") }
         guard plan != same.first else { return nil }
         saveMortgageExtra(plan)
-        return "\(same.isEmpty ? "new extra" : "extra") “\(plan.name)”: \(said.joined(separator: ", "))"
+        guard same.isEmpty else { return ("extra “\(plan.name)”: \(said.joined(separator: ", "))", false) }
+        // A payment before the balance's day is already in what's owed, so it changes nothing ahead.
+        let counted = firstPaidDay(plan.schedule) <= mortgage!.balanceDate
+            ? "; the balance, as of \(mortgage!.balanceDate.medium), already counts it" : ""
+        return ("\(said.joined(separator: ", ")), straight to principal, called “\(plan.name)”\(counted)", true)
+    }
+
+    /// The day a schedule's first payment is made, moved for a weekend or holiday as the forecast moves it.
+    private func firstPaidDay(_ s: Schedule) -> Day {
+        let day = s.placedOn
+        return BusinessCalendar(years: (day.year - 1)...(day.year + 1), settings: settings).adjust(day, s.shift, s.calendar)
+    }
+
+    /// The day a new extra payment is made when none is given: the usual day of next month.
+    private static func usualExtraStart(_ today: Day) -> Day {
+        today.firstOfMonth.adding(months: 1).adding(days: ExtraPaymentPlan.usualDay - 1)
+    }
+
+    /// A one-time extra payment's name when none is given: its day, and a number when another already has that name.
+    private func unusedExtraName(on day: Day) -> String {
+        let taken = Set(mortgage!.extras.map { $0.name.trimmingCharacters(in: .whitespaces).lowercased() })
+        let base = "\(AssistantTools.extraNameStart), \(day.medium)"
+        var name = base, n = 1
+        while taken.contains(name.lowercased()) { n += 1; name = "\(base) (\(n))" }
+        return name
     }
 }
