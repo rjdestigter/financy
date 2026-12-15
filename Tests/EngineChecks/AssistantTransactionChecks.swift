@@ -169,6 +169,42 @@ struct AssistantTransactionChecks {
         expect(c.data.transactions[0].lines?.map(\.name) == ["Almond milk 1 L, on sale", "Almond milk"], "\(c.data.transactions[0].lines?.map(\.name) ?? [])")
     }
 
+    /// Second review. Moving a typed-in transaction with its receipt: with reading off, the receipt's status line names
+    /// no description; another receipt waiting for the same amount doesn't take it, nor overwrite the lines given.
+    /// rename_item to the name it has already, with renameLines, renames the lines. A new item made from a receipt
+    /// links older lines already named like it.
+    func secondReviewFixes() throws {
+        var m = cards.household()
+        _ = try run(&m.data, "add_receipt", try cards.args(cards.oilChange(last4: nil, time: "09:00")))
+        _ = try run(&m.data, "record_transaction", ["amount": 193.17, "account": "American Express", "date": "2026-12-10", "payee": "Shop payee"])
+        _ = try run(&m.data, "add_receipt", try cards.args(cards.oilChange(last4: nil, time: "16:00")))
+        let typed = m.data.receipts![0].transactionID!
+        m.data.settings.claudeReads = nil
+        let moved = try run(&m.data, "update_transaction", ["id": typed.uuidString, "date": "2026-12-11",
+                                                           "editLines": [["line": 1, "name": "Full synthetic oil change"]]])
+        expect(!moved.text.contains("Shop payee"), moved.text)
+        let now = m.data.receipts![0].transactionID
+        expect(now != typed && cards.tx(m, now)?.lines?.first?.name == "Full synthetic oil change", "\(cards.tx(m, now)?.lines?.map(\.name) ?? [])")
+        expect(m.data.receipts![1].transactionID == nil || m.data.receipts![1].transactionID != now, "two receipts on one transaction")
+
+        var c = cards.household()
+        let id = c.data.addItem(name: "Almond milk")
+        var t = FinanceCore.Transaction(accountID: c.amex, date: cards.dec10, payee: "SHOP", amount: -300, importHash: "s")
+        t.lines = [LineItem(name: "Almond", amount: 300, itemID: id)]
+        c.data.transactions = [t]
+        let r = try run(&c.data, "rename_item", ["item": "Almond milk", "newName": "Almond milk", "renameLines": true])
+        expect(c.data.transactions[0].lines?[0].name == "Almond milk" && r.banner != nil, r.text)
+
+        var l = cards.household()
+        let soy = l.data.addItem(name: "So Nice soy milk", aliases: ["So Nice"])
+        var old = FinanceCore.Transaction(accountID: l.amex, date: Day(2026, 11, 1), payee: "SHOP", amount: -900, importHash: "o")
+        old.lines = [LineItem(name: "So Nice soy milk", amount: 450, itemID: soy), LineItem(name: "Almond milk 1.75 L", amount: 450)]
+        l.data.transactions = [old]
+        l.data.addReceipt(Receipt(store: "Shop", date: cards.dec10, lines: [ReceiptLine(text: "So Nice", name: "Almond milk 1.75 L", amount: 5.49)], total: 5.49),
+                          fileName: "a.json")
+        expect(l.data.transactions[0].lines?[1].itemID == l.data.item(matching: "Almond milk 1.75 L")?.id, "the older line wasn't linked")
+    }
+
     // MARK: - delete_transaction
 
     /// The tool deletes nothing: it hands the app a question naming the transaction. The person's Delete removes it,
@@ -236,6 +272,7 @@ extension AssistantTransactionChecks: CheckList {
             ("deleteTransactionAsksFirst", { try AssistantTransactionChecks().deleteTransactionAsksFirst() }),
             ("catalogueTools", { try AssistantTransactionChecks().catalogueTools() }),
             ("reviewFixes", { try AssistantTransactionChecks().reviewFixes() }),
+            ("secondReviewFixes", { try AssistantTransactionChecks().secondReviewFixes() }),
         ]
     }
 }

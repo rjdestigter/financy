@@ -374,6 +374,8 @@ extension AppData {
                         let new = CatalogItem(name: n, categoryID: cat ?? old.categoryID, unit: l.unit.flatMap { $0.isEmpty ? nil : $0 } ?? old.unit,
                                               aliases: Catalog.key(l.text) == Catalog.key(n) ? [] : [l.text])
                         items = catalog + [new]
+                        // Lines already named like it link to it, as `addItem` links them.
+                        linkLines()
                         itemID = new.id
                         let keeps: String = used == 0 ? "" : used == 1 ? " and keeps its past line" : " and keeps its \(used) past lines"
                         let end: String = Catalog.key(old.name) == Catalog.key(l.text) ? "." : ", and no longer matches “\(l.text)”."

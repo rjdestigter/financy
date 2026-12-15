@@ -292,7 +292,9 @@ extension AppData {
             let what = "\(s.receipt.store), \(Money.format(s.receipt.totalCents)) on \(s.receipt.date.medium)"
             let tx = now.flatMap { id in transactions.first { $0.id == id } }
             if let tx {
-                return "Receipt \(what): \(was == nil ? "was waiting" : "was matched to another transaction"), now matched to “\(tx.payee)” on \(tx.date.medium) in \(account(tx.accountID)?.name ?? "an account") (transaction id \(tx.id.uuidString))."
+                // Its description, date and account only to an assistant that may read transactions.
+                let to = settings.allows(.reading) ? "“\(tx.payee)” on \(tx.date.medium) in \(account(tx.accountID)?.name ?? "an account") " : "a transaction "
+                return "Receipt \(what): \(was == nil ? "was waiting" : "was matched to another transaction"), now matched to \(to)(transaction id \(tx.id.uuidString))."
             }
             return "Receipt \(what): was matched, now waiting again (its transaction is gone)."
         }

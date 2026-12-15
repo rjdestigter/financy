@@ -91,9 +91,15 @@ extension AppData {
             if let other = item(matching: n), other.id != c.id {
                 throw AssistantError("“\(other.name)” is another item already. To make them one, use merge_items.")
             }
-            guard n != c.name else { return AssistantResult(text: "It's already called “\(n)”. Nothing changed.") }
-            updateItem(c.id) { $0.name = n }
+            // Already called that, it can still bring its lines' names in line with it.
+            if n != c.name { updateItem(c.id) { $0.name = n } }
             let renamed = lines ? renameLines(of: c.id) : 0
+            if n == c.name {
+                guard renamed > 0 else {
+                    return AssistantResult(text: "It's already called “\(n)”" + (lines ? " and its lines have that name" : "") + ". Nothing changed.")
+                }
+                return AssistantResult(text: "“\(n)” already had that name; \(plural(renamed, "past line")) took it.", banner: "renamed lines to “\(n)”.")
+            }
             let uses = itemUses(c.id)
             let text = "Renamed the catalogue item “\(c.name)” to “\(n)”. " + (lines ? "\(plural(renamed, "past line")) took the new name." : "Its \(plural(uses, "line")) keep their own names (renameLines renames them).")
             return AssistantResult(text: text, banner: "renamed the item “\(c.name)” to “\(n)”.")

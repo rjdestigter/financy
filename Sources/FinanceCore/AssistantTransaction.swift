@@ -253,11 +253,15 @@ extension AppData {
             if let d = newDate, d != e.date { e.date = d; changes.append("date \(d.medium)") }
             // Its receipt goes with it. It's held aside while the transaction is recorded again, so it isn't matched
             // again on the way and its lines put back over the ones just given.
-            let k = (receipts ?? []).firstIndex { $0.transactionID == t.id }
-            let held = k.map { receipts!.remove(at: $0) }
+            // Every receipt is held aside while it's recorded again, so none is matched on the way: its own isn't
+            // matched again with its lines put back over the ones just given, and no other takes it. Its own then
+            // follows it to the new id, and waiting ones are matched once that's done.
+            let held = receipts
+            receipts = nil
             id = Manual.save(e, from: opened, in: &self).first ?? t.id
-            if let k, var r = held { r.transactionID = id; receipts!.insert(r, at: min(k, receipts!.count)) }
+            receipts = held?.map { r in var r = r; if r.transactionID == t.id { r.transactionID = id }; return r }
             if let n = transactions.firstIndex(where: { $0.id == id }) { transactions[n].receiptID = updated.receiptID }
+            matchWaitingReceipts()
         }
         linkLines()
         var text = "Changed \(label): \(changes.joined(separator: ", "))."
