@@ -278,7 +278,9 @@ struct BillTable: View {
     }
 
     func table(readings meters: [BillMeter]) -> some View {
-        VStack(spacing: 0) {
+        // Readings left out of the columns are listed in each bill's details instead.
+        let unlisted = meters.isEmpty ? rule.bill?.meters ?? [] : []
+        return VStack(spacing: 0) {
             HStack(spacing: 12) {
                 head("Statement", width: Width.statement, leading: true)
                 ForEach(meters) { m in head(m.unit, width: Width.reading) }
@@ -321,7 +323,7 @@ struct BillTable: View {
                         .rowChrome(minHeight: 44)
                     }
                     .buttonStyle(.plain)
-                    if open == r.id { lines(r.bill) }
+                    if open == r.id { lines(r.bill, readings: unlisted) }
                 }
                 .separated(i > 0)
             }
@@ -349,8 +351,15 @@ struct BillTable: View {
         }
     }
 
-    func lines(_ b: Bill) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+    func lines(_ b: Bill, readings meters: [BillMeter]) -> some View {
+        let read = meters.compactMap { m in
+            b.reading(m.id).map { "\($0.formatted(.number.precision(.fractionLength(0...2)))) \(m.unit)" }
+        }
+        return VStack(alignment: .leading, spacing: 0) {
+            if !read.isEmpty {
+                Text("Readings: " + read.joined(separator: " · ")).font(Typo.label).foregroundStyle(Palette.faint)
+                    .frame(minHeight: 24)
+            }
             ForEach(rule.filed(b.lines)) { l in
                 HStack(spacing: 10) {
                     Dot(color: store.dotColor(category: l.categoryID ?? rule.categoryID), size: 6)
