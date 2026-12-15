@@ -231,7 +231,15 @@ extension AppData {
             throw AssistantError("\(what) is a move between the user's own accounts, which isn't filed under a category. The user can change that in the app.")
         }
         let was = t.categoryID.map { path(of: $0) }
-        guard t.categoryID != cat else { return AssistantResult(text: "\(what) is already under \(path(of: cat)). Nothing changed.") }
+        guard t.categoryID != cat else {
+            // Already there by a payee rule and waiting for a look: saying so is the look.
+            guard t.awaitingReview == true else {
+                return AssistantResult(text: "\(what) is already under \(path(of: cat)). Nothing changed.")
+            }
+            transactions[i].markReviewed()
+            return AssistantResult(text: "\(what) stays under \(path(of: cat)), as a payee rule filed it. It's off the list to review.",
+                                   banner: "checked \(t.payee) (\(t.date.medium)) is right under \(c.name).")
+        }
         transactions[i].categoryID = cat
         transactions[i].needsReview = !transactions[i].isFiled
         transactions[i].markReviewed()
