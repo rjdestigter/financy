@@ -114,6 +114,12 @@ public struct DataFile: Sendable {
             guard exists else { throw error }
             throw DataFileRefusal.unreadable(detail: error.localizedDescription)
         }
+        return try DataFile.decode(raw)
+    }
+
+    /// A data file's bytes read the way the app reads its file, wherever they came from: a `DataFileRefusal` for a
+    /// file a newer Financy wrote or one that can't be read.
+    public static func decode(_ raw: Data) throws(DataFileRefusal) -> AppData {
         // A newer Financy's file is refused by name, before any of it is read: read in part, it would be saved without
         // the rest.
         if let v = try? JSONDecoder().decode(FileVersion.self, from: raw).version, v > AppData.currentVersion {
@@ -122,6 +128,13 @@ public struct DataFile: Sendable {
         do { return try JSONDecoder.dataFile().decode(AppData.self, from: raw) } catch {
             throw DataFileRefusal.unreadable(detail: error.localizedDescription)
         }
+    }
+
+    /// The bytes `save` writes for this data.
+    public static func encode(_ data: AppData) throws -> Data {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try enc.encode(data)
     }
 
     private struct FileVersion: Decodable { var version: Int }
@@ -138,9 +151,7 @@ public struct DataFile: Sendable {
         let fm = FileManager.default
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
                                attributes: [.posixPermissions: 0o700])
-        let enc = JSONEncoder()
-        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let bytes = try enc.encode(data)
+        let bytes = try DataFile.encode(data)
         if fm.fileExists(atPath: url.path) {
             let backup = backupURL
             try? fm.removeItem(at: backup)
