@@ -543,6 +543,8 @@ extension AppData {
         guard !moves.isEmpty, let low = days.min(), let high = days.max() else { return 0 }
         var filed = 0
         func file(_ i: Int) {
+            // Settled when it was scheduled, so a payee rule's filing of it needs no look.
+            if new.contains(transactions[i].id) { transactions[i].markReviewed() }
             guard !transactions[i].isFiled else { return }
             if transactions[i].needsReview && new.contains(transactions[i].id) { filed += 1 }
             transactions[i].isTransfer = true
