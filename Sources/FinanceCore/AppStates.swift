@@ -102,18 +102,22 @@ public enum AppStates {
             ]
         })
 
-    /// The demo just after an import that brought in spending from payees without a rule: the last two weeks' card
-    /// and everyday purchases wait for a category, on Overview's card and Import's queue.
+    /// The demo just after an import: the last two weeks' card and everyday purchases wait on Overview's card and
+    /// Import's queue, for a category, or for a look at how a payee rule filed them.
     public static let toReview = AppState(
-        id: "toReview", summary: "The demo after an import, with two weeks of purchases from payees without a rule to review.",
+        id: "toReview", summary: "The demo after an import, with two weeks of purchases to review, some filed by a rule.",
         screen: "importRules", hasData: true, make: { day in
             var data = Demo.make(today: day)
             let since = day.adding(days: -toReviewDays)
             for i in data.transactions.indices {
                 let t = data.transactions[i]
                 guard t.date >= since, t.amount < 0, !t.isManual, !t.isTransfer, !t.isSplit, t.ruleID == nil else { continue }
-                data.transactions[i].categoryID = nil
-                data.transactions[i].needsReview = true
+                if data.payeeRules.contains(where: { $0.files && $0.matches(data.bankWords(of: t) ?? t.payee, accountID: t.accountID) }) {
+                    data.transactions[i].awaitReview()
+                } else {
+                    data.transactions[i].categoryID = nil
+                    data.transactions[i].needsReview = true
+                }
             }
             return data
         },
@@ -122,6 +126,7 @@ public enum AppStates {
             return [
                 AppState.Fact(screen: "overview", label: "To review", value: count),
                 AppState.Fact(screen: "importRules", label: "To review", value: count),
+                AppState.Fact(screen: "importRules", label: "Filed by your rules", value: "\(data.filedByRulesToReview)"),
             ]
         })
 
