@@ -33,6 +33,9 @@ public struct AppData: Codable, Equatable, Sendable {
     public var budgetBook: BudgetBook? = nil
     /// The last day the app looked for payments to record by itself (`Manual.recordDue`). Nil until an item is set to.
     public var autoRecordedThrough: Day? = nil
+    /// What assistants looked at and changed, oldest first (`AssistantActivity`). Nil when there's none, so a file no
+    /// assistant has used stays as it was; an older Financy reads the file without it.
+    public var assistantActivity: [AssistantActivity]? = nil
 
     public init(accounts: [Account] = [], transactions: [Transaction] = [], categories: [Category] = [],
                 rules: [RecurringRule] = [], payeeRules: [PayeeRule] = [], mortgage: MortgageConfig? = nil,
@@ -173,9 +176,10 @@ public struct DataFile: Sendable {
         }
     }
 
-    /// Saves `data` over the file, keeping the copy before as the backup. Throws `ChangedElsewhere`, with the file and
-    /// its backup left as they are, when the file was changed somewhere else since this `DataFile` last read or wrote it.
-    public func save(_ data: AppData, at date: Date = Date()) throws {
+    /// Saves `data` over the file, keeping the copy before as the backup unless `keepBackup` (a save that changes only
+    /// the assistant history, so the backup stays the version before the last real change). Throws `ChangedElsewhere`,
+    /// with the file and its backup left as they are, when the file was changed somewhere else since it was last read or written.
+    public func save(_ data: AppData, at date: Date = Date(), keepBackup: Bool = false) throws {
         guard canSave else { throw DataFileRefusal.notSaved }
         let fm = FileManager.default
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
@@ -185,9 +189,11 @@ public struct DataFile: Sendable {
         let now = try currentBytes()
         if changed(to: now) { throw ChangedElsewhere(copy: try keepCopy(bytes, at: date)) }
         if now != nil {
-            let backup = backupURL
-            try? fm.removeItem(at: backup)
-            try? fm.copyItem(at: url, to: backup)
+            if !keepBackup {
+                let backup = backupURL
+                try? fm.removeItem(at: backup)
+                try? fm.copyItem(at: url, to: backup)
+            }
             try bytes.write(to: url, options: [.atomic])
         } else if try !makeFile(bytes) {
             // Made somewhere else between the look and the write.

@@ -219,11 +219,6 @@ struct SettingsView: View {
             Text("When this is on, an assistant can ask the app for your accounts' balances, what happened or is expected on any day or week, and a month's budget. What it's given becomes part of your conversation with that assistant, so it goes wherever that conversation goes, usually off this Mac. Looking changes nothing.")
                 .font(Typo.secondary).foregroundStyle(Palette.mute).lineSpacing(2)
                 .frame(maxWidth: 520, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-            if let r = store.lastAssistantRead {
-                let when = Date().timeIntervalSince(r.date) < 60 ? "just now" : r.date.formatted(.relative(presentation: .named))
-                Text("\(AssistantClient.subject(r.who)) last looked at \(r.what), \(when).")
-                    .font(Typo.secondary).foregroundStyle(Palette.faint)
-            }
             Toggle(AssistantTools.actingSwitch,
                    isOn: Binding(get: { store.data.settings.claudeActs == true },
                                  set: { store.data.settings.claudeActs = $0 ? true : nil }))
@@ -233,6 +228,8 @@ struct SettingsView: View {
                  "Adding receipts, bills and pay statements doesn't need this.")
                 .font(Typo.secondary).foregroundStyle(Palette.mute).lineSpacing(2)
                 .frame(maxWidth: 520, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            AssistantActivityHeading().padding(.top, 14)
+            AssistantActivityList(limit: 3, linksToPrivacy: true).frame(maxWidth: 520, alignment: .leading)
         }
     }
 

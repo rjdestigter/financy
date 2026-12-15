@@ -1,0 +1,25 @@
+<resources>
+    <!-- The Overview tab (ui/OverviewScreen.kt), in the Mac's Overview words. -->
+    <string name="overview_low_title">%1$s, lowest balance in the next %2$d days</string>
+    <string name="overview_today_lower">today</string>
+    <string name="overview_on_day">on %1$s</string>
+    <string name="overview_under_alert">That\'s %1$s under your %2$s alert.</string>
+    <string name="overview_above_alert">%1$s above your %2$s alert.</string>
+    <string name="overview_below_zero">Goes below $0 on %1$s if everything goes as planned.</string>
+    <string name="overview_warning">Warning</string>
+    <string name="overview_open_cash_flow">Open Cash flow</string>
+    <string name="overview_no_chequing">Overview follows your main chequing account. Add one on your Mac, in Settings.</string>
+
+    <string name="overview_glance">At a glance</string>
+    <string name="overview_cash_on_hand">Cash on hand</string>
+    <string name="overview_cards_owed">Credit cards owed</string>
+    <string name="overview_paid_from">Paid from %1$s</string>
+    <string name="overview_chequing">chequing</string>
+    <string name="overview_next_pay">Next pay, %1$s</string>
+    <string name="overview_no_pay">Next pay: none scheduled</string>
+    <string name="overview_today">Today</string>
+    <string name="overview_tomorrow">Tomorrow</string>
+
+    <string name="overview_accounts">Accounts</string>
+    <string name="overview_open_account">open its cash flow</string>
+</resources>

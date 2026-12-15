@@ -131,13 +131,18 @@ private fun HouseholdScreen(household: Household, model: HouseholdModel, onClose
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             notice()
-            if (tab == Tab.Budget) BudgetScreen(household.session, model::change) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    stringResource(tab.empty),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
+            when (tab) {
+                // An account's cash flow: the Cash flow tab doesn't take an account yet, so this opens the tab.
+                Tab.Overview -> OverviewScreen(household, onOpenAccount = { tab = Tab.CashFlow })
+                Tab.Budget -> BudgetScreen(household.session, model::change)
+                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        stringResource(tab.empty),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
     }

@@ -176,4 +176,5 @@ cd android
 ./gradlew :app:connectedDebugAndroidTest    # the Compose tests, on a running emulator or phone
 ```
 
-The "Android app" job in `checks.yml` does all three when the workflow is started by hand.
+The "Android app" job in `checks.yml` does all three, on pull requests that change something it reads, on `main`,
+and when the workflow is started by hand.

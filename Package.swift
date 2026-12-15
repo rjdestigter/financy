@@ -17,6 +17,12 @@ let package = Package(
         .target(name: "FinanceMobile", dependencies: ["FinanceCore"]),
         .executableTarget(name: "Financy", dependencies: ["FinanceCore"]),
         .executableTarget(name: "FinancyMCP", dependencies: ["FinanceCore"]),
-        .executableTarget(name: "EngineChecks", dependencies: ["FinanceCore", "FinanceMobile"], path: "Tests/EngineChecks")
+        .executableTarget(
+            name: "EngineChecks", dependencies: ["FinanceCore", "FinanceMobile"], path: "Tests/EngineChecks",
+            plugins: ["CheckListPlugin"]
+        ),
+        // Writes EngineChecks' list of checks types from its files, so adding a checks file needs no other edit.
+        .executableTarget(name: "CheckListGen", path: "Tests/CheckListGen"),
+        .plugin(name: "CheckListPlugin", capability: .buildTool(), dependencies: ["CheckListGen"], path: "Tests/CheckListPlugin")
     ]
 )
