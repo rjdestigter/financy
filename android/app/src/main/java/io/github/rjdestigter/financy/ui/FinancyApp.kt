@@ -67,7 +67,7 @@ fun FinancyApp(model: HouseholdModel, onOpenFile: () -> Unit, onSaveCopy: (name:
     if (household == null) {
         StartScreen(opening = state.opening, onOpenFile = onOpenFile, onDemo = model::openDemo, notice = notice)
     } else {
-        HouseholdScreen(household, model, onClose = model::close, notice = notice)
+        HouseholdScreen(model, household, onClose = model::close, notice = notice)
     }
 }
 
@@ -103,8 +103,10 @@ private fun StartScreen(opening: Boolean, onOpenFile: () -> Unit, onDemo: () -> 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HouseholdScreen(household: Household, model: HouseholdModel, onClose: () -> Unit, notice: @Composable () -> Unit) {
+private fun HouseholdScreen(model: HouseholdModel, household: Household, onClose: () -> Unit, notice: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.Overview) }
+    // The account Cash flow shows: null for its first chequing account. Overview sets it to open a tapped account.
+    var cashFlowAccount by rememberSaveable(household.session) { mutableStateOf<String?>(null) }
     val title = when (household) {
         is Household.Demo -> stringResource(R.string.demo_household)
         is Household.Shared -> household.name
@@ -132,8 +134,12 @@ private fun HouseholdScreen(household: Household, model: HouseholdModel, onClose
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             notice()
             when (tab) {
-                // An account's cash flow: the Cash flow tab doesn't take an account yet, so this opens the tab.
-                Tab.Overview -> OverviewScreen(household, onOpenAccount = { tab = Tab.CashFlow })
+                // A tapped account opens Cash flow on it.
+                Tab.Overview -> OverviewScreen(household, onOpenAccount = {
+                    cashFlowAccount = it
+                    tab = Tab.CashFlow
+                })
+                Tab.CashFlow -> CashFlowScreen(model, household, cashFlowAccount) { cashFlowAccount = it }
                 Tab.Budget -> BudgetScreen(household.session, model::change)
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
