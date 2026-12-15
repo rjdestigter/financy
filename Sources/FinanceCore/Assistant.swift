@@ -127,7 +127,7 @@ public enum AssistantTools {
                     "required": ["text", "amount"],
                     "properties": [
                         "text": ["type": "string", "description": "As printed, e.g. \"KS MLK 2% 4L\""],
-                        "name": ["type": "string", "description": "Plain name, e.g. \"Milk 2% 4L\". Use an existing catalogue item's name when it's the same product."],
+                        "name": ["type": "string", "description": "Plain name, e.g. \"Milk 2% 4L\". Use an existing catalogue item's name when it's the same product. The line always gets this name; if the printed text is linked to an item with another name, itemNames says what happens to the catalogue."],
                         "quantity": ["type": "number"],
                         "unit": ["type": "string", "description": "e.g. jug, kg"],
                         "unitPrice": money,
@@ -140,8 +140,10 @@ public enum AssistantTools {
                                                   "properties": ["name": ["type": "string"], "amount": money]]],
             "subtotal": money,
             "total": ["type": "number", "description": "What was paid. Lines plus taxes must equal it to the cent. Negative for a refund."],
-            "payment": ["type": "object", "properties": ["method": ["type": "string", "description": "e.g. Visa, Debit, Cash"],
-                                                         "last4": ["type": "string", "description": "Last four digits of the card"]]],
+            "payment": ["type": "object", "properties": ["method": ["type": "string", "description": "e.g. Visa, American Express, Debit, Cash. Without last4, a card's kind picks the accounts named for it; Cash matches no statement."],
+                                                         "last4": ["type": "string", "description": "Last four digits of the card as printed (a phone wallet can print another number than the card's). It picks the account: only accounts with that card number are matched, and with none the receipt waits."]]],
+            "itemNames": ["type": "string", "enum": ReceiptNames.allCases.map(\.rawValue),
+                          "description": "When a line's name differs from the catalogue item its printed text is linked to. auto (default): rename the item if no other transaction's line uses it, otherwise make a new item for the name. rename: rename the item. newItem: make a new item and leave the old one. The answer says which happened."],
             "source": ["type": "string", "description": "Where it came from, e.g. \"Photo IMG_2041.jpg\""],
             "note": ["type": "string"]
         ]
@@ -197,12 +199,12 @@ public enum AssistantTools {
     public static var list: [[String: Any]] {
         [
             ["name": "get_finance_context",
-             "description": "What the Financy app knows that a receipt, bill or pay statement should use: today's date, the province the household is in (and whether pay and tax are worked out with its own rules yet), categories, catalogue items (names, units, how they're written on receipts), billers with their bill templates (meters and lines), how often each is paid (frequency) and when next (nextDue), and last bill, accounts by name and kind, and receipts waiting for their statement. No balances or transactions. Call this before the other tools.",
+             "description": "What the Financy app knows that a receipt, bill or pay statement should use: today's date, the province the household is in (and whether pay and tax are worked out with its own rules yet), categories, catalogue items (names, units, how they're written on receipts), billers with their bill templates (meters and lines), how often each is paid (frequency) and when next (nextDue), and last bill, accounts by name and kind with the last four digits of their cards (a receipt's card is matched by these), receipts waiting for their statement (with payment last4 and why, when it's their card), and the latest receipts matched, each with its transaction's id, account and payment last4. No balances or amounts of transactions. Call this before the other tools.",
              "inputSchema": ["type": "object", "properties": [String: Any]()],
              "annotations": ["readOnlyHint": true]],
             setupTool,
             ["name": "add_receipt",
-             "description": "Adds a receipt. The app splits the matching card or bank transaction into its lines, or keeps the receipt until the statement with that purchase is imported, and adds new products to its item catalogue. Returns what happened. Adding the same receipt again (same store, date and total, and the same time or, without one, the same lines) replaces it; another purchase alike is added as its own.",
+             "description": "Adds a receipt. The app splits the matching card or bank transaction into its lines, or keeps the receipt waiting until the statement with that purchase is imported, and adds new products to its item catalogue. Only a transaction in an account the receipt's card can be in is matched: the card's last four digits pick the account (an account can have several card numbers), and a card no account has leaves it waiting; it never creates a transaction. A transaction whose lines came from a receipt since removed can be matched again. Returns its status (matched, with the transaction's id and account, or waiting and why) and what happened to the catalogue. Adding the same receipt again (same store, date and total, and the same time or, without one, the same lines) replaces it and rewrites its transaction's lines, saying line by line what changed; another purchase alike is added as its own.",
              "inputSchema": receiptSchema],
             ["name": "add_bill",
              "description": "Adds a utility bill to a biller set up in the app. Its lines link to the bill template by name, the estimate for future bills is refitted, and the payment it's due on uses its exact amount. Returns the next estimate and any price changes. A bill with the same date replaces the earlier copy.",
@@ -218,14 +220,15 @@ public enum AssistantTools {
             regularTools[1],
             mortgageTool,
             ["name": "list_receipts",
-             "description": "Receipts in the app: those waiting for their statement, and the latest ones matched to a transaction.",
+             "description": "Receipts in the app: those waiting for their statement (with why, when it's their card), and the latest ones matched to a transaction. Each gives the payment method and last four digits; a matched one gives its transaction's id and account.",
              "inputSchema": ["type": "object", "properties": [String: Any]()],
              "annotations": ["readOnlyHint": true]],
             ["name": "remove_receipt",
-             "description": "Removes a receipt, e.g. one added by mistake. A transaction it split keeps its lines; a transaction it created (recorded as cash) is left for the user to delete.",
+             "description": "Removes a receipt, e.g. one added by mistake. Its transaction can then be matched by a receipt again. With clear_lines, the lines this receipt gave the transaction are taken off too, leaving it under its one category; without, it keeps them. A transaction recorded from the receipt (cash) is left for the user to delete. Returns the affected transaction's id.",
              "inputSchema": ["type": "object", "required": ["store", "date", "total"],
                              "properties": ["store": ["type": "string"], "date": day, "total": money,
-                                            "time": ["type": "string", "description": "As list_receipts gives it, when two receipts are alike otherwise"]]]]
+                                            "time": ["type": "string", "description": "As list_receipts gives it, when two receipts are alike otherwise"],
+                                            "clear_lines": ["type": "boolean", "description": "Also take off the lines this receipt gave its transaction. Default false."]]]]
         ] + readingTools + actionTools + [scheduleTool, recordTool, editTool, updateMortgageTool, closeTool, payeeRuleTool,
                                                      categoryTool, raiseTool, budgetPlanTool, coverTool, editScheduleTool]
     }
@@ -269,6 +272,31 @@ extension AppData {
     public mutating func runAssistantTool(_ name: String, _ args: [String: Any], today: Day, documents: BillDocuments?,
                                           forecast: AssistantForecast? = nil, client: String? = nil,
                                           learnRules: Bool = false) throws -> AssistantResult {
+        // A receipt can start or stop waiting because of another change (a transaction recorded, edited or deleted, a
+        // statement added): the answer says so, rather than the receipt moving unseen.
+        let before = receiptStatus
+        var r = try runTool(name, args, today: today, documents: documents, forecast: forecast, client: client, learnRules: learnRules)
+        if name != "add_receipt", name != "remove_receipt", let moved = receiptMoves(since: before) { r.text += "\n" + moved }
+        return r
+    }
+
+    /// What became of receipts that were here before a change and still are: matched now, or waiting again.
+    public func receiptMoves(since before: [UUID: UUID?]) -> String? {
+        let after = receiptStatus
+        let lines: [String] = (receipts ?? []).compactMap { s in
+            guard let was = before[s.id], let now = after[s.id], was != now else { return nil }
+            let what = "\(s.receipt.store), \(Money.format(s.receipt.totalCents)) on \(s.receipt.date.medium)"
+            let tx = now.flatMap { id in transactions.first { $0.id == id } }
+            if let tx {
+                return "Receipt \(what): \(was == nil ? "was waiting" : "was matched to another transaction"), now matched to “\(tx.payee)” on \(tx.date.medium) in \(account(tx.accountID)?.name ?? "an account") (transaction id \(tx.id.uuidString))."
+            }
+            return "Receipt \(what): was matched, now waiting again (its transaction is gone)."
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    private mutating func runTool(_ name: String, _ args: [String: Any], today: Day, documents: BillDocuments?,
+                                  forecast: AssistantForecast?, client: String?, learnRules: Bool) throws -> AssistantResult {
         if AssistantTools.reading.contains(name) {
             try requireReading()
             let f = forecast ?? assistantForecast(today: today)
@@ -355,9 +383,25 @@ extension AppData {
             if r.isActive, let next = r.nextPayment(onOrAfter: today, calendar: cal) { o["nextDue"] = next.actual.description }
             return o
         }
-        let accounts: [[String: Any]] = accounts.map { ["name": $0.name, "kind": $0.kind.label] }
+        let accounts: [[String: Any]] = accounts.map { a in
+            var o: [String: Any] = ["name": a.name, "kind": a.kind.label]
+            if !a.cardEndings.isEmpty { o["cardNumbers"] = a.cardEndings.sorted() }
+            return o
+        }
         let waiting: [[String: Any]] = waitingReceipts.map {
-            ["store": $0.receipt.store, "date": $0.receipt.date.description, "total": AppData.dollars($0.receipt.totalCents)]
+            var o: [String: Any] = ["store": $0.receipt.store, "date": $0.receipt.date.description, "total": AppData.dollars($0.receipt.totalCents)]
+            o.merge(receiptPayment($0.receipt)) { a, _ in a }
+            if let why = receiptWaitReason($0.receipt) { o["waitingBecause"] = why }
+            return o
+        }
+        let live = Dictionary(transactions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let matched: [[String: Any]] = (receipts ?? []).compactMap { s -> (StoredReceipt, Transaction)? in
+            s.transactionID.flatMap { live[$0] }.map { (s, $0) }
+        }.sorted { $0.0.added > $1.0.added }.prefix(10).map { s, t in
+            var o: [String: Any] = ["store": s.receipt.store, "date": s.receipt.date.description, "total": AppData.dollars(s.receipt.totalCents),
+                                    "transactionId": t.id.uuidString, "account": account(t.accountID)?.name ?? "?"]
+            o.merge(receiptPayment(s.receipt)) { a, _ in a }
+            return o
         }
         var province: [String: Any] = ["name": settings.home.name, "code": settings.home.rawValue, "payAndTaxRulesBuilt": settings.home.rulesBuilt,
                                      "retirementPlanRulesBuilt": settings.home.planRulesBuilt]
@@ -370,6 +414,7 @@ extension AppData {
             "billers": billers,
             "accounts": accounts,
             "receiptsWaitingForStatements": waiting,
+            "receiptsMatchedLately": matched,
             "pay": payroll.map { p -> [String: Any] in
                 var o: [String: Any] = ["employer": p.employer, "statements": p.statements.count]
                 if let last = p.statements.map(\.payDate).max() { o["lastStatement"] = last.description }
@@ -398,23 +443,45 @@ extension AppData {
     }
 
     mutating func assistantAddReceipt(_ args: [String: Any], client: String? = nil) throws -> AssistantResult {
-        let r = try AppData.decode(args, format: Receipt.formatName, read: Receipts.read)
+        let names: ReceiptNames
+        if let raw = try AppData.assistantText(args["itemNames"], "itemNames") {
+            guard let n = ReceiptNames(rawValue: raw) else {
+                throw AssistantError("`itemNames` should be \(ReceiptNames.allCases.map(\.rawValue).joined(separator: ", ")). Nothing was changed.")
+            }
+            names = n
+        } else { names = .auto }
+        var fields = args
+        fields.removeValue(forKey: "itemNames")
+        let r = try AppData.decode(fields, format: Receipt.formatName, read: Receipts.read)
         let unknown = Set(r.lines.compactMap(\.category).filter { categoryID(fromText: $0) == nil })
         let newItems = Set(r.lines.filter { r.total < 0 ? $0.amount < 0 : $0.amount > 0 }.compactMap(\.name)
             .filter { item(matching: $0) == nil })
-        let outcome = addReceipt(r, fileName: "From \(AssistantClient.inSentence(client))")
+        let added = addReceiptSaying(r, fileName: "From \(AssistantClient.inSentence(client))", names: names)
         let what = "\(r.store), \(Money.format(r.totalCents)) on \(r.date.medium)"
-        var s: String
-        switch outcome {
-        case .matched(let id):
-            let t = transactions.first { $0.id == id }
-            s = "Added the receipt from \(what). It matched \(t.map { "“\($0.payee)” on \($0.date.medium) in \(account($0.accountID)?.name ?? "an account")" } ?? "a transaction"), which is now split into \(r.lines.count + (r.taxes?.count ?? 0)) lines."
-        case .waiting:
-            s = "Added the receipt from \(what). No transaction matches it yet (same amount, from the day before to five days after), so it's waiting; it will be matched when the statement with that purchase is imported."
-        case .updated(let id):
-            s = "This receipt (\(what)) was already in the app; it's been replaced with this copy\(id != nil ? " and its transaction's lines updated" : "")."
+        func on(_ id: UUID) -> String {
+            guard let t = transactions.first(where: { $0.id == id }) else { return "a transaction" }
+            return "“\(t.payee)” on \(t.date.medium) in \(account(t.accountID)?.name ?? "an account") (transaction id \(t.id.uuidString))"
         }
-        if !newItems.isEmpty { s += "\nNew in the item catalogue: \(newItems.sorted().joined(separator: ", "))." }
+        var s: String
+        switch added.outcome {
+        case .matched(let id):
+            s = "Added the receipt from \(what). Status: matched. It matched \(on(id)), which is now split into \(r.lines.count + (r.taxes?.count ?? 0)) lines."
+        case .waiting:
+            s = "Added the receipt from \(what). Status: waiting. " + (added.waitingBecause
+                ?? "No transaction matches it yet (same amount, from the day before to five days after, in an account its card can be in), so it will be matched when the statement with that purchase is imported.")
+        case .updated(let id):
+            s = "This receipt (\(what)) was already in the app; it's been replaced with this copy."
+            if let r = added.released { s += " " + r }
+            if let id {
+                s += " Status: matched to \(on(id))."
+                s += "\nIts transaction's lines: " + added.lineChanges.joined(separator: "; ")
+            } else {
+                s += " Status: waiting. " + (added.waitingBecause ?? "No transaction matches it yet.")
+            }
+        }
+        if !added.catalogue.isEmpty { s += "\nCatalogue: " + added.catalogue.joined(separator: " ") }
+        let made = newItems.filter { n in !added.catalogue.contains { $0.contains("“\(n)”") } }
+        if !made.isEmpty { s += "\nNew in the item catalogue: \(made.sorted().joined(separator: ", "))." }
         if !unknown.isEmpty { s += "\nNot categories the app has, so those lines go under the transaction's category: \(unknown.sorted().joined(separator: ", "))." }
         return AssistantResult(text: s, banner: "added a receipt from \(what).")
     }
@@ -618,6 +685,14 @@ extension AppData {
         return s
     }
 
+    /// A receipt's payment method and last four digits, for the answers.
+    func receiptPayment(_ r: Receipt) -> [String: Any] {
+        var x: [String: Any] = [:]
+        if let m = r.payment?.method, !m.isEmpty { x["paymentMethod"] = m }
+        if let l = r.payment?.last4.flatMap(Receipts.lastFour) { x["paymentLast4"] = l }
+        return x
+    }
+
     func assistantReceipts() -> String {
         let ids = Set(transactions.map(\.id))
         let all = receipts ?? []
@@ -625,8 +700,15 @@ extension AppData {
             var x: [String: Any] = ["store": s.receipt.store, "date": s.receipt.date.description, "total": AppData.dollars(s.receipt.totalCents),
                                     "lines": s.receipt.lines.count]
             if let t = s.receipt.time { x["time"] = t }
+            x.merge(receiptPayment(s.receipt)) { a, _ in a }
             if let t = s.transactionID, ids.contains(t), let tx = transactions.first(where: { $0.id == t }) {
                 x["transaction"] = "\(tx.payee) on \(tx.date) in \(account(tx.accountID)?.name ?? "?")"
+                x["transactionId"] = tx.id.uuidString
+                x["account"] = account(tx.accountID)?.name ?? "?"
+                x["status"] = "matched"
+            } else {
+                x["status"] = "waiting"
+                if let why = receiptWaitReason(s.receipt) { x["waitingBecause"] = why }
             }
             return x
         }
@@ -649,10 +731,21 @@ extension AppData {
             throw AssistantError(found.isEmpty ? "No receipt from \(store) on \(d) for \(Money.format(cents))\(time.map { " at \($0)" } ?? "")."
                                  : "More than one receipt fits; give the store's full name, or the time list_receipts shows.")
         }
-        deleteReceipt(s.id)
+        let clear = try AppData.assistantFlag(args["clear_lines"], "clear_lines") ?? false
+        let before = s.transactionID.flatMap { t in transactions.first { $0.id == t } }
+        let affected = deleteReceipt(s.id, clearingLines: clear)
         var text = "Removed the receipt from \(s.receipt.store) on \(d.medium)."
-        if let t = s.transactionID, let tx = transactions.first(where: { $0.id == t }) {
-            text += " Its transaction (“\(tx.payee)”, \(Money.format(tx.amount))) is still there with its lines; the user can delete it in the app if it shouldn't be."
+        if let id = affected, let tx = transactions.first(where: { $0.id == id }) {
+            let cleared = clear && (before?.lines?.isEmpty == false) && tx.lines == nil
+            text += " Its transaction (“\(tx.payee)”, \(Money.format(tx.amount)), transaction id \(id.uuidString)) "
+            text += cleared ? "no longer has its lines: it's filed under \(tx.categoryID.map { path(of: $0) } ?? "no category yet") as one amount."
+                : clear ? "keeps its lines: they didn't come from this receipt." : "keeps its lines (clear_lines takes them off)."
+            text += " A receipt can be matched to it again."
+            if tx.isManual, before?.memo == "Receipt from \(s.receipt.store)" {
+                text += " It was typed in, maybe recorded from this receipt: the user can delete it in the app if it shouldn't be there."
+            }
+        } else {
+            text += " It wasn't matched to a transaction."
         }
         return AssistantResult(text: text, banner: "removed the receipt from \(s.receipt.store) on \(d.medium).")
     }

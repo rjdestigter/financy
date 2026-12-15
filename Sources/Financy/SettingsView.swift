@@ -386,6 +386,16 @@ struct AccountsEditor: View {
                                                                                    set: { b.wrappedValue.importKey = $0.isEmpty ? nil : $0 }), monospaced: true)
                                     }
                                 }
+                                if a.kind == .creditCard || a.kind == .chequing || a.kind == .savings {
+                                    Field(label: "Card numbers", hint: "The last 4 digits of each card that pays from this account, separated by commas: a second card, or the number your phone's wallet shows. A receipt is matched only to the account its card is on.") {
+                                        Input(placeholder: "e.g. 1004, 7019", text: Binding(
+                                            get: { (a.cardNumbers ?? []).joined(separator: ", ") },
+                                            set: { text in
+                                                let list = text.split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init).filter { !$0.isEmpty }
+                                                b.wrappedValue.cardNumbers = list.isEmpty ? nil : list
+                                            }), monospaced: true)
+                                    }
+                                }
                                 if a.kind == .creditCard {
                                     Field(label: "Paid from") {
                                         Picker("Paid from", selection: b.paidFrom) {

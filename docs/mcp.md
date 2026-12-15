@@ -61,7 +61,10 @@ use: an archived one is like one the app doesn't have.
 
 - `get_finance_context`: today's date, the province (and whether pay and tax are worked out with its own rules
   yet), categories, catalogue items, billers with their meters, template lines and
-  rates, how often each is paid (`frequency`) and when next (`nextDue`), account names and kinds, and receipts waiting for their statement.
+  rates, how often each is paid (`frequency`) and when next (`nextDue`), account names and kinds with the last four
+  digits of their cards (`cardNumbers`), receipts waiting for their statement (with the payment's last four and, when
+  their card is the reason, `waitingBecause`), and the latest receipts matched, each with its transaction's id, account
+  and payment last four.
 - `get_setup_status`: what's set up and what's missing, for an assistant helping someone get started: the
   province, accounts, bank statements and regular items (the four a forecast is made from), then pay statements,
   utility bills, a mortgage, the budget (whether day-to-day spending has a plan yet, and that Build my budget makes
@@ -69,7 +72,15 @@ use: an archived one is like one the app doesn't have.
   how what's missing gets added: a tool, or something you do in the app. It gives names, counts and dates only,
   never a balance or an amount, so it needs neither switch below (`SetupStatus` in
   `Sources/FinanceCore/AssistantSetup.swift`).
-- `add_receipt`: a receipt (`docs/receipt-format.md`). Lines plus taxes must equal the total.
+- `add_receipt`: a receipt (`docs/receipt-format.md`). Lines plus taxes must equal the total. The card's last four
+  digits pick the account (`AppData.receiptCard`): only a transaction in an account that has that card number is
+  matched, and a number no account has leaves it waiting, saying so. A line always gets the `name` given; when its
+  printed text is linked to an item of another name, `itemNames` says what happens to the catalogue: `auto` (the
+  default) renames the item if no other transaction's line uses it and makes a new one otherwise, `rename` renames it,
+  `newItem` makes a new one. The answer gives the status (matched, with the transaction's id and account, or waiting
+  and why), what happened to the catalogue, and for a receipt read again how its transaction's lines changed, line by
+  line. A receipt read again that an older version matched in an account its card isn't on lets go of that
+  transaction, taking off the lines it gave it, and is matched again.
 - `add_bill`: a bill from a biller already set up (`docs/bill-format.md`), optionally with the path of its PDF,
   which the app keeps a copy of. Returns the next estimate and any rate changes. When the bill's payment is already
   recorded for another amount, it says so, and gives that amount only when reading is on. A bill for a biller paid
@@ -83,6 +94,13 @@ use: an archived one is like one the app doesn't have.
   first on or after its date); a line the same each bill is the same each term, taken from the latest term, and a bill for part of a
   term is scaled to a whole one (`Sources/FinanceCore/BillTerms.swift`).
 - `list_receipts` and `remove_receipt`. Two receipts alike in store, date and total are told apart by `time`.
+  `list_receipts` gives each one's `status`, payment method and last four, and a matched one's `transactionId` and
+  `account`. `remove_receipt` frees its transaction, so a receipt can be matched to it again; with `clear_lines` it
+  also takes off the lines that receipt gave it, leaving it under its one category. Its answer gives the
+  transaction's id.
+- Any tool's answer ends by saying which receipts it moved: one that was waiting and is now matched (with the
+  transaction's id), or one whose transaction went and is waiting again (`AppData.receiptMoves`), so a receipt never
+  changes status unseen.
 - `add_statement`: a bank or credit card statement the assistant read, usually a PDF: the account (its name,
   whether it's chequing, savings, a credit card or a loan, and the last four digits of its number), the dates it
   covers, the opening and closing balance, and every row with its date, description and amount (money in above

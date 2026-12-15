@@ -157,6 +157,9 @@ public struct Account: Identifiable, Codable, Hashable, Sendable {
     public var paidFrom: UUID?
     /// Text that identifies this account in bank exports (e.g. "12345678-loan-1" or "1234").
     public var importKey: String?
+    /// The last four digits of other cards that pay from this account: a second card, or the number a phone wallet
+    /// reports for a card. A receipt's card picks the account by these and the import key (`cardEndings`).
+    public var cardNumbers: [String]? = nil
     /// How this account's bank lays out its CSV statements, once that's been worked out for one file. The next
     /// file laid out the same way is read with it.
     public var csvMapping: CSVMapping? = nil
@@ -219,6 +222,8 @@ public struct Transaction: Identifiable, Codable, Hashable, Sendable {
     /// What it was made up of, e.g. the lines of a receipt or a utility bill. Anything the lines don't
     /// cover stays under `categoryID`.
     public var lines: [LineItem]? = nil
+    /// The receipt its lines came from. When that receipt is removed, another receipt can split it again.
+    public var receiptID: UUID? = nil
 
     /// Typed in by hand rather than imported.
     public var isManual: Bool { importHash == nil }
