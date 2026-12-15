@@ -283,6 +283,14 @@ can't go into the past, or onto or past the item's payment before or after it (`
 with two of the item's payments, which it couldn't tell apart. A skip takes the move back, and new dates carry it to
 the payment in the same period. An older app drops it, and the payment is back on its scheduled date.
 
+A card payment can be moved the same way, from Cash flow. It's saved on the card (`Account.movedCardPayments`) by what
+it pays, not by its own day, which slides as charges post: a statement's payment by the statement's closing day, and a
+pay-as-you-go payment by the scheduled item and date of the charge it covers. Once that charge is on the card, its
+amount comes out of "Pays off today's balance" and is paid on the day picked. The amount is worked out as on its usual
+day; only the day moves. It can't go into the past, before the charge or the statement's close, past the statement's
+due date (unless it's already late), or onto the next payment of the same item or statement. A move is dropped once
+its day has gone by, or when the card's habit changes so it no longer fits. An older app drops the field.
+
 The days off change an item's dates too, when it's paid on the last business day: once the 31st is a day off, the
 last business day is the 30th, and pay recorded for the 31st would stand for a date the item no longer has. So every
 change to the days off (the province, in Settings or in the first-run setup, and a holiday's "Banks closed" and "No

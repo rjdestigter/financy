@@ -16,18 +16,30 @@ public enum CardPayments {
 
     /// What the card's habit pays from its account, for `balance` today and what's still to come on it (`moves`).
     /// A credit (a refund, cash back, a transfer into it) comes off what's paid, as does a balance in credit today.
-    /// `recorded`: the entries recorded so far, which tell what's on the current statement.
+    /// `recorded`: the entries recorded so far, which tell what's on the current statement. `ruleName`: a scheduled
+    /// item's name, for a charge that's posted. A payment you moved (`Account.movedCardPayments`) goes on its day.
     public static func payments(card: Account, balance: Cents, moves: [ProjectedItem], recorded: [Transaction], today: Day,
-                         calendar cal: BusinessCalendar, through: Day) -> [ProjectedItem] {
+                         calendar cal: BusinessCalendar, through: Day, ruleName: (UUID) -> String? = { _ in nil }) -> [ProjectedItem] {
         guard let payer = card.paidFrom, let habit = card.cardHabit else { return [] }
+        let moved = CardMoves(card, today: today)
         var out: [ProjectedItem] = []
         switch habit {
         case .payAsYouGo(let lag):
             var credit = max(balance, 0)
-            if balance < 0 {
-                let d = cal.adjust(today.adding(days: lag), .after, .bank)
-                out.append(payment(card, payer, d, -balance, "Pays off today's balance"))
+            var owed = max(-balance, 0)
+            let balanceDay = cal.adjust(today.adding(days: lag), .after, .bank)
+            // A posted charge whose payment you moved is paid on its own day, out of what's owed today.
+            var charges: [ChargePayment] = []
+            for c in moved.charges where owed > 0 {
+                guard let t = recorded.first(where: { $0.accountID == card.id && $0.ruleID == c.rule && $0.fulfills == c.nominal
+                    && $0.amount < 0 && $0.date <= today }) else { continue }
+                let paid = min(-t.amount, owed)
+                owed -= paid
+                let name = (ruleName(c.rule) ?? t.payee).lowercased()
+                charges.append(ChargePayment(index: out.count, rule: c.rule, nominal: c.nominal, earliest: t.date))
+                out.append(payment(card, payer, balanceDay, paid, "Covers \(name)"))
             }
+            if owed > 0 { out.append(payment(card, payer, balanceDay, owed, "Pays off today's balance")) }
             // In order, a credit first on a day: each comes off the next charge.
             for m in moves.sorted(by: { ($0.date, $0.amount > 0 ? 0 : 1, $0.id) < ($1.date, $1.amount > 0 ? 0 : 1, $1.id) }) {
                 if m.amount > 0 { credit += m.amount; continue }
@@ -36,8 +48,13 @@ public enum CardPayments {
                 let d = cal.adjust(m.date.adding(days: lag), .after, .bank)
                 guard -m.amount > used, d <= through else { continue }
                 let less = used > 0 ? ", less \(Money.format(used)) in credit" : ""
+                if case .rule(let id) = m.source {
+                    charges.append(ChargePayment(index: out.count, rule: id, nominal: m.nominal, earliest: m.date))
+                }
                 out.append(payment(card, payer, d, -m.amount - used, "Covers \(m.name.lowercased())\(less)"))
             }
+            placeCharges(charges, in: &out, moved)
+            out.removeAll { $0.date > through }
         case .statementInFull(let stmtDay, let dueDay):
             // Group charges and credits by statement period; pay each on the following due date.
             func statementDate(after d: Day) -> Day {
@@ -73,10 +90,15 @@ public enum CardPayments {
             let current = max(-atClose - creditedSince - creditsComing(after: lastStmt, through: currentDue), 0)
             // Paid on its due date, or today when that's gone by, as other payments whose day has gone by are: late once
             // the due date itself has gone by, not when it only moved back to a business day before today.
+            // A statement's payment can move from its close to its due date; one that's late, up to the next payment.
+            func nextPayment(after s: Day) -> Day { max(dueDate(after: statementDate(after: s.adding(days: 1))), today) }
             if current > 0 {
                 let late = statedDue(after: lastStmt) < today
-                out.append(payment(card, payer, currentDue, current, "Pays the current statement",
-                                   due: late ? dueDate(after: lastStmt) : nil))
+                let latest = late ? nextPayment(after: lastStmt).adding(days: -1) : max(dueDate(after: lastStmt), currentDue)
+                let slot = CardPaymentSlot(key: .statement(closing: lastStmt), planned: currentDue, earliest: lastStmt,
+                                           latest: latest, latestIsDue: !late)
+                out.append(moved.apply(payment(card, payer, currentDue, current, "Pays the current statement",
+                                               due: late ? dueDate(after: lastStmt) : nil), slot))
             }
             // Each statement after that: the balance when it closes, what's left over from the one before
             // included, credit carried forward, less credits before it's paid. One that's in credit or at zero
@@ -90,11 +112,38 @@ public enum CardPayments {
                 // A due date moved back to a business day can be before today when the statement closes today.
                 let d = max(dueDate(after: s), today)
                 let pay = max(-running - creditsComing(after: s, through: d), 0)
-                if pay > 0 && d <= through { out.append(payment(card, payer, d, pay, "Pays the statement closing \(s.short)")) }
+                let slot = CardPaymentSlot(key: .statement(closing: s), planned: d, earliest: s, latest: d, latestIsDue: true)
+                let p = moved.apply(payment(card, payer, d, pay, "Pays the statement closing \(s.short)"), slot)
+                if pay > 0 && p.date <= through { out.append(p) }
                 running += pay
             }
         }
         return out
+    }
+
+    /// A pay-as-you-go payment covering one scheduled item's charge, by where it is in the payments worked out.
+    struct ChargePayment {
+        var index: Int
+        var rule: UUID
+        var nominal: Day
+        /// The charge's day: it isn't paid before that.
+        var earliest: Day
+    }
+
+    /// Gives each charge's payment its slot and puts a moved one on its day. Each item's last first, since a payment
+    /// stays before the item's next one, wherever that is.
+    static func placeCharges(_ charges: [ChargePayment], in out: inout [ProjectedItem], _ moved: CardMoves) {
+        for (_, mine) in Dictionary(grouping: charges, by: \.rule) {
+            var next: Day? = nil
+            for c in mine.sorted(by: { $0.nominal > $1.nominal }) {
+                let planned = out[c.index].date
+                let latest = next?.adding(days: -1) ?? planned.adding(days: CardPaymentMove.reachWithoutNext)
+                let slot = CardPaymentSlot(key: .charge(rule: c.rule, nominal: c.nominal), planned: planned, earliest: c.earliest,
+                                           latest: latest, latestIsDue: false)
+                out[c.index] = moved.apply(out[c.index], slot)
+                next = out[c.index].date
+            }
+        }
     }
 
     /// One payment from `payer` into the card. With `due`, it's late: due then, paid on `d`.

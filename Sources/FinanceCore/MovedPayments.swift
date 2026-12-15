@@ -65,6 +65,10 @@ public enum MoveRefusal: Error, Hashable, Sendable {
     case past
     /// On or before the item's previous payment, or on or after its next one.
     case notAfter(Day), notBefore(Day)
+    /// A card payment before the charge it covers is on the card, or before its statement closes.
+    case beforeCharge(Day), beforeStatement(Day)
+    /// A card's statement paid after its due date.
+    case pastDue(Day)
 
     /// What the app and the assistant say.
     public var text: String {
@@ -77,6 +81,9 @@ public enum MoveRefusal: Error, Hashable, Sendable {
         case .past: "A payment can't be moved to a day that's already gone."
         case .notAfter(let d): "It has to stay after the payment before it, on \(d.medium)."
         case .notBefore(let d): "It has to stay before the next payment, on \(d.medium)."
+        case .beforeCharge(let d): "It can't be paid before the charge it covers, on \(d.medium)."
+        case .beforeStatement(let d): "It can't be paid before the statement closes, on \(d.medium)."
+        case .pastDue(let d): "The statement is due \(d.medium): paying it later would be late."
         }
     }
 }
