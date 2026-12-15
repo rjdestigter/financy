@@ -183,6 +183,9 @@ public struct Account: Identifiable, Codable, Hashable, Sendable {
     /// shows zero until its first statement or download gives it one, whatever day that's as of. Nil once it has
     /// one, and for every other account.
     public var waitingForBalance: Bool? = nil
+    /// The bank's page this account's statements are downloaded from, as typed in. Opened in the browser only, and
+    /// read through `downloadURL`, which keeps only https links.
+    public var downloadPage: String? = nil
 
     public init(id: UUID = UUID(), name: String, kind: AccountKind, balance: Cents, balanceDate: Day,
                 lowBalanceAlert: Cents? = nil, cardHabit: CardHabit? = nil, paidFrom: UUID? = nil,

@@ -386,6 +386,9 @@ struct AccountsEditor: View {
                                                                                    set: { b.wrappedValue.importKey = $0.isEmpty ? nil : $0 }), monospaced: true)
                                     }
                                 }
+                                if AccountFreshness.statementKinds.contains(a.kind) && a.wealthsimpleID == nil {
+                                    DownloadPageField(account: a)
+                                }
                                 if a.kind == .creditCard || a.kind == .chequing || a.kind == .savings {
                                     Field(label: "Card numbers", hint: "The last 4 digits of each card that pays from this account, separated by commas: a second card, or the number your phone's wallet shows. A receipt is matched only to the account its card is on.") {
                                         CardNumbersField(account: a)
