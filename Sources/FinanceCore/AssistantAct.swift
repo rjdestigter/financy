@@ -187,7 +187,7 @@ extension AppData {
         Manual.save(e, from: .init(entry: expected), in: &self)
         let signed = e.kind == .income ? e.amount : -e.amount
         let what = "\(it.name) as \(verb): \(assistantMove(signed, e.accountID, to: e.toAccountID))"
-        var text = "Marked \(what), dated \(e.date.medium). It was expected \(it.isLate ? it.nominal.medium + " and was overdue" : it.date.medium)."
+        var text = "Marked \(what), dated \(e.date.medium). It was expected \(it.isLate ? it.expectedOn.medium + " and was overdue" : it.date.medium)."
         if abs(it.amount) != e.amount { text += " The expected amount was \(Money.format(abs(it.amount)))." }
         text += " It now counts in the balance and is off the forecast."
         return AssistantResult(text: text, banner: "marked \(what).")
@@ -208,7 +208,7 @@ extension AppData {
             return AssistantResult(text: "Put back \(what). It's on the forecast again.", banner: "put back \(it.name) on \(it.date.medium).")
         }
         guard !it.isLate else {
-            throw AssistantError("\(it.name) was due \(it.nominal.medium) and is overdue, so it can't be skipped here. If it was paid, mark it as paid; otherwise the user can change it in the app.")
+            throw AssistantError("\(it.name) was due \(it.expectedOn.medium) and is overdue, so it can't be skipped here. If it was paid, mark it as paid; otherwise the user can change it in the app.")
         }
         Manual.skip(rule: rule, nominal: it.nominal, in: &self)
         return AssistantResult(text: "Skipped \(what). It's off the forecast; the rest of its schedule is unchanged. skip_occurrence with restore puts it back.",

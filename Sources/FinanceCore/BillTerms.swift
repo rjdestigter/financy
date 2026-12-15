@@ -145,7 +145,8 @@ extension RecurringRule {
     public func nextPayment(onOrAfter day: Day, calendar cal: BusinessCalendar) -> (due: Day, actual: Day, amount: Cents)? {
         let months = schedule.recurrence.monthsApart ?? 12
         // From the later of `day` and the start, so an item that starts a while from now still has its first payment.
-        guard let o = schedule.occurrences(from: day, through: max(day, schedule.start).adding(months: months).adding(days: 7), calendar: cal).first else { return nil }
+        // On the day you moved it to, if you did, as the forecast has it.
+        guard let o = occurrences(from: day, through: max(day, schedule.start).adding(months: months).adding(days: 7), calendar: cal).first else { return nil }
         let received = billsByPayment(calendar: cal)
         return (o.nominal, o.actual, expectedPayment(on: o.nominal, received: received).amount)
     }

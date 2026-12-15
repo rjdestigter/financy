@@ -151,8 +151,24 @@ final class Store {
     }
     /// The transaction sheet, when open.
     var entry: EntryDraft?
+    /// The scheduled payment being moved to another day, when its sheet is open.
+    var moving: ProjectedItem?
     /// The balance sheet, when open.
     var balanceFor: BalanceRequest?
+    /// The sheet asking for an account's download page, when open.
+    var downloadPageFor: DownloadPageRequest?
+
+    /// Keeps an account's download page (an https link, from `Account.checkDownloadPage`), or clears it.
+    func setDownloadPage(_ id: UUID, to url: URL?) {
+        guard let i = data.accounts.firstIndex(where: { $0.id == id }), data.accounts[i].downloadPage != url?.absoluteString else { return }
+        data.accounts[i].downloadPage = url?.absoluteString
+    }
+
+    /// Opens an account's download page in the browser. Financy never fetches it itself.
+    func openDownloadPage(_ id: UUID) {
+        guard let url = data.account(id)?.downloadURL else { return }
+        NSWorkspace.shared.open(url)
+    }
 
     func open(_ s: Screen, account: UUID? = nil, rule: UUID? = nil) {
         if let account { cashFlowAccount = account } else if s == .cashFlow { cashFlowAccount = nil }

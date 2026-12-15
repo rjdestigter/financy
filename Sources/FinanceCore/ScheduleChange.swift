@@ -4,7 +4,9 @@ import Foundation
 /// stands for `to`, the new date in the same period (#144).
 public struct SettledMove: Hashable, Sendable {
     /// `notRecorded`: one the app recorded and that was deleted since. Its note moves, so the app doesn't record it again.
-    public enum Kind: Hashable, Sendable { case recorded, skipped, notRecorded }
+    /// `moved`: a payment you moved to another day, still going out that day. `unmoved`: one moved to `to` that's back on
+    /// its date, since the new dates have no room for it.
+    public enum Kind: Hashable, Sendable { case recorded, skipped, notRecorded, moved, unmoved }
     public var kind: Kind
     public var from: Day
     public var to: Day
@@ -92,7 +94,8 @@ extension AppData {
         }
         refs += (r.skipped ?? []).filter { $0 >= from }.map { (.skip, $0) }
         let autoOnly = Set((r.autoRecorded ?? []).filter { $0 >= from }).subtracting(refs.map(\.date))
-        let dates = refs.map(\.date) + autoOnly
+        let movedFrom = (r.moved ?? []).map(\.from).filter { $0 >= from }
+        let dates = refs.map(\.date) + autoOnly + movedFrom
         guard let first = dates.min(), let last = dates.max() else { return [] }
         let through = last.adding(days: max(old.windowDays, new.windowDays) + 7)
         let years = (min(first, from).year - 1)...(through.year + 1)
@@ -102,6 +105,7 @@ extension AppData {
         let oldCount = Dictionary(oldDates.map { ($0, 1) }, uniquingKeysWith: +)
         func movable(_ d: Day, turn: Int = 0) -> Bool { turn < oldCount[d, default: 0] }
         var room = Dictionary(newDates.map { ($0, 1) }, uniquingKeysWith: +)
+        let carried = carryMoves(rule: i, from: old, to: new, oldDates: oldDates, newDates: newDates, since: from, nearest: nearest)
 
         // One whose date the new schedule still has stays, as many as it has payments there. The rest go to a free
         // payment in the same period. A leftover skip stays too, but holds no payment a recorded one could take.
@@ -129,7 +133,7 @@ extension AppData {
                 autoMoves[d] = n
             }
         }
-        guard !moved.isEmpty || !autoMoves.isEmpty else { return [] }
+        guard !moved.isEmpty || !autoMoves.isEmpty else { return carried }
 
         var skips = (r.skipped ?? []).filter { $0 < from }
         let wasAuto = Set(r.autoRecorded ?? [])
@@ -148,7 +152,7 @@ extension AppData {
         for m in moved where !newDates.contains(refs[m.k].date) && !stayed.contains(refs[m.k].date) { auto.remove(refs[m.k].date) }
         rules[i].setSkipped(r.skipped == nil ? nil : skips.sorted())
         rules[i].setRecordedByApp(r.autoRecorded == nil ? nil : auto.sorted())
-        return moved.map { k, to in
+        return carried + moved.map { k, to in
             let ref = refs[k]
             if case .transaction = ref.ref { return SettledMove(kind: .recorded, from: ref.date, to: to) }
             return SettledMove(kind: .skipped, from: ref.date, to: to)
@@ -223,6 +227,10 @@ public extension SettledMove {
             return "\(month) stays skipped: the skip on \(from.medium) moved to \(to.medium)."
         case .notRecorded:
             return "\(month) isn't recorded again: the one recorded for \(from.medium) and deleted now counts for \(to.medium)."
+        case .moved:
+            return "\(month) stays on the day you moved it to: the one planned for \(from.medium) is now planned for \(to.medium)."
+        case .unmoved:
+            return "\(month) is back on its date: the new dates have no room for it on \(to.medium), where you'd moved it."
         }
     }
 }
