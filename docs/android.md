@@ -49,7 +49,7 @@ Every answer is one JSON object:
 | `unreadableFile` | The bytes aren't a data file Financy can read. |
 | `notFound` | No item, account or category has that id. |
 | `notAllowed` | The engine won't do it: marking interest, skipping something overdue, marking a skipped item. |
-| `invalid` | The values don't hold: an amount of zero, a date after today, a receipt that doesn't add up. |
+| `invalid` | The values don't hold: an amount of zero or past $1,000,000,000, a date after today, a receipt that doesn't add up. |
 | `undoStale` | That change can't be undone any more: something has changed since. |
 | `internal` | Anything else. |
 
@@ -75,7 +75,7 @@ the session moves on to it (and brings the data up to date for it, as the Mac do
 |---|---|---|
 | `context` | | `today`, `accounts`, `categories`: what the forms pick from. |
 | `overview` | | The Overview screen's figures. |
-| `upcoming` | `days` | What's expected from today through `days` from now, across all accounts. |
+| `upcoming` | `days` | What's expected from today through `days` from now (at most to the forecast's end), across all accounts. |
 | `ledger` | `account`, `from`, `through` | Cash flow for one account: recorded rows through today, then expected ones. |
 | `budget` | `month` (optional, this month without it) | The month's pace, until payday and the money set aside. |
 
@@ -113,7 +113,7 @@ by hand).
 - `pace`: `status`, `expectedByToday`, `daysLeft`, `perWeek`, `dayOfMonth`. `status` is `{"kind": …}` with `kind` one
   of `ahead`, `finished` (with `left`), `over` (with `by`), `fast` (with `by`, and `mostly`: the category most of it is
   in), `slow` (with `by`), `onPace`, `nothingToSpend`.
-- `untilPayday`, when a pay comes before the month ends: `payday`, `pay`, `days`, `toSpend`, `perDay`, `toSavings`,
+- `untilPayday`, for this month only, when a pay comes before it ends: `payday`, `pay`, `days`, `toSpend`, `perDay`, `toSavings`,
   `goingOut[]` (`id`, `date`, `name`, `amount`, `isPaid`).
 - `pots[]`, money set aside: `categoryID`, `name`, `path`, `monthly`, `balance`, `spentThisMonth`, `target`, `due`,
   `short`, `neededMonthly`, `onTrack`.
@@ -125,7 +125,7 @@ by hand).
 | `markPaid` | `itemID`, `amount` (optional), `date` (optional, today or earlier) | Records an expected item as having happened, as the Mac's "Mark as paid". A different amount is recorded whole, without a bill's lines. |
 | `skip` | `itemID` | Skips one occurrence of a scheduled item, as "Skip this one". Not one that's overdue. |
 | `unskip` | `itemID` | Puts a skipped occurrence back. |
-| `record` | `kind` (`spending`, `income`, `transfer`), `accountID`, `toAccountID` (transfers), `amount` (positive), `date`, `payee`, `categoryID`, `memo` | Records a transaction typed in, matched to a scheduled item the way the Mac matches one. A transfer records both sides. |
+| `record` | `kind` (`spending`, `income`, `transfer`), `accountID`, `toAccountID` (transfers), `amount` (positive), `date` (today or earlier), `payee`, `categoryID`, `memo` | Records a transaction typed in, matched to a scheduled item the way the Mac matches one. A transfer records both sides. |
 | `addReceipt` | `receipt`: a receipt in the [receipt file format](receipt-format.md) | Checked as a receipt file is (lines and taxes add up to the total). Matched to its transaction, or kept waiting for the statement with it. |
 | `recordDue` | | Records the items set to record themselves that came due, as the Mac does when it opens. |
 | `undo` | `token` | Takes back the last change. |
