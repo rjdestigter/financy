@@ -464,14 +464,16 @@ extension AppData {
     }
 
     /// A payment from a statement near the payment due on `nominal` that nothing is matched to and you haven't split,
-    /// which the import's matching (`Importer.match`) now gives to that payment, the nearest first.
+    /// which the import's matching (`Importer.match`) now gives to that payment, the nearest first. Near counts from
+    /// the nearer of the day it was planned for and the day you moved it to, as the import does.
     func unmatchedPayment(of r: RecurringRule, due nominal: Day, calendar cal: BusinessCalendar) -> Int? {
         let reach = Self.rematchReach
+        let o = r.occurrence(due: nominal, calendar: cal)
+        func away(_ i: Int) -> Int { o?.daysAway(from: transactions[i].date) ?? abs(transactions[i].date.days(until: nominal)) }
         let near = transactions.indices.filter { i in
             let t = transactions[i]
-            return t.accountID == r.accountID && !t.isLinked && !t.isTransfer && !t.isManual && !t.isSplit
-                && abs(t.date.days(until: nominal)) <= reach
-        }.sorted { abs(transactions[$0].date.days(until: nominal)) < abs(transactions[$1].date.days(until: nominal)) }
+            return t.accountID == r.accountID && !t.isLinked && !t.isTransfer && !t.isManual && !t.isSplit && away(i) <= reach
+        }.sorted { away($0) < away($1) }
         for i in near {
             var t = transactions[i]
             Importer.match(&t, in: self, calendar: cal, already: transactions.filter { !$0.isManual && $0.id != t.id })
