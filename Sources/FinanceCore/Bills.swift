@@ -433,6 +433,8 @@ extension AppData {
                                        withoutAmounts: "\(matched) a different amount from the bill, so it's left as it is.")
             }
             transactions[k].lines = lines
+            // The bill's lines aren't a receipt's: removing a receipt leaves them.
+            transactions[k].receiptID = nil
             // Lines that each have a category file it, as when it's imported after the bill.
             transactions[k].stopReviewIfFiled()
             return BillPaymentNote("Also matched \(when) to this bill and split it into the bill's \(lines.count) lines.")
@@ -440,6 +442,8 @@ extension AppData {
         if paid == bill.total {
             guard t.lines != lines else { return nil }
             transactions[k].lines = lines
+            // The bill's lines aren't a receipt's: removing a receipt leaves them.
+            transactions[k].receiptID = nil
             transactions[k].stopReviewIfFiled()
             return BillPaymentNote("Also split \(when) into the bill's \(lines.count) lines.")
         }
@@ -447,6 +451,8 @@ extension AppData {
         if autoRecorded {
             transactions[k].amount = -bill.total
             transactions[k].lines = lines
+            // The bill's lines aren't a receipt's: removing a receipt leaves them.
+            transactions[k].receiptID = nil
             transactions[k].stopReviewIfFiled()
             let corrected = "Also corrected \(when), which was recorded from the estimate"
             return BillPaymentNote("\(corrected): \(Money.format(paid)) → \(Money.format(bill.total)), split into the bill's lines.",

@@ -146,6 +146,71 @@ struct AccountFreshnessChecks {
             }
         }
     }
+
+    /// Renaming an account keeps the cycle its imports give it: a file imported now records the account itself, not
+    /// only its name. A new account given the old name doesn't take the history over.
+    func renamedKeepsCycle() {
+        let (base, cheq, _, _, _, _) = household()
+        var d = base
+        for k in 0..<4 {
+            let day = Day(2026, 11, 6).adding(days: 7 * k)
+            Importer.apply([ParsedRow(accountText: "cheq-0", date: day, description: "Made-up row", amount: -1_234, index: 0)],
+                           fileName: "made-up-\(k).csv", to: &d, today: day)
+            // Imported on that day, not when the checks run.
+            d.imports[0].date = day.date.addingTimeInterval(12 * 3600)
+        }
+        expect(d.imports.allSatisfy { $0.accountIDs == [cheq.id] && $0.accountNames == ["Chequing"] }, "\(d.imports.map(\.accountIDs))")
+        let cycle = { (data: AppData, id: UUID) in data.freshness(today: Day(2026, 12, 7)).first { $0.accountID == id }?.cycleDays }
+        expect(cycle(d, cheq.id) == 7)
+        d.accounts[0].name = "Joint chequing"
+        expect(cycle(d, cheq.id) == 7, "\(String(describing: cycle(d, cheq.id)))")
+        // Weekly, so its Dec 4 balance is late 11 days on, as it was before the rename.
+        let late = d.freshness(today: Day(2026, 12, 15)).first { $0.accountID == cheq.id }
+        expect(late?.through == Day(2026, 12, 4) && late?.isLate == true, "\(String(describing: late))")
+        let other = Account(name: "Chequing", kind: .chequing, balance: 0, balanceDate: Day(2026, 12, 1))
+        d.accounts.append(other)
+        expect(cycle(d, other.id) == AccountFreshness.defaultCycleDays)
+    }
+
+    /// An import saved before the account was recorded reads as it did and still matches by name; one saved now
+    /// keeps the account through a save and reload of the data file.
+    func olderImportsMatchByName() {
+        let (d, cheq, _, _, _, _) = household()
+        var old = d
+        old.imports = (0..<4).map { record(Day(2026, 11, 6).adding(days: 7 * $0), ["Chequing"]) }
+        do {
+            let json = try JSONEncoder().encode(old)
+            expect(!(String(data: json, encoding: .utf8) ?? "").contains("accountIDs"), "nothing written for an older one")
+            let read = try JSONDecoder.dataFile().decode(AppData.self, from: json)
+            expect(read.imports == old.imports && read.imports.allSatisfy { $0.accountIDs == nil }, "reads the same")
+            expect(read.freshness(today: today).first { $0.accountID == cheq.id }?.cycleDays == 7)
+            // Renamed, an older import no longer names it: the default, as before.
+            var renamed = read
+            renamed.accounts[0].name = "Joint chequing"
+            expect(renamed.freshness(today: today).first { $0.accountID == cheq.id }?.cycleDays == AccountFreshness.defaultCycleDays)
+        } catch { expect(false, "\(error)") }
+    }
+
+    /// The accounts an import recorded survive a save and reload of the data file, under their own name.
+    func accountIDsSurviveSaveAndReload() {
+        let (base, cheq, visa, _, _, _) = household()
+        var d = base
+        Importer.apply([ParsedRow(accountText: "visa-0", date: Day(2026, 12, 1), description: "Made-up row", amount: -1_234, index: 0),
+                        ParsedRow(accountText: "cheq-0", date: Day(2026, 12, 1), description: "Made-up row", amount: -2_345, index: 1)],
+                       fileName: "made-up.csv", to: &d, today: Day(2026, 12, 1))
+        let both = [cheq.id, visa.id].sorted { $0.uuidString < $1.uuidString }
+        expect(d.imports.first?.accountIDs == both, "\(String(describing: d.imports.first?.accountIDs))")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("import-accounts-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = DataFile(url: dir.appendingPathComponent("finances.json"))
+        do {
+            try file.save(d)
+            let text = try String(contentsOf: dir.appendingPathComponent("finances.json"), encoding: .utf8)
+            expect(text.contains("\"accountIDs\""), "kept under its own name")
+            let back = try file.load()
+            expect(back.imports == d.imports && back.imports.first?.accountIDs == both, "\(back.imports)")
+        } catch { expect(false, "\(error)") }
+    }
 }
 
 extension AccountFreshnessChecks: CheckList {
@@ -154,6 +219,9 @@ extension AccountFreshnessChecks: CheckList {
             ("example", { AccountFreshnessChecks().example() }),
             ("wording", { AccountFreshnessChecks().wording() }),
             ("invariant", { AccountFreshnessChecks().invariant() }),
+            ("renamedKeepsCycle", { AccountFreshnessChecks().renamedKeepsCycle() }),
+            ("olderImportsMatchByName", { AccountFreshnessChecks().olderImportsMatchByName() }),
+            ("accountIDsSurviveSaveAndReload", { AccountFreshnessChecks().accountIDsSurviveSaveAndReload() }),
         ]
     }
 }

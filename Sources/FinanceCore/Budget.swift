@@ -586,7 +586,7 @@ extension AppData {
         let settled = settlements
         for r in rules where r.isActive && r.amountFromBills {
             let received = r.billsByPayment(calendar: cal)
-            for o in r.schedule.occurrences(from: first.adding(days: -7), through: last.adding(days: 7), calendar: cal)
+            for o in r.occurrences(from: first.adding(days: -7), through: last.adding(days: 7), calendar: cal)
             where o.actual >= first && o.actual <= last && !settled.isSkipped(r.id, o) {
                 let e = r.expectedPayment(on: o.nominal, received: received, inflation: inflationRate)
                 var rest = e.amount

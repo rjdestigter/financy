@@ -11,6 +11,8 @@ public struct Occurrence: Hashable, Sendable {
     /// 1, or 2 for the second payment a schedule puts on the same date: "twice a month" on the 30th and the last day,
     /// in a month of 30 days.
     public var turn = 1
+    /// The day it was due before you moved it (after any weekend shift); nil when you didn't move it.
+    public var planned: Day? = nil
 
     public var isMoved: Bool { nominal != actual }
     /// Tells it apart from the schedule's others: its date, and which one it is when there's more than one.

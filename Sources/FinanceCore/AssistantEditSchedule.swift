@@ -16,7 +16,8 @@ extension AssistantTools {
             + "estimate, whether it's active (false pauses it), and the words that match its bank transactions. Give `name` and only what "
             + "changes. New dates keep payments already made this period as paid. Card payments, the mortgage and the retirement plan's "
             + "moves are worked out by the app and can't be changed here; neither can a job's pay amount (that's a raise) or an amount "
-            + "worked out from its bills; nor can a payment become a transfer or income here. Nothing is deleted. \(undoAndSwitch)",
+            + "worked out from its bills; nor can a payment become a transfer or income here. Nothing is deleted. With `moveOne` "
+            + "(and only `name`), moves one payment to another day, just that once: the app's \"Move this one\". \(undoAndSwitch)",
         "inputSchema": ["type": "object", "required": ["name"],
                         "properties": [
                             "name": ["type": "string", "description": "The item's name as the Scheduled list has it, e.g. \"Rent\"."],
@@ -39,7 +40,13 @@ extension AssistantTools {
                             "active": ["type": "boolean", "description": "false pauses it (off the forecast); true starts it again."],
                             "matchText": ["type": "array", "items": ["type": "string"],
                                           "description": "Words in the bank statement's description that mark it. "
-                                              + "Replaces the ones it has."]]
+                                              + "Replaces the ones it has."],
+                            "moveOne": ["type": "object", "required": ["due", "to"],
+                                        "description": "Moves one payment, just that once: not into the past, and not past the "
+                                            + "item's payment before or after it. Not a pay, an estimate or a transfer worked out on its "
+                                            + "day. `to` set to its planned day puts it back.",
+                                        "properties": ["due": ["type": "string", "description": "yyyy-mm-dd it's due now."],
+                                                       "to": ["type": "string", "description": "yyyy-mm-dd it goes out instead."]]]]
                             .merging(whenProperties) { a, _ in a }]
     ]
 }
@@ -79,6 +86,11 @@ extension AppData {
         var changed: [String] = [], said: [String] = []
         let reads = settings.claudeReads == true
         let job = job(forRule: old.id)
+        if given("moveOne") {
+            let others = args.keys.filter { $0 != "name" && $0 != "moveOne" && given($0) }.sorted()
+            guard others.isEmpty else { throw refuse("`moveOne` goes on its own, with only `name`; this had \(others.joined(separator: ", ")).") }
+            return try assistantMoveOne(i, args["moveOne"], today: today)
+        }
 
         if given("newName") {
             guard let n = text("newName"), !n.isEmpty else { throw refuse("`newName` is empty.") }
@@ -259,5 +271,29 @@ extension AppData {
             } else { s += " Nothing is due in the next \(AssistantTools.nextLookMonths) months." }
         }
         return AssistantResult(text: s, banner: "changed \(now.name): \(changed.joined(separator: ", ")).")
+    }
+
+    /// Moves one payment of the item to another day, or puts it back, as Cash flow's "Move this one…" does.
+    private mutating func assistantMoveOne(_ i: Int, _ value: Any?, today: Day) throws -> AssistantResult {
+        func refuse(_ s: String) -> AssistantError { AssistantError(s + " Nothing was changed.") }
+        guard let o = value as? [String: Any], let due = try AppData.assistantDay(o["due"], "moveOne.due"),
+              let to = try AppData.assistantDay(o["to"], "moveOne.to") else {
+            throw refuse("`moveOne` needs `due` and `to`, each yyyy-mm-dd.")
+        }
+        let r = rules[i]
+        // `due` is the day it's shown on now; failing that, its scheduled date, or the day it was planned for before a move.
+        let cal = BusinessCalendar(years: (due.year - 1)...(due.year + 1), settings: settings)
+        let reach = r.schedule.periodDays + ScheduleMove.shiftReach
+        let near = r.occurrences(from: due.adding(days: -reach), through: due.adding(days: reach), calendar: cal, orPlanned: true)
+        guard let pay = near.first(where: { $0.actual == due }) ?? near.first(where: { $0.nominal == due || $0.planned == due }) else {
+            throw refuse("\(r.name) has no payment due \(due.medium).")
+        }
+        switch movePayment(rule: r.id, nominal: pay.nominal, to: to, today: today) {
+        case .failure(let why): throw refuse(why.text)
+        case .success(let m):
+            let back = m.now == m.planned ? "" : " moveOne with `to` \(m.planned) puts it back."
+            return AssistantResult(text: m.text + " The rest of its schedule is unchanged." + back,
+                                   banner: m.now == m.planned ? "put \(m.name) back on \(m.now.medium)." : "moved \(m.name) to \(m.now.medium).")
+        }
     }
 }
