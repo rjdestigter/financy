@@ -30,7 +30,9 @@ struct CheckListChecks {
             var type: String?
             for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
                 if let t = line.firstMatch(of: /^(?:final )?(?:struct|class|enum|extension) (\w+)/) { type = String(t.1) }
-                if let d = line.firstMatch(of: /^(?:final )?(?:struct|class|enum) (\w+)/) { declared.insert(String(d.1)) }
+                if let d = line.firstMatch(of: /^(?:(?:public|internal|fileprivate|private|final) )*(?:struct|class|enum) (\w+)/) {
+                    declared.insert(String(d.1))
+                }
                 if let c = line.firstMatch(of: /^extension (\w+): CheckList \{/) { conforming.insert(String(c.1)) }
                 if let f = line.firstMatch(of: /^    func (\w+)\(\)(?: throws)? \{/), let type {
                     written[type, default: []].insert(String(f.1))
