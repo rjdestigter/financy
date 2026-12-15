@@ -78,6 +78,7 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
 - It's drawn 2 seconds after the window is up, once the screen named by `FINANCES_SCREEN` has drawn its charts.
 - `--env FINANCES_MONTH=2026-09` opens the Budget on that month rather than this one, for a picture of a past month
   (with `FINANCES_DATA` only, like the rest).
+- `--env FINANCES_BUDGET=payday` opens the Budget on Until payday rather than Month, when a pay is coming this month.
 - `--env FINANCES_RULE="Gym membership"` opens Scheduled (`FINANCES_SCREEN=recurring`) on the item of that name
   rather than the first one.
 - `--env "FINANCES_RENAME=Real Canadian Superstore=Superstore"` renames the newest imported transaction with the first

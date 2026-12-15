@@ -97,6 +97,10 @@ struct BudgetView: View {
                 store.budgetMonth = nil
                 monthOffset = (m.year - store.today.year) * 12 + (m.month - store.today.month)
             }
+            if store.budgetUntilPayday {
+                store.budgetUntilPayday = false
+                untilPayday = true
+            }
             // The first-run setup was left with Build my budget.
             guard store.buildBudget else { return }
             store.buildBudget = false
