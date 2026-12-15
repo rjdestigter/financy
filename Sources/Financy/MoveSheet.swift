@@ -2,20 +2,30 @@ import FinanceCore
 import SwiftUI
 
 extension Store {
-    /// Where one scheduled payment can be moved to, or nil when it can't be moved (`AppData.moveRange`).
+    /// Where one scheduled payment or card payment can be moved to, or nil when it can't be moved (`AppData.moveRange`,
+    /// `AppData.cardMoveRange`).
     func moveRange(_ it: ProjectedItem) -> MoveRange? {
+        if case .cardPayment = it.source { return data.cardMoveRange(it) }
         guard case .rule(let id) = it.source, !it.comesWithPay, case .success(let r) = data.moveRange(rule: id, nominal: it.nominal)
         else { return nil }
         return r
     }
 
-    /// Moves one scheduled payment to `day`, or back to its planned day, and says so with Undo. Gives why, if refused.
+    /// Moves one scheduled payment or card payment to `day`, or back to its planned day, and says so with Undo. Gives
+    /// why, if refused.
     @discardableResult
     func move(_ it: ProjectedItem, to day: Day) -> MoveRefusal? {
-        guard case .rule(let id) = it.source else { return .notMovable }
         let before = data
         var copy = data
-        switch copy.movePayment(rule: id, nominal: it.nominal, to: day, today: today) {
+        let result: Result<PaymentMoved, MoveRefusal>
+        switch it.source {
+        case .rule(let id): result = copy.movePayment(rule: id, nominal: it.nominal, to: day, today: today)
+        case .cardPayment(let card):
+            guard let key = it.cardSlot?.key else { return .notMovable }
+            result = copy.moveCardPayment(card: card, key: key, to: day, today: today)
+        default: return .notMovable
+        }
+        switch result {
         case .failure(let why): return why
         case .success(let moved):
             data = copy
@@ -25,7 +35,7 @@ extension Store {
     }
 }
 
-/// "Move this one…": a day for one payment of a scheduled item, just that once.
+/// "Move this one…": a day for one payment of a scheduled item, or one card payment, just that once.
 struct MoveSheet: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
