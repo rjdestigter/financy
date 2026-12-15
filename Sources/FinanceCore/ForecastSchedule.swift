@@ -7,6 +7,9 @@ struct ScheduledItems {
     let today: Day
     var items: [ProjectedItem] = []
     var skipped: [ProjectedItem] = []
+    /// Occurrences from the matching window that an account's balance already counts, on their own day. They feed no
+    /// balance: they only tell what happened, like a pay that's in the balance but not in the transactions yet.
+    var inBalance: [ProjectedItem] = []
 
     init(skips: Settlements, accounts: [UUID: Account], today: Day) {
         self.skips = skips
@@ -24,18 +27,18 @@ struct ScheduledItems {
                       lines: [LineItem]? = nil, billID: UUID? = nil) {
         let id = "\(key)|\(o.key)"
         guard !skips.isMatched(id) else { return }
-        // A balance "as of" a date already includes everything up to that date.
-        if let a = accounts[account], o.actual <= a.balanceDate { return }
         let late = o.actual < today
         if late && estimate { return }
-        let date = late ? today : o.actual
         let skip = skips.isSkipped(id)
         if skip && late { return }
-        let item = ProjectedItem(id: id, date: date, nominal: o.nominal, name: name, detail: detail,
+        // A balance "as of" a date already includes everything up to that date.
+        let counted = accounts[account].map { o.actual <= $0.balanceDate } ?? false
+        if counted && (skip || o.actual > today) { return }
+        let item = ProjectedItem(id: id, date: counted || !late ? o.actual : today, nominal: o.nominal, name: name, detail: detail,
                                  accountID: account, amount: amount, toAccountID: to, categoryID: category,
-                                 source: source, isEstimate: estimate, isTransfer: transfer, isLate: late,
+                                 source: source, isEstimate: estimate, isTransfer: transfer, isLate: late && !counted,
                                  movedReason: o.movedReason, lines: lines, billID: billID)
-        if skip { skipped.append(item) } else { items.append(item) }
+        if counted { inBalance.append(item) } else if skip { skipped.append(item) } else { items.append(item) }
     }
 
     /// Your budget's day-to-day plan in place of the spending estimates it replaces, except in a month it keeps them.
@@ -46,6 +49,7 @@ struct ScheduledItems {
         }
         items.removeAll(where: replaced)
         skipped.removeAll(where: replaced)
+        inBalance.removeAll(where: replaced)
         items += budget.items
     }
 }
