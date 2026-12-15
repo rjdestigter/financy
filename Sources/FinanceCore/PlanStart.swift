@@ -61,7 +61,7 @@ extension AppData {
         for r in rules where r.isActive && r.direction == .expense && r.schedule.end == .never && r.schedule.repeats
             && r.schedule.start < stop && plan.homeSale?.stops.contains(r.id) != true {
             let received = r.amountFromBills ? r.billsByPayment(calendar: cal) : [:]
-            for o in r.schedule.occurrences(from: today, through: through, calendar: cal) {
+            for o in r.occurrences(from: today, through: through, calendar: cal) {
                 total += r.expectedPayment(on: o.nominal, received: received).amount
             }
         }
