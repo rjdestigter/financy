@@ -113,7 +113,9 @@ struct AssistantActivityChecks {
               let entries = object["assistantActivity"] as? [[String: Any]] else { return expect(false, "not saved") }
         let allowedKeys: Set<String> = ["id", "assistant", "tool", "changed", "at", "times", "since"]
         expect(entries.allSatisfy { Set($0.keys).isSubset(of: allowedKeys) }, "\(entries.map(\.keys))")
-        let text = String(decoding: try JSONSerialization.data(withJSONObject: entries), as: UTF8.self)
+        // Only what an entry says: its dates and count are numbers and its id a random UUID, which may hold any digits.
+        let said = entries.map { $0.filter { !["id", "at", "since", "times"].contains($0.key) } }
+        let text = String(decoding: try JSONSerialization.data(withJSONObject: said), as: UTF8.self)
         let names = [t.payee, it.name, cat.name, a.name, "Plumber", "Everyday Chequing"]
         for name in names { expect(!text.contains(name), "“\(name)” is in the history") }
         for amount in ["4321", "4,321", "180.25", "$"] { expect(!text.contains(amount), "“\(amount)” is in the history") }
