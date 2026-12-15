@@ -85,7 +85,8 @@ data class Overview(
 
     /** Below $0 later on, as the Mac warns about it: a low point today already shows as the figure itself. */
     val goesBelowZero: LocalDate? get() = belowZero?.takeIf { it > today }
-    val isWarning: Boolean get() = low?.belowAlert == true || goesBelowZero != null
+    /** Under the alert, or below $0 at any point (today included), as the Mac colours its low point. */
+    val isWarning: Boolean get() = low?.belowAlert == true || (low?.balance ?: 0) < 0 || belowZero != null
 
     companion object {
         fun from(overview: JSONObject, context: JSONObject): Overview {
