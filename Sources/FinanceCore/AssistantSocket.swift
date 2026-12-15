@@ -3,6 +3,8 @@ import Foundation
 import Darwin
 #elseif canImport(Glibc)
 import Glibc
+#elseif canImport(Android)
+import Android
 #endif
 
 // The local connection between financy-mcp and the running app: a Unix domain socket beside the data file
@@ -205,14 +207,20 @@ public enum AssistantSocket {
         return addr
     }
 
-    /// A stream socket (Glibc spells SOCK_STREAM as an enum).
+    /// A stream socket.
     static func makeSocket() -> Int32 {
         #if canImport(Darwin)
         socket(AF_UNIX, SOCK_STREAM, 0)
         #else
-        socket(AF_UNIX, Int32(SOCK_STREAM.rawValue), 0)
+        socket(AF_UNIX, socketType(SOCK_STREAM), 0)
         #endif
     }
+
+    #if !canImport(Darwin)
+    /// Glibc spells SOCK_STREAM as an enum and Android's Bionic as a number: either way, the number `socket` takes.
+    static func socketType(_ type: Int32) -> Int32 { type }
+    static func socketType<T: RawRepresentable>(_ type: T) -> Int32 where T.RawValue: BinaryInteger { Int32(type.rawValue) }
+    #endif
 
     /// The user on the other end of a connection; nil when it can't be told.
     static func peerUser(_ fd: Int32) -> uid_t? {
@@ -239,8 +247,10 @@ public enum AssistantSocket {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { p in
                 #if canImport(Darwin)
                 Darwin.connect(fd, p, socklen_t(MemoryLayout<sockaddr_un>.size))
-                #else
+                #elseif canImport(Glibc)
                 Glibc.connect(fd, p, socklen_t(MemoryLayout<sockaddr_un>.size))
+                #else
+                Android.connect(fd, p, socklen_t(MemoryLayout<sockaddr_un>.size))
                 #endif
             }
         }
@@ -310,8 +320,10 @@ public enum AssistantSocket {
         chmod(path, 0o600)
         #if canImport(Darwin)
         let listening = Darwin.listen(fd, 8)
-        #else
+        #elseif canImport(Glibc)
         let listening = Glibc.listen(fd, 8)
+        #else
+        let listening = Android.listen(fd, 8)
         #endif
         guard listening == 0 else { close(fd); throw AssistantError("Couldn't listen on \(path) (\(errno)).") }
         let uid = getuid()
