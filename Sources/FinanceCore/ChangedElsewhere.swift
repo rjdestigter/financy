@@ -12,11 +12,11 @@ public struct ChangedElsewhere: Error, Equatable, Sendable, LocalizedError {
             + "\(copy.lastPathComponent)."
     }
 
-    /// What the app says once it has opened those changes. A transaction sheet open then is closed unsaved: it was
-    /// started on the older data, and saved now it could go over what was changed elsewhere.
-    public func notice(closedTransaction: Bool) -> String {
-        "This file was changed somewhere else, so Financy opened those changes. What you just did here is kept in a copy "
-            + "in the same folder: \(copy.lastPathComponent)."
+    /// What the app says once it has `opened` those changes, or tried to. A transaction sheet open then was closed
+    /// unsaved: it was started on the older data, and saved now it could go over what was changed elsewhere.
+    public func notice(opened: Bool = true, closedTransaction: Bool) -> String {
+        (opened ? "This file was changed somewhere else, so Financy opened those changes. What you just did here is kept in a "
+            + "copy in the same folder: \(copy.lastPathComponent)." : errorDescription ?? "")
             + (closedTransaction ? " The transaction you had open was closed without saving what you typed in it, and that "
                 + "isn't in the copy either. Please look it over and make that change again if it's still needed." : "")
     }

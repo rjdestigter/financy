@@ -613,9 +613,10 @@ final class Store {
         guard let changed = error as? ChangedElsewhere else { message = "Couldn't save: \(error.localizedDescription)"; return }
         unsaved = false
         let sheetOpen = entry != nil
-        // Not opened (gone, or refused): what's here stays shown, and so does the sheet.
-        guard openFile() else { message = changed.errorDescription; return }
-        notify(changed.notice(closedTransaction: sheetOpen))
+        // Gone since: what's here stays shown, and so does the sheet. Refused: the file's screen takes their place.
+        let opened = openFile(), closed = sheetOpen && entry == nil
+        if opened { notify(changed.notice(closedTransaction: closed)) }
+        else { message = changed.notice(opened: false, closedTransaction: closed) }
     }
 
     /// Opens the data file again, as saved somewhere else, in place of what's shown; false when it couldn't. Undo is
@@ -640,6 +641,7 @@ final class Store {
             if migrated { saveNow() }
             return true
         } catch let refused as DataFileRefusal {
+            entry = nil
             refusal = refused
         } catch {
             // Gone since: it's made again from what's here on the next save.
