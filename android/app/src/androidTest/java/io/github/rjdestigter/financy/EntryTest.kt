@@ -1,5 +1,6 @@
 package io.github.rjdestigter.financy
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,28 +38,54 @@ class EntryTest {
         waitFor(hasText("Description") or hasText("Store"))
     }
 
+    private val todayLine = hasContentDescription("Today, balance", substring = true)
+
+    /** Cash flow's "Today, balance $3,142.02" for the account shown, once its list has it; null until then. */
+    private fun todayBalance(): String? = runCatching {
+        compose.onNodeWithTag("cashFlow").performScrollToNode(todayLine)
+        compose.onNode(todayLine).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first()
+    }.getOrNull()
+
+    private fun waitForBalance(check: (String) -> Boolean): String {
+        var seen: String? = null
+        compose.waitUntil(timeoutMillis = 30_000) { todayBalance()?.takeIf(check)?.also { seen = it } != null }
+        return seen!!
+    }
+
     @Test
     fun recordsATransactionAndUndoesIt() {
-        open("Record a transaction")
+        compose.onNodeWithText("Try with a made-up household").performClick()
+        waitFor(hasText("At a glance"))
+        compose.onNodeWithText("Cash flow").performClick()
+        val before = waitForBalance { true }
+
+        // Scrolling the list put the add button away; another tab brings it back.
+        compose.onNodeWithText("Overview").performClick()
+        compose.onNodeWithContentDescription("Add a transaction or a receipt").performClick()
+        compose.onNodeWithText("Record a transaction").performClick()
+        waitFor(hasText("Description"))
         compose.onNodeWithTag("entryAction").assertIsNotEnabled()
         compose.onNodeWithTag("entryAmount").performTextInput("42.5")
         compose.onNodeWithTag("entryPayee").performTextInput("Corner Store")
         compose.onNodeWithTag("entryAction").assertIsEnabled().performClick()
-
         waitFor(hasText("Recorded Corner Store: −$42.50 from Everyday Chequing."))
-        // Shown in Cash flow, read afresh.
+
+        // Cash flow reads it afresh: the row, and today's balance $42.50 lower.
         compose.onNodeWithText("Cash flow").performClick()
-        waitFor(hasText("Recorded"))
+        val after = waitForBalance { it != before }
+        assertEquals(cents(before) - 4250, cents(after))
         val row = hasContentDescription("Corner Store, Added in Financy, $42.50 out", substring = true)
         compose.onNodeWithTag("cashFlow").performScrollToNode(row)
-        compose.onNode(row).assertExists()
 
-        // Undo takes it back, and Cash flow reads the household again.
+        // Undo puts today's balance back as it was.
         compose.onNodeWithText("Undo").performClick()
-        waitFor(hasText("Recorded"))
-        compose.waitUntil(timeoutMillis = 30_000) {
-            runCatching { compose.onNodeWithTag("cashFlow").performScrollToNode(row) }.isFailure
-        }
+        waitForBalance { it == before }
+    }
+
+    /** "Today, balance −$1,234.56" in cents. */
+    private fun cents(spoken: String): Long {
+        val figure = spoken.substringAfter("balance ").replace("$", "").replace(",", "").replace(".", "")
+        return if (figure.startsWith("−")) -figure.drop(1).toLong() else figure.toLong()
     }
 
     @Test
@@ -100,5 +128,19 @@ class EntryTest {
         // Nothing in the made-up household is that purchase, so it waits for its statement.
         waitFor(hasText("Added the Maple Grocer receipt. It will attach to the purchase when that statement is imported on the Mac."))
         compose.onNodeWithText("Undo").assertExists()
+    }
+
+    @Test
+    fun aRefundReceiptHasEveryAmountTurnedRound() {
+        open("Add a receipt")
+        compose.onNodeWithTag("receiptStore").performTextInput("Maple Grocer")
+        compose.onNodeWithTag("receiptLine:0").performTextInput("RETURN KETTLE")
+        compose.onNodeWithTag("receiptAmount:0").performTextInput("30.00")
+        compose.onNodeWithTag("receiptTax:0").performScrollTo().performTextInput("1.50")
+        compose.onNodeWithTag("receiptTotal").performScrollTo().performTextInput("31.50")
+        compose.onNodeWithTag("receiptRefund").performScrollTo().performClick()
+        compose.onNodeWithTag("entryAction").assertIsEnabled().performClick()
+        // The engine refuses a receipt whose signs don't add up, so this is the file's −30.00 − 1.50 = −31.50.
+        waitFor(hasText("Added the Maple Grocer receipt. It will attach to the purchase when that statement is imported on the Mac."))
     }
 }

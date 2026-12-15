@@ -16,8 +16,11 @@ class EntryModel : ViewModel() {
     /** A save on its way: the form and the household it was sent to. */
     data class Saving(val form: EntryForm, val session: Long)
 
-    /** How a save ended. `done` is null when there's nothing to add to the notice: a newer file opened, a failed write. */
-    data class Ended(val form: EntryForm, val session: Long, val done: EntryDone?)
+    /** A save ended: its form closes. */
+    data class Ended(val form: EntryForm, val session: Long)
+
+    /** What a save did, for the snackbar with Undo: kept until the snackbar goes, so a rotation shows it again. */
+    data class Said(val session: Long, val done: EntryDone)
 
     private val _saving = MutableStateFlow<Saving?>(null)
     val saving: StateFlow<Saving?> = _saving.asStateFlow()
@@ -28,6 +31,9 @@ class EntryModel : ViewModel() {
 
     private val _ended = MutableStateFlow<Ended?>(null)
     val ended: StateFlow<Ended?> = _ended.asStateFlow()
+
+    private val _said = MutableStateFlow<Said?>(null)
+    val said: StateFlow<Said?> = _said.asStateFlow()
 
     /**
      * Sends a form's change through the model, so a shared file is saved by the Mac's rule. `describe` turns the answer
@@ -52,9 +58,14 @@ class EntryModel : ViewModel() {
         }
     }
 
-    /** The shell has acted on `ended`. */
+    /** The shell has closed the form `ended` named. */
     fun handled() {
         _ended.value = null
+    }
+
+    /** The snackbar for `said` has gone: dismissed, timed out or undone. */
+    fun heard() {
+        _said.value = null
     }
 
     /** A form opens afresh: no refusal of an earlier one. */
@@ -64,6 +75,8 @@ class EntryModel : ViewModel() {
 
     private fun finish(form: EntryForm, session: Long, done: EntryDone?) {
         _saving.value = null
-        _ended.value = Ended(form, session, done)
+        _ended.value = Ended(form, session)
+        // Nothing to add to the notice when a newer file opened or the write failed.
+        _said.value = done?.let { Said(session, it) }
     }
 }

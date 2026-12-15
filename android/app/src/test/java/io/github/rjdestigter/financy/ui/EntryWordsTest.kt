@@ -36,7 +36,9 @@ class EntryWordsTest {
         assertEquals("14:05", EntryWords.time(" 14:05 "))
         assertEquals("00:00", EntryWords.time("0.00"))
         assertEquals("23:59", EntryWords.time("23:59"))
-        for (typed in listOf("", "24:00", "12:60", "1405", "2pm", "12:5")) assertNull(typed, EntryWords.time(typed))
+        assertEquals("14:05", EntryWords.time("1405"))
+        assertEquals("09:05", EntryWords.time("905"))
+        for (typed in listOf("", "24:00", "12:60", "2460", "2pm", "12:5", "5", "12345")) assertNull(typed, EntryWords.time(typed))
     }
 
     @Test

@@ -131,9 +131,10 @@ object EntryWords {
     fun day(day: LocalDate): String =
         "${WEEKDAYS[day.dayOfWeek.value - 1]} ${MONTHS[day.monthValue - 1]} ${day.dayOfMonth}, ${day.year}"
 
-    private val clock = Regex("""(\d{1,2})[:.](\d{2})""")
+    /** "9:05", "14.05", or digits only as a number keypad types them: "905", "1405". */
+    private val clock = Regex("""(\d{1,2})[:.]?(\d{2})""")
 
-    /** A printed time, "9:05" or "14:05", as the receipt file's 24-hour "09:05"; null when it isn't one. */
+    /** A printed time, "9:05" or "1405", as the receipt file's 24-hour "09:05"; null when it isn't one. */
     fun time(text: String): String? {
         val (h, m) = clock.matchEntire(text.trim())?.destructured ?: return null
         if (h.toInt() > LAST_HOUR || m.toInt() > LAST_MINUTE) return null
@@ -184,7 +185,8 @@ data class EntryContext(val today: LocalDate, val accounts: List<Account>, val c
 fun EntryScreen(model: HouseholdModel, entries: EntryModel, household: Household, notice: @Composable () -> Unit,
                 onClose: () -> Unit) {
     val context = LocalContext.current.applicationContext
-    val shown = rememberEntryContext(model, household)
+    val read = rememberEntryContext(model, household)
+    val shown = read.context
     val saving = entries.saving.collectAsStateWithLifecycle().value?.session == household.session
 
     var kind by rememberSaveable { mutableStateOf("spending") }
@@ -220,8 +222,8 @@ fun EntryScreen(model: HouseholdModel, entries: EntryModel, household: Household
         action = stringResource(R.string.entry_record),
         enabled = valid && !saving,
         saving = saving,
-        refused = entries.refused.collectAsStateWithLifecycle().value,
-        loading = ctx == null,
+        refused = entries.refused.collectAsStateWithLifecycle().value ?: read.refused,
+        loading = read.loading,
         notice = notice,
         onClose = onClose,
         onAction = ::record,
@@ -287,16 +289,23 @@ private fun recordedText(
     }
 }
 
-/** The engine's `context` for this household, read once. */
+/** The engine's `context` for this household, read once: what the form picks from, or why it can't. */
+internal data class EntryRead(val context: EntryContext? = null, val refused: String? = null) {
+    val loading: Boolean get() = context == null && refused == null
+}
+
 @Composable
-internal fun rememberEntryContext(model: HouseholdModel, household: Household): EntryContext? {
-    var shown by remember(household.session) { mutableStateOf<EntryContext?>(null) }
+internal fun rememberEntryContext(model: HouseholdModel, household: Household): EntryRead {
+    var read by remember(household.session) { mutableStateOf(EntryRead()) }
     LaunchedEffect(household.session) {
         model.read(JSONObject().put("call", "context")) { answer ->
-            if (answer is Answer.Ok) shown = EntryContext.of(answer.result)
+            read = when (answer) {
+                is Answer.Ok -> EntryRead(context = EntryContext.of(answer.result))
+                is Answer.Refused -> EntryRead(refused = answer.message)
+            }
         }
     }
-    return shown
+    return read
 }
 
 /**

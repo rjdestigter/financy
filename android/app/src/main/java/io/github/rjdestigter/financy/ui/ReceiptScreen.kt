@@ -81,7 +81,8 @@ private val lastFour = Regex("""\d{4}""")
 fun ReceiptScreen(model: HouseholdModel, entries: EntryModel, household: Household, notice: @Composable () -> Unit,
                   onClose: () -> Unit) {
     val context = LocalContext.current.applicationContext
-    val shown = rememberEntryContext(model, household)
+    val read = rememberEntryContext(model, household)
+    val shown = read.context
     val saving = entries.saving.collectAsStateWithLifecycle().value?.session == household.session
     val taxName = stringResource(R.string.receipt_tax)
 
@@ -92,6 +93,7 @@ fun ReceiptScreen(model: HouseholdModel, entries: EntryModel, household: Househo
     val taxes = rememberSaveable(saver = taxesSaver) { mutableListOf(ReceiptTaxDraft(taxName)).toMutableStateList() }
     var total by rememberSaveable { mutableStateOf("") }
     var card by rememberSaveable { mutableStateOf("") }
+    var refund by rememberSaveable { mutableStateOf(false) }
 
     val ctx = shown
     val day = date?.let(LocalDate::parse) ?: ctx?.today
@@ -103,7 +105,7 @@ fun ReceiptScreen(model: HouseholdModel, entries: EntryModel, household: Househo
 
     fun add() {
         if (!valid || ctx == null || day == null) return
-        val receipt = receiptJson(store.trim(), day, EntryWords.time(time), lines, taxes, total, card, ctx)
+        val receipt = receiptJson(store.trim(), day, EntryWords.time(time), lines, taxes, total, refund, card, ctx)
         // The words are settled now, from what's sent: the form can still be edited while it saves.
         val name = store.trim()
         val said = mapOf(
@@ -123,8 +125,8 @@ fun ReceiptScreen(model: HouseholdModel, entries: EntryModel, household: Househo
         action = stringResource(R.string.receipt_add),
         enabled = valid && !saving,
         saving = saving,
-        refused = entries.refused.collectAsStateWithLifecycle().value,
-        loading = ctx == null,
+        refused = entries.refused.collectAsStateWithLifecycle().value ?: read.refused,
+        loading = read.loading,
         notice = notice,
         onClose = onClose,
         onAction = ::add,
@@ -185,6 +187,14 @@ fun ReceiptScreen(model: HouseholdModel, entries: EntryModel, household: Househo
         }
 
         EntryAmountField(stringResource(R.string.receipt_total), total, { total = it }, "receiptTotal")
+        // Typed as printed without the minus signs; the receipt file gets them all turned round.
+        Row(
+            Modifier.fillMaxWidth().toggleable(refund, role = Role.Checkbox) { refund = it }.testTag("receiptRefund"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = refund, onCheckedChange = null, modifier = Modifier.padding(12.dp))
+            Text(stringResource(R.string.receipt_refund), style = MaterialTheme.typography.bodyMedium)
+        }
         AddsUp(sum)
 
         OutlinedTextField(
@@ -268,23 +278,26 @@ private fun receiptJson(
     lines: List<ReceiptLineDraft>,
     taxes: List<ReceiptTaxDraft>,
     total: String,
+    refund: Boolean,
     card: String,
     ctx: EntryContext,
 ): JSONObject {
+    // A refund's receipt has every amount the other way round: lines and taxes still add up to its total.
+    val sign = if (refund) -1 else 1
     val items = JSONArray()
     for (line in lines) {
         val cents = EntryWords.cents(line.amount) ?: 0
-        val item = JSONObject().put("text", line.text.trim()).put("amount", EntryWords.dollars(if (line.discount) -cents else cents))
+        val item = JSONObject().put("text", line.text.trim()).put("amount", EntryWords.dollars(sign * (if (line.discount) -cents else cents)))
         ctx.categories.firstOrNull { it.id == line.categoryID }?.let { item.put("category", it.path) }
         items.put(item)
     }
     val taxed = JSONArray()
     for (tax in taxes.filter { it.amount.isNotBlank() }) {
-        taxed.put(JSONObject().put("name", tax.name.trim()).put("amount", EntryWords.dollars(EntryWords.cents(tax.amount) ?: 0)))
+        taxed.put(JSONObject().put("name", tax.name.trim()).put("amount", EntryWords.dollars(sign * (EntryWords.cents(tax.amount) ?: 0))))
     }
     val receipt = JSONObject().put("format", "finances-receipt").put("version", 1).put("store", store)
         .put("date", day.toString()).put("lines", items).put("taxes", taxed)
-        .put("total", EntryWords.dollars(EntryWords.cents(total) ?: 0)).put("source", "Financy on Android")
+        .put("total", EntryWords.dollars(sign * (EntryWords.cents(total) ?: 0))).put("source", "Financy on Android")
     if (card.isNotEmpty()) receipt.put("payment", JSONObject().put("last4", card))
     // Tells two purchases alike apart: the same store, day and total at another time is a receipt of its own.
     time?.let { receipt.put("time", it) }

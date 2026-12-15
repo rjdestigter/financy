@@ -42,7 +42,7 @@
     <string name="receipt_store">Store</string>
     <string name="receipt_store_hint">As printed, e.g. Costco Wholesale</string>
     <string name="receipt_time">Time (optional)</string>
-    <string name="receipt_time_hint">As printed, e.g. 14:05</string>
+    <string name="receipt_time_hint">As printed, e.g. 14:05 or 1405</string>
     <string name="receipt_time_why">Tells two purchases alike apart.</string>
     <string name="receipt_time_wrong">Type a time like 14:05.</string>
     <string name="receipt_lines">What was bought</string>
@@ -62,6 +62,7 @@
     <string name="receipt_add_tax">Add a tax</string>
     <string name="receipt_add_another_tax">Add another tax</string>
     <string name="receipt_total">Total</string>
+    <string name="receipt_refund">A refund: money back to you</string>
     <string name="receipt_adds_up">The lines and taxes add up to the total.</string>
     <string name="receipt_doesnt_add_up">The lines and taxes add up to %1$s, not the total of %2$s.</string>
     <string name="receipt_card">Paid with the card ending (optional)</string>

@@ -163,20 +163,24 @@ private fun HouseholdScreen(model: HouseholdModel, household: Household, onClose
         // Closed also when a newer file opened meanwhile: its notice says what happened.
         if (form == end.form) form = null
         showAdd = true
-        val result = end.done?.takeIf { end.session == household.session } ?: return@LaunchedEffect
-        // Its own scope: this effect restarts once `ended` is handled, which would take the snackbar down with it.
-        scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            val undo = result.undo
-            val action = undo?.let { context.getString(R.string.entry_undo) }
-            val answer = snackbar.showSnackbar(result.message, action, withDismissAction = true, duration = SnackbarDuration.Long)
-            if (answer != SnackbarResult.ActionPerformed || undo == null) return@launch
-            if (model.state.value.household?.session != household.session) return@launch
-            model.change(JSONObject().put("call", "undo").put("token", undo)) { undone ->
+    }
+    // The snackbar stays in EntryModel until it goes, so after a rotation it shows again with its Undo.
+    val said by entries.said.collectAsStateWithLifecycle()
+    LaunchedEffect(said) {
+        val shown = said ?: return@LaunchedEffect
+        if (shown.session != household.session) return@LaunchedEffect entries.heard()
+        snackbar.currentSnackbarData?.dismiss()
+        val undo = shown.done.undo
+        val action = undo?.let { context.getString(R.string.entry_undo) }
+        val answer = snackbar.showSnackbar(shown.done.message, action, withDismissAction = true, duration = SnackbarDuration.Long)
+        if (answer == SnackbarResult.ActionPerformed && undo != null && model.state.value.household?.session == shown.session) {
+            // Read again also when the write after it fails: the engine has undone it either way.
+            model.change(JSONObject().put("call", "undo").put("token", undo), failed = { revision++ }) { undone ->
                 revision++
                 if (undone is Answer.Refused) scope.launch { snackbar.showSnackbar(undone.message, withDismissAction = true) }
             }
         }
+        entries.heard()
     }
 
     when (form) {
@@ -215,7 +219,9 @@ private fun HouseholdScreen(model: HouseholdModel, household: Household, onClose
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(16.dp).nestedScroll(hideOnScroll)) {
+        // Coming up has its own snackbar at the bottom: room below it, so the add button never covers it.
+        val clear = if (tab == Tab.ComingUp) ADD_BUTTON_ROOM else 0.dp
+        Column(Modifier.fillMaxSize().padding(padding).padding(16.dp).padding(bottom = clear).nestedScroll(hideOnScroll)) {
             notice()
             key(revision) { when (tab) {
                 // A tapped account opens Cash flow on it.
@@ -238,6 +244,9 @@ private fun HouseholdScreen(model: HouseholdModel, household: Household, onClose
         }
     }
 }
+
+/** The add button's height and its margin: what Coming up leaves free under its own snackbar. */
+private val ADD_BUTTON_ROOM = 72.dp
 
 /** One add button on every tab: record a transaction, or add a receipt. */
 @Composable
