@@ -65,7 +65,7 @@ struct MoveSheet: View {
                 .datePickerStyle(.graphical).labelsHidden()
             if let refused {
                 Text(refused.text).font(Typo.secondary).foregroundStyle(Palette.warn).fixedSize(horizontal: false, vertical: true)
-            } else if day.firstOfMonth != range.current.firstOfMonth {
+            } else if range.countsInBudget && day.firstOfMonth != range.current.firstOfMonth {
                 Text("This moves it into \(day.monthName)'s budget.")
                     .font(Typo.secondary).foregroundStyle(Palette.mute)
             }

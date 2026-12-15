@@ -288,8 +288,9 @@ it pays, not by its own day, which slides as charges post: a statement's payment
 pay-as-you-go payment by the scheduled item and date of the charge it covers. Once that charge is on the card, its
 amount comes out of "Pays off today's balance" and is paid on the day picked. The amount is worked out as on its usual
 day; only the day moves. It can't go into the past, before the charge or the statement's close, past the statement's
-due date (unless it's already late), or onto the next payment of the same item or statement. A move is dropped once
-its day has gone by, or when the card's habit changes so it no longer fits. An older app drops the field.
+due date (a late one, onto the day the next statement closes), or onto or past the payment before or after it for the
+same item or statement, as that one falls with its own move. A move is dropped once its day has gone by, or when the
+card's habit changes so it no longer fits. An older app drops the field.
 
 The days off change an item's dates too, when it's paid on the last business day: once the 31st is a day off, the
 last business day is the 30th, and pay recorded for the 31st would stand for a date the item no longer has. So every

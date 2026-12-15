@@ -114,13 +114,14 @@ struct CardPaymentMoveChecks {
         // The next day, both stay put.
         expect(payments(d, h.visa, Day(2026, 12, 8)).prefix(2) == ["$800.00 on 2026-12-09 moved", "$75.00 on 2027-01-08 moved"],
                "\(payments(d, h.visa, Day(2026, 12, 8)))")
-        // A late statement can go up to the day before the next payment.
+        // A late statement can go up to the day before the next statement closes, and stays there the next day.
         var late = h.data
-        let dec14 = Day(2026, 12, 14)
+        let dec14 = Day(2026, 12, 14), dec17 = Day(2026, 12, 17)
         expect(payments(late, h.visa, dec14).first == "$800.00 on 2026-12-14 late")
-        expect(move(&late, h.visa, current, to: Day(2026, 12, 20), today: dec14) == nil)
-        expect(payments(late, h.visa, dec14).first == "$800.00 on 2026-12-20 moved late", "\(payments(late, h.visa, dec14))")
-        expect(payment(late, h.visa, current, dec14)?.expectedOn == Day(2026, 12, 20))
+        expect(move(&late, h.visa, current, to: dec17, today: dec14) == nil)
+        expect(payments(late, h.visa, dec14).first == "$800.00 on 2026-12-17 moved late", "\(payments(late, h.visa, dec14))")
+        expect(payments(late, h.visa, Day(2026, 12, 15)).first == "$800.00 on 2026-12-17 moved late")
+        expect(payment(late, h.visa, current, dec14)?.expectedOn == dec17)
     }
 
     /// Refused, with nothing changed: into the past, before the charge or the close, past the due date, onto or past the
@@ -144,8 +145,8 @@ struct CardPaymentMoveChecks {
         expect(refused(h.visa, next, dec18) == nil, "the closing day is allowed")
         let current = CardPaymentKey.statement(closing: Day(2026, 11, 18))
         expect(refused(h.visa, current, Day(2026, 12, 12)) == .pastDue(Day(2026, 12, 11)))
-        expect(refused(h.visa, current, Day(2027, 1, 12), today: Day(2026, 12, 14)) == .notBefore(Day(2027, 1, 12)),
-               "late: up to the next payment")
+        expect(refused(h.visa, current, dec18, today: Day(2026, 12, 14)) == .beforeNextStatement(dec18),
+               "late: up to the day before the next statement closes")
         let estimate = forecast(h.data, today).items.first { $0.source == .cardPayment(h.mastercard) && $0.detail == "Covers groceries" }
         if let key = estimate?.cardSlot?.key {
             expect(refused(h.mastercard, key, Day(2026, 12, 10)) == .notMovable)
@@ -235,6 +236,58 @@ struct CardPaymentMoveChecks {
         expect(both.key == nil, "both keys: ignored")
     }
 
+    /// Review fixes: a move can't pass the item's payment before it, as that one falls with its own move; one moved into
+    /// the forecast from past its end is kept; two posted charges of an item paid out of today's balance stay apart; and
+    /// a card payment moved into the next month says nothing about that month's budget.
+    func neighboursAndEnds() {
+        let h = household()
+        var d = h.data
+        d.accounts[1].cardHabit = .payAsYouGo(lagDays: 2)
+        let dec = CardPaymentKey.charge(rule: h.hydro, nominal: dec15)
+        let jan = CardPaymentKey.charge(rule: h.hydro, nominal: Day(2027, 1, 15))
+        // Dec's payment (usually Dec 17) to Jan 16; then January's (usually Jan 18) can't go on or before it.
+        expect(move(&d, h.mastercard, dec, to: Day(2027, 1, 16), today: today) == nil)
+        var copy = d
+        expect(move(&copy, h.mastercard, jan, to: Day(2027, 1, 15), today: today) == .notAfter(Day(2027, 1, 16)) && copy == d)
+        expect(payment(d, h.mastercard, jan, today).flatMap(d.cardMoveRange)?.earliest(today: today) == Day(2027, 1, 17))
+        expect(payments(d, h.mastercard, today).prefix(2) == ["$120.00 on 2027-01-16 moved", "$120.00 on 2027-01-18"],
+               "\(payments(d, h.mastercard, today))")
+        // Paid ten days after, the Dec 15 charge is usually paid after Dec 20; moved to Dec 18, it's in payments through Dec 20.
+        var e = h.data
+        e.accounts[1].cardHabit = .payAsYouGo(lagDays: 10)
+        expect(move(&e, h.mastercard, dec, to: dec18, today: today) == nil)
+        let card = e.account(h.mastercard)!
+        let paid = CardPayments.payments(card: card, balance: 0, moves: CardPayments.moves(onto: card.id, in: forecast(e, today).items),
+                                         recorded: [], today: today, calendar: BusinessCalendar(years: 2026...2027, settings: e.settings),
+                                         through: Day(2026, 12, 20))
+        expect(paid.contains { $0.date == dec18 && $0.detail == "Covers hydro" }, "\(paid.map(\.date))")
+        // Parking, $20.00 each Friday on the card paid two days after: Dec 11's moved to Dec 19 and Dec 18's to Dec 22, both
+        // posted. On Dec 18 each is paid on its day out of what's owed, with an id of its own.
+        var two = h.data
+        two.accounts[1].cardHabit = .payAsYouGo(lagDays: 2)
+        let parking = RecurringRule(name: "Parking", direction: .expense, amount: .fixed(2_000),
+                                    schedule: Schedule(.weekly(weeks: 1, anchor: Day(2026, 1, 2)), start: Day(2026, 1, 2)),
+                                    accountID: h.mastercard)
+        two.rules.append(parking)
+        let dec11 = Day(2026, 12, 11)
+        expect(move(&two, h.mastercard, .charge(rule: parking.id, nominal: dec11), to: Day(2026, 12, 19), today: today) == nil)
+        expect(move(&two, h.mastercard, .charge(rule: parking.id, nominal: dec18), to: Day(2026, 12, 22), today: today) == nil)
+        for n in [dec11, dec18] {
+            _ = Manual.record(Manual.Entry(kind: .spending, accountID: h.mastercard, amount: 2_000, date: n, payee: "PARKING",
+                                           fulfils: .init(key: parking.id, nominal: n)), in: &two, recordedAt: Self.at)
+        }
+        let posted = forecast(two, dec18).items.filter { $0.source == .cardPayment(h.mastercard) && $0.detail == "Covers parking" }
+            .filter { $0.date <= Day(2026, 12, 22) }
+        expect(posted.map(\.date) == [Day(2026, 12, 19), Day(2026, 12, 22)] && Set(posted.map(\.id)).count == 2, "\(posted.map(\.id))")
+        // The banner says where it went, and nothing about January's budget.
+        var b = h.data
+        guard case .success(let m) = b.moveCardPayment(card: h.mastercard, key: dec, to: Day(2027, 1, 2), today: today) else {
+            return expect(false)
+        }
+        expect(m.text == "Moved Cashback Mastercard payment to Jan 2, 2027, from Dec 15, 2026.", m.text)
+        expect(payment(h.data, h.mastercard, dec, today).flatMap(h.data.cardMoveRange)?.countsInBudget == false)
+    }
+
     /// The assistant names a card payment by the card and its charge or statement, and says where to move it.
     func assistantNames() {
         let h = household()
@@ -267,6 +320,7 @@ extension CardPaymentMoveChecks: CheckList {
             ("totalsKept", { CardPaymentMoveChecks().totalsKept() }),
             ("putBackAndHabit", { CardPaymentMoveChecks().putBackAndHabit() }),
             ("savedField", { try CardPaymentMoveChecks().savedField() }),
+            ("neighboursAndEnds", { CardPaymentMoveChecks().neighboursAndEnds() }),
             ("assistantNames", { CardPaymentMoveChecks().assistantNames() }),
         ]
     }

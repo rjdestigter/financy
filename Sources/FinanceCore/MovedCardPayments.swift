@@ -9,16 +9,41 @@ public struct CardPaymentSlot: Hashable, Sendable {
     public var key: CardPaymentKey
     /// The day it's paid with no move.
     public var planned: Day
-    /// The charge's day or the statement's closing day: it can't be paid before what it pays is on the card.
+    /// The charge's day, the statement's closing day, or the day after the payment before it, whichever's later.
     public var earliest: Day
-    /// The statement's due date, or the day before the next payment.
+    /// The statement's due date, the day before the next statement closes (for one that's late), or the day before the
+    /// next payment.
     public var latest: Day
-    /// Whether `latest` is the statement's due date, rather than the day before the next payment.
-    public var latestIsDue: Bool
+    public var floor: Floor
+    public var limit: Limit
+
+    /// What `earliest` is.
+    public enum Floor: Hashable, Sendable { case charge, close, previous }
+    /// What `latest` is.
+    public enum Limit: Hashable, Sendable { case due, nextStatement, nextPayment }
+
+    /// Why `day` is outside the slot, if it is.
+    func refusal(_ day: Day, today: Day) -> MoveRefusal? {
+        if day == planned { return nil }
+        if day < today { return .past }
+        if day < earliest {
+            switch floor {
+            case .charge: return .beforeCharge(earliest)
+            case .close: return .beforeStatement(earliest)
+            case .previous: return .notAfter(earliest.adding(days: -1))
+            }
+        }
+        guard day > latest else { return nil }
+        switch limit {
+        case .due: return .pastDue(latest)
+        case .nextStatement: return .beforeNextStatement(latest.adding(days: 1))
+        case .nextPayment: return .notBefore(latest.adding(days: 1))
+        }
+    }
 }
 
 public extension CardPaymentMove {
-    /// How far a charge's payment can go with no later charge of the item in the forecast to stop it.
+    /// How far a charge's payment can go with no later charge of the item to stop it: about a month.
     static let reachWithoutNext = 31
 
     /// The moves a card keeps when its habit changes: a charge's while it's still paid as you go, a statement's while the
@@ -45,6 +70,8 @@ struct CardMoves {
     }
 
     var isEmpty: Bool { tos.isEmpty }
+    /// The day the payment `key` was moved to, if it was.
+    func day(_ key: CardPaymentKey) -> Day? { tos[key] }
     /// The charges whose posted amount is paid on a day of its own: item, scheduled date and the day.
     var charges: [(rule: UUID, nominal: Day, to: Day)] {
         tos.compactMap { k, to in if case .charge(let r, let d) = k { (r, d, to) } else { nil } }
@@ -76,7 +103,7 @@ public extension AppData {
         guard case .cardPayment(let card) = it.source, let slot = it.cardSlot, account(card)?.cardHabit != nil else { return nil }
         if case .charge(let id, _) = slot.key, rule(id).map(canMovePayments) != true { return nil }
         return MoveRange(nominal: slot.planned, planned: slot.planned, current: it.date, previous: nil, next: nil,
-                         lastWithoutNext: slot.latest, firstWithoutPrevious: slot.earliest)
+                         lastWithoutNext: slot.latest, firstWithoutPrevious: slot.earliest, countsInBudget: false)
     }
 
     /// Moves the card's payment `key` to `day`, just that once; to its usual day puts it back. Refused, changing nothing,
@@ -92,18 +119,11 @@ public extension AppData {
             .first(where: { $0.source == .cardPayment(card) && $0.cardSlot?.key == key }), let slot = it.cardSlot else {
             return .failure(.noPayment)
         }
-        if day != slot.planned {
-            if day < today { return .failure(.past) }
-            if day < slot.earliest {
-                if case .statement = key { return .failure(.beforeStatement(slot.earliest)) }
-                return .failure(.beforeCharge(slot.earliest))
-            }
-            if day > slot.latest { return .failure(slot.latestIsDue ? .pastDue(slot.latest) : .notBefore(slot.latest.adding(days: 1))) }
-        }
+        if let why = slot.refusal(day, today: today) { return .failure(why) }
         var moves = (accounts[i].movedCardPayments ?? []).filter { $0.to >= today && $0.key != key }
         if day != slot.planned { moves.append(CardPaymentMove(key, to: day)) }
         accounts[i].setMovedCardPayments(moves)
-        return .success(PaymentMoved(name: it.name, planned: slot.planned, was: it.date, now: day))
+        return .success(PaymentMoved(name: it.name, planned: slot.planned, was: it.date, now: day, countsInBudget: false))
     }
 
     /// Where the person moves a card payment themselves, for the assistant to say.

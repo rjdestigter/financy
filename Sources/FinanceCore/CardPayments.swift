@@ -37,7 +37,9 @@ public enum CardPayments {
                 owed -= paid
                 let name = (ruleName(c.rule) ?? t.payee).lowercased()
                 charges.append(ChargePayment(index: out.count, rule: c.rule, nominal: c.nominal, earliest: t.date))
-                out.append(payment(card, payer, balanceDay, paid, "Covers \(name)"))
+                var p = payment(card, payer, balanceDay, paid, "Covers \(name)")
+                p.id += "|\(c.rule)|\(c.nominal)"
+                out.append(p)
             }
             if owed > 0 { out.append(payment(card, payer, balanceDay, owed, "Pays off today's balance")) }
             // In order, a credit first on a day: each comes off the next charge.
@@ -46,7 +48,8 @@ public enum CardPayments {
                 let used = min(credit, -m.amount)
                 credit -= used
                 let d = cal.adjust(m.date.adding(days: lag), .after, .bank)
-                guard -m.amount > used, d <= through else { continue }
+                // Past `through` too, until it's placed: a move can bring it back in.
+                guard -m.amount > used else { continue }
                 let less = used > 0 ? ", less \(Money.format(used)) in credit" : ""
                 if case .rule(let id) = m.source {
                     charges.append(ChargePayment(index: out.count, rule: id, nominal: m.nominal, earliest: m.date))
@@ -90,15 +93,16 @@ public enum CardPayments {
             let current = max(-atClose - creditedSince - creditsComing(after: lastStmt, through: currentDue), 0)
             // Paid on its due date, or today when that's gone by, as other payments whose day has gone by are: late once
             // the due date itself has gone by, not when it only moved back to a business day before today.
-            // A statement's payment can move from its close to its due date; one that's late, up to the next payment.
-            func nextPayment(after s: Day) -> Day { max(dueDate(after: statementDate(after: s.adding(days: 1))), today) }
+            // A statement's payment can move from its close to its due date; one that's late, up to the day before the next
+            // statement closes, after which what's left of it is on that one.
+            var chain: [Placing] = []
             if current > 0 {
                 let late = statedDue(after: lastStmt) < today
-                let latest = late ? nextPayment(after: lastStmt).adding(days: -1) : max(dueDate(after: lastStmt), currentDue)
-                let slot = CardPaymentSlot(key: .statement(closing: lastStmt), planned: currentDue, earliest: lastStmt,
-                                           latest: latest, latestIsDue: !late)
-                out.append(moved.apply(payment(card, payer, currentDue, current, "Pays the current statement",
-                                               due: late ? dueDate(after: lastStmt) : nil), slot))
+                chain.append(Placing(index: out.count, key: .statement(closing: lastStmt), floor: lastStmt, floorIs: .close,
+                                     ceiling: late ? firstStmt.adding(days: -1) : max(dueDate(after: lastStmt), currentDue),
+                                     limit: late ? .nextStatement : .due))
+                out.append(payment(card, payer, currentDue, current, "Pays the current statement",
+                                   due: late ? dueDate(after: lastStmt) : nil))
             }
             // Each statement after that: the balance when it closes, what's left over from the one before
             // included, credit carried forward, less credits before it's paid. One that's in credit or at zero
@@ -112,11 +116,14 @@ public enum CardPayments {
                 // A due date moved back to a business day can be before today when the statement closes today.
                 let d = max(dueDate(after: s), today)
                 let pay = max(-running - creditsComing(after: s, through: d), 0)
-                let slot = CardPaymentSlot(key: .statement(closing: s), planned: d, earliest: s, latest: d, latestIsDue: true)
-                let p = moved.apply(payment(card, payer, d, pay, "Pays the statement closing \(s.short)"), slot)
-                if pay > 0 && p.date <= through { out.append(p) }
+                if pay > 0 {
+                    chain.append(Placing(index: out.count, key: .statement(closing: s), floor: s, floorIs: .close, ceiling: d, limit: .due))
+                    out.append(payment(card, payer, d, pay, "Pays the statement closing \(s.short)"))
+                }
                 running += pay
             }
+            place(chain, in: &out, moved)
+            out.removeAll { $0.date > through }
         }
         return out
     }
@@ -130,19 +137,52 @@ public enum CardPayments {
         var earliest: Day
     }
 
-    /// Gives each charge's payment its slot and puts a moved one on its day. Each item's last first, since a payment
-    /// stays before the item's next one, wherever that is.
+    /// Gives each charge's payment its slot and puts a moved one on its day, the item's charges in order.
     static func placeCharges(_ charges: [ChargePayment], in out: inout [ProjectedItem], _ moved: CardMoves) {
         for (_, mine) in Dictionary(grouping: charges, by: \.rule) {
-            var next: Day? = nil
-            for c in mine.sorted(by: { $0.nominal > $1.nominal }) {
-                let planned = out[c.index].date
-                let latest = next?.adding(days: -1) ?? planned.adding(days: CardPaymentMove.reachWithoutNext)
-                let slot = CardPaymentSlot(key: .charge(rule: c.rule, nominal: c.nominal), planned: planned, earliest: c.earliest,
-                                           latest: latest, latestIsDue: false)
-                out[c.index] = moved.apply(out[c.index], slot)
-                next = out[c.index].date
-            }
+            place(mine.sorted { $0.nominal < $1.nominal }.map {
+                Placing(index: $0.index, key: .charge(rule: $0.rule, nominal: $0.nominal), floor: $0.earliest, floorIs: .charge,
+                        ceiling: nil, limit: .nextPayment)
+            }, in: &out, moved)
+        }
+    }
+
+    /// One payment in a run that stays in order (one item's charges, or a card's statements): its own bounds, before its
+    /// neighbours'. With no `ceiling`, the next payment bounds it, or a reach past its usual day for the last.
+    struct Placing {
+        var index: Int
+        var key: CardPaymentKey
+        var floor: Day
+        var floorIs: CardPaymentSlot.Floor
+        var ceiling: Day?
+        var limit: CardPaymentSlot.Limit
+    }
+
+    /// Puts each moved payment of a run on its day, each after the one before and before the one after, as they fall with
+    /// their own moves; a move that no longer fits is ignored. Gives each its slot, the days it can go on now.
+    static func place(_ run: [Placing], in out: inout [ProjectedItem], _ moved: CardMoves) {
+        guard !run.isEmpty else { return }
+        var earliest: [Day] = [], floorIs: [CardPaymentSlot.Floor] = [], on: [Day] = []
+        for (k, p) in run.enumerated() {
+            let planned = out[p.index].date
+            let after = k > 0 ? on[k - 1].adding(days: 1) : nil
+            let e = min(max(p.floor, after ?? p.floor), planned)
+            earliest.append(e)
+            floorIs.append(after.map { $0 > p.floor && e == $0 } == true ? .previous : p.floorIs)
+            let to = moved.day(p.key) ?? planned
+            on.append(to >= e && to <= (p.ceiling ?? to) ? to : planned)
+        }
+        var next: Day? = nil
+        for (k, p) in run.enumerated().reversed() {
+            let planned = out[p.index].date
+            var latest = p.ceiling ?? planned.adding(days: CardPaymentMove.reachWithoutNext)
+            var limit = p.limit
+            if let n = next?.adding(days: -1), n < latest { latest = n; limit = .nextPayment }
+            latest = max(latest, planned)
+            if on[k] > latest { on[k] = planned }
+            let slot = CardPaymentSlot(key: p.key, planned: planned, earliest: earliest[k], latest: latest, floor: floorIs[k], limit: limit)
+            out[p.index] = moved.apply(out[p.index], slot)
+            next = out[p.index].date
         }
     }
 
