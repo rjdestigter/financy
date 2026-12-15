@@ -20,9 +20,11 @@ class SafDocument(private val resolver: ContentResolver, val uri: Uri, override 
     companion object {
         /** The name the file's provider shows for it. */
         fun displayName(resolver: ContentResolver, uri: Uri): String =
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) c.getString(0) else null
-            } ?: uri.lastPathSegment ?: "finances.json"
+            fileNameOnly(
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                } ?: uri.lastPathSegment ?: "",
+            )
 
         /** Puts `bytes` in the document at `uri`, cutting off what was there. */
         fun write(resolver: ContentResolver, uri: Uri, bytes: ByteArray) {

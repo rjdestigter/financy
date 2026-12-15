@@ -145,4 +145,38 @@ class SharedFileTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun keptCopiesWaitOldestFirstUntilSaved() {
+        val dir: File = Files.createTempDirectory("kept").toFile()
+        try {
+            val kept = AppKeptFiles(dir)
+            val one = kept.keepCopy("finances (copy 2026-12-07 09.05).json", mine)
+            File(one.path).setLastModified(1_000)
+            val two = kept.keepCopy("finances (copy 2026-12-07 09.06).json", theirs)
+            File(two.path).setLastModified(2_000)
+            assertEquals(listOf(one, two), kept.waiting())
+            File(one.path).delete()
+            assertEquals(listOf(two), kept.waiting())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aNameWithFoldersIsKeptInsideTheAppsFolder() {
+        val dir: File = Files.createTempDirectory("kept").toFile()
+        try {
+            val kept = AppKeptFiles(dir)
+            val copy = kept.keepCopy("../../escape (copy 2026-12-07 09.05).json", mine)
+            assertEquals(File(dir, "copies").canonicalPath, File(copy.path).parentFile!!.canonicalPath)
+            assertEquals("escape (copy 2026-12-07 09.05).json", copy.name)
+            kept.keepBackup("..\\..\\finances.json", first)
+            assertTrue(File(dir, "backups/finances.backup.json").exists())
+            assertEquals("finances.json", fileNameOnly(".."))
+            assertEquals("finances.json", fileNameOnly("a/"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }
