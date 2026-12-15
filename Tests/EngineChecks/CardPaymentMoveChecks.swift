@@ -288,6 +288,41 @@ struct CardPaymentMoveChecks {
         expect(payment(h.data, h.mastercard, dec, today).flatMap(h.data.cardMoveRange)?.countsInBudget == false)
     }
 
+    /// Review round 2: moving one payment never resets its neighbour, nor does putting one back; two charges of an item
+    /// on one date can't be moved, since they can't be told apart.
+    func neighboursHoldAndSharedDates() {
+        let h = household()
+        var d = h.data
+        d.accounts[1].cardHabit = .payAsYouGo(lagDays: 10)
+        let weekly = RecurringRule(name: "Lessons", direction: .expense, amount: .fixed(4_000),
+                                   schedule: Schedule(.weekly(weeks: 1, anchor: Day(2027, 1, 1)), start: Day(2027, 1, 8)),
+                                   accountID: h.mastercard)
+        d.rules.append(weekly)
+        let jan8 = CardPaymentKey.charge(rule: weekly.id, nominal: Day(2027, 1, 8))
+        let jan15 = CardPaymentKey.charge(rule: weekly.id, nominal: Day(2027, 1, 15))
+        // Usually paid Jan 18 and Jan 25; moved to Jan 9 and Jan 16. The first can't now go past Jan 15, nor back to Jan 18.
+        expect(move(&d, h.mastercard, jan8, to: Day(2027, 1, 9), today: today) == nil)
+        expect(move(&d, h.mastercard, jan15, to: Day(2027, 1, 16), today: today) == nil)
+        var copy = d
+        expect(move(&copy, h.mastercard, jan8, to: Day(2027, 1, 17), today: today) == .notBefore(Day(2027, 1, 16)) && copy == d)
+        expect(move(&copy, h.mastercard, jan8, to: Day(2027, 1, 18), today: today) == .notBefore(Day(2027, 1, 16)) && copy == d)
+        let first = payment(d, h.mastercard, jan8, today).flatMap(d.cardMoveRange)
+        expect(first?.canPutBack == false && first?.latest == Day(2027, 1, 15), "\(String(describing: first))")
+        let lessons = forecast(d, today).items.filter { $0.source == .cardPayment(h.mastercard) && $0.detail == "Covers lessons" }
+        expect(lessons.prefix(2).map(\.date) == [Day(2027, 1, 9), Day(2027, 1, 16)], "\(lessons.prefix(2).map(\.date))")
+        // Twice a month on the 30th and the last day: two charges on Apr 30, so neither moves.
+        var twice = h.data
+        let rent = RecurringRule(name: "Storage", direction: .expense, amount: .fixed(5_000),
+                                 schedule: Schedule(.twiceMonthly(.day(30), .last), start: Day(2026, 1, 30)), accountID: h.mastercard)
+        twice.rules.append(rent)
+        let apr30 = CardPaymentKey.charge(rule: rent.id, nominal: Day(2027, 4, 30))
+        expect(move(&twice, h.mastercard, apr30, to: Day(2027, 5, 3), today: today) == .sharedDate)
+        let april = forecast(twice, today, months: 6).items
+            .filter { $0.source == .cardPayment(h.mastercard) && $0.detail == "Covers storage" }
+            .filter { $0.date >= Day(2027, 4, 30) && $0.date <= Day(2027, 5, 3) }
+        expect(april.count == 2 && april.allSatisfy { $0.cardSlot == nil }, "\(april.map(\.date))")
+    }
+
     /// The assistant names a card payment by the card and its charge or statement, and says where to move it.
     func assistantNames() {
         let h = household()
@@ -321,6 +356,7 @@ extension CardPaymentMoveChecks: CheckList {
             ("putBackAndHabit", { CardPaymentMoveChecks().putBackAndHabit() }),
             ("savedField", { try CardPaymentMoveChecks().savedField() }),
             ("neighboursAndEnds", { CardPaymentMoveChecks().neighboursAndEnds() }),
+            ("neighboursHoldAndSharedDates", { CardPaymentMoveChecks().neighboursHoldAndSharedDates() }),
             ("assistantNames", { CardPaymentMoveChecks().assistantNames() }),
         ]
     }

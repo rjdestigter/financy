@@ -137,9 +137,12 @@ public enum CardPayments {
         var earliest: Day
     }
 
-    /// Gives each charge's payment its slot and puts a moved one on its day, the item's charges in order.
+    /// Gives each charge's payment its slot and puts a moved one on its day, the item's charges in order. Two charges of an
+    /// item on one date can't be told apart, so neither gets a slot.
     static func placeCharges(_ charges: [ChargePayment], in out: inout [ProjectedItem], _ moved: CardMoves) {
-        for (_, mine) in Dictionary(grouping: charges, by: \.rule) {
+        for (_, all) in Dictionary(grouping: charges, by: \.rule) {
+            let count = Dictionary(all.map { ($0.nominal, 1) }, uniquingKeysWith: +)
+            let mine = all.filter { count[$0.nominal] == 1 }
             place(mine.sorted { $0.nominal < $1.nominal }.map {
                 Placing(index: $0.index, key: .charge(rule: $0.rule, nominal: $0.nominal), floor: $0.earliest, floorIs: .charge,
                         ceiling: nil, limit: .nextPayment)
@@ -166,9 +169,9 @@ public enum CardPayments {
         for (k, p) in run.enumerated() {
             let planned = out[p.index].date
             let after = k > 0 ? on[k - 1].adding(days: 1) : nil
-            let e = min(max(p.floor, after ?? p.floor), planned)
+            let e = max(p.floor, after ?? p.floor)
             earliest.append(e)
-            floorIs.append(after.map { $0 > p.floor && e == $0 } == true ? .previous : p.floorIs)
+            floorIs.append(e > p.floor ? .previous : p.floorIs)
             let to = moved.day(p.key) ?? planned
             on.append(to >= e && to <= (p.ceiling ?? to) ? to : planned)
         }
@@ -178,7 +181,6 @@ public enum CardPayments {
             var latest = p.ceiling ?? planned.adding(days: CardPaymentMove.reachWithoutNext)
             var limit = p.limit
             if let n = next?.adding(days: -1), n < latest { latest = n; limit = .nextPayment }
-            latest = max(latest, planned)
             if on[k] > latest { on[k] = planned }
             let slot = CardPaymentSlot(key: p.key, planned: planned, earliest: earliest[k], latest: latest, floor: floorIs[k], limit: limit)
             out[p.index] = moved.apply(out[p.index], slot)

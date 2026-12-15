@@ -23,9 +23,9 @@ public struct CardPaymentSlot: Hashable, Sendable {
     public enum Limit: Hashable, Sendable { case due, nextStatement, nextPayment }
 
     /// Why `day` is outside the slot, if it is.
+    /// Its usual day too, since a neighbour may have been moved past it.
     func refusal(_ day: Day, today: Day) -> MoveRefusal? {
-        if day == planned { return nil }
-        if day < today { return .past }
+        if day < today && day != planned { return .past }
         if day < earliest {
             switch floor {
             case .charge: return .beforeCharge(earliest)
@@ -103,7 +103,8 @@ public extension AppData {
         guard case .cardPayment(let card) = it.source, let slot = it.cardSlot, account(card)?.cardHabit != nil else { return nil }
         if case .charge(let id, _) = slot.key, rule(id).map(canMovePayments) != true { return nil }
         return MoveRange(nominal: slot.planned, planned: slot.planned, current: it.date, previous: nil, next: nil,
-                         lastWithoutNext: slot.latest, firstWithoutPrevious: slot.earliest, countsInBudget: false)
+                         lastWithoutNext: slot.latest, firstWithoutPrevious: slot.earliest, countsInBudget: false,
+                         canPutBack: slot.planned >= slot.earliest && slot.planned <= slot.latest)
     }
 
     /// Moves the card's payment `key` to `day`, just that once; to its usual day puts it back. Refused, changing nothing,
@@ -113,7 +114,13 @@ public extension AppData {
         guard let i = accounts.firstIndex(where: { $0.id == card }), accounts[i].cardHabit != nil, accounts[i].paidFrom != nil else {
             return .failure(.notMovable)
         }
-        if case .charge(let id, _) = key, rule(id).map(canMovePayments) != true { return .failure(.notMovable) }
+        if case .charge(let id, let nominal) = key {
+            guard let r = rule(id), canMovePayments(r) else { return .failure(.notMovable) }
+            let cal = BusinessCalendar(years: (nominal.year - 1)...(nominal.year + 1), settings: settings)
+            let reach = ScheduleMove.shiftReach
+            let charges = r.schedule.occurrences(from: nominal.adding(days: -reach), through: nominal.adding(days: reach), calendar: cal)
+            if charges.filter({ $0.nominal == nominal }).count > 1 { return .failure(.sharedDate) }
+        }
         let along = max(today.days(until: key.day) / Self.daysPerMonthAtLeast + Self.monthsPastKey, Self.monthsPastKey)
         guard let it = ProjectionEngine.project(self, today: today, months: along).items
             .first(where: { $0.source == .cardPayment(card) && $0.cardSlot?.key == key }), let slot = it.cardSlot else {

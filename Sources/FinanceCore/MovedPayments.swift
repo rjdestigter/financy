@@ -113,6 +113,8 @@ public struct MoveRange: Hashable, Sendable {
     /// Whether moving it into another month moves it into that month's budget: not a card payment's, which pays charges
     /// already counted.
     public var countsInBudget = true
+    /// Whether its planned day is still free to go back to: a card payment's neighbour may have been moved past it.
+    public var canPutBack = true
 
     public var isMoved: Bool { current != planned }
     /// From the later of today and the day after the payment before it.
