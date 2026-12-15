@@ -60,24 +60,12 @@ public enum CardPayments {
             out.removeAll { $0.date > through }
         case .statementInFull(let stmtDay, let dueDay):
             // Group charges and credits by statement period; pay each on the following due date.
-            func statementDate(after d: Day) -> Day {
-                var s = Day.clamped(year: d.year, month: d.month, day: stmtDay)
-                if s < d { s = s.adding(months: 1) }
-                return s
-            }
-            // The due date itself, before it moves to a business day.
-            func statedDue(after s: Day) -> Day {
-                var x = Day.clamped(year: s.year, month: s.month, day: dueDay)
-                if x <= s {
-                    let next = s.adding(months: 1)
-                    x = Day.clamped(year: next.year, month: next.month, day: dueDay)
-                }
-                return x
-            }
+            let days = StatementDays(statementDay: stmtDay, dueDay: dueDay)
+            func statementDate(after d: Day) -> Day { days.closing(onOrAfter: d) }
+            func statedDue(after s: Day) -> Day { days.statedDue(after: s) }
             func dueDate(after s: Day) -> Day { cal.adjust(statedDue(after: s), .before, .bank) }
             let firstStmt = statementDate(after: today)
-            let before = firstStmt.adding(months: -1)
-            let lastStmt = Day.clamped(year: before.year, month: before.month, day: stmtDay)
+            let lastStmt = days.closing(before: firstStmt)
             // What's owed now splits at the last statement. What was owed when it closed, less what's been paid
             // or credited since, is the current statement. Purchases recorded since go on the next one. A balance
             // already includes what's dated on or before its day, so every recorded entry since the close is in
@@ -126,6 +114,39 @@ public enum CardPayments {
             out.removeAll { $0.date > through }
         }
         return out
+    }
+
+    /// The days a card paid by statement closes and is due, from its statement and due days of the month.
+    struct StatementDays {
+        var statementDay: Int
+        var dueDay: Int
+
+        /// The statement that closes on `d`, or the next one after it.
+        func closing(onOrAfter d: Day) -> Day {
+            let s = Day.clamped(year: d.year, month: d.month, day: statementDay)
+            return s < d ? s.adding(months: 1) : s
+        }
+
+        /// The statement that closed the month before the one closing on `s`.
+        func closing(before s: Day) -> Day {
+            let b = s.adding(months: -1)
+            return Day.clamped(year: b.year, month: b.month, day: statementDay)
+        }
+
+        /// The day the statement closing on `s` is due, before it moves to a business day.
+        func statedDue(after s: Day) -> Day {
+            let x = Day.clamped(year: s.year, month: s.month, day: dueDay)
+            guard x <= s else { return x }
+            let next = s.adding(months: 1)
+            return Day.clamped(year: next.year, month: next.month, day: dueDay)
+        }
+
+        /// How far a forecast through `through` gathers credits: the stated due day of the last statement that closes by
+        /// then, as a move can bring that payment into it, and its credits up to that day come off it.
+        func creditsReach(through: Day) -> Day {
+            let next = closing(onOrAfter: through)
+            return statedDue(after: next == through ? next : closing(before: next))
+        }
     }
 
     /// A pay-as-you-go payment covering one scheduled item's charge, by where it is in the payments worked out.
