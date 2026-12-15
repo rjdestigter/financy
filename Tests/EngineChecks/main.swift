@@ -127,6 +127,7 @@ let checkLists: [any CheckList.Type] = [
     MortgageExtrasPlanChecks.self,
     ReceiptChecks.self,
     ReceiptCardChecks.self,
+    AssistantTransactionChecks.self,
     PayrollTests.self,
     OneTimePayChecks.self,
     WealthsimpleTests.self,

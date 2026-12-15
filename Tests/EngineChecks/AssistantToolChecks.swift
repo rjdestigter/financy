@@ -129,7 +129,10 @@ struct AssistantToolChecks {
                  needs: .acting, readOnly: false),
             Call(tool: "add_payee_rule", args: ["contains": ["northside market"], "category": "Food › Groceries"],
                  needs: .acting, readOnly: false),
-            Call(tool: "manage_category", args: ["action": "add", "category": "Pets", "under": "Home"], needs: .acting, readOnly: false)
+            Call(tool: "manage_category", args: ["action": "add", "category": "Pets", "under": "Home"], needs: .acting, readOnly: false),
+            Call(tool: "get_transaction", args: ["id": d.transactions[0].id.uuidString], needs: .reading, readOnly: true),
+            Call(tool: "update_transaction", args: ["id": d.transactions[0].id.uuidString, "note": "Checked"], needs: .acting, readOnly: false),
+            Call(tool: "delete_transaction", args: ["id": d.transactions[0].id.uuidString], needs: .acting, readOnly: false)
         ]
     }
 
@@ -188,9 +191,10 @@ struct AssistantToolChecks {
             expect(c.readOnly == AssistantTools.readOnly.contains(c.tool), "\(c.tool): read-only in the table and the tool list disagree")
             var copy = d
             guard let r = call(&copy, c).answer else { expect(false, "\(c.tool) didn't go through"); continue }
-            if c.readOnly {
-                expect(encoded(copy) == before, "\(c.tool) only looks, but changed the data")
-                expect(r.banner == nil, "\(c.tool) only looks, but has a banner: \(r.banner ?? "")")
+            if c.readOnly || r.confirm != nil {
+                // A delete is asked in the app first, so the tool itself changes nothing.
+                expect(encoded(copy) == before, "\(c.tool) only looks or asks, but changed the data")
+                expect(r.banner == nil, "\(c.tool) only looks or asks, but has a banner: \(r.banner ?? "")")
             } else {
                 expect(encoded(copy) != before, "\(c.tool) changed nothing: \(r.text)")
             }

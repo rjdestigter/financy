@@ -84,6 +84,8 @@ final class Store {
     var assistantPresence = AssistantPresence()
     /// What the app is asking the person after an assistant was refused for want of a switch (`AssistantAsking`).
     var assistantAsking = AssistantAsking()
+    /// Deletes an assistant asked for, waiting for the person to say Delete or Keep (`AssistantConfirm`).
+    var assistantConfirms: [AssistantConfirm] = []
     /// Wealthsimple sign-in and sync.
     @ObservationIgnored let wealthsimple: WealthsimpleModel
     /// The profile that's open; a test copy (FINANCES_DATA) has none.
@@ -724,6 +726,14 @@ final class Store {
             let r = try copy.runAssistantTool(tool, args, today: today, documents: documents, forecast: forecast, client: who,
                                              learnRules: learnsRules)
             if let looked = r.looked { lastAssistantRead = (who, looked, Date()) }
+            if let c = r.confirm {
+                // Asked in the app's own window; nothing changes until the person answers. A newer ask for the same
+                // transaction takes the place of the earlier one.
+                assistantConfirms.removeAll { $0.transactionID == c.transactionID }
+                assistantConfirms.append(c)
+                if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+                return AssistantRelay.answer(true, r.text, relay: relay)
+            }
             if !AssistantTools.readOnly.contains(tool) {
                 let running = assistantRun.flatMap { $0.mark == now && $0.who == who ? $0 : nil }
                 data = copy
@@ -749,6 +759,21 @@ final class Store {
         } catch {
             return AssistantRelay.answer(false, error.localizedDescription, relay: relay)
         }
+    }
+
+    /// The person's answer to an assistant's delete: Delete, with Undo, or Keep.
+    func answer(_ c: AssistantConfirm, delete: Bool) {
+        assistantConfirms.removeAll { $0.id == c.id }
+        guard delete else { return }
+        let before = data
+        var copy = data
+        guard let what = copy.confirmDelete(c) else {
+            notify("That transaction isn't there any more, so nothing was deleted.")
+            return
+        }
+        data = copy
+        saveNow()
+        notify("Deleted \(what), as \(c.who ?? "your assistant") asked.", undoingTo: before)
     }
 
     /// The person's answer to the app's question about a switch: Turn On, with Undo, or Not now.

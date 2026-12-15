@@ -499,7 +499,7 @@ extension AppData {
                 _ = deleteReceipt(s.id, clearingLines: true)
                 s.transactionID = nil
                 receipts!.insert(s, at: i)
-                out.released = "It was matched to “\(tx.payee)” on \(tx.date.medium) in \(account(tx.accountID)?.name ?? "another account"), which its card isn't on, so that transaction's lines from it were taken off (id \(tx.id.uuidString))\(tx.isManual ? "; that transaction was typed in, maybe recorded from this receipt: the user can delete it in the app" : "")."
+                out.released = "It was matched to “\(tx.payee)” on \(tx.date.medium) in \(account(tx.accountID)?.name ?? "another account"), which its card isn't on, so that transaction's lines from it were taken off (id \(tx.id.uuidString))\(tx.isManual ? "; that transaction was typed in, maybe recorded from this receipt: delete_transaction can remove it if the user says so" : "")."
             }
             // Still matched: its transaction's lines are rewritten. Waiting: it's matched now if it can be.
             let target = s.transactionID.flatMap { live.contains($0) ? $0 : nil } ?? transaction(for: copy)?.id

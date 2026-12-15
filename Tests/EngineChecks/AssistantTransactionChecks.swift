@@ -1,0 +1,166 @@
+import Foundation
+import FinanceCore
+
+/// get_transaction, update_transaction and delete_transaction (`AssistantTransaction.swift`), and the whole round an assistant makes with a receipt: add it, read and fix the
+/// transaction, remove it and add it again. Made-up households only.
+struct AssistantTransactionChecks {
+    let cards = ReceiptCardChecks()
+    var today: Day { cards.today }
+
+    func run(_ d: inout AppData, _ tool: String, _ args: [String: Any]) throws -> AssistantResult {
+        try d.runAssistantTool(tool, args, today: today, documents: nil)
+    }
+    func refused(_ d: AppData, _ tool: String, _ args: [String: Any]) -> String? {
+        var copy = d
+        do { _ = try copy.runAssistantTool(tool, args, today: today, documents: nil); return nil } catch { return error.localizedDescription }
+    }
+    func object(_ text: String) -> [String: Any] {
+        (try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]) ?? [:]
+    }
+    func lineNames(_ o: [String: Any]) -> [String] { (o["lines"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String } }
+
+    /// A Costco run on the Amex, $52.85: almond milk $5.49 and a turkey $44.99 under Groceries, GST $2.37.
+    func costco(last4: String = "7019", almond: String? = "Earth's Own So Nice Almond 1.75 L") -> Receipt {
+        Receipt(store: "Costco Wholesale #548", date: cards.dec10,
+                lines: [ReceiptLine(text: "So Nice", name: almond, amount: 5.49, category: "Food › Groceries"),
+                        ReceiptLine(text: "TURKEY", name: "Turkey", amount: 44.99, category: "Food › Groceries")],
+                taxes: [ReceiptTax(name: "GST", amount: 2.37)], total: 52.85, payment: ReceiptPayment(method: "American Express", last4: last4))
+    }
+
+    /// The household, with "So Nice soy milk" in the catalogue written "So Nice" and on a November line, a Costco row
+    /// on the Canadian Tire card and one on the Amex for the same amount.
+    func setUp() -> (h: ReceiptCardChecks.Household, tire: UUID, amex: UUID) {
+        var h = cards.household()
+        let soy = h.data.addItem(name: "So Nice soy milk", categoryID: h.groceries, aliases: ["So Nice"])
+        var nov = FinanceCore.Transaction(accountID: h.amex, date: Day(2026, 11, 2), payee: "COSTCO WHOLESALE", amount: -449, importHash: "nov")
+        nov.lines = [LineItem(name: "So Nice soy milk", amount: 449, itemID: soy)]
+        h.data.transactions.append(nov)
+        let tire = cards.row(&h, "COSTCO WHOLESALE #548", -5_285, on: cards.dec10, in: h.tire)
+        let amex = cards.row(&h, "COSTCO WHOLESALE W548", -5_285, on: Day(2026, 12, 11), in: h.amex)
+        return (h, tire, amex)
+    }
+
+    // MARK: - The acceptance round
+
+    /// 1–2: paid with the Amex's second card, 7019, it matches the Amex row, not the Canadian Tire one. 3: the line has
+    /// the name given, and the answer says a new item was made (soy milk is on a November line). 4: update_transaction
+    /// renames the turkey, and get_transaction shows it. 5: removed with clear_lines, the transaction is one amount under
+    /// Groceries; added again, the receipt matches it again.
+    func acceptanceRound() throws {
+        var (h, tire, amex) = setUp()
+        let receipt = try cards.args(costco())
+        let added = try run(&h.data, "add_receipt", receipt)
+        expect(added.text.contains("Status: matched") && added.text.contains(amex.uuidString), added.text)
+        expect(cards.tx(h, tire)?.isSplit == false, "the Canadian Tire row was split")
+        expect(added.text.contains("Made a new catalogue item “Earth's Own So Nice Almond 1.75 L”"), added.text)
+
+        var shown = object(try run(&h.data, "get_transaction", ["id": amex.uuidString]).text)
+        expect(lineNames(shown) == ["Earth's Own So Nice Almond 1.75 L", "Turkey", "GST"], "\(lineNames(shown))")
+        expect(shown["account"] as? String == "American Express" && (shown["receipt"] as? [String: Any])?["paymentLast4"] as? String == "7019", "\(shown)")
+
+        let listed = object(try run(&h.data, "list_receipts", [:]).text)
+        let first = (listed["matched"] as? [[String: Any]])?.first
+        expect(first?["transactionId"] as? String == amex.uuidString && first?["account"] as? String == "American Express"
+               && first?["paymentLast4"] as? String == "7019", "\(listed)")
+        let context = object(try run(&h.data, "get_finance_context", [:]).text)
+        expect((context["receiptsMatchedLately"] as? [[String: Any]])?.first?["transactionId"] as? String == amex.uuidString, "\(context["receiptsMatchedLately"] ?? "")")
+
+        let renamed = try run(&h.data, "update_transaction", ["id": amex.uuidString, "editLines": [["line": 2, "name": "Butterball turkey 6 kg"]]])
+        expect(renamed.text.contains("renamed “Turkey” → “Butterball turkey 6 kg”") && renamed.banner != nil, renamed.text)
+        shown = object(try run(&h.data, "get_transaction", ["id": amex.uuidString]).text)
+        expect(lineNames(shown) == ["Earth's Own So Nice Almond 1.75 L", "Butterball turkey 6 kg", "GST"], "\(lineNames(shown))")
+
+        let removed = try run(&h.data, "remove_receipt", ["store": "Costco Wholesale #548", "date": "2026-12-10", "total": 52.85, "clear_lines": true])
+        expect(removed.text.contains(amex.uuidString), removed.text)
+        shown = object(try run(&h.data, "get_transaction", ["id": amex.uuidString]).text)
+        expect(lineNames(shown).isEmpty && shown["category"] as? String == "Food › Groceries", "\(shown)")
+
+        let again = try run(&h.data, "add_receipt", receipt)
+        expect(again.text.contains("Status: matched") && again.text.contains(amex.uuidString), again.text)
+        expect(h.data.receipts?.count == 1 && h.data.receipts?.first?.transactionID == amex)
+    }
+
+    // MARK: - get_transaction
+
+    /// Needs the reading switch, and names what's missing: an id, or one that isn't a transaction.
+    func getTransactionNeedsReading() throws {
+        var (h, _, amex) = setUp()
+        h.data.settings.claudeReads = nil
+        expect(refused(h.data, "get_transaction", ["id": amex.uuidString])?.contains(AssistantTools.readingSwitch) == true)
+        h.data.settings.claudeReads = true
+        expect(refused(h.data, "get_transaction", [:])?.contains("`id`") == true)
+        expect(refused(h.data, "get_transaction", ["id": UUID().uuidString])?.contains("No recorded transaction") == true)
+        let o = object(try run(&h.data, "get_transaction", ["id": amex.uuidString]).text)
+        expect(o["amount"] as? Double == -52.85 && o["from"] as? String == "statement" && o["description"] as? String == "COSTCO WHOLESALE W548", "\(o)")
+    }
+
+    // MARK: - update_transaction
+
+    /// Lines that don't add up to the amount are refused and nothing changes; ones that do replace them. Description,
+    /// note and category change in place, keeping the id. A statement row's account stays; a typed-in one moves, gets
+    /// a new id, and takes its receipt with it. Making changes off: refused.
+    func updateTransaction() throws {
+        var (h, _, amex) = setUp()
+        _ = try run(&h.data, "add_receipt", try cards.args(costco()))
+        let before = h.data
+        let off = refused(h.data, "update_transaction", ["id": amex.uuidString, "lines": [["name": "Groceries", "amount": 50.00]]])
+        expect(off?.contains("add up to") == true && off?.contains("Nothing was changed") == true, off ?? "")
+        expect(h.data.transactions == before.transactions)
+
+        let replaced = try run(&h.data, "update_transaction", ["id": amex.uuidString, "description": "Costco", "note": "Christmas",
+                                                               "category": "Food › Groceries",
+                                                               "lines": [["name": "Almond milk", "amount": 5.49, "quantity": 1, "unit": "carton"],
+                                                                         ["name": "Turkey", "amount": 47.36, "category": "Food › Groceries"]]])
+        let t = cards.tx(h, amex)
+        expect(t?.payee == "Costco" && t?.memo == "Christmas" && t?.lines?.count == 2 && t?.lines?[0].unit == "carton", replaced.text)
+        expect(replaced.text.contains("Its id is still \(amex.uuidString)"), replaced.text)
+        expect(refused(h.data, "update_transaction", ["id": amex.uuidString, "account": "Canadian Tire"])?.contains("came from a statement") == true)
+        expect(refused(h.data, "update_transaction", ["id": amex.uuidString, "editLines": [["line": 5, "name": "x"]]])?.contains("from 1 to 2") == true)
+        expect(refused(h.data, "update_transaction", ["id": amex.uuidString, "category": "Nowhere"])?.contains("isn't a category") == true)
+        let same = try run(&h.data, "update_transaction", ["id": amex.uuidString, "description": "Costco"])
+        expect(same.text.contains("Nothing changed") && same.banner == nil, same.text)
+
+        // Typed in on the wrong card, then moved: a new id, and the receipt follows.
+        var m = cards.household()
+        _ = try run(&m.data, "add_receipt", try cards.args(cards.oilChange(last4: nil)))
+        _ = try run(&m.data, "record_transaction", ["amount": 193.17, "account": "American Express", "date": "2026-12-10", "payee": "Canadian Tire"])
+        let typed = m.data.receipts![0].transactionID!
+        let moved = try run(&m.data, "update_transaction", ["id": typed.uuidString, "date": "2026-12-11"])
+        let newID = m.data.receipts![0].transactionID
+        expect(newID != nil && newID != typed && moved.text.contains(newID!.uuidString) && cards.tx(m, newID)?.date == Day(2026, 12, 11), moved.text)
+        expect(cards.tx(m, newID)?.receiptID == m.data.receipts![0].id && cards.tx(m, newID)?.isSplit == true)
+
+        h.data.settings.claudeActs = nil
+        expect(refused(h.data, "update_transaction", ["id": amex.uuidString, "description": "x"])?.contains(AssistantTools.actingSwitch) == true)
+    }
+
+    // MARK: - delete_transaction
+
+    /// The tool deletes nothing: it hands the app a question naming the transaction. The person's Delete removes it,
+    /// and its receipt waits again; one already gone deletes nothing.
+    func deleteTransactionAsksFirst() throws {
+        var (h, _, amex) = setUp()
+        _ = try run(&h.data, "add_receipt", try cards.args(costco()))
+        let before = h.data.transactions
+        let r = try run(&h.data, "delete_transaction", ["id": amex.uuidString])
+        expect(h.data.transactions == before && r.banner == nil && r.text.contains("asking the user"), r.text)
+        guard let c = r.confirm else { return expect(false, "no question for the app") }
+        expect(c.transactionID == amex && c.line.contains("asked to delete “COSTCO WHOLESALE W548”"), c.line)
+        expect(h.data.confirmDelete(c) != nil && cards.tx(h, amex) == nil && h.data.waitingReceipts.count == 1)
+        expect(h.data.confirmDelete(c) == nil, "deleted twice")
+        h.data.settings.claudeActs = nil
+        expect(refused(h.data, "delete_transaction", ["id": before[0].id.uuidString])?.contains(AssistantTools.actingSwitch) == true)
+    }
+
+}
+
+extension AssistantTransactionChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("acceptanceRound", { try AssistantTransactionChecks().acceptanceRound() }),
+            ("getTransactionNeedsReading", { try AssistantTransactionChecks().getTransactionNeedsReading() }),
+            ("updateTransaction", { try AssistantTransactionChecks().updateTransaction() }),
+            ("deleteTransactionAsksFirst", { try AssistantTransactionChecks().deleteTransactionAsksFirst() }),
+        ]
+    }
+}

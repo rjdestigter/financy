@@ -64,7 +64,7 @@ use: an archived one is like one the app doesn't have.
   rates, how often each is paid (`frequency`) and when next (`nextDue`), account names and kinds with the last four
   digits of their cards (`cardNumbers`), receipts waiting for their statement (with the payment's last four and, when
   their card is the reason, `waitingBecause`), and the latest receipts matched, each with its transaction's id, account
-  and payment last four.
+  and payment last four, for `get_transaction` and `update_transaction`.
 - `get_setup_status`: what's set up and what's missing, for an assistant helping someone get started: the
   province, accounts, bank statements and regular items (the four a forecast is made from), then pay statements,
   utility bills, a mortgage, the budget (whether day-to-day spending has a plan yet, and that Build my budget makes
@@ -146,7 +146,7 @@ use: an archived one is like one the app doesn't have.
 
 ### Reading (off until you turn it on)
 
-Three tools show an assistant your money. They're always listed, but each is refused, with a note of where the
+Four tools show an assistant your money. They're always listed, but each is refused, with a note of where the
 switch is, until you turn on **Settings → AI assistants → Let assistants see balances, transactions and the budget**
 (kept with the profile's data as `Settings.claudeReads`; the name is from when Claude was the only assistant). What
 they return becomes part of your conversation with that assistant, so it goes wherever that conversation goes,
@@ -165,6 +165,10 @@ usually off your Mac. They change nothing. Settings shows which assistant last l
   amount and that amount spread over the months of the term (`monthlySetAside`); the forecast takes the full amount
   on the due date. It also says whether the cash flow forecast spends the budget's plan or the
   spending estimate.
+
+- `get_transaction`: one recorded transaction by its `id`: account, amount, date, description, note, category,
+  whether it came from a statement or was typed in, every line (number, name, category, quantity, unit, amount,
+  catalogue item) and the receipt linked to it (`Sources/FinanceCore/AssistantTransaction.swift`).
 
 They answer from the app's own forecast (`AssistantForecast`), so the figures are the ones on screen. Each
 movement in `get_calendar` has an `id`, which the tools below take.
@@ -274,6 +278,14 @@ it. When what's meant isn't clear
   `categorize_transaction`. Refused for nothing or more than one matching, a date after today, an amount of zero or
   less, a transfer to the same account, and making a transfer of one split into lines. With reading off the answer
   gives only the new values, not what it was (`Sources/FinanceCore/AssistantEdit.swift`).
+- `update_transaction`: changes a recorded transaction by `id`: `description`, `note`, `category`, and its lines,
+  all of them (`lines`) or some by number (`editLines`: rename, recategorize, quantity, unit, amount, or the catalogue
+  `item` it links to). Lines whose amounts change must add up to the transaction's amount to the cent, or nothing
+  changes. `account` and `date` only for one typed in, which is recorded again with a new id, and its receipt goes
+  with it. The answer says what changed line by line, and keeps the id when it can.
+- `delete_transaction`: deletes nothing itself. Financy asks you in its own window, above the screen like the switch
+  questions (`AssistantConfirm`), whether to delete the transaction it names; **Delete** deletes it with Undo in the
+  banner, **Keep** leaves it. A question no one answers goes after 15 minutes. A receipt matched to it waits again.
 - `add_payee_rule`: the rule Import's **File all like this** makes (`AppData.addPayeeRule`): `contains`, one or more
   pieces of text of at least three letters, any of which matches ignoring capitals; `category`, or `transfer` true;
   and optionally `account`. It goes ahead of the other rules and files at once what's waiting for a category that it

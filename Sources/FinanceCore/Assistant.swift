@@ -220,16 +220,16 @@ public enum AssistantTools {
             regularTools[1],
             mortgageTool,
             ["name": "list_receipts",
-             "description": "Receipts in the app: those waiting for their statement (with why, when it's their card), and the latest ones matched to a transaction. Each gives the payment method and last four digits; a matched one gives its transaction's id and account.",
+             "description": "Receipts in the app: those waiting for their statement (with why, when it's their card), and the latest ones matched to a transaction. Each gives the payment method and last four digits; a matched one gives its transaction's id and account, for get_transaction or update_transaction.",
              "inputSchema": ["type": "object", "properties": [String: Any]()],
              "annotations": ["readOnlyHint": true]],
             ["name": "remove_receipt",
-             "description": "Removes a receipt, e.g. one added by mistake. Its transaction can then be matched by a receipt again. With clear_lines, the lines this receipt gave the transaction are taken off too, leaving it under its one category; without, it keeps them. A transaction recorded from the receipt (cash) is left for the user to delete. Returns the affected transaction's id.",
+             "description": "Removes a receipt, e.g. one added by mistake. Its transaction can then be matched by a receipt again. With clear_lines, the lines this receipt gave the transaction are taken off too, leaving it under its one category; without, it keeps them. A transaction recorded from the receipt (cash) is left for the user to delete (delete_transaction). Returns the affected transaction's id.",
              "inputSchema": ["type": "object", "required": ["store", "date", "total"],
                              "properties": ["store": ["type": "string"], "date": day, "total": money,
                                             "time": ["type": "string", "description": "As list_receipts gives it, when two receipts are alike otherwise"],
                                             "clear_lines": ["type": "boolean", "description": "Also take off the lines this receipt gave its transaction. Default false."]]]]
-        ] + readingTools + actionTools + [scheduleTool, recordTool, editTool, updateMortgageTool, closeTool, payeeRuleTool,
+        ] + readingTools + actionTools + transactionTools + [scheduleTool, recordTool, editTool, updateMortgageTool, closeTool, payeeRuleTool,
                                                      categoryTool, raiseTool, budgetPlanTool, coverTool, editScheduleTool]
     }
 
@@ -259,6 +259,9 @@ public struct AssistantResult: Sendable {
     public var banner: String?
     /// For a reading tool, what the assistant was shown ("your balances"), for the note in Settings.
     public var looked: String?
+    /// A change the person has to confirm in the app before it's made (delete_transaction): the tool itself changed
+    /// nothing.
+    public var confirm: AssistantConfirm?
     public init(text: String, banner: String? = nil, looked: String? = nil) { self.text = text; self.banner = banner; self.looked = looked }
 
     /// The banner's line: "Claude marked Telus as paid.", or "An assistant marked…" when the app gave no name.
@@ -297,6 +300,10 @@ extension AppData {
 
     private mutating func runTool(_ name: String, _ args: [String: Any], today: Day, documents: BillDocuments?,
                                   forecast: AssistantForecast?, client: String?, learnRules: Bool) throws -> AssistantResult {
+        if name == "get_transaction" {
+            try requireReading()
+            return try assistantGetTransaction(args)
+        }
         if AssistantTools.reading.contains(name) {
             try requireReading()
             let f = forecast ?? assistantForecast(today: today)
@@ -324,6 +331,8 @@ extension AppData {
             case "edit_transaction": return try assistantEditTransaction(args, today: today)
             case "add_payee_rule": return try assistantAddPayeeRule(args)
             case "manage_category": return try assistantManageCategory(args, today: today)
+            case "update_transaction": return try assistantUpdateTransaction(args, today: today)
+            case "delete_transaction": return try assistantDeleteTransaction(args, client: client)
             default: return try assistantSetBalance(args, f, today: today)
             }
         }
@@ -742,7 +751,7 @@ extension AppData {
                 : clear ? "keeps its lines: they didn't come from this receipt." : "keeps its lines (clear_lines takes them off)."
             text += " A receipt can be matched to it again."
             if tx.isManual, before?.memo == "Receipt from \(s.receipt.store)" {
-                text += " It was typed in, maybe recorded from this receipt: the user can delete it in the app if it shouldn't be there."
+                text += " It was typed in, maybe recorded from this receipt: the user can delete it (delete_transaction) if it shouldn't be there."
             }
         } else {
             text += " It wasn't matched to a transaction."
