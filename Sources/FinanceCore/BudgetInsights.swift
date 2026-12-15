@@ -124,6 +124,28 @@ public struct UntilPayday: Sendable {
     public var toSavings: Cents
 }
 
+extension UntilPayday {
+    /// How many of the bills before payday the line names; the rest are counted but not named.
+    public static let billsNamed = 2
+
+    /// What goes out before payday that's already counted, for the line under Yours to spend.
+    public var alreadyCounted: String {
+        Self.alreadyCounted(bills: goingOut.map { (name: $0.name, amount: $0.amount) }, toSavings: toSavings)
+    }
+
+    /// The sentence itself: bills largest first, then savings, with "goes" and "is" when there's only one of them.
+    public static func alreadyCounted(bills: [(name: String, amount: Cents)], toSavings: Cents) -> String {
+        func dollars(_ c: Cents) -> String { Money.format(c, decimals: false) }
+        var parts = bills.prefix(billsNamed).map { "\($0.name) (\(dollars($0.amount)))" }
+        if toSavings > 0 { parts.append("the \(dollars(toSavings)) to savings") }
+        guard let last = parts.last else { return "Nothing fixed goes out before then." }
+        let list = parts.count == 1 ? last : parts.dropLast().joined(separator: ", ") + " and " + last
+        let one = parts.count == 1
+        return list.prefix(1).uppercased() + list.dropFirst()
+            + " \(one ? "goes" : "go") out before then and \(one ? "is" : "are") already counted."
+    }
+}
+
 /// Spending this month with no category, and the category its payee went under last time.
 public struct UnfiledSpending: Identifiable, Sendable {
     public var transaction: Transaction
