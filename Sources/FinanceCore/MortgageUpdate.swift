@@ -90,7 +90,10 @@ extension AppData {
         m.balance = owed
         m.balanceDate = asOf
         m.balanceKnown = known
-        m.balanceInterest = mortgageBalanceInterest(was: was, now: m)
+        // One already kept for this balance and day stays: a rate changed since doesn't change that day's interest.
+        if m.balanceInterest.map({ $0.balance != owed || $0.day != asOf }) ?? true {
+            m.balanceInterest = mortgageBalanceInterest(was: was, now: m)
+        }
         mortgage = m
         // An account that already shows it keeps the time it was set, which decides what backdated entries count.
         if let i = accounts.firstIndex(where: { $0.id == m.accountID }),

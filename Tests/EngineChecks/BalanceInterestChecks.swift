@@ -108,6 +108,14 @@ struct BalanceInterestChecks {
         d.setMortgageBalance(33, known: Day(2027, 1, 25), since: start)
         expect(d.mortgage!.balanceInterest?.owed == 0 && regular(d.mortgage!, Day(2027, 2, 1))?.interest == 0,
                "\(String(describing: d.mortgage!.balanceInterest))")
+        // $1.00 for Jan 20, then a 6% rate, then As of Jan 25, from one start: Jan 20's part-paid interest stays.
+        var part = partPaid
+        let from = MortgageBalanceStart(part.mortgage!)
+        part.setMortgageBalance(100, known: Day(2027, 1, 20), since: from)
+        let kept = part.mortgage!.balanceInterest
+        part.mortgage!.annualRate = 0.06
+        part.setMortgageBalance(100, known: Day(2027, 1, 25), since: from)
+        expect(kept != nil && part.mortgage!.balanceInterest == kept, "\(String(describing: part.mortgage!.balanceInterest))")
         var without = twoSettling
         without.setMortgageBalance(33, known: Day(2027, 1, 1))
         without.setMortgageBalance(33, known: Day(2027, 1, 25))
