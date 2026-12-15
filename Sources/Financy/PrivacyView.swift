@@ -63,6 +63,15 @@ struct PrivacyView: View {
     /// be anywhere, /tmp included, so only the file itself is shown.
     var everything: URL { store.profile == nil ? store.dataFileURL : ProfileStore.standard.root }
 
+    /// For deleting it all: the households whose file is kept in a folder picked for it, which isn't in the Finances folder.
+    var keptElsewhere: String {
+        let away = ProfileStore.standard.load().profiles.compactMap { p in p.fileFolder.map { "“\(p.name)” in \($0)" } }
+        guard !away.isEmpty else { return "" }
+        return " Some files are kept in folders you chose: " + away.joined(separator: "; ") + ". Move each folder's " +
+            "finances.json, finances.backup.json and the files named “finances (…)” to the Trash too, and the same files in " +
+            "any folder they were kept in before."
+    }
+
     // MARK: Where it's kept
 
     @ViewBuilder var kept: some View {
@@ -163,8 +172,7 @@ struct PrivacyView: View {
                  ? "Move this file to the Trash, with finances.backup.json and the Documents folder beside it, " +
                    "then empty the Trash."
                  : "Move the Finances folder to the Trash, then empty the Trash. It holds every profile, the demo included." +
-                   (store.keptIn.map { " This household's file is in “\($0.lastPathComponent)”: move finances.json and " +
-                       "finances.backup.json there to the Trash too." } ?? ""))
+                   keptElsewhere)
             PathBox(url: everything)
             Button(store.profile == nil ? "Show the file in Finder" : "Show the folder in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([everything])

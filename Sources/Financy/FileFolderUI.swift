@@ -21,8 +21,8 @@ enum FileFolderActions {
         panel.message = "Choose a folder for “\(p.name)”, like one in Google Drive. Financy copies its file there, and keeps the " +
             "one it has now, renamed, in case you need it."
         guard panel.runModal() == .OK, let folder = panel.url else { return }
-        // Changed somewhere else: the app stays, to say so.
-        guard store.saveNow() else { return }
+        // Not saved (changed somewhere else, or couldn't be written): the app stays, to say so, and nothing moves.
+        guard store.saveNow(strict: true) else { return }
         do { finish(try profiles.moveFile(p.id, to: folder), store) }
         catch FileFolderRefusal.fileAlreadyThere(let there) { offerFileThere(there, store) }
         catch { store.message = error.localizedDescription }
@@ -55,7 +55,7 @@ enum FileFolderActions {
             "phone stops changing a file this Mac no longer reads. To use it on your phone again, choose a shared folder again."
         a.addButton(withTitle: "Keep It on This Mac")
         a.addButton(withTitle: "Cancel")
-        guard a.runModal() == .alertFirstButtonReturn, store.saveNow() else { return }
+        guard a.runModal() == .alertFirstButtonReturn, store.saveNow(strict: true) else { return }
         do { finish(try profiles.moveBack(p.id), store) } catch { store.message = error.localizedDescription }
     }
 

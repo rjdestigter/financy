@@ -202,7 +202,7 @@ final class Store {
     /// System, light or dark. Stored on this Mac only.
     var appearance: Appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
         didSet {
-            UserDefaults.standard.set(appearance.rawValue, forKey: "appearance")
+            if !Store.isTestCopy { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
             appearance.apply()
         }
     }
@@ -210,7 +210,7 @@ final class Store {
     /// Picking a category for an imported transaction makes a rule for its payee (`AppData.learnRules`). On unless
     /// turned off on Import; stored on this Mac only, so the data file stays as it is.
     var learnsRules: Bool = UserDefaults.standard.object(forKey: "learnRules") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(learnsRules, forKey: "learnRules") }
+        didSet { if !Store.isTestCopy { UserDefaults.standard.set(learnsRules, forKey: "learnRules") } }
     }
 
     /// Whether the menu bar shows what's safe to spend. On unless turned off in Settings; stored on this Mac only. A
@@ -689,12 +689,14 @@ final class Store {
     /// Saves now. False when the file was changed somewhere else and was opened in place of this data, which is kept in
     /// a copy: a banner or Undo for the change would then be about data that's no longer shown.
     @discardableResult
-    func saveNow() -> Bool {
+    /// `strict`: false on any failure, for a step that reads the file from disk next (moving it), not only when it was
+    /// changed somewhere else.
+    func saveNow(strict: Bool = false) -> Bool {
         saveTask?.cancel()
         guard refusal == nil else { return true }
         do { try file.save(savedData, keepBackup: data == lastSavedData); unsaved = false; lastSavedData = data } catch {
             saveFailed(error)
-            return !(error is ChangedElsewhere)
+            return !strict && !(error is ChangedElsewhere)
         }
         return true
     }

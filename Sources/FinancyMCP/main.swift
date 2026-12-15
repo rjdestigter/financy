@@ -16,9 +16,8 @@ import FinanceCore
 // with the same setting, and FINANCES_TODAY is passed along too.
 
 let env = ProcessInfo.processInfo.environment
-/// Looked up on each call, so switching profiles in the app while this server runs follows the open one.
-nonisolated var dataURL: URL { env["FINANCES_DATA"].map { URL(fileURLWithPath: $0) } ?? ProfileStore.standard.dataURL(ProfileStore.standard.current.id) }
-/// The socket is beside where the file would be on this Mac, also when the file is kept in a folder the person picked.
+/// Looked up on each call, so switching profiles in the app while this server runs follows the open one. The socket is
+/// beside where the file would be on this Mac, also when the file is kept in a folder the person picked.
 nonisolated var socketPath: String {
     let profiles = ProfileStore.standard
     let home = env["FINANCES_DATA"].map { URL(fileURLWithPath: $0) } ?? profiles.localDataURL(profiles.current.id)
@@ -41,10 +40,10 @@ func launchApp() {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
     var args = ["-g"]
-    if env["FINANCES_DATA"] != nil {
-        // A test copy: a separate instance with the same data file and date.
-        args += ["-n", appBundle().path, "--env", "FINANCES_DATA=\(dataURL.path)"]
-        if let t = env["FINANCES_TODAY"] { args += ["--env", "FINANCES_TODAY=\(t)"] }
+    if env["FINANCES_DATA"] != nil || env["FINANCES_PROFILES"] != nil {
+        // A test copy: a separate instance with the same data file or profiles folder, and date.
+        args += ["-n", appBundle().path]
+        for k in ["FINANCES_DATA", "FINANCES_PROFILES", "FINANCES_TODAY"] { if let v = env[k] { args += ["--env", "\(k)=\(v)"] } }
     } else {
         args += [appBundle().path]
     }
