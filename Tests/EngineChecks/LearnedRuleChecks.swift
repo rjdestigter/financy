@@ -61,17 +61,21 @@ struct LearnedRuleChecks {
         let ids = Set(d.transactions.map(\.id))
         expect(d.review(ids, as: .category(groceries), learning: true).learned.rules.count == 1, "two picked at once")
         expect(d.learnRules(from: ids).isEmpty && d.payeeRules.count == 1, "learned already")
-        // A rule with the same text that only names the payee isn't doubled: it gets the category, so one rule does both.
-        let renaming = PayeeRule(contains: ["bramble books"], renameTo: "Bramble Books")
-        var e = household([renaming], [bought("BRAMBLE BOOKS")])
-        e.transactions[0].categoryID = groceries
-        expect(e.learnRules(from: [e.transactions[0].id]).rules.count == 1 && e.payeeRules.count == 1
-               && e.payeeRules[0].categoryID == groceries && e.payeeRules[0].renameTo == "Bramble Books", "\(e.payeeRules)")
-        // Not when it would then shadow a filing rule with longer words in it.
+        // A whole rule with the same text that only names the payee isn't doubled: it gets the category, so one rule does
+        // both. Being whole, it can't shadow a filing rule with longer words in it.
+        let renaming = PayeeRule(contains: ["bramble books"], renameTo: "Bramble Books", whole: true)
         let longer = PayeeRule(contains: ["bramble books cafe"], categoryID: hardware)
-        var f = household([renaming, longer], [bought("BRAMBLE BOOKS")])
+        var e = household([renaming, longer], [bought("BRAMBLE BOOKS")])
+        e.transactions[0].categoryID = groceries
+        expect(e.learnRules(from: [e.transactions[0].id]).rules.count == 1 && e.payeeRules.count == 2
+               && e.payeeRules[0].categoryID == groceries && e.payeeRules[0].renameTo == "Bramble Books"
+               && e.payeeRules[1] == longer, "\(e.payeeRules)")
+        // One that matches part of a description keeps doing only that: the learned rule is its own, and whole.
+        let part = PayeeRule(contains: ["bramble books"], renameTo: "Bramble Books")
+        var f = household([part], [bought("BRAMBLE BOOKS")])
         f.transactions[0].categoryID = groceries
-        expect(f.learnRules(from: [f.transactions[0].id]).isEmpty && f.payeeRules == [renaming, longer], "\(f.payeeRules)")
+        expect(f.learnRules(from: [f.transactions[0].id]).rules.count == 1 && f.payeeRules.count == 2 && f.payeeRules[0] == part
+               && f.payeeRules[1].isWhole && f.payeeRules[1].categoryID == groceries, "\(f.payeeRules)")
     }
 
     /// A rule the person made that files this payee wins: no rule is learned, and theirs is left as it was.
