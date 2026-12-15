@@ -134,6 +134,8 @@ struct MobileChecks {
             expect(row["canMark"] as? Bool == (Manual.canConfirm(it) && !it.comesWithPay), "\(it.name) can be marked")
         }
         expect(refused(call(s, ["call": "upcoming", "days": -1])) == "badRequest", "negative days")
+        let all = ok(call(s, ["call": "upcoming", "days": Int.max]), "upcoming for ever")
+        expect(all["through"] as? String == p.through.description, "upcoming for ever ends \(all["through"] ?? "?"), not with the forecast")
         expect(refused(call(s, ["call": "upcoming"])) == "badRequest", "no days")
     }
 
@@ -188,6 +190,9 @@ struct MobileChecks {
                "a date after today")
         expect(refused(call(s, ["call": "markPaid", "itemID": "nothing|2026-12-07"])) == "notFound", "an unknown item")
         expect(refused(call(s, ["call": "markPaid", "itemID": id, "amount": 12.5])) == "badRequest", "dollars, not cents")
+        for huge in [Int.max, Int.min, Money.cents(Money.largestDollars) + 1] {
+            expect(refused(call(s, ["call": "markPaid", "itemID": id, "amount": huge])) == "invalid", "an amount of \(huge)")
+        }
         if let interest = items(s, days: 60).first(where: { $0["source"] as? String == "interest" }) {
             expect(refused(call(s, ["call": "markPaid", "itemID": interest["id"] as? String ?? ""])) == "notAllowed", "interest")
         }
@@ -272,6 +277,11 @@ struct MobileChecks {
         expect((r["pots"] as? [Any])?.count == BudgetEngine.pots(opened, projection: p, month: today.firstOfMonth).count, "pots")
         expect(ok(call(s, ["call": "budget"]), "budget this month")["month"] as? String == "2026-12", "no month isn't this one")
         expect(refused(call(s, ["call": "budget", "month": "2026-13"])) == "badRequest", "month 13")
+        // Only this month has an "until payday": next month's next pay after today isn't in it.
+        let next = ok(call(s, ["call": "budget", "month": "2027-01"]), "next month")
+        expect(next["untilPayday"] == nil && next["month"] as? String == "2027-01", "next month has an until payday")
+        let jan = BudgetEngine.month(opened, projection: p, month: Day(2027, 1, 1))
+        expect(BudgetEngine.untilPayday(opened, projection: p, in: jan, today: today) == nil, "the engine gives January one")
         let finished = ok(call(s, ["call": "budget", "month": "2026-11"]), "last month")
         expect(((finished["pace"] as? [String: Any])?["status"] as? [String: Any])?["kind"] as? String == "finished",
                "last month isn't finished")
@@ -305,6 +315,10 @@ struct MobileChecks {
         expect(refused(call(s, bad)) == "badRequest", "an unknown kind")
         bad = spend; bad["kind"] = "transfer"
         expect(refused(call(s, bad)) == "invalid", "a transfer to nowhere")
+        bad = spend; bad["amount"] = Int.max
+        expect(refused(call(s, bad)) == "invalid", "an amount past what the app holds")
+        bad = spend; bad["date"] = today.adding(days: 1).description
+        expect(refused(call(s, bad)) == "invalid", "a date after today")
         bad = spend; bad.removeValue(forKey: "payee")
         expect(refused(call(s, bad)) == "badRequest", "no payee")
     }

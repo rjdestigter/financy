@@ -98,7 +98,8 @@ final class MobileSession: @unchecked Sendable {
     func upcoming(days: Int) throws -> UpcomingResult {
         guard days >= 0 else { throw MobileError(.badRequest, "“days” should be zero or more.") }
         let p = projection
-        let end = min(today.adding(days: days), p.through)
+        // Clamped before adding, so a huge count can't overflow the day.
+        let end = today.adding(days: min(days, today.days(until: p.through)))
         let rows = p.items.filter { $0.date <= end }.map { row($0, skipped: false) }
             + p.skipped.filter { $0.date <= end && $0.date >= today }.map { row($0, skipped: true) }
         return UpcomingResult(today: today, through: end,
@@ -195,6 +196,7 @@ final class MobileSession: @unchecked Sendable {
 
     func markPaid(_ r: MarkPaidRequest) throws -> ChangeResult {
         let it = try expected(r.itemID)
+        if let a = r.amount { try Self.withinLargest(a) }
         let marked: (expected: Manual.Entry, entry: Manual.Entry)
         do { marked = try Manual.marked(it, amount: r.amount, date: r.date, in: data, today: today) } catch {
             switch error {
@@ -231,6 +233,10 @@ final class MobileSession: @unchecked Sendable {
     func record(_ r: RecordRequest) throws -> ChangeResult {
         guard data.account(r.accountID) != nil else { throw MobileError(.notFound, "There's no account with that id.") }
         guard r.amount > 0 else { throw MobileError(.invalid, "The amount should be more than zero.") }
+        try Self.withinLargest(r.amount)
+        guard r.date <= today else {
+            throw MobileError(.invalid, "The date is after today. Something coming up belongs in Scheduled.")
+        }
         if r.kind == .transfer {
             guard let to = r.toAccountID, data.account(to) != nil else {
                 throw MobileError(.invalid, "A transfer needs the account it goes to.")
@@ -246,6 +252,13 @@ final class MobileSession: @unchecked Sendable {
         var ids: [UUID] = []
         let token = change { ids = Manual.save(e, from: nil, in: &$0) }
         return ChangeResult(undo: token, dirty: dirty, transactionIDs: ids)
+    }
+
+    /// A figure the app can hold, as the assistant's and the receipt reader's are checked.
+    private static func withinLargest(_ amount: Cents) throws {
+        guard Money.isWithinLargest(amount) else {
+            throw MobileError(.invalid, "The amount is past \(Money.format(Money.cents(Money.largestDollars), decimals: false)).")
+        }
     }
 
     func addReceipt(_ raw: Data) throws -> ChangeResult {
