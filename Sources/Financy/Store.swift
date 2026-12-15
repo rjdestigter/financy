@@ -811,8 +811,11 @@ final class Store {
         var copy = data, notes: [String] = [], last: ImportOutcome?, imported: [DownloadsFolder.Seen] = []
         for f in ready {
             guard let raw = try? Data(contentsOf: f.url), raw.count <= DownloadsFolder.largestFile,
-                  let text = BankFormats.text(from: raw),
-                  let taken = copy.importFromDownloads(text, fileName: f.url.lastPathComponent, today: today) else { continue }
+                  let text = BankFormats.text(from: raw) else { continue }
+            guard let taken = copy.importFromDownloads(text, fileName: f.url.lastPathComponent, today: today) else {
+                if copy.downloadMatch(text) != nil { downloadsWatch.alreadyHere(f) }
+                continue
+            }
             notes.append(Store.note(fileName: f.url.lastPathComponent, taken))
             last = taken.outcome
             imported.append(f)

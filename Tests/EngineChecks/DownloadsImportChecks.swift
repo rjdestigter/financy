@@ -46,7 +46,10 @@ struct DownloadsImportChecks {
         var names: [String] = []
         for f in watch.ready(DownloadsFolder(url: dir).files() ?? [], now: start.addingTimeInterval(after)) {
             guard let raw = try? Data(contentsOf: f.url), let text = BankFormats.text(from: raw) else { continue }
-            guard data.importFromDownloads(text, fileName: f.url.lastPathComponent, today: today) != nil else { continue }
+            guard data.importFromDownloads(text, fileName: f.url.lastPathComponent, today: today) != nil else {
+                if data.downloadMatch(text) != nil { watch.alreadyHere(f) }
+                continue
+            }
             names.append(f.url.lastPathComponent)
         }
         return names
@@ -89,6 +92,12 @@ struct DownloadsImportChecks {
         expect(look(&watch, dir, at: 30, into: &data).isEmpty, "a re-saved file adds nothing")
         expect(data.transactions == once.transactions && data.imports == once.imports, "\(data.imports.count) imports")
 
+        // Undone, the statement and its copies stay out after a restart: none of them brings the rows back.
+        watch.undo([])
+        data = before
+        var restarted = DownloadsWatch(undone: watch.undone)
+        expect(look(&restarted, dir, at: 40, into: &data).isEmpty && look(&restarted, dir, at: 50, into: &data).isEmpty)
+        expect(data == before, "\(data.transactions.count - before.transactions.count) rows came back")
     }
 
     /// A file that matches no account, or matches only by a guess, is left alone, and nothing in the household

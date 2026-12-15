@@ -74,8 +74,14 @@ public struct DownloadsWatch: Sendable {
 
     public init(undone: Set<String> = []) { self.undone = undone }
 
-    /// Marks these files' import undone, so they aren't taken again unless saved again.
-    public mutating func undo(_ files: [DownloadsFolder.Seen]) { undone.formUnion(files.map(\.key)) }
+    /// Files that matched but whose rows were all here already: copies of a statement, undone along with it.
+    private var copies: Set<DownloadsFolder.Seen> = []
+
+    /// Marks a file that matched an account but added nothing, its rows being here already.
+    public mutating func alreadyHere(_ file: DownloadsFolder.Seen) { copies.insert(file) }
+
+    /// Marks these files' import undone, with every copy of what's here, so none is taken again unless saved again.
+    public mutating func undo(_ files: [DownloadsFolder.Seen]) { undone.formUnion((files + copies).map(\.key)) }
 
     /// The files of this look, at `now`, that are ready, and marks them taken.
     public mutating func ready(_ files: [DownloadsFolder.Seen], now: Date) -> [DownloadsFolder.Seen] {
@@ -83,6 +89,7 @@ public struct DownloadsWatch: Sendable {
         // Files gone from the folder, or saved again, are forgotten as they were.
         firstSeen = firstSeen.filter { here.contains($0.key) }
         taken.formIntersection(here)
+        copies.formIntersection(here)
         undone.formIntersection(files.map(\.key))
         for f in files where firstSeen[f] == nil { firstSeen[f] = now }
         let out = files.filter { f in
