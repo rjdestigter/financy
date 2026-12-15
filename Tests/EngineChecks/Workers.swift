@@ -28,6 +28,8 @@ enum Workers {
     /// that takes its checks by creating a file per check there.
     static let roleKey = "ENGINE_CHECKS_WORKER"
     static let countKey = "ENGINE_CHECKS_COUNT"
+    /// The process id of the run that started a worker: a worker whose run is gone takes no more checks.
+    static let parentKey = "ENGINE_CHECKS_PARENT"
     /// Set on a copy that only takes a slot in the pool in this folder, says "held" and waits to be killed, for
     /// WorkerSlotChecks.
     static let holdKey = "ENGINE_CHECKS_HOLD_SLOT"
@@ -46,6 +48,8 @@ enum Workers {
         case nil: return jobs > 1 ? .parent : .single
         }
     }()
+    /// In a worker: the process id of its run, from parentKey.
+    nonisolated(unsafe) static let parent = ProcessInfo.processInfo.environment[parentKey].flatMap(Int32.init)
     /// The place of the current check among those CHECKS lets through, counted the same way in every process.
     nonisolated(unsafe) static var index = -1
 
@@ -71,6 +75,8 @@ enum Workers {
             if case .single = role { return true }
             return false
         case let .worker(folder, count):
+            // Its run was killed, and with it the slot this worker ran in: nobody will read the rest.
+            if let parent, getppid() != parent { exit(0) }
             let fd = open("\(folder)/\(index).taken", O_CREAT | O_EXCL | O_WRONLY, 0o644)
             guard fd >= 0 else {
                 if index >= count - 1 { exit(0) }
@@ -115,7 +121,7 @@ enum Workers {
             let log = folder.appendingPathComponent("worker-\(workers.count).log")
             FileManager.default.createFile(atPath: log.path, contents: nil)
             let handle = try! FileHandle(forWritingTo: log)
-            let p = copy([roleKey: folder.path, countKey: "\(names.count)"])
+            let p = copy([roleKey: folder.path, countKey: "\(names.count)", parentKey: "\(getpid())"])
             p.standardOutput = handle
             p.standardError = handle
             try! p.run()
