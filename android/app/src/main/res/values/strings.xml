@@ -23,4 +23,29 @@
     <string name="copy_saved">The copy is saved.</string>
     <string name="cant_reach_file">Financy can\'t reach this file. Check you\'re online, or open it again.</string>
     <string name="engine_broken">Something went wrong inside Financy. Close it and try again.</string>
+    <!-- Coming up (#429): the Mac's words for the same screen and its banner. -->
+    <string name="coming_up_subtitle">The next two weeks, across all accounts</string>
+    <string name="coming_up_nothing">Nothing scheduled in the next two weeks.</string>
+    <string name="upcoming_today">Today</string>
+    <string name="upcoming_tomorrow">Tomorrow</string>
+    <string name="upcoming_yesterday">Yesterday</string>
+    <string name="upcoming_on_day">on %1$s</string>
+    <string name="upcoming_estimate">Estimate</string>
+    <string name="upcoming_late">Expected %1$s, not marked or in your statements yet</string>
+    <string name="upcoming_skipped">Skipped</string>
+    <string name="upcoming_amount_in">%1$s coming in</string>
+    <string name="upcoming_amount_out">%1$s going out</string>
+    <string name="upcoming_verb_paid">paid</string>
+    <string name="upcoming_mark_as">Mark as %1$s</string>
+    <string name="upcoming_mark_as_spoken">Mark %1$s as %2$s</string>
+    <string name="upcoming_skip_one">Skip this one</string>
+    <string name="upcoming_skip_one_spoken">Skip this one: %1$s</string>
+    <string name="upcoming_dont_skip">Don\'t skip</string>
+    <string name="upcoming_dont_skip_spoken">Don\'t skip %1$s</string>
+    <string name="upcoming_undo">Undo</string>
+    <string name="upcoming_from_account">from %1$s</string>
+    <string name="upcoming_into_account">into %1$s</string>
+    <string name="upcoming_marked_one">Marked %1$s as %2$s: %3$s %4$s %5$s.</string>
+    <string name="upcoming_skipped_one">Skipped %1$s on %2$s.</string>
+    <string name="upcoming_unskipped_one">%1$s is back on %2$s.</string>
 </resources>

@@ -131,7 +131,7 @@ private fun HouseholdScreen(household: Household, onClose: () -> Unit, notice: @
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             notice()
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (tab == Tab.ComingUp) ComingUpScreen(household) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     stringResource(tab.empty),
                     style = MaterialTheme.typography.bodyLarge,
