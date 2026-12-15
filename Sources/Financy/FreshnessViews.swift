@@ -196,6 +196,10 @@ struct DownloadPageField: View {
                 }
             }))
         }
+        // Changed elsewhere (the sheet): show the saved page, but leave typed text that only differs by normalizing.
+        .onChange(of: account.downloadPage) { _, saved in
+            if Account.downloadURL(from: text)?.absoluteString != saved { text = saved ?? "" }
+        }
     }
 
     /// What's wrong with the typed page, or nil when it will be kept.
