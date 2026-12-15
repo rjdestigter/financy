@@ -70,6 +70,13 @@ public struct ImportRecord: Codable, Hashable, Sendable, Identifiable {
     public var replacedManual: Int?
     /// Waiting receipts this file's transactions matched.
     public var receiptsMatched: Int? = nil
+    /// The accounts the file touched, so a renamed account keeps its history; nil in imports saved before it was kept.
+    public var accountIDs: [UUID]? = nil
+
+    /// Whether this import touched `account`: by id when it was recorded, otherwise by the name it had then.
+    public func covers(_ account: Account) -> Bool {
+        accountIDs.map { $0.contains(account.id) } ?? accountNames.contains(account.name)
+    }
 
     public init(id: UUID = UUID(), date: Date = Date(), fileName: String, accountNames: [String] = [], added: Int = 0,
                 duplicates: Int = 0, matched: Int = 0, needsReview: Int = 0, firstDay: Day? = nil, lastDay: Day? = nil,
