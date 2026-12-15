@@ -265,14 +265,13 @@ final class Store {
         self.today = today
         var loaded: AppData
         var refusal: DataFileRefusal?
-        if file.exists {
-            do { loaded = try file.load() }
-            catch {
-                // Nothing of it is shown or kept: the app says why and saves nothing (`RefusedFileView`).
-                loaded = Store.startingData(profile, today: today)
-                refusal = error as? DataFileRefusal ?? .unreadable(detail: error.localizedDescription)
-            }
-        } else {
+        // Read even when there's no file, so a file made somewhere else before the first save isn't saved over.
+        do { loaded = try file.load() } catch let refused as DataFileRefusal {
+            // Nothing of it is shown or kept: the app says why and saves nothing (`RefusedFileView`).
+            loaded = Store.startingData(profile, today: today)
+            refusal = refused
+        } catch {
+            // No file (`load` refuses any file that's there and can't be read).
             loaded = Store.startingData(profile, today: today)
             // Someone's first time in this profile: it's set up from their statements before anything else.
             // (A test copy can go straight in with FINANCES_SETUP=skip.)
@@ -577,6 +576,7 @@ final class Store {
             data = loaded
             openingFile = false
             undoAction = nil; lastChange = nil; assistantRun = nil; settingsPlanRun = nil
+            retirementTrial = nil; trialBefore = [:]
             if migrated { saveNow() }
         } catch let refused as DataFileRefusal {
             refusal = refused
@@ -597,8 +597,10 @@ final class Store {
         }
     }
 
+    /// Not while something is being edited in a sheet or dialog: what's typed there was started on the data shown.
     private func openFileIfChanged() {
-        guard !unsaved, refusal == nil, file.changedElsewhere else { return }
+        let editing = entry != nil || NSApp.modalWindow != nil || NSApp.windows.contains { $0.attachedSheet != nil }
+        guard !unsaved, !editing, refusal == nil, file.changedElsewhere else { return }
         openFile()
     }
     static let fileCheckSeconds: TimeInterval = 5
