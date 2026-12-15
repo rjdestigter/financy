@@ -365,7 +365,9 @@ public enum Importer {
                 }
             }
         }
-        record.accountNames = touched.compactMap { data.account($0)?.name }.sorted()
+        let recorded = touched.compactMap { data.account($0) }
+        record.accountNames = recorded.map(\.name).sorted()
+        record.accountIDs = recorded.map(\.id).sorted { $0.uuidString < $1.uuidString }
         if record.added == 0 && record.duplicates == 0 && !unknown.isEmpty {
             record.problem = "No account matched. Set an import key on the account (e.g. “cheq-0” or the card's last 4 digits)."
         }
