@@ -597,9 +597,11 @@ final class Store {
         }
     }
 
-    /// Not while something is being edited in a sheet or dialog: what's typed there was started on the data shown.
+    /// Not while something is being edited in a sheet, a dialog or a text field: what's typed there was started on the
+    /// data shown, and a field puts its text back when it's left.
     private func openFileIfChanged() {
         let editing = entry != nil || NSApp.modalWindow != nil || NSApp.windows.contains { $0.attachedSheet != nil }
+            || NSApp.keyWindow?.firstResponder is NSText
         guard !unsaved, !editing, refusal == nil, file.changedElsewhere else { return }
         openFile()
     }
