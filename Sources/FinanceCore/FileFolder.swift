@@ -25,6 +25,8 @@ public enum FileFolderRefusal: Error, Equatable, Sendable, LocalizedError {
     /// The folder has a backup file but no data file: it isn't saved over, and this household's backup isn't parted
     /// from its file.
     case backupAlreadyThere(URL)
+    /// The file's backup is there but couldn't be read: moving without it would part the household from it.
+    case backupUnreadable(URL)
     /// The file was saved somewhere else (a phone, say) while it was being copied: the copies were taken away.
     case changedWhileMoving(URL)
 
@@ -43,6 +45,7 @@ public enum FileFolderRefusal: Error, Equatable, Sendable, LocalizedError {
         case .backupAlreadyThere(let u):
             "There's already a \(u.lastPathComponent) in \(u.deletingLastPathComponent().path). Financy won't save over it: move it "
                 + "away or pick another folder."
+        case .backupUnreadable(let u): "Financy couldn't read \(u.path), so nothing moved."
         case .changedWhileMoving(let u):
             "\(u.lastPathComponent) was changed somewhere else while Financy was copying it, so nothing moved. Try again."
         }
@@ -139,7 +142,9 @@ extension ProfileStore {
         if here == ProfileStore.key(self.folder(id)) { throw FileFolderRefusal.ownFolder }
         for p in load().profiles where p.id != id {
             let theirs = [dataURL(p.id).deletingLastPathComponent(), self.folder(p.id)].map(ProfileStore.key)
-            if theirs.contains(here) { throw FileFolderRefusal.usedByAnother(name: p.name) }
+            // Inside another removable profile's own folder too: deleting that profile would take this file with it.
+            let inside = !p.isDefault && here.hasPrefix(ProfileStore.key(self.folder(p.id)) + "/")
+            if theirs.contains(here) || inside { throw FileFolderRefusal.usedByAnother(name: p.name) }
         }
     }
 
@@ -163,10 +168,11 @@ extension ProfileStore {
         do { _ = try DataFile.decode(bytes) } catch { throw FileFolderRefusal.unreadable(error) }
         let backupTo = DataFile(url: to).backupURL
         if withBackup, fm.fileExists(atPath: backupTo.path) { throw FileFolderRefusal.backupAlreadyThere(backupTo) }
+        let backup = DataFile(url: from).backupURL
+        let saved: Data? = withBackup && fm.fileExists(atPath: backup.path) ? try? Data(contentsOf: backup) : nil
+        if withBackup, fm.fileExists(atPath: backup.path), saved == nil { throw FileFolderRefusal.backupUnreadable(backup) }
         try ProfileStore.make(to, bytes)
-        guard withBackup, let saved = try? Data(contentsOf: DataFile(url: from).backupURL) else {
-            return Copied(from: from, source: bytes, made: [to])
-        }
+        guard let saved else { return Copied(from: from, source: bytes, made: [to]) }
         do { try ProfileStore.make(backupTo, saved) } catch {
             try? fm.removeItem(at: to)
             throw error
@@ -192,7 +198,10 @@ extension ProfileStore {
             throw FileFolderRefusal.changedWhileMoving(copied.from)
         }
         var list = load()
-        guard let i = list.profiles.firstIndex(where: { $0.id == id }) else { throw FileFolderRefusal.noFile(localDataURL(id)) }
+        guard let i = list.profiles.firstIndex(where: { $0.id == id }) else {
+            copied.takeAway()
+            throw FileFolderRefusal.noFile(localDataURL(id))
+        }
         list.profiles[i].fileFolder = folder?.standardizedFileURL.path
         do { try save(list) } catch {
             copied.takeAway()
