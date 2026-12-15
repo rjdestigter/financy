@@ -259,6 +259,8 @@ final class Store {
     @ObservationIgnored private var socket: Int32?
     /// Inbox files that couldn't be moved out after importing, so they aren't imported again.
     @ObservationIgnored private var inboxHandled: Set<String> = []
+    /// The Downloads files looked at while `importFromDownloads` is on.
+    @ObservationIgnored private var downloadsWatch = DownloadsWatch()
     @ObservationIgnored var documents: BillDocuments { BillDocuments(dataFile: file.url) }
     @ObservationIgnored private var saveTask: Task<Void, Never>?
 
@@ -338,6 +340,7 @@ final class Store {
         autoRecordDue()
         // Files wait in the Inbox folder until the app opens a file it can read.
         startInbox()
+        startDownloads()
         // Wealthsimple balances and activity, if you're signed in and it's been a while. Not for test copies.
         if Store.testFile == nil { Task { await wealthsimple.syncIfDue(self) } }
         // Record items when a new day starts, or when the Mac wakes on a later day.
@@ -651,9 +654,14 @@ final class Store {
     private func importStatementText(_ text: String, fileName: String, positiveIsMoneyIn: Bool? = nil) throws -> String {
         var copy = data
         let taken = try copy.importStatement(text, fileName: fileName, today: today, positiveIsMoneyIn: positiveIsMoneyIn)
-        let outcome = taken.outcome, made = taken.made
         data = copy
-        lastImport = outcome
+        lastImport = taken.outcome
+        return Store.note(fileName: fileName, taken)
+    }
+
+    /// What a bank file's import did, as the banner says it.
+    static func note(fileName: String, _ taken: StatementImport) -> String {
+        let outcome = taken.outcome, made = taken.made
         var s = "\(fileName) (\(taken.format)): \(outcome.record.added) added"
         if !taken.into.isEmpty { s += " to \(taken.into.joined(separator: " and "))" }
         if !made.isEmpty { s += ", in the new account\(made.count == 1 ? "" : "s") \(made.joined(separator: " and "))" }
@@ -697,6 +705,48 @@ final class Store {
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.importInbox() }
         }
+    }
+
+    /// Looks at the Downloads folder now, when the app comes to the front, and every few seconds while it's open.
+    func startDownloads() {
+        importDownloads()
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.importDownloads() }
+        }
+        Timer.scheduledTimer(withTimeInterval: Store.downloadsInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.importDownloads() }
+        }
+    }
+
+    static let downloadsInterval: TimeInterval = 5
+
+    /// Imports the Downloads files that match an account (`DownloadsFolder`), leaving every file where it is. One banner
+    /// for all of them, with Undo. With the setting off the folder isn't looked at, and a test copy never looks at the
+    /// real Downloads.
+    func importDownloads() {
+        let real = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        guard refusal == nil, !settingUp,
+              let folder = DownloadsFolder.watched(data.settings, testCopy: Store.testFile != nil,
+                                                   environment: ProcessInfo.processInfo.environment, downloads: real) else {
+            downloadsWatch = DownloadsWatch()
+            return
+        }
+        let ready = downloadsWatch.ready(folder.files())
+        guard !ready.isEmpty else { return }
+        let before = data
+        var copy = data, notes: [String] = [], last: ImportOutcome?
+        for f in ready {
+            guard let raw = try? Data(contentsOf: f.url), raw.count <= DownloadsFolder.largestFile,
+                  let text = BankFormats.text(from: raw),
+                  let taken = copy.importFromDownloads(text, fileName: f.url.lastPathComponent, today: today) else { continue }
+            notes.append(Store.note(fileName: f.url.lastPathComponent, taken))
+            last = taken.outcome
+        }
+        guard !notes.isEmpty else { return }
+        data = copy
+        lastImport = last
+        saveNow()
+        notify("From Downloads: " + notes.joined(separator: "\n"), undoingTo: before)
     }
 
     /// Imports what's waiting in the inbox, moving each file to Done or Failed with a note. One banner for all of

@@ -1,0 +1,186 @@
+import Foundation
+import FinanceCore
+
+/// Bank files imported from the Downloads folder on their own (#374): only a file that matches an account goes in,
+/// once, all or nothing; with the setting off nothing is watched, and a test copy never watches the real Downloads.
+/// Each folder here is a temporary one of made-up files. Every payee, number and amount is made up.
+struct DownloadsImportChecks {
+    let today = AppStates.today
+
+    /// A card statement for the demo's Rewards Visa, whose import key is its last four digits.
+    func visaOFX(last4: String = "4510", rows: [(String, String, String)] = [("20261205", "-23.40", "MADE-UP BAKERY"),
+                                                                            ("20261206", "-61.15", "MADE-UP HARDWARE")]) -> String {
+        let trns = rows.enumerated().map { i, r in
+            "<STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>\(r.0)</DTPOSTED><TRNAMT>\(r.1)</TRNAMT><FITID>DL-\(last4)-\(i)</FITID>"
+                + "<NAME>\(r.2)</NAME></STMTTRN>"
+        }.joined(separator: "\n")
+        return """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <?OFX OFXHEADER="200" VERSION="211" SECURITY="NONE" OLDFILEUID="NONE" NEWFILEUID="NONE"?>
+        <OFX><CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS><CURDEF>CAD</CURDEF>
+        <CCACCTFROM><ACCTID>45000000000\(last4)</ACCTID></CCACCTFROM>
+        <BANKTRANLIST>
+        \(trns)
+        </BANKTRANLIST>
+        </CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>
+        """
+    }
+
+    func folder(_ name: String) -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("downloads-\(name)-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    func write(_ text: String, _ name: String, in dir: URL) -> URL {
+        let u = dir.appendingPathComponent(name)
+        try? Data(text.utf8).write(to: u)
+        return u
+    }
+
+    /// One look at the folder: imports what's ready as the app does (`Store.importDownloads`), and returns the names
+    /// imported.
+    func look(_ watch: inout DownloadsWatch, _ dir: URL, into data: inout AppData) -> [String] {
+        var names: [String] = []
+        for f in watch.ready(DownloadsFolder(url: dir).files()) {
+            guard let raw = try? Data(contentsOf: f.url), let text = BankFormats.text(from: raw),
+                  data.importFromDownloads(text, fileName: f.url.lastPathComponent, today: today) != nil else { continue }
+            names.append(f.url.lastPathComponent)
+        }
+        return names
+    }
+
+    /// A matching file is imported once: on the second look that finds it unchanged, with its line under Recent
+    /// imports, and its amounts added to the card and nothing else. Saved again, it adds nothing.
+    func matchingFileImportedOnce() {
+        var data = Demo.make(today: today)
+        guard let visa = data.accounts.first(where: { $0.importKey == "4510" }) else { return expect(false, "no Visa") }
+        let dir = folder("once")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = write(visaOFX(), "statement.ofx", in: dir)
+        let bytes = try? Data(contentsOf: file)
+        let before = data
+        var watch = DownloadsWatch()
+
+        expect(look(&watch, dir, into: &data).isEmpty, "the first look waits for the file to stay put")
+        expect(look(&watch, dir, into: &data) == ["statement.ofx"])
+        let added = data.transactions.filter { t in !before.transactions.contains { $0.id == t.id } }
+        expect(added.count == 2 && added.allSatisfy { $0.accountID == visa.id }, "\(added.map(\.payee))")
+        expect(added.map(\.amount).sorted() == [-6_115, -2_340], "\(added.map(\.amount))")
+        // Money is conserved: the transactions grew by exactly the file's amounts.
+        let sum: (AppData) -> Cents = { $0.transactions.reduce(0) { $0 + $1.amount } }
+        expect(sum(data) - sum(before) == -8_455, "\(sum(data) - sum(before))")
+        expect(data.imports.count == before.imports.count + 1 && data.imports[0].fileName == "statement.ofx"
+               && data.imports[0].added == 2 && data.imports[0].accountIDs == [visa.id], "\(data.imports.first.map { "\($0)" } ?? "")")
+        expect(data.accounts.map(\.id) == before.accounts.map(\.id), "no account made")
+
+        // Looked at again, it isn't taken twice; and the file is where it was, as it was.
+        let once = data
+        expect(look(&watch, dir, into: &data).isEmpty && data.transactions == once.transactions && data.imports == once.imports)
+        expect(FileManager.default.fileExists(atPath: file.path) && (try? Data(contentsOf: file)) == bytes, "the file is left as it is")
+
+        // The same statement saved again, under another name too: its rows are here, so nothing is added or listed.
+        _ = write(visaOFX(), "statement (1).ofx", in: dir)
+        try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: file.path)
+        _ = look(&watch, dir, into: &data)
+        expect(look(&watch, dir, into: &data).isEmpty, "a re-saved file adds nothing")
+        expect(data.transactions == once.transactions && data.imports == once.imports, "\(data.imports.count) imports")
+    }
+
+    /// A file that matches no account, or matches only by a guess, is left alone, and nothing in the household
+    /// changes. So is a file with rows for an account that's here and one that isn't: never half-imported.
+    func nonMatchingFileLeftAlone() {
+        let d = Demo.make(today: today)
+        let unknownCard = visaOFX(last4: "9999")
+        // Headings no reader knows: a drop on the window works out the columns and makes an account for it.
+        let otherBank = "Date,Description,Withdrawals,Deposits,Balance\n2026-12-01,MADE-UP RENT,1650.00,,1830.12\n"
+        // No headings and no account column: a drop places it in the account it's most like.
+        let unnamed = "2026-12-04,MADE-UP COFFEE,12.00,\n2026-12-05,MADE-UP BOOKS,18.40,\n"
+        // One row for the demo's chequing, one for an account that isn't here.
+        let mixed = "\"FullAccount\",Date,\"Description\",\"ChequeNumber\",\"DebitAmount\",\"CreditAmount\",\"Balance\"\n"
+            + "\"chq-4821\",12/05/2026,\"MADE-UP GROCER\",,45.10,,\n\"zzz-0000\",12/05/2026,\"MADE-UP CAFE\",,4.50,,\n"
+        for (name, text) in [("unknown card", unknownCard), ("other bank", otherBank), ("unnamed", unnamed), ("mixed", mixed),
+                             ("not a statement", "Just some notes.\n"), ("empty", "")] {
+            var data = d
+            expect(data.downloadMatch(text) == nil, name)
+            expect(data.importFromDownloads(text, fileName: "\(name).csv", today: today) == nil, name)
+            expect(data == d, "\(name): nothing changes")
+        }
+        // The folder's other files are never read: subfolders, hidden files, downloads still in progress, other kinds,
+        // and files too big.
+        let dir = folder("alone")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let sub = dir.appendingPathComponent("Bank", isDirectory: true)
+        try? FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        _ = write(visaOFX(), "statement.ofx", in: sub)
+        _ = write(visaOFX(), ".statement.ofx", in: dir)
+        _ = write(visaOFX(), "statement.ofx.crdownload", in: dir)
+        _ = write(visaOFX(), "statement.pdf", in: dir)
+        _ = write(String(repeating: "x", count: DownloadsFolder.largestFile + 1), "huge.csv", in: dir)
+        let kept = write(unknownCard, "Other.QFX", in: dir)
+        expect(DownloadsFolder(url: dir).files().map(\.url.lastPathComponent) == ["Other.QFX"],
+               "\(DownloadsFolder(url: dir).files().map(\.url.lastPathComponent))")
+        var data = d, watch = DownloadsWatch()
+        expect(look(&watch, dir, into: &data).isEmpty && look(&watch, dir, into: &data).isEmpty && data == d)
+        expect(FileManager.default.fileExists(atPath: kept.path), "left where it is")
+    }
+
+    /// With the setting off nothing is watched. A test copy watches only the folder its environment names, never the
+    /// real Downloads; the app itself watches Downloads only while the setting is on.
+    func settingOffWatchesNothing() {
+        let real = URL(fileURLWithPath: "/Users/made-up/Downloads", isDirectory: true)
+        let test = ["FINANCES_DOWNLOADS": "/tmp/made-up-downloads"]
+        var off = Settings()
+        expect(off.importFromDownloads == nil, "off by default")
+        expect(DownloadsFolder.watched(off, testCopy: false, environment: [:], downloads: real) == nil)
+        expect(DownloadsFolder.watched(off, testCopy: true, environment: test, downloads: real) == nil)
+        off.importFromDownloads = false
+        expect(DownloadsFolder.watched(off, testCopy: false, environment: [:], downloads: real) == nil)
+
+        var on = Settings()
+        on.importFromDownloads = true
+        expect(DownloadsFolder.watched(on, testCopy: false, environment: [:], downloads: real)?.url == real)
+        expect(DownloadsFolder.watched(on, testCopy: true, environment: [:], downloads: real) == nil, "a test copy never watches Downloads")
+        expect(DownloadsFolder.watched(on, testCopy: true, environment: ["FINANCES_DOWNLOADS": ""], downloads: real) == nil)
+        expect(DownloadsFolder.watched(on, testCopy: true, environment: test, downloads: real)?.url.path == "/tmp/made-up-downloads")
+    }
+
+    /// A file written before the setting reads with it off, and a file with it off is saved as before, without the key.
+    func oldFileReadsAsNow() {
+        let d = Demo.make(today: today)
+        do {
+            let text = String(decoding: try JSONEncoder().encode(d), as: UTF8.self)
+            expect(!text.contains("importFromDownloads"), "saved as before while off")
+            let back = try JSONDecoder().decode(AppData.self, from: Data(text.utf8))
+            expect(back.settings.importFromDownloads == nil && back.settings == d.settings)
+        } catch { expect(false, "\(error)") }
+    }
+
+    /// The setting survives a save and reload of the data file, under its own name.
+    func survivesSaveAndReload() {
+        var d = Demo.make(today: today)
+        d.settings.importFromDownloads = true
+        let dir = folder("file")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = DataFile(url: dir.appendingPathComponent("finances.json"))
+        do {
+            try file.save(d)
+            let text = try String(contentsOf: dir.appendingPathComponent("finances.json"), encoding: .utf8)
+            expect(text.contains("\"importFromDownloads\" : true"), "kept under its own name")
+            let back = try file.load()
+            expect(back.settings.importFromDownloads == true && back.settings == d.settings)
+        } catch { expect(false, "\(error)") }
+    }
+}
+
+extension DownloadsImportChecks: CheckList {
+    static var checks: [Check] {
+        [
+            ("matchingFileImportedOnce", { DownloadsImportChecks().matchingFileImportedOnce() }),
+            ("nonMatchingFileLeftAlone", { DownloadsImportChecks().nonMatchingFileLeftAlone() }),
+            ("settingOffWatchesNothing", { DownloadsImportChecks().settingOffWatchesNothing() }),
+            ("oldFileReadsAsNow", { DownloadsImportChecks().oldFileReadsAsNow() }),
+            ("survivesSaveAndReload", { DownloadsImportChecks().survivesSaveAndReload() }),
+        ]
+    }
+}
