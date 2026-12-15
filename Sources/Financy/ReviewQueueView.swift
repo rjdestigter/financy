@@ -183,11 +183,11 @@ struct ReviewQueueView: View {
         switch press.key {
         case .downArrow: c.apply(shift ? .extendDown : .down, in: rows)
         case .upArrow: c.apply(shift ? .extendUp : .up, in: rows)
-        case .return: openPicker()
+        case .return: choose(targets(c, rows))
         default:
             guard !command else { return .ignored }
             switch press.characters.lowercased() {
-            case "c": openPicker()
+            case "c": choose(targets(c, rows))
             case "r": review(targets(c, rows), as: .leaveAsIs)
             case "s": review(targets(c, rows), as: .splitWithReceipt)
             default: return .ignored
@@ -295,6 +295,15 @@ struct ReviewQueueView: View {
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 8).fill(Palette.side))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.line))
+    }
+
+    /// C or Return: the category picker, or the sheet for a rule-filed split on its own, whose lines carry its categories.
+    func choose(_ ids: Set<UUID>) {
+        if ids.count == 1, let t = store.data.transactions.first(where: { ids.contains($0.id) }), t.isFiledByRuleToReview, t.isSplit {
+            store.edit(t.id)
+        } else {
+            openPicker()
+        }
     }
 
     func openPicker() {

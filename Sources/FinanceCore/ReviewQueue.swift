@@ -13,6 +13,8 @@ public enum ReviewChoice: Sendable, Equatable {
     /// Split by the receipt that fits it (`receiptToSplit`), each line under its own category. It stays waiting when
     /// none of the receipt's lines has a category; one without a receipt is left alone.
     case splitWithReceipt
+
+    var isCategory: Bool { if case .category = self { true } else { false } }
 }
 
 public enum ReviewQueue {
@@ -85,6 +87,8 @@ extension AppData {
         }
         var count = 0
         for i in transactions.indices where transactions[i].isToReview && ids.contains(transactions[i].id) {
+            // A rule-filed split's categories are on its lines, which a category picked here wouldn't change.
+            if transactions[i].isFiledByRuleToReview, transactions[i].isSplit, choice == .transfer || choice.isCategory { continue }
             switch choice {
             case .category(let id): transactions[i].categoryID = id; transactions[i].isTransfer = false
             case .transfer: transactions[i].categoryID = nil; transactions[i].isTransfer = true

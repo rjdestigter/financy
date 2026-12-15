@@ -93,6 +93,36 @@ struct ReviewedStateChecks {
                "your split stays yours: \(f.transactions)")
     }
 
+    /// A rule-filed row a receipt split keeps its lines: a category picked in the queue passes it over, leaving it as is
+    /// takes it off.
+    func ruleFiledSplitKeepsItsLines() {
+        var d = imported()
+        guard let k = d.transactions.firstIndex(where: { $0.payee == "MAPLE GROCER 12" }) else { return expect(false, "imported") }
+        let lines = [LineItem(name: "Bread", amount: 1_560, categoryID: groceries.id),
+                     LineItem(name: "Cake", amount: 3_000, categoryID: dining.id)]
+        d.transactions[k].lines = lines
+        let id = d.transactions[k].id
+        expect(d.review([id], as: .category(dining.id)) == 0 && d.transactions[k].isFiledByRuleToReview, "passed over")
+        expect(d.review([id], as: .leaveAsIs) == 1 && d.transactions[k].lines == lines && d.filedByRulesToReview == 0, "kept")
+    }
+
+    /// The other side of a scheduled transfer, filed by a payee rule as it comes in, was settled when it was scheduled,
+    /// so it isn't asked about.
+    func scheduledTransferOtherSideStaysReviewed() {
+        let savings = Account(name: "Savings", kind: .savings, balance: 100_000, balanceDate: Day(2026, 12, 1), importKey: "SAV-1")
+        let move = RecurringRule(name: "To savings", direction: .transfer, amount: .fixed(20_000),
+                                 schedule: Schedule(.monthly(.day(5)), start: Day(2026, 1, 1)), accountID: chequing.id,
+                                 toAccountID: savings.id)
+        var d = AppData(accounts: [chequing, savings], categories: [groceries, dining], rules: [move],
+                        payeeRules: [PayeeRule(contains: ["transfer"], isTransfer: true)])
+        let rows = [ParsedRow(accountText: "CHQ-1", date: Day(2026, 12, 5), description: "TRANSFER TO SAV", amount: -20_000, index: 0),
+                    ParsedRow(accountText: "SAV-1", date: Day(2026, 12, 5), description: "TRANSFER FROM CHQ", amount: 20_000, index: 1)]
+        _ = Importer.apply(rows, fileName: "december.csv", to: &d, today: today)
+        let paid = d.transactions.first { $0.accountID == chequing.id }, other = d.transactions.first { $0.accountID == savings.id }
+        expect(paid?.ruleID == move.id && other?.isTransfer == true, "\(d.transactions)")
+        expect(d.toReviewCount == 0, "\(d.toReview)")
+    }
+
     /// A file written before the field reads as it did, with nothing new on the queue, and writes nothing for it; a
     /// reviewed row writes nothing either, so an older app sees the same file.
     func olderFileHasEmptyQueue() {
@@ -140,6 +170,8 @@ extension ReviewedStateChecks: CheckList {
             ("reviewingKeepsOrChanges", { ReviewedStateChecks().reviewingKeepsOrChanges() }),
             ("otherEditsMarkItReviewed", { try ReviewedStateChecks().otherEditsMarkItReviewed() }),
             ("typedInFilingStaysReviewed", { ReviewedStateChecks().typedInFilingStaysReviewed() }),
+            ("ruleFiledSplitKeepsItsLines", { ReviewedStateChecks().ruleFiledSplitKeepsItsLines() }),
+            ("scheduledTransferOtherSideStaysReviewed", { ReviewedStateChecks().scheduledTransferOtherSideStaysReviewed() }),
             ("olderFileHasEmptyQueue", { ReviewedStateChecks().olderFileHasEmptyQueue() }),
             ("survivesSaveAndReload", { ReviewedStateChecks().survivesSaveAndReload() }),
             ("summaryWording", { ReviewedStateChecks().summaryWording() }),
