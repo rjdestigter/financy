@@ -122,6 +122,25 @@ struct SharedFileChecks {
         expect(try DataFile(url: url).load().accounts.last?.name == "Mac again", "the file made again isn't the save")
     }
 
+    /// A file that can't be read at the moment of saving (here a folder took its name) isn't saved over: the save
+    /// throws, no copy is made and the backup is left as it was.
+    func unreadableAtSaveIsLeft() throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("finances.json")
+        try DataFile(url: url).save(with("Start", balance: 0))
+        let mac = DataFile(url: url)
+        _ = try mac.load()
+        try mac.save(with("Mac", balance: 1_00))
+        let backupBytes = bytes(backup(url))
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        do { try mac.save(with("Mac again", balance: 2_00), at: when); expect(false, "saved over a file it couldn't read") }
+        catch { expect(!(error is ChangedElsewhere), "kept a copy of a save that couldn't read the file: \(error)") }
+        expect(bytes(backup(url)) == backupBytes, "the backup was replaced")
+        expect(names(dir) == ["finances.json", "finances.backup.json"], "files: \(names(dir).sorted())")
+    }
+
     /// A file the app couldn't read is still refused before anything is written: no copy, its backup as it was. And a
     /// `DataFile` that hasn't read the file (Export a Copy over it) saves as before.
     func refusedAndUnreadStayAsTheyWere() throws {
@@ -153,6 +172,7 @@ extension SharedFileChecks: CheckList {
             ("changedIsKeptInACopy", { try SharedFileChecks().changedIsKeptInACopy() }),
             ("copyNamesNeverCollide", { try SharedFileChecks().copyNamesNeverCollide() }),
             ("missingSaves", { try SharedFileChecks().missingSaves() }),
+            ("unreadableAtSaveIsLeft", { try SharedFileChecks().unreadableAtSaveIsLeft() }),
             ("refusedAndUnreadStayAsTheyWere", { try SharedFileChecks().refusedAndUnreadStayAsTheyWere() }),
         ]
     }

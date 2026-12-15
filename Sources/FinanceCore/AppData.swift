@@ -141,8 +141,11 @@ public struct DataFile: Sendable {
 
     /// True when the file is there and isn't what this `DataFile` last read or wrote: someone else saved it since.
     /// False when it knows nothing of the file yet, or the file isn't there.
-    public var changedElsewhere: Bool {
-        guard let now = try? currentBytes() else { return false }
+    public var changedElsewhere: Bool { (try? currentBytes()).map { changed(to: $0) } ?? false }
+
+    /// Whether `now`, the file's bytes, aren't what this `DataFile` last read or wrote. Nil is no file: not a change.
+    func changed(to now: Data?) -> Bool {
+        guard let now else { return false }
         switch seen.current {
         case .unknown: return false
         case .absent: return true
@@ -160,8 +163,10 @@ public struct DataFile: Sendable {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         let bytes = try enc.encode(data)
-        if changedElsewhere { throw ChangedElsewhere(copy: try keepCopy(bytes, at: date)) }
-        if fm.fileExists(atPath: url.path) {
+        // One read decides it: a file that can't be read now isn't saved over, nor is its backup replaced.
+        let now = try currentBytes()
+        if changed(to: now) { throw ChangedElsewhere(copy: try keepCopy(bytes, at: date)) }
+        if now != nil {
             let backup = backupURL
             try? fm.removeItem(at: backup)
             try? fm.copyItem(at: url, to: backup)
