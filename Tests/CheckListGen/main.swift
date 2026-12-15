@@ -12,7 +12,7 @@ for path in arguments.dropFirst() {
     let text = try String(contentsOfFile: path, encoding: .utf8)
     var inComment = false, inString = false
     for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-        guard let code = code(of: line, inComment: &inComment, inString: &inString) else { continue }
+        let code = code(of: line, inComment: &inComment, inString: &inString)
         if let m = code.firstMatch(of: /^extension (\w+): CheckList \{$/) {
             names.append(String(m.1))
         } else if code.contains(/(?:^|[:,])\s*CheckList\s*(?:\{|,|where\b|$)/) {
@@ -37,28 +37,32 @@ let swift = """
 let url = URL(fileURLWithPath: output)
 if (try? String(contentsOf: url, encoding: .utf8)) != swift { try swift.write(to: url, atomically: true, encoding: .utf8) }
 
-/// The part of `line` that's code, leaving out comments and multi-line strings, which `inComment` and `inString`
-/// carry from one line to the next; nil when there's none.
-func code(of line: Substring, inComment: inout Bool, inString: inout Bool) -> Substring? {
-    var rest = line
-    if inComment {
-        guard let end = rest.firstRange(of: "*/") else { return nil }
-        inComment = false
-        rest = rest[end.upperBound...]
+/// The part of `line` that's code, leaving out comments and string literals; `inComment` and `inString` carry a
+/// block comment or multi-line string from one line to the next.
+func code(of line: Substring, inComment: inout Bool, inString: inout Bool) -> String {
+    var out = "", i = line.startIndex
+    func at(_ s: String) -> Bool { line[i...].hasPrefix(s) }
+    func skip(_ n: Int) { i = line.index(i, offsetBy: n, limitedBy: line.endIndex) ?? line.endIndex }
+    while i < line.endIndex {
+        if inComment {
+            if at("*/") { inComment = false; skip(2) } else { skip(1) }
+        } else if inString {
+            if at("\\") { skip(2) } else if at("\"\"\"") { inString = false; skip(3) } else { skip(1) }
+        } else if at("//") {
+            break
+        } else if at("/*") {
+            inComment = true; skip(2)
+        } else if at("\"\"\"") {
+            inString = true; skip(3)
+        } else if at("\"") {
+            // A one-line string, to its closing quote, past any escaped ones.
+            skip(1)
+            while i < line.endIndex, !at("\"") { skip(at("\\") ? 2 : 1) }
+            skip(1)
+            out += "\"\""
+        } else {
+            out.append(line[i]); skip(1)
+        }
     }
-    if inString {
-        guard let end = rest.firstRange(of: "\"\"\"") else { return nil }
-        inString = false
-        rest = rest[end.upperBound...]
-    }
-    if let comment = rest.firstRange(of: "//") { rest = rest[..<comment.lowerBound] }
-    if let open = rest.firstRange(of: "/*") {
-        if rest[open.upperBound...].firstRange(of: "*/") == nil { inComment = true }
-        rest = rest[..<open.lowerBound]
-    }
-    if let open = rest.firstRange(of: "\"\"\""), rest[open.upperBound...].firstRange(of: "\"\"\"") == nil {
-        inString = true
-        rest = rest[..<open.lowerBound]
-    }
-    return rest
+    return out
 }
