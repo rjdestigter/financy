@@ -74,7 +74,8 @@ final class MobileSession: @unchecked Sendable {
             today: today,
             accounts: data.accounts.map { a in
                 .init(id: a.id, name: a.name, kind: a.kind.rawValue, isDebt: a.kind.isDebt,
-                      countsAsCashOnHand: a.countsAsCashOnHand, balance: data.balanceToday(a, p, today: today))
+                      countsAsCashOnHand: a.countsAsCashOnHand, takesEntries: a.takesTypedEntries,
+                      balance: data.balanceToday(a, p, today: today))
             },
             categories: data.categories.map { c in
                 .init(id: c.id, name: c.name, path: data.path(of: c.id), parentID: c.parentID, isIncome: c.isIncome,
@@ -231,16 +232,18 @@ final class MobileSession: @unchecked Sendable {
     }
 
     func record(_ r: RecordRequest) throws -> ChangeResult {
-        guard data.account(r.accountID) != nil else { throw MobileError(.notFound, "There's no account with that id.") }
+        guard let from = data.account(r.accountID) else { throw MobileError(.notFound, "There's no account with that id.") }
+        guard from.takesTypedEntries else { throw Self.mortgageRefusal(from) }
         guard r.amount > 0 else { throw MobileError(.invalid, "The amount should be more than zero.") }
         try Self.withinLargest(r.amount)
         guard r.date <= today else {
             throw MobileError(.invalid, "The date is after today. Something coming up belongs in Scheduled.")
         }
         if r.kind == .transfer {
-            guard let to = r.toAccountID, data.account(to) != nil else {
+            guard let to = r.toAccountID, let dest = data.account(to) else {
                 throw MobileError(.invalid, "A transfer needs the account it goes to.")
             }
+            guard dest.takesTypedEntries else { throw Self.mortgageRefusal(dest) }
             guard to != r.accountID else { throw MobileError(.invalid, "A transfer goes to another account.") }
         }
         if let c = r.categoryID {
@@ -252,6 +255,10 @@ final class MobileSession: @unchecked Sendable {
         var ids: [UUID] = []
         let token = change { ids = Manual.save(e, from: nil, in: &$0) }
         return ChangeResult(undo: token, dirty: dirty, transactionIDs: ids)
+    }
+
+    private static func mortgageRefusal(_ a: Account) -> MobileError {
+        MobileError(.notAllowed, "\(a.name) is the mortgage: mark the mortgage payment as paid instead.")
     }
 
     /// A figure the app can hold, as the assistant's and the receipt reader's are checked.

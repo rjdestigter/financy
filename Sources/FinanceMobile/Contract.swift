@@ -86,6 +86,8 @@ struct ContextResult: Encodable {
         var kind: String
         var isDebt: Bool
         var countsAsCashOnHand: Bool
+        /// Whether `record` takes it: not the mortgage, whose payments are marked paid.
+        var takesEntries: Bool
         /// Today's balance, as the screens show it. Debts are negative.
         var balance: Cents
     }

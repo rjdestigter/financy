@@ -80,7 +80,8 @@ the session moves on to it (and brings the data up to date for it, as the Mac do
 | `budget` | `month` (optional, this month without it) | The month's pace, until payday and the money set aside. |
 
 `context.accounts[]`: `id`, `name`, `kind` (`chequing`, `savings`, `cash`, `creditCard`, `mortgage`, `loan`,
-`investment`, `asset`), `isDebt`, `countsAsCashOnHand`, `balance` (today's, as the screens show it).
+`investment`, `asset`), `isDebt`, `countsAsCashOnHand`, `takesEntries` (whether `record` takes it: not the mortgage,
+whose payments are marked paid), `balance` (today's, as the screens show it).
 `context.categories[]`: `id`, `name`, `path` ("Food › Groceries"), `parentID`, `isIncome`, `archived`.
 
 `overview`: `today`, `cashOnHand`, `cardsOwed` (positive), `netWorth`, `safeToSpend` (the menu bar's figure: Budget's

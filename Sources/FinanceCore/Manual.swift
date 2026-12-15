@@ -1,5 +1,11 @@
 import Foundation
 
+extension Account {
+    /// Whether a transaction can be typed in to or from it. The mortgage's balance follows its own schedule, so its
+    /// payments are marked as paid instead.
+    public var takesTypedEntries: Bool { kind != .mortgage }
+}
+
 /// Changes you make by hand: transactions you type in, balances you correct, occurrences you skip.
 public enum Manual {
     /// The note on an entry the app records from the forecast by itself; a pay statement may then set its amount.

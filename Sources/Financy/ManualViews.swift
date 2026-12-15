@@ -329,7 +329,7 @@ struct EntrySheet: View {
 
     func accountPicker(_ sel: Binding<UUID>, title: String) -> some View {
         Picker(title, selection: sel) {
-            ForEach(store.data.accounts.filter { $0.kind != .mortgage }) { Text($0.name).tag($0.id) }
+            ForEach(store.data.accounts.filter(\.takesTypedEntries)) { Text($0.name).tag($0.id) }
         }
         .menuField()
     }

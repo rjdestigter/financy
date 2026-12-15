@@ -319,6 +319,14 @@ struct MobileChecks {
         expect(refused(call(s, bad)) == "invalid", "an amount past what the app holds")
         bad = spend; bad["date"] = today.adding(days: 1).description
         expect(refused(call(s, bad)) == "invalid", "a date after today")
+        if let mortgage = opened.accounts.first(where: { $0.kind == .mortgage })?.id.uuidString {
+            bad = spend; bad["accountID"] = mortgage
+            expect(refused(call(s, bad)) == "notAllowed", "spending from the mortgage")
+            bad = spend; bad["kind"] = "transfer"; bad["toAccountID"] = mortgage
+            expect(refused(call(s, bad)) == "notAllowed", "a transfer to the mortgage")
+        } else {
+            expect(false, "the demo has no mortgage to check")
+        }
         bad = spend; bad.removeValue(forKey: "payee")
         expect(refused(call(s, bad)) == "badRequest", "no payee")
     }
@@ -456,7 +464,7 @@ struct MobileChecks {
         let context = ok(call(s, ["call": "context"]), "context")
         pin("context", context, ["accounts", "categories", "today"])
         pin("an account", (context["accounts"] as? [Any])?.first,
-            ["balance", "countsAsCashOnHand", "id", "isDebt", "kind", "name"])
+            ["balance", "countsAsCashOnHand", "id", "isDebt", "kind", "name", "takesEntries"])
         pin("a category", (context["categories"] as? [Any])?.first,
             ["archived", "id", "isIncome", "name", "path"], optional: ["parentID"])
 
