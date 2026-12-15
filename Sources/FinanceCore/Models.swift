@@ -155,7 +155,11 @@ public struct Account: Identifiable, Codable, Hashable, Sendable {
     /// count toward the balance even when they're dated on or before `balanceDate`.
     public var balanceSetAt: Date?
     public var lowBalanceAlert: Cents?
-    public var cardHabit: CardHabit?
+    public var cardHabit: CardHabit? {
+        didSet { movedCardPayments = CardPaymentMove.kept(movedCardPayments, from: oldValue, to: cardHabit) }
+    }
+    /// Card payments you moved to another day, just that once. An older app drops this and pays them on their usual day.
+    public fileprivate(set) var movedCardPayments: [CardPaymentMove]? = nil
     /// Which account pays this card or loan.
     public var paidFrom: UUID?
     /// Text that identifies this account in bank exports (e.g. "12345678-loan-1" or "1234").
@@ -197,6 +201,40 @@ public struct Account: Identifiable, Codable, Hashable, Sendable {
         self.lowBalanceAlert = lowBalanceAlert; self.cardHabit = cardHabit; self.paidFrom = paidFrom
         self.importKey = importKey; self.includeInCash = includeInCash
     }
+}
+
+/// One card payment you moved to another day, saved flat so a key this version doesn't know is ignored rather than
+/// unreadable: a statement by its closing day, or a pay-as-you-go charge by its item and scheduled date.
+public struct CardPaymentMove: Codable, Hashable, Sendable {
+    public var statement: Day?
+    public var rule: UUID?
+    public var charge: Day?
+    /// The day it's paid instead, as picked, with no move off a weekend or holiday.
+    public var to: Day
+
+    public init(_ key: CardPaymentKey, to: Day) {
+        switch key {
+        case .statement(let s): statement = s
+        case .charge(let r, let d): rule = r; charge = d
+        }
+        self.to = to
+    }
+
+    /// Which payment it moves; nil for one saved with neither key, or with both.
+    public var key: CardPaymentKey? {
+        switch (statement, rule, charge) {
+        case (let s?, nil, nil): .statement(closing: s)
+        case (nil, let r?, let d?): .charge(rule: r, nominal: d)
+        default: nil
+        }
+    }
+}
+
+/// Which card payment: the one for a statement, by its closing day, or the one covering a scheduled item's charge, by
+/// the item and the charge's scheduled date. Neither changes as the day it's paid or its amount does.
+public enum CardPaymentKey: Hashable, Sendable {
+    case statement(closing: Day)
+    case charge(rule: UUID, nominal: Day)
 }
 
 public struct Transaction: Identifiable, Codable, Hashable, Sendable {
@@ -775,6 +813,9 @@ public struct Settings: Codable, Hashable, Sendable {
     /// The account the forecast takes the budget's day-to-day spending from, once you've chosen one on the Budget
     /// screen. Nil, or an account that's gone, is the app's own pick (`BudgetEngine.spendingAccount`).
     public var budgetAccountID: UUID? = nil
+    /// The app imports bank files saved to the Downloads folder that match an account (`DownloadsFolder`).
+    /// Nil is off, and nothing is watched.
+    public var importFromDownloads: Bool? = nil
 
     /// The province or territory the household lives in.
     public var home: Province {
@@ -857,7 +898,8 @@ extension Account {
 
 // These four fields are set only here. `Settlements` reads them; `AppData.noteRecordedByApp`, `Manual.skip`,
 // `Manual.unskip`, `AppData.keepSettled`, `AppData.deleteRules` and `AppData.replaceRules` say when they change.
-// `RecurringRule.moved` is set here too, by `AppData.movePayment`, `AppData.dropMove` and `AppData.carryMoves`.
+// `RecurringRule.moved` is set here too, by `AppData.movePayment`, `AppData.dropMove` and `AppData.carryMoves`;
+// `Account.movedCardPayments` by `AppData.moveCardPayment` and a change of `Account.cardHabit`.
 
 public extension Transaction {
     /// Makes it stand for a scheduled payment, its item and date, or (nil) for none.
@@ -889,4 +931,9 @@ extension RecurringRule {
     mutating func setRecordedByApp(_ days: [Day]?) { autoRecorded = days }
     /// The payments moved to another day.
     mutating func setMoved(_ moves: [ScheduleMove]?) { moved = moves?.isEmpty == true ? nil : moves }
+}
+
+extension Account {
+    /// The card payments moved to another day.
+    mutating func setMovedCardPayments(_ moves: [CardPaymentMove]?) { movedCardPayments = moves?.isEmpty == true ? nil : moves }
 }

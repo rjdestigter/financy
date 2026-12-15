@@ -260,6 +260,9 @@ final class Store {
     @ObservationIgnored private var socket: Int32?
     /// Inbox files that couldn't be moved out after importing, so they aren't imported again.
     @ObservationIgnored private var inboxHandled: Set<String> = []
+    /// The Downloads files looked at while `importFromDownloads` is on.
+    @ObservationIgnored private lazy var downloadsWatch = DownloadsWatch(
+        undone: Set(undoneDownloadsKey.flatMap { UserDefaults.standard.stringArray(forKey: $0) } ?? []))
     @ObservationIgnored var documents: BillDocuments { BillDocuments(dataFile: file.url) }
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     /// A change here that isn't in the file yet: the file isn't opened again on its own while there is one.
@@ -346,6 +349,7 @@ final class Store {
         autoRecordDue()
         // Files wait in the Inbox folder until the app opens a file it can read.
         startInbox()
+        startDownloads()
         watchFile()
         // Wealthsimple balances and activity, if you're signed in and it's been a while. Not for test copies.
         if Store.testFile == nil { Task { await wealthsimple.syncIfDue(self) } }
@@ -721,9 +725,14 @@ final class Store {
     private func importStatementText(_ text: String, fileName: String, positiveIsMoneyIn: Bool? = nil) throws -> String {
         var copy = data
         let taken = try copy.importStatement(text, fileName: fileName, today: today, positiveIsMoneyIn: positiveIsMoneyIn)
-        let outcome = taken.outcome, made = taken.made
         data = copy
-        lastImport = outcome
+        lastImport = taken.outcome
+        return Store.note(fileName: fileName, taken)
+    }
+
+    /// What a bank file's import did, as the banner says it.
+    static func note(fileName: String, _ taken: StatementImport) -> String {
+        let outcome = taken.outcome, made = taken.made
         var s = "\(fileName) (\(taken.format)): \(outcome.record.added) added"
         if !taken.into.isEmpty { s += " to \(taken.into.joined(separator: " and "))" }
         if !made.isEmpty { s += ", in the new account\(made.count == 1 ? "" : "s") \(made.joined(separator: " and "))" }
@@ -767,6 +776,71 @@ final class Store {
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.importInbox() }
         }
+    }
+
+    /// Looks at the Downloads folder now, when the app comes to the front, and every few seconds while it's open.
+    func startDownloads() {
+        importDownloads()
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.importDownloads() }
+        }
+        Timer.scheduledTimer(withTimeInterval: Store.downloadsInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.importDownloads() }
+        }
+    }
+
+    static let downloadsInterval: TimeInterval = 5
+
+    /// Imports the Downloads files that match an account (`DownloadsFolder`), leaving every file where it is. One banner
+    /// for all of them, with Undo. With the setting off the folder isn't looked at, and a test copy never looks at the
+    /// real Downloads.
+    func importDownloads() {
+        let real = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        guard refusal == nil, !settingUp,
+              let folder = DownloadsFolder.watched(data.settings, testCopy: Store.testFile != nil,
+                                                   environment: ProcessInfo.processInfo.environment, downloads: real) else {
+            downloadsWatch = DownloadsWatch(undone: downloadsWatch.undone)
+            return
+        }
+        guard let files = folder.files() else { return }
+        let wasUndone = downloadsWatch.undone
+        let ready = downloadsWatch.ready(files, now: Date())
+        if downloadsWatch.undone != wasUndone { keepUndoneDownloads() }
+        guard !ready.isEmpty else { return }
+        let before = data
+        var copy = data, notes: [String] = [], last: ImportOutcome?, imported: [DownloadsFolder.Seen] = []
+        for f in ready {
+            guard let raw = try? Data(contentsOf: f.url), raw.count <= DownloadsFolder.largestFile,
+                  let text = BankFormats.text(from: raw) else { continue }
+            guard let taken = copy.importFromDownloads(text, fileName: f.url.lastPathComponent, today: today) else {
+                if copy.downloadMatch(text) != nil { downloadsWatch.alreadyHere(f) }
+                continue
+            }
+            notes.append(Store.note(fileName: f.url.lastPathComponent, taken))
+            last = taken.outcome
+            imported.append(f)
+        }
+        guard !notes.isEmpty else { return }
+        data = copy
+        lastImport = last
+        // The banner first, so a failed save's message takes its place rather than being hidden by it.
+        // An undone file stays out, after a restart too, until it's saved again.
+        notify("From Downloads: " + notes.joined(separator: "\n"), undoingTo: before) { [weak self] in
+            self?.downloadsWatch.undo(imported)
+            self?.keepUndoneDownloads()
+        }
+        saveNow()
+    }
+
+    /// Where the Downloads files whose import was undone are kept: on this Mac, for this profile. A test copy keeps
+    /// them in memory only.
+    private var undoneDownloadsKey: String? {
+        Store.testFile == nil ? "downloads.undone.\(profile?.id ?? "default")" : nil
+    }
+
+    private func keepUndoneDownloads() {
+        guard let key = undoneDownloadsKey else { return }
+        UserDefaults.standard.set(downloadsWatch.undone.sorted(), forKey: key)
     }
 
     /// Imports what's waiting in the inbox, moving each file to Done or Failed with a note. One banner for all of

@@ -418,7 +418,9 @@ struct ScheduledActions: View {
             }
             if let range = store.moveRange(item) {
                 if range.hasRoom(today: store.today) { Button("Move this one…") { store.moving = item } }
-                if range.isMoved { Button("Put back on \(range.planned.short)") { store.move(item, to: range.planned) } }
+                if range.isMoved && range.canPutBack {
+                    Button("Put back on \(range.planned.short)") { store.move(item, to: range.planned) }
+                }
             }
         }
         Divider()
