@@ -16,6 +16,11 @@ ndk=${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME to the NDK the Swift SDK for Androi
 bin=$(ls -d "$ndk"/toolchains/llvm/prebuilt/*/bin | head -1)
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
+# Only the bridge's C functions are exported: the engine, runtime and Foundation symbols stay inside, which keeps the
+# library smaller (about 1 MB) and its insides private.
+exports=$(mktemp)
+trap 'rm -f "$exports"' EXIT
+echo '{ global: financy_*; local: *; };' > "$exports"
 
 for abi in $abis; do
   case "$abi" in
@@ -27,7 +32,8 @@ for abi in $abis; do
   # OpenSSL and zlib it needs, so they're named. 16 KB pages: Android 15 devices may use them.
   build=(build -c release --package-path "$root" --product FinanceMobile --swift-sdk "$sdk"
     --triple "$arch-unknown-linux-android$api" --static-swift-stdlib
-    -Xlinker -lssl -Xlinker -lcrypto -Xlinker -lz -Xlinker -z -Xlinker max-page-size=16384)
+    -Xlinker -lssl -Xlinker -lcrypto -Xlinker -lz -Xlinker -z -Xlinker max-page-size=16384
+    -Xlinker --version-script="$exports")
   echo "Building FinanceMobile for $abi"
   "$swift" "${build[@]}"
   products=$("$swift" "${build[@]}" --show-bin-path)
@@ -36,6 +42,8 @@ for abi in $abis; do
   "$bin/clang" --target="$arch-linux-android$api" -shared -fPIC -O2 -Wall -Werror -Wl,-z,max-page-size=16384 \
     "$root/android/app/src/main/c/financy_jni.c" -L"$out/$abi" -lFinanceMobile -o "$out/$abi/libfinancy_jni.so"
   "$bin/llvm-strip" --strip-unneeded "$out/$abi/libfinancy_jni.so"
-  cp "$(ls "$bin"/../sysroot/usr/lib/$arch-linux-android/libc++_shared.so)" "$out/$abi/"
+  # The NDK's copy carries its symbol tables: stripped, it's 1.4 MB instead of 9.5.
+  "$bin/llvm-strip" --strip-unneeded -o "$out/$abi/libc++_shared.so" \
+    "$(ls "$bin"/../sysroot/usr/lib/$arch-linux-android/libc++_shared.so)"
 done
 ls -l "$out"/*
