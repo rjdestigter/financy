@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.rjdestigter.financy.Household
 import io.github.rjdestigter.financy.HouseholdModel
 import io.github.rjdestigter.financy.R
@@ -160,10 +161,16 @@ internal object CashFlow {
  */
 @Composable
 fun CashFlowScreen(model: HouseholdModel, household: Household, account: String?, onAccount: (String) -> Unit) {
-    var accounts by remember(household.session) { mutableStateOf<List<CashFlow.Account>?>(null) }
-    var today by remember(household.session) { mutableStateOf<LocalDate?>(null) }
-    var problem by remember(household.session) { mutableStateOf<String?>(null) }
-    LaunchedEffect(household.session) {
+    // Read again when the app comes back on a later day: balances and what's expected move with it.
+    var resumedOn by remember { mutableStateOf(LocalDate.now()) }
+    LifecycleResumeEffect(Unit) {
+        resumedOn = LocalDate.now()
+        onPauseOrDispose {}
+    }
+    var accounts by remember(household.session, resumedOn) { mutableStateOf<List<CashFlow.Account>?>(null) }
+    var today by remember(household.session, resumedOn) { mutableStateOf<LocalDate?>(null) }
+    var problem by remember(household.session, resumedOn) { mutableStateOf<String?>(null) }
+    LaunchedEffect(household.session, resumedOn) {
         model.read(JSONObject().put("call", "context")) { answer ->
             when (answer) {
                 is Answer.Ok -> {
@@ -196,9 +203,9 @@ private fun AccountLedger(
     today: LocalDate,
     onAccount: (String) -> Unit,
 ) {
-    var ledger by remember(household.session, account.id) { mutableStateOf<CashFlow.Ledger?>(null) }
-    var problem by remember(household.session, account.id) { mutableStateOf<String?>(null) }
-    LaunchedEffect(household.session, account.id) {
+    var ledger by remember(household.session, account.id, today) { mutableStateOf<CashFlow.Ledger?>(null) }
+    var problem by remember(household.session, account.id, today) { mutableStateOf<String?>(null) }
+    LaunchedEffect(household.session, account.id, today) {
         val request = JSONObject().put("call", "ledger").put("account", account.id)
             .put("from", today.minusDays(CashFlow.DAYS_BACK).toString())
             .put("through", today.plusDays(CashFlow.DAYS_AHEAD).toString())
