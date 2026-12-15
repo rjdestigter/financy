@@ -98,6 +98,24 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
 
 The code is `Sources/Financy/Snapshot.swift`.
 
+## A test copy with profiles
+
+A test copy on `FINANCES_DATA` has no profiles, so nothing that belongs to a household (the Profile menu, where its
+file is kept) shows in it. `FINANCES_PROFILES=<folder>` instead gives the copy a profiles folder of its own in place of
+the one in Application Support: write a `profiles.json` and a `finances.json` there first. It's still a test copy: it
+leaves your settings, sign-ins and Wealthsimple alone, and opens again as the same test copy when it switches profile
+or moves a file.
+
+```bash
+printf '{"current":"default","profiles":[{"id":"default","name":"Personal"}]}' > /tmp/p/profiles.json
+cp /tmp/financy-demo.json /tmp/p/finances.json
+open -g -n build/Financy.app --env FINANCES_PROFILES=/tmp/p --env FINANCES_TODAY=2026-12-07 --env FINANCES_SCREEN=settings
+```
+
+Add `"fileFolder":"<folder>"` to the profile for a file kept in a folder you picked, or point it at a folder that
+isn't there for the screen that says so. Keep the folder's path short: the assistant socket goes in it, and a socket's
+path can't be longer than 103 characters.
+
 ## Adding a state
 
 Add it to `AppStates` in `Sources/FinanceCore/AppStates.swift`, and to `AppStates.all`. Then:
