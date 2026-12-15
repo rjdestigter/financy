@@ -87,7 +87,8 @@ struct PrivacyView: View {
         @Bindable var store = store
         VStack(alignment: .leading, spacing: 10) {
             AssistantConnection()
-            lastLook
+            AssistantActivityHeading().padding(.top, 6)
+            AssistantActivityList(limit: 10)
             Text("Even with both switches off, it can see what's set up, and the receipts and bills you've added with their " +
                  "totals, but not your balances or your other transactions. It can also add what you hand it:")
                 .font(Typo.secondary).foregroundStyle(Palette.mute).padding(.top, 6).fixedSize(horizontal: false, vertical: true)
@@ -104,29 +105,6 @@ struct PrivacyView: View {
                 "ever paid or moved at your bank:")
             ToolList(reach: [.changes])
         }
-    }
-
-    /// What an assistant last looked at, which Financy knows only since it opened.
-    @ViewBuilder var lastLook: some View {
-        TimelineView(.periodic(from: .now, by: 30)) { context in
-            VStack(alignment: .leading, spacing: 2) {
-                Text(PrivacyView.lastLook(read: store.lastAssistantRead, heard: store.assistantPresence.last, now: context.date))
-                    .font(Typo.secondary).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
-                Text("Counts balances, the calendar, the budget and what repeats, not receipts or bills, and only until you quit Financy.")
-                    .font(Typo.label).foregroundStyle(Palette.faint)
-            }
-        }
-    }
-
-    /// Counts only the tools that mark what they showed (`AssistantResult.looked`): balances, calendar, budget, what repeats.
-    static func lastLook(read: (who: String?, what: String, date: Date)?, heard: (who: String?, date: Date)?, now: Date) -> String {
-        func when(_ d: Date) -> String { now.timeIntervalSince(d) < 60 ? "just now" : d.formatted(.relative(presentation: .named)) }
-        if let read { return "\(AssistantClient.subject(read.who)) last looked at \(read.what), \(when(read.date))." }
-        if let heard {
-            return "\(AssistantClient.subject(heard.who)) was here \(when(heard.date)). It hasn't looked at your balances, calendar " +
-                "or budget since you opened Financy."
-        }
-        return "No assistant has used Financy since you opened it."
     }
 
     // MARK: Wealthsimple
@@ -217,7 +195,7 @@ enum DataExport {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "Financy backup \(Day.today()).json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try DataFile(url: url).save(store.data) } catch { store.message = "Couldn't save the copy: \(error.localizedDescription)" }
+        do { try DataFile(url: url).save(store.savedData) } catch { store.message = "Couldn't save the copy: \(error.localizedDescription)" }
     }
 
     static func transactions(_ store: Store) {
