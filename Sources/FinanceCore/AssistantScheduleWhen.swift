@@ -48,7 +48,7 @@ extension HowOften {
 extension AppData {
     /// A `secondDay` argument as the day of the month the screen's picker would hold.
     static func assistantSecondDay(_ value: Any?) throws -> MonthDay {
-        if let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue == n.doubleValue.rounded(),
+        if let n = value as? NSNumber, !n.isJSONBool, n.doubleValue == n.doubleValue.rounded(),
            (1...31).contains(n.intValue) {
             return .day(n.intValue)
         }

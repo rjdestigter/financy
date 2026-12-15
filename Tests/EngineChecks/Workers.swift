@@ -1,4 +1,8 @@
 import Foundation
+#if canImport(Android)
+// Foundation brings in the C library on the Mac and Linux, not on Android.
+import Android
+#endif
 
 /// Every `print` in the checks: one write to standard output a call, with no buffer to set or flush, so a worker's log
 /// has everything up to the moment a check crashes. Swift 6 on Linux refuses to touch C's `stdout` global.

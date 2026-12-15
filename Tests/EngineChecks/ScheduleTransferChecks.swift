@@ -249,6 +249,23 @@ struct ScheduleTransferChecks {
     }
 }
 
+extension ScheduleTransferChecks {
+    /// A second day as an AI app sends it, through JSON: true is refused, as on the Mac (NSNumber.isJSONBool), and
+    /// 15 is the 15th.
+    func jsonSecondDay() throws {
+        var d = allowed()
+        func json(_ secondDay: Any) throws -> [String: Any] {
+            let a = topUp.merging(["secondDay": secondDay]) { _, b in b }
+            return try JSONSerialization.jsonObject(with: JSONSerialization.data(withJSONObject: a)) as? [String: Any] ?? [:]
+        }
+        let m = refusal(d, try json(true)) ?? "went through"
+        expect(m.hasPrefix("`secondDay` should be a day of the month") && m.hasSuffix("Nothing was changed."), m)
+        let r = try call(&d, try json(15))
+        let rule = d.rules.first { $0.name == topUp["name"] as? String }
+        expect(rule?.schedule.recurrence == .twiceMonthly(.day(1), .day(15)), "\(r.text) \(String(describing: rule?.schedule))")
+    }
+}
+
 extension ScheduleTransferChecks: CheckList {
     static var checks: [Check] {
         [
@@ -256,6 +273,7 @@ extension ScheduleTransferChecks: CheckList {
             ("sameRuleAsTheScreen", { try ScheduleTransferChecks().sameRuleAsTheScreen() }),
             ("editTwiceAMonth", { try ScheduleTransferChecks().editTwiceAMonth() }),
             ("refusals", { try ScheduleTransferChecks().refusals() }),
+            ("jsonSecondDay", { try ScheduleTransferChecks().jsonSecondDay() }),
         ]
     }
 }
