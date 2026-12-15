@@ -247,6 +247,14 @@ file or its backup until it's opened again: `DataFile` remembers the refusal for
 way a save comes. The Inbox, the Wealthsimple sync and recording due items don't start, and an assistant's tool calls
 are answered with the reason.
 
+A data file saved somewhere else since the app read or wrote it (another Mac, or a phone, on a shared folder) isn't
+saved over either. `DataFile` keeps the bytes it last read or wrote and reads the file again before each save; when they
+differ, what it was given goes to a new file beside it, `finances (copy 2026-12-07 19.42).json` (numbered when that's
+taken, never written over a file), and `save` throws `ChangedElsewhere`. The file and its backup stay as they were. The
+app then opens the file, drops Undo (it would put the old data back over those changes) and says where the copy is.
+When nothing is waiting to be saved, it opens the file again by itself once it's changed, when the app comes to the
+front and every few seconds while it's there. A `DataFile` that hasn't read the file (Export a Copy) saves as before.
+
 How balances work: each account has a known balance as of a date (from a statement with a running balance, or
 set by hand with Update balance). The recorded balance today is that plus every transaction dated after it, plus any entry
 typed in after the balance was set and dated up to a week before it (older ones were already in that balance). The

@@ -15,7 +15,8 @@ enum ProfileActions {
         if let here = store.profile, !here.demo, profiles.load().profiles.first(where: { $0.id == id })?.demo == true {
             UserDefaults.standard.set(here.id, forKey: returnKey)
         }
-        store.saveNow()
+        // Changed somewhere else: the app stays, to say so.
+        guard store.saveNow() else { return }
         do { try profiles.setCurrent(id) } catch { store.message = "Couldn't switch profiles: \(error.localizedDescription)"; return }
         relaunch()
     }
@@ -124,7 +125,8 @@ enum ProfileActions {
         a.addButton(withTitle: "Move to Trash")
         a.addButton(withTitle: "Cancel")
         guard a.runModal() == .alertFirstButtonReturn else { return }
-        store.saveNow()
+        // Changed somewhere else: the app stays, to say so.
+        guard store.saveNow() else { return }
         WealthsimpleKeychain.delete(account: ProfileStore.keychainAccount(p.id))
         do { try profiles.remove(p.id) } catch { store.message = "Couldn't delete the profile: \(error.localizedDescription)"; return }
         relaunch()
@@ -145,7 +147,8 @@ enum ProfileActions {
     }
 
     private static func relaunchAfterSave(_ store: Store) {
-        store.saveNow()
+        // Changed somewhere else: the app stays, to say so.
+        guard store.saveNow() else { return }
         relaunch()
     }
 

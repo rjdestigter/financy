@@ -89,7 +89,8 @@ struct SharedFileChecks {
         for n in 1...3 { if let c = try copyFrom(mac, with("Mac \(n)", balance: n)) { copies.append(c) } }
         expect(copies.map(\.lastPathComponent) == ["finances (copy 2026-12-07 19.42) 2.json", "finances (copy 2026-12-07 19.42) 3.json",
                                                    "finances (copy 2026-12-07 19.42) 4.json"], "copies: \(copies.map(\.lastPathComponent))")
-        expect(bytes(dir.appendingPathComponent("finances (copy 2026-12-07 19.42).json")) == taken, "the file by that name was written over")
+        expect(bytes(dir.appendingPathComponent("finances (copy 2026-12-07 19.42).json")) == taken,
+               "the file by that name was written over")
         for (n, c) in copies.enumerated() {
             expect((try? DataFile(url: c).load())?.accounts.last?.name == "Mac \(n + 1)", "\(c.lastPathComponent) holds the wrong save")
         }
