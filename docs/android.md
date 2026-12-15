@@ -94,7 +94,7 @@ chequing account's lowest balance within the look-ahead days: `accountID`, `date
 | Field | Meaning |
 |---|---|
 | `id` | Pass it to `markPaid`, `skip` or `unskip`. |
-| `date`, `due` | When it's expected, and the day it's scheduled for (before a weekend moves it; the day it was due when late). |
+| `date`, `due` | When it's expected, and the day it's scheduled for (or moved to by hand), before a weekend moves it: the day it was due when late. |
 | `name`, `detail`, `amount` | As the Mac lists it. |
 | `accountID`, `toAccountID`, `categoryID` | Where it moves money: a transfer has `toAccountID`. |
 | `source` | `rule` (a scheduled item), `mortgagePayment`, `mortgageExtra`, `cardPayment`, `interest`, `retirement`, `budget`. |

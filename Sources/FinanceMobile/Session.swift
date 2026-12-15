@@ -110,7 +110,7 @@ final class MobileSession: @unchecked Sendable {
     private func row(_ it: ProjectedItem, skipped: Bool) -> UpcomingRow {
         let marks = !skipped && Manual.canConfirm(it) && !it.comesWithPay
         return UpcomingRow(
-            id: it.id, date: it.date, due: it.nominal, name: it.name, detail: it.detail, amount: it.amount,
+            id: it.id, date: it.date, due: it.expectedOn, name: it.name, detail: it.detail, amount: it.amount,
             accountID: it.accountID, toAccountID: it.toAccountID, categoryID: it.categoryID, source: Self.source(it.source),
             isLate: it.isLate, isEstimate: it.isEstimate, isTransfer: it.isTransfer, skipped: skipped, canMark: marks,
             canSkip: marks && Manual.canSkip(it), verb: Manual.canConfirm(it) ? Manual.verb(for: it, in: data) : nil)

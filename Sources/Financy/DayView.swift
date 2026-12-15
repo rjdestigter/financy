@@ -567,7 +567,7 @@ struct SnapshotRow: View {
         }
         // "Everyday Chequing → Car loan · Car loan" says it twice.
         if let c = category, account.hasSuffix(c) { category = nil }
-        let late = entry.isLate ? entry.item.map { "Expected \($0.nominal.short), not in your statements yet" } : nil
+        let late = entry.isLate ? entry.item.map { "Expected \($0.expectedOn.short), not in your statements yet" } : nil
         let note = entry.kind == .recorded ? (entry.detail.isEmpty ? nil : entry.detail) : entry.detail
         return [account, late ?? category, late == nil ? note : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }

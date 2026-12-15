@@ -135,7 +135,7 @@ public enum Manual {
             let cal = BusinessCalendar(years: (last.year - 1)...(today.year + 1), settings: data.settings)
             days.insert(next)
             for r in rules where r.isActive {
-                days.formUnion(r.schedule.occurrences(from: next, through: today, calendar: cal).map(\.actual))
+                days.formUnion(r.occurrences(from: next, through: today, calendar: cal).map(\.actual))
             }
         }
         var done: [ProjectedItem] = []
@@ -169,7 +169,7 @@ public enum Manual {
             if !it.isLate, let a = data.account(it.accountID), a.balanceDate >= it.date { continue }
             let kind: Kind = it.toAccountID != nil ? .transfer : it.amount > 0 ? .income : .spending
             let ids = record(Entry(kind: kind, accountID: it.accountID, toAccountID: it.toAccountID, amount: abs(it.amount),
-                                   date: it.isLate ? min(it.nominal, today) : it.date, payee: it.name, categoryID: it.categoryID,
+                                   date: it.isLate ? min(it.expectedOn, today) : it.date, payee: it.name, categoryID: it.categoryID,
                                    memo: Manual.automaticMemo, fulfils: Fulfilment(key: id, nominal: it.nominal),
                                    lines: it.toAccountID == nil ? (it.lines ?? []) : []),
                              in: &data, recordedAt: now)
@@ -216,7 +216,7 @@ public enum Manual {
         // A card payment is worked out from what's owed now, so one marked paid late goes through today.
         let backdated: Bool = if case .cardPayment = it.source { false } else { it.isLate }
         return Entry(kind: kind, accountID: it.accountID, toAccountID: it.toAccountID, amount: abs(it.amount),
-                     date: backdated ? min(it.nominal, today) : today, payee: it.name, categoryID: it.categoryID,
+                     date: backdated ? min(it.expectedOn, today) : today, payee: it.name, categoryID: it.categoryID,
                      fulfils: fulfils, lines: kind == .transfer ? [] : (it.lines ?? []))
     }
 
@@ -266,7 +266,10 @@ public enum Manual {
     public static func skip(rule: UUID, nominal: Day, in data: inout AppData) {
         guard let i = data.rules.firstIndex(where: { $0.id == rule }) else { return }
         var s = data.rules[i].skipped ?? []
-        if s.filter({ $0 == nominal }).count < max(1, unrecorded(data.rules[i], nominal, data)) { s.append(nominal); s.sort() }
+        if s.filter({ $0 == nominal }).count < max(1, unrecorded(data.rules[i], nominal, data)) {
+            s.append(nominal); s.sort()
+            data.dropMove(rule: i, nominal: nominal)
+        }
         data.rules[i].setSkipped(s)
     }
 

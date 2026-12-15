@@ -136,7 +136,7 @@ extension Store {
     /// (or when it was expected, if it's overdue).
     func draft(for shown: ProjectedItem) -> EntryDraft? {
         guard let (it, e) = Manual.entry(forShown: shown.id, in: projection, data: data) else { return nil }
-        return EntryDraft(mode: .markPaid(name: it.name, due: it.isLate ? it.nominal : it.date), opened: .init(entry: e))
+        return EntryDraft(mode: .markPaid(name: it.name, due: it.isLate ? it.expectedOn : it.date), opened: .init(entry: e))
     }
 
     func edit(_ id: UUID) {
@@ -415,6 +415,10 @@ struct ScheduledActions: View {
             Button("Mark as \(verb) with changes…") { store.markPaid(item) }
             if Manual.canSkip(item) {
                 Button("Skip this one") { store.skip(item, true) }
+            }
+            if let range = store.moveRange(item) {
+                if range.hasRoom(today: store.today) { Button("Move this one…") { store.moving = item } }
+                if range.isMoved { Button("Put back on \(range.planned.short)") { store.move(item, to: range.planned) } }
             }
         }
         Divider()

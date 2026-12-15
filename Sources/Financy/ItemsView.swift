@@ -376,10 +376,14 @@ struct ReceiptsSection: View {
             MoneyText(cents: -r.totalCents, sign: true).frame(width: 90, alignment: .trailing)
             if waiting {
                 Menu("Record as paid from…") {
-                    ForEach(store.data.accounts.filter { $0.kind.isCash || $0.kind == .creditCard }) { a in
+                    // Only accounts its card is on, when it gives a card number.
+                    ForEach(store.data.accounts.filter { ($0.kind.isCash || $0.kind == .creditCard) && store.data.receiptCanBeRecorded(r, in: $0.id) }) { a in
                         Button(a.name) {
                             store.change("Recorded the \(r.store) receipt from \(a.name).") { _ = $0.recordReceipt(s.id, account: a.id) }
                         }
+                    }
+                    if case .unknownNumber(let l4) = store.data.receiptCard(r) {
+                        Text("No account has a card ending \(l4): add it to the account's card numbers in Settings")
                     }
                 }
                 .menuStyle(.borderlessButton).fixedSize()

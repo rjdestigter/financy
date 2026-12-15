@@ -132,7 +132,8 @@ struct OverviewResult: Encodable {
 struct UpcomingRow: Encodable {
     var id: String
     var date: Day
-    /// The day it's scheduled for, before a weekend or holiday moves it, and the day it was due when it's late.
+    /// The day it's expected on as scheduled (a payment moved by hand, the day it was moved to), before a weekend or
+    /// holiday moves it: the day it was due when it's late.
     var due: Day
     var name: String
     var detail: String

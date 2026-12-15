@@ -107,7 +107,7 @@ extension AppData {
             .map { it in
                 CashFlowLedger.Row(
                     id: it.id, date: it.date, name: it.name,
-                    detail: [it.detail, billNote(it), it.isLate ? "Expected \(it.nominal.short), not in your statements yet" : nil,
+                    detail: [it.detail, billNote(it), it.isLate ? "Expected \(it.expectedOn.short), not in your statements yet" : nil,
                              it.movedReason]
                         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "),
                     amount: it.amount, balance: p.balance(account, on: it.date),

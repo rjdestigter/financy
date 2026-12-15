@@ -78,6 +78,18 @@ public struct ProjectedItem: Identifiable, Hashable, Sendable {
     }
     /// For tax held back, the id of the item it's held back from.
     public var heldFrom: String? = nil
+    /// The day you moved it to, and the day it was due before (`RecurringRule.moved`).
+    public var moved: MovedPayment? = nil
+
+    /// The day it's expected, for one that's late: the day you moved it to, or its scheduled date.
+    public var expectedOn: Day { moved?.to ?? nominal }
+}
+
+/// A payment you moved: the day it was due, after any weekend shift, and the day you picked.
+public struct MovedPayment: Hashable, Sendable {
+    public var planned: Day
+    public var to: Day
+    public init(planned: Day, to: Day) { self.planned = planned; self.to = to }
 }
 
 public struct BalancePoint: Hashable, Sendable {
