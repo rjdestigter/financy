@@ -151,6 +151,8 @@ final class Store {
     }
     /// The transaction sheet, when open.
     var entry: EntryDraft?
+    /// The scheduled payment being moved to another day, when its sheet is open.
+    var moving: ProjectedItem?
     /// The balance sheet, when open.
     var balanceFor: BalanceRequest?
     /// The sheet asking for an account's download page, when open.
