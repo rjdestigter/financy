@@ -49,6 +49,10 @@ struct MovedPaymentChecks {
         func gap(_ day: Day) -> Cents { (p.balance(chequing, on: day) ?? 0) - (before.balance(chequing, on: day) ?? 0) }
         expect(gap(Day(2026, 12, 14)) == 0 && gap(dec15) == 12_000 && gap(Day(2026, 12, 17)) == 12_000, "\(gap(dec15))")
         expect(gap(dec18) == 0 && gap(Day(2026, 12, 31)) == 0, "\(gap(dec18)) \(gap(Day(2026, 12, 31)))")
+        // The next payment the assistant's context gives agrees: Dec 18, still December's, through the 18th.
+        let cal = BusinessCalendar(years: 2026...2027, settings: d.settings)
+        let next = d.rule(hydro)?.nextPayment(onOrAfter: Day(2026, 12, 16), calendar: cal)
+        expect(next?.due == dec15 && next?.actual == dec18 && next?.amount == 12_000, "\(String(describing: next))")
     }
 
     /// Totals are kept: every payment from today through May, moved to each day it may go on that stays in that span, leaves
@@ -97,6 +101,13 @@ struct MovedPaymentChecks {
         expect(refused(d0, hydro, dec15, today) == nil, "today is allowed")
         expect(refused(d0, hydro, Day(2026, 12, 16), dec18) == .noPayment)
         expect(refused(d0, groceries, Day(2026, 12, 12), Day(2026, 12, 13)) == .notMovable)
+        // A first payment has nothing before it: it can go back one period at most, so it can still be found to put back.
+        var first = d0
+        first.rules[0].schedule = Schedule(.monthly(.day(15)), start: Day(2027, 3, 15))
+        let mar15 = Day(2027, 3, 15)
+        expect(refused(first, hydro, mar15, dec18) == .notAfter(Day(2027, 2, 11)), "\(String(describing: refused(first, hydro, mar15, dec18)))")
+        expect(move(&first, hydro, mar15, to: Day(2027, 2, 20), today: today) == nil)
+        expect(move(&first, hydro, mar15, to: mar15, today: today) == nil && first.rule(hydro)?.moved == nil, "put back")
         // The next one moved earlier is where the limit is.
         var d = d0
         expect(move(&d, hydro, Day(2027, 1, 15), to: Day(2027, 1, 4), today: today) == nil)
@@ -254,6 +265,16 @@ struct MovedPaymentChecks {
             do { _ = try copy.runAssistantTool("edit_scheduled_item", args, today: today, documents: nil); expect(false, "not refused: \(args)") }
             catch { expect(copy == d0, "refused but changed: \(args)") }
         }
+        // `due` is the day it's shown on before its scheduled date: Dec 15 moved to Dec 12, Jan 15 to Dec 15; "Dec 15" is January's.
+        var two = d0
+        _ = try two.runAssistantTool("edit_scheduled_item", ["name": "hydro", "moveOne": ["due": "2026-12-15", "to": "2026-12-12"]],
+                                     today: today, documents: nil)
+        _ = try two.runAssistantTool("edit_scheduled_item", ["name": "hydro", "moveOne": ["due": "2027-01-15", "to": "2026-12-15"]],
+                                     today: today, documents: nil)
+        _ = try two.runAssistantTool("edit_scheduled_item", ["name": "hydro", "moveOne": ["due": "2026-12-15", "to": "2026-12-14"]],
+                                     today: today, documents: nil)
+        expect(two.rule(hydro)?.moved == [ScheduleMove(from: dec15, to: Day(2026, 12, 12)), ScheduleMove(from: Day(2027, 1, 15), to: Day(2026, 12, 14))],
+               "\(two.rule(hydro)?.moved ?? [])")
         // Named by the day it's shown on now, `to` its planned day puts it back.
         _ = try d.runAssistantTool("edit_scheduled_item", ["name": "hydro", "moveOne": ["due": "2026-12-18", "to": "2026-12-15"]],
                                    today: today, documents: nil)

@@ -281,11 +281,11 @@ extension AppData {
             throw refuse("`moveOne` needs `due` and `to`, each yyyy-mm-dd.")
         }
         let r = rules[i]
-        // `due` can be its scheduled date, the day it's shown on, or the day it was planned for before a move.
+        // `due` is the day it's shown on now; failing that, its scheduled date, or the day it was planned for before a move.
         let cal = BusinessCalendar(years: (due.year - 1)...(due.year + 1), settings: settings)
-        let near = r.occurrences(from: due.adding(days: -ScheduleMove.shiftReach), through: due.adding(days: ScheduleMove.shiftReach),
-                                 calendar: cal, orPlanned: true)
-        guard let pay = near.first(where: { $0.nominal == due }) ?? near.first(where: { $0.actual == due || $0.planned == due }) else {
+        let reach = r.schedule.periodDays + ScheduleMove.shiftReach
+        let near = r.occurrences(from: due.adding(days: -reach), through: due.adding(days: reach), calendar: cal, orPlanned: true)
+        guard let pay = near.first(where: { $0.actual == due }) ?? near.first(where: { $0.nominal == due || $0.planned == due }) else {
             throw refuse("\(r.name) has no payment due \(due.medium).")
         }
         switch movePayment(rule: r.id, nominal: pay.nominal, to: to, today: today) {

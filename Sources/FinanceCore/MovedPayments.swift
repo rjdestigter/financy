@@ -91,18 +91,19 @@ public struct MoveRange: Hashable, Sendable {
     /// The days the item's payments before and after it are on, if it has them.
     public var previous: Day?
     public var next: Day?
-    /// How far it can go with no next payment: one period past its planned day.
+    /// How far it can go with no payment after it, or before it: one period from its planned day.
     var lastWithoutNext: Day
+    var firstWithoutPrevious: Day
 
     public var isMoved: Bool { current != planned }
     /// From the later of today and the day after the payment before it.
-    public func earliest(today: Day) -> Day { max(today, previous?.adding(days: 1) ?? today) }
+    public func earliest(today: Day) -> Day { max(today, previous?.adding(days: 1) ?? firstWithoutPrevious) }
     /// To the day before the next payment.
     public var latest: Day { next?.adding(days: -1) ?? lastWithoutNext }
     /// Whether there's any day it can go on now, other than its planned day: none when the next payment is today.
     public func hasRoom(today: Day) -> Bool { earliest(today: today) <= latest }
     /// Whether `day` falls between the payments before and after it.
-    func fits(_ day: Day) -> Bool { previous.map { day > $0 } ?? true && day <= latest }
+    func fits(_ day: Day) -> Bool { day > (previous ?? firstWithoutPrevious.adding(days: -1)) && day <= latest }
 }
 
 /// A payment moved, for the banner: from and to, and whether that takes it into another month's budget.
@@ -142,7 +143,8 @@ public extension AppData {
         return .success(MoveRange(nominal: nominal, planned: planned, current: o.actual,
                                   previous: k > all.startIndex ? all[k - 1].actual : nil,
                                   next: k + 1 < all.endIndex ? all[k + 1].actual : nil,
-                                  lastWithoutNext: planned.adding(days: r.schedule.periodDays)))
+                                  lastWithoutNext: planned.adding(days: r.schedule.periodDays),
+                                  firstWithoutPrevious: planned.adding(days: -r.schedule.periodDays)))
     }
 
     /// Moves the item's payment due on `nominal` to `day`, just that once; to its planned day puts it back, whenever
@@ -155,7 +157,7 @@ public extension AppData {
         }
         if day != range.planned {
             if day < today { return .failure(.past) }
-            if let p = range.previous, day <= p { return .failure(.notAfter(p)) }
+            if !range.fits(day), day < range.planned { return .failure(.notAfter(range.previous ?? range.firstWithoutPrevious.adding(days: -1))) }
             if day > range.latest { return .failure(.notBefore(range.latest.adding(days: 1))) }
         }
         guard let i = rules.firstIndex(where: { $0.id == id }) else { return .failure(.notMovable) }
