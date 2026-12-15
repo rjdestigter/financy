@@ -90,11 +90,14 @@ struct FileFolderChecks {
         // A backup that can't be read: refused before anything is made, so the household keeps it beside its file.
         let backup = store.folder(id).appendingPathComponent("finances.backup.json")
         try! fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: backup.path)
-        let empty = temp("empty")
-        expect(refusal { try store.moveFile(id, to: empty) } == .backupUnreadable(backup))
-        expect((try? fm.contentsOfDirectory(atPath: empty.path))?.isEmpty == true && store.chosenFolder(id) == nil)
+        // Run as root (Linux CI) the file still reads, and there's nothing to check.
+        if bytes(backup) == nil {
+            let empty = temp("empty")
+            expect(refusal { try store.moveFile(id, to: empty) } == .backupUnreadable(backup))
+            expect((try? fm.contentsOfDirectory(atPath: empty.path))?.isEmpty == true && store.chosenFolder(id) == nil)
+            try? fm.removeItem(at: empty)
+        }
         try! fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup.path)
-        try? fm.removeItem(at: empty)
 
         let elsewhere = temp("broken")
         try! Data("{ not a data file".utf8).write(to: elsewhere.appendingPathComponent("finances.json"))
