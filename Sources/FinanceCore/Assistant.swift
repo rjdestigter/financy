@@ -229,11 +229,12 @@ public enum AssistantTools {
                              "properties": ["store": ["type": "string"], "date": day, "total": money,
                                             "time": ["type": "string", "description": "As list_receipts gives it, when two receipts are alike otherwise"],
                                             "clear_lines": ["type": "boolean", "description": "Also take off the lines this receipt gave its transaction. Default false."]]]]
-        ] + readingTools + actionTools + transactionTools + [scheduleTool, recordTool, editTool, updateMortgageTool, closeTool, payeeRuleTool,
+        ] + readingTools + actionTools + transactionTools + catalogTools + [scheduleTool, recordTool, editTool, updateMortgageTool, closeTool, payeeRuleTool,
                                                      categoryTool, raiseTool, budgetPlanTool, coverTool, editScheduleTool]
     }
 
-    public static let readOnly: Set<String> = reading.union(["get_finance_context", "get_setup_status", "list_receipts", "find_regular_items"])
+    public static let readOnly: Set<String> = reading.union(["get_finance_context", "get_setup_status", "list_receipts", "find_regular_items",
+                                                            "list_items"])
 
     /// A short fingerprint of the tool list, instructions and ready-made prompts: it changes when they do.
     public static var fingerprint: String { fingerprint(tools: list, instructions: instructions, prompts: promptList) }
@@ -333,6 +334,8 @@ extension AppData {
             case "manage_category": return try assistantManageCategory(args, today: today)
             case "update_transaction": return try assistantUpdateTransaction(args, today: today)
             case "delete_transaction": return try assistantDeleteTransaction(args, client: client)
+            case "rename_item", "merge_items", "delete_item", "add_written_as", "remove_written_as":
+                return try assistantCatalogChange(name, args)
             default: return try assistantSetBalance(args, f, today: today)
             }
         }
@@ -350,6 +353,7 @@ extension AppData {
         case "schedule_regular_items": return try assistantScheduleRegularItems(args)
         case "set_up_mortgage": return try assistantSetUpMortgage(args, today: today)
         case "list_receipts": return AssistantResult(text: assistantReceipts())
+        case "list_items": return AssistantResult(text: assistantItems(args))
         case "remove_receipt": return try assistantRemoveReceipt(args)
         default: throw AssistantError("There's no tool called \(name).")
         }

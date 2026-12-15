@@ -54,7 +54,12 @@ struct ActChecks {
             ("add_payee_rule", ["contains": ["northside market"], "category": d.path(of: cat.id)]),
             ("manage_category", ["action": "add", "category": "Pets"]),
             ("update_transaction", ["id": t.id.uuidString, "description": "Plumber"]),
-            ("delete_transaction", ["id": t.id.uuidString])]
+            ("delete_transaction", ["id": t.id.uuidString]),
+            ("rename_item", ["item": d.catalog[0].name, "newName": "Renamed"]),
+            ("merge_items", ["item": d.catalog[0].name, "into": d.catalog[1].name]),
+            ("delete_item", ["item": d.catalog[0].name, "reassignTo": d.catalog[1].name]),
+            ("add_written_as", ["item": d.catalog[0].name, "text": "MADE UP TEXT"]),
+            ("remove_written_as", ["item": d.catalog[0].name, "text": "MADE UP TEXT"])]
         expect(Set(calls.map(\.0)) == AssistantTools.actions, "every action is covered")
         let before = try JSONEncoder().encode(d.transactions.map(\.id))
         for (tool, args) in calls {

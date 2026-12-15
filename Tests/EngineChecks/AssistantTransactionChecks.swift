@@ -1,7 +1,8 @@
 import Foundation
 import FinanceCore
 
-/// get_transaction, update_transaction and delete_transaction (`AssistantTransaction.swift`), and the whole round an assistant makes with a receipt: add it, read and fix the
+/// get_transaction, update_transaction, delete_transaction and the catalogue tools (`AssistantTransaction.swift`,
+/// `AssistantCatalog.swift`), and the whole round an assistant makes with a receipt: add it, read and fix the
 /// transaction, remove it and add it again. Made-up households only.
 struct AssistantTransactionChecks {
     let cards = ReceiptCardChecks()
@@ -152,6 +153,44 @@ struct AssistantTransactionChecks {
         expect(refused(h.data, "delete_transaction", ["id": before[0].id.uuidString])?.contains(AssistantTools.actingSwitch) == true)
     }
 
+    // MARK: - The catalogue
+
+    /// list_items gives writtenAs and how many lines use each. rename_item renames, and with renameLines its lines too;
+    /// a name another item has is refused. merge_items moves the lines and ways of writing. delete_item is refused
+    /// while lines use it, unless they're reassigned first. add_written_as moves a writing from another item, and
+    /// remove_written_as takes one off but not the name.
+    func catalogueTools() throws {
+        var (h, _, _) = setUp()
+        h.data.addItem(name: "Almond milk", categoryID: h.groceries, aliases: ["ALMD MLK"])
+        var items = object(try run(&h.data, "list_items", [:]).text)["items"] as? [[String: Any]] ?? []
+        let soy = items.first { $0["name"] as? String == "So Nice soy milk" }
+        expect(soy?["uses"] as? Int == 1 && soy?["writtenAs"] as? [String] == ["So Nice"] && soy?["category"] as? String == "Food › Groceries", "\(items)")
+        items = object(try run(&h.data, "list_items", ["query": "almd"]).text)["items"] as? [[String: Any]] ?? []
+        expect(items.map { $0["name"] as? String } == ["Almond milk"], "\(items)")
+
+        expect(refused(h.data, "rename_item", ["item": "So Nice", "newName": "Almond milk"])?.contains("merge_items") == true)
+        let r = try run(&h.data, "rename_item", ["item": "So Nice", "newName": "So Nice soy 1.89 L", "renameLines": true])
+        expect(r.text.contains("1 past line took the new name") && h.data.transactions[0].lines?[0].name == "So Nice soy 1.89 L", r.text)
+
+        expect(refused(h.data, "delete_item", ["item": "So Nice soy 1.89 L"])?.contains("1 line use") == true)
+        let d = try run(&h.data, "delete_item", ["item": "So Nice soy 1.89 L", "reassignTo": "Almond milk"])
+        let almond = h.data.item(matching: "Almond milk")!.id
+        expect(h.data.transactions[0].lines?[0].itemID == almond && h.data.item(matching: "So Nice soy 1.89 L") == nil, d.text)
+
+        h.data.addItem(name: "Oat milk", aliases: ["OAT"])
+        let w = try run(&h.data, "add_written_as", ["item": "Almond milk", "text": "OAT"])
+        expect(w.text.contains("It was a way “Oat milk” is written") && h.data.item(matching: "OAT")?.id == almond, w.text)
+        expect(refused(h.data, "remove_written_as", ["item": "Almond milk", "text": "Almond milk"])?.contains("rename_item") == true)
+        _ = try run(&h.data, "remove_written_as", ["item": "Almond milk", "text": "OAT"])
+        expect(h.data.item(matching: "OAT") == nil)
+
+        let merged = try run(&h.data, "merge_items", ["item": "Oat milk", "into": "Almond milk", "renameLines": true])
+        expect(h.data.item(matching: "Oat milk")?.id == almond && merged.banner != nil, merged.text)
+
+        h.data.settings.claudeActs = nil
+        expect(refused(h.data, "rename_item", ["item": "Almond milk", "newName": "x"])?.contains(AssistantTools.actingSwitch) == true)
+        expect((try? run(&h.data, "list_items", [:])) != nil, "listing needs no switch")
+    }
 }
 
 extension AssistantTransactionChecks: CheckList {
@@ -161,6 +200,7 @@ extension AssistantTransactionChecks: CheckList {
             ("getTransactionNeedsReading", { try AssistantTransactionChecks().getTransactionNeedsReading() }),
             ("updateTransaction", { try AssistantTransactionChecks().updateTransaction() }),
             ("deleteTransactionAsksFirst", { try AssistantTransactionChecks().deleteTransactionAsksFirst() }),
+            ("catalogueTools", { try AssistantTransactionChecks().catalogueTools() }),
         ]
     }
 }

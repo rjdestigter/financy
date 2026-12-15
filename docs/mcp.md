@@ -98,6 +98,8 @@ use: an archived one is like one the app doesn't have.
   `account`. `remove_receipt` frees its transaction, so a receipt can be matched to it again; with `clear_lines` it
   also takes off the lines that receipt gave it, leaving it under its one category. Its answer gives the
   transaction's id.
+- `list_items`: the item catalogue, each item with its category, unit, `writtenAs` and how many lines use it
+  (`uses`), no amounts, so it needs neither switch.
 - Any tool's answer ends by saying which receipts it moved: one that was waiting and is now matched (with the
   transaction's id), or one whose transaction went and is waiting again (`AppData.receiptMoves`), so a receipt never
   changes status unseen.
@@ -286,6 +288,10 @@ it. When what's meant isn't clear
 - `delete_transaction`: deletes nothing itself. Financy asks you in its own window, above the screen like the switch
   questions (`AssistantConfirm`), whether to delete the transaction it names; **Delete** deletes it with Undo in the
   banner, **Keep** leaves it. A question no one answers goes after 15 minutes. A receipt matched to it waits again.
+- `rename_item` (with `renameLines`, its lines take the new name), `merge_items`, `delete_item` (refused while lines
+  use it, unless `reassignTo` names an item for them), `add_written_as` (taking the writing from another item, if one
+  has it) and `remove_written_as` keep the item catalogue tidy, as the Items screen does
+  (`Sources/FinanceCore/AssistantCatalog.swift`).
 - `add_payee_rule`: the rule Import's **File all like this** makes (`AppData.addPayeeRule`): `contains`, one or more
   pieces of text of at least three letters, any of which matches ignoring capitals; `category`, or `transfer` true;
   and optionally `account`. It goes ahead of the other rules and files at once what's waiting for a category that it

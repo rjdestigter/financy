@@ -45,7 +45,12 @@ struct AskChecks {
                                                 ("manage_category", ["action": "add", "category": "Nothing"]),
                                                 ("get_transaction", ["id": "Nothing"]),
                                                 ("update_transaction", ["id": "Nothing"]),
-                                                ("delete_transaction", ["id": "Nothing"])]
+                                                ("delete_transaction", ["id": "Nothing"]),
+                                                ("rename_item", ["item": "Nothing"]),
+                                                ("merge_items", ["item": "Nothing"]),
+                                                ("delete_item", ["item": "Nothing"]),
+                                                ("add_written_as", ["item": "Nothing"]),
+                                                ("remove_written_as", ["item": "Nothing"])]
         expect(Set(calls.map(\.0)) == AssistantTools.reading.union(AssistantTools.actions), "every tool behind a switch")
         for (tool, args) in calls {
             var copy = d
