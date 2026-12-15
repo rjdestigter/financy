@@ -141,10 +141,10 @@ private fun HouseholdScreen(household: Household, onClose: () -> Unit, notice: @
     }
 }
 
-/** The message to show, with "Save the copy" while a save waits on the phone. */
+/** The message to show, and "Save the copy" for as long as a save waits on the phone, message dismissed or not. */
 @Composable
 private fun Notice(state: AppState, onDismiss: () -> Unit, onSaveCopy: () -> Unit) {
-    val message = state.message ?: return
+    val message = state.message ?: state.pendingCopy?.let { stringResource(R.string.copy_waiting) } ?: return
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(message, style = MaterialTheme.typography.bodyMedium)
@@ -152,7 +152,9 @@ private fun Notice(state: AppState, onDismiss: () -> Unit, onSaveCopy: () -> Uni
                 if (state.pendingCopy != null) {
                     TextButton(onClick = onSaveCopy) { Text(stringResource(R.string.save_copy)) }
                 }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) }
+                if (state.message != null) {
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) }
+                }
             }
         }
     }

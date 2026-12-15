@@ -18,6 +18,8 @@
     <string name="empty_budget">How your spending is pacing will show here.</string>
 
     <string name="changed_elsewhere">This file was changed somewhere else, so Financy didn\'t save over it and opened the newer one. What you just did is kept in a copy on this phone: tap Save the copy to put it beside the file.</string>
+    <string name="changed_elsewhere_not_opened">This file was changed somewhere else, so Financy didn\'t save over it, and it couldn\'t open the file again. What you just did is kept in a copy on this phone: tap Save the copy to put it beside the file.</string>
+    <string name="copy_waiting">A change you made is kept in a copy on this phone. Tap Save the copy to put it beside your file.</string>
     <string name="copy_saved">The copy is saved.</string>
     <string name="cant_reach_file">Financy can\'t reach this file. Check you\'re online, or open it again.</string>
     <string name="engine_broken">Something went wrong inside Financy. Close it and try again.</string>
