@@ -1,5 +1,7 @@
 #!/bin/bash
 # Runs the engine's checks on Android, for the "Checks on Android" job in .github/workflows/checks.yml (CI only).
+#   scripts/android-checks.sh sdk     in the Swift image, with the NDK at $ANDROID_NDK_HOME: installs the Swift SDK for
+#                                     Android (also for the "Android app" job).
 #   scripts/android-checks.sh build   in the Swift image, with the repo at /data/local/tmp/financy and the NDK at
 #                                     $ANDROID_NDK_HOME: installs the Swift SDK for Android and builds EngineChecks.
 #   scripts/android-checks.sh run     on the runner, with an emulator up: pushes the checks and the repo to it, runs
@@ -27,13 +29,17 @@ KNOWN=RelayChecks.socketRoundTrip
 KNOWN_FAILURE="^  ✘ $KNOWN threw AssistantError\\(message: \"Couldn[\\\\]?'t open $DEVICE_ROOT/\\.tmp/relay-[^/]*/finances\\.sock \\(13\\)\\.\"\\)\$"
 KNOWN_CAUSE='avc: +denied +\{ create \} for +comm="EngineChecks" name="finances\.sock" scontext=u:r:shell:s0 .*tclass=sock_file'
 
-build() {
-  cd "$DEVICE_ROOT"
+sdk() {
   swift sdk install "$SWIFT_SDK_URL" --checksum "$SWIFT_SDK_CHECKSUM"
   swift sdk list
   # Older bundles link the NDK in with a script of their own; newer ones read ANDROID_NDK_HOME.
   setup=$(find "$HOME/.swiftpm" "$HOME/.config/swiftpm" -name setup-android-sdk.sh 2>/dev/null | head -1 || true)
   if [[ -n "$setup" ]]; then "$setup"; fi
+}
+
+build() {
+  cd "$DEVICE_ROOT"
+  sdk
   rm -rf .build/android-libs
   if "${BUILD[@]}" "${STATIC[@]}"; then
     bin="$("${BUILD[@]}" "${STATIC[@]}" --show-bin-path)/EngineChecks"

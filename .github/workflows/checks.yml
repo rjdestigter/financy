@@ -3,7 +3,7 @@ name: Checks
 # On main, and when started by hand (Run workflow) on any branch: runs the checks, and builds the app with last
 # year's Xcode. Not on pull requests: GitHub's Macs are often all busy and the jobs are cancelled before they start,
 # so the checks run on your own Mac before each push instead (scripts/git-hooks/pre-push, see CONTRIBUTING.md).
-# Started by hand, it also runs the checks on Linux and on an Android emulator.
+# Started by hand, it also runs the checks on Linux and on an Android emulator, and builds and tests the Android app.
 # The checks are a program (Tests/EngineChecks) that exits with an error when any of them fails.
 
 on:
@@ -127,6 +127,74 @@ jobs:
 
       - name: Checks summary
         run: scripts/android-checks.sh verdict
+
+  android-app:
+    name: Android app
+    # The phone app in android/: its native libraries built in the Swift image (scripts/android-libs.sh), then the
+    # APK, its unit tests and its Compose tests on an Android emulator. Only when the workflow is started by hand.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SWIFT_IMAGE: swift:6.4.3-noble@sha256:2bc2056cd84d930f86b8a292858f7696b0e469e95d06cd74f4a542666dd32222
+      API_LEVEL: 34
+      # Relative to android/app, where the Gradle task buildFinanceLibs copies them from.
+      LIBS: build/financy-libs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # As in the "Checks on Android" job.
+      - name: Android NDK
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          ndk=$("$sdkmanager" --list 2>/dev/null | grep -o 'ndk;30\.[0-9.]*' | sort -V | tail -1)
+          [[ -n "$ndk" ]] || { echo "No NDK r30 on Google's list"; "$sdkmanager" --list | grep 'ndk;'; exit 1; }
+          echo "Installing $ndk"
+          yes | "$sdkmanager" --install "$ndk" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/${ndk/;//}" >> "$GITHUB_ENV"
+
+      - name: Build the native libraries
+        run: |
+          docker run --rm -v "$PWD:/src" -v "$ANDROID_NDK_HOME:/ndk:ro" -e ANDROID_NDK_HOME=/ndk "$SWIFT_IMAGE" \
+            bash -c "cd /src && scripts/android-checks.sh sdk && scripts/android-libs.sh android/app/$LIBS \
+              && chmod -R a+rwX .build android/app/build"
+
+      - name: Build the app and run its unit tests
+        working-directory: android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest \
+            -Pfinancy.jniLibs="$LIBS"
+
+      # The emulator needs /dev/kvm, which the runner's user can't open by default.
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the Compose tests on an emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          target: default
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          working-directory: android
+          script: JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pfinancy.jniLibs="$LIBS"
+
+      - name: Tests summary
+        if: always()
+        working-directory: android/app/build
+        run: |
+          count() { cat $1 2>/dev/null | grep -o "$2=\"[0-9]*\"" | grep -o '[0-9]*' | paste -sd+ - | bc; }
+          unit=test-results/testDebugUnitTest/*.xml
+          ui=outputs/androidTest-results/connected/debug/*.xml
+          echo "Android app: unit tests $(count "$unit" tests) run, $(count "$unit" failures) failed;" \
+            "Compose tests $(count "$ui" tests) run, $(count "$ui" failures) failed" | tee -a "$GITHUB_STEP_SUMMARY"
 
   older-xcode:
     name: Builds with Xcode 26
