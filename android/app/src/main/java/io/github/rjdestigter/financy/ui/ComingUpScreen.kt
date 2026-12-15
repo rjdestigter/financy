@@ -26,6 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,20 +43,30 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.rjdestigter.financy.Household
 import io.github.rjdestigter.financy.HouseholdModel
 import io.github.rjdestigter.financy.R
 import io.github.rjdestigter.financy.engine.Answer
 import java.text.NumberFormat
+import java.time.Duration
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /** How far ahead the screen looks, as the Mac's Coming up: the next two weeks. */
 private const val DAYS_AHEAD = 14
+
+/** Past midnight by this much before the list is read for the new day. */
+private const val MIDNIGHT_SLACK_MS = 1_000L
 
 /** One row of the engine's `upcoming` answer (docs/android.md › Calls). */
 private data class Upcoming(
@@ -104,18 +115,39 @@ private data class ComingUp(
 /** The next two weeks across all accounts: mark one as paid in a tap (Undo in the snackbar), skip one, or put it back. */
 @Composable
 fun ComingUpScreen(household: Household) {
+    // A new session (a newer file opened, say) starts afresh: an old snackbar's Undo token means nothing to it.
+    key(household.session) { ComingUpContent(household) }
+}
+
+@Composable
+private fun ComingUpContent(household: Household) {
     val model: HouseholdModel = viewModel()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    var shown by remember(household.session) { mutableStateOf<ComingUp?>(null) }
+    var shown by remember { mutableStateOf<ComingUp?>(null) }
 
     /** Set from a tap until the list is read again, so a second tap can't send the same change twice. */
-    var busy by remember(household.session) { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    /** Set while a change waits for its answer: a step that fails (the file out of reach) ends without one. */
+    var waiting by remember { mutableStateOf(false) }
+    val opening = model.state.collectAsStateWithLifecycle().value.opening
 
     fun load() = read(model) {
         shown = it
         busy = false
+    }
+
+    fun current() = model.state.value.household?.session == household.session
+
+    /** Sends a change; `done` runs only if this screen's household is still the one open. */
+    fun send(request: JSONObject, done: (Answer) -> Unit) {
+        busy = true
+        waiting = true
+        model.change(request) { answer ->
+            waiting = false
+            if (current()) done(answer)
+        }
     }
 
     /** One snackbar at a time; with `undo`, its Undo takes the change back. */
@@ -124,9 +156,8 @@ fun ComingUpScreen(household: Household) {
             snackbar.currentSnackbarData?.dismiss()
             val label = undo?.let { context.getString(R.string.upcoming_undo) }
             val result = snackbar.showSnackbar(message, label, withDismissAction = true, duration = SnackbarDuration.Long)
-            if (result == SnackbarResult.ActionPerformed && undo != null) {
-                busy = true
-                model.change(JSONObject().put("call", "undo").put("token", undo)) { undone ->
+            if (result == SnackbarResult.ActionPerformed && undo != null && current()) {
+                send(JSONObject().put("call", "undo").put("token", undo)) { undone ->
                     if (undone is Answer.Refused) show(undone.message)
                     load()
                 }
@@ -135,24 +166,40 @@ fun ComingUpScreen(household: Household) {
     }
 
     /** Makes a change, then says what it did with Undo; not when the save behind it opened a newer file (its notice says). */
-    fun act(request: JSONObject, message: (JSONObject) -> String) {
-        busy = true
-        model.change(request) { answer ->
-            if (model.state.value.household?.session != household.session) return@change
-            when (answer) {
-                is Answer.Refused -> {
-                    busy = false
-                    show(answer.message)
-                }
-                is Answer.Ok -> {
-                    load()
-                    show(message(answer.result), answer.result.optString("undo").ifEmpty { null })
-                }
+    fun act(request: JSONObject, message: (JSONObject) -> String) = send(request) { answer ->
+        when (answer) {
+            is Answer.Refused -> {
+                busy = false
+                show(answer.message)
+            }
+            is Answer.Ok -> {
+                load()
+                show(message(answer.result), answer.result.optString("undo").ifEmpty { null })
             }
         }
     }
 
-    LaunchedEffect(household.session) { load() }
+    LaunchedEffect(Unit) { load() }
+
+    // The model's step ended without an answer: its notice says why. The rows take taps again, read afresh.
+    LaunchedEffect(opening) {
+        if (!opening && waiting) {
+            waiting = false
+            busy = false
+            load()
+        }
+    }
+
+    // A new day: back in the app after midnight, or still on this screen when it passes.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (shown?.today?.let { it < LocalDate.now() } == true) load()
+    }
+    LaunchedEffect(shown?.today) {
+        val today = shown?.today ?: return@LaunchedEffect
+        val midnight = today.plusDays(1).atStartOfDay(ZoneId.systemDefault())
+        delay(Duration.between(ZonedDateTime.now(), midnight).toMillis().coerceAtLeast(0) + MIDNIGHT_SLACK_MS)
+        load()
+    }
 
     Box(Modifier.fillMaxSize()) {
         val current = shown
