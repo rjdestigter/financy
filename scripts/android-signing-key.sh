@@ -10,6 +10,8 @@ key=${1:-$HOME/Documents/financy-android-key.p12}
 repo=rjdestigter/financy
 if [[ -e "$key" ]]; then
   echo "$key is there already: it's your key. Remove it only if no release was ever signed with it."
+  echo "To give GitHub this key again: base64 < \"$key\" | gh secret set ANDROID_KEYSTORE_BASE64 --repo $repo"
+  echo "and: gh secret set ANDROID_KEYSTORE_PASSWORD --repo $repo   (it asks for the password)"
   exit 1
 fi
 keytool=keytool
@@ -25,15 +27,20 @@ FINANCY_PW="$password" "$keytool" -genkeypair -keystore "$key" -storetype PKCS12
   -alias financy -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Financy"
 chmod 600 "$key"
 
+# Shown before the upload, so a failed upload never leaves a key whose password is lost.
+cat << EOF
+
+The key is made. Save both in your password manager now: without them, no later release can install over this one.
+  the file  $key
+  password  $password
+
+EOF
+
 base64 < "$key" | gh secret set ANDROID_KEYSTORE_BASE64 --repo "$repo"
 printf '%s' "$password" | gh secret set ANDROID_KEYSTORE_PASSWORD --repo "$repo"
 
 cat << EOF
-
-Done. The key is in $key and GitHub has it as two secrets.
-Save both in your password manager now: without them, no later release can install over this one.
-  the file  $key
-  password  $password
-The next release you publish gets a signed APK. To sign one you've already published:
+Done: GitHub has the key as two secrets. The next release you publish gets a signed APK. To sign one you've already
+published:
   gh workflow run android.yml --repo $repo -f tag=<its tag>
 EOF
