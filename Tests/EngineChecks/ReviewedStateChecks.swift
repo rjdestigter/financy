@@ -51,7 +51,8 @@ struct ReviewedStateChecks {
                "no money moves")
     }
 
-    /// Saving it in the transaction's sheet, or the assistant filing it, counts as a look.
+    /// Saving it in the transaction's sheet, or the assistant filing it (even under the rule's own category), counts as
+    /// a look.
     func otherEditsMarkItReviewed() throws {
         var d = imported()
         guard let grocer = the("MAPLE GROCER 12", in: d), let opened = Manual.opened(grocer.id, in: d) else {
@@ -65,10 +66,17 @@ struct ReviewedStateChecks {
         _ = try a.runAssistantTool("categorize_transaction", ["id": theirs.id.uuidString, "category": "Dining out"],
                                    today: today, documents: nil)
         expect(the("MAPLE GROCER 12", in: a)?.awaitingReview == nil && a.filedByRulesToReview == 0, "the assistant")
+        var same = imported()
+        same.settings.claudeActs = true
+        guard let row = the("MAPLE GROCER 12", in: same) else { return expect(false, "imported") }
+        let r = try same.runAssistantTool("categorize_transaction", ["id": row.id.uuidString, "category": "Groceries"],
+                                          today: today, documents: nil)
+        expect(the("MAPLE GROCER 12", in: same)?.categoryID == groceries.id && same.filedByRulesToReview == 0 && r.banner != nil,
+               "the assistant saying the rule's category is right: \(r.text)")
     }
 
-    /// One you filed when you typed it in keeps your filing and isn't asked about again; one you left unfiled that the
-    /// rule files is.
+    /// One you filed when you typed it in, by a category or by lines that cover it, keeps your filing and isn't asked
+    /// about again; one you left unfiled that the rule files is.
     func typedInFilingStaysReviewed() {
         let mine = FinanceCore.Transaction(accountID: chequing.id, date: Day(2026, 12, 4), payee: "Maple Grocer", amount: -4_560,
                                            categoryID: dining.id)
@@ -77,6 +85,12 @@ struct ReviewedStateChecks {
         let unfiled = FinanceCore.Transaction(accountID: chequing.id, date: Day(2026, 12, 4), payee: "Maple Grocer", amount: -4_560)
         let e = imported(typedIn: [unfiled])
         expect(the("MAPLE GROCER 12", in: e)?.categoryID == groceries.id && e.filedByRulesToReview == 1, "\(e.transactions)")
+        var split = unfiled
+        split.lines = [LineItem(name: "Bread", amount: 1_560, categoryID: groceries.id),
+                       LineItem(name: "Cake", amount: 3_000, categoryID: dining.id)]
+        let f = imported(typedIn: [split])
+        expect(f.filedByRulesToReview == 0 && the("MAPLE GROCER 12", in: f)?.lines == split.lines,
+               "your split stays yours: \(f.transactions)")
     }
 
     /// A file written before the field reads as it did, with nothing new on the queue, and writes nothing for it; a

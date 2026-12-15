@@ -322,7 +322,7 @@ public enum Importer {
             // A payee rule's filing waits for a look, unless you filed it when you typed it in, or it's a scheduled
             // payment or a mortgage's, which were settled when they were set up.
             if byRule != nil, t.isFiled, t.ruleID == nil, acct.kind != .mortgage,
-               !(typedIn[i].map { $0.categoryID != nil || $0.isTransfer } ?? false) { t.awaitReview() }
+               !(typedIn[i]?.isFiled ?? false) { t.awaitReview() }
             if t.ruleID != nil { record.matched += 1 }
             if t.needsReview { record.needsReview += 1 }
             newTx.append(t)
