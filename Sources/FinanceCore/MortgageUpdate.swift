@@ -66,10 +66,12 @@ extension AppData {
     @discardableResult
     public mutating func setMortgageBalance(_ owed: Cents, known: Day, now: Date = Date()) -> Day? {
         guard var m = mortgage else { return nil }
+        let was = m
         let asOf = mortgageHeldDay(m.paymentSchedule, known: known, extras: m.extras)
         m.balance = owed
         m.balanceDate = asOf
         m.balanceKnown = known
+        m.balanceInterest = mortgageBalanceInterest(was: was, now: m)
         mortgage = m
         // An account that already shows it keeps the time it was set, which decides what backdated entries count.
         if let i = accounts.firstIndex(where: { $0.id == m.accountID }),
@@ -80,6 +82,20 @@ extension AppData {
             accounts[i].waitingForBalance = nil
         }
         return asOf
+    }
+
+    /// The interest owed on `now`'s balance day, kept when the forecast before the change came to the same balance that
+    /// day, so it knows which extra payments settled the interest, and the balance alone would give another figure.
+    func mortgageBalanceInterest(was: MortgageConfig, now: MortgageConfig) -> BalanceInterest? {
+        let day = now.balanceDate
+        guard day >= was.balanceDate else { return nil }
+        let calendar = BusinessCalendar(years: (was.balanceDate.year - 1)...(day.year + 1), settings: settings)
+        let before = MortgageEngine.owed(was, on: day, calendar: calendar)
+        var guessed = now
+        guessed.balanceInterest = nil
+        guard before.balance == now.balance,
+              abs(before.interest - guessed.interestOwedAtBalance(calendar: calendar)) > BalanceInterest.sameAsGuess else { return nil }
+        return BalanceInterest(owed: before.interest, balance: now.balance, day: day)
     }
 
     /// Sets the regular payment from `from` on. One that starts that same day is corrected in place: the last of them,
