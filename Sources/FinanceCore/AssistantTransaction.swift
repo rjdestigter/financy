@@ -155,12 +155,18 @@ extension AppData {
                     throw AssistantError("“\(n)” isn't a catalogue item. list_items lists them.")
                 }
                 l.itemID = it.id
-            } else { l.itemID = nil }
+            } else {
+                // Unlinked, a line named like an item would be linked again by the app (`linkLines`).
+                if let it = item(matching: l.name) {
+                    throw AssistantError("“\(l.name)” is how the catalogue item “\(it.name)” is named or written, so the app links the line to it. Give the line another name, or take that writing off the item with remove_written_as.")
+                }
+                l.itemID = nil
+            }
         } else if name != nil, base == nil || Catalog.key(name!) != Catalog.key(base!.name) {
             // Renamed, or new: linked to the item of that name, if there's one.
             let was = item(l.itemID)
             l.itemID = item(matching: l.name)?.id
-            if let was, l.itemID != was.id {
+            if let was, l.itemID != was.id, settings.allows(.reading) {
                 notes.append("“\(l.name)” is no longer linked to the catalogue item “\(was.name)”" + (item(l.itemID).map { "; it's linked to “\($0.name)”" } ?? "; no item has that name (rename_item or add_written_as can link it)") + ".")
             }
         }
@@ -170,7 +176,9 @@ extension AppData {
     private mutating func updateTransaction(_ args: [String: Any], today: Day) throws -> AssistantResult {
         let i = try transactionByID(args)
         let t = transactions[i]
-        let label = describe(t)
+        // Without the reading switch, nothing the transaction already holds is told: only what the assistant sent.
+        let reads = settings.allows(.reading)
+        let label = reads ? describe(t) : "the transaction"
         var changes: [String] = [], notes: [String] = []
         var updated = t
 
@@ -199,7 +207,7 @@ extension AppData {
             guard let list = raw as? [[String: Any]] else { throw AssistantError("`editLines` should be a list of changes.") }
             for x in list {
                 guard let n = x["line"] as? Int, (1...max(lines.count, 1)).contains(n), n <= lines.count else {
-                    throw AssistantError("`editLines` names a line it doesn't have: lines go from 1 to \(lines.count).")
+                    throw AssistantError("`editLines` names a line the transaction doesn't have" + (reads ? ": lines go from 1 to \(lines.count)." : "."))
                 }
                 let was = lines[n - 1]
                 lines[n - 1] = try assistantLine(x, base: was, label: "line \(n)", notes: &notes)
@@ -212,13 +220,15 @@ extension AppData {
         if amountsChanged, !lines.isEmpty {
             let sum = lines.reduce(0) { $0 + $1.amount }
             guard sum == abs(t.amount) else {
-                throw AssistantError("The lines add up to \(Money.format(sum)), not the transaction's \(Money.format(abs(t.amount))). They must match to the cent.")
+                throw AssistantError(reads ? "The lines add up to \(Money.format(sum)), not the transaction's \(Money.format(abs(t.amount))). They must match to the cent."
+                                           : "The lines don't add up to the transaction's amount. They must match to the cent.")
             }
         }
         let lineChanges = AppData.lineChanges(before, lines, newlyMatched: false)
         if lines != before {
             updated.lines = lines.isEmpty ? nil : lines
-            changes.append(lines.isEmpty ? "lines taken off" : before.isEmpty ? "split into \(lines.count) lines" : "lines: " + lineChanges.joined(separator: "; "))
+            let edited = reads ? "lines: " + lineChanges.joined(separator: "; ") : "lines changed (\(lines.count) now)"
+            changes.append(lines.isEmpty ? "lines taken off" : before.isEmpty ? "split into \(lines.count) lines" : edited)
         }
 
         // Account and date: only for one typed in, which is recorded again.
@@ -241,10 +251,12 @@ extension AppData {
             var e = opened.entry
             if let a = newAccount, a.id != e.accountID { e.accountID = a.id; changes.append("account \(a.name)") }
             if let d = newDate, d != e.date { e.date = d; changes.append("date \(d.medium)") }
-            let linked = (receipts ?? []).firstIndex { $0.transactionID == t.id }
+            // Its receipt goes with it. It's held aside while the transaction is recorded again, so it isn't matched
+            // again on the way and its lines put back over the ones just given.
+            let k = (receipts ?? []).firstIndex { $0.transactionID == t.id }
+            let held = k.map { receipts!.remove(at: $0) }
             id = Manual.save(e, from: opened, in: &self).first ?? t.id
-            // Its receipt goes with it.
-            if let k = linked { receipts![k].transactionID = id }
+            if let k, var r = held { r.transactionID = id; receipts!.insert(r, at: min(k, receipts!.count)) }
             if let n = transactions.firstIndex(where: { $0.id == id }) { transactions[n].receiptID = updated.receiptID }
         }
         linkLines()
@@ -252,7 +264,7 @@ extension AppData {
         text += id == t.id ? " Its id is still \(id.uuidString)." : " It was recorded again with the change; its id is now \(id.uuidString)."
         if !notes.isEmpty { text += "\n" + notes.joined(separator: "\n") }
         if let k = (receipts ?? []).first(where: { $0.transactionID == id }), let tx = transactions.first(where: { $0.id == id }),
-           !receiptCard(receiptCard(k.receipt), allows: tx.accountID) {
+           !receiptBelongs(k.receipt, in: tx) {
             text += "\nIts receipt (\(k.receipt.store)) was paid with a card that isn't on \(account(tx.accountID)?.name ?? "that account")."
         }
         return AssistantResult(text: text, banner: "edited \(updated.payee) (\(t.date.medium)): \(changes.joined(separator: ", ")).")
@@ -263,7 +275,9 @@ extension AppData {
     func assistantDeleteTransaction(_ args: [String: Any], client: String?) throws -> AssistantResult {
         let t = transactions[try transactionByID(args)]
         let what = describe(t)
-        var text = "Financy is asking the user, in its own window, whether to delete \(what). Nothing is deleted unless they choose Delete there; tell them to look at Financy. get_transaction says afterwards whether it's still there."
+        // The app's question names it in full; the answer only when the assistant may read transactions.
+        let told = settings.allows(.reading) ? what : "the transaction"
+        var text = "Financy is asking the user, in its own window, whether to delete \(told). Nothing is deleted unless they choose Delete there; tell them to look at Financy. get_transaction says afterwards whether it's still there."
         if let s = (receipts ?? []).first(where: { $0.transactionID == t.id }) { text += " If it's deleted, the receipt from \(s.receipt.store) goes back to waiting." }
         if Manual.partner(of: t, in: self) != nil { text += " The other side of this transfer goes with it." }
         var r = AssistantResult(text: text)

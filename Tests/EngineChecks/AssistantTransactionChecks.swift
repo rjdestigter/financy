@@ -135,6 +135,40 @@ struct AssistantTransactionChecks {
         expect(refused(h.data, "update_transaction", ["id": amex.uuidString, "description": "x"])?.contains(AssistantTools.actingSwitch) == true)
     }
 
+    /// Review fixes. With reading off, update_transaction and delete_transaction tell nothing the transaction held.
+    /// A typed-in one moved to another date keeps the lines given with the move, not its receipt's. Unlinking a line
+    /// named like an item is refused, as the app would link it again. merge_items renames only the lines that moved.
+    func reviewFixes() throws {
+        var (h, _, amex) = setUp()
+        _ = try run(&h.data, "add_receipt", try cards.args(costco()))
+        h.data.settings.claudeReads = nil
+        let same = try run(&h.data, "update_transaction", ["id": amex.uuidString])
+        expect(!same.text.contains("COSTCO") && !same.text.contains("52.85"), same.text)
+        let lines = try run(&h.data, "update_transaction", ["id": amex.uuidString, "editLines": [["line": 2, "name": "Turkey 6 kg"]]])
+        expect(!lines.text.contains("“Turkey” →") && !lines.text.contains("COSTCO"), lines.text)
+        expect(refused(h.data, "update_transaction", ["id": amex.uuidString, "editLines": [["line": 2, "amount": 1]]])?.contains("52.85") == false)
+        let asked = try run(&h.data, "delete_transaction", ["id": amex.uuidString])
+        expect(!asked.text.contains("COSTCO") && asked.confirm?.what.contains("COSTCO") == true, asked.text)
+        h.data.settings.claudeReads = true
+        expect(refused(h.data, "update_transaction", ["id": amex.uuidString, "editLines": [["line": 1, "item": ""]]])?.contains("remove_written_as") == true)
+
+        var m = cards.household()
+        _ = try run(&m.data, "add_receipt", try cards.args(cards.oilChange(last4: nil)))
+        _ = try run(&m.data, "record_transaction", ["amount": 193.17, "account": "American Express", "date": "2026-12-10", "payee": "Canadian Tire"])
+        let typed = m.data.receipts![0].transactionID!
+        _ = try run(&m.data, "update_transaction", ["id": typed.uuidString, "date": "2026-12-11", "editLines": [["line": 1, "name": "Full synthetic oil change"]]])
+        let now = cards.tx(m, m.data.receipts![0].transactionID)
+        expect(now?.lines?.first?.name == "Full synthetic oil change" && now?.date == Day(2026, 12, 11), "\(now?.lines?.map(\.name) ?? [])")
+
+        var c = cards.household()
+        let keep = c.data.addItem(name: "Almond milk"), go = c.data.addItem(name: "Oat milk")
+        var t = FinanceCore.Transaction(accountID: c.amex, date: cards.dec10, payee: "SHOP", amount: -600, importHash: "s")
+        t.lines = [LineItem(name: "Almond milk 1 L, on sale", amount: 300, itemID: keep), LineItem(name: "Oat", amount: 300, itemID: go)]
+        c.data.transactions = [t]
+        _ = try run(&c.data, "merge_items", ["item": "Oat milk", "into": "Almond milk", "renameLines": true])
+        expect(c.data.transactions[0].lines?.map(\.name) == ["Almond milk 1 L, on sale", "Almond milk"], "\(c.data.transactions[0].lines?.map(\.name) ?? [])")
+    }
+
     // MARK: - delete_transaction
 
     /// The tool deletes nothing: it hands the app a question naming the transaction. The person's Delete removes it,
@@ -201,6 +235,7 @@ extension AssistantTransactionChecks: CheckList {
             ("updateTransaction", { try AssistantTransactionChecks().updateTransaction() }),
             ("deleteTransactionAsksFirst", { try AssistantTransactionChecks().deleteTransactionAsksFirst() }),
             ("catalogueTools", { try AssistantTransactionChecks().catalogueTools() }),
+            ("reviewFixes", { try AssistantTransactionChecks().reviewFixes() }),
         ]
     }
 }

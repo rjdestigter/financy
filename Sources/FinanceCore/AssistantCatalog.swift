@@ -63,16 +63,22 @@ extension AppData {
         do { return try catalogChange(tool, args) } catch let e as AssistantError { throw e.nothingChanged }
     }
 
-    /// Gives every line linked to an item the item's name. Returns how many changed.
-    mutating func renameLines(of id: UUID) -> Int {
+    /// Gives every line linked to an item the item's name, or only the lines in `only`. Returns how many changed.
+    mutating func renameLines(of id: UUID, only: Set<UUID>? = nil) -> Int {
         guard let name = item(id)?.name else { return 0 }
+        func takes(_ l: LineItem) -> Bool { l.itemID == id && l.name != name && (only?.contains(l.id) ?? true) }
         var n = 0
         for i in transactions.indices {
-            guard var ls = transactions[i].lines, ls.contains(where: { $0.itemID == id && $0.name != name }) else { continue }
-            for k in ls.indices where ls[k].itemID == id && ls[k].name != name { ls[k].name = name; n += 1 }
+            guard var ls = transactions[i].lines, ls.contains(where: takes) else { continue }
+            for k in ls.indices where takes(ls[k]) { ls[k].name = name; n += 1 }
             transactions[i].lines = ls
         }
         return n
+    }
+
+    /// The ids of the lines linked to an item.
+    func lineIDs(of id: UUID) -> Set<UUID> {
+        Set(transactions.flatMap { ($0.lines ?? []).filter { $0.itemID == id }.map(\.id) })
     }
 
     private mutating func catalogChange(_ tool: String, _ args: [String: Any]) throws -> AssistantResult {
@@ -94,9 +100,10 @@ extension AppData {
         case "merge_items":
             let into = try assistantItem(args["into"], "into")
             guard into.id != c.id else { throw AssistantError("`item` and `into` are the same item.") }
-            let moved = itemUses(c.id)
+            let moving = lineIDs(of: c.id), moved = itemUses(c.id)
             mergeItem(c.id, into: into.id)
-            let renamed = lines ? renameLines(of: into.id) : 0
+            // Only the lines that moved: the kept item's own lines keep the names they have.
+            let renamed = lines ? renameLines(of: into.id, only: moving) : 0
             var text = "Merged “\(c.name)” into “\(into.name)”: \(plural(moved, "line")) now link to it, and “\(c.name)”\(c.aliases.isEmpty ? "" : " and its writtenAs") are ways it's written."
             if lines { text += " \(plural(renamed, "line")) took the name “\(into.name)”." }
             return AssistantResult(text: text, banner: "merged the item “\(c.name)” into “\(into.name)”.")

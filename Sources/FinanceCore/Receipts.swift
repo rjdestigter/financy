@@ -282,8 +282,8 @@ extension AppData {
         let k = " \(Catalog.key(method)) "
         if k.contains(" cash ") { return .cash }
         if k.contains(" debit ") || k.contains(" interac ") {
-            let ids = Set(accounts.filter { $0.kind == .chequing || $0.kind == .savings }.map(\.id))
-            return ids.isEmpty ? .any : .accounts(ids, byNumber: false)
+            // With no bank account, a debit purchase has nowhere to match: it waits.
+            return .accounts(Set(accounts.filter { $0.kind == .chequing || $0.kind == .savings }.map(\.id)), byNumber: false)
         }
         if let words = Receipts.brand(method) {
             let ids = Set(accounts.filter { a in
@@ -311,6 +311,8 @@ extension AppData {
             return "No account has a card ending \(l4), so it isn't matched to any account's transactions. Once the user adds \(l4) to the right account's card numbers (Settings › Accounts), it matches there."
         case .cash:
             return "It was paid in cash, so no statement will have it. The user can record it from Items › Receipts."
+        case .accounts(let ids, _) where ids.isEmpty:
+            return "It was paid by debit, and there's no chequing or savings account for it to match in."
         case .any, .accounts: return nil
         }
     }
@@ -361,6 +363,8 @@ extension AppData {
                     let used = itemUses(id, except: target)
                     if names == .rename || (names == .auto && used == 0) {
                         updateItem(id) { $0.name = n }
+                        // The printed text was the item's name: it stays a way the item is written.
+                        if Catalog.key(old.name) == Catalog.key(l.text) { addAlias(l.text, to: id) }
                         let lines: String = used == 1 ? "1 past line links" : "\(used) past lines link"
                         let rest: String = used == 0 ? " (no other transaction's line used it)."
                             : "; \(lines) to it and keep their own names (rename_item with renameLines renames them)."
@@ -493,9 +497,8 @@ extension AppData {
             var out = ReceiptAdded(outcome: .updated(nil), receiptID: s.id)
             // Matched to a transaction in an account its card isn't on (as an older version could): let go of it, taking
             // off the lines it gave, and match again.
-            let card = receiptCard(copy)
             if let t = s.transactionID, live.contains(t), let tx = transactions.first(where: { $0.id == t }),
-               !receiptCard(card, allows: tx.accountID) {
+               !receiptBelongs(copy, in: tx) {
                 _ = deleteReceipt(s.id, clearingLines: true)
                 s.transactionID = nil
                 receipts!.insert(s, at: i)
@@ -583,6 +586,12 @@ extension AppData {
             transactions[t].receiptID = id
         }
         return ids.first
+    }
+
+    /// Whether a receipt can be on this transaction: one from a statement must be in an account its card can be in
+    /// (`receiptCard`); one typed in (recorded from the receipt, maybe for cash) in one it can be recorded in.
+    public func receiptBelongs(_ r: Receipt, in t: Transaction) -> Bool {
+        t.isManual ? receiptCanBeRecorded(r, in: t.accountID) : receiptCard(receiptCard(r), allows: t.accountID)
     }
 
     /// Whether a receipt can be recorded in this account: any, unless it gives a card number, which the account must carry.

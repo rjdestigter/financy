@@ -487,7 +487,10 @@ extension AppData {
             if let r = added.released { s += " " + r }
             if let id {
                 s += " Status: matched to \(on(id))."
-                s += "\nIts transaction's lines: " + added.lineChanges.joined(separator: "; ")
+                // What the lines were is the user's own; only an assistant that may read transactions is told.
+                let n = r.lines.count + (r.taxes ?? []).filter { Receipts.cents($0.amount) != 0 }.count
+                s += settings.allows(.reading) ? "\nIts transaction's lines: " + added.lineChanges.joined(separator: "; ")
+                    : "\nIts transaction now has this receipt's \(n) line\(n == 1 ? "" : "s")."
             } else {
                 s += " Status: waiting. " + (added.waitingBecause ?? "No transaction matches it yet.")
             }

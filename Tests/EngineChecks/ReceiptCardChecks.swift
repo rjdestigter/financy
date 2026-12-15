@@ -258,6 +258,41 @@ struct ReceiptCardChecks {
         expect(typed.data.addReceipt(r, fileName: "again.json") == .waiting)
     }
 
+    /// Review fixes: debit with no bank account waits; a cash receipt recorded and read again keeps its transaction; an
+    /// item renamed from its printed name keeps that writing; with reading off, a receipt read again says only that
+    /// the lines are now the receipt's, not what they were.
+    func reviewEdgeCases() throws {
+        var h = household()
+        h.data.accounts.removeAll { $0.kind == .chequing }
+        row(&h, "CANADIAN TIRE #285", -19_317, on: dec10, in: h.tire)
+        let debit = oilChange(method: "Debit", last4: nil)
+        expect(h.data.addReceipt(debit, fileName: "d.json") == .waiting && h.data.receiptWaitReason(debit)?.contains("debit") == true)
+
+        h = household()
+        let cash = oilChange(method: "Cash", last4: nil)
+        h.data.addReceipt(cash, fileName: "cash.json")
+        let paid = h.data.recordReceipt(h.data.waitingReceipts[0].id, account: h.chequing)
+        expect(h.data.addReceipt(cash, fileName: "cash.json") == .updated(paid), "the recorded cash receipt was let go")
+        expect(tx(h, paid)?.lines?.count == 2 && h.data.waitingReceipts.isEmpty)
+
+        h = household()
+        h.data.addItem(name: "MILK")
+        h.data.addReceipt(Receipt(store: "Corner Store", date: dec10, lines: [ReceiptLine(text: "MILK", name: "Organic milk 2 L", amount: 6.00)], total: 6.00),
+                          fileName: "milk.json")
+        expect(h.data.catalog.count == 1 && h.data.catalog[0].name == "Organic milk 2 L" && h.data.item(matching: "MILK")?.id == h.data.catalog[0].id,
+               "\(h.data.catalog)")
+
+        h = household()
+        h.data.settings.claudeReads = nil
+        row(&h, "PRAIRIE GROCER #12", -549, on: dec10, in: h.amex)
+        var r = Receipt(store: "Prairie Grocer #12", date: dec10, lines: [ReceiptLine(text: "So Nice", name: "So Nice soy milk", amount: 5.49)], total: 5.49)
+        _ = try h.data.runAssistantTool("add_receipt", args(r), today: today, documents: nil)
+        r.lines[0].name = "Almond milk"
+        let again = try h.data.runAssistantTool("add_receipt", args(r), today: today, documents: nil)
+        expect(!again.text.contains("So Nice soy milk”") || again.text.contains("Catalogue:"), again.text)
+        expect(again.text.contains("now has this receipt's 1 line") && !again.text.contains("→"), again.text)
+    }
+
     // MARK: - Status changes
 
     /// The oil change waits; a transaction recorded on the Canadian Tire card for that amount doesn't take it, and its
@@ -296,6 +331,7 @@ extension ReceiptCardChecks: CheckList {
             ("readAgainRewritesTheLines", { try ReceiptCardChecks().readAgainRewritesTheLines() }),
             ("removedReceiptFreesItsTransaction", { try ReceiptCardChecks().removedReceiptFreesItsTransaction() }),
             ("statusChangesAreSaid", { try ReceiptCardChecks().statusChangesAreSaid() }),
+            ("reviewEdgeCases", { try ReceiptCardChecks().reviewEdgeCases() }),
         ]
     }
 }

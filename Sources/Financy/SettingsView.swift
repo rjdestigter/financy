@@ -388,12 +388,7 @@ struct AccountsEditor: View {
                                 }
                                 if a.kind == .creditCard || a.kind == .chequing || a.kind == .savings {
                                     Field(label: "Card numbers", hint: "The last 4 digits of each card that pays from this account, separated by commas: a second card, or the number your phone's wallet shows. A receipt is matched only to the account its card is on.") {
-                                        Input(placeholder: "e.g. 1004, 7019", text: Binding(
-                                            get: { (a.cardNumbers ?? []).joined(separator: ", ") },
-                                            set: { text in
-                                                let list = text.split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init).filter { !$0.isEmpty }
-                                                b.wrappedValue.cardNumbers = list.isEmpty ? nil : list
-                                            }), monospaced: true)
+                                        CardNumbersField(account: a)
                                     }
                                 }
                                 if a.kind == .creditCard {
@@ -584,5 +579,43 @@ struct ScenarioRateFields: View {
                     .help("Optimistic: if \(what) do well")
             }
         }
+    }
+}
+
+/// An account's card numbers, typed as "1004, 7019". What's typed is kept as it is while the field has focus, so a
+/// comma isn't swallowed before the next number; it's saved on Return or on leaving the field, with Undo, and receipts
+/// waiting for one of those cards are matched then.
+struct CardNumbersField: View {
+    @Environment(Store.self) private var store
+    var account: Account
+    private let draftState = State<String?>(initialValue: nil)
+    private var draft: String? { get { draftState.wrappedValue } nonmutating set { draftState.wrappedValue = newValue } }
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let saved = (account.cardNumbers ?? []).joined(separator: ", ")
+        TextField("", text: Binding(get: { draft ?? saved }, set: { draft = $0 }),
+                  prompt: Text("e.g. 1004, 7019").foregroundColor(Palette.faint))
+            .textFieldStyle(.plain)
+            .font(.system(size: 12, design: .monospaced))
+            .focused($focused)
+            .inputChrome(focused: focused)
+            .onSubmit(save)
+            .onChange(of: focused) { _, now in if !now { save() } }
+    }
+
+    func save() {
+        guard let text = draft else { return }
+        draft = nil
+        let list = text.split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init).filter { !$0.isEmpty }
+        let numbers = list.isEmpty ? nil : list
+        guard let i = store.data.accounts.firstIndex(where: { $0.id == account.id }), store.data.accounts[i].cardNumbers != numbers else { return }
+        let before = store.data
+        var copy = store.data
+        copy.accounts[i].cardNumbers = numbers
+        let matched = copy.matchWaitingReceipts()
+        store.data = copy
+        let receipts = matched == 0 ? "" : matched == 1 ? " 1 waiting receipt matched." : " \(matched) waiting receipts matched."
+        store.notify("Saved the card numbers for \(account.name).\(receipts)", undoingTo: before)
     }
 }
