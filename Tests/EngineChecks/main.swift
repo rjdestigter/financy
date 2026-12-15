@@ -83,6 +83,7 @@ let checkLists: [any CheckList.Type] = [
     CSVReaderChoiceChecks.self,
     StatementAccountChecks.self,
     RefusedFileChecks.self,
+    SharedFileChecks.self,
     ImportAfterSetupChecks.self,
     BankFileDateChecks.self,
     DemoCardChecks.self,
