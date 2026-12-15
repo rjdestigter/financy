@@ -366,7 +366,7 @@ final class Store {
            let bytes = try? Data(contentsOf: other) { try? bytes.write(to: file.url, options: [.atomic]) }
         // …and have the transaction sheet open on the newest transaction with this payee: FINANCES_ENTRY="Costco".
         if Store.testFile != nil, refusal == nil, let payee = env["FINANCES_ENTRY"],
-           let t = loaded.transactions.filter({ $0.payee == payee }).max(by: { $0.date < $1.date }) { edit(t.id) }
+           let t = data.transactions.filter({ $0.payee == payee }).max(by: { $0.date < $1.date }) { edit(t.id) }
         // …and rename the newest imported payee with that name, as the transaction sheet does:
         // FINANCES_RENAME="Real Canadian Superstore=Superstore".
         if Store.testFile != nil, refusal == nil, let pair = env["FINANCES_RENAME"]?.split(separator: "=", maxSplits: 1),
@@ -612,15 +612,16 @@ final class Store {
     private func saveFailed(_ error: Error) {
         guard let changed = error as? ChangedElsewhere else { message = "Couldn't save: \(error.localizedDescription)"; return }
         unsaved = false
-        let closing = entry != nil
-        entry = nil
-        openFile()
-        notify(changed.notice(closedTransaction: closing))
+        let sheetOpen = entry != nil
+        // Not opened (gone, or refused): what's here stays shown, and so does the sheet.
+        guard openFile() else { message = changed.errorDescription; return }
+        notify(changed.notice(closedTransaction: sheetOpen))
     }
 
-    /// Opens the data file again, as saved somewhere else, in place of what's shown. Undo is dropped: it would put back
-    /// what was here before, over those changes.
-    private func openFile() {
+    /// Opens the data file again, as saved somewhere else, in place of what's shown; false when it couldn't. Undo is
+    /// dropped and a transaction sheet closed unsaved: both were started on what was here, and would go over those changes.
+    @discardableResult
+    private func openFile() -> Bool {
         saveTask?.cancel()
         do {
             var loaded = try file.load()
@@ -629,6 +630,7 @@ final class Store {
             // The file's assistant history, when it has one, takes the place of this one's (`assistantActivity`).
             if let a = loaded.assistantActivity { assistantActivity = a }
             loaded.assistantActivity = nil
+            entry = nil
             data = loaded
             // A migrated file is saved below with its backup: it isn't what the file holds.
             lastSavedData = migrated ? nil : loaded
@@ -636,11 +638,13 @@ final class Store {
             undoAction = nil; lastChange = nil; assistantRun = nil; settingsPlanRun = nil
             retirementTrial = nil; trialBefore = [:]
             if migrated { saveNow() }
+            return true
         } catch let refused as DataFileRefusal {
             refusal = refused
         } catch {
             // Gone since: it's made again from what's here on the next save.
         }
+        return false
     }
 
     /// Writes a save still waiting when the app quits: a change, or an assistant's look or a Clear made just before.
