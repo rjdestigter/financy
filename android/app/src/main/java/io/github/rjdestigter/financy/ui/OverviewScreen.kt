@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -55,10 +56,12 @@ import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONException
 import org.json.JSONObject
 
 /** The Overview screen's figures, from the bridge's `overview` and `context` calls. Money is whole cents. */
@@ -115,20 +118,27 @@ data class Overview(
             )
         }
 
-        /** Both calls on one session; the first refusal, if any. */
+        /** Both calls on one session; the first refusal, if any, or `Unreadable` for an answer missing a field. */
         fun read(engine: Engine, session: Long, today: LocalDate): Result {
             val day = today.toString()
             val overview = engine.call(session, JSONObject().put("call", "overview").put("today", day))
             if (overview is Answer.Refused) return Result.Refused(overview.message)
             val context = engine.call(session, JSONObject().put("call", "context").put("today", day))
             if (context is Answer.Refused) return Result.Refused(context.message)
-            return Result.Shown(from((overview as Answer.Ok).result, (context as Answer.Ok).result))
+            return try {
+                Result.Shown(from((overview as Answer.Ok).result, (context as Answer.Ok).result))
+            } catch (e: JSONException) {
+                Result.Unreadable
+            } catch (e: DateTimeParseException) {
+                Result.Unreadable
+            }
         }
     }
 
     sealed interface Result {
         data class Shown(val overview: Overview) : Result
         data class Refused(val message: String) : Result
+        data object Unreadable : Result
     }
 }
 
@@ -149,6 +159,7 @@ fun OverviewScreen(household: Household, onOpenAccount: (accountID: String) -> U
     when (val r = result) {
         null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         is Overview.Result.Refused -> Text(r.message, style = MaterialTheme.typography.bodyLarge)
+        Overview.Result.Unreadable -> Text(stringResource(R.string.engine_broken), style = MaterialTheme.typography.bodyLarge)
         is Overview.Result.Shown -> OverviewContent(r.overview, onOpenAccount)
     }
 }
@@ -303,7 +314,7 @@ private fun Line(
     value: String?,
     spokenValue: String?,
     note: String? = null,
-    valueColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+    valueColor: Color = Color.Unspecified,
     modifier: Modifier = Modifier,
 ) {
     val spoken = listOfNotNull(label, spokenValue, note).joinToString(", ")
