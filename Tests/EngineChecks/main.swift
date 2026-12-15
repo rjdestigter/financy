@@ -132,6 +132,7 @@ let checkLists: [any CheckList.Type] = [
     ActChecks.self,
     AskChecks.self,
     AssistantReachChecks.self,
+    AssistantActivityChecks.self,
     TransactionsCSVChecks.self,
     AssistantToolChecks.self,
     MortgageSplitTests.self,
