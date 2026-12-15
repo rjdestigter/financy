@@ -108,6 +108,13 @@ class HouseholdModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.Main) { done(answer) }
     }
 
+    /** A call that only reads (`context`, `ledger` …) on the open household: `done` gets the answer on the main thread. */
+    fun read(request: JSONObject, done: (Answer) -> Unit) = perform {
+        val household = _state.value.household ?: return@perform
+        val answer = engine().call(household.session, request.put("today", LocalDate.now().toString()))
+        withContext(Dispatchers.Main) { done(answer) }
+    }
+
     /** Puts the copy kept on the phone in the document `target`, picked beside the file. */
     fun saveCopy(target: Uri) = perform {
         val copy = _state.value.pendingCopy ?: return@perform
