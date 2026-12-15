@@ -226,6 +226,9 @@ Paths are from the repository's top folder.
     `AssistantRelay` is what goes over it: the app's tool list (with a fingerprint, so the connector can tell
     the AI app when it changes) and tool calls, each carrying the relay version and the AI app's name.
     `AssistantClient` tidies that name for the banner ("Claude marked…", or "An assistant…" when none is given).
+  - `AssistantActivity`: the saved history of what assistants looked at and changed (`AppData.assistantActivity`):
+    who, which tool and when, with no words of its own, so no amount or name is kept. The latest 200 are kept, and
+    looks within five minutes are one entry. `Store` keeps it out of `data`, so Undo never takes it back.
   - `Inbox`: the folder beside the data file that older connectors used; the app still imports from it.
   - `FieldNumber`: numbers in the app's fields, shown in the Mac's number format and read back in it (`45,90` in French
     Canada). Files keep their own format whatever the Mac's, so the importers don't use it.
