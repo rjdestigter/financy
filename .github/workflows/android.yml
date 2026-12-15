@@ -36,7 +36,8 @@ jobs:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
       # Relative to android/app, where the Gradle task buildFinanceLibs copies them from.
       LIBS: build/financy-libs
-      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      # Empty unless both secrets are there: the APK is signed with the key and its password, or not at all.
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -84,7 +85,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
           if [[ -n "$KEYSTORE_BASE64" ]]; then
             name="Financy-$VERSION.apk"
-            "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
+            # Its own command, not a pipe, so a failed verification stops the job before anything is attached.
+            "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certs.txt"
+            cat "$RUNNER_TEMP/certs.txt"
           else
             name="Financy-$VERSION-unsigned.apk"
           fi
