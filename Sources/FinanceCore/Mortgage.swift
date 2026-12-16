@@ -165,6 +165,8 @@ public struct MortgageRow: Hashable, Sendable {
     public var interestOwed: Double
     public var planName: String?
     public var movedReason: String?
+    /// The extra payment plan an extra row is for: names can repeat.
+    public var planID: UUID? = nil
 }
 
 public struct MortgageProjection: Sendable {
@@ -203,7 +205,10 @@ public enum MortgageEngine {
         let end = start.adding(months: maxYears * 12)
         let rate = m.dailyRate
 
-        struct Event { var day, nominal: Day; var kind: MortgageRow.Kind; var amount: Cents; var name: String?; var moved: String? }
+        struct Event {
+            var day, nominal: Day; var kind: MortgageRow.Kind; var amount: Cents; var name: String?; var moved: String?
+            var plan: UUID? = nil
+        }
         var events: [Event] = []
         for o in m.paymentSchedule.occurrences(from: start, through: end, calendar: calendar) {
             events.append(Event(day: o.actual, nominal: o.nominal, kind: .regular, amount: m.payment(on: o.actual)?.amount ?? 0, name: nil,
@@ -213,7 +218,7 @@ public enum MortgageEngine {
             for p in m.extras where p.enabled {
                 for o in p.schedule.occurrences(from: start, through: end, calendar: calendar) {
                     events.append(Event(day: o.actual, nominal: o.nominal, kind: .extra, amount: p.amount.amount(on: o.nominal),
-                                        name: p.name, moved: o.movedReason))
+                                        name: p.name, moved: o.movedReason, plan: p.id))
                 }
             }
         }
@@ -244,7 +249,7 @@ public enum MortgageEngine {
                 extrasByYear[e.day.year, default: 0] += principal
                 rows.append(MortgageRow(date: e.day, nominal: e.nominal, kind: .extra, payment: principal + interest,
                                         interest: interest, tax: 0, principal: principal, balance: Int(bal.rounded()),
-                                        interestOwed: accrued, planName: e.name, movedReason: e.moved))
+                                        interestOwed: accrued, planName: e.name, movedReason: e.moved, planID: e.plan))
             } else {
                 let interest = Int(accrued.rounded())
                 accrued = 0

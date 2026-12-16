@@ -61,7 +61,7 @@ extension AppData {
             if let d = plan?.payoffDate { payoff["monthsEarly"] = max(0, monthsBetween(d, b)) }
         }
         if let saved = f.near.mortgageInterestSaved { payoff["interestSavedByExtras"] = usd(saved) }
-        if let p = plan { payoff["interestStillToPay"] = usd(p.totalInterest) }
+        if plan != nil { payoff["interestStillToPay"] = usd(ahead.reduce(0) { $0 + $1.interest }) }
 
         // What's owed at the end of each year to the payoff, from the schedule's last payment that year.
         var yearEnds: [[String: Any]] = []
@@ -80,12 +80,15 @@ extension AppData {
                 .filter { $0.accountID == m.payFromAccountID && $0.ruleID == p.id && $0.fulfills != nil && $0.amount < 0 }
                 .sorted { $0.date < $1.date }
             if !made.isEmpty { o["made"] = made.map { ["date": $0.date.description, "amount": usd(-$0.amount)] as [String: Any] } }
-            let toCome = ahead.filter { $0.kind == .extra && $0.planName == p.name }
+            let toCome = ahead.filter { $0.kind == .extra && $0.planID == p.id }
             if !toCome.isEmpty {
                 o["stillToCome"] = ["count": toCome.count, "total": usd(toCome.reduce(0) { $0 + $1.payment }),
                                     "next": row(toCome[0])] as [String: Any]
             }
-            if case .once(let day) = p.schedule.recurrence, day <= today, made.isEmpty {
+            // A one-time payment is due on its day as moved off a weekend or holiday, as the forecast has it.
+            if case .once(let day) = p.schedule.recurrence, made.isEmpty,
+               let due = p.schedule.occurrences(from: day.adding(days: -7), through: day.adding(days: 7), calendar: cal).first?.actual,
+               due <= today {
                 o["note"] = "Its day has passed and no payment was recorded for it."
             }
             return o

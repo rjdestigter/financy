@@ -56,8 +56,10 @@ struct MortgageToolChecks {
         expect(saved == base.totalInterest - plan.totalInterest && saved ?? 0 > 0
                && payoff["beforeRenewal"] as? Bool == false, "\(payoff)")
 
+        let ahead = plan.rows.filter { $0.date > today }
+        expect(cents(payoff["interestStillToPay"]) == ahead.reduce(0) { $0 + $1.interest }, "interest still to pay \(payoff)")
         let rows = o["nextPayments"] as? [[String: Any]] ?? []
-        let screen = Array(plan.rows.filter { $0.date > today }.prefix(12))
+        let screen = Array(ahead.prefix(12))
         expect(rows.count == 12 && rows.map { $0["date"] as? String ?? "" } == screen.map(\.date.description)
                && rows.map { cents($0["owedAfter"]) ?? -1 } == screen.map(\.balance), "\(rows.map { $0["date"] ?? "" })")
 
@@ -125,6 +127,38 @@ struct MortgageToolChecks {
         expect((once["note"] as? String ?? "").contains("no payment was recorded") && once["made"] == nil, "\(once)")
     }
 
+    /// Two plans with one name each list only their own payments, and one switched off has none.
+    func sameNameExtras() throws {
+        var d = allowed()
+        d.mortgage!.extras = [
+            ExtraPaymentPlan(name: "New schedule", amount: .fixed(100_000), schedule: Schedule(.monthly(.day(15)), start: Day(2027, 1, 15),
+                                                                                                end: .on(Day(2027, 3, 15)))),
+            ExtraPaymentPlan(name: "New schedule", amount: .fixed(200_000), schedule: Schedule(.monthly(.day(15)), start: Day(2027, 1, 15)),
+                             enabled: false),
+        ]
+        let extras = try ask(&d)["extraPayments"] as? [[String: Any]] ?? []
+        let on = extras.first?["stillToCome"] as? [String: Any] ?? [:]
+        expect(extras.count == 2 && on["count"] as? Int == 3 && cents(on["total"]) == 300_000
+               && extras.last?["stillToCome"] == nil, "\(extras)")
+    }
+
+    /// A one-time payment due on a Sunday and moved to Monday is still to come on the Sunday; on the Monday, with nothing
+    /// recorded, it's past.
+    func oneTimeExtraMovedOffAWeekend() throws {
+        var d = allowed()
+        let sunday = Day(2027, 3, 14)
+        d.mortgage!.extras = [ExtraPaymentPlan(name: "Bonus", amount: .fixed(500_000),
+                                               schedule: Schedule(.once(sunday), shift: .after, start: sunday))]
+        func bonus(_ day: Day) throws -> [String: Any] {
+            let o = object(try d.runAssistantTool("get_mortgage", [:], today: day, documents: nil).text)
+            return (o["extraPayments"] as? [[String: Any]])?.first ?? [:]
+        }
+        let before = try bonus(sunday), on = try bonus(Day(2027, 3, 15))
+        let next = (before["stillToCome"] as? [String: Any])?["next"] as? [String: Any] ?? [:]
+        expect(next["date"] as? String == "2027-03-15" && before["note"] == nil, "\(before)")
+        expect(on["stillToCome"] == nil && (on["note"] as? String ?? "").contains("no payment was recorded"), "\(on)")
+    }
+
     /// Nearly paid off: the last payment is the only one listed, and nothing's owed after it.
     func nearlyPaidOff() throws {
         var d = allowed()
@@ -178,6 +212,8 @@ extension MortgageToolChecks: CheckList {
             ("matchesTheScreen", { try MortgageToolChecks().matchesTheScreen() }),
             ("partsAddUp", { try MortgageToolChecks().partsAddUp() }),
             ("oneTimeExtra", { try MortgageToolChecks().oneTimeExtra() }),
+            ("sameNameExtras", { try MortgageToolChecks().sameNameExtras() }),
+            ("oneTimeExtraMovedOffAWeekend", { try MortgageToolChecks().oneTimeExtraMovedOffAWeekend() }),
             ("nearlyPaidOff", { try MortgageToolChecks().nearlyPaidOff() }),
             ("refusedWhileOff", { MortgageToolChecks().refusedWhileOff() }),
             ("recordedInHistory", { try MortgageToolChecks().recordedInHistory() }),
