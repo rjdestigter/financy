@@ -114,6 +114,9 @@ public struct PeriodReturn: Hashable, Sendable {
     public var from: Day, to: Day
     public var gain: Cents
     public var rate: Double?
+    /// How the investments themselves did over the same weeks, leaving out what was put in or taken out: each week's
+    /// return, chained (a time-weighted return, estimated weekly). Nil when there's no such figure.
+    public var timeWeighted: Double?
 }
 
 /// Paid and charged in a year, from the synced activity.
@@ -153,10 +156,34 @@ public enum InvestmentMath {
         guard let end = ps.last(where: { $0.date <= to }) else { return nil }
         let start = ps.last(where: { $0.date <= from }) ?? ps.first(where: { $0.date >= from })
         guard let start, start.date < end.date else { return nil }
+        let whole = dietz(start, end)
+        let weeks = ps.filter { $0.date >= start.date && $0.date <= end.date }
+        return PeriodReturn(from: start.date, to: end.date, gain: whole.gain, rate: whole.rate,
+                            timeWeighted: timeWeighted(weeks))
+    }
+
+    /// Growth from one point to a later one, less money put in or taken out between them, and as a rate against the
+    /// starting value plus half that money. No rate when there was nothing in to grow.
+    public static func dietz(_ start: WSHistoryPoint, _ end: WSHistoryPoint) -> (gain: Cents, rate: Double?) {
         let flows = end.netDeposits - start.netDeposits
         let gain = (end.value - start.value) - flows
         let base = Double(start.value) + Double(flows) / 2
-        return PeriodReturn(from: start.date, to: end.date, gain: gain, rate: base > 0 ? Double(gain) / base : nil)
+        return (gain, base > 0 ? Double(gain) / base : nil)
+    }
+
+    /// Each step's return from one point to the next, chained: a weekly estimate, with money moved during a step counted as
+    /// if at its midpoint. A step with nothing in it at either end counts as no change. Nil when every step was empty, or
+    /// when a step can't be estimated this way (no base to grow from, or a loss beyond everything in it).
+    public static func timeWeighted(_ points: [WSHistoryPoint]) -> Double? {
+        let ps = points.sorted { $0.date < $1.date }
+        var growth = 1.0, any = false
+        for (a, b) in zip(ps, ps.dropFirst()) {
+            if a.value == 0 && b.value == 0 { continue }
+            guard let r = dietz(a, b).rate, 1 + r >= 0 else { return nil }
+            growth *= 1 + r
+            any = true
+        }
+        return any ? growth - 1 : nil
     }
 
     /// What was put in, net, by an account emptied after its last weekly point when nothing else says: as if its value
