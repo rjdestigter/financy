@@ -80,8 +80,8 @@ struct QuietStatementChecks {
         expect(d.importFromDownloads(cardOFX(), fileName: "quiet (1).ofx", today: today) == nil && d == after, "taken twice")
     }
 
-    /// A statement with no transactions and no balance, or a balance with no day, is refused in plain words, and
-    /// nothing changes. A balance dated after today counts as today's.
+    /// A statement with no transactions and no balance, a balance with no day, or transactions that can't be read
+    /// is refused in plain words, and nothing changes. A balance dated after today counts as today's.
     func noBalanceRefused() {
         let (base, card) = household()
         for text in [cardOFX(balance: nil), cardOFX().replacingOccurrences(of: "<DTASOF>20261206</DTASOF>", with: "")] {
@@ -94,6 +94,10 @@ struct QuietStatementChecks {
             }
             expect(d == base)
         }
+        // A statement whose transactions can't be read isn't a quiet month: refused, not taken for its balance.
+        var unread = base
+        let noAmount = cardOFX(rows: [("20261205", "", "MADE-UP CAFE")])
+        expect((try? unread.importStatement(noAmount, fileName: "unread.ofx", today: today)) == nil && unread == base)
         var ahead = base
         _ = try? ahead.importStatement(cardOFX(balance: ("0.00", "20261231")), fileName: "ahead.ofx", today: today)
         expect(ahead.account(card)?.balanceDate == today)

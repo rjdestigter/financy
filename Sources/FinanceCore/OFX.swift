@@ -115,7 +115,8 @@ public enum OFX {
             }
             guard !mine.isEmpty else {
                 // A quiet month: no transactions, but a closing balance and its day still say where the account stands.
-                if let balance = s.balance, let balanceDate {
+                // Transactions that couldn't be read aren't a quiet month: those leave the statement out.
+                if s.transactions.isEmpty, let balance = s.balance, let balanceDate {
                     var row = ParsedRow(accountText: account.isEmpty ? "OFX" : account, date: balanceDate, description: "",
                                         amount: 0, balance: balance, index: rows.count)
                     row.balanceDate = balanceDate
