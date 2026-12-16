@@ -16,6 +16,10 @@ struct WhereItWentView: View {
     private let openState = State<Set<String>>(initialValue: [])
     private var open: Set<String> { get { openState.wrappedValue } nonmutating set { openState.wrappedValue = newValue } }
     private let shownState = State<Shown?>(initialValue: nil)
+    /// Spending by payee rather than by category. A test copy given FINANCES_WHERE_BY=payee starts there, for a picture.
+    private let byPayeeState = State<Bool>(
+        initialValue: Store.isTestCopy && ProcessInfo.processInfo.environment["FINANCES_WHERE_BY"] == "payee")
+    private var byPayee: Bool { get { byPayeeState.wrappedValue } nonmutating set { byPayeeState.wrappedValue = newValue } }
 
     /// A row whose transactions are listed in a sheet.
     struct Shown: Identifiable {
@@ -32,7 +36,7 @@ struct WhereItWentView: View {
         Page {
             intro(w)
             totals(w)
-            section(w, rows: w.out, moneyIn: false)
+            section(w, rows: byPayee ? w.payees(store.data, moneyIn: false) : w.out, moneyIn: false)
             section(w, rows: w.in, moneyIn: true)
         }
         .navigationTitle("Where it went")
@@ -78,16 +82,28 @@ struct WhereItWentView: View {
 
     @ViewBuilder
     func section(_ w: WhereItWent, rows: [WhereItWent.Row], moneyIn: Bool) -> some View {
+        let payees = byPayee && !moneyIn
         PageSection(title: moneyIn ? "Where it came from" : "Where it went",
                     subtitle: moneyIn ? "Pay and other money in. Moves between your own accounts aren't counted."
+                        : payees ? "Spending by who you paid, largest first. Money back, like a refund, comes off what you "
+                        + "spent there. Click a payee to see what's in it."
                         : "Spending by category, largest first. Money back, like a refund, comes off its category. "
                         + "Click a category to see what's in it.") {
+            if !moneyIn {
+                Picker("Spending by", selection: byPayeeState.projectedValue) {
+                    Text("Category").tag(false)
+                    Text("Payee").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .help("Show spending by category or by who you paid")
+            }
+        } content: {
             if rows.isEmpty {
                 Text(moneyIn ? "Nothing came in." : "Nothing went out.").font(Typo.body).foregroundStyle(Palette.faint)
                     .padding(.vertical, 6)
             } else {
                 VStack(spacing: 0) {
-                    header(w)
+                    header(w, first: payees ? "Payee" : "Category")
                     // Every level counts: a refund can leave a parent smaller than a category inside it.
                     let largest = max(1, Self.everyRow(rows).map(\.amount).max() ?? 1)
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
@@ -110,9 +126,9 @@ struct WhereItWentView: View {
 
     static func everyRow(_ rows: [WhereItWent.Row]) -> [WhereItWent.Row] { rows.flatMap { [$0] + everyRow($0.children) } }
 
-    func header(_ w: WhereItWent) -> some View {
+    func header(_ w: WhereItWent, first: String) -> some View {
         HStack(spacing: 12) {
-            ColumnHeader(text: "Category")
+            ColumnHeader(text: first)
             ColumnHeader(text: column(w.period), alignment: .trailing).frame(width: Self.amountWidth)
             if let c = w.compared {
                 ColumnHeader(text: column(c), alignment: .trailing)
