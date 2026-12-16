@@ -75,14 +75,10 @@ struct PayView: View {
         let today = store.today
         let rule = store.data.rule(p.ruleID)
         // To the end of a year, so the rest of the tenth pay's year is all there to show.
-        let ahead = max(today, rule?.schedule.start ?? today).adding(months: 14), horizon = Day(ahead.year, 12, 31)
-        // Keyed by the day each is scheduled for, which tells two pays moved onto the same business day apart.
-        let scheduled = store.data.pays(of: p, through: max(horizon, Day(today.year + 1, 12, 31)))
-            .filter { !$0.value.isStatement && $0.value.pay.payDate >= today }.map { (day: $0.key, pay: $0.value.pay) }
-            .sorted { ($0.pay.payDate, $0.day) < ($1.pay.payDate, $1.day) }
+        let scheduled = store.data.comingPays(of: p, today: today)
         let coming = scheduled.map(\.pay)
         // A job that hasn't started yet: its taxes are from the year it starts, not this one.
-        let starts = rule.map(\.schedule.start).flatMap { $0 > today && p.statements.isEmpty ? $0 : nil }
+        let starts = store.data.jobStarts(p, today: today)
         let taxYears = starts.map { [$0.year, $0.year + 1] } ?? [today.year, today.year + 1]
         let y = year.flatMap { taxYears.contains($0) ? $0 : nil } ?? taxYears[0]
         let est = store.data.taxEstimate(year: y)
@@ -132,11 +128,11 @@ struct PayView: View {
                         .font(Typo.secondary).foregroundStyle(Palette.mute).padding(.vertical, 10)
                 }
                 // The first ten, then the rest of the tenth one's year on asking.
-                let lastYear = scheduled.prefix(10).last?.pay.payDate.year ?? today.year
-                let rest = scheduled.dropFirst(10).filter { $0.pay.payDate.year == lastYear }.count
-                ForEach(Array(scheduled.prefix(allPays ? 10 + rest : 10).enumerated()), id: \.offset) { i, row in
-                    let before = i > 0 ? coming[i - 1] : thisYear.max { $0.payDate < $1.payDate }
-                    payRow(row.pay, note: PayrollEngine.comingNote(from: before, to: row.pay, pension: pension), opens: .forecast(row.day))
+                let shown = PayrollProfile.comingShown
+                let lastYear = scheduled.prefix(shown).last?.pay.payDate.year ?? today.year
+                let rest = scheduled.dropFirst(shown).filter { $0.pay.payDate.year == lastYear }.count
+                ForEach(Array(scheduled.prefix(allPays ? shown + rest : shown).enumerated()), id: \.offset) { _, row in
+                    payRow(row.pay, note: row.note, opens: .forecast(row.day))
                     if open == .forecast(row.day), let story = store.data.payStory(of: p, scheduled: row.day) {
                         // The limit is entered below, in Tax for the year, and only for this year.
                         PayStubView(story: story, depositTo: store.data.account(rule?.accountID)?.name,
@@ -213,7 +209,6 @@ struct PayView: View {
     }
 
     @ViewBuilder func payRow(_ s: PayStatement, note: String?, opens: Opened) -> some View {
-        let other = s.deductions - s.statutory
         Button {
             withAnimation(.easeOut(duration: 0.15)) { open = open == opens ? nil : opens }
         } label: {
@@ -225,9 +220,9 @@ struct PayView: View {
                 .frame(width: 110, alignment: .leading)
                 MoneyText(cents: s.gross, weight: .regular).frame(width: 90, alignment: .trailing)
                 MoneyText(cents: s.total(.incomeTax), weight: .regular, muted: true).frame(width: 90, alignment: .trailing)
-                MoneyText(cents: s.total(.cpp) + s.total(.cpp2), weight: .regular, muted: true).frame(width: 80, alignment: .trailing)
-                MoneyText(cents: s.total(.ei) + s.total(.qpip), weight: .regular, muted: true).frame(width: 70, alignment: .trailing)
-                MoneyText(cents: other, weight: .regular, muted: true).frame(width: 80, alignment: .trailing)
+                MoneyText(cents: s.pension, weight: .regular, muted: true).frame(width: 80, alignment: .trailing)
+                MoneyText(cents: s.insurance, weight: .regular, muted: true).frame(width: 70, alignment: .trailing)
+                MoneyText(cents: s.otherDeductions, weight: .regular, muted: true).frame(width: 80, alignment: .trailing)
                 MoneyText(cents: s.net).frame(width: 90, alignment: .trailing)
                 if let note { Tag(text: note, tone: .accent) }
                 Spacer()
@@ -242,7 +237,7 @@ struct PayView: View {
 
     @ViewBuilder func detail(_ s: PayStatement) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(s.items.filter { $0.amount != 0 || $0.yearToDate != nil }) { i in
+            ForEach(s.shownItems) { i in
                 HStack(spacing: 12) {
                     Text(i.name).font(Typo.body).foregroundStyle(Palette.ink).frame(width: 180, alignment: .leading)
                     Text(i.kind.label).font(Typo.secondary).foregroundStyle(Palette.faint).frame(width: 110, alignment: .leading)
