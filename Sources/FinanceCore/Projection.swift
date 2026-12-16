@@ -251,9 +251,9 @@ public enum ProjectionEngine {
         var start: [UUID: Cents] = [:]
         for a in data.accounts { start[a.id] = currentBalance(a, data.transactions, today: today) }
 
-        // 3. Credit card payments follow each card's habit.
+        // 3. Credit card payments follow each card's habit, less what the paying account's balance already counts.
         items += CardPayments.forecast(data, items: items, start: start, accounts: accounts, skips: skips, today: today, calendar: cal,
-                                       through: through, stops: stops)
+                                       through: through, stops: stops, inBalance: &scheduled.inBalance)
 
         items.sort { inForecastOrder($0, $1) }
 

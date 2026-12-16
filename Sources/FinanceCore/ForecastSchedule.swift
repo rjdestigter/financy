@@ -31,8 +31,7 @@ struct ScheduledItems {
         if late && estimate { return }
         let skip = skips.isSkipped(id)
         if skip && late { return }
-        // A balance "as of" a date already includes everything up to that date.
-        let counted = accounts[account].map { o.actual <= $0.balanceDate } ?? false
+        let counted = accounts[account]?.balanceCounts(o.actual) ?? false
         if counted && (skip || o.actual > today) { return }
         let item = ProjectedItem(id: id, date: counted || !late ? o.actual : today, nominal: o.nominal, name: name, detail: detail,
                                  accountID: account, amount: amount, toAccountID: to, categoryID: category,
@@ -68,6 +67,11 @@ struct ScheduledItems {
         inBalance.removeAll(where: replaced)
         items += budget.items
     }
+}
+
+extension Account {
+    /// Whether the balance already counts what happens on `day`: a balance "as of" a date includes everything up to it.
+    func balanceCounts(_ day: Day) -> Bool { day <= balanceDate }
 }
 
 /// One of your own withdrawals that falls after the forecast ends, in its last year: it still counts toward that
@@ -114,7 +118,7 @@ enum RuleForecast {
                     // unless the pay is skipped.
                     let into = p.pay.total(.rrsp) + p.pay.items.filter(\.isEmployerRRSP).reduce(0) { $0 + $1.amount }
                     let payKey = "\(r.id)|\(o.key)"
-                    if let a = payrollRRSP, into > 0, o.actual > a.balanceDate, o.actual >= today,
+                    if let a = payrollRRSP, into > 0, !a.balanceCounts(o.actual), o.actual >= today,
                        !s.skips.isMatched(payKey), !s.skips.isSkipped(payKey) {
                         s.items.append(ProjectedItem(id: "\(rrspID)|\(o.key)", date: o.actual, nominal: o.nominal,
                                                      name: "Payroll RRSP contribution", detail: "Yours and your employer's, from each pay",
