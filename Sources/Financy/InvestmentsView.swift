@@ -470,6 +470,7 @@ struct WhichAccountFirstNote: View {
             }
             .buttonStyle(.plain)
             .help(isOpen ? "Hide the explainer" : "Show what each account is for")
+            .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
             if isOpen {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(WhichAccountFirst.accounts, id: \.self) { a in
