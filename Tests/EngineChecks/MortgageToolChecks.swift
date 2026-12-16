@@ -159,6 +159,28 @@ struct MortgageToolChecks {
         expect(on["stillToCome"] == nil && (on["note"] as? String ?? "").contains("no payment was recorded"), "\(on)")
     }
 
+    /// A one-time payment moved more than a week by days off is past once its moved day has gone.
+    func oneTimeExtraMovedByDaysOff() throws {
+        var d = allowed()
+        d.settings.extraDaysOff = (15...23).map { Day(2026, 12, $0) }
+        let due = Day(2026, 12, 23)
+        d.mortgage!.extras = [ExtraPaymentPlan(name: "Bonus", amount: .fixed(10_000),
+                                               schedule: Schedule(.once(due), shift: .before, start: due))]
+        let o = object(try d.runAssistantTool("get_mortgage", [:], today: Day(2026, 12, 14), documents: nil).text)
+        let bonus = (o["extraPayments"] as? [[String: Any]])?.first ?? [:]
+        expect((bonus["note"] as? String ?? "").contains("no payment was recorded") && bonus["stillToCome"] == nil, "\(bonus)")
+    }
+
+    /// A payment that never pays it off in the years the forecast runs: no interest total, and a note that says so.
+    func notPaidOffInTheForecast() throws {
+        var d = allowed()
+        d.mortgage!.extras = []
+        d.mortgage!.payments = [PaymentChange(from: Day(2022, 6, 1), amount: 150_000, taxPortion: 31_000)]
+        let payoff = try ask(&d)["payoff"] as? [String: Any] ?? [:]
+        expect(payoff["date"] == nil && payoff["interestStillToPay"] == nil
+               && (payoff["note"] as? String ?? "").contains("30 years"), "\(payoff)")
+    }
+
     /// Nearly paid off: the last payment is the only one listed, and nothing's owed after it.
     func nearlyPaidOff() throws {
         var d = allowed()
@@ -214,6 +236,8 @@ extension MortgageToolChecks: CheckList {
             ("oneTimeExtra", { try MortgageToolChecks().oneTimeExtra() }),
             ("sameNameExtras", { try MortgageToolChecks().sameNameExtras() }),
             ("oneTimeExtraMovedOffAWeekend", { try MortgageToolChecks().oneTimeExtraMovedOffAWeekend() }),
+            ("oneTimeExtraMovedByDaysOff", { try MortgageToolChecks().oneTimeExtraMovedByDaysOff() }),
+            ("notPaidOffInTheForecast", { try MortgageToolChecks().notPaidOffInTheForecast() }),
             ("nearlyPaidOff", { try MortgageToolChecks().nearlyPaidOff() }),
             ("refusedWhileOff", { MortgageToolChecks().refusedWhileOff() }),
             ("recordedInHistory", { try MortgageToolChecks().recordedInHistory() }),

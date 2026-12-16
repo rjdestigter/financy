@@ -61,7 +61,11 @@ extension AppData {
             if let d = plan?.payoffDate { payoff["monthsEarly"] = max(0, monthsBetween(d, b)) }
         }
         if let saved = f.near.mortgageInterestSaved { payoff["interestSavedByExtras"] = usd(saved) }
-        if plan != nil { payoff["interestStillToPay"] = usd(ahead.reduce(0) { $0 + $1.interest }) }
+        if plan?.payoffDate != nil {
+            payoff["interestStillToPay"] = usd(ahead.reduce(0) { $0 + $1.interest })
+        } else if plan != nil {
+            payoff["note"] = "Not paid off within the \(MortgageEngine.forecastYears) years the forecast runs, at this payment."
+        }
 
         // What's owed at the end of each year to the payoff, from the schedule's last payment that year.
         var yearEnds: [[String: Any]] = []
@@ -87,8 +91,7 @@ extension AppData {
             }
             // A one-time payment is due on its day as moved off a weekend or holiday, as the forecast has it.
             if case .once(let day) = p.schedule.recurrence, made.isEmpty,
-               let due = p.schedule.occurrences(from: day.adding(days: -7), through: day.adding(days: 7), calendar: cal).first?.actual,
-               due <= today {
+               cal.adjust(day, p.schedule.shift, p.schedule.calendar) <= today {
                 o["note"] = "Its day has passed and no payment was recorded for it."
             }
             return o

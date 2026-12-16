@@ -195,12 +195,15 @@ public struct MortgageProjection: Sendable {
 }
 
 public enum MortgageEngine {
+    /// How many years a schedule runs before it stops, paid off or not.
+    public static let forecastYears = 30
+
     /// Projects the mortgage forward from its last known balance.
     /// Interest accrues daily on the outstanding balance and is charged on each regular payment date, and in an extra
     /// payment that pays it off, which is how a Canadian lender's numbers work out. A regular payment goes before an
     /// extra one on the same day, so the payoff day's interest and property tax are paid.
     public static func project(_ m: MortgageConfig, calendar: BusinessCalendar, includeExtras: Bool = true,
-                               maxYears: Int = 30) -> MortgageProjection {
+                               maxYears: Int = forecastYears) -> MortgageProjection {
         let start = m.balanceDate.adding(days: 1)
         let end = start.adding(months: maxYears * 12)
         let rate = m.dailyRate
