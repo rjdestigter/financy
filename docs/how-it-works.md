@@ -348,8 +348,10 @@ A sync (Sync now, or at launch when it's been four hours) reads every account, c
 
 The Investments screen (`Sources/Financy/InvestmentsView.swift`, `Sources/FinanceCore/Investments.swift`) uses the same
 sync, which also reads each account's weekly value and net deposits (`FetchAccountHistoricalFinancials`) and its holdings
-(`FetchIdentityPositions`). Period returns are simple Dietz: growth over the period less money moved in or out, against the
-starting value plus half the net flow. Managed portfolios don't list their holdings through this API, so they appear as one
+(`FetchIdentityPositions`). Period returns ("Your return") are simple Dietz: growth over the period less money moved in or
+out, against the starting value plus half the net flow. The "Investments" column is how the investments did over the last
+12 months leaving out what was put in: each week's return, chained (time-weighted, `InvestmentMath.timeWeighted`), so a
+deposit week is no change and when money went in doesn't sway it. Managed portfolios don't list their holdings through this API, so they appear as one
 line each, named from the funds whose dividends they paid. TFSA room is entered by hand (from CRA My Account); TFSA
 contributions count money in from outside your TFSAs.
 
