@@ -55,7 +55,7 @@ struct TransactionSearchChecks {
     func spacedThousands() {
         let rent = Transaction(accountID: chequing, date: Day(2026, 12, 1), payee: "Loyer", amount: -210_050)
         let bike = Transaction(accountID: visa, date: Day(2026, 11, 2), payee: "Vélo 2", amount: -10_050)
-        for q in ["2 100,50", "2\u{00A0}100,50", "2 100"] {
+        for q in ["2 100,50", "2\u{00A0}100,50", "2 100", "$2 100,50", "−$2 100,50", "+$2 100,50", "2 100,50$"] {
             let got = TransactionSearch.find(q, in: [rent, bike], locale: french).map(\.transaction.payee)
             expect(got == ["Loyer"], "\(q): \(got)")
         }

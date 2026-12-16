@@ -57,7 +57,7 @@ public enum TransactionSearch {
     }
 
     /// The words typed. A number with spaces between thousands, where the Mac writes them that way ("2 100,50" in
-    /// French), stays one word, and a dollar sign on its own ("45,90 $") is left out.
+    /// French, also as the app shows it: "−$2 100,50"), stays one word, and a dollar sign on its own ("45,90 $") is left out.
     public static func terms(_ query: String, locale: Locale = .current) -> [String] {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init).filter { !$0.allSatisfy { $0 == "$" } }
         guard locale.groupingSeparator?.first?.isWhitespace == true else { return words }
@@ -65,10 +65,11 @@ public enum TransactionSearch {
         // "2 100" so far, then "100" or "100,50": three digits, and the decimals only at the end.
         let thousands = { (s: String) -> Bool in
             let groups = s.split(separator: " ", omittingEmptySubsequences: false)
-            let first = groups[0].drop { $0 == "-" || $0 == "−" }
+            let first = groups[0].drop { "-−+$".contains($0) }
             return digits(first) && first.count <= 3 && groups.dropFirst().allSatisfy { digits($0) && $0.count == 3 }
         }
-        let group = { (s: String) -> Bool in
+        let group = { (word: String) -> Bool in
+            let s = word.hasSuffix("$") ? String(word.dropLast()) : word
             let head = s.prefix(3), rest = s.dropFirst(3)
             let decimals = rest.isEmpty || ([",", "."].contains(rest.first) && rest.dropFirst().allSatisfy(\.isNumber))
             return digits(head) && head.count == 3 && decimals
