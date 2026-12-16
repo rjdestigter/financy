@@ -107,9 +107,10 @@ public struct WhereItWent: Sendable {
     /// What makes up a row in a period, newest first: each transaction, or its line under that category.
     public static func entries(_ data: AppData, period: SpendingPeriod, row: Row, moneyIn: Bool) -> [Entry] {
         let income = incomeIDs(data)
+        var namer = PayeeNamer(data)
         var out: [Entry] = []
         for (t, parts) in counted(data, period) {
-            let payee = row.payeeKey.map { k in AppData.payeeKey(data.spendingPayee(of: t)) == k }
+            let payee = row.payeeKey.map { k in AppData.payeeKey(namer.name(t)) == k }
             if payee == false { continue }
             for (i, a) in parts.enumerated() where a.amount != 0 {
                 let fits = payee == true ? isMoneyIn(a.categoryID, a.amount, income: income) == moneyIn

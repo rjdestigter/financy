@@ -25,6 +25,22 @@ extension AppData {
     public static func payeeKey(_ name: String) -> String { PayeeRule.wholeText(name) }
 }
 
+/// Names payees as `spendingPayee` does, once for each payee, bank text and account: most charges repeat one.
+struct PayeeNamer {
+    let data: AppData
+    private var known: [String: String] = [:]
+
+    init(_ data: AppData) { self.data = data }
+
+    mutating func name(_ t: Transaction) -> String {
+        let key = "\(t.accountID)|\(t.isManual)|\(t.payee)|\(t.memo)|\(t.bankDescription ?? "")"
+        if let name = known[key] { return name }
+        let name = data.spendingPayee(of: t)
+        known[key] = name
+        return name
+    }
+}
+
 extension WhereItWent {
     /// One row for each payee on one side, for this period and the one it's set against, largest first. Each row adds up
     /// the same parts the category rows do, so the rows add up to Money out (or in).
@@ -32,12 +48,13 @@ extension WhereItWent {
         let income = Self.incomeIDs(data)
         let sign: Cents = moneyIn ? 1 : -1
         var names: [String: (name: String, date: Day)] = [:]
+        var namer = PayeeNamer(data)
         func sums(_ p: SpendingPeriod) -> [String: Cents] {
             var s: [String: Cents] = [:]
             for (t, parts) in Self.counted(data, p) {
                 let side = parts.filter { Self.isMoneyIn($0.categoryID, $0.amount, income: income) == moneyIn }
                 guard side.contains(where: { $0.amount != 0 }) else { continue }
-                let name = data.spendingPayee(of: t), key = AppData.payeeKey(name)
+                let name = namer.name(t), key = AppData.payeeKey(name)
                 s[key, default: 0] += sign * side.reduce(0) { $0 + $1.amount }
                 // The newest spelling names the row.
                 if names[key].map({ t.date > $0.date }) ?? true { names[key] = (name, t.date) }
