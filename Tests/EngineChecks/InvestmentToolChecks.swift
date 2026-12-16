@@ -12,6 +12,8 @@ struct InvestmentToolChecks {
     /// A percentage as the screen prints it, for comparing with the answer's.
     func screenPercent(_ x: Double?, _ decimals: Int = 1) -> Double? { x.map { Double(String(format: "%.\(decimals)f", $0 * 100))! } }
     func number(_ v: Any?) -> Double? { (v as? NSNumber)?.doubleValue }
+    /// The same figure, give or take how a decimal reads back from JSON; both missing counts as the same.
+    func same(_ a: Double?, _ b: Double?) -> Bool { a == nil ? b == nil : b.map { abs(a! - $0) < 0.000_01 } ?? false }
     func allowed() -> AppData {
         var d = Demo.make(today: today)
         d.settings.claudeReads = true
@@ -38,16 +40,16 @@ struct InvestmentToolChecks {
         for (a, p) in zip(accounts, rows) {
             expect(cents(a["worth"]) == p.value && cents(a["putIn"]) == p.netDeposits && cents(a["growth"]) == p.growth,
                    "\(p.name): \(a)")
-            expect(number(a["growthOnWhatWasPutInPercent"]) == screenPercent(p.simpleReturn), "\(p.name) simple return")
+            expect(same(number(a["growthOnWhatWasPutInPercent"]), screenPercent(p.simpleReturn)), "\(p.name) simple return")
             for (key, period) in [("thisYear", p.thisYear), ("last12Months", p.lastYear)] {
                 let got = a[key] as? [String: Any] ?? [:]
-                expect(cents(got["growth"]) == period?.gain && number(got["yourReturnPercent"]) == screenPercent(period?.rate)
-                       && number(got["investmentsReturnPercent"]) == screenPercent(period?.timeWeighted)
+                expect(cents(got["growth"]) == period?.gain && same(number(got["yourReturnPercent"]), screenPercent(period?.rate))
+                       && same(number(got["investmentsReturnPercent"]), screenPercent(period?.timeWeighted))
                        && got["from"] as? String == period?.from.description, "\(p.name) \(key): \(got)")
             }
             if let w = d.wealthsimple?.accounts.first(where: { $0.id == p.id }) {
                 expect(a["type"] as? String == WSAccount.label(w.type)
-                       && number(a["feesAYearPercent"]) == screenPercent(d.feeRate(w, today: today), 2), "\(p.name) fees: \(a)")
+                       && same(number(a["feesAYearPercent"]), screenPercent(d.feeRate(w, today: today), 2)), "\(p.name) fees: \(a)")
             } else {
                 expect(a["type"] == nil && a["feesAYearPercent"] == nil, "All accounts has no type or fees")
             }
@@ -61,15 +63,15 @@ struct InvestmentToolChecks {
         let mix = holdings["mix"] as? [[String: Any]] ?? []
         let screenMix = d.holdingsMix(today: today)
         expect(mix.map { $0["kind"] as? String ?? "" } == screenMix.map(\.kind) && mix.map { cents($0["worth"]) ?? -1 } == screenMix.map(\.value)
-               && mix.map { number($0["sharePercent"]) ?? -1 } == screenMix.map { screenPercent(Double($0.value) / Double(total))! },
+               && zip(mix, screenMix).allSatisfy { same(number($0["sharePercent"]), screenPercent(Double($1.value) / Double(total))) },
                "\(mix) vs \(screenMix)")
         expect(Set(screenMix.map(\.kind)) == ["Funds (ETFs)", WSHolding.cashKind, WSHolding.managedKind], "the demo's mix: \(screenMix)")
         let held = holdings["holdings"] as? [[String: Any]] ?? []
         let screenHeld = d.combinedHoldings()
         expect(held.map { $0["symbol"] as? String ?? "" } == screenHeld.map(\.holding.symbol) && !held.isEmpty, "\(held.map { $0["symbol"] ?? "" })")
         for (h, s) in zip(held, screenHeld) {
-            expect(cents(h["worth"]) == s.holding.value && cents(h["gain"]) == s.holding.gain && number(h["units"]) == s.holding.quantity
-                   && h["in"] as? [String] == s.accounts && number(h["sharePercent"]) == screenPercent(Double(s.holding.value) / Double(total)),
+            expect(cents(h["worth"]) == s.holding.value && cents(h["gain"]) == s.holding.gain && same(number(h["units"]), (s.holding.quantity * 10_000).rounded() / 10_000)
+                   && h["in"] as? [String] == s.accounts && same(number(h["sharePercent"]), screenPercent(Double(s.holding.value) / Double(total))),
                    "\(s.holding.symbol): \(h)")
         }
         let managed = holdings["managedPortfolios"] as? [[String: Any]] ?? []

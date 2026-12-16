@@ -14,10 +14,13 @@ extension AssistantTools {
 }
 
 extension AppData {
-    /// A share as the Investments screen prints it, in percent with as many decimals.
-    static func percent(_ share: Double, decimals: Int = 1) -> Double {
-        Double(String(format: "%.\(decimals)f", share * 100)) ?? share * 100
+    /// A share as the Investments screen prints it, in percent with as many decimals: a decimal, so JSON shows 3.3
+    /// rather than 3.2999999999999998.
+    static func percent(_ share: Double, decimals: Int = 1) -> NSDecimalNumber {
+        NSDecimalNumber(string: String(format: "%.\(decimals)f", share * 100))
     }
+    /// Units held, to the 4 decimals the screen shows at most.
+    static func units(_ q: Double) -> NSDecimalNumber { NSDecimalNumber(string: String(format: "%.4f", q)) }
 
     func assistantInvestments(today: Day) -> AssistantResult {
         let looked = "your investments"
@@ -56,7 +59,7 @@ extension AppData {
             "holdings": combinedHoldings().map { r -> [String: Any] in
                 let h = r.holding
                 var o: [String: Any] = ["symbol": h.symbol, "kind": h.kind, "currency": h.currency, "in": r.accounts,
-                                        "units": h.quantity, "worth": usd(h.value), "sharePercent": share(h.value)]
+                                        "units": AppData.units(h.quantity), "worth": usd(h.value), "sharePercent": share(h.value)]
                 if !h.name.isEmpty { o["name"] = h.name }
                 o["gain"] = h.gain.map(usd) ?? NSNull()
                 return o
