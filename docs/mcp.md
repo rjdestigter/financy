@@ -148,7 +148,7 @@ use: an archived one is like one the app doesn't have.
 
 ### Reading (off until you turn it on)
 
-Four tools show an assistant your money. They're always listed, but each is refused, with a note of where the
+Five tools show an assistant your money. They're always listed, but each is refused, with a note of where the
 switch is, until you turn on **Settings → AI assistants → Let assistants see balances, transactions and the budget**
 (kept with the profile's data as `Settings.claudeReads`; the name is from when Claude was the only assistant). What
 they return becomes part of your conversation with that assistant, so it goes wherever that conversation goes,
@@ -172,6 +172,12 @@ changed (`AssistantActivity`), never amounts or names.
 - `get_transaction`: one recorded transaction by its `id`: account, amount, date, description, note, category,
   whether it came from a statement or was typed in, every line (number, name, category, quantity, unit, amount,
   catalogue item) and the receipt linked to it (`Sources/FinanceCore/AssistantTransaction.swift`).
+- `get_retirement`: the retirement plan as the Retirement screen shows it, from the same forecast
+  (`Sources/FinanceCore/AssistantRetirement.swift`): whether the money lasts to the age the plan runs to with the
+  chosen returns and the other two (`onTrack`), what the plan is based on (age, when work ends, CPP, OAS, pensions,
+  the accounts saved for retirement, the everyday account, selling the home, a partner) and each year to the end of
+  the plan: spending, what comes in, tax, what's taken from savings and from which accounts, and all the money left.
+  In today's dollars. No plan yet: it says so.
 
 They answer from the app's own forecast (`AssistantForecast`), so the figures are the ones on screen. Each
 movement in `get_calendar` has an `id`, which the tools below take.

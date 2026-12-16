@@ -35,6 +35,7 @@ extension AssistantTools {
         ("get_calendar", "see what happened or is expected on any day, week or month"),
         ("get_budget", "see a month's budget"),
         ("get_transaction", "see one transaction in full"),
+        ("get_retirement", "see your retirement plan and its forecast"),
         ("mark_paid", "mark things as paid"),
         ("skip_occurrence", "skip a payment once"),
         ("categorize_transaction", "file transactions under a category"),
