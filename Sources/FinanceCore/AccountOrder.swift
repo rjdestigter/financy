@@ -39,6 +39,9 @@ extension AppData {
         accounts.filter { AccountGroup($0.kind) == group }
     }
 
+    /// Every account as the sidebar lists them: group by group, each in your order. For lists that show them all.
+    public var accountsInGroupOrder: [Account] { AccountGroup.allCases.flatMap { accounts(in: $0) } }
+
     /// Puts an account at `index` among its group's accounts. Only that group's places in the list are shuffled, so
     /// every other account keeps its place. False when the account is missing or already there.
     @discardableResult

@@ -97,6 +97,9 @@ struct AccountOrderChecks {
         expect(names(data.accounts.filter { $0.kind == .creditCard }) == names(data.accounts(in: .cards)), "A flat list's cards")
         expect(names(data.accounts.filter { $0.kind.isDebt && $0.kind != .creditCard }) == ["Car loan", "Mortgage"],
                "Loans in a flat list: \(names(data.accounts.filter { $0.kind == .mortgage || $0.kind == .loan }))")
+        expect(names(data.accountsInGroupOrder) == ["Everyday Chequing", "High-Interest Savings", "Wealthsimple Cash", "TFSA", "RRSP",
+                                                     "Group RRSP", "Home", "Cashback Mastercard", "Rewards Visa", "Car loan", "Mortgage"],
+               "Settings › Accounts: \(names(data.accountsInGroupOrder))")
         expect(names(data.accounts(in: .cash)) == names(data.accounts.filter(\.kind.isCash)), "Cash is the same both ways")
         expect(names(data.accounts(in: .assets)) == names(data.accounts.filter(\.kind.isAsset)), "Home & assets the same both ways")
         expect(names(data.accounts(in: .investments)) == names(data.accounts.filter { $0.kind == .investment }),
