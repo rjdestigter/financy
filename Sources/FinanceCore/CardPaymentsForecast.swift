@@ -2,20 +2,39 @@ import Foundation
 
 extension CardPayments {
     /// Every card's payments in a forecast through `through`, each by its habit, from the items already in it and today's
-    /// balances (`start`). A card paid from another card sees that card's payments too.
+    /// balances (`start`). A card paid from another card sees that card's payments too. One the paying account's balance
+    /// already counts goes in `inBalance` instead (`counted`).
     static func forecast(_ data: AppData, items: [ProjectedItem], start: [UUID: Cents], accounts: [UUID: Account], skips: Settlements,
                          today: Day, calendar cal: BusinessCalendar, through: Day,
-                         stops: (from: Day, rules: Set<UUID>)?) -> [ProjectedItem] {
+                         stops: (from: Day, rules: Set<UUID>)?, inBalance: inout [ProjectedItem]) -> [ProjectedItem] {
         let later = creditsPastEnd(data, accounts: accounts, skips: skips, today: today, calendar: cal, through: through, stops: stops)
         var all = items, out: [ProjectedItem] = []
         for card in data.accounts where card.kind == .creditCard && card.paidFrom != nil && card.cardHabit != nil {
+            let moved = CardMoves.saved(card)
             let paid = payments(card: card, balance: start[card.id] ?? card.balance,
                                 moves: moves(onto: card.id, in: all) + moves(onto: card.id, in: later), recorded: data.transactions,
                                 today: today, calendar: cal, through: through, ruleName: { data.rule($0)?.name })
+                .filter { !counted($0, by: accounts[$0.accountID], moved: $0.cardSlot.flatMap(moved.day(in:)), today: today,
+                                   inBalance: &inBalance) }
             all += paid
             out += paid
         }
         return out
+    }
+
+    /// Whether the paying account's balance already counts a payment: it's as of the payment's day or later, the day you
+    /// `moved` it to, or a late one's due day. Once that day has gone by, only a balance as of that very day counts it: set
+    /// later, with the card still owing it, it wasn't paid. One counted by today goes in `inBalance` on its day.
+    static func counted(_ it: ProjectedItem, by payer: Account?, moved: Day?, today: Day, inBalance: inout [ProjectedItem]) -> Bool {
+        let day = moved ?? (it.isLate ? it.nominal : it.date)
+        guard let payer, day < today ? payer.balanceDate == day : payer.balanceCounts(day) else { return false }
+        if day <= today {
+            var kept = it
+            kept.date = day
+            kept.isLate = false
+            inBalance.append(kept)
+        }
+        return true
     }
 
     /// Scheduled credits onto a card paid by statement after the forecast ends, up to the due day of the last statement
