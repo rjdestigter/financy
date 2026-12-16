@@ -69,6 +69,8 @@ public struct WhereItWent: Sendable {
 
     public var period: SpendingPeriod
     public var compared: SpendingPeriod?
+    /// Whose transactions it counts.
+    public var accounts: AccountFilter
     public var moneyIn: Total
     public var moneyOut: Total
     /// Where the money went, largest first.
@@ -79,10 +81,11 @@ public struct WhereItWent: Sendable {
     /// Id of the row for what isn't filed under a category yet.
     public static let notFiledID = "not-filed"
 
-    public init(_ data: AppData, period: SpendingPeriod, comparedWith other: SpendingPeriod?) {
+    public init(_ data: AppData, period: SpendingPeriod, comparedWith other: SpendingPeriod?, accounts: AccountFilter = .all) {
         self.period = period
         compared = other
-        let now = Self.sums(data, period), then = other.map { Self.sums(data, $0) }
+        self.accounts = accounts
+        let now = Self.sums(data, period, accounts), then = other.map { Self.sums(data, $0, accounts) }
         let incomeIDs = Self.incomeIDs(data)
         func side(_ income: Bool) -> [Row] {
             let sign: Cents = income ? 1 : -1
@@ -109,11 +112,12 @@ public struct WhereItWent: Sendable {
     }
 
     /// What makes up a row in a period, newest first: each transaction, or its line under that category.
-    public static func entries(_ data: AppData, period: SpendingPeriod, row: Row, moneyIn: Bool) -> [Entry] {
+    public static func entries(_ data: AppData, period: SpendingPeriod, row: Row, moneyIn: Bool,
+                               accounts: AccountFilter = .all) -> [Entry] {
         let income = incomeIDs(data)
         var namer = PayeeNamer(data)
         var out: [Entry] = []
-        for (t, parts) in counted(data, period) {
+        for (t, parts) in counted(data, period, accounts) {
             let payee = row.payeeKey.map { k in AppData.payeeKey(namer.name(t)) == k }
             if payee == false { continue }
             for (i, a) in parts.enumerated() where a.amount != 0 {
@@ -161,15 +165,17 @@ public struct WhereItWent: Sendable {
         categoryID.map(income.contains) ?? (amount > 0)
     }
 
-    /// The period's transactions with what each counts as (`BudgetScope.parts`): the one count every view adds up.
-    static func counted(_ data: AppData, _ p: SpendingPeriod) -> [(Transaction, [(categoryID: UUID?, amount: Cents, line: LineItem?)])] {
+    /// The period's transactions in these accounts with what each counts as (`BudgetScope.parts`): the one count every
+    /// view adds up.
+    static func counted(_ data: AppData, _ p: SpendingPeriod, _ accounts: AccountFilter = .all)
+        -> [(Transaction, [(categoryID: UUID?, amount: Cents, line: LineItem?)])] {
         let scope = BudgetScope(data)
-        return data.transactions.filter { p.contains($0.date) }.map { ($0, scope.parts($0)) }
+        return data.transactions.filter { p.contains($0.date) && accounts.includes($0.accountID) }.map { ($0, scope.parts($0)) }
     }
 
-    private static func sums(_ data: AppData, _ p: SpendingPeriod) -> Sums {
+    private static func sums(_ data: AppData, _ p: SpendingPeriod, _ accounts: AccountFilter) -> Sums {
         var s = Sums()
-        for (_, parts) in counted(data, p) {
+        for (_, parts) in counted(data, p, accounts) {
             for a in parts {
                 if let c = a.categoryID {
                     s.byCategory[c, default: 0] += a.amount

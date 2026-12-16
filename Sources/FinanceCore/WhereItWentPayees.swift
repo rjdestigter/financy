@@ -62,7 +62,7 @@ extension WhereItWent {
         var namer = PayeeNamer(data)
         func sums(_ p: SpendingPeriod) -> [String: Cents] {
             var s: [String: Cents] = [:]
-            for (t, parts) in Self.counted(data, p) {
+            for (t, parts) in Self.counted(data, p, accounts) {
                 let side = parts.filter { Self.isMoneyIn($0.categoryID, $0.amount, income: income) == moneyIn }
                 guard side.contains(where: { $0.amount != 0 }) else { continue }
                 let name = namer.name(t), key = AppData.payeeKey(name)
