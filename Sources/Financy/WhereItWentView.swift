@@ -264,6 +264,10 @@ struct WhereItWentSheet: View {
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
             }
+            if !moneyIn && !row.isNotFiled {
+                CategoryTrendChart(trend: CategoryTrend(store.data, categories: CategoryTrend.categories(of: row, in: store.data),
+                                                        endingIn: period.last, today: store.today))
+            }
             ScrollView {
                 VStack(spacing: 0) {
                     if entries.isEmpty {
@@ -299,7 +303,7 @@ struct WhereItWentSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 560, height: 520)
+        .frame(width: 560, height: moneyIn || row.isNotFiled ? 520 : 700)
     }
 
     /// Closes this list first: the transaction opens in a sheet of its own.
