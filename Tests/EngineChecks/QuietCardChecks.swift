@@ -66,17 +66,42 @@ struct QuietCardChecks {
             s.rules = [r]
             expect(of(s, card)?.isLate == true, r.name)
         }
-        // One that ended before today, or is paused, or is paid as needed, isn't in the forecast: still quiet.
+        // A transfer onto it of a whole balance, or one made as needed: late, as the forecast can move money onto it.
+        var whole = onto
+        whole.wholeBalance = true
+        var needed = onto
+        needed.asNeeded = true
+        // The last payment, on Sunday Dec 6 when the item ends, goes out the next business day, today: late.
+        var shifted = onIt
+        shifted.schedule = Schedule(.monthly(.day(6)), shift: .after, start: Day(2026, 11, 6), end: .on(Day(2026, 12, 6)))
+        for r in [whole, needed, shifted] {
+            var s = d
+            s.rules = [r]
+            expect(of(s, card)?.isLate == true, "\(r.name) \(String(describing: r.wholeBalance)) \(String(describing: r.asNeeded))")
+        }
+        // The last payment, Dec 15 when the item ends on Dec 20, moved to Dec 22: on Dec 21 it's still to come, so late.
+        var moved = d
+        var endsSoon = onIt
+        endsSoon.schedule.end = .on(Day(2026, 12, 20))
+        moved.rules = [endsSoon]
+        guard case .success = moved.movePayment(rule: endsSoon.id, nominal: Day(2026, 12, 15), to: Day(2026, 12, 22), today: today) else {
+            return expect(false, "couldn't move it")
+        }
+        expect(of(moved, card, on: Day(2026, 12, 21))?.isLate == true)
+        // Once the match window past it has gone by, nothing's left: quiet.
+        expect(of(moved, card, on: Day(2026, 12, 28))?.isLate == true && of(moved, card, on: Day(2026, 12, 29))?.isQuiet == true)
+        // One that ended before today, one that's paused, and a one-time payment made in October with no end set:
+        // nothing left to come, so still quiet.
         var ended = onIt
         ended.schedule.end = .on(Day(2026, 11, 30))
         var paused = onIt
         paused.isActive = false
-        var asNeeded = onIt
-        asNeeded.asNeeded = true
-        for r in [ended, paused, asNeeded] {
+        var once = onIt
+        once.schedule = Schedule(.once(Day(2026, 10, 2)), start: Day(2026, 10, 2))
+        for r in [ended, paused, once] {
             var s = d
             s.rules = [r]
-            expect(of(s, card)?.isQuiet == true, "\(r.name) \(r.schedule.end) \(r.isActive)")
+            expect(of(s, card)?.isQuiet == true, "\(r.schedule) \(r.isActive)")
         }
         // The budget's day-to-day spending goes on it: late.
         var budget = d
@@ -167,7 +192,9 @@ struct QuietCardChecks {
                 quietDays += 1
                 let a = d.account(x.accountID)
                 expect(a?.kind == .creditCard && a.map { ProjectionEngine.currentBalance($0, d.transactions, today: day) } == 0, "\(x) on \(day)")
-                expect(!d.rules.contains { $0.accountID == x.accountID || $0.toAccountID == x.accountID }, "\(x) on \(day)")
+                let onIt = d.rules.filter { $0.isActive && ($0.accountID == x.accountID || $0.toAccountID == x.accountID) }
+                let cal = BusinessCalendar(years: (day.year - 1)...(day.year + 2), settings: d.settings)
+                expect(onIt.allSatisfy { $0.occurrences(from: day, through: day.adding(days: 366), calendar: cal).isEmpty }, "\(x) on \(day)")
             }
             for a in d.accounts {
                 expect(!d.lateBehind(a.id, in: f).contains { $0.isQuiet }, "\(a.name) on \(day)")

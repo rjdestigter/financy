@@ -41,6 +41,10 @@ public struct AccountFreshness: Sendable, Hashable, Identifiable {
 
     public static func grace(_ cycleDays: Int) -> Int { max(minimumGraceDays, cycleDays / graceShare) }
 
+    /// How far past today, or past a later start, a scheduled item's next payment is looked for: a year and a week
+    /// reaches a yearly one moved off a weekend.
+    public static let paymentLookAheadDays = 373
+
     /// "Dec 4", with the year when it isn't this year's: "Dec 4, 2025".
     public func day(today: Day) -> String? {
         through.map { "\(Day.monthNames[$0.month - 1]) \($0.day)" + ($0.year == today.year ? "" : ", \($0.year)") }
@@ -100,14 +104,13 @@ public extension AppData {
         return freshness.filter { $0.isLate && feeding.contains($0.accountID) }
     }
 
-    /// A credit card at exactly $0 today, with nothing scheduled on or onto it from today on, that the budget's
-    /// spending doesn't go on: the forecast moves no money through it, so a missing statement can't change it.
+    /// A credit card at exactly $0 today, with no payment still to come on or onto it, that the budget's spending
+    /// doesn't go on: the forecast moves no money through it, so a missing statement can't change it.
     func isQuiet(_ account: Account, today: Day) -> Bool {
         guard account.kind == .creditCard, account.waitingForBalance != true, settings.budgetAccountID != account.id,
               ProjectionEngine.currentBalance(account, transactions, today: today) == 0 else { return false }
         return !rules.contains { r in
-            RuleForecast.schedules(r) && r.runs(on: max(today, r.schedule.start), settings: settings)
-                && (r.accountID == account.id || r.toAccountID == account.id)
+            r.isActive && (r.accountID == account.id || r.toAccountID == account.id) && r.hasPaymentToCome(today: today, settings: settings)
         }
     }
 
@@ -120,5 +123,16 @@ public extension AppData {
         guard gaps.count >= AccountFreshness.gapsForOwnCycle, let middle = gaps.median else { return AccountFreshness.defaultCycleDays }
         let range = AccountFreshness.cycleDayRange
         return Swift.min(Swift.max(middle, range.lowerBound), range.upperBound)
+    }
+}
+
+extension RecurringRule {
+    /// A payment still to come, on the day it's moved to if it was, or one the forecast may still show as late:
+    /// due since the match window opened. A whole-balance or as-needed transfer counts too.
+    func hasPaymentToCome(today: Day, settings: Settings) -> Bool {
+        let from = today.adding(days: -ProjectionEngine.matchWindowDays)
+        let through = max(today, schedule.start).adding(days: AccountFreshness.paymentLookAheadDays)
+        let cal = BusinessCalendar(years: (from.year - 1)...(through.year + 1), settings: settings)
+        return !occurrences(from: from, through: through, calendar: cal).isEmpty
     }
 }
