@@ -104,7 +104,8 @@ struct WhereItWentView: View {
         let listed = WhereItWent.accounts(store.data, in: [w.period] + (w.compared.map { [$0] } ?? []),
                                           order: store.groupLayout.order)
         let shown = listed + (account.map { a in listed.contains { $0.id == a.id } ? [] : [a] } ?? [])
-        return Picker("Accounts", selection: accountState.projectedValue) {
+        // Bound to the account still there, so a deleted one reads as All accounts, as the figures do.
+        return Picker("Accounts", selection: Binding(get: { account?.id }, set: { accountState.wrappedValue = $0 })) {
             Text("All accounts").tag(UUID?.none)
             Divider()
             ForEach(shown) { a in Text(a.name).tag(UUID?.some(a.id)) }
