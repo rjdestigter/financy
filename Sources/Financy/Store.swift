@@ -253,8 +253,8 @@ final class Store {
                                   folded: UserDefaults.standard.stringArray(forKey: groupsFoldedKey) ?? [])
     }
     /// Settings' Reset to the usual order: the sidebar as it first came.
-    func resetSidebarOrder() { groupLayout = .usual }
-    var sidebarOrderIsUsual: Bool { groupLayout.isUsual }
+    func resetSidebar() { groupLayout = .usual }
+    var sidebarIsUsual: Bool { groupLayout.isUsual }
 
     /// Rules offered after a payee was renamed, newest first, under Suggested rules on Import. Kept in memory only, so
     /// they're gone when the app quits; the data file stays as it is.

@@ -15,6 +15,15 @@ public enum AccountGroupKind: String, CaseIterable, Sendable, Hashable {
     }
     /// Cards and loans show what's owed rather than a balance.
     public var owed: Bool { self == .creditCards || self == .loans }
+
+    /// What a dragged heading carries. Prefixed, so a group never reads as a sidebar screen of the same name
+    /// (Investments is both) and a screen dropped on a heading isn't taken for a group.
+    public var dragID: String { Self.dragPrefix + rawValue }
+    public init?(dragID: String) {
+        guard dragID.hasPrefix(Self.dragPrefix) else { return nil }
+        self.init(rawValue: String(dragID.dropFirst(Self.dragPrefix.count)))
+    }
+    static let dragPrefix = "accountGroup:"
 }
 
 /// How the person arranged the sidebar's account groups: their order, and which are folded to their heading.

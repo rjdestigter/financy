@@ -51,7 +51,7 @@ struct SettingsView: View {
             SettingsSection(title: "Sidebar",
                             detail: "Drag a group of accounts by its heading to move it, or click the heading to fold it. "
                                 + "Kept on this Mac.") {
-                Button("Reset to the usual order") { store.resetSidebarOrder() }.disabled(store.sidebarOrderIsUsual)
+                Button("Reset to the usual order") { store.resetSidebar() }.disabled(store.sidebarIsUsual)
             }
             SettingsSection(title: "Province",
                             detail: "Where you live. It decides which days are holidays, and so when your pay and payments move, the provincial tax on your pay and in the retirement plan, and the province's benefit for seniors where it's built. Quebec's tax isn't built yet.") {

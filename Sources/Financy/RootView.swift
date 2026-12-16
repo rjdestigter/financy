@@ -326,9 +326,9 @@ struct GroupHeading: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .draggable(group.rawValue)
+        .draggable(group.dragID)
         .dropDestination(for: String.self) { items, _ in
-            guard let moved = items.first.flatMap(AccountGroupKind.init(rawValue:)), moved != group else { return false }
+            guard let moved = items.first.flatMap(AccountGroupKind.init(dragID:)), moved != group else { return false }
             store.groupLayout = store.groupLayout.moving(moved, to: group)
             return true
         } isTargeted: { targeted = $0 }
