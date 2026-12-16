@@ -41,7 +41,7 @@ public struct AccountFreshness: Sendable, Hashable, Identifiable {
 
     public static func grace(_ cycleDays: Int) -> Int { max(minimumGraceDays, cycleDays / graceShare) }
 
-    /// How far past today, or past a later start, a scheduled item's next payment is looked for: a year and a week
+    /// How far past today, or past an item's latest set date, its next payment is looked for: a year and a week
     /// reaches a yearly one moved off a weekend.
     public static let paymentLookAheadDays = 373
 
@@ -109,9 +109,10 @@ public extension AppData {
     func isQuiet(_ account: Account, today: Day) -> Bool {
         guard account.kind == .creditCard, account.waitingForBalance != true, settings.budgetAccountID != account.id,
               ProjectionEngine.currentBalance(account, transactions, today: today) == 0 else { return false }
-        return !rules.contains { r in
-            r.isActive && (r.accountID == account.id || r.toAccountID == account.id) && r.hasPaymentToCome(today: today, settings: settings)
-        }
+        let onIt = rules.filter { $0.isActive && ($0.accountID == account.id || $0.toAccountID == account.id) }
+        guard !onIt.isEmpty else { return true }
+        let settled = settlements
+        return !onIt.contains { $0.hasPaymentToCome(today: today, settings: settings, settled: settled) }
     }
 
     /// The median gap between the days this account was in an import, within `cycleDayRange`, once there are
@@ -127,12 +128,25 @@ public extension AppData {
 }
 
 extension RecurringRule {
-    /// A payment still to come, on the day it's moved to if it was, or one the forecast may still show as late:
-    /// due since the match window opened. A whole-balance or as-needed transfer counts too.
-    func hasPaymentToCome(today: Day, settings: Settings) -> Bool {
+    /// A payment the forecast still shows: to come, on the day it's moved to if it was, or late since the match window
+    /// opened (not an estimate), and neither skipped nor `settled`. A whole-balance or as-needed transfer counts too.
+    func hasPaymentToCome(today: Day, settings: Settings, settled: Settlements) -> Bool {
         let from = today.adding(days: -ProjectionEngine.matchWindowDays)
-        let through = max(today, schedule.start).adding(days: AccountFreshness.paymentLookAheadDays)
+        let through = latestSetDay(after: today).adding(days: AccountFreshness.paymentLookAheadDays)
         let cal = BusinessCalendar(years: (from.year - 1)...(through.year + 1), settings: settings)
-        return !occurrences(from: from, through: through, calendar: cal).isEmpty
+        return occurrences(from: from, through: through, calendar: cal).contains { o in
+            !settled.isMatched(id, o) && !settled.isSkipped(id, o) && !(isEstimate && o.actual < today)
+        }
+    }
+
+    /// The latest of `day`, the start, a date the item is set for and a day a payment is moved to.
+    func latestSetDay(after day: Day) -> Day {
+        var days = [day, schedule.start] + (moved ?? []).map(\.to)
+        switch schedule.recurrence {
+        case .once(let d): days.append(d)
+        case .dates(let ds): days += ds
+        default: break
+        }
+        return days.max() ?? day
     }
 }

@@ -103,6 +103,32 @@ struct QuietCardChecks {
             s.rules = [r]
             expect(of(s, card)?.isQuiet == true, "\(r.schedule) \(r.isActive)")
         }
+        // A one-time charge set for Jan 15, 2028, more than a year off: still to come, so late.
+        var farOff = onIt
+        farOff.schedule = Schedule(.once(Day(2028, 1, 15)), start: Day(2026, 12, 1))
+        var far = d
+        far.rules = [farOff]
+        expect(of(far, card)?.isLate == true, "a payment a year off")
+        // The item's only payment left, on Dec 15, skipped: nothing to come, so quiet.
+        var skipped = d
+        var last = onIt
+        last.schedule = Schedule(.once(Day(2026, 12, 15)), start: Day(2026, 12, 1))
+        skipped.rules = [last]
+        expect(of(skipped, card)?.isLate == true)
+        Manual.skip(rule: last.id, nominal: Day(2026, 12, 15), in: &skipped)
+        expect(of(skipped, card)?.isQuiet == true, "skipped")
+        // A transfer onto it on Dec 3 already recorded, from chequing: nothing to come, so quiet.
+        var paid = d
+        var topUp = onto
+        topUp.schedule = Schedule(.once(Day(2026, 12, 3)), start: Day(2026, 12, 1))
+        paid.rules = [topUp]
+        expect(of(paid, card)?.isLate == true)
+        var t2 = Transaction(accountID: cheq.id, date: Day(2026, 12, 3), payee: "Made-up top-up", amount: -1_699, importHash: "made-up|3")
+        t2.settle(.init(key: topUp.id, nominal: Day(2026, 12, 3)))
+        t2.isTransfer = true
+        paid.transactions.append(t2)
+        expect(of(paid, card)?.isQuiet == true, "recorded")
+
         // The budget's day-to-day spending goes on it: late.
         var budget = d
         budget.settings.budgetAccountID = card.id
