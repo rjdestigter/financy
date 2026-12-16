@@ -34,6 +34,31 @@ struct WhereItWentPayeeChecks {
                "\(r.map(\.name))")
     }
 
+    /// A name is never lost to cleaning: an older import's given name stays whole when its bank words are unknown, a
+    /// payee of digits and letters joined keeps its name, and a manual entry with a bar in it stays its own payee.
+    func namesKept() {
+        var d = base.household()
+        func older(_ payee: String, memo: String, _ cents: Cents) -> FinanceCore.Transaction {
+            FinanceCore.Transaction(accountID: base.visa.id, date: Day(2026, 12, 15), payee: payee, amount: cents,
+                                    categoryID: base.home.id, memo: memo, importHash: "made-up|older|\(payee)")
+        }
+        d.transactions += [
+            older("Studio 123", memo: "STUDIO 123 YOGA", -3_000),
+            older("Studio 456", memo: "STUDIO 456 PILATES", -4_000),
+            older("STREAMBOX*Q1W2E3R4", memo: "Monthly plan", -1_299),
+            base.tx(Day(2026, 12, 16), "1800FLOWERS", -5_500, base.home),
+            FinanceCore.Transaction(accountID: base.visa.id, date: Day(2026, 12, 17), payee: "Shop|Cafe", amount: -700,
+                                    categoryID: base.home.id, memo: "Lunch"),
+            FinanceCore.Transaction(accountID: base.visa.id, date: Day(2026, 12, 17), payee: "Shop", amount: -800,
+                                    categoryID: base.home.id, memo: "Cafe|Lunch"),
+        ]
+        let r = rows(d), all = r.map { "\($0.name) \($0.amount)" }
+        expect(amount(r, "Studio 123") == 3_000 && amount(r, "Studio 456") == 4_000, "\(all)")
+        expect(amount(r, "STREAMBOX") == 1_299, "\(all)")
+        expect(amount(r, "1800FLOWERS") == 5_500 && !r.contains { $0.name == AppData.noPayee }, "\(all)")
+        expect(amount(r, "Shop|Cafe") == 700 && amount(r, "Shop") == 800, "\(all)")
+    }
+
     /// A refund filed under spending comes off its payee, and a payee that got everything back shows $0.
     func refundsLowerTheTotal() {
         var d = base.household()
@@ -105,6 +130,7 @@ extension WhereItWentPayeeChecks: CheckList {
     static var checks: [Check] {
         [
             ("bankSpellingsAddUp", { WhereItWentPayeeChecks().bankSpellingsAddUp() }),
+            ("namesKept", { WhereItWentPayeeChecks().namesKept() }),
             ("refundsLowerTheTotal", { WhereItWentPayeeChecks().refundsLowerTheTotal() }),
             ("transfersAreNotSpending", { WhereItWentPayeeChecks().transfersAreNotSpending() }),
             ("splitCountsOnce", { WhereItWentPayeeChecks().splitCountsOnce() }),

@@ -34,13 +34,17 @@ extension AppData {
 
 /// Names payees as `spendingPayee` does, once for each payee, bank text and account: most charges repeat one.
 struct PayeeNamer {
+    private struct Key: Hashable {
+        var accountID: UUID, isManual: Bool, payee: String, memo: String, bankDescription: String?
+    }
+
     let data: AppData
-    private var known: [String: String] = [:]
+    private var known: [Key: String] = [:]
 
     init(_ data: AppData) { self.data = data }
 
     mutating func name(_ t: Transaction) -> String {
-        let key = "\(t.accountID)|\(t.isManual)|\(t.payee)|\(t.memo)|\(t.bankDescription ?? "")"
+        let key = Key(accountID: t.accountID, isManual: t.isManual, payee: t.payee, memo: t.memo, bankDescription: t.bankDescription)
         if let name = known[key] { return name }
         let name = data.spendingPayee(of: t)
         known[key] = name
