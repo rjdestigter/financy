@@ -105,6 +105,8 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
   was last bought (`FINANCES_SCREEN=items`, with `FINANCES_DATA`).
 - `--env FINANCES_WHERE_BY=payee` shows Where it went's spending by payee rather than by category
   (`FINANCES_SCREEN=whereItWent`, with `FINANCES_DATA`).
+- `--env FINANCES_WHERE_ACCOUNT="Rewards Visa"` shows Where it went for that one account, by name, as picking it in
+  the account menu would (`FINANCES_SCREEN=whereItWent`, with `FINANCES_DATA`).
 - `--env FINANCES_WHERE=Groceries` opens Where it went's list for the category of that name, as a click on it would
   (`FINANCES_SCREEN=whereItWent`, with `FINANCES_DATA`). `--env FINANCES_SNAPSHOT_SHEET=1` draws that sheet, or any
   other sheet open over the window, in place of the window.
