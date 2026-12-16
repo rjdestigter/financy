@@ -126,6 +126,35 @@ struct RetirementToolChecks {
         expect(ask.line == "Claude asked to see your retirement plan.", ask.line)
     }
 
+    /// With a partner already getting CPP and OAS, the plan's CPP and OAS are each person's own, while `years` adds
+    /// the household's. A job with no last day is named in `toCheck`; one with an end, or turned off, isn't.
+    func partnerAndJobs() throws {
+        var d = allowed()
+        d.retirement?.partner = Partner(name: "Sam", birth: Day(1958, 6, 1), cppAt65: 1_200_000, cppStartAge: 65, oasStartAge: 65)
+        var o = object(try d.runAssistantTool("get_retirement", [:], today: today, documents: nil).text)
+        let plan = d.resolvedRetirement!
+        let mine = d.retirementBenefits(plan, today: today), theirs = d.partnerBenefits(plan, today: today)!
+        let inputs = o["plan"] as? [String: Any] ?? [:]
+        let cpp = inputs["cpp"] as? [String: Any] ?? [:], oas = inputs["oas"] as? [String: Any] ?? [:]
+        let partner = inputs["partner"] as? [String: Any] ?? [:]
+        expect(cents(cpp["perYearFromStart"]) == Money.cents(mine.cppFromStart) && cents(oas["perYearFromStart"]) == Money.cents(mine.oas(67)),
+               "\(cpp) \(oas)")
+        expect(cents(partner["cppPerYearFromStart"]) == Money.cents(theirs.cppFromStart) && cents(partner["cppPerYearFromStart"]) ?? 0 > 0
+               && cents(partner["oasPerYearFromStart"]) == Money.cents(theirs.oas(65)) && partner["age"] as? Int == 68, "\(partner)")
+        let first = (o["years"] as? [[String: Any]] ?? []).first ?? [:]
+        expect(cents(first["cppPaid"]) ?? 0 > 0, "the household's CPP is in years from now: \(first)")
+        expect(o["toCheck"] == nil, "every job ends: \(o["toCheck"] ?? "")")
+
+        let job = d.payroll!.ruleID!
+        d.setLastDayOfWork(nil)
+        o = object(try d.runAssistantTool("get_retirement", [:], today: today, documents: nil).text)
+        let name = d.rule(job)!.name
+        expect((o["toCheck"] as? [String] ?? []).contains { $0.hasPrefix(name) && $0.contains("no last day") }, "\(o["toCheck"] ?? "")")
+        d.rules[d.rules.firstIndex { $0.id == job }!].isActive = false
+        o = object(try d.runAssistantTool("get_retirement", [:], today: today, documents: nil).text)
+        expect(!(o["toCheck"] as? [String] ?? []).contains { $0.hasPrefix(name) }, "a job turned off isn't named")
+    }
+
     /// No plan yet: it says so rather than failing.
     func noPlanYet() throws {
         var d = allowed()
@@ -143,6 +172,7 @@ extension RetirementToolChecks: CheckList {
             ("appForecastGivesTheSame", { try RetirementToolChecks().appForecastGivesTheSame() }),
             ("refusedWhileOff", { RetirementToolChecks().refusedWhileOff() }),
             ("recordedInHistory", { try RetirementToolChecks().recordedInHistory() }),
+            ("partnerAndJobs", { try RetirementToolChecks().partnerAndJobs() }),
             ("noPlanYet", { try RetirementToolChecks().noPlanYet() }),
         ]
     }
