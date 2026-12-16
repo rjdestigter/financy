@@ -39,7 +39,7 @@ public enum TransactionSearch {
 
     /// Newest first; transactions on one day keep the order they were recorded in, latest first. Nothing for a blank query.
     public static func find(_ query: String, in transactions: [Transaction], locale: Locale = .current) -> [Hit] {
-        let words = query.split(whereSeparator: \.isWhitespace).map { (text: fold(String($0)), amount: Amount(String($0), locale: locale)) }
+        let words = terms(query, locale: locale).map { (text: fold($0), amount: Amount($0, locale: locale)) }
         guard !words.isEmpty else { return [] }
         let found = transactions.enumerated().compactMap { i, t -> (Int, Hit)? in
             let own = fold([t.payee, t.memo, t.bankDescription ?? ""].joined(separator: "\n"))
@@ -54,6 +54,28 @@ public enum TransactionSearch {
         }
         return found.sorted { a, b in a.1.transaction.date != b.1.transaction.date ? a.1.transaction.date > b.1.transaction.date : a.0 > b.0 }
             .map(\.1)
+    }
+
+    /// The words typed. A number with spaces between thousands, where the Mac writes them that way ("2 100,50" in
+    /// French), stays one word, and a dollar sign on its own ("45,90 $") is left out.
+    public static func terms(_ query: String, locale: Locale = .current) -> [String] {
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init).filter { !$0.allSatisfy { $0 == "$" } }
+        guard locale.groupingSeparator?.first?.isWhitespace == true else { return words }
+        let digits = { (s: Substring) in !s.isEmpty && s.allSatisfy(\.isASCII) && s.allSatisfy(\.isNumber) }
+        // "2 100" so far, then "100" or "100,50": three digits, and the decimals only at the end.
+        let thousands = { (s: String) -> Bool in
+            let groups = s.split(separator: " ", omittingEmptySubsequences: false)
+            let first = groups[0].drop { $0 == "-" || $0 == "−" }
+            return digits(first) && first.count <= 3 && groups.dropFirst().allSatisfy { digits($0) && $0.count == 3 }
+        }
+        let group = { (s: String) -> Bool in
+            let head = s.prefix(3), rest = s.dropFirst(3)
+            let decimals = rest.isEmpty || ([",", "."].contains(rest.first) && rest.dropFirst().allSatisfy(\.isNumber))
+            return digits(head) && head.count == 3 && decimals
+        }
+        return words.reduce(into: [String]()) { out, w in
+            if let last = out.last, thousands(last), group(w) { out[out.count - 1] += " " + w } else { out.append(w) }
+        }
     }
 
     /// Lower case with no accents, so "Café" and "CAFE" are both "cafe".

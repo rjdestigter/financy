@@ -29,6 +29,7 @@ struct TransactionSearchChecks {
         expect(payees("45.00") == ["Café Olé"], "45.00: \(payees("45.00"))")
         expect(payees("$45") == payees("45") && payees("-45.00") == payees("45.00"), "a dollar sign and a minus are left out")
         expect(payees("45,00", locale: french) == ["Café Olé"], "45,00 in French")
+        expect(payees("45,00 $", locale: french) == ["Café Olé"] && payees("$ 45.00") == ["Café Olé"], "a dollar sign on its own")
         expect(payees("45.99") == ["Interest"], "45.99: \(payees("45.99"))")
         expect(payees("4") == ["Interest"], "4 is in the bank's text, and no amount is $4: \(payees("4"))")
     }
@@ -48,6 +49,19 @@ struct TransactionSearchChecks {
         expect(payees("BIRTHDAY") == ["Fresh Market"], "the note")
         expect(payees("int paid") == ["Interest"], "the bank's text, in an account outside cash")
         expect(payees("fresh bread") == ["Fresh Market"], "every word, from the payee and a line")
+    }
+
+    /// French writes a space between thousands: "2 100,50" is one amount, not "2" and "100,50".
+    func spacedThousands() {
+        let rent = Transaction(accountID: chequing, date: Day(2026, 12, 1), payee: "Loyer", amount: -210_050)
+        let bike = Transaction(accountID: visa, date: Day(2026, 11, 2), payee: "Vélo 2", amount: -10_050)
+        for q in ["2 100,50", "2\u{00A0}100,50", "2 100"] {
+            let got = TransactionSearch.find(q, in: [rent, bike], locale: french).map(\.transaction.payee)
+            expect(got == ["Loyer"], "\(q): \(got)")
+        }
+        expect(TransactionSearch.terms("1 234 567,89 loyer", locale: french) == ["1 234 567,89", "loyer"], "a million")
+        expect(TransactionSearch.terms("2 100,50", locale: english) == ["2", "100,50"], "English puts commas between thousands")
+        expect(TransactionSearch.terms("vélo 2 100", locale: french) == ["vélo", "2 100"], "after a word")
     }
 
     func noMatch() {
@@ -89,6 +103,7 @@ extension TransactionSearchChecks: CheckList {
             ("wholeAndExactAmounts", { TransactionSearchChecks().wholeAndExactAmounts() }),
             ("amountFindsLines", { TransactionSearchChecks().amountFindsLines() }),
             ("capitalsAndAccents", { TransactionSearchChecks().capitalsAndAccents() }),
+            ("spacedThousands", { TransactionSearchChecks().spacedThousands() }),
             ("noMatch", { TransactionSearchChecks().noMatch() }),
             ("everyAccountNewestFirst", { TransactionSearchChecks().everyAccountNewestFirst() }),
             ("fiveThousand", { TransactionSearchChecks().fiveThousand() }),
