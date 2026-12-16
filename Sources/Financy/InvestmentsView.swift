@@ -124,8 +124,7 @@ struct InvestmentsView: View {
                 }
                 .font(Typo.label).foregroundStyle(Palette.faint).padding(.bottom, 6)
                 Hairline()
-                // Accounts under $100 (an emptied cash account, say) only make for meaningless percentages.
-                ForEach(perf.filter { $0.id == "all" || $0.value >= 10_000 }) { p in
+                ForEach(perf.filter(\.isListed)) { p in
                     let w = link.accounts.first { $0.id == p.id }
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -303,16 +302,6 @@ struct InvestmentsView: View {
 
     // MARK: Holdings
 
-    /// What the holdings are made of, the largest first. In steps and out of the view: as one expression there,
-    /// older compilers give up on working out its types.
-    func holdingsMix(_ held: [(kind: String, value: Cents)], cash: Cents, managed: Cents) -> [(key: String, value: Cents)] {
-        var byKind: [String: Cents] = [:]
-        for h in held { byKind[h.kind, default: 0] += h.value }
-        if cash > 0 { byKind["Cash and savings", default: 0] += cash }
-        if managed > 0 { byKind["Managed portfolios", default: 0] += managed }
-        return byKind.sorted { $0.value > $1.value }
-    }
-
     /// Each part of the mix a little fainter than the one before.
     func mixShade(_ i: Int) -> Color { Palette.acc.opacity(max(0.2, 1 - Double(i) * 0.22)) }
     /// A part's share of the bar's width, less the gap after it.
@@ -342,10 +331,9 @@ struct InvestmentsView: View {
     @ViewBuilder func holdingsSection(_ link: WealthsimpleLink) -> some View {
         let rows = store.data.combinedHoldings()
         let managed = store.data.managedPortfolios(today: store.today)
-        let managedTotal = managed.reduce(0) { $0 + ($1.account.value ?? 0) }
         let cash = store.data.uninvestedCash(today: store.today)
         let total = store.data.holdingsTotal(today: store.today)
-        let mix = holdingsMix(rows.map { ($0.holding.kind, $0.holding.value) }, cash: cash, managed: managedTotal)
+        let mix = store.data.holdingsMix(today: store.today)
         let lines = Concentration.lines(holdings: rows.map(\.holding), total: total)
         PageSection(title: "Holdings",
                     subtitle: link.holdingsAsOf.map { "As of the sync " + RelativeDateTimeFormatter().localizedString(for: $0, relativeTo: Date()) + ", added up across accounts." }
@@ -366,7 +354,7 @@ struct InvestmentsView: View {
                         ForEach(Array(mix.enumerated()), id: \.offset) { i, m in
                             HStack(spacing: 6) {
                                 RoundedRectangle(cornerRadius: 2).fill(mixShade(i)).frame(width: 10, height: 10)
-                                Text("\(m.key) \(pct(Double(m.value) / Double(total)))").font(Typo.secondary).foregroundStyle(Palette.mute)
+                                Text("\(m.kind) \(pct(Double(m.value) / Double(total)))").font(Typo.secondary).foregroundStyle(Palette.mute)
                             }
                         }
                     }
@@ -438,7 +426,7 @@ struct InvestmentsView: View {
                 }
                 if cash > 0 {
                     HStack(spacing: 12) {
-                        Text("Cash and savings").font(Typo.body).foregroundStyle(Palette.ink).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(WSHolding.cashKind).font(Typo.body).foregroundStyle(Palette.ink).frame(maxWidth: .infinity, alignment: .leading)
                         Text("Not in a holding: savings accounts and uninvested cash").font(Typo.secondary).foregroundStyle(Palette.mute)
                             .frame(width: 280, alignment: .leading)
                         MoneyText(cents: cash, weight: .regular, decimals: false).frame(width: 100, alignment: .trailing)

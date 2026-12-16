@@ -98,6 +98,10 @@ struct RootView: View {
             .background(Palette.bg.ignoresSafeArea())
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
+        // While the search is open, what's behind it can't be reached by keyboard or VoiceOver either.
+        .disabled(store.findQuery != nil)
+        .accessibilityHidden(store.findQuery != nil)
+        .overlay { if store.findQuery != nil { FindTransactionPanel() } }
         // A copy run on its own data file says so under each title, unless FINANCES_SUBTITLE says otherwise (empty
         // for none, as in a demo recording).
         .navigationSubtitle(store.profile.map { $0.isDefault ? "" : $0.name }

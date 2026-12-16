@@ -92,6 +92,8 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
 - `--env FINANCES_ENTRY=Costco` opens the transaction sheet on the newest transaction with that payee, as a click on
   it would (with `FINANCES_DATA`). With `FINANCES_ELSEWHERE` and `FINANCES_RENAME`, the sheet is open when the save
   finds the file changed.
+- `--env FINANCES_FIND=36` opens the search for a transaction (⌘F) with that typed in, over whatever screen is open
+  (with `FINANCES_DATA`). It's drawn in the window, so the picture shows it.
 - `--env FINANCES_GROUPS=cards,cash` puts the sidebar's account groups in that order (`cash`, `investments`,
   `assets`, `cards`, `loans`; any left out go back after the group they follow in the usual order), and
   `--env FINANCES_FOLDED=investments,loans` folds those to their heading. A test copy starts from these and never
@@ -101,6 +103,8 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
   (`FINANCES_SCREEN=investments`, with `FINANCES_DATA`).
 - `--env FINANCES_ITEMS=top` lists Items by what was spent on each this month, most first, rather than by when each
   was last bought (`FINANCES_SCREEN=items`, with `FINANCES_DATA`).
+- `--env FINANCES_WHERE_BY=payee` shows Where it went's spending by payee rather than by category
+  (`FINANCES_SCREEN=whereItWent`, with `FINANCES_DATA`).
 - It's the window's content: the sidebar and the screen, without the title bar. Sheets and menus aren't in it.
 - `--env "FINANCES_KEYS=down shift+down c type:take return"` presses those keys in the copy first, one every 0.4 s
   after the window has been up 1.5 s, and the picture waits for the last. Each is a key (`down`, `up`, `return`,
