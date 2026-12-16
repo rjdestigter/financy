@@ -194,10 +194,7 @@ struct PlanAnswer: View {
         }
     }
 
-    static func line(_ f: RetirementForecast) -> String {
-        if let out = f.runsOutAt { return "Your money runs out at \(out)" }
-        return "Your money lasts past \(f.plan.lifeExpectancy)"
-    }
+    static func line(_ f: RetirementForecast) -> String { f.answer }
 
     /// The same answer in a few words, for before and after.
     static func short(_ f: RetirementForecast) -> String {
