@@ -57,7 +57,7 @@ public enum StatementAccounts {
             let fits = accounts.first { a in a.importKey.map { !$0.isEmpty && text.localizedCaseInsensitiveContains($0) } ?? false }
             return StatementAccount(accountText: text, kind: kind, name: name, importKey: key.isEmpty ? nil : key,
                                     balance: latest?.balance, balanceDate: latest.map { Importer.balanceDay(of: $0, today: today) }, mayBe: fits?.id,
-                                    transactions: own.count, from: from, to: to)
+                                    transactions: own.filter { !$0.balanceOnly }.count, from: from, to: to)
         }
     }
 

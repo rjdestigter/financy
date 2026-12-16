@@ -211,10 +211,14 @@ public struct SetupDraft: Sendable {
                 }
                 file.added = outcome.record.added
                 file.duplicates = outcome.record.duplicates
-                // Where its rows went: accounts that gained some, or that already had every one of them.
+                // Where its rows went: accounts that gained some, that already had every one of them, or that it
+                // gave only a balance (a quiet month's statement).
                 let named = Importer.owners(of: rows, among: data.accounts)
                 let reached = Set(rows.compactMap { $0.accountID ?? named[$0.accountText] })
-                file.accounts = data.accounts.map(\.id).filter { reached.contains($0) && (after[$0, default: 0] > before[$0, default: 0] || outcome.record.duplicates > 0) }
+                let balanceOnly = Set(rows.filter(\.balanceOnly).compactMap { $0.accountID ?? named[$0.accountText] })
+                file.accounts = data.accounts.map(\.id).filter { id in
+                    reached.contains(id) && (after[id, default: 0] > before[id, default: 0] || outcome.record.duplicates > 0 || balanceOnly.contains(id))
+                }
                 if !outcome.unknownAccounts.isEmpty, outcome.record.added == 0, outcome.record.duplicates == 0 {
                     file.problem = "Financy couldn't tell which account this file is for."
                 }

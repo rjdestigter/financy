@@ -21,6 +21,9 @@ public struct ParsedRow: Hashable, Sendable {
     public var externalID: String? = nil
     public var categoryID: UUID? = nil
     public var isTransfer = false
+    /// A statement's closing balance with no transactions beside it (a quiet month): it can only move the account's
+    /// balance to a later day, and is never added as a transaction. Its `date` is the day the balance is as of.
+    public var balanceOnly = false
 
     public init(accountText: String, date: Day, description: String, amount: Cents, balance: Cents? = nil, index: Int = 0) {
         self.accountText = accountText; self.date = date; self.description = description; self.amount = amount
@@ -276,6 +279,8 @@ public enum Importer {
         var fresh: [(row: ParsedRow, account: Account, hash: String)] = []
         for row in rows.sorted(by: { ($0.date, -$0.index) < ($1.date, -$1.index) }) {
             guard let id = row.accountID ?? owners[row.accountText], let acct = data.account(id) else { unknown.insert(row.accountText); continue }
+            // A balance with no rows is taken as a file of rows imported before is: only when it's later.
+            if row.balanceOnly { onlyKnown.insert(acct.id); continue }
             switch known.look(up: row, in: acct.id) {
             // A file of rows already imported still gives the account a balance, if it's a newer one than it has.
             case .imported: record.duplicates += 1; onlyKnown.insert(acct.id)
@@ -491,7 +496,8 @@ public enum Importer {
     /// The day a row's balance is as of: the balance's own date when the statement gives one, but never before
     /// the row and never a day that hasn't come yet.
     static func balanceDay(of row: ParsedRow, today: Day) -> Day {
-        row.balanceDate.map { max(row.date, min($0, today)) } ?? row.date
+        if row.balanceOnly { return min(row.date, today) }
+        return row.balanceDate.map { max(row.date, min($0, today)) } ?? row.date
     }
 
     /// Links a transaction to the scheduled occurrence it fulfils.
