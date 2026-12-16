@@ -99,7 +99,11 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
 - `--env FINANCES_RULES=open` shows Import's rules list unfolded (`FINANCES_SCREEN=importRules`, with `FINANCES_DATA`).
 - `--env FINANCES_ACCOUNT_GUIDE=open` shows the Investments Room section's "Which account first?" explainer unfolded
   (`FINANCES_SCREEN=investments`, with `FINANCES_DATA`).
-- It's the window's content: the sidebar and the screen, without the title bar. Sheets and menus aren't in it.
+- `--env FINANCES_WHERE=Groceries` opens Where it went's list for the category of that name, as a click on it would
+  (`FINANCES_SCREEN=whereItWent`, with `FINANCES_DATA`). `--env FINANCES_SNAPSHOT_SHEET=1` draws that sheet, or any
+  other sheet open over the window, in place of the window.
+- It's the window's content: the sidebar and the screen, without the title bar. Menus aren't in it, nor sheets without
+  `FINANCES_SNAPSHOT_SHEET=1`.
 - `--env "FINANCES_KEYS=down shift+down c type:take return"` presses those keys in the copy first, one every 0.4 s
   after the window has been up 1.5 s, and the picture waits for the last. Each is a key (`down`, `up`, `return`,
   `escape`, `tab`, `space` or a letter) with `cmd+` or `shift+` in front if wanted; `type:abc` types the letters. They

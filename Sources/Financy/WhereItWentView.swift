@@ -38,9 +38,17 @@ struct WhereItWentView: View {
         .navigationTitle("Where it went")
         .navigationSubtitle(name(p))
         .toolbar { toolbar(p) }
+        .onAppear { openAsked(w) }
         .sheet(item: shownState.projectedValue) { s in
             WhereItWentSheet(row: s.row, moneyIn: s.moneyIn, period: p, compared: w.compared)
         }
+    }
+
+    /// A test copy can open on a category's list, by name: FINANCES_WHERE="Groceries".
+    func openAsked(_ w: WhereItWent) {
+        guard Store.isTestCopy, let name = ProcessInfo.processInfo.environment["FINANCES_WHERE"] else { return }
+        if let r = Self.everyRow(w.out).first(where: { $0.name == name }) { shownState.wrappedValue = Shown(row: r, moneyIn: false) }
+        else if let r = Self.everyRow(w.in).first(where: { $0.name == name }) { shownState.wrappedValue = Shown(row: r, moneyIn: true) }
     }
 
     // MARK: Top
