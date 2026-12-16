@@ -219,8 +219,9 @@ struct RecurringView: View {
         guard let acct = store.mainAccount else { return }
         // A transfer needs somewhere to go: the first other account of yours that holds money.
         let other = store.data.accounts.first { $0.id != acct.id && [.savings, .investment, .chequing].contains($0.kind) }
+        let monthly = Schedule(.monthly(.day(1)), start: store.today)
         var r = RecurringRule(name: transfer ? "New transfer" : "New item", direction: transfer && other != nil ? .transfer : .expense, amount: .fixed(0),
-                              schedule: Schedule(once ? .once(store.today.adding(months: 1)) : .monthly(.day(1)), start: store.today), accountID: acct.id)
+                              schedule: once ? ScheduleForm.oneTime(monthly, on: store.today.adding(months: 1)) : monthly, accountID: acct.id)
         if transfer { r.toAccountID = other?.id }
         store.data.rules.append(r)
         selection = r.id
