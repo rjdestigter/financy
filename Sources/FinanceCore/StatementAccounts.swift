@@ -41,7 +41,7 @@ public enum StatementAccounts {
             guard let own = mine[text], let from = own.map(\.date).min(), let to = own.map(\.date).max() else { return nil }
             let kind = kind(of: text)
             // The latest balance: the newest row that carries one, as the importer takes it.
-            let latest = own.filter { $0.balance != nil }.max { ($0.date, -$0.index) < ($1.date, -$1.index) }
+            let latest = Importer.newestBalance(in: own, today: today)
             let runs: [Substring] = text.split(whereSeparator: { !$0.isNumber })
             // The end of its number: the last run of four digits or more, which is what's left showing at the end
             // of a card however much of the rest is starred out. With none that long, the longest there is.
@@ -57,7 +57,7 @@ public enum StatementAccounts {
             let fits = accounts.first { a in a.importKey.map { !$0.isEmpty && text.localizedCaseInsensitiveContains($0) } ?? false }
             return StatementAccount(accountText: text, kind: kind, name: name, importKey: key.isEmpty ? nil : key,
                                     balance: latest?.balance, balanceDate: latest.map { Importer.balanceDay(of: $0, today: today) }, mayBe: fits?.id,
-                                    transactions: own.count, from: from, to: to)
+                                    transactions: own.filter { !$0.balanceOnly }.count, from: from, to: to)
         }
     }
 
@@ -111,6 +111,8 @@ public extension AppData {
         var account = Account(id: id, name: name ?? statement.name, kind: kind ?? statement.kind ?? .chequing, balance: statement.balance ?? 0,
                               balanceDate: min(statement.balanceDate ?? statement.to, today), importKey: statement.importKey)
         account.csvMapping = layout
+        // Set from the statement: an account made from a quiet month's balance alone isn't an unused starter.
+        if statement.balance != nil { account.balanceSetAt = Date() }
         accounts.append(account)
         return account
     }

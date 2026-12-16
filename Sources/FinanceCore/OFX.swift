@@ -10,6 +10,7 @@ import Foundation
 /// - The statement's closing balance goes on the newest row, with the day it is as of, which is how the import
 ///   sets the account's balance. The file's sign is kept: money owed on a card or loan is negative, as OFX says
 ///   and as accounts store it.
+/// - A statement with no transactions, from a quiet month, gives its closing balance alone (`ParsedRow.balanceOnly`).
 public enum OFX {
     public static func looksLike(_ text: String) -> Bool {
         let head = text.prefix(4000).uppercased()
@@ -112,7 +113,18 @@ public enum OFX {
                 row.externalID = "ofx|\(s.accountID)|\(own)" + (n > 0 ? "|\(n)" : "")
                 mine.append(row)
             }
-            guard !mine.isEmpty else { continue }
+            guard !mine.isEmpty else {
+                // A quiet month: no transactions, but a closing balance and its day still say where the account stands.
+                // Transactions that couldn't be read aren't a quiet month: those leave the statement out.
+                if s.transactions.isEmpty, let balance = s.balance, let balanceDate {
+                    var row = ParsedRow(accountText: account.isEmpty ? "OFX" : account, date: balanceDate, description: "",
+                                        amount: 0, balance: balance, index: rows.count)
+                    row.balanceDate = balanceDate
+                    row.balanceOnly = true
+                    rows.append(row)
+                }
+                continue
+            }
             // Rows are numbered newest first, whichever way the bank wrote them.
             let oldestFirst = mine.first!.date <= mine.last!.date
             for i in mine.indices { mine[i].index = rows.count + (oldestFirst ? mine.count - 1 - i : i) }

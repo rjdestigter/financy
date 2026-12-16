@@ -21,6 +21,9 @@ public struct ParsedRow: Hashable, Sendable {
     public var externalID: String? = nil
     public var categoryID: UUID? = nil
     public var isTransfer = false
+    /// A statement's closing balance with no transactions beside it (a quiet month): it can only move the account's
+    /// balance to a later day, and is never added as a transaction. Its `date` is the day the balance is as of.
+    public var balanceOnly = false
 
     public init(accountText: String, date: Day, description: String, amount: Cents, balance: Cents? = nil, index: Int = 0) {
         self.accountText = accountText; self.date = date; self.description = description; self.amount = amount
@@ -221,7 +224,7 @@ public enum BankFormats {
 public struct ImportOutcome: Sendable {
     public var record: ImportRecord
     public var unknownAccounts: [String]
-    /// Accounts whose balance the file moved to a later day, rows added or not.
+    /// Accounts whose balance the file moved to a later day, or gave its first, rows added or not.
     public var laterBalances: Set<UUID> = []
 }
 
@@ -276,6 +279,8 @@ public enum Importer {
         var fresh: [(row: ParsedRow, account: Account, hash: String)] = []
         for row in rows.sorted(by: { ($0.date, -$0.index) < ($1.date, -$1.index) }) {
             guard let id = row.accountID ?? owners[row.accountText], let acct = data.account(id) else { unknown.insert(row.accountText); continue }
+            // A balance with no rows is taken as a file of rows imported before is: only when it's later.
+            if row.balanceOnly { onlyKnown.insert(acct.id); continue }
             switch known.look(up: row, in: acct.id) {
             // A file of rows already imported still gives the account a balance, if it's a newer one than it has.
             case .imported: record.duplicates += 1; onlyKnown.insert(acct.id)
@@ -364,11 +369,8 @@ public enum Importer {
         // Bank-reported balances win: the newest row (first in file order on its day) is the balance now.
         for id in touched.union(onlyKnown) {
             guard let idx = data.accounts.firstIndex(where: { $0.id == id }) else { continue }
-            let withBal = rows.filter { r in
-                guard r.balance != nil else { return false }
-                return (r.accountID ?? owners[r.accountText]) == id
-            }
-            guard let newest = withBal.min(by: { ($0.date, -$0.index) > ($1.date, -$1.index) }), let b = newest.balance else { continue }
+            let mine = rows.filter { ($0.accountID ?? owners[$0.accountText]) == id }
+            guard let newest = newestBalance(in: mine, today: today), let b = newest.balance else { continue }
             let asOf = balanceDay(of: newest, today: today)
             // An account made with no balance (`add_account`) takes the first one a file gives, however old, unless
             // one has been set since.
@@ -376,11 +378,12 @@ public enum Importer {
             // The mortgage's account goes by the day its balance was known, which can be after the day it's held as of.
             let known = data.mortgage.flatMap { $0.accountID == id ? data.mortgageBalanceKnown($0) : nil }
             let since = max(data.accounts[idx].balanceDate, known ?? data.accounts[idx].balanceDate)
-            // Rows all imported before, as of the day it already has: the same file again, which changes nothing.
-            if onlyKnown.contains(id) && asOf <= since && !waiting { continue }
+            // Rows all imported before, or a balance with no rows, as of the day it already has: the same file
+            // again, which changes nothing.
+            if onlyKnown.contains(id) || newest.balanceOnly, asOf <= since, !waiting { continue }
             if asOf >= since || waiting {
                 if onlyKnown.contains(id) { touched.insert(id) }
-                if asOf > data.accounts[idx].balanceDate { laterBalances.insert(id) }
+                if asOf > data.accounts[idx].balanceDate || waiting { laterBalances.insert(id) }
                 data.accounts[idx].balance = b
                 data.accounts[idx].balanceDate = asOf
                 data.accounts[idx].balanceSetAt = Date()
@@ -488,10 +491,19 @@ public enum Importer {
     /// What a bank writes between a number's groups of digits.
     static let digitGroupSeparators: Set<Character> = [" ", "-"]
 
+    /// The row whose balance is the newest: by the day it's as of, then by the row's own day and place in the file
+    /// (newest first). A statement's balance with no rows and one on a row compare by the same day.
+    public static func newestBalance(in rows: [ParsedRow], today: Day) -> ParsedRow? {
+        rows.filter { $0.balance != nil }.max { a, b in
+            (balanceDay(of: a, today: today), a.date, -a.index) < (balanceDay(of: b, today: today), b.date, -b.index)
+        }
+    }
+
     /// The day a row's balance is as of: the balance's own date when the statement gives one, but never before
     /// the row and never a day that hasn't come yet.
     static func balanceDay(of row: ParsedRow, today: Day) -> Day {
-        row.balanceDate.map { max(row.date, min($0, today)) } ?? row.date
+        if row.balanceOnly { return min(row.date, today) }
+        return row.balanceDate.map { max(row.date, min($0, today)) } ?? row.date
     }
 
     /// Links a transaction to the scheduled occurrence it fulfils.
