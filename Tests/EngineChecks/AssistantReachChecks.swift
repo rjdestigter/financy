@@ -19,7 +19,7 @@ struct AssistantReachChecks {
             }
         }
         expect(AssistantTools.plainWords(.changes).count == AssistantTools.actions.count)
-        let sees = "see your accounts' balances, see what happened or is expected on any day, week or month, see a month's budget, see one transaction in full, see your retirement plan and its forecast and see your mortgage and when it's paid off"
+        let sees = "see your accounts' balances, see what happened or is expected on any day, week or month, see a month's budget, see one transaction in full, see your retirement plan and its forecast, see your investments and how they've done and see your mortgage and when it's paid off"
         expect(AssistantTools.sentence(.sees) == sees, AssistantTools.sentence(.sees))
     }
 }

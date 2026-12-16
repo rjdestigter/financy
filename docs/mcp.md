@@ -148,7 +148,7 @@ use: an archived one is like one the app doesn't have.
 
 ### Reading (off until you turn it on)
 
-Six tools show an assistant your money. They're always listed, but each is refused, with a note of where the
+Seven tools show an assistant your money. They're always listed, but each is refused, with a note of where the
 switch is, until you turn on **Settings → AI assistants → Let assistants see balances, transactions and the budget**
 (kept with the profile's data as `Settings.claudeReads`; the name is from when Claude was the only assistant). What
 they return becomes part of your conversation with that assistant, so it goes wherever that conversation goes,
@@ -179,6 +179,14 @@ changed (`AssistantActivity`), never amounts or names.
   the plan: spending, what comes in, tax, what's taken from savings and from which accounts, and all the money left.
   In today's dollars, except what goes in and out of each account until work ends, what each holds then as
   scheduled, and the home sale's price, costs and proceeds, which are as scheduled. No plan yet: it says so.
+- `get_investments`: the investments as the Investments screen shows them, from the same engine
+  (`Sources/FinanceCore/AssistantInvestments.swift`): the screen's summary (`total`), and for each linked Wealthsimple
+  account and all of them together,
+  what it's worth, what was put in, the growth, the return this year and over 12 months counting when money went in
+  or out (`yourReturnPercent`) and leaving it out (`investmentsReturnPercent`), and fees a year; the Holdings mix,
+  every holding with its units, worth, share and gain, managed portfolios and cash; and the note on a lot in one place
+  (`aLotInOnePlace`, null when there's none). Percentages are rounded as the screen prints them. Nothing linked: it
+  says so.
 - `get_mortgage`: the mortgage as the Mortgage screen shows it, from the same forecast's schedule
   (`Sources/FinanceCore/AssistantMortgageRead.swift`): what's owed today and on the last balance, the rate, the term
   and renewal, the regular payment with its property tax part and how often it's made, the next 12 payments split into
