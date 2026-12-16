@@ -70,6 +70,8 @@ struct FindTransactionPanel: View {
                 // As tall as its rows, up to `listHeight`: a scroll view would otherwise take all of it.
                 .frame(height: min(CGFloat(shown.count) * Self.rowHeight + 8, Self.listHeight))
                 .onChange(of: highlight) { _, i in if shown.indices.contains(i) { proxy.scrollTo(shown[i].id) } }
+                // Back to the top when the search changes, so the first result Return opens is in view.
+                .onChange(of: query.wrappedValue) { _, _ in if let first = shown.first { proxy.scrollTo(first.id, anchor: .top) } }
             }
         }
     }
