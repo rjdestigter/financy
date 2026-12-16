@@ -131,7 +131,8 @@ extension AppData {
         out["notes"] = [
             "Amounts are in today's dollars, at \(String(format: "%g", plan.inflation * 100))% inflation a year, so a figure decades out means what it would buy now. Except, as scheduled in the dollars of their own day: each account's goingInUntilRetired, takenOutUntilRetired, growthUntilRetired and atRetirementAsScheduled, and the home sale's price, sellingCosts, mortgageLeft and proceeds (proceedsInTodaysDollars is that in today's dollars).",
             "`onTrack` counts every account, retirement savings and everyday ones; `leftAtEnd` is all the money at the start of the last year planned to. `otherRates` is the same plan with the other returns.",
-            "Each year: `comesIn` is before tax (pay, CPP, OAS, pensions and seniors' benefits, which aren't taxed); `fromSavings` is what's taken from savings before tax; `allMoney` is at the start of the year.",
+            "Each year: `comesIn` is before tax (pay, CPP, OAS, pensions and seniors' benefits, which aren't taxed); `fromSavings` is what's taken from savings before tax; `allMoney` is at the start of the year."
+                + (takeHomePayIDs.isEmpty ? "" : " Pay that's only a bank deposit, with no job on the Pay screen, is take-home: its tax is off already, so it's in `pay` after tax and not in `tax`."),
             "It's the app's forecast, an estimate rather than advice: the person changes the plan on Financy's Retirement screen."
         ]
         return AssistantResult(text: AppData.json(out), looked: looked)
