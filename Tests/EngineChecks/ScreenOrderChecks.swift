@@ -90,6 +90,9 @@ struct ScreenOrderChecks {
         expect(fitted.hidden == ["d"], "hidden \(fitted.hidden)")
         expect(ScreenOrder(usual: ["a", "b"], saved: ["b"]).order == ["a", "b"], "a new first screen goes first")
         expect(ScreenOrder.ids(" budget, bills,,overview ") == ["budget", "bills", "overview"], "text list")
+        let first = ScreenOrder(usual: usual, saved: ScreenOrder.leading(["budget", "bills", "overview"], usual: usual))
+        expect(Array(first.order.prefix(5)) == ["budget", "bills", "overview", "cashFlow", "whereItWent"],
+               "a test copy's list goes first, the rest after it \(first.order)")
     }
 }
 

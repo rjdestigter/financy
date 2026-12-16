@@ -78,6 +78,11 @@ public struct ScreenOrder: Equatable, Sendable {
         text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
+    /// `ids` first, then every other screen of `usual` in its usual order: a partial list, as a test copy is given.
+    public static func leading(_ ids: [String], usual: [String]) -> [String] {
+        ids + usual.filter { !ids.contains($0) }
+    }
+
     private func neighbour(of id: String, by step: Int) -> String? {
         let list = shown
         guard step != 0, let i = list.firstIndex(of: id) else { return nil }

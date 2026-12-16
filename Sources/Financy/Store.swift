@@ -236,9 +236,12 @@ final class Store {
     private static func savedScreenOrder() -> ScreenOrder {
         let env = ProcessInfo.processInfo.environment
         let defaults = UserDefaults.standard
-        let order = isTestCopy ? env["FINANCES_SCREEN_ORDER"].map(ScreenOrder.ids) : defaults.stringArray(forKey: screenOrderKey)
+        let usual = Screen.movable.map(\.rawValue)
+        // A saved order fits new screens in beside their neighbours; a test copy's list goes first, the rest after it.
+        let order = isTestCopy ? env["FINANCES_SCREEN_ORDER"].map { ScreenOrder.leading(ScreenOrder.ids($0), usual: usual) }
+            : defaults.stringArray(forKey: screenOrderKey)
         let hidden = isTestCopy ? env["FINANCES_SCREENS_HIDDEN"].map(ScreenOrder.ids) : defaults.stringArray(forKey: screensHiddenKey)
-        return ScreenOrder(usual: Screen.movable.map(\.rawValue), saved: order ?? [], hidden: hidden ?? [])
+        return ScreenOrder(usual: usual, saved: order ?? [], hidden: hidden ?? [])
     }
     /// The sidebar's screens above Settings, in order.
     var sidebarScreens: [Screen] { screenOrder.shown.compactMap(Screen.init(rawValue:)) }
