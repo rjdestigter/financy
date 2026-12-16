@@ -76,7 +76,9 @@ struct FindTransactionPanel: View {
 
     func row(_ hit: TransactionSearch.Hit, highlighted: Bool) -> some View {
         let t = hit.transaction
+        // A matched line shows where it's filed; a split otherwise shows its categories, as the ledger does.
         let category = t.isTransfer ? "Transfer"
+            : hit.line == nil && t.isSplit ? store.data.splitSummary(t)
             : store.data.category(hit.line?.categoryID ?? t.categoryID).map { store.data.path(of: $0.id) } ?? "No category"
         let line = hit.line.map { "\($0.name) \(Money.format($0.amount))" }
         return Button { open(t.id) } label: {

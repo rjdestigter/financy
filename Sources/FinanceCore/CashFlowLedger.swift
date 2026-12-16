@@ -119,7 +119,7 @@ extension AppData {
     }
 
     /// e.g. "Split 3 ways: Groceries, Household"
-    func splitSummary(_ t: Transaction) -> String {
+    public func splitSummary(_ t: Transaction) -> String {
         var names: [String] = []
         for a in t.allocations {
             let n = category(a.categoryID)?.name ?? "No category"
