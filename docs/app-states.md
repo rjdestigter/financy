@@ -99,6 +99,8 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
 - `--env FINANCES_RULES=open` shows Import's rules list unfolded (`FINANCES_SCREEN=importRules`, with `FINANCES_DATA`).
 - `--env FINANCES_ACCOUNT_GUIDE=open` shows the Investments Room section's "Which account first?" explainer unfolded
   (`FINANCES_SCREEN=investments`, with `FINANCES_DATA`).
+- `--env FINANCES_ITEMS=top` lists Items by what was spent on each this month, most first, rather than by when each
+  was last bought (`FINANCES_SCREEN=items`, with `FINANCES_DATA`).
 - It's the window's content: the sidebar and the screen, without the title bar. Sheets and menus aren't in it.
 - `--env "FINANCES_KEYS=down shift+down c type:take return"` presses those keys in the copy first, one every 0.4 s
   after the window has been up 1.5 s, and the picture waits for the last. Each is a key (`down`, `up`, `return`,
