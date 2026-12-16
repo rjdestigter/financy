@@ -176,6 +176,8 @@ final class Store {
     }
     /// The transaction sheet, when open.
     var entry: EntryDraft?
+    /// What's typed in the search for a transaction (⌘F) while it's open; nil when it's closed.
+    var findQuery: String?
     /// The scheduled payment being moved to another day, when its sheet is open.
     var moving: ProjectedItem?
     /// The balance sheet, when open.
@@ -432,6 +434,8 @@ final class Store {
         // …and have the transaction sheet open on the newest transaction with this payee: FINANCES_ENTRY="Costco".
         if Store.isTestCopy, refusal == nil, let payee = env["FINANCES_ENTRY"],
            let t = data.transactions.filter({ $0.payee == payee }).max(by: { $0.date < $1.date }) { edit(t.id) }
+        // …and have the search for a transaction open with this typed in: FINANCES_FIND="cafe".
+        if Store.isTestCopy, refusal == nil, let q = env["FINANCES_FIND"] { findQuery = q }
         // …and rename the newest imported payee with that name, as the transaction sheet does:
         // FINANCES_RENAME="Real Canadian Superstore=Superstore".
         if Store.isTestCopy, refusal == nil, let pair = env["FINANCES_RENAME"]?.split(separator: "=", maxSplits: 1),

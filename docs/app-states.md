@@ -92,6 +92,8 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
 - `--env FINANCES_ENTRY=Costco` opens the transaction sheet on the newest transaction with that payee, as a click on
   it would (with `FINANCES_DATA`). With `FINANCES_ELSEWHERE` and `FINANCES_RENAME`, the sheet is open when the save
   finds the file changed.
+- `--env FINANCES_FIND=36` opens the search for a transaction (⌘F) with that typed in, over whatever screen is open
+  (with `FINANCES_DATA`). It's drawn in the window, so the picture shows it.
 - `--env FINANCES_GROUPS=cards,cash` puts the sidebar's account groups in that order (`cash`, `investments`,
   `assets`, `cards`, `loans`; any left out go back after the group they follow in the usual order), and
   `--env FINANCES_FOLDED=investments,loans` folds those to their heading. A test copy starts from these and never
