@@ -21,9 +21,10 @@ public struct AssistantForecast {
 }
 
 extension AssistantTools {
-    /// Tools that show an assistant balances, transactions, the budget or the retirement plan. Refused unless
+    /// Tools that show an assistant balances, transactions, the budget, the retirement plan or investments. Refused unless
     /// `Settings.claudeReads` is on.
-    public static let reading: Set<String> = ["get_balances", "get_calendar", "get_budget", "get_transaction", "get_retirement"]
+    public static let reading: Set<String> = ["get_balances", "get_calendar", "get_budget", "get_transaction", "get_retirement",
+                                                "get_investments"]
 
     /// Where the two switches are, as the refusals and the app's Settings name it.
     public static let settingsSection = "AI assistants"
@@ -64,7 +65,8 @@ extension AssistantTools {
          "inputSchema": ["type": "object",
                          "properties": ["month": ["type": "string", "description": "yyyy-mm. This month when left out."]]],
          "annotations": ["readOnlyHint": true]],
-        retirementTool
+        retirementTool,
+        investmentsTool
     ]
 }
 
