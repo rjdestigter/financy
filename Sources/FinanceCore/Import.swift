@@ -224,7 +224,7 @@ public enum BankFormats {
 public struct ImportOutcome: Sendable {
     public var record: ImportRecord
     public var unknownAccounts: [String]
-    /// Accounts whose balance the file moved to a later day, rows added or not.
+    /// Accounts whose balance the file moved to a later day, or gave its first, rows added or not.
     public var laterBalances: Set<UUID> = []
 }
 
@@ -386,7 +386,7 @@ public enum Importer {
             if onlyKnown.contains(id) || newest.balanceOnly, asOf <= since, !waiting { continue }
             if asOf >= since || waiting {
                 if onlyKnown.contains(id) { touched.insert(id) }
-                if asOf > data.accounts[idx].balanceDate { laterBalances.insert(id) }
+                if asOf > data.accounts[idx].balanceDate || waiting { laterBalances.insert(id) }
                 data.accounts[idx].balance = b
                 data.accounts[idx].balanceDate = asOf
                 data.accounts[idx].balanceSetAt = Date()

@@ -81,7 +81,8 @@ struct QuietStatementChecks {
         expect(taken?.outcome.record.added == 1 && beside.accounts == once.accounts, "\(String(describing: taken))")
     }
 
-    /// From the Downloads folder it goes in once, for its balance alone; the same file again is left alone.
+    /// From the Downloads folder it goes in once, for its balance alone, or for a card's first balance; the same
+    /// file again is left alone.
     func fromDownloadsOnce() {
         var (d, card) = household()
         let taken = d.importFromDownloads(cardOFX(), fileName: "quiet.ofx", today: today)
@@ -89,6 +90,20 @@ struct QuietStatementChecks {
         expect(d.account(card)?.balanceDate == Day(2026, 12, 6))
         let after = d
         expect(d.importFromDownloads(cardOFX(), fileName: "quiet (1).ofx", today: today) == nil && d == after, "taken twice")
+
+        // A card added with no balance yet, dated today as a stand-in, takes its first from a quiet statement of
+        // yesterday's. Then it's no longer waiting, and the same file is left alone.
+        var (waiting, new) = household()
+        guard let i = waiting.accounts.firstIndex(where: { $0.id == new }) else { return expect(false, "no card") }
+        waiting.accounts[i].balanceDate = today
+        waiting.accounts[i].waitingForBalance = true
+        let first = waiting.importFromDownloads(cardOFX(balance: ("-12.34", "20261206")), fileName: "first.ofx", today: today)
+        expect(first?.outcome.laterBalances == [new] && first?.outcome.record.added == 0, "\(String(describing: first))")
+        expect(waiting.account(new)?.balance == -1_234 && waiting.account(new)?.balanceDate == Day(2026, 12, 6))
+        expect(waiting.account(new)?.waitingForBalance == nil)
+        let settled = waiting
+        expect(waiting.importFromDownloads(cardOFX(balance: ("-12.34", "20261206")), fileName: "first (1).ofx", today: today) == nil)
+        expect(waiting == settled, "taken twice")
     }
 
     /// A statement with no transactions and no balance, a balance with no day, or transactions that can't be read
