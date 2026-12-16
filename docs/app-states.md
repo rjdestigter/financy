@@ -93,6 +93,8 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
   `assets`, `creditCards`, `loans`; any left out keep their usual place), and `--env FINANCES_FOLDED=investments,loans`
   folds those to their heading. A test copy starts from these and never saves the Mac's own arrangement.
 - `--env FINANCES_RULES=open` shows Import's rules list unfolded (`FINANCES_SCREEN=importRules`, with `FINANCES_DATA`).
+- `--env FINANCES_ACCOUNT_GUIDE=open` shows the Investments Room section's "Which account first?" explainer unfolded
+  (`FINANCES_SCREEN=investments`, with `FINANCES_DATA`).
 - It's the window's content: the sidebar and the screen, without the title bar. Sheets and menus aren't in it.
 - `--env "FINANCES_KEYS=down shift+down c type:take return"` presses those keys in the copy first, one every 0.4 s
   after the window has been up 1.5 s, and the picture waits for the last. Each is a key (`down`, `up`, `return`,
