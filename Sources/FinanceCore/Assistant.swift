@@ -56,8 +56,9 @@ public enum AssistantTools {
     and use its category paths, catalogue item names, and billers' template line names, so lines file and link \
     correctly. Copy amounts exactly as printed, in dollars: a receipt's lines plus taxes, and a bill's lines, must \
     add up to the total to the cent, or it's refused. Each tool's answer says what the app did. The app opens in the \
-    background if it isn't running. get_balances, get_calendar, get_budget and get_retirement show the user's own \
-    money and work only when they've turned that on in the app (Settings → AI assistants). Those four change nothing. mark_paid, \
+    background if it isn't running. get_balances, get_calendar, get_budget, get_retirement and get_investments show \
+    the user's own money and work only when they've turned that on in the app (Settings → AI assistants). Those five \
+    change nothing. mark_paid, \
     skip_occurrence, categorize_transaction and set_balance each make one change in the app, which the user can undo \
     from its banner. They have their own switch in the same place. Use them only for a change the user asked for, \
     and say what the answer says happened. When a tool is refused because its switch is off, the answer says where \
@@ -314,6 +315,7 @@ extension AppData {
             case "get_balances": return assistantBalances(f, today: today)
             case "get_calendar": return try assistantCalendar(args, f, today: today)
             case "get_retirement": return assistantRetirement(f, today: today)
+            case "get_investments": return assistantInvestments(today: today)
             default: return try assistantBudget(args, f, today: today)
             }
         }

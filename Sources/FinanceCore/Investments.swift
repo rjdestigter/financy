@@ -50,6 +50,10 @@ public struct WSHolding: Codable, Hashable, Sendable, Identifiable {
 
     public var gain: Cents? { bookValue.map { value - $0 } }
 
+    /// The mix's names for cash not in a holding and for managed portfolios, beside the kinds of holding.
+    public static let cashKind = "Cash and savings"
+    public static let managedKind = "Managed portfolios"
+
     /// What kind of thing it is, for the mix.
     public var kind: String {
         let t = securityType.uppercased()
@@ -108,6 +112,12 @@ public struct InvestmentPerformance: Hashable, Sendable, Identifiable {
     /// This year and the last 12 months: growth (not counting money put in or taken out), and as a rate.
     public var thisYear: PeriodReturn?
     public var lastYear: PeriodReturn?
+
+    /// Accounts worth less than this aren't listed (an emptied cash account makes for meaningless percentages), but
+    /// count in "All accounts".
+    public static let listedFrom: Cents = 10_000
+    /// Listed on its own: "All accounts", or one worth at least `listedFrom`.
+    public var isListed: Bool { id == "all" || value >= Self.listedFrom }
 }
 
 public struct PeriodReturn: Hashable, Sendable {
@@ -351,6 +361,18 @@ extension AppData {
             })
             return (w, funds.sorted())
         }.sorted { ($0.account.value ?? 0) > ($1.account.value ?? 0) }
+    }
+
+    /// What Holdings is made of, by kind, the largest first (alike ones by name): holdings, cash not in a holding and
+    /// managed portfolios. The parts add up to `holdingsTotal`.
+    public func holdingsMix(today: Day) -> [(kind: String, value: Cents)] {
+        var byKind: [String: Cents] = [:]
+        for r in combinedHoldings() { byKind[r.holding.kind, default: 0] += r.holding.value }
+        let cash = uninvestedCash(today: today)
+        let managed = managedPortfolios(today: today).reduce(0) { $0 + ($1.account.value ?? 0) }
+        if cash > 0 { byKind[WSHolding.cashKind, default: 0] += cash }
+        if managed > 0 { byKind[WSHolding.managedKind, default: 0] += managed }
+        return byKind.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map { (kind: $0.key, value: $0.value) }
     }
 
     /// Cash not in any holding: savings and cash accounts, and what self-directed accounts haven't invested.

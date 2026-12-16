@@ -92,6 +92,8 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
 - `--env FINANCES_ENTRY=Costco` opens the transaction sheet on the newest transaction with that payee, as a click on
   it would (with `FINANCES_DATA`). With `FINANCES_ELSEWHERE` and `FINANCES_RENAME`, the sheet is open when the save
   finds the file changed.
+- `--env FINANCES_FIND=36` opens the search for a transaction (⌘F) with that typed in, over whatever screen is open
+  (with `FINANCES_DATA`). It's drawn in the window, so the picture shows it.
 - `--env FINANCES_GROUPS=cards,cash` puts the sidebar's account groups in that order (`cash`, `investments`,
   `assets`, `cards`, `loans`; any left out go back after the group they follow in the usual order), and
   `--env FINANCES_FOLDED=investments,loans` folds those to their heading. A test copy starts from these and never
@@ -99,6 +101,8 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
 - `--env FINANCES_RULES=open` shows Import's rules list unfolded (`FINANCES_SCREEN=importRules`, with `FINANCES_DATA`).
 - `--env FINANCES_ACCOUNT_GUIDE=open` shows the Investments Room section's "Which account first?" explainer unfolded
   (`FINANCES_SCREEN=investments`, with `FINANCES_DATA`).
+- `--env FINANCES_WHERE_BY=payee` shows Where it went's spending by payee rather than by category
+  (`FINANCES_SCREEN=whereItWent`, with `FINANCES_DATA`).
 - `--env FINANCES_WHERE=Groceries` opens Where it went's list for the category of that name, as a click on it would
   (`FINANCES_SCREEN=whereItWent`, with `FINANCES_DATA`). `--env FINANCES_SNAPSHOT_SHEET=1` draws that sheet, or any
   other sheet open over the window, in place of the window.

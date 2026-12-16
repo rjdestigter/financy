@@ -52,11 +52,13 @@ public struct WhereItWent: Sendable {
         public var compared: Cents?
         /// The categories inside it, with what's filed under it directly as "<name>, general". Largest first.
         public var children: [Row]
-        /// The category the row is for; nil for what isn't filed.
+        /// The category the row is for; nil for what isn't filed and for a row by payee.
         public var categoryID: UUID?
         /// The row for what's filed under its category directly, beside the categories inside it.
         public var isGeneral = false
-        public var isNotFiled: Bool { categoryIDs.isEmpty }
+        /// The payee whose transactions the row adds up (`AppData.payeeKey`), for a row by payee.
+        public var payeeKey: String? = nil
+        public var isNotFiled: Bool { categoryIDs.isEmpty && payeeKey == nil }
     }
 
     /// Money in or out, for the period and the one it's set against.
@@ -81,11 +83,11 @@ public struct WhereItWent: Sendable {
         self.period = period
         compared = other
         let now = Self.sums(data, period), then = other.map { Self.sums(data, $0) }
-        let incomeIDs = Set(data.categories.filter(\.isIncome).map(\.id))
+        let incomeIDs = Self.incomeIDs(data)
         func side(_ income: Bool) -> [Row] {
             let sign: Cents = income ? 1 : -1
             func pick(_ s: Sums) -> [UUID: Cents] {
-                s.byCategory.filter { incomeIDs.contains($0.key) == income }.mapValues { sign * $0 }
+                s.byCategory.filter { Self.isMoneyIn($0.key, $0.value, income: incomeIDs) == income }.mapValues { sign * $0 }
             }
             var rows = Self.tree(data, pick(now), then.map(pick), seen: now.seen.union(then?.seen ?? []))
             let loose = sign * (income ? now.notFiledIn : now.notFiledOut)
@@ -108,11 +110,15 @@ public struct WhereItWent: Sendable {
 
     /// What makes up a row in a period, newest first: each transaction, or its line under that category.
     public static func entries(_ data: AppData, period: SpendingPeriod, row: Row, moneyIn: Bool) -> [Entry] {
-        let scope = BudgetScope(data)
+        let income = incomeIDs(data)
+        var namer = PayeeNamer(data)
         var out: [Entry] = []
-        for t in data.transactions where period.contains(t.date) {
-            for (i, a) in scope.parts(t).enumerated() where a.amount != 0 {
-                let fits = a.categoryID.map(row.categoryIDs.contains) ?? (row.isNotFiled && (a.amount > 0) == moneyIn)
+        for (t, parts) in counted(data, period) {
+            let payee = row.payeeKey.map { k in AppData.payeeKey(namer.name(t)) == k }
+            if payee == false { continue }
+            for (i, a) in parts.enumerated() where a.amount != 0 {
+                let fits = payee == true ? isMoneyIn(a.categoryID, a.amount, income: income) == moneyIn
+                    : a.categoryID.map(row.categoryIDs.contains) ?? (row.isNotFiled && (a.amount > 0) == moneyIn)
                 guard fits else { continue }
                 out.append(Entry(id: "\(t.id)|\(i)", transactionID: t.id, date: t.date, payee: t.payee, line: a.line?.name,
                                  accountID: t.accountID, amount: a.amount))
@@ -148,11 +154,23 @@ public struct WhereItWent: Sendable {
         var notFiledOut: Cents = 0
     }
 
-    private static func sums(_ data: AppData, _ p: SpendingPeriod) -> Sums {
+    static func incomeIDs(_ data: AppData) -> Set<UUID> { Set(data.categories.filter(\.isIncome).map(\.id)) }
+
+    /// Whether a part is money in: under an income category, or not filed and positive. Both views sort parts with it.
+    static func isMoneyIn(_ categoryID: UUID?, _ amount: Cents, income: Set<UUID>) -> Bool {
+        categoryID.map(income.contains) ?? (amount > 0)
+    }
+
+    /// The period's transactions with what each counts as (`BudgetScope.parts`): the one count every view adds up.
+    static func counted(_ data: AppData, _ p: SpendingPeriod) -> [(Transaction, [(categoryID: UUID?, amount: Cents, line: LineItem?)])] {
         let scope = BudgetScope(data)
+        return data.transactions.filter { p.contains($0.date) }.map { ($0, scope.parts($0)) }
+    }
+
+    private static func sums(_ data: AppData, _ p: SpendingPeriod) -> Sums {
         var s = Sums()
-        for t in data.transactions where p.contains(t.date) {
-            for a in scope.parts(t) {
+        for (_, parts) in counted(data, p) {
+            for a in parts {
                 if let c = a.categoryID {
                     s.byCategory[c, default: 0] += a.amount
                     if a.amount != 0 { s.seen.insert(c) }
@@ -188,7 +206,7 @@ public struct WhereItWent: Sendable {
         return tops.compactMap(node)
     }
 
-    private static func largestFirst(_ a: Row, _ b: Row) -> Bool {
+    static func largestFirst(_ a: Row, _ b: Row) -> Bool {
         if a.isNotFiled != b.isNotFiled { return b.isNotFiled }
         return (a.amount, b.name) > (b.amount, a.name)
     }
