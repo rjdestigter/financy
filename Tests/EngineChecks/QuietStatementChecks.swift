@@ -156,6 +156,26 @@ struct QuietStatementChecks {
         }
     }
 
+    /// Two statements for the card in one file: one whose Nov 30 row carries a balance as of Dec 7, and a quiet one
+    /// as of Dec 6. The Dec 7 balance is the newest, after setup and in setup, whichever comes first in the file.
+    func newestBalanceByItsDay() {
+        let withRow = cardOFX(rows: [("20261130", "-10.00", "MADE-UP CAFE")], balance: ("-10.00", "20261207"))
+        let quiet = cardOFX(balance: ("-99.00", "20261206"))
+        var blank = Seed.blank(today: today)
+        blank.accounts = []
+        blank.settings.setupPending = true
+        for file in [oneFile(withRow, quiet), oneFile(quiet, withRow)] {
+            var (d, card) = household()
+            _ = try? d.importStatement(file, fileName: "two.ofx", today: today)
+            expect(d.account(card)?.balance == -1_000 && d.account(card)?.balanceDate == today, "\(String(describing: d.account(card)))")
+            var draft = SetupDraft()
+            draft.drops = [SetupDraft.Drop(fileName: "two.ofx", text: file)]
+            let built = draft.build(on: blank, today: today)
+            expect(built.data.accounts.map(\.balance) == [-1_000] && built.data.accounts.map(\.balanceDate) == [today],
+                   "\(built.data.accounts.map { ($0.balance, $0.balanceDate) })")
+        }
+    }
+
     /// A file with a quiet card's statement and a chequing statement with rows: the rows go in, the card gets its
     /// balance, and money is conserved: the transactions added are exactly the file's rows.
     func invariant() {
@@ -186,6 +206,7 @@ extension QuietStatementChecks: CheckList {
             ("fromDownloadsOnce", { QuietStatementChecks().fromDownloadsOnce() }),
             ("noBalanceRefused", { QuietStatementChecks().noBalanceRefused() }),
             ("inSetup", { QuietStatementChecks().inSetup() }),
+            ("newestBalanceByItsDay", { QuietStatementChecks().newestBalanceByItsDay() }),
             ("invariant", { QuietStatementChecks().invariant() }),
         ]
     }

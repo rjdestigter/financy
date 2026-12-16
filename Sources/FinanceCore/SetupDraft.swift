@@ -196,13 +196,9 @@ public struct SetupDraft: Sendable {
                 // A balance the bank gave, whichever of an account's files it's in. Until one has, the account's
                 // nothing-as-of-its-last-row is only a stand-in, and no date on it keeps a real balance out.
                 let whose = Importer.owners(of: rows, among: data.accounts)
-                var latest: [UUID: ParsedRow] = [:]
-                for row in rows where row.balance != nil {
-                    guard let id = row.accountID ?? whose[row.accountText] else { continue }
-                    if let held = latest[id], (held.date, -held.index) >= (row.date, -row.index) { continue }
-                    latest[id] = row
-                }
-                for (id, row) in latest {
+                let byAccount = Dictionary(grouping: rows.filter { $0.balance != nil }) { $0.accountID ?? whose[$0.accountText] }
+                for case let (id?, own) in byAccount {
+                    guard let row = Importer.newestBalance(in: own, today: today) else { continue }
                     if !given.contains(id), let balance = row.balance, let a = data.accounts.firstIndex(where: { $0.id == id }) {
                         data.accounts[a].balance = balance
                         data.accounts[a].balanceDate = Importer.balanceDay(of: row, today: today)

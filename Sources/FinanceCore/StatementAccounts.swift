@@ -41,7 +41,7 @@ public enum StatementAccounts {
             guard let own = mine[text], let from = own.map(\.date).min(), let to = own.map(\.date).max() else { return nil }
             let kind = kind(of: text)
             // The latest balance: the newest row that carries one, as the importer takes it.
-            let latest = own.filter { $0.balance != nil }.max { ($0.date, -$0.index) < ($1.date, -$1.index) }
+            let latest = Importer.newestBalance(in: own, today: today)
             let runs: [Substring] = text.split(whereSeparator: { !$0.isNumber })
             // The end of its number: the last run of four digits or more, which is what's left showing at the end
             // of a card however much of the rest is starred out. With none that long, the longest there is.

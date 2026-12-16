@@ -369,11 +369,8 @@ public enum Importer {
         // Bank-reported balances win: the newest row (first in file order on its day) is the balance now.
         for id in touched.union(onlyKnown) {
             guard let idx = data.accounts.firstIndex(where: { $0.id == id }) else { continue }
-            let withBal = rows.filter { r in
-                guard r.balance != nil else { return false }
-                return (r.accountID ?? owners[r.accountText]) == id
-            }
-            guard let newest = withBal.min(by: { ($0.date, -$0.index) > ($1.date, -$1.index) }), let b = newest.balance else { continue }
+            let mine = rows.filter { ($0.accountID ?? owners[$0.accountText]) == id }
+            guard let newest = newestBalance(in: mine, today: today), let b = newest.balance else { continue }
             let asOf = balanceDay(of: newest, today: today)
             // An account made with no balance (`add_account`) takes the first one a file gives, however old, unless
             // one has been set since.
@@ -493,6 +490,14 @@ public enum Importer {
 
     /// What a bank writes between a number's groups of digits.
     static let digitGroupSeparators: Set<Character> = [" ", "-"]
+
+    /// The row whose balance is the newest: by the day it's as of, then by the row's own day and place in the file
+    /// (newest first). A statement's balance with no rows and one on a row compare by the same day.
+    public static func newestBalance(in rows: [ParsedRow], today: Day) -> ParsedRow? {
+        rows.filter { $0.balance != nil }.max { a, b in
+            (balanceDay(of: a, today: today), a.date, -a.index) < (balanceDay(of: b, today: today), b.date, -b.index)
+        }
+    }
 
     /// The day a row's balance is as of: the balance's own date when the statement gives one, but never before
     /// the row and never a day that hasn't come yet.
