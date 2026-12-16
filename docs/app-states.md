@@ -75,6 +75,9 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
   screen 800 points down first, for what's below that.
 - `--env FINANCES_SNAPSHOT_SIDEBAR=320` holds the sidebar at that width (230 to 320), for the screen as narrow as a
   sidebar dragged wide leaves it.
+- `--env FINANCES_SCREEN_ORDER=budget,bills,overview` puts those screens first in the sidebar, the rest after in their
+  usual order, and `--env FINANCES_SCREENS_HIDDEN=items,importRules` hides those (ids as `FINANCES_SCREEN` names them).
+  A test copy starts from these rather than the Mac's own order, and never saves a change to it.
 - It's drawn 2 seconds after the window is up, once the screen named by `FINANCES_SCREEN` has drawn its charts.
 - `--env FINANCES_MONTH=2026-09` opens the Budget on that month rather than this one, for a picture of a past month
   (with `FINANCES_DATA` only, like the rest).

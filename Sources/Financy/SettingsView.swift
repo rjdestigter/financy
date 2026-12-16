@@ -49,9 +49,10 @@ struct SettingsView: View {
                 Toggle("Show what's safe to spend in the menu bar", isOn: $store.showsMenuBar).toggleStyle(.checkbox).font(Typo.body)
             }
             SettingsSection(title: "Sidebar",
-                            detail: "Drag a group of accounts by its heading to move it, or click the heading to fold it. "
-                                + "Kept on this Mac.") {
-                Button("Reset to the usual order") { store.resetSidebar() }.disabled(store.sidebarIsUsual)
+                            detail: "Drag a screen up or down the sidebar to move it, or right-click it to move or hide it. "
+                                + "Hidden screens stay in the View menu. Drag a group of accounts by its heading to move it, "
+                                + "or click the heading to fold it. Kept on this Mac only.") {
+                SidebarSettings()
             }
             SettingsSection(title: "Province",
                             detail: "Where you live. It decides which days are holidays, and so when your pay and payments move, the provincial tax on your pay and in the retirement plan, and the province's benefit for seniors where it's built. Quebec's tax isn't built yet.") {
@@ -309,6 +310,26 @@ struct SettingsSection<Content: View>: View {
             }
             .padding(.vertical, 28)
             if !last { Hairline() }
+        }
+    }
+}
+
+/// The screens hidden from the sidebar, each with Show, and the button that brings back the usual sidebar.
+struct SidebarSettings: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(store.screenOrder.hiddenInOrder.compactMap(Screen.init(rawValue:))) { s in
+                HStack(spacing: 10) {
+                    Image(systemName: s.icon).foregroundStyle(Palette.mute).frame(width: 20).accessibilityHidden(true)
+                    Text("\(s.title) is hidden").font(Typo.body).foregroundStyle(Palette.ink)
+                    Button("Show") { withAnimation { store.screenOrder.show(s.rawValue) } }
+                        .accessibilityLabel("Show \(s.title) in the sidebar")
+                }
+            }
+            Button("Reset to the usual order") { withAnimation { store.resetSidebar() } }
+                .disabled(store.sidebarIsUsual)
         }
     }
 }

@@ -6,6 +6,8 @@ enum Screen: String, CaseIterable, Identifiable, Hashable {
     case overview, cashFlow, whereItWent, day, recurring, budget, bills, pay, investments, items, mortgage, retirement, importRules, settings, privacy
     /// The screens the sidebar and the menu list. The privacy page is opened from Settings, so it isn't one.
     static var listed: [Screen] { allCases.filter { $0 != .privacy } }
+    /// The screens that can be moved and hidden (`Store.screenOrder`). Settings stays last.
+    static var movable: [Screen] { listed.filter { $0 != .settings } }
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -45,8 +47,6 @@ enum Screen: String, CaseIterable, Identifiable, Hashable {
         case .privacy: "lock"
         }
     }
-    /// ⌘1–⌘9 in sidebar order; Settings, last, has ⌘, instead.
-    var shortcut: KeyEquivalent { KeyEquivalent(Character(String(min((Screen.allCases.firstIndex(of: self) ?? 0) + 1, 9)))) }
 }
 
 struct RootView: View {
@@ -193,8 +193,19 @@ struct Sidebar: View {
         // which a plain ScrollView in this column doesn't.
         List {
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(Screen.listed) { s in
+                ForEach(store.sidebarScreens) { s in
                     NavRow(icon: s.icon, title: s.title, active: isActive(s)) { store.open(s) }
+                        .draggable(s.rawValue)
+                        .dropDestination(for: String.self) { ids, _ in
+                            guard let id = ids.first, id != s.rawValue, Screen(rawValue: id).map(Screen.movable.contains) == true
+                            else { return false }
+                            withAnimation { store.screenOrder.move(id, onto: s.rawValue) }
+                            return true
+                        }
+                        .contextMenu { ScreenMenu(screen: s) }
+                }
+                NavRow(icon: Screen.settings.icon, title: Screen.settings.title, active: isActive(.settings)) {
+                    store.open(.settings)
                 }
                 AccountGroups().padding(.top, 22)
             }
@@ -216,6 +227,23 @@ struct Sidebar: View {
         // When Cash flow shows an account other than the main one, the account row is the active one.
         if s == .cashFlow, let a = store.cashFlowAccount, a != store.mainAccount?.id { return false }
         return true
+    }
+}
+
+/// A sidebar screen's right-click menu: Move up, Move down and Hide, so it can be moved without dragging.
+struct ScreenMenu: View {
+    @Environment(Store.self) private var store
+    var screen: Screen
+
+    var body: some View {
+        let id = screen.rawValue
+        Button("Move Up") { withAnimation { store.screenOrder.move(id, by: -1) } }
+            .disabled(!store.screenOrder.canMove(id, by: -1))
+        Button("Move Down") { withAnimation { store.screenOrder.move(id, by: 1) } }
+            .disabled(!store.screenOrder.canMove(id, by: 1))
+        Divider()
+        Button("Hide from Sidebar") { withAnimation { store.screenOrder.hide(id) } }
+            .disabled(!store.screenOrder.canHide(id))
     }
 }
 

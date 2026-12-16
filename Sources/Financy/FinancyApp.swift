@@ -56,8 +56,12 @@ struct FinancyApp: App {
                 .disabled(store.screensAway)
             }
             CommandGroup(before: .sidebar) {
-                ForEach(Screen.listed.filter { $0 != .settings }) { s in
-                    Button(s.title) { store.open(s) }.keyboardShortcut(s.shortcut, modifiers: [.command])
+                // The sidebar's order, ⌘1–⌘9 down it, then the hidden screens, which stay reachable here.
+                let shown = store.screenOrder.shown.count
+                ForEach(Array(store.menuScreens.enumerated()), id: \.element) { i, s in
+                    if i == shown { Divider() }
+                    Button(s.title) { store.open(s) }
+                        .numberShortcut(store.screenOrder.shortcut(for: s.rawValue))
                         .disabled(store.screensAway)
                 }
                 Divider()
@@ -88,4 +92,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     /// Closing the window quits, unless the menu bar item is up: it stays, and opens the window again.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !Store.menuBarWantedSaved }
+}
+
+extension View {
+    /// ⌘ and the number, or no shortcut when there's none.
+    @ViewBuilder func numberShortcut(_ number: Int?) -> some View {
+        if let number { keyboardShortcut(KeyEquivalent(Character(String(number))), modifiers: [.command]) } else { self }
+    }
 }
