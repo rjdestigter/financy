@@ -266,7 +266,7 @@ struct WhereItWentSheet: View {
             }
             if !moneyIn && !row.isNotFiled {
                 CategoryTrendChart(trend: CategoryTrend(store.data, categories: CategoryTrend.categories(of: row, in: store.data),
-                                                        endingIn: period.last, today: store.today))
+                                                        endingIn: p.last, today: store.today))
             }
             ScrollView {
                 VStack(spacing: 0) {

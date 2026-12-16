@@ -7,7 +7,8 @@ struct CategoryTrendChart: View {
     var trend: CategoryTrend
 
     var body: some View {
-        if trend.months.contains(where: { $0.spent != 0 }) {
+        // A category whose purchases and refunds cancel out still shows its months, at $0.
+        if !trend.months.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 GroupLabel(text: "Month by month")
                 chart.frame(height: 130)
@@ -17,11 +18,13 @@ struct CategoryTrendChart: View {
     }
 
     /// Every month gets its place on the axis, so a month with nothing spent shows as an empty slot, not a gap.
+    /// Slots are keyed by year and month, and labelled with the month's short name.
     var chart: some View {
-        let names = trend.months.map(label)
+        let keys = trend.months.map(key)
+        let names = Dictionary(uniqueKeysWithValues: trend.months.map { (key($0), label($0)) })
         return Chart {
             ForEach(trend.months, id: \.month) { m in
-                BarMark(x: .value("Month", label(m)), y: .value("Spent", Double(m.spent) / 100))
+                BarMark(x: .value("Month", key(m)), y: .value("Spent", Double(m.spent) / 100))
                     .foregroundStyle(m.isUnfinished ? Palette.faint.opacity(0.45) : Palette.acc.opacity(0.7))
                     .annotation(position: .top, spacing: 2) {
                         if m.isUnfinished { Text("so far").font(Typo.micro).foregroundStyle(Palette.faint) }
@@ -36,9 +39,11 @@ struct CategoryTrendChart: View {
                     }
             }
         }
-        .chartXScale(domain: names)
+        .chartXScale(domain: keys)
         .chartXAxis {
-            AxisMarks { _ in AxisValueLabel().font(Typo.micro).foregroundStyle(Palette.faint) }
+            AxisMarks { v in
+                AxisValueLabel { Text(v.as(String.self).flatMap { names[$0] } ?? "").font(Typo.micro).foregroundStyle(Palette.faint) }
+            }
         }
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { v in
@@ -52,8 +57,11 @@ struct CategoryTrendChart: View {
         .accessibilityValue(trend.months.map { "\($0.month.monthNameYear) \(dollars($0.spent))" }.joined(separator: ", "))
     }
 
-    /// "Jan"; the twelve months shown never repeat a name.
-    func label(_ m: CategoryTrend.Month) -> String { String(m.month.monthName.prefix(3)) }
+    /// "2026-01": one slot per month, whatever the months are called.
+    func key(_ m: CategoryTrend.Month) -> String { "\(m.month.year)-\(m.month.month)" }
+
+    /// The month's short name in the Mac's language: "Jan", "juin".
+    func label(_ m: CategoryTrend.Month) -> String { m.month.date.formatted(.dateTime.month(.abbreviated)) }
 
     /// What the chart says, in a sentence or two: the usual month first, then a year ago, then why the last bar is short.
     var summary: String {
