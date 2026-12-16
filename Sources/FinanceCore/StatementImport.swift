@@ -121,6 +121,7 @@ extension AppData {
         if let balance = statement.balance {
             accounts[i].balance = balance
             accounts[i].balanceDate = min(statement.balanceDate ?? statement.to, today)
+            accounts[i].balanceSetAt = Date()
             accounts[i].waitingForBalance = nil
         }
     }

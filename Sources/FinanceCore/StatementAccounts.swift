@@ -111,6 +111,8 @@ public extension AppData {
         var account = Account(id: id, name: name ?? statement.name, kind: kind ?? statement.kind ?? .chequing, balance: statement.balance ?? 0,
                               balanceDate: min(statement.balanceDate ?? statement.to, today), importKey: statement.importKey)
         account.csvMapping = layout
+        // Set from the statement: an account made from a quiet month's balance alone isn't an unused starter.
+        if statement.balance != nil { account.balanceSetAt = Date() }
         accounts.append(account)
         return account
     }

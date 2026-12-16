@@ -156,6 +156,28 @@ struct QuietStatementChecks {
         }
     }
 
+    /// While setup is open, a $0 quiet statement makes its card, or fills the starting Chequing, and either is kept:
+    /// its balance came from the statement, so it isn't the unused account a new profile starts with.
+    func madeAccountKept() {
+        var blank = Seed.blank(today: today)
+        blank.settings.setupPending = true
+        guard let starter = blank.accounts.first(where: { blank.isUnusedStarter($0.id) }) else { return expect(false, "no starter") }
+        var d = blank
+        let made = try? d.importStatement(cardOFX(), fileName: "quiet.ofx", today: today)
+        let card = d.accounts.first { $0.importKey == "4510" }
+        expect(made?.made.count == 1 && card?.balance == 0 && card?.balanceDate == Day(2026, 12, 6), "\(String(describing: made))")
+        expect(card.map { !d.isUnusedStarter($0.id) && $0.balanceSetAt != nil } == true)
+
+        let chequing = cardOFX().replacingOccurrences(of: "CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS", with: "BANKMSGSRSV1><STMTTRNRS><STMTRS")
+            .replacingOccurrences(of: "</CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1", with: "</STMTRS></STMTTRNRS></BANKMSGSRSV1")
+            .replacingOccurrences(of: "<CCACCTFROM><ACCTID>4500000000004510</ACCTID></CCACCTFROM>",
+                                  with: "<BANKACCTFROM><ACCTID>chq-7</ACCTID><ACCTTYPE>CHECKING</ACCTTYPE></BANKACCTFROM>")
+        var filled = blank
+        let taken = try? filled.importStatement(chequing, fileName: "quiet-chequing.ofx", today: today)
+        expect(taken?.made == [] && filled.accounts.count == blank.accounts.count, "\(String(describing: taken))")
+        expect(filled.account(starter.id)?.balanceDate == Day(2026, 12, 6) && !filled.isUnusedStarter(starter.id))
+    }
+
     /// Two statements for the card in one file: one whose Nov 30 row carries a balance as of Dec 7, and a quiet one
     /// as of Dec 6. The Dec 7 balance is the newest, after setup and in setup, whichever comes first in the file.
     func newestBalanceByItsDay() {
@@ -206,6 +228,7 @@ extension QuietStatementChecks: CheckList {
             ("fromDownloadsOnce", { QuietStatementChecks().fromDownloadsOnce() }),
             ("noBalanceRefused", { QuietStatementChecks().noBalanceRefused() }),
             ("inSetup", { QuietStatementChecks().inSetup() }),
+            ("madeAccountKept", { QuietStatementChecks().madeAccountKept() }),
             ("newestBalanceByItsDay", { QuietStatementChecks().newestBalanceByItsDay() }),
             ("invariant", { QuietStatementChecks().invariant() }),
         ]
