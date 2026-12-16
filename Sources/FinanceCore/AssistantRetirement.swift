@@ -124,7 +124,9 @@ extension AppData {
         var checks: [String] = r.payrollGaps.map {
             "\($0.name) gets contributions through payroll, but nothing scheduled puts them in, so this forecast leaves them out."
         }
-        if !jobRuleIDs.isEmpty, lastDayOfWork == nil { checks.append("No job has a last day set on Pay, so pay carries on to the end of the plan.") }
+        for job in rules where jobRuleIDs.contains(job.id) && job.isActive && job.schedule.end == .never {
+            checks.append("\(job.name) has no last day set on Pay, so its pay carries on to the end of the plan.")
+        }
         if !checks.isEmpty { out["toCheck"] = checks }
         out["notes"] = [
             "Amounts are in today's dollars, at \(String(format: "%g", plan.inflation * 100))% inflation a year, so a figure decades out means what it would buy now.",
