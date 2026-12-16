@@ -180,7 +180,8 @@ changed (`AssistantActivity`), never amounts or names.
   In today's dollars, except what goes in and out of each account until work ends, what each holds then as
   scheduled, and the home sale's price, costs and proceeds, which are as scheduled. No plan yet: it says so.
 - `get_investments`: the investments as the Investments screen shows them, from the same engine
-  (`Sources/FinanceCore/AssistantInvestments.swift`): for each linked Wealthsimple account and all of them together,
+  (`Sources/FinanceCore/AssistantInvestments.swift`): the screen's summary (`total`), and for each linked Wealthsimple
+  account and all of them together,
   what it's worth, what was put in, the growth, the return this year and over 12 months counting when money went in
   or out (`yourReturnPercent`) and leaving it out (`investmentsReturnPercent`), and fees a year; the Holdings mix,
   every holding with its units, worth, share and gain, managed portfolios and cash; and the note on a lot in one place

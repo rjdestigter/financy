@@ -54,6 +54,9 @@ struct InvestmentToolChecks {
                 expect(a["type"] == nil && a["feesAYearPercent"] == nil, "All accounts has no type or fees")
             }
         }
+        let total0 = o["total"] as? [String: Any] ?? [:]
+        expect(cents(total0["worth"]) == rows.first?.value && cents(total0["putIn"]) == rows.first?.netDeposits
+               && total0["name"] as? String == "All accounts", "the summary is All accounts: \(total0)")
         let last12 = (accounts.first?["last12Months"] as? [String: Any]) ?? [:]
         expect(number(last12["investmentsReturnPercent"]) != nil, "the return leaving out what was put in is there: \(last12)")
 
@@ -140,6 +143,25 @@ struct InvestmentToolChecks {
         expect(ask.line == "Claude asked to see your investments.", ask.line)
     }
 
+    /// One account too small to list: it's left out of `accounts`, as on the screen, but `total` still has its figures, as
+    /// the screen's summary does.
+    func oneSmallAccountStaysInTheTotal() throws {
+        var d = allowed()
+        guard var link = d.wealthsimple, let i = link.accounts.firstIndex(where: { $0.id == "demo-cash" }) else { return expect(false, "demo cash") }
+        link.accounts[i].value = 5_000
+        link.accounts[i].netDeposits = 4_000
+        link.accounts = [link.accounts[i]]
+        link.history = link.history?.filter { $0.accountID == "demo-cash" }
+        link.holdings = []
+        d.wealthsimple = link
+        let perf = d.investmentPerformance(today: today)
+        expect(perf.count == 1 && !perf[0].isListed, "\(perf.map(\.name))")
+        let o = try answer(&d)
+        expect((o["accounts"] as? [[String: Any]] ?? []).isEmpty, "not listed: \(o["accounts"] ?? "-")")
+        let total = o["total"] as? [String: Any] ?? [:]
+        expect(cents(total["worth"]) == 5_000 && cents(total["putIn"]) == 4_000 && cents(total["growth"]) == 1_000, "\(total)")
+    }
+
     /// Nothing linked, or linked with no accounts: it says so rather than failing.
     func nothingLinked() throws {
         var d = allowed()
@@ -160,6 +182,7 @@ extension InvestmentToolChecks: CheckList {
             ("concentrationNoteIsTheScreens", { try InvestmentToolChecks().concentrationNoteIsTheScreens() }),
             ("refusedWhileOff", { InvestmentToolChecks().refusedWhileOff() }),
             ("recordedInHistory", { try InvestmentToolChecks().recordedInHistory() }),
+            ("oneSmallAccountStaysInTheTotal", { try InvestmentToolChecks().oneSmallAccountStaysInTheTotal() }),
             ("nothingLinked", { try InvestmentToolChecks().nothingLinked() }),
         ]
     }

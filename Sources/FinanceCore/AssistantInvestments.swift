@@ -39,10 +39,12 @@ extension AppData {
         }
 
         let perf = investmentPerformance(today: today)
+        func row(_ p: InvestmentPerformance) -> [String: Any] {
+            ["name": p.name, "worth": usd(p.value), "putIn": usd(p.netDeposits), "growth": usd(p.growth),
+             "growthOnWhatWasPutInPercent": pct(p.simpleReturn), "thisYear": period(p.thisYear), "last12Months": period(p.lastYear)]
+        }
         let accounts: [[String: Any]] = perf.filter(\.isListed).map { p in
-            var o: [String: Any] = ["name": p.name, "worth": usd(p.value), "putIn": usd(p.netDeposits), "growth": usd(p.growth),
-                                    "growthOnWhatWasPutInPercent": pct(p.simpleReturn),
-                                    "thisYear": period(p.thisYear), "last12Months": period(p.lastYear)]
+            var o = row(p)
             if let w = link.accounts.first(where: { $0.id == p.id }) {
                 o["type"] = WSAccount.label(w.type)
                 o["feesAYearPercent"] = pct(feeRate(w, today: today), 2)
@@ -74,7 +76,9 @@ extension AppData {
         if cash > 0 { holdings["cashAndSavings"] = ["worth": usd(cash), "sharePercent": share(cash)] as [String: Any] }
         if let d = link.holdingsAsOf { holdings["asOf"] = Day.today(d).description }
 
-        var out: [String: Any] = ["today": today.description, "accounts": accounts, "holdings": holdings]
+        // The screen's summary at the top: All accounts, or the one account, even one too small to list.
+        var out: [String: Any] = ["today": today.description, "total": perf.first.map(row) ?? NSNull(), "accounts": accounts,
+                                  "holdings": holdings]
         if let d = link.lastSync { out["synced"] = Day.today(d).description }
         let lines = concentration(today: today)
         out["aLotInOnePlace"] = lines.isEmpty ? NSNull() : [
@@ -82,7 +86,7 @@ extension AppData {
         ] as [String: Any]
         out["notes"] = [
             "Amounts in Canadian dollars. Growth is worth less what was put in, over the life of each account. yourReturnPercent counts when money went in or came out; investmentsReturnPercent leaves that out: how the investments themselves did. Both are about the past and don't say what comes next.",
-            "`accounts` starts with \"All accounts\" when there's more than one. Accounts under \(Money.format(InvestmentPerformance.listedFrom, decimals: false)) aren't listed but count in it. Fees a year: management fees less rebates over the last 12 months, against the account's average value.",
+            "`total` is the screen's summary: all accounts together, or the only one. `accounts` starts with \"All accounts\" when there's more than one. Accounts under \(Money.format(InvestmentPerformance.listedFrom, decimals: false)) aren't listed but count in it. Fees a year: management fees less rebates over the last 12 months, against the account's average value.",
             "Holdings are added up across accounts. A managed portfolio's funds aren't listed by Wealthsimple: they're named from the dividends they paid, and its gain is its growth. `aLotInOnePlace` is null when nothing is over its share.",
             "These are facts about the past from the latest sync, not advice: the person sees them on Financy's Investments screen."
         ]
