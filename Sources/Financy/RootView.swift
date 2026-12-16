@@ -271,10 +271,12 @@ struct AccountGroups: View {
                         GroupLabel(text: owed ? "\(title) owed" : title,
                                    trailing: Money.compact(owed ? -total : total))
                             .padding(.horizontal, 8).padding(.bottom, 5)
-                        ForEach(accounts) { a in
+                        ForEach(Array(accounts.enumerated()), id: \.element.id) { index, a in
                             AccountRow(account: a, owed: owed, active: isActive(a)) {
                                 store.open(a.kind == .mortgage ? .mortgage : .cashFlow, account: a.id)
                             }
+                            .onDrag { AccountDrag.provider(a.id) }
+                            .onDrop(of: [AccountDrag.type], delegate: AccountDrop(store: store, target: a, index: index))
                         }
                     }
                 }
@@ -324,9 +326,53 @@ struct AccountRow: View {
                 Divider()
                 DownloadPageMenuItems(account: account)
             }
+            Divider()
+            Button("Move up") { store.moveAccount(account.id, .up) }
+                .disabled(!store.data.canMoveAccount(account.id, .up))
+            Button("Move down") { store.moveAccount(account.id, .down) }
+                .disabled(!store.data.canMoveAccount(account.id, .down))
         }
         .help((owed ? "\(account.name): \(Money.format(-bal)) owed" : "\(account.name): \(Money.format(bal))")
               + (fresh.map { "\n" + LateDot.help($0, today: store.today) } ?? ""))
+    }
+}
+
+/// An account row being dragged to a new place in its group. Its own type, so a bank file dropped on the sidebar still
+/// goes to Import.
+enum AccountDrag {
+    static let type = UTType(exportedAs: "local.finances.app.account")
+
+    static func provider(_ id: UUID) -> NSItemProvider {
+        let p = NSItemProvider()
+        p.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .ownProcess) { done in
+            done(Data(id.uuidString.utf8), nil)
+            return nil
+        }
+        return p
+    }
+}
+
+/// Drops a dragged account onto a row's place in its group. One from another group isn't taken: its kind decides it.
+struct AccountDrop: DropDelegate {
+    let store: Store
+    let target: Account
+    let index: Int
+
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [AccountDrag.type]) }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard let provider = info.itemProviders(for: [AccountDrag.type]).first else { return false }
+        let group = AccountGroup(target.kind), index = index
+        provider.loadDataRepresentation(forTypeIdentifier: AccountDrag.type.identifier) { data, _ in
+            guard let data, let id = UUID(uuidString: String(decoding: data, as: UTF8.self)) else { return }
+            Task { @MainActor in
+                guard let moved = store.data.account(id), AccountGroup(moved.kind) == group else { return }
+                store.moveAccount(id, toIndexInGroup: index)
+            }
+        }
+        return true
     }
 }
 

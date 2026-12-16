@@ -332,7 +332,7 @@ struct AccountsEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(store.data.accounts.enumerated()), id: \.element.id) { i, a in
+            ForEach(Array(store.data.accountsInGroupOrder.enumerated()), id: \.element.id) { i, a in
                 let b = store.binding(\.data.accounts, id: a.id, fallback: a)
                 VStack(alignment: .leading, spacing: 0) {
                     Button {
