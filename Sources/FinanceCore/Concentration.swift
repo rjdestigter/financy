@@ -48,7 +48,8 @@ public enum Concentration {
     public static func lines(holdings: [WSHolding], total: Cents) -> [ConcentrationLine] {
         guard total > 0 else { return [] }
         func share(_ c: Cents) -> Double { Double(c) / Double(total) }
-        let counted = holdings.filter { !$0.isFund }
+        // A holding worth nothing isn't a second one of its type.
+        let counted = holdings.filter { !$0.isFund && $0.value > 0 }
         var out = counted.filter { share($0.value) > holdingShare }
             .map { ConcentrationLine(kind: .holding, name: $0.symbol, value: $0.value, share: share($0.value)) }
         for (kind, held) in Dictionary(grouping: counted, by: \.kind) where held.count > 1 {

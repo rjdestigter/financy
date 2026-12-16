@@ -58,6 +58,9 @@ struct ConcentrationChecks {
     func linesLargestFirstWithoutRepeats() {
         let alone = Concentration.lines(holdings: [stock("NWL", 600_000)], total: total)
         expect(alone.map(\.kind) == [.holding], seen(alone))
+        // A second stock worth nothing doesn't make it a type of two.
+        let withEmpty = Concentration.lines(holdings: [stock("NWL", 600_000), stock("OLD", 0)], total: total)
+        expect(withEmpty.map(\.kind) == [.holding], seen(withEmpty))
         let both = Concentration.lines(holdings: [stock("NWL", 600_000, currency: "USD"), stock("CTL", 300_000)], total: total)
         // Equal shares go by name: NWL before USD.
         expect(both.map(\.kind) == [.type, .holding, .currency, .holding] && both.map(\.value) == [900_000, 600_000, 600_000, 300_000],
