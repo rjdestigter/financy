@@ -318,7 +318,7 @@ struct InvestmentsView: View {
                 Text(Concentration.title).font(Typo.bodySemibold).foregroundStyle(Palette.ink)
                 ForEach(lines, id: \.self) { Text($0.text).font(Typo.body).foregroundStyle(Palette.ink) }
                 Text(Concentration.meaning).font(Typo.secondary).foregroundStyle(Palette.mute)
-                Text(Concentration.limits).font(Typo.secondary).foregroundStyle(Palette.faint)
+                Text(Concentration.limits).font(Typo.secondary).foregroundStyle(Palette.mute)
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
