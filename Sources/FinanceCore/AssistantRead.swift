@@ -10,15 +10,20 @@ public struct AssistantForecast {
     public var near: Projection
     /// The long one, worked out only when a question reaches past the usual one.
     public var far: () -> Projection
+    /// The forecast the Retirement screen reads a plan from, in a scenario: the app's own, so it's worked out once.
+    public var retirement: ((RetirementPlan, RateScenario) -> Projection)?
 
-    public init(near: Projection, far: @escaping () -> Projection) { self.near = near; self.far = far }
+    public init(near: Projection, far: @escaping () -> Projection, retirement: ((RetirementPlan, RateScenario) -> Projection)? = nil) {
+        self.near = near; self.far = far; self.retirement = retirement
+    }
 
     func covering(_ day: Day) -> Projection { day <= near.through ? near : far() }
 }
 
 extension AssistantTools {
-    /// Tools that show an assistant balances, transactions or the budget. Refused unless `Settings.claudeReads` is on.
-    public static let reading: Set<String> = ["get_balances", "get_calendar", "get_budget", "get_transaction"]
+    /// Tools that show an assistant balances, transactions, the budget or the retirement plan. Refused unless
+    /// `Settings.claudeReads` is on.
+    public static let reading: Set<String> = ["get_balances", "get_calendar", "get_budget", "get_transaction", "get_retirement"]
 
     /// Where the two switches are, as the refusals and the app's Settings name it.
     public static let settingsSection = "AI assistants"
@@ -58,7 +63,8 @@ extension AssistantTools {
          "description": "A month's budget as the app's Budget screen shows it: what's coming in, less bills and fixed costs and what's set aside (savings transfers and pots for irregular costs), is yours to spend day to day; how much of that is left, how spending is pacing, and for each category what's planned, spent so far, still to come this month (scheduled bills and payments) and left. Bills paid once a quarter, half year or year are listed in termBills with their next due date, full amount, and that amount spread over the months of the term (monthlySetAside); the forecast takes the full amount on the due date. \(needsSwitch)",
          "inputSchema": ["type": "object",
                          "properties": ["month": ["type": "string", "description": "yyyy-mm. This month when left out."]]],
-         "annotations": ["readOnlyHint": true]]
+         "annotations": ["readOnlyHint": true]],
+        retirementTool
     ]
 }
 

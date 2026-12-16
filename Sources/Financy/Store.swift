@@ -979,7 +979,8 @@ final class Store {
         do {
             // The app's own forecasts, so the assistant's figures are the ones on screen. The long one is only worked out
             // when a question reaches past the usual one.
-            let forecast = AssistantForecast(near: projection, far: { [self] in MainActor.assumeIsolated { self.longRange } })
+            let forecast = AssistantForecast(near: projection, far: { [self] in MainActor.assumeIsolated { self.longRange } },
+                                             retirement: { [self] plan, s in MainActor.assumeIsolated { self.retirementProjection(plan, s) } })
             let r = try copy.runAssistantTool(tool, args, today: today, documents: documents, forecast: forecast, client: who,
                                              learnRules: learnsRules)
             let dataChanged = copy != before

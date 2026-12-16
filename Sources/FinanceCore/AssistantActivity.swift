@@ -99,6 +99,7 @@ extension AssistantTools {
         ("get_calendar", "looked at the calendar"),
         ("get_budget", "looked at the budget"),
         ("get_transaction", "looked at a transaction"),
+        ("get_retirement", "looked at your retirement plan"),
         ("mark_paid", "marked something as paid"),
         ("skip_occurrence", "skipped a payment, or put one back"),
         ("categorize_transaction", "filed a transaction under a category"),

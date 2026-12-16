@@ -629,6 +629,8 @@ public struct RetirementForecast: Sendable {
     public var firstYear: RetirementYear? { retired.first }
     /// Short of the goal on average (positive), or over it (negative).
     public var gap: Cents { goal - averageAfterTax }
+    /// Does the money last? The Retirement screen's one line, counting every account.
+    public var answer: String { runsOutAt.map { "Your money runs out at \($0)" } ?? "Your money lasts past \(plan.lifeExpectancy)" }
 }
 
 extension AppData {
