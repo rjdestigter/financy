@@ -63,8 +63,7 @@ struct MortgageView: View {
 
     func explanation(end: Day, plan: MortgageProjection?, base: MortgageProjection?) -> String {
         var s: [String] = []
-        if let b = base?.payoffDate, let plan, let base {
-            let saved = base.totalInterest - plan.totalInterest
+        if let b = base?.payoffDate, let saved = store.projection.mortgageInterestSaved {
             if saved > 0 {
                 s.append("Regular payments alone would finish in \(b.monthNameYear). The extra payments save \(Money.format(saved, decimals: false)) in interest.")
             }
@@ -77,7 +76,7 @@ struct MortgageView: View {
     }
 
     var stats: some View {
-        let bal = -(store.projection.daily[m.accountID]?.first?.balance ?? -m.balance)
+        let bal = store.projection.mortgageOwedToday(m)
         return StatStrip {
             KeyStat(label: "Balance today", value: Money.format(bal, decimals: false), note: "Statement \(m.balanceDate.short)")
             KeyStat(label: "Rate", value: String(format: "%.2f%%", m.annualRate * 100), note: "\(String(format: "%.2f%%", m.effectiveAnnualRate * 100)) effective")
@@ -178,9 +177,9 @@ struct PrepaymentMeter: View {
 
     var body: some View {
         let m = store.data.mortgage!
-        let twenty = m.originalAmount / 5
+        let twenty = m.usualPrepaymentLimit
         let limit = m.prepaymentLimitPerYear
-        let cap = limit ?? twenty
+        let cap = m.prepaymentCap
         let over = max(planned - cap, 0)
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
@@ -307,7 +306,7 @@ struct ScheduleTable: View {
                         balance: t.bankBalance.map { Money.format(abs($0)) } ?? "—")
                         .separated(i > 0)
                 }
-                TodayMarker(balance: -(store.projection.daily[m.accountID]?.first?.balance ?? -m.balance), day: store.today)
+                TodayMarker(balance: store.projection.mortgageOwedToday(m), day: store.today)
                 ForEach(Array(future.enumerated()), id: \.offset) { i, r in
                     row(glyph: .scheduled, date: r.date, kind: r.kind == .extra ? "Extra" : "Payment",
                         payment: Money.format(r.payment),

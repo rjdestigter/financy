@@ -616,3 +616,24 @@ extension AppData {
         return Set([c.interest, c.principal, c.tax, categoryID(role: .extraMortgage)].compactMap { $0 })
     }
 }
+
+extension MortgageConfig {
+    /// Closed mortgages usually cap extra payments at 20% of the original amount a year: one part in this many.
+    public static let usualPrepaymentParts = 5
+    /// That usual yearly cap, for when the agreement's own limit isn't known.
+    public var usualPrepaymentLimit: Cents { originalAmount / Self.usualPrepaymentParts }
+    /// The yearly cap extra payments are checked against: the agreement's limit, else the usual one.
+    public var prepaymentCap: Cents { prepaymentLimitPerYear ?? usualPrepaymentLimit }
+}
+
+extension Projection {
+    /// What's owed on the mortgage at the end of today, as the Mortgage screen shows it: the last balance less the
+    /// payments the forecast has made since.
+    public func mortgageOwedToday(_ m: MortgageConfig) -> Cents { -(daily[m.accountID]?.first?.balance ?? -m.balance) }
+
+    /// The interest the extra payments save against regular payments alone; nil when either never finishes.
+    public var mortgageInterestSaved: Cents? {
+        guard let plan = mortgage, let base = mortgageBaseline, plan.payoffDate != nil, base.payoffDate != nil else { return nil }
+        return base.totalInterest - plan.totalInterest
+    }
+}
