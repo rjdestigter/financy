@@ -148,6 +148,8 @@ public extension Day {
 
     /// "Mon Dec 14"
     var short: String { "\(Day.weekdayNames[weekday - 1]) \(Day.monthNames[month - 1]) \(day)" }
+    /// "Dec 14"
+    var monthDay: String { "\(Day.monthNames[month - 1]) \(day)" }
     /// "Dec 14, 2026"
     var medium: String { "\(Day.monthNames[month - 1]) \(day), \(year)" }
     /// "Feb 2028"

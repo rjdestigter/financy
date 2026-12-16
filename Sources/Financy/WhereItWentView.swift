@@ -1,12 +1,16 @@
 import SwiftUI
 import FinanceCore
 
-/// Where the money went in a month or a year, by category, set against another period. Read-only: it shows what's
+/// Where the money went in a month, a year or a run of days, by category, set against another period. Read-only: it shows what's
 /// recorded, counted as the Budget counts it (`WhereItWent`).
 struct WhereItWentView: View {
     @Environment(Store.self) private var store
-    private let kindState = State<SpendingPeriod.Kind>(initialValue: .month)
-    private var kind: SpendingPeriod.Kind { get { kindState.wrappedValue } nonmutating set { kindState.wrappedValue = newValue } }
+    /// A test copy given FINANCES_WHERE_SPAN starts on that span, for a picture (`Span.asked`).
+    private let spanState = State<Span>(initialValue: Span.asked?.span ?? .month)
+    private var span: Span { get { spanState.wrappedValue } nonmutating set { spanState.wrappedValue = newValue } }
+    /// The dates chosen for `.chosen`; until then, this month so far.
+    private let chosenState = State<SpendingPeriod?>(initialValue: Span.asked?.dates)
+    private var chosen: SpendingPeriod? { get { chosenState.wrappedValue } nonmutating set { chosenState.wrappedValue = newValue } }
     private let offsetState = State<Int>(initialValue: 0)
     private var offset: Int { get { offsetState.wrappedValue } nonmutating set { offsetState.wrappedValue = newValue } }
     private let comparisonState = State<Comparison>(initialValue: .previous)
@@ -28,7 +32,42 @@ struct WhereItWentView: View {
         var id: String { "\(moneyIn)|\(row.id)" }
     }
 
-    var period: SpendingPeriod { SpendingPeriod(kind, containing: store.today).moved(by: offset) }
+    /// What the Show menu offers: a calendar month or year, stepped with the arrows, or a run of days.
+    enum Span: String, CaseIterable, Identifiable {
+        case month, year, last30, last90, yearToDate, chosen
+        var id: String { rawValue }
+
+        var label: String {
+            switch self {
+            case .month: "Month"
+            case .year: "Year"
+            case .last30: "Last 30 days"
+            case .last90: "Last 90 days"
+            case .yearToDate: "Year to date"
+            case .chosen: "Dates you choose"
+            }
+        }
+
+        /// FINANCES_WHERE_SPAN in a test copy: a span's name, or "2026-11-25...2026-12-05" for chosen dates.
+        @MainActor static var asked: (span: Span, dates: SpendingPeriod?)? {
+            guard Store.isTestCopy, let v = ProcessInfo.processInfo.environment["FINANCES_WHERE_SPAN"] else { return nil }
+            let ends = v.components(separatedBy: "...").compactMap(Day.init(iso:))
+            if ends.count == 2 { return (.chosen, SpendingPeriod(from: ends[0], through: ends[1])) }
+            return Span(rawValue: v).map { ($0, nil) }
+        }
+    }
+
+    var period: SpendingPeriod {
+        let today = store.today
+        switch span {
+        case .month: return SpendingPeriod(.month, containing: today).moved(by: offset)
+        case .year: return SpendingPeriod(.year, containing: today).moved(by: offset)
+        case .last30: return .lastDays(30, endingOn: today)
+        case .last90: return .lastDays(90, endingOn: today)
+        case .yearToDate: return .yearToDate(today)
+        case .chosen: return chosen ?? SpendingPeriod(from: today.firstOfMonth, through: today)
+        }
+    }
 
     var body: some View {
         let p = period
@@ -57,11 +96,25 @@ struct WhereItWentView: View {
 
     // MARK: Top
 
-    /// "December 2026 so far" while the period is still going.
-    func name(_ p: SpendingPeriod) -> String { p.contains(store.today) ? "\(p.name) so far" : p.name }
+    /// "December 2026 so far" while a month or year is still going. A run of days says its own dates.
+    func name(_ p: SpendingPeriod) -> String { p.kind != .days && p.contains(store.today) ? "\(p.name) so far" : p.name }
+
+    /// "in December 2026", "on Dec 7, 2026" or "in Nov 8 – Dec 7, 2026 (30 days)".
+    func during(_ p: SpendingPeriod) -> String {
+        p.kind != .days ? "in \(name(p))" : p.days == 1 ? "on \(p.name)" : "in \(p.name) (\(p.days) days)"
+    }
+
+    /// "November", "2025" or a run of days by its dates, for the notes under the totals.
+    func short(_ p: SpendingPeriod) -> String {
+        switch p.kind {
+        case .month: p.first.monthName
+        case .year: "\(p.first.year)"
+        case .days: p.name
+        }
+    }
 
     func intro(_ w: WhereItWent) -> some View {
-        Text("What came in and what went out in \(name(w.period)), by category, from what's recorded."
+        Text("What came in and what went out \(during(w.period)), by category, from what's recorded."
              + (w.compared.map { " Set against \(name($0))." } ?? ""))
             .font(Typo.body).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
     }
@@ -74,7 +127,7 @@ struct WhereItWentView: View {
             KeyStat(label: "Went out", value: dollars(w.moneyOut.amount), note: note(w.moneyOut.compared, w.compared))
             KeyStat(label: kept >= 0 ? "Left over" : "More went out than came in", value: dollars(abs(kept)),
                     note: keptThen.map { then in
-                        let name = w.compared.map { $0.kind == .month ? $0.first.monthName : "\($0.first.year)" } ?? ""
+                        let name = w.compared.map(short) ?? ""
                         return then >= 0 ? "\(dollars(then)) left over in \(name)" : "\(dollars(-then)) short in \(name)"
                     })
         }
@@ -83,7 +136,7 @@ struct WhereItWentView: View {
 
     func note(_ then: Cents?, _ other: SpendingPeriod?) -> String? {
         guard let then, let other else { return nil }
-        return "\(dollars(then)) in \(other.kind == .month ? other.first.monthName : "\(other.first.year)")"
+        return "\(dollars(then)) in \(short(other))"
     }
 
     // MARK: Rows
@@ -147,9 +200,17 @@ struct WhereItWentView: View {
         .padding(.bottom, 6)
     }
 
-    /// "Dec 2026 so far", "Nov 2026" or "2025".
+    /// "Dec 2026 so far", "Nov 2026" or "2025"; a run of days on two lines, its dates over its year: "Nov 8 – Dec 7" and
+    /// "2026", or "2025–2026" across a year end.
     func column(_ p: SpendingPeriod) -> String {
-        (p.kind == .month ? p.first.monthYear : "\(p.first.year)") + (p.contains(store.today) ? " so far" : "")
+        switch p.kind {
+        case .month, .year:
+            return (p.kind == .month ? p.first.monthYear : "\(p.first.year)") + (p.contains(store.today) ? " so far" : "")
+        case .days:
+            let dates = p.days == 1 ? p.first.monthDay : "\(p.first.monthDay) – \(p.last.monthDay)"
+            let years = p.first.year == p.last.year ? "\(p.first.year)" : "\(p.first.year)–\(p.last.year)"
+            return "\(dates)\n\(years)"
+        }
     }
 
     static let amountWidth: CGFloat = 104
@@ -225,27 +286,58 @@ struct WhereItWentView: View {
 
     // MARK: Toolbar
 
+    /// "Against last month", "Against last year", "Against the day before" or "Against the 30 days before".
+    func previousLabel(_ p: SpendingPeriod) -> String {
+        switch p.kind {
+        case .month: "Against last month"
+        case .year: "Against last year"
+        case .days: p.days == 1 ? "Against the day before" : "Against the \(p.days) days before"
+        }
+    }
+
+    /// One end of the chosen dates, keeping the other where it is.
+    func chosenEnd(_ p: SpendingPeriod, first: Bool) -> Binding<Date> {
+        Binding(get: { (first ? p.first : p.last).date }, set: { d in
+            chosen = first ? SpendingPeriod(from: Day.today(d), through: p.last) : SpendingPeriod(from: p.first, through: Day.today(d))
+        })
+    }
+
     @ToolbarContentBuilder
     func toolbar(_ p: SpendingPeriod) -> some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
-            Picker("Show", selection: Binding(get: { kind }, set: { kind = $0; offset = 0 })) {
-                Text("Month").tag(SpendingPeriod.Kind.month)
-                Text("Year").tag(SpendingPeriod.Kind.year)
+            Picker("Show", selection: Binding(get: { span }, set: { span = $0; offset = 0 })) {
+                ForEach(Span.allCases) { s in
+                    Text(s.label).tag(s)
+                    if s == .year { Divider() }
+                }
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-            ControlGroup {
-                Button { offset -= 1 } label: { Label(kind == .month ? "Previous month" : "Previous year", systemImage: "chevron.left") }
-                Button { offset += 1 } label: { Label(kind == .month ? "Next month" : "Next year", systemImage: "chevron.right") }
-                    .disabled(offset >= 0)
+            .pickerStyle(.menu).labelsHidden().fixedSize()
+            .help("Show a month, a year, or a run of days")
+            if span == .chosen {
+                DatePicker("From", selection: chosenEnd(p, first: true), in: ...p.last.date, displayedComponents: .date)
+                    .datePickerStyle(.field).labelsHidden().fixedSize().help("The first day counted")
+                DatePicker("To", selection: chosenEnd(p, first: false), in: p.first.date..., displayedComponents: .date)
+                    .datePickerStyle(.field).labelsHidden().fixedSize().help("The last day counted")
+            }
+            if span == .month || span == .year {
+                let unit = span == .month ? "month" : "year"
+                ControlGroup {
+                    Button { offset -= 1 } label: { Label("Previous \(unit)", systemImage: "chevron.left") }
+                    Button { offset += 1 } label: { Label("Next \(unit)", systemImage: "chevron.right") }
+                        .disabled(offset >= 0)
+                }
             }
             Picker("Compared with", selection: comparisonState.projectedValue) {
-                Text(kind == .month ? "Against last month" : "Against last year").tag(Comparison.previous)
-                if kind == .month { Text("Against the same month last year").tag(Comparison.yearEarlier) }
+                Text(previousLabel(p)).tag(Comparison.previous)
+                if p.kind != .year {
+                    Text(p.kind == .month ? "Against the same month last year" : "Against the same dates last year")
+                        .tag(Comparison.yearEarlier)
+                }
                 Text("Against nothing").tag(Comparison.nothing)
             }
             .pickerStyle(.menu).labelsHidden().fixedSize()
-            .help("What to set this \(kind == .month ? "month" : "year") against")
-            .onChange(of: kind) { _, k in if k == .year && comparison == .yearEarlier { comparison = .previous } }
+            .help("What to set this \(p.kind == .month ? "month" : p.kind == .year ? "year" : "run of days") against")
+            .onChange(of: span) { _, s in if s == .year && comparison == .yearEarlier { comparison = .previous } }
         }
     }
 }
