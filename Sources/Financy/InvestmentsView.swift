@@ -40,7 +40,7 @@ struct InvestmentsView: View {
                             note: t.simpleReturn.map { pct($0) + " on what you put in" }, valueColor: t.growth >= 0 ? Palette.acc : Palette.warn)
                     if let y = t.thisYear {
                         KeyStat(label: "\(today.year) so far", value: Money.format(y.gain, decimals: false),
-                                note: y.rate.map { pct($0) + " return" }, valueColor: y.gain >= 0 ? Palette.acc : Palette.warn)
+                                note: y.rate.map { "Your return " + pct($0) }, valueColor: y.gain >= 0 ? Palette.acc : Palette.warn)
                     }
                 }
             }
@@ -108,41 +108,45 @@ struct InvestmentsView: View {
 
     @ViewBuilder func performanceSection(_ perf: [InvestmentPerformance], link: WealthsimpleLink, today: Day) -> some View {
         PageSection(title: "By account",
-                    subtitle: "Growth is value less what you put in. Returns for a period leave out money moved in or out during it.") {
+                    subtitle: "Growth is value less what you put in. Your return counts when you put money in or took it out; "
+                        + "Investments is how the investments themselves did, leaving out what you put in. "
+                        + "Both are about the past and don't say what comes next.") {
             VStack(spacing: 0) {
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     Text("Account").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Worth").frame(width: 100, alignment: .trailing)
-                    Text("Put in").frame(width: 100, alignment: .trailing)
-                    Text("Growth").frame(width: 100, alignment: .trailing)
-                    Text("\(String(today.year))").frame(width: 70, alignment: .trailing)
-                    Text("12 months").frame(width: 70, alignment: .trailing)
-                    Text("Fees a year").frame(width: 80, alignment: .trailing)
+                    Text("Worth").frame(width: 80, alignment: .trailing)
+                    Text("Put in").frame(width: 80, alignment: .trailing)
+                    Text("Growth").frame(width: 80, alignment: .trailing)
+                    header("Your return", String(today.year))
+                    header("Your return", "12 months")
+                    header("Investments", "12 months")
+                    Text("Fees a year").frame(width: 70, alignment: .trailing)
                 }
                 .font(Typo.label).foregroundStyle(Palette.faint).padding(.bottom, 6)
                 Hairline()
                 // Accounts under $100 (an emptied cash account, say) only make for meaningless percentages.
                 ForEach(perf.filter { $0.id == "all" || $0.value >= 10_000 }) { p in
                     let w = link.accounts.first { $0.id == p.id }
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(p.name).font(p.id == "all" ? Typo.bodySemibold : Typo.body).foregroundStyle(Palette.ink)
                             if let w { Text(WSAccount.label(w.type)).font(Typo.secondary).foregroundStyle(Palette.faint) }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        MoneyText(cents: p.value, weight: p.id == "all" ? .semibold : .regular, decimals: false).frame(width: 100, alignment: .trailing)
-                        MoneyText(cents: p.netDeposits, weight: .regular, muted: true, decimals: false).frame(width: 100, alignment: .trailing)
+                        MoneyText(cents: p.value, weight: p.id == "all" ? .semibold : .regular, decimals: false).frame(width: 80, alignment: .trailing)
+                        MoneyText(cents: p.netDeposits, weight: .regular, muted: true, decimals: false).frame(width: 80, alignment: .trailing)
                         VStack(alignment: .trailing, spacing: 2) {
                             MoneyText(cents: p.growth, sign: true, weight: .regular, decimals: false, color: p.growth >= 0 ? Palette.acc : Palette.warn)
                             if let r = p.simpleReturn { Text(pct(r)).font(Typo.secondary).foregroundStyle(Palette.faint) }
                         }
-                        .frame(width: 100, alignment: .trailing)
+                        .frame(width: 80, alignment: .trailing)
                         rate(p.thisYear).frame(width: 70, alignment: .trailing)
                         rate(p.lastYear).frame(width: 70, alignment: .trailing)
+                        rate(p.lastYear, leavingOutDeposits: true).frame(width: 70, alignment: .trailing)
                         Group {
                             if let w, let f = store.data.feeRate(w, today: today) { Text(String(format: "%.2f%%", f * 100)) } else { Text("—") }
                         }
-                        .font(Typo.body).foregroundStyle(Palette.mute).monospacedDigit().frame(width: 80, alignment: .trailing)
+                        .font(Typo.body).foregroundStyle(Palette.mute).monospacedDigit().frame(width: 70, alignment: .trailing)
                     }
                     .padding(.vertical, 8)
                     Hairline()
@@ -153,10 +157,16 @@ struct InvestmentsView: View {
         }
     }
 
-    @ViewBuilder func rate(_ r: PeriodReturn?) -> some View {
-        if let x = r?.rate {
+    func header(_ what: String, _ when: String) -> some View {
+        VStack(alignment: .trailing, spacing: 0) { Text(what); Text(when) }.frame(width: 70, alignment: .trailing)
+    }
+
+    /// A period's return as a percentage: your return, or how the investments did leaving out what you put in.
+    @ViewBuilder func rate(_ r: PeriodReturn?, leavingOutDeposits: Bool = false) -> some View {
+        if let r, let x = leavingOutDeposits ? r.timeWeighted : r.rate {
             Text(pct(x)).font(Typo.body).monospacedDigit().foregroundStyle(x >= 0 ? Palette.acc : Palette.warn)
-                .help("\(Money.format(r!.gain)) from \(r!.from.medium) to \(r!.to.medium)")
+                .help(leavingOutDeposits ? "How the investments did from \(r.from.medium) to \(r.to.medium), leaving out what you put in"
+                                         : "\(Money.format(r.gain)) from \(r.from.medium) to \(r.to.medium)")
         } else {
             Text("—").font(Typo.body).foregroundStyle(Palette.faint)
         }
@@ -260,6 +270,7 @@ struct InvestmentsView: View {
                     }
                 }
             }
+            WhichAccountFirstNote()
         }
     }
 
@@ -441,5 +452,63 @@ struct InvestmentsView: View {
             Text("Gain is what a holding is worth less what was paid for it; for a managed portfolio, its value less what you've put in. Wealthsimple doesn't list the funds inside managed portfolios, so they're named from the dividends they paid. Holdings in US dollars are shown in Canadian dollars.")
                 .font(Typo.secondary).foregroundStyle(Palette.faint)
         }
+    }
+}
+
+/// The Room section's general "Which account first?" explainer, folded by default. It's given no household figures,
+/// so it reads the same for everyone.
+struct WhichAccountFirstNote: View {
+    /// Open from the start in a test copy given FINANCES_ACCOUNT_GUIDE=open, for a picture of it.
+    private let openState = State<Bool>(
+        initialValue: Store.isTestCopy && ProcessInfo.processInfo.environment["FINANCES_ACCOUNT_GUIDE"] == "open")
+    private var isOpen: Bool { get { openState.wrappedValue } nonmutating set { openState.wrappedValue = newValue } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeOut(duration: 0.15)) { isOpen.toggle() }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: isOpen ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.faint).frame(width: 12)
+                    Text(WhichAccountFirst.title).font(Typo.bodySemibold).foregroundStyle(Palette.ink)
+                    Text(WhichAccountFirst.summary).font(Typo.secondary).foregroundStyle(Palette.mute).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(isOpen ? "Hide the explainer" : "Show what each account is for")
+            .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
+            if isOpen {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(WhichAccountFirst.accounts, id: \.self) { a in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(a.name).font(Typo.bodySemibold).foregroundStyle(Palette.ink)
+                                Text(a.fullName).font(Typo.secondary).foregroundStyle(Palette.mute)
+                            }
+                            Text(a.purpose).font(Typo.body).foregroundStyle(Palette.ink)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(WhichAccountFirst.rulesTitle).font(Typo.bodySemibold).foregroundStyle(Palette.ink)
+                        Text(WhichAccountFirst.rulesLead).font(Typo.body).foregroundStyle(Palette.ink)
+                        ForEach(WhichAccountFirst.rules, id: \.self) { rule in
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text("•").foregroundStyle(Palette.mute)
+                                Text(rule).font(Typo.body).foregroundStyle(Palette.ink)
+                            }
+                        }
+                    }
+                    Text(WhichAccountFirst.notAdvice).font(Typo.secondary).foregroundStyle(Palette.mute)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 680, alignment: .leading)
+                .padding(.leading, 20).padding(.top, 4).padding(.bottom, 8)
+            }
+        }
+        .padding(.top, 8)
     }
 }
