@@ -197,7 +197,8 @@ struct Sidebar: View {
                     NavRow(icon: s.icon, title: s.title, active: isActive(s)) { store.open(s) }
                         .draggable(s.rawValue)
                         .dropDestination(for: String.self) { ids, _ in
-                            guard let id = ids.first, id != s.rawValue else { return false }
+                            guard let id = ids.first, id != s.rawValue, Screen(rawValue: id).map(Screen.movable.contains) == true
+                            else { return false }
                             withAnimation { store.screenOrder.move(id, onto: s.rawValue) }
                             return true
                         }
