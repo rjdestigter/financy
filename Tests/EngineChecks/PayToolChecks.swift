@@ -118,6 +118,24 @@ struct PayToolChecks {
                && cents(next["grossAPay"]) == 420_000 && raises["note"] == nil, "\(next)")
     }
 
+    /// The next raise is against the pay before it: on the first coming pay of a job without statements, and not
+    /// again for a raise the forecast has already paid before today.
+    func nextRaiseAgainstThePayBefore() throws {
+        var d = allowed()
+        d.payroll!.statements = []
+        d.payroll!.yearlyRaise = nil
+        d.payroll!.salary = [SalaryStep(from: Day(2025, 1, 1), gross: 400_000)]
+        expect(d.payroll!.recordRaise(from: Day(2026, 12, 10), gross: 420_000), "recorded")
+        var next = (firstJob(try ask(&d))["raises"] as? [String: Any])?["nextInForecast"] as? [String: Any] ?? [:]
+        expect(next["date"] as? String == "2026-12-15" && cents(next["grossAPay"]) == 420_000, "first coming pay: \(next)")
+
+        // A raise from Dec 1 after the Nov 30 statement, already in the Dec 15 pay: the next raise is January's yearly one.
+        var e = allowed()
+        expect(e.payroll!.recordRaise(from: Day(2026, 12, 1), gross: 420_000), "recorded")
+        next = (firstJob(try ask(&e, on: Day(2026, 12, 20)))["raises"] as? [String: Any])?["nextInForecast"] as? [String: Any] ?? [:]
+        expect(next["date"] as? String == "2027-01-15" && (cents(next["grossAPay"]) ?? 0) > 420_000, "already paid: \(next)")
+    }
+
     /// Today a pay day: that pay is still listed first, as the screen lists it.
     func todayIsPayDay() throws {
         var d = allowed()
@@ -198,6 +216,7 @@ extension PayToolChecks: CheckList {
             ("matchesTheScreen", { try PayToolChecks().matchesTheScreen() }),
             ("partsAddUp", { try PayToolChecks().partsAddUp() }),
             ("raiseRecorded", { try PayToolChecks().raiseRecorded() }),
+            ("nextRaiseAgainstThePayBefore", { try PayToolChecks().nextRaiseAgainstThePayBefore() }),
             ("todayIsPayDay", { try PayToolChecks().todayIsPayDay() }),
             ("noStatements", { try PayToolChecks().noStatements() }),
             ("secondJobWithoutItem", { try PayToolChecks().secondJobWithoutItem() }),

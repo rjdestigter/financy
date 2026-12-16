@@ -36,6 +36,11 @@ extension AppData {
         rule(p.ruleID).map(\.schedule.start).flatMap { $0 > today && p.statements.isEmpty ? $0 : nil }
     }
 
+    /// A job's last scheduled pay before `day`, from a statement or worked out: what a coming pay changes from.
+    public func lastPay(of p: PayrollProfile, before day: Day) -> PayStatement? {
+        pays(of: p, through: day).values.map(\.pay).filter { $0.payDate < day }.max { $0.payDate < $1.payDate }
+    }
+
     /// A job's pays from today on, as the Pay screen lists them: through the end of the year `comingMonths` ahead,
     /// and at least through next year. The first one's note is against this year's newest statement.
     public func comingPays(of p: PayrollProfile, today: Day) -> [ComingPay] {

@@ -110,10 +110,11 @@ extension AppData {
         if let replaced = p.replacedRaise {
             raises["replacedByStatement"] = "The \(replaced.statement.payDate.description) statement shows \(Money.format(replaced.statement.regularGross)) a pay, not the \(Money.format(replaced.raise.gross)) raise recorded from \(replaced.raise.from.description). Coming pays follow the statement."
         }
-        // The first coming pay with more regular pay than the pay before it: where the forecast puts the next raise.
-        var prior = p.statements.filter { $0.regularGross > 0 }.max { $0.payDate < $1.payDate }?.regularGross
+        // The first coming pay with more regular pay than the pay before it (or than today's salary, with none before
+        // it): where the forecast puts the next raise.
+        var prior = lastPay(of: p, before: today)?.regularGross ?? p.gross(on: today)
         for c in coming {
-            if let b = prior, c.pay.regularGross > b {
+            if c.pay.regularGross > prior {
                 raises["nextInForecast"] = ["date": c.pay.payDate.description, "grossAPay": usd(c.pay.regularGross)] as [String: Any]
                 break
             }
