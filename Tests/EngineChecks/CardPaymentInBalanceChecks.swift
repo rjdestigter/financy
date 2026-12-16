@@ -150,6 +150,19 @@ struct CardPaymentInBalanceChecks {
             expect(p.balance(visa, on: today) == plain.balance(visa, on: today), "\(asOf): \(String(describing: p.balance(visa, on: today)))")
         }
     }
+
+    /// A balance dated ahead of today counts payments still to come, which reach the card on their day, not today: the
+    /// Visa's balance today on Mon Dec 7, with Chequing's as of Jan 20, is what it owes, however far the forecast goes.
+    func aheadLeavesTheCardToday() {
+        var d = Demo.make(today: written)
+        let chequing = d.everydayAccount!.id
+        let visa = d.accounts.first { $0.name == "Rewards Visa" }!
+        let i = d.accounts.firstIndex { $0.id == chequing }!
+        d.accounts[i].balanceDate = Day(2027, 1, 20)
+        let owed = ProjectionEngine.currentBalance(visa, d.transactions, today: written)
+        let today = [1, 2, 3].map { ProjectionEngine.project(d, today: written, months: $0).daily[visa.id]?.first?.balance }
+        expect(today.allSatisfy { $0 == owed }, "\(today) owed \(owed)")
+    }
 }
 
 extension CardPaymentInBalanceChecks: CheckList {
@@ -162,6 +175,7 @@ extension CardPaymentInBalanceChecks: CheckList {
             ("cardSideCountsIt", { CardPaymentInBalanceChecks().cardSideCountsIt() }),
             ("countedOnceOnBothSides", { CardPaymentInBalanceChecks().countedOnceOnBothSides() }),
             ("lateStaysOwedOnTheCard", { CardPaymentInBalanceChecks().lateStaysOwedOnTheCard() }),
+            ("aheadLeavesTheCardToday", { CardPaymentInBalanceChecks().aheadLeavesTheCardToday() }),
         ]
     }
 }
