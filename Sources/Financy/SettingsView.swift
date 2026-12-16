@@ -48,6 +48,11 @@ struct SettingsView: View {
                             detail: "What's yours to spend until payday, as Budget works it out, at the top of your screen. Anyone nearby can see it.") {
                 Toggle("Show what's safe to spend in the menu bar", isOn: $store.showsMenuBar).toggleStyle(.checkbox).font(Typo.body)
             }
+            SettingsSection(title: "Sidebar",
+                            detail: "Drag a group of accounts by its heading to move it, or click the heading to fold it. "
+                                + "Kept on this Mac.") {
+                Button("Reset to the usual order") { store.resetSidebarOrder() }.disabled(store.sidebarOrderIsUsual)
+            }
             SettingsSection(title: "Province",
                             detail: "Where you live. It decides which days are holidays, and so when your pay and payments move, the provincial tax on your pay and in the retirement plan, and the province's benefit for seniors where it's built. Quebec's tax isn't built yet.") {
                 province
