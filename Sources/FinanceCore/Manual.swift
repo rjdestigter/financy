@@ -166,7 +166,7 @@ public enum Manual {
             // A transfer worked out on its day (as needed, or all that's there) is in the forecast without being checked
             // against what's recorded already, or against a balance as of that day or later, which has it.
             guard !taken.isMatched(it.id) else { continue }
-            if !it.isLate, let a = data.account(it.accountID), a.balanceDate >= it.date { continue }
+            if !it.isLate, data.account(it.accountID)?.balanceCounts(it.date) == true { continue }
             let kind: Kind = it.toAccountID != nil ? .transfer : it.amount > 0 ? .income : .spending
             let ids = record(Entry(kind: kind, accountID: it.accountID, toAccountID: it.toAccountID, amount: abs(it.amount),
                                    date: it.isLate ? min(it.expectedOn, today) : it.date, payee: it.name, categoryID: it.categoryID,

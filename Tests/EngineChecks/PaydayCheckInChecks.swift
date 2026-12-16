@@ -138,13 +138,15 @@ struct PaydayCheckInChecks {
     /// Chequing's balance set on payday, before the pay is imported: the balance counts the pay, and the check-in
     /// still finds it on the schedule. The day after, it's still that payday; a skipped pay has none (#408).
     func balanceSetBeforeImport() {
-        let d = Self.withoutCardPayments(Demo.make(today: written))
+        let d = Demo.make(today: written)
         guard let c = checkIn(d, payday) else { return expect(false, "no check-in") }
-        for day in [payday, payday.adding(days: 1)] {
+        // What's extra is the same as with no balance set: $360 on payday, $930 the day after.
+        for (day, extra) in [(payday, 36_000), (payday.adding(days: 1), 93_000)] {
             guard let s = checkIn(Self.balanceSet(d, c.account.id, on: day), day) else { return expect(false, "none on \(day)") }
             expect(s.payday == payday && s.pays.count == 1 && s.pays[0].amount == c.pays[0].amount && !s.pays[0].isRecorded
                    && s.pays[0].landed == payday, "\(day): \(s.pays)")
-            expect(s.extra == c.extra && s.extra == 118_000, "\(day): \(s.extra)")
+            let unset = checkIn(d, day)?.extra
+            expect(s.extra == extra && unset == extra, "\(day): \(s.extra) vs \(String(describing: unset))")
         }
         // The pay recorded too: counted once.
         var both = Self.balanceSet(d, c.account.id, on: payday)
@@ -161,9 +163,11 @@ struct PaydayCheckInChecks {
     }
 
     /// Setting Chequing's balance to the forecast's own figure for that day changes none of its balances across the
-    /// look-ahead: the pay it counts moves out of the forecast's items and into `inBalance`, with the same amount.
+    /// look-ahead: what it counts (the pay, the Visa's payment) moves out of the forecast's items and into `inBalance`.
+    /// From Sun Dec 13 the Visa's $1,798.83, due Dec 11, is late: a balance set after its due day, with the card still
+    /// owing it, doesn't count it (the owner, on #416), so Chequing is that much lower.
     func balanceSetChangesNoFigure() {
-        let d = Self.withoutCardPayments(Demo.make(today: written))
+        let d = Demo.make(today: written)
         let account = d.everydayAccount!.id
         for day in (0...3).map({ payday.adding(days: $0) }) {
             let end = day.adding(days: d.settings.lookAheadDays)
@@ -172,7 +176,11 @@ struct PaydayCheckInChecks {
             let mine = { (p: Projection) in p.items.filter { $0.accountID == account && $0.date <= end } }
             let b = before.daily[account]!.filter { $0.day >= day && $0.day <= end }
             let a = after.daily[account]!.filter { $0.day >= day && $0.day <= end }
-            expect(a.count == b.count && zip(a, b).allSatisfy { $0.balance == $1.balance }, "\(day)")
+            let late = after.items.filter { it in
+                if case .cardPayment = it.source { it.isLate && it.accountID == account && it.date == day } else { false }
+            }.reduce(0) { $0 + $1.amount }
+            expect(late == (day <= payday.adding(days: 1) ? 0 : -179_883), "\(day): late \(late)")
+            expect(a.count == b.count && zip(a, b).allSatisfy { $0.balance == $1.balance + late }, "\(day)")
             let gone = Set(mine(before).map(\.id)).subtracting(mine(after).map(\.id))
             let kept = Dictionary(after.inBalance.map { ($0.id, $0.amount) }) { a, _ in a }
             expect(after.inBalance.allSatisfy { $0.accountID == account && $0.date <= day }, "\(day): \(after.inBalance.map(\.id))")
@@ -180,13 +188,6 @@ struct PaydayCheckInChecks {
             let moved = mine(before).filter { gone.contains($0.id) }
             expect(moved.allSatisfy { kept[$0.id] == $0.amount } && moved.count == kept.count, "\(day): \(moved.map(\.id)) vs \(kept)")
         }
-    }
-
-    /// Without the cards' payments, which a balance set on their day still counts again (#416).
-    static func withoutCardPayments(_ d: AppData) -> AppData {
-        var out = d
-        for i in out.accounts.indices where out.accounts[i].kind == .creditCard { out.accounts[i].cardHabit = nil }
-        return out
     }
 
     /// The demo with an account's balance set at the end of `day` to what the forecast says it is then.

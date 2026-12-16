@@ -69,6 +69,16 @@ struct CardMoves {
         for m in card.movedCardPayments ?? [] where m.to >= today { if let k = m.key { tos[k] = m.to } }
     }
 
+    private init() {}
+
+    /// Every move saved for the card, the ones gone by too: the day each payment was meant to leave, for what a balance
+    /// counts. Not for placing payments, which only moves from today on do.
+    static func saved(_ card: Account) -> CardMoves {
+        var out = CardMoves()
+        for m in card.movedCardPayments ?? [] { if let k = m.key { out.tos[k] = m.to } }
+        return out
+    }
+
     var isEmpty: Bool { tos.isEmpty }
     /// The day the payment `key` was moved to, if it was.
     func day(_ key: CardPaymentKey) -> Day? { tos[key] }
@@ -78,11 +88,17 @@ struct CardMoves {
             .sorted { ($0.to, $0.nominal) < ($1.to, $1.nominal) }
     }
 
+    /// The day the payment was moved to, when that's inside its slot.
+    func day(in slot: CardPaymentSlot) -> Day? {
+        guard let to = tos[slot.key], to >= slot.earliest, to <= slot.latest else { return nil }
+        return to
+    }
+
     /// The payment, on the day it was moved to when that's inside the slot.
     func apply(_ p: ProjectedItem, _ slot: CardPaymentSlot) -> ProjectedItem {
         var p = p
         p.cardSlot = slot
-        guard let to = tos[slot.key], to != slot.planned, to >= slot.earliest, to <= slot.latest else { return p }
+        guard let to = day(in: slot), to != slot.planned else { return p }
         p.date = to
         p.moved = MovedPayment(planned: slot.planned, to: to)
         p.movedReason = "You moved this from \(slot.planned.short)"
