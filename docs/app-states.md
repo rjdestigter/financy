@@ -90,6 +90,8 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
   it would (with `FINANCES_DATA`). With `FINANCES_ELSEWHERE` and `FINANCES_RENAME`, the sheet is open when the save
   finds the file changed.
 - `--env FINANCES_RULES=open` shows Import's rules list unfolded (`FINANCES_SCREEN=importRules`, with `FINANCES_DATA`).
+- `--env FINANCES_ACCOUNT_GUIDE=open` shows the Investments Room section's "Which account first?" explainer unfolded
+  (`FINANCES_SCREEN=investments`, with `FINANCES_DATA`).
 - It's the window's content: the sidebar and the screen, without the title bar. Sheets and menus aren't in it.
 - `--env "FINANCES_KEYS=down shift+down c type:take return"` presses those keys in the copy first, one every 0.4 s
   after the window has been up 1.5 s, and the picture waits for the last. Each is a key (`down`, `up`, `return`,

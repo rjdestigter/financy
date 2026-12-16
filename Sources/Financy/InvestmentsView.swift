@@ -260,6 +260,7 @@ struct InvestmentsView: View {
                     }
                 }
             }
+            WhichAccountFirstNote()
         }
     }
 
@@ -441,5 +442,62 @@ struct InvestmentsView: View {
             Text("Gain is what a holding is worth less what was paid for it; for a managed portfolio, its value less what you've put in. Wealthsimple doesn't list the funds inside managed portfolios, so they're named from the dividends they paid. Holdings in US dollars are shown in Canadian dollars.")
                 .font(Typo.secondary).foregroundStyle(Palette.faint)
         }
+    }
+}
+
+/// The Room section's general "Which account first?" explainer, folded by default. It's given no household figures,
+/// so it reads the same for everyone.
+struct WhichAccountFirstNote: View {
+    /// Open from the start in a test copy given FINANCES_ACCOUNT_GUIDE=open, for a picture of it.
+    private let openState = State<Bool>(
+        initialValue: Store.isTestCopy && ProcessInfo.processInfo.environment["FINANCES_ACCOUNT_GUIDE"] == "open")
+    private var isOpen: Bool { get { openState.wrappedValue } nonmutating set { openState.wrappedValue = newValue } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeOut(duration: 0.15)) { isOpen.toggle() }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: isOpen ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.faint).frame(width: 12)
+                    Text(WhichAccountFirst.title).font(Typo.bodySemibold).foregroundStyle(Palette.ink)
+                    Text(WhichAccountFirst.summary).font(Typo.secondary).foregroundStyle(Palette.mute).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(isOpen ? "Hide the explainer" : "Show what each account is for")
+            if isOpen {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(WhichAccountFirst.accounts, id: \.self) { a in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(a.name).font(Typo.bodySemibold).foregroundStyle(Palette.ink)
+                                Text(a.fullName).font(Typo.secondary).foregroundStyle(Palette.mute)
+                            }
+                            Text(a.purpose).font(Typo.body).foregroundStyle(Palette.ink)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(WhichAccountFirst.rulesTitle).font(Typo.bodySemibold).foregroundStyle(Palette.ink)
+                        Text(WhichAccountFirst.rulesLead).font(Typo.body).foregroundStyle(Palette.ink)
+                        ForEach(WhichAccountFirst.rules, id: \.self) { rule in
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text("•").foregroundStyle(Palette.mute)
+                                Text(rule).font(Typo.body).foregroundStyle(Palette.ink)
+                            }
+                        }
+                    }
+                    Text(WhichAccountFirst.notAdvice).font(Typo.secondary).foregroundStyle(Palette.mute)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 680, alignment: .leading)
+                .padding(.leading, 20).padding(.top, 4).padding(.bottom, 8)
+            }
+        }
+        .padding(.top, 8)
     }
 }
