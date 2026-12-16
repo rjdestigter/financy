@@ -112,7 +112,7 @@ extension AppData {
         }
         // The first coming pay with more regular pay than the pay before it (or than today's salary, with none before
         // it): where the forecast puts the next raise.
-        var prior = lastPay(of: p, before: today)?.regularGross ?? p.gross(on: today)
+        var prior = payBefore(p, scheduled: coming.first?.day ?? today.adding(days: 1))?.regularGross ?? p.gross(on: today)
         for c in coming {
             if c.pay.regularGross > prior {
                 raises["nextInForecast"] = ["date": c.pay.payDate.description, "grossAPay": usd(c.pay.regularGross)] as [String: Any]

@@ -134,6 +134,19 @@ struct PayToolChecks {
         expect(e.payroll!.recordRaise(from: Day(2026, 12, 1), gross: 420_000), "recorded")
         next = (firstJob(try ask(&e, on: Day(2026, 12, 20)))["raises"] as? [String: Any])?["nextInForecast"] as? [String: Any] ?? [:]
         expect(next["date"] as? String == "2027-01-15" && (cents(next["grossAPay"]) ?? 0) > 420_000, "already paid: \(next)")
+
+        // Today's pay day already has its statement at the raise: the Dec 31 pay at the same gross isn't a raise.
+        var f = allowed()
+        f.payroll!.yearlyRaise = nil
+        expect(f.payroll!.recordRaise(from: Day(2026, 12, 1), gross: 420_000), "recorded")
+        var stub = PayStatement(payDate: Day(2026, 12, 15), items: [PayItem(name: "Regular", kind: .earning, amount: 420_000),
+                                                                    PayItem(name: "Income tax", kind: .incomeTax, amount: 80_000)], net: 0)
+        stub.net = stub.computedNet
+        f.payroll!.statements.append(stub)
+        let job = firstJob(try ask(&f, on: Day(2026, 12, 15)))
+        let rows = job["nextPays"] as? [[String: Any]] ?? []
+        expect(rows.first?["date"] as? String == "2026-12-31" && cents(rows.first?["gross"]) == 420_000
+               && (job["raises"] as? [String: Any])?["nextInForecast"] == nil, "statement today: \(job["raises"] ?? "-")")
     }
 
     /// Today a pay day: that pay is still listed first, as the screen lists it.
