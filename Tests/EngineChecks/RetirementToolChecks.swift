@@ -150,7 +150,12 @@ struct RetirementToolChecks {
         o = object(try d.runAssistantTool("get_retirement", [:], today: today, documents: nil).text)
         let name = d.rule(job)!.name
         expect((o["toCheck"] as? [String] ?? []).contains { $0.hasPrefix(name) && $0.contains("no last day") }, "\(o["toCheck"] ?? "")")
-        d.rules[d.rules.firstIndex { $0.id == job }!].isActive = false
+        let i = d.rules.firstIndex { $0.id == job }!
+        var finite = d
+        finite.rules[i].schedule.recurrence = .dates([Day(2027, 1, 15), Day(2027, 2, 15)])
+        o = object(try finite.runAssistantTool("get_retirement", [:], today: today, documents: nil).text)
+        expect(!(o["toCheck"] as? [String] ?? []).contains { $0.hasPrefix(name) }, "a job paid on set dates isn't named")
+        d.rules[i].isActive = false
         o = object(try d.runAssistantTool("get_retirement", [:], today: today, documents: nil).text)
         expect(!(o["toCheck"] as? [String] ?? []).contains { $0.hasPrefix(name) }, "a job turned off isn't named")
     }

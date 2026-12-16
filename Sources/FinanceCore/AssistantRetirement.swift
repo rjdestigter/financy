@@ -124,7 +124,7 @@ extension AppData {
         var checks: [String] = r.payrollGaps.map {
             "\($0.name) gets contributions through payroll, but nothing scheduled puts them in, so this forecast leaves them out."
         }
-        for job in rules where jobRuleIDs.contains(job.id) && job.isActive && job.schedule.end == .never {
+        for job in rules where jobRuleIDs.contains(job.id) && job.isActive && job.schedule.repeats && job.schedule.end == .never {
             checks.append("\(job.name) has no last day set on Pay, so its pay carries on to the end of the plan.")
         }
         if !checks.isEmpty { out["toCheck"] = checks }
