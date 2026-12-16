@@ -79,12 +79,12 @@ struct ItemSpendingChecks {
     }
 
     /// The items and "not in the catalogue" add up to what the period's receipts came to before tax, largest first:
-    /// lines without a name, discounts, and a line whose item was deleted all land in the one figure.
+    /// lines without a name or with blank text, discounts, and a line whose item was deleted all land in the one figure.
     func totalsAddUp() {
         var data = household()
         record(&data, "Safeway", on: Day(2026, 12, 2), [
             milk("MILK 2% 4L", 6.99), ReceiptLine(text: "BREAD WW", name: "Bread", amount: 3.49),
-            ReceiptLine(text: "DESK FAN", amount: 30), ReceiptLine(text: "SAVINGS", amount: -1.50),
+            ReceiptLine(text: "DESK FAN", amount: 30), ReceiptLine(text: "SAVINGS", amount: -1.50), ReceiptLine(text: " ", amount: 2),
         ], gst: 1.50)
         record(&data, "Costco Wholesale", on: Day(2026, 12, 2), [milk("KS MLK 2% 4L", 5.49),
                                                                  ReceiptLine(text: "ROTISSERIE", name: "Chicken", amount: 8.99)])
@@ -95,9 +95,10 @@ struct ItemSpendingChecks {
         data.deleteItem(chicken)
 
         let s = data.itemSpending(in: december)
-        let beforeTax = (699 + 349 + 3_000 - 150) + (549 + 899) + 8_000 - 8_000
+        let beforeTax = (699 + 349 + 3_000 - 150 + 200) + (549 + 899) + 8_000 - 8_000
         expect(s.total == beforeTax, "total \(s.total), receipts before tax \(beforeTax)")
-        expect(s.notInCatalogue == 3_000 - 150 + 899, "not in the catalogue \(s.notInCatalogue)")
+        expect(s.notInCatalogue == 3_000 - 150 + 200 + 899, "not in the catalogue \(s.notInCatalogue)")
+        expect(!data.unlinkedLines().contains { $0.key.isEmpty }, "a line without a name is listed")
         let names = s.items.map { i in data.catalog.first { $0.id == i.itemID }?.name ?? "?" }
         expect(names == ["Milk 2% 4L", "Bread", "Ceramic heater"], "\(names)")
         expect(s.items.map(\.spent) == [1_248, 349, 0] && s.bought == 4, "\(s.items.map(\.spent))")

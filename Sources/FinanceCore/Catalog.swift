@@ -204,9 +204,7 @@ extension AppData {
 
     /// A line that could be an item: not a bill line, a tax, or a part of a split payment.
     func couldBeItem(_ l: LineItem, parts: Set<UUID>) -> Bool {
-        let k = Catalog.key(l.name)
-        return l.billLineID == nil && !(l.categoryID.map(parts.contains) ?? false)
-            && !k.isEmpty && !Catalog.taxNames.contains(k)
+        l.billLineID == nil && !(l.categoryID.map(parts.contains) ?? false) && !Catalog.taxNames.contains(Catalog.key(l.name))
     }
 
     /// Lines not linked to an item (bill lines aside), most recent first.
@@ -216,9 +214,9 @@ extension AppData {
         for t in transactions {
             for l in t.lines ?? [] where l.itemID == nil && couldBeItem(l, parts: parts) {
                 let k = Catalog.key(l.name)
-                // Discounts and refunds aren't things you buy.
+                // Discounts and refunds aren't things you buy, and a line without a name can't be added as one.
                 let cost = t.cost(of: l)
-                guard cost > 0 else { continue }
+                guard cost > 0, !k.isEmpty else { continue }
                 var g = groups[k] ?? UnlinkedLine(key: k, name: l.name, count: 0, total: 0, last: t.date, categoryID: l.categoryID ?? t.categoryID)
                 g.count += 1; g.total += cost
                 if t.date >= g.last { g.last = t.date; g.name = l.name }
