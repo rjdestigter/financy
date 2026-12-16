@@ -176,6 +176,16 @@ final class Store {
     }
     /// The transaction sheet, when open.
     var entry: EntryDraft?
+    /// What's typed in the search for a transaction (⌘F) while it's open; nil when it's closed.
+    var findQuery: String?
+    /// A sheet is up over the window, which the search would open underneath, out of reach.
+    var sheetUp: Bool { entry != nil || moving != nil || balanceFor != nil || downloadPageFor != nil }
+
+    /// Opens the search for a transaction, unless the window has a sheet up (also one a screen opened itself).
+    func openFind() {
+        guard !screensAway, !sheetUp, NSApp.keyWindow?.attachedSheet == nil else { return }
+        findQuery = findQuery ?? ""
+    }
     /// The scheduled payment being moved to another day, when its sheet is open.
     var moving: ProjectedItem?
     /// The balance sheet, when open.
@@ -432,6 +442,8 @@ final class Store {
         // …and have the transaction sheet open on the newest transaction with this payee: FINANCES_ENTRY="Costco".
         if Store.isTestCopy, refusal == nil, let payee = env["FINANCES_ENTRY"],
            let t = data.transactions.filter({ $0.payee == payee }).max(by: { $0.date < $1.date }) { edit(t.id) }
+        // …and have the search for a transaction open with this typed in: FINANCES_FIND="cafe".
+        if Store.isTestCopy, refusal == nil, let q = env["FINANCES_FIND"] { findQuery = q }
         // …and rename the newest imported payee with that name, as the transaction sheet does:
         // FINANCES_RENAME="Real Canadian Superstore=Superstore".
         if Store.isTestCopy, refusal == nil, let pair = env["FINANCES_RENAME"]?.split(separator: "=", maxSplits: 1),

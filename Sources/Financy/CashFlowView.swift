@@ -71,6 +71,8 @@ struct CashFlowView: View {
         .navigationSubtitle(acct?.name ?? "")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                Button { store.openFind() } label: { Label("Find a transaction", systemImage: "magnifyingglass") }
+                    .help("Find a transaction in any account by payee, note or amount (⌘F)")
                 if let acct {
                     Button { store.balanceFor = BalanceRequest(id: acct.id) } label: {
                         Label("Update balance", systemImage: "equal.circle")

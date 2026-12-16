@@ -55,6 +55,12 @@ struct FinancyApp: App {
                 }
                 .disabled(store.screensAway)
             }
+            CommandGroup(before: .textEditing) {
+                Button("Find a Transaction…") { store.openFind() }
+                    .keyboardShortcut("f", modifiers: [.command])
+                    .disabled(store.screensAway || store.sheetUp)
+                Divider()
+            }
             CommandGroup(before: .sidebar) {
                 // The sidebar's order, ⌘1–⌘9 down it, then the hidden screens, which stay reachable here.
                 let shown = store.screenOrder.shown.count
