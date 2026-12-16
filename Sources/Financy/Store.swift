@@ -247,10 +247,11 @@ final class Store {
     var sidebarScreens: [Screen] { screenOrder.shown.compactMap(Screen.init(rawValue:)) }
     /// The View menu's screens: the sidebar's, then the hidden ones.
     var menuScreens: [Screen] { screenOrder.menu.compactMap(Screen.init(rawValue:)) }
-    /// Brings back the sidebar's usual order and every hidden screen (Settings › Sidebar).
-    func resetSidebar() { screenOrder.reset() }
-    /// Nothing in the sidebar moved or hidden, so there's nothing to reset.
-    var sidebarIsUsual: Bool { screenOrder.isUsual }
+    /// Brings back the sidebar's usual order, every hidden screen, and the account groups open in their usual order
+    /// (Settings › Sidebar).
+    func resetSidebar() { screenOrder.reset(); groupLayout = .usual }
+    /// Nothing in the sidebar moved, hidden or folded, so there's nothing to reset.
+    var sidebarIsUsual: Bool { screenOrder.isUsual && groupLayout.isUsual }
     /// The menu bar item is up: the setting, or for a test copy only FINANCES_MENU_BAR=1; never while the data file
     /// is refused or being set up, when there's no figure to show.
     var menuBarShown: Bool { Store.menuBarWanted(showsMenuBar) && !screensAway }
@@ -260,6 +261,27 @@ final class Store {
     /// The Mac's setting as saved, for the app to stay open with no window while the menu bar item is up.
     static var menuBarWantedSaved: Bool {
         menuBarWanted(UserDefaults.standard.object(forKey: menuBarKey) as? Bool ?? true)
+    }
+
+    /// How the sidebar's account groups are arranged: their order, and which are folded. Kept on this Mac only, so
+    /// the data file stays as it is. A test copy never saves it, and starts from FINANCES_GROUPS and FINANCES_FOLDED.
+    var groupLayout: AccountGroupLayout = Store.savedGroupLayout {
+        didSet {
+            guard !Store.isTestCopy else { return }
+            UserDefaults.standard.set(groupLayout.savedOrder, forKey: Store.groupOrderKey)
+            UserDefaults.standard.set(groupLayout.savedFolded, forKey: Store.groupsFoldedKey)
+        }
+    }
+    static let groupOrderKey = "sidebarGroupOrder"
+    static let groupsFoldedKey = "sidebarGroupsFolded"
+    static var savedGroupLayout: AccountGroupLayout {
+        guard !isTestCopy else {
+            let env = ProcessInfo.processInfo.environment
+            func names(_ key: String) -> [String] { (env[key] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
+            return AccountGroupLayout(saved: names("FINANCES_GROUPS"), folded: names("FINANCES_FOLDED"))
+        }
+        return AccountGroupLayout(saved: UserDefaults.standard.stringArray(forKey: groupOrderKey) ?? [],
+                                  folded: UserDefaults.standard.stringArray(forKey: groupsFoldedKey) ?? [])
     }
 
     /// Rules offered after a payee was renamed, newest first, under Suggested rules on Import. Kept in memory only, so

@@ -1,7 +1,7 @@
 import Foundation
 
 /// The sidebar's groups of accounts. An account's group follows its kind, so moving one never changes its group.
-public enum AccountGroup: CaseIterable, Sendable {
+public enum AccountGroup: String, CaseIterable, Sendable {
     case cash, investments, assets, cards, loans
 
     public init(_ kind: AccountKind) {
@@ -40,7 +40,10 @@ extension AppData {
     }
 
     /// Every account as the sidebar lists them: group by group, each in your order. For lists that show them all.
-    public var accountsInGroupOrder: [Account] { AccountGroup.allCases.flatMap { accounts(in: $0) } }
+    public var accountsInGroupOrder: [Account] { accounts(inGroupOrder: AccountGroup.allCases) }
+
+    /// The same, with the groups in the order given: the sidebar's, when the person has moved them.
+    public func accounts(inGroupOrder order: [AccountGroup]) -> [Account] { order.flatMap { accounts(in: $0) } }
 
     /// Puts an account at `index` among its group's accounts. Only that group's places in the list are shuffled, so
     /// every other account keeps its place. False when the account is missing or already there.

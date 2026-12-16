@@ -50,7 +50,8 @@ struct SettingsView: View {
             }
             SettingsSection(title: "Sidebar",
                             detail: "Drag a screen up or down the sidebar to move it, or right-click it to move or hide it. "
-                                + "Hidden screens stay in the View menu. Kept on this Mac only.") {
+                                + "Hidden screens stay in the View menu. Drag a group of accounts by its heading to move it, "
+                                + "or click the heading to fold it. Kept on this Mac only.") {
                 SidebarSettings()
             }
             SettingsSection(title: "Province",
@@ -357,7 +358,7 @@ struct AccountsEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(store.data.accountsInGroupOrder.enumerated()), id: \.element.id) { i, a in
+            ForEach(Array(store.data.accounts(inGroupOrder: store.groupLayout.order).enumerated()), id: \.element.id) { i, a in
                 let b = store.binding(\.data.accounts, id: a.id, fallback: a)
                 VStack(alignment: .leading, spacing: 0) {
                     Button {
