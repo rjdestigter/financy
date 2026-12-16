@@ -32,7 +32,7 @@ struct StatementsList: View {
                     .font(Typo.secondary).monospacedDigit().lineLimit(1).fixedSize()
                     .foregroundStyle(f.isLate ? Palette.warn : f.through == nil ? Palette.faint : Palette.mute)
             }
-            .help(f.isLate ? lateHelp(f) : "")
+            .help(f.isLate ? lateHelp(f) : f.isQuiet ? AccountFreshness.quietReason : "")
             .accessibilityElement(children: .combine)
             // Out of date: one click to the bank's download page, or a way to add it.
             if f.isLate, let a = store.data.account(f.accountID) { DownloadPageButton(account: a) }
@@ -51,11 +51,12 @@ struct LateDot: View {
         Circle().fill(Palette.warn).frame(width: 6, height: 6).accessibilityLabel("Out of date")
     }
 
-    /// "Statements through Dec 4", "Statements through Oct 28, out of date", "Updated Dec 7", "No statements yet".
+    /// "Statements through Dec 4", "Statements through Oct 28, out of date", "Updated Dec 7", "No statements yet",
+    /// and for a quiet card, why that's fine.
     static func help(_ f: AccountFreshness, today: Day) -> String {
         guard let day = f.day(today: today) else { return "No statements yet" }
         if f.state == .downloaded { return "Updated \(day)" }
-        return "Statements through \(day)" + (f.isLate ? ", out of date" : "")
+        return "Statements through \(day)" + (f.isLate ? ", out of date" : f.isQuiet ? ". " + AccountFreshness.quietReason : "")
     }
 }
 

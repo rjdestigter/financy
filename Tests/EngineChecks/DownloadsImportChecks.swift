@@ -9,7 +9,8 @@ struct DownloadsImportChecks {
 
     /// A card statement for the demo's Rewards Visa, whose import key is its last four digits.
     func visaOFX(last4: String = "4510", rows: [(String, String, String)] = [("20261205", "-23.40", "MADE-UP BAKERY"),
-                                                                            ("20261206", "-61.15", "MADE-UP HARDWARE")]) -> String {
+                                                                            ("20261206", "-61.15", "MADE-UP HARDWARE")],
+                 balance: (amount: String, asOf: String)? = nil) -> String {
         let trns = rows.enumerated().map { i, r in
             "<STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>\(r.0)</DTPOSTED><TRNAMT>\(r.1)</TRNAMT><FITID>DL-\(last4)-\(i)</FITID>"
                 + "<NAME>\(r.2)</NAME></STMTTRN>"
@@ -22,6 +23,7 @@ struct DownloadsImportChecks {
         <BANKTRANLIST>
         \(trns)
         </BANKTRANLIST>
+        \(balance.map { "<LEDGERBAL><BALAMT>\($0.amount)</BALAMT><DTASOF>\($0.asOf)</DTASOF></LEDGERBAL>" } ?? "")
         </CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>
         """
     }
@@ -98,6 +100,30 @@ struct DownloadsImportChecks {
         var restarted = DownloadsWatch(undone: watch.undone)
         expect(look(&restarted, dir, at: 40, into: &data).isEmpty && look(&restarted, dir, at: 50, into: &data).isEmpty)
         expect(data == before, "\(data.transactions.count - before.transactions.count) rows came back")
+    }
+
+    /// The card's statement downloaded again with a later balance, its rows all here already: it goes in once, for its
+    /// balance alone, with nothing added. The same file again, or one whose balance is no later, is left alone.
+    func laterBalanceImportedOnce() {
+        var data = Demo.make(today: today)
+        guard let i = data.accounts.firstIndex(where: { $0.importKey == "4510" }) else { return expect(false, "no Visa") }
+        let visa = data.accounts[i].id
+        data.accounts[i].balanceDate = Day(2026, 12, 1)
+        expect(data.importFromDownloads(visaOFX(), fileName: "statement.ofx", today: today)?.outcome.record.added == 2)
+        let first = data
+        // Its balance as of the day it already has: nothing new, so nothing changes.
+        let sameDay = visaOFX(balance: ("-1200.00", "20261201"))
+        expect(data.importFromDownloads(sameDay, fileName: "statement (1).ofx", today: today) == nil && data == first)
+
+        let later = visaOFX(balance: ("-1234.56", "20261207"))
+        let taken = data.importFromDownloads(later, fileName: "statement (2).ofx", today: today)
+        expect(taken?.outcome.record.added == 0 && taken?.outcome.laterBalances == [visa], "\(String(describing: taken?.outcome))")
+        expect(data.account(visa)?.balance == -123_456 && data.account(visa)?.balanceDate == today)
+        // Money is conserved: no entry was added or changed, only the card's balance as the bank gives it.
+        let entries = { (d: AppData) in d.transactions.map { "\($0.id)|\($0.date)|\($0.amount)" } }
+        expect(entries(data) == entries(first), "an entry changed")
+        let after = data
+        expect(data.importFromDownloads(later, fileName: "statement (3).ofx", today: today) == nil && data == after, "taken twice")
     }
 
     /// A file that matches no account, or matches only by a guess, is left alone, and nothing in the household
@@ -222,6 +248,7 @@ extension DownloadsImportChecks: CheckList {
     static var checks: [Check] {
         [
             ("matchingFileImportedOnce", { DownloadsImportChecks().matchingFileImportedOnce() }),
+            ("laterBalanceImportedOnce", { DownloadsImportChecks().laterBalanceImportedOnce() }),
             ("nonMatchingFileLeftAlone", { DownloadsImportChecks().nonMatchingFileLeftAlone() }),
             ("watchPacesAndKeepsUndo", { DownloadsImportChecks().watchPacesAndKeepsUndo() }),
             ("settingOffWatchesNothing", { DownloadsImportChecks().settingOffWatchesNothing() }),
