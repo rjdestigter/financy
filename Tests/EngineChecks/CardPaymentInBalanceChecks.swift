@@ -72,7 +72,8 @@ struct CardPaymentInBalanceChecks {
 
     /// A late payment you moved is judged by the day you moved it to. On Mon Dec 14 the Visa's, due Dec 11, is moved to
     /// Thu Dec 17: a balance as of Dec 11 doesn't count it, and it leaves on Dec 17. On Dec 17, a balance as of that day
-    /// counts it, though the forecast puts a late payment on today anyway; one as of Dec 16 doesn't.
+    /// counts it, though the forecast puts a late payment on today anyway; one as of Dec 16 doesn't. On Fri Dec 18, the
+    /// move gone by, a balance as of Dec 17 still counts it; one as of Dec 16 still doesn't, so it's late, paid today.
     func movedLatePayment() {
         var d = Demo.make(today: written)
         let chequing = d.everydayAccount!.id
@@ -94,6 +95,14 @@ struct CardPaymentInBalanceChecks {
                "Dec 17: \(on.items.map(\.date)) \(on.inBalance.map(\.date))")
         let before = visaOn(moved, balanceAsOf: moved.adding(days: -1))
         expect(before.items.first?.date == moved && before.inBalance.isEmpty, "Dec 16: \(before.items.map(\.date))")
+        let after = moved.adding(days: 1)
+        let next = visaOn(after, balanceAsOf: moved)
+        expect(next.items.allSatisfy { $0.date > after }
+               && next.inBalance.map { ($0.date, $0.amount) }.elementsEqual([(moved, paid)], by: ==),
+               "Dec 18: \(next.items.map(\.date)) \(next.inBalance.map(\.date))")
+        let stillOwed = visaOn(after, balanceAsOf: moved.adding(days: -1)).items.first
+        expect(stillOwed?.date == after && stillOwed?.isLate == true && stillOwed?.amount == paid,
+               "Dec 18: \(String(describing: stillOwed))")
     }
 }
 

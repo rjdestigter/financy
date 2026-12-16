@@ -69,6 +69,16 @@ struct CardMoves {
         for m in card.movedCardPayments ?? [] where m.to >= today { if let k = m.key { tos[k] = m.to } }
     }
 
+    private init() {}
+
+    /// Every move saved for the card, the ones gone by too: the day each payment was meant to leave, for what a balance
+    /// counts. Not for placing payments, which only moves from today on do.
+    static func saved(_ card: Account) -> CardMoves {
+        var out = CardMoves()
+        for m in card.movedCardPayments ?? [] { if let k = m.key { out.tos[k] = m.to } }
+        return out
+    }
+
     var isEmpty: Bool { tos.isEmpty }
     /// The day the payment `key` was moved to, if it was.
     func day(_ key: CardPaymentKey) -> Day? { tos[key] }
