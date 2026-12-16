@@ -177,7 +177,8 @@ struct CardForecastChecks {
     /// by. So $100.00 is paid today, and chequing is $3,900.00 at the end of today.
     func statementClosingTodayDueBeforeToday() {
         let today = Day(2027, 5, 1)
-        let cheq = chequing(today)
+        // Chequing's balance as of yesterday: one as of today would already count a payment due today (#416).
+        let cheq = chequing(today.adding(days: -1))
         let visa = card("Visa", .statementInFull(statementDay: 1, dueDay: 2), owed: 0, asOf: Day(2027, 3, 31), from: cheq)
         let florist = Transaction(accountID: visa.id, date: Day(2027, 4, 10), payee: "Florist", amount: -10_000)
         let p = ProjectionEngine.project(household([cheq, visa], transactions: [florist]), today: today, months: 2)
@@ -385,7 +386,8 @@ struct CardForecastChecks {
     ///   other payments whose day has gone by are. Not Mon 15 Mar, the next statement's due date.
     func dueDateMovedBeforeTodayIsPaidToday() {
         func paid(today: Day) -> [String] {
-            let cheq = chequing(today)
+            // Chequing's balance as of yesterday: one as of today would already count a payment due today (#416).
+            let cheq = chequing(today.adding(days: -1))
             let visa = card("Visa", .statementInFull(statementDay: 20, dueDay: 15), owed: 80_000, asOf: Day(2027, 1, 20), from: cheq)
             return payments(ProjectionEngine.project(household([cheq, visa]), today: today, months: 3), to: visa)
         }
@@ -406,7 +408,8 @@ struct CardForecastChecks {
     /// - Marked paid on 16 Feb, it's recorded on 16 Feb, not 12 Feb, and Chequing ends that day as forecast.
     func overdueStatementIsPaidToday() {
         func forecast(today: Day) -> (Projection, Account, AppData) {
-            let cheq = chequing(today)
+            // Chequing's balance as of yesterday: one as of today would already count a payment due today (#416).
+            let cheq = chequing(today.adding(days: -1))
             let visa = card("Visa", .statementInFull(statementDay: 20, dueDay: 15), owed: 80_000, asOf: Day(2027, 1, 20), from: cheq)
             let d = household([cheq, visa], rules: [purchase("Hardware", 10_000, Day(2027, 2, 25), on: visa)])
             return (ProjectionEngine.project(d, today: today, months: 3), visa, d)
@@ -437,7 +440,8 @@ struct CardForecastChecks {
     func overduePaymentsAddUp() {
         var day = Day(2027, 2, 10)
         while day <= Day(2027, 2, 24) {
-            let cheq = chequing(day)
+            // Chequing's balance as of yesterday: one as of today would already count a payment due today (#416).
+            let cheq = chequing(day.adding(days: -1))
             let visa = card("Visa", .statementInFull(statementDay: 20, dueDay: 15), owed: 80_000, asOf: Day(2027, 1, 20), from: cheq)
             let d = household([cheq, visa], rules: [purchase("Hardware", 10_000, Day(2027, 2, 25), on: visa)])
             let p = ProjectionEngine.project(d, today: day, months: 3)
