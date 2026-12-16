@@ -37,6 +37,7 @@ extension AssistantTools {
         ("get_transaction", "see one transaction in full"),
         ("get_retirement", "see your retirement plan and its forecast"),
         ("get_investments", "see your investments and how they've done"),
+        ("get_mortgage", "see your mortgage and when it's paid off"),
         ("mark_paid", "mark things as paid"),
         ("skip_occurrence", "skip a payment once"),
         ("categorize_transaction", "file transactions under a category"),

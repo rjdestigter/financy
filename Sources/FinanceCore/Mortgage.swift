@@ -165,6 +165,8 @@ public struct MortgageRow: Hashable, Sendable {
     public var interestOwed: Double
     public var planName: String?
     public var movedReason: String?
+    /// The extra payment plan an extra row is for: names can repeat.
+    public var planID: UUID? = nil
 }
 
 public struct MortgageProjection: Sendable {
@@ -193,17 +195,23 @@ public struct MortgageProjection: Sendable {
 }
 
 public enum MortgageEngine {
+    /// How many years a schedule runs before it stops, paid off or not.
+    public static let forecastYears = 30
+
     /// Projects the mortgage forward from its last known balance.
     /// Interest accrues daily on the outstanding balance and is charged on each regular payment date, and in an extra
     /// payment that pays it off, which is how a Canadian lender's numbers work out. A regular payment goes before an
     /// extra one on the same day, so the payoff day's interest and property tax are paid.
     public static func project(_ m: MortgageConfig, calendar: BusinessCalendar, includeExtras: Bool = true,
-                               maxYears: Int = 30) -> MortgageProjection {
+                               maxYears: Int = forecastYears) -> MortgageProjection {
         let start = m.balanceDate.adding(days: 1)
         let end = start.adding(months: maxYears * 12)
         let rate = m.dailyRate
 
-        struct Event { var day, nominal: Day; var kind: MortgageRow.Kind; var amount: Cents; var name: String?; var moved: String? }
+        struct Event {
+            var day, nominal: Day; var kind: MortgageRow.Kind; var amount: Cents; var name: String?; var moved: String?
+            var plan: UUID? = nil
+        }
         var events: [Event] = []
         for o in m.paymentSchedule.occurrences(from: start, through: end, calendar: calendar) {
             events.append(Event(day: o.actual, nominal: o.nominal, kind: .regular, amount: m.payment(on: o.actual)?.amount ?? 0, name: nil,
@@ -213,7 +221,7 @@ public enum MortgageEngine {
             for p in m.extras where p.enabled {
                 for o in p.schedule.occurrences(from: start, through: end, calendar: calendar) {
                     events.append(Event(day: o.actual, nominal: o.nominal, kind: .extra, amount: p.amount.amount(on: o.nominal),
-                                        name: p.name, moved: o.movedReason))
+                                        name: p.name, moved: o.movedReason, plan: p.id))
                 }
             }
         }
@@ -244,7 +252,7 @@ public enum MortgageEngine {
                 extrasByYear[e.day.year, default: 0] += principal
                 rows.append(MortgageRow(date: e.day, nominal: e.nominal, kind: .extra, payment: principal + interest,
                                         interest: interest, tax: 0, principal: principal, balance: Int(bal.rounded()),
-                                        interestOwed: accrued, planName: e.name, movedReason: e.moved))
+                                        interestOwed: accrued, planName: e.name, movedReason: e.moved, planID: e.plan))
             } else {
                 let interest = Int(accrued.rounded())
                 accrued = 0
@@ -614,5 +622,26 @@ extension AppData {
         guard mortgage != nil else { return [] }
         let c = mortgageSplitCategories
         return Set([c.interest, c.principal, c.tax, categoryID(role: .extraMortgage)].compactMap { $0 })
+    }
+}
+
+extension MortgageConfig {
+    /// Closed mortgages usually cap extra payments at 20% of the original amount a year: one part in this many.
+    public static let usualPrepaymentParts = 5
+    /// That usual yearly cap, for when the agreement's own limit isn't known.
+    public var usualPrepaymentLimit: Cents { originalAmount / Self.usualPrepaymentParts }
+    /// The yearly cap extra payments are checked against: the agreement's limit, else the usual one.
+    public var prepaymentCap: Cents { prepaymentLimitPerYear ?? usualPrepaymentLimit }
+}
+
+extension Projection {
+    /// What's owed on the mortgage at the end of today, as the Mortgage screen shows it: the last balance less the
+    /// payments the forecast has made since.
+    public func mortgageOwedToday(_ m: MortgageConfig) -> Cents { -(daily[m.accountID]?.first?.balance ?? -m.balance) }
+
+    /// The interest the extra payments save against regular payments alone; nil when either never finishes.
+    public var mortgageInterestSaved: Cents? {
+        guard let plan = mortgage, let base = mortgageBaseline, plan.payoffDate != nil, base.payoffDate != nil else { return nil }
+        return base.totalInterest - plan.totalInterest
     }
 }

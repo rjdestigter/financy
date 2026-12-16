@@ -148,7 +148,7 @@ use: an archived one is like one the app doesn't have.
 
 ### Reading (off until you turn it on)
 
-Six tools show an assistant your money. They're always listed, but each is refused, with a note of where the
+Seven tools show an assistant your money. They're always listed, but each is refused, with a note of where the
 switch is, until you turn on **Settings → AI assistants → Let assistants see balances, transactions and the budget**
 (kept with the profile's data as `Settings.claudeReads`; the name is from when Claude was the only assistant). What
 they return becomes part of your conversation with that assistant, so it goes wherever that conversation goes,
@@ -187,6 +187,12 @@ changed (`AssistantActivity`), never amounts or names.
   every holding with its units, worth, share and gain, managed portfolios and cash; and the note on a lot in one place
   (`aLotInOnePlace`, null when there's none). Percentages are rounded as the screen prints them. Nothing linked: it
   says so.
+- `get_mortgage`: the mortgage as the Mortgage screen shows it, from the same forecast's schedule
+  (`Sources/FinanceCore/AssistantMortgageRead.swift`): what's owed today and on the last balance, the rate, the term
+  and renewal, the regular payment with its property tax part and how often it's made, the next 12 payments split into
+  interest and principal, the payoff date with extras and with regular payments alone, the interest the extras save,
+  what's owed at each year end, each extra payment (one-time or repeating: when, how much, those made and those to
+  come) and next year's extras against the prepayment limit. No mortgage: it says so.
 
 They answer from the app's own forecast (`AssistantForecast`), so the figures are the ones on screen. Each
 movement in `get_calendar` has an `id`, which the tools below take.
