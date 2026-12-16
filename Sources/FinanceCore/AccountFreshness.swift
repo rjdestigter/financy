@@ -21,8 +21,11 @@ public struct AccountFreshness: Sendable, Hashable, Identifiable {
     public var cycleDays: Int
     /// Days from `through` to today; nil without a date.
     public var age: Int?
-    /// Older than its usual cycle plus some leeway: time for a new statement.
+    /// Older than its usual cycle plus some leeway: time for a new statement. Never a quiet card.
     public var isLate: Bool
+    /// Statements older than usual, on a card with nothing owing and nothing scheduled on it (`AppData.isQuiet`):
+    /// not late, since an older statement can't change the forecast.
+    public var isQuiet: Bool = false
 
     /// Kinds that get statements from a bank. Cash, the mortgage and accounts valued by hand don't.
     public static let statementKinds: [AccountKind] = [.chequing, .savings, .creditCard, .loan]
@@ -43,6 +46,10 @@ public struct AccountFreshness: Sendable, Hashable, Identifiable {
         through.map { "\(Day.monthNames[$0.month - 1]) \($0.day)" + ($0.year == today.year ? "" : ", \($0.year)") }
     }
 
+    /// Why a quiet card isn't out of date, however old its statements are.
+    public static let quietReason = "Nothing is owing on this card and nothing is scheduled on it, so an older statement doesn't change "
+        + "your forecast."
+
     /// "through Dec 4", "updated Dec 7", or "no statements yet".
     public func phrase(today: Day) -> String {
         guard let day = day(today: today) else { return "no statements yet" }
@@ -62,8 +69,10 @@ public extension AppData {
             let cycle = usualCycle(a, calendar: calendar)
             func make(_ state: AccountFreshness.State, _ through: Day?) -> AccountFreshness {
                 let age = through.map { $0.days(until: today) }
-                let late = state == .statements && (age ?? 0) > cycle + AccountFreshness.grace(cycle)
-                return AccountFreshness(accountID: a.id, state: state, through: through, cycleDays: cycle, age: age, isLate: late)
+                let overdue = state == .statements && (age ?? 0) > cycle + AccountFreshness.grace(cycle)
+                let quiet = overdue && isQuiet(a, today: today)
+                return AccountFreshness(accountID: a.id, state: state, through: through, cycleDays: cycle, age: age,
+                                        isLate: overdue && !quiet, isQuiet: quiet)
             }
             if a.wealthsimpleID != nil { return make(.downloaded, min(a.balanceDate, today)) }
             guard let row = newestRow[a.id] else { return make(.noStatements, nil) }
@@ -89,6 +98,17 @@ public extension AppData {
             a.id == accountID || (a.kind == .creditCard && a.paidFrom == accountID && a.cardHabit != nil)
         }.map(\.id))
         return freshness.filter { $0.isLate && feeding.contains($0.accountID) }
+    }
+
+    /// A credit card at exactly $0 today, with nothing scheduled on or onto it from today on, that the budget's
+    /// spending doesn't go on: the forecast moves no money through it, so a missing statement can't change it.
+    func isQuiet(_ account: Account, today: Day) -> Bool {
+        guard account.kind == .creditCard, account.waitingForBalance != true, settings.budgetAccountID != account.id,
+              ProjectionEngine.currentBalance(account, transactions, today: today) == 0 else { return false }
+        return !rules.contains { r in
+            RuleForecast.schedules(r) && r.runs(on: max(today, r.schedule.start), settings: settings)
+                && (r.accountID == account.id || r.toAccountID == account.id)
+        }
     }
 
     /// The median gap between the days this account was in an import, within `cycleDayRange`, once there are
