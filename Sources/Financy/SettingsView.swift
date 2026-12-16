@@ -324,6 +324,7 @@ struct SidebarSettings: View {
                     Image(systemName: s.icon).foregroundStyle(Palette.mute).frame(width: 20).accessibilityHidden(true)
                     Text("\(s.title) is hidden").font(Typo.body).foregroundStyle(Palette.ink)
                     Button("Show") { withAnimation { store.screenOrder.show(s.rawValue) } }
+                        .accessibilityLabel("Show \(s.title) in the sidebar")
                 }
             }
             Button("Reset to the usual order") { withAnimation { store.resetSidebar() } }
