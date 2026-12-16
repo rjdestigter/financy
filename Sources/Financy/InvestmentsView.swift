@@ -309,13 +309,33 @@ struct InvestmentsView: View {
         max(2, full * CGFloat(value) / CGFloat(total) - 2)
     }
 
+    /// When too much rests on one holding, type or currency: the shares as plain facts, what that means in general,
+    /// and what it can't see.
+    func concentrationNote(_ lines: [ConcentrationLine]) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: "info.circle.fill").font(.system(size: 12)).foregroundStyle(Palette.acc)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Concentration.title).font(Typo.bodySemibold).foregroundStyle(Palette.ink)
+                ForEach(lines, id: \.self) { Text($0.text).font(Typo.body).foregroundStyle(Palette.ink) }
+                Text(Concentration.meaning).font(Typo.secondary).foregroundStyle(Palette.mute)
+                Text(Concentration.limits).font(Typo.secondary).foregroundStyle(Palette.mute)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Palette.accSoft))
+        .padding(.bottom, 8)
+    }
+
     @ViewBuilder func holdingsSection(_ link: WealthsimpleLink) -> some View {
         let rows = store.data.combinedHoldings()
         let managed = store.data.managedPortfolios(today: store.today)
         let managedTotal = managed.reduce(0) { $0 + ($1.account.value ?? 0) }
         let cash = store.data.uninvestedCash(today: store.today)
-        let total = rows.reduce(0) { $0 + $1.holding.value } + cash + managedTotal
+        let total = store.data.holdingsTotal(today: store.today)
         let mix = holdingsMix(rows.map { ($0.holding.kind, $0.holding.value) }, cash: cash, managed: managedTotal)
+        let lines = Concentration.lines(holdings: rows.map(\.holding), total: total)
         PageSection(title: "Holdings",
                     subtitle: link.holdingsAsOf.map { "As of the sync " + RelativeDateTimeFormatter().localizedString(for: $0, relativeTo: Date()) + ", added up across accounts." }
                         ?? "These come in with the next sync.") {
@@ -342,6 +362,7 @@ struct InvestmentsView: View {
                 }
                 .padding(.bottom, 8)
             }
+            if !lines.isEmpty { concentrationNote(lines) }
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
                     Text("Holding").frame(maxWidth: .infinity, alignment: .leading)
