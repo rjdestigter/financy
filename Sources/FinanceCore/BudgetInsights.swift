@@ -262,6 +262,12 @@ extension BudgetEngine {
         return (first, spent)
     }
 
+    /// What was spent under these categories in one month, counted as `history` counts it.
+    public static func spent(_ data: AppData, categories: Set<UUID>, in month: Day) -> Cents {
+        let m = month.firstOfMonth
+        return spentByMonth(data, categories: categories) { $0 == m }.spent.values.reduce(0) { $0 + ($1[m] ?? 0) }
+    }
+
     /// Money set aside in each irregular category, as of the end of `month` (today, for this month).
     public static func pots(_ data: AppData, projection p: Projection, month: Day) -> [BudgetPot] {
         let m = month.firstOfMonth

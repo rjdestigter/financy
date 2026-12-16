@@ -42,9 +42,17 @@ struct WhereItWentView: View {
         .navigationTitle("Where it went")
         .navigationSubtitle(name(p))
         .toolbar { toolbar(p) }
+        .onAppear { openAsked(w) }
         .sheet(item: shownState.projectedValue) { s in
             WhereItWentSheet(row: s.row, moneyIn: s.moneyIn, period: p, compared: w.compared)
         }
+    }
+
+    /// A test copy can open on a category's list, by name: FINANCES_WHERE="Groceries".
+    func openAsked(_ w: WhereItWent) {
+        guard Store.isTestCopy, let name = ProcessInfo.processInfo.environment["FINANCES_WHERE"] else { return }
+        if let r = Self.everyRow(w.out).first(where: { $0.name == name }) { shownState.wrappedValue = Shown(row: r, moneyIn: false) }
+        else if let r = Self.everyRow(w.in).first(where: { $0.name == name }) { shownState.wrappedValue = Shown(row: r, moneyIn: true) }
     }
 
     // MARK: Top
@@ -272,6 +280,10 @@ struct WhereItWentSheet: View {
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
             }
+            if !moneyIn && row.categoryID != nil {
+                CategoryTrendChart(trend: CategoryTrend(store.data, categories: CategoryTrend.categories(of: row, in: store.data),
+                                                        endingIn: p.last, today: store.today))
+            }
             ScrollView {
                 VStack(spacing: 0) {
                     if entries.isEmpty {
@@ -307,7 +319,7 @@ struct WhereItWentSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 560, height: 520)
+        .frame(width: 560, height: !moneyIn && row.categoryID != nil ? 700 : 520)
     }
 
     /// Closes this list first: the transaction opens in a sheet of its own.

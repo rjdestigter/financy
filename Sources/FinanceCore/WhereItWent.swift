@@ -52,6 +52,10 @@ public struct WhereItWent: Sendable {
         public var compared: Cents?
         /// The categories inside it, with what's filed under it directly as "<name>, general". Largest first.
         public var children: [Row]
+        /// The category the row is for; nil for what isn't filed and for a row by payee.
+        public var categoryID: UUID?
+        /// The row for what's filed under its category directly, beside the categories inside it.
+        public var isGeneral = false
         /// The payee whose transactions the row adds up (`AppData.payeeKey`), for a row by payee.
         public var payeeKey: String? = nil
         public var isNotFiled: Bool { categoryIDs.isEmpty && payeeKey == nil }
@@ -188,13 +192,13 @@ public struct WhereItWent: Sendable {
             var kids = inside
             if hasOwn && !inside.isEmpty {
                 kids.append(Row(id: "\(c.id)|own", name: "\(c.name), general", categoryIDs: [c.id], amount: own,
-                                compared: ownThen, children: []))
+                                compared: ownThen, children: [], categoryID: c.id, isGeneral: true))
             }
             let ids = Set((hasOwn ? [c.id] : []) + inside.flatMap(\.categoryIDs))
             return Row(id: c.id.uuidString, name: c.name, categoryIDs: ids,
                        amount: own + inside.reduce(0) { $0 + $1.amount },
                        compared: ownThen.map { o in o + inside.reduce(0) { $0 + ($1.compared ?? 0) } },
-                       children: kids.sorted(by: largestFirst))
+                       children: kids.sorted(by: largestFirst), categoryID: c.id)
         }
         // A category whose parent is gone is shown at the top, so nothing counted is lost.
         let known = Set(data.categories.map(\.id))
