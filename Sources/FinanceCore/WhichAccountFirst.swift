@@ -16,8 +16,9 @@ public enum WhichAccountFirst {
     public static let accounts: [RegisteredAccountNote] = [
         RegisteredAccountNote(
             name: "FHSA", fullName: "First Home Savings Account",
-            purpose: "For buying your first home. What you put in lowers your income tax, and what you take out to buy "
-                + "that home isn't taxed. Room only starts building once the account is open."),
+            purpose: "For buying your first home. What you put in lowers your income tax. What you take out to buy that "
+                + "home isn't taxed if you meet the account's conditions; other withdrawals are. Room only starts building "
+                + "once the account is open."),
         RegisteredAccountNote(
             name: "RRSP", fullName: "Registered Retirement Savings Plan",
             purpose: "For retirement. What you put in lowers your income tax now. What you take out is taxed as income, "
@@ -32,8 +33,8 @@ public enum WhichAccountFirst {
     public static let rulesLead = "It mostly comes down to how much you earn and what the money is for."
     /// General rules that depend on a person's situation, never on this household's figures.
     public static let rules: [String] = [
-        "If buying a first home is a goal, many people start with an FHSA, since it lowers tax going in and isn't taxed "
-            + "coming out.",
+        "If buying a first home is a goal, many people start with an FHSA, since it lowers tax going in and, used for "
+            + "that home, isn't taxed coming out.",
         "On a lower income, many people start with a TFSA, since an RRSP saves less tax then.",
         "On a higher income, many people start with an RRSP, since it saves more tax now.",
         "Money you may need soon often goes in a TFSA, since taking it out costs no tax and the room comes back.",
