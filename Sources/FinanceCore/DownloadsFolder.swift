@@ -120,12 +120,13 @@ public extension AppData {
 
     /// Imports a bank file from the Downloads folder as a drop on the window would, when it matches (`downloadMatch`),
     /// and returns what it did. All or nothing: a file that doesn't match, would make or fill an account, asks a
-    /// question, adds nothing new or reaches another account changes nothing and gives nil.
+    /// question, brings neither new rows nor a later balance, or reaches another account changes nothing and gives nil.
     mutating func importFromDownloads(_ text: String, fileName: String, today: Day) -> StatementImport? {
         guard let matched = downloadMatch(text) else { return nil }
         var copy = self
         guard let taken = try? copy.importStatement(text, fileName: fileName, today: today),
-              taken.made.isEmpty, taken.outcome.unknownAccounts.isEmpty, taken.outcome.record.added > 0,
+              taken.made.isEmpty, taken.outcome.unknownAccounts.isEmpty,
+              taken.outcome.record.added > 0 || !taken.outcome.laterBalances.isEmpty,
               copy.accounts.map(\.id) == accounts.map(\.id),
               Set(taken.outcome.record.accountIDs ?? []).isSubset(of: matched) else { return nil }
         self = copy

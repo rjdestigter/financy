@@ -221,6 +221,8 @@ public enum BankFormats {
 public struct ImportOutcome: Sendable {
     public var record: ImportRecord
     public var unknownAccounts: [String]
+    /// Accounts whose balance the file moved to a later day, rows added or not.
+    public var laterBalances: Set<UUID> = []
 }
 
 /// The transactions a file's rows are checked against as they're taken one by one, so a row that's there already
@@ -266,6 +268,7 @@ public enum Importer {
         var touched = Set<UUID>()
         // Accounts whose rows in the file were all imported before: only a later balance than theirs is taken.
         var onlyKnown = Set<UUID>()
+        var laterBalances = Set<UUID>()
         var newTx: [Transaction] = []
 
         let owners = owners(of: rows, among: data.accounts)
@@ -377,6 +380,7 @@ public enum Importer {
             if onlyKnown.contains(id) && asOf <= since && !waiting { continue }
             if asOf >= since || waiting {
                 if onlyKnown.contains(id) { touched.insert(id) }
+                if asOf > data.accounts[idx].balanceDate { laterBalances.insert(id) }
                 data.accounts[idx].balance = b
                 data.accounts[idx].balanceDate = asOf
                 data.accounts[idx].balanceSetAt = Date()
@@ -399,7 +403,7 @@ public enum Importer {
         data.splitMortgagePayments()
         data.applyPayStatements()
         data.imports.insert(record, at: 0)
-        return ImportOutcome(record: record, unknownAccounts: unknown.sorted())
+        return ImportOutcome(record: record, unknownAccounts: unknown.sorted(), laterBalances: laterBalances)
     }
 
     /// The most days a statement row may be from an entry you typed in for it to stand for that entry.
