@@ -45,6 +45,7 @@ struct AskChecks {
                                                 ("manage_category", ["action": "add", "category": "Nothing"]),
                                                 ("get_transaction", ["id": "Nothing"]),
                                                 ("get_retirement", [:]),
+                                                ("get_mortgage", [:]),
                                                 ("update_transaction", ["id": "Nothing"]),
                                                 ("delete_transaction", ["id": "Nothing"]),
                                                 ("rename_item", ["item": "Nothing"]),
