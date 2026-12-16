@@ -3,25 +3,25 @@ import FinanceCore
 
 /// The sidebar's account groups in the person's own order, folded or open, kept on this Mac (issue #488).
 struct AccountGroupLayoutChecks {
-    typealias G = AccountGroupKind
+    typealias G = AccountGroup
     let all = Set(G.allCases)
 
     /// Dropping a heading on another takes its place: after it moving down, before it moving up.
     func dropTakesTheTargetsPlace() {
-        let down = AccountGroupLayout.usual.moving(.cash, to: .creditCards)
-        expect(down.order == [.investments, .assets, .creditCards, .cash, .loans], "Cash dropped on Credit cards: \(down.order)")
+        let down = AccountGroupLayout.usual.moving(.cash, to: .cards)
+        expect(down.order == [.investments, .assets, .cards, .cash, .loans], "Cash dropped on Credit cards: \(down.order)")
         let up = AccountGroupLayout.usual.moving(.loans, to: .investments)
-        expect(up.order == [.cash, .loans, .investments, .assets, .creditCards], "Loans dropped on Investments: \(up.order)")
+        expect(up.order == [.cash, .loans, .investments, .assets, .cards], "Loans dropped on Investments: \(up.order)")
         expect(AccountGroupLayout.usual.moving(.cash, to: .cash) == .usual, "dropped on itself: unchanged")
     }
 
     /// Move up and Move down step over the empty groups the sidebar hides, and do nothing at the ends.
     func moveUpAndDownStepOverHiddenGroups() {
-        let shown: Set<G> = [.cash, .creditCards, .loans]
-        let l = AccountGroupLayout.usual.moving(.creditCards, by: -1, shown: shown)
-        expect(l.order == [.creditCards, .cash, .investments, .assets, .loans], "Credit cards up past hidden groups: \(l.order)")
+        let shown: Set<G> = [.cash, .cards, .loans]
+        let l = AccountGroupLayout.usual.moving(.cards, by: -1, shown: shown)
+        expect(l.order == [.cards, .cash, .investments, .assets, .loans], "Credit cards up past hidden groups: \(l.order)")
         let d = AccountGroupLayout.usual.moving(.cash, by: 1, shown: shown)
-        expect(d.order == [.investments, .assets, .creditCards, .cash, .loans], "Cash down past hidden groups: \(d.order)")
+        expect(d.order == [.investments, .assets, .cards, .cash, .loans], "Cash down past hidden groups: \(d.order)")
         expect(AccountGroupLayout.usual.neighbour(of: .cash, by: -1, shown: shown) == nil, "top: no Move up")
         expect(AccountGroupLayout.usual.neighbour(of: .loans, by: 1, shown: shown) == nil, "bottom: no Move down")
         expect(AccountGroupLayout.usual.moving(.loans, by: 1, shown: shown) == .usual, "Move down at the bottom: unchanged")
@@ -47,7 +47,7 @@ struct AccountGroupLayoutChecks {
     /// Old or damaged saved strings still give every group exactly once; a missing one goes back near its usual place.
     func savedStringsAreForgiven() {
         let l = AccountGroupLayout(saved: ["loans", "nonsense", "cash", "loans"], folded: ["gone", "cash"])
-        expect(l.order == [.loans, .cash, .investments, .assets, .creditCards], "repaired order: \(l.order)")
+        expect(l.order == [.loans, .cash, .investments, .assets, .cards], "repaired order: \(l.order)")
         expect(l.folded == [.cash], "unknown fold dropped: \(l.folded)")
         expect(AccountGroupLayout(saved: [], folded: []) == .usual, "nothing saved: the usual layout")
         var rng = SettlementChecks.SplitMix64(state: 488)
@@ -67,17 +67,28 @@ struct AccountGroupLayoutChecks {
         expect(G(dragID: "accountGroup:nonsense") == nil, "an unknown group is refused")
     }
 
+    /// Settings › Accounts lists the groups in the sidebar's order, each group's accounts in their own order.
+    func accountListFollowsGroupOrder() {
+        let data = Demo.make(today: Day(2026, 12, 7))
+        let layout = AccountGroupLayout.usual.moving(.loans, to: .cash)
+        let listed = data.accounts(inGroupOrder: layout.order)
+        expect(listed.map(\.id) == layout.order.flatMap { data.accounts(in: $0) }.map(\.id), "group by group, in the sidebar's order")
+        expect(listed.first.map { AccountGroup($0.kind) } == .loans, "loans first: \(listed.first?.name ?? "none")")
+        expect(Set(listed.map(\.id)) == Set(data.accounts.map(\.id)) && listed.count == data.accounts.count, "every account once")
+        expect(data.accounts(inGroupOrder: AccountGroup.allCases).map(\.id) == data.accountsInGroupOrder.map(\.id), "usual order unchanged")
+    }
+
     /// Any run of moves keeps every group exactly once and leaves the folds alone.
     func movesKeepEveryGroupOnce() {
         var rng = SettlementChecks.SplitMix64(state: 488)
-        var l = AccountGroupLayout.usual.togglingFold(.creditCards)
+        var l = AccountGroupLayout.usual.togglingFold(.cards)
         for _ in 0..<500 {
             let g = G.allCases.randomElement(using: &rng)!
             let shown = Set(G.allCases.filter { _ in Bool.random(using: &rng) })
             l = Bool.random(using: &rng) ? l.moving(g, to: G.allCases.randomElement(using: &rng)!)
                 : l.moving(g, by: Bool.random(using: &rng) ? 1 : -1, shown: shown)
             expect(l.order.count == G.allCases.count && Set(l.order) == all, "every group once: \(l.order)")
-            expect(l.folded == [.creditCards], "folds unchanged by moves")
+            expect(l.folded == [.cards], "folds unchanged by moves")
         }
     }
 }
@@ -91,6 +102,7 @@ extension AccountGroupLayoutChecks: CheckList {
             ("savedReadsBackTheSame", { AccountGroupLayoutChecks().savedReadsBackTheSame() }),
             ("savedStringsAreForgiven", { AccountGroupLayoutChecks().savedStringsAreForgiven() }),
             ("dragIDIsNoScreenName", { AccountGroupLayoutChecks().dragIDIsNoScreenName() }),
+            ("accountListFollowsGroupOrder", { AccountGroupLayoutChecks().accountListFollowsGroupOrder() }),
             ("movesKeepEveryGroupOnce", { AccountGroupLayoutChecks().movesKeepEveryGroupOnce() }),
         ]
     }

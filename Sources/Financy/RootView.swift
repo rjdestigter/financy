@@ -258,33 +258,25 @@ struct AccountGroups: View {
 
     var body: some View {
         let layout = store.groupLayout
-        let shown = Set(AccountGroupKind.allCases.filter { !accounts(in: $0).isEmpty })
+        let shown = Set(AccountGroup.allCases.filter { !store.data.accounts(in: $0).isEmpty })
         VStack(alignment: .leading, spacing: 18) {
             ForEach(layout.order.filter(shown.contains), id: \.self) { g in
-                let accounts = accounts(in: g)
+                let accounts = store.data.accounts(in: g)
                 let total = accounts.reduce(0) { $0 + store.currentBalance($1) }
                 VStack(alignment: .leading, spacing: 1) {
-                    GroupHeading(group: g, total: g.owed ? -total : total, shown: shown)
+                    GroupHeading(group: g, total: g.isOwed ? -total : total, shown: shown)
                         .padding(.bottom, layout.isFolded(g) ? 0 : 5)
                     if !layout.isFolded(g) {
-                        ForEach(accounts) { a in
-                            AccountRow(account: a, owed: g.owed, active: isActive(a)) {
+                        ForEach(Array(accounts.enumerated()), id: \.element.id) { index, a in
+                            AccountRow(account: a, owed: g.isOwed, active: isActive(a)) {
                                 store.open(a.kind == .mortgage ? .mortgage : .cashFlow, account: a.id)
                             }
+                            .onDrag { AccountDrag.provider(a.id) }
+                            .onDrop(of: [AccountDrag.type], delegate: AccountDrop(store: store, target: a, index: index))
                         }
                     }
                 }
             }
-        }
-    }
-
-    func accounts(in g: AccountGroupKind) -> [Account] {
-        switch g {
-        case .cash: store.cashAccounts
-        case .investments: store.investmentAccounts
-        case .assets: store.assetAccounts
-        case .creditCards: store.data.accounts.filter { $0.kind == .creditCard }
-        case .loans: store.data.accounts.filter { $0.kind == .mortgage || $0.kind == .loan }
         }
     }
 
@@ -298,9 +290,9 @@ struct AccountGroups: View {
 /// another heading, or use Move up and Move down in its menu, to move the whole group.
 struct GroupHeading: View {
     @Environment(Store.self) private var store
-    var group: AccountGroupKind
+    var group: AccountGroup
     var total: Cents
-    var shown: Set<AccountGroupKind>
+    var shown: Set<AccountGroup>
     private let hoveringState = State<Bool>(initialValue: false)
     private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
     private let targetedState = State<Bool>(initialValue: false)
@@ -308,7 +300,7 @@ struct GroupHeading: View {
 
     var body: some View {
         let folded = store.groupLayout.isFolded(group)
-        let title = group.owed ? "\(group.title) owed" : group.title
+        let title = group.isOwed ? "\(group.title) owed" : group.title
         let up = store.groupLayout.neighbour(of: group, by: -1, shown: shown)
         let down = store.groupLayout.neighbour(of: group, by: 1, shown: shown)
         Button { fold() } label: {
@@ -328,7 +320,7 @@ struct GroupHeading: View {
         .onHover { hovering = $0 }
         .draggable(group.dragID)
         .dropDestination(for: String.self) { items, _ in
-            guard let moved = items.first.flatMap(AccountGroupKind.init(dragID:)), moved != group else { return false }
+            guard let moved = items.first.flatMap(AccountGroup.init(dragID:)), moved != group else { return false }
             store.groupLayout = store.groupLayout.moving(moved, to: group)
             return true
         } isTargeted: { targeted = $0 }
@@ -390,9 +382,53 @@ struct AccountRow: View {
                 Divider()
                 DownloadPageMenuItems(account: account)
             }
+            Divider()
+            Button("Move up") { store.moveAccount(account.id, .up) }
+                .disabled(!store.data.canMoveAccount(account.id, .up))
+            Button("Move down") { store.moveAccount(account.id, .down) }
+                .disabled(!store.data.canMoveAccount(account.id, .down))
         }
         .help((owed ? "\(account.name): \(Money.format(-bal)) owed" : "\(account.name): \(Money.format(bal))")
               + (fresh.map { "\n" + LateDot.help($0, today: store.today) } ?? ""))
+    }
+}
+
+/// An account row being dragged to a new place in its group. Its own type, so a bank file dropped on the sidebar still
+/// goes to Import.
+enum AccountDrag {
+    static let type = UTType(exportedAs: "local.finances.app.account")
+
+    static func provider(_ id: UUID) -> NSItemProvider {
+        let p = NSItemProvider()
+        p.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .ownProcess) { done in
+            done(Data(id.uuidString.utf8), nil)
+            return nil
+        }
+        return p
+    }
+}
+
+/// Drops a dragged account onto a row's place in its group. One from another group isn't taken: its kind decides it.
+struct AccountDrop: DropDelegate {
+    let store: Store
+    let target: Account
+    let index: Int
+
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [AccountDrag.type]) }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard let provider = info.itemProviders(for: [AccountDrag.type]).first else { return false }
+        let group = AccountGroup(target.kind), index = index
+        provider.loadDataRepresentation(forTypeIdentifier: AccountDrag.type.identifier) { data, _ in
+            guard let data, let id = UUID(uuidString: String(decoding: data, as: UTF8.self)) else { return }
+            Task { @MainActor in
+                guard let moved = store.data.account(id), AccountGroup(moved.kind) == group else { return }
+                store.moveAccount(id, toIndexInGroup: index)
+            }
+        }
+        return true
     }
 }
 

@@ -1069,6 +1069,28 @@ final class Store {
     }
     var mainAccount: Account? { data.accounts.first { $0.kind == .chequing } }
 
+    /// Moves an account within its sidebar group, by drag or by Move up and Move down, with Undo.
+    func moveAccount(_ id: UUID, toIndexInGroup index: Int) {
+        moveAccount(id) { $0.moveAccount(id, toIndexInGroup: index) }
+    }
+
+    func moveAccount(_ id: UUID, _ move: AccountMove) {
+        moveAccount(id) { $0.moveAccount(id, move) }
+    }
+
+    private func moveAccount(_ id: UUID, by change: (inout AppData) -> Bool) {
+        guard let account = data.account(id) else { return }
+        let before = data
+        var copy = data
+        guard change(&copy) else { return }
+        let mainBefore = mainAccount?.id
+        data = copy
+        // The first chequing account is the one Overview follows, so a move that changes it says so.
+        let main = mainAccount.flatMap { $0.id == mainBefore ? nil : $0 }
+        notify("Moved \(account.name) in \(AccountGroup(account.kind).title)."
+               + (main.map { " Overview now follows \($0.name), your first chequing account." } ?? ""), undoingTo: before)
+    }
+
     /// An account's balance today: the forecast's at the end of today (`AppData.balanceToday`).
     func freshness(of id: UUID) -> AccountFreshness? { freshness.first { $0.accountID == id } }
     func currentBalance(_ a: Account) -> Cents { data.balanceToday(a, projection, today: today) }
