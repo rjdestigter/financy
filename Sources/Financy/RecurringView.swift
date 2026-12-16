@@ -620,7 +620,8 @@ struct RuleEditor: View {
                             Button("Use a Fixed Amount") { rule.wrappedValue.asNeeded = nil }
                         }
                     } else {
-                        AmountEditor(amount: rule.amount, history: history.map { abs($0.amount) })
+                        AmountEditor(amount: rule.amount, history: history.map { abs($0.amount) },
+                                     patterns: ScheduleForm.showsAmountPattern(r.schedule, amount: r.amount))
                         if case .fixed = r.amount, !r.isEstimate {
                             Toggle(isOn: Binding(get: { r.amountVaries == true },
                                                  set: { rule.wrappedValue.amountVaries = $0 ? true : nil })) {
@@ -637,7 +638,8 @@ struct RuleEditor: View {
                                 .padding(.top, 8)
                         }
                     }
-                    if store.data.job(forRule: r.id) == nil && r.asNeeded != true && r.wholeBalance != true {
+                    if store.data.job(forRule: r.id) == nil && r.asNeeded != true && r.wholeBalance != true
+                        && ScheduleForm.showsRise(r.schedule, rises: r.rises) {
                         RiseControls(rule: rule).padding(.top, 16)
                     }
                 }

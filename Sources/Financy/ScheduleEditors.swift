@@ -29,7 +29,11 @@ enum RecKind: String, CaseIterable, Identifiable {
         case .dates: self = .dates
         }
     }
-    func make(from old: Recurrence, start: Day) -> Recurrence {
+    /// The schedule repeating this way, or once, from its date (`ScheduleForm`).
+    func apply(to schedule: Schedule) -> Schedule {
+        self == .once ? ScheduleForm.oneTime(schedule, on: schedule.placedOn) : ScheduleForm.repeating(schedule, as: make)
+    }
+    func make(start: Day) -> Recurrence {
         switch self {
         case .once: return .once(start)
         case .weekly: return .weekly(weeks: 1, anchor: start)
@@ -74,7 +78,7 @@ struct ScheduleEditor: View {
 
     var body: some View {
         let kind = Binding<RecKind>(get: { RecKind(schedule.recurrence) },
-                                    set: { schedule.recurrence = $0.make(from: schedule.recurrence, start: schedule.start) })
+                                    set: { schedule = $0.apply(to: schedule) })
         VStack(alignment: .leading, spacing: 16) {
             FieldGrid {
                 Field(label: "Repeats") {
@@ -82,7 +86,10 @@ struct ScheduleEditor: View {
                 }
                 switch schedule.recurrence {
                 case .once(let d):
-                    Field(label: "On") { DayPicker(title: "On", day: Binding(get: { d }, set: { schedule.recurrence = .once($0) })) }
+                    // One date: it's also the start, and stays on the day picked.
+                    Field(label: "Date") {
+                        DayPicker(title: "Date", day: Binding(get: { d }, set: { schedule = ScheduleForm.oneTime(schedule, on: $0) }))
+                    }
                 case .monthly(let m):
                     Field(label: "On the") { MonthDayPicker(value: Binding(get: { m }, set: { schedule.recurrence = .monthly($0) })) }
                 case .twiceMonthly(let a, let b):
@@ -109,33 +116,38 @@ struct ScheduleEditor: View {
                 case .dates:
                     EmptyView()
                 }
-                Field(label: "On a weekend or holiday") {
-                    Picker("Shift", selection: $schedule.shift) { ForEach(Shift.allCases, id: \.self) { Text($0.label).tag($0) } }.menuField()
-                }
-                if showCalendar && schedule.shift != .keep {
-                    Field(label: "Which holidays", hint: "Banks and payroll close on different days. Settings lists them.") {
-                        Picker("Holidays", selection: $schedule.calendar) {
-                            Text("Bank holidays").tag(CalendarKind.bank)
-                            Text("Payroll holidays").tag(CalendarKind.payroll)
-                        }
-                        .menuField()
+                if ScheduleForm.showsRepeating(schedule) {
+                    Field(label: "On a weekend or holiday") {
+                        Picker("Shift", selection: $schedule.shift) { ForEach(Shift.allCases, id: \.self) { Text($0.label).tag($0) } }
+                            .menuField()
                     }
-                }
-                Field(label: "Starts") { DayPicker(title: "Starts", day: $schedule.start) }
-                Field(label: "Ends") {
-                    HStack(spacing: 8) {
-                        Picker("Ends", selection: Binding<Int>(
-                            get: { if case .on = schedule.end { 1 } else if case .after = schedule.end { 2 } else { 0 } },
-                            set: { schedule.end = $0 == 1 ? .on(schedule.start.adding(months: 12)) : $0 == 2 ? .after(count: 12) : .never })) {
-                            Text("Never").tag(0); Text("On a date").tag(1); Text("After a number of times").tag(2)
+                    if showCalendar && schedule.shift != .keep {
+                        Field(label: "Which holidays", hint: "Banks and payroll close on different days. Settings lists them.") {
+                            Picker("Holidays", selection: $schedule.calendar) {
+                                Text("Bank holidays").tag(CalendarKind.bank)
+                                Text("Payroll holidays").tag(CalendarKind.payroll)
+                            }
+                            .menuField()
                         }
-                        .menuField()
-                        if case .on(let d) = schedule.end {
-                            DayPicker(title: "End date", day: Binding(get: { d }, set: { schedule.end = .on($0) }))
-                        }
-                        if case .after(let n) = schedule.end {
-                            Stepper("\(n)×", value: Binding(get: { n }, set: { schedule.end = .after(count: max(1, $0)) }), in: 1...600)
-                                .monospacedDigit().fixedSize()
+                    }
+                    Field(label: "Starts") { DayPicker(title: "Starts", day: $schedule.start) }
+                    Field(label: "Ends") {
+                        HStack(spacing: 8) {
+                            Picker("Ends", selection: Binding<Int>(
+                                get: { if case .on = schedule.end { 1 } else if case .after = schedule.end { 2 } else { 0 } },
+                                set: { schedule.end = $0 == 1 ? .on(schedule.start.adding(months: 12))
+                                    : $0 == 2 ? .after(count: 12) : .never })) {
+                                Text("Never").tag(0); Text("On a date").tag(1); Text("After a number of times").tag(2)
+                            }
+                            .menuField()
+                            if case .on(let d) = schedule.end {
+                                DayPicker(title: "End date", day: Binding(get: { d }, set: { schedule.end = .on($0) }))
+                            }
+                            if case .after(let n) = schedule.end {
+                                Stepper("\(n)×", value: Binding(get: { n }, set: { schedule.end = .after(count: max(1, $0)) }),
+                                        in: 1...600)
+                                    .monospacedDigit().fixedSize()
+                            }
                         }
                     }
                 }
@@ -174,22 +186,26 @@ struct RemoveButton: View {
 struct AmountEditor: View {
     @Binding var amount: AmountRule
     var history: [Cents] = []
+    /// Offers amounts by season or from a date (`ScheduleForm.showsAmountPattern`).
+    var patterns = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Picker("Amount", selection: Binding<Int>(
-                get: { switch amount { case .fixed: 0; case .seasonal: 1; case .steps: 2 } },
-                set: { mode in
-                    let t = amount.typical
-                    switch mode {
-                    case 1: amount = .seasonal([SeasonPeriod(1, 6, t), SeasonPeriod(7, 12, t)])
-                    case 2: amount = .steps([AmountStep(from: Day.today(), amount: t)])
-                    default: amount = .fixed(t)
-                    }
-                })) {
-                Text("Same each time").tag(0); Text("Changes by season").tag(1); Text("Changes on a date").tag(2)
+            if patterns {
+                Picker("Amount", selection: Binding<Int>(
+                    get: { switch amount { case .fixed: 0; case .seasonal: 1; case .steps: 2 } },
+                    set: { mode in
+                        let t = amount.typical
+                        switch mode {
+                        case 1: amount = .seasonal([SeasonPeriod(1, 6, t), SeasonPeriod(7, 12, t)])
+                        case 2: amount = .steps([AmountStep(from: Day.today(), amount: t)])
+                        default: amount = .fixed(t)
+                        }
+                    })) {
+                    Text("Same each time").tag(0); Text("Changes by season").tag(1); Text("Changes on a date").tag(2)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
 
             switch amount {
             case .fixed(let c):
@@ -251,28 +267,32 @@ struct NextDates: View {
     var count = 6
 
     var body: some View {
-        let cal = BusinessCalendar(years: (store.today.year - 1)...(store.today.year + 3), settings: store.data.settings)
-        let occ = Array(schedule.occurrences(from: store.today, through: store.today.adding(months: 24), calendar: cal).prefix(count))
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Next dates").font(Typo.secondary).foregroundStyle(Palette.mute)
-            if occ.isEmpty {
-                Text("None coming up.").font(Typo.secondary).foregroundStyle(Palette.faint)
-            } else {
-                FlowLayout(spacing: 6) {
-                    ForEach(occ, id: \.key) { o in
-                        HStack(spacing: 6) {
-                            Text(o.actual.short).font(Typo.secondaryMedium)
-                            Text(Money.format(expected?(o.nominal) ?? amount.amount(on: o.nominal), decimals: false)).font(Typo.secondary).monospacedDigit()
-                                .foregroundStyle(o.isMoved ? Palette.acc : Palette.mute)
+        if ScheduleForm.showsRepeating(schedule) {
+            let cal = BusinessCalendar(years: (store.today.year - 1)...(store.today.year + 3), settings: store.data.settings)
+            let occ = Array(schedule.occurrences(from: store.today, through: store.today.adding(months: 24), calendar: cal).prefix(count))
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Next dates").font(Typo.secondary).foregroundStyle(Palette.mute)
+                if occ.isEmpty {
+                    Text("None coming up.").font(Typo.secondary).foregroundStyle(Palette.faint)
+                } else {
+                    FlowLayout(spacing: 6) {
+                        ForEach(occ, id: \.key) { o in
+                            HStack(spacing: 6) {
+                                Text(o.actual.short).font(Typo.secondaryMedium)
+                                Text(Money.format(expected?(o.nominal) ?? amount.amount(on: o.nominal), decimals: false))
+                                    .font(Typo.secondary).monospacedDigit()
+                                    .foregroundStyle(o.isMoved ? Palette.acc : Palette.mute)
+                            }
+                            .padding(.horizontal, 9).padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(o.isMoved ? Palette.accSoft : Palette.soft))
+                            .foregroundStyle(o.isMoved ? Palette.acc : Palette.ink)
+                            .help(o.movedReason ?? "")
                         }
-                        .padding(.horizontal, 9).padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(o.isMoved ? Palette.accSoft : Palette.soft))
-                        .foregroundStyle(o.isMoved ? Palette.acc : Palette.ink)
-                        .help(o.movedReason ?? "")
                     }
-                }
-                if occ.contains(where: \.isMoved) {
-                    Text("Highlighted dates move off a weekend or holiday. Hover for why.").font(Typo.label).foregroundStyle(Palette.faint)
+                    if occ.contains(where: \.isMoved) {
+                        Text("Highlighted dates move off a weekend or holiday. Hover for why.")
+                            .font(Typo.label).foregroundStyle(Palette.faint)
+                    }
                 }
             }
         }
