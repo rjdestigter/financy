@@ -59,6 +59,27 @@ public struct UnlinkedLine: Identifiable, Hashable, Sendable {
     public var id: String { key }
 }
 
+/// What was spent on each catalogue item in a period, and on lines that aren't linked to one, from the lines recorded.
+public struct ItemSpending: Sendable {
+    public struct Row: Identifiable, Hashable, Sendable {
+        public var itemID: UUID
+        /// Less what came back in the period.
+        public var spent: Cents
+        public var bought: Int
+        public var returned: Int
+        public var id: UUID { itemID }
+    }
+
+    public var period: SpendingPeriod
+    /// Items bought or returned in the period, most spent first.
+    public var items: [Row]
+    /// Lines in the period that aren't linked to an item, less what came back. Taxes and bill lines aren't counted.
+    public var notInCatalogue: Cents
+    /// What the period's item lines came to, catalogued or not.
+    public var total: Cents { items.reduce(notInCatalogue) { $0 + $1.spent } }
+    public var bought: Int { items.reduce(0) { $0 + $1.bought } }
+}
+
 extension Transaction {
     /// What a line cost. Lines go the same way as their transaction, so one on a refund is money back.
     func cost(of line: LineItem) -> Cents { amount > 0 ? -line.amount : line.amount }
@@ -154,18 +175,48 @@ extension AppData {
     /// Every time an item was bought, oldest first.
     public func purchases(of id: UUID) -> [Purchase] { history(of: id).filter { !$0.isReturn } }
 
+    /// What each item cost in a period, and the lines not linked to one as a single figure, so the two add up.
+    public func itemSpending(in period: SpendingPeriod) -> ItemSpending {
+        var rows: [UUID: ItemSpending.Row] = [:]
+        var loose: Cents = 0
+        let parts = splitPartCategories
+        let names = Dictionary(catalog.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        for t in transactions where period.contains(t.date) {
+            for l in t.lines ?? [] {
+                let cost = t.cost(of: l)
+                // A line still pointing at an item that's gone counts as not in the catalogue.
+                if let id = l.itemID, names[id] != nil {
+                    var r = rows[id] ?? ItemSpending.Row(itemID: id, spent: 0, bought: 0, returned: 0)
+                    r.spent += cost
+                    if cost < 0 { r.returned += 1 } else { r.bought += 1 }
+                    rows[id] = r
+                } else if couldBeItem(l, parts: parts) {
+                    loose += cost
+                }
+            }
+        }
+        let items = rows.values.sorted { ($0.spent, names[$1.itemID] ?? "") > ($1.spent, names[$0.itemID] ?? "") }
+        return ItemSpending(period: period, items: items, notInCatalogue: loose)
+    }
+
+    /// Mortgage payments and pay split into their parts (interest, principal, pay, tax) aren't purchases.
+    var splitPartCategories: Set<UUID> { Set(categories.filter { $0.role != nil }.map(\.id)) }
+
+    /// A line that could be an item: not a bill line, a tax, or a part of a split payment.
+    func couldBeItem(_ l: LineItem, parts: Set<UUID>) -> Bool {
+        l.billLineID == nil && !(l.categoryID.map(parts.contains) ?? false) && !Catalog.taxNames.contains(Catalog.key(l.name))
+    }
+
     /// Lines not linked to an item (bill lines aside), most recent first.
     public func unlinkedLines() -> [UnlinkedLine] {
         var groups: [String: UnlinkedLine] = [:]
-        // Mortgage payments and pay split into their parts (interest, principal, pay, tax) aren't purchases.
-        let parts = Set(categories.filter { $0.role != nil }.map(\.id))
+        let parts = splitPartCategories
         for t in transactions {
-            for l in t.lines ?? [] where l.itemID == nil && l.billLineID == nil && !(l.categoryID.map(parts.contains) ?? false) {
+            for l in t.lines ?? [] where l.itemID == nil && couldBeItem(l, parts: parts) {
                 let k = Catalog.key(l.name)
-                // Taxes, discounts and refunds aren't things you buy.
+                // Discounts and refunds aren't things you buy, and a line without a name can't be added as one.
                 let cost = t.cost(of: l)
-                guard !k.isEmpty, cost > 0,
-                      !Catalog.taxNames.contains(k) else { continue }
+                guard cost > 0, !k.isEmpty else { continue }
                 var g = groups[k] ?? UnlinkedLine(key: k, name: l.name, count: 0, total: 0, last: t.date, categoryID: l.categoryID ?? t.categoryID)
                 g.count += 1; g.total += cost
                 if t.date >= g.last { g.last = t.date; g.name = l.name }

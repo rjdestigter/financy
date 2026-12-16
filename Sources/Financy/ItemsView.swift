@@ -11,6 +11,20 @@ struct ItemsView: View {
     private var open: UUID? { get { openState.wrappedValue } nonmutating set { openState.wrappedValue = newValue } }
     private let showAllUnlinkedState = State<Bool>(initialValue: false)
     private var showAllUnlinked: Bool { get { showAllUnlinkedState.wrappedValue } nonmutating set { showAllUnlinkedState.wrappedValue = newValue } }
+    private let kindState = State<SpendingPeriod.Kind>(initialValue: .month)
+    private var kind: SpendingPeriod.Kind { get { kindState.wrappedValue } nonmutating set { kindState.wrappedValue = newValue } }
+    private let offsetState = State<Int>(initialValue: 0)
+    private var offset: Int { get { offsetState.wrappedValue } nonmutating set { offsetState.wrappedValue = newValue } }
+    /// Most spent in the period first from the start in a test copy given FINANCES_ITEMS=top, for a picture of it.
+    private let orderState = State<Order>(initialValue: Store.isTestCopy && ProcessInfo.processInfo.environment["FINANCES_ITEMS"] == "top"
+                                          ? .mostSpent : .recent)
+    private var order: Order { get { orderState.wrappedValue } nonmutating set { orderState.wrappedValue = newValue } }
+
+    enum Order: Hashable { case recent, mostSpent }
+
+    var period: SpendingPeriod { SpendingPeriod(kind, containing: store.today).moved(by: offset) }
+    /// "December 2026 so far" while the period is still going.
+    func name(_ p: SpendingPeriod) -> String { p.contains(store.today) ? "\(p.name) so far" : p.name }
 
     struct Row: Identifiable {
         var item: CatalogItem
@@ -45,36 +59,49 @@ struct ItemsView: View {
     var body: some View {
         let d = store.data
         let q = Catalog.key(search)
-        let rows = d.catalog.map { Row(item: $0, history: d.history(of: $0.id)) }
+        let p = period
+        let spending = d.itemSpending(in: p)
+        let inPeriod = Dictionary(spending.items.map { ($0.itemID, $0) }, uniquingKeysWith: { a, _ in a })
+        let catalogued = spending.total - spending.notInCatalogue
+        let all = d.catalog.map { Row(item: $0, history: d.history(of: $0.id)) }
             .filter { q.isEmpty || Catalog.key($0.item.name).contains(q) || $0.item.aliases.contains { Catalog.key($0).contains(q) } }
-            .sorted { ($0.last?.date ?? Day(1900, 1, 1), $0.item.name) > ($1.last?.date ?? Day(1900, 1, 1), $1.item.name) }
+        let rows: [Row] = switch order {
+        case .recent:
+            all.sorted { ($0.last?.date ?? Day(1900, 1, 1), $0.item.name) > ($1.last?.date ?? Day(1900, 1, 1), $1.item.name) }
+        case .mostSpent:
+            // In the period's order: most spent first.
+            spending.items.compactMap { s in all.first { $0.id == s.itemID } }
+        }
         let unlinked = d.unlinkedLines()
-        let since = store.today.adding(days: -90)
-        let recent = d.catalog.flatMap { d.history(of: $0.id) }.filter { $0.date >= since }
-        let bought = recent.filter { !$0.isReturn }.count
+        let bought = spending.bought
 
         Page(maxWidth: 1000) {
             HStack(spacing: 12) {
                 Input(placeholder: "Search items", text: searchState.projectedValue).frame(maxWidth: 320)
+                Picker("Order", selection: orderState.projectedValue) {
+                    Text("Recently bought").tag(Order.recent)
+                    Text("Most spent").tag(Order.mostSpent)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .help("Most spent lists what you spent the most on in \(name(p)) first")
                 Spacer()
                 Button("Add an item") {
                     var id: UUID?
                     store.change { id = $0.addItem(name: search.isEmpty ? "New item" : search) }
-                    open = id; search = ""
+                    // A new item has nothing spent yet, so it's only listed by when it was bought.
+                    open = id; search = ""; order = .recent
                 }
                 .buttonStyle(.borderedProminent)
             }
 
             StatStrip {
                 KeyStat(label: "Items", value: "\(d.catalog.count)", note: "\(d.catalog.filter { !d.purchases(of: $0.id).isEmpty }.count) bought")
-                KeyStat(label: "Last 90 days", value: Money.format(recent.reduce(0) { $0 + $1.cost }, decimals: false),
+                KeyStat(label: name(p), value: Money.format(catalogued, decimals: false),
                         note: "\(bought) purchase\(bought == 1 ? "" : "s") of catalogued items")
                 KeyStat(label: "Not in the catalogue", value: "\(unlinked.count)", note: "Lines on your transactions")
             }
 
-            PageSection(title: "Items", subtitle: rows.isEmpty
-                        ? (d.catalog.isEmpty ? "Items are added from receipts, or by you" : "Nothing matches “\(search)”")
-                        : "Most recently bought first") {
+            PageSection(title: "Items", subtitle: subtitle(rows: rows, spending: spending)) {
                 if d.catalog.isEmpty {
                     Text("Import a receipt file and its products come in as items, or add one here. Lines on split transactions with the same name link to it.")
                         .font(Typo.body).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
@@ -82,12 +109,15 @@ struct ItemsView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
                         VStack(spacing: 0) {
-                            CatalogRow(row: r, open: open == r.id) {
+                            CatalogRow(row: r, open: open == r.id, inPeriod: order == .mostSpent ? inPeriod[r.id] : nil) {
                                 withAnimation(.easeOut(duration: 0.15)) { open = open == r.id ? nil : r.id }
                             }
                             if open == r.id { ItemDetail(row: r) { open = $0 } }
                         }
                         .separated(i > 0)
+                    }
+                    if order == .mostSpent && q.isEmpty && spending.notInCatalogue != 0 {
+                        NotInCatalogueRow(amount: spending.notInCatalogue).separated(!rows.isEmpty)
                     }
                 }
             }
@@ -108,6 +138,54 @@ struct ItemsView: View {
         }
         .navigationTitle("Items")
         .navigationSubtitle("What you buy")
+        .toolbar { toolbar }
+    }
+
+    func subtitle(rows: [Row], spending: ItemSpending) -> String {
+        if store.data.catalog.isEmpty { return "Items are added from receipts, or by you" }
+        if !search.isEmpty && rows.isEmpty { return "Nothing matches “\(search)”" }
+        switch order {
+        case .recent: return "Most recently bought first"
+        case .mostSpent:
+            let p = name(spending.period)
+            return spending.items.isEmpty && spending.notInCatalogue == 0 ? "Nothing bought in \(p)"
+                : "Most spent in \(p) first · \(Money.format(spending.total)) in all"
+        }
+    }
+
+    @ToolbarContentBuilder
+    var toolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Picker("Show", selection: Binding(get: { kind }, set: { kind = $0; offset = 0 })) {
+                Text("Month").tag(SpendingPeriod.Kind.month)
+                Text("Year").tag(SpendingPeriod.Kind.year)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            ControlGroup {
+                Button { offset -= 1 } label: { Label(kind == .month ? "Previous month" : "Previous year", systemImage: "chevron.left") }
+                Button { offset += 1 } label: { Label(kind == .month ? "Next month" : "Next year", systemImage: "chevron.right") }
+                    .disabled(offset >= 0)
+            }
+        }
+    }
+}
+
+/// What the period's lines that aren't linked to an item came to, so the list adds up to its total.
+struct NotInCatalogueRow: View {
+    var amount: Cents
+    var body: some View {
+        HStack(spacing: 12) {
+            Dot(color: Palette.faint, size: 7)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Not in the catalogue").font(Typo.bodyMedium).foregroundStyle(Palette.mute).lineLimit(1)
+                Text("Lines on your transactions that aren't linked to an item").font(Typo.secondary).foregroundStyle(Palette.faint)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 12)
+            MoneyText(cents: amount, muted: true).frame(width: 90, alignment: .trailing)
+            Color.clear.frame(width: 16)
+        }
+        .rowChrome(minHeight: 48)
     }
 }
 
@@ -115,6 +193,8 @@ struct CatalogRow: View {
     @Environment(Store.self) private var store
     var row: ItemsView.Row
     var open: Bool
+    /// When listed by what was spent in a period: that, in place of all it ever cost.
+    var inPeriod: ItemSpending.Row? = nil
     var action: () -> Void
 
     var body: some View {
@@ -125,7 +205,7 @@ struct CatalogRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(it.name).font(Typo.bodyMedium).foregroundStyle(Palette.ink).lineLimit(1)
                     Text([store.data.category(it.categoryID).map { store.data.path(of: $0.id) } ?? "No category",
-                          row.summary].joined(separator: " · "))
+                          inPeriod.map(periodSummary) ?? row.summary].joined(separator: " · "))
                         .font(Typo.secondary).foregroundStyle(Palette.mute).lineLimit(1)
                 }
                 Spacer(minLength: 12)
@@ -137,7 +217,9 @@ struct CatalogRow: View {
                     Text(ItemPrice.text(l, unit: it.unit)).font(Typo.secondary).foregroundStyle(Palette.mute).monospacedDigit()
                         .frame(width: 110, alignment: .trailing)
                 }
-                Group { if row.history.isEmpty { Text("") } else { MoneyText(cents: row.spent) } }
+                Group {
+                    if let p = inPeriod { MoneyText(cents: p.spent) } else if row.history.isEmpty { Text("") } else { MoneyText(cents: row.spent) }
+                }
                     .frame(width: 90, alignment: .trailing)
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.faint)
                     .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 16)
@@ -145,6 +227,12 @@ struct CatalogRow: View {
             .rowChrome(minHeight: 48)
         }
         .buttonStyle(.plain)
+    }
+
+    /// "Bought 2× · Returned 1×" in the period.
+    func periodSummary(_ p: ItemSpending.Row) -> String {
+        [p.bought > 0 ? "Bought \(p.bought)×" : nil, p.returned > 0 ? "Returned \(p.returned)×" : nil]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 }
 

@@ -101,6 +101,8 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
 - `--env FINANCES_RULES=open` shows Import's rules list unfolded (`FINANCES_SCREEN=importRules`, with `FINANCES_DATA`).
 - `--env FINANCES_ACCOUNT_GUIDE=open` shows the Investments Room section's "Which account first?" explainer unfolded
   (`FINANCES_SCREEN=investments`, with `FINANCES_DATA`).
+- `--env FINANCES_ITEMS=top` lists Items by what was spent on each this month, most first, rather than by when each
+  was last bought (`FINANCES_SCREEN=items`, with `FINANCES_DATA`).
 - `--env FINANCES_WHERE_BY=payee` shows Where it went's spending by payee rather than by category
   (`FINANCES_SCREEN=whereItWent`, with `FINANCES_DATA`).
 - `--env FINANCES_WHERE=Groceries` opens Where it went's list for the category of that name, as a click on it would
