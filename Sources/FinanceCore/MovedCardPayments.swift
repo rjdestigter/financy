@@ -78,11 +78,17 @@ struct CardMoves {
             .sorted { ($0.to, $0.nominal) < ($1.to, $1.nominal) }
     }
 
+    /// The day the payment was moved to, when that's inside its slot.
+    func day(in slot: CardPaymentSlot) -> Day? {
+        guard let to = tos[slot.key], to >= slot.earliest, to <= slot.latest else { return nil }
+        return to
+    }
+
     /// The payment, on the day it was moved to when that's inside the slot.
     func apply(_ p: ProjectedItem, _ slot: CardPaymentSlot) -> ProjectedItem {
         var p = p
         p.cardSlot = slot
-        guard let to = tos[slot.key], to != slot.planned, to >= slot.earliest, to <= slot.latest else { return p }
+        guard let to = day(in: slot), to != slot.planned else { return p }
         p.date = to
         p.moved = MovedPayment(planned: slot.planned, to: to)
         p.movedReason = "You moved this from \(slot.planned.short)"

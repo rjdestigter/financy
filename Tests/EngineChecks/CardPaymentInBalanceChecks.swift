@@ -61,12 +61,39 @@ struct CardPaymentInBalanceChecks {
             let v = visaPayments(ProjectionEngine.project(set, today: today), set)
             let inBalance = v.inBalance.map { ($0.date, $0.amount, $0.isLate) }
             expect(counted ? v.items.allSatisfy { $0.date > today } && inBalance.count == 1 && inBalance[0] == (paymentDay, paid, false)
-                           : v.items.first?.date == today && v.items.first?.isLate == true && inBalance.isEmpty, "\(asOf): \(v.items.map(\.date)) \(inBalance)")
+                           : v.items.first?.date == today && v.items.first?.isLate == true && inBalance.isEmpty,
+                   "\(asOf): \(v.items.map(\.date)) \(inBalance)")
         }
         let ahead = PaydayCheckInChecks.balanceSet(d, chequing, on: paymentDay)
         let v = visaPayments(ProjectionEngine.project(ahead, today: paymentDay.adding(days: -1)), ahead)
         expect(v.items.allSatisfy { $0.date > paymentDay } && v.inBalance.isEmpty,
                "ahead: \(v.items.map(\.date)) \(v.inBalance.map(\.date))")
+    }
+
+    /// A late payment you moved is judged by the day you moved it to. On Mon Dec 14 the Visa's, due Dec 11, is moved to
+    /// Thu Dec 17: a balance as of Dec 11 doesn't count it, and it leaves on Dec 17. On Dec 17, a balance as of that day
+    /// counts it, though the forecast puts a late payment on today anyway; one as of Dec 16 doesn't.
+    func movedLatePayment() {
+        var d = Demo.make(today: written)
+        let chequing = d.everydayAccount!.id
+        let visa = d.accounts.first { $0.name == "Rewards Visa" }!.id
+        let moved = Day(2026, 12, 17)
+        guard case .success = d.moveCardPayment(card: visa, key: .statement(closing: Day(2026, 11, 18)), to: moved,
+                                                today: Day(2026, 12, 14)) else { return expect(false, "not moved") }
+        func visaOn(_ today: Day, balanceAsOf: Day) -> (items: [ProjectedItem], inBalance: [ProjectedItem]) {
+            var set = d
+            let i = set.accounts.firstIndex { $0.id == chequing }!
+            set.accounts[i].balanceDate = balanceAsOf
+            return visaPayments(ProjectionEngine.project(set, today: today), set)
+        }
+        let early = visaOn(Day(2026, 12, 14), balanceAsOf: paymentDay)
+        expect(early.items.first?.date == moved && early.items.first?.amount == paid && early.inBalance.isEmpty,
+               "Dec 14: \(early.items.map(\.date)) \(early.inBalance.map(\.date))")
+        let on = visaOn(moved, balanceAsOf: moved)
+        expect(on.items.allSatisfy { $0.date > moved } && on.inBalance.map { ($0.date, $0.amount) }.elementsEqual([(moved, paid)], by: ==),
+               "Dec 17: \(on.items.map(\.date)) \(on.inBalance.map(\.date))")
+        let before = visaOn(moved, balanceAsOf: moved.adding(days: -1))
+        expect(before.items.first?.date == moved && before.inBalance.isEmpty, "Dec 16: \(before.items.map(\.date))")
     }
 }
 
@@ -76,6 +103,7 @@ extension CardPaymentInBalanceChecks: CheckList {
             ("balanceSetOnPaymentDay", { CardPaymentInBalanceChecks().balanceSetOnPaymentDay() }),
             ("noBalanceOnPaymentDay", { CardPaymentInBalanceChecks().noBalanceOnPaymentDay() }),
             ("lateAndAhead", { CardPaymentInBalanceChecks().lateAndAhead() }),
+            ("movedLatePayment", { CardPaymentInBalanceChecks().movedLatePayment() }),
         ]
     }
 }
