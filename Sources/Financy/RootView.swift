@@ -6,6 +6,8 @@ enum Screen: String, CaseIterable, Identifiable, Hashable {
     case overview, cashFlow, whereItWent, day, recurring, budget, bills, pay, investments, items, mortgage, retirement, importRules, settings, privacy
     /// The screens the sidebar and the menu list. The privacy page is opened from Settings, so it isn't one.
     static var listed: [Screen] { allCases.filter { $0 != .privacy } }
+    /// The screens that can be moved and hidden (`Store.screenOrder`). Settings stays last.
+    static var movable: [Screen] { listed.filter { $0 != .settings } }
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -45,8 +47,6 @@ enum Screen: String, CaseIterable, Identifiable, Hashable {
         case .privacy: "lock"
         }
     }
-    /// ⌘1–⌘9 in sidebar order; Settings, last, has ⌘, instead.
-    var shortcut: KeyEquivalent { KeyEquivalent(Character(String(min((Screen.allCases.firstIndex(of: self) ?? 0) + 1, 9)))) }
 }
 
 struct RootView: View {
@@ -193,8 +193,19 @@ struct Sidebar: View {
         // which a plain ScrollView in this column doesn't.
         List {
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(Screen.listed) { s in
+                ForEach(store.sidebarScreens) { s in
                     NavRow(icon: s.icon, title: s.title, active: isActive(s)) { store.open(s) }
+                        .draggable(s.rawValue)
+                        .dropDestination(for: String.self) { ids, _ in
+                            guard let id = ids.first, id != s.rawValue, Screen(rawValue: id).map(Screen.movable.contains) == true
+                            else { return false }
+                            withAnimation { store.screenOrder.move(id, onto: s.rawValue) }
+                            return true
+                        }
+                        .contextMenu { ScreenMenu(screen: s) }
+                }
+                NavRow(icon: Screen.settings.icon, title: Screen.settings.title, active: isActive(.settings)) {
+                    store.open(.settings)
                 }
                 AccountGroups().padding(.top, 22)
             }
@@ -216,6 +227,23 @@ struct Sidebar: View {
         // When Cash flow shows an account other than the main one, the account row is the active one.
         if s == .cashFlow, let a = store.cashFlowAccount, a != store.mainAccount?.id { return false }
         return true
+    }
+}
+
+/// A sidebar screen's right-click menu: Move up, Move down and Hide, so it can be moved without dragging.
+struct ScreenMenu: View {
+    @Environment(Store.self) private var store
+    var screen: Screen
+
+    var body: some View {
+        let id = screen.rawValue
+        Button("Move Up") { withAnimation { store.screenOrder.move(id, by: -1) } }
+            .disabled(!store.screenOrder.canMove(id, by: -1))
+        Button("Move Down") { withAnimation { store.screenOrder.move(id, by: 1) } }
+            .disabled(!store.screenOrder.canMove(id, by: 1))
+        Divider()
+        Button("Hide from Sidebar") { withAnimation { store.screenOrder.hide(id) } }
+            .disabled(!store.screenOrder.canHide(id))
     }
 }
 
@@ -271,10 +299,12 @@ struct AccountGroups: View {
                         GroupLabel(text: owed ? "\(title) owed" : title,
                                    trailing: Money.compact(owed ? -total : total))
                             .padding(.horizontal, 8).padding(.bottom, 5)
-                        ForEach(accounts) { a in
+                        ForEach(Array(accounts.enumerated()), id: \.element.id) { index, a in
                             AccountRow(account: a, owed: owed, active: isActive(a)) {
                                 store.open(a.kind == .mortgage ? .mortgage : .cashFlow, account: a.id)
                             }
+                            .onDrag { AccountDrag.provider(a.id) }
+                            .onDrop(of: [AccountDrag.type], delegate: AccountDrop(store: store, target: a, index: index))
                         }
                     }
                 }
@@ -324,9 +354,53 @@ struct AccountRow: View {
                 Divider()
                 DownloadPageMenuItems(account: account)
             }
+            Divider()
+            Button("Move up") { store.moveAccount(account.id, .up) }
+                .disabled(!store.data.canMoveAccount(account.id, .up))
+            Button("Move down") { store.moveAccount(account.id, .down) }
+                .disabled(!store.data.canMoveAccount(account.id, .down))
         }
         .help((owed ? "\(account.name): \(Money.format(-bal)) owed" : "\(account.name): \(Money.format(bal))")
               + (fresh.map { "\n" + LateDot.help($0, today: store.today) } ?? ""))
+    }
+}
+
+/// An account row being dragged to a new place in its group. Its own type, so a bank file dropped on the sidebar still
+/// goes to Import.
+enum AccountDrag {
+    static let type = UTType(exportedAs: "local.finances.app.account")
+
+    static func provider(_ id: UUID) -> NSItemProvider {
+        let p = NSItemProvider()
+        p.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .ownProcess) { done in
+            done(Data(id.uuidString.utf8), nil)
+            return nil
+        }
+        return p
+    }
+}
+
+/// Drops a dragged account onto a row's place in its group. One from another group isn't taken: its kind decides it.
+struct AccountDrop: DropDelegate {
+    let store: Store
+    let target: Account
+    let index: Int
+
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [AccountDrag.type]) }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard let provider = info.itemProviders(for: [AccountDrag.type]).first else { return false }
+        let group = AccountGroup(target.kind), index = index
+        provider.loadDataRepresentation(forTypeIdentifier: AccountDrag.type.identifier) { data, _ in
+            guard let data, let id = UUID(uuidString: String(decoding: data, as: UTF8.self)) else { return }
+            Task { @MainActor in
+                guard let moved = store.data.account(id), AccountGroup(moved.kind) == group else { return }
+                store.moveAccount(id, toIndexInGroup: index)
+            }
+        }
+        return true
     }
 }
 

@@ -221,6 +221,36 @@ final class Store {
         didSet { if !Store.isTestCopy { UserDefaults.standard.set(showsMenuBar, forKey: Store.menuBarKey) } }
     }
     static let menuBarKey = "showMenuBarFigure"
+
+    /// The sidebar's screens in the order picked, and the hidden ones. Stored on this Mac only. A test copy starts
+    /// from FINANCES_SCREEN_ORDER and FINANCES_SCREENS_HIDDEN (ids, comma-separated) and never saves.
+    var screenOrder: ScreenOrder = Store.savedScreenOrder() {
+        didSet {
+            guard !Store.isTestCopy else { return }
+            UserDefaults.standard.set(screenOrder.order, forKey: Store.screenOrderKey)
+            UserDefaults.standard.set(screenOrder.hiddenInOrder, forKey: Store.screensHiddenKey)
+        }
+    }
+    static let screenOrderKey = "sidebarScreenOrder"
+    static let screensHiddenKey = "sidebarScreensHidden"
+    private static func savedScreenOrder() -> ScreenOrder {
+        let env = ProcessInfo.processInfo.environment
+        let defaults = UserDefaults.standard
+        let usual = Screen.movable.map(\.rawValue)
+        // A saved order fits new screens in beside their neighbours; a test copy's list goes first, the rest after it.
+        let order = isTestCopy ? env["FINANCES_SCREEN_ORDER"].map { ScreenOrder.leading(ScreenOrder.ids($0), usual: usual) }
+            : defaults.stringArray(forKey: screenOrderKey)
+        let hidden = isTestCopy ? env["FINANCES_SCREENS_HIDDEN"].map(ScreenOrder.ids) : defaults.stringArray(forKey: screensHiddenKey)
+        return ScreenOrder(usual: usual, saved: order ?? [], hidden: hidden ?? [])
+    }
+    /// The sidebar's screens above Settings, in order.
+    var sidebarScreens: [Screen] { screenOrder.shown.compactMap(Screen.init(rawValue:)) }
+    /// The View menu's screens: the sidebar's, then the hidden ones.
+    var menuScreens: [Screen] { screenOrder.menu.compactMap(Screen.init(rawValue:)) }
+    /// Brings back the sidebar's usual order and every hidden screen (Settings › Sidebar).
+    func resetSidebar() { screenOrder.reset() }
+    /// Nothing in the sidebar moved or hidden, so there's nothing to reset.
+    var sidebarIsUsual: Bool { screenOrder.isUsual }
     /// The menu bar item is up: the setting, or for a test copy only FINANCES_MENU_BAR=1; never while the data file
     /// is refused or being set up, when there's no figure to show.
     var menuBarShown: Bool { Store.menuBarWanted(showsMenuBar) && !screensAway }
@@ -1045,6 +1075,28 @@ final class Store {
         open(.recurring, rule: r.id)
     }
     var mainAccount: Account? { data.accounts.first { $0.kind == .chequing } }
+
+    /// Moves an account within its sidebar group, by drag or by Move up and Move down, with Undo.
+    func moveAccount(_ id: UUID, toIndexInGroup index: Int) {
+        moveAccount(id) { $0.moveAccount(id, toIndexInGroup: index) }
+    }
+
+    func moveAccount(_ id: UUID, _ move: AccountMove) {
+        moveAccount(id) { $0.moveAccount(id, move) }
+    }
+
+    private func moveAccount(_ id: UUID, by change: (inout AppData) -> Bool) {
+        guard let account = data.account(id) else { return }
+        let before = data
+        var copy = data
+        guard change(&copy) else { return }
+        let mainBefore = mainAccount?.id
+        data = copy
+        // The first chequing account is the one Overview follows, so a move that changes it says so.
+        let main = mainAccount.flatMap { $0.id == mainBefore ? nil : $0 }
+        notify("Moved \(account.name) in \(AccountGroup(account.kind).title)."
+               + (main.map { " Overview now follows \($0.name), your first chequing account." } ?? ""), undoingTo: before)
+    }
 
     /// An account's balance today: the forecast's at the end of today (`AppData.balanceToday`).
     func freshness(of id: UUID) -> AccountFreshness? { freshness.first { $0.accountID == id } }
