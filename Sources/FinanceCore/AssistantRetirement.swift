@@ -6,7 +6,7 @@ import Foundation
 extension AssistantTools {
     nonisolated(unsafe) static let retirementTool: [String: Any] = [
         "name": "get_retirement",
-        "description": "The retirement plan as the app's Retirement screen shows it, to review it or to answer \"will we have enough to retire?\": whether the money lasts to the age the plan runs to, counting every account, with the chosen returns and with conservative and optimistic ones; what the plan is based on (age, when work ends, CPP and OAS start ages and amounts, workplace pensions and other retirement income, the accounts saved for retirement and what each would hold on the day work ends, the everyday account, selling the home, a partner); and each year from now to the end of the plan: what's spent, what comes in (pay, CPP, OAS, pensions, seniors' benefits), tax, what's taken from savings and from which accounts, and all the money left. Amounts are in today's dollars. \(needsSwitch)",
+        "description": "The retirement plan as the app's Retirement screen shows it, to review it or to answer \"will we have enough to retire?\": whether the money lasts to the age the plan runs to, counting every account, with the chosen returns and with conservative and optimistic ones; what the plan is based on (age, when work ends, CPP and OAS start ages and amounts, workplace pensions and other retirement income, the accounts saved for retirement and what each would hold on the day work ends, the everyday account, selling the home, a partner); and each year from now to the end of the plan: what's spent, what comes in (pay, CPP, OAS, pensions, seniors' benefits), tax, what's taken from savings and from which accounts, and all the money left. Amounts are in today's dollars, except the few the answer's notes name as scheduled. \(needsSwitch)",
         "inputSchema": ["type": "object", "properties": [String: Any]()],
         "annotations": ["readOnlyHint": true]
     ]
@@ -129,7 +129,7 @@ extension AppData {
         }
         if !checks.isEmpty { out["toCheck"] = checks }
         out["notes"] = [
-            "Amounts are in today's dollars, at \(String(format: "%g", plan.inflation * 100))% inflation a year, so a figure decades out means what it would buy now.",
+            "Amounts are in today's dollars, at \(String(format: "%g", plan.inflation * 100))% inflation a year, so a figure decades out means what it would buy now. Except, as scheduled in the dollars of their own day: each account's goingInUntilRetired, takenOutUntilRetired, growthUntilRetired and atRetirementAsScheduled, and the home sale's price, sellingCosts, mortgageLeft and proceeds (proceedsInTodaysDollars is that in today's dollars).",
             "`onTrack` counts every account, retirement savings and everyday ones; `leftAtEnd` is all the money at the start of the last year planned to. `otherRates` is the same plan with the other returns.",
             "Each year: `comesIn` is before tax (pay, CPP, OAS, pensions and seniors' benefits, which aren't taxed); `fromSavings` is what's taken from savings before tax; `allMoney` is at the start of the year.",
             "It's the app's forecast, an estimate rather than advice: the person changes the plan on Financy's Retirement screen."

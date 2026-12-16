@@ -177,7 +177,8 @@ changed (`AssistantActivity`), never amounts or names.
   chosen returns and the other two (`onTrack`), what the plan is based on (age, when work ends, CPP, OAS, pensions,
   the accounts saved for retirement, the everyday account, selling the home, a partner) and each year to the end of
   the plan: spending, what comes in, tax, what's taken from savings and from which accounts, and all the money left.
-  In today's dollars. No plan yet: it says so.
+  In today's dollars, except what goes in and out of each account until work ends, what each holds then as
+  scheduled, and the home sale's price, costs and proceeds, which are as scheduled. No plan yet: it says so.
 
 They answer from the app's own forecast (`AssistantForecast`), so the figures are the ones on screen. Each
 movement in `get_calendar` has an `id`, which the tools below take.
