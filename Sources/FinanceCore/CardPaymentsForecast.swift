@@ -3,7 +3,7 @@ import Foundation
 extension CardPayments {
     /// Every card's payments in a forecast through `through`, each by its habit, from the items already in it and today's
     /// balances (`start`). A card paid from another card sees that card's payments too. One the paying account's balance
-    /// already counts goes in `inBalance` instead, and onto the card's balance today unless its own balance counts it too.
+    /// already counts goes in `inBalance` instead and, by today, onto the card's balance today unless its own balance counts it.
     static func forecast(_ data: AppData, items: [ProjectedItem], start: inout [UUID: Cents], accounts: [UUID: Account],
                          skips: Settlements, today: Day, calendar cal: BusinessCalendar, through: Day,
                          stops: (from: Day, rules: Set<UUID>)?, inBalance: inout [ProjectedItem]) -> [ProjectedItem] {
@@ -17,7 +17,7 @@ extension CardPayments {
                 .filter { p in
                     guard let day = counted(p, by: accounts[p.accountID], moved: p.cardSlot.flatMap(moved.day(in:)), today: today,
                                             inBalance: &inBalance) else { return true }
-                    if !card.balanceCounts(day) { start[card.id, default: card.balance] -= p.amount }
+                    if day <= today && !card.balanceCounts(day) { start[card.id, default: card.balance] -= p.amount }
                     return false
                 }
             all += paid
