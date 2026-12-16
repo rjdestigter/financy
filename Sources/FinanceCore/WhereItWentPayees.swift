@@ -1,0 +1,55 @@
+import Foundation
+
+// Where it went by payee: the same money out as the categories, one row for each payee. Payees are named the way the
+// app names them elsewhere, so two bank spellings of one shop land in one row.
+
+extension AppData {
+    /// The name a transaction's payee is counted under: the name it was given (by hand or by a rule on import), else
+    /// the name a payee rule gives its bank words now, else the bank's words without their codes (`RegularItems`).
+    public func spendingPayee(of t: Transaction) -> String {
+        let words = bankWords(of: t) ?? t.payee
+        if PayeeRule.wholeText(words) != PayeeRule.wholeText(t.payee) || t.isManual { return Self.payeeOrNone(t.payee) }
+        if let name = payeeRules.first(where: { $0.matches(words, accountID: t.accountID) })?.renameTo { return Self.payeeOrNone(name) }
+        return Self.payeeOrNone(RegularItems.itemName(t.payee))
+    }
+
+    /// What a payee row is called when a transaction has no payee.
+    public static let noPayee = "No payee"
+
+    private static func payeeOrNone(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? noPayee : trimmed
+    }
+
+    /// The key payee rows are grouped by: the name, ignoring case and spacing.
+    public static func payeeKey(_ name: String) -> String { PayeeRule.wholeText(name) }
+}
+
+extension WhereItWent {
+    /// One row for each payee on one side, for this period and the one it's set against, largest first. Each row adds up
+    /// the same parts the category rows do, so the rows add up to Money out (or in).
+    public func payees(_ data: AppData, moneyIn: Bool) -> [Row] {
+        let income = Self.incomeIDs(data)
+        let sign: Cents = moneyIn ? 1 : -1
+        var names: [String: (name: String, date: Day)] = [:]
+        func sums(_ p: SpendingPeriod) -> [String: Cents] {
+            var s: [String: Cents] = [:]
+            for (t, parts) in Self.counted(data, p) {
+                let side = parts.filter { Self.isMoneyIn($0.categoryID, $0.amount, income: income) == moneyIn }
+                guard side.contains(where: { $0.amount != 0 }) else { continue }
+                let name = data.spendingPayee(of: t), key = AppData.payeeKey(name)
+                s[key, default: 0] += sign * side.reduce(0) { $0 + $1.amount }
+                // The newest spelling names the row.
+                if names[key].map({ t.date > $0.date }) ?? true { names[key] = (name, t.date) }
+            }
+            return s
+        }
+        let now = sums(period), then = compared.map(sums)
+        let keys = Set(now.keys).union(then.map { Array($0.keys) } ?? [])
+        return keys.map { key in
+            Row(id: "payee|\(key)", name: names[key]?.name ?? key, categoryIDs: [], amount: now[key] ?? 0,
+                compared: then.map { $0[key] ?? 0 }, children: [], payeeKey: key)
+        }
+        .sorted(by: Self.largestFirst)
+    }
+}
