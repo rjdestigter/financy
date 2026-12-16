@@ -178,6 +178,14 @@ final class Store {
     var entry: EntryDraft?
     /// What's typed in the search for a transaction (⌘F) while it's open; nil when it's closed.
     var findQuery: String?
+    /// A sheet is up over the window, which the search would open underneath, out of reach.
+    var sheetUp: Bool { entry != nil || moving != nil || balanceFor != nil || downloadPageFor != nil }
+
+    /// Opens the search for a transaction, unless the window has a sheet up (also one a screen opened itself).
+    func openFind() {
+        guard !screensAway, !sheetUp, NSApp.keyWindow?.attachedSheet == nil else { return }
+        findQuery = findQuery ?? ""
+    }
     /// The scheduled payment being moved to another day, when its sheet is open.
     var moving: ProjectedItem?
     /// The balance sheet, when open.

@@ -56,9 +56,9 @@ struct FinancyApp: App {
                 .disabled(store.screensAway)
             }
             CommandGroup(before: .textEditing) {
-                Button("Find a Transaction…") { store.findQuery = store.findQuery ?? "" }
+                Button("Find a Transaction…") { store.openFind() }
                     .keyboardShortcut("f", modifiers: [.command])
-                    .disabled(store.screensAway)
+                    .disabled(store.screensAway || store.sheetUp)
                 Divider()
             }
             CommandGroup(before: .sidebar) {
