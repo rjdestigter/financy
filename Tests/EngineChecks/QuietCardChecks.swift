@@ -2,7 +2,7 @@ import Foundation
 import FinanceCore
 
 /// A card that's hardly used isn't out of date (#452): at $0 with nothing scheduled on it, an older statement can't
-/// change the forecast. Made-up households only.
+/// change the forecast. And a file of rows already imported still brings a newer balance day. Made-up households only.
 struct QuietCardChecks {
     let today = Day(2026, 12, 7)
     /// 60 days before `today`.
@@ -92,6 +92,56 @@ struct QuietCardChecks {
         expect(of(d, card, on: Day(2026, 11, 16))?.isQuiet == true && of(d, card, on: Day(2026, 11, 16))?.isLate == false)
     }
 
+    /// The card's statement downloaded again after a quiet month: every row is one already imported, and the balance
+    /// is as of today. The balance day moves, so the card is up to date. The same file again changes nothing.
+    func reExportMovesBalanceDay() {
+        let (base, _, card) = household(owing: 2_500)
+        var d = base
+        d.transactions.removeAll { $0.accountID == card.id }
+        func file(balanceDate: Day) -> [ParsedRow] {
+            var r = ParsedRow(accountText: "card-0", date: lastRow, description: "Made-up row 2", amount: -2_500, index: 0)
+            r.externalID = "ofx|card-0|made-up-2"
+            r.balance = -2_500
+            r.balanceDate = balanceDate
+            return [r]
+        }
+        Importer.apply(file(balanceDate: lastRow), fileName: "made-up.ofx", to: &d, today: lastRow)
+        expect(of(d, card)?.isLate == true)
+        let setAt = d.account(card.id)?.balanceSetAt
+
+        // The same file again: no new row, no balance change, and the import doesn't count for the account.
+        var again = d
+        let same = Importer.apply(file(balanceDate: lastRow), fileName: "made-up.ofx", to: &again, today: today).record
+        expect(same.added == 0 && same.duplicates == 1 && same.accountIDs == [], "\(same)")
+        expect(again.account(card.id)?.balanceSetAt == setAt && again.account(card.id)?.balanceDate == lastRow)
+
+        // Downloaded today: the statement's balance is as of Dec 6, so the card is through Dec 6 and not late.
+        var later = d
+        let r = Importer.apply(file(balanceDate: Day(2026, 12, 6)), fileName: "made-up.ofx", to: &later, today: today).record
+        expect(r.added == 0 && r.accountIDs == [card.id], "\(r)")
+        expect(of(later, card)?.through == Day(2026, 12, 6) && of(later, card)?.isLate == false, "\(String(describing: of(later, card)))")
+        expect(later.account(card.id)?.balance == -2_500)
+    }
+
+    /// A typed-in charge dated before the balance day keeps counting when the same old file is imported again.
+    func typedInSurvivesSameFile() {
+        let (base, _, card) = household(owing: 2_500)
+        var d = base
+        d.transactions.removeAll { $0.accountID == card.id }
+        var row = ParsedRow(accountText: "card-0", date: lastRow, description: "Made-up row 2", amount: -2_500, index: 0)
+        row.externalID = "ofx|card-0|made-up-2"
+        row.balance = -2_500
+        Importer.apply([row], fileName: "made-up.ofx", to: &d, today: lastRow)
+        d.accounts[1].balanceSetAt = Day(2026, 10, 9).date
+        var t = Transaction(accountID: card.id, date: Day(2026, 10, 7), payee: "Typed in", amount: -1_000)
+        t.recordedAt = Day(2026, 10, 10).date
+        d.transactions.append(t)
+        let before = ProjectionEngine.currentBalance(d.account(card.id)!, d.transactions, today: today)
+        expect(before == -3_500, "\(before)")
+        Importer.apply([row], fileName: "made-up.ofx", to: &d, today: today)
+        expect(ProjectionEngine.currentBalance(d.account(card.id)!, d.transactions, today: today) == before)
+    }
+
     /// The demo household on every third day for a year, as it is and with its pay-as-you-go card paid off and left
     /// unused: late or quiet exactly when older than the cycle plus its leeway, never both; a quiet account is a card at
     /// $0 with nothing scheduled on it; the headline never names a quiet one.
@@ -125,6 +175,33 @@ struct QuietCardChecks {
         }
         expect(quietDays > 0, "the unused card was never quiet")
     }
+
+    /// The demo household given the same made-up file twice: the second time leaves every balance and entry, and the
+    /// total, as they were.
+    func sameFileAgainMovesNothing() {
+        let start = AppStates.today
+        let base = Demo.make(today: start)
+        // A made-up file for every account with an import key, imported once, then again.
+        let rows = base.accounts.enumerated().compactMap { i, a -> ParsedRow? in
+            guard let key = a.importKey, a.wealthsimpleID == nil else { return nil }
+            var r = ParsedRow(accountText: key, date: start.adding(days: -1), description: "Made-up row \(i)", amount: -1_234, index: i)
+            r.externalID = "made-up|\(i)"
+            r.balance = a.balance - 1_234
+            r.balanceDate = start
+            return r
+        }
+        expect(!rows.isEmpty)
+        var once = base
+        Importer.apply(rows, fileName: "made-up.ofx", to: &once, today: start)
+        var again = once
+        Importer.apply(rows, fileName: "made-up.ofx", to: &again, today: start)
+        let total = { (d: AppData) in d.accounts.reduce(Cents(0)) { $0 + ProjectionEngine.currentBalance($1, d.transactions, today: start) } }
+        expect(again.accounts == once.accounts, "\(zip(again.accounts, once.accounts).filter { $0 != $1 })")
+        // Pay and mortgage lines are made again on every import, with new ids; the entries themselves stay.
+        let entries = { (d: AppData) in d.transactions.map { "\($0.id)|\($0.date)|\($0.amount)|\($0.accountID)" } }
+        expect(entries(again) == entries(once), "the same file again changed an entry")
+        expect(total(again) == total(once))
+    }
 }
 
 extension QuietCardChecks: CheckList {
@@ -132,6 +209,9 @@ extension QuietCardChecks: CheckList {
         [
             ("example", { QuietCardChecks().example() }),
             ("invariant", { QuietCardChecks().invariant() }),
+            ("reExportMovesBalanceDay", { QuietCardChecks().reExportMovesBalanceDay() }),
+            ("typedInSurvivesSameFile", { QuietCardChecks().typedInSurvivesSameFile() }),
+            ("sameFileAgainMovesNothing", { QuietCardChecks().sameFileAgainMovesNothing() }),
         ]
     }
 }

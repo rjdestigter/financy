@@ -264,6 +264,8 @@ public enum Importer {
         let oldest = min(today.year - 3, rows.map(\.date.year).min() ?? today.year)
         let cal = BusinessCalendar(years: (oldest - 1)...(max(today.year, rows.map(\.date.year).max() ?? today.year) + 1), settings: data.settings)
         var touched = Set<UUID>()
+        // Accounts whose rows in the file were all imported before: only a later balance than theirs is taken.
+        var onlyKnown = Set<UUID>()
         var newTx: [Transaction] = []
 
         let owners = owners(of: rows, among: data.accounts)
@@ -272,7 +274,8 @@ public enum Importer {
         for row in rows.sorted(by: { ($0.date, -$0.index) < ($1.date, -$1.index) }) {
             guard let id = row.accountID ?? owners[row.accountText], let acct = data.account(id) else { unknown.insert(row.accountText); continue }
             switch known.look(up: row, in: acct.id) {
-            case .imported: record.duplicates += 1
+            // A file of rows already imported still gives the account a balance, if it's a newer one than it has.
+            case .imported: record.duplicates += 1; onlyKnown.insert(acct.id)
             // The file's balance still counts for the account, even when all its rows were read already.
             case .read: record.duplicates += 1; touched.insert(acct.id)
             case .new(let mark): fresh.append((row, acct, mark))
@@ -354,8 +357,9 @@ public enum Importer {
         let receipts = data.matchWaitingReceipts()
         if receipts > 0 { record.receiptsMatched = receipts }
 
+        onlyKnown.subtract(touched)
         // Bank-reported balances win: the newest row (first in file order on its day) is the balance now.
-        for id in touched {
+        for id in touched.union(onlyKnown) {
             guard let idx = data.accounts.firstIndex(where: { $0.id == id }) else { continue }
             let withBal = rows.filter { r in
                 guard r.balance != nil else { return false }
@@ -368,7 +372,11 @@ public enum Importer {
             let waiting = data.accounts[idx].waitingForBalance == true && data.accounts[idx].balanceSetAt == nil
             // The mortgage's account goes by the day its balance was known, which can be after the day it's held as of.
             let known = data.mortgage.flatMap { $0.accountID == id ? data.mortgageBalanceKnown($0) : nil }
-            if asOf >= max(data.accounts[idx].balanceDate, known ?? data.accounts[idx].balanceDate) || waiting {
+            let since = max(data.accounts[idx].balanceDate, known ?? data.accounts[idx].balanceDate)
+            // Rows all imported before, as of the day it already has: the same file again, which changes nothing.
+            if onlyKnown.contains(id) && asOf <= since && !waiting { continue }
+            if asOf >= since || waiting {
+                if onlyKnown.contains(id) { touched.insert(id) }
                 data.accounts[idx].balance = b
                 data.accounts[idx].balanceDate = asOf
                 data.accounts[idx].balanceSetAt = Date()
