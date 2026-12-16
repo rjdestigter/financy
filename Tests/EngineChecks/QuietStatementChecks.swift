@@ -37,6 +37,11 @@ struct QuietStatementChecks {
         return (data, card.id)
     }
 
+    /// Several statements in one file.
+    func oneFile(_ statements: String...) -> String {
+        "<OFX>" + statements.map { $0.components(separatedBy: "<OFX>")[1].replacingOccurrences(of: "</OFX>", with: "") }.joined() + "</OFX>"
+    }
+
     func entries(_ d: AppData) -> [String] { d.transactions.map { "\($0.id)|\($0.accountID)|\($0.date)|\($0.amount)" } }
 
     /// Dropped on the window: no row is added, and the card's balance is $0 as of Dec 6, so it's up to date.
@@ -68,6 +73,12 @@ struct QuietStatementChecks {
             copy.imports = once.imports
             expect(copy == once, "\(older) replaced the newer balance")
         }
+        // Beside a statement with a new row for the card, a quiet one on the card's own balance day still doesn't
+        // replace that day's balance. The row goes in.
+        var beside = once
+        let row = cardOFX(rows: [("20261115", "-8.00", "MADE-UP KIOSK")], balance: nil)
+        let taken = try? beside.importStatement(oneFile(row, cardOFX(balance: ("-50.00", "20261206"))), fileName: "beside.ofx", today: today)
+        expect(taken?.outcome.record.added == 1 && beside.accounts == once.accounts, "\(String(describing: taken))")
     }
 
     /// From the Downloads folder it goes in once, for its balance alone; the same file again is left alone.
@@ -142,8 +153,7 @@ struct QuietStatementChecks {
         <LEDGERBAL><BALAMT>2450.00<DTASOF>20261205</LEDGERBAL>
         </STMTRS></STMTTRNRS></BANKMSGSRSV1>
         """
-        let card4510 = cardOFX().components(separatedBy: "<OFX>")[1].replacingOccurrences(of: "</OFX>", with: "")
-        guard let taken = try? d.importStatement(chequing + card4510 + "</OFX>", fileName: "both.ofx", today: today) else {
+        guard let taken = try? d.importStatement(chequing + oneFile(cardOFX()).dropFirst(5), fileName: "both.ofx", today: today) else {
             return expect(false, "refused")
         }
         expect(taken.outcome.record.added == 1 && Set(taken.into) == ["Chequing", "Made-up Visa"], "\(taken)")

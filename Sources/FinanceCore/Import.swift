@@ -381,8 +381,9 @@ public enum Importer {
             // The mortgage's account goes by the day its balance was known, which can be after the day it's held as of.
             let known = data.mortgage.flatMap { $0.accountID == id ? data.mortgageBalanceKnown($0) : nil }
             let since = max(data.accounts[idx].balanceDate, known ?? data.accounts[idx].balanceDate)
-            // Rows all imported before, as of the day it already has: the same file again, which changes nothing.
-            if onlyKnown.contains(id) && asOf <= since && !waiting { continue }
+            // Rows all imported before, or a balance with no rows, as of the day it already has: the same file
+            // again, which changes nothing.
+            if onlyKnown.contains(id) || newest.balanceOnly, asOf <= since, !waiting { continue }
             if asOf >= since || waiting {
                 if onlyKnown.contains(id) { touched.insert(id) }
                 if asOf > data.accounts[idx].balanceDate { laterBalances.insert(id) }
