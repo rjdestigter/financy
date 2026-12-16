@@ -6,19 +6,26 @@ import Foundation
 extension AppData {
     /// The name a transaction's payee is counted under: the name it was given (by hand or by a rule on import), else
     /// the name a payee rule gives its bank words now, else the bank's words without their codes (`RegularItems`).
+    /// When an older import's bank words are unknown, its payee may be a given name, so only a joined code comes off.
     public func spendingPayee(of t: Transaction) -> String {
-        let words = bankWords(of: t) ?? t.payee
-        if PayeeRule.wholeText(words) != PayeeRule.wholeText(t.payee) || t.isManual { return Self.payeeOrNone(t.payee) }
+        if t.isManual { return Self.payeeOrNone(t.payee) }
+        guard let words = bankWords(of: t) else {
+            return Self.payeeOrNone(RegularItems.tokens(t.payee).kept.joined(separator: " "), else: t.payee)
+        }
+        if PayeeRule.wholeText(words) != PayeeRule.wholeText(t.payee) { return Self.payeeOrNone(t.payee) }
         if let name = payeeRules.first(where: { $0.matches(words, accountID: t.accountID) })?.renameTo { return Self.payeeOrNone(name) }
-        return Self.payeeOrNone(RegularItems.itemName(t.payee))
+        return Self.payeeOrNone(RegularItems.itemName(t.payee), else: t.payee)
     }
 
     /// What a payee row is called when a transaction has no payee.
     public static let noPayee = "No payee"
 
-    private static func payeeOrNone(_ name: String) -> String {
+    /// The name, or `fallback` when cleaning it left no letters ("1800FLOWERS"), or `noPayee` when there's neither.
+    private static func payeeOrNone(_ name: String, else fallback: String? = nil) -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? noPayee : trimmed
+        if trimmed.contains(where: \.isLetter) { return trimmed }
+        let other = fallback?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return !other.isEmpty ? other : trimmed.isEmpty ? noPayee : trimmed
     }
 
     /// The key payee rows are grouped by: the name, ignoring case and spacing.
