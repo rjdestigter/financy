@@ -194,35 +194,30 @@ struct Sidebar: View {
 
     var body: some View {
         // A List hosts the custom rows: it lines up under the toolbar the way a native sidebar does,
-        // which a plain ScrollView in this column doesn't.
+        // which a plain ScrollView in this column doesn't. Each screen, account and heading is a List row of its own,
+        // because a List row owns the right-click menu and the drag: one row holding them all gave every row the first menu.
         List {
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(store.sidebarScreens) { s in
-                    NavRow(icon: s.icon, title: s.title, active: isActive(s)) { store.open(s) }
-                        .draggable(s.rawValue)
-                        .dropDestination(for: String.self) { ids, _ in
-                            guard let id = ids.first, id != s.rawValue, Screen(rawValue: id).map(Screen.movable.contains) == true
-                            else { return false }
-                            withAnimation { store.screenOrder.move(id, onto: s.rawValue) }
-                            return true
-                        }
-                        .contextMenu { ScreenMenu(screen: s) }
-                }
-                NavRow(icon: Screen.settings.icon, title: Screen.settings.title, active: isActive(.settings)) {
-                    store.open(.settings)
-                }
-                AccountGroups().padding(.top, 22)
+            ForEach(Array(store.sidebarScreens.enumerated()), id: \.element) { index, s in
+                ScreenRow(screen: s, active: isActive(s)).sidebarRow(top: index == 0 ? 0 : Self.rowGap)
             }
-            .padding(.bottom, 20)
-            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            NavRow(icon: Screen.settings.icon, title: Screen.settings.title, active: isActive(.settings)) {
+                store.open(.settings)
+            }
+            .sidebarRow(top: Self.rowGap)
+            AccountGroups(top: Self.rowGap + Self.accountsGap)
+            Color.clear.frame(height: Self.bottomGap).accessibilityHidden(true).sidebarRow()
         }
+        .environment(\.defaultMinListRowHeight, 0)
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
         .scrollIndicators(.never)
         .background(Palette.side.ignoresSafeArea())
     }
+
+    /// The space between screen rows, above the account groups, and under the last row, in points.
+    static let rowGap: CGFloat = 2
+    static let accountsGap: CGFloat = 22
+    static let bottomGap: CGFloat = 20
 
     func isActive(_ s: Screen) -> Bool {
         // The privacy page is part of Settings.
@@ -231,6 +226,48 @@ struct Sidebar: View {
         // When Cash flow shows an account other than the main one, the account row is the active one.
         if s == .cashFlow, let a = store.cashFlowAccount, a != store.mainAccount?.id { return false }
         return true
+    }
+}
+
+extension View {
+    /// Clicking the row runs `action`, as a button would. Not a Button: on macOS a Button keeps the mouse-down to itself,
+    /// so a drag on the row never starts. VoiceOver still reads and presses it as a button.
+    func sidebarClick(_ action: @escaping () -> Void) -> some View {
+        onTapGesture(perform: action)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, action)
+    }
+
+    /// One row of the sidebar's List, `top` points below the row above: no inset, background or separator of the List's own.
+    func sidebarRow(top: CGFloat = 0) -> some View {
+        padding(.top, top)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+}
+
+/// A screen's sidebar row: click opens it, drag it onto another screen or use its menu to move it.
+struct ScreenRow: View {
+    @Environment(Store.self) private var store
+    var screen: Screen
+    var active: Bool
+    private let targetedState = State<Bool>(initialValue: false)
+    private var targeted: Bool { get { targetedState.wrappedValue } nonmutating set { targetedState.wrappedValue = newValue } }
+
+    var body: some View {
+        NavRow(icon: screen.icon, title: screen.title, active: active, targeted: targeted) { store.open(screen) }
+            .draggable(screen.rawValue)
+            .dropDestination(for: String.self) { ids, _ in
+                guard let id = ids.first, id != screen.rawValue, Screen(rawValue: id).map(Screen.movable.contains) == true
+                else { return false }
+                withAnimation { store.screenOrder.move(id, onto: screen.rawValue) }
+                return true
+            } isTargeted: { targeted = $0 }
+            .contextMenu { ScreenMenu(screen: screen) }
+            .accessibilityAction(named: "Move up") { withAnimation { store.screenOrder.move(screen.rawValue, by: -1) } }
+            .accessibilityAction(named: "Move down") { withAnimation { store.screenOrder.move(screen.rawValue, by: 1) } }
     }
 }
 
@@ -255,29 +292,29 @@ struct NavRow: View {
     var icon: String
     var title: String
     var active: Bool
+    /// A dragged screen is over this row and would land here.
+    var targeted = false
     var action: () -> Void
     private let hoveringState = State<Bool>(initialValue: false)
     private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 9) {
-                Image(systemName: icon)
-                    .font(.system(size: 13.5, weight: .regular))
-                    .foregroundStyle(active ? Palette.acc : Palette.mute)
-                    .frame(width: 20)
-                Text(title)
-                    .font(active ? Typo.bodySemibold : Typo.body)
-                    .foregroundStyle(Palette.ink)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: Metrics.radius)
-                .fill(active ? Palette.accSoft : hovering ? Palette.hover : .clear))
-            .contentShape(Rectangle())
+        HStack(spacing: 9) {
+            Image(systemName: icon)
+                .font(.system(size: 13.5, weight: .regular))
+                .foregroundStyle(active ? Palette.acc : Palette.mute)
+                .frame(width: 20)
+            Text(title)
+                .font(active ? Typo.bodySemibold : Typo.body)
+                .foregroundStyle(Palette.ink)
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 8)
+        .frame(height: 30)
+        .background(RoundedRectangle(cornerRadius: Metrics.radius)
+            .fill(active || targeted ? Palette.accSoft : hovering ? Palette.hover : .clear))
+        .contentShape(Rectangle())
+        .sidebarClick(action)
         .onHover { hovering = $0 }
         .accessibilityAddTraits(active ? .isSelected : [])
     }
@@ -285,28 +322,30 @@ struct NavRow: View {
 
 /// Accounts grouped as cash, investments, assets, cards and loans, each with a total. Cards and loans show what's owed.
 /// The person arranges the groups (`Store.groupLayout`): drag a heading or use its menu to move a group, click it to fold.
+/// Each heading and account is a row of the sidebar's List, so each owns its menu and drag.
 struct AccountGroups: View {
     @Environment(Store.self) private var store
+    /// The space above the first heading, in points.
+    var top: CGFloat
+    /// The space between one group and the next heading, under a heading, and between accounts, in points.
+    static let groupGap: CGFloat = 18
+    static let headingGap: CGFloat = 6
+    static let accountGap: CGFloat = 1
 
     var body: some View {
         let layout = store.groupLayout
         let shown = Set(AccountGroup.allCases.filter { !store.data.accounts(in: $0).isEmpty })
-        VStack(alignment: .leading, spacing: 18) {
-            ForEach(layout.order.filter(shown.contains), id: \.self) { g in
-                let accounts = store.data.accounts(in: g)
-                let total = accounts.reduce(0) { $0 + store.currentBalance($1) }
-                VStack(alignment: .leading, spacing: 1) {
-                    GroupHeading(group: g, total: g.isOwed ? -total : total, shown: shown)
-                        .padding(.bottom, layout.isFolded(g) ? 0 : 5)
-                    if !layout.isFolded(g) {
-                        ForEach(Array(accounts.enumerated()), id: \.element.id) { index, a in
-                            AccountRow(account: a, owed: g.isOwed, active: isActive(a)) {
-                                store.open(a.kind == .mortgage ? .mortgage : .cashFlow, account: a.id)
-                            }
-                            .onDrag { AccountDrag.provider(a.id) }
-                            .onDrop(of: [AccountDrag.type], delegate: AccountDrop(store: store, target: a, index: index))
-                        }
+        ForEach(Array(layout.order.filter(shown.contains).enumerated()), id: \.element) { groupIndex, g in
+            let accounts = store.data.accounts(in: g)
+            let total = accounts.reduce(0) { $0 + store.currentBalance($1) }
+            GroupHeading(group: g, total: g.isOwed ? -total : total, shown: shown)
+                .sidebarRow(top: groupIndex == 0 ? top : Self.groupGap)
+            if !layout.isFolded(g) {
+                ForEach(Array(accounts.enumerated()), id: \.element.id) { index, a in
+                    AccountRow(account: a, owed: g.isOwed, active: isActive(a), index: index) {
+                        store.open(a.kind == .mortgage ? .mortgage : .cashFlow, account: a.id)
                     }
+                    .sidebarRow(top: index == 0 ? Self.headingGap : Self.accountGap)
                 }
             }
         }
@@ -335,20 +374,18 @@ struct GroupHeading: View {
         let title = group.isOwed ? "\(group.title) owed" : group.title
         let up = store.groupLayout.neighbour(of: group, by: -1, shown: shown)
         let down = store.groupLayout.neighbour(of: group, by: 1, shown: shown)
-        Button { fold() } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 8, weight: .bold)).foregroundStyle(Palette.faint)
-                    .rotationEffect(.degrees(folded ? 0 : 90))
-                    .frame(width: 9)
-                GroupLabel(text: title, trailing: Money.compact(total))
-            }
-            .padding(.horizontal, 8).frame(height: 22)
-            .background(RoundedRectangle(cornerRadius: Metrics.radius)
-                .fill(targeted ? Palette.accSoft : hovering ? Palette.hover : .clear))
-            .contentShape(Rectangle())
+        HStack(spacing: 5) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 8, weight: .bold)).foregroundStyle(Palette.faint)
+                .rotationEffect(.degrees(folded ? 0 : 90))
+                .frame(width: 9)
+            GroupLabel(text: title, trailing: Money.compact(total))
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 8).frame(height: 22)
+        .background(RoundedRectangle(cornerRadius: Metrics.radius)
+            .fill(targeted ? Palette.accSoft : hovering ? Palette.hover : .clear))
+        .contentShape(Rectangle())
+        .sidebarClick { fold() }
         .onHover { hovering = $0 }
         .draggable(group.dragID)
         .dropDestination(for: String.self) { items, _ in
@@ -383,28 +420,32 @@ struct AccountRow: View {
     var account: Account
     var owed: Bool
     var active: Bool
+    /// The row's place in its group, where an account dropped on it goes.
+    var index: Int
     var action: () -> Void
     private let hoveringState = State<Bool>(initialValue: false)
     private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
+    private let targetedState = State<Bool>(initialValue: false)
+    private var targeted: Bool { get { targetedState.wrappedValue } nonmutating set { targetedState.wrappedValue = newValue } }
 
     var body: some View {
         let bal = store.currentBalance(account)
         let fresh = store.freshness(of: account.id)
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Text(account.name).font(active ? Typo.bodySemibold : Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
-                Spacer(minLength: 8)
-                if fresh?.isLate == true { LateDot() }
-                MoneyText(cents: owed ? -bal : bal, weight: .regular, muted: true, size: 12)
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: Metrics.radius)
-                .fill(active ? Palette.accSoft : hovering ? Palette.hover : .clear))
-            .contentShape(Rectangle())
+        HStack(spacing: 8) {
+            Text(account.name).font(active ? Typo.bodySemibold : Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
+            Spacer(minLength: 8)
+            if fresh?.isLate == true { LateDot() }
+            MoneyText(cents: owed ? -bal : bal, weight: .regular, muted: true, size: 12)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 8)
+        .frame(height: 28)
+        .background(RoundedRectangle(cornerRadius: Metrics.radius)
+            .fill(active || targeted ? Palette.accSoft : hovering ? Palette.hover : .clear))
+        .contentShape(Rectangle())
+        .sidebarClick(action)
         .onHover { hovering = $0 }
+        .onDrag { AccountDrag.provider(account.id) }
+        .onDrop(of: [AccountDrag.type], delegate: AccountDrop(store: store, target: account, index: index) { targeted = $0 })
         .contextMenu {
             Button("Update balance…") { store.balanceFor = BalanceRequest(id: account.id) }
             if account.kind != .mortgage {
@@ -422,6 +463,8 @@ struct AccountRow: View {
         }
         .help((owed ? "\(account.name): \(Money.format(-bal)) owed" : "\(account.name): \(Money.format(bal))")
               + (fresh.map { "\n" + LateDot.help($0, today: store.today) } ?? ""))
+        .accessibilityAction(named: "Move up") { store.moveAccount(account.id, .up) }
+        .accessibilityAction(named: "Move down") { store.moveAccount(account.id, .down) }
     }
 }
 
@@ -445,12 +488,19 @@ struct AccountDrop: DropDelegate {
     let store: Store
     let target: Account
     let index: Int
+    /// Told when a dragged account comes over the row and leaves it, to show where it would land.
+    let targeted: (Bool) -> Void
 
     func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [AccountDrag.type]) }
+
+    func dropEntered(info: DropInfo) { targeted(true) }
+
+    func dropExited(info: DropInfo) { targeted(false) }
 
     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
 
     func performDrop(info: DropInfo) -> Bool {
+        targeted(false)
         guard let provider = info.itemProviders(for: [AccountDrag.type]).first else { return false }
         let group = AccountGroup(target.kind), index = index
         provider.loadDataRepresentation(forTypeIdentifier: AccountDrag.type.identifier) { data, _ in
