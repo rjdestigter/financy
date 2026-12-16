@@ -108,8 +108,9 @@ struct InvestmentsView: View {
 
     @ViewBuilder func performanceSection(_ perf: [InvestmentPerformance], link: WealthsimpleLink, today: Day) -> some View {
         PageSection(title: "By account",
-                    subtitle: "Growth is value less what you put in. Your return counts when you put money in or took it out; Investments is "
-                        + "how the investments themselves did, leaving out what you put in. Both are about the past and don't say what comes next.") {
+                    subtitle: "Growth is value less what you put in. Your return counts when you put money in or took it out; "
+                        + "Investments is how the investments themselves did, leaving out what you put in. "
+                        + "Both are about the past and don't say what comes next.") {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Text("Account").frame(maxWidth: .infinity, alignment: .leading)
