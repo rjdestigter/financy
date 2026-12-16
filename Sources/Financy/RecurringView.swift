@@ -219,8 +219,9 @@ struct RecurringView: View {
         guard let acct = store.mainAccount else { return }
         // A transfer needs somewhere to go: the first other account of yours that holds money.
         let other = store.data.accounts.first { $0.id != acct.id && [.savings, .investment, .chequing].contains($0.kind) }
+        let monthly = Schedule(.monthly(.day(1)), start: store.today)
         var r = RecurringRule(name: transfer ? "New transfer" : "New item", direction: transfer && other != nil ? .transfer : .expense, amount: .fixed(0),
-                              schedule: Schedule(once ? .once(store.today.adding(months: 1)) : .monthly(.day(1)), start: store.today), accountID: acct.id)
+                              schedule: once ? ScheduleForm.oneTime(monthly, on: store.today.adding(months: 1)) : monthly, accountID: acct.id)
         if transfer { r.toAccountID = other?.id }
         store.data.rules.append(r)
         selection = r.id
@@ -620,7 +621,8 @@ struct RuleEditor: View {
                             Button("Use a Fixed Amount") { rule.wrappedValue.asNeeded = nil }
                         }
                     } else {
-                        AmountEditor(amount: rule.amount, history: history.map { abs($0.amount) })
+                        AmountEditor(amount: rule.amount, history: history.map { abs($0.amount) },
+                                     patterns: ScheduleForm.showsAmountPattern(r.schedule, amount: r.amount))
                         if case .fixed = r.amount, !r.isEstimate {
                             Toggle(isOn: Binding(get: { r.amountVaries == true },
                                                  set: { rule.wrappedValue.amountVaries = $0 ? true : nil })) {
@@ -637,7 +639,8 @@ struct RuleEditor: View {
                                 .padding(.top, 8)
                         }
                     }
-                    if store.data.job(forRule: r.id) == nil && r.asNeeded != true && r.wholeBalance != true {
+                    if store.data.job(forRule: r.id) == nil && r.asNeeded != true && r.wholeBalance != true
+                        && ScheduleForm.showsRise(r.schedule, rises: r.rises) {
                         RiseControls(rule: rule).padding(.top, 16)
                     }
                 }
