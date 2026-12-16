@@ -351,7 +351,8 @@ sync, which also reads each account's weekly value and net deposits (`FetchAccou
 (`FetchIdentityPositions`). Period returns ("Your return") are simple Dietz: growth over the period less money moved in or
 out, against the starting value plus half the net flow. The "Investments" column is how the investments did over the last
 12 months leaving out what was put in: each week's return, chained (time-weighted, `InvestmentMath.timeWeighted`), so a
-deposit week is no change and when money went in doesn't sway it. Managed portfolios don't list their holdings through this API, so they appear as one
+deposit week is no change and when money went in sways it far less. It's a weekly estimate: money moved during a week counts as
+if at mid-week, and a week that can't be estimated that way (a loss beyond what was in it) leaves no figure. Managed portfolios don't list their holdings through this API, so they appear as one
 line each, named from the funds whose dividends they paid. TFSA room is entered by hand (from CRA My Account); TFSA
 contributions count money in from outside your TFSAs.
 

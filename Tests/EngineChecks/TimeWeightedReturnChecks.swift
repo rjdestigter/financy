@@ -3,7 +3,8 @@ import FinanceCore
 
 /// How the investments themselves did, leaving out what was put in (`InvestmentMath.timeWeighted`): each week's return
 /// from one weekly point to the next, chained. A week with a deposit and no market move counts as no change, a loss
-/// stays a loss even when a later deposit grows, a missing week is one longer step, and no history gives no figure.
+/// stays a loss even when a later deposit grows, a missing week is one longer step, and no history, or a week the
+/// weekly estimate can't price, gives no figure.
 /// Every week, account and amount is made up.
 struct TimeWeightedReturnChecks {
     func week(_ m: Int, _ d: Int, _ value: Cents, _ put: Cents) -> WSHistoryPoint {
@@ -58,6 +59,23 @@ struct TimeWeightedReturnChecks {
         expect(close(InvestmentMath.timeWeighted(weeks), 0.10), seen(InvestmentMath.timeWeighted(weeks)))
     }
 
+    /// A deposit and a market move in the same week: $1,000.00, $9,000.00 put in, $11,000.00 a week later. The week is
+    /// estimated with the deposit at mid-week: $1,000.00 against $1,000.00 plus half of $9,000.00, 1,000 / 5,500.
+    func depositAndMoveInOneWeek() {
+        let weeks = [week(1, 2, 100_000, 100_000), week(1, 9, 1_100_000, 1_000_000)]
+        expect(close(InvestmentMath.timeWeighted(weeks), 1_000.0 / 5_500.0), seen(InvestmentMath.timeWeighted(weeks)))
+    }
+
+    /// A week the mid-week estimate can't price gives no figure rather than a wrong one: $1,100.00 grows to $3,000.00 and
+    /// is all taken out (no base to grow from), or $10,000.00 goes in and the week ends at $1,000.00 (a loss beyond
+    /// everything in it). A later good week doesn't change that.
+    func aWeekThatCantBeEstimated() {
+        let emptied = [week(1, 2, 100_000, 100_000), week(1, 9, 110_000, 100_000), week(1, 16, 0, -200_000)]
+        expect(InvestmentMath.timeWeighted(emptied) == nil, seen(InvestmentMath.timeWeighted(emptied)))
+        let lost = [week(1, 2, 100_000, 100_000), week(1, 9, 100_000, 1_100_000), week(1, 16, 110_000, 1_100_000)]
+        expect(InvestmentMath.timeWeighted(lost) == nil, seen(InvestmentMath.timeWeighted(lost)))
+    }
+
     /// With no money moved, both returns are the change in value: $1,000.00 → $1,200.00 → $1,080.00 is 8% either way.
     func noMoneyMovedBothAgree() {
         let weeks = [week(1, 2, 100_000, 100_000), week(1, 9, 120_000, 100_000), week(1, 16, 108_000, 100_000)]
@@ -84,6 +102,8 @@ extension TimeWeightedReturnChecks: CheckList {
             ("aGapInTheWeeks", { TimeWeightedReturnChecks().aGapInTheWeeks() }),
             ("noHistoryNoFigure", { TimeWeightedReturnChecks().noHistoryNoFigure() }),
             ("emptiedAccountKeepsItsReturn", { TimeWeightedReturnChecks().emptiedAccountKeepsItsReturn() }),
+            ("depositAndMoveInOneWeek", { TimeWeightedReturnChecks().depositAndMoveInOneWeek() }),
+            ("aWeekThatCantBeEstimated", { TimeWeightedReturnChecks().aWeekThatCantBeEstimated() }),
             ("noMoneyMovedBothAgree", { TimeWeightedReturnChecks().noMoneyMovedBothAgree() }),
             ("allAccountsOverTwelveMonths", { TimeWeightedReturnChecks().allAccountsOverTwelveMonths() }),
         ]

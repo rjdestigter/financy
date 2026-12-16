@@ -114,8 +114,8 @@ public struct PeriodReturn: Hashable, Sendable {
     public var from: Day, to: Day
     public var gain: Cents
     public var rate: Double?
-    /// How the investments themselves did over the same weeks, whatever was put in or taken out and when: each week's
-    /// return, chained (a time-weighted return). Nil when no week had money in it.
+    /// How the investments themselves did over the same weeks, leaving out what was put in or taken out: each week's
+    /// return, chained (a time-weighted return, estimated weekly). Nil when there's no such figure.
     public var timeWeighted: Double?
 }
 
@@ -171,13 +171,15 @@ public enum InvestmentMath {
         return (gain, base > 0 ? Double(gain) / base : nil)
     }
 
-    /// Each step's return from one point to the next, chained, so money put in or taken out doesn't sway the result.
-    /// A step with nothing in it (an empty account) counts as no change; nil when every step was empty.
+    /// Each step's return from one point to the next, chained: a weekly estimate, with money moved during a step counted as
+    /// if at its midpoint. A step with nothing in it at either end counts as no change. Nil when every step was empty, or
+    /// when a step can't be estimated this way (no base to grow from, or a loss beyond everything in it).
     public static func timeWeighted(_ points: [WSHistoryPoint]) -> Double? {
         let ps = points.sorted { $0.date < $1.date }
         var growth = 1.0, any = false
         for (a, b) in zip(ps, ps.dropFirst()) {
-            guard let r = dietz(a, b).rate else { continue }
+            if a.value == 0 && b.value == 0 { continue }
+            guard let r = dietz(a, b).rate, 1 + r >= 0 else { return nil }
             growth *= 1 + r
             any = true
         }
