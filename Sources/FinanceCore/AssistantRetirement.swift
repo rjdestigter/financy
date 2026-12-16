@@ -53,13 +53,13 @@ extension AppData {
             if let s = i.source { o["source"] = s }
             return o
         }
-        let cppFirst = r.years.first { $0.age == plan.cppStartAge }?.cpp
-        let oasFirst = r.years.first { $0.age == plan.oasStartAge }?.oas
-        var cpp: [String: Any] = ["startAge": plan.cppStartAge, "perYearAt65": usd(r.cppAt65),
+        // Each person's own CPP and OAS from their start age; `years` holds the household's together.
+        let mine = retirementBenefits(plan, today: today)
+        let cpp: [String: Any] = ["startAge": plan.cppStartAge, "perYearAt65": usd(r.cppAt65),
+                                  "perYearFromStart": usd(Money.cents(mine.cppFromStart)),
                                   "from": r.cppIsEstimate ? "an estimate from pay" : "the person's CPP statement"]
-        if let c = cppFirst { cpp["perYearFromStart"] = usd(c) }
-        var oas: [String: Any] = ["startAge": plan.oasStartAge, "yearsInCanada": plan.yearsInCanada]
-        if let o = oasFirst { oas["perYearFromStart"] = usd(o) }
+        let oas: [String: Any] = ["startAge": plan.oasStartAge, "yearsInCanada": plan.yearsInCanada,
+                                  "perYearFromStart": usd(Money.cents(mine.oas(plan.oasStartAge)))]
 
         var inputs: [String: Any] = [
             "age": plan.age(on: today), "workEndsAtAge": plan.retireAge, "retiredFrom": plan.retireDay.description,
@@ -96,6 +96,10 @@ extension AppData {
                                     "oasStartAge": p.oasStartAge, "yearsInCanada": p.yearsInCanada,
                                     "pensionsAndOtherIncome": p.pensions.map(income), "pensionSplit": plan.splitPension ?? true]
             if let c = p.cppAt65 { o["cppPerYearAt65"] = usd(c) }
+            if let b = partnerBenefits(plan, today: today) {
+                o["cppPerYearFromStart"] = usd(Money.cents(b.cppFromStart))
+                o["oasPerYearFromStart"] = usd(Money.cents(b.oas(p.oasStartAge)))
+            }
             inputs["partner"] = o
         }
 
