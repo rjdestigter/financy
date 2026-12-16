@@ -104,6 +104,65 @@ struct CardPaymentInBalanceChecks {
         expect(stillOwed?.date == after && stillOwed?.isLate == true && stillOwed?.amount == paid,
                "Dec 18: \(String(describing: stillOwed))")
     }
+
+    /// The card side agrees (#475): with Chequing's balance set on Fri Dec 11, or the day after, the Visa's forecast has the
+    /// $1,798.83 statement paid, as with nothing set: it owes $2,728.20 on Dec 11 and $2,758.48 on Dec 12, not $1,798.83 more.
+    func cardSideCountsIt() {
+        let d = Demo.make(today: written)
+        let chequing = d.everydayAccount!.id
+        let visa = d.accounts.first { $0.name == "Rewards Visa" }!.id
+        for (day, owes) in [(paymentDay, Cents(-272_820)), (paymentDay.adding(days: 1), Cents(-275_848))] {
+            let plain = ProjectionEngine.project(d, today: day)
+            let set = ProjectionEngine.project(PaydayCheckInChecks.balanceSet(d, chequing, on: day), today: day)
+            expect(plain.balance(visa, on: day) == owes && set.balance(visa, on: day) == owes,
+                   "\(day): \(String(describing: plain.balance(visa, on: day))) \(String(describing: set.balance(visa, on: day)))")
+        }
+    }
+
+    /// Setting Chequing's balance to the forecast's own figure on the payment day, or the day after, moves no account's
+    /// forecast from that day on: the payment leaves Chequing once and reaches the Visa once.
+    func countedOnceOnBothSides() {
+        let d = Demo.make(today: written)
+        let chequing = d.everydayAccount!.id
+        for day in [paymentDay, paymentDay.adding(days: 1)] {
+            let before = ProjectionEngine.project(d, today: day)
+            let set = PaydayCheckInChecks.balanceSet(d, chequing, on: day)
+            let after = ProjectionEngine.project(set, today: day)
+            for a in d.accounts {
+                let moved = (0...62).map { day.adding(days: $0) }.filter { after.balance(a.id, on: $0) != before.balance(a.id, on: $0) }
+                expect(moved.isEmpty, "\(day) \(a.name): \(moved.prefix(3))")
+            }
+        }
+    }
+
+    /// A late payment stays late on the card too: on Mon Dec 14, with Chequing's balance as of Dec 13, the Visa still owes
+    /// its statement today and is paid by the late payment, as with no balance set; its balance today doesn't move.
+    func lateStaysOwedOnTheCard() {
+        let d = Demo.make(today: written)
+        let chequing = d.everydayAccount!.id
+        let visa = d.accounts.first { $0.name == "Rewards Visa" }!.id
+        let today = Day(2026, 12, 14)
+        for asOf in [paymentDay.adding(days: 1), Day(2026, 12, 13)] {
+            let set = PaydayCheckInChecks.balanceSet(d, chequing, on: asOf)
+            let p = ProjectionEngine.project(set, today: today), plain = ProjectionEngine.project(d, today: today)
+            let late = visaPayments(p, set).items.first
+            expect(late?.isLate == true && late?.date == today && late?.amount == paid, "\(asOf): \(String(describing: late))")
+            expect(p.balance(visa, on: today) == plain.balance(visa, on: today), "\(asOf): \(String(describing: p.balance(visa, on: today)))")
+        }
+    }
+
+    /// A balance dated ahead of today counts payments still to come, which reach the card on their day, not today: the
+    /// Visa's balance today on Mon Dec 7, with Chequing's as of Jan 20, is what it owes, however far the forecast goes.
+    func aheadLeavesTheCardToday() {
+        var d = Demo.make(today: written)
+        let chequing = d.everydayAccount!.id
+        let visa = d.accounts.first { $0.name == "Rewards Visa" }!
+        let i = d.accounts.firstIndex { $0.id == chequing }!
+        d.accounts[i].balanceDate = Day(2027, 1, 20)
+        let owed = ProjectionEngine.currentBalance(visa, d.transactions, today: written)
+        let today = [1, 2, 3].map { ProjectionEngine.project(d, today: written, months: $0).daily[visa.id]?.first?.balance }
+        expect(today.allSatisfy { $0 == owed }, "\(today) owed \(owed)")
+    }
 }
 
 extension CardPaymentInBalanceChecks: CheckList {
@@ -113,6 +172,10 @@ extension CardPaymentInBalanceChecks: CheckList {
             ("noBalanceOnPaymentDay", { CardPaymentInBalanceChecks().noBalanceOnPaymentDay() }),
             ("lateAndAhead", { CardPaymentInBalanceChecks().lateAndAhead() }),
             ("movedLatePayment", { CardPaymentInBalanceChecks().movedLatePayment() }),
+            ("cardSideCountsIt", { CardPaymentInBalanceChecks().cardSideCountsIt() }),
+            ("countedOnceOnBothSides", { CardPaymentInBalanceChecks().countedOnceOnBothSides() }),
+            ("lateStaysOwedOnTheCard", { CardPaymentInBalanceChecks().lateStaysOwedOnTheCard() }),
+            ("aheadLeavesTheCardToday", { CardPaymentInBalanceChecks().aheadLeavesTheCardToday() }),
         ]
     }
 }
