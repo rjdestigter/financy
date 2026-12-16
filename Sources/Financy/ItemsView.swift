@@ -88,7 +88,8 @@ struct ItemsView: View {
                 Button("Add an item") {
                     var id: UUID?
                     store.change { id = $0.addItem(name: search.isEmpty ? "New item" : search) }
-                    open = id; search = ""
+                    // A new item has nothing spent yet, so it's only listed by when it was bought.
+                    open = id; search = ""; order = .recent
                 }
                 .buttonStyle(.borderedProminent)
             }
