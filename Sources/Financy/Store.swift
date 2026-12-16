@@ -232,6 +232,30 @@ final class Store {
         menuBarWanted(UserDefaults.standard.object(forKey: menuBarKey) as? Bool ?? true)
     }
 
+    /// How the sidebar's account groups are arranged: their order, and which are folded. Kept on this Mac only, so
+    /// the data file stays as it is. A test copy never saves it, and starts from FINANCES_GROUPS and FINANCES_FOLDED.
+    var groupLayout: AccountGroupLayout = Store.savedGroupLayout {
+        didSet {
+            guard !Store.isTestCopy else { return }
+            UserDefaults.standard.set(groupLayout.savedOrder, forKey: Store.groupOrderKey)
+            UserDefaults.standard.set(groupLayout.savedFolded, forKey: Store.groupsFoldedKey)
+        }
+    }
+    static let groupOrderKey = "sidebarGroupOrder"
+    static let groupsFoldedKey = "sidebarGroupsFolded"
+    static var savedGroupLayout: AccountGroupLayout {
+        guard !isTestCopy else {
+            let env = ProcessInfo.processInfo.environment
+            func names(_ key: String) -> [String] { (env[key] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
+            return AccountGroupLayout(saved: names("FINANCES_GROUPS"), folded: names("FINANCES_FOLDED"))
+        }
+        return AccountGroupLayout(saved: UserDefaults.standard.stringArray(forKey: groupOrderKey) ?? [],
+                                  folded: UserDefaults.standard.stringArray(forKey: groupsFoldedKey) ?? [])
+    }
+    /// Settings' Reset to the usual order: the sidebar as it first came.
+    func resetSidebarOrder() { groupLayout = .usual }
+    var sidebarOrderIsUsual: Bool { groupLayout.isUsual }
+
     /// Rules offered after a payee was renamed, newest first, under Suggested rules on Import. Kept in memory only, so
     /// they're gone when the app quits; the data file stays as it is.
     var renameSuggestions: [RenameSuggestion] = []

@@ -251,28 +251,24 @@ struct NavRow: View {
     }
 }
 
-/// Accounts grouped as cash, cards and loans, each with a total. Cards and loans show what's owed.
+/// Accounts grouped as cash, investments, assets, cards and loans, each with a total. Cards and loans show what's owed.
+/// The person arranges the groups (`Store.groupLayout`): drag a heading or use its menu to move a group, click it to fold.
 struct AccountGroups: View {
     @Environment(Store.self) private var store
 
     var body: some View {
-        let groups: [(String, [Account], Bool)] = [
-            ("Cash", store.cashAccounts, false),
-            ("Investments", store.investmentAccounts, false),
-            ("Home & assets", store.assetAccounts, false),
-            ("Credit cards", store.data.accounts.filter { $0.kind == .creditCard }, true),
-            ("Loans", store.data.accounts.filter { $0.kind == .mortgage || $0.kind == .loan }, true)
-        ]
+        let layout = store.groupLayout
+        let shown = Set(AccountGroupKind.allCases.filter { !accounts(in: $0).isEmpty })
         VStack(alignment: .leading, spacing: 18) {
-            ForEach(groups, id: \.0) { title, accounts, owed in
-                if !accounts.isEmpty {
-                    let total = accounts.reduce(0) { $0 + store.currentBalance($1) }
-                    VStack(alignment: .leading, spacing: 1) {
-                        GroupLabel(text: owed ? "\(title) owed" : title,
-                                   trailing: Money.compact(owed ? -total : total))
-                            .padding(.horizontal, 8).padding(.bottom, 5)
+            ForEach(layout.order.filter(shown.contains), id: \.self) { g in
+                let accounts = accounts(in: g)
+                let total = accounts.reduce(0) { $0 + store.currentBalance($1) }
+                VStack(alignment: .leading, spacing: 1) {
+                    GroupHeading(group: g, total: g.owed ? -total : total, shown: shown)
+                        .padding(.bottom, layout.isFolded(g) ? 0 : 5)
+                    if !layout.isFolded(g) {
                         ForEach(accounts) { a in
-                            AccountRow(account: a, owed: owed, active: isActive(a)) {
+                            AccountRow(account: a, owed: g.owed, active: isActive(a)) {
                                 store.open(a.kind == .mortgage ? .mortgage : .cashFlow, account: a.id)
                             }
                         }
@@ -282,9 +278,79 @@ struct AccountGroups: View {
         }
     }
 
+    func accounts(in g: AccountGroupKind) -> [Account] {
+        switch g {
+        case .cash: store.cashAccounts
+        case .investments: store.investmentAccounts
+        case .assets: store.assetAccounts
+        case .creditCards: store.data.accounts.filter { $0.kind == .creditCard }
+        case .loans: store.data.accounts.filter { $0.kind == .mortgage || $0.kind == .loan }
+        }
+    }
+
     func isActive(_ a: Account) -> Bool {
         if a.kind == .mortgage { return false }
         return store.screen == .cashFlow && store.cashFlowAccount == a.id && a.id != store.mainAccount?.id
+    }
+}
+
+/// A group's heading: its name and total, which stays when the group is folded. Click folds or unfolds it; drag it onto
+/// another heading, or use Move up and Move down in its menu, to move the whole group.
+struct GroupHeading: View {
+    @Environment(Store.self) private var store
+    var group: AccountGroupKind
+    var total: Cents
+    var shown: Set<AccountGroupKind>
+    private let hoveringState = State<Bool>(initialValue: false)
+    private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
+    private let targetedState = State<Bool>(initialValue: false)
+    private var targeted: Bool { get { targetedState.wrappedValue } nonmutating set { targetedState.wrappedValue = newValue } }
+
+    var body: some View {
+        let folded = store.groupLayout.isFolded(group)
+        let title = group.owed ? "\(group.title) owed" : group.title
+        let up = store.groupLayout.neighbour(of: group, by: -1, shown: shown)
+        let down = store.groupLayout.neighbour(of: group, by: 1, shown: shown)
+        Button { fold() } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 8, weight: .bold)).foregroundStyle(Palette.faint)
+                    .rotationEffect(.degrees(folded ? 0 : 90))
+                    .frame(width: 9)
+                GroupLabel(text: title, trailing: Money.compact(total))
+            }
+            .padding(.horizontal, 8).frame(height: 22)
+            .background(RoundedRectangle(cornerRadius: Metrics.radius)
+                .fill(targeted ? Palette.accSoft : hovering ? Palette.hover : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .draggable(group.rawValue)
+        .dropDestination(for: String.self) { items, _ in
+            guard let moved = items.first.flatMap(AccountGroupKind.init(rawValue:)), moved != group else { return false }
+            store.groupLayout = store.groupLayout.moving(moved, to: group)
+            return true
+        } isTargeted: { targeted = $0 }
+        .contextMenu {
+            Button(folded ? "Unfold" : "Fold") { fold() }
+            Divider()
+            Button("Move up") { move(-1) }.disabled(up == nil)
+            Button("Move down") { move(1) }.disabled(down == nil)
+        }
+        .help(folded ? "Show \(title)'s accounts. Drag to move the group." : "Fold \(title). Drag to move the group.")
+        .accessibilityLabel("\(title), \(Money.format(total))")
+        .accessibilityValue(folded ? "Folded" : "Open")
+        .accessibilityAction(named: "Move up") { move(-1) }
+        .accessibilityAction(named: "Move down") { move(1) }
+    }
+
+    private func fold() {
+        withAnimation(.easeInOut(duration: 0.15)) { store.groupLayout = store.groupLayout.togglingFold(group) }
+    }
+
+    private func move(_ step: Int) {
+        withAnimation(.easeInOut(duration: 0.15)) { store.groupLayout = store.groupLayout.moving(group, by: step, shown: shown) }
     }
 }
 
