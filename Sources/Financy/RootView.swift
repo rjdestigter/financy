@@ -248,6 +248,23 @@ extension View {
     }
 }
 
+/// A sidebar row's background: filled for the open row, lighter under the pointer, and outlined while something dragged
+/// is over it, so a drop on the open row shows too.
+struct SidebarRowFill: View {
+    var active: Bool
+    var hovering: Bool
+    var targeted: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Metrics.radius)
+        shape.fill(active || targeted ? Palette.accSoft : hovering ? Palette.hover : .clear)
+            .overlay { if targeted { shape.strokeBorder(Palette.acc, lineWidth: Self.dropOutline) } }
+    }
+
+    /// The drop outline's width in points.
+    static let dropOutline: CGFloat = 1.5
+}
+
 /// A screen's sidebar row: click opens it, drag it onto another screen or use its menu to move it.
 struct ScreenRow: View {
     @Environment(Store.self) private var store
@@ -311,8 +328,7 @@ struct NavRow: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 30)
-        .background(RoundedRectangle(cornerRadius: Metrics.radius)
-            .fill(active || targeted ? Palette.accSoft : hovering ? Palette.hover : .clear))
+        .background(SidebarRowFill(active: active, hovering: hovering, targeted: targeted))
         .contentShape(Rectangle())
         .sidebarClick(action)
         .onHover { hovering = $0 }
@@ -382,8 +398,7 @@ struct GroupHeading: View {
             GroupLabel(text: title, trailing: Money.compact(total))
         }
         .padding(.horizontal, 8).frame(height: 22)
-        .background(RoundedRectangle(cornerRadius: Metrics.radius)
-            .fill(targeted ? Palette.accSoft : hovering ? Palette.hover : .clear))
+        .background(SidebarRowFill(active: false, hovering: hovering, targeted: targeted))
         .contentShape(Rectangle())
         .sidebarClick { fold() }
         .onHover { hovering = $0 }
@@ -439,8 +454,7 @@ struct AccountRow: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 28)
-        .background(RoundedRectangle(cornerRadius: Metrics.radius)
-            .fill(active || targeted ? Palette.accSoft : hovering ? Palette.hover : .clear))
+        .background(SidebarRowFill(active: active, hovering: hovering, targeted: targeted))
         .contentShape(Rectangle())
         .sidebarClick(action)
         .onHover { hovering = $0 }
