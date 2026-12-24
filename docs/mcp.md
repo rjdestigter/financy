@@ -148,7 +148,7 @@ use: an archived one is like one the app doesn't have.
 
 ### Reading (off until you turn it on)
 
-Seven tools show an assistant your money. They're always listed, but each is refused, with a note of where the
+Eight tools show an assistant your money. They're always listed, but each is refused, with a note of where the
 switch is, until you turn on **Settings → AI assistants → Let assistants see balances, transactions and the budget**
 (kept with the profile's data as `Settings.claudeReads`; the name is from when Claude was the only assistant). What
 they return becomes part of your conversation with that assistant, so it goes wherever that conversation goes,
@@ -193,6 +193,11 @@ changed (`AssistantActivity`), never amounts or names.
   interest and principal, the payoff date with extras and with regular payments alone, the interest the extras save,
   what's owed at each year end, each extra payment (one-time or repeating: when, how much, those made and those to
   come) and next year's extras against the prepayment limit. No mortgage: it says so.
+- `get_pay`: each job's pay as the Pay screen shows it, from the same coming pays and statements
+  (`Sources/FinanceCore/AssistantPayRead.swift`): when pay comes and into which account, the gross a pay and a year,
+  the next 10 pays with income tax, CPP or QPP, EI, other deductions and net, the newest statement line by line with
+  its gross, what's taken off and net, what was deposited this year, and raises (recorded, expected each year, and
+  the next one the forecast has). No job, or a job without statements: it says so.
 
 They answer from the app's own forecast (`AssistantForecast`), so the figures are the ones on screen. Each
 movement in `get_calendar` has an `id`, which the tools below take.

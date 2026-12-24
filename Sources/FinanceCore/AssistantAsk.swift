@@ -69,6 +69,7 @@ public struct AssistantAsk: Sendable, Equatable, Identifiable {
         case "get_retirement": return "see your retirement plan"
         case "get_investments": return "see your investments"
         case "get_mortgage": return "see your mortgage"
+        case "get_pay": return "see your pay"
         case "mark_paid": return "mark something as paid"
         case "skip_occurrence": return "skip something that's scheduled"
         case "categorize_transaction": return "file a transaction under a category"
