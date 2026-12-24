@@ -160,7 +160,7 @@ extension AppData {
     /// The spending category asked about, an archived one too: it still has past spending.
     private func assistantSpendingCategory(_ value: Any?) throws -> Category? {
         guard let text = try AppData.assistantText(value, "category") else { return nil }
-        guard let c = categoryID(fromText: text).flatMap({ category($0) }) else {
+        guard let c = categoryID(fromText: text, orArchived: true).flatMap({ category($0) }) else {
             throw AssistantError("`category` “\(text)” isn't a category the app has. get_finance_context lists them; use the path when two share a name.")
         }
         guard !c.isIncome else {

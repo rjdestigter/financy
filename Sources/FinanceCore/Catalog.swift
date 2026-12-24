@@ -234,13 +234,18 @@ extension AppData {
 
     /// A category in use from text: a path like "Food › Groceries" (or with ">"), or a name only one category has.
     /// An archived one is hidden from the app's menus, so it isn't found either way: a top-level archived group's
-    /// path is its bare name, and would shadow a category in use with that name.
-    public func categoryID(fromText text: String?) -> UUID? {
+    /// path is its bare name, and would shadow a category in use with that name. `orArchived`, for looking back at
+    /// past spending, finds one when no category in use goes by the text.
+    public func categoryID(fromText text: String?, orArchived: Bool = false) -> UUID? {
         guard let text, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         let want = text.replacingOccurrences(of: ">", with: "›").split(separator: "›")
             .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.joined(separator: " › ")
-        if let c = categories.first(where: { !$0.isArchived && path(of: $0.id).lowercased() == want }) { return c.id }
-        let named = categories.filter { $0.name.lowercased() == want && !$0.isArchived }
-        return named.count == 1 ? named[0].id : nil
+        for archived in orArchived ? [false, true] : [false] {
+            let pool = categories.filter { $0.isArchived == archived }
+            if let c = pool.first(where: { path(of: $0.id).lowercased() == want }) { return c.id }
+            let named = pool.filter { $0.name.lowercased() == want }
+            if !named.isEmpty { return named.count == 1 ? named[0].id : nil }
+        }
+        return nil
     }
 }

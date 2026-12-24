@@ -157,6 +157,25 @@ struct SpendingToolChecks {
         expect(try ask(d, [:])["categoryByMonth"] == nil, "only when asked")
     }
 
+    /// An archived category still has past spending, so its months are found by path or name; one in use with the same
+    /// name comes first, and tools that file under a category still don't find it.
+    func archivedCategory() throws {
+        var d = allowed()
+        guard let coffee = d.categoryID(fromText: "Food › Coffee") else { return expect(false, "no Coffee") }
+        let before = try ask(d, ["category": "Food › Coffee"])["categoryByMonth"] as? [String: Any] ?? [:]
+        d.setArchived(coffee, true)
+        for text in ["Food › Coffee", "coffee"] {
+            let o = try ask(d, ["category": text])["categoryByMonth"] as? [String: Any] ?? [:]
+            expect(o["category"] as? String == "Food › Coffee" && !rows(o, "months").isEmpty, "\(text): \(o)")
+            expect(rows(o, "months").map { cents($0["amount"]) } == rows(before, "months").map { cents($0["amount"]) }, text)
+            expect(d.categoryID(fromText: text) == nil, "\(text) isn't offered for filing")
+        }
+        let inUse = FinanceCore.Category(name: "Coffee", group: "Coffee")
+        d.categories.append(inUse)
+        expect(d.categoryID(fromText: "Coffee", orArchived: true) == inUse.id, "the one in use comes first")
+        expect(d.categoryID(fromText: "Food › Coffee", orArchived: true) == coffee, "the path still finds the archived one")
+    }
+
     /// One day, a run across a year end, a run from a date to today, and today on a month's first and last day.
     func boundaryDays() throws {
         let d = allowed(base.household())
@@ -249,6 +268,7 @@ extension SpendingToolChecks: CheckList {
             ("partsAddUp", { try SpendingToolChecks().partsAddUp() }),
             ("longListsAreBounded", { try SpendingToolChecks().longListsAreBounded() }),
             ("categoryByMonth", { try SpendingToolChecks().categoryByMonth() }),
+            ("archivedCategory", { try SpendingToolChecks().archivedCategory() }),
             ("boundaryDays", { try SpendingToolChecks().boundaryDays() }),
             ("nothingRecorded", { try SpendingToolChecks().nothingRecorded() }),
             ("badInputRefused", { SpendingToolChecks().badInputRefused() }),
