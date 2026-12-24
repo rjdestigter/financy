@@ -148,7 +148,7 @@ use: an archived one is like one the app doesn't have.
 
 ### Reading (off until you turn it on)
 
-Eight tools show an assistant your money. They're always listed, but each is refused, with a note of where the
+Nine tools show an assistant your money. They're always listed, but each is refused, with a note of where the
 switch is, until you turn on **Settings → AI assistants → Let assistants see balances, transactions and the budget**
 (kept with the profile's data as `Settings.claudeReads`; the name is from when Claude was the only assistant). What
 they return becomes part of your conversation with that assistant, so it goes wherever that conversation goes,
@@ -198,6 +198,14 @@ changed (`AssistantActivity`), never amounts or names.
   the next 10 pays with income tax, CPP or QPP, EI, other deductions and net, the newest statement line by line with
   its gross, what's taken off and net, what was deposited this year, and raises (recorded, expected each year, and
   the next one the forecast has). No job, or a job without statements: it says so.
+- `get_spending`: where the money went, as the Where it went screen shows it, from the same count
+  (`Sources/FinanceCore/AssistantSpending.swift`), for a month (`month`, yyyy-mm; this one when left out), a `year`,
+  or a run of days (`from`, `through`), and for every account or one (`account`): money in, money out and what was
+  left over, spending by category with the categories inside each, by payee and by catalogue item, and where money in
+  came from. Each but the items is set against the period before (`compareWith`: `previous`, `yearEarlier` for the
+  same month or dates a year earlier, or `nothing`). With `category`, that category's last 12 months too. The 50
+  largest payees and items are listed; `leftOut` counts and adds up the rest. A period still to come, dates the wrong
+  way round or an account it doesn't have is refused. Nothing recorded: it says so.
 
 They answer from the app's own forecast (`AssistantForecast`), so the figures are the ones on screen. Each
 movement in `get_calendar` has an `id`, which the tools below take.
