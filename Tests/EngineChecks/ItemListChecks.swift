@@ -80,6 +80,13 @@ struct ItemListChecks {
     func priceChangeUpOrDown() {
         let data = sample()
         expect(names(data, .all, .priceChange) == ["Milk", "Soap", "Bread", "Eggs", "Lamp", "Rug"], "\(names(data, .all, .priceChange))")
+        // 10% up and 10% down tie, whichever the dollars, so the one bought last is first.
+        let even = household([
+            item("Up", nil, [(Day(2026, 11, 1), 1_000), (Day(2026, 12, 1), 1_100)]),
+            item("Down", nil, [(Day(2026, 11, 1), 1_000), (Day(2026, 12, 2), 900)]),
+            item("Up cheap", nil, [(Day(2026, 11, 1), 500), (Day(2026, 12, 3), 550)]),
+        ])
+        expect(names(even, .all, .priceChange) == ["Up cheap", "Down", "Up"], "\(names(even, .all, .priceChange))")
         // A return isn't a price, so an item bought once and returned still has only one.
         let returned = household([
             item("Heater", nil, [(Day(2026, 12, 1), 8_000), (Day(2026, 12, 3), -4_000)]),

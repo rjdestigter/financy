@@ -17,7 +17,8 @@ public struct ItemHistory: Identifiable, Hashable, Sendable {
     /// Last price against the first, 0.1 for 10% more. Nil when it was bought less than twice.
     public var change: Double? {
         guard purchases.count > 1, let f = purchases.first?.unitPrice, let l = purchases.last?.unitPrice, f > 0 else { return nil }
-        return l / f - 1
+        // Not l / f - 1, which rounds a rise and a drop of the same size differently, so they wouldn't tie.
+        return (l - f) / f
     }
 
     /// `history` oldest first.
