@@ -107,6 +107,9 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
   (`FINANCES_SCREEN=whereItWent`, with `FINANCES_DATA`).
 - `--env FINANCES_WHERE_ACCOUNT="Rewards Visa"` shows Where it went for that one account, by name, as picking it in
   the account menu would (`FINANCES_SCREEN=whereItWent`, with `FINANCES_DATA`).
+- `--env FINANCES_WHERE_SPAN=last30` shows Where it went over the last 30 days; `last90` and `yearToDate` work the
+  same way, and `2025-12-20...2026-01-05` shows those dates as if chosen (`FINANCES_SCREEN=whereItWent`, with
+  `FINANCES_DATA`).
 - `--env FINANCES_WHERE=Groceries` opens Where it went's list for the category of that name, as a click on it would
   (`FINANCES_SCREEN=whereItWent`, with `FINANCES_DATA`). `--env FINANCES_SNAPSHOT_SHEET=1` draws that sheet, or any
   other sheet open over the window, in place of the window.

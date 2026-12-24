@@ -47,6 +47,7 @@ struct AskChecks {
                                                 ("get_retirement", [:]),
                                                 ("get_investments", [:]),
                                                 ("get_mortgage", [:]),
+                                                ("get_pay", [:]),
                                                 ("update_transaction", ["id": "Nothing"]),
                                                 ("delete_transaction", ["id": "Nothing"]),
                                                 ("rename_item", ["item": "Nothing"]),

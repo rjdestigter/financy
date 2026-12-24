@@ -1,30 +1,74 @@
 import Foundation
 
-// Where it went: what came in and went out in a month or a year, by category, against another period. It reads what's
+// Where it went: what came in and went out in a month, a year or a run of days, by category, against another period. It reads what's
 // recorded only, counted the way the Budget counts it (`BudgetScope.parts`), and changes nothing.
 
-/// A month or a calendar year.
+/// A month, a calendar year, or a run of days from one date to another.
 public struct SpendingPeriod: Hashable, Sendable {
-    public enum Kind: Hashable, Sendable { case month, year }
-    public var kind: Kind
+    public enum Kind: Hashable, Sendable { case month, year, days }
+    public let kind: Kind
     /// The period's first day.
-    public var first: Day
+    public let first: Day
+    /// The period's last day.
+    public let last: Day
 
+    /// The month or year with the day in it; for `.days`, that day alone.
     public init(_ kind: Kind, containing day: Day) {
         self.kind = kind
-        first = kind == .month ? day.firstOfMonth : Day(day.year, 1, 1)
+        switch kind {
+        case .month: first = day.firstOfMonth; last = day.lastOfMonth
+        case .year: first = Day(day.year, 1, 1); last = Day(day.year, 12, 31)
+        case .days: first = day; last = day
+        }
     }
 
-    public var last: Day { kind == .month ? first.lastOfMonth : Day(first.year, 12, 31) }
-    public func contains(_ d: Day) -> Bool { d >= first && d <= last }
-    /// The one before, or `n` before or after.
-    public func moved(by n: Int) -> SpendingPeriod {
-        SpendingPeriod(kind, containing: kind == .month ? first.adding(months: n) : Day(first.year + n, 1, 1))
+    /// The days from one date through another, both counted, in either order.
+    public init(from a: Day, through b: Day) {
+        kind = .days
+        first = min(a, b)
+        last = max(a, b)
     }
-    /// The same month a year earlier; for a year, the year before.
-    public var yearEarlier: SpendingPeriod { moved(by: kind == .month ? -12 : -1) }
-    /// "December 2026" or "2026".
-    public var name: String { kind == .month ? first.monthNameYear : "\(first.year)" }
+
+    /// The last `n` days, ending with `day`.
+    public static func lastDays(_ n: Int, endingOn day: Day) -> SpendingPeriod {
+        SpendingPeriod(from: day.adding(days: 1 - max(1, n)), through: day)
+    }
+
+    /// January 1st through `day`.
+    public static func yearToDate(_ day: Day) -> SpendingPeriod { SpendingPeriod(from: Day(day.year, 1, 1), through: day) }
+
+    /// How many days it covers, both ends counted.
+    public var days: Int { first.days(until: last) + 1 }
+    public func contains(_ d: Day) -> Bool { d >= first && d <= last }
+    /// The one before, or `n` before or after. A run of days moves by its own length, so the days just before it.
+    public func moved(by n: Int) -> SpendingPeriod {
+        switch kind {
+        case .month: SpendingPeriod(.month, containing: first.adding(months: n))
+        case .year: SpendingPeriod(.year, containing: Day(first.year + n, 1, 1))
+        case .days: SpendingPeriod(from: first.adding(days: n * days), through: last.adding(days: n * days))
+        }
+    }
+    /// The same month a year earlier; for a year, the year before; for a run of days, as many days from the same date
+    /// a year earlier (Feb 29th becomes Feb 28th).
+    public var yearEarlier: SpendingPeriod {
+        switch kind {
+        case .month: return moved(by: -12)
+        case .year: return moved(by: -1)
+        case .days:
+            let start = Day.clamped(year: first.year - 1, month: first.month, day: first.day)
+            return SpendingPeriod(from: start, through: start.adding(days: days - 1))
+        }
+    }
+    /// "December 2026", "2026", "Dec 16, 2026", "Nov 17 – Dec 16, 2026" or "Dec 20, 2025 – Jan 5, 2026".
+    public var name: String {
+        switch kind {
+        case .month: first.monthNameYear
+        case .year: "\(first.year)"
+        case .days where first == last: first.medium
+        case .days where first.year == last.year: "\(first.monthDay) – \(last.medium)"
+        case .days: "\(first.medium) – \(last.medium)"
+        }
+    }
 }
 
 /// What a period is set against.
@@ -34,7 +78,7 @@ public enum Comparison: String, CaseIterable, Sendable {
     public func period(for p: SpendingPeriod) -> SpendingPeriod? {
         switch self {
         case .previous: p.moved(by: -1)
-        case .yearEarlier: p.kind == .month ? p.yearEarlier : nil
+        case .yearEarlier: p.kind == .year ? nil : p.yearEarlier
         case .nothing: nil
         }
     }

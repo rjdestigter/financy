@@ -112,6 +112,7 @@ struct AssistantToolChecks {
             Call(tool: "get_retirement", args: [:], needs: .reading, readOnly: true),
             Call(tool: "get_investments", args: [:], needs: .reading, readOnly: true),
             Call(tool: "get_mortgage", args: [:], needs: .reading, readOnly: true),
+            Call(tool: "get_pay", args: [:], needs: .reading, readOnly: true),
             Call(tool: "mark_paid", args: ["id": gym?.id ?? "no gym membership"], needs: .acting, readOnly: false),
             Call(tool: "skip_occurrence", args: ["id": gym?.id ?? "no gym membership"], needs: .acting, readOnly: false),
             Call(tool: "categorize_transaction", args: ["payee": "Indigo", "date": "2026-12-06", "category": "Home › Household supplies"],
