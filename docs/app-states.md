@@ -105,7 +105,11 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
 - `--env FINANCES_ACCOUNT_GUIDE=open` shows the Investments Room section's "Which account first?" explainer unfolded
   (`FINANCES_SCREEN=investments`, with `FINANCES_DATA`).
 - `--env FINANCES_ITEMS=top` lists Items by what was spent on each this month, most first, rather than by when each
-  was last bought (`FINANCES_SCREEN=items`, with `FINANCES_DATA`).
+  was last bought (`FINANCES_SCREEN=items`, with `FINANCES_DATA`). `FINANCES_ITEMS=price` puts the biggest price change
+  first instead, up or down.
+- `--env FINANCES_ITEMS_CATEGORY=Groceries` lists only the items in that category, by name, as picking it in the
+  category menu would; `none` lists the ones with no category (`FINANCES_SCREEN=items`, with `FINANCES_DATA`).
+  `FINANCES_ITEMS_SEARCH=milk` types that in the search.
 - `--env FINANCES_WHERE_BY=payee` shows Where it went's spending by payee rather than by category
   (`FINANCES_SCREEN=whereItWent`, with `FINANCES_DATA`).
 - `--env FINANCES_WHERE_ACCOUNT="Rewards Visa"` shows Where it went for that one account, by name, as picking it in
