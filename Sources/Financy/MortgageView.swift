@@ -131,7 +131,8 @@ struct MortgageView: View {
                             if openPlan == plan.id {
                                 VStack(alignment: .leading, spacing: 20) {
                                     Field(label: "Name") { Input(placeholder: "Name", text: b.name) }.frame(maxWidth: 320)
-                                    AmountEditor(amount: b.amount)
+                                    AmountEditor(amount: b.amount,
+                                                 patterns: ScheduleForm.showsAmountPattern(plan.schedule, amount: plan.amount))
                                     ScheduleEditor(schedule: b.schedule, showCalendar: false)
                                     NextDates(schedule: plan.schedule, amount: plan.amount)
                                     HStack {

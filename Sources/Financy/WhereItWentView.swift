@@ -24,6 +24,10 @@ struct WhereItWentView: View {
     private let byPayeeState = State<Bool>(
         initialValue: Store.isTestCopy && ProcessInfo.processInfo.environment["FINANCES_WHERE_BY"] == "payee")
     private var byPayee: Bool { get { byPayeeState.wrappedValue } nonmutating set { byPayeeState.wrappedValue = newValue } }
+    /// The one account counted, or nil for every account.
+    private let accountState = State<UUID?>(initialValue: nil)
+    /// The account picked, while it's still there.
+    var account: Account? { accountState.wrappedValue.flatMap { store.data.account($0) } }
 
     /// A row whose transactions are listed in a sheet.
     struct Shown: Identifiable {
@@ -71,9 +75,13 @@ struct WhereItWentView: View {
 
     var body: some View {
         let p = period
-        let w = WhereItWent(store.data, period: p, comparedWith: comparison.period(for: p))
+        let w = WhereItWent(store.data, period: p, comparedWith: comparison.period(for: p), accounts: AccountFilter(account?.id))
         Page {
-            intro(w)
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                intro(w)
+                Spacer(minLength: 0)
+                accountPicker(w)
+            }
             totals(w)
             section(w, rows: byPayee ? w.payees(store.data, moneyIn: false) : w.out, moneyIn: false)
             section(w, rows: w.in, moneyIn: true)
@@ -83,13 +91,17 @@ struct WhereItWentView: View {
         .toolbar { toolbar(p) }
         .onAppear { openAsked(w) }
         .sheet(item: shownState.projectedValue) { s in
-            WhereItWentSheet(row: s.row, moneyIn: s.moneyIn, period: p, compared: w.compared)
+            WhereItWentSheet(row: s.row, moneyIn: s.moneyIn, period: p, compared: w.compared, accounts: w.accounts)
         }
     }
 
-    /// A test copy can open on a category's list, by name: FINANCES_WHERE="Groceries".
+    /// A test copy can open on one account, by name: FINANCES_WHERE_ACCOUNT="Rewards Visa", and on a category's list:
+    /// FINANCES_WHERE="Groceries".
     func openAsked(_ w: WhereItWent) {
-        guard Store.isTestCopy, let name = ProcessInfo.processInfo.environment["FINANCES_WHERE"] else { return }
+        guard Store.isTestCopy else { return }
+        let env = ProcessInfo.processInfo.environment
+        if let name = env["FINANCES_WHERE_ACCOUNT"] { accountState.wrappedValue = store.data.accounts.first { $0.name == name }?.id }
+        guard let name = env["FINANCES_WHERE"] else { return }
         if let r = Self.everyRow(w.out).first(where: { $0.name == name }) { shownState.wrappedValue = Shown(row: r, moneyIn: false) }
         else if let r = Self.everyRow(w.in).first(where: { $0.name == name }) { shownState.wrappedValue = Shown(row: r, moneyIn: true) }
     }
@@ -114,8 +126,9 @@ struct WhereItWentView: View {
     }
 
     func intro(_ w: WhereItWent) -> some View {
-        Text("What came in and what went out \(during(w.period)), by category, from what's recorded."
-             + (w.compared.map { " Set against \(name($0))." } ?? ""))
+        let what = account.map { "What came into and went out of \($0.name)" } ?? "What came in and what went out"
+        return Text("\(what) \(during(w.period)), by category, from what's recorded."
+                    + (w.compared.map { " Set against \(name($0))." } ?? ""))
             .font(Typo.body).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
     }
 
@@ -137,6 +150,21 @@ struct WhereItWentView: View {
     func note(_ then: Cents?, _ other: SpendingPeriod?) -> String? {
         guard let then, let other else { return nil }
         return "\(dollars(then)) in \(short(other))"
+    }
+
+    /// Every account, or one: the accounts with anything counted in the periods shown, and the one picked.
+    func accountPicker(_ w: WhereItWent) -> some View {
+        let listed = WhereItWent.accounts(store.data, in: [w.period] + (w.compared.map { [$0] } ?? []),
+                                          order: store.groupLayout.order)
+        let shown = listed + (account.map { a in listed.contains { $0.id == a.id } ? [] : [a] } ?? [])
+        // Bound to the account still there, so a deleted one reads as All accounts, as the figures do.
+        return Picker("Accounts", selection: Binding(get: { account?.id }, set: { accountState.wrappedValue = $0 })) {
+            Text("All accounts").tag(UUID?.none)
+            Divider()
+            ForEach(shown) { a in Text(a.name).tag(UUID?.some(a.id)) }
+        }
+        .pickerStyle(.menu).labelsHidden().fixedSize()
+        .help("Show what went through every account, or one account or card")
     }
 
     // MARK: Rows
@@ -350,11 +378,12 @@ struct WhereItWentSheet: View {
     var moneyIn: Bool
     var period: SpendingPeriod
     var compared: SpendingPeriod?
+    var accounts: AccountFilter
     private let showingThenState = State<Bool>(initialValue: false)
 
     var body: some View {
         let p = showingThenState.wrappedValue ? (compared ?? period) : period
-        let entries = WhereItWent.entries(store.data, period: p, row: row, moneyIn: moneyIn)
+        let entries = WhereItWent.entries(store.data, period: p, row: row, moneyIn: moneyIn, accounts: accounts)
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -374,7 +403,7 @@ struct WhereItWentSheet: View {
             }
             if !moneyIn && row.categoryID != nil {
                 CategoryTrendChart(trend: CategoryTrend(store.data, categories: CategoryTrend.categories(of: row, in: store.data),
-                                                        endingIn: p.last, today: store.today))
+                                                        endingIn: p.last, today: store.today, accounts: accounts))
             }
             ScrollView {
                 VStack(spacing: 0) {
