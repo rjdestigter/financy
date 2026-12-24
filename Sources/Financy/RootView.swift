@@ -111,10 +111,7 @@ struct RootView: View {
                       allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { store.importFiles(urls) }
         }
-        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
-            loadURLs(providers) { store.importFiles($0) }
-            return true
-        }
+        .onDrop(of: [.fileURL], delegate: FileDrop(store: store))
         .confirmationDialog("Are the positive amounts money in?",
                             isPresented: Binding(get: { !store.signQuestions.isEmpty }, set: { _ in }),
                             presenting: store.signQuestions.first) { q in
@@ -231,12 +228,19 @@ struct Sidebar: View {
 
 extension View {
     /// Clicking the row runs `action`, as a button would. Not a Button: on macOS a Button keeps the mouse-down to itself,
-    /// so a drag on the row never starts. VoiceOver still reads and presses it as a button.
+    /// so a drag on the row never starts. This tap still stops `.draggable` and `.onMove`; `sidebarDrag` works beside it.
     func sidebarClick(_ action: @escaping () -> Void) -> some View {
         onTapGesture(perform: action)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(.default, action)
+    }
+
+    /// Drags the row as `item`, and takes a row dropped on it that `Store.canDrop` accepts. `targeted` hears one come and go.
+    /// By `.onDrag`: a click gesture in a List row stops the List's own drag, which `.draggable` and `.onMove` use.
+    func sidebarDrag(_ item: SidebarItem, store: Store, targeted: @escaping (Bool) -> Void) -> some View {
+        onDrag { SidebarDrag.provider(item) }
+            .onDrop(of: [SidebarDrag.type, .fileURL], delegate: SidebarDrop(store: store, target: item, targeted: targeted))
     }
 
     /// One row of the sidebar's List, `top` points below the row above: no inset, background or separator of the List's own.
@@ -275,13 +279,7 @@ struct ScreenRow: View {
 
     var body: some View {
         NavRow(icon: screen.icon, title: screen.title, active: active, targeted: targeted) { store.open(screen) }
-            .draggable(screen.rawValue)
-            .dropDestination(for: String.self) { ids, _ in
-                guard let id = ids.first, id != screen.rawValue, Screen(rawValue: id).map(Screen.movable.contains) == true
-                else { return false }
-                withAnimation { store.screenOrder.move(id, onto: screen.rawValue) }
-                return true
-            } isTargeted: { targeted = $0 }
+            .sidebarDrag(.screen(screen), store: store) { targeted = $0 }
             .contextMenu { ScreenMenu(screen: screen) }
             .accessibilityAction(named: "Move up") { withAnimation { store.screenOrder.move(screen.rawValue, by: -1) } }
             .accessibilityAction(named: "Move down") { withAnimation { store.screenOrder.move(screen.rawValue, by: 1) } }
@@ -358,7 +356,7 @@ struct AccountGroups: View {
                 .sidebarRow(top: groupIndex == 0 ? top : Self.groupGap)
             if !layout.isFolded(g) {
                 ForEach(Array(accounts.enumerated()), id: \.element.id) { index, a in
-                    AccountRow(account: a, owed: g.isOwed, active: isActive(a), index: index) {
+                    AccountRow(account: a, owed: g.isOwed, active: isActive(a)) {
                         store.open(a.kind == .mortgage ? .mortgage : .cashFlow, account: a.id)
                     }
                     .sidebarRow(top: index == 0 ? Self.headingGap : Self.accountGap)
@@ -402,12 +400,7 @@ struct GroupHeading: View {
         .contentShape(Rectangle())
         .sidebarClick { fold() }
         .onHover { hovering = $0 }
-        .draggable(group.dragID)
-        .dropDestination(for: String.self) { items, _ in
-            guard let moved = items.first.flatMap(AccountGroup.init(dragID:)), moved != group else { return false }
-            store.groupLayout = store.groupLayout.moving(moved, to: group)
-            return true
-        } isTargeted: { targeted = $0 }
+        .sidebarDrag(.group(group), store: store) { targeted = $0 }
         .contextMenu {
             Button(folded ? "Unfold" : "Fold") { fold() }
             Divider()
@@ -435,8 +428,6 @@ struct AccountRow: View {
     var account: Account
     var owed: Bool
     var active: Bool
-    /// The row's place in its group, where an account dropped on it goes.
-    var index: Int
     var action: () -> Void
     private let hoveringState = State<Bool>(initialValue: false)
     private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
@@ -458,8 +449,7 @@ struct AccountRow: View {
         .contentShape(Rectangle())
         .sidebarClick(action)
         .onHover { hovering = $0 }
-        .onDrag { AccountDrag.provider(account.id) }
-        .onDrop(of: [AccountDrag.type], delegate: AccountDrop(store: store, target: account, index: index) { targeted = $0 })
+        .sidebarDrag(.account(account.id), store: store) { targeted = $0 }
         .contextMenu {
             Button("Update balance…") { store.balanceFor = BalanceRequest(id: account.id) }
             if account.kind != .mortgage {
@@ -482,49 +472,110 @@ struct AccountRow: View {
     }
 }
 
-/// An account row being dragged to a new place in its group. Its own type, so a bank file dropped on the sidebar still
-/// goes to Import.
-enum AccountDrag {
-    static let type = UTType(exportedAs: "local.finances.app.account")
+/// A sidebar row that can be dragged: a screen, a whole account group by its heading, or an account within its group.
+enum SidebarItem: Equatable {
+    case screen(Screen), group(AccountGroup), account(UUID)
+}
 
-    static func provider(_ id: UUID) -> NSItemProvider {
+/// The sidebar row being dragged. Its own type, to tell it from a bank file dropped on the sidebar.
+@MainActor enum SidebarDrag {
+    static let type = UTType(exportedAs: "local.finances.app.sidebar-row")
+    /// Kept here, so a drop has nothing to unpack: macOS carries a type of the app's own as a promised file. There's one
+    /// pointer, so one drag at a time.
+    static var item: SidebarItem?
+
+    static func isRow(_ info: DropInfo) -> Bool { info.hasItemsConforming(to: [type]) }
+
+    static func provider(_ item: SidebarItem) -> NSItemProvider {
+        self.item = item
         let p = NSItemProvider()
         p.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .ownProcess) { done in
-            done(Data(id.uuidString.utf8), nil)
+            done(Data(), nil)
             return nil
         }
         return p
     }
 }
 
-/// Drops a dragged account onto a row's place in its group. One from another group isn't taken: its kind decides it.
-struct AccountDrop: DropDelegate {
+/// Drops the dragged row in `target`'s place. A bank file dropped on a row goes to Import, as anywhere in the window.
+struct SidebarDrop: DropDelegate {
     let store: Store
-    let target: Account
-    let index: Int
-    /// Told when a dragged account comes over the row and leaves it, to show where it would land.
+    let target: SidebarItem
+    /// Told when a row that can land here comes over this one and leaves it, to show where it would land.
     let targeted: (Bool) -> Void
 
-    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [AccountDrag.type]) }
+    /// The row over this one, when it can land here.
+    private func landing(_ info: DropInfo) -> SidebarItem? {
+        guard SidebarDrag.isRow(info), let item = SidebarDrag.item, store.canDrop(item, on: target) else { return nil }
+        return item
+    }
 
-    func dropEntered(info: DropInfo) { targeted(true) }
+    func validateDrop(info: DropInfo) -> Bool { landing(info) != nil || FileDrop(store: store).validateDrop(info: info) }
+
+    func dropEntered(info: DropInfo) { targeted(landing(info) != nil) }
 
     func dropExited(info: DropInfo) { targeted(false) }
 
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        landing(info) != nil ? DropProposal(operation: .move) : FileDrop(store: store).dropUpdated(info: info)
+    }
 
     func performDrop(info: DropInfo) -> Bool {
         targeted(false)
-        guard let provider = info.itemProviders(for: [AccountDrag.type]).first else { return false }
-        let group = AccountGroup(target.kind), index = index
-        provider.loadDataRepresentation(forTypeIdentifier: AccountDrag.type.identifier) { data, _ in
-            guard let data, let id = UUID(uuidString: String(decoding: data, as: UTF8.self)) else { return }
-            Task { @MainActor in
-                guard let moved = store.data.account(id), AccountGroup(moved.kind) == group else { return }
-                store.moveAccount(id, toIndexInGroup: index)
-            }
-        }
+        guard let item = landing(info) else { return FileDrop(store: store).performDrop(info: info) }
+        SidebarDrag.item = nil
+        withAnimation { store.drop(item, on: target) }
         return true
+    }
+}
+
+/// Imports bank files dropped on the window. Not a sidebar row dropped there, which macOS also offers as a file.
+struct FileDrop: DropDelegate {
+    let store: Store
+    /// Told when a file comes over and leaves, for a drop zone that shows it.
+    var targeted: (Bool) -> Void = { _ in }
+
+    func validateDrop(info: DropInfo) -> Bool { !SidebarDrag.isRow(info) && info.hasItemsConforming(to: [.fileURL]) }
+
+    func dropEntered(info: DropInfo) { targeted(validateDrop(info: info)) }
+
+    func dropExited(info: DropInfo) { targeted(false) }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: validateDrop(info: info) ? .copy : .forbidden) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        targeted(false)
+        guard validateDrop(info: info) else { return false }
+        loadURLs(info.itemProviders(for: [.fileURL])) { store.importFiles($0) }
+        return true
+    }
+}
+
+extension Store {
+    /// A row lands only among its own kind: a screen on a screen, a heading on a heading, an account on one of its group.
+    func canDrop(_ item: SidebarItem, on target: SidebarItem) -> Bool {
+        guard item != target else { return false }
+        switch (item, target) {
+        case (.screen, .screen), (.group, .group): return true
+        case let (.account(a), .account(b)):
+            guard let a = data.account(a), let b = data.account(b) else { return false }
+            return AccountGroup(a.kind) == AccountGroup(b.kind)
+        default: return false
+        }
+    }
+
+    /// Moves a sidebar row to `target`'s place, when `canDrop` allows it.
+    func drop(_ item: SidebarItem, on target: SidebarItem) {
+        guard canDrop(item, on: target) else { return }
+        switch (item, target) {
+        case let (.screen(s), .screen(t)): screenOrder.move(s.rawValue, onto: t.rawValue)
+        case let (.group(g), .group(t)): groupLayout = groupLayout.moving(g, to: t)
+        case let (.account(a), .account(b)):
+            guard let place = data.account(b).map({ data.accounts(in: AccountGroup($0.kind)) })?.firstIndex(where: { $0.id == b })
+            else { return }
+            moveAccount(a, toIndexInGroup: place)
+        default: break
+        }
     }
 }
 

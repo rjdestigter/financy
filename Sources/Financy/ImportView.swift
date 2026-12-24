@@ -53,10 +53,7 @@ struct ImportView: View {
         .overlay(RoundedRectangle(cornerRadius: 12)
             .strokeBorder(targeted ? Palette.acc : Palette.field, style: StrokeStyle(lineWidth: 1.25, dash: [5, 4])))
         .animation(.easeOut(duration: 0.12), value: targeted)
-        .onDrop(of: [.fileURL], isTargeted: targetedState.projectedValue) { providers in
-            loadURLs(providers) { store.importFiles($0) }
-            return true
-        }
+        .onDrop(of: [.fileURL], delegate: FileDrop(store: store) { targeted = $0 })
     }
 
     /// Imports bank files saved to Downloads that match an account (`Store.importDownloads`).
