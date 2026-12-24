@@ -188,6 +188,9 @@ Paths are from the repository's top folder.
     case and punctuation. That gives each item a purchase history and a price per unit over time. A line that brings
     money back is a return (`Purchase.isReturn`): it isn't counted as a purchase or a price, and it comes off what
     was spent. Items can be merged (one product under two names) or deleted (their lines stay).
+  - `ItemList`: which items the Items screen lists, and in what order. Search and category (or No category) both have to
+    match; the order is most recently bought, most spent in the period, or biggest price change, where a drop ranks
+    with a rise of the same size and items bought only once are last.
   - `Receipts`: reads receipt files (`docs/receipt-format.md`, example in `docs/example-receipt.json`). A receipt's
     products join the catalogue at once (discounts and taxes don't). It's matched to the card or bank transaction
     with the same amount, from the day before to five days after; the store's name or the card's last four digits

@@ -15,96 +15,80 @@ struct ItemsView: View {
     private var kind: SpendingPeriod.Kind { get { kindState.wrappedValue } nonmutating set { kindState.wrappedValue = newValue } }
     private let offsetState = State<Int>(initialValue: 0)
     private var offset: Int { get { offsetState.wrappedValue } nonmutating set { offsetState.wrappedValue = newValue } }
-    /// Most spent in the period first from the start in a test copy given FINANCES_ITEMS=top, for a picture of it.
-    private let orderState = State<Order>(initialValue: Store.isTestCopy && ProcessInfo.processInfo.environment["FINANCES_ITEMS"] == "top"
-                                          ? .mostSpent : .recent)
-    private var order: Order { get { orderState.wrappedValue } nonmutating set { orderState.wrappedValue = newValue } }
-
-    enum Order: Hashable { case recent, mostSpent }
+    /// The order a test copy starts in, for a picture of it: FINANCES_ITEMS=top for most spent, price for price change.
+    private static var askedOrder: ItemList.Order {
+        guard Store.isTestCopy else { return .recent }
+        return switch ProcessInfo.processInfo.environment["FINANCES_ITEMS"] {
+        case "top": .mostSpent
+        case "price": .priceChange
+        default: .recent
+        }
+    }
+    private let orderState = State<ItemList.Order>(initialValue: askedOrder)
+    private var order: ItemList.Order { get { orderState.wrappedValue } nonmutating set { orderState.wrappedValue = newValue } }
+    private let categoryState = State<ItemList.CategoryFilter>(initialValue: .all)
+    /// The category picked, while it's still there.
+    private var category: ItemList.CategoryFilter {
+        get { categoryState.wrappedValue.current(in: store.data) } nonmutating set { categoryState.wrappedValue = newValue }
+    }
 
     var period: SpendingPeriod { SpendingPeriod(kind, containing: store.today).moved(by: offset) }
     /// "December 2026 so far" while the period is still going.
     func name(_ p: SpendingPeriod) -> String { p.contains(store.today) ? "\(p.name) so far" : p.name }
 
-    struct Row: Identifiable {
-        var item: CatalogItem
-        /// Bought and returned.
-        var history: [Purchase]
-        var purchases: [Purchase]
-        var id: UUID { item.id }
-        var last: Purchase? { purchases.last }
-        /// Less what came back for returns.
-        var spent: Cents { history.reduce(0) { $0 + $1.cost } }
-        /// Last price against the first, when it was bought more than once.
-        var change: Double? {
-            guard purchases.count > 1, let f = purchases.first?.unitPrice, let l = purchases.last?.unitPrice, f > 0 else { return nil }
-            return l / f - 1
-        }
-
-        init(item: CatalogItem, history: [Purchase]) {
-            self.item = item; self.history = history; purchases = history.filter { !$0.isReturn }
-        }
-
-        /// "Bought 3×, last Dec 5, 2026 at Sobeys", and how often it was returned.
-        var summary: String {
-            let returns = history.filter(\.isReturn)
-            guard let last else {
-                return returns.last.map { "Returned \($0.date.medium) at \($0.payee)" } ?? "Not bought yet"
-            }
-            let bought = "Bought \(purchases.count)×, last \(last.date.medium) at \(last.payee)"
-            return returns.isEmpty ? bought : "\(bought) · Returned \(returns.count)×"
-        }
-    }
-
     var body: some View {
         let d = store.data
-        let q = Catalog.key(search)
         let p = period
         let spending = d.itemSpending(in: p)
         let inPeriod = Dictionary(spending.items.map { ($0.itemID, $0) }, uniquingKeysWith: { a, _ in a })
         let catalogued = spending.total - spending.notInCatalogue
-        let all = d.catalog.map { Row(item: $0, history: d.history(of: $0.id)) }
-            .filter { q.isEmpty || Catalog.key($0.item.name).contains(q) || $0.item.aliases.contains { Catalog.key($0).contains(q) } }
-        let rows: [Row] = switch order {
-        case .recent:
-            all.sorted { ($0.last?.date ?? Day(1900, 1, 1), $0.item.name) > ($1.last?.date ?? Day(1900, 1, 1), $1.item.name) }
-        case .mostSpent:
-            // In the period's order: most spent first.
-            spending.items.compactMap { s in all.first { $0.id == s.itemID } }
-        }
+        let list = ItemList(search: search, category: category, order: order)
+        let histories = d.itemHistories()
+        let rows = list.rows(histories, spending: spending, in: d)
+        let narrowed = list.isNarrowed(in: d)
         let unlinked = d.unlinkedLines()
         let bought = spending.bought
 
         Page(maxWidth: 1000) {
-            HStack(spacing: 12) {
-                Input(placeholder: "Search items", text: searchState.projectedValue).frame(maxWidth: 320)
-                Picker("Order", selection: orderState.projectedValue) {
-                    Text("Recently bought").tag(Order.recent)
-                    Text("Most spent").tag(Order.mostSpent)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Input(placeholder: "Search items", text: searchState.projectedValue).frame(maxWidth: 320)
+                    Spacer()
+                    Button("Add an item") {
+                        var id: UUID?
+                        store.change { id = $0.addItem(name: search.isEmpty ? "New item" : search) }
+                        // A new item has nothing spent yet, so it's only listed by when it was bought.
+                        open = id; search = ""; category = .all; order = .recent
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                .help("Most spent lists what you spent the most on in \(name(p)) first")
-                Spacer()
-                Button("Add an item") {
-                    var id: UUID?
-                    store.change { id = $0.addItem(name: search.isEmpty ? "New item" : search) }
-                    // A new item has nothing spent yet, so it's only listed by when it was bought.
-                    open = id; search = ""; order = .recent
+                HStack(spacing: 12) {
+                    categoryPicker
+                    Picker("Order", selection: orderState.projectedValue) {
+                        Text("Recently bought").tag(ItemList.Order.recent)
+                        Text("Most spent").tag(ItemList.Order.mostSpent)
+                        Text("Price up or down").tag(ItemList.Order.priceChange)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    .help("Most spent lists what you spent the most on in \(name(p)) first. "
+                          + "Price up or down lists the biggest price change first, whichever way it went.")
                 }
-                .buttonStyle(.borderedProminent)
             }
 
             StatStrip {
-                KeyStat(label: "Items", value: "\(d.catalog.count)", note: "\(d.catalog.filter { !d.purchases(of: $0.id).isEmpty }.count) bought")
+                KeyStat(label: "Items", value: "\(d.catalog.count)", note: "\(histories.filter { !$0.purchases.isEmpty }.count) bought")
                 KeyStat(label: name(p), value: Money.format(catalogued, decimals: false),
                         note: "\(bought) purchase\(bought == 1 ? "" : "s") of catalogued items")
                 KeyStat(label: "Not in the catalogue", value: "\(unlinked.count)", note: "Lines on your transactions")
             }
 
-            PageSection(title: "Items", subtitle: subtitle(rows: rows, spending: spending)) {
+            PageSection(title: "Items", subtitle: subtitle(rows: rows, spending: spending, narrowed: narrowed)) {
                 if d.catalog.isEmpty {
                     Text("Import a receipt file and its products come in as items, or add one here. Lines on split transactions with the same name link to it.")
                         .font(Typo.body).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                }
+                if rows.isEmpty && narrowed && !d.catalog.isEmpty {
+                    Button(clearTitle) { search = ""; category = .all }
                 }
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
@@ -116,7 +100,7 @@ struct ItemsView: View {
                         }
                         .separated(i > 0)
                     }
-                    if order == .mostSpent && q.isEmpty && spending.notInCatalogue != 0 {
+                    if order == .mostSpent && !narrowed && spending.notInCatalogue != 0 {
                         NotInCatalogueRow(amount: spending.notInCatalogue).separated(!rows.isEmpty)
                     }
                 }
@@ -139,18 +123,74 @@ struct ItemsView: View {
         .navigationTitle("Items")
         .navigationSubtitle("What you buy")
         .toolbar { toolbar }
+        .onAppear { openAsked() }
     }
 
-    func subtitle(rows: [Row], spending: ItemSpending) -> String {
+    /// A test copy can open on one category, by name: FINANCES_ITEMS_CATEGORY=Groceries, or "none" for No category, and
+    /// with a search typed in: FINANCES_ITEMS_SEARCH=milk.
+    func openAsked() {
+        guard Store.isTestCopy else { return }
+        let env = ProcessInfo.processInfo.environment
+        if let typed = env["FINANCES_ITEMS_SEARCH"] { search = typed }
+        guard let name = env["FINANCES_ITEMS_CATEGORY"] else { return }
+        if name == "none" { category = .noCategory }
+        else if let c = store.data.categories.first(where: { $0.name == name }) { category = .only(c.id) }
+    }
+
+    /// Every category, one with items in it, or No category.
+    var categoryPicker: some View {
+        Picker("Category", selection: Binding(get: { category }, set: { category = $0 })) {
+            Text("All categories").tag(ItemList.CategoryFilter.all)
+            Divider()
+            ForEach(store.data.itemCategories(keeping: category)) { c in
+                Text(store.data.path(of: c.id)).tag(ItemList.CategoryFilter.only(c.id))
+            }
+            if store.data.hasItemsWithoutCategory || category == .noCategory {
+                Divider()
+                Text("No category").tag(ItemList.CategoryFilter.noCategory)
+            }
+        }
+        // As wide as fits: a long category name is cut short rather than pushing the order off a narrow window.
+        .pickerStyle(.menu).labelsHidden().frame(maxWidth: 230, alignment: .leading)
+        .help("Show every item, or the items in one category")
+    }
+
+    /// What takes away the search, the category or both, whichever left nothing to list.
+    var clearTitle: String {
+        guard ItemList(search: search).isSearching else { return "Show all categories" }
+        return category == .all ? "Clear the search" : "Clear the search and category"
+    }
+
+    func subtitle(rows: [ItemHistory], spending: ItemSpending, narrowed: Bool) -> String {
         if store.data.catalog.isEmpty { return "Items are added from receipts, or by you" }
-        if !search.isEmpty && rows.isEmpty { return "Nothing matches “\(search)”" }
+        let p = name(spending.period)
+        if narrowed && rows.isEmpty {
+            if order == .mostSpent && spending.items.isEmpty { return "None of your items were bought in \(p)" }
+            return nothingListed(boughtIn: order == .mostSpent ? p : nil)
+        }
         switch order {
         case .recent: return "Most recently bought first"
         case .mostSpent:
-            let p = name(spending.period)
+            if narrowed { return "Most spent in \(p) first · \(Money.format(spending.spent(on: rows))) on these" }
             return spending.items.isEmpty && spending.notInCatalogue == 0 ? "Nothing bought in \(p)"
                 : "Most spent in \(p) first · \(Money.format(spending.total)) in all"
+        case .priceChange: return "Biggest price change first, up or down. Items bought only once are last."
         }
+    }
+
+    /// Why nothing is listed: "Nothing under Food › Groceries matches “pizza”", or "Every item has a category".
+    func nothingListed(boughtIn period: String?) -> String {
+        let bought = period.map { " you bought in \($0)" } ?? ""
+        let place: String? = switch category {
+        case .all: nil
+        case .noCategory: "without a category"
+        case .only(let id): "under \(store.data.path(of: id))"
+        }
+        if ItemList(search: search).isSearching {
+            return "Nothing\(bought)\(place.map { " \($0)" } ?? "") matches “\(search)”"
+        }
+        if category == .noCategory { return period == nil ? "Every item has a category" : "Everything\(bought) has a category" }
+        return "Nothing\(bought) is \(place ?? "here")"
     }
 
     @ToolbarContentBuilder
@@ -189,9 +229,21 @@ struct NotInCatalogueRow: View {
     }
 }
 
+extension ItemHistory {
+    /// "Bought 3×, last Dec 5, 2026 at Sobeys", and how often it was returned.
+    var summary: String {
+        let returns = history.filter(\.isReturn)
+        guard let last else {
+            return returns.last.map { "Returned \($0.date.medium) at \($0.payee)" } ?? "Not bought yet"
+        }
+        let bought = "Bought \(purchases.count)×, last \(last.date.medium) at \(last.payee)"
+        return returns.isEmpty ? bought : "\(bought) · Returned \(returns.count)×"
+    }
+}
+
 struct CatalogRow: View {
     @Environment(Store.self) private var store
-    var row: ItemsView.Row
+    var row: ItemHistory
     var open: Bool
     /// When listed by what was spent in a period: that, in place of all it ever cost.
     var inPeriod: ItemSpending.Row? = nil
@@ -248,7 +300,7 @@ enum ItemPrice {
 /// Everything about one item.
 struct ItemDetail: View {
     @Environment(Store.self) private var store
-    var row: ItemsView.Row
+    var row: ItemHistory
     var reopen: (UUID?) -> Void
     private let aliasState = State<String>(initialValue: "")
     private var alias: String { get { aliasState.wrappedValue } nonmutating set { aliasState.wrappedValue = newValue } }
