@@ -67,7 +67,8 @@ jobs:
     # Linux. Only the checks are built: the app (SwiftUI and AppKit) and the connector are Mac-only.
     runs-on: ubuntu-24.04
     container: swift:6.4.3-noble@sha256:2bc2056cd84d930f86b8a292858f7696b0e469e95d06cd74f4a542666dd32222
-    timeout-minutes: 30
+    # Some of GitHub's machines take twice as long as others: a limit near the usual time cuts off good runs.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,7 +96,8 @@ jobs:
     # image) and run on an Android emulator: proof the engine can run inside a phone version of the app.
     # scripts/android-checks.sh does the building and the running.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # The slower machines need more than 45 minutes, as in the Linux job.
+    timeout-minutes: 60
     env:
       SWIFT_IMAGE: swift:6.4.3-noble@sha256:2bc2056cd84d930f86b8a292858f7696b0e469e95d06cd74f4a542666dd32222
       API_LEVEL: 34
