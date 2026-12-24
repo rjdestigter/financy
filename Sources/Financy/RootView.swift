@@ -532,12 +532,19 @@ struct SidebarDrop: DropDelegate {
 /// Imports bank files dropped on the window. Not a sidebar row dropped there, which macOS also offers as a file.
 struct FileDrop: DropDelegate {
     let store: Store
+    /// Told when a file comes over and leaves, for a drop zone that shows it.
+    var targeted: (Bool) -> Void = { _ in }
 
     func validateDrop(info: DropInfo) -> Bool { !SidebarDrag.isRow(info) && info.hasItemsConforming(to: [.fileURL]) }
+
+    func dropEntered(info: DropInfo) { targeted(validateDrop(info: info)) }
+
+    func dropExited(info: DropInfo) { targeted(false) }
 
     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: validateDrop(info: info) ? .copy : .forbidden) }
 
     func performDrop(info: DropInfo) -> Bool {
+        targeted(false)
         guard validateDrop(info: info) else { return false }
         loadURLs(info.itemProviders(for: [.fileURL])) { store.importFiles($0) }
         return true
