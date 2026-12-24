@@ -164,7 +164,10 @@ struct ItemsView: View {
     func subtitle(rows: [ItemHistory], spending: ItemSpending, narrowed: Bool) -> String {
         if store.data.catalog.isEmpty { return "Items are added from receipts, or by you" }
         let p = name(spending.period)
-        if narrowed && rows.isEmpty { return nothingListed(boughtIn: order == .mostSpent ? p : nil) }
+        if narrowed && rows.isEmpty {
+            if order == .mostSpent && spending.items.isEmpty { return "None of your items were bought in \(p)" }
+            return nothingListed(boughtIn: order == .mostSpent ? p : nil)
+        }
         switch order {
         case .recent: return "Most recently bought first"
         case .mostSpent:
