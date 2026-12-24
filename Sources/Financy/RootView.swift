@@ -240,7 +240,7 @@ extension View {
     /// By `.onDrag`: a click gesture in a List row stops the List's own drag, which `.draggable` and `.onMove` use.
     func sidebarDrag(_ item: SidebarItem, store: Store, targeted: @escaping (Bool) -> Void) -> some View {
         onDrag { SidebarDrag.provider(item) }
-            .onDrop(of: [SidebarDrag.type], delegate: SidebarDrop(store: store, target: item, targeted: targeted))
+            .onDrop(of: [SidebarDrag.type, .fileURL], delegate: SidebarDrop(store: store, target: item, targeted: targeted))
     }
 
     /// One row of the sidebar's List, `top` points below the row above: no inset, background or separator of the List's own.
@@ -497,7 +497,7 @@ enum SidebarItem: Equatable {
     }
 }
 
-/// Drops the dragged row in `target`'s place.
+/// Drops the dragged row in `target`'s place. A bank file dropped on a row goes to Import, as anywhere in the window.
 struct SidebarDrop: DropDelegate {
     let store: Store
     let target: SidebarItem
@@ -510,19 +510,19 @@ struct SidebarDrop: DropDelegate {
         return item
     }
 
-    func validateDrop(info: DropInfo) -> Bool { landing(info) != nil }
+    func validateDrop(info: DropInfo) -> Bool { landing(info) != nil || FileDrop(store: store).validateDrop(info: info) }
 
     func dropEntered(info: DropInfo) { targeted(landing(info) != nil) }
 
     func dropExited(info: DropInfo) { targeted(false) }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: landing(info) != nil ? .move : .forbidden)
+        landing(info) != nil ? DropProposal(operation: .move) : FileDrop(store: store).dropUpdated(info: info)
     }
 
     func performDrop(info: DropInfo) -> Bool {
         targeted(false)
-        guard let item = landing(info) else { return false }
+        guard let item = landing(info) else { return FileDrop(store: store).performDrop(info: info) }
         SidebarDrag.item = nil
         withAnimation { store.drop(item, on: target) }
         return true
