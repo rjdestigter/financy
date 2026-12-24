@@ -30,8 +30,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.finance</string>
   <key>UTExportedTypeDeclarations</key><array><dict>
-    <key>UTTypeIdentifier</key><string>local.finances.app.account</string>
-    <key>UTTypeDescription</key><string>Financy account</string>
+    <key>UTTypeIdentifier</key><string>local.finances.app.sidebar-row</string>
+    <key>UTTypeDescription</key><string>Financy sidebar row</string>
     <key>UTTypeConformsTo</key><array><string>public.data</string></array>
   </dict></array>
 </dict></plist>
