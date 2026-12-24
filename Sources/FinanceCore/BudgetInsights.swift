@@ -244,8 +244,9 @@ extension BudgetEngine {
     }
 
     /// What was spent under each of these categories by month, for the months `included` says, and the day of the
-    /// first transaction at all (money moved into savings too, and months not included).
-    private static func spentByMonth(_ data: AppData, categories: Set<UUID>, included: (Day) -> Bool)
+    /// first transaction at all (money moved into savings too, months not included, and accounts `accounts` leaves out).
+    private static func spentByMonth(_ data: AppData, categories: Set<UUID>, accounts: AccountFilter = .all,
+                                     included: (Day) -> Bool)
         -> (first: Day?, spent: [UUID: [Day: Cents]]) {
         let scope = BudgetScope(data)
         var first: Day?
@@ -253,7 +254,7 @@ extension BudgetEngine {
         for t in data.transactions where !scope.isMortgageSide(t) {
             let tm = t.date.firstOfMonth
             if first.map({ t.date < $0 }) ?? true { first = t.date }
-            guard included(tm), scope.savingsTransfer(t) == nil else { continue }
+            guard included(tm), scope.savingsTransfer(t) == nil, accounts.includes(t.accountID) else { continue }
             for a in t.allocations {
                 guard let c = a.categoryID, categories.contains(c) else { continue }
                 spent[c, default: [:]][tm, default: 0] += -a.amount
@@ -263,9 +264,9 @@ extension BudgetEngine {
     }
 
     /// What was spent under these categories in one month, counted as `history` counts it.
-    public static func spent(_ data: AppData, categories: Set<UUID>, in month: Day) -> Cents {
+    public static func spent(_ data: AppData, categories: Set<UUID>, in month: Day, accounts: AccountFilter = .all) -> Cents {
         let m = month.firstOfMonth
-        return spentByMonth(data, categories: categories) { $0 == m }.spent.values.reduce(0) { $0 + ($1[m] ?? 0) }
+        return spentByMonth(data, categories: categories, accounts: accounts) { $0 == m }.spent.values.reduce(0) { $0 + ($1[m] ?? 0) }
     }
 
     /// Money set aside in each irregular category, as of the end of `month` (today, for this month).
@@ -339,10 +340,10 @@ extension BudgetEngine {
     /// What was spent under these categories in up to `n` full months before `historyEnd`, back as far as there's data,
     /// from `firstFullMonth`.
     public static func history(_ data: AppData, categories: Set<UUID>, before month: Day, today: Day,
-                               months n: Int = 12) -> SpendingHistory {
+                               months n: Int = 12, accounts: AccountFilter = .all) -> SpendingHistory {
         let m = historyEnd(before: month, today: today)
         let from = m.adding(months: -n)
-        let (firstDay, spent) = spentByMonth(data, categories: categories) { $0 >= from && $0 < m }
+        let (firstDay, spent) = spentByMonth(data, categories: categories, accounts: accounts) { $0 >= from && $0 < m }
         guard let firstDay else { return SpendingHistory(months: []) }
         var out: [(month: Day, spent: Cents)] = []
         var cur = max(from, firstFullMonth(firstDay: firstDay, end: m))

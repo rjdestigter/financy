@@ -25,16 +25,18 @@ public struct CategoryTrend: Sendable {
     /// The same month a year before the last one shown, when there's data for it.
     public var yearEarlier: Month?
 
-    /// The trend for these categories ending in `month`'s month, or in the month today is in when that's earlier.
-    public init(_ data: AppData, categories: Set<UUID>, endingIn month: Day, today: Day) {
+    /// The trend for these categories in these accounts ending in `month`'s month, or in the month today is in when
+    /// that's earlier.
+    public init(_ data: AppData, categories: Set<UUID>, endingIn month: Day, today: Day, accounts: AccountFilter = .all) {
         let last = min(month.firstOfMonth, today.firstOfMonth)
         let unfinished = last == today.firstOfMonth
         // One month more than shown, so the same month a year earlier is there too.
         let h = BudgetEngine.history(data, categories: categories, before: last.adding(months: 1), today: today,
-                                     months: Self.monthsShown + 1)
+                                     months: Self.monthsShown + 1, accounts: accounts)
         var all = h.months.map { Month(month: $0.month, spent: $0.spent, isUnfinished: false) }
         if unfinished && BudgetEngine.historyStart(data, end: last) != nil {
-            all.append(Month(month: last, spent: BudgetEngine.spent(data, categories: categories, in: last), isUnfinished: true))
+            all.append(Month(month: last, spent: BudgetEngine.spent(data, categories: categories, in: last, accounts: accounts),
+                             isUnfinished: true))
         }
         months = Array(all.suffix(Self.monthsShown))
         let finished = months.filter { !$0.isUnfinished }
