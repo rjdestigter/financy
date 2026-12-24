@@ -200,7 +200,7 @@ struct Sidebar: View {
             ForEach(Array(store.sidebarScreens.enumerated()), id: \.element) { index, s in
                 ScreenRow(screen: s, active: isActive(s)).sidebarRow(top: index == 0 ? 0 : Self.rowGap)
             }
-            NavRow(icon: Screen.settings.icon, title: Screen.settings.title, active: isActive(.settings)) {
+            NavRow(icon: Screen.settings.icon, title: Screen.settings.title, active: isActive(.settings), drags: false) {
                 store.open(.settings)
             }
             .sidebarRow(top: Self.rowGap)
@@ -305,22 +305,35 @@ struct ScreenMenu: View {
     }
 }
 
+/// A row that opens something: the sidebar's screens, and Settings' groups.
 struct NavRow: View {
     var icon: String
     var title: String
     var active: Bool
     /// A dragged screen is over this row and would land here.
     var targeted = false
+    /// The row can also be dragged. One that can't is a Button: in the sidebar's List, a row with a tap and no drag
+    /// never gets its click.
+    var drags = true
     var action: () -> Void
     private let hoveringState = State<Bool>(initialValue: false)
     private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
 
     var body: some View {
+        Group {
+            if drags { face.sidebarClick(action) } else { Button(action: action) { face }.buttonStyle(.plain) }
+        }
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    var face: some View {
         HStack(spacing: 9) {
             Image(systemName: icon)
                 .font(.system(size: 13.5, weight: .regular))
                 .foregroundStyle(active ? Palette.acc : Palette.mute)
                 .frame(width: 20)
+                .accessibilityHidden(true)
             Text(title)
                 .font(active ? Typo.bodySemibold : Typo.body)
                 .foregroundStyle(Palette.ink)
@@ -330,9 +343,6 @@ struct NavRow: View {
         .frame(height: 30)
         .background(SidebarRowFill(active: active, hovering: hovering, targeted: targeted))
         .contentShape(Rectangle())
-        .sidebarClick(action)
-        .onHover { hovering = $0 }
-        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 
