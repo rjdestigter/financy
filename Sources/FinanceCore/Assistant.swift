@@ -57,8 +57,8 @@ public enum AssistantTools {
     correctly. Copy amounts exactly as printed, in dollars: a receipt's lines plus taxes, and a bill's lines, must \
     add up to the total to the cent, or it's refused. Each tool's answer says what the app did. The app opens in the \
     background if it isn't running. get_balances, get_calendar, get_budget, get_retirement, get_investments, \
-    get_mortgage and get_pay show the user's own money and work only when they've turned that on in the app (Settings \
-    → AI assistants). Those seven change nothing. mark_paid, skip_occurrence, categorize_transaction and set_balance each make \
+    get_mortgage, get_pay and get_spending show the user's own money and work only when they've turned that on in the app (Settings \
+    → AI assistants). Those eight change nothing. mark_paid, skip_occurrence, categorize_transaction and set_balance each make \
     one change in the app, which the user can undo from its banner. They have their own switch in the same place. Use \
     them only for a change the user asked for, \
     and say what the answer says happened. When a tool is refused because its switch is off, the answer says where \
@@ -318,6 +318,7 @@ extension AppData {
             case "get_investments": return assistantInvestments(today: today)
             case "get_mortgage": return assistantMortgage(f, today: today)
             case "get_pay": return assistantPay(today: today)
+            case "get_spending": return try assistantSpending(args, today: today)
             default: return try assistantBudget(args, f, today: today)
             }
         }

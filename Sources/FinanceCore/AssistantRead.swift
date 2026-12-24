@@ -22,9 +22,9 @@ public struct AssistantForecast {
 
 extension AssistantTools {
     /// Tools that show an assistant balances, transactions, the budget, the retirement plan, investments, the
-    /// mortgage or pay. Refused unless `Settings.claudeReads` is on.
+    /// mortgage, pay or spending. Refused unless `Settings.claudeReads` is on.
     public static let reading: Set<String> = ["get_balances", "get_calendar", "get_budget", "get_transaction", "get_retirement",
-                                              "get_investments", "get_mortgage", "get_pay"]
+                                              "get_investments", "get_mortgage", "get_pay", "get_spending"]
 
     /// Where the two switches are, as the refusals and the app's Settings name it.
     public static let settingsSection = SettingsGroup.assistants.title
@@ -68,7 +68,8 @@ extension AssistantTools {
         retirementTool,
         investmentsTool,
         getMortgageTool,
-        getPayTool
+        getPayTool,
+        getSpendingTool
     ]
 }
 
@@ -95,6 +96,9 @@ extension AppData {
         return d
     }
 
+    /// The years a `month` or `year` argument can be in: anything else is a slip.
+    static let assistantYears = 1900...2200
+
     /// A `month` argument, yyyy-mm, as its first day: this month when it's left out. A tool that changes something
     /// (`changing`) takes exactly yyyy-mm, and its refusal says nothing was changed.
     static func assistantBudgetMonth(_ value: Any?, today: Day, changing: Bool = false) throws -> Day {
@@ -102,7 +106,7 @@ extension AppData {
         let text = value as? String ?? ""
         let parts = text.split(separator: "-").compactMap { Int($0) }
         let exact = text.count == 7 && text.split(separator: "-").map(\.count) == [4, 2]
-        guard parts.count >= 2, (1900...2200).contains(parts[0]), (1...12).contains(parts[1]), exact || !changing else {
+        guard parts.count >= 2, assistantYears.contains(parts[0]), (1...12).contains(parts[1]), exact || !changing else {
             throw AssistantError("`month` should be like 2026-12." + (changing ? " Nothing was changed." : ""))
         }
         return Day(parts[0], parts[1], 1)
