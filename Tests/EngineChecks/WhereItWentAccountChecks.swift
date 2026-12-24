@@ -88,6 +88,25 @@ struct WhereItWentAccountChecks {
         expect(november(AccountFilter(base.chequing.id)) == 2_500, "\(String(describing: november(AccountFilter(base.chequing.id))))")
     }
 
+    /// A chosen run of days follows the account: Dec 2 to 5 on the card is its purchases less the refund, chequing's
+    /// pay on Dec 1 is outside it, and over the last 30 days and the year to date on the demo the accounts add up.
+    func chosenRangeFollowsTheAccount() {
+        let d = base.household()
+        let days = SpendingPeriod(from: Day(2026, 12, 2), through: Day(2026, 12, 5))
+        let visa = went(d, base.visa, days), chequing = went(d, base.chequing, days)
+        expect(visa.moneyOut.amount == 12_000 + 9_000 + 4_500 - 1_000 && visa.moneyIn.amount == 0, "visa \(visa.moneyOut)")
+        expect(chequing.moneyOut.amount == 0 && chequing.moneyIn.amount == 0, "chequing \(chequing.moneyIn)")
+        expect(WhereItWent.accounts(d, in: [days], order: AccountGroup.allCases).map(\.name) == ["Visa"])
+        let demo = Demo.make(today: Day(2026, 12, 7)), today = Day(2026, 12, 7)
+        for p in [SpendingPeriod(from: today.adding(days: -29), through: today), SpendingPeriod(from: Day(2026, 1, 1), through: today)] {
+            let all = WhereItWent(demo, period: p, comparedWith: p.moved(by: -1))
+            let each = demo.accounts.map { WhereItWent(demo, period: p, comparedWith: p.moved(by: -1), accounts: AccountFilter($0.id)) }
+            expect(all.moneyOut.amount > 0 && each.reduce(0) { $0 + $1.moneyOut.amount } == all.moneyOut.amount, "\(p.name) out")
+            expect(each.reduce(0) { $0 + $1.moneyIn.amount } == all.moneyIn.amount, "\(p.name) in")
+            expect(each.reduce(0) { $0 + ($1.moneyOut.compared ?? 0) } == all.moneyOut.compared, "\(p.name) out then")
+        }
+    }
+
     /// Money is conserved on the demo: for months and a year, with what they're set against, each account's in, out,
     /// rows and payees add up to every account's, and each account's lists add up to its rows.
     func accountsAddUpToTheWhole() {
@@ -122,6 +141,7 @@ extension WhereItWentAccountChecks: CheckList {
             ("transfersAreNotSpending", { WhereItWentAccountChecks().transfersAreNotSpending() }),
             ("refundsLowerTheAccountsTotal", { WhereItWentAccountChecks().refundsLowerTheAccountsTotal() }),
             ("trendFollowsTheAccount", { WhereItWentAccountChecks().trendFollowsTheAccount() }),
+            ("chosenRangeFollowsTheAccount", { WhereItWentAccountChecks().chosenRangeFollowsTheAccount() }),
             ("accountsAddUpToTheWhole", { WhereItWentAccountChecks().accountsAddUpToTheWhole() }),
         ]
     }
