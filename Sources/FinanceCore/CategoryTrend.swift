@@ -48,6 +48,11 @@ public struct CategoryTrend: Sendable {
     /// the category alone. Empty for what isn't filed.
     public static func categories(of row: WhereItWent.Row, in data: AppData) -> Set<UUID> {
         guard let c = row.categoryID else { return [] }
-        return row.isGeneral ? [c] : Set([c] + data.descendants(of: c).map(\.id))
+        return row.isGeneral ? [c] : categories(under: c, in: data)
+    }
+
+    /// A category and all of those inside it.
+    public static func categories(under id: UUID, in data: AppData) -> Set<UUID> {
+        Set([id] + data.descendants(of: id).map(\.id))
     }
 }

@@ -175,13 +175,14 @@ extension AppData {
     /// Every time an item was bought, oldest first.
     public func purchases(of id: UUID) -> [Purchase] { history(of: id).filter { !$0.isReturn } }
 
-    /// What each item cost in a period, and the lines not linked to one as a single figure, so the two add up.
-    public func itemSpending(in period: SpendingPeriod) -> ItemSpending {
+    /// What each item cost in a period in these accounts, and the lines not linked to one as a single figure, so the
+    /// two add up.
+    public func itemSpending(in period: SpendingPeriod, accounts: AccountFilter = .all) -> ItemSpending {
         var rows: [UUID: ItemSpending.Row] = [:]
         var loose: Cents = 0
         let parts = splitPartCategories
         let names = Dictionary(catalog.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
-        for t in transactions where period.contains(t.date) {
+        for t in transactions where period.contains(t.date) && accounts.includes(t.accountID) {
             for l in t.lines ?? [] {
                 let cost = t.cost(of: l)
                 // A line still pointing at an item that's gone counts as not in the catalogue.
