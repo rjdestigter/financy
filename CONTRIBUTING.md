@@ -73,7 +73,8 @@ The checks are a program, `Tests/EngineChecks`, that exits with an error when an
 ```bash
 swift run -c release EngineChecks       # all of them, about half a minute
 CHECKS_JOBS=1 swift run -c release EngineChecks   # one after another, about two minutes
-CHECKS=Setup swift run EngineChecks     # only the ones with that in their name
+CHECKS=Setup swift run EngineChecks     # only the ones with that in their name (capitals count)
+CHECKS=Setup,Raise swift run EngineChecks   # the ones with either in their name
 swift run EngineChecks report           # prints the demo's projection, low point and payoff
 swift run EngineChecks budget           # prints the demo's budget
 swift run EngineChecks demo             # prints the demo's investments and income
@@ -82,6 +83,10 @@ swift run EngineChecks retirement       # prints the demo's retirement numbers
 ```
 
 Run all of them with `-c release` before you commit: without it they take several times as long.
+
+The last line says how many checks ran: "All checks passed (… ran)" for all of them, or which names `CHECKS` picked
+out. A name in `CHECKS` that no check has stops the run with an error before any check runs, and says which name it
+is, so a typo can't look like a pass. Spaces around the commas don't matter, and an empty `CHECKS` runs them all.
 
 They run several at a time, each in its own copy of the program, which takes the next check no other copy has
 taken. The output is printed when they're all done, in the order of the `run` lines, the same as one at a time. By
@@ -96,8 +101,8 @@ To add one, write a method on one of the check types (or a new file beside them)
 `expect(…)`, and add it to the `checks` list at the end of its file. A new check type gets a list of its own, on a
 line written exactly `extension NewChecks: CheckList {`, and nothing else: the build finds that line and runs the type
 (`Tests/CheckListGen`), so `main.swift` doesn't change. `CheckListChecks.everyCheckIsListed` fails when a check is
-written but not listed, or a type named …Checks or …Tests isn't a `CheckList`. A check can use only
-`FinanceCore`'s public API, on a made-up household: `Tests/EngineChecks/Sample.swift`, the demo
+written but not listed, or when a type isn't a `CheckList` and is named …Checks or …Tests, or has a check in it. A
+check can use only `FinanceCore`'s public API, on a made-up household: `Tests/EngineChecks/Sample.swift`, the demo
 (`Demo.make(today:)`), or data built in the check. Checks run at the same time as each other, so one that writes
 files or opens a socket does it in a folder of its own, with a UUID in its name, as the others do.
 

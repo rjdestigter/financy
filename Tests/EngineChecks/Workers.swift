@@ -189,6 +189,7 @@ enum Workers {
                 failures += 1
                 continue
             }
+            ran += 1
             if let failed = o.failed {
                 o.text.forEach { print($0) }
                 failures += failed
