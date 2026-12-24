@@ -328,8 +328,8 @@ The **Profile** menu keeps separate sets of finances. Each profile has its own d
 
 ## Wealthsimple
 
-Settings › Wealthsimple signs in (you type your email, password and two-step code, or approve it in the Wealthsimple
-app) with a read-only scope, `invest.read trade.read tax.read`. The password goes to Wealthsimple only; the session's
+Settings › Accounts › Wealthsimple signs in (you type your email, password and two-step code, or approve it in the
+Wealthsimple app) with a read-only scope, `invest.read trade.read tax.read`. The password goes to Wealthsimple only; the session's
 tokens are kept in the Keychain (item "local.finances.app.wealthsimple"). The protocol is ported from
 [ws-api](https://github.com/gboudreau/ws-api-python) (`Sources/FinanceCore/WealthsimpleClient.swift`); it's
 Wealthsimple's private web API, so it can change without notice. Only Wealthsimple hosts are called.

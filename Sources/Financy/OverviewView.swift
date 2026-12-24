@@ -9,7 +9,7 @@ struct OverviewView: View {
 
     var noChequing: some View {
         EmptyState(title: "Add a chequing account", message: "Overview follows your main chequing account.",
-                   systemImage: "building.columns", actionTitle: "Open Settings") { store.open(.settings) }
+                   systemImage: "building.columns", actionTitle: "Open Settings") { store.openSettings(.firstAccount) }
     }
 
     var body: some View {

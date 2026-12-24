@@ -27,7 +27,7 @@ extension AssistantTools {
                                               "get_investments", "get_mortgage", "get_pay"]
 
     /// Where the two switches are, as the refusals and the app's Settings name it.
-    public static let settingsSection = "AI assistants"
+    public static let settingsSection = SettingsGroup.assistants.title
     public static let readingSwitch = "Let assistants see balances, transactions and the budget"
     /// Where the first-run setup offers the same two switches, on its assistant screen and in "Make it sharper".
     public static let allowHeading = "What your assistant may do"

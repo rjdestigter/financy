@@ -320,7 +320,7 @@ final class SetupModel {
 
     /// Keeps what was set up and opens the app on a screen; with `buildBudget`, on the Budget screen with Build my
     /// budget open over it.
-    func finish(opening screen: Screen = .overview, buildBudget: Bool = false) {
+    func finish(buildBudget: Bool = false) {
         guard let store, !finding else { return }
         // Nothing found is scheduled before the person has seen it.
         if needsReview { step = .regular; return }
@@ -334,8 +334,7 @@ final class SetupModel {
         let data = SetupDraft.finish(result, keeping: kept, starter: unusedStarter(store))
         store.data = data
         store.buildBudget = buildBudget
-        store.open(buildBudget ? .budget : screen)
-        if screen == .settings { store.focusAssistants = true }
+        store.open(buildBudget ? .budget : .overview)
     }
 
     /// "Try a sample household": the made-up household opens straight away, as a profile of its own (in a test

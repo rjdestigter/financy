@@ -129,16 +129,20 @@ final class Store {
     var showImporter = false
     /// Account to expand when Settings opens.
     var focusAccount: UUID?
-    /// Scroll Settings to the AI assistants section.
-    var focusAssistants = false
+    /// The Settings group on screen, and the one Settings opens on next time. Stored on this Mac only.
+    var settingsGroup = SettingsGroup(saved: Store.isTestCopy ? nil : UserDefaults.standard.string(forKey: Store.settingsGroupKey)) {
+        didSet { if !Store.isTestCopy { UserDefaults.standard.set(settingsGroup.rawValue, forKey: Store.settingsGroupKey) } }
+    }
+    static let settingsGroupKey = "settingsGroup"
+    /// The section of Settings to bring into view when it next shows.
+    var focusSettings: SettingsPlace?
     /// Open Build my budget when the Budget screen next shows: the first-run setup was left that way.
     var buildBudget = false
     /// The month the Budget screen opens on when it first shows, for a test copy opened with FINANCES_MONTH.
     var budgetMonth: Day?
     /// Open the Budget on Until payday when it first shows, for a test copy opened with FINANCES_BUDGET=payday.
     var budgetUntilPayday = false
-    /// Scroll Settings to Categories, and open this one if set.
-    var focusCategories = false
+    /// The category to open when Settings › Categories shows.
     var focusCategory: UUID?
     /// Put the keyboard in Import's To review queue when it next shows: Overview's card was used.
     var focusReview = false
@@ -172,6 +176,17 @@ final class Store {
 
     func openAccountSettings(_ account: UUID) {
         focusAccount = account
+        openSettings(.accountRate)
+        // The account's own row is what comes into view, not the top of the list.
+        focusSettings = nil
+    }
+
+    /// Opens Settings on the section a link is for. `open(.settings)` opens it on the group last looked at.
+    func openSettings(_ link: LinkToSettings) { showSettings(link.place) }
+
+    private func showSettings(_ place: SettingsPlace) {
+        settingsGroup = place.group
+        focusSettings = place
         screen = .settings
     }
     /// The transaction sheet, when open.
@@ -420,6 +435,10 @@ final class Store {
             let account = loaded.accounts.first { $0.name == env["FINANCES_ACCOUNT"] }?.id
             screen = s
             if s == .settings { focusAccount = account } else { cashFlowAccount = account }
+        }
+        // …and Settings on one of its sections: FINANCES_SETTINGS=holidays.
+        if Store.isTestCopy, screen == .settings, let p = env["FINANCES_SETTINGS"].flatMap(SettingsPlace.init(rawValue:)) {
+            showSettings(p)
         }
         // …and Scheduled on one item, by name: FINANCES_RULE="Gym membership".
         if Store.isTestCopy, let name = env["FINANCES_RULE"] { focusRule = loaded.rules.first { $0.name == name }?.id }
@@ -1273,10 +1292,10 @@ extension Store {
         notify(summary.banner, undoingTo: before)
     }
 
+    /// Opens Settings on the categories, with this one open if given.
     func openCategories(_ id: UUID? = nil) {
         focusCategory = id
-        focusCategories = true
-        screen = .settings
+        openSettings(.editCategories)
     }
 
     /// Menu sections for picking a category: one per top-level category, with the ones inside it.

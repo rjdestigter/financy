@@ -27,6 +27,7 @@ struct AssistantConnection: View {
     }
 }
 
+/// The groups down the side, and the one picked beside them. Which section is in which group is `SettingsPlace`.
 struct SettingsView: View {
     @Environment(Store.self) private var store
     private let yearState = State<Int>(initialValue: Day.today().year)
@@ -34,119 +35,194 @@ struct SettingsView: View {
     private let confirmResetState = State<Bool>(initialValue: false)
     private var confirmReset: Bool { get { confirmResetState.wrappedValue } nonmutating set { confirmResetState.wrappedValue = newValue } }
 
+    /// The widest a group's page gets, in points, so a row's name and figure stay close enough to read across.
+    static let pageWidth: CGFloat = 820
+    /// How long the page gets to lay out before it scrolls to something: until then there's nothing to scroll to.
+    static let layoutSeconds: TimeInterval = 0.25
+
     var body: some View {
-        @Bindable var store = store
-        ScrollViewReader { proxy in
-        Page(maxWidth: 960, spacing: 0) {
-            SettingsSection(title: "Appearance", detail: "Match your Mac, or keep Financy light or dark.") {
-                Picker("Appearance", selection: $store.appearance) {
-                    ForEach(Appearance.allCases) { Text($0.label).tag($0) }
+        let group = store.settingsGroup
+        HStack(spacing: 0) {
+            SettingsGroupList()
+            Hairline(vertical: true)
+            ScrollViewReader { proxy in
+                Page(maxWidth: Self.pageWidth, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(group.title).font(Typo.stat).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                        SettingsLine(text: line(group))
+                    }
+                    .id(group)
+                    ForEach(group.places, id: \.self) { place in
+                        SettingsBlock(title: place.sharesGroupHeading ? nil : place.title, line: line(place),
+                                      ruled: place != group.places.first) {
+                            content(place)
+                        }
+                        .id(place)
+                    }
                 }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-            }
-            SettingsSection(title: "Menu bar",
-                            detail: "What's yours to spend until payday, as Budget works it out, at the top of your screen. Anyone nearby can see it.") {
-                Toggle("Show what's safe to spend in the menu bar", isOn: $store.showsMenuBar).toggleStyle(.checkbox).font(Typo.body)
-            }
-            SettingsSection(title: "Sidebar",
-                            detail: "Drag a screen up or down the sidebar to move it, or right-click it to move or hide it. "
-                                + "Hidden screens stay in the View menu. Drag a group of accounts by its heading to move it, "
-                                + "or click the heading to fold it. Kept on this Mac only.") {
-                SidebarSettings()
-            }
-            SettingsSection(title: "Province",
-                            detail: "Where you live. It decides which days are holidays, and so when your pay and payments move, the provincial tax on your pay and in the retirement plan, and the province's benefit for seniors where it's built. Quebec's tax isn't built yet.") {
-                province
-            }
-            SettingsSection(title: "Accounts",
-                            detail: "Each balance is as of a date. Importing a statement keeps it current, so you rarely need to edit these.") {
-                AccountsEditor()
-            }
-            SettingsSection(title: "Wealthsimple",
-                            detail: "Keeps your Wealthsimple accounts' values and activity up to date, read-only, and gives the tax estimate your RRSP deposits and investment income.") {
-                WealthsimpleSettings()
-            }
-            SettingsSection(title: "Categories",
-                            detail: "How spending and income are filed and budgeted. Up to three levels, like Utilities › Electricity › Usage. Archive one you no longer use to keep its history.") {
-                CategoriesEditor()
-            }
-            .id("categories")
-            SettingsSection(title: "Alerts and projection",
-                            detail: "Overview warns you when an account is projected to drop below its alert.") {
-                alerts
-            }
-            SettingsSection(title: "Holidays",
-                            detail: "The days off in \(store.data.settings.home.nameInASentence), statutory and federal. Banks decide when bills and mortgage payments move; payroll decides when your pay moves. Tick or untick a day to match your bank or employer.") {
-                holidays
-            }
-            SettingsSection(title: AssistantTools.settingsSection,
-                            detail: "An AI assistant you've connected (Claude, or any other that supports MCP) can add the receipts, bills and pay statements you give it. Seeing your money and making other changes are separate, and each is off until you turn it on. Both apply to every assistant you connect.") {
-                assistants
-            }
-            .id("assistants")
-            SettingsSection(title: "Your data", detail: (store.keptIn == nil ? "Stored only on this Mac. " : "Stored in a folder you chose. ") +
-                            "Bank statements you import yourself; only Wealthsimple is read directly, when you've signed in.") {
-                dataSection
-            }
-            SettingsSection(title: "About Financy", detail: "What its figures are, and aren't.", last: true) {
-                about
+                // Another group is another page: it starts at the top, with nothing left open from the last one.
+                .id("page.\(group.rawValue)")
+                .onAppear { showFocused(proxy) }
+                .onChange(of: store.focusSettings) { _, _ in showFocused(proxy) }
             }
         }
-        .onAppear { scrollToCategories(proxy); scrollToAssistants(proxy) }
-        .onChange(of: store.focusCategories) { _, _ in scrollToCategories(proxy) }
-        .onChange(of: store.focusAssistants) { _, _ in scrollToAssistants(proxy) }
-        }
+        .background(Palette.bg)
         .navigationTitle("Settings")
         .navigationSubtitle("")
     }
 
-    func scrollToAssistants(_ proxy: ScrollViewProxy) {
-        guard store.focusAssistants else { return }
-        store.focusAssistants = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { withAnimation { proxy.scrollTo("assistants", anchor: .top) } }
-    }
-
-    func scrollToCategories(_ proxy: ScrollViewProxy) {
-        guard store.focusCategories else { return }
-        store.focusCategories = false
-        // Wait for the page to lay out, or there's nothing to scroll to yet.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { withAnimation { proxy.scrollTo("categories", anchor: .top) } }
-    }
-
-    // MARK: Alerts
-
-    @ViewBuilder var alerts: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(store.data.accounts.enumerated()), id: \.element.id) { i, a in
-                if a.kind == .chequing || a.kind == .savings {
-                    let b = store.binding(\.data.accounts, id: a.id, fallback: a)
-                    HStack(spacing: 12) {
-                        Toggle(a.name, isOn: Binding(
-                            get: { b.wrappedValue.lowBalanceAlert != nil },
-                            set: { b.wrappedValue.lowBalanceAlert = $0 ? 25_000 : nil }))
-                            .toggleStyle(.checkbox).font(Typo.body)
-                        Spacer()
-                        if a.lowBalanceAlert != nil {
-                            Text("Warn below").font(Typo.secondary).foregroundStyle(Palette.mute)
-                            CentsField(title: "Alert for \(a.name)", cents: Binding(get: { b.wrappedValue.lowBalanceAlert ?? 0 },
-                                                                                   set: { b.wrappedValue.lowBalanceAlert = $0 }))
-                                .frame(width: 120)
-                        }
-                    }
-                    .frame(minHeight: 40)
+    /// Scrolls to the section a link asked for. A group's first section comes with the group's heading above it.
+    func showFocused(_ proxy: ScrollViewProxy) {
+        guard let place = store.focusSettings else { return }
+        store.focusSettings = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.layoutSeconds) {
+            withAnimation {
+                if place == place.group.places.first {
+                    // Its bottom at the window's bottom is further up than the page goes, so this is the page's very top.
+                    proxy.scrollTo(place.group, anchor: .bottom)
+                } else {
+                    proxy.scrollTo(place, anchor: .top)
                 }
             }
-            Hairline().padding(.vertical, 12)
-            StepperRow(label: "Look ahead for tight stretches", value: "\(store.data.settings.lookAheadDays) days",
+        }
+    }
+
+    // MARK: What each group and section says
+
+    /// What a group is for.
+    func line(_ group: SettingsGroup) -> String {
+        switch group {
+        case .accounts:
+            "What Financy keeps track of, and what's in each account today. Click one to change it. Importing statements " +
+                "keeps balances up to date, so you'll rarely need to."
+        case .alerts: "When Financy warns you, and how far ahead it looks."
+        case .categories:
+            "The names your spending and income are sorted under, up to three levels, like Utilities › Electricity › Usage. " +
+                "Archive one you've stopped using and its history stays."
+        case .whereYouLive: "Your province and its holidays. They set your tax, and the days your pay and bills move."
+        case .assistants:
+            "An assistant like Claude can do chores in Financy for you, like adding the receipts, bills and statements you " +
+                "hand it. Seeing your money and making changes are off until you turn them on."
+        case .data:
+            "Your finances are kept in one file, \(store.keptIn == nil ? "on this Mac" : "in a folder you chose"). You bring bank " +
+                "statements in yourself. Financy signs in somewhere only if you connect Wealthsimple."
+        case .look: "How Financy looks. These choices stay on this Mac."
+        case .about: "What Financy's figures are, and what they aren't."
+        }
+    }
+
+    /// What a section is for. Nil when its group's line or its own title has said it.
+    func line(_ place: SettingsPlace) -> String? {
+        switch place {
+        case .accounts, .categories, .assistantHistory, .about: nil
+        case .wealthsimple:
+            "Sign in, and Financy keeps your Wealthsimple accounts up to date for you. It only reads: it can't trade or move money."
+        case .lowBalances: "Tick an account, and Overview warns you when it's expected to drop below the amount you pick."
+        case .howFarAhead:
+            "How far ahead Financy looks for low balances, and how far its everyday forecast runs. The Plan screen always looks further."
+        case .province:
+            "Pick where you live. It sets your holidays, the tax on your pay and in your retirement plan, and the benefits for " +
+                "seniors Financy knows about. Quebec's own tax isn't built yet."
+        case .holidays:
+            "The days off in \(store.data.settings.home.nameInASentence). When banks are closed, a bill or mortgage payment moves " +
+                "to another day. When there's no payroll, your pay moves. Tick or untick a day to match your bank or employer."
+        case .connectAssistant: "Works with Claude, and with any other AI app that supports MCP."
+        case .assistantSwitches:
+            "These two switches cover every assistant you connect. With both off, it still sees the names of your accounts and " +
+                "categories, and the receipts and bills you've added with their totals."
+        case .whoCanSee: "Only you, unless you connect an AI assistant or Wealthsimple."
+        case .dataFile: "The version before your last change is kept beside it, as finances.backup.json."
+        case .copies:
+            "Save everything as a file Financy can open again, or just your transactions as a spreadsheet. Bills and pay " +
+                "statements you've attached aren't in either one."
+        case .startOver: "Replaces everything in this file with the starting data. Save a copy first if you might want it back."
+        case .appearance: "Match your Mac, or keep Financy light or dark."
+        case .menuBar:
+            "What's yours to spend until payday, at the top of your screen. It's the same figure Budget shows. Anyone nearby can see it."
+        case .sidebar:
+            "Drag a screen up or down the sidebar to move it, or right-click it to move or hide it. Hidden screens are listed here " +
+                "and in the View menu. Drag a group of accounts by its heading to move it, or click the heading to fold it."
+        }
+    }
+
+    @ViewBuilder func content(_ place: SettingsPlace) -> some View {
+        @Bindable var store = store
+        switch place {
+        case .accounts: AccountsEditor()
+        case .wealthsimple: WealthsimpleSettings()
+        case .lowBalances: lowBalances
+        case .howFarAhead: howFarAhead
+        case .categories: CategoriesEditor()
+        case .province: province
+        case .holidays: holidays
+        case .connectAssistant:
+            VStack(alignment: .leading, spacing: 10) {
+                AssistantConnection()
+                ConnectButton()
+            }
+        case .assistantSwitches: assistantSwitches
+        case .assistantHistory: AssistantActivityList()
+        case .whoCanSee:
+            LinkButton(title: "See what each one can do, and how to delete your data", systemImage: "lock") { store.open(.privacy) }
+        case .dataFile: dataFile
+        case .copies:
+            HStack(spacing: 8) {
+                Button("Save a copy…") { DataExport.copy(store) }
+                Button("Export transactions…") { DataExport.transactions(store) }
+            }
+        case .startOver: startOver
+        case .appearance:
+            Picker("Appearance", selection: $store.appearance) {
+                ForEach(Appearance.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+        case .menuBar:
+            Toggle("Show what's safe to spend in the menu bar", isOn: $store.showsMenuBar).toggleStyle(.checkbox).font(Typo.body)
+        case .sidebar: SidebarSettings()
+        case .about: about
+        }
+    }
+
+    // MARK: Alerts and forecast
+
+    @ViewBuilder var lowBalances: some View {
+        let accounts = store.data.accounts.filter { $0.kind == .chequing || $0.kind == .savings }
+        VStack(alignment: .leading, spacing: 0) {
+            if accounts.isEmpty {
+                Text("No chequing or savings account yet.").font(Typo.body).foregroundStyle(Palette.mute)
+            }
+            ForEach(accounts) { a in
+                let b = store.binding(\.data.accounts, id: a.id, fallback: a)
+                HStack(spacing: 12) {
+                    Toggle(a.name, isOn: Binding(
+                        get: { b.wrappedValue.lowBalanceAlert != nil },
+                        set: { b.wrappedValue.lowBalanceAlert = $0 ? 25_000 : nil }))
+                        .toggleStyle(.checkbox).font(Typo.body)
+                    Spacer()
+                    if a.lowBalanceAlert != nil {
+                        Text("Warn below").font(Typo.secondary).foregroundStyle(Palette.mute)
+                        CentsField(title: "Alert for \(a.name)", cents: Binding(get: { b.wrappedValue.lowBalanceAlert ?? 0 },
+                                                                               set: { b.wrappedValue.lowBalanceAlert = $0 }))
+                            .frame(width: 120)
+                    }
+                }
+                .frame(minHeight: 40)
+            }
+        }
+    }
+
+    @ViewBuilder var howFarAhead: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            StepperRow(label: "Look for low balances over the next", value: "\(store.data.settings.lookAheadDays) days",
                        binding: Binding(get: { store.data.settings.lookAheadDays }, set: { store.data.settings.lookAheadDays = $0 }),
                        range: 14...180, step: 7)
-            StepperRow(label: "Project balances ahead", value: "\(store.data.settings.projectionMonths) months",
+            StepperRow(label: "Forecast balances for the next", value: "\(store.data.settings.projectionMonths) months",
                        binding: Binding(get: { store.data.settings.projectionMonths }, set: { store.data.settings.projectionMonths = $0 }),
                        range: 3...36, step: 1)
         }
     }
 
-    // MARK: Province
+    // MARK: Where you live
 
     @ViewBuilder var province: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -161,8 +237,6 @@ struct SettingsView: View {
             }
         }
     }
-
-    // MARK: Holidays
 
     @ViewBuilder var holidays: some View {
         let list = Holidays.holidays(year, province: store.data.settings.home, overrides: store.data.settings.holidayOverrides)
@@ -213,59 +287,49 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: Data
+    // MARK: AI assistants
 
-    @ViewBuilder var assistants: some View {
+    @ViewBuilder var assistantSwitches: some View {
         VStack(alignment: .leading, spacing: 10) {
-            AssistantConnection()
-            ConnectButton().padding(.bottom, 8)
-            Toggle(AssistantTools.readingSwitch,
-                   isOn: Binding(get: { store.data.settings.claudeReads == true },
-                                 set: { store.data.settings.claudeReads = $0 ? true : nil }))
+            assistantSwitch(.reading, name: AssistantTools.readingSwitch,
+                            means: "Your assistant can look at your balances, transactions, budget, pay, mortgage, investments and " +
+                                "retirement plan. What it sees becomes part of your chat with it, so it goes to the company that " +
+                                "makes the assistant. Looking never changes anything.")
+            ToolsDisclosure(title: "Everything it can see", reach: .sees)
+            assistantSwitch(.acting, name: AssistantTools.actingSwitch,
+                            means: "Your assistant can change what Financy has recorded when you ask it to, like marking a bill paid or " +
+                                "filing a transaction. Each change shows in Financy with Undo. Nothing is ever paid or moved at your bank.")
+                .padding(.top, 14)
+            ToolsDisclosure(title: "Everything it can change", reach: .changes)
+        }
+    }
+
+    func assistantSwitch(_ which: AssistantSwitch, name: String, means: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(name, isOn: Binding(get: { store.data.settings.allows(which) }, set: { store.data.settings.allow(which, $0) }))
                 .toggleStyle(.switch).font(Typo.body)
-            Text("When this is on, an assistant can ask the app for your accounts' balances, what happened or is expected on any day or week, and a month's budget. What it's given becomes part of your conversation with that assistant, so it goes wherever that conversation goes, usually off this Mac. Looking changes nothing.")
-                .font(Typo.secondary).foregroundStyle(Palette.mute).lineSpacing(2)
-                .frame(maxWidth: 520, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-            Toggle(AssistantTools.actingSwitch,
-                   isOn: Binding(get: { store.data.settings.claudeActs == true },
-                                 set: { store.data.settings.claudeActs = $0 ? true : nil }))
-                .toggleStyle(.switch).font(Typo.body).padding(.top, 14)
-            Text("When this is on, an assistant can \(AssistantTools.sentence(.changes)), when you ask it to. " +
-                 "Each change shows in the app with Undo. These change what the app has recorded; nothing is paid or moved at your bank. " +
-                 "Adding receipts, bills and pay statements doesn't need this.")
-                .font(Typo.secondary).foregroundStyle(Palette.mute).lineSpacing(2)
-                .frame(maxWidth: 520, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-            AssistantActivityHeading().padding(.top, 14)
-            AssistantActivityList(limit: 3, linksToPrivacy: true).frame(maxWidth: 520, alignment: .leading)
+            SwitchDetail(text: means)
         }
     }
 
-    @ViewBuilder var dataSection: some View {
+    // MARK: Privacy and data
+
+    @ViewBuilder var dataFile: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(store.dataFileURL.path)
-                .font(.system(size: 11, design: .monospaced)).foregroundStyle(Palette.mute).textSelection(.enabled)
-                .padding(.horizontal, 10).padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Palette.side))
-            Text("The previous version is kept as finances.backup.json next to it.").font(Typo.secondary).foregroundStyle(Palette.faint)
+            PathBox(url: store.dataFileURL)
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.dataFileURL]) }
             FileFolderRow()
-            LinkButton(title: "Who can see your data, and how to take it out or delete it", systemImage: "lock") { store.open(.privacy) }
-            HStack(spacing: 8) {
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.dataFileURL]) }
-                Button("Save a copy…") { DataExport.copy(store) }
-                Button("Export transactions…") { DataExport.transactions(store) }
-                Spacer()
-                Button("Reset to starting data…", role: .destructive) { confirmReset = true }
-            }
-            .padding(.top, 4)
-        }
-        .confirmationDialog("Replace everything with the starting data?", isPresented: confirmResetState.projectedValue) {
-            Button("Reset", role: .destructive) { store.data = store.startingData() }
-        } message: {
-            Text("Imported transactions, edits and rules will be replaced: a demo profile gets its made-up household back, any other starts empty. The current file is kept as the backup copy until the next save.")
         }
     }
 
+    @ViewBuilder var startOver: some View {
+        Button("Reset to starting data…", role: .destructive) { confirmReset = true }
+            .confirmationDialog("Replace everything with the starting data?", isPresented: confirmResetState.projectedValue) {
+                Button("Reset", role: .destructive) { store.data = store.startingData() }
+            } message: {
+                Text("Imported transactions, edits and rules will be replaced: a demo profile gets its made-up household back, any other starts empty. The current file is kept as the backup copy until the next save.")
+            }
+    }
     @ViewBuilder var about: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let version = AboutFinancy.version {
@@ -290,7 +354,110 @@ enum AboutFinancy {
     }
 }
 
-/// A settings group: title and explanation on the left, controls on the right.
+/// The groups of Settings, one row each. Every row is a button of its own, so a click, the keyboard and VoiceOver all
+/// open the group that row names.
+struct SettingsGroupList: View {
+    @Environment(Store.self) private var store
+    /// The list's width in points: its longest name on one line.
+    static let width: CGFloat = 212
+
+    var body: some View {
+        VStack(spacing: Sidebar.rowGap) {
+            ForEach(SettingsGroup.allCases, id: \.self) { g in
+                NavRow(icon: g.icon, title: g.title, active: g == store.settingsGroup, drags: false) { store.settingsGroup = g }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, Metrics.pageTop)
+        .frame(width: Self.width)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Settings groups")
+    }
+}
+
+private extension SettingsGroup {
+    var icon: String {
+        switch self {
+        case .accounts: "building.columns"
+        case .alerts: "bell"
+        case .categories: "tag"
+        case .whereYouLive: "map"
+        case .assistants: "sparkles"
+        case .data: "lock"
+        case .look: "paintbrush"
+        case .about: "info.circle"
+        }
+    }
+}
+
+/// What a group or section of Settings is for, under its title.
+struct SettingsLine: View {
+    var text: String
+    /// The widest it gets, in points: a comfortable line to read.
+    static let width: CGFloat = 600
+
+    var body: some View {
+        Text(text).font(Typo.secondary).foregroundStyle(Palette.mute).lineSpacing(2)
+            .frame(maxWidth: Self.width, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// One section of a Settings group: its title and what it's for, with its controls under them.
+struct SettingsBlock<Content: View>: View {
+    /// Nil when the group's own heading stands for it.
+    var title: String?
+    var line: String?
+    /// A line above it, between it and the section before.
+    var ruled: Bool
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if title != nil || line != nil {
+                VStack(alignment: .leading, spacing: 5) {
+                    if let title {
+                        Text(title).font(Typo.section).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                    }
+                    if let line { SettingsLine(text: line) }
+                }
+            }
+            content.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 24)
+        .overlay(alignment: .top) { if ruled { Hairline() } }
+    }
+}
+
+/// What a switch lets an assistant do, tool by tool, folded until it's clicked: the same list as the privacy page's.
+struct ToolsDisclosure: View {
+    var title: String
+    var reach: AssistantReach
+    private let openState = State<Bool>(initialValue: false)
+    private var isOpen: Bool { get { openState.wrappedValue } nonmutating set { openState.wrappedValue = newValue } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                withAnimation(.easeOut(duration: 0.15)) { isOpen.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: isOpen ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.faint).frame(width: 12)
+                        .accessibilityHidden(true)
+                    Text(title).font(Typo.secondaryMedium).foregroundStyle(Palette.ink)
+                }
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
+            if isOpen { ToolList(reach: [reach]).padding(.leading, 18) }
+        }
+    }
+}
+
+/// A section of the privacy page: title and explanation on the left, controls on the right.
 struct SettingsSection<Content: View>: View {
     var title: String
     var detail: String
@@ -353,6 +520,7 @@ struct StepperRow: View {
 
 struct AccountsEditor: View {
     @Environment(Store.self) private var store
+    @Environment(\.pageScroll) private var pageScroll
     private let openState = State<UUID?>(initialValue: nil)
     private var open: UUID? { get { openState.wrappedValue } nonmutating set { openState.wrappedValue = newValue } }
 
@@ -499,6 +667,7 @@ struct AccountsEditor: View {
                     }
                 }
                 .separated(i > 0)
+                .id(a.id)
             }
             HStack {
                 LinkButton(title: "Add an account", systemImage: "plus") {
@@ -518,6 +687,10 @@ struct AccountsEditor: View {
         guard let f = store.focusAccount else { return }
         open = f
         store.focusAccount = nil
+        // Once it's open and laid out, brought to the top, so a link to one account of many shows that one.
+        DispatchQueue.main.asyncAfter(deadline: .now() + SettingsView.layoutSeconds) {
+            withAnimation { pageScroll?.scrollTo(f, anchor: .top) }
+        }
     }
 }
 

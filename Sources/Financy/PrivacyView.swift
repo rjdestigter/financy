@@ -14,7 +14,7 @@ struct PrivacyView: View {
         Page(maxWidth: 960, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 if !inSheet {
-                    LinkButton(title: "Settings", systemImage: "chevron.left") { store.open(.settings) }
+                    LinkButton(title: "Settings", systemImage: "chevron.left") { store.openSettings(.privacyBack) }
                         .padding(.bottom, 4)
                 }
                 Text(PrivacyView.title).font(Typo.hero).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
@@ -99,7 +99,7 @@ struct PrivacyView: View {
         VStack(alignment: .leading, spacing: 10) {
             AssistantConnection()
             AssistantActivityHeading().padding(.top, 6)
-            AssistantActivityList(limit: 10)
+            AssistantActivityList()
             Text("Even with both switches off, it can see what's set up, and the receipts and bills you've added with their " +
                  "totals, but not your balances or your other transactions. It can also add what you hand it:")
                 .font(Typo.secondary).foregroundStyle(Palette.mute).padding(.top, 6).fixedSize(horizontal: false, vertical: true)
@@ -245,8 +245,8 @@ private struct Bullets: View {
     }
 }
 
-/// What assistants may do with the tools of some kinds, in two columns, from the same list Settings uses.
-private struct ToolList: View {
+/// What assistants may do with the tools of some kinds, in two columns, as the privacy page and Settings list it.
+struct ToolList: View {
     var reach: [AssistantReach]
     var body: some View {
         let words = reach.flatMap { AssistantTools.plainWords($0) }.map { $0.prefix(1).uppercased() + $0.dropFirst() }
@@ -269,7 +269,7 @@ private struct Bullet: View {
     }
 }
 
-private struct SwitchDetail: View {
+struct SwitchDetail: View {
     var text: String
     var body: some View {
         Text(text).font(Typo.secondary).foregroundStyle(Palette.mute).lineSpacing(2)

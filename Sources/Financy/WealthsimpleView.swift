@@ -70,7 +70,7 @@ final class WealthsimpleModel {
     }
 }
 
-/// Settings › Wealthsimple: sign in, link accounts, sync.
+/// Settings › Accounts › Wealthsimple: sign in, link accounts, sync.
 struct WealthsimpleSettings: View {
     @Environment(Store.self) private var store
     private let signInState = State<Bool>(initialValue: false)

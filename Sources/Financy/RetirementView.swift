@@ -195,7 +195,7 @@ struct RetirementSources: View {
         let f = forecast
         let data = store.data
         VStack(alignment: .leading, spacing: 26) {
-            group("Your accounts", link: ("Settings", .settings)) {
+            group("Your accounts", link: ("Settings", { store.openSettings(.planAccounts) })) {
                 ForEach(f.pots.filter { $0.accountID != nil }) { pot in
                     let a = pot.accountID.flatMap(data.account)
                     let rates = RateScenario.allCases.map { s in a?.rate(s).map { PercentField.render($0) + "%" } ?? "—" }.joined(separator: " / ")
@@ -206,7 +206,7 @@ struct RetirementSources: View {
                                    : " · earns \(a?.rate(.expected).map { PercentField.render($0) + "%" } ?? "nothing") a year in every forecast"))
                 }
             }
-            group("Scheduled items into and out of them until you retire", link: ("Scheduled", .recurring)) {
+            group("Scheduled items into and out of them until you retire", link: ("Scheduled", { store.open(.recurring) })) {
                 if f.flows.isEmpty {
                     line("None", "Nothing scheduled goes in or comes out, so they only grow. Add a scheduled transfer to count regular saving.")
                 }
@@ -219,7 +219,7 @@ struct RetirementSources: View {
                     }
                 }
             }
-            group("Your pay", link: ("Pay", .pay)) {
+            group("Your pay", link: ("Pay", { store.open(.pay) })) {
                 line("Your job", data.lastDayOfWork.map { "Pay stops after your last day, \($0.medium), at \(plan.age(on: $0))." }
                      ?? "No last day set on Pay, so pay carries on.")
                 if let pay = data.payroll {
@@ -269,12 +269,12 @@ struct RetirementSources: View {
         }
     }
 
-    @ViewBuilder func group<C: View>(_ title: String, link: (String, Screen)?, @ViewBuilder content: () -> C) -> some View {
+    @ViewBuilder func group<C: View>(_ title: String, link: (name: String, open: () -> Void)?, @ViewBuilder content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 GroupLabel(text: title)
                 Spacer()
-                if let link { LinkButton(title: "Change in \(link.0)") { store.open(link.1) } }
+                if let link { LinkButton(title: "Change in \(link.name)", action: link.open) }
             }
             content()
         }

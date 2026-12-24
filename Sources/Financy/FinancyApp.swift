@@ -37,6 +37,8 @@ struct FinancyApp: App {
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { store.open(.settings) }.keyboardShortcut(",", modifiers: [.command])
                     .disabled(store.screensAway)
+                Button("AI Assistants…") { store.openSettings(.assistantsMenu) }
+                    .disabled(store.screensAway)
             }
             CommandGroup(replacing: .newItem) {
                 // None of these has anywhere to go while the first-run setup or a refused data file is up.

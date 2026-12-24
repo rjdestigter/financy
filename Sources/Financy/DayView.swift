@@ -361,7 +361,7 @@ struct ProvinceRulesNotice: View {
     var body: some View {
         let home = store.data.settings.home
         if let text = plan ? home.planNotice : home.rulesNotice {
-            Notice(text: text, warn: true, action: ("Settings", { store.screen = .settings }))
+            Notice(text: text, warn: true, action: ("Settings", { store.openSettings(.provinceRules) }))
         }
     }
 }

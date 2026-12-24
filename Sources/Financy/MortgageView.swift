@@ -31,8 +31,7 @@ struct MortgageView: View {
                 }
                 .background(Palette.bg)
             } else {
-                EmptyState(title: "No mortgage set up", message: "An AI assistant connected to Financy can set it up from your mortgage statement. Connect one in Settings, under AI assistants.",
-                           systemImage: "house")
+                NoMortgageYet()
             }
         }
         .navigationTitle("Mortgage")
@@ -154,6 +153,18 @@ struct MortgageView: View {
                 }
             }
         }
+    }
+}
+
+/// Before there's a mortgage: who can set it up, and the way to connect one.
+private struct NoMortgageYet: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        EmptyState(title: "No mortgage set up",
+                   message: "An AI assistant connected to Financy can set it up from your mortgage statement. " +
+                       "Connect one in \(SettingsPlace.connectAssistant.path).",
+                   systemImage: "house", actionTitle: "Open Settings") { store.openSettings(.mortgageAssistant) }
     }
 }
 
