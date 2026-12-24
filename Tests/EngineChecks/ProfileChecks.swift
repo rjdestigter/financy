@@ -42,8 +42,9 @@ struct ProfileTests {
     /// The demo looks lived in: filed history, pay statements, a split mortgage, investments, and a forecast.
     func demoIsRealistic() {
         let today = Day(2026, 12, 5)
-        let d = Demo.make(today: today)
-        let again = Demo.make(today: today)
+        // Made twice, not handed out twice.
+        let d = FinanceCore.Demo.make(today: today)
+        let again = FinanceCore.Demo.make(today: today)
         expect(d.transactions.count == again.transactions.count && d.transactions.map(\.amount) == again.transactions.map(\.amount), "repeatable")
         expect(d.transactions.count > 1_500, "\(d.transactions.count) transactions")
         expect(d.transactions.allSatisfy { $0.date < today && $0.isFiled }, "unfiled: \(d.transactions.filter { !$0.isFiled }.prefix(3).map(\.payee))")

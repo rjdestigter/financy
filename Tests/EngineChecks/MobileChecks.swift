@@ -7,7 +7,7 @@ import FinanceMobile
 struct MobileChecks {
     let today = Day(2026, 12, 7)
     var todayText: String { today.description }
-    /// One demo household (each `Demo.make` has its own ids), as its data file's bytes.
+    /// One demo household (its ids are its own in each run), as its data file's bytes.
     let bytes: Data
     /// The demo as read back from those bytes, and as a session holds it: brought up to date, as opening any file does.
     let file: AppData, opened: AppData
