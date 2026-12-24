@@ -103,7 +103,9 @@ line written exactly `extension NewChecks: CheckList {`, and nothing else: the b
 (`Tests/CheckListGen`), so `main.swift` doesn't change. `CheckListChecks.everyCheckIsListed` fails when a check is
 written but not listed, or when a type isn't a `CheckList` and is named …Checks or …Tests, or has a check in it. A
 check can use only `FinanceCore`'s public API, on a made-up household: `Tests/EngineChecks/Sample.swift`, the demo
-(`Demo.make(today:)`), or data built in the check. Checks run at the same time as each other, so one that writes
+(`Demo.make(today:)`), or data built in the check. In the checks, `Demo.make` makes the demo once for each day and
+hands out copies, all with the same ids (`Tests/EngineChecks/DemoHousehold.swift`): a check that needs a demo made
+anew calls `FinanceCore.Demo.make`. Checks run at the same time as each other, so one that writes
 files or opens a socket does it in a folder of its own, with a UUID in its name, as the others do.
 
 ### Before each push
@@ -146,6 +148,9 @@ before they started about one run in five. The hook above does what the first Ma
   ([docs/android.md](docs/android.md)).
 
 A job that shows as cancelled with no steps never got a machine from GitHub. Re-run it; there's nothing to fix.
+
+Some of GitHub's machines take twice as long as others, so a job's time limit has to fit the slowest: 45 minutes for
+the Linux checks and 60 for the Android ones.
 
 ## The guide
 
