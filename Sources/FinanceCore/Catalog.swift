@@ -165,11 +165,13 @@ extension AppData {
     /// Every time an item was bought or returned, oldest first.
     public func history(of id: UUID) -> [Purchase] {
         transactions.flatMap { t in
-            (t.lines ?? []).filter { $0.itemID == id }.map {
-                Purchase(date: t.date, payee: t.payee, transactionID: t.id, line: $0, cost: t.cost(of: $0))
-            }
+            (t.lines ?? []).filter { $0.itemID == id }.map { purchase(of: $0, on: t) }
         }
         .sorted { $0.date < $1.date }
+    }
+
+    func purchase(of line: LineItem, on t: Transaction) -> Purchase {
+        Purchase(date: t.date, payee: t.payee, transactionID: t.id, line: line, cost: t.cost(of: line))
     }
 
     /// Every time an item was bought, oldest first.
