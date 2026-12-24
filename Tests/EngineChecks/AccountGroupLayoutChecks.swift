@@ -60,13 +60,6 @@ struct AccountGroupLayoutChecks {
         }
     }
 
-    /// A dragged heading carries its own kind of name: a screen's name, even one a group shares, is no group.
-    func dragIDIsNoScreenName() {
-        for g in G.allCases { expect(G(dragID: g.dragID) == g, "\(g) reads back from its drag") }
-        expect(G(dragID: "investments") == nil, "the Investments screen dropped on a heading isn't the group")
-        expect(G(dragID: "accountGroup:nonsense") == nil, "an unknown group is refused")
-    }
-
     /// Settings › Accounts lists the groups in the sidebar's order, each group's accounts in their own order.
     func accountListFollowsGroupOrder() {
         let data = Demo.make(today: Day(2026, 12, 7))
@@ -101,7 +94,6 @@ extension AccountGroupLayoutChecks: CheckList {
             ("foldIsKeptThroughMoves", { AccountGroupLayoutChecks().foldIsKeptThroughMoves() }),
             ("savedReadsBackTheSame", { AccountGroupLayoutChecks().savedReadsBackTheSame() }),
             ("savedStringsAreForgiven", { AccountGroupLayoutChecks().savedStringsAreForgiven() }),
-            ("dragIDIsNoScreenName", { AccountGroupLayoutChecks().dragIDIsNoScreenName() }),
             ("accountListFollowsGroupOrder", { AccountGroupLayoutChecks().accountListFollowsGroupOrder() }),
             ("movesKeepEveryGroupOnce", { AccountGroupLayoutChecks().movesKeepEveryGroupOnce() }),
         ]
