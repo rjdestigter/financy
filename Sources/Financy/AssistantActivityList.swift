@@ -1,14 +1,12 @@
 import SwiftUI
 import FinanceCore
 
-/// What assistants looked at and changed, newest first and by day, with Clear. The privacy page shows the latest few
-/// with "Show all"; Settings shows fewer, with a link to the privacy page.
+/// What assistants looked at and changed, newest first and by day, with Clear. The privacy page and
+/// Settings show the latest few, with "Show all".
 struct AssistantActivityList: View {
     @Environment(Store.self) private var store
-    /// How many entries show before "Show all", or the link to the privacy page.
-    var limit: Int
-    /// Settings links to the privacy page for the rest instead of showing them here.
-    var linksToPrivacy = false
+    /// How many entries show before "Show all".
+    static let limit = 10
     private let showAllState = State<Bool>(initialValue: false)
     private var showAll: Bool { get { showAllState.wrappedValue } nonmutating set { showAllState.wrappedValue = newValue } }
 
@@ -17,7 +15,7 @@ struct AssistantActivityList: View {
 
     var body: some View {
         let all = Array(store.assistantActivity.reversed())
-        let shown = showAll ? all : Array(all.prefix(limit))
+        let shown = showAll ? all : Array(all.prefix(Self.limit))
         VStack(alignment: .leading, spacing: 6) {
             if all.isEmpty {
                 Text("No assistant has used Financy yet.").font(Typo.secondary).foregroundStyle(Palette.ink)
@@ -33,12 +31,8 @@ struct AssistantActivityList: View {
             }
             Text(Self.caption).font(Typo.label).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 14) {
-                if all.count > limit {
-                    if linksToPrivacy {
-                        LinkButton(title: "See all on the Privacy page") { store.open(.privacy) }
-                    } else {
-                        LinkButton(title: showAll ? "Show fewer" : "Show all \(all.count)") { showAll.toggle() }
-                    }
+                if all.count > Self.limit {
+                    LinkButton(title: showAll ? "Show fewer" : "Show all \(all.count)") { showAll.toggle() }
                 }
                 if !all.isEmpty { Button("Clear history") { store.clearAssistantActivity() } }
             }
@@ -62,10 +56,10 @@ struct AssistantActivityList: View {
     }
 }
 
-/// The list's heading, the same in Settings and on the privacy page.
+/// The list's heading on the privacy page, named as Settings names its section.
 struct AssistantActivityHeading: View {
     var body: some View {
-        Text("What assistants have done").font(Typo.bodyMedium).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+        Text(SettingsPlace.assistantHistory.title).font(Typo.bodyMedium).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
     }
 }
 

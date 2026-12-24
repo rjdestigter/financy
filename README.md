@@ -128,7 +128,7 @@ a mortgage statement or a photo of a receipt, and add it for you. Each thing it 
 - Your finances are in one file on your Mac, `~/Library/Application Support/Finances/finances.json`, with the
   previous version kept beside it as `finances.backup.json`. The PDFs and photos of the bills and pay statements
   you've added are kept beside it too, in a `Documents` folder.
-- Settings › Your data shows the file in Finder and saves a copy of it. That copy, like Profile › Export a Copy,
+- Settings › Privacy and data shows the file in Finder and saves a copy of it. That copy, like Profile › Export a Copy,
   is the data file alone, without those documents. To back up everything or move to another Mac, copy the whole
   folder the file is in.
 - Financy doesn't connect to a bank. You download statements and import them.

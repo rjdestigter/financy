@@ -18,8 +18,9 @@ struct InvestmentsView: View {
             } else {
                 Page {
                     EmptyState(title: "Connect Wealthsimple first",
-                               message: "Sign in under Settings › Wealthsimple. Then this page shows how each account has done, what it paid you and cost you, your contribution room, and what you hold.",
-                               systemImage: "chart.line.uptrend.xyaxis")
+                               message: "Sign in under \(SettingsPlace.wealthsimple.path). Then this page shows how each account has done, what it paid you and cost you, your contribution room, and what you hold.",
+                               systemImage: "chart.line.uptrend.xyaxis",
+                               actionTitle: "Open Settings") { store.openSettings(.connectWealthsimple) }
                 }
             }
         }

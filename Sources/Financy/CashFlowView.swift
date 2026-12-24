@@ -64,7 +64,7 @@ struct CashFlowView: View {
                 .background(Palette.bg)
             } else {
                 EmptyState(title: "No accounts yet", message: "Add an account in Settings, then import a statement.",
-                           systemImage: "building.columns", actionTitle: "Open Settings") { store.open(.settings) }
+                           systemImage: "building.columns", actionTitle: "Open Settings") { store.openSettings(.firstAccount) }
             }
         }
         .navigationTitle("Cash flow")

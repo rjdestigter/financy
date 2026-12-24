@@ -105,7 +105,7 @@ enum FileFolderActions {
     }
 }
 
-/// Settings › Your data: where this household's file is kept, and the ways to change it. Not for a test copy on its
+/// Settings › Privacy and data: where this household's file is kept, and the ways to change it. Not for a test copy on its
 /// own data file, which has no household to move.
 struct FileFolderRow: View {
     @Environment(Store.self) private var store

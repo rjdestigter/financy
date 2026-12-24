@@ -167,7 +167,7 @@ struct InvestmentToolChecks {
         var d = allowed()
         d.wealthsimple?.accounts = []
         var o = try answer(&d)
-        expect(o["accounts"] is NSNull && (o["note"] as? String ?? "").contains("Settings › Wealthsimple") && o["holdings"] == nil, "\(o)")
+        expect(o["accounts"] is NSNull && (o["note"] as? String ?? "").contains(SettingsPlace.wealthsimple.path) && o["holdings"] == nil, "\(o)")
         d.wealthsimple = nil
         o = try answer(&d)
         expect(o["accounts"] is NSNull, "\(o)")

@@ -27,7 +27,7 @@ extension AppData {
         guard let link = wealthsimple, !link.accounts.isEmpty else {
             return AssistantResult(text: AppData.json([
                 "today": today.description, "accounts": NSNull(),
-                "note": "No investment accounts are linked. The person connects Wealthsimple in Financy under Settings › Wealthsimple."
+                "note": "No investment accounts are linked. The person connects Wealthsimple in Financy under \(SettingsPlace.wealthsimple.path)."
             ] as [String: Any]), looked: looked)
         }
         let usd = AppData.dollars

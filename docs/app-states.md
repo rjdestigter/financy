@@ -98,6 +98,9 @@ open -g -n build/Financy.app --env FINANCES_DATA=/tmp/financy-demo.json --env FI
   `assets`, `cards`, `loans`; any left out go back after the group they follow in the usual order), and
   `--env FINANCES_FOLDED=investments,loans` folds those to their heading. A test copy starts from these and never
   saves the Mac's own arrangement.
+- `--env FINANCES_SETTINGS=holidays` opens Settings on that section, in its group (`FINANCES_SCREEN=settings`; the ids
+  are `SettingsPlace`'s in `Sources/FinanceCore/SettingsGroup.swift`). A test copy starts on Accounts without it, and
+  never saves which group was open.
 - `--env FINANCES_RULES=open` shows Import's rules list unfolded (`FINANCES_SCREEN=importRules`, with `FINANCES_DATA`).
 - `--env FINANCES_ACCOUNT_GUIDE=open` shows the Investments Room section's "Which account first?" explainer unfolded
   (`FINANCES_SCREEN=investments`, with `FINANCES_DATA`).
