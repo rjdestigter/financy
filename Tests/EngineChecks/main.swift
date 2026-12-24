@@ -7,15 +7,18 @@ import FinanceCore
 
 nonisolated(unsafe) var failures = 0
 nonisolated(unsafe) var current = ""
+/// How many checks ran, here or in this run's workers, for the last line.
+nonisolated(unsafe) var ran = 0
 func expect(_ ok: Bool, _ msg: @autoclosure () -> String = "", file: StaticString = #file, line: UInt = #line) {
     if !ok { failures += 1; print("  ✘ \(current) line \(line) \(msg())") }
 }
-/// CHECKS=<text> runs only the checks with that in their name, while working on one part.
-let only = ProcessInfo.processInfo.environment["CHECKS"].flatMap { $0.isEmpty ? nil : $0 }
+/// CHECKS=<text>[,<text>…] runs only the checks with one of those in their name, while working on one part.
+let filter = CheckFilter(ProcessInfo.processInfo.environment["CHECKS"])
 func run(_ name: String, _ body: () throws -> Void) {
-    if let only, !name.contains(only) { return }
+    guard filter.includes(name) else { return }
     // Several copies of this program share the checks out (Workers.swift); this says whether this one runs it.
     guard Workers.take(name) else { return }
+    ran += 1
     current = name
     let before = failures
     do { try body() } catch { failures += 1; print("  ✘ \(name) threw \(error)") }
@@ -51,9 +54,19 @@ if let path = ProcessInfo.processInfo.environment["FINANCES_WRITE_DEMO"] {
 if CommandLine.arguments.contains("states") { statesReport(); exit(0) }
 // Every checks type, each listing its own checks (CheckList.swift). `checkLists` is written at build time from the
 // files' `extension X: CheckList {` lines (Tests/CheckListGen), so a new checks file needs no line here.
-for list in checkLists { for c in list.checks { run("\(list.typeName).\(c.name)", c.run) } }
-run("CheckListChecks.everyCheckIsListed") { CheckListChecks().everyCheckIsListed(checkLists) }
-for h in ForecastSnapshotChecks.households { run("ForecastSnapshotChecks.unchanged.\(h)") { ForecastSnapshotChecks().unchanged(h) } }
+var checks: [Check] = checkLists.flatMap { list in list.checks.map { ("\(list.typeName).\($0.name)", $0.run) } }
+checks.append(("CheckListChecks.everyCheckIsListed", { CheckListChecks().everyCheckIsListed(checkLists) }))
+checks += ForecastSnapshotChecks.households.map { h in
+    ("ForecastSnapshotChecks.unchanged.\(h)", { ForecastSnapshotChecks().unchanged(h) })
+}
+// Before any check runs: a name that matches nothing must not end in "passed".
+let unmatched = filter.unmatched(in: checks.map(\.name))
+guard unmatched.isEmpty else {
+    for text in unmatched { print("✘ No check has “\(text)” in its name") }
+    print("No checks were run")
+    exit(1)
+}
+for c in checks { run(c.name, c.run) }
 if CommandLine.arguments.contains("report") { report() }
 if CommandLine.arguments.contains("budget") { budgetReport() }
 if CommandLine.arguments.contains("retirement") { retirementReport() }
@@ -62,5 +75,5 @@ if CommandLine.arguments.contains("demo-bills") { demoBillReport() }
 if let i = CommandLine.arguments.firstIndex(of: "audit") { auditReport(CommandLine.arguments[i + 1]) }
 if let i = CommandLine.arguments.firstIndex(of: "snapshot") { snapshotReport(CommandLine.arguments[i + 1]) }
 if let i = CommandLine.arguments.firstIndex(of: "import") { importReport(Array(CommandLine.arguments[(i + 1)...])) }
-print(failures == 0 ? (only.map { "Checks with “\($0)” in their name passed; the rest weren't run" } ?? "All checks passed") : "\(failures) failed")
+print(filter.lastLine(ran: ran, failures: failures))
 exit(failures == 0 ? 0 : 1)

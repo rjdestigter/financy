@@ -86,7 +86,7 @@ verdict() {
   count=$(printf '%s' "$failed" | grep -c . || true)
   grep -E "✘|exit status" checks.txt || true
   # The checks' own last line, and the program's status: anything else means they didn't run to the end.
-  if ! grep -qE '^(All checks passed|[0-9]+ failed)$' checks.txt || ! grep -qE '^exit status (0|1)$' checks.txt; then
+  if ! grep -qE '^(All checks passed|[0-9]+ failed) \([0-9]+ ran\)$' checks.txt || ! grep -qE '^exit status (0|1)$' checks.txt; then
     echo "Android: the checks didn't run to the end ($passed passed)." | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
     return 1
   fi
