@@ -66,26 +66,35 @@ extension CashFlowLedger {
 
         /// Nil when the transaction doesn't fit. With a filter on, a transfer the budget counts as spending (a mortgage
         /// payment) is money out, as on Where it went; with none, a month leaves every recorded transfer out.
+        /// In or out goes by the part that fits: a receipt with money back overall can still have spending under a category.
         func part(_ t: Transaction) -> Part? {
             let whole = Part(amount: t.amount, lines: t.lines ?? [], unassigned: t.isSplit ? t.unassigned : 0, isWhole: true,
                              isMove: t.isTransfer)
             guard isOn else { return whole }
             let isMove = t.isTransfer && scope.parts(t).isEmpty
-            switch direction {
-            case .both: break
-            case .moneyIn: guard t.amount > 0, !isMove else { return nil }
-            case .moneyOut: guard t.amount < 0, !isMove else { return nil }
-            }
             if !words.isEmpty {
                 let payee = TransactionSearch.fold(t.payee)
                 guard words.allSatisfy(payee.contains) else { return nil }
             }
-            guard category != .all else { var all = whole; all.isMove = isMove; return all }
+            guard category != .all else {
+                var all = whole
+                all.isMove = isMove
+                return goesRightWay(all) ? all : nil
+            }
             let all = t.allocations, fits = all.filter { fits($0.categoryID, isTransfer: t.isTransfer) }
             guard fits.contains(where: { $0.amount != 0 || t.amount == 0 }) else { return nil }
-            return Part(amount: fits.reduce(0) { $0 + $1.amount }, lines: fits.compactMap(\.line),
-                        unassigned: t.isSplit ? fits.filter { $0.line == nil }.reduce(0) { $0 + $1.amount } : 0,
-                        isWhole: fits.count == all.count, isMove: isMove)
+            let part = Part(amount: fits.reduce(0) { $0 + $1.amount }, lines: fits.compactMap(\.line),
+                            unassigned: t.isSplit ? fits.filter { $0.line == nil }.reduce(0) { $0 + $1.amount } : 0,
+                            isWhole: fits.count == all.count, isMove: isMove)
+            return goesRightWay(part) ? part : nil
+        }
+
+        private func goesRightWay(_ part: Part) -> Bool {
+            switch direction {
+            case .both: true
+            case .moneyIn: part.amount > 0 && !part.isMove
+            case .moneyOut: part.amount < 0 && !part.isMove
+            }
         }
 
         private func fits(_ id: UUID?, isTransfer: Bool) -> Bool {

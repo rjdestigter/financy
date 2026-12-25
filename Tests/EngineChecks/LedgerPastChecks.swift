@@ -180,6 +180,20 @@ struct LedgerPastChecks {
         expect(filed.moneyOut == where_.out.first { $0.name == "Housing" }?.amount && filed.moneyOut == 160_000, "as on Where it went")
     }
 
+    /// With a category on, in or out goes by that category's part: an exchange with money back overall still has its
+    /// groceries going out. With none on, it goes by the whole transaction.
+    func directionOfAPart() {
+        var h = House(today: today)
+        h.add(h.card, Day(2026, 11, 20), "Exchange", 1_300, h.house, lines: [(2_000, h.house), (-700, h.groceries)])
+        func amounts(_ c: ItemList.CategoryFilter, _ d: LedgerFilter.Direction) -> [Cents] {
+            past(h.data, filter: .init(category: c, direction: d)).rows.map(\.amount)
+        }
+        expect(amounts(.only(h.groceries), .moneyOut) == [-700], "\(amounts(.only(h.groceries), .moneyOut))")
+        expect(amounts(.only(h.groceries), .moneyIn).isEmpty, "\(amounts(.only(h.groceries), .moneyIn))")
+        expect(amounts(.only(h.house), .moneyIn) == [2_000] && amounts(.only(h.house), .moneyOut).isEmpty, "the money back")
+        expect(amounts(.all, .moneyIn) == [1_300] && amounts(.all, .moneyOut).isEmpty, "the whole of it")
+    }
+
     /// Typed words are found whatever their capitals and accents, on whichever side of a transfer has them.
     func byPayee() {
         var h = House(today: today)
@@ -268,6 +282,7 @@ extension LedgerPastChecks: CheckList {
             ("oneAccountIsUnchanged", { LedgerPastChecks().oneAccountIsUnchanged() }),
             ("byCategory", { LedgerPastChecks().byCategory() }),
             ("byDirection", { LedgerPastChecks().byDirection() }),
+            ("directionOfAPart", { LedgerPastChecks().directionOfAPart() }),
             ("byPayee", { LedgerPastChecks().byPayee() }),
             ("filtersCombine", { LedgerPastChecks().filtersCombine() }),
             ("empty", { LedgerPastChecks().empty() }),
