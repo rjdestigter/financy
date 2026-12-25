@@ -49,6 +49,7 @@ struct AskChecks {
                                                 ("get_mortgage", [:]),
                                                 ("get_pay", [:]),
                                                 ("get_spending", [:]),
+                                                ("get_bills", [:]),
                                                 ("update_transaction", ["id": "Nothing"]),
                                                 ("delete_transaction", ["id": "Nothing"]),
                                                 ("rename_item", ["item": "Nothing"]),

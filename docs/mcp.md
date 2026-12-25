@@ -148,7 +148,7 @@ use: an archived one is like one the app doesn't have.
 
 ### Reading (off until you turn it on)
 
-Nine tools show an assistant your money. They're always listed, but each is refused, with a note of where the
+Ten tools show an assistant your money. They're always listed, but each is refused, with a note of where the
 switch is, until you turn on **Settings → AI assistants → Let assistants see balances, transactions and the budget**
 (kept with the profile's data as `Settings.claudeReads`; the name is from when Claude was the only assistant). What
 they return becomes part of your conversation with that assistant, so it goes wherever that conversation goes,
@@ -206,6 +206,15 @@ changed (`AssistantActivity`), never amounts or names.
   same month or dates a year earlier, or `nothing`). With `category`, that category's last 12 months too. The 50
   largest payees and items are listed; `leftOut` counts and adds up the rest. A period still to come, dates the wrong
   way round or an account it doesn't have is refused. Nothing recorded: it says so.
+- `get_bills`: the bills as the Bills screen shows them, from the same figures
+  (`Sources/FinanceCore/AssistantBills.swift`, `BillHistory.swift`). Without `biller`, every biller with a bill
+  breakdown in short: what it meters, the last bill, the average of the last 12, the share that paid for use, the next
+  payment (and whether it's estimated or a bill received) and the latest price changes. With `biller`, also its bills newest first
+  (dates, total, lines, use on each meter and price per unit) and how the next one is estimated. The 13 newest are
+  listed; `leftOut` counts and adds up the rest, and `through` reaches older ones. Where `get_calendar` says what's due
+  on which day, this says what a bill was made of and what changed. A bill's note isn't given, and a run of six digits
+  or more in a name comes back as "…", so an account or customer number stays in the app. A biller it doesn't have is
+  refused, naming those it has. No billers: it says so.
 
 They answer from the app's own forecast (`AssistantForecast`), so the figures are the ones on screen. Each
 movement in `get_calendar` has an `id`, which the tools below take.

@@ -40,6 +40,7 @@ extension AssistantTools {
         ("get_mortgage", "see your mortgage and when it's paid off"),
         ("get_pay", "see your pay, pay days and pay statements"),
         ("get_spending", "see where your money went, by category, payee and item"),
+        ("get_bills", "see your bills line by line, with your use and its price"),
         ("mark_paid", "mark things as paid"),
         ("skip_occurrence", "skip a payment once"),
         ("categorize_transaction", "file transactions under a category"),
