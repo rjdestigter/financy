@@ -26,6 +26,10 @@ Paths are from the repository's top folder.
     category, each day's cash on hand, and any cash account dipping below its alert or zero.
   - `CashFlowLedger`: one account on the Cash flow screen: its rows (what's recorded, then what's expected, with skipped
     items listed but not counted), each month's totals, and the totals at the top.
+    `ledgerPast(in:…filter:)` lists what's recorded in one account or all of them, kept to a `LedgerFilter` (category,
+    payee, money in or out). Across accounts a transfer is one row, on the side the money left: its two sides are the
+    ones typed in together, or those `RegularItems.pairs` finds. A category keeps only its own lines of a split
+    transaction, so a month adds up to what Where it went says. The forecast takes no filter.
   - `Import`: reads OFX and QFX statements from any bank (`OFX`), and CSV exports. It skips duplicates, applies payee rules and matches transactions to scheduled items.
     A file with no headings that names no account goes to the account that already has some of its rows or, when none
     has, to the only one such files have come into with no days in common (`AppData.accountForUnnamed`). When it could

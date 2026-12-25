@@ -17,6 +17,9 @@ public enum AccountFilter: Hashable, Sendable {
         case .only(let ids): ids.contains(accountID)
         }
     }
+
+    /// Whether it's a single account, which has no transfers within it.
+    var isOneAccount: Bool { if case .only(let ids) = self { ids.count <= 1 } else { false } }
 }
 
 extension WhereItWent {
