@@ -624,11 +624,12 @@ struct AssistantToolChecks {
             ("set_up_biller", biller("2026-02-20", "2026-04-31"), "“Service”: `ends` should be a date like 2026-12-15."),
             ("remove_receipt", ["store": "Corner Bakery", "date": "2026-12-32", "total": 6.25], "`date` should be a date like 2026-12-15."),
         ]
+        let before = encoded(d)
         for (tool, args, says) in cases {
             var copy = d
             let m = call(&copy, tool, args)
             expect(m.refusal?.hasPrefix(says) == true, "\(tool): \(m.answer?.text ?? m.refusal ?? "")")
-            expect(encoded(copy) == encoded(d), "\(tool) refused, so nothing changed")
+            expect(encoded(copy) == before, "\(tool) refused, so nothing changed")
         }
         // The same calls with real dates go through.
         var ok = d
@@ -639,6 +640,7 @@ struct AssistantToolChecks {
     /// where its cents don't fit in an `Int` ($92 quadrillion). A billion itself goes through.
     func hugeAmountsAreRefused() {
         let d = withSwitches(household(), reading: false, acting: true)
+        let before = encoded(d)
         for big in [1e17, 1e300, -1e17, 1_000_000_000.01] {
             let cases: [(String, [String: Any])] = [
                 ("add_account", ["name": "Big", "kind": "savings", "balance": big]),
@@ -657,7 +659,7 @@ struct AssistantToolChecks {
                 var copy = d
                 let m = call(&copy, tool, args)
                 expect(m.refusal != nil, "\(tool) with \(big): \(m.answer?.text ?? "")")
-                expect(encoded(copy) == encoded(d), "\(tool) refused, so nothing changed")
+                expect(encoded(copy) == before, "\(tool) refused, so nothing changed")
             }
         }
         // A pay item with no amount is refused, not taken as zero.
@@ -665,7 +667,7 @@ struct AssistantToolChecks {
             var copy = d
             let m = call(&copy, "add_pay_statement", ["employer": "Prairie Ridge Engineering", "payDate": "2026-11-30", "net": 1_000.0,
                                                       "items": [["name": "Regular", "kind": "earning", "amount": 1_000.0], missing]])
-            expect(m.refusal != nil && encoded(copy) == encoded(d), "a CPP line with no amount: \(m.answer?.text ?? "")")
+            expect(m.refusal != nil && encoded(copy) == before, "a CPP line with no amount: \(m.answer?.text ?? "")")
         }
         // An optional amount that can't be read is refused, not taken as one that wasn't given.
         var withPay = withSwitches(Demo.make(today: today), reading: false, acting: true)

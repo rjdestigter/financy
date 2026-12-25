@@ -24,7 +24,6 @@ struct PlanOverCoveringChecks {
         let plans = months.prefix(3).map { planned(d, g, $0) }
         expect(plans == [30_000, 30_000, 30_000], "from Takeout: \(plans)")
 
-        // Each demo has ids of its own.
         var next = Demo.make(today: today)
         let ng = ids(next).gifts
         next.cover(ng, amount: 11_700, in: dec, from: .nextMonth)

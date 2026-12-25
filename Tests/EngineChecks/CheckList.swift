@@ -27,21 +27,24 @@ struct CheckListChecks {
         let listed = Dictionary(lists.map { ($0.typeName, Set($0.checks.map(\.name))) }, uniquingKeysWith: { $0.union($1) })
         var written: [String: Set<String>] = [:]
         var conforming: Set<String> = [], declared: Set<String> = [], expecting: Set<String> = []
+        // Made once: a regex written in the loop is worked out again on every line.
+        let typeLine = /^(?:(?:@\w+|public|internal|fileprivate|private|final) )*(struct|class|enum|actor|extension) (\w+)/
+        let listLine = /^extension (\w+): CheckList \{/
+        let checkLine = /^    func (\w+)\(\)(?: throws)? \{/
+        let expectLine = /^ .*\bexpect\(/
         for file in files where file.pathExtension == "swift" {
             guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
             var type: String?
             for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-                if let t = line.firstMatch(
-                    of: /^(?:(?:@\w+|public|internal|fileprivate|private|final) )*(struct|class|enum|actor|extension) (\w+)/
-                ) {
+                if let t = line.firstMatch(of: typeLine) {
                     type = String(t.2)
                     if t.1 != "extension" { declared.insert(String(t.2)) }
                 }
-                if let c = line.firstMatch(of: /^extension (\w+): CheckList \{/) { conforming.insert(String(c.1)) }
-                if let f = line.firstMatch(of: /^    func (\w+)\(\)(?: throws)? \{/), let type {
+                if let c = line.firstMatch(of: listLine) { conforming.insert(String(c.1)) }
+                if let f = line.firstMatch(of: checkLine), let type {
                     written[type, default: []].insert(String(f.1))
                 }
-                if let type, line.contains(/^ .*\bexpect\(/) { expecting.insert(type) }
+                if let type, line.contains(expectLine) { expecting.insert(type) }
             }
         }
         expect(!files.isEmpty, "no checks found in \(folder.path)")
