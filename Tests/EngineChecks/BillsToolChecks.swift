@@ -224,6 +224,12 @@ struct BillsToolChecks {
             texts.append(try copy.runAssistantTool("get_bills", args, today: today, documents: nil).text)
         }
         do { _ = try ask(d, ["biller": "Nobody"]); expect(false, "answered") } catch { texts.append(error.localizedDescription) }
+        // A refusal doesn't repeat one from the name it was asked for either.
+        refused(d, ["biller": "Nobody 4417-203-9956"], "No biller is called “Nobody …”. The billers are “")
+        var two = d
+        two.rules.append(d.rules[0])
+        two.rules[0].name = "Enmax Home"; two.rules[1].name = "Enmax Shop"
+        refused(two, ["biller": "Enmax Home, Enmax Shop 4417-203-9956"], "“Enmax Home, Enmax Shop …” could be “")
         for t in texts {
             for secret in ["4417", "9956", "88213457", "60213344", "48213", "0040", "3344", ".pdf"] { expect(!t.contains(secret), "\(secret) in \(t)") }
             expect(t.contains("Bright Power …"), t)

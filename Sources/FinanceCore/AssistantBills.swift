@@ -80,8 +80,9 @@ extension AppData {
         }
         let near = key.isEmpty ? [] : billed.filter { keys($0).contains { $0.contains(key) || key.contains($0) } }
         if near.count == 1 { return near }
-        guard near.isEmpty else { throw AssistantError("`biller` “\(text)” could be \(shown(near)). Give the whole name.") }
-        throw AssistantError("No biller is called “\(text)”. The billers are \(shown(billed)).")
+        let asked = AppData.withoutLongNumbers(text)
+        guard near.isEmpty else { throw AssistantError("`biller` “\(asked)” could be \(shown(near)). Give the whole name.") }
+        throw AssistantError("No biller is called “\(asked)”. The billers are \(shown(billed)).")
     }
 
     /// The figures at the top of a biller's page.
