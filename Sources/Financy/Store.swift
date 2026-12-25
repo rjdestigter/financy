@@ -122,6 +122,8 @@ final class Store {
     var screen: Screen = .overview
     /// Account shown in Cash flow; nil means the main chequing account.
     var cashFlowAccount: UUID?
+    /// Cash flow shows what's recorded in every account together, rather than one account.
+    var cashFlowAll = false
     /// Rule to select when Recurring opens.
     var focusRule: UUID?
     /// The job to show when Pay opens, by its deposit item.
@@ -222,6 +224,7 @@ final class Store {
 
     func open(_ s: Screen, account: UUID? = nil, rule: UUID? = nil) {
         if let account { cashFlowAccount = account } else if s == .cashFlow { cashFlowAccount = nil }
+        if s == .cashFlow { cashFlowAll = false }
         if s == .pay { focusJob = rule } else if let rule { focusRule = rule }
         screen = s
     }
@@ -435,6 +438,8 @@ final class Store {
             let account = loaded.accounts.first { $0.name == env["FINANCES_ACCOUNT"] }?.id
             screen = s
             if s == .settings { focusAccount = account } else { cashFlowAccount = account }
+            // FINANCES_ACCOUNT=all is every account together on Cash flow.
+            cashFlowAll = s == .cashFlow && env["FINANCES_ACCOUNT"] == "all"
         }
         // …and Settings on one of its sections: FINANCES_SETTINGS=holidays.
         if Store.isTestCopy, screen == .settings, let p = env["FINANCES_SETTINGS"].flatMap(SettingsPlace.init(rawValue:)) {
