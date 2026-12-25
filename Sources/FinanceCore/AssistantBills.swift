@@ -73,13 +73,14 @@ extension AppData {
         }
         let same = billed.filter { keys($0).contains(key) }
         if !same.isEmpty { return same }
-        let near = key.isEmpty ? [] : billed.filter { keys($0).contains { $0.contains(key) || key.contains($0) } }
-        if near.count == 1 { return near }
-        guard near.isEmpty else { throw AssistantError("`biller` “\(text)” could be \(shown(near)). Give the whole name.") }
-        if let r = rules.first(where: { Catalog.key($0.name) == key }) {
+        // Before a part of a name: “Enmax” with no breakdown isn't “Enmax Home”.
+        if let r = rules.first(where: { !$0.hasBill && keys($0).contains(key) }) {
             throw AssistantError("\(clean(r)) is scheduled but has no bill breakdown, so there are no bills to show. "
                 + "get_calendar shows its payments. Billers with one: \(shown(billed)).")
         }
+        let near = key.isEmpty ? [] : billed.filter { keys($0).contains { $0.contains(key) || key.contains($0) } }
+        if near.count == 1 { return near }
+        guard near.isEmpty else { throw AssistantError("`biller` “\(text)” could be \(shown(near)). Give the whole name.") }
         throw AssistantError("No biller is called “\(text)”. The billers are \(shown(billed)).")
     }
 
@@ -90,14 +91,14 @@ extension AppData {
         if let meters = r.bill?.meters, !meters.isEmpty { o["meters"] = meters.map { clean($0.name) } }
         if let last = h.last { o["lastBill"] = ["date": last.bill.date.description, "total": usd(last.total)] as [String: Any] }
         if let average = h.average { o["averageBill"] = ["amount": usd(average), "ofLastBills": h.recent.count] as [String: Any] }
-        if let share = h.useShare { o["shareForUsePercent"] = AppData.percent(share, decimals: 0) }
+        if let share = h.useShare { o["shareForUsePercent"] = BillHistory.wholePercent(share) }
         if let next = p.nextPayment(of: r.id) {
             o["nextPayment"] = ["due": next.date.description, "amount": usd(-next.amount), "estimated": next.billID == nil] as [String: Any]
         }
         if !h.changes.isEmpty {
             o["priceChanges"] = h.changes.prefix(BillHistory.changesShown).map { c -> [String: Any] in
                 ["line": clean(c.line), "per": c.per, "before": AppData.unitPrice(c.from), "now": AppData.unitPrice(c.to),
-                 "changePercent": AppData.percent(c.change, decimals: 0), "fromBillDated": c.date.description]
+                 "changePercent": BillHistory.wholePercent(c.change), "fromBillDated": c.date.description]
             }
         }
         if h.changes.count > BillHistory.changesShown {
@@ -137,10 +138,10 @@ extension AppData {
         if !leftOut.isEmpty { o["leftOut"] = leftOut }
 
         guard let t = r.bill else { return }
-        let day = p.billEstimateDay(of: r.id, today: today)
-        let estimate = t.estimate(on: day)
+        let payment = p.paymentToEstimate(of: r.id)
+        let estimate = t.estimate(on: payment?.nominal ?? today)
         var how: [String: Any] = [
-            "forPaymentOn": day.description, "total": usd(estimate.reduce(0) { $0 + $1.amount }),
+            "total": usd(estimate.reduce(0) { $0 + $1.amount }),
             "ratesAndUseFrom": t.followsBills && !h.bills.isEmpty ? "the bills received" : "what's set on the Bills screen",
             "lines": t.lines.map { l -> [String: Any] in
                 var x: [String: Any] = ["name": clean(l.name), "charged": l.basis.label, "rate": l.rateText(unit: t.meter(l.meterID)?.unit),
@@ -150,6 +151,7 @@ extension AppData {
                 return x
             }
         ]
+        if let payment { how["forPaymentOn"] = payment.date.description }
         if !t.meters.isEmpty {
             how["typicalUseJanuaryToDecember"] = t.meters.map { m -> [String: Any] in
                 ["meter": clean(m.name), "unit": m.unit, "used": (1...12).map { AppData.quantity(m.usage(month: $0)) }]
@@ -188,9 +190,9 @@ extension AppData {
 
     /// The digits a number needs to be taken for an account, customer or phone number.
     static let longNumberDigits = 6
-    /// A name with any long number in it (its digits together, or in groups) as "…", so an account or customer number
-    /// typed into a biller's or line's name isn't passed on.
+    /// A name with any long number in it as "…", its digits together or in groups however they're set apart, so an
+    /// account or customer number typed into a biller's or line's name isn't passed on.
     static func withoutLongNumbers(_ text: String) -> String {
-        text.replacingOccurrences(of: #"\d(?:[ .\-]?\d){\#(longNumberDigits - 1),}"#, with: "…", options: .regularExpression)
+        text.replacingOccurrences(of: #"\d(?:[\s.\p{Pd}/()_]*\d){\#(longNumberDigits - 1),}"#, with: "…", options: .regularExpression)
     }
 }

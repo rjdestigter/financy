@@ -110,8 +110,8 @@ struct BillsToolChecks {
 
     func sameEstimate(_ o: [String: Any]?, _ r: RecurringRule, _ p: Projection) {
         guard let t = r.bill else { return }
-        let day = p.billEstimateDay(of: r.id, today: today), est = t.estimate(on: day), lines = rows(o, "lines")
-        expect(o?["forPaymentOn"] as? String == day.description && cents(o?["total"]) == est.reduce(0) { $0 + $1.amount }, "\(r.name): \(o ?? [:])")
+        let payment = p.paymentToEstimate(of: r.id), est = t.estimate(on: payment?.nominal ?? today), lines = rows(o, "lines")
+        expect(payment != nil && o?["forPaymentOn"] as? String == payment?.date.description && cents(o?["total"]) == est.reduce(0) { $0 + $1.amount }, "\(r.name): \(o ?? [:])")
         expect(lines.map { $0["name"] as? String } == t.lines.map(\.name), "\(r.name): estimate lines")
         expect(lines.map { cents($0["amount"]) } == t.lines.map { l in est.first { $0.billLineID == l.id }?.amount ?? 0 }, "\(r.name): estimate amounts")
     }
@@ -229,6 +229,13 @@ struct BillsToolChecks {
             expect(t.contains("Bright Power …"), t)
         }
         expect(texts[1].contains("Energy 1000 plan, site …") && texts[1].contains("Delivery to …"), texts[1])
+        // However the groups are set apart, and what's too short to be one.
+        for (name, shown) in [("4417 - 203 - 9956", "…"), ("0040  1122\u{00A0} 3344", "…"), ("4417–203—9956", "…"), ("(403) 555-1234", "(…"),
+                              ("44/17/20/39", "…"), ("4417.203.9956", "…"), ("12345", "12345"), ("2 lines, 1000 kWh", "2 lines, 1000 kWh")] {
+            d.rules[0].bills?[1].lines[0].name = "Energy " + name
+            let bills = rows(rows(try ask(d, ["biller": "Bright Power"]), "billers").first, "billsNewestFirst")
+            expect(rows(bills.first, "lines").first?["name"] as? String == "Energy " + shown, "\(name): \(rows(bills.first, "lines").first ?? [:])")
+        }
         expect(texts[1].contains("Some bills have a note") && !texts[0].contains("Some bills have a note"), texts[1])
     }
 
@@ -247,6 +254,10 @@ struct BillsToolChecks {
         ]
         for c in cases { refused(d, c.args, c.says) }
         guard let i = d.rules.firstIndex(where: { $0.name == "Telus" }), let k = d.rules.firstIndex(where: { $0.name == "Enmax" }) else { return expect(false, "no Telus") }
+        // One scheduled without a breakdown is itself, not another whose name has its name in it.
+        var alone = d
+        alone.rules[i].name = "Enmax"; alone.rules[i].bill = nil; alone.rules[k].name = "Enmax Home"
+        refused(alone, ["biller": "Enmax"], "Enmax is scheduled but has no bill breakdown")
         d.rules[i].name = "Enmax Home"; d.rules[k].name = "Enmax Shop"
         refused(d, ["biller": "Enmax"], "could be “")
         d.rules[i].name = "Enmax"; d.rules[k].name = "Enmax"
@@ -261,6 +272,33 @@ struct BillsToolChecks {
         } catch let e as AssistantError { expect(e.message.contains(says), "\(args): \(e.message)") }
         catch { expect(false, "\(args): \(error)") }
         expect(copy == d)
+    }
+
+    /// Percents are whole ones with a half rounded away from zero, as the screen prints them: 12.5% is 13%, -12.5% is -13%.
+    func percentsRoundAsOnScreen() throws {
+        var d = try brightPower(december: false)
+        guard let energy = d.rules[0].bill?.lines[0].id else { return expect(false, "no Energy line") }
+        func bill(_ day: Day, use: Cents, delivery: Cents) -> Bill {
+            Bill(date: day, lines: [LineItem(name: "Energy", amount: use, quantity: 100, unit: "kWh", billLineID: energy),
+                                    LineItem(name: "Delivery", amount: delivery)])
+        }
+        // 800 then 700 for the same use is 12.5% less; use is 1,500 of 1,500 + 10,500.
+        d.rules[0].bills = [bill(Day(2026, 11, 5), use: 800, delivery: 5_000), bill(Day(2026, 12, 5), use: 700, delivery: 5_500)]
+        let o = rows(try ask(d), "billers").first
+        expect(number(o?["shareForUsePercent"]) == 13 && number(rows(o, "priceChanges").first?["changePercent"]) == -13, "\(o ?? [:])")
+    }
+
+    /// A payment moved to another day: the estimate is worked out for the day it was planned, and says the day it's due.
+    func movedPayment() throws {
+        var d = try brightPower(december: false)
+        let before = part(rows(try ask(d, ["biller": "Bright Power"], on: Day(2026, 11, 28)), "billers").first, "nextBillEstimate")
+        d.rules[0].schedule.shift = .after
+        d.rules[0].schedule.calendar = .bank
+        // 25 December is a holiday, the 26th and 27th a weekend, and the 28th is Boxing Day's day off.
+        let o = rows(try ask(d, ["biller": "Bright Power"], on: Day(2026, 11, 28)), "billers").first, how = part(o, "nextBillEstimate")
+        expect(before?["forPaymentOn"] as? String == "2026-12-25", "\(before ?? [:])")
+        expect(how?["forPaymentOn"] as? String == "2026-12-29", "\(how ?? [:])")
+        expect(cents(how?["total"]) == cents(before?["total"]), "the same estimate")
     }
 
     /// The day a bill's payment is due and the day after, a month's last day, and a bill dated the last day asked for.
@@ -332,6 +370,8 @@ extension BillsToolChecks: CheckList {
             ("credits", { try BillsToolChecks().credits() }),
             ("numbersStayHome", { try BillsToolChecks().numbersStayHome() }),
             ("findsTheBiller", { try BillsToolChecks().findsTheBiller() }),
+            ("percentsRoundAsOnScreen", { try BillsToolChecks().percentsRoundAsOnScreen() }),
+            ("movedPayment", { try BillsToolChecks().movedPayment() }),
             ("boundaryDays", { try BillsToolChecks().boundaryDays() }),
             ("noBillersYet", { try BillsToolChecks().noBillersYet() }),
             ("refusedWhileOff", { BillsToolChecks().refusedWhileOff() }),

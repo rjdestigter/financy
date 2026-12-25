@@ -61,7 +61,7 @@ struct BillsView: View {
                     KeyStat(label: "Average bill", value: Money.format(average), note: "Last \(recent.count) bills")
                 }
                 if let share = history.useShare {
-                    KeyStat(label: "Paying for what you use", value: "\(Int((share * 100).rounded()))%",
+                    KeyStat(label: "Paying for what you use", value: "\(BillHistory.wholePercent(share))%",
                             note: "The rest is delivery, fees and tax")
                 }
             }
@@ -75,7 +75,7 @@ struct BillsView: View {
                                 .foregroundStyle(c.to > c.from ? Palette.warn : Palette.acc)
                             Text("\(c.line): \(price(c.from, per: c.per)) → \(price(c.to, per: c.per))")
                                 .font(Typo.body).foregroundStyle(Palette.ink)
-                            Text("\(c.change >= 0 ? "+" : "")\(Int((c.change * 100).rounded()))% · from the \(c.date.medium) bill")
+                            Text("\(c.change >= 0 ? "+" : "")\(BillHistory.wholePercent(c.change))% · from the \(c.date.medium) bill")
                                 .font(Typo.secondary).foregroundStyle(Palette.mute)
                         }
                     }
@@ -422,7 +422,7 @@ struct TemplateEditor: View {
     var body: some View {
         let t = rule.bill ?? BillTemplate()
         // The first payment the estimate is for: the next one without a bill yet.
-        let estDay = store.projection.billEstimateDay(of: rule.id, today: store.today)
+        let estDay = store.projection.paymentToEstimate(of: rule.id)?.nominal ?? store.today
         let est = t.estimate(on: estDay)
         VStack(alignment: .leading, spacing: 18) {
             if !t.meters.isEmpty {

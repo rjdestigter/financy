@@ -64,14 +64,17 @@ public struct BillHistory: Sendable {
         guard isMetered, all > 0 else { return nil }
         return Double(recent.reduce(0) { $0 + $1.usage }) / Double(all)
     }
+    /// A share or a change as the screen prints it: a whole percent, a half rounded away from zero.
+    public static func wholePercent(_ share: Double) -> Int { Int((share * 100).rounded()) }
 }
 
 extension Projection {
     /// The next payment the forecast has for a recurring item.
     public func nextPayment(of rule: UUID) -> ProjectedItem? { items.first { $0.source == .rule(rule) } }
 
-    /// The payment day a biller's estimate is shown for: the next payment without a bill yet, or else the next one.
-    public func billEstimateDay(of rule: UUID, today: Day) -> Day {
-        (items.first { $0.source == .rule(rule) && $0.billID == nil } ?? nextPayment(of: rule))?.nominal ?? today
+    /// The payment a biller's estimate is shown for: the next one without a bill yet, or else the next one. The estimate
+    /// goes by its nominal day; its date is when it's due, after a move off a weekend or by hand.
+    public func paymentToEstimate(of rule: UUID) -> ProjectedItem? {
+        items.first { $0.source == .rule(rule) && $0.billID == nil } ?? nextPayment(of: rule)
     }
 }
