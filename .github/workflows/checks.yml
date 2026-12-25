@@ -85,7 +85,8 @@ jobs:
       - name: Run the checks
         shell: bash
         run: |
-          "$(swift build -c release --show-bin-path)/EngineChecks" > checks.txt || status=$?
+          # On every core: nothing else runs on this machine.
+          CHECKS_JOBS=$(nproc) "$(swift build -c release --show-bin-path)/EngineChecks" > checks.txt || status=$?
           grep -E "✘|failed|passed" checks.txt || true
           echo "Linux: $(grep -c '^✔' checks.txt) checks passed, $(grep -c '^✘' checks.txt) failed" >> "$GITHUB_STEP_SUMMARY"
           exit "${status:-0}"
