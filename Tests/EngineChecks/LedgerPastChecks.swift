@@ -137,6 +137,20 @@ struct LedgerPastChecks {
         expect(rows.count == 2 && rows.first { $0.name == "Save" }?.otherAccountID == s.savings, "\(rows.map(\.detail))")
     }
 
+    /// Two sides typed in together can differ once a statement corrects one. Shown once, the month still adds up.
+    func unevenSides() {
+        var h = House(today: today)
+        let pair = UUID()
+        for (a, c) in [(h.chequing, Cents(-9_900)), (h.card, 10_000)] {
+            var t = Transaction(accountID: a, date: Day(2026, 11, 16), payee: "Card payment", amount: c, isTransfer: true)
+            t.pairID = pair
+            h.data.transactions.append(t)
+        }
+        let rows = past(h.data).rows, net = CashFlowLedger.MonthTotals(rows).net
+        let each = [h.chequing, h.card].reduce(0) { $0 + CashFlowLedger.MonthTotals(past(h.data, .init($1)).rows).net }
+        expect(rows.count == 1 && net == 100 && net == each, "\(rows.count) rows, net \(net), each \(each)")
+    }
+
     /// All accounts adds up to its accounts, over the whole demo: money in, money out and what's left, with every
     /// transaction there or the other side of one that is.
     func accountsAddUp() {
@@ -313,6 +327,7 @@ extension LedgerPastChecks: CheckList {
             ("transfersShowOnce", { LedgerPastChecks().transfersShowOnce() }),
             ("eachSideIsItsOwn", { LedgerPastChecks().eachSideIsItsOwn() }),
             ("noStrangers", { LedgerPastChecks().noStrangers() }),
+            ("unevenSides", { LedgerPastChecks().unevenSides() }),
             ("accountsAddUp", { LedgerPastChecks().accountsAddUp() }),
             ("oneAccountIsUnchanged", { LedgerPastChecks().oneAccountIsUnchanged() }),
             ("byCategory", { LedgerPastChecks().byCategory() }),

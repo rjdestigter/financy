@@ -35,6 +35,8 @@ public enum CashFlowLedger {
         /// The account a recorded row is in, and the other one of a transfer shown once for both its sides.
         public var accountID: UUID? = nil
         public var otherAccountID: UUID? = nil
+        /// What the other side moved. It needn't match: a statement can correct one side of a typed-in transfer.
+        public var otherAmount: Cents? = nil
         /// The whole transaction's amount, when the row is only the part of it under the category asked for.
         public var partOf: Cents? = nil
         /// Whether the transaction behind the row is money out, which its lines take their sign from.
@@ -45,7 +47,7 @@ public enum CashFlowLedger {
     /// out, or counted.
     public struct MonthTotals: Sendable {
         public var moneyIn, moneyOut: Cents
-        /// What the rows add to the accounts shown: a transfer shown once for both its sides adds nothing.
+        /// What the rows add to the accounts shown: a transfer shown once adds both its sides, usually nothing.
         public var net: Cents
         public var count: Int
 
@@ -53,7 +55,7 @@ public enum CashFlowLedger {
             let counted = rows.filter { !$0.skipped }
             moneyIn = counted.filter { $0.amount > 0 && !$0.isTransfer }.reduce(0) { $0 + $1.amount }
             moneyOut = counted.filter { $0.amount < 0 && !$0.isTransfer }.reduce(0) { $0 - $1.amount }
-            net = counted.filter { !$0.isTransfer || $0.otherAccountID == nil }.reduce(0) { $0 + $1.amount }
+            net = counted.reduce(0) { $0 + $1.amount + ($1.isTransfer ? $1.otherAmount ?? 0 : 0) }
             count = counted.count
         }
     }

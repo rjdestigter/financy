@@ -132,7 +132,7 @@ extension AppData {
         }
         let older = kept.filter { $0.t.date < start }
         let rows = kept.filter { $0.t.date >= start }.sorted { $0.t.date < $1.t.date }
-            .map { ledgerRow($0.t, $0.part, otherSide: sides[$0.t.id]?.accountID) }
+            .map { ledgerRow($0.t, $0.part, otherSide: sides[$0.t.id]) }
         return CashFlowLedger.Past(rows: rows, older: older.count, oldest: older.map(\.t.date).min())
     }
 
@@ -178,8 +178,8 @@ extension AppData {
     }
 
     /// A recorded transaction's row, or the row for the part of it that fits.
-    func ledgerRow(_ t: Transaction, _ part: CashFlowLedger.Part, otherSide: UUID? = nil) -> CashFlowLedger.Row {
-        let moved = "Transfer" + (account(otherSide).map { " \(t.amount > 0 ? "from" : "to") \($0.name)" } ?? "")
+    func ledgerRow(_ t: Transaction, _ part: CashFlowLedger.Part, otherSide: Transaction? = nil) -> CashFlowLedger.Row {
+        let moved = "Transfer" + (account(otherSide?.accountID).map { " \(t.amount > 0 ? "from" : "to") \($0.name)" } ?? "")
         let cat = t.isTransfer ? moved : t.isSplit ? splitSummary(t) : category(t.categoryID)?.name
         return CashFlowLedger.Row(
             id: t.id.uuidString, date: t.date, name: t.payee,
@@ -190,6 +190,7 @@ extension AppData {
             amount: part.amount, balance: t.bankBalance, status: t.needsReview ? .needsCategory : .cleared,
             categoryID: t.categoryID, isTransfer: part.isMove, transactionID: t.id,
             warnDetail: t.needsReview && cat == nil, isManual: t.isManual, lines: part.lines, unassigned: part.unassigned,
-            accountID: t.accountID, otherAccountID: otherSide, partOf: part.isWhole ? nil : t.amount)
+            accountID: t.accountID, otherAccountID: otherSide?.accountID, otherAmount: otherSide?.amount,
+            partOf: part.isWhole ? nil : t.amount)
     }
 }
