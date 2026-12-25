@@ -55,6 +55,17 @@ extension AppData {
         return walk(nil, 1).map { (category: $0.0, depth: $0.1) }
     }
 
+    /// The categories a list can usefully be narrowed to, in tree order, from how many things are filed under each: those
+    /// holding something, less one that only holds another with the same things. `keeping` is always listed.
+    func categoriesHolding(_ filed: [UUID: Int], keeping: ItemList.CategoryFilter) -> [Category] {
+        func count(_ id: UUID) -> Int { (filed[id] ?? 0) + children(of: id).reduce(0) { $0 + count($1.id) } }
+        return categoriesInTreeOrder().map(\.category).filter { c in
+            if keeping == .only(c.id) { return true }
+            let all = count(c.id)
+            return all > 0 && !children(of: c.id).contains { count($0.id) == all }
+        }
+    }
+
     /// What's filed under a category. A transaction or scheduled item counts once, whether it's filed there itself or
     /// only some of its lines are (a receipt's items, a bill's charges).
     public struct CategoryUsage: Sendable {
