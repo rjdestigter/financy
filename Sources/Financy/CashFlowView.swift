@@ -63,7 +63,9 @@ struct CashFlowView: View {
     static let todayAnchor = UnitPoint(x: 0.5, y: 0.22)
 
     var body: some View {
+        // Every account together needs no chequing account: any one will do for the menu and a new transaction.
         let acct = store.data.account(store.cashFlowAccount) ?? store.mainAccount
+            ?? (store.cashFlowAll ? store.data.accounts.first { $0.kind != .mortgage } ?? store.data.accounts.first : nil)
         Group {
             if let acct {
                 VStack(spacing: 0) {
