@@ -33,10 +33,10 @@ struct BillsView: View {
     }
 
     @ViewBuilder func page(_ r: RecurringRule, billed: [RecurringRule]) -> some View {
-        let sums = r.billSummaries()
-        let recent = Array(sums.suffix(12))
-        let next = store.projection.items.first { if case .rule(let id) = $0.source { id == r.id } else { false } }
-        let changes = r.rateChanges()
+        let history = BillHistory(r)
+        let sums = history.bills, recent = history.recent
+        let next = store.projection.nextPayment(of: r.id)
+        let changes = history.changes
         Page {
             HStack(alignment: .center, spacing: 12) {
                 Picker("Bill", selection: Binding(get: { r.id }, set: { selected = $0; openBill = nil })) {
@@ -50,36 +50,32 @@ struct BillsView: View {
             }
 
             StatStrip {
-                if let last = sums.last {
+                if let last = history.last {
                     KeyStat(label: "Last bill", value: Money.format(last.total), note: last.bill.date.medium)
                 }
                 if let next {
                     KeyStat(label: next.billID == nil ? "Next, estimated" : "Next, from the bill", value: Money.format(-next.amount),
                             note: "Due \(next.date.medium)")
                 }
-                if !recent.isEmpty {
-                    let avg = recent.reduce(0) { $0 + $1.total } / recent.count
-                    KeyStat(label: "Average bill", value: Money.format(avg), note: "Last \(recent.count) bills")
-                    let all = recent.reduce(0) { $0 + $1.total }
-                    let use = recent.reduce(0) { $0 + $1.usage }
-                    // Only for metered bills, where use is what you control.
-                    if all > 0 && r.bill?.lines.contains(where: { $0.isUsage && $0.meterID != nil && $0.basis.needsMeter }) == true {
-                        KeyStat(label: "Paying for what you use", value: "\(Int((Double(use) / Double(all) * 100).rounded()))%",
-                                note: "The rest is delivery, fees and tax")
-                    }
+                if let average = history.average {
+                    KeyStat(label: "Average bill", value: Money.format(average), note: "Last \(recent.count) bills")
+                }
+                if let share = history.useShare {
+                    KeyStat(label: "Paying for what you use", value: "\(BillHistory.wholePercent(share))%",
+                            note: "The rest is delivery, fees and tax")
                 }
             }
 
             if !changes.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(changes.prefix(4)) { c in
+                    ForEach(changes.prefix(BillHistory.changesShown)) { c in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Image(systemName: c.to > c.from ? "arrow.up.right" : "arrow.down.right")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(c.to > c.from ? Palette.warn : Palette.acc)
                             Text("\(c.line): \(price(c.from, per: c.per)) → \(price(c.to, per: c.per))")
                                 .font(Typo.body).foregroundStyle(Palette.ink)
-                            Text("\(c.change >= 0 ? "+" : "")\(Int((c.change * 100).rounded()))% · from the \(c.date.medium) bill")
+                            Text("\(c.change >= 0 ? "+" : "")\(BillHistory.wholePercent(c.change))% · from the \(c.date.medium) bill")
                                 .font(Typo.secondary).foregroundStyle(Palette.mute)
                         }
                     }
@@ -93,11 +89,11 @@ struct BillsView: View {
                 PageSection(title: "What each bill paid for", subtitle: "Use, delivery and fees, and tax, bill by bill") {
                     BillMixChart(rows: recent).frame(height: 220)
                 }
-                if let meters = r.bill?.meters, !meters.isEmpty, recent.contains(where: { !$0.meters.isEmpty }) {
+                if history.use.contains(where: { !$0.points.isEmpty }) {
                     PageSection(title: "How much you used", subtitle: "With the price per unit of the usage charges") {
                         HStack(alignment: .top, spacing: 28) {
-                            ForEach(meters) { m in
-                                UsageChart(meter: m, rows: recent).frame(height: 190)
+                            ForEach(history.use) { m in
+                                UsageChart(use: m).frame(height: 190)
                             }
                         }
                     }
@@ -109,7 +105,7 @@ struct BillsView: View {
             }
 
             PageSection(title: "How the estimate works", subtitle: estimateSubtitle(r, next: next)) {
-                TemplateEditor(rule: r, next: next)
+                TemplateEditor(rule: r)
             }
         }
         .navigationSubtitle(r.name)
@@ -202,27 +198,20 @@ struct BillMixChart: View {
 
 /// Bars of use for one meter, bill by bill.
 struct UsageChart: View {
-    var meter: BillMeter
-    var rows: [BillSummary]
+    var use: BillHistory.MeterHistory
     private let plotWidthState = State<CGFloat>(initialValue: 0)
     private var plotWidth: CGFloat { get { plotWidthState.wrappedValue } nonmutating set { plotWidthState.wrappedValue = newValue } }
-    struct Point: Identifiable { var id: UUID; var date: Day; var used: Double; var price: Double? }
 
     var body: some View {
-        let pts = rows.compactMap { r -> Point? in
-            guard let m = r.meters.first(where: { $0.meter.id == meter.id }) else { return nil }
-            return Point(id: r.id, date: r.bill.date, used: m.used, price: m.price)
-        }
-        let total = pts.reduce(0) { $0 + $1.used }
-        let prices = pts.compactMap(\.price)
+        let meter = use.meter, pts = use.points
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(meter.name).font(Typo.bodySemibold).foregroundStyle(Palette.ink)
-                Text("\(fmt(total)) \(meter.unit) over \(pts.count) bills")
+                Text("\(fmt(use.total)) \(meter.unit) over \(pts.count) bills")
                     .font(Typo.secondary).foregroundStyle(Palette.mute)
                 Spacer()
-                if let first = prices.first, let last = prices.last {
-                    Text("\(cents(first)) → \(cents(last)) per \(meter.unit)").font(Typo.secondary).foregroundStyle(Palette.mute)
+                if let prices = use.prices {
+                    Text("\(cents(prices.first)) → \(cents(prices.last)) per \(meter.unit)").font(Typo.secondary).foregroundStyle(Palette.mute)
                 }
             }
             Chart(pts) { p in
@@ -427,16 +416,13 @@ struct TemplateEditor: View {
     static let monthField: (min: CGFloat, ideal: CGFloat) = (44, 52)
     @Environment(Store.self) private var store
     var rule: RecurringRule
-    var next: ProjectedItem?
     private let openState = State<UUID?>(initialValue: nil)
     private var open: UUID? { get { openState.wrappedValue } nonmutating set { openState.wrappedValue = newValue } }
 
     var body: some View {
         let t = rule.bill ?? BillTemplate()
         // The first payment the estimate is for: the next one without a bill yet.
-        let estDay = store.projection.items.first { it in
-            if case .rule(let id) = it.source { id == rule.id && it.billID == nil } else { false }
-        }?.nominal ?? next?.nominal ?? store.today
+        let estDay = store.projection.paymentToEstimate(of: rule.id)?.nominal ?? store.today
         let est = t.estimate(on: estDay)
         VStack(alignment: .leading, spacing: 18) {
             if !t.meters.isEmpty {

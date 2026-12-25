@@ -104,6 +104,7 @@ extension AssistantTools {
         ("get_mortgage", "looked at your mortgage"),
         ("get_pay", "looked at your pay"),
         ("get_spending", "looked at where your money went"),
+        ("get_bills", "looked at your bills"),
         ("mark_paid", "marked something as paid"),
         ("skip_occurrence", "skipped a payment, or put one back"),
         ("categorize_transaction", "filed a transaction under a category"),
