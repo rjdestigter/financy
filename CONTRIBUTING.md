@@ -71,8 +71,8 @@ scripts/demo-mcp.py quit "$DATA"                     # quits the test copy and r
 The checks are a program, `Tests/EngineChecks`, that exits with an error when any of them fails.
 
 ```bash
-swift run -c release EngineChecks       # all of them, about half a minute
-CHECKS_JOBS=1 swift run -c release EngineChecks   # one after another, about two minutes
+swift run -c release EngineChecks       # all of them, about a minute
+CHECKS_JOBS=1 swift run -c release EngineChecks   # one after another, about four minutes
 CHECKS=Setup swift run EngineChecks     # only the ones with that in their name (capitals count)
 CHECKS=Setup,Raise swift run EngineChecks   # the ones with either in their name
 swift run EngineChecks report           # prints the demo's projection, low point and payoff
@@ -82,7 +82,9 @@ swift run EngineChecks demo-bills       # prints the demo's bill links and rate 
 swift run EngineChecks retirement       # prints the demo's retirement numbers
 ```
 
-Run all of them with `-c release` before you commit: without it they take several times as long.
+Run all of them with `-c release` before you commit: without it they take several times as long. Release optimises the
+engine but not the checks' own code (`Package.swift`), which would take longer to build than the engine and run no
+faster.
 
 The last line says how many checks ran: "All checks passed (… ran)" for all of them, or which names `CHECKS` picked
 out. A name in `CHECKS` that no check has stops the run with an error before any check runs, and says which name it
@@ -94,7 +96,7 @@ default half the cores are used, leaving the rest for whatever else the Mac is d
 every run on the Mac: each copy holds one of the Mac's slots (`Tests/EngineChecks/WorkerSlots.swift`), so several
 worktrees running the checks at once don't each take half. A run that finds the slots all held starts one copy
 anyway, and more as other runs finish. `CHECKS_JOBS=<n>` sets how many, whatever else is running, and
-`CHECKS_JOBS=1` runs them all in one process, as before. A check whose copy crashes or is killed fails by name, like
+`CHECKS_JOBS=1` runs them all in one process, as before. The Linux job on GitHub uses every core. A check whose copy crashes or is killed fails by name, like
 one that fails or throws.
 
 To add one, write a method on one of the check types (or a new file beside them), state what must hold with
