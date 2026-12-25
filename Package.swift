@@ -19,6 +19,9 @@ let package = Package(
         .executableTarget(name: "FinancyMCP", dependencies: ["FinanceCore"]),
         .executableTarget(
             name: "EngineChecks", dependencies: ["FinanceCore", "FinanceMobile"], path: "Tests/EngineChecks",
+            // The checks' own code isn't optimised, even in release: that takes longer to build than the whole engine, and
+            // the checks run no faster for it. The engine they check is still built as it's released.
+            swiftSettings: [.unsafeFlags(["-Onone"], .when(configuration: .release))],
             plugins: ["CheckListPlugin"]
         ),
         // Writes EngineChecks' list of checks types from its files, so adding a checks file needs no other edit.
