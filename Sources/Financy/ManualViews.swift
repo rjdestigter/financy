@@ -95,7 +95,8 @@ struct BalanceRequest: Identifiable { let id: UUID }
 
 extension Store {
     func newEntry(account: UUID? = nil) {
-        guard let a = account ?? cashFlowAccount ?? mainAccount?.id else { return }
+        guard let a = account ?? cashFlowAccount ?? mainAccount?.id ?? data.accounts.first(where: \.takesTypedEntries)?.id
+        else { return }
         entry = EntryDraft(mode: .new, kind: .spending, accountID: a, amount: 0, date: today, payee: "")
     }
 

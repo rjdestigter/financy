@@ -32,12 +32,22 @@ public enum CashFlowLedger {
         public var lines: [LineItem] = []
         /// Signed like `amount`: what the lines don't cover.
         public var unassigned: Cents = 0
+        /// The account a recorded row is in, and the other one of a transfer shown once for both its sides.
+        public var accountID: UUID? = nil
+        public var otherAccountID: UUID? = nil
+        /// What the other side moved. It needn't match: a statement can correct one side of a typed-in transfer.
+        public var otherAmount: Cents? = nil
+        /// The whole transaction's amount, when the row is only the part of it under the category asked for.
+        public var partOf: Cents? = nil
+        /// Whether the transaction behind the row is money out, which its lines take their sign from.
+        public var isMoneyOut: Bool { (partOf ?? amount) < 0 }
     }
 
     /// What a month's rows add up to, for its header. A skipped row stays in the list, crossed out, but isn't money in or
     /// out, or counted.
     public struct MonthTotals: Sendable {
         public var moneyIn, moneyOut: Cents
+        /// What the rows add to the accounts shown: a transfer shown once adds both its sides, usually nothing.
         public var net: Cents
         public var count: Int
 
@@ -45,7 +55,7 @@ public enum CashFlowLedger {
             let counted = rows.filter { !$0.skipped }
             moneyIn = counted.filter { $0.amount > 0 && !$0.isTransfer }.reduce(0) { $0 + $1.amount }
             moneyOut = counted.filter { $0.amount < 0 && !$0.isTransfer }.reduce(0) { $0 - $1.amount }
-            net = counted.reduce(0) { $0 + $1.amount }
+            net = counted.reduce(0) { $0 + $1.amount + ($1.isTransfer ? $1.otherAmount ?? 0 : 0) }
             count = counted.count
         }
     }
@@ -73,21 +83,7 @@ public enum CashFlowLedger {
 extension AppData {
     /// What's recorded in an account from `start` through `today`, oldest first.
     public func ledgerPast(_ account: UUID, from start: Day, through today: Day, showTransfers: Bool) -> [CashFlowLedger.Row] {
-        transactions
-            .filter { $0.accountID == account && $0.date >= start && $0.date <= today && (showTransfers || !$0.isTransfer) }
-            .sorted { $0.date < $1.date }
-            .map { t in
-                let cat = t.isTransfer ? "Transfer" : t.isSplit ? splitSummary(t) : category(t.categoryID)?.name
-                return CashFlowLedger.Row(
-                    id: t.id.uuidString, date: t.date, name: t.payee,
-                    detail: [t.isManual ? CashFlowLedger.addedInFinancy : nil, cat ?? (t.needsReview ? "Needs a category" : nil),
-                             t.ruleID != nil ? "Matched to a scheduled item" : nil, t.foreignAmount,
-                             t.memo.isEmpty || !t.isManual ? nil : t.memo].compactMap { $0 }.joined(separator: " · "),
-                    amount: t.amount, balance: t.bankBalance, status: t.needsReview ? .needsCategory : .cleared,
-                    categoryID: t.categoryID, isTransfer: t.isTransfer, transactionID: t.id,
-                    warnDetail: t.needsReview && cat == nil, isManual: t.isManual,
-                    lines: t.lines ?? [], unassigned: t.isSplit ? t.unassigned : 0)
-            }
+        ledgerPast(in: .init(account), from: start, through: today, showTransfers: showTransfers).rows
     }
 
     /// What the forecast expects in an account through `end`: each day's scheduled items, then the ones you skipped.

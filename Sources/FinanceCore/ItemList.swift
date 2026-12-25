@@ -140,12 +140,7 @@ extension AppData {
     public func itemCategories(keeping: ItemList.CategoryFilter = .all) -> [Category] {
         var filed: [UUID: Int] = [:]
         for i in catalog { if let id = i.categoryID { filed[id, default: 0] += 1 } }
-        func count(_ id: UUID) -> Int { (filed[id] ?? 0) + children(of: id).reduce(0) { $0 + count($1.id) } }
-        return categoriesInTreeOrder().map(\.category).filter { c in
-            if keeping == .only(c.id) { return true }
-            let all = count(c.id)
-            return all > 0 && !children(of: c.id).contains { count($0.id) == all }
-        }
+        return categoriesHolding(filed, keeping: keeping)
     }
 
     /// Whether any item has no category, or one that's gone.

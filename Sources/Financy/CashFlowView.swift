@@ -12,14 +12,24 @@ struct CashFlowView: View {
     private let historyState = State<Int?>(initialValue: nil)
     private var history: Int? { get { historyState.wrappedValue } nonmutating set { historyState.wrappedValue = newValue } }
 
+    /// What the past is kept to. The forecast isn't.
+    private let filterState = State<LedgerFilter>(initialValue: LedgerFilter())
+    private var filter: LedgerFilter { get { filterState.wrappedValue } nonmutating set { filterState.wrappedValue = newValue } }
+
     /// First day of the past shown in the ledger.
-    func historyStart(_ acct: Account) -> Day {
+    func historyStart(_ accounts: AccountFilter) -> Day {
         let t = store.projection.today
         switch history {
         case nil: return t.adding(days: -30)
-        case 0?: return store.data.transactions.filter { $0.accountID == acct.id }.map(\.date).min() ?? t
+        case 0?: return store.data.firstRecorded(in: accounts).map { min($0, t) } ?? t
         case let m?: return t.adding(months: -m)
         }
+    }
+
+    /// The recorded rows for one account, or for every account together.
+    func past(_ accounts: AccountFilter) -> CashFlowLedger.Past {
+        store.data.ledgerPast(in: accounts, from: historyStart(accounts), through: store.projection.today,
+                              showTransfers: showTransfers, filter: filter)
     }
 
     /// Months you've opened or closed by hand; the rest follow `allOpen`, or the default.
@@ -53,13 +63,15 @@ struct CashFlowView: View {
     static let todayAnchor = UnitPoint(x: 0.5, y: 0.22)
 
     var body: some View {
+        // Every account together needs no chequing account: any one will do for the menu and a new transaction.
         let acct = store.data.account(store.cashFlowAccount) ?? store.mainAccount
+            ?? (store.cashFlowAll ? store.data.accounts.first(where: \.takesTypedEntries) ?? store.data.accounts.first : nil)
         Group {
             if let acct {
                 VStack(spacing: 0) {
                     header(acct)
                     Hairline()
-                    ledger(acct)
+                    if store.cashFlowAll { everyLedger } else { ledger(acct) }
                 }
                 .background(Palette.bg)
             } else {
@@ -67,17 +79,20 @@ struct CashFlowView: View {
                            systemImage: "building.columns", actionTitle: "Open Settings") { store.openSettings(.firstAccount) }
             }
         }
+        .onAppear { openAsked() }
         .navigationTitle("Cash flow")
-        .navigationSubtitle(acct?.name ?? "")
+        .navigationSubtitle(acct == nil ? "" : store.cashFlowAll ? "All accounts" : acct?.name ?? "")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button { store.openFind() } label: { Label("Find a transaction", systemImage: "magnifyingglass") }
                     .help("Find a transaction in any account by payee, note or amount (⌘F)")
-                if let acct {
+                if let acct, !store.cashFlowAll {
                     Button { store.balanceFor = BalanceRequest(id: acct.id) } label: {
                         Label("Update balance", systemImage: "equal.circle")
                     }
                     .help("Update \(acct.name)'s balance to what the bank shows (⇧⌘B)")
+                }
+                if let acct {
                     Button { store.newEntry(account: acct.id) } label: { Label("Record a transaction", systemImage: "plus") }
                         .help("Record a transaction (⌘N)")
                 }
@@ -87,57 +102,46 @@ struct CashFlowView: View {
         }
     }
 
+    /// A test copy can start on filters, for a picture: FINANCES_LEDGER_CATEGORY=Groceries (or none),
+    /// FINANCES_LEDGER_PAYEE=costco and FINANCES_LEDGER_MONEY=in or out. FINANCES_LEDGER_MONTHS=3 goes that far back.
+    func openAsked() {
+        guard Store.isTestCopy else { return }
+        let env = ProcessInfo.processInfo.environment
+        if let name = env["FINANCES_LEDGER_CATEGORY"] {
+            filter.category = name == "none" ? .noCategory : store.data.categories.first { $0.name == name }.map { .only($0.id) } ?? .all
+        }
+        if let payee = env["FINANCES_LEDGER_PAYEE"] { filter.payee = payee }
+        if let money = env["FINANCES_LEDGER_MONEY"] { filter.direction = money == "in" ? .moneyIn : .moneyOut }
+        if let months = env["FINANCES_LEDGER_MONTHS"].flatMap(Int.init) { history = months }
+    }
+
     // MARK: Header
 
-    @ViewBuilder func header(_ acct: Account) -> some View {
-        let p = proj
-        let ahead = CashFlowLedger.AheadTotals(p, account: acct.id, through: end)
-        let endBal = p.balance(acct.id, on: end) ?? 0
-        let low = p.lowPoint(acct.id, within: p.today.days(until: end), alert: acct.lowBalanceAlert)
-
+    func header(_ acct: Account) -> some View {
         VStack(alignment: .leading, spacing: 22) {
-            // One row when there's room. In a narrow window the last two go on a second line, rather than taking
-            // the whole shortfall and losing their words.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    accountAndRange(acct)
-                    Spacer()
-                    ledgerOptions
+            VStack(alignment: .leading, spacing: 12) {
+                // One row when there's room. In a narrow window the last two go on a second line, rather than taking
+                // the whole shortfall and losing their words.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        accountAndRange(acct)
+                        Spacer()
+                        ledgerOptions
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 12) { accountAndRange(acct) }
+                        HStack(spacing: 12) { ledgerOptions }
+                    }
                 }
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 12) { accountAndRange(acct) }
-                    HStack(spacing: 12) { ledgerOptions }
-                }
+                filters(store.cashFlowAll ? .all : .init(acct.id))
             }
             .controlSize(.large)
-
-            StatStrip {
-                KeyStat(label: "Today", value: Money.format(store.currentBalance(acct)))
-                if acct.kind.isAsset {
-                    KeyStat(label: "Expected change in value", value: Money.format(ahead.growth, sign: true, decimals: false),
-                            valueColor: ahead.growth > 0 ? Palette.acc : Palette.ink)
-                } else if acct.kind == .investment {
-                    // Contributions are transfers, so show them and the growth separately.
-                    KeyStat(label: "Contributions", value: Money.format(ahead.contributions, decimals: false))
-                    KeyStat(label: "Expected growth", value: Money.format(ahead.growth, decimals: false),
-                            note: proj.scenario == .expected ? nil : "\(proj.scenario.label) rates",
-                            valueColor: ahead.growth > 0 ? Palette.acc : Palette.ink)
-                } else {
-                    KeyStat(label: "Coming in", value: Money.format(ahead.moneyIn, decimals: false), valueColor: ahead.moneyIn > 0 ? Palette.acc : Palette.ink)
-                    KeyStat(label: "Going out", value: Money.format(ahead.moneyOut, decimals: false))
-                }
-                if let low, acct.kind == .chequing || acct.kind == .savings {
-                    KeyStat(label: "Lowest", value: Money.format(low.balance, decimals: false), note: low.day.short,
-                            valueColor: low.isBelowAlert || low.balance < 0 ? Palette.warn : Palette.ink)
-                }
-                KeyStat(label: "In \(horizonLabel)", value: Money.format(endBal, decimals: false),
-                        note: end.medium)
-            }
-            .help("Transfers between your own accounts aren't counted in Coming in and Going out.")
-            // Held to a least width: while the window is being measured, the note's wrapping text would otherwise be
-            // offered almost none, and ask for a height that pushes the page and the sidebar off the screen.
-            if acct.kind == .chequing || acct.kind == .creditCard {
-                spendingNote.frame(minWidth: 520, maxWidth: .infinity, alignment: .leading)
+            if store.cashFlowAll {
+                Text("What's already happened in every account, together. Pick one account to see its balance and what's coming.")
+                    .font(Typo.body).foregroundStyle(Palette.mute).fixedSize(horizontal: false, vertical: true)
+                    .frame(minWidth: Self.leastNoteWidth, maxWidth: .infinity, alignment: .leading)
+            } else {
+                figures(acct)
             }
         }
         .padding(.horizontal, Metrics.pagePadding)
@@ -146,17 +150,92 @@ struct CashFlowView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// Which account, and how far ahead.
+    /// The least width wrapping text in the header is held to: while the window is being measured it would otherwise be
+    /// offered almost none, and ask for a height that pushes the page and the sidebar off the screen.
+    static let leastNoteWidth: CGFloat = 520
+
+    /// One account's balance today and what the forecast does to it.
+    @ViewBuilder func figures(_ acct: Account) -> some View {
+        let p = proj
+        let ahead = CashFlowLedger.AheadTotals(p, account: acct.id, through: end)
+        let endBal = p.balance(acct.id, on: end) ?? 0
+        let low = p.lowPoint(acct.id, within: p.today.days(until: end), alert: acct.lowBalanceAlert)
+
+        StatStrip {
+            KeyStat(label: "Today", value: Money.format(store.currentBalance(acct)))
+            if acct.kind.isAsset {
+                KeyStat(label: "Expected change in value", value: Money.format(ahead.growth, sign: true, decimals: false),
+                        valueColor: ahead.growth > 0 ? Palette.acc : Palette.ink)
+            } else if acct.kind == .investment {
+                // Contributions are transfers, so show them and the growth separately.
+                KeyStat(label: "Contributions", value: Money.format(ahead.contributions, decimals: false))
+                KeyStat(label: "Expected growth", value: Money.format(ahead.growth, decimals: false),
+                        note: proj.scenario == .expected ? nil : "\(proj.scenario.label) rates",
+                        valueColor: ahead.growth > 0 ? Palette.acc : Palette.ink)
+            } else {
+                KeyStat(label: "Coming in", value: Money.format(ahead.moneyIn, decimals: false), valueColor: ahead.moneyIn > 0 ? Palette.acc : Palette.ink)
+                KeyStat(label: "Going out", value: Money.format(ahead.moneyOut, decimals: false))
+            }
+            if let low, acct.kind == .chequing || acct.kind == .savings {
+                KeyStat(label: "Lowest", value: Money.format(low.balance, decimals: false), note: low.day.short,
+                        valueColor: low.isBelowAlert || low.balance < 0 ? Palette.warn : Palette.ink)
+            }
+            KeyStat(label: "In \(horizonLabel)", value: Money.format(endBal, decimals: false),
+                    note: end.medium)
+        }
+        .help("Transfers between your own accounts aren't counted in Coming in and Going out.")
+        if acct.kind == .chequing || acct.kind == .creditCard {
+            spendingNote.frame(minWidth: Self.leastNoteWidth, maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// Which account or all of them, and for one account how far ahead.
     @ViewBuilder func accountAndRange(_ acct: Account) -> some View {
-        Picker("Account", selection: Binding(get: { acct.id }, set: { store.cashFlowAccount = $0 })) {
-            ForEach(store.data.accounts.filter { $0.kind != .mortgage }) { a in Text(a.name).tag(a.id) }
+        Picker("Account", selection: Binding(get: { store.cashFlowAll ? nil : acct.id }, set: { id in
+            store.cashFlowAccount = id
+            store.cashFlowAll = id == nil
+        })) {
+            Text("All accounts").tag(UUID?.none)
+            Divider()
+            ForEach(store.data.accounts.filter { $0.kind != .mortgage }) { a in Text(a.name).tag(UUID?.some(a.id)) }
         }
         .menuField(width: 200)
-        Picker("Show", selection: horizonState.projectedValue) {
-            Text("30 days").tag(30); Text("60 days").tag(60); Text("90 days").tag(90); Text("1 year").tag(365)
-            Text("5 years").tag(1825); Text("10 years").tag(3650); Text("20 years").tag(7300)
+        if !store.cashFlowAll {
+            Picker("Show", selection: horizonState.projectedValue) {
+                Text("30 days").tag(30); Text("60 days").tag(60); Text("90 days").tag(90); Text("1 year").tag(365)
+                Text("5 years").tag(1825); Text("10 years").tag(3650); Text("20 years").tag(7300)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
         }
-        .pickerStyle(.segmented).labelsHidden().fixedSize()
+    }
+
+    /// What the past is kept to: a category, a payee, and money in or out.
+    func filters(_ accounts: AccountFilter) -> some View {
+        let category = filter.category.current(in: store.data)
+        return HStack(spacing: 12) {
+            Picker("Category", selection: Binding(get: { category }, set: { filter.category = $0 })) {
+                Text("All categories").tag(ItemList.CategoryFilter.all)
+                Divider()
+                ForEach(store.data.ledgerCategories(in: accounts, keeping: category)) { c in
+                    Text(store.data.path(of: c.id)).tag(ItemList.CategoryFilter.only(c.id))
+                }
+                Divider()
+                Text("No category").tag(ItemList.CategoryFilter.noCategory)
+            }
+            .menuField(width: 200)
+            Input(placeholder: "Payee", text: Binding(get: { filter.payee }, set: { filter.payee = $0 }))
+                .frame(minWidth: 100, maxWidth: 200)
+                .accessibilityLabel("Payee")
+            Picker("Money in or out", selection: Binding(get: { filter.direction }, set: { filter.direction = $0 })) {
+                Text("Money in and out").tag(LedgerFilter.Direction.both)
+                Text("Money in").tag(LedgerFilter.Direction.moneyIn)
+                Text("Money out").tag(LedgerFilter.Direction.moneyOut)
+            }
+            .menuField(width: 160)
+            .help("Money moved between your own accounts is neither in nor out")
+            if filter.isOn(in: store.data) { LinkButton(title: "Clear filters") { filter = LedgerFilter() }.fixedSize() }
+        }
+        .help("Filters what's already happened. What's coming is always shown in full.")
     }
 
     /// What the ledger below shows: every month opened or closed, and transfers.
@@ -213,7 +292,9 @@ struct CashFlowView: View {
 
     @ViewBuilder func ledger(_ acct: Account) -> some View {
         let p = proj
-        let past = store.data.ledgerPast(acct.id, from: historyStart(acct), through: store.projection.today, showTransfers: showTransfers)
+        let accounts = AccountFilter(acct.id)
+        let recorded = past(accounts), past = recorded.rows
+        let filtered = filter.isOn(in: store.data)
         let future = store.data.ledgerAhead(acct.id, p, through: end, showTransfers: showTransfers)
         // One section per month; this month holds the past rows, the Today line, then what's coming.
         let pastByMonth = Dictionary(grouping: past, by: { $0.date.firstOfMonth })
@@ -223,10 +304,12 @@ struct CashFlowView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    historyBar(acct)
-                    if past.isEmpty {
+                    historyBar(accounts, recorded, filtered: filtered)
+                    if past.isEmpty && filtered {
+                        nothingMatches
+                    } else if past.isEmpty {
                         HStack(spacing: 8) {
-                            Text("Nothing for \(acct.name) \(history == nil ? "in the last 30 days" : "in this period").").font(Typo.body).foregroundStyle(Palette.mute)
+                            Text("Nothing for \(acct.name) \(during).").font(Typo.body).foregroundStyle(Palette.mute)
                             if acct.kind.isValuedByHand {
                                 // Statements can't be imported for investments; the value is set by hand.
                                 LinkButton(title: "Update its value") { store.balanceFor = BalanceRequest(id: acct.id) }
@@ -242,16 +325,20 @@ struct CashFlowView: View {
                         let before = pastByMonth[month] ?? []
                         let after = futureByMonth[month] ?? []
                         let open = isOpen(month)
+                        // With a filter on, a month's total is its recorded rows alone: what's coming isn't filtered.
+                        let narrowed = filtered && month <= p.today.firstOfMonth
                         Section {
                             if open { rowsView(before, acct) }
                             // The Today line stays even when its month is collapsed, so you never lose your place.
                             if month == p.today.firstOfMonth {
                                 TodayMarker(balance: store.currentBalance(acct), day: p.today).id("today")
+                                if filtered { StillToCome(rows: after) }
                             }
                             if open { rowsView(after, acct) }
                         } header: {
-                            MonthHeader(month: month, rows: before + after, open: open,
-                                        closing: month >= p.today.firstOfMonth ? p.balance(acct.id, on: min(month.lastOfMonth, end)) : nil) {
+                            MonthHeader(month: month, rows: narrowed ? before : before + after, open: open,
+                                        closing: month >= p.today.firstOfMonth ? p.balance(acct.id, on: min(month.lastOfMonth, end)) : nil,
+                                        filtered: narrowed) {
                                 withAnimation(.easeOut(duration: 0.15)) { monthOpen[month] = !open }
                             }
                         }
@@ -268,19 +355,77 @@ struct CashFlowView: View {
             }
             .onAppear { proxy.scrollTo("today", anchor: Self.todayAnchor) }
             .onChange(of: acct.id) { _, _ in proxy.scrollTo("today", anchor: Self.todayAnchor) }
+            // Fewer rows above would otherwise leave the list somewhere in what's coming.
+            .onChange(of: filter) { _, _ in proxy.scrollTo("today", anchor: Self.todayAnchor) }
         }
     }
 
+    /// Everything recorded in every account, up to today. There's no balance: each account has its own.
+    var everyLedger: some View {
+        let recorded = past(.all), filtered = filter.isOn(in: store.data)
+        let byMonth = Dictionary(grouping: recorded.rows, by: { $0.date.firstOfMonth })
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    historyBar(.all, recorded, filtered: filtered)
+                    if recorded.rows.isEmpty && filtered {
+                        nothingMatches
+                    } else if recorded.rows.isEmpty {
+                        HStack(spacing: 8) {
+                            Text("Nothing in any account \(during).").font(Typo.body).foregroundStyle(Palette.mute)
+                            LinkButton(title: "Import statements") { store.showImporter = true }
+                            Text("or").font(Typo.body).foregroundStyle(Palette.mute)
+                            LinkButton(title: "record one") { store.newEntry() }
+                        }
+                        .padding(.vertical, 16)
+                    }
+                    ForEach(byMonth.keys.sorted(), id: \.self) { month in
+                        let rows = byMonth[month] ?? [], open = isOpen(month)
+                        Section {
+                            if open {
+                                ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+                                    LedgerRow(row: r, showsAccount: true).separated(i > 0)
+                                }
+                            }
+                        } header: {
+                            MonthHeader(month: month, rows: rows, open: open, filtered: filtered, showsAccount: true) {
+                                withAnimation(.easeOut(duration: 0.15)) { monthOpen[month] = !open }
+                            }
+                        }
+                    }
+                    Color.clear.frame(height: 1).id("today")
+                }
+                .padding(.horizontal, Metrics.pagePadding)
+                .padding(.bottom, 48)
+                .frame(maxWidth: Metrics.maxContent, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+            .onAppear { proxy.scrollTo("today", anchor: .bottom) }
+            .onChange(of: filter) { _, _ in proxy.scrollTo("today", anchor: .bottom) }
+        }
+    }
+
+    /// The stretch of past on screen, as a sentence's end.
+    var during: String { history == nil ? "in the last 30 days" : "in this period" }
+
+    var nothingMatches: some View {
+        HStack(spacing: 8) {
+            Text("Nothing \(during) matches these filters.").font(Typo.body).foregroundStyle(Palette.mute)
+            LinkButton(title: "Clear filters") { filter = LedgerFilter() }
+        }
+        .padding(.vertical, 16)
+    }
+
     /// How far back the ledger goes, and how many older transactions there are.
-    @ViewBuilder func historyBar(_ acct: Account) -> some View {
-        let start = historyStart(acct)
-        let older = store.data.transactions.filter { $0.accountID == acct.id && $0.date < start && (showTransfers || !$0.isTransfer) }
-        let oldest = store.data.transactions.filter { $0.accountID == acct.id }.map(\.date).min()
-        if !older.isEmpty || history != nil {
+    @ViewBuilder func historyBar(_ accounts: AccountFilter, _ past: CashFlowLedger.Past, filtered: Bool) -> some View {
+        let start = historyStart(accounts), older = past.older
+        if older > 0 || history != nil {
             HStack(spacing: 10) {
                 Image(systemName: "clock.arrow.circlepath").font(.system(size: 11)).foregroundStyle(Palette.faint)
-                Text(older.isEmpty ? "Showing everything, from \(start.medium)."
-                     : "Showing from \(start.medium). \(older.count) older transaction\(older.count == 1 ? "" : "s")\(oldest.map { ", back to \($0.medium)" } ?? "").")
+                Text(older == 0 ? (filtered ? "Showing from \(start.medium). Nothing older matches."
+                                   : "Showing everything, from \(start.medium).")
+                     : "Showing from \(start.medium). \(older) older transaction\(older == 1 ? "" : "s")"
+                     + (filtered ? (older == 1 ? " matches" : " match") : "") + (past.oldest.map { ", back to \($0.medium)" } ?? "") + ".")
                     .font(Typo.secondary).foregroundStyle(Palette.mute)
                 Spacer()
                 ForEach([(3, "3 months"), (12, "1 year"), (0, "Everything")], id: \.0) { m, label in
@@ -306,9 +451,14 @@ struct MonthHeader: View {
     var open = true
     /// Balance at the end of the month (or of the range), shown in the Balance column.
     var closing: Cents? = nil
+    /// The rows are only those that fit the filters, so the totals say so.
+    var filtered = false
+    /// Every account together: the last column names each row's account, as there's no one balance.
+    var showsAccount = false
     var toggle: () -> Void = {}
     private let hoveringState = State<Bool>(initialValue: false)
     private var hovering: Bool { get { hoveringState.wrappedValue } nonmutating set { hoveringState.wrappedValue = newValue } }
+    private var lastWidth: CGFloat { showsAccount ? LedgerRow.accountWidth : 110 }
 
     var body: some View {
         let totals = CashFlowLedger.MonthTotals(rows)
@@ -318,20 +468,23 @@ struct MonthHeader: View {
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.faint)
                         .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
                     Text(month.monthYear).font(Typo.bodySemibold).foregroundStyle(Palette.ink)
-                    Text("\(Money.format(totals.moneyIn, decimals: false)) in · \(Money.format(totals.moneyOut, decimals: false)) out"
+                    Text((filtered ? "Filtered: " : "")
+                         + "\(Money.format(totals.moneyIn, decimals: false)) in · \(Money.format(totals.moneyOut, decimals: false)) out"
                          + (open ? "" : " · \(totals.count) \(totals.count == 1 ? "item" : "items")"))
                         .font(Typo.label).foregroundStyle(Palette.faint).monospacedDigit()
                     Spacer()
                     if open {
                         Text("Amount").font(Typo.label).foregroundStyle(Palette.faint).frame(width: 110, alignment: .trailing)
-                        Text("Balance").font(Typo.label).foregroundStyle(Palette.faint).frame(width: 110, alignment: .trailing)
+                        Text(showsAccount ? "Account" : "Balance").font(Typo.label).foregroundStyle(Palette.faint)
+                            .padding(.leading, showsAccount ? LedgerRow.accountInset : 0)
+                            .frame(width: lastWidth, alignment: showsAccount ? .leading : .trailing)
                     } else {
                         // Collapsed: the month's net change, and where the balance ends up.
                         MoneyText(cents: totals.net, sign: true, weight: .regular, muted: true).frame(width: 110, alignment: .trailing)
                         Group {
                             if let closing { MoneyText(cents: closing, weight: .medium) } else { Text("") }
                         }
-                        .frame(width: 110, alignment: .trailing)
+                        .frame(width: lastWidth, alignment: .trailing)
                     }
                     Color.clear.frame(width: LedgerRow.menuWidth, height: 1)
                 }
@@ -346,6 +499,17 @@ struct MonthHeader: View {
             Hairline()
         }
         .background(Palette.bg)
+    }
+}
+
+/// Under the Today line while a filter is on: what the rest of the month holds, which the filters don't touch.
+struct StillToCome: View {
+    var rows: [CashFlowLedger.Row]
+    var body: some View {
+        let totals = CashFlowLedger.MonthTotals(rows)
+        Text("Still to come this month, not filtered: \(Money.format(totals.moneyIn, decimals: false)) in · "
+             + "\(Money.format(totals.moneyOut, decimals: false)) out")
+            .font(Typo.label).foregroundStyle(Palette.faint).monospacedDigit().padding(.bottom, 8)
     }
 }
 
@@ -382,9 +546,14 @@ extension StatusGlyph.Kind {
 struct LedgerRow: View {
     @Environment(Store.self) private var store
     var row: CashFlowLedger.Row
-    var alert: Cents?
+    var alert: Cents? = nil
     /// Below zero is only a problem for cash; cards and loans are negative by nature.
     var isCash = true
+    /// Names the row's account where its balance would be, for every account together.
+    var showsAccount = false
+    static let accountWidth: CGFloat = 164
+    /// Clear of the amount beside it.
+    static let accountInset: CGFloat = 14
     /// The trailing column: the ✓ button and the … menu.
     static let menuWidth: CGFloat = 48
     private let hoveringState = State<Bool>(initialValue: false)
@@ -403,7 +572,7 @@ struct LedgerRow: View {
 
     /// The lines of a split transaction, under it.
     var linesList: some View {
-        let sign: Cents = row.amount < 0 ? -1 : 1
+        let sign: Cents = row.isMoneyOut ? -1 : 1
         return VStack(spacing: 0) {
             ForEach(row.lines) { l in
                 lineRow(name: l.name.isEmpty ? "Line" : l.name, quantity: l.quantityText,
@@ -415,7 +584,7 @@ struct LedgerRow: View {
             }
         }
         .padding(.leading, 12 + 12 + 84 + 12 + 7 + 12)
-        .padding(.trailing, 110 + 12 + Self.menuWidth + 12)
+        .padding(.trailing, (showsAccount ? Self.accountWidth : 110) + 12 + Self.menuWidth + 12)
         .padding(.bottom, 8)
     }
 
@@ -450,7 +619,12 @@ struct LedgerRow: View {
             MoneyText(cents: row.amount, sign: true, weight: row.isTransfer ? .medium : .semibold, muted: row.isTransfer || row.skipped)
                 .strikethrough(row.skipped, color: Palette.faint)
                 .frame(width: 110, alignment: .trailing)
-            balanceText.frame(width: 110, alignment: .trailing)
+            if showsAccount {
+                Text(store.accountName(row.accountID)).font(Typo.secondary).foregroundStyle(Palette.mute).lineLimit(1)
+                    .padding(.leading, Self.accountInset).frame(width: Self.accountWidth, alignment: .leading)
+            } else {
+                balanceText.frame(width: 110, alignment: .trailing)
+            }
         }
         .opacity(row.skipped ? 0.6 : 1)
         .contentShape(Rectangle())
