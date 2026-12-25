@@ -103,6 +103,40 @@ struct LedgerPastChecks {
         expect(rows.first { $0.name == "Typed in" }?.otherAccountID == h.chequing, "typed in together")
     }
 
+    /// A side whose other half is known isn't given a stranger's: one typed in with a side in an account left out, or
+    /// one whose scheduled item sends it to an account where nothing arrived.
+    func noStrangers() {
+        var h = House(today: today)
+        let day = Day(2026, 11, 16)
+        // Everyday to the mortgage, and savings to the card, the same amount: looking at Everyday and the card alone.
+        for (from, to) in [(h.chequing, h.home), (h.savings, h.card)] {
+            let pair = UUID()
+            for (a, c) in [(from, Cents(-5_000)), (to, 5_000)] {
+                var t = Transaction(accountID: a, date: day, payee: "Typed in", amount: c, isTransfer: true)
+                t.pairID = pair
+                h.data.transactions.append(t)
+            }
+        }
+        let two = past(h.data, .only([h.chequing, h.card])).rows
+        expect(two.count == 2 && two.allSatisfy { $0.otherAccountID == nil }, "\(two.map(\.detail))")
+        expect(past(h.data).rows.count == 2, "every account: each once")
+
+        var s = House(today: today)
+        let r = RecurringRule(name: "Save", direction: .transfer, amount: .fixed(20_000),
+                              schedule: Schedule(.monthly(.day(16)), start: day), accountID: s.chequing, toAccountID: s.savings)
+        s.data.rules.append(r)
+        var t = Transaction(accountID: s.chequing, date: day, payee: "Save", amount: -20_000, isTransfer: true, importHash: "save")
+        t.link(to: r.id)
+        s.data.transactions.append(t)
+        s.add(s.card, day, "Card credit", 20_000, transfer: true)
+        let apart = past(s.data).rows
+        expect(apart.count == 2 && apart.allSatisfy { $0.otherAccountID == nil }, "\(apart.map(\.detail))")
+        // Once it arrives in savings, that's its other side.
+        s.add(s.savings, day.adding(days: 1), "Arrived", 20_000, transfer: true)
+        let rows = past(s.data).rows
+        expect(rows.count == 2 && rows.first { $0.name == "Save" }?.otherAccountID == s.savings, "\(rows.map(\.detail))")
+    }
+
     /// All accounts adds up to its accounts, over the whole demo: money in, money out and what's left, with every
     /// transaction there or the other side of one that is.
     func accountsAddUp() {
@@ -278,6 +312,7 @@ extension LedgerPastChecks: CheckList {
         [
             ("transfersShowOnce", { LedgerPastChecks().transfersShowOnce() }),
             ("eachSideIsItsOwn", { LedgerPastChecks().eachSideIsItsOwn() }),
+            ("noStrangers", { LedgerPastChecks().noStrangers() }),
             ("accountsAddUp", { LedgerPastChecks().accountsAddUp() }),
             ("oneAccountIsUnchanged", { LedgerPastChecks().oneAccountIsUnchanged() }),
             ("byCategory", { LedgerPastChecks().byCategory() }),

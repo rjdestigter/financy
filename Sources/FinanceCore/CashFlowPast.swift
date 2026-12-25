@@ -152,7 +152,8 @@ extension AppData {
     }
 
     /// Each transfer's other side: the one it was typed in with, then the one in the account its scheduled item moves
-    /// money to, then the one `RegularItems.pairs` finds among the rest. One recorded on one side only has none.
+    /// money to, then the one `RegularItems.pairs` finds among the rest. One whose other side is known but isn't among
+    /// these has none, rather than a stranger's.
     func transferSides(_ transfers: [Transaction]) -> [UUID: Transaction] {
         let byID = Dictionary(transfers.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var sides: [UUID: Transaction] = [:]
@@ -163,12 +164,16 @@ extension AppData {
         func pair(_ some: [Transaction]) {
             for (id, other) in RegularItems.pairs(some.filter { sides[$0.id] == nil }) { sides[id] = byID[other] }
         }
-        let goesTo = Dictionary(rules.compactMap { r in r.toAccountID.map { (r.id, $0) } }, uniquingKeysWith: { a, _ in a })
-        let leaving = Dictionary(grouping: transfers.filter { $0.amount < 0 }) { $0.ruleID.flatMap { goesTo[$0] } }
+        let typedIn = Dictionary(transactions.compactMap { t in t.pairID.map { ($0, 1) } }, uniquingKeysWith: +)
+        let loose = transfers.filter { t in t.pairID.map { typedIn[$0, default: 0] < 2 } ?? true }
+        let here = Set(accounts.map(\.id))
+        let goesTo = Dictionary(rules.compactMap { r in r.toAccountID.flatMap { here.contains($0) ? (r.id, $0) : nil } },
+                                uniquingKeysWith: { a, _ in a })
+        let leaving = Dictionary(grouping: loose.filter { $0.amount < 0 }) { $0.ruleID.flatMap { goesTo[$0] } }
         for (to, out) in leaving.sorted(by: { ($0.key?.uuidString ?? "") < ($1.key?.uuidString ?? "") }) {
-            if let to { pair(out + transfers.filter { $0.accountID == to && $0.amount > 0 }) }
+            if let to { pair(out + loose.filter { $0.accountID == to && $0.amount > 0 }) }
         }
-        pair(transfers)
+        pair((leaving[nil] ?? []) + loose.filter { $0.amount > 0 })
         return sides
     }
 
