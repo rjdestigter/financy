@@ -81,11 +81,14 @@ extension CashFlowLedger {
                 all.isMove = isMove
                 return goesRightWay(all) ? all : nil
             }
-            let all = t.allocations, fits = all.filter { fits($0.categoryID, isTransfer: t.isTransfer) }
-            guard fits.contains(where: { $0.amount != 0 || t.amount == 0 }) else { return nil }
-            let part = Part(amount: fits.reduce(0) { $0 + $1.amount }, lines: fits.compactMap(\.line),
-                            unassigned: t.isSplit ? fits.filter { $0.line == nil }.reduce(0) { $0 + $1.amount } : 0,
-                            isWhole: fits.count == all.count, isMove: isMove)
+            let all = t.allocations
+            let fitting = all.filter { isUnderCategory($0.categoryID, isTransfer: t.isTransfer) }
+            guard fitting.contains(where: { $0.amount != 0 || t.amount == 0 }) else { return nil }
+            // Worked out one at a time: in one expression, Xcode 26's compiler gives up on them.
+            let amount: Cents = fitting.reduce(0) { $0 + $1.amount }
+            let withoutLine: Cents = fitting.filter { $0.line == nil }.reduce(0) { $0 + $1.amount }
+            let part = Part(amount: amount, lines: fitting.compactMap(\.line), unassigned: t.isSplit ? withoutLine : 0,
+                            isWhole: fitting.count == all.count, isMove: isMove)
             return goesRightWay(part) ? part : nil
         }
 
@@ -97,7 +100,7 @@ extension CashFlowLedger {
             }
         }
 
-        private func fits(_ id: UUID?, isTransfer: Bool) -> Bool {
+        private func isUnderCategory(_ id: UUID?, isTransfer: Bool) -> Bool {
             switch category {
             case .all: true
             case .only: id.map(under.contains) ?? false
