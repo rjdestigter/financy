@@ -2,11 +2,13 @@ import { type ReactNode, useRef } from "react"
 import { Button, Disclosure, DisclosurePanel, Heading } from "react-aria-components"
 import type { GroupView } from "../application/account-view.ts"
 import { type Arrangement, moved, neighbour, ontoPlaceOf, type Screen, screens, shownScreens, toggled } from "../application/arrangement.ts"
+import type { AccountFreshness } from "../application/freshness.ts"
 import type { AccountGroupId } from "../contexts/ledger/index.ts"
 import { type AccountId, Money } from "../shared-kernel/index.ts"
 import { Cart, Chevron, Grid, Lines, Month, Repeat, Tray } from "./icons.tsx"
 import { whenFocusIsLost } from "./focus.ts"
-import { Place } from "./place.tsx"
+import { type Choice, Place } from "./place.tsx"
+import { LateDot } from "./statements.tsx"
 
 const icons: { readonly [K in Screen]: () => ReactNode } = { overview: Grid, cashFlow: Lines, calendar: Month, scheduled: Repeat, items: Cart, import: Tray }
 export const screenName = (id: Screen): string => screens.find((s) => s.id === id)!.name
@@ -16,23 +18,30 @@ export interface AccountChoices {
   readonly onMove: (id: AccountId, to: AccountId | -1 | 1) => void
   readonly onUpdate: (id: AccountId) => void
   readonly onRecord: (id: AccountId) => void
+  readonly freshness: ReadonlyArray<AccountFreshness>
+  /** What an account's menu has for the page its statements are on. */
+  readonly pageOf: (id: AccountId) => ReadonlyArray<Choice>
 }
 
-const Accounts = ({ group, onMove, onRecord, onSelect, onUpdate, selected }: AccountChoices & { readonly group: GroupView; readonly selected: AccountId | undefined }) => (
+const Accounts = ({ freshness, group, onMove, onRecord, onSelect, onUpdate, pageOf, selected }: AccountChoices & { readonly group: GroupView; readonly selected: AccountId | undefined }) => (
   <ul aria-label={group.name}>
-    {group.accounts.map(({ account: { id, kind, name }, balance }, i) => (
+    {group.accounts.map(({ account: { id, kind, name }, balance }, i) => {
+      const of = freshness.find((f) => f.account === id)
+      return (
       <Place
         key={id} kind={`account-${group.id}`} id={id} name={name} onDropped={(from) => onMove(from as AccountId, id)}
         choices={[
           [{ name: "Update balance…", onDo: () => onUpdate(id) }, ...(kind === "mortgage" ? [] : [{ name: "Record a transaction…", onDo: () => onRecord(id) }])],
+          pageOf(id),
           [{ name: "Move up", isOff: i === 0, onDo: () => onMove(id, -1) }, { name: "Move down", isOff: i === group.accounts.length - 1, onDo: () => onMove(id, 1) }]
         ]}
       >
-        <Button className="account" {...(selected === id ? { "aria-current": "page" as const } : {})} onPress={() => onSelect(id)}>
-          <span className="name">{name}</span><span className="balance">{Money.formatMoney(balance)}</span>
+        <Button className="account" render={(props) => <button {...props as object} title={[Money.formatMoney(balance), ...(of ? [of.explains] : [])].join("\n")} />} {...(selected === id ? { "aria-current": "page" as const } : {})} onPress={() => onSelect(id)}>
+          <span className="name">{name}</span>{of?.isLate && <LateDot />}<span className="balance">{Money.formatMoney(balance)}</span>
         </Button>
       </Place>
-    ))}
+      )
+    })}
   </ul>
 )
 

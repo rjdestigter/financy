@@ -7,7 +7,9 @@ export * from "./bank-file.ts"
 export { CsvLayout } from "./csv-layout.ts"
 export { type CsvGuess, guessLayout, readingPositiveAs } from "./csv-guess.ts"
 export * from "./already-here.ts"
+export * from "./download-page.ts"
 export * from "./filing.ts"
+export * from "./freshness.ts"
 export * from "./pairing.ts"
 export * from "./payee-rule.ts"
 export * from "./placement.ts"
@@ -61,6 +63,8 @@ export type Importing = typeof Importing.Type
 export type ImportingCommand =
   /** What an account's files are known by, from now on. What isn't said stays. */
   | { readonly kind: "link"; readonly link: BankLink }
+  /** The page its statements are downloaded from, or that there's none. */
+  | { readonly kind: "setDownloadPage"; readonly account: AccountId; readonly page: string | undefined }
   | { readonly kind: "keepRecord"; readonly record: ImportRecord }
   /** Rules are looked at from the first to the last. */
   | { readonly kind: "addRule"; readonly rule: PayeeRule; readonly at: "first" | "last" }
@@ -72,10 +76,13 @@ const linked = (links: ReadonlyArray<BankLink>, link: BankLink): ReadonlyArray<B
   return links.some(isIts) ? links.map((l) => (isIts(l) ? { ...l, ...link } : l)) : [...links, link]
 }
 
+const withoutPage = ({ downloadPage: _, ...link }: BankLink): BankLink => link
+
 export const handleImporting = (importing: Importing, command: ImportingCommand): Importing => {
   const { history, links, payeeRules } = importing, ruled = (rules: ReadonlyArray<PayeeRule>): Importing => ({ ...importing, payeeRules: rules })
   return Match.value(command).pipe(Match.discriminatorsExhaustive("kind")({
     keepRecord: ({ record }) => ({ ...importing, history: [record, ...history] }),
+    setDownloadPage: ({ account, page }) => ({ ...importing, links: page === undefined ? links.map((l) => (l.account === account ? withoutPage(l) : l)) : linked(links, { account, downloadPage: page }) }),
     link: ({ link }) => ({ ...importing, links: linked(links, link) }),
     addRule: ({ at, rule }) => ruled(at === "first" ? [rule, ...payeeRules] : [...payeeRules, rule]),
     changeRule: ({ rule }) => ruled(payeeRules.map((r) => (r.id === rule.id ? rule : r))),

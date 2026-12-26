@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { dirname, extname, join, normalize, sep } from "node:path"
 import { fileURLToPath } from "node:url"
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, protocol, session } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, protocol, session, shell } from "electron"
 import { showMenus } from "./menu.ts"
 import type { TextFile } from "../src/infrastructure/household-file/folder.ts"
 import { nodeFolder } from "../src/infrastructure/household-file/node-folder.ts"
@@ -119,7 +119,11 @@ const openWindow = (): void => {
     }
   })
   window.once("ready-to-show", () => window.show())
-  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }))
+  // Nothing opens in here. A bank's page goes to the person's own browser.
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith("https://")) void shell.openExternal(url)
+    return { action: "deny" }
+  })
   window.webContents.on("will-navigate", (e) => e.preventDefault())
 
   saveBeforeClosing(window)

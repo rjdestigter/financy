@@ -1,5 +1,6 @@
 import { useRef, useState } from "react"
 import { Button, Input, Label, TextField } from "react-aria-components"
+import type { AccountFreshness } from "../application/freshness.ts"
 import { calledInFile, couldBe, type NewAccount, proposedAccount, type Waiting } from "../application/import-file.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { type ImportRecord, kindName, type SuggestedName } from "../contexts/importing/index.ts"
@@ -13,6 +14,7 @@ import { ToReview } from "./review.tsx"
 import { Receipts } from "./receipts.tsx"
 import { Rules, SuggestedRules } from "./rules.tsx"
 import { type Session, useServices } from "./services.ts"
+import { Statements } from "./statements.tsx"
 import type { ImportingHere } from "./use-importing.tsx"
 
 /* Import: bringing statements in, saying whose one is, and what came in before. */
@@ -23,6 +25,8 @@ interface ScreenProps {
   readonly session: Session
   readonly today: Days.Day
   readonly onEdit: (row: RowId) => void
+  readonly freshness: ReadonlyArray<AccountFreshness>
+  readonly onPage: (account: AccountId) => void
   /** Names given to imported payees, offered as rules. */
   readonly suggested: ReadonlyArray<SuggestedName>
   readonly onLeaveSuggestion: (s: SuggestedName) => void
@@ -98,7 +102,7 @@ const Imported = ({ record: r }: { readonly record: ImportRecord }) => {
 
 // ── The screen ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const ImportScreen = ({ household, importing: { onChoose, onLeave, onSay, waiting }, onEdit, onLeaveSuggestion, session, suggested, today }: ScreenProps) => {
+export const ImportScreen = ({ freshness, household, importing: { onChoose, onLeave, onSay, waiting }, onEdit, onLeaveSuggestion, onPage, session, suggested, today }: ScreenProps) => {
   const choose = useRef<HTMLButtonElement>(null), { history } = household.importing
   /** The one that was answered goes, and the keyboard with it. */
   const goOn = () => whenFocusIsLost(() => choose.current)
@@ -145,7 +149,8 @@ export const ImportScreen = ({ household, importing: { onChoose, onLeave, onSay,
           <SuggestedRules household={household} session={session} suggested={suggested} onLeave={onLeaveSuggestion} />
           <Rules household={household} session={session} />
         </div>
-        <aside aria-labelledby="imports">
+        <aside aria-label="Your accounts and recent imports">
+          <Statements id="accounts" title="Your accounts" about="How far each account's statements go" all={freshness} onImport={onChoose} onPage={onPage} />
           <h2 id="imports">Recent imports</h2>
           {history.length === 0 && <p className="none">Nothing imported yet.</p>}
           <ul className="imports">{history.slice(0, recordsShown).map((r) => <Imported key={r.id} record={r} />)}</ul>

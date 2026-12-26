@@ -1,0 +1,89 @@
+import { Result } from "effect"
+import { type Household, schedulingFacts } from "../contexts/household/index.ts"
+import { downloadPage, type Freshness, freshnessOf, type ImportRecord, readDownloadPage } from "../contexts/importing/index.ts"
+import { type Account, balanceOn, findAccount, isImported, register, settledCount } from "../contexts/ledger/index.ts"
+import { itemOccurrences, recognisedThrough, type ScheduledItem, settlements } from "../contexts/scheduling/index.ts"
+import { type AccountId, type Day, Days, type Moment } from "../shared-kernel/index.ts"
+import type { Dealt } from "./dealing.ts"
+
+/* How far each account's statements go, and which of those the forecast rests on. */
+
+export interface AccountFreshness extends Freshness {
+  readonly account: AccountId
+  readonly name: string
+  /** Where its next one is downloaded. */
+  readonly page: ReturnType<typeof downloadPage>
+  /** "through Dec 4", "updated Dec 7", "no statements yet" */
+  readonly says: string
+  /** The same for a tooltip, with whether that's old. */
+  readonly explains: string
+}
+
+/** A year and a week, which reaches a yearly payment that a weekend moved. */
+const lookAhead = 373
+
+/** Whether the forecast still shows a payment of it: one to come, or one that's late and not dealt with. */
+const hasPaymentToCome = (h: Household, item: ScheduledItem, today: Day): boolean => {
+  const { recurrence: r, start } = item.schedule, set = [today, start, ...(item.moved ?? []).map((m) => m.to), ...(r.kind === "once" ? [r.on] : r.kind === "dates" ? r.on : [])]
+  const { isMatched, isSkipped } = settlements(settledCount(h.ledger), [item])
+  return itemOccurrences(item, Days.addDays(today, -recognisedThrough), Days.addDays(set.reduce(Days.latest), lookAhead), schedulingFacts(h).calendar)
+    .some((o) => !isMatched(item.id, o) && !isSkipped(item.id, o) && !(item.isEstimate && o.actual < today))
+}
+
+/** A card with nothing owing and nothing to come on it, that day-to-day spending doesn't go on. No money moves through it, so an older statement can't change the forecast. */
+const isUnused = (h: Household, { id, kind, waitingForBalance }: Account, today: Day): boolean =>
+  kind === "creditCard" && waitingForBalance !== true && h.preferences.budgetAccount !== id && balanceOn(h.ledger, id, today) === 0
+  && !h.scheduling.items.some((i) => i.isActive && (i.flow.kind === "transfer" ? [i.flow.from, i.flow.to] : [i.flow.account]).includes(id) && hasPaymentToCome(h, i, today))
+
+const getsStatements = ({ kind }: Account): boolean => kind === "chequing" || kind === "savings" || kind === "creditCard" || kind === "loan"
+const isSynced = (h: Household, { id }: Account): boolean => h.investments.links.some((l) => l.account === id)
+/** Its files come from a bank, by hand. */
+export const downloadsStatements = (h: Household, a: Account): boolean => getsStatements(a) && !isSynced(h, a)
+
+const wasIn = ({ accountIDs, accountNames, problem }: ImportRecord, { id, name }: Account): boolean => problem === undefined && (accountIDs?.includes(id) ?? accountNames.includes(name))
+
+export const quietReason = "Nothing is owing on this card and nothing is scheduled on it, so an older statement doesn't change your forecast."
+
+/** "Dec 4", with the year when it isn't this one. */
+const dayIn = (day: Day, today: Day): string => (Days.civil(day).year === Days.civil(today).year ? Days.monthDay(day) : Days.mediumDate(day))
+
+/** Every account that gets statements: the one whose go the least far first, and those without any last. */
+export const freshness = (h: Household, today: Day, dayOf: (at: Moment) => Day): ReadonlyArray<AccountFreshness> => {
+  const newest = new Map<AccountId, Day>()
+  for (const r of register(h.ledger)) if (isImported(r.posting) && r.day <= today) newest.set(r.account, Days.latest(newest.get(r.account) ?? r.day, r.day))
+  return h.ledger.accounts.filter(getsStatements).map((a): AccountFreshness => {
+    const of = freshnessOf({
+      isSynced: isSynced(h, a), newest: newest.get(a.id), balanceDay: a.waitingForBalance ? undefined : a.known.day,
+      importedOn: h.importing.history.filter((r) => wasIn(r, a)).map((r) => dayOf(r.date)), isUnused: isUnused(h, a, today)
+    }, today)
+    const on = of.through === undefined ? undefined : dayIn(of.through, today), page = downloadPage(h.importing.links.find((l) => l.account === a.id)?.downloadPage)
+    return {
+      ...of, account: a.id, name: a.name, page,
+      says: on === undefined ? "no statements yet" : of.kind === "synced" ? `updated ${on}` : `through ${on}`,
+      explains: on === undefined ? "No statements yet" : of.kind === "synced" ? `Updated ${on}` : `Statements through ${on}${of.isLate ? ", out of date" : of.isQuiet ? `. ${quietReason}` : ""}`
+    }
+  }).toSorted((a, b) => (a.through ?? Infinity) - (b.through ?? Infinity) || 0)
+}
+
+/** What an account's forecast rests on that's out of date: itself and the cards it pays. */
+export const lateBehind = (h: Household, account: AccountId, all: ReadonlyArray<AccountFreshness>): ReadonlyArray<AccountFreshness> => all.filter((f) => {
+  const a = findAccount(h.ledger, f.account)
+  return f.isLate && a !== undefined && (a.id === account || (a.kind === "creditCard" && a.paidFrom === account && a.cardHabit !== undefined))
+})
+
+/** "This may be off: Rewards Visa only has statements up to Oct 28." */
+export const mayBeOff = (late: ReadonlyArray<AccountFreshness>, today: Day): string | undefined => {
+  const [one] = late
+  if (!one) return undefined
+  return late.length === 1 && one.through !== undefined ? `This may be off: ${one.name} only has statements up to ${dayIn(one.through, today)}.`
+    : `This may be off: ${new Intl.ListFormat("en").format(late.map((f) => f.name))} are missing recent statements.`
+}
+
+/** Keeps the page an account's statements are downloaded from, or with nothing typed forgets it. */
+export const setDownloadPage = (h: Household, id: AccountId, typed: string): Result.Result<Dealt | undefined, string> => {
+  const name = findAccount(h.ledger, id)?.name ?? "the account", was = h.importing.links.find((l) => l.account === id)?.downloadPage
+  const page = typed.trim() === "" ? Result.succeed(undefined) : readDownloadPage(typed)
+  return Result.map(page, (page) => (page === was ? undefined : {
+    command: { domain: "importing", command: { kind: "setDownloadPage", account: id, page } }, says: page === undefined ? `Removed ${name}'s download page.` : `Kept the page ${name}'s statements are on.`
+  }))
+}

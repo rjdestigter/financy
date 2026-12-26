@@ -3,13 +3,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Button, Menu, MenuItem, MenuTrigger, Popover, Separator } from "react-aria-components"
 import { groupsToday, mainAccount, moveAccount } from "../application/account-view.ts"
 import { type Arrangement, hiddenScreens, isUsual, type Screen, shownScreens, toggled, usualArrangement, usualScreens, withAScreen } from "../application/arrangement.ts"
+import { downloadsStatements, freshness } from "../application/freshness.ts"
 import { overview } from "../application/overview.ts"
 import { suggestedWith } from "../application/review.ts"
 import type { Span } from "../application/period.ts"
 import { canUndo, isSaving } from "../application/session.ts"
 import type { Household } from "../contexts/household/index.ts"
 import type { SuggestedName } from "../contexts/importing/index.ts"
-import { type AccountGroupId, accountGroups } from "../contexts/ledger/index.ts"
+import { type AccountGroupId, accountGroups, findAccount } from "../contexts/ledger/index.ts"
 import { type AccountId, type Day, Days, type ScheduledItemId } from "../shared-kernel/index.ts"
 import { CalendarScreen } from "./calendar.tsx"
 import { ImportScreen } from "./import.tsx"
@@ -28,6 +29,7 @@ import { OverviewScreen } from "./overview.tsx"
 import { withoutSuggestion } from "./rules.tsx"
 import { ScheduledScreen } from "./scheduled.tsx"
 import { screenName, Sidebar } from "./sidebar.tsx"
+import { DownloadPage, pageChoices } from "./statements.tsx"
 import { SuggestName } from "./suggest-name.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
 import { useSheet } from "./use-sheet.ts"
@@ -121,12 +123,13 @@ const HouseholdMenu = ({ household, isUsualOrder, onArrange, onReset, screenOrde
 export const Window = ({ household, session, state }: {
   readonly household: Household; readonly session: Session; readonly state: SessionSnapshot
 }) => {
-  const today = useServices().today()
+  const services = useServices(), today = services.today(), { dayOf } = services
   const [screen, setScreen] = useState<Screen>("overview")
   const [picked, setPicked] = useState<AccountId | "all">()
   const [looking, setLooking] = useState<{ readonly day: Day; readonly span: Span }>({ day: today, span: "day" })
   const [scheduled, setScheduled] = useState<ReadonlyArray<ScheduledItemId>>([])
   const [updating, setUpdating] = useState<AccountId>()
+  const [paging, setPaging] = useSheet<AccountId>(session)
   const [keptScreens, arrangeScreens] = useArrangement("screens", usualScreens), screenOrder = withAScreen(keptScreens)
   const [groupOrder, arrangeGroups] = useArrangement("groups", usualGroups)
   const [finding, setFinding] = useSheet<true>(session)
@@ -142,6 +145,7 @@ export const Window = ({ household, session, state }: {
   /** Offered for as long as the app is open. */
   const [suggested = [], setSuggested] = useSheet<ReadonlyArray<SuggestedName>>(session)
   const { onEdit, onRecord, sheet } = useTransactions({ household, session, today }, screen !== "cashFlow" ? main : picked === "all" ? undefined : selected)
+  const statements = useMemo(() => freshness(household, today, dayOf), [household, today, dayOf])
   const over = useMemo(() => overview(household, today), [household, today])
   const openAccount = (id: AccountId) => {
     setPicked(id)
@@ -198,7 +202,11 @@ export const Window = ({ household, session, state }: {
       <Sidebar
         groups={groups} screen={isElsewhere ? undefined : screen} selected={isElsewhere ? selected : undefined} onSelect={openAccount} onOpen={open}
         screenOrder={screenOrder} onArrangeScreens={arrangeScreens} groupOrder={groupOrder} onArrangeGroups={arrangeGroups}
-        onUpdate={setUpdating} onRecord={onRecord}
+        onUpdate={setUpdating} onRecord={onRecord} freshness={statements}
+        pageOf={(id) => {
+          const account = findAccount(household.ledger, id)
+          return account && downloadsStatements(household, account) ? pageChoices(household.importing.links.find((l) => l.account === id)?.downloadPage, () => setPaging(id)) : []
+        }}
         onMove={(id, to) => {
           const dealt = moveAccount(household, id, to)
           if (dealt) dealNow(session, Result.succeed(dealt))
@@ -222,7 +230,7 @@ export const Window = ({ household, session, state }: {
         <div className="page">
           {screen === "overview"
             ? over
-              ? <OverviewScreen view={over} household={household} session={session} today={today} onOpenAccount={openAccount} onOpenDay={openDay} onReview={() => open("import")} />
+              ? <OverviewScreen view={over} household={household} session={session} today={today} onOpenAccount={openAccount} onOpenDay={openDay} onReview={() => open("import")} freshness={statements} onImport={importing.onChoose} onPage={setPaging} />
               : <NoChequing />
             : screen === "calendar"
             ? (
@@ -238,7 +246,7 @@ export const Window = ({ household, session, state }: {
             : screen === "import"
             ? (
               <ImportScreen
-                household={household} importing={importing} session={session} today={today} onEdit={onEdit}
+                household={household} importing={importing} session={session} today={today} onEdit={onEdit} freshness={statements} onPage={setPaging}
                 suggested={suggested} onLeaveSuggestion={(s) => setSuggested((all = []) => withoutSuggestion(all, s))}
               />
             )
@@ -258,6 +266,7 @@ export const Window = ({ household, session, state }: {
         </div>
         </OpenScheduled>
       </main>
+      {paging && <DownloadPage account={paging} household={household} session={session} onClose={() => setPaging(undefined)} />}
       {isUpdated && <UpdateBalance account={isUpdated.account} balance={isUpdated.balance} session={session} onClose={() => setUpdating(undefined)} />}
       {importing.over}
       {finding && (

@@ -9,6 +9,8 @@ import type { Day, EntryId, Moment } from "../shared-kernel/index.ts"
 export interface Services {
   readonly today: () => Day
   readonly now: () => Moment
+  /** The day a moment is on, where the person is. */
+  readonly dayOf: (at: Moment) => Day
   /** A moment in words, where the person is: "Dec 5, 2026 at 6:12 PM". */
   readonly sayWhen: (at: Moment) => string
   readonly newEntryId: () => EntryId
