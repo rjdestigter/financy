@@ -75,6 +75,12 @@ describe("the list", () => {
     const first = reviewList(many), after = reviewList(does(many, reviewRows(many, new Set(first.shown.slice(0, 3).map((r) => r.row)), to(groceries), fresh, learns)).h)
     expect([first.shown.length, first.left, after.shown.length, after.left]).toEqual([shownAtOnce, 30, shownAtOnce, 27])
   })
+  it("all that's shown looks right at once, and what comes up next waits for its own look", () => {
+    const many = bring(home(chequing(), [rule("shop", { categoryID: groceries })]), ...Array.from({ length: 30 }, (_, i) => ["2026-12-01", `SHOP ${i}`, -10 - i] as const))
+    const { h: now, says } = does(many, keepFiledByRules(many, fresh)), { left, shown } = reviewList(now)
+    expect([says, left, shown.length]).toEqual([`Kept ${shownAtOnce} transactions as your rules filed them.`, 5, 5])
+    expect(shown.some((r) => reviewList(many).shown.some((x) => x.row === r.row))).toBe(false)
+  })
   it("IM-66: no choice changes an amount, a day, an account or a balance", () => {
     const start = h(), rows = reviewList(start).shown.map((r) => r.row)
     const money = (x: Household) => [register(x.ledger).map((r) => [r.row, r.account, r.day, r.amount]), [...balancesOn(x.ledger, today)]]
