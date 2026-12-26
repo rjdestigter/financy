@@ -395,7 +395,7 @@ main:focus { outline: none; }
 .setup-chart { margin-top: 8px; }
 .setup-chart .line { stroke-width: 2.4; }
 .radios { display: grid; gap: 8px; }
-.radio { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; font-weight: 600; color: var(--mute); background: var(--bg); }
+.radio { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; font-weight: 600; color: var(--mute); background: var(--bg); }
 .radio::before { content: ""; flex: none; width: 16px; height: 16px; border: 1.5px solid var(--field); border-radius: 50%; }
 .radio[data-hovered] { background: var(--hover); }
 .radio[data-selected] { color: var(--ink); background: var(--accSoft); border-color: var(--acc); }
@@ -489,7 +489,7 @@ main:focus { outline: none; }
 .history .bars > .over { background: var(--warn); opacity: 0.7; }
 .history .bars > .line-at { position: absolute; right: 0; left: 0; flex: none; height: 1.5px; min-height: 0; border-radius: 0; background: var(--acc); opacity: 1; }
 .history .ends { display: flex; justify-content: space-between; font-size: 10px; color: var(--mute); }
-.sheet .radios { margin-top: 16px; }
+.sheet .radios { margin: 16px 0 10px; }
 .radios h3 { margin: 0; font-size: 13px; font-weight: 600; }
 .radio .what { flex: 1; min-width: 0; }
 .radio .what .detail { display: block; }

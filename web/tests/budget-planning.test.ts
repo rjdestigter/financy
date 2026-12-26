@@ -202,7 +202,7 @@ describe("what's in the month", () => {
   it("BU-37: a bill that came in high", () => {
     const { chequing, h, items, phone } = smallHome(), more = withEntries({ ...h, ledger: { ...h.ledger, entries: h.ledger.entries.filter((e) => e.kind !== "recorded" || !e.postings.some((p) => p.to === "account" && p.settles?.item === items.phone.id)) } },
       paid(chequing, -92, "2026-12-05", phone, { item: items.phone.id, nominal: d("2026-12-05") }))
-    expect([billsOver(h, budgetFor(h, today)(today)), billsOver(more, budgetFor(more, today)(today))]).toEqual([[], [{ item: items.phone.id, name: "Phone", paid: 9200, expected: 8000 }]])
+    expect([billsOver(h, budgetFor(h, today)(today)), billsOver(more, budgetFor(more, today)(today))]).toEqual([[], [{ item: items.phone.id, category: phone.id, name: "Phone", paid: 9200, expected: 8000 }]])
   })
   it("a row's entries add up to it, and what isn't filed has a guess", () => {
     const { groceries, h, hobbies } = smallHome({ estimate: true }), r = rowFor(h, hobbies), all = entriesIn(h, today, december, new Set(r.categories))
