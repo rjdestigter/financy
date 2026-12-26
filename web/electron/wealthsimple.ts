@@ -37,7 +37,7 @@ const toWealthsimple = (): Pick<Outside, "fetch" | "cookie" | "forget"> => {
   return {
     fetch: (address, init) => own.fetch(address, init),
     cookie: async (name) => (await own.cookies.get({ domain: "wealthsimple.com", name }))[0]?.value,
-    forget: () => own.clearStorageData()
+    forget: () => own.clearStorageData().catch(() => undefined)
   }
 }
 /** A copy for checks talks to what stands in for Wealthsimple, or to nobody. */
