@@ -324,6 +324,38 @@ describe("what someone said of a payment", () => {
   })
 })
 
+describe("a bill paid from an RRSP, which the bank keeps tax from", () => {
+  const recorded = (category: CategoryId | undefined) => {
+    const h = power({ ...(category === undefined ? {} : { category }), recordsItselfFrom: d("2026-12-01") })
+    const rrsp: Household = { ...h, ledger: { ...h.ledger, accounts: h.ledger.accounts.map((a) => ({ ...a, kind: "investment", registration: "rrsp" })) } }
+    return then(rrsp, recordWhatsDue(rrsp, d("2026-12-15"), fresh())!.command)
+  }
+  const partsOf = (h: Household) => paidRow(h).parts.map((p) => [p.line?.name, p.amount / 100, h.ledger.categories.find((c) => c.id === p.category)?.name])
+  const both = [["as a category", utilities], ["without a category", undefined]] as const
+  it.each(both)("keeps what left the fund when the bill is what was expected, or comes again, %s", (_, category) => {
+    const h = recorded(category), before = partsOf(h)
+    expect(paidRow(h).amount).toBe($(-116.67))
+    expect(before.at(-1)).toEqual([undefined, -11.67, "Income tax"])
+    const { h: after } = bringIn(h, powerBill(100, 5), "2026-12-16"), again = bringIn(after, powerBill(100, 5), "2026-12-16")
+    expect(partsOf(after).map(([name, amount]) => [name, amount])).toEqual([["Energy", -100], ["GST", -5], [undefined, -11.67]])
+    expect(partsOf(after).at(-1)).toEqual(before.at(-1))
+    expect(again.says).toBe("bill.json: Power bill of $105.00 dated Nov 20, 2026, replacing the copy with that date.")
+    expect([paidRow(again.h).amount, partsOf(again.h)]).toEqual([$(-116.67), partsOf(after)])
+    expect(balanceOn(again.h.ledger, paidRow(again.h).account, d("2026-12-16"))).toBe($(4883.33))
+  })
+  it.each(both)("takes another bill's amount and the tax that goes with it, %s", (_, category) => {
+    const { h: after, says } = bringIn(recorded(category), powerBill(171, 9), "2026-12-16")
+    expect(says).toContain("$116.67 → $200.00 with the tax kept from it, split into the bill's lines.")
+    const under = category === undefined ? undefined : "Utilities"
+    expect(partsOf(after)).toEqual([["Energy", -171, under], ["GST", -9, under], [undefined, -20, "Income tax"]])
+    expect(balanceOn(after.ledger, paidRow(after).account, d("2026-12-16"))).toBe($(4800))
+  })
+  it("has nothing kept from it when credits left nothing to pay", () => {
+    const { h: after } = bringIn(recorded(utilities), powerBill(100, 5, [["Rebate", -105]]), "2026-12-16")
+    expect([paidRow(after).amount, partsOf(after).length]).toEqual([0, 3])
+  })
+})
+
 describe("a payment that's here twice when its bill comes", () => {
   const twice = () => {
     const h = power({ category: utilities, recordsItselfFrom: d("2026-12-01") })

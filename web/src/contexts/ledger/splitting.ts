@@ -1,5 +1,6 @@
 import { type CatalogueItemId, type CategoryId, type Cents, type LineId, Money, type ReceiptId, type RowId } from "../../shared-kernel/index.ts"
 import { isFiled, madeUpOf, refiled, withAmount } from "./as-the-bank-has.ts"
+import type { KeptForTax } from "./after-bill.ts"
 import { accountPostings, type AccountPosting, type Line, postingFor, type RecordedEntry, type RowPart, type Settles } from "./entry.ts"
 import { registerRows } from "./register.ts"
 import { filingOf, type TypedLine } from "./typed-in.ts"
@@ -57,17 +58,26 @@ export interface BillSplit {
   readonly settles?: Settles | undefined
   /** Where all of it goes, if nothing says that yet. */
   readonly category?: CategoryId | undefined
-  /** What was paid after all, for one that was recorded from an estimate. */
+  /** What the bill was paid with after all, for one that was recorded from an estimate. */
   readonly amount?: Cents | undefined
+  /** What the bank kept for tax, which left the account on top of that. It takes the place of what the payment says was kept: its last part. */
+  readonly tax?: KeptForTax | undefined
   /** What the bill charged. They make up the whole of it. Missing: it was paid with another amount, so it stays whole. */
   readonly lines?: ReadonlyArray<TypedLine> | undefined
   /** The payment that was written down from an estimate, which this one is. */
   readonly replaces?: RowId | undefined
 }
 
+/** The entry without its last part: that much less left the account. */
+const withoutLast = (entry: RecordedEntry): RecordedEntry => {
+  const last = entry.postings.at(-1)!
+  return { ...entry, postings: entry.postings.slice(0, -1).map((p) => (p.to === "account" ? { ...p, amount: Money.add(p.amount, last.amount) } : p)) }
+}
+
 /** What a payment is once its bill is here. The bill's lines aren't a receipt's, so none of those is on it any more. */
-export const billedAs = (entry: RecordedEntry, posting: AccountPosting, { amount, category, lines, settles }: Omit<BillSplit, "row" | "replaces">): RecordedEntry => {
+export const billedAs = (written: RecordedEntry, posting: AccountPosting, { amount, category, lines, settles, tax }: Omit<BillSplit, "row" | "replaces">): RecordedEntry => {
   const one = (e: RecordedEntry) => registerRows(e).find((r) => r.row === posting.row)!
+  const entry = tax === undefined ? written : withoutLast(written)
   const paid = amount === undefined ? entry : withAmount(entry, one(entry), Money.negate(amount)).entry
   const own = one(paid).category, whole = own ?? category
   const filed = own === undefined && whole !== undefined && !isFiled(one(paid)) ? refiled(paid, posting.row, { category: whole, isMove: false }) : paid
@@ -82,7 +92,11 @@ export const billedAs = (entry: RecordedEntry, posting: AccountPosting, { amount
       : [{ ...mine, ...(receipt === undefined ? {} : { receipt }) }, ...filed.postings.filter((p) => p.to !== "account")]
   }
   // It waits no longer once everything it was for is said.
-  return needsReview && !isFiled(one(now)) ? { ...now, postings: now.postings.map((p) => (p.to === "account" ? { ...p, needsReview } : p)) } : now
+  const seen = needsReview && !isFiled(one(now)) ? { ...now, postings: now.postings.map((p) => (p.to === "account" ? { ...p, needsReview } : p)) } : now
+  return tax === undefined || tax.amount === 0 ? seen : { ...seen, postings: [
+    ...seen.postings.map((p) => (p.to === "account" ? { ...p, amount: Money.subtract(p.amount, tax.amount) } : p)),
+    postingFor({ amount: Money.negate(tax.amount), ...(tax.category === undefined ? {} : { category: tax.category }) })
+  ] }
 }
 
 /** Its lines as they are, someone's own now, and nothing of the receipt they came from. */
