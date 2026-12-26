@@ -1,0 +1,189 @@
+import { type AccountId, type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
+import type { BusinessCalendar } from "../calendar/index.ts"
+import {
+  balancesOn, type CategoryRole, type Ledger, type RateScenario, register, settledCount
+} from "../ledger/index.ts"
+import { type Mortgage, payoffSchedule, type PayoffSchedule, splitter } from "../mortgage/index.ts"
+import { occurrences, type ScheduledItem, type Settlements, settlements } from "../scheduling/index.ts"
+import { alreadyPaidOn, movesOnto, paidCard, paymentsOf, statementDays } from "./card-payments.ts"
+import { type Balances, growingAmong, isSetAside, type Known, type Plan, runDay, standInAmong, type WholeTransfer } from "./day.ts"
+import { growthSoFar } from "./growth.ts"
+import { type ForecastItem, inForecastOrder } from "./item.ts"
+import { balanceCounts, type Scheduled, scheduled, type ScheduledContext, type SizeOf } from "./scheduled.ts"
+
+export interface ForecastInput {
+  readonly today: Day
+  readonly through: Day
+  readonly ledger: Ledger
+  readonly items: ReadonlyArray<ScheduledItem>
+  readonly mortgage?: Mortgage | undefined
+  readonly calendar: BusinessCalendar
+  /** A year, for a rise with no rate of its own. */
+  readonly inflation: number
+  readonly scenario: RateScenario
+  readonly sizeOf?: SizeOf | undefined
+}
+
+/** What's expected of the household's money, day by day. Worked out each time and never saved. */
+export interface Forecast {
+  readonly today: Day
+  readonly through: Day
+  readonly items: ReadonlyArray<ForecastItem>
+  /** Each account's balance at the end of each day, today first. */
+  readonly daily: ReadonlyMap<AccountId, ReadonlyArray<Cents>>
+  readonly skipped: ReadonlyArray<ForecastItem>
+  /** Scheduled lately and already in a balance. */
+  readonly inBalance: ReadonlyArray<ForecastItem>
+  /** Days something had to be paid and no account could. */
+  readonly shortDays: ReadonlyArray<Day>
+  readonly payoff: PayoffSchedule | undefined
+}
+
+/** Every card's payments, one card after another: a card paid from another card sees that card's payments too. */
+const withCardPayments = (
+  input: ForecastInput, c: ScheduledContext, known: Scheduled, start: Balances
+): { readonly items: ReadonlyArray<ForecastItem>; readonly inBalance: ReadonlyArray<ForecastItem>; readonly start: Balances } => {
+  const { ledger, through, today } = input
+  const cards = ledger.accounts.flatMap((a) => paidCard(a) ?? [])
+  if (cards.length === 0) return { items: known.items, inBalance: known.inBalance, start }
+  const later = creditsPastEnd(input, c)
+  const rows = register(ledger)
+  const names = new Map(input.items.map((i) => [i.id, i.name]))
+  return cards.reduce((so, paid) => {
+    const { card } = paid
+    const all = paymentsOf(paid, so.start.get(card.id) ?? Money.zero, movesOnto(card.id, [...so.items, ...later]), {
+      today, through, calendar: input.calendar,
+      recorded: rows.filter((r) => r.account === card.id),
+      nameOf: (key) => names.get(key.item)
+    }).map((item) => ({ item, paidOn: alreadyPaidOn(item, card, c.accounts.get(item.account), today) }))
+    const counted = all.flatMap(({ item, paidOn }) => (paidOn !== undefined && paidOn <= today ? [{ item, paidOn }] : []))
+    // The paying account's balance has it, so what's owed on the card is less by it too, unless its balance knows.
+    const owedLess = Money.sum(counted.filter((p) => !balanceCounts(card, p.paidOn)).map((p) => Money.negate(p.item.amount)))
+    return {
+      items: [...so.items, ...all.filter((p) => p.paidOn === undefined).map((p) => p.item)],
+      inBalance: [...so.inBalance, ...counted.map((p) => ({ ...p.item, day: p.paidOn, isLate: false }))],
+      start: new Map(so.start).set(card.id, Money.add(so.start.get(card.id) ?? Money.zero, owedLess))
+    }
+  }, { items: known.items, inBalance: known.inBalance, start })
+}
+
+/**
+ * Credits scheduled onto a card after the end, up to the due day of the last statement closing in the forecast. That
+ * payment can be moved back into it, and what it comes to mustn't depend on where the forecast ends.
+ */
+const creditsPastEnd = (input: ForecastInput, c: ScheduledContext): ReadonlyArray<ForecastItem> => {
+  const reach = new Map(input.ledger.accounts.flatMap((a) => {
+    const habit = paidCard(a)?.habit
+    return habit?.kind === "statementInFull"
+      ? [[a.id, statementDays(habit.statementDay, habit.dueDay).creditsReach(input.through)] as const]
+      : []
+  }))
+  const last = Math.max(...reach.values()) as Day
+  if (last <= input.through) return []
+  const isInReach = (account: AccountId | undefined, day: Day): boolean => day <= (account ? reach.get(account) ?? -Infinity : -Infinity)
+  return scheduled({ ...c, from: Days.addDays(input.through, 1), through: last }, {
+    items: input.items.filter(({ flow }) => reach.has(flow.kind === "transfer" ? flow.to ?? flow.from : flow.account)),
+    inflation: input.inflation,
+    sizeOf: input.sizeOf
+  }).items.filter((i) => isInReach(i.amount > 0 ? i.account : i.to, i.day))
+}
+
+const wholeTransfers = ({ calendar, items, through, today }: ForecastInput, followed: Plan["accounts"]): Plan["wholeTransfers"] =>
+  items.flatMap((item): ReadonlyArray<WholeTransfer> => {
+    const { flow } = item
+    if (!item.isActive || item.sizing !== "wholeBalance" || flow.kind !== "transfer" || flow.to === undefined) return []
+    const from = followed.get(flow.from), to = followed.get(flow.to)
+    if (!from || !to || from === to) return []
+    return [{ item, from, to, due: new Map(occurrences(item.schedule, today, through, calendar).map((o) => [o.actual, o.nominal])) }]
+  })
+
+/** What each day changes, whatever the balances are. */
+const changesByDay = (items: ReadonlyArray<ForecastItem>): Plan["changes"] => {
+  const days = new Map<Day, Map<AccountId, Cents>>()
+  const change = (day: Day, account: AccountId, by: Cents): void => {
+    const on = days.get(day) ?? new Map<AccountId, Cents>()
+    days.set(day, on.set(account, Money.add(on.get(account) ?? Money.zero, by)))
+  }
+  for (const i of items) {
+    change(i.day, i.account, i.amount)
+    if (i.to !== undefined) change(i.day, i.to, Money.negate(i.amount))
+  }
+  return days
+}
+
+/** What's owed on the mortgage at the end of each day, straight from its own schedule. */
+const mortgageDaily = (m: Mortgage, { rows }: PayoffSchedule, days: ReadonlyArray<Day>): ReadonlyArray<Cents> => {
+  let next = 0, balance = Money.negate(m.balance)
+  return days.map((d) => {
+    for (; next < rows.length && rows[next]!.day <= d; next += 1) balance = Money.negate(rows[next]!.balance)
+    return balance
+  })
+}
+
+const settledIn = (input: ForecastInput): Settlements => settlements(settledCount(input.ledger), input.items)
+
+/** The household's money from today through a day. The same input always gives the same forecast. */
+export const forecast = (input: ForecastInput): Forecast => {
+  const { calendar, items, ledger, mortgage, scenario, through, today } = input
+  const accounts = new Map(ledger.accounts.map((a) => [a.id, a]))
+  const settled = settledIn(input)
+  const context: ScheduledContext = { today, through, calendar, accounts, settled }
+  const category = (role: CategoryRole) => ledger.categories.find((c) => c.role === role)?.id
+
+  // What's scheduled, the mortgage's payments with it. A budget's day-to-day plan will take the place of the spending
+  // estimates here.
+  const payoff = mortgage && payoffSchedule(mortgage, calendar)
+  const expected = scheduled(context, {
+    items, inflation: input.inflation, sizeOf: input.sizeOf,
+    mortgage: mortgage && payoff && {
+      terms: mortgage, schedule: payoff, split: splitter(mortgage, register(ledger), calendar, through),
+      category: category("mortgage"), extraCategory: category("extraMortgage")
+    }
+  })
+
+  // Cards are paid by habit, from what's on them.
+  const { inBalance, items: known, start } = withCardPayments(input, context, expected, balancesOn(ledger, today))
+  const ordered = known.toSorted(inForecastOrder)
+
+  // Then a day at a time. The mortgage follows its own schedule.
+  const followed = new Map(ledger.accounts.filter((a) => a.kind !== "mortgage").map((a) => [a.id, a]))
+  const isWaiting = (i: ForecastItem): boolean => isSetAside(i, followed)
+  const growing = growingAmong([...followed.values()], scenario)
+  const plan: Plan = {
+    accounts: followed,
+    changes: changesByDay(ordered.filter((i) => !isWaiting(i))),
+    setAside: Map.groupBy(ordered.filter(isWaiting), (i) => i.day),
+    wholeTransfers: wholeTransfers(input, followed),
+    isSkippedOn: settled.isSkippedOn,
+    standIn: standInAmong([...followed.values()]),
+    growing,
+    scenario,
+    interestCategory: category("interest"),
+    taxCategory: category("incomeTax")
+  }
+  const days = Array.from({ length: through - today + 1 }, (_, i) => Days.addDays(today, i))
+  let now: Known = {
+    balances: new Map([...followed.keys()].map((id) => [id, start.get(id) ?? Money.zero])),
+    building: new Map(growing.map(({ account, daily }) =>
+      [account.id, growthSoFar(account, daily, start.get(account.id) ?? Money.zero, today)])),
+    items: [], skipped: [], isShort: false
+  }
+  const run = days.map((day) => (now = runDay(plan, day, now)))
+
+  return {
+    today,
+    through,
+    items: [...ordered.filter((i) => !isWaiting(i)), ...run.flatMap((k) => k.items)].toSorted(inForecastOrder),
+    daily: new Map([
+      ...[...followed.keys()].map((id) => [id, run.map((k) => k.balances.get(id) ?? Money.zero)] as const),
+      ...(mortgage && payoff ? [[mortgage.accountID, mortgageDaily(mortgage, payoff, days)] as const] : [])
+    ]),
+    skipped: [...expected.skipped, ...run.flatMap((k) => k.skipped)].toSorted(byDayThenName),
+    inBalance,
+    shortDays: days.filter((_, i) => run[i]?.isShort),
+    payoff
+  }
+}
+
+const byDayThenName = (a: ForecastItem, b: ForecastItem): number =>
+  a.day - b.day || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)

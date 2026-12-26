@@ -89,15 +89,17 @@ export const statement = (ledger: Ledger, account: AccountId): ReadonlyArray<Sta
     .map((l): StatementLine => ({ ...l, balance: (balance = Money.add(balance, l.amount)) }))
 }
 
-/** How many rows stand for each payment of a scheduled item: `settledCount(item, nominal)`. */
+/**
+ * How many entries stand for each payment of a scheduled item: `settledCount(item, nominal)`. A move between two accounts
+ * settles its payment once, whichever of its sides say so.
+ */
 export const settledCount = (ledger: Ledger) => {
   const counts = new Map<string, number>()
-  for (const r of register(ledger)) {
-    const s = r.posting.settles
-    if (s?.nominal === undefined) continue
-    // A move between two accounts settles its payment once, on the side that leaves.
-    if (r.isMove && r.amount > 0) continue
-    counts.set(`${s.item}|${s.nominal}`, (counts.get(`${s.item}|${s.nominal}`) ?? 0) + 1)
+  for (const e of ledger.entries) {
+    if (e.kind !== "recorded") continue
+    const settled = new Set(accountPostings(e).flatMap(({ settles }) =>
+      settles?.nominal === undefined ? [] : [`${settles.item}|${settles.nominal}`]))
+    for (const key of settled) counts.set(key, (counts.get(key) ?? 0) + 1)
   }
   return (item: ScheduledItemId, nominal: Day): number => counts.get(`${item}|${nominal}`) ?? 0
 }

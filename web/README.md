@@ -3,9 +3,13 @@
 The rebuild of Financy in TypeScript: one app that runs in a browser and, unchanged, in Electron. The Mac and Android
 apps beside it don't depend on it, and it doesn't touch their files.
 
-**Built so far (phase 1):** money, days, holidays and schedules; a double-entry ledger; reading a version 5 file from the
+**Built so far (phases 1 and 2):** money, days, holidays and schedules; a double-entry ledger; reading a version 5 file from the
 Mac app; saving with a backup, and refusing to write over what it couldn't read or didn't know had changed; one window
-with every account, its transactions and what's scheduled, where a balance can be set and undone. The forecast is next.
+with every account, its transactions and what's scheduled, where a balance can be set and undone. Each account shows
+what's coming, its balance after each day, and how low it gets.
+
+The forecast doesn't count these yet, and says so: transfers made as needed, the budget's plan for day-to-day spending, and the
+retirement plan. A pay from a job is taken to be the same as the last one. Each comes with its own phase.
 
 ```bash
 npm install                                 # Node 22.18 or later

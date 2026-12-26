@@ -65,3 +65,6 @@ export const compactMoney = (c: Cents): string => {
     : fixed(dollars, 0)
   return (c < 0 ? "−$" : "$") + body
 }
+
+/** To the nearest cent, halves away from zero: how every worked-out figure becomes money. */
+export const rounded = (x: number): Cents => cents(Math.sign(x) * Math.round(Math.abs(x)))

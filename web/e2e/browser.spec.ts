@@ -26,6 +26,16 @@ test("a version 5 file opens with the balances the Mac app shows", async ({ page
   ] as const) await expect(account(page, name)).toContainText(balance)
 })
 
+test("the balance ahead is shown, and follows a change", async ({ page }) => {
+  await openDemo(page)
+  const stat = (label: string) => page.locator(".stats > div", { hasText: label }).locator(".figure")
+  const coming = page.getByRole("region", { name: "Coming up" })
+  await expect(stat("Lowest in 60 days")).toHaveText("$1,668.84")
+  await expect(coming.getByRole("row", { name: /Rewards Visa payment/ }).first()).toContainText("−$1,798.83")
+  await setBalance(page, "1,184.52")
+  await expect(stat("Lowest in 60 days")).toHaveText("−$331.16")
+})
+
 test("a new balance is saved by itself, can be undone, and is there after a reload", async ({ page }) => {
   await openDemo(page)
   await setBalance(page, "3,000.00")

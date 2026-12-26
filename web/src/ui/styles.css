@@ -48,9 +48,12 @@ h2 { font-size: 15px; font-weight: 600; }
 .page { max-width: calc(1120px + 64px); margin: 0 auto; padding: 8px 32px 56px; }
 .page section { margin-top: 40px; }
 .page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.hero { display: grid; margin-top: 24px; }
-.hero .label { font-size: 12px; color: var(--mute); }
-.hero .figure { font-size: 30px; font-weight: 700; letter-spacing: -0.4px; font-variant-numeric: tabular-nums; }
+.stats { display: flex; flex-wrap: wrap; gap: 16px 48px; margin: 24px 0 0; }
+.stats dd { margin: 0; }
+.stats .label { font-size: 12px; color: var(--mute); }
+.stats .figure { font-size: 17px; font-weight: 600; line-height: 42px; font-variant-numeric: tabular-nums; }
+.stats .hero .figure { font-size: 30px; font-weight: 700; letter-spacing: -0.4px; }
+.stats .low .figure, .stats .low dd.label { color: var(--warn); }
 
 /* The sidebar */
 .sidebar { background: var(--side); border-right: 1px solid var(--line); padding: 16px 10px; overflow-y: auto; }
@@ -70,14 +73,7 @@ h2 { font-size: 15px; font-weight: 600; }
 .account[data-focus-visible] { outline-offset: -2px; }
 
 /* Rows */
-.rows { margin-top: 12px; }
-.row { display: flex; align-items: center; gap: 12px; min-height: 40px; border-top: 1px solid var(--line); }
-.row:first-child { border-top: 0; }
-.row .what { display: grid; flex: 1; min-width: 0; padding: 5px 0; }
-.row .what > span:first-child { font-weight: 500; }
 .when { width: 96px; color: var(--mute); font-variant-numeric: tabular-nums; }
-.marker { width: 9px; height: 9px; border-radius: 50%; flex: none; }
-.marker.scheduled { border: 1.25px dashed var(--mute); }
 
 .register { width: 100%; margin-top: 12px; border-collapse: collapse; }
 .register th { font-size: 11px; font-weight: 500; color: var(--faint); text-align: left; padding: 0 0 6px; }
@@ -99,7 +95,7 @@ h2 { font-size: 15px; font-weight: 600; }
 .button.icon { padding: 0 6px; border-color: transparent; }
 .link { font-size: 12px; font-weight: 500; color: var(--acc); border-radius: 4px; }
 .link[data-hovered] { opacity: 0.75; }
-.rows + .link, .register + .link { margin-top: 12px; }
+.register + .link { margin-top: 12px; }
 
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0 12px; }
 .fields > div { display: flex; flex-direction: column; gap: 6px; }

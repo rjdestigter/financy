@@ -73,3 +73,10 @@ export const nearestBusinessDay = (calendar: BusinessCalendar, d: Day, step: -1 
 
 export const lastBusinessDay = (calendar: BusinessCalendar, year: number, month: number, kind: CalendarKind): Day =>
   nearestBusinessDay(calendar, Days.lastOfMonth(year, month), -1, kind)
+
+/** What happens to a payment due on a day off: it stays, or goes to the business day before or after. */
+export const Shift = Schema.Literals(["keep", "before", "after"])
+export type Shift = typeof Shift.Type
+
+export const adjusted = (calendar: BusinessCalendar, d: Day, shift: Shift, kind: CalendarKind): Day =>
+  shift === "keep" ? d : nearestBusinessDay(calendar, d, shift === "before" ? -1 : 1, kind)

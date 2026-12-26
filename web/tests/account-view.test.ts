@@ -14,7 +14,7 @@ const withItem = (change: (i: ScheduledItem) => ScheduledItem, name: string): Ho
   ...household,
   scheduling: { ...household.scheduling, items: household.scheduling.items.map((i) => (i.name === name ? change(i) : i)) }
 })
-const daysOf = (h: Household, name: string) => view(h).comingUp.filter((c) => c.payment.item.name === name).map((c) => iso(c.payment.day))
+const daysOf = (h: Household, name: string) => view(h).ahead!.comingUp.filter((c) => c.item.name === name).map((c) => iso(c.item.day))
 
 describe("what the window shows of an account", () => {
   it("groups accounts, with what's owed as a positive total", () => {
@@ -29,13 +29,27 @@ describe("what the window shows of an account", () => {
     expect(past.at(-1)!.kind).toBe("opening")
   })
   it("lists only what's still to come, in order, in the days ahead", () => {
-    const days = view().comingUp.map((c) => c.payment.day)
+    const days = view().ahead!.comingUp.map((c) => c.item.day)
     expect(days.length).toBeGreaterThan(10)
     expect(days).toEqual(days.toSorted((a, b) => a - b))
     expect(days.every((d) => d >= today && d <= today + daysAhead)).toBe(true)
   })
-  it("a pay worked out from a job shows no made-up amount", () => {
-    expect(view().comingUp.find((c) => c.payment.item.name === "Prairie Ridge Engineering")?.amount).toBe("fromPay")
+  it("a pay from a job is taken to be the last one that came in, and says so", () => {
+    const pays = view().ahead!.comingUp.filter((c) => c.item.name === "Prairie Ridge Engineering")
+    const last = view().past.find((l) => l.kind === "row" && l.row.payee.toLowerCase().includes("prairie ridge"))!
+    expect(pays.length).toBeGreaterThan(2)
+    for (const p of pays) expect([p.amount, p.item.detail]).toEqual([last.amount, "Taken to be the same as your last pay"])
+  })
+  it("each line ahead carries the balance at the end of its day, and says what isn't counted", () => {
+    const { ahead, balance } = view()
+    const moved = ahead!.comingUp.reduce((n, c) => n + c.amount, 0)
+    expect(ahead!.end).toBe(balance + moved)
+    expect(ahead!.low!.balance).toBeLessThanOrEqual(ahead!.end)
+    expect(ahead!.notCounted).toEqual(["transfers made as needed", "your budget's plan for day-to-day spending", "your retirement plan"])
+  })
+  it("a mortgage payment lowers what's owed by its principal", () => {
+    const { ahead, balance } = accountView(household, household.mortgage!.accountID, today)!
+    expect(balance + ahead!.comingUp.reduce((n, c) => n + c.amount, 0)).toBe(ahead!.end)
   })
   it("DM-68, OD-15: a payment sent out later moves once; the next stays; a skipped one is left out", () => {
     const usual = daysOf(household, "Enmax")
