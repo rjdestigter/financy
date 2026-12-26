@@ -76,16 +76,17 @@ const bankInterest = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: B
   }
   const isExtra = (r: RegisterRow): boolean =>
     r.payee.toLowerCase().includes("principal payment") || isForExtra(r) || isForExtra(sent.get(r.entry))
-  const charged = known.flatMap(({ owed, row }, i): ReadonlyArray<readonly [Day, Cents]> => {
+  const regular = known.filter(({ row }) => !isExtra(row)).map(({ row }) => row.day)
+  return new Map(known.flatMap(({ owed, row }, i): ReadonlyArray<readonly [Day, Cents]> => {
     const before = known[i - 1]
     if (!before || isExtra(row) || before.row.day < m.paymentSchedule.start) return []
+    if (regular.filter((day) => day === row.day).length > 1) return []
     // A payment can go through a few days off its due date, so only one due well inside the two counts.
     const from = isExtra(before.row) ? before.row.day : before.row.day + 3
     if (due.some((d) => d > from && d < row.day - 3)) return []
     const tax = paymentOn(m, row.day)?.taxPortion ?? 0
     return [[row.day, Money.cents(row.amount - tax - (before.owed - owed))]]
-  })
-  return new Map(charged.filter(([day]) => charged.filter(([other]) => other === day).length === 1))
+  }))
 }
 
 const history = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: BusinessCalendar): History => {
@@ -129,6 +130,17 @@ const placePayments = (
     .toSorted((a, b) => a.day - b.day || order(a) - order(b) || a.nominal - b.nominal || a.turn - b.turn)
 }
 
+/** The furthest a plan's new day is from the one a payment was recorded for, in days, to be the same payment. */
+const sameTurn = 31
+
+/** What's due and not recorded, after a plan got other days: each payment recorded for an old day stands for the nearest new one. */
+const withoutThose = <A extends { readonly nominal: Day }>(due: ReadonlyArray<A>, paid: ReadonlyArray<PaidExtra>): ReadonlyArray<A> =>
+  paid.toSorted((a, b) => a.nominal - b.nominal).reduce((left, e) => {
+    const off = (o: A): number => Math.abs(o.nominal - e.nominal)
+    const nearest = maxBy(left.filter((o) => off(o) <= sameTurn), (o) => -off(o))
+    return left.filter((o) => o !== nearest)
+  }, due)
+
 /** Each extra payment as it went through by the balance's day, or as planned when it wasn't recorded by then. */
 const placeExtras = (
   m: Mortgage, { extras }: History, from: Day, through: Day, calendar: BusinessCalendar
@@ -136,22 +148,21 @@ const placeExtras = (
   const recorded = extras.filter((e) => e.day <= m.balanceDate)
   const parts = (of: ReadonlyArray<PaidExtra>): ReadonlyArray<Extra> =>
     of.map(({ amount, day }) => ({ amount, day, isRecorded: true }))
-  const due = m.extras.map((plan) => ({ plan, days: occurrences(plan.schedule, from, through, calendar) }))
-  const planned = due.flatMap(({ days, plan }) =>
-    days.flatMap((o): ReadonlyArray<Extra> => {
-      const went = recorded.filter((e) => e.plan === plan.id && e.nominal === o.nominal)
-      // Two due on one date share what was recorded for it, so it's counted with the first.
-      if (went.length > 0) return o.turn === 1 ? parts(went) : []
-      // A plan switched off only stops what was planned.
-      return plan.enabled && o.actual <= m.balanceDate
-        ? [{ day: o.actual, amount: amountOn(plan.amount, o.nominal), isRecorded: false }]
-        : []
-    })
-  )
-  // One whose plan was deleted since, or is due on other days now, still went through.
-  const isDue = (e: PaidExtra) => due.some(({ days, plan }) => plan.id === e.plan && days.some((o) => o.nominal === e.nominal))
-  const others = recorded.filter((e) => !isDue(e) && e.nominal >= from && e.nominal <= through)
-  return [...planned, ...parts(others)]
+  const inTime = recorded.filter((e) => e.nominal >= from && e.nominal <= through)
+  const ofPlans = m.extras.flatMap((plan) => {
+    const due = occurrences(plan.schedule, from, through, calendar)
+    const mine = inTime.filter((e) => e.plan === plan.id)
+    // A plan switched off only stops what was planned.
+    const unrecorded = due.filter((o) => plan.enabled && o.actual <= m.balanceDate && !mine.some((e) => e.nominal === o.nominal))
+    const onOtherDays = mine.filter((e) => !due.some((o) => o.nominal === e.nominal))
+    return [
+      ...parts(mine),
+      ...withoutThose(unrecorded, onOtherDays).map((o): Extra => ({ day: o.actual, amount: amountOn(plan.amount, o.nominal), isRecorded: false }))
+    ]
+  })
+  const plans = new Set(m.extras.map((p) => p.id))
+  // One whose plan was deleted since still went through.
+  return [...ofPlans, ...parts(inTime.filter((e) => !plans.has(e.plan)))]
 }
 
 /** Where working back starts: a payment, and what was owed right after it. */

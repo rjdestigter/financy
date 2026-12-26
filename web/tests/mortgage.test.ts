@@ -148,6 +148,13 @@ describe("what a mortgage payment was made of", () => {
       paid(m, "2026-12-12", "2026-12-11"), paid(m, "2026-12-13", "2026-12-11")
     ]
     expect(["2026-12-12", "2026-12-13"].map((nominal) => split(m, { nominal }, entries)!.interest > $(300))).toEqual([true, false])
+    // Nor are two that went through on one day because the first was late.
+    const late = asOf("2026-12-15", 153_800, { paymentSchedule: twiceMonthly(1, 15) })
+    const [first, second] = ["2026-12-01", "2026-12-15"].map((nominal) => split(late, { nominal, day: d("2026-12-15") }, [
+      bank("2026-11-16", 1500, 156_000), bank("2026-12-15", 1500, 155_100), bank("2026-12-15", 1500, 153_800),
+      paid(late, "2026-12-01", "2026-12-15"), paid(late, "2026-12-15")
+    ])!.interest)
+    expect(first! + second!).toBeGreaterThan($(300))
   })
   it("PT-69: worked back from the balance before it, from the schedule after it", () => {
     const m = terms()
@@ -209,6 +216,15 @@ describe("what a mortgage payment was made of", () => {
     expect(splits([off])).toEqual(kept)
     // Nor does giving a plan another day take back what it already paid.
     expect(splits([{ ...lump, schedule: on("2027-09-15") }, off])).toEqual(kept)
+  })
+  it("PT-73: a monthly extra that's due on another day from now on is counted once for each month already paid", () => {
+    const plan = extra("Monthly", 1000, monthly(15)), m = asOf("2027-05-10", 195_000, { extras: [{ ...plan, schedule: { ...plan.schedule, start: d("2027-02-01") } }] })
+    const due = ["2027-02-01", "2027-03-01", "2027-04-01", "2027-05-01"]
+    const entries = [...due.map((x) => paid(m, x)), ...["02", "03", "04"].map((x) => row(chequing, -1000, `2027-${x}-15`, settling(plan, `2027-${x}-15`), home))]
+    const splits = (x: Mortgage) => due.map((nominal) => split(x, { nominal }, entries)?.interest)
+    const moved = { ...m, extras: m.extras.map((p) => ({ ...p, schedule: { ...monthly(20), start: d("2027-02-01") } })) }
+    expect(splits(m).every((i) => i! > 0)).toBe(true)
+    expect(splits(moved)).toEqual(splits(m))
   })
   it("PT-74, FC-41: two payments due on one date keep their turns by the order recorded", () => {
     const base = { paymentSchedule: twiceMonthly(30, "last"), balanceDate: d("2027-05-15") }
