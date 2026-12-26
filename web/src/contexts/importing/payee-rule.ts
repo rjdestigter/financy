@@ -59,11 +59,18 @@ export const textsTyped = (typed: string, rule: Pick<PayeeRule, "contains" | "wh
 export interface ByRules {
   /** The first that fits and says where things go: one that only gives a name is passed over. */
   readonly filedBy: PayeeRule | undefined
-  /** The name the first that fits gives, if any. */
+  /** The name given by the first that fits and has one. */
   readonly name: string | undefined
 }
 
+/**
+ * The rule that names a payee. One that only files is passed over, so that a rule made to file payees alike, which goes before the
+ * others, never takes a name away.
+ */
+export const namingOf = (rules: ReadonlyArray<PayeeRule>, description: string, account: AccountId): PayeeRule | undefined =>
+  rules.find((r) => r.renameTo !== undefined && ruleFits(r, description, account))
+
 export const byRules = (rules: ReadonlyArray<PayeeRule>, description: string, account: AccountId): ByRules => {
   const fits = rules.filter((r) => ruleFits(r, description, account))
-  return { filedBy: fits.find(filesPayees), name: fits[0]?.renameTo }
+  return { filedBy: fits.find(filesPayees), name: namingOf(fits, description, account)?.renameTo }
 }
