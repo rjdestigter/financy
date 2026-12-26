@@ -1,4 +1,4 @@
-import { type CatalogueItemId, type CategoryId, type Cents, type Day, Money, nameKey, remembered } from "../../shared-kernel/index.ts"
+import { type AccountId, type CatalogueItemId, type CategoryId, type Cents, type Day, Money, nameKey, remembered } from "../../shared-kernel/index.ts"
 import { type Category, type Ledger, register } from "../ledger/index.ts"
 import { type Catalogue, type CatalogueItem } from "./catalogue.ts"
 import { changeOf, isReturn, type Price, pricesOf, type Purchase } from "./prices.ts"
@@ -20,6 +20,7 @@ export interface ItemHistory {
 }
 
 interface LineBought extends Purchase {
+  readonly account: AccountId
   readonly name: string
   readonly item: CatalogueItemId | undefined
   readonly isBill: boolean
@@ -41,7 +42,7 @@ const linesIn = remembered((ledger: Ledger): ReadonlyArray<LineBought> => {
   return register(ledger).filter((r) => !r.isMove).flatMap((r) => r.parts.flatMap(({ amount, category, line }) => {
     if (!line) return []
     const its = {
-      line: line.id, row: r.row, day: r.day, payee: r.payee, name: line.name, cost: Money.negate(amount), quantity: line.quantity, unit: line.unit,
+      line: line.id, row: r.row, account: r.account, day: r.day, payee: r.payee, name: line.name, cost: Money.negate(amount), quantity: line.quantity, unit: line.unit,
       item: line.item, isBill: line.billLine !== undefined, filed: category ?? r.category
     }
     return [could(its) ? its : { ...its, item: undefined }]
@@ -97,10 +98,10 @@ export interface ItemSpending {
 }
 
 /** What the lines of a period came to, before tax: item by item, and one figure for what isn't in the catalogue. */
-export const itemSpending = (ledger: Ledger, catalogue: Catalogue, from: Day, through: Day): ItemSpending => {
+export const itemSpending = (ledger: Ledger, catalogue: Catalogue, from: Day, through: Day, account?: AccountId): ItemSpending => {
   const could = couldBeItem(ledger.categories), items = new Map(catalogue.map((i) => [i.id, i]))
   // One known as something that's gone isn't in the catalogue.
-  const lines = Map.groupBy(linesIn(ledger).filter((l) => l.day >= from && l.day <= through), (l) => (l.item === undefined ? undefined : items.get(l.item)))
+  const lines = Map.groupBy(linesIn(ledger).filter((l) => l.day >= from && l.day <= through && (account === undefined || l.account === account)), (l) => (l.item === undefined ? undefined : items.get(l.item)))
   const spent = [...lines].flatMap(([item, all]): ReadonlyArray<ItemSpent> => {
     const returned = all.filter(isReturn).length
     return item ? [{ item, spent: Money.sum(all.map((l) => l.cost)), bought: all.length - returned, returned }] : []

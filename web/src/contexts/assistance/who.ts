@@ -12,4 +12,7 @@ export const assistantCalled = (client: string | undefined): string | undefined 
   const written = given !== id ? given : words.slice(0, last + 1).map((w) => w[0]!.toUpperCase() + w.slice(1)).join(" ")
   return written.slice(0, longest).trim() || undefined
 }
+/** For the start of a sentence. */
 export const nameOf = (assistant: string | undefined): string => assistant ?? "An assistant"
+/** For the middle of a sentence. */
+export const assistantInSentence = (assistant: string | undefined): string => assistant ?? "an assistant"

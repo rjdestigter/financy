@@ -1,5 +1,6 @@
 import { Result } from "effect"
 import { type ActorRefFrom, and, assertEvent, assign, enqueueActions, fromPromise, setup, type SnapshotFrom, waitFor } from "xstate"
+import { assistantInSentence, nameOf } from "../contexts/assistance/index.ts"
 import { change, type Household, type HouseholdCommand, isSafe, plannedIn, type Undo, undoOf } from "../contexts/household/index.ts"
 import type { FileNow } from "./household-repository.ts"
 
@@ -35,10 +36,16 @@ export interface SessionContext {
   readonly saved: Household | undefined
   /** What the save that's running, or the last one that ran, was given. */
   readonly saving: Household | undefined
-  readonly undo: { readonly of: string; readonly change: Undo; readonly opensAnother?: {
-    /** What was being tried in the one before. */
-    readonly trial: Trial | undefined
-  } } | undefined
+  readonly undo: {
+    readonly of: string
+    readonly change: Undo
+    readonly opensAnother?: {
+      /** What was being tried in the one before. */
+      readonly trial: Trial | undefined
+    }
+    /** An assistant's changes one after another, which it takes back together. */
+    readonly run?: { readonly by: string | undefined; readonly count: number }
+  } | undefined
   readonly notice: Notice | undefined
   readonly trial: Trial | undefined
 }
@@ -46,6 +53,8 @@ export interface SessionContext {
 export type SessionEvent =
   /** One change by the person, in words for the Undo beside it: "Everyday Chequing's balance is set". */
   | { readonly type: "change"; readonly command: HouseholdCommand; readonly says: string }
+  /** What an assistant changed when the person asked it to, in words that follow its name: "marked Telus as paid." */
+  | { readonly type: "assisted"; readonly command: HouseholdCommand; readonly by: string | undefined; readonly did: string }
   /** What the app does by itself, which would only be done again if it were undone. With no words, it isn't worth saying. */
   | { readonly type: "keepUp"; readonly command: HouseholdCommand; readonly says?: string | undefined }
   /** A change to what's planned, to see what it does: it's kept or put back later, with the others tried. */
@@ -85,6 +94,13 @@ const withWhatFollows = ({ whatFollows }: SessionPorts, changed: Household): Hou
 /** Undo is offered only while it would take back that one change and nothing since. */
 export const canUndo = ({ household, undo }: Pick<SessionContext, "household" | "undo">): boolean =>
   !!undo && !!household && isSafe(undo.change, household)
+
+/** An Undo for an assistant's change. It takes back the ones the same assistant made just before, too. */
+const undoAssisted = ({ household, undo }: SessionContext, by: string | undefined, did: string, before: Household, after: Household): SessionContext["undo"] => {
+  const run = undo?.run?.by === by && canUndo({ household, undo }) ? undo?.run : undefined, count = (run?.count ?? 0) + 1
+  const all = count === 1 ? "" : ` Undo takes back all ${count} changes ${assistantInSentence(by)} just made.`
+  return { of: `${nameOf(by)} ${did}${all}`, change: undoOf(run && undo ? undo.change.before : before, after), run: { by, count } }
+}
 
 /** The last change's Undo after something that isn't worth saying: going back keeps that. */
 const undoAfter = ({ household, undo }: SessionContext, command: HouseholdCommand, after: Household): SessionContext["undo"] =>
@@ -144,6 +160,18 @@ export const sessionMachine = setup({
             // Without a plan there's nothing left to try.
             ...(after.retirement ? {} : { trial: undefined })
           }
+        }
+      })
+    }),
+    assisted: assign(({ context, event }) => {
+      assertEvent(event, "assisted")
+      const before = context.household
+      return before === undefined ? {} : Result.match(change(before, event.command), {
+        // Whoever sent it looked first, and tells the assistant.
+        onFailure: (): Partial<SessionContext> => ({}),
+        onSuccess: (changed) => {
+          const after = withWhatFollows(context.ports, changed)
+          return { household: after, undo: undoAssisted(context, event.by, event.did, before, after), notice: undefined, ...(after.retirement ? {} : { trial: undefined }) }
         }
       })
     }),
@@ -263,6 +291,7 @@ export const sessionMachine = setup({
           target: ".waiting",
           actions: "change"
         },
+        assisted: { target: ".waiting", actions: "assisted" },
         try: { target: ".waiting", actions: "try" },
         putBack: { target: ".waiting", actions: "putBack" },
         keepTrial: { actions: assign({ trial: undefined }) },
@@ -312,7 +341,7 @@ export const sessionMachine = setup({
         saving: {
           entry: assign({ saving: ({ context }) => context.household }),
           // A change made while this runs doesn't stop it: it's saved next.
-          on: { change: { actions: "change" }, try: { actions: "try" }, putBack: { actions: "putBack" }, keepUp: { actions: "keepUp" }, undo: { guard: "canUndo", actions: "undo" } },
+          on: { change: { actions: "change" }, assisted: { actions: "assisted" }, try: { actions: "try" }, putBack: { actions: "putBack" }, keepUp: { actions: "keepUp" }, undo: { guard: "canUndo", actions: "undo" } },
           invoke: {
             src: "save",
             input: ({ context }) => context,

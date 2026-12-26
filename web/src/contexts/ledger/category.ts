@@ -57,13 +57,20 @@ export const categoryPath = (categories: ReadonlyArray<Category>) => {
   return (id: CategoryId): string => up(id).map((c) => c.name).toReversed().join(" › ")
 }
 
-/** The category in use that text names, when only one does: by its path, "Food › Groceries" or "Food > Groceries", or by its name. */
-export const categoryCalled = (categories: ReadonlyArray<Category>) => {
-  const active = categories.filter((c) => !c.archived), path = categoryPath(categories)
+/**
+ * The category that text names: by its path, "Food › Groceries" or "Food > Groceries", or by its name when only one has it. One in use comes before
+ * an archived one, which is only looked for when asked.
+ */
+export const categoryCalled = (categories: ReadonlyArray<Category>, { orArchived = false }: { readonly orArchived?: boolean } = {}) => {
+  const path = categoryPath(categories), inUse = categories.filter((c) => !c.archived), pools = orArchived ? [inUse, categories.filter((c) => c.archived)] : [inUse]
   return (text: string): CategoryId | undefined => {
-    const parts = text.split(/[›>]/).map((part) => part.trim().toLowerCase()).filter((part) => part !== ""), said = parts.join(" › ")
-    const [one, ...others] = active.filter((c) => (parts.length > 1 ? path(c.id) : c.name.trim()).toLowerCase() === said)
-    return others.length === 0 ? one?.id : undefined
+    const said = text.split(/[›>]/).map((part) => part.trim().toLowerCase()).filter((part) => part !== "").join(" › ")
+    if (said === "") return undefined
+    for (const pool of pools) {
+      const at = pool.find((c) => path(c.id).toLowerCase() === said), named = at ? [at] : pool.filter((c) => c.name.trim().toLowerCase() === said)
+      if (named.length > 0) return named.length === 1 ? named[0]!.id : undefined
+    }
+    return undefined
   }
 }
 

@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest"
+import { billersHere, estimateOf } from "../src/application/bills/history.ts"
+import { budgetFor } from "../src/application/budget/budget.ts"
+import { investmentReport } from "../src/application/investments/report.ts"
+import { owedToday, payoffOf } from "../src/application/mortgage/payoff.ts"
+import { comingPays } from "../src/application/pay/coming.ts"
+import { period } from "../src/application/period.ts"
+import { allMoney, planView } from "../src/application/retirement/plan-view.ts"
+import { outByPayee, whereItWent } from "../src/application/where-it-went.ts"
+import { monthWith } from "../src/contexts/budgeting/index.ts"
+import { change, type Household, jobsOf } from "../src/contexts/household/index.ts"
+import { register } from "../src/contexts/ledger/index.ts"
+import type { Cents } from "../src/shared-kernel/index.ts"
+import { allowing, call, shown } from "./support/assistant.ts"
+import { d } from "./support/build.ts"
+import { demo } from "./support/fixtures.ts"
+import { Result } from "effect"
+
+/* What an assistant is shown is what the screens show, and its parts add up. */
+
+const today = d("2026-12-07"), h = allowing(demo(), { reading: true })
+const dollars = (c: Cents | undefined): number | undefined => (c === undefined ? undefined : c / 100)
+const cents = (all: ReadonlyArray<number>): number => all.reduce((sum, x) => sum + Math.round(x * 100), 0)
+
+describe("balances and the calendar", () => {
+  it("are Overview's and the Calendar's", () => {
+    const told = shown(h, "get_balances"), now = period(h, today, today, today)
+    expect(told).toMatchObject({ today: "2026-12-07", cashOnHand: dollars(now.cash.closing), netWorth: dollars(now.netWorth.closing) })
+    expect(cents(told.accounts.map((a: { readonly balance: number }) => a.balance))).toBe(now.netWorth.closing)
+  })
+  it("add up over a week, account by account and day by day", () => {
+    const week = shown(h, "get_calendar", { from: "2026-12-07", through: "2026-12-13" }), p = period(h, today, d("2026-12-13"), today)
+    expect(week).toMatchObject({ moneyIn: dollars(p.moneyIn), moneyOut: dollars(p.moneyOut), when: "includes today" })
+    expect(week.days).toHaveLength(7)
+    expect(cents(week.days.map((x: { readonly moneyOut: number }) => x.moneyOut))).toBe(p.moneyOut)
+    expect(cents(week.spending.map((x: { readonly amount: number }) => x.amount))).toBeLessThanOrEqual(p.moneyOut)
+    for (const b of week.balances) expect(cents([b.start, b.change, -b.end])).toBe(0)
+  })
+  it("take 93 days at most, the first before the last", () => {
+    expect(call(h, "get_calendar", { from: "2026-12-07", through: "2027-03-10" }).text).toBe("That's 94 days. Ask for 93 or fewer at a time.")
+    expect(call(h, "get_calendar", { from: "2026-12-07", through: "2026-12-06" }).ok).toBe(false)
+  })
+})
+
+describe("the budget and where it went", () => {
+  it("has the month's figures, by category", () => {
+    const told = shown(h, "get_budget", { month: "2026-12" }), b = budgetFor(h, today)(d("2026-12-01")), groceries = b.nodes.find((n) => n.category.name === "Groceries")!
+    const food = told.categories.find((c: { readonly category: string }) => c.category === "Food"), its = food.inside.find((c: { readonly category: string }) => c.category === "Groceries")
+    expect(its).toMatchObject({ budgeted: dollars(groceries.planned), spent: dollars(groceries.spent) })
+  })
+  it("tells where it went as the screen does, with the parts adding up to the whole", () => {
+    const told = shown(h, "get_spending", { month: "2026-11", compareWith: "nothing" }), w = whereItWent(h, monthWith(d("2026-11-15")), undefined)
+    expect(told).toMatchObject({ moneyIn: { amount: dollars(w.cameIn.now) }, moneyOut: { amount: dollars(w.wentOut.now) } })
+    for (const by of [told.spendingByCategory, told.spendingByPayee]) expect(cents(by.map((r: { readonly amount: number }) => r.amount))).toBe(w.wentOut.now)
+    expect(told.comparedWith).toBeUndefined()
+  })
+  it("lists the 50 largest payees and adds up the rest", () => {
+    const told = shown(h, "get_spending", { from: "2025-01-01", through: "2026-12-07" }), all = outByPayee(h, whereItWent(h, { kind: "days", first: d("2025-01-01"), last: today }, undefined))
+    expect(told.spendingByPayee).toHaveLength(Math.min(50, all.length))
+    if (all.length > 50) expect(told.leftOut.payees).toMatchObject({ count: all.length - 50 })
+    expect(cents([...told.spendingByPayee.map((r: { readonly amount: number }) => r.amount), told.leftOut?.payees?.amount ?? 0])).toBe(Math.round(told.moneyOut.amount * 100))
+  })
+  it("shows one category's months, and refuses what makes no sense", () => {
+    expect(shown(h, "get_spending", { category: "food > groceries" }).categoryByMonth).toMatchObject({ category: "Food › Groceries" })
+    expect(shown(h, "get_spending", { category: "Food › Groceries" }).categoryByMonth.months).toHaveLength(12)
+    expect(call(h, "get_spending", { month: "2026-11", year: 2026 }).text).toMatch(/only one of them/)
+    expect(call(h, "get_spending", { year: 2026, compareWith: "yearEarlier" }).ok).toBe(false)
+    expect(call(h, "get_spending", { month: "2027-01" }).text).toMatch(/^January 2027 hasn't come yet \(today is Dec 7, 2026\)/)
+    expect(call(h, "get_spending", { category: "Salary" }).text).toMatch(/income category/)
+    expect(call(h, "get_spending", { account: "Mattress" }).text).toMatch(/^No account is called “Mattress”\. The accounts: Everyday Chequing/)
+  })
+})
+
+describe("the other screens", () => {
+  it("shows the mortgage's own payoff and payments", () => {
+    const told = shown(h, "get_mortgage"), payoff = payoffOf(h)!
+    expect(told).toMatchObject({ owedToday: dollars(owedToday(h, payoff.mortgage, today)), payoff: { monthsEarly: 44, beforeRenewal: false } })
+    expect(told.nextPayments).toHaveLength(12)
+    for (const p of told.nextPayments) expect(cents([p.interest, p.principal, p.propertyTax ?? 0])).toBe(Math.round(p.payment * 100))
+    expect(shown({ ...h, mortgage: undefined } as unknown as Household, "get_mortgage").mortgage).toBeNull()
+  })
+  it("shows the pays to come, each adding up", () => {
+    const [job] = shown(h, "get_pay").jobs, coming = comingPays(h, jobsOf(h)[0]!, today)
+    expect(job.nextPays.map((p: { readonly net: number }) => p.net)).toEqual(coming.slice(0, 10).map((c) => dollars(c.pay.net)))
+    for (const p of job.nextPays) expect(cents([p.gross, -p.incomeTax, -p.pension, -p.ei, -p.other, -p.net])).toBe(0)
+    expect(job.raises.nextInForecast.date).toBe("2027-01-15")
+  })
+  it("shows the plan with every set of returns", () => {
+    const told = shown(h, "get_retirement"), view = planView(h, today, "expected")!
+    expect(told.onTrack).toMatchObject({ lasts: view.runsOut === undefined, leftAtEnd: dollars(view.leftAtEnd) })
+    expect(told.onTrack.otherRates.map((o: { readonly rates: string }) => o.rates)).toEqual(["conservative", "optimistic"])
+    expect(told.years.map((y: { readonly allMoney: number }) => y.allMoney)).toEqual(view.years.map((y) => dollars(allMoney(y))))
+  })
+  it("shows the investments, and what they're made of", () => {
+    const told = shown(h, "get_investments"), report = investmentReport(h, today, () => today)!
+    expect(told.total.worth).toBe(dollars(report.whole!.value))
+    expect(cents(told.holdings.mix.map((m: { readonly worth: number }) => m.worth))).toBe(report.holdings.total)
+    expect(told.accounts[0].name).toBe("All accounts")
+  })
+  it("shows a biller's 13 newest bills and adds up the rest", () => {
+    const told = shown(h, "get_bills", { biller: "enmax" }).billers[0], here = billersHere(h).find((b) => b.item.name === "Enmax")!
+    expect(told.billsNewestFirst).toHaveLength(13)
+    expect(told.leftOut.olderBills.count).toBe(told.bills - 13)
+    expect(told.nextBillEstimate.total).toBe(dollars(estimateOf(h, here, today).total))
+    for (const b of told.billsNewestFirst) expect(cents(b.lines.map((l: { readonly amount: number }) => l.amount))).toBe(Math.round(b.total * 100))
+    expect(shown(h, "get_bills", { biller: "Enmax", through: "2025-06-30" }).billers[0].leftOut.newerBills.count).toBeGreaterThan(0)
+    expect(call(h, "get_bills", { biller: "Netflix" }).text).toMatch(/^Netflix is scheduled but has no bill breakdown/)
+    expect(call(h, "get_bills", { through: "2025-06-30" }).ok).toBe(false)
+  })
+  it("doesn't pass on an account number typed into a name", () => {
+    const { item } = billersHere(h)[0]!, named = Result.getOrThrow(change(h, { domain: "scheduling", command: { kind: "editItem", item: item.id, today, edit: { name: "Enmax 4021-7788 90" } } }))
+    const { text } = call(named, "get_bills")
+    expect(text).toContain("Enmax …")
+    expect(text).not.toContain("7788")
+  })
+  it("shows one transaction in full", () => {
+    const row = register(h.ledger).findLast((r) => r.parts.filter((p) => p.line).length > 2)!, told = shown(h, "get_transaction", { id: row.row.toLowerCase() })
+    expect(told).toMatchObject({ id: row.row, amount: dollars(row.amount), from: "statement", isTransfer: false })
+    expect(cents([...told.lines.map((l: { readonly amount: number }) => l.amount), told.notCoveredByLines])).toBe(Math.abs(row.amount))
+  })
+})

@@ -208,7 +208,7 @@ export const ordinal = (n: number): string => {
 export const monthDayLabel = (on: MonthDay): string =>
   on.kind === "day" ? ordinal(on.day) : on.kind === "last" ? "last day of the month" : "last business day"
 
-const recurrenceLabel = (r: Recurrence): string =>
+export const recurrenceLabel = (r: Recurrence): string =>
   Match.value(r).pipe(
     Match.discriminatorsExhaustive("kind")({
       once: (x) => `Once on ${mediumDate(x.on)}`,

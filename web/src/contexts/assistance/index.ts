@@ -3,4 +3,5 @@ export { askedFor, askedToDelete, type DeleteQuestion, deleteAnswered, isQuiet, 
 export { type AssistanceCommand, handleAssistance } from "./changing.ts"
 export { allowedBy, alwaysAllowed, isOn, type Switch, switchFor, switchMeans, switchNames } from "./switches.ts"
 export { didWords, isTool, onlyLooks, type ToolKind, type ToolName, toolNames, wordsOf } from "./tools.ts"
-export { assistantCalled, nameOf } from "./who.ts"
+export { type Heard, heardFrom, nobody, type Presence, presence, presenceWords } from "./presence.ts"
+export { assistantCalled, assistantInSentence, nameOf } from "./who.ts"
