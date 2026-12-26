@@ -1,7 +1,7 @@
 import { Result } from "effect"
 import { change, type Household, type HouseholdCommand } from "../contexts/household/index.ts"
 import {
-  type AccountHere, type BankFile, couldBeA, FileRefusal, type FileRow, type FileToPlace, type Found, type Here, type ImportRecord, kindNamed, lookUp, newsOfBalance, ownersAmong, placeFile,
+  type AccountHere, type BankFile, couldBeA, couldBeSameNumber, FileRefusal, type FileRow, type FileToPlace, type Found, type Here, type ImportRecord, kindNamed, lookUp, newsOfBalance, ownersAmong, placeFile,
   type PlacedFile, unknownAccounts, type UnknownAccount, unnamedAccount, whatIsHere
 } from "../contexts/importing/index.ts"
 import { type Account, type AccountKind, findAccount, type KnownBalance, register } from "../contexts/ledger/index.ts"
@@ -199,14 +199,19 @@ const unopened = new FileRefusal({ reason: "unrecognised", message: "Financy cou
 
 /** Files for one account wait together, when the files say it's the same. */
 export const waitingWith = (waiting: ReadonlyArray<Waiting>, more: ReadonlyArray<Waiting>): ReadonlyArray<Waiting> => more.reduce((all, w) => {
-  const isSame = (o: Waiting) => o.unknown.importKey !== undefined && o.unknown.importKey === w.unknown.importKey
-  const had = all.find(isSame)
+  const keyed = all.filter((o) => o.unknown.importKey !== undefined && w.unknown.importKey !== undefined)
+  const had = keyed.find((o) => o.unknown.accountText === w.unknown.accountText) ?? keyed.find((o) => o.unknown.importKey === w.unknown.importKey)
+  if (had && !couldBeSameNumber(had.unknown.accountText, w.unknown.accountText)) {
+    // Two cards that end alike: each goes by the whole of its number.
+    const whole = (o: Waiting): Waiting => ({ ...o, unknown: { ...o.unknown, importKey: o.unknown.accountText.trim() } })
+    return [...all.map((o) => (o === had ? whole(o) : o)), whole(w)]
+  }
   if (!had) return [...all, w]
   // A file can be read again while it waits. Banks give different ones the same name, so it's the text that says.
   const again = (f: FileToImport) => w.files.find((n) => n.name === f.name && n.text === f.text)
   const files = had.files.map((f) => again(f) ?? f), more = w.files.filter((f) => !files.includes(f)), [older, newer] = had.unknown.to > w.unknown.to ? [w.unknown, had.unknown] : [had.unknown, w.unknown]
   const both: Waiting = more.length === 0 ? { ...had, files } : {
-    unknown: { ...newer, balance: newer.balance ?? older.balance, from: Days.earliest(older.from, newer.from), transactions: older.transactions + newer.transactions },
+    unknown: { ...newer, importKey: had.unknown.importKey, balance: newer.balance ?? older.balance, from: Days.earliest(older.from, newer.from), transactions: older.transactions + newer.transactions },
     files: [...files, ...more]
   }
   return all.map((o) => (o === had ? both : o))

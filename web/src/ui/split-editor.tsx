@@ -101,7 +101,8 @@ export const SplitEditor = ({ category, household, lines, onChange, over, proble
     added.current = undefined
     onChange([...lines, ...more()])
   }
-  const read = total === undefined ? undefined : readLines(lines)
+  // A line that waits for its amount can take the rest.
+  const read = total === undefined ? undefined : readLines(lines.filter((l) => l.amount.trim() !== ""))
   const rest = read && total !== undefined && "lines" in read ? leftOver({ amount: total, lines: read.lines }) : undefined
   const home = category === undefined ? "without a category" : `under ${categoryPath(household.ledger.categories)(category)}`
   const isWhole = lines.length === 0
