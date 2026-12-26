@@ -155,7 +155,7 @@ export const ImportScreen = ({ freshness, household, importing: { onChoose, onLe
               </ul>
             </section>
           )}
-          <Receipts household={household} session={session} today={today} onEdit={onEdit} />
+          <Receipts next={choose} household={household} session={session} today={today} onEdit={onEdit} />
           <SuggestedRules household={household} session={session} suggested={suggested} onLeave={onLeaveSuggestion} />
           <Rules household={household} session={session} />
         </div>

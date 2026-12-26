@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import type { Dealt, NotDealt } from "../src/application/dealing.ts"
 import { importFiles } from "../src/application/import-file.ts"
 import { addReceipt, receiptsAfter, receiptsHere, receiptsOffered, recordReceipt, removeReceipt, splitWithReceipts } from "../src/application/receipts.ts"
-import { reviewList } from "../src/application/review.ts"
+import { reviewList, reviewRows } from "../src/application/review.ts"
 import { changeTransaction, deleteTransaction, openTransaction, recordTransaction } from "../src/application/transactions.ts"
 import { change, type Household, type HouseholdCommand } from "../src/contexts/household/index.ts"
 import { cardEndings } from "../src/contexts/importing/index.ts"
@@ -197,6 +197,12 @@ describe("the same receipt again", () => {
     const h = add(add(add(two(), untimed, "untimed.json").h, misread, "misread.json").h, again, "again.json").h
     expect(h.purchases.receipts!.map((s) => s.fileName)).toEqual(["untimed.json", "again.json"])
   })
+  it("one without a time that was paid with another card is another purchase", () => {
+    const from = (last4: string) => ({ ...grocer("2026-12-10", last4) }), h = row(row(home(), "PRAIRIE GROCER", -14, "2026-12-10"), "PRAIRIE GROCER", -14, "2026-12-10", { on: mastercard.id })
+    expect(matchedTo(add(add(h, from("4021")).h, from("7788")).h)).toEqual([0, 1])
+    // A copy that says which card it was fills that in.
+    expect(matchedTo(add(add(h, grocer()).h, from("4021")).h)).toEqual([0])
+  })
   it("lets go of a payment on another card than its own, and finds the right one", () => {
     const h = add(row(home(), "PRAIRIE GROCER", -14, "2026-12-10", { on: mastercard.id }), { ...grocer(), time: "10:00" }).h
     const { h: after, says } = add(row(h, "SQ *12", -14, "2026-12-10"), { ...grocer("2026-12-10", "4021"), time: "10:00" })
@@ -217,6 +223,13 @@ describe("names and things", () => {
     expect(rows(used)[0]!.parts[0]!.line!.item).toBe(used.purchases.catalogue![0]!.id)
     expect(items(add(soy(false), drink(almond)).h)).toEqual([`${almond} | So Nice`])
     expect(lines(last(add(soy(true), drink()).h))).toEqual(["Soy milk -549"])
+  })
+  it("IM-80: also when what's printed is the first one's own name", () => {
+    const first = add(row(home(), "PRAIRIE GROCER", -4.49, "2026-11-02"), receipt("Prairie Grocer", "2026-11-02", 4.49, [line("So Nice", 4.49, { name: "So Nice" })])).h
+    const h = add(row(first, "PRAIRIE GROCER", -5.49, "2026-12-10"), drink(almond)).h, next = add(row(h, "PRAIRIE GROCER", -3, "2026-12-15"), receipt("Prairie Grocer", "2026-12-15", 3, [line("So Nice", 3)])).h
+    expect(items(h).toSorted()).toEqual([`${almond} | So Nice`, "So Nice"])
+    expect(lines(last(next))).toEqual([`${almond} -300`])
+    expect(rows(next)[0]!.parts[0]!.line!.item).toBe(next.purchases.catalogue!.find((i) => i.name === "So Nice")!.id)
   })
   it("a line that's named like a thing is that thing, and goes where it does", () => {
     const h = add(home(), grocer()).h, typed = recordTransaction(h, {
@@ -239,6 +252,10 @@ describe("names and things", () => {
     expect(["food › groceries", "Food>Groceries", " groceries ", "Garden", "", "Food > Garden"].map(named)).toEqual([groceries, groceries, groceries, undefined, undefined, undefined])
     const twice = categoryCalled([...h.ledger.categories, { kind: "inside", id: id() as CategoryId, name: "Groceries", parent: supplies }])
     expect([twice("Groceries"), twice("Food > Groceries")]).toEqual([undefined, groceries])
+    const top = { kind: "top", isIncome: false, isIrregular: false, colorKey: "blue" } as const, onTop = categoryCalled([...h.ledger.categories, { ...top, id: id() as CategoryId, name: "Groceries" }])
+    expect([onTop("Groceries"), onTop("Food > Groceries")]).toEqual([undefined, groceries])
+    const samePath = categoryCalled([...h.ledger.categories, { kind: "inside", id: id() as CategoryId, name: "Groceries", parent: food }])
+    expect(samePath("Food > Groceries")).toBeUndefined()
   })
 })
 
@@ -251,6 +268,15 @@ describe("waiting", () => {
     expect([brought.says, matchedTo(after), after.importing.history[0]!.receiptsMatched, after.importing.history[0]!.needsReview]).toEqual([
       "card.csv (Bank CSV): 1 added to Visa, 1 receipt matched.", [0], 1, 0])
     expect(receiptsHere(after)).toMatchObject({ says: "All matched to their transactions.", waiting: [], matched: [{ row: last(after).row }] })
+  })
+  it("an older payment its receipt files isn't taken off what the statement leaves to be filed", () => {
+    const wants = add(row(home(), "PRAIRIE GROCER", -14, "2026-12-10"), grocer("2026-12-10", "5555")).h
+    expect(matchedTo(wants)).toEqual([-1])
+    // The card is known from here on, which only the next import finds out.
+    const known = done(wants, { domain: "importing", command: { kind: "link", link: { account: visa.id, importKey: "visa-5555" } } })
+    const after = done(known, importFiles(known, [{ name: "card.csv", text: statement.replace("4021", "5555").replace("PRAIRIE GROCER", "SOMEWHERE").replace("14.00", "19.00") }], today, fresh).command)
+    expect(matchedTo(after)).toEqual([0])
+    expect(after.importing.history[0]!.needsReview).toBe(1)
   })
   it("a receipt is told from a statement by what's in it, and one that doesn't add up leaves nothing", () => {
     const h = home(), file = (r: Receipt, name: string) => ({ name, text: JSON.stringify({ ...r, date: Days.toIso(r.date) }) })
@@ -278,10 +304,42 @@ describe("waiting", () => {
     // Read again, one that was recorded for cash stays where it is.
     expect(matchedTo(add(paid.h, { ...grocer(), payment: { method: "Cash" } }).h)).toEqual([0])
   })
+  it("follows its payment past one that became a transfer before", () => {
+    const wants = add(home(), { ...grocer(), payment: { method: "Cash" } }).h, id = wants.purchases.receipts![0]!.id
+    const first = does(wants, recordReceipt(wants, id, visa.id, today, fresh)).h, was = openTransaction(first, last(first).row)!, { category: _, lines: __, ...typed } = was.typed
+    const transfer = does(first, changeTransaction(first, was, { ...typed, kind: "transfer", to: mastercard.id }, today, fresh)).h, transferred = new Set(rows(transfer).map((r) => r.row))
+    const second = does(transfer, recordReceipt(transfer, id, visa.id, today, fresh)).h, paid = openTransaction(second, rows(second).find((r) => !transferred.has(r.row))!.row)!
+    const moved = follow(does(second, changeTransaction(second, paid, { ...paid.typed, account: mastercard.id }, today, fresh)).h).h
+    expect(receiptsHere(moved)!.waiting).toEqual([])
+    expect(rows(moved).find((r) => r.row === moved.purchases.receipts![0]!.transactionID)).toMatchObject({ isMove: false, account: mastercard.id })
+  })
+  it("one that's recorded with nothing to file it under is in To review", () => {
+    const h = add(home(), receipt("Corner Shop", "2026-12-10", 6, [line("THING", 6)])).h, paid = does(h, recordReceipt(h, h.purchases.receipts![0]!.id, visa.id, today, fresh)).h
+    expect(reviewList(paid).shown.map((r) => r.payee)).toEqual(["Corner Shop"])
+  })
   it("the statement's copy of one that was recorded keeps its receipt", () => {
     const h = add(home(), grocer()).h, paid = does(h, recordReceipt(h, h.purchases.receipts![0]!.id, visa.id, today, fresh)).h
     const after = done(paid, importFiles(paid, [{ name: "card.csv", text: statement }], today, fresh).command)
     expect([rows(after).length, matchedTo(after), lines(last(after)).length, last(after).posting.bank !== undefined]).toEqual([1, [0], 4, true])
+  })
+  it("read again, it leaves alone what someone changed the amount of", () => {
+    const h = add(home(), grocer()).h, paid = does(h, recordReceipt(h, h.purchases.receipts![0]!.id, visa.id, today, fresh)).h, last = rows(paid).at(-1)!
+    const was = openTransaction(paid, last.row)!, changed = does(paid, changeTransaction(paid, was, { ...was.typed, amount: $(15) }, today, fresh)).h, before = lines(rows(changed).at(-1)!)
+    const again = add(changed, grocer(), "again.json")
+    expect([lines(rows(again.h).at(-1)!), again.h.purchases.receipts!.length]).toEqual([before, 1])
+    expect(again.says).toMatch(/read before: updated\. .* was changed since, so its lines were left as they are\.$/)
+  })
+  it("read again, it leaves alone the lines and categories someone changed, and not the ones that are as it gave them", () => {
+    const paid = add(row(home(), "PRAIRIE GROCER", -14, "2026-12-10"), grocer()).h, was = last(paid)
+    const other = done(paid, { domain: "ledger", command: { kind: "fileRow", row: was.row, payee: was.payee, memo: was.memo, parts: was.parts.map((p, i) => (i === 0 ? { ...p, category: supplies } : p)) } })
+    const again = add(other, { ...grocer(), lines: grocer().lines.map((l, i) => (i === 0 ? { ...l, name: "Bread" } : l)) }, "again.json")
+    expect([last(again.h).parts, again.says.endsWith("was changed since, so its lines were left as they are.")]).toEqual([last(other).parts, true])
+    expect(lines(last(add(paid, { ...grocer(), lines: grocer().lines.map((l, i) => (i === 0 ? { ...l, name: "Bread" } : l)) }).h))[0]).toBe("Bread -349")
+  })
+  it("one from a file that doesn't add up isn't recorded, and says why", () => {
+    const h = add(home(), grocer()).h, s = h.purchases.receipts![0]!, off = done(h, { domain: "purchases", command: { kind: "keepReceipt", receipt: { ...s, receipt: { ...s.receipt, total: 15 } } } })
+    expect(receiptsHere(off)!.waiting[0]).toMatchObject({ payable: [], why: "Its lines and taxes don't add up to its total, so it can't be matched. Add it again once they do." })
+    expect(whyNot(recordReceipt(off, s.id, visa.id, today, fresh))).toBe("Its lines and taxes don't add up to its total.")
   })
   it("UB-41: it can only be recorded where its card is", () => {
     const h = add(home(), grocer("2026-12-10", "4021")).h, { payable, stored } = receiptsHere(h)!.waiting[0]!
@@ -302,6 +360,10 @@ describe("waiting", () => {
     const billed = done(h, { domain: "ledger", command: { kind: "fileRow", row: r.row, payee: r.payee, memo: "", parts } })
     const after = done(billed, { domain: "ledger", command: { kind: "unsplitRow", row: r.row, note: "" } })
     expect(last(after).parts).toEqual(last(billed).parts)
+    // Nor when they came after those of a receipt that was removed.
+    const had = add(h, grocer()).h, freed = does(had, removeReceipt(had, had.purchases.receipts![0]!.id)).h
+    const later = done(freed, { domain: "ledger", command: { kind: "fileRow", row: r.row, payee: r.payee, memo: "", parts } })
+    expect(matchedTo(add(later, grocer()).h)).toEqual([-1])
   })
 })
 
@@ -323,6 +385,11 @@ describe("splitting what waits to be looked at", () => {
   it("one receipt goes to one row, and the rest is still there", () => {
     const h = queue(), { h: after, says } = does(h, splitWithReceipts(h, which(h, 0, 1), fresh))
     expect([says, matchedTo(after)]).toEqual(["Split 1 purchase using its receipt. 1 has no receipt and is still here.", [0]])
+  })
+  it("one that was left without a category isn't asked about again", () => {
+    const paid = row(home(), "CORNER SHOP", -6, "2026-12-10"), left = does(paid, reviewRows(paid, new Set([last(paid).row]), { kind: "leaveAsIs" }, fresh, { learns: false })).h
+    const after = add(left, receipt("Corner Shop", "2026-12-10", 6, [line("THING", 6)])).h
+    expect([matchedTo(after), reviewList(after).left]).toEqual([[0], 0])
   })
   it("with no category on any line it's still there", () => {
     const h = queue([line("THING", 123.45)]), { h: after, says } = does(h, splitWithReceipts(h, which(h, 0), fresh))

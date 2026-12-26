@@ -75,10 +75,10 @@ const noteBegins = `Receipt from `
 /** The note it leaves on a payment that has none. */
 export const noteOf = (r: Receipt): string => `${noteBegins}${r.store}`
 
-/** Its lines came from a receipt that was removed since, so another can take their place. Older ones are known by their note. */
+/** Its lines came from a receipt that was removed since, so another can take their place. Older ones are known by their note. A bill's are its own. */
 const isFreed = (row: RegisterRow, receipts: ReadonlyArray<StoredReceipt>): boolean =>
-  row.posting.receipt !== undefined ? !receipts.some((s) => s.id === row.posting.receipt)
-    : row.memo.startsWith(noteBegins) && !row.parts.some((p) => p.line?.billLine !== undefined)
+  !row.parts.some((p) => p.line?.billLine !== undefined) &&
+  (row.posting.receipt !== undefined ? !receipts.some((s) => s.id === row.posting.receipt) : row.memo.startsWith(noteBegins))
 
 const taken = ({ receipts }: Known): ReadonlySet<RowId> => new Set(receipts.flatMap((s) => (s.transactionID === undefined ? [] : [s.transactionID])))
 
@@ -88,7 +88,7 @@ const taken = ({ receipts }: Known): ReadonlySet<RowId> => new Set(receipts.flat
  */
 export const paymentWith = (s: StoredReceipt, { receipts, rows }: Known): RegisterRow | undefined => {
   const row = rows.find((r) => r.row === s.transactionID) ??
-    (s.transactionID === undefined ? undefined : rows.find((r) => r.posting.receipt === s.id && !receipts.some((o) => o.transactionID === r.row)))
+    (s.transactionID === undefined ? undefined : rows.find((r) => !r.isMove && r.posting.receipt === s.id && !receipts.some((o) => o.transactionID === r.row)))
   return row?.isMove === true ? undefined : row
 }
 
@@ -132,15 +132,19 @@ export const waitingReceipts = (known: Known): ReadonlyArray<StoredReceipt> => {
   return known.receipts.filter((s) => s.transactionID === undefined || (!here.has(s.transactionID) && paymentWith(s, known) === undefined)).toSorted((a, b) => a.added - b.added)
 }
 
-/** Which receipt splits each of these rows, so two never share one: the likeliest pairs first, then by the order of the rows. */
-export const receiptsFor = (rows: ReadonlyArray<RegisterRow>, known: Known): ReadonlyMap<RowId, StoredReceipt> => {
+/** The waiting receipts with the rows among these that they fit: the likeliest pairs first, then by the order of the rows. */
+const pairsAmong = (rows: ReadonlyArray<RegisterRow>, known: Known): ReadonlyArray<{ readonly row: RegisterRow; readonly s: StoredReceipt }> => {
   const at = new Map(rows.map((r, i) => [r.row, i]))
-  const pairs = waitingReceipts(known).flatMap((s) => fitting(s.receipt, known).flatMap((row) => {
+  return waitingReceipts(known).flatMap((s) => fitting(s.receipt, known).flatMap((row) => {
     const place = at.get(row.row)
     return place === undefined ? [] : [{ row, s, place, rank: rankOf(s.receipt, row, known.payers) }]
   })).toSorted((a, b) => compare(a.rank, b.rank) || a.place - b.place || a.s.added - b.s.added)
+}
+
+/** Which receipt splits each of these rows, so two never share one. */
+export const receiptsFor = (rows: ReadonlyArray<RegisterRow>, known: Known): ReadonlyMap<RowId, StoredReceipt> => {
   const used = new Set<string>(), found = new Map<RowId, StoredReceipt>()
-  for (const { row, s } of pairs) {
+  for (const { row, s } of pairsAmong(rows, known)) {
     if (found.has(row.row) || used.has(s.id)) continue
     used.add(s.id)
     found.set(row.row, s)
@@ -149,15 +153,15 @@ export const receiptsFor = (rows: ReadonlyArray<RegisterRow>, known: Known): Rea
 }
 
 /** The receipt each of these could be split with. One can fit several. */
-export const receiptsFitting = (rows: ReadonlyArray<RegisterRow>, known: Known): ReadonlyMap<RowId, StoredReceipt> => {
-  const waiting = waitingReceipts(known)
-  return waiting.length === 0 ? new Map() : new Map(rows.flatMap((r) => [...receiptsFor([r], known)]))
-}
+export const receiptsFitting = (rows: ReadonlyArray<RegisterRow>, known: Known): ReadonlyMap<RowId, StoredReceipt> =>
+  // The likeliest is set last, so it's the one that stays.
+  new Map(pairsAmong(rows, known).toReversed().map(({ row, s }) => [row.row, s]))
 
 /** Why it can't find a payment by itself, when what it was paid with is why. */
 export const whyWaiting = (r: Receipt, payers: ReadonlyArray<Payer>): string | undefined => {
   const card = paidWith(r, payers)
-  return card.kind === "unknownCard" ? `No account has a card ending ${card.ending}, so it can't be matched until one does.`
+  return !addsUp(r) ? "Its lines and taxes don't add up to its total, so it can't be matched. Add it again once they do."
+    : card.kind === "unknownCard" ? `No account has a card ending ${card.ending}, so it can't be matched until one does.`
     : card.kind === "cash" ? "It was paid in cash, so no statement will have it."
     : card.kind === "accounts" && card.ids.size === 0 ? "It was paid by debit, and there's no chequing or savings account to match it in." : undefined
 }
@@ -168,10 +172,12 @@ export const copyOf = (r: Receipt, receipts: ReadonlyArray<StoredReceipt>): Stor
   return same.find((s) => r.time !== undefined && s.receipt.time === r.time) ?? same[0]
 }
 
-/** The same receipt read again: the same store, day and total, and time where both have one, else the same printed lines. */
+/** The same receipt read again: the same store, day and total, and time where both have one, else the same printed lines on no other card. */
 export const isSameReceipt = (a: Receipt, b: Receipt): boolean => {
   if (nameKey(a.store) !== nameKey(b.store) || a.date !== b.date || totalOf(a) !== totalOf(b)) return false
   if (a.time !== undefined && b.time !== undefined) return a.time === b.time
+  const [one, other] = [endingOf(a), endingOf(b)]
+  if (one !== undefined && other !== undefined && one !== other) return false
   const printed = (r: Receipt) => r.lines.map((l) => nameKey(l.text)).toSorted().join("\n")
   return printed(a) === printed(b)
 }
