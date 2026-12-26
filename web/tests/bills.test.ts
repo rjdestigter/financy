@@ -1,4 +1,4 @@
-import { Result } from "effect"
+import { Option, Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { markAsDone, recordWhatsDue } from "../src/application/dealing.ts"
 import { householdForecast } from "../src/application/household-forecast.ts"
@@ -102,6 +102,16 @@ describe("reading a bill", () => {
     const h = filed(brightPower(), november({ readings: [{ amount: 1e9 }] }))
     expect(whyNot(h, file("Bright Power", "2026-12-05", [["Energy", 1e8, { quantity: 1 }]], { readings: [{ amount: 1 }] })))
       .toBe("The bills after it can't be estimated from this one. Check how much it says was used.")
+  })
+  it("doesn't take one out when that puts the estimates past any bill", () => {
+    const dear = file("Bright Power", "2026-09-05", [["Energy", 1e8, { quantity: 1 }]], { readings: [{ amount: 1 }] })
+    const muchUsed = file("Bright Power", "2026-11-05", [["Admin", 9]], { readings: [{ amount: 1e9 }] })
+    const h = filed(brightPower(), dear, november({ date: "2026-10-05", from: "2026-09-03", to: "2026-10-02" }), muchUsed)
+    const { item, received } = billerOf(h)
+    const without = (n: number) => change(h, { domain: "billing", command: { kind: "removeBill", item, bill: received![n]!.id } })
+    expect(Result.getFailure(without(1)).pipe(Option.map((e) => e.message)))
+      .toEqual(Option.some("Without that bill, the ones to come can't be estimated. Check how much the others say was used."))
+    expect(Result.isSuccess(without(0))).toBe(true)
   })
   it("names a meter that two could be, a unit that isn't the meter's, and two billers called the same", () => {
     const second = { ...meter, id: id() as PartId, name: "Night" }, base = brightPower(), [item] = base.scheduling.items, [biller] = base.billing
