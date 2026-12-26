@@ -145,6 +145,21 @@ describe("a session", () => {
     expect(now().context.notice?.text).toContain("copy 2")
     expect(now().context.household).toBe(household)
   })
+  it("when another tab puts a household here first, that one is opened", async () => {
+    let file: Household | undefined
+    const { actor, now } = await start({
+      open: async () => file,
+      putInPlace: async () => {
+        file = household
+        throw new ChangedElsewhere({ copy: "copy 1" })
+      }
+    })
+    expect(now().matches("welcome")).toBe(true)
+    actor.send({ type: "adopt", household: { ...household, preferences: { ...household.preferences, lookAheadDays: 9 } } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(now().context.household).toBe(household)
+    expect(now().context.notice).toMatchObject({ kind: "news" })
+  })
   it("a file picked while it's looking for changes is still opened", async () => {
     const { actor, now } = await start({ changedElsewhere: () => new Promise((r) => setTimeout(() => r(false), 1000)) })
     actor.send({ type: "look" })
