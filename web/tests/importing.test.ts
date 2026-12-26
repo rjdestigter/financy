@@ -396,9 +396,10 @@ describe("filing as it comes in", () => {
     expect(filed("INDIGO PARKING", rule("Indigo", { whole: true, categoryID: groceries }))).toMatchObject({ category: undefined, needs: true })
     expect(filed("  indigo   books ", rule("Indigo books", { whole: true, categoryID: groceries }))).toMatchObject({ category: groceries })
   })
-  it("IM-53: a new name comes from the first that fits, and the bank's words are kept", () => {
+  it("IM-53: a new name comes from the first that fits and has one, and the bank's words are kept", () => {
     expect(filed("CORNER STORE 12", rule("corner", { renameTo: "Corner Store" }), rule("store", { categoryID: groceries, renameTo: "No" })))
       .toMatchObject({ payee: "Corner Store", memo: "CORNER STORE 12", words: "CORNER STORE 12", category: groceries })
+    expect(filed("CORNER STORE 12", rule("store", { categoryID: groceries }), rule("corner", { renameTo: "Corner Store" }))).toMatchObject({ payee: "Corner Store", category: groceries })
   })
 })
 

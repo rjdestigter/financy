@@ -4,7 +4,7 @@ import {
   type AheadRow, type CashFlow, cashFlow, type CashFlowMonth, isFilterOn, noFilter, type PastFilter, type PastRow, type Totals
 } from "../application/cash-flow.ts"
 import { markAsDone } from "../application/dealing.ts"
-import { fileUnder } from "../application/transactions.ts"
+import { fileUnder } from "../application/review.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { takesTypedIn } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
@@ -13,6 +13,7 @@ import { dealNow, RowMenu } from "./dealing.tsx"
 import { Check, Chevron, More } from "./icons.tsx"
 import { MoneyText } from "./money.tsx"
 import { Picker } from "./picker.tsx"
+import { learnsRules } from "./learns-rules.ts"
 import { type Session, useServices } from "./services.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
 
@@ -92,19 +93,22 @@ const Cells = ({ children, date, detail, name, row }: {
   </>
 )
 
-const ChooseCategory = ({ household, row, session }: Dealing & { readonly row: RowId }) => (
-  <MenuTrigger>
-    <Button className="link">Choose category</Button>
-    <Popover className="popover list">
-      <Menu
-        items={household.ledger.categories.filter((c) => !c.archived && c.kind === "top" || c.kind === "inside" && !c.archived)}
-        onAction={(id) => dealNow(session, fileUnder(household, row, id as CategoryId))}
-      >
-        {(c) => <MenuItem id={c.id} textValue={c.name} className={c.kind}>{c.name}</MenuItem>}
-      </Menu>
-    </Popover>
-  </MenuTrigger>
-)
+const ChooseCategory = ({ household, row, session }: Dealing & { readonly row: RowId }) => {
+  const { fresh, preferences } = useServices()
+  return (
+    <MenuTrigger>
+      <Button className="link">Choose category</Button>
+      <Popover className="popover list">
+        <Menu
+          items={household.ledger.categories.filter((c) => !c.archived && c.kind === "top" || c.kind === "inside" && !c.archived)}
+          onAction={(id) => dealNow(session, fileUnder(household, row, id as CategoryId, fresh(), { learns: learnsRules(preferences) }))}
+        >
+          {(c) => <MenuItem id={c.id} textValue={c.name} className={c.kind}>{c.name}</MenuItem>}
+        </Menu>
+      </Popover>
+    </MenuTrigger>
+  )
+}
 
 const Past = ({ dealing, onDelete, onEdit, onOpenDay, row }: Asking & { readonly row: PastRow; readonly dealing: Dealing }) => {
   const [open, setOpen] = useState(false)

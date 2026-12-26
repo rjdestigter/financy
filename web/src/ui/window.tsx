@@ -1,12 +1,14 @@
 import { Result } from "effect"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Button, Menu, MenuItem, MenuTrigger, Popover, Separator } from "react-aria-components"
 import { groupsToday, mainAccount, moveAccount } from "../application/account-view.ts"
 import { type Arrangement, hiddenScreens, isUsual, type Screen, shownScreens, toggled, usualArrangement, usualScreens, withAScreen } from "../application/arrangement.ts"
 import { overview } from "../application/overview.ts"
+import { suggestedWith } from "../application/review.ts"
 import type { Span } from "../application/period.ts"
 import { canUndo, isSaving } from "../application/session.ts"
 import type { Household } from "../contexts/household/index.ts"
+import type { SuggestedName } from "../contexts/importing/index.ts"
 import { type AccountGroupId, accountGroups } from "../contexts/ledger/index.ts"
 import { type AccountId, type Day, Days, type ScheduledItemId } from "../shared-kernel/index.ts"
 import { CalendarScreen } from "./calendar.tsx"
@@ -22,8 +24,10 @@ import { useOpenFile } from "./open-file.ts"
 import { type Session, type SessionSnapshot, useServices } from "./services.ts"
 import { OpenScheduled } from "./open-scheduled.ts"
 import { OverviewScreen } from "./overview.tsx"
+import { withoutSuggestion } from "./rules.tsx"
 import { ScheduledScreen } from "./scheduled.tsx"
 import { screenName, Sidebar } from "./sidebar.tsx"
+import { SuggestName } from "./suggest-name.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
 import { useSheet } from "./use-sheet.ts"
 import { useArrangement } from "./use-arrangement.ts"
@@ -134,6 +138,8 @@ export const Window = ({ household, session, state }: {
   const selected = household.ledger.accounts.find((a) => a.id === picked)?.id ?? main
   const shown = groups.flatMap((g) => g.accounts).find((a) => a.account.id === selected)
   const isUpdated = groups.flatMap((g) => g.accounts).find((a) => a.account.id === updating)
+  /** Offered for as long as the app is open. */
+  const [suggested = [], setSuggested] = useSheet<ReadonlyArray<SuggestedName>>(session)
   const { onEdit, onRecord, sheet } = useTransactions({ household, session, today }, screen !== "cashFlow" ? main : picked === "all" ? undefined : selected)
   const over = useMemo(() => overview(household, today), [household, today])
   const openAccount = (id: AccountId) => {
@@ -152,6 +158,10 @@ export const Window = ({ household, session, state }: {
     setScreen(to)
     setPicked(undefined)
   }
+  // Each screen opens at its top, whatever the last one was scrolled to.
+  useLayoutEffect(() => {
+    page.current?.scrollTo(0, 0)
+  }, [screen])
   const isDealing = finding !== undefined || sheet !== null
   useEffect(() => {
     if (isDealing || !(before.current instanceof HTMLElement)) return
@@ -182,6 +192,7 @@ export const Window = ({ household, session, state }: {
   const isElsewhere = screen === "cashFlow" && picked !== "all" && selected !== main
 
   return (
+    <SuggestName value={(s) => setSuggested((all = []) => suggestedWith(all, s))}>
     <div className="window">
       <Sidebar
         groups={groups} screen={isElsewhere ? undefined : screen} selected={isElsewhere ? selected : undefined} onSelect={openAccount} onOpen={open}
@@ -210,7 +221,7 @@ export const Window = ({ household, session, state }: {
         <div className="page">
           {screen === "overview"
             ? over
-              ? <OverviewScreen view={over} household={household} session={session} today={today} onOpenAccount={openAccount} onOpenDay={openDay} />
+              ? <OverviewScreen view={over} household={household} session={session} today={today} onOpenAccount={openAccount} onOpenDay={openDay} onReview={() => open("import")} />
               : <NoChequing />
             : screen === "calendar"
             ? (
@@ -222,7 +233,12 @@ export const Window = ({ household, session, state }: {
             : screen === "scheduled"
             ? <ScheduledScreen household={household} session={session} today={today} picked={scheduled} onPick={setScheduled} />
             : screen === "import"
-            ? <ImportScreen household={household} importing={importing} />
+            ? (
+              <ImportScreen
+                household={household} importing={importing} session={session} onEdit={onEdit}
+                suggested={suggested} onLeaveSuggestion={(s) => setSuggested((all = []) => withoutSuggestion(all, s))}
+              />
+            )
             : shown
             ? (
               <CashFlowScreen
@@ -252,5 +268,6 @@ export const Window = ({ household, session, state }: {
       )}
       {sheet}
     </div>
+    </SuggestName>
   )
 }

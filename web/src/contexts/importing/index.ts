@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Match, Schema } from "effect"
 import { CsvLayout } from "./csv-layout.ts"
 import { PayeeRule } from "./payee-rule.ts"
 import { AccountId, Day, Moment, PartId } from "../../shared-kernel/index.ts"
@@ -7,6 +7,7 @@ export * from "./bank-file.ts"
 export { CsvLayout } from "./csv-layout.ts"
 export { type CsvGuess, guessLayout, readingPositiveAs } from "./csv-guess.ts"
 export * from "./already-here.ts"
+export * from "./filing.ts"
 export * from "./pairing.ts"
 export * from "./payee-rule.ts"
 export * from "./placement.ts"
@@ -57,9 +58,23 @@ export type ImportingCommand =
   /** What an account's files are known by, from now on. What isn't said stays. */
   | { readonly kind: "link"; readonly link: BankLink }
   | { readonly kind: "keepRecord"; readonly record: ImportRecord }
+  /** Rules are looked at from the first to the last. */
+  | { readonly kind: "addRule"; readonly rule: PayeeRule; readonly at: "first" | "last" }
+  | { readonly kind: "changeRule"; readonly rule: PayeeRule }
+  | { readonly kind: "removeRule"; readonly rule: PartId }
 
-export const handleImporting = (importing: Importing, c: ImportingCommand): Importing => {
-  if (c.kind === "keepRecord") return { ...importing, history: [c.record, ...importing.history] }
-  const { links } = importing, isIts = (l: BankLink) => l.account === c.link.account
-  return { ...importing, links: links.some(isIts) ? links.map((l) => (isIts(l) ? { ...l, ...c.link } : l)) : [...links, c.link] }
+const linked = (links: ReadonlyArray<BankLink>, link: BankLink): ReadonlyArray<BankLink> => {
+  const isIts = (l: BankLink) => l.account === link.account
+  return links.some(isIts) ? links.map((l) => (isIts(l) ? { ...l, ...link } : l)) : [...links, link]
+}
+
+export const handleImporting = (importing: Importing, command: ImportingCommand): Importing => {
+  const { history, links, payeeRules } = importing, ruled = (rules: ReadonlyArray<PayeeRule>): Importing => ({ ...importing, payeeRules: rules })
+  return Match.value(command).pipe(Match.discriminatorsExhaustive("kind")({
+    keepRecord: ({ record }) => ({ ...importing, history: [record, ...history] }),
+    link: ({ link }) => ({ ...importing, links: linked(links, link) }),
+    addRule: ({ at, rule }) => ruled(at === "first" ? [rule, ...payeeRules] : [...payeeRules, rule]),
+    changeRule: ({ rule }) => ruled(payeeRules.map((r) => (r.id === rule.id ? rule : r))),
+    removeRule: ({ rule }) => ruled(payeeRules.filter((r) => r.id !== rule))
+  }))
 }

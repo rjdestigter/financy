@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useLayoutEffect } from "react"
 import type { Screen } from "../application/arrangement.ts"
 
 /** What can be asked from the keyboard anywhere, and from the desktop app's menus. */
@@ -29,7 +29,8 @@ const commandOf = (e: KeyboardEvent, shown: ReadonlyArray<Screen>): Command | un
 }
 
 export const useCommands = (shown: ReadonlyArray<Screen>, hidden: ReadonlyArray<Screen>, run: (command: Command) => void): void => {
-  useEffect(() => {
+  // Before the screen is painted, so a key pressed the moment it shows is heard.
+  useLayoutEffect(() => {
     // Nothing opens over a sheet that's up.
     const runNow = (command: Command) => {
       if (document.querySelector("[role=dialog], [role=alertdialog]")) return

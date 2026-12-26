@@ -2,14 +2,16 @@ import { useRef, useState } from "react"
 import { Button, Input, Label, TextField } from "react-aria-components"
 import { calledInFile, couldBe, type NewAccount, proposedAccount, type Waiting } from "../application/import-file.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { type ImportRecord, kindName } from "../contexts/importing/index.ts"
+import { type ImportRecord, kindName, type SuggestedName } from "../contexts/importing/index.ts"
 import type { AccountKind } from "../contexts/ledger/index.ts"
-import { type AccountId, Days, Money } from "../shared-kernel/index.ts"
+import { type AccountId, Days, Money, type RowId } from "../shared-kernel/index.ts"
 import { whenFocusIsLost } from "./focus.ts"
 import { Check, Tray, Warning } from "./icons.tsx"
 import { Picker } from "./picker.tsx"
 import { Problem } from "./problem.tsx"
-import { useServices } from "./services.ts"
+import { ToReview } from "./review.tsx"
+import { Rules, SuggestedRules } from "./rules.tsx"
+import { type Session, useServices } from "./services.ts"
 import type { ImportingHere } from "./use-importing.tsx"
 
 /* Import: bringing statements in, saying whose one is, and what came in before. */
@@ -17,6 +19,11 @@ import type { ImportingHere } from "./use-importing.tsx"
 interface ScreenProps {
   readonly household: Household
   readonly importing: ImportingHere
+  readonly session: Session
+  readonly onEdit: (row: RowId) => void
+  /** Names given to imported payees, offered as rules. */
+  readonly suggested: ReadonlyArray<SuggestedName>
+  readonly onLeaveSuggestion: (s: SuggestedName) => void
 }
 
 const names = new Intl.ListFormat("en", { type: "conjunction", style: "long" })
@@ -89,16 +96,17 @@ const Imported = ({ record: r }: { readonly record: ImportRecord }) => {
 
 // ── The screen ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const ImportScreen = ({ household, importing: { onChoose, onLeave, onSay, waiting } }: ScreenProps) => {
+export const ImportScreen = ({ household, importing: { onChoose, onLeave, onSay, waiting }, onEdit, onLeaveSuggestion, session, suggested }: ScreenProps) => {
   const choose = useRef<HTMLButtonElement>(null), { history } = household.importing
   /** The one that was answered goes, and the keyboard with it. */
   const goOn = () => whenFocusIsLost(() => choose.current)
   return (
     <div className="import">
       <h1>Import</h1>
-      <p className="subtitle">Statements</p>
+      <p className="subtitle">Statements and rules</p>
       <div className="pair">
         <div>
+          <ToReview household={household} session={session} onEdit={onEdit} />
           <div className="drop-zone">
             <Tray />
             <div>
@@ -131,6 +139,8 @@ export const ImportScreen = ({ household, importing: { onChoose, onLeave, onSay,
               </ul>
             </section>
           )}
+          <SuggestedRules household={household} session={session} suggested={suggested} onLeave={onLeaveSuggestion} />
+          <Rules household={household} session={session} />
         </div>
         <aside aria-labelledby="imports">
           <h2 id="imports">Recent imports</h2>
