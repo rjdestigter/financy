@@ -1,13 +1,17 @@
 import { readFile } from "node:fs/promises"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 
+const cashFlow = async (page: Page) => {
+  await page.getByRole("button", { name: "Cash flow", exact: true }).click()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Everyday Chequing")
+}
 const open = async (page: Page, day: string, name = "household.json", change = (h: string) => h) => {
   await page.goto(`/?today=${day}`)
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open a Financy file…" }).click()
   ])
   await chooser.setFiles({ name, mimeType: "application/json", buffer: Buffer.from(change(await readFile("src/sample/household.json", "utf8"))) })
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Everyday Chequing")
+  await cashFlow(page)
 }
 const coming = (page: Page) => page.getByRole("region", { name: "Coming up" })
 const row = (page: Page, name: string): Locator => coming(page).getByRole("row", { name }).first()
@@ -34,6 +38,7 @@ test("a payment is skipped, put back, and skipped again for good", async ({ page
   await choose(page, "Enmax", "Skip this one")
   await page.waitForTimeout(1_000)
   await page.reload()
+  await cashFlow(page)
   await showAll(page)
   await expect(row(page, "Enmax")).toContainText("Skipped")
 })
@@ -51,7 +56,7 @@ test("FC-68: a payment marked as paid moves to the transactions, and Undo takes 
   await sheet.getByRole("textbox").fill("123.45")
   await sheet.getByRole("button", { name: "Mark as paid" }).click()
   await expect(sheet).toHaveCount(0)
-  await expect(page.getByRole("status")).toContainText("Marked Enmax as paid: $123.45.")
+  await expect(page.getByRole("status")).toContainText("Marked Enmax as paid: −$123.45 from Everyday Chequing today.")
   await expect(page.getByRole("row", { name: /Today\s+Enmax|Dec 7\s+Enmax/ })).toContainText("−$123.45")
   await undo(page)
   await expect.poll(() => rows(page)).toEqual(before)
@@ -89,6 +94,7 @@ test("FC-69: a bill that records itself does so once, on opening and with the ap
   await expect(recorded).toHaveCount(1)
   await page.waitForTimeout(6_000)
   await page.reload()
+  await cashFlow(page)
   await expect(recorded).toHaveCount(1)
   await expect(page.getByRole("status")).toHaveCount(0)
 })

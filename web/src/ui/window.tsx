@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react"
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components"
 import { accountGroups, accountView } from "../application/account-view.ts"
+import { mainAccount, overview } from "../application/overview.ts"
 import { canUndo, isSaving } from "../application/session.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { type AccountId, Days } from "../shared-kernel/index.ts"
@@ -9,7 +10,8 @@ import { Check, Close, More, Warning } from "./icons.tsx"
 import { download, KeptCopies } from "./kept-copies.tsx"
 import { useOpenFile } from "./open-file.ts"
 import { type Session, type SessionSnapshot, useServices } from "./services.ts"
-import { Sidebar } from "./sidebar.tsx"
+import { OverviewScreen } from "./overview.tsx"
+import { type Screen, Sidebar } from "./sidebar.tsx"
 import { UpdateBalance } from "./update-balance.tsx"
 
 /** One place that says what just happened, with the way back while there is one. */
@@ -44,6 +46,13 @@ const Banner = ({ session, state }: { readonly session: Session; readonly state:
     </div>
   )
 }
+
+const NoChequing = () => (
+  <>
+    <h1>Overview</h1>
+    <p className="none">Overview follows your main chequing account, and this household has none.</p>
+  </>
+)
 
 const HouseholdMenu = ({ household, session, state }: {
   readonly household: Household; readonly session: Session; readonly state: SessionSnapshot
@@ -83,18 +92,31 @@ export const Window = ({ household, session, state }: {
   readonly household: Household; readonly session: Session; readonly state: SessionSnapshot
 }) => {
   const today = useServices().today()
+  const [screen, setScreen] = useState<Screen>("overview")
   const [picked, setPicked] = useState<AccountId>()
   const [updating, setUpdating] = useState(false)
   // A balance half typed was for the household that was here. It isn't carried over to another one.
   if (updating && !state.matches("ready")) setUpdating(false)
   const groups = useMemo(() => accountGroups(household, today), [household, today])
-  const first = groups[0]?.accounts[0]?.account.id
-  const selected = household.ledger.accounts.some((a) => a.id === picked) ? picked : first
+  const main = mainAccount(household)?.id ?? groups[0]?.accounts[0]?.account.id
+  const selected = household.ledger.accounts.some((a) => a.id === picked) ? picked : main
   const view = useMemo(() => selected && accountView(household, selected, today), [household, selected, today])
+  const over = useMemo(() => overview(household, today), [household, today])
+  const openAccount = (id: AccountId) => {
+    setPicked(id)
+    setScreen("cashFlow")
+  }
+  const isElsewhere = screen === "cashFlow" && selected !== main
 
   return (
     <div className="window">
-      <Sidebar groups={groups} selected={selected} onSelect={setPicked} />
+      <Sidebar
+        groups={groups} screen={isElsewhere ? undefined : screen} selected={isElsewhere ? selected : undefined} onSelect={openAccount}
+        onOpen={(to) => {
+          setScreen(to)
+          setPicked(undefined)
+        }}
+      />
       <main>
         <div className="toolbar">
           {isSaving(state) && <span className="saving">Saving…</span>}
@@ -102,7 +124,11 @@ export const Window = ({ household, session, state }: {
         </div>
         <Banner session={session} state={state} />
         <div className="page">
-          {view
+          {screen === "overview"
+            ? over
+              ? <OverviewScreen view={over} household={household} session={session} today={today} onOpenAccount={openAccount} />
+              : <NoChequing />
+            : view
             ? <AccountScreen key={view.account.id} view={view} household={household} session={session} today={today} onUpdateBalance={() => setUpdating(true)} />
             : <p className="none">This household has no accounts yet.</p>}
         </div>

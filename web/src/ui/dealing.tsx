@@ -35,7 +35,7 @@ const send = (session: Session, dealt: ReturnType<typeof dontSkip>): string | un
     }
   })
 
-const MarkWithChanges = ({ household, item, onClose, session, today, verb }: SheetProps & { readonly verb: Verb }) => {
+export const MarkWithChanges = ({ household, item, onClose, session, today, verb }: SheetProps & { readonly verb: Verb }) => {
   const { fresh } = useServices()
   const [typed, setTyped] = useState(() => showCents(Math.abs(item.amount)))
   const [day, setDay] = useState<DateValue | null>(() => toDateValue(usualDay(item, today)))
@@ -65,6 +65,12 @@ const MarkWithChanges = ({ household, item, onClose, session, today, verb }: She
   )
 }
 
+/** From a menu or a button, a refusal has nowhere of its own to show. */
+export const dealNow = (session: Session, dealt: ReturnType<typeof dontSkip>): void => {
+  const why = send(session, dealt)
+  if (why !== undefined) session.send({ type: "tell", notice: { kind: "problem", text: why } })
+}
+
 const MoveThisOne = ({ household, item, move, onClose, session, today }: SheetProps & { readonly move: Movable }) => {
   const [day, setDay] = useState<DateValue | null>(() => toDateValue(item.day))
   const [refused, setRefused] = useState<string>()
@@ -90,16 +96,12 @@ const MoveThisOne = ({ household, item, move, onClose, session, today }: SheetPr
 }
 
 /** The menu at the end of a row ahead. Nothing is shown for one there's nothing to say of. */
-export const RowMenu = ({ coming: { choices, isSkipped, item }, household, session, today }: Dealing & { readonly coming: ComingUp }) => {
+export const RowMenu = ({ coming: { choices, isSkipped, item }, household, session, today }: Dealing & { readonly coming: Pick<ComingUp, "choices" | "isSkipped" | "item"> }) => {
   const { fresh } = useServices()
   const [sheet, setSheet] = useState<"mark" | "move">()
   const { canSkip, mark, move } = choices
   if (!isSkipped && !mark && !canSkip && !move) return null
-  /** From the menu, a refusal has nowhere of its own to show. */
-  const now = (dealt: ReturnType<typeof dontSkip>) => {
-    const why = send(session, dealt)
-    if (why !== undefined) session.send({ type: "tell", notice: { kind: "problem", text: why } })
-  }
+  const now = (dealt: ReturnType<typeof dontSkip>) => dealNow(session, dealt)
   const hasRoom = move && move.earliest <= move.latest
   const deal = { household, item, onClose: () => setSheet(undefined), session, today }
   return (

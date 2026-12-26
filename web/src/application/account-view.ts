@@ -1,11 +1,11 @@
-import { balanceAt, type Forecast, type ForecastItem, itemsFor, type LowPoint, lowPoint } from "../contexts/forecast/index.ts"
+import { balanceAt, type ForecastItem, itemsFor, type LowPoint, lowPoint } from "../contexts/forecast/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import {
   type Account, type AccountKind, balancesOn, categoryPath, findAccount, isCash, statement, type StatementLine
 } from "../contexts/ledger/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
 import { type Choices, choicesFor } from "./dealing.ts"
-import { daysAhead, householdForecast, notCounted } from "./household-forecast.ts"
+import { daysAhead, notCounted, outlook } from "./household-forecast.ts"
 
 /* What the window shows of the accounts. Worked out from the household each time; nothing here is saved. */
 
@@ -23,19 +23,6 @@ const groups: ReadonlyArray<{ name: string; owed: boolean; kinds: ReadonlyArray<
   { name: "Credit cards owed", owed: true, kinds: ["creditCard"] },
   { name: "Loans owed", owed: true, kinds: ["mortgage", "loan"] }
 ]
-
-const looked = new WeakMap<Household, { readonly today: Day; readonly forecast: Forecast }>()
-/**
- * The one forecast every figure here comes from. How far it goes can change where a moved card payment fits, so another
- * length could show another balance for the same day.
- */
-const outlook = (h: Household, today: Day): Forecast => {
-  const known = looked.get(h)
-  if (known?.today === today) return known.forecast
-  const forecast = householdForecast(h, today, { through: Days.addDays(today, daysAhead) })
-  looked.set(h, { today, forecast })
-  return forecast
-}
 
 /**
  * What each account has today, everywhere it's shown: the forecast's first day. That's what's recorded, with what's due
@@ -93,8 +80,8 @@ export interface AccountView {
 }
 
 const aheadOf = (h: Household, account: Account, today: Day): Ahead | undefined => {
-  const f = outlook(h, today)
-  const end = balanceAt(f, account.id, f.through)
+  const f = outlook(h, today), last = Days.addDays(today, daysAhead)
+  const end = balanceAt(f, account.id, last)
   if (end === undefined) return undefined
   return {
     end,
@@ -103,10 +90,11 @@ const aheadOf = (h: Household, account: Account, today: Day): Ahead | undefined 
       ...itemsFor(f, account.id).map((i) => ({ ...i, isSkipped: false, choices: choicesFor(h, i.item, today) })),
       ...itemsFor({ ...f, items: f.skipped }, account.id).map((i) => ({ ...i, isSkipped: true, choices: { canSkip: false } }))
     ]
+      .filter((i) => i.item.day <= last)
       .map((i) => ({ ...i, balance: balanceAt(f, account.id, i.item.day) ?? end }))
       .toSorted((a, b) => a.item.day - b.item.day),
     notCounted: notCounted(h, today),
-    shortDays: f.shortDays
+    shortDays: f.shortDays.filter((d) => d <= last)
   }
 }
 

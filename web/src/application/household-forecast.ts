@@ -72,3 +72,19 @@ export const householdForecast = (h: Household, today: Day, { scenario, through 
     scenario: scenario ?? h.preferences.rateScenario ?? "expected",
     sizeOf: likeLastPay(h, today)
   })
+
+const aYear = 366
+const looked = new WeakMap<Household, { readonly today: Day; readonly forecast: Forecast }>()
+
+/**
+ * The one forecast every screen's figures come from: a year, or as far as the household looks. How far it goes can change
+ * where a moved card payment fits, so another length could show another balance for the same day.
+ */
+export const outlook = (h: Household, today: Day): Forecast => {
+  const known = looked.get(h)
+  if (known?.today === today) return known.forecast
+  const through = Days.latest(Days.addDays(today, aYear), Days.addMonths(today, h.preferences.projectionMonths))
+  const forecast = householdForecast(h, today, { through })
+  looked.set(h, { today, forecast })
+  return forecast
+}

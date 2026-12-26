@@ -8,11 +8,9 @@ import { type Day, Days, Money } from "../shared-kernel/index.ts"
 import { RowMenu } from "./dealing.tsx"
 import { MoneyText } from "./money.tsx"
 import type { Session } from "./services.ts"
+import { relativeDay } from "./words.ts"
 
 const monthsShown = 3
-
-const relativeDay = (d: Day, today: Day): string =>
-  d === today ? "Today" : d === today + 1 ? "Tomorrow" : d === today - 1 ? "Yesterday" : Days.shortDate(d)
 
 /** The words under a payment ahead: what it is, whether it's late, and why it isn't on its date. */
 const saying = ({ isSkipped, item }: ComingUp): string =>
