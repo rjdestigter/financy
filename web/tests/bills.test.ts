@@ -350,9 +350,12 @@ describe("a bill paid from an RRSP, which the bank keeps tax from", () => {
     expect(partsOf(after)).toEqual([["Energy", -171, under], ["GST", -9, under], [undefined, -20, "Income tax"]])
     expect(balanceOn(after.ledger, paidRow(after).account, d("2026-12-16"))).toBe($(4800))
   })
-  it("has nothing kept from it when credits left nothing to pay", () => {
-    const { h: after } = bringIn(recorded(utilities), powerBill(100, 5, [["Rebate", -105]]), "2026-12-16")
-    expect([paidRow(after).amount, partsOf(after).length]).toEqual([0, 3])
+  it.each(both)("has nothing kept from it when credits left nothing to pay, and has again when a new copy charges after all, %s", (_, category) => {
+    const { h: none } = bringIn(recorded(category), powerBill(100, 5, [["Rebate", -105]]), "2026-12-16")
+    expect([paidRow(none).amount, partsOf(none).length]).toEqual([0, 3])
+    const { h: after } = bringIn(none, powerBill(100, 5), "2026-12-16"), under = category === undefined ? undefined : "Utilities"
+    expect(paidRow(after).amount).toBe($(-116.67))
+    expect(partsOf(after)).toEqual([["Energy", -100, under], ["GST", -5, under], [undefined, -11.67, "Income tax"]])
   })
 })
 
