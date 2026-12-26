@@ -110,7 +110,9 @@ describe("which payment", () => {
   it("a store is named by whole words, or the start of a longer one", () => {
     const ace = receipt("Ace Hardware", "2026-12-10", 6, [line("NAILS", 6)])
     const pick = (...payees: ReadonlyArray<string>) => matchedTo(add(payees.reduce((h, p, i) => row(h, p, -6, `2026-12-1${i}`), home()), ace).h)
-    expect([pick("FACEBOOK", "ACE HARDWARE #12"), pick("SOMEWHERE", "HARDWAR 0012"), pick("PLACE", "FACEBOOK")]).toEqual([[1], [1], [-1]])
+    expect([pick("FACEBOOK", "ACE HARDWARE #12"), pick("SOMEWHERE", "HARDWAR 0012"), pick("PLACE", "FACEBOOK"), pick("SOMEWHERE", "ACEHARDWARE 12"), pick("SOMEWHERE", "ACEHARDWARECA")]).toEqual([[1], [1], [-1], [1], [1]])
+    const market = receipt("Marketplace Cafe", "2026-12-10", 6, [line("TEA", 6)])
+    expect(matchedTo(add(row(row(home(), "SOMEWHERE", -6, "2026-12-10"), "MARK SMITH", -6, "2026-12-11"), market).h)).toEqual([-1])
   })
   it("IM-74: the card decides, before the name and the day", () => {
     const coffee = receipt("Tim Hortons #4410", "2026-12-07", 5.78, [line("LG COFFEE", 5.78)], { payment: { method: "Visa", last4: "4021" } }), { payment: _, ...noCard } = coffee
@@ -333,6 +335,13 @@ describe("waiting", () => {
     const again = add(changed, grocer(), "again.json")
     expect([lines(rows(again.h).at(-1)!), again.h.purchases.receipts!.length]).toEqual([before, 1])
     expect(again.says).toMatch(/read before: updated\. .* was changed since, so its lines were left as they are\.$/)
+  })
+  it("lines someone changed stay when the payment moves to another account, and its receipt is removed and added again", () => {
+    const h = add(home(), grocer()).h, paid = does(h, recordReceipt(h, h.purchases.receipts![0]!.id, visa.id, today, fresh)).h, was = openTransaction(paid, last(paid).row)!
+    const own = does(paid, changeTransaction(paid, was, { ...was.typed, lines: was.typed.lines!.map((l, i) => (i === 0 ? { ...l, line: { ...l.line, name: "Mine" } } : l)) }, today, fresh)).h, now = openTransaction(own, last(own).row)!
+    const moved = does(own, changeTransaction(own, now, { ...now.typed, account: mastercard.id }, today, fresh)).h, gone = does(moved, removeReceipt(moved, moved.purchases.receipts![0]!.id)).h
+    const again = add(gone, grocer()).h
+    expect([last(again).account, lines(last(again))[0], matchedTo(again)]).toEqual([mastercard.id, "Mine -349", [-1]])
   })
   it("read again, it leaves alone the lines and categories someone changed, and not the ones that are as it gave them", () => {
     const paid = add(row(home(), "PRAIRIE GROCER", -14, "2026-12-10"), grocer()).h, was = last(paid)

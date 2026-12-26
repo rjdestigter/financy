@@ -110,10 +110,13 @@ const isOnCard = (r: Receipt, row: RegisterRow, payers: ReadonlyArray<Payer>): b
   return ending !== undefined && payers.some((p) => p.id === row.account && p.endings.has(ending))
 }
 const namesStore = (r: Receipt, row: RegisterRow): boolean => {
-  const said = nameKey(`${row.payee} ${row.memo}`).split(" ")
-  // Banks cut words short and run them together, so the start of a longer one will do. "Ace" isn't in "Facebook".
-  const isSame = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)))
-  return nameKey(r.store).split(" ").some((w) => w.length >= 3 && !/^\d+$/.test(w) && said.some((x) => isSame(w, x)))
+  const said = nameKey(`${row.payee} ${row.memo}`).split(" "), store = nameKey(r.store).split(" ")
+  // Banks run words together ("ACEHARDWARE") and cut them short ("HARDWAR"). A few letters say too little: "Ace" isn't in "Facebook", nor "Mark" a "Marketplace".
+  return store.some((w, i) => {
+    if (w.length < 3 || /^\d+$/.test(w)) return false
+    const together = store.slice(i).join("")
+    return said.some((x) => x === w || (w.length >= 4 && x.startsWith(w)) || (x.length >= 5 && together.startsWith(x)) || (together.length >= 5 && x.startsWith(together)))
+  })
 }
 type Rank = readonly [onCard: number, named: number, days: number]
 /** The likeliest first: on its card, then naming the store, then the nearest day. */
