@@ -97,6 +97,8 @@ describe("nothing is left out without a word", () => {
   const known5 = '"FullAccount",Date,"Description","ChequeNumber","DebitAmount","CreditAmount","Balance"\n"c-0",12/04/2026,"COFFEE",,4.50,,\n'
   it("a row whose day and amount are both unreadable stops the file, and an empty one or the names again don't", () => {
     expect(whyNot(`${known5}"c-0",11/31/2026,"SHOES",,n/a,,\n`)).toBe("Row 3's date, 11/31/2026, isn't a real date, so nothing was imported from this file.")
+    expect(whyNot(`${known5}"c-0",12/05/2026,"SHOES",,20.00,,n/a\n`)).toMatch(/^Row 3.*n\/a/)
+    expect(whyNot(qfx.replace(/(<LEDGERBAL>\s*<BALAMT>)[^<]*/, "$1n/a"))).toMatch(/^The balance.*n\/a/)
     expect(file(`${known5}"c-0",,"Pending",,,,\n${known5}`).rows).toHaveLength(2)
   })
   it("a described row with an amount and no day stops a file with names, and a total doesn't", () => {
