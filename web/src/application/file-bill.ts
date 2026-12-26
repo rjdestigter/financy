@@ -48,7 +48,8 @@ const paidAlready = (h: Household, item: ScheduledItem, nominal: Day, fresh: Fre
     : isEstimate ? unmatched({ ...h, ledger: { ...h.ledger, entries: h.ledger.entries.filter((e) => e.id !== known.entry) } }, item, nominal) : undefined
   const lines = asLines(bill.charges, fresh.id), money = Money.formatMoney
   // Paid from an account like an RRSP, more left it than the bill: the bank keeps tax from it.
-  const tax = known && { amount: taxKept(h.ledger, { account: known.account }, bill.amount), category: h.ledger.categories.find((c) => c.role === "incomeTax")?.id }
+  const keeps = known && taxKept(h.ledger, { account: known.account }, bill.amount)
+  const tax = keeps === undefined ? undefined : { amount: keeps, category: h.ledger.categories.find((c) => c.role === "incomeTax")?.id }
   const after = afterBill({ amount: bill.amount, lines, tax }, { known, isEstimate, found }, { settles: { item: item.id, nominal }, category: item.category })
   if (!after || after.kind === "same") return undefined
   const { row } = after, paid = money(Money.negate(row.amount)), which = `the ${Days.mediumDate(row.day)} payment from ${findAccount(h.ledger, row.account)?.name ?? "the account"}`
@@ -59,7 +60,7 @@ const paidAlready = (h: Household, item: ScheduledItem, nominal: Day, fresh: Fre
       case "other": return `T${which.slice(1)} was ${other}`
       case "split": return known ? `Also split ${which} ${into}.` : `Also matched ${which} to this bill and split it ${into}.`
       case "matched": return `Also matched ${which} to this bill. It was ${other}`
-      case "corrected": return `Also corrected ${which}, which was recorded from the estimate: ${paid} → ${money(Money.add(after.split.amount ?? bill.amount, after.split.tax?.amount ?? Money.zero))}${after.split.tax ? " with the tax kept from it" : ""}, split into the bill's lines.`
+      case "corrected": return `Also corrected ${which}, which was recorded from the estimate: ${paid} → ${money(Money.add(after.split.amount ?? bill.amount, after.split.tax?.amount ?? Money.zero))}${after.split.tax?.amount ? " with the tax kept from it" : ""}, split into the bill's lines.`
       case "replaced": return `Also matched ${which} to this bill${after.split.lines ? ` and split it ${into}` : paysInFull(row.amount, bill.amount) ? ". What you wrote for it is left as it is" : `. It was ${other.replace(/\.$/, "")}`}. It takes the place of the ${money(Money.negate(after.estimate.amount))} recorded from the estimate.`
     }
   })()
