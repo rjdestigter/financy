@@ -11,7 +11,8 @@ import { amountOn, isRoughlyMatched, occurrences, paymentsNear, type Recognisabl
 import { type AccountId, type CategoryId, type Cents, type Day, Days, type EntryId, type LineId, Money, type RowId, type ScheduledItemId } from "../shared-kernel/index.ts"
 import type { Fresh } from "./dealing.ts"
 import { asLines, chargedOn, comesFromBills } from "./expected-bills.ts"
-import { inflationOf, sizeOf } from "./household-forecast.ts"
+import { sizeOf } from "./household-forecast.ts"
+import { inflationOf } from "./looking-ahead.ts"
 
 /*
  * The entries a statement's rows come to. A row can be something typed in earlier, or a payment that was marked as paid: the

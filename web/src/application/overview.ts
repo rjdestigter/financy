@@ -9,7 +9,8 @@ import { type AccountId, type Cents, type Day, Days, Money } from "../shared-ker
 import { groupTotal, mainAccount } from "./account-view.ts"
 import { colourKey } from "./colour.ts"
 import { type Choices, choicesFor } from "./dealing.ts"
-import { notCounted, outlook, usualEnd } from "./household-forecast.ts"
+import { notCounted, outlook } from "./household-forecast.ts"
+import { usualEnd } from "./looking-ahead.ts"
 
 /* "Will chequing hold?", then what needs doing today. */
 

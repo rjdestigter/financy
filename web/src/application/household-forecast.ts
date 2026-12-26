@@ -3,13 +3,9 @@ import { forecast, type Forecast, type SizeOf } from "../contexts/forecast/index
 import { type Household, jobsOf, paidByJobs } from "../contexts/household/index.ts"
 import { type RateScenario, register } from "../contexts/ledger/index.ts"
 import { type Day, Days, type ScheduledItemId, type Cents } from "../shared-kernel/index.ts"
+import { followedBy } from "./budget/following.ts"
 import { sizeOfBill } from "./expected-bills.ts"
-
-/** Prices go up this much a year unless the household's plan says otherwise. */
-const usualInflation = 0.021
-
-/** How much prices go up a year, as far as this household takes it. */
-export const inflationOf = (h: Household): number => h.retirement?.inflation ?? usualInflation
+import { inflationOf, lastDayAhead } from "./looking-ahead.ts"
 
 /** What each job last paid on a payday, by its scheduled item. A bonus is for no payday, so it says nothing of the next pay. */
 const lastPays = (h: Household, today: Day): ReadonlyMap<ScheduledItemId, Cents> => {
@@ -53,7 +49,6 @@ export const sizeOf = (h: Household, today: Day): SizeOf => {
 /** What this household has that the forecast doesn't count yet, in words to finish "Not counted yet: …". */
 export const notCounted = (h: Household, today: Day): ReadonlyArray<string> => [
   ...(h.scheduling.items.some((i) => i.isActive && i.sizing === "asNeeded") ? ["transfers made as needed"] : []),
-  ...(h.budget.plans.some((p) => p.monthly > 0) ? ["your budget's plan for day-to-day spending"] : []),
   ...(unpaidJobs(h, today).length > 0 ? ["pay from a job that has none recorded yet"] : []),
   ...(jobsOf(h).some((j) => j.rrspRate + j.employerRRSPRate > 0) ? ["RRSP contributions taken from your pay"] : []),
   ...(h.retirement ? ["your retirement plan"] : [])
@@ -66,28 +61,29 @@ export interface ForecastOptions {
   /** The household's own look ahead when missing. */
   readonly through?: Day
   readonly scenario?: RateScenario
+  /** With nothing more spent day to day this month, to see what the budget itself does to a balance. */
+  readonly withoutThisMonthsPlans?: boolean
 }
 
 /** A household's forecast: the one place its parts are brought together for it. */
-export const householdForecast = (h: Household, today: Day, { scenario, through }: ForecastOptions = {}): Forecast =>
-  forecast({
+export const householdForecast = (h: Household, today: Day, { scenario, through: end, withoutThisMonthsPlans = false }: ForecastOptions = {}): Forecast => {
+  const through = end ?? Days.addMonths(today, h.preferences.projectionMonths), inflation = inflationOf(h), follow = followedBy(h, today, through, inflation)
+  return forecast({
     today,
-    through: through ?? Days.addMonths(today, h.preferences.projectionMonths),
+    through,
     ledger: h.ledger,
     items: h.scheduling.items,
     mortgage: h.mortgage,
     calendar: businessCalendar(h.daysOff),
-    inflation: inflationOf(h),
+    inflation,
     scenario: scenario ?? h.preferences.rateScenario ?? "expected",
-    sizeOf: sizeOf(h, today)
+    sizeOf: sizeOf(h, today),
+    dayToDay: (expected) => {
+      const spending = follow(expected)
+      return spending && withoutThisMonthsPlans ? { ...spending, weeks: spending.weeks.filter((w) => !w.isThisMonth) } : spending
+    }
   })
-
-const aYear = 366
-/** Where the household's own forecast ends, for what's told of the time ahead as a whole: a year, or as far as it looks. */
-export const usualEnd = ({ preferences }: Household, today: Day): Day =>
-  Days.latest(Days.addDays(today, aYear), Days.addMonths(today, preferences.projectionMonths))
-/** The last day any screen looks ahead to: twenty years on, or as far as the household looks. */
-export const lastDayAhead = ({ preferences }: Household, today: Day): Day => Days.addMonths(today, Math.max(240, preferences.projectionMonths))
+}
 
 const looked = new WeakMap<Household, { readonly today: Day; readonly forecast: Forecast }>()
 

@@ -74,6 +74,8 @@ export const isCash = (a: Account): boolean => cashKinds.has(a.kind)
 export const isValuedByHand = (a: Account): boolean => a.kind === "investment" || a.kind === "asset"
 /** Whether money for spending runs low with a balance: below its alert, or below zero. */
 export const runsLow = (a: Account, balance: Cents): boolean => isCash(a) && balance < Math.max(a.lowBalanceAlert ?? 0, 0)
+/** Everyday spending can leave from it: money on hand or a card, and not one that refuses withdrawals. */
+export const canSpendFrom = (a: Account): boolean => (isCash(a) || a.kind === "creditCard") && a.registration !== "lira"
 export const isDebt = (a: Account): boolean => debtKinds.has(a.kind)
 
 export const RateScenario = Schema.Literals(["conservative", "expected", "optimistic"])

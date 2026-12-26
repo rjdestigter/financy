@@ -10,7 +10,8 @@ import { type AccountId, type Cents, type Day, Days, Money, type ScheduledItemId
 import { colourKey } from "./colour.ts"
 import { type Dealt, type Fresh, NotDealt } from "./dealing.ts"
 import { comesFromBills, sizeOfBill, typicalOf } from "./expected-bills.ts"
-import { inflationOf, outlook } from "./household-forecast.ts"
+import { outlook } from "./household-forecast.ts"
+import { inflationOf } from "./looking-ahead.ts"
 
 /* Scheduled: everything the forecast expects because someone set it up, and what can be changed of it. */
 

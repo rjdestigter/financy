@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import {
   Button, Calendar, CalendarCell, CalendarGrid, Checkbox, Dialog, DialogTrigger, Menu, MenuItem, MenuTrigger, Popover, Separator, ToggleButton, ToggleButtonGroup, Tooltip, TooltipTrigger, useLocale
 } from "react-aria-components"
-import { lastDayAhead } from "../application/household-forecast.ts"
+import { lastDayAhead } from "../application/looking-ahead.ts"
 import {
   type AccountOver, canStepOn, type DayOver, type Movement, type Period, period, type Span, spanAround, stepped, titleOf, whereItIs
 } from "../application/period.ts"

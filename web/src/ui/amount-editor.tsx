@@ -1,6 +1,6 @@
 import { Button, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import { percent, riseWords } from "../application/scheduled.ts"
-import { inflationOf } from "../application/household-forecast.ts"
+import { inflationOf } from "../application/looking-ahead.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { type Amount, covers, type Edit, inTwoSeasons, isOneTime, type ScheduledItem, typicalAmount, withSeasonAdded } from "../contexts/scheduling/index.ts"
 import { type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
