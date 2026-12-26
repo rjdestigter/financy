@@ -2,7 +2,7 @@ import { Match, Result, Schema } from "effect"
 import {
   type AccountId, type Cents, Day, Days, type EntryId, type Moment, Money
 } from "../../shared-kernel/index.ts"
-import { Account, type KnownBalance } from "./account.ts"
+import { Account, type CardPaymentKey, type CardPaymentMove, type KnownBalance } from "./account.ts"
 import { Category } from "./category.ts"
 import {
   accountPostings, type AccountPosting, type AdjustmentEntry, Entry, isBalanced, movements, type OpeningEntry,
@@ -101,6 +101,14 @@ export type LedgerCommand =
   | { readonly kind: "openAccount"; readonly account: Account; readonly entry: EntryId }
   | { readonly kind: "recordEntry"; readonly entry: RecordedEntry; readonly adjustments: ReadonlyArray<EntryId> }
   | { readonly kind: "setKnownBalance"; readonly account: AccountId; readonly known: KnownBalance; readonly adjustment: EntryId; readonly today: Day }
+  /** Whether the day fits is for whoever works the card's payments out. No day puts the payment back on its own. */
+  | {
+    readonly kind: "moveCardPayment"
+    readonly card: AccountId
+    readonly payment: CardPaymentKey
+    readonly to: Day | undefined
+    readonly today: Day
+  }
 
 /** What happened, in the ledger's words. */
 export type LedgerEvent =
@@ -112,6 +120,8 @@ export type LedgerEvent =
   /** The account's adjustment for that day is this now; an adjustment of nothing goes away. */
   | { readonly kind: "balanceAdjusted"; readonly adjustment: AdjustmentEntry }
   | { readonly kind: "adjustmentsDropped"; readonly account: AccountId; readonly after: Day }
+  /** The card's moved payments are these now. */
+  | { readonly kind: "cardPaymentsMoved"; readonly card: AccountId; readonly moves: ReadonlyArray<CardPaymentMove> }
 
 export class LedgerRefusal extends Schema.TaggedError<LedgerRefusal>()("LedgerRefusal", {
   reason: Schema.Literals([
@@ -225,13 +235,30 @@ const decideSetKnownBalance = (
   return Result.succeed([...settled, ...adjust(after, account, known.day, difference, adjustment)])
 }
 
+const isFor = (move: CardPaymentMove, key: CardPaymentKey): boolean =>
+  key.kind === "statement"
+    ? move.kind === "statement" && move.closing === key.closing
+    : move.kind === "charge" && move.item === key.item && move.nominal === key.nominal
+
+const decideMoveCardPayment = (
+  ledger: Ledger,
+  { card, payment, to, today }: Extract<LedgerCommand, { kind: "moveCardPayment" }>
+): Decision => {
+  const account = findAccount(ledger, card)
+  if (!account) return refuse("unknownAccount", "That card isn't there any more.")
+  // Days gone by move nothing any more.
+  const others = (account.movedPayments ?? []).filter((m) => m.to >= today && !isFor(m, payment))
+  return Result.succeed([{ kind: "cardPaymentsMoved", card, moves: to === undefined ? others : [...others, { ...payment, to }] }])
+}
+
 /** What a command comes to: the events that carry it out, or why it's refused. Changes nothing itself. */
 export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
   Match.value(command).pipe(
     Match.discriminatorsExhaustive("kind")({
       openAccount: (c) => decideOpenAccount(ledger, c),
       recordEntry: (c) => decideRecordEntry(ledger, c),
-      setKnownBalance: (c) => decideSetKnownBalance(ledger, c)
+      setKnownBalance: (c) => decideSetKnownBalance(ledger, c),
+      moveCardPayment: (c) => decideMoveCardPayment(ledger, c)
     })
   )
 
@@ -264,6 +291,14 @@ const evolve = (ledger: Ledger, event: LedgerEvent): Ledger =>
       adjustmentsDropped: (e) => ({
         ...ledger,
         entries: ledger.entries.filter((x) => !(x.kind === "adjustment" && x.account === e.account && x.day > e.after))
+      }),
+      cardPaymentsMoved: (e) => ({
+        ...ledger,
+        accounts: ledger.accounts.map((a) => {
+          if (a.id !== e.card) return a
+          const { movedPayments: _, ...account } = a
+          return e.moves.length === 0 ? account : { ...account, movedPayments: e.moves }
+        })
       })
     })
   )

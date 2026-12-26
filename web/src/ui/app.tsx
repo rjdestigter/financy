@@ -1,5 +1,6 @@
 import { useSelector } from "@xstate/react"
 import { useEffect } from "react"
+import { recordWhatsDue } from "../application/dealing.ts"
 import { type Services, ServicesContext, type Session } from "./services.ts"
 import { Refused, Welcome } from "./welcome.tsx"
 import { Window } from "./window.tsx"
@@ -9,6 +10,32 @@ const lookEvery = 5_000
 
 const isBusyTyping = (): boolean =>
   document.querySelector("[role=dialog]") !== null || document.activeElement instanceof HTMLInputElement
+
+/** Records what's due of the items set to record themselves: when the app opens, after each change, and on a new day. */
+const useKeepingUp = (session: Session, { fresh, today }: Services): void => {
+  useEffect(() => {
+    let last: { readonly household: unknown; readonly day: number } | undefined
+    const keepUp = () => {
+      // As it is now, so nothing is recorded twice.
+      const now = session.getSnapshot(), { household } = now.context, day = today()
+      if (!household || !now.matches("ready") || document.visibilityState !== "visible" || isBusyTyping()) return
+      if (last?.household === household && last.day === day) return
+      const due = recordWhatsDue(household, day, fresh())
+      const event = due && { type: "keepUp" as const, command: due.command, says: due.recorded > 0 ? due.says : undefined }
+      // While a save is failing it isn't taken, and is tried again later.
+      if (event && !now.can(event)) return
+      last = { household, day }
+      if (event) session.send(event)
+    }
+    const timer = setInterval(keepUp, lookEvery)
+    const changes = session.subscribe(keepUp)
+    keepUp()
+    return () => {
+      clearInterval(timer)
+      changes.unsubscribe()
+    }
+  }, [session, fresh, today])
+}
 
 /** Tells the session when the window is in front, or on its way out. */
 const useWindowEvents = (session: Session): void => {
@@ -36,6 +63,7 @@ const useWindowEvents = (session: Session): void => {
 export const App = ({ services, session }: { readonly session: Session; readonly services: Services }) => {
   const state = useSelector(session, (s) => s)
   useWindowEvents(session)
+  useKeepingUp(session, services)
   const { household, notice } = state.context
   const problem = notice?.kind === "problem" ? notice.text : undefined
   return (

@@ -1,0 +1,126 @@
+import type { DateValue } from "@internationalized/date"
+import { Result } from "effect"
+import { useState } from "react"
+import { Button, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components"
+import type { ComingUp } from "../application/account-view.ts"
+import { dontSkip, markAsDone, moveThisOne, type Movable, otherBudget, skipThisOne } from "../application/dealing.ts"
+import { type ForecastItem, usualDay, type Verb } from "../contexts/forecast/index.ts"
+import type { Household } from "../contexts/household/index.ts"
+import { type Day, Days, Money } from "../shared-kernel/index.ts"
+import { AmountField, DayField, fromDateValue, readAmount, Sheet, toDateValue } from "./amount-and-day.tsx"
+import { showCents } from "./field-number.ts"
+import { More } from "./icons.tsx"
+import { Problem } from "./problem.tsx"
+import { type Session, useServices } from "./services.ts"
+
+/* What can be said of a payment ahead, from its row. */
+
+interface Dealing {
+  readonly household: Household
+  readonly session: Session
+  readonly today: Day
+}
+interface SheetProps extends Dealing {
+  readonly item: ForecastItem
+  readonly onClose: () => void
+}
+
+/** Sends what was decided to the household. What's refused comes back in words. */
+const send = (session: Session, dealt: ReturnType<typeof dontSkip>): string | undefined =>
+  Result.match(dealt, {
+    onFailure: ({ message }) => message,
+    onSuccess: ({ command, says }) => {
+      session.send({ type: "change", command, says })
+      return undefined
+    }
+  })
+
+const MarkWithChanges = ({ household, item, onClose, session, today, verb }: SheetProps & { readonly verb: Verb }) => {
+  const { fresh } = useServices()
+  const [typed, setTyped] = useState(() => showCents(Math.abs(item.amount)))
+  const [day, setDay] = useState<DateValue | null>(() => toDateValue(usualDay(item, today)))
+  const [tried, setTried] = useState(false)
+  const [refused, setRefused] = useState<string>()
+  const read = readAmount(typed)
+  const amountProblem = "problem" in read ? read.problem : read.amount <= 0 ? "The amount should be more than zero." : undefined
+  const dayProblem = day === null ? "Fill in the whole date." : fromDateValue(day) > today ? "That's in the future. Pick today or an earlier day." : undefined
+  const save = () => {
+    setTried(true)
+    if (!("amount" in read) || amountProblem || day === null || dayProblem) return
+    const why = send(session, markAsDone(household, item, today, fresh(), { amount: read.amount, day: fromDateValue(day) }))
+    if (why === undefined) onClose()
+    else setRefused(why)
+  }
+  return (
+    <Sheet
+      title={`Mark ${item.name} as ${verb}`} action={`Mark as ${verb}`} onSave={save} onClose={onClose}
+      subtitle={`It was expected on ${Days.mediumDate(item.lateSince ?? item.day)}. Say what actually went through, and it comes off the forecast. No money is moved.`}
+    >
+      {refused && <Problem text={refused} />}
+      <div className="fields">
+        <AmountField label="Amount" value={typed} onChange={setTyped} problem={tried ? amountProblem : undefined} />
+        <DayField label="Date" value={day} onChange={setDay} max={today} problem={tried ? dayProblem : undefined} />
+      </div>
+    </Sheet>
+  )
+}
+
+const MoveThisOne = ({ household, item, move, onClose, session, today }: SheetProps & { readonly move: Movable }) => {
+  const [day, setDay] = useState<DateValue | null>(() => toDateValue(item.day))
+  const [refused, setRefused] = useState<string>()
+  const month = day === null ? undefined : otherBudget(item, fromDateValue(day))
+  const save = () => {
+    // Left where it is, there's nothing to do.
+    if (day !== null && fromDateValue(day) === item.day) return onClose()
+    const why = day === null ? "Fill in the whole date." : send(session, moveThisOne(household, item, fromDateValue(day), today))
+    if (why === undefined) onClose()
+    else setRefused(why)
+  }
+  return (
+    <Sheet
+      title={`Move ${item.name}`} action="Move" onSave={save} onClose={onClose}
+      subtitle={`Just this payment: the rest stay on their days. Planned for ${Days.monthDay(move.planned)}.`}
+    >
+      <div className="fields one">
+        <DayField autoFocus label="To" value={day} onChange={setDay} problem={refused} />
+      </div>
+      <p className="hint">Any day from {Days.shortDate(move.earliest)} to {Days.shortDate(move.latest)}.{month && ` This moves it into ${month}'s budget.`}</p>
+    </Sheet>
+  )
+}
+
+/** The menu at the end of a row ahead. Nothing is shown for one there's nothing to say of. */
+export const RowMenu = ({ coming: { choices, isSkipped, item }, household, session, today }: Dealing & { readonly coming: ComingUp }) => {
+  const { fresh } = useServices()
+  const [sheet, setSheet] = useState<"mark" | "move">()
+  const { canSkip, mark, move } = choices
+  if (!isSkipped && !mark && !canSkip && !move) return null
+  /** From the menu, a refusal has nowhere of its own to show. */
+  const now = (dealt: ReturnType<typeof dontSkip>) => {
+    const why = send(session, dealt)
+    if (why !== undefined) session.send({ type: "tell", notice: { kind: "problem", text: why } })
+  }
+  const hasRoom = move && move.earliest <= move.latest
+  const deal = { household, item, onClose: () => setSheet(undefined), session, today }
+  return (
+    <>
+      <MenuTrigger>
+        <Button className="button icon plain" aria-label={`${item.name}, ${Days.shortDate(item.day)}, ${Money.formatMoney(item.amount)}`}><More /></Button>
+        <Popover placement="bottom end" className="popover">
+          <Menu>
+            {isSkipped && <MenuItem onAction={() => now(dontSkip(item))}>Don't skip</MenuItem>}
+            {mark && <MenuItem onAction={() => now(markAsDone(household, item, today, fresh()))}>Mark as {mark}</MenuItem>}
+            {mark && <MenuItem onAction={() => setSheet("mark")}>Mark as {mark} with changes…</MenuItem>}
+            {canSkip && <MenuItem onAction={() => now(skipThisOne(household, item, today))}>Skip this one</MenuItem>}
+            {hasRoom && <MenuItem onAction={() => setSheet("move")}>Move this one…</MenuItem>}
+            {item.moved && move?.canPutBack && (
+              <MenuItem onAction={() => now(moveThisOne(household, item, move.planned, today))}>Put back on {Days.shortDate(move.planned)}</MenuItem>
+            )}
+          </Menu>
+        </Popover>
+      </MenuTrigger>
+      {sheet === "mark" && mark && <MarkWithChanges {...deal} verb={mark} />}
+      {sheet === "move" && move && <MoveThisOne {...deal} move={move} />}
+    </>
+  )
+}

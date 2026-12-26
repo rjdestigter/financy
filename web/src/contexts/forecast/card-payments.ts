@@ -1,7 +1,7 @@
 import { type AccountId, type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
 import { adjusted, type BusinessCalendar } from "../calendar/index.ts"
-import type { Account, CardHabit, RegisterRow } from "../ledger/index.ts"
-import type { CardPaymentKey, CardPaymentSlot, ForecastItem } from "./item.ts"
+import type { Account, CardHabit, CardPaymentKey, RegisterRow } from "../ledger/index.ts"
+import type { CardPaymentSlot, ForecastItem } from "./item.ts"
 import { balanceCounts } from "./scheduled.ts"
 
 /*

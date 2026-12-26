@@ -119,6 +119,11 @@ export const Day = dayCodec(fromIsoRolling)
 export const StrictDay = dayCodec(fromIso)
 
 export const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const
+const wholeMonthNames = [
+  "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"
+] as const
+/** "January" */
+export const monthName = (d: Day): string => wholeMonthNames[civil(d).month - 1] ?? ""
 export const weekdayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const
 
 /** "Dec 14" */

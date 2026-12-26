@@ -91,13 +91,16 @@ describe("what the window shows of an account", () => {
     const { ahead, balance } = accountView(household, household.mortgage!.accountID, today)!
     expect(balance + ahead!.comingUp.reduce((n, c) => n + c.amount, 0)).toBe(ahead!.end)
   })
-  it("DM-68, OD-15: a payment sent out later moves once; the next stays; a skipped one is left out", () => {
+  it("DM-68, OD-15: a payment sent out later moves once; the next stays; a skipped one is listed, but not counted", () => {
     const usual = daysOf(household, "Enmax")
     expect(usual).toEqual(["2026-12-20", "2027-01-20"])
     const nominal = Days.fromIso("2026-12-20")!
     expect(daysOf(withItem((i) => ({ ...i, moved: [{ from: nominal, to: Days.fromIso("2026-12-23")! }] }), "Enmax"), "Enmax"))
       .toEqual(["2026-12-23", "2027-01-20"])
-    expect(daysOf(withItem((i) => ({ ...i, skipped: [nominal] }), "Enmax"), "Enmax")).toEqual(["2027-01-20"])
+    const { ahead } = accountView(withItem((i) => ({ ...i, skipped: [nominal] }), "Enmax"), household.ledger.accounts[0]!.id, today)!
+    const skipped = ahead!.comingUp.findIndex((c) => c.isSkipped)
+    expect(ahead!.comingUp[skipped]!.item).toMatchObject({ name: "Enmax", nominal })
+    expect(ahead!.comingUp[skipped]!.balance).toBe(ahead!.comingUp[skipped - 1]!.balance)
   })
   it("a payment moved in from further ahead is listed, for what it comes to on its own date", () => {
     const from = Days.fromIso("2027-03-20")!, to = Days.fromIso("2027-01-25")!

@@ -1,17 +1,11 @@
 import { businessCalendar } from "../contexts/calendar/index.ts"
 import { forecast, type Forecast, type SizeOf } from "../contexts/forecast/index.ts"
-import type { Household } from "../contexts/household/index.ts"
+import { type Household, jobsOf, paidByJobs } from "../contexts/household/index.ts"
 import { type RateScenario, register } from "../contexts/ledger/index.ts"
 import { type Day, Days, type ScheduledItemId, type Cents } from "../shared-kernel/index.ts"
 
 /** Prices go up this much a year unless the household's plan says otherwise. */
 const usualInflation = 0.021
-
-const jobsOf = (h: Household) => [h.payroll.main, ...(h.payroll.others ?? [])].filter((job) => job !== undefined)
-
-/** The scheduled items a job pays into. */
-const paidByJobs = (h: Household): ReadonlySet<ScheduledItemId> =>
-  new Set(jobsOf(h).flatMap((job) => (job.ruleID ? [job.ruleID] : [])))
 
 /** What each job last paid on a payday, by its scheduled item. A bonus is for no payday, so it says nothing of the next pay. */
 const lastPays = (h: Household, today: Day): ReadonlyMap<ScheduledItemId, Cents> => {

@@ -31,6 +31,8 @@ export interface SessionContext {
 export type SessionEvent =
   /** One change by the person, in words for the Undo beside it: "Everyday Chequing's balance is set". */
   | { readonly type: "change"; readonly command: HouseholdCommand; readonly says: string }
+  /** What the app does by itself, which would only be done again if it were undone. With no words, it isn't worth saying. */
+  | { readonly type: "keepUp"; readonly command: HouseholdCommand; readonly says?: string | undefined }
   | { readonly type: "undo" }
   | { readonly type: "adopt"; readonly household: Household }
   | { readonly type: "tell"; readonly notice: Notice }
@@ -52,6 +54,13 @@ const problem = (e: unknown): Notice => ({
 /** Undo is offered only while it would take back that one change and nothing since. */
 export const canUndo = ({ household, undo }: Pick<SessionContext, "household" | "undo">): boolean =>
   !!undo && !!household && isSafe(undo.change, household)
+
+/** The last change's Undo after something that isn't worth saying: going back keeps that. */
+const undoAfter = ({ household, undo }: SessionContext, command: HouseholdCommand, after: Household): SessionContext["undo"] =>
+  undo === undefined || !canUndo({ household, undo }) ? undefined : Result.match(change(undo.change.before, command), {
+    onFailure: () => undefined,
+    onSuccess: (before) => ({ of: undo.of, change: undoOf(before, after) })
+  })
 
 const isTagged = (e: unknown, tag: string): boolean => typeof e === "object" && e !== null && "_tag" in e && e._tag === tag
 
@@ -94,6 +103,18 @@ export const sessionMachine = setup({
           undo: { of: event.says, change: undoOf(before, after) },
           // What it says now is this change, with its Undo.
           notice: undefined
+        })
+      })
+    }),
+    keepUp: assign(({ context, event }) => {
+      assertEvent(event, "keepUp")
+      return context.household === undefined ? {} : Result.match(change(context.household, event.command), {
+        // It's worked out again after the next change, or the next day.
+        onFailure: (): Partial<SessionContext> => ({}),
+        onSuccess: (household) => ({
+          household,
+          undo: event.says === undefined ? undoAfter(context, event.command, household) : undefined,
+          ...(event.says === undefined || context.notice?.kind === "problem" ? {} : { notice: { kind: "news" as const, text: event.says } })
         })
       })
     }),
@@ -181,6 +202,7 @@ export const sessionMachine = setup({
           target: ".waiting",
           actions: "change"
         },
+        keepUp: { target: ".waiting", actions: "keepUp" },
         undo: {
           target: ".waiting",
           guard: "canUndo",
@@ -226,7 +248,7 @@ export const sessionMachine = setup({
         saving: {
           entry: assign({ saving: ({ context }) => context.household }),
           // A change made while this runs doesn't stop it: it's saved next.
-          on: { change: { actions: "change" }, undo: { guard: "canUndo", actions: "undo" } },
+          on: { change: { actions: "change" }, keepUp: { actions: "keepUp" }, undo: { guard: "canUndo", actions: "undo" } },
           invoke: {
             src: "save",
             input: ({ context }) => context,
@@ -254,7 +276,7 @@ export const sessionMachine = setup({
           }
         },
         /** The last save didn't work, or its file is gone. What's shown isn't in the file; the notice says why. */
-        unsaved: { on: { tryAgain: "saving", saveNow: "saving" } }
+        unsaved: { on: { keepUp: {}, tryAgain: "saving", saveNow: "saving" } }
       }
     }
   }

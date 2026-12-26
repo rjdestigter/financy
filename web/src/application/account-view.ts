@@ -4,6 +4,7 @@ import {
   type Account, type AccountKind, balancesOn, categoryPath, findAccount, isCash, statement, type StatementLine
 } from "../contexts/ledger/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
+import { type Choices, choicesFor } from "./dealing.ts"
 import { householdForecast, notCounted } from "./household-forecast.ts"
 
 /* What the window shows of the accounts. Worked out from the household each time; nothing here is saved. */
@@ -45,6 +46,10 @@ export const accountGroups = (h: Household, today: Day): ReadonlyArray<AccountGr
 
 export interface ComingUp {
   readonly item: ForecastItem
+  /** Skipped, so it isn't in the balance. It can be put back. */
+  readonly isSkipped: boolean
+  /** What someone can say of it. */
+  readonly choices: Choices
   /** Signed for this account. */
   readonly amount: Cents
   /** What the account has at the end of that day. */
@@ -84,11 +89,12 @@ const aheadOf = (h: Household, account: Account, today: Day): Ahead | undefined 
   return {
     end,
     low: isCash(account) ? lowPoint(f, account.id, daysAhead, account.lowBalanceAlert) : undefined,
-    comingUp: itemsFor(f, account.id).map(({ amount, item }) => ({
-      item,
-      amount,
-      balance: balanceAt(f, account.id, item.day) ?? end
-    })),
+    comingUp: [
+      ...itemsFor(f, account.id).map((i) => ({ ...i, isSkipped: false, choices: choicesFor(h, i.item, today) })),
+      ...itemsFor({ ...f, items: f.skipped }, account.id).map((i) => ({ ...i, isSkipped: true, choices: { canSkip: false } }))
+    ]
+      .map((i) => ({ ...i, balance: balanceAt(f, account.id, i.item.day) ?? end }))
+      .toSorted((a, b) => a.item.day - b.item.day),
     notCounted: notCounted(h, today),
     shortDays: f.shortDays
   }

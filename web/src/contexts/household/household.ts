@@ -1,17 +1,19 @@
-import { Result, Schema } from "effect"
-import { AccountId, Money } from "../../shared-kernel/index.ts"
+import { Match, Result, Schema } from "effect"
+import { AccountId, Money, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import { Assistance } from "../assistance/index.ts"
 import { Biller } from "../billing/index.ts"
 import { Budget } from "../budgeting/index.ts"
-import { DaysOff } from "../calendar/index.ts"
+import { businessCalendar, DaysOff } from "../calendar/index.ts"
 import { Importing } from "../importing/index.ts"
 import { Investments } from "../investments/index.ts"
-import { handle, Ledger, type LedgerCommand, type LedgerRefusal, RateScenario } from "../ledger/index.ts"
+import { handle, Ledger, type LedgerCommand, type LedgerRefusal, RateScenario, settledCount } from "../ledger/index.ts"
 import { Mortgage } from "../mortgage/index.ts"
 import { Payroll } from "../payroll/index.ts"
 import { Purchases } from "../purchases/index.ts"
 import { RetirementPlan } from "../retirement/index.ts"
-import { Scheduling } from "../scheduling/index.ts"
+import {
+  handleScheduling, Scheduling, type SchedulingCommand, type SchedulingFacts, type SchedulingRefusal
+} from "../scheduling/index.ts"
 
 const opt = Schema.optionalKey
 
@@ -54,7 +56,13 @@ export const Household = Schema.Struct({
 export type Household = typeof Household.Type
 
 /** What someone can ask of a household. Each part's commands go to that part: one door for screens and assistants. */
-export type HouseholdCommand = { readonly domain: "ledger"; readonly command: LedgerCommand }
+export type HouseholdCommand =
+  | { readonly domain: "ledger"; readonly command: LedgerCommand }
+  | { readonly domain: "scheduling"; readonly command: SchedulingCommand }
+  /** All of them in order, or none. */
+  | { readonly domain: "together"; readonly commands: ReadonlyArray<HouseholdCommand> }
+
+export type HouseholdRefusal = LedgerRefusal | SchedulingRefusal
 
 /** The mortgage keeps what's owed as of a day to work its payments out from, so a new balance for its account is its too. */
 const mortgageAfter = (mortgage: Mortgage, c: LedgerCommand): Mortgage =>
@@ -62,7 +70,31 @@ const mortgageAfter = (mortgage: Mortgage, c: LedgerCommand): Mortgage =>
     ? { ...mortgage, balance: Money.negate(c.known.amount), balanceDate: c.known.day }
     : mortgage
 
-export const change = (h: Household, c: HouseholdCommand): Result.Result<Household, LedgerRefusal> =>
-  Result.map(handle(h.ledger, c.command), (ledger) => ({
-    ...h, ledger, ...(h.mortgage ? { mortgage: mortgageAfter(h.mortgage, c.command) } : {})
+const changeLedger = (h: Household, c: LedgerCommand): Result.Result<Household, LedgerRefusal> =>
+  Result.map(handle(h.ledger, c), (ledger) => ({
+    ...h, ledger, ...(h.mortgage ? { mortgage: mortgageAfter(h.mortgage, c) } : {})
   }))
+
+export const jobsOf = (h: Pick<Household, "payroll">) => [h.payroll.main, ...(h.payroll.others ?? [])].filter((job) => job !== undefined)
+
+/** The scheduled items a job pays into. */
+export const paidByJobs = (h: Pick<Household, "payroll">): ReadonlySet<ScheduledItemId> =>
+  new Set(jobsOf(h).flatMap((job) => (job.ruleID ? [job.ruleID] : [])))
+
+/** What the rest of the household knows that says what can be done with a scheduled payment. */
+export const schedulingFacts = (h: Household): SchedulingFacts => ({
+  calendar: businessCalendar(h.daysOff),
+  matches: settledCount(h.ledger),
+  paidByJob: paidByJobs(h)
+})
+
+export const change = (h: Household, c: HouseholdCommand): Result.Result<Household, HouseholdRefusal> =>
+  Match.value(c).pipe(
+    Match.discriminatorsExhaustive("domain")({
+      ledger: ({ command }): Result.Result<Household, HouseholdRefusal> => changeLedger(h, command),
+      scheduling: ({ command }) =>
+        Result.map(handleScheduling(h.scheduling, command, schedulingFacts(h)), (scheduling) => ({ ...h, scheduling })),
+      together: ({ commands }) =>
+        commands.reduce<Result.Result<Household, HouseholdRefusal>>((so, one) => Result.flatMap(so, (now) => change(now, one)), Result.succeed(h))
+    })
+  )

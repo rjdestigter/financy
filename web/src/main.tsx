@@ -50,13 +50,16 @@ if (!desktop) {
 const isLocal = location.protocol === "app:" || ["localhost", "127.0.0.1"].includes(location.hostname)
 const chosenDay = isLocal ? Days.fromIso(new URLSearchParams(location.search).get("today") ?? "") : undefined
 
+const newId = (): string => crypto.randomUUID().toUpperCase()
+
 const services: Services = {
   today: () => {
     const now = new Date()
     return chosenDay ?? Days.day(now.getFullYear(), now.getMonth() + 1, now.getDate())
   },
   now: () => momentFromDate(new Date()),
-  newEntryId: () => crypto.randomUUID().toUpperCase() as EntryId,
+  newEntryId: () => newId() as EntryId,
+  fresh: () => ({ now: momentFromDate(new Date()), id: newId }),
   readFile: async (file) => {
     try {
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer())

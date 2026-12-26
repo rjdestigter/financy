@@ -103,7 +103,7 @@ export const Window = ({ household, session, state }: {
         <Banner session={session} state={state} />
         <div className="page">
           {view
-            ? <AccountScreen key={view.account.id} view={view} today={today} onUpdateBalance={() => setUpdating(true)} />
+            ? <AccountScreen key={view.account.id} view={view} household={household} session={session} today={today} onUpdateBalance={() => setUpdating(true)} />
             : <p className="none">This household has no accounts yet.</p>}
         </div>
       </main>
