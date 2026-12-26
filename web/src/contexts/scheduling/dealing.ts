@@ -62,7 +62,8 @@ const unrecorded = (item: ScheduledItem, nominal: Day, { calendar, matches }: Sc
 const skipsOn = (item: ScheduledItem, nominal: Day): number => (item.skipped ?? []).filter((d) => d === nominal).length
 
 const skip = (item: ScheduledItem, nominal: Day, facts: SchedulingFacts): Result.Result<ScheduledItem, SchedulingRefusal> =>
-  skipsOn(item, nominal) >= Math.max(1, unrecorded(item, nominal, facts))
+  // One can always be skipped on a date it's due: a match doesn't stop a transfer worked out on its day, but a skip does.
+  paymentsOn(item.schedule, nominal, facts.calendar) === 0 || skipsOn(item, nominal) >= Math.max(1, unrecorded(item, nominal, facts))
     ? refuse("nothingToSkip", "There's no payment of it left to skip on that date.")
     // A skipped payment isn't going out on any other day.
     : Result.succeed(setMoves(setSkipped(item, [...item.skipped ?? [], nominal]), (item.moved ?? []).filter((m) => m.from !== nominal)))
