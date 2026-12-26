@@ -1,5 +1,7 @@
 import { useRef, useState } from "react"
 import { Button, Input, Label, TextField } from "react-aria-components"
+import type { AccountFreshness } from "../application/freshness.ts"
+import { setImportFromDownloads } from "../application/downloads.ts"
 import { calledInFile, couldBe, type NewAccount, proposedAccount, type Waiting } from "../application/import-file.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { type ImportRecord, kindName, type SuggestedName } from "../contexts/importing/index.ts"
@@ -7,12 +9,14 @@ import type { AccountKind } from "../contexts/ledger/index.ts"
 import { type AccountId, Days, Money, type RowId } from "../shared-kernel/index.ts"
 import { whenFocusIsLost } from "./focus.ts"
 import { Check, Tray, Warning } from "./icons.tsx"
+import { Tick } from "./in-place.tsx"
 import { Picker } from "./picker.tsx"
 import { Problem } from "./problem.tsx"
 import { ToReview } from "./review.tsx"
 import { Receipts } from "./receipts.tsx"
 import { Rules, SuggestedRules } from "./rules.tsx"
 import { type Session, useServices } from "./services.ts"
+import { Statements } from "./statements.tsx"
 import type { ImportingHere } from "./use-importing.tsx"
 
 /* Import: bringing statements in, saying whose one is, and what came in before. */
@@ -23,6 +27,8 @@ interface ScreenProps {
   readonly session: Session
   readonly today: Days.Day
   readonly onEdit: (row: RowId) => void
+  readonly freshness: ReadonlyArray<AccountFreshness>
+  readonly onPage: (account: AccountId) => void
   /** Names given to imported payees, offered as rules. */
   readonly suggested: ReadonlyArray<SuggestedName>
   readonly onLeaveSuggestion: (s: SuggestedName) => void
@@ -98,8 +104,8 @@ const Imported = ({ record: r }: { readonly record: ImportRecord }) => {
 
 // ── The screen ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const ImportScreen = ({ household, importing: { onChoose, onLeave, onSay, waiting }, onEdit, onLeaveSuggestion, session, suggested, today }: ScreenProps) => {
-  const choose = useRef<HTMLButtonElement>(null), { history } = household.importing
+export const ImportScreen = ({ freshness, household, importing: { onChoose, onLeave, onSay, waiting }, onEdit, onLeaveSuggestion, onPage, session, suggested, today }: ScreenProps) => {
+  const { downloads } = useServices(), choose = useRef<HTMLButtonElement>(null), { history } = household.importing
   /** The one that was answered goes, and the keyboard with it. */
   const goOn = () => whenFocusIsLost(() => choose.current)
   return (
@@ -119,6 +125,14 @@ export const ImportScreen = ({ household, importing: { onChoose, onLeave, onSay,
             </div>
             <Button ref={choose} className="button prominent" onPress={onChoose}>Choose files…</Button>
           </div>
+          {downloads && (
+            <Tick
+              label="Import bank files from Downloads when they match an account" isOn={household.preferences.importFromDownloads === true}
+              onChange={(isOn) => session.send({ type: "change", ...setImportFromDownloads(isOn) })}
+            >
+              When a bank file you download belongs to one of your accounts, Financy adds its transactions for you. The file stays in Downloads; Financy never moves or deletes it. Your computer may ask you to let Financy read the Downloads folder.
+            </Tick>
+          )}
           {waiting.length > 0 && (
             <section aria-labelledby="whose">
               <h2 id="whose">Which account is this?</h2>
@@ -145,7 +159,8 @@ export const ImportScreen = ({ household, importing: { onChoose, onLeave, onSay,
           <SuggestedRules household={household} session={session} suggested={suggested} onLeave={onLeaveSuggestion} />
           <Rules household={household} session={session} />
         </div>
-        <aside aria-labelledby="imports">
+        <aside aria-label="Your accounts and recent imports">
+          <Statements id="accounts" title="Your accounts" about="How far each account's statements go" all={freshness} onImport={onChoose} onPage={onPage} />
           <h2 id="imports">Recent imports</h2>
           {history.length === 0 && <p className="none">Nothing imported yet.</p>}
           <ul className="imports">{history.slice(0, recordsShown).map((r) => <Imported key={r.id} record={r} />)}</ul>

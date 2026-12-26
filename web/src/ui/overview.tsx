@@ -1,6 +1,7 @@
 import { Button } from "react-aria-components"
 import { markAllAsDone, markAsDone } from "../application/dealing.ts"
 import type { Expected, Overview } from "../application/overview.ts"
+import { type AccountFreshness, lateBehind, mayBeOff } from "../application/freshness.ts"
 import { reviewList } from "../application/review.ts"
 import type { Verb } from "../contexts/forecast/index.ts"
 import type { Household } from "../contexts/household/index.ts"
@@ -8,9 +9,10 @@ import { type AccountId, type Day, Days, Money } from "../shared-kernel/index.ts
 import { BalanceChart } from "./balance-chart.tsx"
 import { dotColour } from "./category-colour.ts"
 import { dealNow, MarkWithChanges, RowMenu } from "./dealing.tsx"
-import { Check, Tray, Warning } from "./icons.tsx"
+import { Check, Clock, Tray, Warning } from "./icons.tsx"
 import { MoneyText } from "./money.tsx"
 import { type Session, useServices } from "./services.ts"
+import { Statements } from "./statements.tsx"
 import { useSheet } from "./use-sheet.ts"
 import { relativeDay, relativeDayInline } from "./words.ts"
 
@@ -24,11 +26,17 @@ interface ScreenProps extends Dealing {
   readonly onOpenAccount: (id: AccountId) => void
   readonly onOpenDay: (day: Day) => void
   readonly onReview: () => void
+  readonly freshness: ReadonlyArray<AccountFreshness>
+  readonly onImport: () => void
+  /** Says where an account's statements are downloaded. */
+  readonly onPage: (account: AccountId) => void
 }
 
 const whole = (c: Parameters<typeof Money.formatMoney>[0]) => Money.formatMoney(c, { decimals: false })
 
-const Headline = ({ onOpenAccount, today, view: { account, balance, headline: { belowZero, days, low, why }, nextPay, notCounted } }: ScreenProps) => (
+const Headline = ({ freshness, household, onImport, onOpenAccount, today, view: { account, balance, headline: { belowZero, days, low, why }, nextPay, notCounted } }: ScreenProps) => {
+  const offBy = mayBeOff(lateBehind(household, account.id, freshness), today)
+  return (
   <div className="headline">
     <div>
       <p className="subtitle">{account.name}, lowest balance in the next {days} days</p>
@@ -37,6 +45,7 @@ const Headline = ({ onOpenAccount, today, view: { account, balance, headline: { 
       </p>
       {why && <p className="why">{why}</p>}
       {notCounted.length > 0 && <p className="hint why">Not counted yet: {new Intl.ListFormat("en").format(notCounted)}.</p>}
+      {offBy && <div className="problem"><Clock /><span>{offBy} <Button className="link" onPress={onImport}>Import statements</Button></span></div>}
       {belowZero && (
         <div className="problem">
           <Warning />
@@ -53,7 +62,8 @@ const Headline = ({ onOpenAccount, today, view: { account, balance, headline: { 
       {nextPay && <div><dt>Next pay, {relativeDay(nextPay.day, today)}</dt><dd className="in">{Money.formatMoney(nextPay.amount, { sign: true, decimals: false })}</dd></div>}
     </dl>
   </div>
-)
+  )
+}
 
 const What = ({ detail, isLate = false, row: { accountName, colour, item } }: { readonly row: Expected; readonly detail: string; readonly isLate?: boolean }) => (
   <>
@@ -148,7 +158,7 @@ const ToReviewCard = ({ household, onReview }: { readonly household: Household; 
 }
 
 export const OverviewScreen = (props: ScreenProps) => {
-  const { household, today, view } = props
+  const { freshness, household, onImport, today, view } = props
   return (
     <>
       <h1>Overview</h1>
@@ -166,6 +176,7 @@ export const OverviewScreen = (props: ScreenProps) => {
               <div key={label}><dt>{label}</dt><dd>{value}</dd>{note && <dd className="hint">{note}</dd>}</div>
             ))}
           </dl>
+          <Statements id="statements" title="Statements" all={freshness} onImport={onImport} onPage={props.onPage} />
         </section>
       </div>
     </>

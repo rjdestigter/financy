@@ -50,6 +50,12 @@ const readFullAccount = (all: ReadonlyArray<Row>): Read<ReadonlyArray<FileRow>> 
   return numbered(rows)
 })
 
+/** No row of a file with account names stops short of its amounts. Such a row is passed over, which is only right with someone looking. */
+export const isEveryRowWhole = (text: string): boolean => {
+  const [heads = [], ...rows] = sheetIn(text, ",").rows, names = heads.map((c) => c.toLowerCase()), last = Math.max(...needed.map((n) => names.indexOf(n)))
+  return !names.includes("fullaccount") || rows.every((r) => r.length > last || r.every((c) => c.trim() === ""))
+}
+
 /** Nothing for an empty cell. Undefined for anything but an amount that isn't below zero. */
 const oneWay = (written: string): Cents | undefined => {
   const cents = written === "" ? Money.zero : plainAmount(written)

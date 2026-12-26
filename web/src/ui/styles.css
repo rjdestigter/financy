@@ -121,7 +121,7 @@ h2 { font-size: 15px; font-weight: 600; }
 .group .total { margin-left: auto; font-variant-numeric: tabular-nums; }
 .account { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 28px; padding: 0 8px; margin-bottom: 1px; border-radius: 7px; }
 .account .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.account .balance { font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.account .balance { white-space: nowrap; font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
 .account[data-hovered] { background: var(--hover); }
 .account[aria-current] { background: var(--accSoft); font-weight: 600; }
 .account[aria-current] .balance { font-weight: 400; }
@@ -617,3 +617,17 @@ button.item-row[data-hovered] { background: var(--soft); }
   .purchases .how-many, .purchases .each { display: none; }
   .item-details { padding: 14px; }
 }
+
+/* How far each account's statements go */
+.late-dot { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+.account .late-dot { margin-left: auto; }
+.statements li { flex-wrap: wrap; gap: 4px 8px; }
+.statements .name { flex: 1; min-width: 0; }
+.statements .says { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.statements .says.warn { color: var(--warn); }
+.statements .says.faint { color: var(--faint); }
+.statements li .hint { flex-basis: 100%; }
+.statements li .link { flex-basis: 100%; text-align: left; }
+.glance + .statements { margin-top: 28px; }
+.import aside .statements { margin-bottom: 28px; }
+.statements .section-title > div { flex: 1; }

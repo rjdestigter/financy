@@ -42,6 +42,10 @@ const withoutWords = 3
 const room = (expected: number, isRough: boolean): number =>
   isRough ? Math.max(Math.trunc(expected * 45 / 100), 2_000) : Math.max(Math.trunc(expected / 50), 100)
 
+/** Whether an amount on a statement is near enough to what was expected. */
+export const isNearAmount = (paid: Cents, expected: Cents, isRough: boolean): boolean =>
+  Math.abs(Math.abs(paid) - Math.abs(expected)) <= room(Math.abs(expected), isRough)
+
 /** Whether any of these is in the words. None is in any words. */
 export const isIn = (words: string, some: ReadonlyArray<string>): boolean => {
   const text = words.toLowerCase()
@@ -63,7 +67,7 @@ export const recognise = (
       const isNear = p.days.some((d) => d >= Days.addDays(row.day, -recognisedFrom) && d <= Days.addDays(row.day, recognisedThrough))
       if (!isNear || p.amount === 0 || p.amount > 0 !== row.amount > 0 || isDealtWith(key, p)) return []
       const off = Math.abs(Math.abs(p.amount) - Math.abs(row.amount)), away = Math.min(...p.days.map((d) => Math.abs(d - row.day)))
-      if (off > room(Math.abs(p.amount), isRough) || (matchText.length === 0 && (off > 0 || away > withoutWords))) return []
+      if (!isNearAmount(row.amount, p.amount, isRough) || (matchText.length === 0 && (off > 0 || away > withoutWords))) return []
       return [{ settles: { item: key, nominal: p.nominal }, score: away * dayWeighs + off }]
     })
   })
@@ -82,3 +86,7 @@ export const paymentsNear = (item: ScheduledItem, first: Day, last: Day, calenda
     .filter(({ days }) => days.some(isNear))
     .map(({ days, o }) => ({ nominal: o.nominal, turn: o.turn, days, amount: Money.cents(sign * amountOf(o.nominal)) }))
 }
+
+/** Its amount is only about right on a statement: an estimate, one that varies, or one that changes over the year. */
+export const isRoughlyMatched = ({ amount, amountVaries, isEstimate }: Pick<ScheduledItem, "amount" | "amountVaries" | "isEstimate">): boolean =>
+  isEstimate || amountVaries === true || amount.kind !== "fixed"

@@ -3,11 +3,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { _electron, expect, test } from "@playwright/test"
 
-const start = async (folder: string) => {
+const start = async (folder: string, more: Record<string, string> = {}) => {
   const app = await _electron.launch({
     // A container has no user for Chromium's own sandbox to drop to; the page's sandbox stays on.
     args: [...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), "."],
-    env: { ...process.env as Record<string, string>, FINANCY_FOLDER: folder, FINANCY_TODAY: "2026-12-07" }
+    env: { ...process.env as Record<string, string>, FINANCY_FOLDER: folder, FINANCY_TODAY: "2026-12-07", ...more }
   })
   return { app, page: await app.firstWindow() }
 }
@@ -111,4 +111,36 @@ test("UA-13: the menus follow the sidebar, and what's chosen in them happens", a
   await Promise.all([page.waitForEvent("filechooser"), choose("File", "Import Statements…")])
   await app.close()
   await rm(folder, { recursive: true })
+})
+
+test("IM-115, IM-117, IM-118: a bank file saved to Downloads comes in when that's on, and stays out once undone", async () => {
+  test.setTimeout(60_000)
+  const folder = await mkdtemp(join(tmpdir(), "financy-e2e-")), downloads = await mkdtemp(join(tmpdir(), "financy-e2e-downloads-")), more = { FINANCES_DOWNLOADS: downloads }
+  const text = `"FullAccount",Date,"Description","ChequeNumber","DebitAmount","CreditAmount","Balance"\n"chq-4821",12/05/2026,"MADE-UP GROCER",,45.10,,\n`
+  await writeFile(join(downloads, "statement.csv"), text)
+  await writeFile(join(downloads, "other.csv"), text.replace("chq-4821", "zzz-0000"))
+  const first = await start(folder, more), banner = first.page.locator(".banner .message"), imports = first.page.locator(".imports li")
+  await first.page.getByRole("button", { name: "Look around a sample household" }).click()
+  await first.page.locator(".screens button", { hasText: "Import" }).click()
+  const tick = first.page.getByRole("checkbox", { name: "Import bank files from Downloads when they match an account" })
+  await expect(tick).not.toBeChecked()
+  await first.page.waitForTimeout(6_000)
+  await expect(imports).toHaveCount(0)
+  await tick.check({ force: true })
+  await expect(banner).toHaveText("Bank files in Downloads are imported when they match an account.")
+  await expect(banner).toContainText("From Downloads: statement.csv (Bank CSV): 1 added to Everyday Chequing", { timeout: 15_000 })
+  await expect(imports).toHaveCount(1)
+  await first.page.locator(".banner").getByRole("button", { name: "Undo" }).click()
+  await expect(imports).toHaveCount(0)
+  await first.app.close()
+
+  const second = await start(folder, more)
+  await second.page.locator(".screens button", { hasText: "Import" }).click()
+  await expect(second.page.getByRole("checkbox", { name: /^Import bank files from Downloads/ })).toBeChecked()
+  await second.page.waitForTimeout(11_000)
+  await expect(second.page.locator(".imports li")).toHaveCount(0)
+  await writeFile(join(downloads, "statement.csv"), text)
+  await expect(second.page.locator(".banner .message")).toContainText("From Downloads: statement.csv", { timeout: 15_000 })
+  await second.app.close()
+  expect(await readFile(join(downloads, "statement.csv"), "utf8")).toBe(text)
 })

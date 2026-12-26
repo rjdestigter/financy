@@ -59,15 +59,15 @@ const chosenDay = isLocal ? Days.fromIso(new URLSearchParams(location.search).ge
 /** Years of a busy account are a few megabytes. */
 const largestStatement = 30_000_000
 
+const localDay = (at: Date): Days.Day => Days.day(at.getFullYear(), at.getMonth() + 1, at.getDate())
+
 const services: Services = {
-  today: () => {
-    const now = new Date()
-    return chosenDay ?? Days.day(now.getFullYear(), now.getMonth() + 1, now.getDate())
-  },
+  today: () => chosenDay ?? localDay(new Date()),
+  dayOf: (at) => localDay(dateFromMoment(at)),
   now: () => momentFromDate(new Date()),
   sayWhen: (at) => {
-    const then = dateFromMoment(at), day = Days.day(then.getFullYear(), then.getMonth() + 1, then.getDate())
-    return `${Days.mediumDate(day)} at ${then.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit", hour12: true }).replace("a.m.", "AM").replace("p.m.", "PM")}`
+    const then = dateFromMoment(at)
+    return `${Days.mediumDate(localDay(then))} at ${then.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit", hour12: true }).replace("a.m.", "AM").replace("p.m.", "PM")}`
   },
   newEntryId: () => newId() as EntryId,
   fresh,
@@ -109,6 +109,7 @@ const services: Services = {
       }
     }
   },
+  ...(desktop ? { downloads: desktop.downloads } : {}),
   keptIn: desktop ? "in Financy's own folder on this computer" : "in this browser, on this computer"
 }
 

@@ -1,9 +1,11 @@
 import { readFile } from "node:fs/promises"
 import { dirname, extname, join, normalize, sep } from "node:path"
 import { fileURLToPath } from "node:url"
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, protocol, session } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, protocol, session, shell } from "electron"
 import { showMenus } from "./menu.ts"
 import type { TextFile } from "../src/infrastructure/household-file/folder.ts"
+import type { FileSeen } from "../src/application/downloads.ts"
+import { downloadsFolder } from "../src/infrastructure/downloads-folder.ts"
 import { nodeFolder } from "../src/infrastructure/household-file/node-folder.ts"
 
 const page = "app://financy"
@@ -36,13 +38,24 @@ const servePage = async (request: Request): Promise<Response> => {
 /** The names the household's files can have. Anything else the page asks for is refused. */
 const householdFile = /^household(\.backup| \([a-z ]+ \d{4}-\d\d-\d\d \d\d\.\d\d\)( \d{1,4})?)?\.json$/
 
+const fromPage = <A>(work: (...asked: ReadonlyArray<unknown>) => Promise<A>) =>
+  (event: IpcMainInvokeEvent, ...asked: ReadonlyArray<unknown>): Promise<A> => {
+    if (!event.senderFrame?.url.startsWith(`${page}/`)) throw new Error("Only Financy's own page can use its folder.")
+    return work(...asked)
+  }
+
+/** A copy for checks looks only in the folder it's given, never in someone's real one. */
+const handleDownloads = (): void => {
+  const downloads = downloadsFolder(app.isPackaged ? app.getPath("downloads") : process.env.FINANCES_DOWNLOADS || undefined)
+  ipcMain.handle("downloads:list", fromPage(downloads.list))
+  ipcMain.handle("downloads:read", fromPage(async (asked) => {
+    const { modified, name, size } = (asked ?? {}) as Partial<Record<keyof FileSeen, unknown>>
+    return typeof name === "string" && typeof modified === "number" && typeof size === "number" ? downloads.read({ name, modified, size }) : undefined
+  }))
+}
+
 const handleFolder = (): void => {
   const folder = nodeFolder(testFolder ? join(testFolder, "household") : join(app.getPath("userData"), "household"))
-  const fromPage = <A>(work: (...asked: ReadonlyArray<unknown>) => Promise<A>) =>
-    (event: IpcMainInvokeEvent, ...asked: ReadonlyArray<unknown>): Promise<A> => {
-      if (!event.senderFrame?.url.startsWith(`${page}/`)) throw new Error("Only Financy's own page can use its folder.")
-      return work(...asked)
-    }
   const text = (t: unknown): string => {
     if (typeof t !== "string") throw new Error("That isn't text.")
     return t
@@ -119,7 +132,12 @@ const openWindow = (): void => {
     }
   })
   window.once("ready-to-show", () => window.show())
-  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }))
+  // Nothing opens in here. A bank's page goes to the person's own browser.
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    const to = URL.canParse(url) ? new URL(url) : undefined
+    if (to?.protocol === "https:" && to.username === "" && to.password === "") void shell.openExternal(to.href)
+    return { action: "deny" }
+  })
   window.webContents.on("will-navigate", (e) => e.preventDefault())
 
   saveBeforeClosing(window)
@@ -143,6 +161,7 @@ else {
       answer({ cancel: !/^(app|blob|data|devtools):/.test(url) }))
     showMenus((url) => url?.startsWith(`${page}/`) ?? false)
     handleFolder()
+    handleDownloads()
     openWindow()
   })
 }

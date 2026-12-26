@@ -2,7 +2,7 @@ import { Result } from "effect"
 import { isBillFile, readBill } from "../contexts/billing/index.ts"
 import { change, type Household, type HouseholdCommand } from "../contexts/household/index.ts"
 import {
-  type AccountHere, type BankFile, couldBeA, couldBeSameNumber, FileRefusal, type FileRow, type FileToPlace, type Found, type Here, type ImportRecord, kindNamed, lookUp, newsOfBalance, ownersAmong, placeFile,
+  type AccountHere, accountsMatched, type BankFile, couldBeA, couldBeSameNumber, FileRefusal, type FileRow, type FileToPlace, type Found, type Here, type ImportRecord, kindNamed, lookUp, newsOfBalance, ownersAmong, placeFile,
   type PlacedFile, unknownAccounts, type UnknownAccount, unnamedAccount, whatIsHere
 } from "../contexts/importing/index.ts"
 import { type Account, type AccountKind, findAccount, type KnownBalance, register } from "../contexts/ledger/index.ts"
@@ -263,6 +263,27 @@ export const importFiles = (h: Household, files: ReadonlyArray<DroppedFile & Pic
     })
   }, { h, commands: [], says: [], isRefused: true, asks: [], waiting: [] })
   return { ...rest, command: together(...commands), says: says.join("\n") }
+}
+
+/** What becomes of a file nobody handed over. */
+export type ByItself =
+  | (Imported & { readonly kind: "imported"; readonly household: Household })
+  /** It's an account's, and there's nothing new in it. */
+  | { readonly kind: "alreadyHere" }
+  | { readonly kind: "notOurs" }
+
+/**
+ * Brings in a bank's file that nobody handed over, or leaves it. Only one whose rows all go to accounts that are here is taken,
+ * with no account made and nothing to ask, and only for something new: rows, or a later balance.
+ */
+export const importByItself = (h: Household, file: Pick<FileToImport, "name" | "text">, today: Day, fresh: Fresh): ByItself => {
+  const matched = accountsMatched(file.text, accountsHere(h))
+  if (!matched) return { kind: "notOurs" }
+  const taken = Result.getOrUndefined(Result.flatMap(importFile(h, file, today, fresh), (i) => Result.map(after(h, i.command), (household) => ({ ...i, household }))))
+  if (!taken) return { kind: "alreadyHere" }
+  const { household, record, unknown } = taken, isSame = h.ledger.accounts.length === household.ledger.accounts.length && h.ledger.accounts.every((a, i) => a.id === household.ledger.accounts[i]!.id)
+  const isNews = record.added > 0 || h.ledger.accounts.some((a, i) => a.known !== household.ledger.accounts[i]!.known)
+  return isSame && isNews && unknown.length === 0 && (record.accountIDs ?? []).every((id) => matched.has(id)) ? { kind: "imported", ...taken } : { kind: "alreadyHere" }
 }
 
 /** Brings in the files that waited for an account, now that the person said which it is. Undone together. */
