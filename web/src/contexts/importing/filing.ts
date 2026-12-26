@@ -1,6 +1,6 @@
 import type { CategoryId, PartId, RowId } from "../../shared-kernel/index.ts"
 import { isImported, type RegisterRow } from "../ledger/index.ts"
-import { filesPayees, hasSameText, type PayeeRule, plain, ruleFits, shortestText } from "./payee-rule.ts"
+import { filesPayees, hasSameText, namingOf, type PayeeRule, plain, ruleFits, shortestText } from "./payee-rule.ts"
 
 /* Filing what waits by the rules, and the rules that come of filing: picking a category for a payee makes one, and so does a new name. */
 
@@ -46,7 +46,7 @@ export interface Taught {
 export interface Learned {
   /** New ones, to go last, so none comes before one the person made. */
   readonly made: ReadonlyArray<PayeeRule>
-  /** Ones that only named a payee and now file it too. */
+  /** Ones that fit already but filed nothing, and now do. */
   readonly changed: ReadonlyArray<PayeeRule>
 }
 
@@ -63,9 +63,9 @@ export const learned = (rules: ReadonlyArray<PayeeRule>, taught: ReadonlyArray<T
     if (known.some((r) => filesPayees(r) && ruleFits(r, words, row.account))) return so
     const same = known.find((r) => hasSameText(r, { contains: [text], whole: true }))
     if (!same) return { ...so, made: [...so.made, { id: newId() as PartId, contains: [text], isTransfer: false, categoryID: category, whole: true }] }
-    // One that names this payee does both. Not when a rule that files has its words in that text, spaced some other way: it would lose them.
+    // One that names this payee does both, and one with nothing chosen yet gets its category. Not when a rule that files has its words in that text, spaced some other way: it would lose them.
     const isTaken = known.some((r) => filesPayees(r) && r.contains.some((t) => text.includes(plain(t))))
-    return same.renameTo === undefined || filesPayees(same) || isTaken ? so : { ...so, changed: [...so.changed, { ...same, categoryID: category }] }
+    return isTaken ? so : { ...so, changed: [...so.changed, { ...same, categoryID: category }] }
   }, { made: [], changed: [] })
 
 /**
@@ -107,14 +107,14 @@ export interface NameRule {
 export const nameRule = (rules: ReadonlyArray<PayeeRule>, rows: ReadonlyArray<RegisterRow>, s: SuggestedName): NameRule | undefined => {
   const renamed = rows.find((r) => r.row === s.row)
   if (renamed?.payee !== s.name) return undefined
-  const first = rules.find((r) => ruleFits(r, s.words, renamed.account)), same = rules.filter((r) => hasSameText(r, wholeOf(s)))
-  if (first?.renameTo !== undefined || same.length > 1 || (same[0] && same[0] !== first)) return undefined
+  const same = rules.filter((r) => hasSameText(r, wholeOf(s)))
+  if (namingOf(rules, s.words, renamed.account) || same.length > 1 || (same[0] && !ruleFits(same[0], s.words, renamed.account))) return undefined
   const [on] = same
   const others = rows.filter((r) => {
     if (r.row === s.row || !isImported(r.posting) || r.payee === s.name) return false
     const words = bankWords(rules, r)
     if (words === undefined || plain(words) !== plain(s.words)) return false
-    return on === undefined || rules.find((x) => ruleFits(x, words, r.account)) === on
+    return on === undefined || ruleFits(on, words, r.account)
   })
   return { on, others: others.toSorted((a, b) => b.day - a.day) }
 }
