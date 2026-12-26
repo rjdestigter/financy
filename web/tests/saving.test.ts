@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "@effect/vitest"
@@ -72,8 +72,49 @@ describe("saving", () => {
     const before = new Map(files)
     return using(files)((r) => Effect.gen(function*() {
       expect(yield* r.open).toEqual(nth(0))
-      expect(yield* refusalOf(r.save(nth(1)))).toBe(notSaved)
+      expect(yield* refusalOf(r.save(nth(1)))).toContain("Not saved: Financy can't read the backup")
       expect(files).toEqual(before)
+    }))
+  })
+  it.effect("DM-21: nor is one that was put there after the file was opened", () => {
+    const files = new Map([[main, writeHousehold(nth(0))]])
+    return using(files)((r) => Effect.gen(function*() {
+      yield* r.open
+      files.set(backup, `{"version": 99}`)
+      expect(yield* refusalOf(r.save(nth(1)))).toContain("Not saved: Financy can't read the backup")
+      expect([files.get(main), files.get(backup)]).toEqual([writeHousehold(nth(0)), `{"version": 99}`])
+    }))
+  })
+  it.effect("a file that was put right can be opened again, and saved", () => {
+    const files = new Map([[main, "{ damaged"]])
+    return using(files)((r) => Effect.gen(function*() {
+      yield* refusalOf(r.open)
+      files.set(main, writeHousehold(nth(0)))
+      expect(yield* r.open).toEqual(nth(0))
+      yield* r.save(nth(1))
+      expect(files.get(main)).toBe(writeHousehold(nth(1)))
+    }))
+  })
+  it.effect("a save that fails halfway leaves the file and its backup as they were", () => {
+    const files = new Map([[main, writeHousehold(nth(1))], [backup, writeHousehold(nth(0))]])
+    const before = new Map(files)
+    const full = { ...memoryFolder(files), replace: async () => { throw new Error("disk full") } }
+    return Effect.gen(function*() {
+      const r = yield* HouseholdRepository
+      yield* r.open
+      expect(yield* refusalOf(r.save(nth(2)))).toContain("disk full")
+      expect(files).toEqual(before)
+    }).pipe(Effect.provide(fileRepository.pipe(Layer.provide(Folder.from(full)))))
+  })
+  it.effect("a file from an older app is kept as it was, once, and copies can be read back", () => {
+    const files = new Map([[main, everyShapeText]])
+    return using(files)((r) => Effect.gen(function*() {
+      yield* at("2026-12-07T19:42:10")
+      yield* r.open
+      for (const n of [1, 2, 3]) yield* r.save(nth(n))
+      expect(yield* r.copies).toEqual(["household (original 2026-12-07 19.42).json"])
+      expect(yield* r.readCopy("household (original 2026-12-07 19.42).json")).toBe(everyShapeText)
+      expect(yield* r.readCopy(main)).toBeUndefined()
     }))
   })
   it.effect("DM-24: a save that only notes what an assistant looked at keeps the backup", () => {
@@ -97,7 +138,7 @@ describe("saving", () => {
       expect(yield* r.changedElsewhere).toBe(true)
       for (const n of [2, 3, 4]) {
         const copy = `household (copy 2026-12-07 19.42) ${n}.json`
-        expect(yield* refusalOf(r.save(nth(n)))).toContain(`kept in a copy in the same folder: ${copy}.`)
+        expect(yield* refusalOf(r.save(nth(n)))).toContain(`kept in a copy: ${copy}.`)
         expect(files.get(copy)).toBe(writeHousehold(nth(n)))
       }
       expect([files.get(main), files.get(taken), files.has(backup)]).toEqual([theirs, "mine", false])
@@ -134,11 +175,17 @@ describe("a folder on disk", () => {
     expect(await folder.create("a.json", "one")).toBe(true)
     expect(await folder.create("a.json", "two")).toBe(false)
     expect(await folder.read("a.json")).toBe("one")
-    await folder.replace("a.json", "é 😀")
+    await folder.replace([{ name: "a.json", text: "é 😀" }])
     expect(await readFile(join(path, "a.json"), "utf8")).toBe("é 😀")
     expect((await stat(path)).mode & 0o777).toBe(0o700)
     expect((await stat(join(path, "a.json"))).mode & 0o777).toBe(0o600)
     expect(await readdir(path)).toEqual(["a.json"])
+    expect(await folder.list()).toEqual(["a.json"])
+    // A name that's a folder can't be replaced, so the file before it gets its old text back.
+    await mkdir(join(path, "b.json", "in"), { recursive: true })
+    await expect(folder.replace([{ name: "a.json", text: "new" }, { name: "c.json", text: "new" }, { name: "b.json", text: "new" }])).rejects.toThrow()
+    expect(await folder.read("a.json")).toBe("é 😀")
+    expect((await readdir(path)).toSorted()).toEqual(["a.json", "b.json"])
     await writeFile(join(path, "bad.json"), Uint8Array.of(0x7b, 0xff))
     await expect(folder.read("bad.json")).rejects.toThrow()
   })

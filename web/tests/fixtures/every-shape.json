@@ -787,7 +787,7 @@
       "isTransfer": true,
       "memo": "",
       "needsReview": false,
-      "pairID": "0000000F-0000-4000-8000-000000000004",
+      "pairID": "00000002-0000-4000-8000-000000000001",
       "payee": "Transfer to Savings",
       "recordedAt": 818300000
     },
@@ -799,7 +799,7 @@
       "isTransfer": true,
       "memo": "",
       "needsReview": false,
-      "pairID": "0000000F-0000-4000-8000-000000000003",
+      "pairID": "00000002-0000-4000-8000-000000000001",
       "payee": "Transfer from Chequing",
       "recordedAt": 818300000
     }

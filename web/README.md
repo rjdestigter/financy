@@ -16,7 +16,8 @@ npm run e2e                                 # builds both, then drives a browser
 ```
 
 Open it on another day with `?today=2026-12-07`. For Electron, `FINANCY_TODAY=2026-12-07` does the same, and
-`FINANCY_FOLDER=/tmp/somewhere` keeps a test copy's household away from yours.
+`FINANCY_FOLDER=/tmp/somewhere` keeps a test copy's household away from yours. A deployed page and an installed app have
+neither.
 
 ## Your file
 
@@ -24,7 +25,11 @@ Opening a Mac app's `finances.json` only reads it. The household is then kept, a
 storage or in the desktop app's folder. **The Mac and Android apps can't open a version 6 file.** Changes made there after
 that don't come across by themselves. A browser can clear a site's storage, so use **Export a copy…** to keep one.
 
-A file from before version 5 is refused: open it once in the latest Mac app first.
+**Kept copies…**, in the menu, has what Financy put aside: the household as it was when its file changed in another tab, or
+before another one was opened.
+
+A file from before version 5 is refused: open it once in the latest Mac app first. So is one with a retirement plan where an
+item still has the old "stops at retirement" mark. The Mac app takes that mark away when it next saves, after any change.
 
 ## How it's made
 

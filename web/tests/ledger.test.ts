@@ -55,7 +55,7 @@ describe("the ledger", () => {
     const ledger = run(
       open(chequing),
       purchase(chequing.id, -5_000, d("2026-12-05")),
-      { kind: "setKnownBalance", account: chequing.id, known: { amount: 90_000 as Cents, day: d("2026-12-07"), setAt: at(50) }, adjustment: id<EntryId>() },
+      { kind: "setKnownBalance", account: chequing.id, known: { amount: 90_000 as Cents, day: d("2026-12-07"), setAt: at(50) }, adjustment: id<EntryId>(), today: d("2026-12-07") },
       purchase(chequing.id, -1_000, d("2026-12-09"))
     )
     expect(balanceOn(ledger, chequing.id, d("2026-12-06"))).toBe(95_000)
@@ -84,6 +84,13 @@ describe("the ledger", () => {
     expect(refusal(ledger, withPostings([{ to: "unfiled", amount: 0 as Cents }]))).toBe("noAccount")
     expect(refusal(ledger, withPostings([row(a.id, -100), row(a.id, 100)]))).toBe("sameAccount")
     expect(refusal(run(open(a), good), good)).toBe("alreadyThere")
+    // The same rows under another entry, and an id that's taken for the adjustment.
+    expect(refusal(run(open(a), good), { ...good, entry: { ...good.entry, id: id<EntryId>() } })).toBe("alreadyThere")
+    expect(refusal(ledger, { ...good, adjustments: [ledger.entries[0]!.id] })).toBe("alreadyThere")
+    const known = (day: string): LedgerCommand => ({
+      kind: "setKnownBalance", account: a.id, known: { amount: 1 as Cents, day: d(day) }, adjustment: id<EntryId>(), today: d("2026-12-05")
+    })
+    expect([refusal(ledger, known("2026-12-05")), refusal(ledger, known("2026-12-06"))]).toEqual([undefined, "notYet"])
   })
 
   it("whatever is typed in or set, in any order, every balance is what the known-balance rule gives and nothing is made or lost", () => {
@@ -105,7 +112,7 @@ describe("the ledger", () => {
             rows.push({ day, amount: s.amount, ...(s.typed ? { recordedAt: at(now) } : {}) })
           } else {
             known = { amount: Money.cents(s.amount), day, setAt: at(now) }
-            ledger = Result.getOrThrow(handle(ledger, { kind: "setKnownBalance", account: a.id, known, adjustment: id<EntryId>() }))
+            ledger = Result.getOrThrow(handle(ledger, { kind: "setKnownBalance", account: a.id, known, adjustment: id<EntryId>(), today: day }))
           }
           for (let on = known.day; on <= start + 62; on = Days.addDays(on, 1)) {
             const expected = rows.filter((r) => r.day <= on && countsSinceKnown(known, r)).reduce((t, r) => t + r.amount, known.amount as number)

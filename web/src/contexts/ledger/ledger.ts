@@ -9,14 +9,48 @@ import {
   type RecordedEntry
 } from "./entry.ts"
 
-/** The ledger: the household's accounts, the categories money comes from and goes to, and every entry between them. */
-export const Ledger = Schema.Struct({
+/** The first thing that comes twice, if any. */
+const repeated = (ids: ReadonlyArray<string>): string | undefined => {
+  const seen = new Set<string>()
+  return ids.find((id) => seen.size === seen.add(id).size)
+}
+
+/**
+ * What's wrong with a ledger as a whole, in words, or undefined when it's sound. Every balance rests on this, so a file
+ * is held to it as much as a command is. A row can name an account that isn't there any more: it counts nowhere.
+ */
+export const unsound = ({ accounts, categories, entries }: LedgerParts): string | undefined => {
+  const opened = entries.flatMap((e) => (e.kind === "opening" ? [e.account] : []))
+  const known = new Set(accounts.map((a) => a.id))
+  return repeated(accounts.map((a) => a.id)) !== undefined ? "two accounts have the same id"
+    : repeated(categories.map((c) => c.id)) !== undefined ? "two categories have the same id"
+    : repeated(entries.map((e) => e.id)) !== undefined ? "two entries have the same id"
+    : repeated(entries.flatMap((e) => (e.kind === "recorded" ? accountPostings(e).map((p) => p.row) : []))) !== undefined
+    ? "two rows have the same id"
+    : repeated(opened) !== undefined ? "an account has two openings"
+    : opened.length !== known.size || opened.some((a) => !known.has(a)) ? "an account has no opening, or an opening has no account"
+    : entries.some((e) => e.kind === "adjustment" && !known.has(e.account)) ? "an adjustment has no account"
+    : entries.some((e) => e.kind === "recorded" && accountPostings(e).length === 0) ? "an entry is in no account"
+    : undefined
+}
+
+const parts = {
   /** In the order shown. */
   accounts: Schema.Array(Account),
   /** In the order shown, among siblings. */
   categories: Schema.Array(Category),
   entries: Schema.Array(Entry)
-})
+}
+interface LedgerParts {
+  readonly accounts: ReadonlyArray<Account>
+  readonly categories: ReadonlyArray<Category>
+  readonly entries: ReadonlyArray<Entry>
+}
+
+/** The ledger: the household's accounts, the categories money comes from and goes to, and every entry between them. */
+export const Ledger = Schema.Struct(parts).check(
+  Schema.makeFilter((l: LedgerParts) => unsound(l) ?? true)
+)
 export type Ledger = typeof Ledger.Type
 
 export const emptyLedger: Ledger = { accounts: [], categories: [], entries: [] }
@@ -66,7 +100,7 @@ export const countsSinceKnown = (
 export type LedgerCommand =
   | { readonly kind: "openAccount"; readonly account: Account; readonly entry: EntryId }
   | { readonly kind: "recordEntry"; readonly entry: RecordedEntry; readonly adjustments: ReadonlyArray<EntryId> }
-  | { readonly kind: "setKnownBalance"; readonly account: AccountId; readonly known: KnownBalance; readonly adjustment: EntryId }
+  | { readonly kind: "setKnownBalance"; readonly account: AccountId; readonly known: KnownBalance; readonly adjustment: EntryId; readonly today: Day }
 
 /** What happened, in the ledger's words. */
 export type LedgerEvent =
@@ -81,7 +115,7 @@ export type LedgerEvent =
 
 export class LedgerRefusal extends Schema.TaggedError<LedgerRefusal>()("LedgerRefusal", {
   reason: Schema.Literals([
-    "unbalanced", "noAccount", "unknownAccount", "unknownCategory", "alreadyThere", "missingId", "sameAccount"
+    "unbalanced", "noAccount", "unknownAccount", "unknownCategory", "alreadyThere", "missingId", "sameAccount", "notYet"
   ]),
   message: Schema.String
 }) {}
@@ -155,6 +189,13 @@ const decideRecordEntry = (
   if (entry.postings.some((p) => p.to === "category" && !categories.has(p.category))) {
     return refuse("unknownCategory", "That category isn't there any more.")
   }
+  const rowIds = rows.map((r) => r.row)
+  if (repeated([...rowIds, ...ledger.entries.flatMap((e) => (e.kind === "recorded" ? accountPostings(e).map((p) => p.row) : []))])) {
+    return refuse("alreadyThere", "That's already recorded.")
+  }
+  if (repeated([entry.id, ...adjustments, ...ledger.entries.map((e) => e.id)])) {
+    return refuse("alreadyThere", "The id for an adjustment is taken.")
+  }
   if (adjustments.length < rows.length) return refuse("missingId", "Each account in the entry needs an id for its adjustment.")
   return Result.succeed([
     { kind: "entryRecorded", entry },
@@ -164,9 +205,11 @@ const decideRecordEntry = (
 
 const decideSetKnownBalance = (
   ledger: Ledger,
-  { account, adjustment, known }: Extract<LedgerCommand, { kind: "setKnownBalance" }>
+  { account, adjustment, known, today }: Extract<LedgerCommand, { kind: "setKnownBalance" }>
 ): Decision => {
   if (!findAccount(ledger, account)) return refuse("unknownAccount", "That account isn't there any more.")
+  if (known.day > today) return refuse("notYet", "Pick today or an earlier day: a balance is one the account has had.")
+  if (ledger.entries.some((e) => e.id === adjustment)) return refuse("alreadyThere", "The id for an adjustment is taken.")
   const opening = openingOf(ledger, account)
   const settled: ReadonlyArray<LedgerEvent> = [
     { kind: "balanceKnown", account, known },
@@ -191,8 +234,8 @@ export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
     })
   )
 
-/** The ledger after one event. */
-export const evolve = (ledger: Ledger, event: LedgerEvent): Ledger =>
+/** The ledger after one event. Only for events a command came to: it doesn't ask whether they're allowed. */
+const evolve = (ledger: Ledger, event: LedgerEvent): Ledger =>
   Match.value(event).pipe(
     Match.discriminatorsExhaustive("kind")({
       accountOpened: (e): Ledger => ({

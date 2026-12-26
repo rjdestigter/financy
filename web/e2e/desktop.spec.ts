@@ -35,6 +35,30 @@ test("the desktop app keeps the household in a file, saves on closing, and refus
   expect(refused).toContain("isn't one of the household's files")
   await second.app.close()
 
+  // A backup it can't read stops the save, so closing asks. The answer is given for the person here.
+  const backup = join(folder, "household", "household.backup.json")
+  await writeFile(backup, `{"version": 99}`)
+  const unsaved = await start(folder)
+  await unsaved.page.getByRole("button", { name: "Update balance…" }).click()
+  await unsaved.page.getByRole("textbox").fill("1,000.00")
+  await unsaved.page.getByRole("button", { name: "Save" }).click()
+  await expect(unsaved.page.getByRole("status")).toContainText("Not saved")
+  const answers = async (response: number) =>
+    unsaved.app.evaluate(({ dialog }, response) => {
+      const asked = globalThis as { times?: number }
+      dialog.showMessageBox = async () => {
+        asked.times = (asked.times ?? 0) + 1
+        return { response, checkboxChecked: false }
+      }
+    }, response)
+  await answers(0)
+  await unsaved.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close())
+  await expect.poll(() => unsaved.app.evaluate(() => (globalThis as { times?: number }).times)).toBe(1)
+  await expect(unsaved.page.getByRole("option", { name: "Everyday Chequing" })).toContainText("$1,000.00")
+  await answers(1)
+  await unsaved.app.close()
+  expect(await readFile(backup, "utf8")).toBe(`{"version": 99}`)
+
   await writeFile(file, "{ damaged")
   const third = await start(folder)
   await expect(third.page.getByRole("alert")).toContainText("Financy couldn't read this data file.")

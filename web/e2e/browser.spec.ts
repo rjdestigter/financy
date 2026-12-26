@@ -82,6 +82,21 @@ test("an exported copy opens again with the same balances", async ({ page }) => 
   await page.getByLabel("Financy file").setInputFiles({ name: "copy.json", mimeType: "application/json", buffer: Buffer.from(text) })
   await expect(page.getByText("Opened another household")).toBeVisible()
   await expect(account(page, "Everyday Chequing")).toContainText("$3,184.52")
+
+  // The one that was open before is kept, and can be had as a file.
+  await page.getByRole("button", { name: "Household" }).click()
+  await page.getByRole("menuitem", { name: "Kept copies…" }).click()
+  const [kept] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /^Download household/ }).click()])
+  expect(kept.suggestedFilename()).toMatch(/^household \(before opening another .*\)\.json$/)
+  expect(await readFile(await kept.path(), "utf8")).toBe(text)
+})
+
+test("a balance can't be dated ahead of today", async ({ page }) => {
+  await openDemo(page)
+  await page.getByRole("button", { name: "Update balance…" }).click()
+  await page.getByRole("spinbutton", { name: /year/ }).fill("2027")
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByText("Pick today or an earlier day.")).toBeVisible()
 })
 
 test("the app asks nothing of the network", async ({ page }) => {

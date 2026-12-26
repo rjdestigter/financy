@@ -32,12 +32,13 @@ const transaction = (r: RegisterRow, pairs: ReadonlyMap<string, string>): Transa
   })
 }
 
-/** `linked`: the ids the original file linked, since the ledger joins more sides than that. */
-export const asVersion5 = (h: Household, linked: ReadonlySet<string>): File5 => {
+/** `linked`: the link each row had in the original file, since the ledger joins more sides than that. */
+export const asVersion5 = (h: Household, linked: ReadonlyMap<string, string>): File5 => {
   const rows = register(h.ledger)
   const pairs = new Map(
     [...Map.groupBy(rows, (r) => r.entry).values()].flatMap(([a, b]): Array<[string, string]> =>
-      a && b && linked.has(a.row) ? [[a.row, b.row], [b.row, a.row]] : [])
+      // Only a pair that's one entry now says its link back.
+      a && b && linked.has(a.row) ? [[a.row, linked.get(a.row)!], [b.row, linked.get(a.row)!]] : [])
   )
   const top = (id: string) => {
     let c = h.ledger.categories.find((x) => x.id === id)

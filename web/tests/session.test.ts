@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createActor } from "xstate"
 import { ChangedElsewhere, FileNewer, StoreFailed } from "../src/application/refusals.ts"
-import { canUndo, type SessionEvent, sessionMachine, type SessionPorts } from "../src/application/session.ts"
+import { canUndo, finishSaving, hasUnsaved, type SessionEvent, sessionMachine, type SessionPorts } from "../src/application/session.ts"
 import type { Household } from "../src/contexts/household/index.ts"
 import { type Cents, Days, type EntryId } from "../src/shared-kernel/index.ts"
 import { demo } from "./support/fixtures.ts"
@@ -15,6 +15,7 @@ const setBalance = (amount: number): SessionEvent => ({
     domain: "ledger",
     command: {
       kind: "setKnownBalance", account: chequing.id, adjustment: crypto.randomUUID().toUpperCase() as EntryId,
+      today: Days.fromIso("2026-12-08")!,
       known: { amount: amount as Cents, day: Days.fromIso("2026-12-08")! }
     }
   }
@@ -91,7 +92,7 @@ describe("a session", () => {
     expect(now().context.undo).toBeUndefined()
     expect(now().context.notice).toEqual({
       kind: "news",
-      text: "This file was changed somewhere else, so Financy opened those changes. What you just did here is kept in a copy in the same folder: household (copy 2026-12-07 19.42).json."
+      text: "This file was changed somewhere else, so Financy opened those changes. What you just did here is kept in a copy: household (copy 2026-12-07 19.42).json. It's under Kept copies, in the menu at the top right."
     })
   })
   it("a save that fails keeps what's shown, says so, and can be tried again", async () => {
@@ -126,5 +127,61 @@ describe("a session", () => {
     actor.send({ type: "adopt", household: { ...household, preferences: { ...household.preferences, lookAheadDays: 9 } } })
     await vi.advanceTimersByTimeAsync(0)
     expect(canUndo(now().context)).toBe(true)
+  })
+  it("a change made while a save finds the file changed elsewhere is kept in a copy too", async () => {
+    const kept: Array<number | undefined> = []
+    const { actor, now } = await start({
+      save: async (h) => {
+        await new Promise((r) => setTimeout(r, 1000))
+        kept.push(knownIn(h))
+        throw new ChangedElsewhere({ copy: `copy ${kept.length}` })
+      }
+    })
+    actor.send(setBalance(1))
+    await vi.advanceTimersByTimeAsync(500)
+    actor.send(setBalance(2))
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(kept).toEqual([1, 2])
+    expect(now().context.notice?.text).toContain("copy 2")
+    expect(now().context.household).toBe(household)
+  })
+  it("a file picked while it's looking for changes is still opened", async () => {
+    const { actor, now } = await start({ changedElsewhere: () => new Promise((r) => setTimeout(() => r(false), 1000)) })
+    actor.send({ type: "look" })
+    const other = { ...household, preferences: { ...household.preferences, lookAheadDays: 9 } }
+    actor.send({ type: "adopt", household: other })
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(now().context.household).toBe(other)
+  })
+  it("what can't be done while a file is being opened is said, not dropped", async () => {
+    const { actor, now } = await start({ putInPlace: () => new Promise((r) => setTimeout(() => r(undefined), 1000)) })
+    actor.send({ type: "adopt", household })
+    actor.send(setBalance(1))
+    expect(now().context.notice?.kind).toBe("problem")
+  })
+  it("closing waits for the saves under way, and says when one didn't work", async () => {
+    const saved: Array<number | undefined> = []
+    let full = false
+    const { actor, now } = await start({
+      save: async (h) => {
+        await new Promise((r) => setTimeout(r, 1000))
+        if (full) throw new StoreFailed({ detail: "disk full" })
+        saved.push(knownIn(h))
+      }
+    })
+    actor.send(setBalance(1))
+    await vi.advanceTimersByTimeAsync(500)
+    const closing = finishSaving(actor)
+    // Something else happens meanwhile, which used to set off an endless round of asking.
+    actor.send(setBalance(2))
+    actor.send({ type: "putNoticeAway" })
+    await vi.advanceTimersByTimeAsync(5000)
+    expect([await closing, saved, hasUnsaved(now())]).toEqual([true, [1, 2], false])
+
+    full = true
+    actor.send(setBalance(3))
+    const again = finishSaving(actor)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect([await again, hasUnsaved(now())]).toEqual([false, true])
   })
 })

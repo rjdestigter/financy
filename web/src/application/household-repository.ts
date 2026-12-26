@@ -1,6 +1,6 @@
 import { Context, type Effect } from "effect"
 import type { Household } from "../contexts/household/index.ts"
-import type { OpenRefusal, SaveRefusal } from "./refusals.ts"
+import type { OpenRefusal, SaveRefusal, StoreFailed } from "./refusals.ts"
 
 export interface HouseholdRepositoryShape {
   /** The household kept here, or undefined when there's none yet. */
@@ -9,6 +9,10 @@ export interface HouseholdRepositoryShape {
   readonly save: (household: Household) => Effect.Effect<void, SaveRefusal>
   /** Saves another household in this one's place. The one that was here stays, in a copy under the name it gives. */
   readonly putInPlace: (household: Household) => Effect.Effect<string | undefined, SaveRefusal>
+  /** The names of the copies kept, newest first. */
+  readonly copies: Effect.Effect<ReadonlyArray<string>, StoreFailed>
+  /** What a copy holds, or undefined when it isn't there. */
+  readonly readCopy: (name: string) => Effect.Effect<string | undefined, StoreFailed>
   /** Whether something else changed the file since it was last read or written here. */
   readonly changedElsewhere: Effect.Effect<boolean>
 }

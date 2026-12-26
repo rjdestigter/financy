@@ -16,6 +16,25 @@ const marksOf = (locale: string | undefined): Marks => {
   }
 }
 
+/** The sizes of the groups between thousands marks, from the right: the last, then every one before it. */
+const groupSizes = (locale: string | undefined): readonly [last: number, others: number] => {
+  const groups = new Intl.NumberFormat(locale).formatToParts(1_234_567_890_123).filter((p) => p.type === "integer").map((p) => p.value.length)
+  const last = groups.at(-1) ?? 3
+  return [last, groups.at(-2) ?? last]
+}
+
+/** Takes thousands marks out, or gives undefined when they aren't between thousands: "12,34" may be meant as 12.34. */
+const withoutGroups = (whole: string, isMark: (c: string) => boolean, locale: string | undefined): string | undefined => {
+  const groups = [...whole].reduce<ReadonlyArray<string>>((so, c) =>
+    isMark(c) ? [...so, ""] : [...so.slice(0, -1), (so.at(-1) ?? "") + c], [""])
+  if (groups.length === 1) return whole
+  const [last, others] = groupSizes(locale)
+  const first = [...(groups[0] ?? "")].length
+  const areThousands = first >= 1 && first <= others && groups.slice(1, -1).every((g) => [...g].length === others)
+    && [...(groups.at(-1) ?? "")].length === last
+  return areThousands ? groups.join("") : undefined
+}
+
 /** "٤٥" as "45": some languages write their own digits. Undefined when there's anything but digits. */
 const digits = (s: string): string | undefined => {
   let out = ""
@@ -42,10 +61,9 @@ export const readNumber = (
   const marks = new Set(!thousands ? [point, ".", ","] : grouping === "." ? [point] : [point, "."])
   // Some languages write invisible marks beside a minus sign.
   let t = typed.replace(/[\p{Cf}$%]/gu, "").trim()
-  if (thousands && grouping !== undefined && !marks.has(grouping)) {
-    // French writes a non-breaking space between thousands, and a keyboard types an ordinary one: either will do.
-    t = /\s/.test(grouping) ? t.replace(/\s/g, "") : t.replaceAll(grouping, "")
-  }
+  // French writes a non-breaking space between thousands, and a keyboard types an ordinary one: either will do.
+  const isGrouping = (c: string): boolean =>
+    thousands && grouping !== undefined && !marks.has(grouping) && (/\s/.test(grouping) ? /\s/.test(c) : c === grouping)
   let negative = false
   if (/^\(.*\)$/.test(t)) {
     negative = true
@@ -60,7 +78,8 @@ export const readNumber = (
   const chars = [...t]
   const at = chars.findLastIndex((c) => marks.has(c))
   if (at >= 0 && chars.slice(0, at).some((c) => (thousands ? c === chars[at] : marks.has(c)))) return undefined
-  const whole = digits((at < 0 ? chars : chars.slice(0, at)).filter((c) => !marks.has(c)).join(""))
+  const grouped = withoutGroups((at < 0 ? chars : chars.slice(0, at)).join(""), (c) => marks.has(c) || isGrouping(c), locale)
+  const whole = grouped === undefined ? undefined : digits(grouped)
   const fraction = digits(at < 0 ? "" : chars.slice(at + 1).join(""))
   if (whole === undefined || fraction === undefined || whole + fraction === "") return undefined
   const value = Number(`${whole || "0"}.${fraction || "0"}`)

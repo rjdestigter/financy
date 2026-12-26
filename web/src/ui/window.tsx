@@ -6,6 +6,7 @@ import type { Household } from "../contexts/household/index.ts"
 import { type AccountId, Days } from "../shared-kernel/index.ts"
 import { AccountScreen } from "./account-screen.tsx"
 import { Check, Close, More, Warning } from "./icons.tsx"
+import { download, KeptCopies } from "./kept-copies.tsx"
 import { useOpenFile } from "./open-file.ts"
 import { type Session, type SessionSnapshot, useServices } from "./services.ts"
 import { Sidebar } from "./sidebar.tsx"
@@ -47,14 +48,9 @@ const HouseholdMenu = ({ household, session, state }: {
   const { today, writeFile } = useServices()
   const openFile = useOpenFile(session)
   const picker = useRef<HTMLInputElement>(null)
+  const [showsCopies, setShowsCopies] = useState(false)
 
-  const exportCopy = () => {
-    const url = URL.createObjectURL(writeFile(household))
-    const a = Object.assign(document.createElement("a"), { href: url, download: `Financy ${Days.toIso(today())}.json` })
-    a.click()
-    // The download has its own hold on the file by the next turn.
-    setTimeout(() => URL.revokeObjectURL(url), 1_000)
-  }
+  const exportCopy = () => download(writeFile(household), `Financy ${Days.toIso(today())}.json`)
 
   return (
     <>
@@ -71,9 +67,11 @@ const HouseholdMenu = ({ household, session, state }: {
           <Menu disabledKeys={state.matches({ ready: "saved" }) ? [] : ["open"]}>
             <MenuItem id="open" onAction={() => picker.current?.click()}>Open another file…</MenuItem>
             <MenuItem id="export" onAction={exportCopy}>Export a copy…</MenuItem>
+            <MenuItem id="copies" onAction={() => setShowsCopies(true)}>Kept copies…</MenuItem>
           </Menu>
         </Popover>
       </MenuTrigger>
+      {showsCopies && <KeptCopies onClose={() => setShowsCopies(false)} />}
     </>
   )
 }

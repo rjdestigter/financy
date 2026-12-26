@@ -16,20 +16,20 @@ const leavingFirst = (a: Transaction5, b: Transaction5): Move => (a.amount < 0 ?
 
 /**
  * The transfers whose two sides are both in the file. A version 5 file has a transaction for each side and only links the
- * typed-in ones, so imported sides are joined by amount and day, and only when each is the other's one possible match. A
- * guess that could be wrong isn't made: those sides stay apart, in transit, and no balance depends on it.
+ * typed-in ones, by giving both the same `pairID`. Imported sides are joined by amount and day, and only when each is the
+ * other's one possible match. A guess that could be wrong isn't made: those sides stay apart, in transit, and no balance
+ * depends on it.
  */
 export const findMoves = (transactions: ReadonlyArray<Transaction5>, accounts: ReadonlySet<AccountId>): ReadonlyArray<Move> => {
   const sides = transactions.filter((t) => canBeASide(t) && accounts.has(t.accountID))
-  const byId = new Map(sides.map((t) => [t.id, t]))
+  const pairs = [...Map.groupBy(transactions.filter((t) => t.pairID !== undefined), (t) => t.pairID).values()]
+    .filter((pair) => pair.length === 2)
+  const paired = new Set<RowId>(pairs.flat().map((t) => t.id))
+  const linked = pairs.flatMap(([a, b]): ReadonlyArray<Move> =>
+    a && b && sides.includes(a) && sides.includes(b) && areTwoSides(a, b) ? [leavingFirst(a, b)] : [])
 
-  const linked = sides.flatMap((t): ReadonlyArray<Move> => {
-    const other = t.pairID && byId.get(t.pairID)
-    return other && other.pairID === t.id && t.amount < 0 && areTwoSides(t, other) ? [leavingFirst(t, other)] : []
-  })
-
-  const taken = new Set<RowId>(linked.flat().map((t) => t.id))
-  const loose = sides.filter((t) => t.pairID === undefined && !taken.has(t.id))
+  // One whose other side was deleted since can still be a match for an imported one.
+  const loose = sides.filter((t) => !paired.has(t.id))
   const byAmountAndDay = Map.groupBy(loose, (t) => `${t.amount}@${t.date}`)
   const candidates = (t: Transaction5): ReadonlyArray<Transaction5> =>
     Array.from({ length: 2 * clearingWindow + 1 }, (_, i): Day => Days.addDays(t.date, i - clearingWindow))

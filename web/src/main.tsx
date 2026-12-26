@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client"
 import { createActor } from "xstate"
 import { HouseholdRepository } from "./application/household-repository.ts"
 import { FileUnreadable } from "./application/refusals.ts"
-import { sessionMachine } from "./application/session.ts"
+import { finishSaving, hasUnsaved, sessionMachine } from "./application/session.ts"
 import type { Household } from "./contexts/household/index.ts"
 import { browserFolder } from "./infrastructure/household-file/browser-folder.ts"
 import { read, writeHousehold } from "./infrastructure/household-file/codec.ts"
@@ -33,26 +33,21 @@ const session = createActor(sessionMachine, {
   }
 }).start()
 
-/** The desktop app waits for this before it closes the window. */
-desktop?.beforeClosing(() =>
-  new Promise((resolve) => {
-    session.send({ type: "saveNow" })
-    const isDone = () => {
-      const s = session.getSnapshot()
-      return !s.matches({ ready: "waiting" }) && !s.matches({ ready: "saving" })
-    }
-    if (isDone()) return resolve()
-    const watching = session.subscribe(() => {
-      session.send({ type: "saveNow" })
-      if (!isDone()) return
-      watching.unsubscribe()
-      resolve()
-    })
-  })
-)
+/** The desktop app waits for this before it closes the window, and asks first when something couldn't be saved. */
+desktop?.beforeClosing(() => finishSaving(session))
 
-/** Checks and pictures open the app on a chosen day with `?today=2026-12-07`. */
-const chosenDay = Days.fromIso(new URLSearchParams(location.search).get("today") ?? "")
+// A browser won't wait for a save, so it asks. By the time that's answered, the save is done.
+if (!desktop) {
+  addEventListener("beforeunload", (e) => {
+    if (!hasUnsaved(session.getSnapshot())) return
+    session.send({ type: "saveNow" })
+    e.preventDefault()
+  })
+}
+
+/** Checks and pictures open the app on a chosen day with `?today=2026-12-07`, on this computer only. */
+const isLocal = location.protocol === "app:" || ["localhost", "127.0.0.1"].includes(location.hostname)
+const chosenDay = isLocal ? Days.fromIso(new URLSearchParams(location.search).get("today") ?? "") : undefined
 
 const services: Services = {
   today: () => {
@@ -70,6 +65,11 @@ const services: Services = {
     }
   },
   writeFile: (household) => new Blob([writeHousehold(household)], { type: "application/json" }),
+  copies: () => using((r) => r.copies),
+  readCopy: async (name) => {
+    const text = await using((r) => r.readCopy(name))
+    return text === undefined ? undefined : new Blob([text], { type: "application/json" })
+  },
   sample: async () => Result.getOrThrow(read((await import("./sample/household.json?raw")).default)).household,
   keptIn: desktop ? "in Financy's own folder on this computer" : "in this browser, on this computer"
 }
