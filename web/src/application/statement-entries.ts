@@ -4,7 +4,7 @@ import { type Household, paidByJobs, schedulingFacts } from "../contexts/househo
 import { byRules, type FileRow, typedInPairs } from "../contexts/importing/index.ts"
 import {
   type Account, accountPostings, asTheBankHas, type BankFacts, type Category, type CategoryRole, clearsWithin, filedAs, isFiled, isImported, joined, type Ledger, madeUpOf, onItsWay, otherSideOf,
-  postingFor, type RecordedEntry, register, registerRows, type RowPart, type Settles, withAmount, withTheBanksSide, withoutOtherSide
+  postingFor, type RecordedEntry, register, type RegisterRow, registerRows, type RowPart, type Settles, withAmount, withTheBanksSide, withoutOtherSide
 } from "../contexts/ledger/index.ts"
 import { paymentOn, splitter } from "../contexts/mortgage/index.ts"
 import { amountOn, occurrences, paymentsNear, type Recognisable, recognise, recognisedFrom, recognisedThrough, scheduledAmount } from "../contexts/scheduling/index.ts"
@@ -81,7 +81,7 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
   const pairs = typedInPairs(
     rows.map(({ account, row }) => ({ account: account.id, day: row.day, amount: row.amount, words: row.description })),
     typed.map((r) => ({ account: r.account, day: r.day, amount: r.amount, names: [r.payee, ...matchTextOf(h, r.posting.settles?.item)] })))
-  const replaced = new Set([...pairs.values()].map((i) => typed[i]!.row))
+  const paired: ReadonlySet<RowId> = new Set([...pairs.values()].map((i) => typed[i]!.row)), replaced = new Set(paired)
 
   // What a statement showed counts as paid, and what a row of this one is for. What the app or a person recorded doesn't: the bank's copy is the real one.
   const paid = new Map<string, number>(), count = ({ item, nominal }: Settles) => {
@@ -107,8 +107,8 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
     if (recorded) replaced.add(recorded.row)
     const stood = was ?? recorded
     if (was && recorded) {
-      // Two stood for it, so the other goes. A side of it the bank has seen stays.
-      const other = entryOf(recorded.entry)!, side = accountPostings(other).find((p) => p.row !== recorded.row && isImported(p))
+      // Two stood for it, so the other goes. A side of it that a bank has seen, or that another row here is for, stays.
+      const other = entryOf(recorded.entry)!, side = accountPostings(other).find((p) => p.row !== recorded.row && (isImported(p) || paired.has(p.row)))
       now.set(recorded.entry, side ? withoutOtherSide(other, side) : undefined)
     }
 
@@ -171,9 +171,9 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
 type Working = Map<EntryId, RecordedEntry | undefined>
 
 /**
- * A transfer's two sides, whichever a bank showed first, become one move. For a scheduled one that's the row that stands for it, and the same
- * amount into the account it goes to within a few days. Only what's between accounts already, or not filed yet: one that was
- * given a category keeps it.
+ * A transfer's two sides, whichever a bank showed first, become one move. For a scheduled one that's the row that stands for
+ * it, and the same amount into the account it goes to within a few days; for another, two that fit only each other. Only what's
+ * between accounts already, or not filed yet: one that was given a category keeps it.
  */
 const joinTransfers = (h: Household, before: ReadonlyMap<EntryId, RecordedEntry>, now: Working, fresh: ReadonlySet<RowId>, days: ReadonlyArray<Day>): void => {
   const goesTo = new Map(h.scheduling.items.flatMap(({ flow, id }) => (flow.kind === "transfer" && flow.to !== undefined ? [[id, flow.to] as const] : [])))
@@ -199,6 +199,15 @@ const joinTransfers = (h: Household, before: ReadonlyMap<EntryId, RecordedEntry>
   for (const { entry, r } of alone.filter(({ r }) => r.isMove && r.amount < 0 && goesTo.has(r.posting.settles?.item as ScheduledItemId)).toSorted((a, b) => a.r.day - b.r.day)) {
     const to = goesTo.get(r.posting.settles!.item), side = otherSideOf(r, alone.filter((x) => x.r.account === to && !used.has(x.entry.id)))
     if (!side || !(fresh.has(r.row) || fresh.has(side.r.row))) continue
+    now.set(entry.id, joined(entry, side.entry))
+    take(side.entry.id)
+  }
+  // Two that are moves by themselves and no schedule's, when there's nothing else that either could be the other side of.
+  const loose = alone.filter(({ entry, r }) => !used.has(entry.id) && r.isMove && isImported(r.posting) && !r.posting.settles)
+  const couldBe = (one: RegisterRow) => loose.filter(({ r }) => r.account !== one.account && r.amount === -one.amount && Math.abs(r.day - one.day) <= clearsWithin)
+  for (const { entry, r } of loose.filter((x) => x.r.amount < 0)) {
+    const [side, ...others] = couldBe(r)
+    if (!side || others.length > 0 || couldBe(side.r).length > 1 || side.r.category !== undefined || !(fresh.has(r.row) || fresh.has(side.r.row))) continue
     now.set(entry.id, joined(entry, side.entry))
     take(side.entry.id)
   }

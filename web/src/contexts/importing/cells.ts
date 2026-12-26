@@ -95,6 +95,11 @@ export const dayIn = (written: string, order: DateOrder = "monthFirst"): Day | u
     : order === "monthFirst" ? [year(c), number(a, 2), number(b, 2)] : [year(c), number(b, 2), number(a, 2)]
   return real(y, m, d)
 }
+/** Written as a day with its month's name, whether or not there is such a day: "31 Nov 2026". */
+export const namesAMonth = (written: string): boolean => {
+  const parts = written.trim().split(/[ /\-.,]+/).filter((t) => t !== "")
+  return parts.length >= 3 && parts.slice(0, 3).filter((t) => /^\d{1,4}$/.test(t)).length === 2 && parts.slice(0, 2).some((t) => monthNamed(t) !== undefined)
+}
 export const isDay = (text: string): boolean => dayIn(text, "monthFirst") !== undefined || dayIn(text, "dayFirst") !== undefined
 
 // ── Amounts ─────────────────────────────────────────────────────────────────────────────────────────────────────────

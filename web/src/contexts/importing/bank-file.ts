@@ -32,7 +32,7 @@ const readFullAccount = (all: ReadonlyArray<Row>): Read<ReadonlyArray<FileRow>> 
     const written = cell(row, date).split(" ")[0]!, day = dayIn(written), out = plainAmount(cell(row, debit)), into = plainAmount(cell(row, credit))
     if (row.length <= last) {
       // One that was cut off is still a transaction. Anything else that's short is a remark.
-      if (day !== undefined && (out !== undefined || into !== undefined)) return yield* cutOff(`Row ${index + 2}`)
+      if (day !== undefined) return yield* cutOff(`Row ${index + 2}`)
       continue
     }
     if (day === undefined && out === undefined && into === undefined) continue

@@ -283,6 +283,28 @@ describe("a file and what's scheduled", () => {
       expect(files.map((f) => bringIn(now, f, { on }).record.duplicates)).toEqual([1, 1])
     }
   })
+  it("two moves that no schedule knows become one when they fit only each other", () => {
+    const a = chequing(), b = account("Savings", 100, "2026-12-06", { kind: "savings" }), c = account("Holidays", 100, "2026-12-06", { kind: "savings" }), on = d("2026-12-14")
+    const h = home([a, b, c], { keys: { Chequing: "cheq-0", Savings: "sav-0", Holidays: "hol-0" }, rules: [rule("tfr", { isTransfer: true })] })
+    const into = (key: string, day: string, words = "TFR-FROM CHEQUING") => csv([day, words, 200]).replace("cheq-0", key)
+    const left = csv(["2026-12-08", "TFR-TO SAVINGS", -200]), entries = (...files: ReadonlyArray<string>) => files.reduce((so, f) => bringIn(so, f, { on }).h, h).ledger.entries.filter((e) => e.kind === "recorded").length
+    expect([entries(left, into("sav-0", "2026-12-10")), entries(into("sav-0", "2026-12-10"), left)]).toEqual([1, 1])
+    const now = bringIn(bringIn(h, left, { on }).h, into("sav-0", "2026-12-10"), { on }).h
+    expect([balance(now, a, on), balance(now, b, on), register(now.ledger).map((r) => r.isMove), bringIn(now, left, { on }).record.duplicates]).toEqual([2800, 300, [true, true], 1])
+    // Too far apart, not a move, or as well another's.
+    expect([entries(left, into("sav-0", "2026-12-12")), entries(left, into("sav-0", "2026-12-10", "GIFT"))]).toEqual([2, 2])
+    const either = [into("sav-0", "2026-12-10"), into("hol-0", "2026-12-09")].map((f) => f.split("\n")[1]!).join("\n")
+    expect(entries(`${left.split("\n")[0]}\n${either}\n`, left)).toBe(3)
+  })
+  it("a side that's another row's stays when two stood for the first", () => {
+    const a = chequing(), b = account("Savings", 100, "2026-12-06", { kind: "savings" }), item = transfer("Save", 200, monthly(8), a, b, { matchText: ["tfr"] }), on = d("2026-12-12")
+    const h = home([a, b], { keys: { Chequing: "cheq-0", Savings: "sav-0" }, items: [item] })
+    const typed = type(pay(h, item, "2026-12-08", d("2026-12-08")), { account: a.id, amount: $(200), day: d("2026-12-10"), payee: "Tfr" }, on)
+    const both = csv(["2026-12-10", "TFR-TO SAVINGS", -200], ["2026-12-10", "TFR-FROM CHEQUING", 200]).replace(/"cheq-0"(?=.*TFR-FROM)/, '"sav-0"')
+    const { h: now } = bringIn(typed, both, { on })
+    expect([rowsOf(now, a).map(say), rowsOf(now, b).map(say)]).toEqual([["2026-12-10 -200 TFR-TO SAVINGS"], ["2026-12-10 200 TFR-FROM CHEQUING"]])
+    expect([balance(now, a, on), balance(now, b, on)]).toEqual([2800, 300])
+  })
   it("IM-50: the mortgage's payment is the row its words name, in interest, principal and tax", () => {
     const a = chequing(5000, "2026-11-25"), house = account("Mortgage", -200_000, "2026-11-25", { kind: "mortgage", includeInCash: false })
     const base = home([a, house], cheq), h: Household = { ...base, mortgage: mortgageOf(house, a, { paymentMatchText: ["loan"] }) }, on = d("2026-12-05")

@@ -88,6 +88,7 @@ interface Column {
   readonly values: ReadonlySet<string>
   /** Everything in it is a number. */
   readonly isNumeric: boolean
+  readonly isMostlyNumeric: boolean
   /** Amounts: all numbers, and nearly all written with cents. */
   readonly isMoney: boolean
 }
@@ -95,7 +96,7 @@ const columnOf = (rows: ReadonlyArray<Row>, c: number): Column => {
   const cells = rows.map((r) => cell(r, c)).filter((v) => v !== ""), figures = cells.map(figure).filter((f) => f !== undefined)
   const isNumeric = figures.length === cells.length
   return {
-    filled: cells.length, isNumeric, negatives: figures.filter((f) => (f.cents ?? 0) < 0).length, withLetters: cells.filter(hasLetters).length,
+    filled: cells.length, isNumeric, isMostlyNumeric: figures.length * 2 > cells.length, negatives: figures.filter((f) => (f.cents ?? 0) < 0).length, withLetters: cells.filter(hasLetters).length,
     length: cells.reduce((n, v) => n + v.length, 0), values: new Set(cells),
     isMoney: cells.length > 0 && isNumeric && figures.filter((f) => f.decimals === 2).length * 5 >= cells.length * 4
   }
@@ -110,7 +111,7 @@ interface Named extends Amounts {
   readonly taken: ReadonlySet<number>
 }
 
-const byName = ({ dates, isNamed, names, width }: Sheet, columns: ReadonlyArray<Column>): Named => {
+const byName = ({ dates, isNamed, names, rows, width }: Sheet, columns: ReadonlyArray<Column>): Named => {
   if (!names) return { taken: dates }
   const free = upTo(width).filter((c) => !dates.has(c)), accounts = free.filter((c) => isNamed(c, "account") && !isNamed(c, "notAccount"))
   const account = accounts.find((c) => isNamed(c, "number")) ?? accounts.find((c) => !isNamed(c, "type")) ?? accounts[0]
@@ -122,9 +123,14 @@ const byName = ({ dates, isNamed, names, width }: Sheet, columns: ReadonlyArray<
     if (isOut && isIn && isFilled) return "amount"
     return isOut ? "debit" : isIn ? "credit" : isNamed(c, "amount") && isFilled ? "amount" : undefined
   }
-  const numeric = free.filter((c) => !accounts.includes(c) && columns[c]!.isNumeric)
-  const first = (as: ReturnType<typeof meaning>) => numeric.find((c) => meaning(c) === as)
-  const [amount, balance, credit, debit] = [first("amount"), first("balance"), first("credit"), first("debit")]
+  const others = free.filter((c) => !accounts.includes(c)), numeric = others.filter((c) => columns[c]!.isNumeric), mostly = others.filter((c) => columns[c]!.isMostlyNumeric)
+  // Something in it that isn't a number doesn't make it another column: read, that row is named, where a column left out would lose it.
+  const first = (as: ReturnType<typeof meaning>) => numeric.find((c) => meaning(c) === as) ?? mostly.find((c) => meaning(c) === as)
+  /** The other half of a pair, whatever is written in it, when it's filled only where the first half isn't. */
+  const besides = (half: number | undefined, as: "credit" | "debit") =>
+    half === undefined ? undefined : others.find((c) => meaning(c) === as && rows.every((r) => cell(r, c) === "" || cell(r, half) === ""))
+  const [amount, balance, into, out] = [first("amount"), first("balance"), first("credit"), first("debit")]
+  const credit = into ?? besides(out, "credit"), debit = out ?? besides(into, "debit")
   // One each way beats a single one, should a file have both.
   const isPair = debit !== undefined || credit !== undefined
   return {

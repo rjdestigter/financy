@@ -1,7 +1,7 @@
 import { Result, Schema } from "effect"
 import { type Cents, type Day, Money } from "../../shared-kernel/index.ts"
-import { amountIn, cell, dayIn, figure, hasLetters, type Row, type Separator, separators, table, tidy } from "./cells.ts"
-import { type FileRow, illegible, misdated, oneSpaced, type Read } from "./file-row.ts"
+import { amountIn, cell, dayIn, figure, hasLetters, namesAMonth, type Row, type Separator, separators, table, tidy } from "./cells.ts"
+import { cutOff, type FileRow, illegible, misdated, oneSpaced, type Read } from "./file-row.ts"
 
 const opt = Schema.optionalKey
 const Column = Schema.Int
@@ -99,6 +99,8 @@ type Line =
   | { readonly kind: "unread" }
   /** A day, and something that isn't an amount where one goes. */
   | { readonly kind: "garbled"; readonly name: string; readonly written: string }
+  /** A day, and then it stops before its amount. */
+  | { readonly kind: "cut"; readonly name: string }
   /** Laid out some other way, so the whole file is. */
   | { readonly kind: "other" }
 
@@ -111,7 +113,7 @@ const lineOf = (layout: CsvLayout, used: ReadonlySet<number>, row: Row, name: st
   // Without names to go by, a row that's wider, or that stops short of a column that's read, says it's another layout.
   const isWidthOff = header === undefined && (row.length > width || row.length <= Math.max(...used))
   if (day === undefined) {
-    const isMeant = isDateLike(written)
+    const isMeant = isDateLike(written) || namesAMonth(written)
     if (isMeant && isWidthOff) return { kind: "other" }
     return (written === "" || isMeant) && cents !== undefined && !isWidthOff ? { kind: "misdated", name, written } : { kind: "unread" }
   }
@@ -124,7 +126,8 @@ const lineOf = (layout: CsvLayout, used: ReadonlySet<number>, row: Row, name: st
     })
     if (isMissed) return { kind: "other" }
     const garbled = [layout.amount, layout.debit, layout.credit].map((c) => (c === undefined ? "" : cell(row, c))).find((w) => w !== "" && amountIn(w) === undefined)
-    return garbled === undefined ? { kind: "unread" } : { kind: "garbled", name, written: garbled }
+    if (garbled !== undefined) return { kind: "garbled", name, written: garbled }
+    return row.length <= Math.max(...[layout.amount, layout.debit, layout.credit].filter((c) => c !== undefined)) ? { kind: "cut", name } : { kind: "unread" }
   }
   const after = balance === undefined ? "" : cell(row, balance), left = amountIn(after)
   if (after !== "" && left === undefined) return { kind: "garbled", name, written: after }
@@ -160,7 +163,7 @@ export const readByLayout = (layout: CsvLayout, text: string): Read<ReadonlyArra
   if (header !== undefined && top < 0) return not
   const used = new Set([date, ...description, amount, debit, credit, balance, account].filter((c) => c !== undefined))
   // Rows are called by their place in the file, its names and what's above them included.
-  const lines = all.flatMap((r, i) => (i > top && r.length >= 3 ? [lineOf(layout, used, r, `Row ${i + 1}`)] : []))
+  const lines = all.flatMap((r, i) => (i > top && (r.length >= 3 || dayIn(cell(r, date), layout.dateOrder) !== undefined) ? [lineOf(layout, used, r, `Row ${i + 1}`)] : []))
   if (lines.some((l) => l.kind === "other")) return not
   const read = lines.filter((l) => l.kind === "row"), wrong = lines.find((l) => l.kind === "misdated")
   const refused = wrong && misdated(wrong.name, wrong.written)
@@ -172,6 +175,8 @@ export const readByLayout = (layout: CsvLayout, text: string): Read<ReadonlyArra
   // Left out, it would be money gone without a word.
   const garbled = lines.find((l) => l.kind === "garbled")
   if (garbled) return illegible(garbled.name, garbled.written)
+  const cut = lines.find((l) => l.kind === "cut")
+  if (cut) return cutOff(cut.name)
   return refused ?? Result.succeed(numbered(read.map((l) => l.row)))
 }
 

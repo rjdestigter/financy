@@ -38,10 +38,10 @@ export const kindNamed = (name: string): AccountKind | undefined => {
 
 /**
  * Whether a file's name for an account has a key in it. One that's all digits has to end a number, so "1234" isn't found in
- * the middle of a card's. Groups of digits with a space or a dash between them are one number.
+ * the middle of a card's. Groups of digits with only spaces or dashes between them are one number.
  */
 const carries = (name: string, key: string): boolean =>
-  key !== "" && (/^\d+$/.test(key) ? new RegExp(`${key}(?![ -]?\\d)`).test(name) : name.toLowerCase().includes(key.toLowerCase()))
+  key !== "" && (/^\d+$/.test(key) ? new RegExp(`${key}(?![\\s-]*\\d)`).test(name) : name.toLowerCase().includes(key.toLowerCase()))
 
 /** However it's spaced and in whichever case, it's one name. */
 const plain = (name: string): string => name.trim().toLowerCase().replace(/\s+/g, " ")
@@ -128,7 +128,7 @@ const lastFour = (name: string): string | undefined => {
 
 /** Whether two names can be of one account: not when each has all of its number, and they differ. */
 export const couldBeSameNumber = (a: string, b: string): boolean => {
-  const [x, y] = [a, b].map((name) => (name.replace(/(\d)[ -](?=\d)/g, "$1").match(/\d+/g) ?? []).toSorted((s, t) => t.length - s.length)[0] ?? "") as [string, string]
+  const [x, y] = [a, b].map((name) => (name.replace(/(\d)[\s-]+(?=\d)/g, "$1").match(/\d+/g) ?? []).toSorted((s, t) => t.length - s.length)[0] ?? "") as [string, string]
   return x === y || x.length < 9 || y.length < 9
 }
 

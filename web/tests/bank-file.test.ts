@@ -385,4 +385,22 @@ describe("a FullAccount file", () => {
     expect(whyNot(some("2026-12-05,SHOES,25.00,,n/a"), kept)).toBe("Row 6's amount, n/a, isn't one Financy can read, so nothing was imported from this file.")
     expect(file(some("2026-12-05,Thank you for banking with us,,,"), kept).rows.length).toBe(4)
   })
+  it("nor is a row left out that stops short, or whose day isn't one", () => {
+    expect(whyNot(full(rows[0]!, '"cheq-0",12/02/2026'))).toBe("Row 3 stops before its last column, so nothing was imported from this file.")
+    const some = (last: string) => `Date,Description,Withdrawals,Deposits,Balance\n${[1, 2, 3, 4].map((n) => `2026-12-0${n},SHOP ${n},10.00,,${500 - n * 10}.00`).join("\n")}\n${last}\n`
+    const kept = [keeping("Chequing", some("2026-12-05,SHOES,25.00,,435.00"))]
+    for (const last of ["2026-12-05", "2026-12-05,SHOES"]) {
+      expect(whyNot(some(last), kept)).toBe("Row 6 stops before its last column, so nothing was imported from this file.")
+    }
+    expect(whyNot(some("31 Nov 2026,SHOES,25.00,,435.00"), kept)).toContain("31 Nov 2026")
+    expect(file(some("Thank you"), kept).rows.length).toBe(4)
+  })
+  it("nor is a column that's named for money, because of a word in it", () => {
+    const one = (last: string) => `Date,Description,Withdrawals,Deposits,Balance\n2026-12-01,SHOP,10.00,,490.00\n2026-12-02,CAFE,5.00,,485.00\n2026-12-03,MARKET,20.00,,465.00\n2026-12-03,BOOKS,9.00,,456.00\n${last}\n`
+    for (const last of ["2026-12-04,PAY,,pending,456.00", "2026-12-04,SHOES,pending,,456.00"]) {
+      expect(whyNot(one(last))).toBe("Row 6's amount, pending, isn't one Financy can read, so nothing was imported from this file.")
+    }
+    const typed = "Date,Description,Debit/Credit,Amount\n2026-12-01,SHOP,Debit,-10.00\n2026-12-02,PAY,Credit,25.00\n2026-12-03,CAFE,Debit,-5.00\n"
+    expect(guessed(typed).amounts).toEqual([-10, 25, -5])
+  })
 })

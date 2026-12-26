@@ -30,6 +30,7 @@ describe("the account a name in a file is for", () => {
     for (const written of ["5200123400005678", "5200 1234 0000 5678", "5200-1234-0000-5678"]) {
       expect([owners(cards, written), owners([visa], written)]).toEqual([{ [written]: "Mastercard" }, {}])
     }
+    for (const written of ["5200 1234  0000 5678", "5200 1234 - 0000 5678"]) expect(owners([visa], written)).toEqual({})
     expect(owners([visa], "Visa 1234 (joint)")).toEqual({ "Visa 1234 (joint)": "Visa" })
   })
   it("is found by the key as it's written", () => {
