@@ -96,10 +96,10 @@ test("UA-13: the menus follow the sidebar, and what's chosen in them happens", a
   await page.getByRole("button", { name: "Try a sample household" }).click()
   await expect.poll(canFind).toBe(true)
   const view = () => app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.find((m) => m.label === "View")!.submenu!.items
-    .map((i) => (i.type === "separator" ? "" : `${i.label} ${i.accelerator ?? ""}`.trim())).slice(0, 7))
+    .map((i) => (i.type === "separator" ? "" : `${i.label} ${i.accelerator ?? ""}`.trim())).slice(0, 8))
   await page.locator(".screens .place").nth(1).click({ button: "right" })
   await page.getByRole("menuitem", { name: "Hide from Sidebar" }).click()
-  await expect.poll(view).toEqual(["Overview CmdOrCtrl+1", "Calendar CmdOrCtrl+2", "Scheduled CmdOrCtrl+3", "Budget CmdOrCtrl+4", "Items CmdOrCtrl+5", "Import CmdOrCtrl+6", ""])
+  await expect.poll(view).toEqual(["Overview CmdOrCtrl+1", "Calendar CmdOrCtrl+2", "Scheduled CmdOrCtrl+3", "Budget CmdOrCtrl+4", "Where it went CmdOrCtrl+5", "Items CmdOrCtrl+6", "Import CmdOrCtrl+7", ""])
   const choose = (menu: string, label: string) => app.evaluate(({ Menu }, [menu, label]) =>
     Menu.getApplicationMenu()!.items.find((m) => m.label === menu)!.submenu!.items.find((i) => i.label === label)!.click(), [menu, label])
   await choose("View", "Cash flow")
@@ -168,7 +168,7 @@ test("UB-67: the menu bar has what's safe to spend, opens where a line comes fro
   const figure = (await page.locator(".budget-hero .display").textContent())!.trim().split(" ")[0]!
   expect(await app.evaluate(() => (globalThis as Seen).tip)).toBe(`Yours to spend until payday, Fri Dec 11: ${figure}`)
 
-  const choose = (starts: string) => app.evaluate((_, starts) => (globalThis as Seen).menu!.items.find((i) => i.label.startsWith(starts))!.click(), starts)
+  const choose = (words: string) => app.evaluate((_, words) => (globalThis as Seen).menu!.items.find((i) => i.label.includes(words))!.click(), words)
   const isVisible = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible())
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close())
   await expect.poll(isVisible).toBe(false)
