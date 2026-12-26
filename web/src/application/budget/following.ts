@@ -4,7 +4,7 @@ import { budgetFacts, type Household, schedulingFacts } from "../../contexts/hou
 import { canSpendFrom } from "../../contexts/ledger/index.ts"
 import { amountOn, isRunning, riseFactor, type ScheduledItem, timesAYear, typicalAmount } from "../../contexts/scheduling/index.ts"
 import { type Cents, type Day, Money, type ScheduledItemId } from "../../shared-kernel/index.ts"
-import { typicalOf } from "../bills/expected-bills.ts"
+import { riseOf, typicalOf } from "../bills/expected-bills.ts"
 import { recordedIn, scheduledIn } from "./counting.ts"
 import { setIn } from "./set-elsewhere.ts"
 
@@ -23,7 +23,7 @@ export const aMonthOf = (h: Household, item: ScheduledItem, day: Day): Cents => 
 export const estimatesOf = (h: Household, today: Day, inflation: number): ReadonlyArray<Estimate> => {
   const { calendar } = schedulingFacts(h)
   return h.scheduling.items.flatMap((item): ReadonlyArray<Estimate> => {
-    const { category, flow, id, isEstimate, rises } = item
+    const { category, flow, id, isEstimate } = item, rises = riseOf(h, item)
     if (!isEstimate || flow.kind !== "expense" || !canBePlanned(item) || !isRunning(item, today, calendar)) return []
     const on = (day: Day): Cents => Money.rounded(aMonthOf(h, item, day) * (rises ? riseFactor(rises, day, inflation) : 1))
     return [{ item: id, account: flow.account, category, now: on(today), inMonth: (month) => (isRunning(item, month, calendar) ? on(month) : Money.zero) }]
