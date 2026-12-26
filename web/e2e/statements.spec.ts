@@ -16,10 +16,10 @@ test("an account's statements are up to date, until they aren't", async ({ page 
   await expect(page.getByRole("img", { name: "Out of date" })).toHaveCount(0)
   await expect(headline(page)).not.toContainText("This may be off")
 
-  await open(page, "2027-02-15")
+  await page.goto("/?today=2027-02-15")
   await expect(headline(page)).toContainText("This may be off:")
-  await expect(account(page, "Joint Chequing").getByRole("img", { name: "Out of date" })).toBeVisible()
-  await expect(account(page, "Joint Chequing")).toHaveAttribute("title", /Statements through .*, 2026, out of date/)
+  await expect(account(page, "Everyday Chequing").getByRole("img", { name: "Out of date" })).toBeVisible()
+  await expect(account(page, "Everyday Chequing")).toHaveAttribute("title", /Statements through .*, 2026, out of date/)
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), headline(page).getByRole("button", { name: "Import statements" }).click()])
   expect(chooser.isMultiple()).toBe(true)
 })
@@ -27,9 +27,9 @@ test("an account's statements are up to date, until they aren't", async ({ page 
 test("the page an account's statements are on is kept, offered, opened outside and forgotten", async ({ context, page }) => {
   await context.route("https://bank.example.com/**", (route) => route.fulfill({ contentType: "text/html", body: "Made-up bank" }))
   await open(page, "2027-02-15")
-  await account(page, "Joint Chequing").click({ button: "right" })
+  await account(page, "Everyday Chequing").click({ button: "right" })
   await page.getByRole("menuitem", { name: "Add the download page…" }).click()
-  const sheet = page.getByRole("dialog", { name: "Download page for Joint Chequing" }), field = sheet.getByRole("textbox", { name: "Page" }), save = sheet.getByRole("button", { name: "Save" })
+  const sheet = page.getByRole("dialog", { name: "Download page for Everyday Chequing" }), field = sheet.getByRole("textbox", { name: "Page" }), save = sheet.getByRole("button", { name: "Save" })
   await expect(field).toBeFocused()
   await expect(save).toBeDisabled()
   await field.fill("http://bank.example.com/statements")
@@ -38,7 +38,7 @@ test("the page an account's statements are on is kept, offered, opened outside a
   await field.fill("bank.example.com/statements")
   await save.click()
   await expect(sheet).toHaveCount(0)
-  await expect(page.locator(".banner .message")).toHaveText("Kept the page Joint Chequing's statements are on.")
+  await expect(page.locator(".banner .message")).toHaveText("Kept the page Everyday Chequing's statements are on.")
 
   // Straight from the list, from the Import screen and from the menu.
   const opens = async (press: () => Promise<void>) => {
@@ -50,14 +50,14 @@ test("the page an account's statements are on is kept, offered, opened outside a
   await opens(() => page.getByRole("region", { name: "Statements" }).getByRole("link", { name: "Download from bank.example.com" }).click())
   await page.locator(".screens button", { hasText: "Import" }).click()
   await opens(() => page.getByRole("region", { name: "Your accounts" }).getByRole("link", { name: "Download from bank.example.com" }).click())
-  await account(page, "Joint Chequing").click({ button: "right" })
+  await account(page, "Everyday Chequing").click({ button: "right" })
   await opens(() => page.getByRole("menuitem", { name: "Download from bank.example.com" }).click())
 
-  await account(page, "Joint Chequing").click({ button: "right" })
+  await account(page, "Everyday Chequing").click({ button: "right" })
   await page.getByRole("menuitem", { name: "Change the download page…" }).click()
   await expect(field).toHaveValue("https://bank.example.com/statements")
   await field.fill("")
   await field.press("Enter")
-  await expect(page.locator(".banner .message")).toHaveText("Removed Joint Chequing's download page.")
+  await expect(page.locator(".banner .message")).toHaveText("Removed Everyday Chequing's download page.")
   await expect(page.getByRole("link", { name: "Download from bank.example.com" })).toHaveCount(0)
 })
