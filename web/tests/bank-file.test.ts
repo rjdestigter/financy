@@ -104,6 +104,16 @@ describe("nothing is left out without a word", () => {
     expect(whyNot(`${rows}n/a,SHOES,-25.00\n`)).toBe("Row 6's date, n/a, isn't a real date, so nothing was imported from this file.")
     expect(file(`${rows}Total,,275.50\n`).rows).toHaveLength(4)
   })
+  it("a row whose day doesn't exist stops the file, however little is left of it or whatever its amount says", () => {
+    const misdated = (n: number, date: string) => `Row ${n}'s date, ${date}, isn't a real date, so nothing was imported from this file.`, cut = (n: number) => `Row ${n} stops before its last column, so nothing was imported from this file.`
+    for (const date of ["11/31/2026", "20261131", "Nov 31, 2026"]) expect(whyNot(`${known5}"c-0","${date}","SHOES",,25.00\n`)).toBe(cut(3))
+    expect(file(`${known5}"Thank you",3 pages\n`).rows).toHaveLength(1)
+    const rows = "Date,Description,Amount\n2026-12-01,RENT,-900.00\n2026-12-02,BOOKS,-20.00\n2026-12-03,COFFEE,-4.50\n2026-12-04,PAY,1200.00\n"
+    expect(whyNot(`${rows}2026-11-31,SHOES,n/a\n`)).toBe(misdated(6, "2026-11-31"))
+    expect(whyNot(`${rows}2026-11-31,SHOES\n`)).toBe(cut(6))
+    for (const more of ["Date,Description,Amount\n", "4 rows,\n", "2026,\n", "December 2026,\n", "Total,,n/a\n"]) expect(file(`${rows}${more}`).rows).toHaveLength(4)
+    expect(whyNot("Date,Amount,Description\n2026-12-01,-900.00,RENT\n2026-12-02,-20.00,BOOKS\n2026-12-03,-4.50,COFFEE\n2026-12-04,1200.00,PAY\n2026-11-31,-25.00\n")).toBe(misdated(6, "2026-11-31"))
+  })
   it("a quote that never closes stops the file, and one inside a name doesn't", () => {
     const head = "Date,Amount,Description\n2026-12-01,-900.00,RENT\n2026-12-02,-20.00,", why = "A quote opens in row 3 and doesn't close, so nothing was imported from this file."
     expect(whyNot(`${head}"BOOKS\n2026-12-03,-4.50,COFFEE\n`)).toBe(why)
