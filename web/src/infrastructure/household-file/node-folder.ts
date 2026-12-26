@@ -22,8 +22,21 @@ const writeNew = async (name: string, text: string): Promise<void> => {
   }
 }
 
-/** A folder on this computer that only its owner can open. */
-export const nodeFolder = (path: string): RawFolder => {
+interface Swap {
+  readonly to: string
+  /** The file that was there, under a second name. Missing when there was none. */
+  readonly old: string | undefined
+}
+
+/** Puts back what was replaced, each on its own, and gives the ones it couldn't. */
+const putBack = async (replaced: ReadonlyArray<Swap>, move: typeof rename): Promise<ReadonlyArray<Swap>> => {
+  const tried = await Promise.all(replaced.map((swap) =>
+    (swap.old === undefined ? rm(swap.to, { force: true }) : move(swap.old, swap.to)).then(() => [], () => [swap])))
+  return tried.flat()
+}
+
+/** A folder on this computer that only its owner can open. `move` is there for tests: a rename that fails. */
+export const nodeFolder = (path: string, move: typeof rename = rename): RawFolder => {
   let last: Promise<unknown> = Promise.resolve()
 
   const prepared = async (): Promise<void> => {
@@ -51,21 +64,32 @@ export const nodeFolder = (path: string): RawFolder => {
     },
     replace: async (files) => {
       const swaps = files.map(({ name, text }) => ({
-        text, to: join(path, name), fresh: join(path, `.${randomUUID()}.tmp`), old: join(path, `.${randomUUID()}.tmp`)
+        text, to: join(path, name), fresh: join(path, `.${randomUUID()}.tmp`), second: join(path, `.${randomUUID()}.tmp`)
       }))
+      // The only copy left of what was there isn't thrown away.
+      let kept: ReadonlyArray<string> = []
       try {
         // Everything that's likely to fail, such as a full disk, fails here, before any file is touched.
         await prepared()
         for (const { fresh, text } of swaps) await writeNew(fresh, text)
-        const had = await Promise.all(swaps.map(({ old, to }) => linked(to, old)))
+        const had = await Promise.all(swaps.map(async ({ second, to }): Promise<Swap> =>
+          ({ to, old: await linked(to, second) ? second : undefined })))
+        const replaced: Array<Swap> = []
         try {
-          for (const { fresh, to } of swaps) await rename(fresh, to)
+          for (const [n, { fresh, to }] of swaps.entries()) {
+            await move(fresh, to)
+            replaced.push(had[n]!)
+          }
         } catch (e) {
-          for (const [n, { old, to }] of swaps.entries()) await (had[n] ? rename(old, to) : rm(to, { force: true }))
+          kept = (await putBack(replaced, move)).flatMap(({ old }) => (old === undefined ? [] : [old]))
+          if (kept.length > 0) {
+            throw new Error(`${e instanceof Error ? e.message : String(e)}. What was there before is kept in ${kept.join(" and ")}`, { cause: e })
+          }
           throw e
         }
       } finally {
-        await Promise.all(swaps.flatMap(({ fresh, old }) => [fresh, old]).map((f) => rm(f, { force: true })))
+        const scraps = swaps.flatMap(({ fresh, second }) => [fresh, second]).filter((f) => !kept.includes(f))
+        await Promise.all(scraps.map((f) => rm(f, { force: true })))
       }
     },
     create: async (name, text) => {
