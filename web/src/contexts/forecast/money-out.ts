@@ -76,6 +76,9 @@ const least = (...all: ReadonlyArray<Cents>): Cents => Money.cents(Math.min(...a
 /** Kept from a withdrawal, on what's beyond the year's minimum. */
 const kept = (gross: Cents, { owing }: Limits): Cents => withholding(Money.subtract(gross, least(gross, owing)))
 
+/** Whether a bank keeps tax from what leaves one account for another, or pays for something. */
+export const keepsTax = (from: Account, to: Account | undefined): boolean => isTaxed(from) && wayOut(from, to) === "withdrawal"
+
 /** Takes `wanted` out, or as much of it as there is and as the year still allows. */
 export const take = (wanted: Cents, from: Account, to: Account | undefined, holding: Cents, limits: Limits = noLimits): Taken => {
   const way = wayOut(from, to)
@@ -91,8 +94,7 @@ export const take = (wanted: Cents, from: Account, to: Account | undefined, hold
 
 /** Takes what `wanted` needs to arrive, the tax on top. Less arrives when there isn't enough. */
 export const pay = (wanted: Cents, from: Account, to: Account | undefined, holding: Cents, limits: Limits = noLimits): Taken => {
-  const isWithheld = isTaxed(from) && wayOut(from, to) === "withdrawal"
-  const taken = take(isWithheld ? grossFor(wanted, limits.owing) : wanted, from, to, holding, limits)
+  const taken = take(keepsTax(from, to) ? grossFor(wanted, limits.owing) : wanted, from, to, holding, limits)
   // What a round amount takes can come out a few cents over.
   return net(taken) > wanted ? { ...taken, held: Money.subtract(taken.gross, wanted) } : taken
 }
