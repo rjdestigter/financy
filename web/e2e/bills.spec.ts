@@ -15,8 +15,8 @@ test("a bill file becomes what its payment comes to, is replaced by a corrected 
   await page.goto("/?today=2026-12-07")
   await pick(page, () => page.getByRole("button", { name: "Open a Financy file…" }).click(), "src/sample/household.json")
   await page.locator(".screens button", { hasText: "Scheduled" }).click()
-  await page.getByRole("row", { name: /Telus/ }).first().click()
-  const details = page.locator("main")
+  await page.getByRole("option", { name: /^Telus/ }).click()
+  const details = page.locator(".scheduled-one")
   await expect(details).toContainText("Worked out from its bills")
   await expect(details).not.toContainText("$211.11")
 
