@@ -3,7 +3,7 @@ import { useState } from "react"
 import { Button, Dialog, Heading, Input, Label, Modal, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import { beforeDeleting, changeTransaction, deleteTransaction, openTransaction, recordTransaction, standsFor } from "../application/transactions.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { findAccount, isDebt, problemWith, takesTypedIn, type Told, type TypedIn } from "../contexts/ledger/index.ts"
+import { findAccount, isDebt, problemWith, problemWithLines, takesTypedIn, type Told, type TypedIn } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Day, Days, type Moment, Money, type RowId } from "../shared-kernel/index.ts"
 import { AmountField, DayField, fromDateValue, readAmount, Sheet, toDateValue } from "./amount-and-day.tsx"
 import { send } from "./dealing.tsx"
@@ -12,6 +12,7 @@ import { showCents } from "./field-number.ts"
 import { Picker } from "./picker.tsx"
 import { Problem } from "./problem.tsx"
 import { type Session, useServices } from "./services.ts"
+import { draftOf, type LineDraft, readLines, SplitEditor } from "./split-editor.tsx"
 import { useSheet } from "./use-sheet.ts"
 
 /* A transaction typed in, changed, or taken out. */
@@ -48,6 +49,7 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
   const [typed, setTyped] = useState(first)
   const [amount, setAmount] = useState(() => (was ? showCents(first.amount) : ""))
   const [day, setDay] = useState<DateValue | null>(() => toDateValue(first.day))
+  const [lines, setLines] = useState<ReadonlyArray<LineDraft>>(() => (first.lines ?? []).map(draftOf))
   const [unlinked, setUnlinked] = useState(false)
   const [tried, setTried] = useState(false)
   const [refused, setRefused] = useState<string>()
@@ -55,18 +57,20 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
 
   const isFixed = was?.isImported ?? false, isTransfer = typed.kind === "transfer", isArrival = isTransfer && typed.isArrival
   const read = readAmount(amount)
+  const readIn = readLines(isTransfer ? [] : lines)
   const now: TypedIn = {
-    ...typed, amount: "amount" in read ? read.amount : first.amount, day: day === null ? first.day : fromDateValue(day),
+    ...typed, lines: "lines" in readIn ? readIn.lines : undefined, amount: "amount" in read ? read.amount : first.amount, day: day === null ? first.day : fromDateValue(day),
     to: isTransfer ? typed.to : undefined, category: isTransfer ? undefined : typed.category
   }
   // What can't be read is said first, then what can't be so.
-  const problem = isFixed ? undefined
+  const over = "lines" in readIn && "amount" in read ? problemWithLines(now) : undefined
+  const problem = isFixed ? "field" in readIn ? readIn : over
     : "problem" in read ? { field: "amount", message: read.problem }
     : day === null ? { field: "day", message: "Fill in the whole date." }
+    : "field" in readIn ? readIn
     : problemWith(household.ledger, now, today, was)
   const problemAt = (field: string) => (tried && problem?.field === field ? problem.message : undefined)
   const stands = was && !unlinked ? standsFor(household, was) : undefined
-  const isChanged = "amount" in read && (read.amount !== first.amount || typed.kind !== first.kind)
 
   const save = () => {
     setTried(true)
@@ -82,7 +86,7 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
   const picks = accounts.map((a) => ({ id: a.id, name: a.name }))
   return (
     <Sheet
-      isWide onSave={save} onClose={onClose}
+      isWide isWider={!isTransfer && lines.length > 0} canSave={over === undefined} onSave={save} onClose={onClose}
       title={!was ? "Record a transaction" : isFixed ? "File transaction" : "Edit transaction"} action={was ? "Save" : "Record"}
       subtitle={was
         ? aboutOne(household, was, sayWhen)
@@ -131,10 +135,11 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
           <Label>Note</Label><Input className="input" />
         </TextField>
       </div>
-      {was?.isSplit && !isTransfer && (
-        <p className={isChanged ? "hint warn" : "hint"}>
-          {isChanged ? "Saving this replaces the parts it's split into with one." : "It's split into parts, which stay as they are. Another category is for the parts without one of their own."}
-        </p>
+      {!isTransfer && (
+        <SplitEditor
+          household={household} lines={lines} onChange={setLines} total={"amount" in read ? read.amount : undefined} category={typed.category}
+          problem={tried ? problem : undefined} over={over?.message}
+        />
       )}
       {stands && <p className="hint">{stands} {!isFixed && <Button className="link" onPress={() => setUnlinked(true)}>Unlink</Button>}</p>}
       {isTransfer && !isFixed && !isArrival && other && isDebt(other) && (
