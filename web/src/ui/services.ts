@@ -12,7 +12,7 @@ export interface Services {
   /** Reads a household's file, of this version or an older app's. */
   readonly readFile: (file: Blob) => Promise<Result.Result<Household, { readonly message: string }>>
   readonly writeFile: (household: Household) => Blob
-  /** The names of the copies kept, newest first. */
+  /** The names of the copies kept: the backup from before the last save, then the others, newest first. */
   readonly copies: () => Promise<ReadonlyArray<string>>
   readonly readCopy: (name: string) => Promise<Blob | undefined>
   /** The made-up household that comes with the app. */

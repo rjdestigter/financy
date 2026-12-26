@@ -30,15 +30,17 @@ const furthestMove = 366
 /** The payments an item still has to come, without those skipped or already recorded. A moved one is on its new day. */
 export const expectedPayments = (item: ScheduledItem, e: Expecting): ReadonlyArray<ExpectedPayment> => {
   if (!item.isActive) return []
-  const from = item.moved?.length ? Days.addDays(e.from, -furthestMove) : e.from
-  const all = occurrences(item.schedule, from, e.through, e.calendar)
+  // One can be moved in from either side of the days asked for.
+  const reach = item.moved?.length ? furthestMove : 0
+  const all = occurrences(item.schedule, Days.addDays(e.from, -reach), Days.addDays(e.through, reach), e.calendar)
   return [...Map.groupBy(all, (o) => o.nominal)].flatMap(([nominal, turns]) => {
     // Payments on one nominal date are alike: whichever are recorded or skipped, the rest are still to come.
     const gone = e.settled(item.id, nominal) + (item.skipped?.filter((s) => s === nominal).length ?? 0)
     const moves = item.moved?.filter((m) => m.from === nominal) ?? []
     return turns.slice(gone).map((occurrence, i): ExpectedPayment => {
       const day = moves[i]?.to ?? occurrence.actual
-      const usual = amountOn(item.amount, day)
+      // Moving it changes its day, never its amount.
+      const usual = amountOn(item.amount, nominal)
       return {
         item,
         occurrence,
@@ -46,7 +48,7 @@ export const expectedPayments = (item: ScheduledItem, e: Expecting): ReadonlyArr
         amount: item.sizing
           ? undefined
           : item.rises
-          ? Money.cents(Math.round(usual * riseFactor(item.rises, day, e.inflation)))
+          ? Money.cents(Math.round(usual * riseFactor(item.rises, nominal, e.inflation)))
           : usual
       }
     })

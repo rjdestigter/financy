@@ -3,6 +3,8 @@
  * back the same way.
  */
 
+import { Money } from "../shared-kernel/index.ts"
+
 interface Marks {
   readonly point: string
   readonly grouping: string | undefined
@@ -103,8 +105,5 @@ export const readOpened = (
 
 export const readCents = (typed: string, locale?: string): number | undefined => {
   const n = readNumber(typed, { locale })
-  if (n === undefined) return undefined
-  // Half cents go away from zero. The point is moved in the digits: 1.005 times 100 is a little under 100.5.
-  const size = String(Math.abs(n))
-  return Math.sign(n) * Math.round(size.includes("e") ? Math.abs(n) * 100 : Number(`${size}e2`)) || 0
+  return n === undefined ? undefined : Money.centsFromDollars(n)
 }

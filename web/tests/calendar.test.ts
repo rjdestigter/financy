@@ -30,6 +30,7 @@ describe("money", () => {
     expect(Money.compactMoney(c)).toBe(m.compact)
   })
   it("DM-01: a billion dollars is the most; more is refused", () => {
+    expect([1.005, -1.005, 1.004].map(Money.centsFromDollars)).toEqual([101, -101, 100])
     expect(Money.centsFromDollars(1_000_000_000)).toBe(100_000_000_000)
     expect(Money.centsFromDollars(1_000_000_000.01)).toBeUndefined()
     expect(Money.centsFromDollars(1e17)).toBeUndefined()

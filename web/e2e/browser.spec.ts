@@ -88,7 +88,7 @@ test("an exported copy opens again with the same balances", async ({ page }) => 
   // The one that was open before is kept, and can be had as a file.
   await page.getByRole("button", { name: "Household" }).click()
   await page.getByRole("menuitem", { name: "Kept copies…" }).click()
-  const [kept] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /^Download household/ }).click()])
+  const [kept] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /^Download household \(/ }).click()])
   expect(kept.suggestedFilename()).toMatch(/^household \(before opening another .*\)\.json$/)
   expect(await readFile(await kept.path(), "utf8")).toBe(text)
 })
