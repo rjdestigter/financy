@@ -2,12 +2,13 @@ import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { markAsDone } from "../src/application/dealing.ts"
 import { householdForecast } from "../src/application/household-forecast.ts"
-import { beforeDeleting, changeTransaction, deleteTransaction, fileUnder, recordTransaction, standsFor } from "../src/application/transactions.ts"
+import { beforeDeleting, changeTransaction, deleteTransaction, fileUnder, losesParts, recordTransaction, standsFor } from "../src/application/transactions.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
-import { type Account, accountPostings, balanceOn, postingFor, type RecordedEntry, registerRows, type RowPart, tell, type TypedIn, unsound } from "../src/contexts/ledger/index.ts"
+import { type Account, accountPostings, balanceOn, lineCalled, postingFor, type RecordedEntry, registerRows, type RowPart, tell, type TypedIn, unsound } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
-import { type CategoryId, type Cents, Days, type EntryId, type LineId, type Moment, type ReceiptId, type RowId } from "../src/shared-kernel/index.ts"
+import { type CatalogueItemId, type CategoryId, type Cents, Days, type EntryId, type LineId, type Moment, type ReceiptId, type RowId } from "../src/shared-kernel/index.ts"
+import { draftOf, readLines } from "../src/ui/split-editor.tsx"
 import { $, account, bill, d, ledger, monthly, row, transfer } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 
@@ -53,7 +54,7 @@ describe("typing one in", () => {
     const a = chequing(), h = home([a])
     const say = (more: Partial<TypedIn>) => why(recordTransaction(h, spent(a, more), today, fresh()))
     expect([say({ amount: $(0) }), say({ day: d("2026-12-11") }), say({ kind: "transfer" }), say({ kind: "transfer", to: a.id })]).toEqual([
-      "The amount should be more than zero.", "That's in the future. Pick today or an earlier day.", "Pick the other account.", "Pick two different accounts."
+      "The amount should be more than zero.", "That's in the future. For something coming up, add it in Scheduled.", "Pick the other account.", "Pick two different accounts."
     ])
   })
 })
@@ -178,6 +179,79 @@ describe("changing one", () => {
     expect(balances(now, a)).toEqual(balances(h, a))
     expect(tell(now.ledger, rowOf(now))!.typed).toMatchObject({ amount: $(84.12), day: d("2026-12-08"), payee: "Grocer", category: food })
     expect(tell(after(h, fileUnder(h, rowOf(h), food)).ledger, rowOf(h))!.typed.category).toBe(food)
+  })
+})
+
+describe("split into lines", () => {
+  const part = (amount: number, name: string, category?: CategoryId) => ({ amount: $(amount), category, line: { id: uid(name.length + 40) as LineId, name } })
+  const partsOf = (h: Household) => registerRows(last(h))[0]!.parts.map((p) => [p.amount / 100, p.category, p.line?.name])
+  it("DM-13: what the lines leave over goes with the payment's category, and all of it is told back the same", () => {
+    const a = chequing(), h = home([a]), typed = spent(a, { amount: $(20), lines: [part(6.5, "Milk", loans), part(4.25, "Soap")] })
+    const now = after(h, recordTransaction(h, typed, today, fresh())), was = opened(now)
+    expect(partsOf(now)).toEqual([[-6.5, loans, "Milk"], [-4.25, food, "Soap"], [-9.25, food, undefined]])
+    expect(was.typed.lines).toEqual(typed.lines)
+    // The line that says "as above" goes along to another category, and the left over with another amount.
+    const other = h.ledger.categories.find((c) => c.id !== food && c.id !== loans)!.id
+    const moved = after(now, changeTransaction(now, was, { ...was.typed, category: other, amount: $(30) }, today, fresh()))
+    expect(partsOf(moved)).toEqual([[-6.5, loans, "Milk"], [-4.25, other, "Soap"], [-19.25, other, undefined]])
+    // Without its lines it's one again.
+    expect(partsOf(after(now, changeTransaction(now, was, { ...was.typed, lines: undefined }, today, fresh())))).toEqual([[-20, food, undefined]])
+    expect(balances(now, a)).toEqual([$(2980)])
+  })
+  it("lines that are all of it, a discount among them, keep the payment's own category, and money in has them too", () => {
+    const a = chequing(), h = home([a]), lines = [part(25, "Shoes", loans), part(-5, "Coupon")]
+    for (const kind of ["spending", "moneyIn"] as const) {
+      const now = after(h, recordTransaction(h, spent(a, { kind, amount: $(20), lines }), today, fresh())), sign = kind === "moneyIn" ? 1 : -1
+      expect(partsOf(now)).toEqual([[25 * sign, loans, "Shoes"], [-5 * sign, food, "Coupon"]])
+      expect(opened(now).typed).toMatchObject({ kind, category: food, lines })
+      expect(Result.getOrThrow(read(writeHousehold(now))).household).toEqual(now)
+    }
+  })
+  it("UA-79: more than the payment is refused, also for an imported one, whose lines can change", () => {
+    const a = chequing(), h = home([a], [], [row(a, -80, "2026-12-08", undefined, undefined, { bank: { fingerprint: "x" } })]), was = opened(h)
+    const over = "The lines add up to $90.00, $10.00 more than the $80.00 total."
+    expect(why(changeTransaction(h, was, { ...was.typed, lines: [part(90, "TV")] }, today, fresh()))).toBe(over)
+    expect(why(recordTransaction(h, spent(a, { amount: $(80), lines: [part(90, "TV")] }), today, fresh()))).toBe(over)
+    const split = after(h, changeTransaction(h, was, { ...was.typed, category: food, lines: [part(55, "TV", loans)] }, today, fresh()))
+    expect(partsOf(split)).toEqual([[-55, loans, "TV"], [-25, food, undefined]])
+    expect(accountPostings(last(split))[0]).toMatchObject({ bank: { fingerprint: "x" }, amount: $(-80) })
+  })
+  it("a statement's row of nothing, split into what was bought and a discount, keeps which is which", () => {
+    const a = chequing(), line = (n: number, name: string) => ({ id: uid(n) as LineId, name })
+    const h = home([a], [], [{ kind: "recorded", id: uid(1) as EntryId, day: d("2026-12-08"), payee: "Store", memo: "", isMove: false, postings: [
+      { to: "account", account: a.id, amount: $(0), row: uid(2) as RowId, bank: { fingerprint: "x" } },
+      { to: "category", category: food, amount: $(20), line: line(3, "Milk") }, { to: "category", category: food, amount: $(-20), line: line(4, "Coupon") }
+    ] }]), was = opened(h), had = partsOf(h), lines = was.typed.lines!
+    expect(lines.map((l) => l.amount)).toEqual([$(20), $(-20)])
+    const more = lines.map((l, i) => (i === 0 ? { ...l, line: { ...l.line, quantity: 2 } } : l))
+    expect(partsOf(after(h, changeTransaction(h, was, { ...was.typed, lines: more }, today, fresh())))).toEqual(had)
+  })
+  it("parts that aren't lines stay with a note, and saving them another way says they become one", () => {
+    const a = chequing(), base = { kind: "recorded" as const, id: uid(1) as EntryId, day: d("2026-12-08"), payee: "Roof", memo: "", isMove: false }
+    const h = home([a], [], [{ ...base, postings: [
+      { to: "account", account: a.id, amount: $(-30), row: uid(2) as RowId }, { to: "category", category: food, amount: $(20) }, { to: "category", category: loans, amount: $(10) }
+    ] }]), was = opened(h)
+    const loses = (more: Partial<TypedIn>) => losesParts(was, { ...was.typed, ...more })
+    expect([was.isInParts, loses({ memo: "x" }), loses({ amount: $(31) }), loses({ category: loans }), loses({ lines: [part(5, "Nails")] })]).toEqual([true, false, true, true, true])
+    expect(partsOf(after(h, changeTransaction(h, was, { ...was.typed, memo: "x" }, today, fresh())))).toEqual([[-20, food, undefined], [-10, loans, undefined]])
+  })
+  it("a line nobody touched is kept to the letter, however it was written", () => {
+    const odd = [{ ...part(3, "Milk "), line: { ...part(3, "Milk ").line, unit: "", quantity: 1.23456 } }, part(0, "")]
+    expect(readLines(odd.map(draftOf))).toEqual({ lines: odd })
+    expect(readLines([{ ...draftOf(odd[0]!), amount: "4" }])).toMatchObject({ lines: [{ amount: $(4), line: { name: "Milk", quantity: 1.23456 } }] })
+  })
+  it("a quantity that can't be kept is said, on a line with nothing else too", () => {
+    const typed = { ...draftOf(part(0, "")), was: undefined, amount: "" }, field = (more: object) => readLines([{ ...typed, ...more }] as never)
+    expect(field({})).toEqual({ lines: undefined })
+    expect(field({ amount: "0", quantity: "lots" })).toMatchObject({ message: "Type a number." })
+    expect(field({ quantity: "lots" })).toMatchObject({ field: expect.stringMatching(/^amount:/) })
+    expect(field({ unit: "kg" })).toMatchObject({ field: expect.stringMatching(/^amount:/) })
+    expect(field({ name: "Milk", amount: "4", quantity: "9".repeat(309) })).toMatchObject({ message: "Type a number." })
+  })
+  it("a line by another name isn't the item it was", () => {
+    const line = { ...part(1, "Oat milk").line, item: uid(77) as CatalogueItemId, quantity: 2 }
+    expect(lineCalled(line, " oat  MILK").item).toBe(line.item)
+    expect(lineCalled(line, "Soy milk")).toEqual({ id: line.id, name: "Soy milk", quantity: 2 })
   })
 })
 

@@ -1,7 +1,7 @@
 import { Result } from "effect"
 import type { Household, HouseholdCommand } from "../contexts/household/index.ts"
 import {
-  accountPostings, entryTyped, filedAs, findAccount, problemWith, type RecordedEntry, register, registerRows, tell, type Told, type TypedIn
+  accountPostings, entryTyped, filedAs, filingOf, findAccount, isFiledAlike, problemWith, problemWithLines, type RecordedEntry, register, tell, type Told, type TypedIn
 } from "../contexts/ledger/index.ts"
 import { type CategoryId, type Day, Days, type EntryId, Money, type RowId } from "../shared-kernel/index.ts"
 import { type Dealt, type Fresh, NotDealt } from "./dealing.ts"
@@ -38,13 +38,17 @@ export const recordTransaction = (h: Household, typed: TypedIn, today: Day, fres
 }
 
 /** An imported one: its words, and what it was for. */
-const fileAgain = ({ entry, row, typed: was }: Told, { category, memo, payee }: TypedIn): Doing => {
+const fileAgain = ({ row, typed: was }: Told, typed: TypedIn): Doing => {
+  const { memo, payee } = typed
+  // What the bank said of it stays.
+  const filed: TypedIn = { ...was, category: typed.category, lines: typed.lines }, over = problemWithLines(filed)
+  if (over) return refuse(over.message)
   const name = payee.trim() || was.payee
-  const isRefiled = was.kind !== "transfer" && category !== was.category
+  const isRefiled = was.kind !== "transfer" && !isFiledAlike(was, filed)
   return Result.succeed({
     command: ledger({
       kind: "fileRow", row, payee: name, memo: memo.trim(),
-      ...(isRefiled ? filedAs(registerRows(entry).find((r) => r.row === row)?.parts ?? [], category) : {})
+      ...(isRefiled ? filingOf(filed) : {})
     }),
     says: `Saved ${name}.`
   })
@@ -92,6 +96,10 @@ export const deleteTransaction = (h: Household, was: Told, fresh: Fresh): Doing 
     says: `Deleted ${typed.payee || "that transaction"}.`
   })
 }
+
+/** Whether saving it like this puts the parts it's in, which aren't lines, together into one. */
+export const losesParts = ({ isImported, isInParts, typed: was }: Told, now: TypedIn): boolean =>
+  isInParts && (!isFiledAlike(was, now) || (!isImported && (now.kind !== was.kind || now.amount !== was.amount)))
 
 /** What to know before one is deleted. */
 export const beforeDeleting = ({ entry, isImported }: Told): string =>
