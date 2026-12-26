@@ -105,6 +105,13 @@ describe("a session", () => {
     actor.send({ type: "tryAgain" })
     await vi.advanceTimersByTimeAsync(0)
     expect(saved).toEqual([knownIn(household)])
+    // A change taken back leaves what was in the file, but there's no file.
+    actor.send({ type: "look" })
+    await vi.advanceTimersByTimeAsync(0)
+    actor.send(setBalance(1))
+    actor.send({ type: "undo" })
+    await vi.advanceTimersByTimeAsync(400)
+    expect(saved).toEqual([knownIn(household), knownIn(household)])
     expect(now().context.notice).toBeUndefined()
     expect(now().matches({ ready: "saved" })).toBe(true)
   })
