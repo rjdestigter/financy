@@ -267,7 +267,10 @@ export const rescheduled = (h: Household, item: ScheduledItemId, schedule: Sched
 
 export const deleteScheduled = (h: Household, items: ReadonlyArray<ScheduledItemId>): Doing => {
   const there = h.scheduling.items.filter((i) => items.includes(i.id)), [only] = there
+  // The forecast has the mortgage's payments with or without it, and what was paid of them would be forgotten.
+  const kept = there.find((i) => isOfMortgage(h, i))
   return only === undefined ? goneSince()
+    : kept ? refuse(`“${kept.name}” stands for a payment of your mortgage, so it stays for as long as the mortgage does.`)
     : doing(h, scheduling({ kind: "removeItems", items: there.map((i) => i.id) }), there.length === 1 ? `Deleted “${only.name}”.` : `Deleted ${there.length} scheduled items.`)
 }
 
