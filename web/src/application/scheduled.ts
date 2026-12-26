@@ -116,8 +116,12 @@ export const scheduledList = (h: Household, today: Day): ScheduledList => {
   const running = items.filter((i) => isRunning(i, today, calendar) && !isOfMortgage(h, i))
   const eachMonth = (some: ReadonlyArray<ScheduledItem>): Cents => Money.sum(some.map((i) => perMonth(i.schedule, eachOf(h, i, next.get(i.id)))))
   const { mortgage: terms } = h, due = terms && next.get(terms.paymentRuleID)
+  const forecast = (s: Schedule, i: ForecastItem | undefined): Cents => (i ? perMonth(s, Money.cents(Math.abs(i.amount))) : Money.zero)
   // Nothing once it's paid off, but for the property tax that goes on.
-  const mortgage = terms && due ? perMonth(terms.paymentSchedule, Money.cents(Math.abs(due.amount))) : Money.zero
+  const mortgage = terms ? Money.sum([
+    forecast(terms.paymentSchedule, due),
+    ...terms.extras.filter((p) => isRunning({ isActive: p.enabled, schedule: p.schedule }, today, calendar)).map((p) => forecast(p.schedule, next.get(p.id)))
+  ]) : Money.zero
   return {
     active: items.filter((i) => i.isActive).length,
     inEachMonth: eachMonth(running.filter((i) => i.flow.kind === "income")),
@@ -165,13 +169,15 @@ const matchedRows = (h: Household, { flow, id }: ScheduledItem): ReadonlyArray<R
 export const scheduledDetails = (h: Household, item: ScheduledItem, today: Day): ScheduledDetails => {
   const { calendar } = schedulingFacts(h), { items } = outlook(h, today), { flow } = item
   const mine = items.filter((i) => itemOf(h, i) === item.id)
-  const inForecast = new Map(mine.map((i) => [i.nominal, Money.cents(Math.abs(i.amount))])), isPay = jobOf(h, item) !== undefined
+  const inForecast = new Map(mine.map((i) => [i.nominal, Money.cents(Math.abs(i.amount))]))
+  /** What it comes to is worked out as the forecast goes, not what the item says. */
+  const isWorkedOut = item.sizing !== undefined || jobOf(h, item) !== undefined
   const from = findAccount(h.ledger, firstAccount(flow))
   const isLocked = flow.kind !== "income" && from && wayOut(from, flow.kind === "transfer" && flow.to ? findAccount(h.ledger, flow.to) : undefined) === "nowhere"
   return {
     next: mine[0],
     dates: itemOccurrences(item, today, Days.addMonths(today, 24), calendar).toSorted((a, b) => a.actual - b.actual).slice(0, datesShown).map((o) => ({
-      ...o, amount: (isPay ? inForecast.get(o.nominal) : undefined) ?? scheduledAmount(item, o.nominal, inflationOf(h))
+      ...o, amount: (isWorkedOut ? inForecast.get(o.nominal) : undefined) ?? scheduledAmount(item, o.nominal, inflationOf(h))
     })),
     matched: matchedRows(h, item),
     lockedIn: isLocked
