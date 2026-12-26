@@ -1,7 +1,7 @@
 import { Match, Result, Schema } from "effect"
 import { AccountId, Money, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import { Assistance } from "../assistance/index.ts"
-import { Biller } from "../billing/index.ts"
+import { Biller, type BillingCommand, type BillingRefusal, handleBilling, renewedBy, withoutBillers } from "../billing/index.ts"
 import { Budget } from "../budgeting/index.ts"
 import { businessCalendar, DaysOff } from "../calendar/index.ts"
 import { handleImporting, Importing, type ImportingCommand } from "../importing/index.ts"
@@ -59,12 +59,13 @@ export type Household = typeof Household.Type
 export type HouseholdCommand =
   | { readonly domain: "ledger"; readonly command: LedgerCommand }
   | { readonly domain: "scheduling"; readonly command: SchedulingCommand }
+  | { readonly domain: "billing"; readonly command: BillingCommand }
   | { readonly domain: "importing"; readonly command: ImportingCommand }
   | { readonly domain: "purchases"; readonly command: PurchasesCommand }
   /** All of them in order, or none. */
   | { readonly domain: "together"; readonly commands: ReadonlyArray<HouseholdCommand> }
 
-export type HouseholdRefusal = LedgerRefusal | SchedulingRefusal | CatalogueRefusal
+export type HouseholdRefusal = LedgerRefusal | SchedulingRefusal | CatalogueRefusal | BillingRefusal
 
 /** The mortgage keeps what's owed as of a day to work its payments out from, so a new balance for its account is its too. */
 const mortgageAfter = (mortgage: Mortgage, c: LedgerCommand): Mortgage =>
@@ -109,7 +110,20 @@ const ledgerAfter = (h: Household, c: SchedulingCommand): Result.Result<Ledger, 
 
 const changeScheduling = (h: Household, c: SchedulingCommand): Result.Result<Household, HouseholdRefusal> =>
   Result.flatMap(handleScheduling(h.scheduling, c, schedulingFacts(h)), (scheduling) =>
-    Result.map(ledgerAfter(h, c), (ledger): Household => ({ ...h, scheduling, ledger })))
+    Result.map(ledgerAfter(h, c), (ledger): Household => ({ ...h, scheduling, ledger, billing: c.kind === "removeItems" ? withoutBillers(h.billing, c.items) : h.billing })))
+
+/** The household with an item's payments on the day its newest bill says a term starts. */
+const withRenewal = (h: Household, c: BillingCommand): Result.Result<Household, HouseholdRefusal> => {
+  const item = h.scheduling.items.find((i) => i.id === c.item), received = h.billing.find((b) => b.item === c.item)?.received ?? []
+  const schedule = c.kind === "keepBill" && item ? renewedBy(c.bill, received, item.schedule, businessCalendar(h.daysOff)) : undefined
+  return c.kind !== "keepBill" || !schedule ? Result.succeed(h) : changeScheduling(h, { kind: "changeDates", item: c.item, schedule, today: c.today, toNearest: true })
+}
+
+const changeBilling = (h: Household, c: BillingCommand): Result.Result<Household, HouseholdRefusal> =>
+  Result.flatMap(withRenewal(h, c), (h): Result.Result<Household, HouseholdRefusal> => {
+    const schedules = new Map(h.scheduling.items.map((i) => [i.id, i.schedule]))
+    return Result.map(handleBilling(h.billing, c, { calendar: businessCalendar(h.daysOff), scheduleOf: (item) => schedules.get(item) }), (billing) => ({ ...h, billing }))
+  })
 
 /** What a change to the catalogue asks of the ledger: lines go along with what they're of. One with a category, its own or its payment's, keeps it. */
 const linesAfter = (ledger: Ledger, c: PurchasesCommand): LedgerCommand | undefined =>
@@ -130,6 +144,7 @@ export const change = (h: Household, c: HouseholdCommand): Result.Result<Househo
     Match.discriminatorsExhaustive("domain")({
       ledger: ({ command }): Result.Result<Household, HouseholdRefusal> => changeLedger(h, command),
       scheduling: ({ command }) => changeScheduling(h, command),
+      billing: ({ command }) => changeBilling(h, command),
       importing: ({ command }) => Result.succeed({ ...h, importing: handleImporting(h.importing, command) }),
       purchases: ({ command }) => changePurchases(h, command),
       together: ({ commands }) =>

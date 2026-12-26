@@ -1,6 +1,6 @@
-import { type CatalogueItemId, type CategoryId, type Cents, type Day, Money, remembered } from "../../shared-kernel/index.ts"
+import { type CatalogueItemId, type CategoryId, type Cents, type Day, Money, nameKey, remembered } from "../../shared-kernel/index.ts"
 import { type Category, type Ledger, register } from "../ledger/index.ts"
-import { type Catalogue, type CatalogueItem, nameKey } from "./catalogue.ts"
+import { type Catalogue, type CatalogueItem } from "./catalogue.ts"
 import { changeOf, isReturn, type Price, pricesOf, type Purchase } from "./prices.ts"
 
 /* What was paid for the things in the catalogue, and for what isn't in it, from the lines payments are in. */

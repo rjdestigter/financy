@@ -10,7 +10,7 @@ import {
 } from "./entry.ts"
 import { registerRows } from "./register.ts"
 import { type ReviewChoice, reviewed } from "./review.ts"
-import { type LineLink, type ReceiptSplit, relinked, splitBy, unsplit, withLinks, withoutReceipt } from "./splitting.ts"
+import { billedAs, type BillSplit, type LineLink, type ReceiptSplit, relinked, splitBy, unsplit, withLinks, withoutReceipt } from "./splitting.ts"
 
 /** The first thing that comes twice, if any. */
 const repeated = (ids: ReadonlyArray<string>): string | undefined => {
@@ -168,6 +168,8 @@ export type LedgerCommand =
   | { readonly kind: "splitRow" } & ReceiptSplit
   /** Takes a receipt off a payment: the lines it gave, unless they're to stay, and its note. A bill's lines stay. */
   | { readonly kind: "unsplitRow"; readonly row: RowId; readonly note: string; readonly keepsLines?: boolean }
+  /** Says what a payment was for, as its bill has it. `adjustments` has two ids, for when its amount changes. */
+  | { readonly kind: "billRow"; readonly adjustments: ReadonlyArray<EntryId> } & BillSplit
   /** Says what lines are. One that had no category of its own gets the item's. */
   | { readonly kind: "linkLines"; readonly links: ReadonlyArray<LineLink> }
   /** Lines that were one thing are another, or nothing known. Where they're filed stays. */
@@ -207,7 +209,7 @@ export type LedgerEvent =
 export class LedgerRefusal extends Schema.TaggedError<LedgerRefusal>()("LedgerRefusal", {
   reason: Schema.Literals([
     "unbalanced", "tooManyAccounts", "noAccount", "unknownRow", "isMove", "unknownAccount", "unknownCategory", "alreadyThere", "missingId", "sameAccount", "otherGroup",
-    "notYet"
+    "notYet", "isImported", "notEstimated"
   ]),
   message: Schema.String
 }) {}
@@ -475,10 +477,10 @@ const decideFileRow = (ledger: Ledger, { filedUnder: under, memo, parts, payee, 
   if (parts && [under, ...parts.map((p) => p.category)].some((c) => c !== undefined && !categories.has(c))) {
     return refuse("unknownCategory", "That category isn't there any more.")
   }
-  const said = worded(entry, posting, { memo, payee }), { awaitingReview: _, filedUnder, needsReview, ...rest } = said.posting
+  const said = worded(entry, posting, { memo, payee }), { awaitingReview: _, filedUnder, isEstimated, needsReview, ...rest } = said.posting
   const whole = parts ? under : filedUnder
   const isEdited = parts !== undefined && areLinesChanged(registerRows(entry).find((r) => r.row === row)!.parts, parts)
-  const mine: AccountPosting = { ...rest, ...(whole === undefined ? {} : { filedUnder: whole }), ...(isEdited ? { hasOwnLines: true } : {}) }
+  const mine: AccountPosting = { ...rest, ...(whole === undefined ? {} : { filedUnder: whole }), ...(isEdited ? { hasOwnLines: true } : isEstimated ? { isEstimated } : {}) }
   const filed = (one: AccountPosting): RecordedEntry =>
     ({ ...said.entry, postings: parts ? [one, ...parts.map(postingFor)] : entry.postings.map((p) => (p === posting ? one : p)) })
   // Looked at, but still without a category: it goes on waiting for one.
@@ -494,6 +496,17 @@ const decideSplitRow = (ledger: Ledger, { kind: _, ...split }: Extract<LedgerCom
   if (!Money.addUpTo(split.lines.map((l) => l.amount), Money.cents(Math.abs(posting.amount)))) return refuse("unbalanced", "The receipt's lines don't add up to the payment.")
   const now = splitBy(entry, posting, split), wrong = problemWithEntry(ledger, new Set(ledger.categories.map((c) => c.id)), now)
   return wrong ? refuse(...wrong) : Result.succeed([{ kind: "entryRestated", entry: now }])
+}
+
+const decideBillRow = (ledger: Ledger, { adjustments, kind: _, replaces, row, ...split }: Extract<LedgerCommand, { kind: "billRow" }>): Decision => {
+  const found = findRow(ledger, row), estimate = replaces === undefined ? undefined : findRow(ledger, replaces)
+  if (!found || (replaces !== undefined && !estimate)) return notThere()
+  const { entry, posting } = found
+  if (entry.isMove || accountPostings(entry).length > 1) return refuse("isMove", "Money between your own accounts isn't a bill's payment.")
+  if (estimate && (isImported(estimate.posting) || estimate.entry.id === entry.id)) return refuse("isImported", "That payment is from a statement, so it stays.")
+  if (estimate && !estimate.posting.isEstimated) return refuse("notEstimated", "That payment wasn't recorded from an estimate, so it stays.")
+  if (split.lines && !Money.addUpTo(split.lines.map((l) => l.amount), split.amount ?? Money.negate(posting.amount))) return refuse("unbalanced", "The bill's lines don't add up to the payment.")
+  return decideRecordStatement(ledger, { added: [], revised: [billedAs(entry, posting, split)], removed: estimate ? [estimate.entry.id] : [], adjustments })
 }
 
 const decideUnsplitRow = (ledger: Ledger, { keepsLines = false, note, row }: Extract<LedgerCommand, { kind: "unsplitRow" }>): Decision => {
@@ -560,6 +573,7 @@ export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
       fileRow: (c) => decideFileRow(ledger, c),
       renameRows: (c) => decideRenameRows(ledger, c),
       splitRow: (c) => decideSplitRow(ledger, c),
+      billRow: (c) => decideBillRow(ledger, c),
       unsplitRow: (c) => decideUnsplitRow(ledger, c),
       linkLines: (c) => decideLinkLines(ledger, c),
       relinkLines: (c) => decideRelinkLines(ledger, c),

@@ -1,12 +1,12 @@
 import { Match } from "effect"
 import { type Cents, type Day, Days, type EntryId, type LineId, type Moment, Money, type RowId, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import {
-  type AccountPosting, type Category, type CategoryRole, findAccount, isDebt, type Ledger, type Posting, type RecordedEntry,
+  type AccountPosting, type Category, type CategoryRole, findAccount, isDebt, type Ledger, type Line, type Posting, postingFor, type RecordedEntry,
   type RowPart, type Settles
 } from "../ledger/index.ts"
 import type { MortgageSplit } from "../mortgage/index.ts"
 import type { ForecastItem } from "./item.ts"
-import { withTax } from "./money-out.ts"
+import { keepsTax, withTax } from "./money-out.ts"
 
 /*
  * What an expected payment is once it went through: the entry that stands for it, so that nothing expected changes but
@@ -55,9 +55,8 @@ export interface EntryIds {
   readonly entry: EntryId
   readonly left: RowId
   readonly arrived: RowId
-  readonly interest: LineId
-  readonly principal: LineId
-  readonly tax: LineId
+  /** One for each part `madeOf` gives. */
+  readonly lines: ReadonlyArray<LineId>
   readonly recordedAt: Moment
 }
 
@@ -71,10 +70,22 @@ const mortgageParts = [
 /** What those parts are called on its lines. */
 export const mortgageLines: ReadonlySet<string> = new Set(mortgageParts.map((p) => p.name))
 
-/** What a mortgage payment is made of, signed as the row that leaves. Nothing for any other payment. */
-export const madeOf = ({ split }: Pick<ForecastItem, "split">, categories: ReadonlyArray<Category>) =>
-  split === undefined ? [] : mortgageParts.flatMap(({ name, of, role }) =>
-    split[of] === 0 ? [] : [{ name, of, amount: Money.negate(split[of]), category: inRole(categories, role) }])
+/** One part of what a payment is made of, signed as the row that leaves. */
+export interface Made {
+  readonly amount: Cents
+  readonly category: Category["id"] | undefined
+  readonly line: Omit<Line, "id">
+}
+
+/** What a mortgage payment or a bill is made of. Nothing for any other payment. */
+export const madeOf = ({ charges = [], split }: Pick<ForecastItem, "charges" | "split">, categories: ReadonlyArray<Category>): ReadonlyArray<Made> =>
+  split === undefined
+    ? charges.map(({ amount, billLine, category, name, quantity, unit }) => ({
+      amount: Money.negate(amount), category,
+      line: { name, ...(quantity === undefined ? {} : { quantity }), ...(unit === undefined ? {} : { unit }), ...(billLine === undefined ? {} : { billLine }) }
+    }))
+    : mortgageParts.flatMap(({ name, of, role }) =>
+      split[of] === 0 ? [] : [{ amount: Money.negate(split[of]), category: inRole(categories, role), line: { name, workedOut: true } }])
 
 /** The entry for a payment that went through, both sides of it, with the tax a bank kept back. */
 export const entryFor = (
@@ -88,8 +99,10 @@ export const entryFor = (
   const signed = item.amount > 0 ? amount : Money.negate(amount)
   const settles = settledBy(item, mortgagePayment)
   // What it's made of was worked out for the whole of it.
-  const made = amount === Math.abs(item.amount) ? madeOf(item, categories).map(({ amount, category, name, of }): RowPart => (
-    { amount, line: { id: ids[of], name, workedOut: true }, ...(category === undefined ? {} : { category }) })) : []
+  const made = amount === Math.abs(item.amount) ? madeOf(item, categories).map(({ amount, category, line }, i): RowPart => (
+    { amount, line: { ...line, id: ids.lines[i] as LineId }, ...(category === undefined ? {} : { category }) })) : []
+  // A bill's lines are where its money went. One without a category goes where the whole of it does.
+  const billed = item.isTransfer ? [] : made.map((p) => postingFor(p.category !== undefined || item.category === undefined ? p : { ...p, category: item.category, line: { ...p.line!, followsPayment: true } }))
   const incomeTax = inRole(categories, "incomeTax")
   // More left than the payment when the bank kept tax from it.
   const parts = made.length === 0 || held === 0
@@ -117,13 +130,19 @@ export const entryFor = (
         ...row(item.account, Money.subtract(signed, held), ids.left),
         ...(settles ? { settles } : {}),
         // The side it arrives on isn't filed: the money is counted once, where it left.
-        ...(item.isTransfer && item.to !== undefined && item.category !== undefined ? { filedUnder: item.category } : {}),
-        ...(parts.length > 0 ? { parts } : {})
+        ...((billed.length > 0 || (item.isTransfer && item.to !== undefined)) && item.category !== undefined ? { filedUnder: item.category } : {}),
+        ...(billed.length === 0 && parts.length > 0 ? { parts } : {})
       },
-      other,
+      ...(billed.length > 0 ? billed : [other]),
       ...(held === 0 ? [] : [filed(incomeTax, held)])
     ]
   }
+}
+
+/** What a bank keeps for tax when this much is to be left after it. Undefined where no bank keeps any. */
+export const taxKept = (ledger: Ledger, { account, to: toId }: Pick<ForecastItem, "account" | "to">, amount: Cents): Cents | undefined => {
+  const from = findAccount(ledger, account), to = toId === undefined ? undefined : findAccount(ledger, toId)
+  return from && keepsTax(from, to) ? withTax(amount, from, to).held : undefined
 }
 
 /** Tax kept from a withdrawal: the forecast's own figure, or what the bank would keep from another amount. */
@@ -133,6 +152,5 @@ export const heldFrom = (ledger: Ledger, item: ForecastItem, items: ReadonlyArra
     const held = items.find((i) => i.source.kind === "taxHeldBack" && i.source.from === item.id)
     return held ? Money.negate(held.amount) : Money.zero
   }
-  const from = findAccount(ledger, item.account), to = item.to === undefined ? undefined : findAccount(ledger, item.to)
-  return from ? withTax(amount, from, to).held : Money.zero
+  return taxKept(ledger, item, amount) ?? Money.zero
 }

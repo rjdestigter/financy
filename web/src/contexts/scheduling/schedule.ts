@@ -183,6 +183,10 @@ export const timesAYear = ({ recurrence }: Schedule): number | undefined =>
     })
   )
 
+/** Months from one payment to the next, for one that counts in whole months. */
+export const monthsApart = ({ recurrence: r }: Schedule): number | undefined =>
+  r.kind === "monthly" ? 1 : r.kind === "everyMonths" ? r.months : r.kind === "yearly" ? 12 : undefined
+
 // ── How it repeats ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Once, on the day picked: it's paid that very day, weekend or not, and nothing about repeating is left to hide it. */

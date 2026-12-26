@@ -31,10 +31,10 @@ test("a version 5 file opens with the balances the Mac app shows", async ({ page
 test("the balance ahead is shown, and follows a change", async ({ page }) => {
   await openDemo(page)
   const stat = (label: string) => page.locator(".stats > div", { hasText: label }).locator(".figure")
-  await expect(stat("Lowest")).toHaveText("$1,669")
+  await expect(stat("Lowest")).toHaveText("$1,553")
   await expect(page.locator("tr.expected").filter({ hasText: "Rewards Visa payment" }).first()).toContainText("−$1,798.83")
   await setBalance(page, "1,184.52")
-  await expect(stat("Lowest")).toHaveText("−$331")
+  await expect(stat("Lowest")).toHaveText("−$447")
 })
 
 test("a new balance is saved by itself, can be undone, and is there after a reload", async ({ page }) => {

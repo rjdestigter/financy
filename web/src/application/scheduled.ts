@@ -9,6 +9,7 @@ import {
 import { type AccountId, type Cents, type Day, Days, Money, type ScheduledItemId } from "../shared-kernel/index.ts"
 import { colourKey } from "./colour.ts"
 import { type Dealt, type Fresh, NotDealt } from "./dealing.ts"
+import { comesFromBills, riseOf, sizeOfBill, typicalOf } from "./expected-bills.ts"
 import { inflationOf, outlook } from "./household-forecast.ts"
 
 /* Scheduled: everything the forecast expects because someone set it up, and what can be changed of it. */
@@ -45,9 +46,6 @@ const accountName = (h: Household, id: AccountId | undefined): string => (id && 
 
 /** The job whose pay an item is, if it's one. */
 export const jobOf = (h: Household, { id }: Pick<ScheduledItem, "id">) => jobsOf(h).find((j) => j.ruleID === id)
-/** Its amounts come from the bills that arrive for it. */
-export const comesFromBills = (h: Household, { flow, id }: Pick<ScheduledItem, "flow" | "id">): boolean =>
-  flow.kind === "expense" && h.billing.some((b) => b.item === id && b.template !== undefined)
 
 /** "2.10%": two decimals, or three where they say something. */
 export const percent = (rate: number): string => `${(rate * 100).toFixed(3).replace(/0$/, "")}%`
@@ -106,15 +104,15 @@ const nextOf = (h: Household, today: Day): ReadonlyMap<ScheduledItemId, Forecast
   return next
 }
 
-/** What one payment of it comes to, about. A pay's and the mortgage's are what the forecast has for the next one. */
-const eachOf = (h: Household, item: ScheduledItem, next: ForecastItem | undefined): Cents =>
-  (jobOf(h, item) || isOfMortgage(h, item)) && next ? Money.cents(Math.abs(next.amount)) : isOfMortgage(h, item) ? Money.zero : typicalAmount(item.amount)
+/** What one payment of it comes to, about. A bill's is the average of a year's. A pay's and the mortgage's are what the forecast has for the next one. */
+const eachOf = (h: Household, item: ScheduledItem, next: ForecastItem | undefined, today: Day): Cents =>
+  (jobOf(h, item) || isOfMortgage(h, item)) && next ? Money.cents(Math.abs(next.amount)) : isOfMortgage(h, item) ? Money.zero : typicalOf(h, item, today) ?? typicalAmount(item.amount)
 
 export const scheduledList = (h: Household, today: Day): ScheduledList => {
   const { calendar } = schedulingFacts(h), { items } = h.scheduling, next = nextOf(h, today), colour = colourKey(h.ledger.categories)
   // The mortgage's payment is counted once, from the forecast, whether or not an item stands for it.
   const running = items.filter((i) => isRunning(i, today, calendar) && !isOfMortgage(h, i))
-  const eachMonth = (some: ReadonlyArray<ScheduledItem>): Cents => Money.sum(some.map((i) => perMonth(i.schedule, eachOf(h, i, next.get(i.id)))))
+  const eachMonth = (some: ReadonlyArray<ScheduledItem>): Cents => Money.sum(some.map((i) => perMonth(i.schedule, eachOf(h, i, next.get(i.id), today))))
   const { mortgage: terms } = h, due = terms && next.get(terms.paymentRuleID)
   const forecast = (s: Schedule, i: ForecastItem | undefined): Cents => (i ? perMonth(s, Money.cents(Math.abs(i.amount))) : Money.zero)
   // Nothing once it's paid off, but for the property tax that goes on.
@@ -130,7 +128,7 @@ export const scheduledList = (h: Household, today: Day): ScheduledList => {
     groups: groupsOf(items).map(({ items, name }) => ({
       name,
       rows: items.map((item): ScheduledRow => {
-        const each = eachOf(h, item, next.get(item.id))
+        const each = eachOf(h, item, next.get(item.id), today)
         return {
           item, summary: summaryOf(h, item, today), next: next.get(item.id), colour: colour(item.category, item.flow.kind === "transfer"),
           amount: item.sizing === "wholeBalance" ? "Everything in it" : item.sizing === "asNeeded" ? "As needed"
@@ -171,13 +169,13 @@ export const scheduledDetails = (h: Household, item: ScheduledItem, today: Day):
   const mine = items.filter((i) => itemOf(h, i) === item.id)
   const inForecast = new Map(mine.map((i) => [i.nominal, Money.cents(Math.abs(i.amount))]))
   /** What it comes to is worked out as the forecast goes, not what the item says. */
-  const isWorkedOut = item.sizing !== undefined || jobOf(h, item) !== undefined
+  const billed = sizeOfBill(h, inflationOf(h)), isWorkedOut = item.sizing !== undefined || jobOf(h, item) !== undefined
   const from = findAccount(h.ledger, firstAccount(flow))
   const isLocked = flow.kind !== "income" && from && wayOut(from, flow.kind === "transfer" && flow.to ? findAccount(h.ledger, flow.to) : undefined) === "nowhere"
   return {
     next: mine[0],
     dates: itemOccurrences(item, today, Days.addMonths(today, 24), calendar).toSorted((a, b) => a.actual - b.actual).slice(0, datesShown).map((o) => ({
-      ...o, amount: (isWorkedOut ? inForecast.get(o.nominal) : undefined) ?? scheduledAmount(item, o.nominal, inflationOf(h))
+      ...o, amount: (isWorkedOut ? inForecast.get(o.nominal) : billed(item, o.nominal)?.amount) ?? scheduledAmount(item, o.nominal, inflationOf(h))
     })),
     matched: matchedRows(h, item),
     lockedIn: isLocked
@@ -187,9 +185,10 @@ export const scheduledDetails = (h: Household, item: ScheduledItem, today: Day):
 }
 
 /** What "Rises each year" comes to, in words. */
-export const riseWords = (h: Household, { amount, rises }: Pick<ScheduledItem, "amount" | "rises">, today: Day): string => {
+export const riseWords = (h: Household, item: Pick<ScheduledItem, "amount" | "id" | "rises">, today: Day): string => {
+  const { amount } = item, rises = riseOf(h, item)
   if (!rises) return "The forecast keeps today's amount for good. For spending that follows prices (groceries, utilities, insurance), have it rise with inflation."
-  const now = typicalAmount(amount), inflation = inflationOf(h), { month, year } = Days.civil(today), first = Days.civil(rises.from).year
+  const now = typicalOf(h, item, today) ?? typicalAmount(amount), inflation = inflationOf(h), { month, year } = Days.civil(today), first = Days.civil(rises.from).year
   const on = (years: number): Day => Days.day(year + years, month, 1)
   const then = (years: number): number => now * riseFactor(rises, on(years), inflation)
   const whole = (n: number): string => Money.formatMoney(Money.rounded(n), { decimals: false })

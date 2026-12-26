@@ -1,4 +1,4 @@
-import type { AccountId, CategoryId, Cents, Day, ScheduledItemId } from "../../shared-kernel/index.ts"
+import type { AccountId, CategoryId, Cents, Day, PartId, ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { CardPaymentKey } from "../ledger/index.ts"
 import type { MortgageSplit } from "../mortgage/index.ts"
 
@@ -22,6 +22,16 @@ export interface CardPaymentSlot {
   readonly latest: Day
   readonly earliestIs: "charge" | "close" | "previousPayment"
   readonly latestIs: "due" | "nextStatement" | "nextPayment"
+}
+
+/** One line of what a payment is for, such as the delivery on a power bill. Below zero for a credit. */
+export interface Charge {
+  readonly name: string
+  readonly amount: Cents
+  readonly category?: CategoryId | undefined
+  readonly quantity?: number | undefined
+  readonly unit?: string | undefined
+  readonly billLine?: PartId | undefined
 }
 
 /** One movement of money the forecast expects. */
@@ -52,6 +62,8 @@ export interface ForecastItem {
   readonly moved?: { readonly planned: Day; readonly to: Day } | undefined
   /** What a mortgage payment is made of. */
   readonly split?: MortgageSplit | undefined
+  /** What a bill is made of, by the one that came or by what it's likely to be. */
+  readonly charges?: ReadonlyArray<Charge> | undefined
   readonly slot?: CardPaymentSlot | undefined
 }
 

@@ -112,9 +112,9 @@ export const ImportScreen = ({ household, importing: { onChoose, onLeave, onSay,
           <div className="drop-zone">
             <Tray />
             <div>
-              <h2>Drop statements or receipts here</h2>
+              <h2>Drop statements, receipts or bills here</h2>
               <p className="subtitle">
-                OFX or QFX from any bank (often called a Money, Quicken or Quickbooks download), CSV downloads, and receipt files. Anything already imported is skipped, so importing a file twice is safe.
+                OFX or QFX from any bank (often called a Money, Quicken or Quickbooks download), CSV downloads, and receipt and bill files. Anything already imported is skipped, so importing a file twice is safe.
               </p>
             </div>
             <Button ref={choose} className="button prominent" onPress={onChoose}>Choose files…</Button>

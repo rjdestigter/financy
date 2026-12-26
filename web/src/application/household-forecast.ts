@@ -3,6 +3,7 @@ import { forecast, type Forecast, type SizeOf } from "../contexts/forecast/index
 import { type Household, jobsOf, paidByJobs } from "../contexts/household/index.ts"
 import { type RateScenario, register } from "../contexts/ledger/index.ts"
 import { type Day, Days, type ScheduledItemId, type Cents } from "../shared-kernel/index.ts"
+import { sizeOfBill } from "./expected-bills.ts"
 
 /** Prices go up this much a year unless the household's plan says otherwise. */
 const usualInflation = 0.021
@@ -35,12 +36,18 @@ const unpaidJobs = (h: Household, today: Day): ReadonlyArray<ScheduledItemId> =>
  * What a job pays comes from working out its pay, which isn't built yet. Until it is, each pay is taken to be the same as
  * the last one that came in.
  */
-export const sizeOfPay = (h: Household, today: Day): SizeOf => {
+const sizeOfPay = (h: Household, today: Day): SizeOf => {
   const last = lastPays(h, today)
   return (item) => {
     const amount = last.get(item.id)
     return amount === undefined ? undefined : { amount, detail: "Taken to be the same as your last pay" }
   }
+}
+
+/** What each payment comes to where the item itself doesn't say: a job's pay, or a utility's bill. */
+export const sizeOf = (h: Household, today: Day): SizeOf => {
+  const pay = sizeOfPay(h, today), bill = sizeOfBill(h, inflationOf(h))
+  return (item, nominal) => pay(item, nominal) ?? bill(item, nominal)
 }
 
 /** What this household has that the forecast doesn't count yet, in words to finish "Not counted yet: …". */
@@ -49,7 +56,6 @@ export const notCounted = (h: Household, today: Day): ReadonlyArray<string> => [
   ...(h.budget.plans.some((p) => p.monthly > 0) ? ["your budget's plan for day-to-day spending"] : []),
   ...(unpaidJobs(h, today).length > 0 ? ["pay from a job that has none recorded yet"] : []),
   ...(jobsOf(h).some((j) => j.rrspRate + j.employerRRSPRate > 0) ? ["RRSP contributions taken from your pay"] : []),
-  ...(h.billing.length > 0 ? ["utility bills beyond their usual amounts"] : []),
   ...(h.retirement ? ["your retirement plan"] : [])
 ]
 
@@ -73,7 +79,7 @@ export const householdForecast = (h: Household, today: Day, { scenario, through 
     calendar: businessCalendar(h.daysOff),
     inflation: inflationOf(h),
     scenario: scenario ?? h.preferences.rateScenario ?? "expected",
-    sizeOf: sizeOfPay(h, today)
+    sizeOf: sizeOf(h, today)
   })
 
 const aYear = 366

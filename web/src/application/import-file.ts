@@ -1,4 +1,5 @@
 import { Result } from "effect"
+import { isBillFile, readBill } from "../contexts/billing/index.ts"
 import { change, type Household, type HouseholdCommand } from "../contexts/household/index.ts"
 import {
   type AccountHere, type BankFile, couldBeA, couldBeSameNumber, FileRefusal, type FileRow, type FileToPlace, type Found, type Here, type ImportRecord, kindNamed, lookUp, newsOfBalance, ownersAmong, placeFile,
@@ -7,7 +8,8 @@ import {
 import { type Account, type AccountKind, findAccount, type KnownBalance, register } from "../contexts/ledger/index.ts"
 import { type AccountId, type Day, Days, type EntryId, type PartId, type RowId } from "../shared-kernel/index.ts"
 import { isReceiptFile, readReceipt } from "../contexts/purchases/index.ts"
-import type { Fresh } from "./dealing.ts"
+import type { Dealt, Fresh } from "./dealing.ts"
+import { fileBill } from "./file-bill.ts"
 import { addReceipt, receiptsAfter } from "./receipts.ts"
 import { type NewRow, statementEntries } from "./statement-entries.ts"
 
@@ -243,13 +245,12 @@ export const importFiles = (h: Household, files: ReadonlyArray<DroppedFile & Pic
   }
   const { commands, says, ...rest } = files.reduce<So>((so, { name, text, ...said }) => {
     if (text === undefined) return refused(so, name, unopened)
-    if (isReceiptFile(text)) {
-      return Result.match(readReceipt(text), {
+    const one: Result.Result<Dealt, { readonly message: string }> | undefined = isReceiptFile(text) ? Result.map(readReceipt(text), (receipt) => addReceipt(so.h, receipt, name, fresh))
+      : isBillFile(text) ? Result.flatMap(readBill(text), (bill) => fileBill(so.h, bill, name, today, fresh)) : undefined
+    if (one) {
+      return Result.match(one, {
         onFailure: ({ message }) => refused(so, name, new FileRefusal({ reason: "unrecognised", message })),
-        onSuccess: (receipt) => {
-          const { command, says } = addReceipt(so.h, receipt, name, fresh)
-          return { ...so, h: Result.getOrElse(after(so.h, command), () => so.h), commands: [...so.commands, command], says: [...so.says, says], isRefused: false }
-        }
+        onSuccess: ({ command, says }) => ({ ...so, h: Result.getOrElse(after(so.h, command), () => so.h), commands: [...so.commands, command], says: [...so.says, says], isRefused: false })
       })
     }
     const file: FileToImport = { name, text, ...said }

@@ -23,7 +23,14 @@ export type Edit = {
 }
 export interface EditItem { readonly kind: "editItem"; readonly item: ScheduledItemId; readonly edit: Edit; readonly today: Day }
 
-export interface ChangeDates { readonly kind: "changeDates"; readonly item: ScheduledItemId; readonly schedule: Schedule; readonly today: Day }
+export interface ChangeDates {
+  readonly kind: "changeDates"
+  readonly item: ScheduledItemId
+  readonly schedule: Schedule
+  readonly today: Day
+  /** What was dealt with goes to the nearest new date, also in another month or year: a term that starts on Jan 5 is still the one paid on Dec 31. */
+  readonly toNearest?: true
+}
 
 /** The entries that stood for their payments stay in the ledger, and stand for nothing any more. */
 export interface RemoveItems { readonly kind: "removeItems"; readonly items: ReadonlyArray<ScheduledItemId> }
@@ -128,6 +135,7 @@ interface Change {
   readonly oldDates: ReadonlyArray<Day>
   readonly next: Schedule
   readonly nextDates: ReadonlyArray<Day>
+  readonly toNearest: boolean
 }
 
 /**
@@ -135,13 +143,13 @@ interface Change {
  * month: the same month, first for first and second for second where it can be. Yearly: the same year. Otherwise the nearest,
  * less than half a period away.
  */
-const counterpart = (d: Day, turn: number, { next, nextDates, old, oldDates }: Change, isFree: (day: Day) => boolean): Day | undefined => {
-  if (isByMonth(old) && isByMonth(next)) {
+const counterpart = (d: Day, turn: number, { next, nextDates, old, oldDates, toNearest }: Change, isFree: (day: Day) => boolean): Day | undefined => {
+  if (!toNearest && isByMonth(old) && isByMonth(next)) {
     const now = nextDates.filter((x) => sameMonth(x, d)), was = oldDates.filter((x) => sameMonth(x, d))
     const same = now[Math.max(0, was.indexOf(d)) + turn]
     return same !== undefined && isFree(same) ? same : now.find(isFree)
   }
-  if (old.recurrence.kind === "yearly" && next.recurrence.kind === "yearly") return nextDates.find((x) => sameYear(x, d) && isFree(x))
+  if (!toNearest && old.recurrence.kind === "yearly" && next.recurrence.kind === "yearly") return nextDates.find((x) => sameYear(x, d) && isFree(x))
   const gap = Math.max(periodDays(old), periodDays(next)), away = (x: Day) => Math.abs(Days.daysBetween(d, x))
   return nextDates.filter((x) => isFree(x) && away(x) * 2 < gap).toSorted((a, b) => away(a) - away(b))[0]
 }
@@ -185,7 +193,7 @@ const carryMoves = (item: ScheduledItem, change: Change, since: Day, facts: Sche
  * new dates don't have its own: a date takes no more than its payments there. Only what stood for one of the old payments
  * goes: a skip left behind a recorded payment stands for nothing, and taken along it would skip the period's other one.
  */
-export const changeDates = (was: ScheduledItem, { schedule, today }: ChangeDates, facts: SchedulingFacts): Decided<DatesChanged> =>
+export const changeDates = (was: ScheduledItem, { schedule, toNearest, today }: ChangeDates, facts: SchedulingFacts): Decided<DatesChanged> =>
   Result.map(checkedDates(schedule), () => {
     // What the new dates say was due before today never was, so it isn't recorded by itself now.
     const recordsFrom = was.recordsItselfFrom === undefined ? {} : { recordsItselfFrom: Days.latest(was.recordsItselfFrom, today) }
@@ -214,7 +222,7 @@ export const changeDates = (was: ScheduledItem, { schedule, today }: ChangeDates
     const oldDates = nominalDates(old, through, facts.calendar)
     const lookFrom = Days.addDays(since, -Math.max(periodDays(old), periodDays(schedule)))
     const nextDates = nominalDates(schedule, through, facts.calendar).filter((d) => d >= lookFrom)
-    const change: Change = { old, oldDates, next: schedule, nextDates }
+    const change: Change = { old, oldDates, next: schedule, nextDates, toNearest: toNearest === true }
     const oldCount = countOf(oldDates), there = new Set(nextDates)
     const stoodFor = (d: Day, turn: number): boolean => turn < (oldCount.get(d) ?? 0)
     const moves = carryMoves(item, change, since, facts)

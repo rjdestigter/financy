@@ -5,8 +5,9 @@ import {
 } from "react-aria-components"
 import { Result } from "effect"
 import {
-  comesFromBills, deleteScheduled, editScheduled, firstAccount, isOfMortgage, jobOf, newItem, rescheduled, runsWords, scheduledDetails, scheduledList, type ScheduledRow
+  deleteScheduled, editScheduled, firstAccount, isOfMortgage, jobOf, newItem, rescheduled, runsWords, scheduledDetails, scheduledList, type ScheduledRow
 } from "../application/scheduled.ts"
+import { comesFromBills, typicalOf } from "../application/expected-bills.ts"
 import { mainAccount } from "../application/account-view.ts"
 import { findAccount } from "../contexts/ledger/index.ts"
 import type { Household } from "../contexts/household/index.ts"
@@ -134,9 +135,11 @@ const WhatItIs = ({ edit, household, item }: { readonly household: Household; re
 }
 
 /** Where an amount that isn't set here comes from. */
-const workedOutWords = (h: Household, item: ScheduledItem): string | undefined => {
-  const job = jobOf(h, item)
+const workedOutWords = (h: Household, item: ScheduledItem, today: Day): string | undefined => {
+  const job = jobOf(h, item), bill = typicalOf(h, item, today)
   return job ? `Your pay from ${job.employer}: each deposit is taken to be the same as the last one that came in.`
+    : bill !== undefined
+    ? `Worked out from its bills: each payment is the bill it pays once that's in, and an estimate from the bill breakdown until then. About ${Money.formatMoney(bill)} a payment over the next year.`
     : item.sizing === "wholeBalance"
     ? "Everything in the account: on its date it moves whatever is there, so the two accounts become one. No tax is held back between RRSPs, RRIFs, LIFs and FHSAs. Out of one of them to anywhere else, it is."
     : item.sizing === "asNeeded"
@@ -148,12 +151,11 @@ const HowMuch = ({ edit, household, item, lockedIn, matched, today }: {
   readonly household: Household; readonly item: ScheduledItem; readonly today: Day; readonly edit: (e: Edit) => string | undefined
   readonly lockedIn: string | undefined; readonly matched: ReturnType<typeof scheduledDetails>["matched"]
 }) => {
-  const workedOut = workedOutWords(household, item)
+  const workedOut = workedOutWords(household, item, today)
   return (
     <section aria-labelledby="how-much">
       <h2 id="how-much">Amount</h2>
       {lockedIn && <Problem text={lockedIn} />}
-      {comesFromBills(household, item) && <p className="hint">Its bills say what each payment comes to. Until Financy works those out, the forecast uses the usual amount below.</p>}
       {workedOut
         ? <p className="mute">{workedOut} {item.sizing && <Button className="link" onPress={() => edit({ sizing: undefined })}>Use a Fixed Amount</Button>}</p>
         : (
@@ -164,9 +166,9 @@ const HowMuch = ({ edit, household, item, lockedIn, matched, today }: {
                 For a bill whose amount varies. A payment near this amount on your statement still matches.
               </Tick>
             )}
-            <RiseEditor household={household} item={item} today={today} onEdit={edit} />
           </>
         )}
+      {(!workedOut || comesFromBills(household, item)) && <RiseEditor household={household} item={item} today={today} onEdit={edit} />}
     </section>
   )
 }

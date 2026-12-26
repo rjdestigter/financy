@@ -1,0 +1,81 @@
+import { type CategoryId, type Cents, Money } from "../../shared-kernel/index.ts"
+import type { Settles } from "./entry.ts"
+import type { RegisterRow } from "./register.ts"
+import type { BillSplit } from "./splitting.ts"
+import type { TypedLine } from "./typed-in.ts"
+
+/* What becomes of a payment that's here already when its bill comes. Money that moved stays as it was: only an estimate is put right. */
+
+/** What a bill charged, and what for. */
+export interface Charged {
+  readonly amount: Cents
+  readonly lines: ReadonlyArray<TypedLine>
+  /** What the bank keeps for tax on top of it, when it's paid from an account like an RRSP. Undefined where none is kept. */
+  readonly tax?: KeptForTax | undefined
+}
+
+/** Tax a bank kept from a withdrawal: more left the account than the bill was paid with. */
+export interface KeptForTax {
+  readonly amount: Cents
+  readonly category: CategoryId | undefined
+}
+
+export interface PaymentOfBill {
+  /** The payment known as this bill's. */
+  readonly known: RegisterRow | undefined
+  /** Nobody said what it was: the app wrote it down on the day, from what was expected. */
+  readonly isEstimate: boolean
+  /** A row of a statement that is it too, going by what the bill comes to. */
+  readonly found: RegisterRow | undefined
+}
+
+export type AfterBill =
+  /** It says what the bill does. */
+  | { readonly kind: "same" }
+  /** Someone wrote its lines, and they stay. It's known now, if it wasn't. */
+  | { readonly kind: "kept"; readonly row: RegisterRow; readonly split: BillSplit | undefined }
+  /** Another amount was paid. */
+  | { readonly kind: "other"; readonly row: RegisterRow }
+  /** It takes the bill's lines, now it's known or already was. */
+  | { readonly kind: "split"; readonly row: RegisterRow; readonly split: BillSplit }
+  /** It's known now, and stays whole. */
+  | { readonly kind: "matched"; readonly row: RegisterRow; readonly split: BillSplit }
+  | { readonly kind: "corrected"; readonly row: RegisterRow; readonly split: BillSplit }
+  /** The estimate goes, since the payment itself came from the bank. It takes the lines when it paid just what the bill charged. */
+  | { readonly kind: "replaced"; readonly row: RegisterRow; readonly estimate: RegisterRow; readonly split: BillSplit }
+
+/** Whether it paid just what the bill charged. Only then were its lines what the money went to. */
+export const paysInFull = (paid: Cents, charged: Cents): boolean => Money.negate(paid) === charged
+
+/** The tax kept from a payment that the app wrote down: its last part, and never a line of its bill. */
+const keptFrom = ({ parts }: RegisterRow, tax: KeptForTax | undefined): KeptForTax | undefined => {
+  const last = parts.at(-1)
+  return tax && last && parts.length > 1 && !last.line && last.category === tax.category ? { ...tax, amount: Money.negate(last.amount) } : undefined
+}
+
+/** Whether what was paid has these lines already, whatever their ids. */
+const hasLines = (paidFor: RegisterRow["parts"], lines: ReadonlyArray<TypedLine>): boolean => {
+  const facts = (amount: Cents, category: unknown, line: TypedLine["line"]) => [amount, category ?? null, line.name, line.quantity ?? null, line.unit ?? null, line.billLine ?? null]
+  return JSON.stringify(paidFor.map((p) => p.line && facts(Money.negate(p.amount), p.line.followsPayment ? undefined : p.category, p.line)))
+    === JSON.stringify(lines.map((l) => facts(l.amount, l.category, l.line)))
+}
+
+export const afterBill = ({ amount, lines, tax }: Charged, { found, isEstimate, known }: PaymentOfBill, as: { readonly settles: Settles } & Pick<BillSplit, "category">): AfterBill | undefined => {
+  if (known && isEstimate && found && amount > 0) {
+    return { kind: "replaced", row: found, estimate: known, split: { row: found.row, ...as, ...(paysInFull(found.amount, amount) && !found.posting.hasOwnLines ? { lines } : {}), replaces: known.row } }
+  }
+  if (known) {
+    const kept = keptFrom(known, tax), paid = Money.add(known.amount, kept?.amount ?? Money.zero)
+    if (paysInFull(paid, amount)) {
+      return hasLines(kept ? known.parts.slice(0, -1) : known.parts, lines) ? { kind: "same" } : known.posting.hasOwnLines ? { kind: "kept", row: known, split: undefined } : { kind: "split", row: known, split: { row: known.row, lines, ...(kept ? { amount, tax: kept, hadTax: true } : {}) } }
+    }
+    // Credits can leave nothing to pay, but a bill that gives money back is another payment.
+    if (!isEstimate || amount < 0) return { kind: "other", row: known }
+    return { kind: "corrected", row: known, split: { row: known.row, amount, lines, ...(tax ? { tax, hadTax: kept !== undefined } : {}) } }
+  }
+  if (!found) return undefined
+  if (found.posting.hasOwnLines) return { kind: "kept", row: found, split: { row: found.row, ...as } }
+  return paysInFull(found.amount, amount)
+    ? { kind: "split", row: found, split: { row: found.row, ...as, lines } }
+    : { kind: "matched", row: found, split: { row: found.row, ...as } }
+}

@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { CatalogueItemId, CategoryId, remembered } from "../../shared-kernel/index.ts"
+import { CatalogueItemId, CategoryId, nameKey, remembered } from "../../shared-kernel/index.ts"
 
 /* The things the household buys, each with the ways it's written on receipts. */
 
@@ -18,9 +18,6 @@ export const CatalogueItem = Schema.Struct({
 })
 export type CatalogueItem = typeof CatalogueItem.Type
 export type Catalogue = ReadonlyArray<CatalogueItem>
-
-/** How names are compared: letters, digits, % and points, in lower case, with one space for anything else. */
-export const nameKey = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}\p{M}%.]+/gu, " ").trim()
 
 /** Each item by what it's called and written as. The first one listed has a name that two share. */
 const byKey = remembered((catalogue: Catalogue): ReadonlyMap<string, CatalogueItem> =>
