@@ -45,10 +45,12 @@ export const FindTransaction = ({ household, onClose, onOpen }: {
                 light(0)
               }}
               onKeyDown={(e) => {
+                // An input method has the keys until what it's writing is done.
+                if (e.nativeEvent.isComposing) return
                 const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : undefined
                 if (by !== undefined) light(Math.max(0, Math.min(found.length - 1, lit + by)))
                 const picked = found[lit]
-                if (e.key === "Enter" && !e.nativeEvent.isComposing && picked) onOpen(picked.row)
+                if (e.key === "Enter" && picked) onOpen(picked.row)
                 if (by !== undefined || e.key === "Enter") e.preventDefault()
               }}
             />

@@ -62,6 +62,7 @@ describe("finding a transaction", () => {
   it("reads a number the way this computer writes it", () => {
     expect(readSought("2 100,50 loyer", "fr-CA")).toEqual([{ text: "2 100,50", amount: { exact: $(2100.5) } }, { text: "loyer" }])
     expect(readSought("1,250 $", "en-CA")).toEqual([{ text: "1,250", amount: { dollars: 1250 } }])
+    expect(readSought("42,17 42.17 -$1,250.00 1.250", "de-DE").map((w) => w.amount)).toEqual([{ exact: $(42.17) }, { exact: $(42.17) }, { exact: $(1250) }, { dollars: 1250 }])
     expect(readSought("2 100", "en-CA").map((w) => w.text)).toEqual(["2", "100"])
   })
 })

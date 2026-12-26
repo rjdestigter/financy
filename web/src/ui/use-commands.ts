@@ -14,7 +14,8 @@ const keyOf = ({ code, key }: KeyboardEvent): string => {
 const commandOf = (e: KeyboardEvent, shown: ReadonlyArray<Screen>): Command | undefined => {
   if (!(e.metaKey || e.ctrlKey) || e.altKey) return undefined
   const key = keyOf(e)
-  if (e.shiftKey) return key === "b" ? "updateBalance" : undefined
+  // Some layouts write a digit with Shift. Where it makes another sign, it isn't asking for a screen.
+  if (e.shiftKey && !/^\d$/.test(e.key)) return key === "b" ? "updateBalance" : undefined
   if (key === "f") return "find"
   if (key === "n") return "record"
   if (key === "i") return "import"
