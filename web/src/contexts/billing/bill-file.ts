@@ -48,6 +48,9 @@ const wrongIn = (x: WrittenFile.Fields): string | undefined =>
   ?? wrongInList(x["lines"], "line", { name: "text", amount: "number" }, { line: "text", quantity: "number", unit: "text" })
   ?? wrongInList(x["readings"], "reading", { amount: "number" }, { meter: "text", unit: "text" })
 
+/** More than any home uses of anything, in any unit. */
+const mostUsed = 1_000_000_000
+
 /** Reads and checks a bill: its lines add up to its total, to the cent. Nothing of one that doesn't is taken. */
 export const readBill = (text: string): Result.Result<BillFile, BillRefusal> => {
   const x = fieldsOf(text, formatName)
@@ -61,6 +64,9 @@ export const readBill = (text: string): Result.Result<BillFile, BillRefusal> => 
   const b = Schema.decodeUnknownSync(BillFile)(x)
   if ([b.total, ...b.lines.map((l) => l.amount)].some((a) => Money.centsFromDollars(a) === undefined)) {
     return refuseBill(`It couldn't be read: an amount is past ${Money.formatMoney(inCents(Money.largestDollars), { decimals: false })}.`)
+  }
+  if ([...(b.readings ?? []).map((r) => r.amount), ...b.lines.map((l) => l.quantity ?? 0)].some((n) => Math.abs(n) > mostUsed)) {
+    return refuseBill(`It couldn't be read: something used is past ${mostUsed.toLocaleString("en-CA")}.`)
   }
   const sum = Money.sum(b.lines.map((l) => inCents(l.amount))), total = inCents(b.total)
   const problems = [
