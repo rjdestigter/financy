@@ -8,7 +8,7 @@ import { handleImporting, Importing, type ImportingCommand } from "../importing/
 import { Investments } from "../investments/index.ts"
 import { handle, Ledger, type LedgerCommand, type LedgerRefusal, RateScenario, settledBy, settledCount } from "../ledger/index.ts"
 import { Mortgage } from "../mortgage/index.ts"
-import { Payroll } from "../payroll/index.ts"
+import { handlePayroll, type Job, jobsIn, Payroll, type PayrollCommand, type PayrollRefusal } from "../payroll/index.ts"
 import { type CatalogueRefusal, handlePurchases, Purchases, type PurchasesCommand } from "../purchases/index.ts"
 import { RetirementPlan } from "../retirement/index.ts"
 import {
@@ -77,13 +77,14 @@ export type HouseholdCommand =
   | { readonly domain: "scheduling"; readonly command: SchedulingCommand }
   | { readonly domain: "billing"; readonly command: BillingCommand }
   | { readonly domain: "budgeting"; readonly command: BudgetingCommand }
+  | { readonly domain: "payroll"; readonly command: PayrollCommand }
   | { readonly domain: "importing"; readonly command: ImportingCommand }
   | { readonly domain: "purchases"; readonly command: PurchasesCommand }
   | { readonly domain: "preferences"; readonly command: PreferencesCommand }
   /** All of them in order, or none. */
   | { readonly domain: "together"; readonly commands: ReadonlyArray<HouseholdCommand> }
 
-export type HouseholdRefusal = LedgerRefusal | SchedulingRefusal | CatalogueRefusal | BillingRefusal | BudgetingRefusal
+export type HouseholdRefusal = LedgerRefusal | SchedulingRefusal | CatalogueRefusal | BillingRefusal | BudgetingRefusal | PayrollRefusal
 
 /** The mortgage keeps what's owed as of a day to work its payments out from, so a new balance for its account is its too. */
 const mortgageAfter = (mortgage: Mortgage, c: LedgerCommand): Mortgage =>
@@ -96,7 +97,7 @@ const changeLedger = (h: Household, c: LedgerCommand): Result.Result<Household, 
     ...h, ledger, ...(h.mortgage ? { mortgage: mortgageAfter(h.mortgage, c) } : {})
   }))
 
-export const jobsOf = (h: Pick<Household, "payroll">) => [h.payroll.main, ...(h.payroll.others ?? [])].filter((job) => job !== undefined)
+export const jobsOf = (h: Pick<Household, "payroll">): ReadonlyArray<Job> => jobsIn(h.payroll)
 
 /** The scheduled items a job pays into. */
 export const paidByJobs = (h: Pick<Household, "payroll">): ReadonlySet<ScheduledItemId> =>
@@ -156,6 +157,7 @@ export const change = (h: Household, c: HouseholdCommand): Result.Result<Househo
       scheduling: ({ command }) => changeScheduling(h, command),
       billing: ({ command }) => changeBilling(h, command),
       budgeting: ({ command }) => Result.map(handleBudgeting(h.budget, command, budgetFacts(h)), (budget) => ({ ...h, budget })),
+      payroll: ({ command }) => Result.map(handlePayroll(h.payroll, command), (payroll) => ({ ...h, payroll })),
       importing: ({ command }) => Result.succeed({ ...h, importing: handleImporting(h.importing, command) }),
       purchases: ({ command }) => changePurchases(h, command),
       preferences: ({ command }) => Result.succeed({ ...h, preferences: changePreferences(h.preferences, command) }),
