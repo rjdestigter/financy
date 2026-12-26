@@ -84,6 +84,15 @@ test("UA-54: several are picked and deleted together, and Undo brings them back 
   await expect(page.getByRole("heading", { name: /^Matched so far/ })).toHaveText(matched)
 })
 
+test("the item that opened by itself stays open when its new name moves it down", async ({ page }) => {
+  await open(page)
+  const name = field(page, "Name")
+  await name.fill("Zulu")
+  await name.press("Enter")
+  await expect(item(page, "Zulu")).toBeVisible()
+  await expect(name).toHaveValue("Zulu")
+})
+
 test("Delete in a field takes out what's typed, not the item", async ({ page }) => {
   await open(page)
   await field(page, "Name").press("Delete")

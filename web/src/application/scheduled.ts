@@ -2,9 +2,8 @@ import { Match, Result } from "effect"
 import { type ForecastItem, wayOut } from "../contexts/forecast/index.ts"
 import { change, type Household, type HouseholdCommand, jobsOf, schedulingFacts } from "../contexts/household/index.ts"
 import { findAccount, register, type RegisterRow } from "../contexts/ledger/index.ts"
-import { paymentOn } from "../contexts/mortgage/index.ts"
 import {
-  type Carried, changeDates, type Edit, type Flow, isOneTime, isRunning, occurrences, type Occurrence, onceOn, perMonth, placedOn,
+  type Carried, changeDates, type Edit, type Flow, isOneTime, isRunning, itemOccurrences, type Occurrence, onceOn, perMonth, placedOn,
   riseFactor, scheduledAmount, scheduleLabel, type Schedule, type ScheduledItem, typicalAmount
 } from "../contexts/scheduling/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money, type ScheduledItemId } from "../shared-kernel/index.ts"
@@ -90,27 +89,40 @@ const groupsOf = (items: ReadonlyArray<ScheduledItem>): ReadonlyArray<{ readonly
   ].filter((g) => g.items.length > 0)
 }
 
-/** The next payment the forecast has of each item. */
+/** One that stands for a payment of the mortgage. Its amount, dates and account are the mortgage's, whatever the item says. */
+export const isOfMortgage = (h: Household, { id }: Pick<ScheduledItem, "id">): boolean => schedulingFacts(h).paidByMortgage.has(id)
+
+/** The scheduled item a payment in the forecast is of. */
+const itemOf = (h: Household, { source }: ForecastItem): ScheduledItemId | undefined =>
+  source.kind === "scheduled" ? source.item : source.kind === "mortgagePayment" ? h.mortgage?.paymentRuleID : source.kind === "mortgageExtra" ? source.plan : undefined
+
+/** The next payment the forecast has of each item, the mortgage's with them. */
 const nextOf = (h: Household, today: Day): ReadonlyMap<ScheduledItemId, ForecastItem> => {
   const next = new Map<ScheduledItemId, ForecastItem>()
-  for (const i of outlook(h, today).items) if (i.source.kind === "scheduled" && !next.has(i.source.item)) next.set(i.source.item, i)
+  for (const i of outlook(h, today).items) {
+    const item = itemOf(h, i)
+    if (item !== undefined && !next.has(item)) next.set(item, i)
+  }
   return next
 }
 
-/** What one payment of it comes to, about. A pay's is what the forecast has for the next one. */
+/** What one payment of it comes to, about. A pay's and the mortgage's are what the forecast has for the next one. */
 const eachOf = (h: Household, item: ScheduledItem, next: ForecastItem | undefined): Cents =>
-  jobOf(h, item) && next ? Money.cents(Math.abs(next.amount)) : typicalAmount(item.amount)
+  (jobOf(h, item) || isOfMortgage(h, item)) && next ? Money.cents(Math.abs(next.amount)) : isOfMortgage(h, item) ? Money.zero : typicalAmount(item.amount)
 
 export const scheduledList = (h: Household, today: Day): ScheduledList => {
   const { calendar } = schedulingFacts(h), { items } = h.scheduling, next = nextOf(h, today), colour = colourKey(h.ledger.categories)
-  const running = items.filter((i) => isRunning(i, today, calendar))
+  // The mortgage's payment is counted once, from the forecast, whether or not an item stands for it.
+  const running = items.filter((i) => isRunning(i, today, calendar) && !isOfMortgage(h, i))
   const eachMonth = (some: ReadonlyArray<ScheduledItem>): Cents => Money.sum(some.map((i) => perMonth(i.schedule, eachOf(h, i, next.get(i.id)))))
-  const mortgage = h.mortgage && perMonth(h.mortgage.paymentSchedule, paymentOn(h.mortgage, today)?.amount ?? Money.zero)
+  const { mortgage: terms } = h, due = terms && next.get(terms.paymentRuleID)
+  // Nothing once it's paid off, but for the property tax that goes on.
+  const mortgage = terms && due ? perMonth(terms.paymentSchedule, Money.cents(Math.abs(due.amount))) : Money.zero
   return {
     active: items.filter((i) => i.isActive).length,
     inEachMonth: eachMonth(running.filter((i) => i.flow.kind === "income")),
-    outEachMonth: Money.add(eachMonth(running.filter((i) => i.flow.kind !== "income")), mortgage ?? Money.zero),
-    hasMortgage: mortgage !== undefined,
+    outEachMonth: Money.add(eachMonth(running.filter((i) => i.flow.kind !== "income")), mortgage),
+    hasMortgage: mortgage > 0,
     groups: groupsOf(items).map(({ items, name }) => ({
       name,
       rows: items.map((item): ScheduledRow => {
@@ -152,13 +164,13 @@ const matchedRows = (h: Household, { flow, id }: ScheduledItem): ReadonlyArray<R
 
 export const scheduledDetails = (h: Household, item: ScheduledItem, today: Day): ScheduledDetails => {
   const { calendar } = schedulingFacts(h), { items } = outlook(h, today), { flow } = item
-  const mine = items.filter((i) => i.source.kind === "scheduled" && i.source.item === item.id)
+  const mine = items.filter((i) => itemOf(h, i) === item.id)
   const inForecast = new Map(mine.map((i) => [i.nominal, Money.cents(Math.abs(i.amount))])), isPay = jobOf(h, item) !== undefined
   const from = findAccount(h.ledger, firstAccount(flow))
   const isLocked = flow.kind !== "income" && from && wayOut(from, flow.kind === "transfer" && flow.to ? findAccount(h.ledger, flow.to) : undefined) === "nowhere"
   return {
     next: mine[0],
-    dates: occurrences(item.schedule, today, Days.addMonths(today, 24), calendar).slice(0, datesShown).map((o) => ({
+    dates: itemOccurrences(item, today, Days.addMonths(today, 24), calendar).toSorted((a, b) => a.actual - b.actual).slice(0, datesShown).map((o) => ({
       ...o, amount: (isPay ? inForecast.get(o.nominal) : undefined) ?? scheduledAmount(item, o.nominal, inflationOf(h))
     })),
     matched: matchedRows(h, item),
