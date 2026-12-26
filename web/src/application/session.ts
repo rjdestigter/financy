@@ -267,9 +267,12 @@ const isWaiting = (s: SessionSnapshot): boolean => s.matches({ ready: "waiting" 
 const isAtRest = (s: SessionSnapshot): boolean =>
   s.matches("welcome") || s.matches("refused") || s.matches({ ready: "saved" }) || s.matches({ ready: "unsaved" })
 
+/** Whether a change is on its way to the file. */
+export const isSaving = (s: SessionSnapshot): boolean => isWaiting(s) || s.matches({ ready: "saving" })
+
 /** Whether closing now would lose something. */
 export const hasUnsaved = (s: SessionSnapshot): boolean =>
-  s.matches("adopting") || isWaiting(s) || s.matches({ ready: "saving" }) || s.matches({ ready: "unsaved" })
+  s.matches("adopting") || isSaving(s) || s.matches({ ready: "unsaved" })
 
 /** Saves what isn't yet, without the usual wait, and says whether everything is in the file. */
 export const finishSaving = async (session: Session): Promise<boolean> => {

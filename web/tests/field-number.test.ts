@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { readCents, readNumber, readOpened, showCents, showNumber } from "../src/ui/field-number.ts"
 
-const regions = ["en-CA", "fr-CA", "fr-FR", "de-DE", "de-CH", "es-ES", "pt-BR", "nl-NL", "sv-SE", "hi-IN", "ar-EG", "fa-IR", "ja-JP"]
+const regions = ["en-CA", "fr-CA", "fr-FR", "de-DE", "de-CH", "es-ES", "pt-BR", "nl-NL", "sv-SE", "hi-IN", "ar-EG", "fa-IR", "ja-JP", "en-CA-u-nu-mathdbl"]
 
 describe("numbers typed in a field", () => {
   it("DM-02: a decimal comma, on a French (Canada) computer", () => {

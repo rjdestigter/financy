@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react"
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components"
 import { accountGroups, accountView } from "../application/account-view.ts"
-import { canUndo } from "../application/session.ts"
+import { canUndo, isSaving } from "../application/session.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { type AccountId, Days } from "../shared-kernel/index.ts"
 import { AccountScreen } from "./account-screen.tsx"
@@ -96,7 +96,10 @@ export const Window = ({ household, session, state }: {
     <div className="window">
       <Sidebar groups={groups} selected={selected} onSelect={setPicked} />
       <main>
-        <div className="toolbar"><HouseholdMenu household={household} session={session} state={state} /></div>
+        <div className="toolbar">
+          {isSaving(state) && <span className="saving">Saving…</span>}
+          <HouseholdMenu household={household} session={session} state={state} />
+        </div>
         <Banner session={session} state={state} />
         <div className="page">
           {view

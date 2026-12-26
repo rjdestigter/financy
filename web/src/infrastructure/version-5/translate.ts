@@ -242,7 +242,9 @@ const scheduledItem = (r: Rule5): ScheduledItem => ({
 const recordedEntries = (f: File5): ReadonlyArray<RecordedEntry> => {
   const ids = new Set(f.categories.map((c) => c.id))
   const known: Known = (id) => (id !== undefined && ids.has(id) ? id : undefined)
-  const moves = findMoves(f.transactions, new Set(f.accounts.map((a) => a.id)))
+  const accounts = new Set(f.accounts.map((a) => a.id))
+  const destinations = new Map(f.rules.flatMap((r) => (r.toAccountID && accounts.has(r.toAccountID) ? [[r.id, r.toAccountID] as const] : [])))
+  const moves = findMoves(f.transactions, accounts, (t) => t.ruleID && destinations.get(t.ruleID))
   const byLeaving = new Map(moves.map((m) => [m[0].id, m]))
   const arriving = new Set(moves.map((m) => m[1].id))
   return f.transactions.filter((t) => !arriving.has(t.id)).map((t) => {

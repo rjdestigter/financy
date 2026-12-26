@@ -39,6 +39,10 @@ export type BankFacts = typeof BankFacts.Type
 export const RowPart = Schema.Struct({ amount: Cents, category: opt(CategoryId), line: opt(Line) })
 export type RowPart = typeof RowPart.Type
 
+/** The parts of a row, where it has any, make up the whole of it. */
+export const partsAddUp = ({ amount, parts }: { readonly amount: Cents; readonly parts?: ReadonlyArray<RowPart> }): boolean =>
+  parts === undefined || Money.addUpTo(parts.map((x) => x.amount), amount)
+
 /**
  * Money into (positive) or out of (negative) one of the household's own accounts: the row a bank shows for it. The two
  * sides of a move can carry different words and clear on different days, so each keeps its own.
@@ -66,7 +70,7 @@ export const AccountPosting = Schema.Struct({
   /** What it was made of, when the entry's other side is an account and can't say: a mortgage payment's interest, say. */
   parts: opt(Schema.Array(RowPart).check(Schema.isMinLength(1)))
 }).check(Schema.makeFilter((p: { readonly amount: Cents; readonly parts?: ReadonlyArray<RowPart> }) =>
-  p.parts === undefined || Money.sum(p.parts.map((x) => x.amount)) === p.amount || "the parts of a payment should add up to it"))
+  partsAddUp(p) || "the parts of a payment should add up to it"))
 export type AccountPosting = typeof AccountPosting.Type
 
 /** Spending (positive) or income (negative) under a category. */
@@ -101,7 +105,7 @@ export type Posting = typeof Posting.Type
 
 /** The one rule of the ledger: money put somewhere came from somewhere, so an entry's postings add up to zero. */
 export const isBalanced = (postings: ReadonlyArray<Posting>): boolean =>
-  Money.sum(postings.map((p) => p.amount)) === 0
+  Money.addUpTo(postings.map((p) => p.amount), Money.zero)
 
 const Postings = Schema.Array(Posting).check(
   Schema.makeFilter((all: ReadonlyArray<Posting>) => isBalanced(all) || "the sides of an entry should add up to zero")
