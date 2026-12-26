@@ -9,7 +9,7 @@ import { comesFromBills } from "./bills/expected-bills.ts"
 /* What repeats in what's recorded and isn't scheduled yet, and scheduling it with nothing to type. */
 
 const speakers = (h: Household): ReadonlyArray<Speaker> => h.scheduling.items.filter((i) => i.isActive).map((i) => ({
-  item: i.id, account: i.flow.kind === "transfer" ? i.flow.from : i.flow.account, isIncome: i.flow.kind === "income", matchText: i.matchText, schedule: i.schedule,
+  item: i.id, account: i.flow.kind === "transfer" ? i.flow.from : i.flow.account, isIncome: i.flow.kind === "income", matchText: i.matchText, schedule: i.schedule, moved: i.moved,
   amountOn: (nominal) => (comesFromBills(h, i) ? undefined : { amount: amountOn(i.amount, nominal), isRough: isRoughlyMatched(i) })
 }))
 

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
-import { afterUndo, type DownloadsWatch, type FileSeen, importReady, keyOf, mostPerLook, newWatch, notOpened, readyIn, setImportFromDownloads, settledAfter } from "../src/application/downloads.ts"
+import { afterUndo, type DownloadsWatch, type FileSeen, importReady, keyOf, mostPerLook, newWatch, notOpened, readUndone, readyIn, setImportFromDownloads, settledAfter, writeUndone } from "../src/application/downloads.ts"
 import { importByItself } from "../src/application/import-file.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
 import { balanceOn, register } from "../src/contexts/ledger/index.ts"
@@ -64,27 +64,32 @@ describe("bank files in Downloads", () => {
     await writeFile(join(dir, "statement (1).ofx"), ofx())
     const done = await look(await look({ h, watch: newWatch() }, dir, 0), dir, 5_000)
     expect(done.h.importing.history).toHaveLength(h.importing.history.length + 1)
-    const undone = afterUndo(done.watch, done.h, h).undone
-    expect(undone.size).toBe(2)
-    const again = await look(await look({ h, watch: newWatch(undone) }, dir, 0), dir, 9_000)
+    const { undone } = afterUndo(done.watch, done.h, h, Date.now())
+    expect(undone.keys.size).toBe(2)
+    const again = await look(await look({ h, watch: newWatch(readUndone(writeUndone(undone))) }, dir, 0), dir, 9_000)
     expect(again.h).toBe(h)
     await utimes(file, new Date(), new Date(Date.now() + 60_000))
     const saved = await look(await look(again, dir, 10_000), dir, 20_000)
     expect(saved.says).toContain("2 added")
-    expect(saved.watch.undone.size).toBe(1)
+    expect(saved.watch.undone.keys.size).toBe(1)
     // Taking back something else leaves them as they were.
-    expect(afterUndo(done.watch, done.h, done.h)).toBe(done.watch)
+    expect(afterUndo(done.watch, done.h, done.h, 0)).toBe(done.watch)
   })
 
   it("one that wasn't read yet stays out too when it holds what was undone, and others don't", async () => {
     const dir = await folder()
     for (let n = 0; n <= mostPerLook; n++) await writeFile(join(dir, `statement (${n}).ofx`), ofx())
-    const done = await look(await look({ h, watch: newWatch() }, dir, 0), dir, 5_000), watch = afterUndo(done.watch, done.h, h)
-    expect(watch.undone.size).toBe(mostPerLook)
+    const done = await look(await look({ h, watch: newWatch() }, dir, 0), dir, 5_000), { undone } = afterUndo(done.watch, done.h, h, Date.now()), watch = newWatch(readUndone(writeUndone(undone)))
+    expect(undone.keys.size).toBe(mostPerLook)
     await writeFile(join(dir, "another.ofx"), ofx({ rows: [["20261203", "-8.00", "MADE-UP KIOSK"]] }))
     const next = await look(await look({ h, watch }, dir, 6_000), dir, 20_000)
     expect(next.says).toMatch(/^From Downloads: another\.ofx \(OFX\): 1 added/)
-    expect(next.watch.undone.size).toBe(mostPerLook + 1)
+    expect(next.watch.undone.keys.size).toBe(mostPerLook + 1)
+  })
+
+  it("forgives what it can't read of what was undone", () => {
+    for (const text of [undefined, "", "{", "null", "[1]", `{"keys":1,"held":[1,["a"],["b","c"]]}`]) expect(readUndone(text), text).toEqual({ keys: new Set(), held: new Map() })
+    expect(readUndone(`{"keys":["a",1],"held":[["b",2]]}`)).toEqual({ keys: new Set(["a"]), held: new Map([["b", 2]]) })
   })
 
   it("brings a later balance in once, with nothing added", () => {
@@ -113,6 +118,14 @@ describe("bank files in Downloads", () => {
     for (const [name, text] of Object.entries(others)) expect(importByItself(h, { name, text }, today, fresh()), name).toEqual({ kind: "notOurs" })
     const whole = importByItself(h, { name: "all.csv", text: heads + row("chq-4821") }, today, fresh())
     expect(whole).toMatchObject({ kind: "imported", record: { added: 1, accountIDs: [chequing] } })
+
+    // By the layout an account keeps, unless another keeps the same.
+    const layout = { separator: ",", header: ["day", "what", "amount"], width: 3, date: 0, dateOrder: "monthFirst" as const, description: [1], amount: 2 }
+    if (whole.kind !== "imported") throw new Error(whole.kind)
+    const text = "Day,What,Amount\n12/05/2026,MADE-UP GROCER,-45.10\n11/28/2026,MADE-UP CAFE,-4.50\n"
+    const keeping = (...ids: ReadonlyArray<string>): Household => ({ ...whole.household, importing: { ...whole.household.importing, links: whole.household.importing.links.map((l) => (ids.includes(l.account) ? { ...l, csv: layout } : l)) } })
+    expect(importByItself(keeping(chequing), { name: "one.csv", text }, today, fresh())).toMatchObject({ kind: "imported", record: { added: 1, accountIDs: [chequing] } })
+    expect(importByItself(keeping(chequing, visa), { name: "two.csv", text }, today, fresh())).toEqual({ kind: "notOurs" })
   })
 
   it("reads only the bank files right in the folder", async () => {
@@ -144,8 +157,8 @@ describe("bank files in Downloads", () => {
     }, { watch: newWatch(), got: [] })
     expect(looks.got).toEqual([[], ["s6.ofx", "s5.ofx", "s4.ofx"], ["s3.ofx", "s2.ofx", "s1.ofx"], ["s0.ofx"], []])
     expect(looks.got[1]).toHaveLength(mostPerLook)
-    const { watch } = readyIn(newWatch([keyOf(files[0]!), "gone.ofx|1|1"]), files, 0)
-    expect([...watch.undone]).toEqual([keyOf(files[0]!)])
+    const { watch } = readyIn(newWatch({ keys: new Set([keyOf(files[0]!), "gone.ofx|1|1"]), held: new Map() }), files, 0)
+    expect([...watch.undone.keys]).toEqual([keyOf(files[0]!)])
   })
 
   it("tries one that couldn't be opened again in a minute, and doesn't hold up the others", () => {

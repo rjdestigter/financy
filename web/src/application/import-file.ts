@@ -283,7 +283,7 @@ export type ByItself =
  * with no account made and nothing to ask, and only for something new: rows, or a later balance.
  */
 export const importByItself = (h: Household, file: Pick<FileToImport, "name" | "text">, today: Day, fresh: Fresh): ByItself => {
-  const matched = accountsMatched(file.text, { accounts: accountsHere(h), here: rowsHere(h) })
+  const matched = accountsMatched(file.text, accountsHere(h))
   if (!matched) return { kind: "notOurs" }
   const taken = Result.getOrUndefined(Result.flatMap(importFile(h, file, today, fresh), (i) => Result.map(after(h, i.command), (household) => ({ ...i, household }))))
   if (!taken) return { kind: "alreadyHere" }
