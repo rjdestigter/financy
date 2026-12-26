@@ -29,7 +29,7 @@ const start = async (ports: Partial<SessionPorts> = {}) => {
       open: async () => household,
       save: async (h) => void saved.push(knownIn(h)),
       putInPlace: async () => undefined,
-      changedElsewhere: async () => false,
+      fileNow: async () => "same",
       ...ports
     }
   }).start()
@@ -94,6 +94,19 @@ describe("a session", () => {
       kind: "news",
       text: "This file was changed somewhere else, so Financy opened those changes. What you just did here is kept in a copy: household (copy 2026-12-07 19.42).json. It's under Kept copies, in the menu at the top right."
     })
+  })
+  it("when its file is gone, what's shown stays, and can be saved again", async () => {
+    const { actor, now, saved } = await start({ fileNow: async () => "gone", open: async () => household })
+    actor.send({ type: "look" })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(now().context.household).toBe(household)
+    expect(now().context.notice?.text).toContain("file isn't there any more")
+    expect(hasUnsaved(now())).toBe(true)
+    actor.send({ type: "tryAgain" })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(saved).toEqual([knownIn(household)])
+    expect(now().context.notice).toBeUndefined()
+    expect(now().matches({ ready: "saved" })).toBe(true)
   })
   it("a save that fails keeps what's shown, says so, and can be tried again", async () => {
     let full = true
@@ -167,7 +180,7 @@ describe("a session", () => {
     expect(now().context.notice).toMatchObject({ kind: "news" })
   })
   it("a file picked while it's looking for changes is still opened", async () => {
-    const { actor, now } = await start({ changedElsewhere: () => new Promise((r) => setTimeout(() => r(false), 1000)) })
+    const { actor, now } = await start({ fileNow: () => new Promise((r) => setTimeout(() => r("same"), 1000)) })
     actor.send({ type: "look" })
     const other = { ...household, preferences: { ...household.preferences, lookAheadDays: 9 } }
     actor.send({ type: "adopt", household: other })

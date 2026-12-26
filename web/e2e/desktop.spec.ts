@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises"
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { _electron, expect, test } from "@playwright/test"
@@ -67,4 +67,20 @@ test("the desktop app keeps the household in a file, saves on closing, and refus
   await expect(third.page.getByRole("dialog")).toContainText("household.backup.json")
   await third.app.close()
   expect(await readFile(file, "utf8")).toBe("{ damaged")
+})
+
+test("a household whose file is taken away while it's open can be saved again", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "financy-e2e-"))
+  const file = join(folder, "household", "household.json")
+  const { app, page } = await start(folder)
+  await page.getByRole("button", { name: "Look around a sample household" }).click()
+  await expect(page.getByRole("option", { name: "Everyday Chequing" })).toBeVisible()
+  const text = await readFile(file, "utf8")
+  await rm(file)
+  await expect(page.getByRole("status")).toContainText("file isn't there any more", { timeout: 10_000 })
+  await expect(page.getByRole("option", { name: "Everyday Chequing" })).toContainText("$3,184.52")
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("status")).toBeHidden()
+  expect(await readFile(file, "utf8")).toBe(text)
+  await app.close()
 })

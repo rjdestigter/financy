@@ -144,9 +144,12 @@ describe("saving", () => {
     return using(files)((r) => Effect.gen(function*() {
       yield* at("2026-12-07T19:42:10")
       yield* r.open
-      expect(yield* r.changedElsewhere).toBe(false)
+      expect(yield* r.fileNow).toBe("same")
       files.set(main, theirs)
-      expect(yield* r.changedElsewhere).toBe(true)
+      expect(yield* r.fileNow).toBe("changed")
+      files.delete(main)
+      expect(yield* r.fileNow).toBe("gone")
+      files.set(main, theirs)
       for (const n of [2, 3, 4]) {
         const copy = `household (copy 2026-12-07 19.42) ${n}.json`
         expect(yield* refusalOf(r.save(nth(n)))).toContain(`kept in a copy: ${copy}.`)
