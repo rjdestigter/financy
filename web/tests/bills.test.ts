@@ -418,6 +418,21 @@ describe("a payment that's here twice when its bill comes", () => {
     const adjustments = [1, 2, 3].map(() => id() as EntryId)
     expect(Result.isFailure(change(h, { domain: "ledger", command: { kind: "billRow", row: a!.row, replaces: b!.row, adjustments } }))).toBe(true)
   })
+  it("only what the app wrote down from the estimate is taken away, not what a person says was paid", () => {
+    const h = power({ category: utilities, recordsItselfFrom: d("2026-12-01") }), recorded = then(h, recordWhatsDue(h, d("2026-12-15"), fresh())!.command)
+    const both = bringIn(recorded, statement(["2026-12-16", 160]), "2026-12-17").h, rows = register(both.ledger)
+    const bank = rows.find((r) => r.amount === $(-160))!, estimate = rows.find((r) => r !== bank)!
+    const taking = (from: Household) => change(from, { domain: "ledger", command: { kind: "billRow", row: bank.row, replaces: estimate.row, adjustments: [1, 2, 3].map(() => id() as EntryId) } })
+    expect(Result.isSuccess(taking(both))).toBe(true)
+    const said = taking({ ...both, ledger: { ...both.ledger, entries: both.ledger.entries.map((e) => (e.kind !== "recorded" ? e : {
+      ...e, postings: e.postings.map((p) => {
+        if (p.to !== "account") return p
+        const { isEstimated: _, ...rest } = p
+        return rest
+      })
+    })) } })
+    expect(Result.isFailure(said) && said.failure.message).toBe("That payment wasn't recorded from an estimate, so it stays.")
+  })
 })
 
 describe("taking a bill off again", () => {
