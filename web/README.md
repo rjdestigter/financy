@@ -22,7 +22,7 @@ npm run e2e                                 # builds both, then drives a browser
 
 Open it on another day with `?today=2026-12-07`. For Electron, `FINANCY_TODAY=2026-12-07` does the same, and
 `FINANCY_FOLDER=/tmp/somewhere` keeps a test copy's household away from yours. A deployed page and an installed app have
-neither.
+neither. `FINANCY_MENU_BAR=1` shows what's safe to spend in the menu bar for a test copy too.
 
 ## Your file
 

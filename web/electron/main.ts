@@ -3,6 +3,7 @@ import { dirname, extname, join, normalize, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, protocol, session, shell } from "electron"
 import { showMenus } from "./menu.ts"
+import { type MenuBarItem, showInMenuBar } from "./menu-bar.ts"
 import type { TextFile } from "../src/infrastructure/household-file/folder.ts"
 import { downloadsFolder } from "../src/infrastructure/downloads-folder.ts"
 import { nodeFolder } from "../src/infrastructure/household-file/node-folder.ts"
@@ -13,6 +14,10 @@ const web = join(dirname(fileURLToPath(import.meta.url)), "../web")
 // A copy for checks runs on a folder and a day of its own, away from anyone's household. The app people install doesn't.
 const testFolder = app.isPackaged ? undefined : process.env.FINANCY_FOLDER
 const testDay = app.isPackaged ? undefined : process.env.FINANCY_TODAY
+// A copy for checks has nothing in the menu bar unless it's asked to, and then it stays as it would on a Mac.
+const showsMenuBar = testFolder ? process.env.FINANCY_MENU_BAR === "1" : true
+/** Whether the app goes on without its window, as a Mac expects. */
+const goesOnClosed = process.platform === "darwin" || (testFolder !== undefined && showsMenuBar)
 if (testFolder) app.setPath("userData", join(testFolder, "browser"))
 
 protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true } }])
@@ -92,7 +97,10 @@ const isAllSaved = (window: BrowserWindow): Promise<boolean> =>
     window.webContents.send("closing")
   })
 
-/** Lets a window close once its changes are saved, or the person says to lose them. */
+let menuBar: MenuBarItem | undefined
+let isQuitting = false
+
+/** Lets a window close once its changes are saved, or the person says to lose them. While the menu bar shows a figure it's only put out of sight. */
 const saveBeforeClosing = (window: BrowserWindow): void => {
   let state: "open" | "asking" | "closing" = "open"
   window.on("close", (e) => {
@@ -100,6 +108,7 @@ const saveBeforeClosing = (window: BrowserWindow): void => {
     e.preventDefault()
     if (state === "asking") return
     state = "asking"
+    const stays = goesOnClosed && !isQuitting && menuBar?.isShown() === true
     const mayClose = async (): Promise<boolean> => {
       if (await isAllSaved(window)) return true
       const { response } = await dialog.showMessageBox(window, {
@@ -113,13 +122,15 @@ const saveBeforeClosing = (window: BrowserWindow): void => {
       return response === 1
     }
     void mayClose().then((may) => {
-      state = may ? "closing" : "open"
-      if (may) window.close()
+      state = may && !stays ? "closing" : "open"
+      if (!may) isQuitting = false
+      else if (stays) window.hide()
+      else window.close()
     })
   })
 }
 
-const openWindow = (): void => {
+const openWindow = (): BrowserWindow => {
   const window = new BrowserWindow({
     width: 1360, height: 900, minWidth: 1080, minHeight: 700, title: "Financy", show: false,
     webPreferences: {
@@ -138,14 +149,23 @@ const openWindow = (): void => {
 
   saveBeforeClosing(window)
   void window.loadURL(`${page}/${testDay ? `?today=${encodeURIComponent(testDay)}` : ""}`)
+  return window
+}
+
+/** The window in front, out of the Dock or opened again if need be. */
+const bringForward = (): BrowserWindow => {
+  const window = BrowserWindow.getAllWindows()[0] ?? openWindow()
+  if (window.isMinimized()) window.restore()
+  window.show()
+  window.focus()
+  return window
 }
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on("second-instance", () => {
-    const [window] = BrowserWindow.getAllWindows()
-    if (window?.isMinimized()) window.restore()
-    window?.focus()
+  app.on("second-instance", () => void bringForward())
+  app.on("before-quit", () => {
+    isQuitting = true
   })
   app.on("window-all-closed", () => app.quit())
   void app.whenReady().then(() => {
@@ -155,9 +175,12 @@ else {
     session.defaultSession.setPermissionCheckHandler(() => false)
     session.defaultSession.webRequest.onBeforeRequest(({ url }, answer) =>
       answer({ cancel: !/^(app|blob|data|devtools):/.test(url) }))
-    showMenus((url) => url?.startsWith(`${page}/`) ?? false)
+    const isOwnPage = (url: string | undefined): boolean => url?.startsWith(`${page}/`) ?? false
+    showMenus(isOwnPage)
+    if (showsMenuBar) menuBar = showInMenuBar(isOwnPage, bringForward)
     handleFolder()
     handleDownloads()
     openWindow()
+    app.on("activate", () => void bringForward())
   })
 }

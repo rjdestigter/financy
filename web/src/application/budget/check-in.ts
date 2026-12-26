@@ -130,6 +130,6 @@ export const moveExtra = (h: Household, { account, extra, today }: CheckIn, to: 
     id: id() as ScheduledItemId, name: `Extra to ${to.name}`, detail: "", note: "", flow: { kind: "transfer", from: account.id, to: to.id }, amount: { kind: "fixed", amount: extra },
     schedule: { recurrence: { kind: "once", on }, shift: "keep", calendar: "bank", start: on, end: { kind: "never" } }, matchText: [], isEstimate: false, isActive: true
   }
-  const command: HouseholdCommand = { domain: "scheduling", command: { kind: "addItem", item } }, says = `Planned: ${whole(extra)} to ${to.name} ${relativeDayInline(on, today)}. Make the same transfer at your bank.`
+  const command: HouseholdCommand = { domain: "scheduling", command: { kind: "addItem", item } }, says = `Planned: ${whole(extra)} to ${to.name} ${on === today ? "today" : `on ${Days.shortDate(on)}`}. Make the same transfer at your bank.`
   return Result.match(change(h, command), { onFailure: ({ message }) => refuse(message), onSuccess: () => Result.succeed({ command, says }) })
 }

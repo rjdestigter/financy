@@ -21,7 +21,7 @@ const fresh = { now: 0 as Moment, id: () => `00000000-0000-4000-5000-${String(++
 
 const withAccount = (h: Household, id: AccountId, more: Partial<Account>): Household => ({ ...h, ledger: { ...h.ledger, accounts: h.ledger.accounts.map((a) => (a.id === id ? { ...a, ...more } : a)) } })
 const withBalance = (h: Household, account: AccountId, day: Day, amount: Cents): Household =>
-  Result.getOrThrow(change(h, { domain: "ledger", command: { kind: "setKnownBalance", account, known: { day, amount }, adjustment: fresh.id() as EntryId } }))
+  Result.getOrThrow(change(h, { domain: "ledger", command: { kind: "setKnownBalance", account, today: day, known: { day, amount }, adjustment: fresh.id() as EntryId } }))
 const withEntries = (h: Household, ...more: ReadonlyArray<Entry>): Household => ({ ...h, ledger: { ...h.ledger, entries: [...h.ledger.entries, ...more] } })
 const found = (h: Household, today: Day, handled?: Day): CheckIn => {
   const c = checkIn(h, today, handled)

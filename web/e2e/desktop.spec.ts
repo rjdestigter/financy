@@ -144,3 +144,37 @@ test("IM-115, IM-117, IM-118: a bank file saved to Downloads comes in when that'
   await second.app.close()
   expect(await readFile(join(downloads, "statement.csv"), "utf8")).toBe(text)
 })
+
+test("UB-67: the menu bar has what's safe to spend, opens where a line comes from, and goes on while the window's closed", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "financy-e2e-")), { app, page } = await start(folder, { FINANCY_MENU_BAR: "1" })
+  type Seen = { menu?: Electron.Menu; tip?: string }
+  await app.evaluate(({ Tray }) => {
+    const seen = globalThis as Seen, { setContextMenu, setToolTip } = Tray.prototype
+    Tray.prototype.setContextMenu = function(menu) {
+      if (menu) seen.menu = menu
+      setContextMenu.call(this, menu)
+    }
+    Tray.prototype.setToolTip = function(tip) {
+      seen.tip = tip
+      setToolTip.call(this, tip)
+    }
+  })
+  await page.getByRole("button", { name: "Try a sample household" }).click()
+  const lines = () => app.evaluate(() => (globalThis as Seen).menu?.items.map((i) => i.label).filter((l) => l !== "") ?? [])
+  await expect.poll(async () => (await lines())[0]).toBe("Yours to spend until payday, Fri Dec 11")
+  expect((await lines()).at(-1)).toBe("Open Financy")
+  await page.locator(".screens button", { hasText: "Budget" }).click()
+  await page.getByText("Until payday", { exact: true }).click()
+  const figure = (await page.locator(".budget-hero .display").textContent())!.trim().split(" ")[0]!
+  expect(await app.evaluate(() => (globalThis as Seen).tip)).toBe(`Yours to spend until payday, Fri Dec 11: ${figure}`)
+
+  const choose = (starts: string) => app.evaluate((_, starts) => (globalThis as Seen).menu!.items.find((i) => i.label.startsWith(starts))!.click(), starts)
+  const isVisible = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible())
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close())
+  await expect.poll(isVisible).toBe(false)
+  await choose("Lowest in")
+  await expect.poll(isVisible).toBe(true)
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Overview")
+  await app.close()
+  await rm(folder, { recursive: true })
+})

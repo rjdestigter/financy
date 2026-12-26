@@ -886,3 +886,13 @@ button.item[data-hovered] { background: var(--soft); }
 .glance + .statements { margin-top: 28px; }
 .import aside .statements { margin-bottom: 28px; }
 .statements .section-title > div { flex: 1; }
+
+.check-in { margin-top: 24px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--side); }
+.check-in .section-title { align-items: center; margin-bottom: 8px; }
+.check-in h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.check-in h2 svg { color: var(--acc); }
+.check-in .close { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; color: var(--mute); }
+.check-in .close[data-hovered] { background: var(--hover); }
+.check-in p { margin: 0 0 4px; }
+.check-in .asks { margin-top: 14px; font-weight: 600; }
+.check-in .answers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
