@@ -97,7 +97,8 @@ const rowsOf = ({ account, balance, isCard, transactions }: Statement): Read<Rea
     const day = ofxDay(written)
     return day === undefined ? misdated(row, written) : Result.succeed(day)
   }
-  const closing = balance["BALAMT"] === undefined ? undefined : ofxAmount(balance["BALAMT"]), asOf = balance["DTASOF"]
+  const said = balance["BALAMT"], closing = said === undefined ? undefined : ofxAmount(said), asOf = balance["DTASOF"]
+  if (said !== undefined && closing === undefined) return yield* illegible("The balance", said)
   const balanceDay = closing === undefined || asOf === undefined ? undefined : yield* dated(asOf, "The balance")
 
   const seen = new Map<string, number>()
