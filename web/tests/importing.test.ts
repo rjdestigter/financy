@@ -291,6 +291,17 @@ describe("a file and what's scheduled", () => {
     const split = { ...first, ledger: { ...first.ledger, entries: first.ledger.entries.map((e) => (e.kind === "recorded" ? madeUpOf(e, rowsOf(first, b)[0]!.row, said) : e)) } }
     const now = bringIn(split, csv(["2026-12-08", "TFR-TO SAVINGS", -200]), { on }).h
     expect([now.ledger.entries.filter((e) => e.kind === "recorded").length, rowsOf(now, b)[0]!.parts]).toEqual([1, said])
+    // Also when someone recorded both sides in between.
+    const between = bringIn(pay(split, item, "2026-12-08", on), csv(["2026-12-08", "TFR-TO SAVINGS", -200]), { on }).h
+    expect([between.ledger.entries.filter((e) => e.kind === "recorded").length, rowsOf(between, b).map((r) => r.parts), balance(between, b, on)]).toEqual([1, [said], 300])
+  })
+  it("the side that arrived is found when tax was kept from what left", () => {
+    const a = chequing(), b = account("Savings", 100, "2026-12-06", { kind: "savings" }), item = transfer("Save", 250, monthly(8), a, b, { matchText: ["tfr-to"] }), on = d("2026-12-12"), tax = category("Income tax")
+    const h = home([a, b], { keys: { Chequing: "cheq-0", Savings: "sav-0" }, items: [item] }), first = bringIn(h, csv(["2026-12-10", "TFR-FROM CHEQUING", 200]).replace("cheq-0", "sav-0"), { on }).h
+    const paid = pay(first, item, "2026-12-08", on), kept = { ...paid, ledger: { ...paid.ledger, entries: paid.ledger.entries.map((e): typeof e => (e.kind !== "recorded" || !e.postings.some((p) => p.to === "account" && p.account === a.id) ? e
+      : { ...e, postings: [...e.postings.map((p) => (p.to === "account" && p.account === b.id ? { ...p, amount: $(200) } : p)), { to: "category", category: tax, amount: $(50) }] })) } }
+    const now = bringIn(kept, csv(["2026-12-08", "TFR-TO SAVINGS", -250]), { on }).h
+    expect([rowsOf(now, a).map((r) => r.amount), rowsOf(now, b).map((r) => r.amount), now.ledger.entries.flatMap((e) => (e.kind === "recorded" ? e.postings : [])).filter((p) => p.to === "category").map((p) => p.amount)]).toEqual([[$(-250)], [$(200)], [$(50)]])
   })
   it("a row of nothing pays nothing", () => {
     const a = chequing(), item = bill("Parking", 15, monthly(10), a, { isEstimate: true, matchText: ["parking"] }), on = d("2026-12-12")

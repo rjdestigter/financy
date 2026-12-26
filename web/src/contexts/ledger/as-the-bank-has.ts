@@ -48,38 +48,39 @@ export const withAmount = (entry: RecordedEntry, r: RegisterRow, amount: Cents):
   return { entry: { ...entry, postings: entry.postings.map((p) => (p === was ? posting : p === other ? arrived : p)) } }
 }
 
+/** What one side of a transfer was said to be for, which it keeps. */
+const saidOf = ({ category, parts, posting: { filedUnder } }: RegisterRow) => {
+  // Each of its parts says its own. One that says nothing isn't filed yet.
+  const isSplit = parts.length > 1 || parts.some((p) => p.line), under = filedUnder ?? (isSplit ? undefined : category)
+  return { ...(under === undefined ? {} : { filedUnder: under }), ...(isSplit ? { parts } : {}) }
+}
+
 /** The two sides of a transfer, each seen by its own bank, as the one move they are. */
 export const joined = (left: RecordedEntry, arrived: RecordedEntry): RecordedEntry => {
   const [mine] = accountPostings(left), [theirs] = accountPostings(arrived), [r] = registerRows(left), [seen] = registerRows(arrived)
   const { awaitingReview: _, needsReview: __, ...from } = mine!, { awaitingReview: ___, day: ____, memo: _____, needsReview: ______, payee: _______, ...to } = theirs!
-  /** What each side was said to be for, which it keeps. */
-  const saidOf = ({ filedUnder }: AccountPosting, { category, parts }: RegisterRow) => {
-    // Each of its parts says its own. One that says nothing isn't filed yet.
-    const isSplit = parts.length > 1 || parts.some((p) => p.line), under = filedUnder ?? (isSplit ? undefined : category)
-    return { ...(under === undefined ? {} : { filedUnder: under }), ...(isSplit ? { parts } : {}) }
-  }
   return {
     ...left, isMove: true,
     postings: [
-      { ...from, ...saidOf(mine!, r!) },
-      { ...to, ...saidOf(theirs!, seen!), ...(seen!.day === left.day ? {} : { day: seen!.day }), ...(seen!.payee === left.payee ? {} : { payee: seen!.payee }), ...(seen!.memo === left.memo ? {} : { memo: seen!.memo }) }
+      { ...from, ...saidOf(r!) },
+      { ...to, ...saidOf(seen!), ...(seen!.day === left.day ? {} : { day: seen!.day }), ...(seen!.payee === left.payee ? {} : { payee: seen!.payee }), ...(seen!.memo === left.memo ? {} : { memo: seen!.memo }) }
     ]
   }
 }
 
-/** A move with the bank's own row in place of a side that someone recorded. */
+/** A move with the bank's own row in place of a side that someone recorded. What either was said to be for stays: the recorded side's when both say. */
 export const withTheBanksSide = (entry: RecordedEntry, recorded: AccountPosting, { r }: { readonly r: RegisterRow }): RecordedEntry =>
-  asTheBankHas(entry, recorded, r, { row: r.row, ...(r.posting.bank ? { bank: r.posting.bank } : {}) })
+  asTheBankHas(entry, recorded, r, { ...(recorded.filedUnder === undefined && recorded.parts === undefined ? saidOf(r) : {}), row: r.row, ...(r.posting.bank ? { bank: r.posting.bank } : {}) })
 
 /** How far apart the two sides of a transfer can clear, in days. */
 export const clearsWithin = 3
 
 /**
  * The row that's the other side of money that left, or came: the same amount within a few days, the nearest, and one already taken for a
- * transfer first. One that was given a category isn't: it keeps it.
+ * transfer first. One that was given a category isn't: it keeps it. `arrived` is for when less did than left, as when tax was kept from it.
  */
-export const otherSideOf = <T extends { readonly r: RegisterRow }>(left: RegisterRow, among: ReadonlyArray<T>): T | undefined => {
+export const otherSideOf = <T extends { readonly r: RegisterRow }>(left: RegisterRow, among: ReadonlyArray<T>, arrived: Cents = Money.negate(left.amount)): T | undefined => {
   const away = ({ r }: T) => Math.abs(r.day - left.day)
-  return among.filter((x) => x.r.amount === -left.amount && away(x) <= clearsWithin && (x.r.isMove || !isFiled(x.r)) && !x.r.posting.settles)
+  return among.filter((x) => x.r.amount === arrived && away(x) <= clearsWithin && (x.r.isMove || !isFiled(x.r)) && !x.r.posting.settles)
     .toSorted((a, b) => Number(b.r.isMove) - Number(a.r.isMove) || away(a) - away(b))[0]
 }
