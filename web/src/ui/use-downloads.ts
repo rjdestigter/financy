@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef } from "react"
-import { afterUndo, type DownloadsFolder, type DownloadsWatch, importReady, lookEvery, newWatch, readyIn } from "../application/downloads.ts"
+import { afterUndo, type DownloadsFolder, type DownloadsWatch, importReady, lookEvery, newWatch, notOpened, readyIn } from "../application/downloads.ts"
 import { type Session, useServices } from "./services.ts"
 
 /* Looks in Downloads while the household says so. Only the desktop app can. */
@@ -32,11 +32,12 @@ export const useDownloads = (session: Session, folder: DownloadsFolder | undefin
       const files = await folder.list()
       if (!files) return
       const before = now(), { ready, watch: seen } = readyIn(before, files, Date.now())
-      const read = (await Promise.all(ready.map(async (file) => ({ file, text: await folder.read(file.name) })))).flatMap(({ file, text }) => (text === undefined ? [] : [{ file, text }]))
+      const opened = await Promise.all(ready.map(async (file) => ({ file, text: await folder.read(file.name) })))
+      const read = opened.flatMap(({ file, text }) => (text === undefined ? [] : [{ file, text }])), unread = opened.flatMap(({ file, text }) => (text === undefined ? [file] : []))
       const { household } = session.getSnapshot().context
       // Reading took a moment. If something else began in it, these are for the next look.
       if (watch.current !== before || !canTake() || !household?.preferences.importFromDownloads) return
-      const { dealt, watch: after } = importReady(household, seen, read, today(), fresh)
+      const { dealt, watch: after } = importReady(household, notOpened(seen, unread, Date.now()), read, today(), fresh)
       set(after)
       if (dealt) session.send({ type: "change", ...dealt })
     } catch {

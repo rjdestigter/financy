@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
-import { afterUndo, type DownloadsWatch, type FileSeen, importReady, keyOf, mostPerLook, newWatch, readyIn, setImportFromDownloads, settledAfter } from "../src/application/downloads.ts"
+import { afterUndo, type DownloadsWatch, type FileSeen, importReady, keyOf, mostPerLook, newWatch, notOpened, readyIn, setImportFromDownloads, settledAfter } from "../src/application/downloads.ts"
 import { importByItself } from "../src/application/import-file.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
 import { balanceOn, register } from "../src/contexts/ledger/index.ts"
@@ -129,6 +129,13 @@ describe("bank files in Downloads", () => {
     expect(looks.got[1]).toHaveLength(mostPerLook)
     const { watch } = readyIn(newWatch([keyOf(files[0]!), "gone.ofx|1|1"]), files, 0)
     expect([...watch.undone]).toEqual([keyOf(files[0]!)])
+  })
+
+  it("tries one that couldn't be opened again in a minute, and doesn't hold up the others", () => {
+    const [locked, ...others] = Array.from({ length: 5 }, (_, i): FileSeen => ({ name: `s${i}.ofx`, modified: i, size: 100 })), files = [locked!, ...others]
+    const first = readyIn(readyIn(newWatch(), files, 0).watch, files, 4_000), after = notOpened(first.watch, [locked!], 4_000)
+    const at = (now: number) => readyIn(readyIn(after, files, 10_000).watch, files, now).ready.map((f) => f.name)
+    expect([first.ready.length, readyIn(after, files, 10_000).ready.map((f) => f.name), at(60_000), at(70_000)]).toEqual([3, ["s3.ofx", "s4.ofx"], [], ["s0.ofx"]])
   })
 
   it("IM-118: is off until it's turned on, which the household's file keeps", () => {

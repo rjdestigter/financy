@@ -1,7 +1,7 @@
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { budgetFor } from "../src/application/budget/budget.ts"
-import { type CheckIn, checkIn, checkInAsks, checkInLines, moveExtra, saysLeft, whyExtra } from "../src/application/budget/check-in.ts"
+import { type CheckIn, checkIn, checkInAsks, checkInLines, isMoveUndone, moveExtra, saysLeft, whyExtra } from "../src/application/budget/check-in.ts"
 import { untilPayday } from "../src/application/budget/payday.ts"
 import { safeToSpend } from "../src/application/budget/safe-to-spend.ts"
 import { freshness } from "../src/application/freshness.ts"
@@ -47,6 +47,12 @@ describe("the payday check-in", () => {
     expect(lowest(moved, id, payday)).toBeGreaterThanOrEqual(c.keep)
     expect(balances(moved, to, payday)[0]! - balances(h, to, payday)[0]!).toBe(c.extra)
     expect(checkIn(moved, payday)).toBeUndefined()
+  })
+
+  it("BU-85: the move is known as undone also when something was recorded by itself since", () => {
+    const h = demo(), c = found(h, payday), { command, planned: item } = Result.getOrThrow(moveExtra(h, c, c.choices[0]!, fresh)), moved = Result.getOrThrow(change(h, command))
+    const since = (x: Household): Household => ({ ...x, preferences: { ...x.preferences, importFromDownloads: true } })
+    expect([isMoveUndone(item, since(moved), since(h)), isMoveUndone(item, since(moved), moved), isMoveUndone(item, h, h)]).toEqual([true, false, false])
   })
 
   it("BU-83: what the money would have earned stays too", () => {
