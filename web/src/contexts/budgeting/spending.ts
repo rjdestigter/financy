@@ -111,8 +111,8 @@ export const dayToDay = ({ accountFor, budget, budgetOf, estimates, inflation, t
   const plans: Parts = rows.map((r) => ({ of: { kind: "plan", category: r.node.category.id, name: r.node.category.name }, amount: atLeastNothing(r.left) }))
   const leftOfPlans = Money.sum(plans.map((p) => p.amount)), estimate = Money.sum(replaced.map((e) => e.now))
   const notPlanned = b.planned > 0 ? atLeastNothing(estimate - b.planned) : Money.zero
-  // Spending outside the plans uses up what isn't planned first, so the month comes to the estimate and not more.
-  const inPlans = Money.sum(rows.map((r) => Money.cents(Math.min(Math.max(r.spent + r.scheduled, 0), r.planned))))
+  // Spending outside the plans uses up what isn't planned first, so the month comes to the estimate and not more. A refund is the plan's own.
+  const inPlans = Money.sum(rows.map((r) => Money.cents(Math.min(r.spent + r.scheduled, r.planned))))
   const notPlannedNow = atLeastNothing(notPlanned - Math.max(b.spent + b.scheduled - inPlans, 0))
   const { daysGone, status } = pace(b, today), daysToGo = daysIn(now) - daysGone
   const paceExtra = (status.kind === "fast" || status.kind === "over") && daysGone >= paceAfter && daysToGo > 0
