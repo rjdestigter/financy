@@ -74,7 +74,7 @@ test("an account's menu updates its balance and records in it, by keyboard too",
   await button.focus()
   await page.keyboard.press("Enter")
   await page.getByRole("menuitem", { name: "Move Up", exact: true }).click()
-  await expect(screens(page)).toHaveText(["Overview", "Calendar", "Cash flow", "Scheduled"])
+  await expect(screens(page)).toHaveText(["Overview", "Calendar", "Cash flow", "Scheduled", "Import"])
   await expect(button).toBeFocused()
 })
 
