@@ -54,6 +54,19 @@ const dueOn = (m: Mortgage, day: Day, calendar: BusinessCalendar): number =>
 const inAccount = (rows: ReadonlyArray<RegisterRow>, account: AccountId): ReadonlyArray<RegisterRow> =>
   rows.filter((r) => r.account === account)
 
+/** Tells an extra payment among what's been paid into the mortgage: by what it was for, or by what the bank calls it. */
+const extrasAmong = (m: Mortgage, rows: ReadonlyArray<RegisterRow>): ((r: RegisterRow) => boolean) => {
+  // What a move was for can be on the side that was sent.
+  const sent = new Map(inAccount(rows, m.payFromAccountID).map((r) => [r.entry, r]))
+  const extraItems = new Set<ScheduledItemId>(m.extras.map((p) => p.id))
+  const isForExtra = (r: RegisterRow | undefined): boolean => {
+    const s = r?.posting.settles
+    // A plan deleted since still counts: anything it was paid for but the regular payment.
+    return s !== undefined && (extraItems.has(s.item) || (s.nominal !== undefined && s.item !== m.paymentRuleID))
+  }
+  return (r) => r.payee.toLowerCase().includes("principal payment") || isForExtra(r) || isForExtra(sent.get(r.entry))
+}
+
 /** By the day a payment was printed. Without a figure, what was printed can't say. */
 type BankInterest = ReadonlyMap<Day, Cents | undefined>
 
@@ -69,16 +82,7 @@ const bankInterest = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: B
   const first = known[0], last = known.at(-1)
   if (!first || !last) return new Map()
   const due = occurrences(m.paymentSchedule, first.row.day, last.row.day, calendar).map((o) => o.actual)
-  // What a move was for can be on the side that was sent.
-  const sent = new Map(inAccount(rows, m.payFromAccountID).map((r) => [r.entry, r]))
-  const extraItems = new Set<ScheduledItemId>(m.extras.map((p) => p.id))
-  const isForExtra = (r: RegisterRow | undefined): boolean => {
-    const s = r?.posting.settles
-    // A plan deleted since still counts: anything it was paid for but the regular payment.
-    return s !== undefined && (extraItems.has(s.item) || (s.nominal !== undefined && s.item !== m.paymentRuleID))
-  }
-  const isExtra = (r: RegisterRow): boolean =>
-    r.payee.toLowerCase().includes("principal payment") || isForExtra(r) || isForExtra(sent.get(r.entry))
+  const isExtra = extrasAmong(m, rows)
   const regular = known.filter(({ row }) => !isExtra(row)).map(({ row }) => row.day)
   const figure = ({ owed, row }: (typeof known)[number], i: number): Cents | undefined => {
     const before = known[i - 1]
@@ -90,6 +94,13 @@ const bankInterest = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: B
     return Money.cents(row.amount - tax - (before.owed - owed))
   }
   return new Map(known.flatMap((k, i) => (isExtra(k.row) || k.row.amount <= 0 ? [] : [[k.row.day, figure(k, i)] as const])))
+}
+
+/** What was paid into the mortgage, in order, each with the interest the bank charged with it where its balances say. */
+export const paidIn = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: BusinessCalendar): ReadonlyArray<{ readonly row: RegisterRow; readonly isExtra: boolean; readonly charged: Cents | undefined }> => {
+  const isExtra = extrasAmong(m, rows), bank = bankInterest(m, rows, calendar), owed = ({ posting: { bank } }: RegisterRow) => Math.abs(bank?.balance ?? 0)
+  return inAccount(rows, m.accountID).toSorted((a, b) => a.day - b.day || owed(b) - owed(a))
+    .map((row) => ({ row, isExtra: isExtra(row), charged: isExtra(row) ? undefined : bank.get(row.day) }))
 }
 
 const history = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: BusinessCalendar): History => {

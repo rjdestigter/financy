@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { AccountId, Cents, Day, Days, PartId, ScheduledItemId } from "../../shared-kernel/index.ts"
+import { AccountId, Cents, Day, Days, Money, PartId, ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { BusinessCalendar } from "../calendar/index.ts"
 import { Amount, amountOn, occurrences, Schedule } from "../scheduling/index.ts"
 
@@ -53,6 +53,12 @@ export const dailyRate = ({ annualRate: r, compounding, daysPerYear: n }: Mortga
     : compounding === "monthly"
     ? Math.pow(1 + r / 12, 12 / n) - 1
     : r / n
+
+/** What a year at the rate comes to, with its compounding. */
+export const effectiveRate = (m: Mortgage): number => Math.pow(1 + dailyRate(m), m.daysPerYear) - 1
+
+/** What a closed mortgage usually lets someone pay extra in a year: a fifth of what was borrowed. */
+export const usualPrepaymentLimit = ({ originalAmount }: Pick<Mortgage, "originalAmount">): Cents => Money.rounded(originalAmount / 5)
 
 /** The regular payment in force on a day. */
 export const paymentOn = (m: Mortgage, day: Day): RegularPayment | undefined =>

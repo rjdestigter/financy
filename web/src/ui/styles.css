@@ -944,6 +944,76 @@ button.item[data-hovered] { background: var(--soft); }
 .no-job { justify-items: center; margin-top: 48px; padding: 32px; text-align: center; }
 .no-job p { max-width: 460px; margin-bottom: 8px; }
 
+/* Mortgage */
+.mortgage { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 40px; align-items: start; }
+.mortgage-main > section { margin-top: 32px; }
+.payoff { max-width: 620px; margin-top: 20px; }
+.payoff .gone { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 2px 0 6px; }
+.payoff .gone strong { font-size: 30px; font-weight: 700; letter-spacing: -0.4px; }
+.payoff .early { font-size: 17px; font-weight: 600; color: var(--acc); }
+.payoff .problem { margin: 10px 0; }
+.mortgage .legend { margin: 10px 0 4px; }
+.limit-meter { margin-top: 14px; padding: 14px 16px; border-radius: 10px; background: var(--side); }
+.limit-meter.warn { color: var(--ink); background: var(--warnSoft); }
+.limit-meter .says { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; font-variant-numeric: tabular-nums; }
+.limit-meter .bar { position: relative; height: 6px; margin: 10px 0; border-radius: 3px; background: var(--field); }
+.limit-meter .bar span { display: block; height: 100%; border-radius: 3px; background: var(--acc); }
+.limit-meter .bar span.over, .limit-meter strong.warn { color: var(--warn); }
+.limit-meter .bar span.over { background: var(--warn); }
+.limit-meter .bar i { position: absolute; top: -4px; width: 2px; height: 14px; margin-left: -1px; background: var(--ink); }
+.limit-meter .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.limit-meter .ask p { flex: 1 1 260px; }
+.extras { margin-top: 10px; }
+.extras > li + li { border-top: 1px solid var(--line); }
+.extra-row { display: flex; align-items: center; gap: 12px; min-height: 50px; }
+.extra-name { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 6px 0; text-align: left; }
+.extra-name .what { display: grid; flex: 1; min-width: 0; }
+.extra-name .name { font-weight: 500; overflow-wrap: anywhere; }
+.extra.off .name { color: var(--mute); }
+.extra-name .turned { transform: rotate(90deg); }
+.extra-editor { max-width: none; display: grid; gap: 12px; margin-bottom: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--side); }
+.extra-editor .fields { margin: 0; }
+.extra-editor > .link { justify-self: end; }
+.wide-table { overflow-x: auto; }
+.schedule { width: 100%; margin-top: 12px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.schedule :is(th, td) { height: 34px; padding: 0 0 0 12px; font-size: 12px; font-weight: 400; text-align: right; white-space: nowrap; }
+.schedule thead th { height: auto; padding-bottom: 6px; font-size: 11px; font-weight: 500; color: var(--mute); }
+.schedule :is(th:first-child, th:nth-child(2), .kind) { text-align: left; }
+.schedule th:first-child { padding-left: 0; }
+.schedule tbody tr { border-top: 1px solid var(--line); }
+.schedule .money { font-weight: 400; }
+.schedule :is(tbody th, .kind, td:nth-child(4), td:nth-child(5)) { color: var(--mute); }
+.schedule td:last-child .money { font-weight: 600; }
+.schedule .kind.extra { color: var(--acc); }
+.schedule .today { background: var(--accSoft); }
+.schedule .today th { font-weight: 600; color: var(--acc); }
+.wide-table + .link { margin-top: 12px; }
+.loan-terms { display: grid; gap: 14px; padding: 20px; border-radius: 12px; background: var(--side); }
+.loan-terms .subtitle { margin-top: -12px; }
+.loan-terms h3 { margin: 10px 0 0; }
+.loan-terms .fields { gap: 14px; margin: 0; }
+.loan-terms :is(.react-aria-TextField, .react-aria-DateField, .picker) { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.loan-terms :is(label, .react-aria-Label) { font-size: 12px; color: var(--mute); }
+.loan-terms .input { min-width: 0; width: 100%; }
+.loan-terms > .link { justify-self: start; }
+.formula { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.formula code { font-size: 11px; color: var(--mute); }
+.formula dl { margin: 6px 0 0; }
+.formula dl > div { display: flex; justify-content: space-between; font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.formula dt { color: var(--mute); }
+.formula dd { margin: 0; }
+.payments > li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 6px 0; }
+.payments > li + li { border-top: 1px solid var(--line); }
+.payments > li > div { display: grid; }
+.payments .now .name { font-weight: 500; }
+.payments .now .hint { color: var(--acc); }
+.payments .past .name { color: var(--mute); }
+.payments > li > .react-aria-TextField { width: 110px; }
+.payments .ahead { flex-wrap: wrap; align-items: end; padding: 8px 0; }
+@media (max-width: 1240px) {
+  .mortgage { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* What's opened takes the width its rows have, and never makes them wider. */
 .pays .opened > td { max-width: 0; }
 .opened-pay { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; padding: 16px 12px 24px; }
