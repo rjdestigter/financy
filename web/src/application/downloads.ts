@@ -18,8 +18,8 @@ export interface FileSeen {
 export interface DownloadsFolder {
   /** The bank files in it. Undefined when it can't be read, or there's none to look in. */
   readonly list: () => Promise<ReadonlyArray<FileSeen> | undefined>
-  /** The text of one of them. Undefined when it can't be opened. */
-  readonly read: (name: string) => Promise<string | undefined>
+  /** The text of one of them, as it was seen. Undefined when it can't be opened, or was written to since. */
+  readonly read: (seen: FileSeen) => Promise<string | undefined>
 }
 
 export const keyOf = ({ modified, name, size }: FileSeen): string => `${name}|${modified}|${size}`
@@ -31,12 +31,14 @@ export interface DownloadsWatch {
   readonly taken: Keys
   /** Ones of an account that brought nothing new. They hold what was imported, so they stay out with it once that's undone. */
   readonly copies: Keys
-  /** What each import is kept as, to know which files an Undo takes back. */
-  readonly imported: ReadonlyMap<string, PartId>
+  /** What each import is kept as and what the file held, to know which files an Undo takes back. */
+  readonly imported: ReadonlyMap<string, { readonly record: PartId; readonly text: string }>
+  /** What files held whose import was undone. Another that holds just that stays out too. */
+  readonly undoneTexts: ReadonlySet<string>
   /** Never taken again as they are, also after a restart. */
   readonly undone: Keys
 }
-export const newWatch = (undone: Iterable<string> = []): DownloadsWatch => ({ firstSeen: new Map(), taken: new Set(), copies: new Set(), imported: new Map(), undone: new Set(undone) })
+export const newWatch = (undone: Iterable<string> = []): DownloadsWatch => ({ firstSeen: new Map(), taken: new Set(), copies: new Set(), imported: new Map(), undone: new Set(undone), undoneTexts: new Set() })
 
 /** How often the folder is looked at, how long a file stays as it is before it's read, and how many are read in one look. */
 export const lookEvery = 5_000
@@ -53,7 +55,7 @@ export const readyIn = (watch: DownloadsWatch, files: ReadonlyArray<FileSeen>, n
     const key = keyOf(f)
     return !taken.has(key) && !undone.has(key) && now - firstSeen.get(key)! >= settledAfter
   }).slice(0, mostPerLook)
-  return { ready, watch: { firstSeen, undone, copies: still(watch.copies), taken: new Set([...taken, ...ready.map(keyOf)]), imported: new Map([...watch.imported].filter(([k]) => here.has(k))) } }
+  return { ready, watch: { ...watch, firstSeen, undone, copies: still(watch.copies), taken: new Set([...taken, ...ready.map(keyOf)]), imported: new Map([...watch.imported].filter(([k]) => here.has(k))) } }
 }
 
 /** One that couldn't be opened may only be in use, so it's tried again in a while. It doesn't hold up the others until then. */
@@ -73,10 +75,12 @@ export const importReady = (h: Household, watch: DownloadsWatch, files: Readonly
     readonly says: ReadonlyArray<string>
   }
   const so = files.reduce<So>((so, { file, text }) => {
-    const it = importByItself(so.h, { name: file.name, text }, today, fresh()), key = keyOf(file)
+    const key = keyOf(file)
+    if (so.watch.undoneTexts.has(text)) return { ...so, watch: { ...so.watch, undone: new Set([...so.watch.undone, key]) } }
+    const it = importByItself(so.h, { name: file.name, text }, today, fresh())
     if (it.kind === "notOurs") return so
     if (it.kind === "alreadyHere") return { ...so, watch: { ...so.watch, copies: new Set([...so.watch.copies, key]) } }
-    return { h: it.household, commands: [...so.commands, it.command], says: [...so.says, it.says], watch: { ...so.watch, imported: new Map([...so.watch.imported, [key, it.record.id]]) } }
+    return { h: it.household, commands: [...so.commands, it.command], says: [...so.says, it.says], watch: { ...so.watch, imported: new Map([...so.watch.imported, [key, { record: it.record.id, text }]]) } }
   }, { h, watch, commands: [], says: [] })
   return { watch: so.watch, dealt: so.commands.length === 0 ? undefined : { command: { domain: "together", commands: so.commands }, says: `From Downloads: ${so.says.join("\n")}` } }
 }
@@ -84,8 +88,9 @@ export const importReady = (h: Household, watch: DownloadsWatch, files: Readonly
 /** After an Undo: the files whose import it took back stay out, with the copies of what they held. */
 export const afterUndo = (watch: DownloadsWatch, from: Household, to: Household): DownloadsWatch => {
   const kept = new Set(to.importing.history.map((r) => r.id)), gone = new Set(from.importing.history.map((r) => r.id).filter((id) => !kept.has(id)))
-  const back = [...watch.imported].flatMap(([key, id]) => (gone.has(id) ? [key] : []))
-  return back.length === 0 ? watch : { ...watch, undone: new Set([...watch.undone, ...back, ...watch.copies]) }
+  const back = [...watch.imported].filter(([, { record }]) => gone.has(record))
+  if (back.length === 0) return watch
+  return { ...watch, undone: new Set([...watch.undone, ...back.map(([key]) => key), ...watch.copies]), undoneTexts: new Set([...watch.undoneTexts, ...back.map(([, { text }]) => text)]) }
 }
 
 export const setImportFromDownloads = (isOn: boolean): Dealt => ({
