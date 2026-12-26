@@ -1,12 +1,12 @@
 import { Match, Result, Schema } from "effect"
 import {
-  type AccountId, type Cents, Day, Days, type EntryId, type Moment, Money, type RowId
+  type AccountId, type CategoryId, type Cents, Day, Days, type EntryId, type Moment, Money, type RowId
 } from "../../shared-kernel/index.ts"
 import { Account, type CardPaymentKey, type CardPaymentMove, type KnownBalance } from "./account.ts"
 import { Category } from "./category.ts"
 import {
   accountPostings, type AccountPosting, type AdjustmentEntry, Entry, isBalanced, movements, type OpeningEntry,
-  partsAddUp, type Posting, type RecordedEntry, type RowPart
+  partsAddUp, type Posting, postingFor, type RecordedEntry, type RowPart
 } from "./entry.ts"
 import { registerRows } from "./register.ts"
 
@@ -115,6 +115,8 @@ export type LedgerCommand =
     readonly memo: string
     /** What it was for, signed like the row. Missing: as it was. */
     readonly parts?: ReadonlyArray<RowPart>
+    /** What the whole of it is under, where the parts don't say. */
+    readonly filedUnder?: CategoryId
   }
   /** Whether the day fits is for whoever works the card's payments out. No day puts the payment back on its own. */
   | {
@@ -334,12 +336,7 @@ const decideRemoveRow = (ledger: Ledger, { adjustments, row }: Extract<LedgerCom
   ])
 }
 
-const postingFor = ({ amount, category, line }: RowPart): Posting =>
-  category === undefined
-    ? { to: "unfiled", amount: Money.negate(amount), ...(line && { line }) }
-    : { to: "category", category, amount: Money.negate(amount), ...(line && { line }) }
-
-const decideFileRow = (ledger: Ledger, { memo, parts, payee, row }: Extract<LedgerCommand, { kind: "fileRow" }>): Decision => {
+const decideFileRow = (ledger: Ledger, { filedUnder: under, memo, parts, payee, row }: Extract<LedgerCommand, { kind: "fileRow" }>): Decision => {
   const found = findRow(ledger, row)
   if (!found) return notThere()
   const { entry, posting } = found
@@ -349,12 +346,13 @@ const decideFileRow = (ledger: Ledger, { memo, parts, payee, row }: Extract<Ledg
   if (parts && (parts.length === 0 || !partsAddUp({ amount: posting.amount, parts }))) {
     return refuse("unbalanced", "The parts of a payment don't add up to it.")
   }
-  if (parts?.some((p) => p.category !== undefined && !categories.has(p.category))) {
+  if (parts && [under, ...parts.map((p) => p.category)].some((c) => c !== undefined && !categories.has(c))) {
     return refuse("unknownCategory", "That category isn't there any more.")
   }
   const { awaitingReview: _, filedUnder, memo: __, needsReview: ___, payee: ____, ...rest } = posting
   const words = own.length === 1 ? {} : { ...(payee === entry.payee ? {} : { payee }), ...(memo === entry.memo ? {} : { memo }) }
-  const mine: AccountPosting = { ...rest, ...words, ...(parts || filedUnder === undefined ? {} : { filedUnder }) }
+  const whole = parts ? under : filedUnder
+  const mine: AccountPosting = { ...rest, ...words, ...(whole === undefined ? {} : { filedUnder: whole }) }
   return Result.succeed([{
     kind: "entryRestated",
     entry: {

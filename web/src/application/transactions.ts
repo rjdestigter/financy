@@ -1,7 +1,7 @@
 import { Result } from "effect"
 import type { Household, HouseholdCommand } from "../contexts/household/index.ts"
 import {
-  accountPostings, entryTyped, findAccount, problemWith, type RecordedEntry, register, tell, type Told, type TypedIn
+  accountPostings, entryTyped, filedAs, findAccount, problemWith, type RecordedEntry, register, registerRows, tell, type Told, type TypedIn
 } from "../contexts/ledger/index.ts"
 import { type CategoryId, type Day, Days, type EntryId, Money, type RowId } from "../shared-kernel/index.ts"
 import { type Dealt, type Fresh, NotDealt } from "./dealing.ts"
@@ -38,14 +38,13 @@ export const recordTransaction = (h: Household, typed: TypedIn, today: Day, fres
 }
 
 /** An imported one: its words, and what it was for. */
-const fileAgain = ({ row, typed: was }: Told, { category, memo, payee }: TypedIn): Doing => {
-  const amount = was.kind === "moneyIn" ? was.amount : Money.negate(was.amount)
+const fileAgain = ({ entry, row, typed: was }: Told, { category, memo, payee }: TypedIn): Doing => {
   const name = payee.trim() || was.payee
   const isRefiled = was.kind !== "transfer" && category !== was.category
   return Result.succeed({
     command: ledger({
       kind: "fileRow", row, payee: name, memo: memo.trim(),
-      ...(isRefiled ? { parts: [{ amount, ...(category === undefined ? {} : { category }) }] } : {})
+      ...(isRefiled ? filedAs(registerRows(entry).find((r) => r.row === row)?.parts ?? [], category) : {})
     }),
     says: `Saved ${name}.`
   })
@@ -79,7 +78,7 @@ export const changeTransaction = (
 export const fileUnder = (h: Household, row: RowId, category: CategoryId): Doing => {
   const it = register(h.ledger).find((r) => r.row === row)
   return it ? Result.succeed({
-    command: ledger({ kind: "fileRow", row, payee: it.payee, memo: it.memo, parts: [{ amount: it.amount, category }] }),
+    command: ledger({ kind: "fileRow", row, payee: it.payee, memo: it.memo, ...filedAs(it.parts, category) }),
     says: `Filed ${it.payee || "it"} under ${h.ledger.categories.find((c) => c.id === category)?.name ?? "that category"}.`
   }) : goneSince()
 }

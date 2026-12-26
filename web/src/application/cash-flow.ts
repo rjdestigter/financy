@@ -186,6 +186,7 @@ const describing = (h: Household) => {
   }
   const past = (r: RegisterRow, fit: Fit, other: RegisterRow | undefined, balance: Cents | undefined, isLow: boolean, accountName?: string): PastRow => {
     const what = about(r, other), typed = !isImported(r.posting)
+    const needsCategory = !r.isMove && r.parts.some((p) => p.category === undefined)
     const hasParts = r.parts.length > 1 || r.parts.some((p) => p.line)
     return {
       kind: "past", key: r.row, row: r.row, day: r.day, name: r.payee || "No name",
@@ -194,7 +195,7 @@ const describing = (h: Household) => {
         what ?? "Needs a category", typed ? "Added in Financy" : undefined,
         r.posting.settles ? "Matched to a scheduled item" : undefined, r.posting.bank?.foreignAmount, typed ? r.memo : undefined
       ),
-      isWarning: what === undefined, needsCategory: what === undefined, isImported: !typed,
+      isWarning: needsCategory, needsCategory, isImported: !typed,
       amount: fit.amount, balance, isLow, isMove: fit.isMove, colour: colour(r.category ?? fit.parts[0]?.category, r.isMove),
       parts: hasParts ? fit.parts.map((p) => ({
         name: p.line?.name ?? (r.parts.some((x) => x.line) ? "Rest of it" : what ?? ""), amount: p.amount,

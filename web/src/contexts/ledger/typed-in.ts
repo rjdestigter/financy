@@ -1,7 +1,7 @@
 import { type AccountId, type CategoryId, type Cents, type Day, type EntryId, type Moment, Money, type RowId } from "../../shared-kernel/index.ts"
 import type { Account } from "./account.ts"
 import { findAccount, isImported, type Ledger } from "./ledger.ts"
-import { type AccountPosting, accountPostings, type Posting, type RecordedEntry, type Settles } from "./entry.ts"
+import { type AccountPosting, accountPostings, filedAs, type Posting, postingFor, type RecordedEntry, type Settles } from "./entry.ts"
 import { registerRows } from "./register.ts"
 
 /*
@@ -155,9 +155,14 @@ export const entryTyped = (ledger: Ledger, given: TypedIn, ids: TypedIds, was?: 
   const isSameAmount = old?.kind === kind && old.amount === amount
 
   if (kind !== "transfer") {
+    const told = was && registerRows(was.entry).find((r) => r.row === was.row)
     if (was && isSameAmount && old.category === category) {
       const { filedUnder, parts } = first ?? {}
       return entry([{ ...left, ...(filedUnder === undefined ? {} : { filedUnder }), ...(parts ? { parts } : {}) }, ...elsewhere(was.entry)])
+    }
+    if (isSameAmount && told) {
+      const { filedUnder, parts } = filedAs(told.parts, category)
+      return entry([{ ...left, ...(filedUnder === undefined ? {} : { filedUnder }) }, ...parts.map(postingFor)])
     }
     const other = Money.negate(signed)
     return entry([left, category === undefined ? { to: "unfiled", amount: other } : { to: "category", category, amount: other }])
