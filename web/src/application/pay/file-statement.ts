@@ -111,6 +111,7 @@ export const calculatorWords = (h: Household, job: Job, s: PayStatement): string
 const depositWords = (after: AfterBill | undefined, s: PayStatement, item: ScheduledItem | undefined): string => {
   const net = Money.formatMoney(s.net)
   if (after === undefined) return `Its deposit isn't here yet (${item?.name ?? "the pay"}, ${net}). It's split when it's imported.`
+  if (after.kind === "kept") return "What you wrote for its deposit is left as it is."
   return after.kind === "other" ? `The ${Days.mediumDate(after.row.day)} deposit was ${Money.formatMoney(after.row.amount)}, not ${net}, so it's left as it is.` : "Its deposit is split into pay and deductions."
 }
 
@@ -125,7 +126,7 @@ export const fileStatement = (h: Household, read: StatementRead, fresh: Fresh): 
   const filing: ReadonlyArray<HouseholdCommand> = [...before, { domain: "payroll", command: { kind: "fileStatement", at, statement } }]
   const now = yield* refused(change(h, all(filing))), job = jobsOf(now)[at]!, s = job.statements.find((x) => x.payDate === statement.payDate)!
   const after = depositAlready(now, job, s, fresh)
-  const split: HouseholdCommand | undefined = after && "split" in after
+  const split: HouseholdCommand | undefined = after && "split" in after && after.split
     ? { domain: "ledger", command: { kind: "billRow", ...after.split, adjustments: [1, 2, 3].map(() => fresh.id() as EntryId) } } : undefined
   const commands = split ? [...filing, split] : filing
   yield* refused(change(h, all(commands)))
