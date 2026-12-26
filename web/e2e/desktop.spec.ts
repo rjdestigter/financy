@@ -96,10 +96,10 @@ test("UA-13: the menus follow the sidebar, and what's chosen in them happens", a
   await page.getByRole("button", { name: "Try a sample household" }).click()
   await expect.poll(canFind).toBe(true)
   const view = () => app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.find((m) => m.label === "View")!.submenu!.items
-    .map((i) => (i.type === "separator" ? "" : `${i.label} ${i.accelerator ?? ""}`.trim())).slice(0, 6))
+    .map((i) => (i.type === "separator" ? "" : `${i.label} ${i.accelerator ?? ""}`.trim())).slice(0, 7))
   await page.locator(".screens .place").nth(1).click({ button: "right" })
   await page.getByRole("menuitem", { name: "Hide from Sidebar" }).click()
-  await expect.poll(view).toEqual(["Overview CmdOrCtrl+1", "Calendar CmdOrCtrl+2", "Scheduled CmdOrCtrl+3", "Items CmdOrCtrl+4", "Import CmdOrCtrl+5", ""])
+  await expect.poll(view).toEqual(["Overview CmdOrCtrl+1", "Calendar CmdOrCtrl+2", "Scheduled CmdOrCtrl+3", "Budget CmdOrCtrl+4", "Items CmdOrCtrl+5", "Import CmdOrCtrl+6", ""])
   const choose = (menu: string, label: string) => app.evaluate(({ Menu }, [menu, label]) =>
     Menu.getApplicationMenu()!.items.find((m) => m.label === menu)!.submenu!.items.find((i) => i.label === label)!.click(), [menu, label])
   await choose("View", "Cash flow")
