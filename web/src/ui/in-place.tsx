@@ -75,7 +75,7 @@ export const PercentInPlace = ({ label, onSave, value }: { readonly label: strin
     label={label} className="input amount" read="decimal" shown={showNumber(value * 100, [2, 3])}
     onSave={(typed) => {
       const rate = readNumber(typed, { thousands: false })
-      return rate === undefined || Math.abs(rate) > 50 ? "Type a percentage, such as 2.5." : onSave(rate / 100)
+      return rate === undefined || Math.abs(rate) > 50 ? "Type a percentage, such as 2.5." : rate / 100 === value || showNumber(rate, [2, 3]) === showNumber(value * 100, [2, 3]) ? undefined : onSave(rate / 100)
     }}
   />
 )
@@ -85,7 +85,7 @@ export const CountInPlace = ({ label, most, onSave, value }: { readonly label: s
     label={label} className="input amount" read="decimal" shown={String(value)}
     onSave={(typed) => {
       const n = readNumber(typed)
-      return n === undefined || !Number.isInteger(n) || n < 1 || n > most ? `Type a whole number from 1 to ${most}.` : onSave(n)
+      return n === undefined || !Number.isInteger(n) || n < 1 || n > most ? `Type a whole number from 1 to ${most}.` : n === value ? undefined : onSave(n)
     }}
   />
 )

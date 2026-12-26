@@ -322,7 +322,7 @@ export const ScheduledScreen = ({ household, onPick, picked, session, today }: S
     one.current?.scrollTo(0, 0)
     if (narrow.matches) scrollTo(0, opened === "" ? wasAt.current : (one.current?.getBoundingClientRect().top ?? 0) + scrollY)
     const soon = requestAnimationFrame(() => {
-      if (opened !== "" && document.activeElement === document.body) one.current?.focus({ preventScroll: true })
+      if (opened !== "" && (document.activeElement === document.body || !document.activeElement?.checkVisibility())) one.current?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(soon)
   }, [opened])
