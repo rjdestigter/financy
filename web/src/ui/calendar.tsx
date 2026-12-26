@@ -415,7 +415,7 @@ export const CalendarScreen = ({ day, household, onLook, onOpenAccount, session,
   const openDay = (d: Day) => {
     onLook(d, "day")
     // What was pressed goes away with the week or month, so the keyboard goes on from the title.
-    page.current?.querySelector("h1")?.focus()
+    if (span !== "day") page.current?.querySelector("h1")?.focus()
   }
   return (
     <div className="calendar" ref={page}>
