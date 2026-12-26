@@ -35,7 +35,7 @@ export const splitBy = (entry: RecordedEntry, posting: AccountPosting, { categor
   const { filedUnder, parts } = filingOf({
     kind: posting.amount > 0 ? "moneyIn" : "spending", account: posting.account, amount: Money.cents(Math.abs(posting.amount)), day: entry.day, payee: entry.payee, memo: entry.memo, category: whole, lines
   })
-  const { awaitingReview, filedUnder: _, parts: __, ...rest } = posting
+  const { awaitingReview, filedUnder: _, hasOwnLines: __, parts: ___, ...rest } = posting
   const mine: AccountPosting = { ...rest, receipt, ...(filedUnder === undefined ? {} : { filedUnder }), ...(awaitingReview && !isLookedAt ? { awaitingReview } : {}) }
   return awaiting(entry, { ...entry, memo: entry.memo || note, postings: [mine, ...parts.map(postingFor)] })
 }
@@ -44,7 +44,7 @@ export const splitBy = (entry: RecordedEntry, posting: AccountPosting, { categor
 export const unsplit = (entry: RecordedEntry, posting: AccountPosting, note: string): RecordedEntry => {
   const r = registerRows(entry)[0]!
   if (r.parts.some((p) => p.line?.billLine !== undefined)) return entry
-  const { filedUnder: _, receipt: __, ...mine } = posting
+  const { filedUnder: _, hasOwnLines: __, receipt: ___, ...mine } = posting
   return awaiting(entry, {
     ...entry, memo: entry.memo === note ? "" : entry.memo,
     postings: [mine, postingFor({ amount: r.amount, ...(r.category === undefined ? {} : { category: r.category }) })]
@@ -57,7 +57,7 @@ export const withoutReceipt = (entry: RecordedEntry, note: string): RecordedEntr
   postings: entry.postings.map((p) => {
     if (p.to !== "account") return p
     const { receipt: _, ...posting } = p
-    return posting
+    return { ...posting, hasOwnLines: true }
   })
 })
 

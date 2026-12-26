@@ -45,6 +45,14 @@ export type RowPart = typeof RowPart.Type
 export const partsAddUp = ({ amount, parts }: { readonly amount: Cents; readonly parts?: ReadonlyArray<RowPart> }): boolean =>
   parts === undefined || Money.addUpTo(parts.map((x) => x.amount), amount)
 
+/** Whether a payment that's in lines, or that was, is made of something else now. Only being filed elsewhere, with the lines that go along, is no change. */
+export const areLinesChanged = (before: ReadonlyArray<RowPart>, now: ReadonlyArray<RowPart>): boolean => {
+  const isSplit = [before, now].some((parts) => parts.length > 1 || parts.some((p) => p.line))
+  const told = (parts: ReadonlyArray<RowPart>) => JSON.stringify(parts.map(({ amount, category, line }) =>
+    [amount, line?.name, line?.quantity, line?.unit, line && (line.followsPayment || category === undefined) ? "along" : category]))
+  return isSplit && told(before) !== told(now)
+}
+
 /** A payment's parts, and what the whole of it is under where none of them says so. */
 export interface Filing {
   readonly parts: ReadonlyArray<RowPart>
@@ -80,6 +88,8 @@ export const AccountPosting = Schema.Struct({
   /** When it was typed in, or recorded by the app. */
   recordedAt: opt(Moment),
   receipt: opt(ReceiptId),
+  /** Someone wrote its lines, or changed what a receipt gave it, so no receipt takes their place by itself. */
+  hasOwnLines: opt(Schema.Literal(true)),
   /** Import couldn't file it. */
   needsReview: opt(Schema.Boolean),
   /** Filed by a payee rule and not looked at yet. */
