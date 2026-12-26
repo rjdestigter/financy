@@ -170,6 +170,10 @@ describe("what repeats", () => {
     // Set up by hand after its payments came in, to start from today.
     const byHand: Household = { ...h, scheduling: { items: [bill("Apps", 3.99, each(5, { start: d("2026-12-01") }), visa, { matchText: ["app store"] })] } }
     expect(left(byHand).filter((x) => x.startsWith("App Store"))).toEqual(["App Store Bill -1499"])
+    // One that was given another day is still its own.
+    const late = home([...monthly(visa, "APP STORE BILL", -3.99, 5, 5, 9), ...onDays(visa, "APP STORE BILL", -3.99, "2026-10-20", "2026-11-22")])
+    const apps = bill("Apps", 3.99, each(5, { start: d("2026-05-05") }), visa, { matchText: ["app store"] }), moves = [{ from: d("2026-10-05"), to: d("2026-10-20") }, { from: d("2026-11-05"), to: d("2026-11-22") }]
+    expect([apps, { ...apps, moved: moves }].map((x) => found({ ...late, scheduling: { items: [x] } }).flatMap((i) => i.rows).length)).toEqual([2, 0])
   })
 })
 
@@ -258,6 +262,9 @@ describe("money between the accounts", () => {
     // Scheduled as income before the other statement came: that adds nothing to count twice.
     const both = home([...arriving, ...leaving], [rrif]), income = scheduled(alone, found(alone, "Rrif")[0]!)
     expect(found({ ...both, scheduling: income.scheduling })).toEqual([])
+    const saved = home([...arriving, ...onDays(savings, "RRIF PAYMENT TO 5551234", -1500, ...paydays)])
+    expect(found(saved).map((i) => i.flow.kind)).toEqual(["transfer"])
+    expect(found({ ...saved, scheduling: income.scheduling })).toEqual([])
   })
 })
 
