@@ -29,7 +29,7 @@ const session = createActor(sessionMachine, {
     open: () => using((r) => r.open),
     save: (household: Household) => using((r) => r.save(household)),
     putInPlace: (household: Household) => using((r) => r.putInPlace(household)),
-    changedElsewhere: () => using((r) => r.changedElsewhere)
+    fileNow: () => using((r) => r.fileNow)
   }
 }).start()
 

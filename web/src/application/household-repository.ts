@@ -2,6 +2,9 @@ import { Context, type Effect } from "effect"
 import type { Household } from "../contexts/household/index.ts"
 import type { OpenRefusal, SaveRefusal, StoreFailed } from "./refusals.ts"
 
+/** Whether something else changed the file, or took it away. */
+export type FileNow = "same" | "changed" | "gone"
+
 export interface HouseholdRepositoryShape {
   /** The household kept here, or undefined when there's none yet. */
   readonly open: Effect.Effect<Household | undefined, OpenRefusal>
@@ -13,8 +16,8 @@ export interface HouseholdRepositoryShape {
   readonly copies: Effect.Effect<ReadonlyArray<string>, StoreFailed>
   /** What a copy holds, or undefined when it isn't there. */
   readonly readCopy: (name: string) => Effect.Effect<string | undefined, StoreFailed>
-  /** Whether something else changed the file since it was last read or written here. */
-  readonly changedElsewhere: Effect.Effect<boolean>
+  /** What became of the file since it was last read or written here. */
+  readonly fileNow: Effect.Effect<FileNow>
 }
 
 /** Where the one household this app has open is kept. */

@@ -1,13 +1,14 @@
 import { Result } from "effect"
 import { type ActorRefFrom, and, assertEvent, assign, fromPromise, setup, type SnapshotFrom, waitFor } from "xstate"
 import { change, type Household, type HouseholdCommand, isSafe, type Undo, undoOf } from "../contexts/household/index.ts"
+import type { FileNow } from "./household-repository.ts"
 
 /** What the session needs done outside itself. Each fails with a refusal whose message the person can read. */
 export interface SessionPorts {
   readonly open: () => Promise<Household | undefined>
   readonly save: (household: Household) => Promise<void>
   readonly putInPlace: (household: Household) => Promise<string | undefined>
-  readonly changedElsewhere: () => Promise<boolean>
+  readonly fileNow: () => Promise<FileNow>
 }
 
 /** Something to tell the person. A problem stays until it's solved; news can be put away. */
@@ -74,7 +75,7 @@ export const sessionMachine = setup({
     putInPlace: fromPromise(async ({ input }: { input: { ports: SessionPorts; household: Household } }) => {
       return { household: input.household, copy: await input.ports.putInPlace(input.household) }
     }),
-    look: fromPromise(({ input }: { input: SessionPorts }) => input.changedElsewhere())
+    look: fromPromise(({ input }: { input: SessionPorts }) => input.fileNow())
   },
   guards: {
     isSaved: ({ context }) => context.saved === context.household,
@@ -197,10 +198,18 @@ export const sessionMachine = setup({
             input: ({ context }) => context.ports,
             onDone: [
               {
-                guard: ({ event }) => event.output,
+                guard: ({ event }) => event.output === "changed",
                 target: "#session.opening",
                 actions: assign({
                   notice: { kind: "news", text: "This file was changed somewhere else, so Financy opened those changes." }
+                })
+              },
+              // What's shown is all there is of it now, so it stays.
+              {
+                guard: ({ event }) => event.output === "gone",
+                target: "unsaved",
+                actions: assign({
+                  notice: { kind: "problem", text: "This household's file isn't there any more. What you see here is still complete: try again to save it to a new file." }
                 })
               },
               { target: "saved" }
@@ -243,7 +252,7 @@ export const sessionMachine = setup({
             ]
           }
         },
-        /** The last save didn't work. What's shown isn't in the file; the notice says why. */
+        /** The last save didn't work, or its file is gone. What's shown isn't in the file; the notice says why. */
         unsaved: { on: { tryAgain: "saving", saveNow: "saving" } }
       }
     }

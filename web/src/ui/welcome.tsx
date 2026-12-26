@@ -12,6 +12,7 @@ export const Welcome = ({ problem, session }: { readonly session: Session; reado
   const openFile = useOpenFile(session)
   /** One at a time: what's picked first is what's opened. */
   const [loading, setLoading] = useState<"file" | "sample">()
+  const [showsCopies, setShowsCopies] = useState(false)
   const load = async (what: "file" | "sample", work: () => Promise<void>) => {
     setLoading(what)
     await work().finally(() => setLoading(undefined))
@@ -42,6 +43,8 @@ export const Welcome = ({ problem, session }: { readonly session: Session; reado
         </Button>
       </div>
       <p className="hint">On a Mac, the file is finances.json in Library › Application Support › Finances, inside your home folder.</p>
+      <p className="hint">Had a household here before? <Button className="link" onPress={() => setShowsCopies(true)}>Kept copies…</Button></p>
+      {showsCopies && <KeptCopies onClose={() => setShowsCopies(false)} />}
     </Page>
   )
 }

@@ -122,10 +122,11 @@ export const fileRepository = Layer.effect(
         [...names.filter((n) => n === backupName), ...names.filter((n) => copyName.test(n)).toSorted(newestFirst)]),
       readCopy: (name) =>
         name === backupName || copyName.test(name) ? Effect.map(folder.read(name), (text) => text ?? undefined) : Effect.succeed(undefined),
-      changedElsewhere: Effect.gen(function*() {
+      fileNow: Effect.gen(function*() {
         const { text, unread } = yield* Ref.get(seen)
-        return !unread && (yield* folder.read(fileName)) !== text
-      }).pipe(Effect.orElseSucceed(() => false))
+        const now = yield* folder.read(fileName)
+        return now === text ? "same" : now === null ? "gone" : unread ? "same" : "changed"
+      }).pipe(Effect.orElseSucceed(() => "same" as const))
     }
   })
 )
