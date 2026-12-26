@@ -1,9 +1,9 @@
 import { Result } from "effect"
 import { change, type Household, type HouseholdCommand } from "../contexts/household/index.ts"
 import {
-  bankWords, byRules, filedBy, filedByLearned, isSameSuggestion, learned, nameRule, namingRule, type PayeeRule, ruleLike, shortestText, type SuggestedName, suggestedName, type Taught
+  bankWords, filedBy, filedByLearned, isSameSuggestion, learned, nameRule, namingRule, type PayeeRule, ruleLike, shortestText, type SuggestedName, suggestedName, type Taught
 } from "../contexts/importing/index.ts"
-import { categoryPath, filedAs, isFiledByRule, register, type RegisterRow, type ReviewChoice, type Told, toReview, waits } from "../contexts/ledger/index.ts"
+import { categoryPath, filedAs, isFiledByRule, isImported, register, type RegisterRow, type ReviewChoice, type Told, toReview, waits } from "../contexts/ledger/index.ts"
 import type { CategoryId, PartId, RowId } from "../shared-kernel/index.ts"
 import { type Dealing, type Dealt, doing, type Fresh, refuse, together } from "./dealing.ts"
 import { fold } from "./find.ts"
@@ -142,13 +142,13 @@ const count = (n: number): string => `${n} transaction${n === 1 ? "" : "s"}`
 
 /** A rule for payees like this one, by what the bank calls it, and everything waiting that it fits. It comes before the others that file. */
 export const fileAllLike = (h: Household, row: RegisterRow, to: Pick<PayeeRule, "categoryID" | "isTransfer">, { id }: Fresh): Dealing => {
-  const { payeeRules } = h.importing, words = bankWords(payeeRules, row) ?? row.payee, rule = ruleLike(words, id() as PartId, to)
+  const { payeeRules } = h.importing, words = isImported(row.posting) ? bankWords(payeeRules, row) : row.payee
+  if (words === undefined) return refuse(`Nothing here says what the bank calls “${row.payee}”, so a rule can't go by it. File it on its own.`)
+  const rule = ruleLike(words, id() as PartId, to)
   if (!rule) return refuse(`“${row.payee}” is too short to go by. File it on its own.`)
   const found = filedBy([rule], [rule, ...payeeRules], register(h.ledger))
-  // The first rule that fits gives the name, so one that names it stays before this one, unless another would then file it.
-  const others = byRules(payeeRules, words, row.account), at = others.name !== undefined && !others.filedBy ? "last" : "first"
   return doing(
-    h, together([rules({ kind: "addRule", rule, at }), ...filing(found)]),
+    h, together([rules({ kind: "addRule", rule, at: "first" }), ...filing(found)]),
     `Filed ${count(found.get(rule)?.length ?? 0)} containing “${rule.contains[0]}”. Future imports follow the same rule; you can change it under Rules.`
   )
 }

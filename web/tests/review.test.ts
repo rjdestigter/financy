@@ -189,6 +189,27 @@ describe("rules", () => {
     const next = bring(now, ["2026-12-06", "SQ   *CORNER 0042", -7])
     expect(register(next.ledger).filter((r) => r.day === d("2026-12-06")).map((r) => [r.payee, r.category])).toEqual([["Corner Café", coffee]])
   })
+  it("one for all like it goes first, and leaves the names other rules give", () => {
+    // Nothing here has come in yet that these name.
+    const named = [rule("nook 9", { categoryID: coffee, renameTo: "Nook on Ninth" }), rule("book nook 7", { whole: true, renameTo: "Nook on Seventh" }), rule("nook", { renameTo: "A nook" })]
+    const h = bring(home(chequing(), named), ["2026-12-05", "BOOK NOOK 12", -20])
+    const now = does(h, fileAllLike(h, called(h, "A nook"), { categoryID: groceries, isTransfer: false }, fresh)).h
+    expect(rulesIn(now).map(([words]) => words)).toEqual(["book nook", "nook 9", "book nook 7", "nook"])
+    const next = bring(now, ["2026-12-06", "BOOK NOOK 7", -7], ["2026-12-06", "BOOK NOOK 9", -8], ["2026-12-06", "BOOK NOOK 12", -9])
+    expect(register(next.ledger).filter((r) => r.day === d("2026-12-06")).map((r) => [r.payee, r.category]).toSorted())
+      .toEqual([["A nook", groceries], ["Nook on Ninth", groceries], ["Nook on Seventh", groceries]])
+  })
+  it("none is made for all like one whose words from the bank aren't known", () => {
+    const h = bring(home(chequing()), ["2026-12-05", "SQ *CORNER", -5])
+    const row = called(h, "SQ *CORNER"), { description: _, ...bank } = row.posting.bank!
+    const typed: RegisterRow = { ...row, posting: { ...row.posting, bank }, payee: "Corner Café", memo: "With Sam" }
+    expect(whyNot(fileAllLike(h, typed, { categoryID: coffee, isTransfer: false }, fresh))).toBe("Nothing here says what the bank calls “Corner Café”, so a rule can't go by it. File it on its own.")
+  })
+  it("one with a payee's words and nothing chosen yet gets the category that's picked for it", () => {
+    const h = bring(home(chequing(), [rule("indigo", { whole: true })]), ["2026-12-05", "INDIGO", -5])
+    const now = does(h, reviewRows(h, new Set([called(h, "INDIGO").row]), to(coffee), fresh, learns)).h
+    expect(rulesIn(now)).toEqual([["indigo", true, coffee, undefined]])
+  })
   it("apply again to one that was renamed, by what the bank calls it or by its name", () => {
     const naming = rule("sq *corner", { renameTo: "Corner Café" }), h = bring(home(chequing(), [naming]), ["2026-12-05", "SQ *CORNER 0042", -5])
     for (const words of ["*corner 00", "corner café"]) {
