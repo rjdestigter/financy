@@ -182,6 +182,8 @@ export interface WorkedOut {
   readonly detail?: string
   /** What makes it up. */
   readonly charges?: ReadonlyArray<Charge>
+  /** What goes into another account with it. */
+  readonly alongside?: { readonly name: string; readonly detail: string; readonly account: AccountId; readonly amount: Cents }
 }
 /** A place for pay worked out from a job, and for bills that came. Undefined leaves the item's own amount. */
 export type SizeOf = (item: ScheduledItem, nominal: Day) => WorkedOut | undefined
@@ -192,6 +194,13 @@ const flowOf = ({ flow }: ScheduledItem, size: Cents): Pick<Expected, "account" 
     : flow.kind === "expense"
     ? { account: flow.account, amount: Money.negate(size) }
     : { account: flow.from, amount: Money.negate(size), to: flow.to, isTransfer: true }
+
+/** What goes into another account with a payment: only while that one is still to come, and unless the account's balance has it. */
+const alongside = (c: ScheduledContext, o: ItemOccurrence, item: ScheduledItemId, of: WorkedOut["alongside"]): Outcome | undefined => {
+  const into = of && c.accounts.get(of.account)
+  if (!of || !into || of.amount <= 0 || o.actual < c.today || balanceCounts(into, o.actual) || c.settled.isMatched(item, o) || c.settled.isSkipped(item, o)) return undefined
+  return { to: "items", item: { ...itemFor(o, { ...of, source: { kind: "alongside", item }, key: item }, { day: o.actual, isLate: false }), id: `alongside|${item}|${occurrenceKey(o)}` } }
+}
 
 /** Every active item's payments. A transfer worked out on its day isn't here: the day itself says what it moves. */
 const ofItems = (
@@ -214,7 +223,7 @@ const ofItems = (
         isEstimate: item.isEstimate && own === undefined,
         ...flowOf(item, size)
       }
-      return [outcome(c, o, expected), arrival(c, o, expected)]
+      return [outcome(c, o, expected), arrival(c, o, expected), alongside(c, o, item.id, own?.alongside)]
     }))
 
 export interface MortgageInForecast {

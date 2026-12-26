@@ -78,6 +78,8 @@ export interface NewCategory {
   readonly name: string
   /** What it goes in. Undefined for a group of its own. */
   readonly parent: CategoryId | undefined
+  /** The job the app gives it. */
+  readonly role?: CategoryRole
 }
 
 const insideOf = (categories: ReadonlyArray<Category>, parent: CategoryId): ReadonlyArray<Category> => {
@@ -105,11 +107,12 @@ export const problemWithNewCategory = (categories: ReadonlyArray<Category>, { na
 const colours = ["Income", "Mortgage", "Loans", "Home", "Irregular", "Utilities", "Food", "Gifts & donations", "Health", "Subscriptions", "Fees"]
 
 /** The categories with one more: after the last of its group, or at the end, in a colour no other group has yet. */
-export const withCategory = (categories: ReadonlyArray<Category>, { id, name, parent }: NewCategory): ReadonlyArray<Category> => {
+export const withCategory = (categories: ReadonlyArray<Category>, { id, name, parent, role }: NewCategory): ReadonlyArray<Category> => {
+  const doing = role === undefined ? {} : { role }
   if (parent !== undefined) {
     const group = new Set([parent, ...insideOf(categories, parent).map((c) => c.id)])
-    return categories.toSpliced(categories.findLastIndex((c) => group.has(c.id)) + 1, 0, { kind: "inside", id, name: name.trim(), parent })
+    return categories.toSpliced(categories.findLastIndex((c) => group.has(c.id)) + 1, 0, { kind: "inside", id, name: name.trim(), parent, ...doing })
   }
   const used = new Set(categories.flatMap((c) => (c.kind === "top" ? [c.colorKey] : [])))
-  return [...categories, { kind: "top", id, name: name.trim(), isIncome: false, isIrregular: false, colorKey: colours.find((c) => !used.has(c)) ?? colours.at(-1)! }]
+  return [...categories, { kind: "top", id, name: name.trim(), isIncome: false, isIrregular: false, colorKey: colours.find((c) => !used.has(c)) ?? colours.at(-1)!, ...doing }]
 }

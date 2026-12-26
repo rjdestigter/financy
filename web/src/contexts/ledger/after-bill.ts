@@ -4,7 +4,7 @@ import type { RegisterRow } from "./register.ts"
 import type { BillSplit } from "./splitting.ts"
 import type { TypedLine } from "./typed-in.ts"
 
-/* What becomes of a payment that's here already when its bill comes. Money that moved stays as it was: only an estimate is put right. */
+/* What becomes of a payment that's here already when its bill comes, or of a deposit when its pay statement does: that charges less than nothing. Money that moved stays as it was: only an estimate is put right. */
 
 /** What a bill charged, and what for. */
 export interface Charged {
@@ -47,7 +47,8 @@ const hasLines = (r: RegisterRow, lines: ReadonlyArray<TypedLine>): boolean => {
 export const afterBill = ({ amount, lines }: Charged, { found, isEstimate, known }: PaymentOfBill, as: { readonly settles: Settles } & Pick<BillSplit, "category">): AfterBill | undefined => {
   if (known) {
     if (paysInFull(known.amount, amount)) return hasLines(known, lines) ? { kind: "same" } : { kind: "split", row: known, split: { row: known.row, lines } }
-    if (!isEstimate || amount <= 0) return { kind: "other", row: known }
+    // A bill in the household's favour isn't what an estimate of money out was for, and the other way around.
+    if (!isEstimate || amount === 0 || amount > 0 === known.amount > 0) return { kind: "other", row: known }
     return found && paysInFull(found.amount, amount)
       ? { kind: "replaced", row: found, estimate: known, split: { row: found.row, ...as, lines, replaces: known.row } }
       : { kind: "corrected", row: known, split: { row: known.row, amount, lines } }

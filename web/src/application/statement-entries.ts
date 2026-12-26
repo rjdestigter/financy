@@ -1,6 +1,6 @@
 import { businessCalendar } from "../contexts/calendar/index.ts"
 import { madeOf } from "../contexts/forecast/index.ts"
-import { type Household, paidByJobs, schedulingFacts } from "../contexts/household/index.ts"
+import { type Household, schedulingFacts } from "../contexts/household/index.ts"
 import { byRules, type FileRow, typedInPairs } from "../contexts/importing/index.ts"
 import {
   type Account, accountPostings, asTheBankHas, type BankFacts, billedAs, type Category, type CategoryRole, clearsWithin, isFiled, isImported, joined, type Ledger, madeUpOf, onItsWay, otherSideOf, paysInFull,
@@ -13,6 +13,7 @@ import type { Fresh } from "./dealing.ts"
 import { asLines, chargedOn, comesFromBills } from "./expected-bills.ts"
 import { sizeOf } from "./household-forecast.ts"
 import { inflationOf } from "./looking-ahead.ts"
+import { betweenPaydays, hasRoughPay, statedOn } from "./pay/deposits.ts"
 
 /*
  * The entries a statement's rows come to. A row can be something typed in earlier, or a payment that was marked as paid: the
@@ -45,13 +46,13 @@ const under = (category: CategoryId | undefined) => (category === undefined ? {}
 
 /** What's paid from or into an account on a schedule, with the payments due around some days. */
 const recognisables = (h: Household, account: AccountId, first: Day, last: Day): ReadonlyArray<Recognisable> => {
-  const calendar = businessCalendar(h.daysOff), inflation = inflationOf(h), jobs = paidByJobs(h)
+  const calendar = businessCalendar(h.daysOff), inflation = inflationOf(h)
   // The mortgage's payments go by its own terms, whatever an item that stands for them says.
-  const size = sizeOf(h, last), { mortgage } = h, { paidByMortgage } = schedulingFacts(h)
+  const size = sizeOf(h, Days.addDays(last, recognisedThrough)), { mortgage } = h, { paidByMortgage } = schedulingFacts(h)
   const items = h.scheduling.items.filter(({ flow, id, isActive }) => isActive && !paidByMortgage.has(id) && (flow.kind === "transfer" ? flow.from : flow.account) === account).map((item): Recognisable => ({
     key: item.id, matchText: item.matchText,
-    // Pay is only taken to be like the last one until it's worked out.
-    isRough: isRoughlyMatched(item) || jobs.has(item.id) || comesFromBills(h, item),
+    // Until a statement says what comes off it, pay is only roughly what the gross makes of it.
+    isRough: isRoughlyMatched(item) || hasRoughPay(h, item) || comesFromBills(h, item),
     payments: paymentsNear(item, first, last, calendar, (nominal) => size(item, nominal)?.amount ?? scheduledAmount(item, nominal, inflation))
   }))
   if (mortgage?.payFromAccountID !== account) return items
@@ -67,6 +68,8 @@ const recognisables = (h: Household, account: AccountId, first: Day, last: Day):
 
 /** The scheduled payment a row that's here is, as far as what's expected now says. Undefined when it's none that's still open. */
 export const whatItSettles = (h: Household, r: RegisterRow): Settles | undefined => {
+  const between = betweenPaydays(h, r)
+  if (between) return between
   const facts = register(h.ledger).filter((x) => x.row !== r.row && isImported(x.posting)).flatMap((x) => x.posting.settles ?? [])
   const paid = (key: ScheduledItemId, nominal: Day) => facts.filter((s) => s.item === key && s.nominal === nominal).length
   return recognise({ day: r.day, amount: r.amount, words: `${r.payee} ${r.memo}` }, recognisables(h, r.account, r.day, r.day), (key, p) => p.turn <= paid(key, p.nominal))
@@ -100,7 +103,7 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
 
   const near = new Map([...new Set(rows.map((r) => r.account.id))].map((account) => [account, recognisables(h, account, days.reduce(Days.earliest), days.reduce(Days.latest))]))
   const matchedTo = ({ account, row }: NewRow, words: string): Settles | undefined => {
-    const found = recognise({ day: row.day, amount: row.amount, words }, near.get(account.id) ?? [], (key, p) => p.turn <= (paid.get(`${key}|${p.nominal}`) ?? 0))
+    const found = betweenPaydays(h, { account: account.id, amount: row.amount, day: row.day }) ?? recognise({ day: row.day, amount: row.amount, words }, near.get(account.id) ?? [], (key, p) => p.turn <= (paid.get(`${key}|${p.nominal}`) ?? 0))
     if (found) count(found)
     return found
   }
@@ -111,7 +114,7 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
     const pair = pairs.get(i), was = pair === undefined ? undefined : typed[pair]
     const settles = was?.posting.settles ?? matchedTo(given, `${payee} ${note}`)
     // One recorded for the same payment, by a person or by the app from what was expected.
-    const recorded = settles === undefined || was?.posting.settles ? undefined
+    const recorded = settles?.nominal === undefined || was?.posting.settles ? undefined
       : typed.find((r) => !replaced.has(r.row) && r.account === account.id && r.posting.settles?.item === settles.item && r.posting.settles.nominal === settles.nominal)
     if (recorded) replaced.add(recorded.row)
     const stood = was ?? recorded
@@ -149,10 +152,10 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
         }
       }
     })()
-    // One that pays a bill to the cent was for what that charged.
-    const bill = settles?.nominal === undefined ? undefined : chargedOn(h, settles.item, settles.nominal), own = registerRows(stands.entry).find((r) => r.row === stands.row)!
+    // One that pays a bill to the cent was for what that charged, and a deposit that's what a pay statement left is made of its lines.
+    const bill = settles === undefined ? undefined : statedOn(h, settles, { account: account.id, amount: row.amount, day: row.day }) ?? (settles.nominal === undefined ? undefined : chargedOn(h, settles.item, settles.nominal)), own = registerRows(stands.entry).find((r) => r.row === stands.row)!
     const base = !bill || own.isMove || !paysInFull(row.amount, bill.amount) || own.parts.some((p) => p.line) ? stands
-      : { ...stands, entry: billedAs(stands.entry, own.posting, { lines: asLines(bill.charges, id) }) }
+      : { ...stands, entry: billedAs(stands.entry, own.posting, { category: item?.category, lines: asLines(bill.charges, id) }) }
     const needsReview = !isFiled(registerRows(base.entry).find((r) => r.row === base.row)!)
     // What a rule filed waits for a look, unless a person had filed it or it was settled when it was scheduled.
     const awaitingReview = !needsReview && filedBy !== undefined && settles === undefined && !isDebtOfHome && !keeps

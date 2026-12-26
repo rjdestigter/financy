@@ -12,6 +12,8 @@ export type Source =
   | { readonly kind: "growth"; readonly account: AccountId }
   /** Tax the bank keeps from a withdrawal: which one, by its id. */
   | { readonly kind: "taxHeldBack"; readonly from: string }
+  /** Goes into another account with a scheduled payment, on its day: what comes off a pay for an RRSP. */
+  | { readonly kind: "alongside"; readonly item: ScheduledItemId }
   /** What the budget plans to spend day to day. */
   | { readonly kind: "budget" }
 
