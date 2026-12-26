@@ -76,7 +76,7 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
     : problemWith(household.ledger, now, today, was)
   const problemAt = (field: string) => (tried && problem?.field === field ? problem.message : undefined)
   const stands = was && !unlinked ? standsFor(household, was) : undefined
-  const isChanged = "amount" in read && (read.amount !== first.amount || typed.category !== first.category || typed.kind !== first.kind)
+  const isChanged = "amount" in read && (read.amount !== first.amount || typed.kind !== first.kind)
 
   const save = () => {
     setTried(true)
@@ -143,7 +143,7 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
       </div>
       {was?.isSplit && !isTransfer && (
         <p className={isChanged ? "hint warn" : "hint"}>
-          {isChanged ? "Saving this replaces the parts it's split into with one." : "It's split into parts, which stay as they are."}
+          {isChanged ? "Saving this replaces the parts it's split into with one." : "It's split into parts, which stay as they are. Another category is for the parts without one of their own."}
         </p>
       )}
       {stands && <p className="hint">{stands} {!isFixed && <Button className="link" onPress={() => setUnlinked(true)}>Unlink</Button>}</p>}

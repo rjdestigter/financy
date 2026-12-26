@@ -55,6 +55,10 @@ describe("one account", () => {
     expect(out(before) - out(after)).toBe($(243.5))
     expect(month(after).ahead.find((r) => r.isSkipped)).toMatchObject({ name: "Hydro", detail: expect.stringMatching(/^Skipped/) as string, balance: undefined })
   })
+  it("one split where a part has no category still needs one", () => {
+    const a = chequing(), h = home([a], [receipt(a, "2026-12-04", [[5, groceries], [3, undefined]]), receipt(a, "2026-12-05", [[5, groceries], [3, food]])])
+    expect(past(flow(h, a)).map((r) => [r.needsCategory, r.isWarning])).toEqual([[true, true], [false, false]])
+  })
   it("says how much more there is further back", () => {
     const a = chequing(), h = home([a], ["2026-11-03", "2026-11-09", "2026-11-10"].map((day) => receipt(a, day, [[5, groceries]])))
     // What was there first isn't a transaction.

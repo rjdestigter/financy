@@ -19,6 +19,15 @@ test("Overview says how low chequing gets, and why", async ({ page }) => {
   await page.getByRole("radio", { name: "1 year" }).click()
   await page.getByRole("img", { name: /^Balance chart/ }).hover({ position: { x: 400, y: 100 } })
   await expect(page.locator(".chart-tooltip")).toContainText("$")
+  // The same by keyboard, a day at a time.
+  await page.mouse.move(0, 0)
+  const byDay = page.getByRole("slider", { name: "Balance on a day" })
+  await byDay.focus()
+  const first = await byDay.getAttribute("aria-valuetext")
+  await page.keyboard.press("ArrowRight")
+  await expect(byDay).not.toHaveAttribute("aria-valuetext", first ?? "")
+  await expect(byDay).toHaveAttribute("aria-valuetext", /\$/)
+  await expect(page.locator(".chart-tooltip")).toBeVisible()
 })
 
 test("UA-34: everything due is marked at once, and Undo puts it back", async ({ page }) => {
