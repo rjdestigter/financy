@@ -143,6 +143,13 @@ export interface ScheduledDetails {
 
 const datesShown = 6
 
+/** One row for each payment that stood for it: the side in its own account, where there is one. */
+const matchedRows = (h: Household, { flow, id }: ScheduledItem): ReadonlyArray<RegisterRow> =>
+  [...Map.groupBy(register(h.ledger), (r) => r.entry).values()].flatMap((sides) => {
+    if (!sides.some((r) => r.posting.settles?.item === id)) return []
+    return [sides.find((r) => r.account === firstAccount(flow)) ?? sides.find((r) => r.posting.settles?.item === id)!]
+  }).toSorted((a, b) => b.day - a.day)
+
 export const scheduledDetails = (h: Household, item: ScheduledItem, today: Day): ScheduledDetails => {
   const { calendar } = schedulingFacts(h), { items } = outlook(h, today), { flow } = item
   const mine = items.filter((i) => i.source.kind === "scheduled" && i.source.item === item.id)
@@ -154,7 +161,7 @@ export const scheduledDetails = (h: Household, item: ScheduledItem, today: Day):
     dates: occurrences(item.schedule, today, Days.addMonths(today, 24), calendar).slice(0, datesShown).map((o) => ({
       ...o, amount: (isPay ? inForecast.get(o.nominal) : undefined) ?? scheduledAmount(item, o.nominal, inflationOf(h))
     })),
-    matched: register(h.ledger).filter((r) => r.posting.settles?.item === item.id && r.account === firstAccount(flow)).toSorted((a, b) => b.day - a.day),
+    matched: matchedRows(h, item),
     lockedIn: isLocked
       ? `The money in ${from.name} is locked in until it's moved to a LIF, so the forecast ${flow.kind === "transfer" ? "moves nothing" : "doesn't take this from it"}.`
       : undefined

@@ -187,7 +187,9 @@ const carryMoves = (item: ScheduledItem, change: Change, since: Day, facts: Sche
  */
 export const changeDates = (was: ScheduledItem, { schedule, today }: ChangeDates, facts: SchedulingFacts): Decided<DatesChanged> =>
   Result.map(checkedDates(schedule), () => {
-    const item: ScheduledItem = { ...was, schedule }, old = was.schedule
+    // What the new dates say was due before today never was, so it isn't recorded by itself now.
+    const recordsFrom = was.recordsItselfFrom === undefined ? {} : { recordsItselfFrom: Days.latest(was.recordsItselfFrom, today) }
+    const item: ScheduledItem = { ...was, schedule, ...recordsFrom }, old = was.schedule
     const nothing: DatesChanged = { item, carried: [], restated: [] }
     // The mortgage's payments are due on the mortgage's days, whatever the item that stands for them says.
     if (facts.paidByMortgage.has(was.id)) return nothing

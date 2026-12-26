@@ -202,4 +202,9 @@ describe("editing", () => {
       "That account isn't there any more."
     ])
   })
+  it("one that records itself records nothing that only the new dates say was due", () => {
+    const a = account("Chequing", 5000, "2026-11-01"), rent = { ...bill("Rent", 1500, monthly(28), a), recordsItselfFrom: d("2026-01-01") }
+    const [now] = redated(home([a], [rent]), rent, monthly(5), "2026-12-20")
+    expect(itemIn(now, rent).recordsItselfFrom).toBe(d("2026-12-20"))
+  })
 })

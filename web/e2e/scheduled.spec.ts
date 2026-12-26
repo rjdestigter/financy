@@ -117,3 +117,43 @@ test("nothing is cut off at the smallest window, and a phone shows the list firs
   await page.getByRole("button", { name: "All items" }).click()
   await expect(items(page)).toBeVisible()
 })
+
+test("what's half typed is saved when another item is clicked, and Enter saves a date", async ({ page }) => {
+  await open(page)
+  await item(page, "Netflix").click()
+  await field(page, "Name").fill("Netflix HD")
+  await item(page, "Cloud storage").click()
+  await expect(field(page, "Name")).toHaveValue("Cloud storage")
+  await expect(item(page, "Netflix HD")).toBeVisible()
+  const starts = page.locator(".editor").getByRole("group", { name: "Starts" })
+  await starts.getByRole("spinbutton").first().press("ArrowUp")
+  await page.keyboard.press("Enter")
+  await expect(says(page)).toContainText("Cloud storage")
+})
+
+test("a run is picked with ⇧ from an item opened elsewhere, and what's refused is said", async ({ page }) => {
+  await open(page)
+  // The first one is shown without having been picked.
+  await item(page, "Enmax").click({ modifiers: ["Shift"] })
+  await expect(page.getByRole("heading", { name: "4 items picked" })).toBeVisible()
+  await page.getByRole("button", { name: "Clear Selection" }).click()
+  await item(page, "Car loan payment").click()
+  await pick(page, "To", "Everyday Chequing")
+  await expect(says(page)).toContainText("A transfer needs two different accounts.")
+})
+
+test.describe("by finger on a phone", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+  test("the first item opens, at its top, and what was typed is saved on the way back", async ({ page }) => {
+    await open(page)
+    for (const name of ["Prairie Ridge Engineering", "Monthly fee"]) {
+      await item(page, name).tap()
+      await expect(field(page, "Name")).toBeInViewport()
+      await expect(field(page, "Name")).toHaveValue(name)
+      await field(page, "Description").fill(`About ${name}`)
+      await page.getByRole("button", { name: "All items" }).tap()
+      await expect(item(page, name)).toBeInViewport()
+      await expect(says(page)).toContainText(name)
+    }
+  })
+})

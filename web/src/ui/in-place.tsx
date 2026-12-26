@@ -31,7 +31,7 @@ const Quick = ({ className = "input", hidesLabel = false, hint, isLong = false, 
 }) => {
   const typed = useTyped(shown, () => shown)
   const save = () => {
-    if (typed.now === shown) return
+    if (typed.now.trim() === shown.trim()) return typed.now === shown ? undefined : typed.reset()
     const why = onSave(typed.now)
     if (why !== undefined) typed.refuse(why)
   }
@@ -102,7 +102,8 @@ export const DayInPlace = ({ label, onSave, value }: { readonly label: string; r
   return (
     <div
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && save()}
-      onKeyDown={(e) => {
+      // On the way down: the parts of the date keep Enter to themselves.
+      onKeyDownCapture={(e) => {
         if (e.key === "Enter") save()
         if (e.key === "Escape") typed.reset()
       }}

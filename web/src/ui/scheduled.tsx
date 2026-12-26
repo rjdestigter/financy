@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import {
   Button, Dialog, Header, Heading, type Key, ListBox, ListBoxItem, ListBoxSection, Menu, MenuItem, MenuTrigger, Modal, Popover, Separator, Switch, ToggleButton,
   ToggleButtonGroup
@@ -52,6 +52,20 @@ const Row = ({ row, today }: { readonly row: ScheduledRow; readonly today: Day }
     </ListBoxItem>
   )
 }
+
+/** Something refused is said at the top too: a list or a tick has no room for it. */
+const sendOrTell = (session: Session): Send => (dealt) => {
+  const why = send(session, dealt)
+  if (why !== undefined) session.send({ type: "tell", notice: { kind: "problem", text: why } })
+  return why
+}
+
+/** Room for only one at a time: the list, or an item. */
+const narrow = matchMedia("(max-width: 760px)")
+const useIsNarrow = (): boolean => useSyncExternalStore((changed) => {
+  narrow.addEventListener("change", changed)
+  return () => narrow.removeEventListener("change", changed)
+}, () => narrow.matches)
 
 /** A finger has no ⌘ or ⇧ to pick several with: there, a tap would add to them instead of opening one. */
 const canPickSeveral = (): boolean => !matchMedia("(pointer: coarse)").matches
@@ -199,7 +213,10 @@ const Editor = ({ focusName, household, item, onDelete, onSend, today }: {
         <div className="fields one">
           <TextInPlace
             label="Description contains" hint="Separate several with commas. Capitals don't matter." placeholder="e.g. enmax" value={item.matchText.join(", ")}
-            onSave={(typed) => edit({ matchText: typed.split(",").map((w) => w.trim().toLowerCase()).filter((w) => w) })}
+            onSave={(typed) => {
+              const matchText = typed.split(",").map((w) => w.trim().toLowerCase()).filter((w) => w)
+              return matchText.join() === item.matchText.join() ? undefined : edit({ matchText })
+            }}
           />
           <TextInPlace label="Note" isLong placeholder="Anything worth remembering" value={item.note} onSave={(note) => edit({ note })} />
         </div>
@@ -266,6 +283,12 @@ const DeleteItems = ({ items, onClose, onSend }: { readonly items: ReadonlyArray
   )
 }
 
+/** Everything from one item through another, whichever comes first. */
+const run = (all: ReadonlyArray<ScheduledItem>, from: ScheduledItemId, to: ScheduledItemId): ReadonlyArray<ScheduledItemId> => {
+  const [a = 0, b = 0] = [from, to].map((id) => all.findIndex((i) => i.id === id)).toSorted((x, y) => x - y)
+  return all.slice(a, b + 1).map((i) => i.id)
+}
+
 // ── The screen ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const kindsOfNew = [
@@ -290,7 +313,19 @@ export const ScheduledScreen = ({ household, onPick, picked, session, today }: S
   const [only] = shown
   // The list's own set, for as long as it's what's shown: it also knows where a run picked with ⇧ begins.
   const [ofList, setOfList] = useState<Iterable<Key>>([])
-  const keys = [...ofList], isOfList = keys.length === shown.length && shown.every((i) => keys.includes(i.id))
+  const isNarrow = useIsNarrow(), marked = isNarrow ? chosen : shown, one = useRef<HTMLDivElement>(null), withShift = useRef(false), wasAt = useRef(0)
+  const keys = [...ofList], isOfList = keys.length === marked.length && marked.every((i) => keys.includes(i.id))
+
+  // Another item begins at its top, and is where the focus goes if what had it is gone.
+  const opened = chosen.map((i) => i.id).join()
+  useEffect(() => {
+    one.current?.scrollTo(0, 0)
+    if (narrow.matches) scrollTo(0, opened === "" ? wasAt.current : (one.current?.getBoundingClientRect().top ?? 0) + scrollY)
+    const soon = requestAnimationFrame(() => {
+      if (opened !== "" && document.activeElement === document.body) one.current?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(soon)
+  }, [opened])
 
   const add = (kind: (typeof kindsOfNew)[number]) => {
     if (main === undefined) return
@@ -322,14 +357,25 @@ export const ScheduledScreen = ({ household, onPick, picked, session, today }: S
           <div><dt className="label">Out each month</dt><dd className="figure">≈ {Money.compactMoney(list.outEachMonth)}</dd>{list.hasMortgage && <dd className="label">Incl. mortgage</dd>}</div>
         </dl>
         {inOrder.length === 0 ? <p className="none">Nothing's scheduled yet. Add your pay and your bills with +, and the forecast expects them.</p> : (
-          <div onKeyDown={(e) => { if (e.key === "Delete" || e.key === "Backspace") setAsking(shown) }}>
+          <div
+            onPointerDownCapture={(e) => { withShift.current = e.shiftKey }}
+            onKeyDownCapture={(e) => { withShift.current = e.shiftKey }}
+            onKeyDown={(e) => { if (e.key === "Delete" || e.key === "Backspace") setAsking(shown) }}
+          >
           <ListBox
             aria-label="Scheduled items" selectionMode={selectionMode} selectionBehavior="replace" disallowEmptySelection
-            selectedKeys={isOfList ? ofList : shown.map((i) => i.id)}
+            selectedKeys={isOfList ? ofList : marked.map((i) => i.id)}
             onSelectionChange={(keys) => {
+              // What's half typed is saved while its item is still open.
+              if (one.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
               setAdded(undefined)
+              if (isNarrow) wasAt.current = scrollY
+              const picks = inOrder.filter((i) => keys === "all" || keys.has(i.id)).map((i) => i.id)
+              const from = marked[0]?.id, to = picks.find((id) => !marked.some((i) => i.id === id))
+              // The list only knows where a run begins when that was picked in it.
+              if (withShift.current && !isOfList && from !== undefined && to !== undefined) return onPick(run(inOrder, from, to))
               if (keys !== "all") setOfList(keys)
-              onPick(keys === "all" ? inOrder.map((i) => i.id) : inOrder.filter((i) => keys.has(i.id)).map((i) => i.id))
+              onPick(picks)
             }}
           >
             {list.groups.map((g) => (
@@ -342,11 +388,11 @@ export const ScheduledScreen = ({ household, onPick, picked, session, today }: S
           </div>
         )}
       </div>
-      <div className="scheduled-one">
+      <div className="scheduled-one" ref={one} tabIndex={-1} role="region" aria-label={shown.length > 1 ? `${shown.length} items` : only?.name ?? "Item"}>
         <Button className="link to-list" onPress={() => onPick([])}><span className="back"><Chevron /></span> All items</Button>
         {shown.length > 1 ? <Several items={shown} onDelete={() => setAsking(shown)} onClear={() => onPick(only ? [only.id] : [])} />
           : only
-          ? <Editor key={only.id} household={household} item={only} today={today} focusName={added === only.id} onSend={(d) => send(session, d)} onDelete={() => setAsking([only])} />
+          ? <Editor key={only.id} household={household} item={only} today={today} focusName={added === only.id} onSend={sendOrTell(session)} onDelete={() => setAsking([only])} />
           : <div className="editor"><h2>Nothing selected</h2><p className="none">Pick an item on the left to change its amount, dates or weekend rule.</p></div>}
       </div>
       {asking && (
@@ -354,7 +400,9 @@ export const ScheduledScreen = ({ household, onPick, picked, session, today }: S
           items={asking} onSend={() => send(session, deleteScheduled(household, asking.map((i) => i.id)))}
           onClose={(isDone) => {
             setAsking(undefined)
-            if (isDone) onPick([])
+            if (!isDone) return
+            onPick([])
+            requestAnimationFrame(() => document.querySelector<HTMLElement>(".scheduled-list [role=listbox]")?.focus())
           }}
         />
       )}
