@@ -1,6 +1,6 @@
 import { Result } from "effect"
 import { useState } from "react"
-import { Button, Input, Label, Text, TextField } from "react-aria-components"
+import { Button, FieldError, Input, Label, Text, TextField } from "react-aria-components"
 import { type AccountFreshness, quietReason, setDownloadPage } from "../application/freshness.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { downloadPage, readDownloadPage } from "../contexts/importing/index.ts"
@@ -69,9 +69,9 @@ export const DownloadPage = ({ account, household, onClose, session }: { readonl
       <TextField value={typed} onChange={setTyped} isInvalid={problem !== undefined} type="url" autoFocus>
         <Label>Page</Label>
         <Input className="input" placeholder="https://" />
-        {problem && <Text slot="description" className="field-problem">{problem}</Text>}
+        <Text slot="description" className="hint">Financy only opens this page in your browser. It never signs in or downloads anything itself.</Text>
+        <FieldError className="field-error">{problem}</FieldError>
       </TextField>
-      <p className="hint">Financy only opens this page in your browser. It never signs in or downloads anything itself.</p>
     </Sheet>
   )
 }
