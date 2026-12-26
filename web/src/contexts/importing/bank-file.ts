@@ -39,7 +39,7 @@ const readFullAccount = (all: ReadonlyArray<Row>): Read<ReadonlyArray<FileRow>> 
     if (row.every((c, i) => c.toLowerCase() === names[i]) || (day === undefined && cell(row, debit) === "" && cell(row, credit) === "")) continue
     if (day === undefined) return yield* misdated(`Row ${index + 2}`, written)
     // Left out, it would be money gone without a word.
-    const garbled = [debit, credit].map((c) => cell(row, c)).find((w) => w !== "" && plainAmount(w) === undefined)
+    const garbled = [debit, credit, ...(balance < 0 ? [] : [balance])].map((c) => cell(row, c)).find((w) => w !== "" && plainAmount(w) === undefined)
     if (garbled !== undefined) return yield* illegible(`Row ${index + 2}`, garbled)
     const after = balance < 0 ? undefined : plainAmount(cell(row, balance))
     rows.push({

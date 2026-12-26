@@ -135,12 +135,13 @@ export const couldBeSameNumber = (a: string, b: string): boolean => {
 /** The accounts these rows are for that none here answers to, in the order the file has them. */
 export const unknownAccounts = (rows: ReadonlyArray<FileRow>, accounts: ReadonlyArray<KeyedAccount>, today: Day): ReadonlyArray<UnknownAccount> => {
   const owners = ownersAmong(accounts)(rows), names = new Set(rows.map((r) => r.accountText))
-  const unowned = Map.groupBy(rows.filter((r) => r.account === undefined && !owners.has(r.accountText)), (r) => r.accountText)
-  return [...unowned].map(([accountText, own]): UnknownAccount => {
-    const kind = kindNamed(accountText), ending = lastFour(accountText), days = own.map((r) => r.day)
+  const unowned = Map.groupBy(rows.filter((r) => r.account === undefined && !owners.has(r.accountText)), (r) => r.accountText.trim().toLowerCase())
+  // Names that differ only in their capitals are one account's, as one key finds them both.
+  return [...unowned.values()].map((own): UnknownAccount => {
+    const { accountText } = own[0]!, kind = kindNamed(accountText), ending = lastFour(accountText), days = own.map((r) => r.day)
     // A card goes by what it ends in, unless another in the file has that too. Any other by all of its name, as a kind and a
     // number together tell apart two accounts with one number.
-    const isByEnding = kind === "creditCard" && ending?.length === 4 && ![...names].some((n) => n !== accountText && n.includes(ending))
+    const isByEnding = kind === "creditCard" && ending?.length === 4 && ![...names].some((n) => plain(n) !== plain(accountText) && n.includes(ending))
     const importKey = isByEnding ? ending : accountText === unnamedAccount ? "" : accountText.trim()
     return {
       accountText, kind, importKey: importKey || undefined,
