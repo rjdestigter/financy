@@ -297,7 +297,10 @@ describe("what repeats, and the first forecast", () => {
     expect([after.ledger.accounts.length, after.importing.history[0]]).toMatchObject([1, { added: 1, duplicates: 5 }])
     expect(after.ledger.accounts[0]!.known.amount).toBe(151_253)
     const other = importFiles(h, [{ name: "card.csv", text: bareCard }], on, fresh())
-    expect(other.waiting.length + other.asks.length + (other.isRefused ? 1 : 0)).toBeGreaterThan(0)
+    const apart = Result.getOrThrow(change(h, other.command)), [chequing, card] = apart.ledger.accounts
+    expect(chequing).toEqual(h.ledger.accounts[0])
+    expect(apart.importing.history[0]!.accountIDs).toEqual([card!.id])
+    expect(other.says).toContain(`the new account ${card!.name}`)
     // The same for a statement that names its account.
     const named = finish(made(both()).household, [], { today, fresh }), again = importFiles(named, [{ name: "chequing.qfx", text: halfAYear }], on, fresh())
     expect(Result.getOrThrow(change(named, again.command)).importing.history[0]).toMatchObject({ added: 0 })
