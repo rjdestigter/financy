@@ -30,7 +30,7 @@ const folder = () => mkdtemp(join(tmpdir(), "financy-downloads-"))
 /** One look, as the app does it. */
 const look = async (so: { readonly h: Household; readonly watch: DownloadsWatch }, dir: string, now: number) => {
   const from = downloadsFolder(dir), { ready, watch } = readyIn(so.watch, (await from.list())!, now)
-  const files = await Promise.all(ready.map(async (file) => ({ file, text: (await from.read(file.name))! })))
+  const files = await Promise.all(ready.map(async (file) => ({ file, text: (await from.read(file))! })))
   const { dealt, watch: after } = importReady(so.h, watch, files, today, fresh)
   return { h: dealt ? Result.getOrThrow(change(so.h, dealt.command)) : so.h, watch: after, says: dealt?.says }
 }
@@ -76,6 +76,17 @@ describe("bank files in Downloads", () => {
     expect(afterUndo(done.watch, done.h, done.h)).toBe(done.watch)
   })
 
+  it("one that wasn't read yet stays out too when it holds what was undone, and others don't", async () => {
+    const dir = await folder()
+    for (let n = 0; n <= mostPerLook; n++) await writeFile(join(dir, `statement (${n}).ofx`), ofx())
+    const done = await look(await look({ h, watch: newWatch() }, dir, 0), dir, 5_000), watch = afterUndo(done.watch, done.h, h)
+    expect(watch.undone.size).toBe(mostPerLook)
+    await writeFile(join(dir, "another.ofx"), ofx({ rows: [["20261203", "-8.00", "MADE-UP KIOSK"]] }))
+    const next = await look(await look({ h, watch }, dir, 6_000), dir, 20_000)
+    expect(next.says).toMatch(/^From Downloads: another\.ofx \(OFX\): 1 added/)
+    expect(next.watch.undone.size).toBe(mostPerLook + 1)
+  })
+
   it("brings a later balance in once, with nothing added", () => {
     const start = Result.getOrThrow(change(h, { domain: "ledger", command: { kind: "setKnownBalance", account: visa, known: { amount: $(-1200), day: d("2026-12-01") }, adjustment: fresh().id() as never, today } })), taken = (h: Household, text: string) => importByItself(h, { name: "statement.ofx", text }, today, fresh())
     const first = taken(start, ofx())
@@ -111,10 +122,16 @@ describe("bank files in Downloads", () => {
     await Promise.all([["Bank/statement.ofx", ofx()], [".statement.ofx", ofx()], ["statement.ofx.crdownload", ofx()], ["statement.pdf", ofx()], ["huge.csv", "x".repeat(10 * 1024 * 1024 + 1)], ["Other.QFX", ofx()]]
       .map(([name, text]) => writeFile(join(dir, name!), text!)))
     await symlink(join(dir, "Bank/statement.ofx"), join(dir, "link.ofx"))
-    const files = downloadsFolder(dir)
-    expect((await files.list())!.map((f) => f.name)).toEqual(["Other.QFX"])
-    expect(await files.read("Other.QFX")).toBe(ofx())
-    for (const name of ["Bank/statement.ofx", "../x.ofx", ".statement.ofx", "statement.pdf", "huge.csv", "link.ofx", "folder.csv", "gone.csv"]) expect(await files.read(name), name).toBeUndefined()
+    const files = downloadsFolder(dir), [other, ...more] = (await files.list())!
+    expect([other!.name, more]).toEqual(["Other.QFX", []])
+    expect(await files.read(other!)).toBe(ofx())
+    for (const name of ["Bank/statement.ofx", "../x.ofx", ".statement.ofx", "statement.pdf", "huge.csv", "link.ofx", "folder.csv", "gone.csv"]) expect(await files.read({ ...other!, name }), name).toBeUndefined()
+    // Written to since it was seen: as big as it was, or bigger.
+    await writeFile(join(dir, "Other.QFX"), ofx({ rows: [["20261205", "-23.40", "MADE-UP BAKERY"], ["20261206", "-61.15", "MADE-UP HARDWAR!"]] }))
+    await utimes(join(dir, "Other.QFX"), new Date(), new Date(other!.modified + 1_000))
+    expect(await files.read(other!)).toBeUndefined()
+    await writeFile(join(dir, "Other.QFX"), `${ofx()}\n`)
+    expect(await files.read(other!)).toBeUndefined()
     expect(await downloadsFolder(join(dir, "gone")).list()).toBeUndefined()
     expect(await downloadsFolder(undefined).list()).toBeUndefined()
   })

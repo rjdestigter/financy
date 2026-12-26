@@ -133,7 +133,7 @@ export const Window = ({ household, session, state }: {
   const [builds, setBuilds] = useState(false)
   const [scheduled, setScheduled] = useState<ReadonlyArray<ScheduledItemId>>([])
   const [updating, setUpdating] = useState<AccountId>()
-  useDownloads(session, services.downloads, household.preferences.importFromDownloads === true)
+  useDownloads(session, services.downloads, household.preferences.importFromDownloads === true, state.context.opened)
   const [paging, setPaging] = useSheet<AccountId>(session)
   const [keptScreens, arrangeScreens] = useArrangement("screens", usualScreens), screenOrder = withAScreen(keptScreens)
   const [groupOrder, arrangeGroups] = useArrangement("groups", usualGroups)
