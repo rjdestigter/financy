@@ -295,3 +295,7 @@ export const splitter = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar
     return interest === undefined ? undefined : made(interest)
   }
 }
+
+/** What each extra payment took that went through, and when. One whose plan was turned off or deleted since still did. */
+export const extrasPaid = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: BusinessCalendar): ReadonlyArray<{ readonly plan: ScheduledItemId; readonly nominal: Day; readonly day: Day; readonly amount: Cents }> =>
+  history(m, rows, calendar).extras.map(({ amount, day, nominal, plan }) => ({ plan, nominal, day, amount: Money.cents(amount) }))

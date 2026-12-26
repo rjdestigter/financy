@@ -1,11 +1,11 @@
 import { balanceAt, type Forecast, type ForecastItem, madeOf } from "../contexts/forecast/index.ts"
 import { type Household, paidByJobs } from "../contexts/household/index.ts"
 import {
-  type Account, accountGroups, balancesEachDay, balancesOn, findAccount, isCash, isImported, isValuedByHand, lineage, moneyInOrOut, register, runsLow
+  type Account, accountGroups, balancesEachDay, balancesOn, findAccount, isCash, isImported, isValuedByHand, lineage, departuresOf, moneyInOrOut, register, runsLow
 } from "../contexts/ledger/index.ts"
 import { payoffSchedule } from "../contexts/mortgage/index.ts"
 import { businessCalendar } from "../contexts/calendar/index.ts"
-import { type AccountId, type CategoryId, type Cents, type Day, Days, type EntryId, Money, remembered, type RowId } from "../shared-kernel/index.ts"
+import { type AccountId, type CategoryId, type Cents, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
 import { groupTotal } from "./account-view.ts"
 import { lateWords } from "./cash-flow.ts"
 import { colourKey } from "./colour.ts"
@@ -195,11 +195,6 @@ const describing = (h: Household) => {
 const byDayThenKind = { recorded: 0, corrected: 0, arrived: 0, expected: 1, skipped: 2 } as const
 const inOrder = (a: Movement, b: Movement): number =>
   a.day - b.day || byDayThenKind[a.kind] - byDayThenKind[b.kind] || Number(a.amount <= 0) - Number(b.amount <= 0) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
-
-/** The row the money left from, of each transfer with both sides known. */
-const departuresOf = remembered((ledger: Household["ledger"]): ReadonlyMap<EntryId, RowId> =>
-  new Map([...Map.groupBy(register(ledger).filter((r) => r.isMove), (r) => r.entry)].flatMap(([entry, rows]) =>
-    (rows.length < 2 ? [] : [[entry, rows.reduce((so, r) => (r.amount < so.amount ? r : so)).row] as const]))))
 
 const happened = (h: Household, start: Day, end: Day): ReadonlyArray<Movement> => {
   const { about, colour } = describing(h), jobs = paidByJobs(h)
