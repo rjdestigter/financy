@@ -1,6 +1,6 @@
 import { Result, Schema } from "effect"
 import {
-  balanceCounts, canMark, entryFor, type ForecastItem, heldFrom, settledBy, usualDay, type Verb, verbOf, type WentThrough, whyNotOn
+  balanceCounts, canMark, entryFor, type ForecastItem, heldFrom, isSamePayment, settledBy, usualDay, type Verb, verbOf, type WentThrough, whyNotOn
 } from "../contexts/forecast/index.ts"
 import { change, type Household, type HouseholdCommand, schedulingFacts } from "../contexts/household/index.ts"
 import { accountPostings, findAccount, type RecordedEntry } from "../contexts/ledger/index.ts"
@@ -96,7 +96,7 @@ const recording = (entry: RecordedEntry, fresh: Fresh): HouseholdCommand => ({
 const stillExpected = (h: Household, shown: ForecastItem, today: Day, through: Day = shown.day) => {
   const near = outlook(h, today)
   const { items } = through <= near.through ? near : householdForecast(h, today, { through })
-  const item = items.find((i) => i.id === shown.id && i.account === shown.account && !i.hasLeft === !shown.hasLeft)
+  const item = items.find((i) => isSamePayment(i, shown))
   return item && { item, items }
 }
 const goneSince = () => refuse("That payment isn't expected any more.")
@@ -265,11 +265,11 @@ const recordDay = (fresh: Fresh) => (run: Run, day: Day): Run => {
 
 /**
  * Records what's due of the items set to record themselves, as if the app had been opened every day since it last was.
- * Nothing from before then is gone back for. Undefined when there's nothing to do.
+ * Nothing from before then is gone back for, nor from while an item was paused. Undefined when there's nothing to do.
  */
 export const recordWhatsDue = (h: Household, today: Day, fresh: Fresh): Dealt & { readonly recorded: number } | undefined => {
   const last = h.scheduling.recordedThrough
-  const itself = h.scheduling.items.filter((i) => i.isActive && i.recordsItselfFrom !== undefined)
+  const itself = h.scheduling.items.filter((i) => i.recordsItselfFrom !== undefined)
   if (itself.length === 0) return undefined
   const { calendar } = schedulingFacts(h)
   // The day after it still has the late ones from the days before. After that, only a day something's due can have any.
@@ -283,7 +283,7 @@ export const recordWhatsDue = (h: Household, today: Day, fresh: Fresh): Dealt & 
     const terms = ownTerms.get(i.id)
     return (terms ? occurrences(terms, next, today, calendar) : itemOccurrences(i, next, today, calendar)).map((o) => o.actual)
   }
-  const days = new Set([next, ...itself.flatMap(dueDays), today])
+  const days = new Set([next, ...itself.filter((i) => i.isActive).flatMap(dueDays), today])
   const { commands, recorded } = [...days].toSorted((a, b) => a - b).reduce(recordDay(fresh), { h, commands: [], recorded: [] })
   if (recorded.length === 0 && last !== undefined && last >= today) return undefined
   return {

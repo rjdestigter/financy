@@ -85,6 +85,7 @@ const filing = (line: Extract<StatementLine, { kind: "row" }>, view: AccountView
   const { row } = line
   const own = row.category && view.categoryName(row.category)
   if (own) return own
+  if (row.isMove && row.parts.some((p) => !p.category)) return "Transfer"
   const parts = new Set(row.parts.flatMap((p) => (p.category ? [view.categoryName(p.category)] : [])))
   if (parts.size > 0) return [...parts].join(", ")
   return row.isMove ? "Transfer" : "Not filed yet"
