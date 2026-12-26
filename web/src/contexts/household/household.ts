@@ -6,7 +6,7 @@ import { Budget, type BudgetingCommand, type BudgetingRefusal, handleBudgeting }
 import { businessCalendar, DaysOff } from "../calendar/index.ts"
 import { handleImporting, Importing, type ImportingCommand } from "../importing/index.ts"
 import { Investments } from "../investments/index.ts"
-import { findAccount, handle, Ledger, type LedgerCommand, type LedgerRefusal, RateScenario, settledBy, settledCount } from "../ledger/index.ts"
+import { findAccount, handle, Ledger, type LedgerCommand, type LedgerRefusal, RateScenario, register, settledBy, settledCount } from "../ledger/index.ts"
 import { handleMortgage, Mortgage, type MortgageCommand, type MortgageRefusal, withBalance } from "../mortgage/index.ts"
 import { handlePayroll, type Job, jobsIn, Payroll, type PayrollCommand, type PayrollRefusal } from "../payroll/index.ts"
 import { type CatalogueRefusal, handlePurchases, Purchases, type PurchasesCommand } from "../purchases/index.ts"
@@ -153,11 +153,19 @@ const changeMortgage = (h: Household, c: MortgageCommand): Result.Result<Househo
     return Result.map(handle(h.ledger, { kind: "setKnownBalance", account: mortgage.accountID, known: { amount, day, setAt: c.setAt }, adjustment: c.adjustment, today: c.today }), (ledger) => ({ ...now, ledger }))
   })
 
-/** The lines of something that's merged into another, or removed, keep up with it. */
+/** What a change to the catalogue asks of the ledger: lines go along with what they're of. One with a category, its own or its payment's, keeps it. */
+const linesAfter = (ledger: Ledger, c: PurchasesCommand): LedgerCommand | undefined =>
+  c.kind === "mergeItem" ? { kind: "relinkLines", from: c.item, to: c.into }
+    : c.kind === "removeItem" ? { kind: "relinkLines", from: c.item, to: undefined }
+    : c.kind === "fileItem" && c.category !== undefined ? {
+      kind: "linkLines", links: register(ledger).flatMap((r) => (r.category !== undefined ? [] : r.parts.flatMap(({ category, line }) => (line?.item === c.item && category === undefined ? [{ line: line.id, item: c.item, category: c.category }] : []))))
+    } : undefined
+
 const changePurchases = (h: Household, c: PurchasesCommand): Result.Result<Household, HouseholdRefusal> =>
-  Result.flatMap(handlePurchases(h.purchases, c), (purchases): Result.Result<Household, HouseholdRefusal> =>
-    c.kind !== "mergeItem" && c.kind !== "removeItem" ? Result.succeed({ ...h, purchases })
-      : Result.map(handle(h.ledger, { kind: "relinkLines", from: c.item, to: c.kind === "mergeItem" ? c.into : undefined }), (ledger) => ({ ...h, purchases, ledger })))
+  Result.flatMap(handlePurchases(h.purchases, c), (purchases): Result.Result<Household, HouseholdRefusal> => {
+    const lines = linesAfter(h.ledger, c)
+    return lines ? Result.map(handle(h.ledger, lines), (ledger) => ({ ...h, purchases, ledger })) : Result.succeed({ ...h, purchases })
+  })
 
 export const change = (h: Household, c: HouseholdCommand): Result.Result<Household, HouseholdRefusal> =>
   Match.value(c).pipe(

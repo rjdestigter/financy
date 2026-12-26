@@ -1,5 +1,5 @@
 import { Result } from "effect"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react"
 import { Button, Form, Input, Menu, MenuItem, MenuTrigger, Popover, SearchField, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import {
   addItem, countItemIn, deleteItem, dontWriteItemAs, fileItem, type ItemPeriod, type ItemRow, type ItemsHere, itemsHere, mergeItems, priceWords, quantityWords, renameItem, writeItemAs
@@ -142,7 +142,7 @@ const Item = ({ isOpen, onToggle, row, ...rest }: Parameters<typeof Details>[0] 
   const { change, colour, detail, item, price, spent } = row
   return (
     <li>
-      <Button id={`item-${item.id}`} className={`item${isOpen ? " open" : ""}`} aria-expanded={isOpen} onPress={onToggle}>
+      <Button id={`item-${item.id}`} className={`item-row${isOpen ? " open" : ""}`} aria-expanded={isOpen} onPress={onToggle}>
         <span className="dot" style={{ background: dotColour(colour) }} />
         <span className="what"><span className="name">{item.name}</span><span className="detail">{detail}</span></span>
         {change && <span className={`chip ${change.isUp ? "warn" : "accent"}`} title="Last price against the first">{change.text}</span>}
@@ -159,10 +159,14 @@ const Item = ({ isOpen, onToggle, row, ...rest }: Parameters<typeof Details>[0] 
 
 const shownAtFirst = 15
 
-const Unknown = ({ household, onAdd, session, unknown }: Shared & { readonly unknown: ItemsHere["unknown"]; readonly onAdd: (name: string, category: CategoryId | undefined) => void }) => {
+const Unknown = ({ household, onAdd, pageTitle, session, unknown }: Shared & {
+  readonly unknown: ItemsHere["unknown"]; readonly onAdd: (name: string, category: CategoryId | undefined) => void
+  /** The keyboard goes on from there once this has nothing left and is gone. */
+  readonly pageTitle: RefObject<HTMLHeadingElement | null>
+}) => {
   const [showsAll, setShowsAll] = useState(false), title = useRef<HTMLHeadingElement>(null)
   if (unknown.length === 0) return null
-  const goOn = () => whenFocusIsLost(() => title.current)
+  const goOn = () => whenFocusIsLost(() => title.current ?? pageTitle.current)
   return (
     <section aria-labelledby="unknown">
       <h2 id="unknown" ref={title} tabIndex={-1}>Not in the catalogue yet</h2>
@@ -287,7 +291,7 @@ export const ItemsScreen = ({ household, onEdit, session, today }: Shared & { re
             />
           ))}
           {here.notInCatalogue !== undefined && (
-            <li className="item">
+            <li className="item-row">
               <span className="dot" style={{ background: "var(--faint)" }} />
               <span className="what"><span className="name">Not in the catalogue</span><span className="detail">Lines on your transactions that aren't linked to an item</span></span>
               <span className="spent"><MoneyText cents={here.notInCatalogue} quiet /></span><span className="no-chevron" />
@@ -295,7 +299,7 @@ export const ItemsScreen = ({ household, onEdit, session, today }: Shared & { re
           )}
         </ul>
       </section>
-      <Unknown household={household} session={session} unknown={here.unknown} onAdd={add} />
+      <Unknown household={household} session={session} unknown={here.unknown} onAdd={add} pageTitle={title} />
     </div>
   )
 }
