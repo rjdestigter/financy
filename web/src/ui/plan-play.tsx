@@ -1,5 +1,5 @@
 import type { DateValue } from "@internationalized/date"
-import { useMemo, useState } from "react"
+import { type FocusEvent, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "react-aria-components"
 import { answered, takenBack, withoutTheApps } from "../application/retirement/playing.ts"
 import type { Foreseen } from "../application/retirement/planner.ts"
@@ -11,6 +11,7 @@ import { findAccount } from "../contexts/ledger/index.ts"
 import { type AccountId, Days, Money } from "../shared-kernel/index.ts"
 import { AmountField, DayField, fromDateValue, readAmount, toDateValue } from "./amount-and-day.tsx"
 import { showCents } from "./field-number.ts"
+import { whenFocusIsLost } from "./focus.ts"
 import { Check, Warning } from "./icons.tsx"
 import { useOpenScheduled } from "./open-scheduled.ts"
 import { Picker } from "./picker.tsx"
@@ -40,7 +41,7 @@ const QuestionCard = ({ isStale, onLook, previews, question: q, ...of }: OfView 
   return (
     <div className="question" role="group" aria-labelledby="plan-question">
       <p className="hint">It stopped here because money has to move</p>
-      <h3 id="plan-question">{questionTitle(q, plan, everyday, today)}</h3>
+      <h3 id="plan-question" tabIndex={-1} aria-live="polite">{questionTitle(q, plan, everyday, today)}</h3>
       <p className="mute">{questionAsks(q, everyday)}</p>
       {q.accounts.length === 0 && <p>There's no savings or investment account it could go to yet.</p>}
       <ul className="answers">
@@ -119,13 +120,25 @@ const MoveALump = ({ household, onClose, picked, plan, session, today }: OfPlan 
   )
 }
 
+/** Keeps the keyboard with the play when what it was on waits or is gone, as every answer is once it's picked. */
+const useKeptInPlay = (...changes: ReadonlyArray<unknown>) => {
+  const isInPlay = useRef(false)
+  useEffect(() => {
+    if (isInPlay.current) whenFocusIsLost(() => document.querySelector<HTMLElement>("#plan-question, .played"))
+  }, changes)
+  return {
+    onFocus: () => { isInPlay.current = true },
+    onBlur: ({ relatedTarget: to, currentTarget }: FocusEvent<HTMLElement>) => { if (to && !currentTarget.contains(to)) isInPlay.current = false }
+  }
+}
+
 export const PlayPlan = ({ isStale, onPick, picked, ...of }: OfView & { readonly isStale: boolean; readonly picked: number; readonly onPick: (age: number) => void }) => {
   const { household, plan, session, today, view } = of, { question, river } = view
   const [looksAt, setLooksAt] = useState<AccountId>(), [isMoving, setIsMoving] = useState(false)
   const foreseen = useWorkedOut("previews", question && !isStale ? household : undefined, today, view.scenario), previews = isStale ? undefined : foreseen.now
   const transfers = useMemo(() => planTransfers(household, plan, view.moved, today), [household, plan, view, today]), done = question ? undefined : doneWords(plan, river, transfers, today)
   return (
-    <section aria-labelledby="play-your-plan">
+    <section aria-labelledby="play-your-plan" {...useKeptInPlay(view, isStale)}>
       <div className="section-title">
         <div>
           <h2 id="play-your-plan">Play your plan</h2>
@@ -139,7 +152,7 @@ export const PlayPlan = ({ isStale, onPick, picked, ...of }: OfView & { readonly
       />
       {question && <QuestionCard {...of} question={question} previews={previews} isStale={isStale} onLook={setLooksAt} />}
       {foreseen.problem !== undefined && <p className="hint">What each answer does couldn't be worked out. {foreseen.problem}</p>}
-      {done && <div className={done.isDry ? "played dry" : "played"} role="status">{done.isDry ? <Warning /> : <Check />}<p>{done.text}</p></div>}
+      {done && <div className={done.isDry ? "played dry" : "played"} role="status" tabIndex={-1}>{done.isDry ? <Warning /> : <Check />}<p>{done.text}</p></div>}
       <Transfers {...of} all={transfers} />
       <p className="hint">Start Over takes away every transfer the app made and asks each question again from today. Transfers you set up yourself stay.</p>
       {isMoving ? <MoveALump {...of} picked={picked} onClose={() => setIsMoving(false)} /> : <Button className="link" onPress={() => setIsMoving(true)}>Move a lump sum, or everything in an account, yourself…</Button>}

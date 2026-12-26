@@ -35,7 +35,10 @@ export interface SessionContext {
   readonly saved: Household | undefined
   /** What the save that's running, or the last one that ran, was given. */
   readonly saving: Household | undefined
-  readonly undo: { readonly of: string; readonly change: Undo; readonly opensAnother?: true } | undefined
+  readonly undo: { readonly of: string; readonly change: Undo; readonly opensAnother?: {
+    /** What was being tried in the one before. */
+    readonly trial: Trial | undefined
+  } } | undefined
   readonly notice: Notice | undefined
   readonly trial: Trial | undefined
 }
@@ -177,7 +180,7 @@ export const sessionMachine = setup({
     }),
     undo: enqueueActions(({ context: { household, opened, undo }, enqueue }) => {
       if (household && undo) enqueue.emit({ type: "undone", from: household, to: undo.change.before })
-      enqueue.assign({ household: undo?.change.before, undo: undefined, opened: undo?.opensAnother ? opened + 1 : opened, ...(undo?.opensAnother ? { trial: undefined } : {}) })
+      enqueue.assign({ household: undo?.change.before, undo: undefined, opened: undo?.opensAnother ? opened + 1 : opened, ...(undo?.opensAnother ? { trial: undo.opensAnother.trial } : {}) })
     })
   },
   delays: { saveAfter }
@@ -230,7 +233,7 @@ export const sessionMachine = setup({
             notice: undefined, trial: undefined,
             undo: context.household && {
               of: `Opened another household.${event.output.copy ? " The one before is under Kept copies, in the menu." : ""}`,
-              change: undoOf(context.household, event.output.household), opensAnother: true
+              change: undoOf(context.household, event.output.household), opensAnother: { trial: context.trial }
             }
           }))
         },

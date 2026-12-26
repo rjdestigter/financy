@@ -1,7 +1,7 @@
 import { type AccountId, type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
 import { type Account, isCash } from "../ledger/index.ts"
 import {
-  ageOn, birthday, birthOf, inTodaysDollars, lastAge, type Person, returnsOf, type ReturnYear, rulesOf, savedForRetirement, topUpAccounts, yearsTax
+  ageOn, birthday, birthOf, inTodaysDollars, lastAge, type Person, returnsOf, returnsOfAccount, type ReturnYear, rulesOf, savedForRetirement, topUpAccounts, yearsTax
 } from "../retirement/index.ts"
 import type { Forecast } from "./forecast.ts"
 import type { ForecastItem } from "./item.ts"
@@ -62,8 +62,8 @@ interface Its {
   readonly heldFrom: ReadonlyMap<string, Cents>
 }
 
-const onReturns = ({ ahead: { plan } }: Its, owner: Account["owner"], amount: number, as: (part: number) => OnReturn): NonNullable<Adds["returns"]> =>
-  returnsOf(plan, owner).map(({ share, who }) => [who, as(amount * share)])
+const onReturns = (returns: ReturnType<typeof returnsOf>, amount: number, as: (part: number) => OnReturn): NonNullable<Adds["returns"]> =>
+  returns.map(({ share, who }) => [who, as(amount * share)])
 
 /** What left an account of savings, with the tax kept from it. */
 const withdrawal = (its: Its, item: ForecastItem, from: Account, isSpent: boolean): Adds => {
@@ -71,7 +71,7 @@ const withdrawal = (its: Its, item: ForecastItem, from: Account, isSpent: boolea
   const isPension = isPensionFrom(plan, from, item.day)
   return {
     totals: isSpent ? { savings: gross } : {}, ...(isSpent ? { taken: [from.id, gross] as const } : {}),
-    returns: onReturns(its, from.owner, gross, (part) => ({ income: part * incomeShare(from), ...(isPension ? { pension: part } : {}) }))
+    returns: onReturns(returnsOfAccount(plan, from), gross, (part) => ({ income: part * incomeShare(from), ...(isPension ? { pension: part } : {}) }))
   }
 }
 
@@ -94,7 +94,7 @@ const scheduled = (its: Its, item: ForecastItem, real: Cents): ReadonlyArray<Add
     isPutAway ? { totals: { putAway: Money.negate(real) } } : nothing,
     item.amount < 0 && (!item.isTransfer || to?.kind === "loan") ? spending(real) : nothing,
     work && gross !== undefined
-      ? { totals: { work: gross }, returns: onReturns(its, work.owner, gross, (part) => (work.isTaxedAlready ? { income: part, settled: part } : { income: part })) } : nothing
+      ? { totals: { work: gross }, returns: onReturns(returnsOf(its.ahead.plan, work.owner), gross, (part) => (work.isTaxedAlready ? { income: part, settled: part } : { income: part })) } : nothing
   ]
 }
 

@@ -7,7 +7,7 @@ import { editScheduled } from "../application/scheduled.ts"
 import { findAccount, isDebt } from "../contexts/ledger/index.ts"
 import {
   ageOn, birthday, builtIn, everydayAccountOf, extraAccountOf, type HomeSale, indexationOf, isPension, oldestAge, type Partner, partnersOwn, type PlanIncome, proceedsAccountOf,
-  type RetirementPlan, rulesOf, saleDay, savedForRetirement
+  type RetirementPlan, rulesOf, withRules, saleDay, savedForRetirement
 } from "../contexts/retirement/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money, type PartId } from "../shared-kernel/index.ts"
 import { dealNow } from "./dealing.tsx"
@@ -236,17 +236,17 @@ export const ToCheck = ({ household, session, today }: OfPlan) => {
 }
 
 const Assumptions = (of: OfPlan) => {
-  const { plan } = of, rules = rulesOf(plan), set = (change: Partial<typeof rules>) => tryPlan(of, "the figures it's based on", (p) => ({ ...p, assumptions: { ...rulesOf(p), ...change } }))
+  const { plan } = of, rules = rulesOf(plan), set = (change: Partial<typeof rules>) => tryPlan(of, "the figures it's based on", (p) => withRules(p, change))
   return (
     <>
       <div className="panel-title"><h3>Figures you can change</h3>{plan.assumptions && <Button className="link" onPress={() => tryPlan(of, "the figures it's based on", (p) => without(p, "assumptions"))}>Use the built-in figures</Button>}</div>
       <div className="fields three">
-        <PercentInPlace label="Inflation" hint="A year. The Bank of Canada aims for 2%." most={20} value={plan.inflation} onSave={(inflation) => (inflation < 0 ? "Inflation can't be less than 0%." : void tryPlan(of, "inflation", (p) => ({ ...p, inflation })))} />
+        <PercentInPlace label="Inflation (%)" hint="A year. The Bank of Canada aims for 2%." most={20} value={plan.inflation} onSave={(inflation) => (inflation < 0 ? "Inflation can't be less than 0%." : void tryPlan(of, "inflation", (p) => ({ ...p, inflation })))} />
         <AmountInPlace label="Most CPP at 65" hint={`A year (built in: ${whole(builtIn.cppMaxAt65)} for 2026)`} value={rules.cppMaxAt65} onSave={saved((cppMaxAt65) => set({ cppMaxAt65 }))} />
         <AmountInPlace label="Full OAS" hint={`A year from 65 (built in: ${whole(builtIn.oasFull)})`} value={rules.oasFull} onSave={saved((oasFull) => set({ oasFull }))} />
         <AmountInPlace label="OAS clawback from" hint={`Net income a year (built in: ${whole(builtIn.oasClawbackFrom)})`} value={rules.oasClawbackFrom} onSave={saved((oasClawbackFrom) => set({ oasClawbackFrom }))} />
         <Stepper label="CPP estimate: started working at" hint="Only used without a statement figure" value={rules.careerStartAge} least={16} most={35} onChange={(careerStartAge) => set({ careerStartAge })} />
-        <PercentInPlace label="CPP estimate: career pay" hint="Against today's, for lower pay early on" most={200} value={rules.careerPayShare} onSave={(careerPayShare) => (careerPayShare < 0 ? "It can't be less than 0%." : void set({ careerPayShare }))} />
+        <PercentInPlace label="CPP estimate: career pay (%)" hint="Against today's, for lower pay early on" most={200} value={rules.careerPayShare} onSave={(careerPayShare) => (careerPayShare < 0 ? "It can't be less than 0%." : void set({ careerPayShare }))} />
       </div>
     </>
   )
@@ -287,7 +287,7 @@ export const YourPlan = (of: OfPlan) => {
         <Stepper label="Plan to" hint="Planning to a later age is more careful: the money has to last longer" value={plan.lifeExpectancy} least={Math.min(Math.max(now + 1, 70), plan.lifeExpectancy)} most={oldestAge} onChange={(lifeExpectancy) => tryPlan(of, "the age you plan to", (p) => ({ ...p, lifeExpectancy }))} />
       </div>
       <h3 id="saved-accounts">Accounts saved for retirement</h3>
-      <p className="hint">The ones whose saving is listed under What this is based on. Every account counts toward whether your money lasts, ticked or not. {everydayName(household, plan)} is your everyday account.</p>
+      <p className="hint">The ones in the table of your savings until you stop working. Every account counts toward whether your money lasts, ticked or not. {everydayName(household, plan)} is your everyday account.</p>
       <div className="ticks" role="group" aria-labelledby="saved-accounts">
         {accounts.filter((a) => a.kind === "chequing" || a.kind === "savings" || a.kind === "investment").map((a) => (
           <Checkbox

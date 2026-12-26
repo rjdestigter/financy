@@ -1,9 +1,10 @@
 import { useState } from "react"
 import { Button } from "react-aria-components"
 import { allMoney } from "../application/retirement/plan-view.ts"
+import { percent } from "../application/pay/figures.ts"
 import { accountsAt, comesIn, isPastTheEnd, takenWords, whole, yearsThatMatter } from "../application/retirement/words.ts"
 import { isTakeHomePay } from "../application/pay/take-home.ts"
-import { isDebt } from "../contexts/ledger/index.ts"
+import { findAccount, isDebt } from "../contexts/ledger/index.ts"
 import { type Cents, Days, Money } from "../shared-kernel/index.ts"
 import type { OfView } from "./plan-parts.tsx"
 import { Stepper } from "./stepper.tsx"
@@ -20,7 +21,7 @@ export const PlanRail = ({ household, onPick, picked, view }: OfView & { readonl
   return (
     <aside className="plan-rail" aria-label="At one age">
       <div>
-        <Stepper label={at === now ? `Now, at ${at.age}` : `At ${at.age}`} value={at.age} least={now.age} most={last.age} onChange={onPick} />
+        <div className="shown-age"><h3>{at === now ? `Now, at ${at.age}` : `At ${at.age}`}</h3><Stepper label="Age shown" hidesLabel value={at.age} least={now.age} most={last.age} onChange={onPick} /></div>
         <p className="hint">{Days.monthYear(at.day)}, in today's dollars</p>
         <ul className="holds">
           {money.map(({ account, amount }) => (
@@ -48,6 +49,40 @@ export const PlanRail = ({ household, onPick, picked, view }: OfView & { readonl
         </div>
       )}
     </aside>
+  )
+}
+
+const signed = (c: Cents): string => (c < 0 ? `−${whole(Money.negate(c))}` : whole(c))
+/** What's saved for retirement, from now to the last day of work. */
+export const YourSavings = ({ household, plan, view }: OfView) => {
+  const { saved } = view, total = (of: (s: typeof saved[number]) => Cents) => Money.sum(saved.map(of))
+  if (saved.length === 0) return null
+  return (
+    <section aria-labelledby="your-savings">
+      <h2 id="your-savings">Your savings until you stop working</h2>
+      <p className="subtitle">The accounts saved for retirement. Which ones they are is under Your plan.</p>
+      <div className="wide-table" tabIndex={0} role="region" aria-labelledby="your-savings">
+        <table className="years">
+          <thead><tr>{["Account", "A year", "Today", "Going in", "Taken out", "Growth", "As scheduled", "Today's dollars"].map((name) => <th key={name} scope="col">{name}</th>)}</tr></thead>
+          <tbody>
+            {saved.map((s) => (
+              <tr key={s.account}>
+                <th scope="row">{findAccount(household.ledger, s.account)?.name}</th><td>{percent(s.rate)}</td><td>{whole(s.now)}</td><td>{whole(s.goingIn)}</td><td>{signed(Money.negate(s.takenOut))}</td>
+                <td>{signed(s.growth)}</td><td>{whole(s.then)}</td><td>{whole(s.thenInTodays)}</td>
+              </tr>
+            ))}
+            <tr className="total">
+              <th scope="row">Total</th><td /><td>{whole(total((s) => s.now))}</td><td>{whole(total((s) => s.goingIn))}</td><td>{signed(Money.negate(total((s) => s.takenOut)))}</td>
+              <td>{signed(total((s) => s.growth))}</td><td>{whole(total((s) => s.then))}</td><td>{whole(total((s) => s.thenInTodays))}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="hint">
+        Going in and taken out are the scheduled items and transfers listed under What this is based on. Growth is each account's rate on its balance. “As scheduled” is the balance on the day you retire; today's dollars takes off{" "}
+        {percent(plan.inflation)} inflation a year, so it's what that would buy now.
+      </p>
+    </section>
   )
 }
 

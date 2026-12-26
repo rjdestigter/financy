@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import type { Account } from "../ledger/index.ts"
 import { AccountId, Cents, Day, Days, Money, type Owner, PartId, ScheduledItemId } from "../../shared-kernel/index.ts"
 
 const opt = Schema.optionalKey
@@ -103,6 +104,11 @@ export type RetirementPlan = typeof RetirementPlan.Type
 
 
 export const rulesOf = ({ assumptions }: RetirementPlan): Assumptions => assumptions ?? builtIn
+/** They're only kept while they differ from the built-in ones, which follow the years. */
+export const withRules = ({ assumptions, ...plan }: RetirementPlan, change: Partial<Assumptions>): RetirementPlan => {
+  const rules = { ...builtIn, ...assumptions, ...change }
+  return (Object.keys(builtIn) as ReadonlyArray<keyof Assumptions>).every((key) => rules[key] === builtIn[key]) ? plan : { ...plan, assumptions: rules }
+}
 /** Paid to someone for a pension, as the tax return has it: it earns the pension amount, and can be split with a partner. */
 export const isPension = ({ pension, taxable }: PlanIncome): boolean => taxable && pension !== false
 export const indexationOf = ({ indexShare, indexed }: PlanIncome): number => indexShare ?? (indexed ? 1 : 0)
@@ -134,6 +140,9 @@ export const returnsOf = ({ partner }: RetirementPlan, owner: Owner | undefined)
     : owner === "partner" ? [{ who: "partner", share: 1 }] : [{ who: "you", share: 0.5 }, { who: "partner", share: 0.5 }]
 /** A registered account is one person's: a joint one counts as yours. */
 export const holderOf = ({ partner }: RetirementPlan, owner: Owner | undefined): Person => (partner !== undefined && owner === "partner" ? "partner" : "you")
+/** Whose return what comes out of an account is on, and how much of it. */
+export const returnsOfAccount = (plan: RetirementPlan, { owner, registration }: Pick<Account, "owner" | "registration">): ReturnType<typeof returnsOf> =>
+  registration === undefined ? returnsOf(plan, owner) : [{ who: holderOf(plan, owner), share: 1 }]
 export const birthOf = (plan: RetirementPlan, who: Person): Day => (who === "partner" && plan.partner ? plan.partner.birth : plan.birth)
 /** "Sam's CPP". */
 export const partnersOwn = ({ partner }: RetirementPlan, what: string): string => `${partner?.name.trim() || "Your partner"}'s ${what}`

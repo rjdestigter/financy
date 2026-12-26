@@ -53,10 +53,16 @@ test("the plan plays until money has to move, and goes on with an answer", async
   await page.getByRole("button", { name: "Start Over" }).first().click()
   const question = page.locator(".question")
   await expect(question).toContainText("At 42 you have about $1,900 a month left over.", { timeout: 20_000 })
-  await question.getByRole("button", { name: /^High-Interest Savings/ }).click()
+  await question.getByRole("button", { name: /^High-Interest Savings/ }).focus()
+  await page.keyboard.press("Enter")
+  // The keyboard stays with the play, at its next question and at its end.
+  await expect(question.getByRole("heading")).toBeFocused()
   await expect(question).toContainText("At 62 your income from Prairie Ridge Engineering stops.", { timeout: 20_000 })
-  await question.getByRole("button", { name: "Answer the Rest for Me" }).click()
+  await expect(question.getByRole("heading")).toBeFocused()
+  await question.getByRole("button", { name: "Answer the Rest for Me" }).focus()
+  await page.keyboard.press("Enter")
   await expect(page.locator(".played")).toContainText("Your plan plays through to 92 with nothing left to decide.", { timeout: 30_000 })
+  await expect(page.locator(".played")).toBeFocused()
   // Someone's own transfers opened where they're changed; the app's are asked again here.
   await expect(page.locator(".transfers li").filter({ hasText: "TFSA contribution" }).getByRole("button")).toHaveText("Open")
   await expect(page.locator(".transfers li").filter({ hasText: "Everyday Chequing to High-Interest Savings" }).getByRole("button")).toHaveText("Change")

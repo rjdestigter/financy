@@ -193,6 +193,17 @@ describe("a year's minimum", () => {
     const g = run(home([chequing(), { ...pot("RRSP", 700_000, "rrsp"), owner: "partner" }], [], plan("1970-01-01", { partner })), 30)
     expect(Days.toIso(of(g, "minimum")[0]!.day)).toBe("2028-01-01")
   })
+  it("RI-06: a registered account that's marked joint is yours, and so is the tax on it", () => {
+    const partner = { name: "Sam", birth: d("1960-05-01"), cppStartAge: 65, oasStartAge: 65, yearsInCanada: 0, pensions: [] }
+    const billed = (owner: Account["owner"]) => {
+      const a = chequing(), rrsp = { ...pot("RRSP", 500_000, "rrsp"), ...(owner ? { owner } : {}) }
+      const f = run(home([a, rrsp], [own(rrsp, a, 40_000, "2027-03-10")], plan("1960-01-01", { partner, splitPension: false })), 20)
+      return f.items.filter((i) => i.name.endsWith("for 2027")).map((i) => [i.name, i.amount])
+    }
+    expect(billed("you")).toHaveLength(1)
+    expect([billed("joint"), billed(undefined)]).toEqual([billed("you"), billed("you")])
+    expect(billed("partner")).toHaveLength(1)
+  })
   it("your own withdrawals count toward it whenever they fall", () => {
     const with_ = (day: string, dollars: number) => {
       const a = chequing(), rrif = pot("RRIF", 700_000, "rrif"), mine = own(rrif, a, dollars, day), f = run(home([a, rrif], [mine], plan("1970-01-01")), 14)

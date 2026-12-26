@@ -74,10 +74,12 @@ export const foundStop = (h: Household, age: number | undefined, today: Day, sce
   if (!plan) return undefined
   const to = plan.lifeExpectancy, now = last === undefined ? undefined : endAgeOf(plan, last)
   if (age === undefined) return { note: `Even with your jobs running to ${latestStop}, your money doesn't last to ${to} with ${scenario} returns. Something going out would have to come down first.` }
-  return age === now
-    ? { note: `${age} is the earliest your jobs can end already: a year sooner and the money runs out before ${to}, with ${scenario} returns.` }
+  const tried = jobsEndedAt(h, age, today)
+  // A last job that ends a while before that birthday stays as it is too.
+  return age === now || !tried
+    ? { note: `${now ?? age} is the earliest your jobs can end already: a year sooner and the money runs out before ${to}, with ${scenario} returns.` }
     : {
       note: `The earliest your jobs can end is ${age} (last day ${Days.mediumDate(Days.addDays(birthday(plan.birth, age), -1))}), with the money lasting to ${to} on ${scenario} returns. It's set for you to try: keep it or put it back.`,
-      tried: jobsEndedAt(h, age, today)
+      tried
     }
 }

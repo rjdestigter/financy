@@ -1,9 +1,9 @@
 import {
-  type AtAge, balancesByAge, type Forecast, type Lasting, lasting, type PlanBar, planBars, type PlanGap, planGaps, type PlanYear, planYears, type Question,
+  type AtAge, balanceAt, balancesByAge, type Forecast, type Lasting, lasting, type PlanBar, planBars, type PlanGap, planGaps, type PlanYear, planYears, type Question,
   type River, riverOf, type SaleOutcome, saleOutcome, type Worth, worthAhead
 } from "../../contexts/forecast/index.ts"
 import { type Household, paidByJobs } from "../../contexts/household/index.ts"
-import type { RateScenario } from "../../contexts/ledger/index.ts"
+import { rateFor, type RateScenario } from "../../contexts/ledger/index.ts"
 import { ageOn, everydayAccountOf, retireDay, type RetirementPlan, savedForRetirement } from "../../contexts/retirement/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import { planAhead } from "./plan-ahead.ts"
@@ -28,6 +28,19 @@ export interface SavingFlow {
   readonly last: Day
 }
 
+/** What an account saved for retirement comes to by the day work stops. */
+export interface SavedAccount {
+  readonly account: AccountId
+  /** As a share a year. */
+  readonly rate: number
+  readonly now: Cents
+  readonly goingIn: Cents
+  readonly takenOut: Cents
+  readonly growth: Cents
+  readonly then: Cents
+  readonly thenInTodays: Cents
+}
+
 export interface PlanView extends Lasting {
   readonly scenario: RateScenario
   readonly runsOutAt?: number
@@ -45,6 +58,8 @@ export interface PlanView extends Lasting {
   readonly byAge: ReadonlyArray<AtAge>
   readonly worth: ReadonlyArray<Worth>
   readonly flows: ReadonlyArray<SavingFlow>
+  /** None once work has stopped. */
+  readonly saved: ReadonlyArray<SavedAccount>
 }
 
 /** Everyday money and savings together, as a year starts. */
@@ -73,6 +88,21 @@ const flowsUntilWorkStops = (f: Forecast, h: Household, plan: RetirementPlan): R
   }).toSorted((a, b) => a.first - b.first)
 }
 
+/** Moves between two of them are neither in nor out. What the plan takes by itself, such as tax held back, is out. */
+const savedUntilWorkStops = (f: Forecast, h: Household, plan: RetirementPlan, scenario: RateScenario): ReadonlyArray<SavedAccount> => {
+  const all = savedForRetirement(plan, h.ledger.accounts), saved = new Set(all.map((a) => a.id)), stop = retireDay(plan)
+  if (stop <= f.today) return []
+  const items = f.items.filter((i) => i.day < stop && !(saved.has(i.account) && i.to !== undefined && saved.has(i.to))), held = (id: AccountId, day: Day) => Money.cents(Math.max(0, balanceAt(f, id, day) ?? 0))
+  return all.map((a) => {
+    const changes = items.flatMap((i) => (i.account === a.id ? [{ grows: i.source.kind === "growth", amount: i.amount }] : i.to === a.id ? [{ grows: false, amount: Money.negate(i.amount) }] : []))
+    const sum = (is: (c: typeof changes[number]) => boolean) => Money.sum(changes.filter(is).map((c) => c.amount)), then = held(a.id, stop)
+    return {
+      account: a.id, rate: rateFor(a, scenario) ?? 0, now: held(a.id, f.today), goingIn: sum((c) => !c.grows && c.amount > 0), takenOut: Money.negate(sum((c) => !c.grows && c.amount < 0)),
+      growth: sum((c) => c.grows), then, thenInTodays: Money.cents(Math.trunc(inTodays(plan, f.today, then, stop)))
+    }
+  })
+}
+
 /** Undefined without a plan. */
 export const planView = (h: Household, today: Day, scenario: RateScenario): PlanView | undefined => {
   const ahead = planAhead(h, today), f = ahead && planForecast(h, today, scenario)
@@ -90,6 +120,7 @@ export const planView = (h: Household, today: Day, scenario: RateScenario): Plan
     moved: movedAMonth(f, plan),
     byAge: balancesByAge(f, plan, accounts),
     worth: worthAhead(f, plan, accounts, mostYearsOfWorth),
-    flows: flowsUntilWorkStops(f, h, plan)
+    flows: flowsUntilWorkStops(f, h, plan),
+    saved: savedUntilWorkStops(f, h, plan, scenario)
   }
 }

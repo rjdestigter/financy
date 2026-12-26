@@ -1,7 +1,7 @@
 import { type Cents, type Day, Days, Money, type Owner } from "../../shared-kernel/index.ts"
 import type { Account } from "../ledger/index.ts"
 import {
-  ageOn, birthOf, holderOf, type Person, pricesOn, retireDay, type RetirementPlan, returnsOf, type ReturnYear, rulesOf, type TaxRules, yearsTax
+  ageOn, birthOf, holderOf, type Person, pricesOn, retireDay, type RetirementPlan, returnsOf, returnsOfAccount, type ReturnYear, rulesOf, type TaxRules, yearsTax
 } from "../retirement/index.ts"
 import type { ForecastItem } from "./item.ts"
 import { isTaxed, type Taken } from "./money-out.ts"
@@ -102,7 +102,7 @@ export const ofWithdrawal = (plan: RetirementPlan, { gross, held, isWithdrawal }
   const income = Money.cents(Math.trunc(gross * share)), isPension = isPensionFrom(plan, from, day)
   return {
     year: Days.civil(day).year, withheld: held, isSettled: true,
-    on: returnsOf(plan, from.owner).map(({ share, who }) => {
+    on: returnsOfAccount(plan, from).map(({ share, who }) => {
       const taxable = partOf(income, share)
       return { who, amounts: { taxable, ...(isPension ? { pension: taxable } : {}) } }
     })

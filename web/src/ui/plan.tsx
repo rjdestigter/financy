@@ -18,7 +18,7 @@ import { AllYourMoney } from "./plan-money.tsx"
 import { PlanNotices } from "./plan-notices.tsx"
 import { type OfPlan, Segments, tryOut } from "./plan-parts.tsx"
 import { PlayPlan } from "./plan-play.tsx"
-import { PlanRail, YearByYear } from "./plan-rail.tsx"
+import { PlanRail, YearByYear, YourSavings } from "./plan-rail.tsx"
 import { PlanTimeline } from "./plan-timeline.tsx"
 import { Problem } from "./problem.tsx"
 import { useServices } from "./services.ts"
@@ -139,6 +139,7 @@ const Planned = ({ plan, ...rest }: OfHousehold & { readonly plan: RetirementPla
             <PlanRail {...of} view={view} picked={age} onPick={setPicked} />
           </div>
           <YearByYear {...of} view={view} />
+          <YourSavings {...of} view={view} />
           <SellingYourHome {...of} view={view} />
           <GovernmentPensions {...of} />
           <YourPartner {...of} />

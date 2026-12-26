@@ -40,6 +40,14 @@ describe("what the plan shows", () => {
     expect(view.worth.every((w) => w.net === w.cash + w.invested + w.assets - w.owed)).toBe(true)
   }, 30_000)
 
+  it("what's saved for retirement goes in, comes out and grows until work stops", () => {
+    const h = demo(), { flows, saved } = planView(h, today, "expected")!
+    expect(saved.map((s) => h.ledger.accounts.find((a) => a.id === s.account)!.name)).toEqual(["TFSA", "RRSP", "Group RRSP"])
+    for (const s of saved) expect(Math.abs(s.now + s.goingIn - s.takenOut + s.growth - s.then)).toBeLessThanOrEqual(1)
+    expect(saved.map((s) => s.goingIn - s.takenOut)).toEqual(saved.map((s) => Money.sum(flows.filter((f) => f.account === s.account).map((f) => f.total))))
+    expect(saved.every((s) => s.thenInTodays < s.then)).toBe(true)
+  }, 30_000)
+
   it("RI-65: a bar for everything that repeats, by its own dates", () => {
     const h = demo(), { bars, sale } = planView(h, today, "expected")!, bar = (name: string) => bars.find((b) => b.name === name)!
     expect(bar("Prairie Ridge Engineering")).toMatchObject({ isIncome: true, to: d("2049-04-30"), ends: { least: 40, most: 93 }, note: "Take-home pay" })
@@ -122,6 +130,9 @@ describe("the two helpers", () => {
     expect([moneyLasts(at(age), today, "expected"), moneyLasts(at(age - 1), today, "expected")]).toEqual([true, false])
     expect(foundStop(h, age, today, "expected")!.tried!.what).toBe("when your jobs end")
     expect(foundStop(at(age), age, today, "expected")!.tried).toBeUndefined()
+    // One whose last day is a while before that birthday can't be set to it.
+    const sooner = having(h, onDay(h, item(h, "Salary").id, "end", Days.addDays(birthday(h.retirement!.birth, age), -90), today))
+    expect(foundStop(sooner, age, today, "expected")).toEqual({ note: expect.stringContaining("is the earliest your jobs can end already") })
     expect(earliestStop({ ...h, payroll: {} }, today, "expected")).toBeUndefined()
     const { retirement: _, ...without } = h
     expect([moneyLasts(without, today, "expected"), roomToSpend(without, today, "expected"), earliestStop(without, today, "expected")]).toEqual([undefined, undefined, undefined])

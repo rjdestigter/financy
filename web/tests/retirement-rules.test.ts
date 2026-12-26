@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest"
 import type { Province } from "../src/contexts/calendar/index.ts"
 import { taxWithoutWork, yearTables } from "../src/contexts/payroll/index.ts"
 import {
-  ageOn, birthday, birthOf, cppByStatement, cppEstimate, cppFrom, endDay, firstMinimumYear, gis, holderOf, isPension, lastAge, oasAt, oasPaidBack, partnersOwn, payLeftOut, type PlanIncome,
-  provincialSupplement, type RetirementPlan, returnsOf, type ReturnYear, type TaxRules, yearlyMaximum, yearlyMinimum, yearsTax
+  ageOn, birthday, builtIn, birthOf, cppByStatement, cppEstimate, cppFrom, endDay, firstMinimumYear, gis, holderOf, isPension, lastAge, oasAt, oasPaidBack, partnersOwn, payLeftOut, type PlanIncome,
+  provincialSupplement, type RetirementPlan, returnsOf, rulesOf, type ReturnYear, type TaxRules, yearlyMaximum, yearlyMinimum, yearsTax, withRules
 } from "../src/contexts/retirement/index.ts"
 import { Money, type PartId } from "../src/shared-kernel/index.ts"
 import { d } from "./support/build.ts"
@@ -25,6 +25,14 @@ describe("the days a plan runs on", () => {
     const birth = d("1960-02-29")
     expect([birthday(birth, 65), birthday(birth, 68)]).toEqual([d("2025-02-28"), d("2028-02-29")])
     expect(["2025-02-27", "2025-02-28", "2028-02-28", "2028-02-29"].map((day) => ageOn(birth, d(day)))).toEqual([64, 65, 67, 68])
+  })
+})
+
+describe("the figures it's based on", () => {
+  it("are only the plan's own while they differ from the built-in ones", () => {
+    const one = plan("1960-06-01"), other = withRules(one, { careerStartAge: 25 })
+    expect(rulesOf(other)).toEqual({ ...builtIn, careerStartAge: 25 })
+    expect(withRules(other, { careerStartAge: builtIn.careerStartAge })).toEqual(one)
   })
 })
 

@@ -28,14 +28,14 @@ const useSettled = <T,>(value: T, save: (value: T) => void) => {
   return { now: shown.now, set, settle }
 }
 
-export const Stepper = ({ hint, label, least, most, onChange, say = String, value }: {
+export const Stepper = ({ hidesLabel = false, hint, label, least, most, onChange, say = String, value }: {
   readonly label: string; readonly value: number; readonly least: number; readonly most: number
-  readonly onChange: (value: number) => void; readonly say?: (value: number) => string; readonly hint?: ReactNode
+  readonly onChange: (value: number) => void; readonly say?: (value: number) => string; readonly hint?: ReactNode; readonly hidesLabel?: boolean
 }) => {
   const { now, set, settle } = useSettled(value, onChange), id = useId(), to = (n: number) => set(Math.min(Math.max(n, least), most))
   return (
     <div className="stepper">
-      <span id={id} className="label">{label}</span>
+      <span id={id} className={hidesLabel ? "unseen" : "label"}>{label}</span>
       <span
         className="steps" role="spinbutton" tabIndex={0} aria-labelledby={id} aria-valuenow={now} aria-valuemin={least} aria-valuemax={most} aria-valuetext={say(now)}
         onBlur={settle}

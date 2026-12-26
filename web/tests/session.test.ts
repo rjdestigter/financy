@@ -173,6 +173,18 @@ describe("a session", () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(canUndo(now().context)).toBe(true)
   })
+  it("what's being tried waits with its household, and is there again when that one comes back", async () => {
+    const { actor, now } = await start(), plan = household.retirement!
+    actor.send({ type: "try", what: "when CPP starts", command: { domain: "retirement", command: { kind: "keepPlan", plan: { ...plan, cppStartAge: 66 } } } })
+    await vi.advanceTimersByTimeAsync(5000)
+    actor.send({ type: "adopt", household: { ...household, preferences: { ...household.preferences, lookAheadDays: 9 } } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(now().context.trial).toBeUndefined()
+    actor.send({ type: "undo" })
+    expect(now().context.trial?.changes).toEqual(["when CPP starts"])
+    actor.send({ type: "putBack" })
+    expect(now().context.household?.retirement).toEqual(plan)
+  })
   it("counts each household that takes another's place, also one that Undo brings back", async () => {
     const { actor, now } = await start(), before = now().context.opened, opened = () => now().context.opened - before
     actor.send({ type: "adopt", household: { ...household, preferences: { ...household.preferences, lookAheadDays: 9 } } })
