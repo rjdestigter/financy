@@ -5,7 +5,7 @@ import {
   type PlacedFile, unknownAccounts, type UnknownAccount, unnamedAccount, whatIsHere
 } from "../contexts/importing/index.ts"
 import { type Account, type AccountKind, findAccount, type KnownBalance, register } from "../contexts/ledger/index.ts"
-import { type AccountId, type Day, Days, type EntryId, type PartId } from "../shared-kernel/index.ts"
+import { type AccountId, type Day, Days, type EntryId, type PartId, type RowId } from "../shared-kernel/index.ts"
 import { isReceiptFile, readReceipt } from "../contexts/purchases/index.ts"
 import type { Fresh } from "./dealing.ts"
 import { addReceipt, receiptsAfter } from "./receipts.ts"
@@ -94,7 +94,8 @@ const noAccount = "No account matched, so nothing was added. Say which account i
 /** What a file calls an account, for the person. */
 export const calledInFile = ({ accountText }: Pick<UnknownAccount, "accountText">): string => (accountText === "" || accountText === unnamedAccount ? "an account it doesn't name" : accountText)
 
-const waitingToBeFiled = (h: Household): number => register(h.ledger).filter((r) => r.posting.needsReview).length
+/** How many of these rows still wait for a category. */
+const waitingAmong = (h: Household, rows: ReadonlySet<RowId>): number => register(h.ledger).filter((r) => rows.has(r.row) && r.posting.needsReview).length
 
 const withRows = (h: Household, { format, rows }: PlacedFile, file: FileToImport, made: ReadonlyArray<string>, today: Day, fresh: Fresh): Imported => {
   const accounts = accountsHere(h), owners = new Map([...ownersAmong(accounts)(rows), ...(file.whose ?? [])])
@@ -129,12 +130,12 @@ const withRows = (h: Household, { format, rows }: PlacedFile, file: FileToImport
     onFailure: () => undefined,
     onSuccess: (now) => {
       const found = receiptsAfter(now, fresh), left = found && Result.getOrElse(change(now, found.command), () => now)
-      return found && left && { ...found, filed: waitingToBeFiled(now) - waitingToBeFiled(left) }
+      return found && left && { ...found, filed: waitingAmong(now, needCategory) - waitingAmong(left, needCategory) }
     }
   })
   const record: ImportRecord = {
     id: fresh.id() as PartId, date: fresh.now, fileName: file.name, accountNames: into.map((a) => a.name), accountIDs: into.map((a) => a.id),
-    added: added.length, duplicates: listed.length - added.length, matched, needsReview: Math.max(0, needCategory - (receipts?.filed ?? 0)),
+    added: added.length, duplicates: listed.length - added.length, matched, needsReview: Math.max(0, needCategory.size - (receipts?.filed ?? 0)),
     ...(days.length > 0 ? { firstDay: days.reduce(Days.earliest), lastDay: days.reduce(Days.latest) } : {}),
     ...(replaced > 0 ? { replacedManual: replaced } : {}),
     ...(receipts && receipts.matched > 0 ? { receiptsMatched: receipts.matched } : {}),

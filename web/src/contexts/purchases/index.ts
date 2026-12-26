@@ -5,7 +5,7 @@ import { Receipt } from "./receipt-file.ts"
 
 export { type Catalogue, CatalogueItem, itemCalled, nameKey, withItem } from "./catalogue.ts"
 export * from "./matching.ts"
-export { isReceiptFile, readReceipt, Receipt, ReceiptRefusal, totalOf } from "./receipt-file.ts"
+export { addsUp, isReceiptFile, readReceipt, Receipt, ReceiptRefusal, totalOf } from "./receipt-file.ts"
 export { type BoughtLine, boughtLines, mainCategory, type Naming } from "./receipt-lines.ts"
 
 const opt = Schema.optionalKey

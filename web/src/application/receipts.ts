@@ -5,7 +5,7 @@ import {
   type Account, categoryCalled, entryTyped, isCash, isImported, type LineLink, register, type RegisterRow, toReview, type TypedIn, type TypedLine, waits, problemWith
 } from "../contexts/ledger/index.ts"
 import {
-  belongsOn, boughtLines, canRecordIn, copyOf, itemCalled, type Known, mainCategory, noteOf, type Payer, paymentOf, paymentWith, type Receipt, receiptsFitting, receiptsFor, type StoredReceipt, totalOf,
+  addsUp, belongsOn, boughtLines, canRecordIn, copyOf, itemCalled, type Known, mainCategory, noteOf, type Payer, paymentOf, paymentWith, type Receipt, receiptsFitting, receiptsFor, type StoredReceipt, totalOf,
   waitingReceipts, whyWaiting
 } from "../contexts/purchases/index.ts"
 import { type AccountId, type CatalogueItemId, type Day, Days, type EntryId, type LineId, Money, type ReceiptId, remembered, type RowId } from "../shared-kernel/index.ts"
@@ -101,6 +101,13 @@ export const receiptsAfter = (h: Household, fresh: Fresh): { readonly command: H
 
 const dated = (r: RegisterRow): string => `${r.payee || "a payment"} on ${Days.mediumDate(r.day)}`
 
+/** Whether a payment's lines are what its receipt gave it, so reading that again would change nothing. */
+const isAsRead = (h: Household, s: StoredReceipt, row: RegisterRow, fresh: Fresh): boolean => {
+  if (!addsUp(s.receipt) || row.amount !== Money.negate(totalOf(s.receipt))) return false
+  const told = (r: RegisterRow | undefined) => JSON.stringify(r?.parts.map(({ amount, category, line }) => [amount, category, line?.name, line?.quantity, line?.unit]))
+  return told(row) === told(register(link(read(start(h), s, row.row, fresh)).h.ledger).find((r) => r.row === row.row))
+}
+
 /** Adds a receipt. The same one read again takes its earlier copy's place, and its payment's lines are what this copy says. */
 export const addReceipt = (h: Household, receipt: Receipt, fileName: string, fresh: Fresh): Dealt => {
   const had = copyOf(receipt, h.purchases.receipts ?? []), time = receipt.time ?? had?.receipt.time
@@ -112,13 +119,13 @@ export const addReceipt = (h: Household, receipt: Receipt, fileName: string, fre
   const isLetGo = held !== undefined && !stays, isIts = held?.posting.receipt === undefined || held.posting.receipt === s.id
   const so = isLetGo ? then(start(h), purchases({ kind: "keepReceipt", receipt: waiting }), ...(isIts ? [ledger({ kind: "unsplitRow", row: held.row, note: noteOf(had!.receipt) })] : [])) : start(h)
   const row = stays ? held : paymentOf(copy, known(so.h))
-  // Someone changed the amount since, so what this says doesn't add up to it any more: what's there now is theirs.
-  const isChanged = stays === true && held.amount !== Money.negate(totalOf(copy))
+  // Someone changed the amount or the lines since: what's there now is theirs.
+  const isChanged = had !== undefined && stays === true && !isAsRead(h, had, held, fresh)
   const done = isChanged ? then(so, purchases({ kind: "keepReceipt", receipt: s })) : link(read(so, s, row?.row, fresh)), what = `${fileName}: receipt from ${copy.store}, ${Money.formatMoney(totalOf(copy))} on ${Days.mediumDate(copy.date)}`
   const why = row ? undefined : whyWaiting(copy, payersOf(done.h))
   return {
     command: together(done.commands),
-    says: had ? `${what}, read before: updated.${isLetGo ? ` It was on ${dated(held)}, which its card isn't on, so its lines were taken off that.` : isChanged ? ` ${dated(held)} is ${Money.formatMoney(held.amount)} now, so its lines were left as they are.` : ""}${why === undefined ? "" : ` ${why}`}`
+    says: had ? `${what}, read before: updated.${isLetGo ? ` It was on ${dated(held)}, which its card isn't on, so its lines were taken off that.` : isChanged ? ` ${dated(held)} was changed since, so its lines were left as they are.` : ""}${why === undefined ? "" : ` ${why}`}`
       : row ? `${what}, matched to ${dated(row)} and split into ${count(copy.lines.length, "line")}.`
       : `${what}. ${why ?? "It's waiting for the statement with that purchase."}`
   }
@@ -188,7 +195,7 @@ export const receiptsHere = (h: Household): ReceiptsHere | undefined => {
     says: waiting.length === 0 ? "All matched to their transactions." : `${waiting.length} waiting for the statement with that purchase. They match when it's imported.`,
     waiting: waiting.map((stored) => ({
       stored, why: whyWaiting(stored.receipt, k.payers),
-      payable: h.ledger.accounts.filter((a) => (isCash(a) || a.kind === "creditCard") && canRecordIn(stored.receipt, payers.get(a.id)!))
+      payable: !addsUp(stored.receipt) ? [] : h.ledger.accounts.filter((a) => (isCash(a) || a.kind === "creditCard") && canRecordIn(stored.receipt, payers.get(a.id)!))
     })),
     matched: k.receipts.filter((s) => !waits.has(s)).toSorted((a, b) => b.added - a.added).slice(0, matchedShown)
       .flatMap((stored) => {
@@ -205,6 +212,7 @@ export const recordReceipt = (h: Household, id: ReceiptId, account: AccountId, t
   const s = isWaiting(h, id), there = h.ledger.accounts.find((a) => a.id === account), payer = known(h).payers.find((p) => p.id === account)
   if (!s) return refuse("That receipt isn't waiting any more.")
   if (!there || !payer || !canRecordIn(s.receipt, payer)) return refuse(`Its card isn't on ${there?.name ?? "that account"}.`)
+  if (!addsUp(s.receipt)) return refuse("Its lines and taxes don't add up to its total.")
   const { receipt } = s, total = totalOf(receipt), row = fresh.id() as RowId
   const typed: TypedIn = { kind: total < 0 ? "moneyIn" : "spending", account, amount: Money.cents(Math.abs(total)), day: receipt.date, payee: receipt.store, memo: noteOf(receipt) }
   const wrong = problemWith(h.ledger, typed, today)
