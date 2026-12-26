@@ -27,11 +27,17 @@ const part = (amount: Cents, category?: CategoryId, line?: Line): RowPart =>
 export const registerRows = (e: RecordedEntry): ReadonlyArray<RegisterRow> => {
   const own = accountPostings(e)
   const others = e.postings.filter((p) => p.to !== "account")
+  const elsewhere = others.map((p) => part(Money.negate(p.amount), categoryOf(p), "line" in p ? p.line : undefined))
+  /** With both sides known, each row says its own parts, or is one. What didn't arrive, such as tax kept back, came out of the side that left. */
+  const partsOf = ({ amount, filedUnder, parts }: AccountPosting): ReadonlyArray<RowPart> => {
+    if (own.length === 1 && others.length > 0) return elsewhere
+    if (parts) return parts
+    return amount < 0
+      ? [part(Money.subtract(amount, Money.sum(elsewhere.map((p) => p.amount))), filedUnder), ...elsewhere]
+      : [part(amount, filedUnder)]
+  }
   return own.map((posting) => {
-    // With both sides known, each row says its own parts, or is one: the whole of it.
-    const parts: ReadonlyArray<RowPart> = others.length === 0
-      ? posting.parts ?? [part(posting.amount, posting.filedUnder)]
-      : others.map((p) => part(Money.negate(p.amount), categoryOf(p), "line" in p ? p.line : undefined))
+    const parts = partsOf(posting)
     return {
       row: posting.row,
       entry: e.id,

@@ -4,7 +4,7 @@ import { choicesFor, dontSkip, markAsDone, moveThisOne, recordWhatsDue, skipThis
 import { householdForecast } from "../src/application/household-forecast.ts"
 import { balanceAt, type Forecast, type ForecastItem } from "../src/contexts/forecast/index.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
-import { type Account, balanceOn, isBalanced, unsound } from "../src/contexts/ledger/index.ts"
+import { type Account, balanceOn, isBalanced, register, unsound } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
 import { Days, type Moment } from "../src/shared-kernel/index.ts"
@@ -50,6 +50,8 @@ describe("it went through", () => {
     const marked = after(h, markAsDone(h, find(h, today, "Out"), d(today), fresh()))
     expect([fund, a].map((x) => balanceOn(marked.ledger, x.id, d(today)))).toEqual([$(40_000), $(11_000)])
     expect(ahead(marked, today).items).toEqual([])
+    const held = $(10_000) - $(8000)
+    expect(register(marked.ledger).map((r) => [r.amount, r.parts.map((p) => p.amount)])).toEqual([[-$(10_000), [-$(8000), -held]], [$(8000), [$(8000)]]])
     const less = after(h, markAsDone(h, find(h, today, "Out"), d(today), fresh(), { amount: $(4500) }))
     expect([fund, a].map((x) => balanceOn(less.ledger, x.id, d(today)))).toEqual([$(45_000), $(7500)])
   })
@@ -73,6 +75,8 @@ describe("it went through", () => {
     const entry = after(taxed, markAsDone(taxed, payment, d(today), fresh())).ledger.entries.at(-1)!
     if (entry.kind !== "recorded" || entry.postings[0]?.to !== "account") throw new Error("no entry")
     expect(entry.postings).toHaveLength(3)
+    const made = entry.postings[0].parts
+    expect(register({ ...taxed.ledger, entries: [entry] }).map((r) => r.parts)).toEqual([made, [{ amount: entry.postings[1]!.amount }]])
     expect(entry.postings[0].parts?.at(-1)?.amount).toBe(-entry.postings[2]!.amount)
   })
   it("a card's payment is a plain transfer, dated today, and what's owed goes down by it", () => {
@@ -261,6 +265,20 @@ describe("by itself", () => {
     const paid = now.ledger.entries.filter((e) => e.kind === "recorded" && e.postings.some((p) => p.to === "account" && p.settles?.item === regular && p.settles.nominal === due.nominal))
     expect(paid).toMatchObject([{ day: due.day, memo: "Recorded automatically" }])
     expect(recordWhatsDue(now, later, fresh())).toBeUndefined()
+    // Paused, it says nothing, also when something else is recorded.
+    const other = bill("Gym", 45, monthly(1), from, { recordsItselfFrom: d("2026-12-01") })
+    const paused: Household = { ...set, scheduling: { ...set.scheduling, items: [...items.map((i) => (i.id === regular ? { ...i, isActive: false } : i)), other] } }
+    expect(recordWhatsDue(paused, due.day, fresh())?.says).toBe("Recorded automatically: Gym −$45.00.")
+  })
+  it("an extra payment on its plan's days, whenever the app is opened", () => {
+    const h = demo(), m = h.mortgage!, accounts = h.ledger.accounts
+    const from = accounts.find((a) => a.id === m.payFromAccountID)!, to = accounts.find((a) => a.id === m.accountID)!
+    const stands = transfer("Extra", 500, monthly(5), from, to, { recordsItselfFrom: d("2026-12-01") })
+    const plan = { id: stands.id, name: "Extra", amount: { kind: "fixed" as const, amount: $(500) }, schedule: monthly(18), enabled: true, matchText: [] }
+    const set: Household = { ...h, mortgage: { ...m, extras: [plan] }, scheduling: { items: [stands], recordedThrough: d("2026-12-07") } }
+    const extras = (today: string) => recorded(open(set, today)).filter(([, , memo]) => memo === "Recorded automatically")
+    expect(extras("2026-12-18")).toHaveLength(1)
+    expect(extras("2027-01-10")).toEqual(extras("2026-12-18"))
   })
   it("says what it did, the first three by name", () => {
     const a = chequing(5000, "2026-12-01")
