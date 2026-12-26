@@ -89,6 +89,7 @@ describe("a job, changed by hand", () => {
     expect(does(h, setGross(h, 0, $(3500), today))).toMatchObject({ says: "Pays are worked out from $3,500.00 before anything is taken off." })
     expect(whyNot(editJob(h, 0, { employer: " " }))).toBe("Say who pays you.")
     expect(whyNot(editJob(h, 0, { rrspRate: 1.5 }))).toBe("An RRSP contribution is between 0% and 100% of the pay.")
+    expect(whyNot(editJob(h, 0, { yearlyRaise: -0.05 }))).toBe("A raise each year is zero or more. Record a pay cut with its day instead.")
     expect(whyNot(editJob(h, 3, { employer: "X" }))).toBe("That job isn't there any more.")
   })
   it("ends on the last day its deposits do", () => {

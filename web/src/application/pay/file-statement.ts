@@ -118,6 +118,7 @@ const depositWords = (after: AfterBill | undefined, s: PayStatement, item: Sched
 export const fileStatement = (h: Household, read: StatementRead, fresh: Fresh): Result.Result<Dealt, NotDealt> => Result.gen(function*() {
   const refused = Result.mapError(({ message }: { readonly message: string }) => new NotDealt({ message }))
   const all = (commands: ReadonlyArray<HouseholdCommand>): HouseholdCommand => ({ domain: "together", commands })
+  if (read.employer.trim() === "") return yield* Result.fail(new NotDealt({ message: "The statement doesn't say who the employer is." }))
   const { at, before } = yield* placeFor(h, read, fresh)
   const statement: PayStatement = { ...read.statement, id: fresh.id() as PartId, items: read.statement.items.map((i) => ({ ...i, id: fresh.id() as PartId })) }
   const isReplaced = jobsOf(h)[at]?.statements.some((s) => s.payDate === statement.payDate) === true

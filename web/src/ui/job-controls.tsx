@@ -41,8 +41,8 @@ export const JobControls = ({ at, household, job, session, today }: { readonly h
         {isByHand && (
           <>
             <Picker label="Pays a year" value={String(job.periodsPerYear)} options={paysAYearWith(job.periodsPerYear)} hint={periodsHint(household, job)} onPick={(n) => editNow({ periodsPerYear: Number(n) })} />
-            <PercentInPlace label="Your RRSP from each pay (%)" value={job.rrspRate} hint="A share of gross pay, if the employer runs a group RRSP." onSave={(rrspRate) => edit({ rrspRate })} />
-            <PercentInPlace label="Employer's match (%)" value={job.employerRRSPRate} onSave={(employerRRSPRate) => edit({ employerRRSPRate })} />
+            <PercentInPlace label="Your RRSP from each pay (%)" most={100} value={job.rrspRate} hint="A share of gross pay, if the employer runs a group RRSP." onSave={(rrspRate) => edit({ rrspRate })} />
+            <PercentInPlace label="Employer's match (%)" most={100} value={job.employerRRSPRate} onSave={(employerRRSPRate) => edit({ employerRRSPRate })} />
           </>
         )}
         <div>
@@ -53,7 +53,7 @@ export const JobControls = ({ at, household, job, session, today }: { readonly h
         </div>
         <div>
           <div className="together">
-            <PercentInPlace label="Raise each year (%)" value={raise} onSave={(yearlyRaise) => edit({ yearlyRaise: yearlyRaise === 0 ? undefined : yearlyRaise })} />
+            <PercentInPlace label="Raise each year (%)" most={100} value={raise} onSave={(yearlyRaise) => edit({ yearlyRaise: yearlyRaise === 0 ? undefined : yearlyRaise })} />
             <Picker label="In" value={String(raiseMonthOf(job))} options={months} onPick={(m) => editNow({ raiseMonth: m === "1" ? undefined : Number(m) })} />
           </div>
           {raise < inflation && <Button className="link" onPress={() => editNow({ yearlyRaise: inflation })}>Match inflation</Button>}

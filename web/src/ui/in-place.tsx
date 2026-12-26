@@ -85,12 +85,12 @@ export const AmountOrNone = ({ label, onSave, placeholder, value }: {
 )
 
 /** A rate kept as a fraction, typed as a percentage. */
-export const PercentInPlace = ({ hint, label, onSave, value }: { readonly label: string; readonly value: number; readonly onSave: Save<number>; readonly hint?: string }) => (
+export const PercentInPlace = ({ hint, label, most = 50, onSave, value }: { readonly label: string; readonly value: number; readonly onSave: Save<number>; readonly hint?: string; readonly most?: number }) => (
   <Quick
     label={label} hint={hint} className="input amount" read="decimal" shown={showNumber(value * 100, [2, 3])}
     onSave={(typed) => {
       const rate = readNumber(typed, { thousands: false })
-      return rate === undefined || Math.abs(rate) > 50 ? "Type a percentage, such as 2.5." : rate / 100 === value || showNumber(rate, [2, 3]) === showNumber(value * 100, [2, 3]) ? undefined : onSave(rate / 100)
+      return rate === undefined ? "Type a percentage, such as 2.5." : Math.abs(rate) > most ? `Type a percentage of ${most} or less.` : rate / 100 === value || showNumber(rate, [2, 3]) === showNumber(value * 100, [2, 3]) ? undefined : onSave(rate / 100)
     }}
   />
 )

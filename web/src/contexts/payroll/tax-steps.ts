@@ -15,9 +15,18 @@ type Tax = (taxable: number) => number
 /** Rates that differ by less than this are one: it's what tells a step from the cents a tax is rounded to. */
 const alike = (tax: Tax, from: number, to: number): number => (to > from ? Math.round((tax(to) - tax(from)) / (to - from) * 2000) / 2000 : 0)
 
-/** Where one rate ends and the next begins: looked for by the hundred dollars, and then by the dollar. */
+/** No bracket or credit begins or ends above this, so there's little to look for. */
+const lastEdge = 2_000_000
+
+/** Where to look: by the hundred dollars, and by the million above the last edge. */
+const piecesOf = (from: number, to: number) => {
+  const by = (size: number, a: number, b: number) => Array.from({ length: Math.max(Math.ceil((b - a) / size), 0) }, (_, i) => ({ start: a + i * size, end: Math.min(a + (i + 1) * size, b) }))
+  return [...by(100, from, Math.min(to, lastEdge)), ...by(1_000_000, Math.max(from, lastEdge), to)]
+}
+
+/** Where one rate ends and the next begins: found in its piece by the dollar. */
 const edges = (tax: Tax, from: number, to: number): ReadonlyArray<number> => {
-  const pieces = Array.from({ length: Math.ceil((to - from) / 100) }, (_, i) => ({ start: from + i * 100, end: Math.min(from + (i + 1) * 100, to) }))
+  const pieces = piecesOf(from, to)
   const rates = pieces.map(({ end, start }) => alike(tax, start, end))
   const starts = pieces.flatMap(({ end, start }, i) => {
     const last = rates[i - 1]

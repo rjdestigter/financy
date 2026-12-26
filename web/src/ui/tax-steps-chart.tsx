@@ -129,7 +129,7 @@ export const TaxStepsChart = ({ effect, story }: { readonly story: PayStory; rea
           </svg>
         )}
       </div>
-      <div className="under-chart"><span className="hint">Drag across the steps to zoom in</span>{zoomed && <Button className="link" onPress={() => show(undefined)}>Zoom out</Button>}</div>
+      <div className="under-chart"><span className="hint">Drag across the steps, or pinch, to zoom in</span>{zoomed && <Button className="link" onPress={() => show(undefined)}>Zoom out</Button>}</div>
     </div>
   )
 }

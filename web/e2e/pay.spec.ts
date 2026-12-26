@@ -122,3 +122,13 @@ test("fits a narrow window with a pay open", async ({ page }) => {
   await expect(page.locator(".pay-math")).toBeVisible()
   expect(await page.locator("main").evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0)
 })
+
+test("a raise that's half typed is gone when another household opens", async ({ page }) => {
+  await open(page)
+  await page.getByRole("button", { name: "Record a raise" }).click()
+  await page.getByLabel("Or percent more").fill("10")
+  await page.getByLabel("Financy file").setInputFiles("src/sample/household.json")
+  await expect(page.getByText("Opened another household")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Record a raise" })).toBeVisible()
+  await expect(page.getByLabel("Or percent more")).toHaveCount(0)
+})

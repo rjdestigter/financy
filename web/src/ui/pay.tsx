@@ -1,3 +1,4 @@
+import { useSelector } from "@xstate/react"
 import { type ReactNode, useMemo, useState } from "react"
 import { Button, Dialog, Heading, Modal, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import { columnsOf, comingPays, type ComingPay, jobFigures, jobWords, listedOf } from "../application/pay/coming.ts"
@@ -213,7 +214,7 @@ const JobPage = ({ at, household, job, onRemoved, session, today }: OfJob & { re
   )
 }
 
-export const PayScreen = ({ household, session, today }: Of) => {
+const Jobs = ({ household, session, today }: Of) => {
   const jobs = jobsOf(household), [picked, setPicked] = useState<JobAt>(0), [isAdding, setAdding] = useState(false), at = Math.min(picked, jobs.length - 1), job = jobs[at], notice = quebecNotice(household)
   const show = (to: JobAt) => {
     setPicked(to)
@@ -247,3 +248,6 @@ export const PayScreen = ({ household, session, today }: Of) => {
     </div>
   )
 }
+
+/** What's picked and half typed is for the household that's open: another one starts afresh. */
+export const PayScreen = (of: Of) => <Jobs key={useSelector(of.session, (s) => s.context.opened)} {...of} />

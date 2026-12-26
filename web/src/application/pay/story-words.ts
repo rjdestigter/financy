@@ -73,8 +73,8 @@ const pensionSays = (s: PayStory): ReadonlyArray<string> => {
   const first = taken(s, "cpp") > 0 ? countingThis(s, "cpp") : `You've paid this year's ${wholeDollars(paidSoFar(s, "cpp").most)} maximum.`
   if (second.length > 0) {
     const all = wholeMoney(Money.sum(second.map((p) => totalOf(p.pay, "cpp2")))), when = days.length <= 3 ? `${listed(days)} pay${days.length === 1 ? "" : "s"}` : `pays from ${days[0]} to ${days.at(-1)}`
-    const ends = finishedBy(s.year, "cpp2") ? ` Then ${name} stops until January.` : ""
-    return [first, `Because you earn more than ${wholeDollars(working.tables.ceiling)} a year, a second, smaller ${name} amount follows: ${all} in all, on your ${when}.${ends}`]
+    const isPast = second.every((p) => p.pay.payDate < s.it.pay.payDate), ends = finishedBy(s.year, "cpp2") ? ` Then ${name} ${isPast ? "stopped" : "stops"} until January.` : ""
+    return [first, `Because you earn more than ${wholeDollars(working.tables.ceiling)} a year, a second, smaller ${name} amount ${isPast ? "followed" : "follows"}: ${all} in all, on your ${when}.${ends}`]
   }
   return finishedBy(s.year, "cpp") || working.withholding.left.cpp === 0 ? [first, `Then ${name} stops until January.`] : [first]
 }

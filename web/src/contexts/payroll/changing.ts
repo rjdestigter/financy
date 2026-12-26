@@ -87,7 +87,8 @@ export const handle = (payroll: Payroll, command: PayrollCommand): Decided<Payro
       const [next, ...others] = jobs.toSpliced(at, 1)
       return Result.succeed(payrollOf(next ? [at === 0 ? edited(next, yearEndOf(jobs[0]!)) : next, ...others] : []))
     },
-    editJob: ({ at, details }) => changing(at, (job) => problemWithJob(edited(job, details), jobs.toSpliced(at, 1))),
+    editJob: ({ at, details }) => changing(at, (job) =>
+      (details.yearlyRaise ?? 0) < 0 ? refuse("badFigure", "A raise each year is zero or more. Record a pay cut with its day instead.") : problemWithJob(edited(job, details), jobs.toSpliced(at, 1))),
     setYearEnd: ({ details }) => changing(0, (job) => {
       const now = edited(job, details)
       return [now.otherIncome, now.extraRRSP, now.rrspRoom ?? 0].some((c) => c < 0) ? refuse("badFigure", "The amount should be zero or more.") : Result.succeed(now)

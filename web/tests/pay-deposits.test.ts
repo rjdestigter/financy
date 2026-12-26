@@ -84,6 +84,8 @@ describe("filing a pay statement", () => {
     const unknown = fileStatement(two, read(statement("2026-11-13", ["Hours", "earning", 520]), "Hilltop"), fresh)
     expect(Result.isFailure(unknown) && unknown.failure.message).toBe("No job or scheduled income matches “Hilltop”. Say which one the pay is deposited by: Lakeside Tutoring.")
     expect(jobsOf(file(two, statement("2026-11-13", ["Hours", "earning", 520]), "Hilltop", "lakeside tutoring").h)).toHaveLength(3)
+    const nobody = fileStatement(one, read(statement("2026-11-13", ...usual), " "), fresh)
+    expect(Result.isFailure(nobody) && nobody.failure.message).toBe("The statement doesn't say who the employer is.")
     // With one job there's no doubt.
     expect(jobsOf(file(one, statement("2026-11-13", ...usual), "MW Payroll").h)[0]!.statements).toHaveLength(2)
   })

@@ -52,6 +52,11 @@ describe("what changed from the pay before", () => {
       s.steps.slice(1).forEach((x, i) => expect([x.from, x.rate === s.steps[i]!.rate], payDate).toEqual([s.steps[i]!.to, false]))
     }
   })
+  it("has the same top step on a pay of millions, which is looked at in larger pieces", () => {
+    const { it: { working }, steps } = story(homeWith({ salary: [from("2026-01-01", 9_000_000)] }), "2027-01-15"), { federal, provincial, taxable } = working.withholding
+    expect([steps[0]!.from, steps.at(-1)!.to, steps.at(-1)!.rate]).toEqual([0, taxable, expect.closeTo(0.48, 4)])
+    expect(Math.abs(sum(steps.map((x) => x.tax)) - federal - provincial)).toBeLessThan(1)
+  })
   it("on the first pay of a year is CPP and EI starting again, and the raise (PT-42, UB-10)", () => {
     const s = story(theDemo, "2027-01-15")
     expect([s.before!.pay.payDate, s.before!.working !== undefined, s.basedOn]).toEqual([d("2026-12-31"), true, d("2026-11-30")])
@@ -357,4 +362,9 @@ describe("its words", () => {
     const s = story(theDemo, "2027-01-15")
     expect(changesFrom(s.before!, s, theJob, depositOf(theDemo, theJob)!.schedule.start)).toEqual(s.changes)
   })
+})
+
+it("speaks of the second CPP amount as over once its pays are", () => {
+  expect(deductionsOf(story(theDemo, "2027-12-15")).flatMap((x) => x.says).join(" "))
+    .toContain("a second, smaller CPP amount followed: $428 in all, on your Oct 15, Oct 29 and Nov 15 pays. Then CPP stopped until January.")
 })
