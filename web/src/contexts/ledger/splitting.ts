@@ -71,7 +71,7 @@ export const billedAs = (entry: RecordedEntry, posting: AccountPosting, { amount
   const paid = amount === undefined ? entry : withAmount(entry, one(entry), Money.negate(amount)).entry
   const own = one(paid).category, whole = own ?? category
   const filed = own === undefined && whole !== undefined && !isFiled(one(paid)) ? refiled(paid, posting.row, { category: whole, isMove: false }) : paid
-  const { needsReview, receipt, ...mine } = { ...accountPostings(filed)[0]!, ...(settles ? { settles } : {}) }, { filedUnder: _, ...unfiled } = mine
+  const { awaitingReview: _, needsReview, receipt, ...mine } = { ...accountPostings(filed)[0]!, ...(settles ? { settles } : {}) }, { filedUnder: __, ...unfiled } = mine
   const parts = lines?.map(({ amount, category: own, line }): RowPart => {
     const signed = Money.negate(amount)
     return own !== undefined ? { amount: signed, category: own, line } : { amount: signed, ...(whole === undefined ? {} : { category: whole }), line: { ...line, followsPayment: true } }

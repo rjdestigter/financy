@@ -1,4 +1,4 @@
-import { billsByPayment, type Charge, expectedBills, typicalBill } from "../contexts/billing/index.ts"
+import { billsByPayment, type Charge, expectedBills, pricedOn, typicalBill } from "../contexts/billing/index.ts"
 import type { SizeOf } from "../contexts/forecast/index.ts"
 import { type Household, schedulingFacts } from "../contexts/household/index.ts"
 import type { TypedLine } from "../contexts/ledger/index.ts"
@@ -11,16 +11,14 @@ const byItem = remembered((h: Household) => {
   const { calendar } = schedulingFacts(h), items = new Map(h.scheduling.items.map((i) => [i.id, i]))
   return new Map(h.billing.flatMap((biller) => {
     const item = items.get(biller.item), expected = item?.flow.kind === "expense" ? expectedBills(biller, item.schedule, calendar) : undefined
-    // Prices worked out from the bills are the latest one's, so they rise from its year on.
-    const priced = biller.template?.followsBills ? biller.received?.reduce<Day | undefined>((last, b) => (last === undefined ? b.date : Days.latest(last, b.date)), undefined) : undefined
-    return item && expected ? [[item.id, { expected, template: biller.template!, priced }] as const] : []
+    return item && expected ? [[item.id, { expected, template: biller.template!, priced: pricedOn(biller) }] as const] : []
   }))
 })
 
 /** Its amounts come from the bills that arrive for it. */
 export const comesFromBills = (h: Household, { id }: Pick<ScheduledItem, "id">): boolean => byItem(h).has(id)
 
-/** How an item's amounts rise, from the year they're the prices of. */
+/** How an item's amounts rise. Prices worked out from the bills are the latest one's, so they rise from its year on. */
 export const riseOf = (h: Household, { id, rises }: Pick<ScheduledItem, "id" | "rises">): Rise | undefined => {
   const priced = byItem(h).get(id)?.priced
   return rises && priced !== undefined ? { ...rises, from: Days.latest(rises.from, priced) } : rises
