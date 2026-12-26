@@ -64,12 +64,16 @@ export const unrecorded = <A>(rows: ReadonlyArray<RegisterRow>, payments: Readon
 const firstDay = (c: ScheduledContext): Day => c.from ?? Days.addDays(c.today, -lateFor)
 
 /**
- * Where a payment is looked for from. One that left an account reaches the other on its day, however long ago that is,
- * unless the other's own balance is from later. It can have left some days after it was due.
+ * Where an item's payments are looked for from. One that left an account reaches the other however long ago that is,
+ * unless the other's own balance is from later. One that a row stands for can have left long after it was due.
  */
-const firstArrival = (c: ScheduledContext, to: AccountId | undefined): Day => {
-  const receiver = to === undefined ? undefined : c.accounts.get(to)
-  return c.from === undefined && receiver ? Days.earliest(firstDay(c), Days.addDays(receiver.known.day, 1 - lateFor)) : firstDay(c)
+const firstArrival = (c: ScheduledContext, { flow, id }: ScheduledItem): Day => {
+  const receiver = flow.kind === "transfer" && flow.to !== undefined ? c.accounts.get(flow.to) : undefined
+  if (c.from !== undefined || !receiver) return firstDay(c)
+  const dues = c.rows.flatMap(({ day, posting: { settles } }) =>
+    settles?.item === id && settles.nominal !== undefined && day > receiver.known.day ? [settles.nominal] : [])
+  return dues.reduce((first, due) => Days.earliest(first, Days.addDays(due, -lateFor)),
+    Days.earliest(firstDay(c), Days.addDays(receiver.known.day, 1)))
 }
 
 interface Outcome {
@@ -179,10 +183,11 @@ const ofItems = (
   c: ScheduledContext, items: ReadonlyArray<ScheduledItem>, inflation: number, sizeOf: SizeOf
 ): ReadonlyArray<Outcome | undefined> =>
   items.filter((i) => i.isActive && i.sizing === undefined).flatMap((item) =>
-    itemOccurrences(item, firstArrival(c, item.flow.kind === "transfer" ? item.flow.to : undefined), c.through, c.calendar).flatMap((o) => {
+    itemOccurrences(item, firstArrival(c, item), c.through, c.calendar).flatMap((o) => {
       const own = sizeOf(item, o.nominal)
       const size = own?.amount ?? scheduledAmount(item, o.nominal, inflation)
-      if (size === 0) return []
+      // A row that stands for it says what really left.
+      if (size === 0 && !c.settled.isMatched(item.id, o)) return []
       const expected: Expected = {
         source: { kind: "scheduled", item: item.id },
         key: item.id,

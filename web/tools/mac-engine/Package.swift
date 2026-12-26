@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "MacEngine",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
     dependencies: [.package(name: "Financy", path: "../../..")],
     targets: [.executableTarget(name: "MacForecast", dependencies: [.product(name: "FinanceCore", package: "Financy")])]
 )

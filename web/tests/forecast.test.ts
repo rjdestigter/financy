@@ -149,6 +149,14 @@ describe("what's scheduled", () => {
       balance(forecastOf({ today: "2026-12-11", through: "2026-12-31", accounts: [from, to], items: [item], entries }), to, "2026-12-31")
     const sent = row(from, -210, "2026-12-10", settling(item, "2026-12-10"))
     expect(at(sent)).toBe(1210)
+    // Also when it left long after it was due, and when its own amount says nothing.
+    const late = transfer("Late", 200, on("2026-11-15"), from, to), open = transfer("Open", 0, on("2026-12-10"), from, to)
+    for (const [i, due] of [[late, "2026-11-15"], [open, "2026-12-10"]] as const) {
+      const f = forecastOf({
+        today: "2026-12-11", through: "2026-12-31", accounts: [from, to], items: [i], entries: [row(from, -210, "2026-12-10", settling(i, due))]
+      })
+      expect(balance(f, to, "2026-12-31")).toBe(1210)
+    }
     expect(at(sent, row(to, 210, "2026-12-11"))).toBe(1210)
     expect(at(row(from, -210, "2026-12-10", settling(item, "2026-12-10"), to))).toBe(1210)
   })
@@ -443,6 +451,16 @@ describe("credit cards", () => {
       today: "2026-12-16", through: "2026-12-31", accounts: posted, items: [hydro], entries: [row(card, -120, "2026-12-15", settling(hydro, "2026-12-15"))]
     })
     expect(after.items).toMatchObject([{ day: d("2026-12-18"), detail: "Covers hydro", slot: { planned: d("2026-12-18") } }])
+  })
+  it("two charges of an item on one date can't be told apart, so neither's payment moves", () => {
+    const { accounts, card, chequing } = made("2026-12-16", -120, lag(2))
+    const hydro = bill("Hydro", 60, monthly(15), card)
+    const moving = accounts.map((a) => (a === card ? { ...a, movedPayments: [{ kind: "charge" as const, item: hydro.id, nominal: d("2026-12-15"), to: d("2026-12-22") }] } : a))
+    const f = forecastOf({
+      today: "2026-12-16", through: "2026-12-31", accounts: moving, items: [hydro],
+      entries: [1, 2].map(() => row(card, -60, "2026-12-15", settling(hydro, "2026-12-15")))
+    })
+    expect(itemsFor(f, chequing.id).map((i) => [Days.toIso(i.item.day), i.amount])).toEqual([["2026-12-18", $(-120)]])
   })
   it("DM-72: a statement can be paid from the day it closes to the day it's due", () => {
     const { accounts } = made("2026-12-07", -300, statement(18, 12))

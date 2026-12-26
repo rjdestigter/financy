@@ -153,12 +153,17 @@ const payAsYouGo = (
   const hand = handMoves(paid.card, c.today)
   const dayFor = (d: Day): Day => adjusted(c.calendar, addDays(d, lag), "after", "bank")
 
+  // Two charges of an item on one date can't be told apart, so neither's payment can be moved.
+  const isAlone = ({ item, nominal }: Charge): boolean =>
+    c.recorded.filter((r) => r.posting.settles?.item === item && r.posting.settles.nominal === nominal && r.amount < 0 && r.day <= c.today).length
+      + moves.filter((m) => m.amount < 0 && m.item.source.kind === "scheduled" && m.item.source.item === item && m.item.nominal === nominal).length === 1
+
   // A charge that's posted, and whose payment was moved, is paid on a day of its own out of what's owed today.
   const movedCharges = (paid.card.movedPayments ?? [])
     .filter((m) => m.kind === "charge" && m.to >= c.today)
     .toSorted((a, b) => a.to - b.to || (a.kind === "charge" && b.kind === "charge" ? a.nominal - b.nominal : 0))
   const posted = movedCharges.reduce<{ readonly owed: Cents; readonly done: ReadonlyArray<ChargePayment> }>((so, m) => {
-    if (m.kind !== "charge" || so.owed === 0) return so
+    if (m.kind !== "charge" || so.owed === 0 || !isAlone(m)) return so
     const row = c.recorded.find((r) =>
       r.posting.settles?.item === m.item && r.posting.settles.nominal === m.nominal && r.amount < 0 && r.day <= c.today)
     if (!row) return so
@@ -193,11 +198,10 @@ const payAsYouGo = (
   }, { credit: least(balance), done: [] })
 
   const all = [...posted.done, ...today, ...ahead.done]
-  // Two charges of an item on one date can't be told apart, so neither can be moved.
   const runs = Map.groupBy(all.filter((p) => p.covers), (p) => p.covers?.key.item)
   const placed = new Map([...runs.values()].flatMap((run) => {
     const alone = run
-      .filter((p) => run.filter((q) => q.covers?.key.nominal === p.covers?.key.nominal).length === 1)
+      .filter((p) => p.covers !== undefined && isAlone(p.covers.key))
       .toSorted((a, b) => (a.covers?.key.nominal ?? 0) - (b.covers?.key.nominal ?? 0))
     const items = place(alone.flatMap(({ covers, item }) =>
       covers ? [{ item, key: covers.key, floor: covers.on, floorIs: "charge", ceilingIs: "nextPayment" } as const] : []), hand)

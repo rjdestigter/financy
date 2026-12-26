@@ -26,6 +26,7 @@ the golden file leaves those out. `tests/forecast.test.ts` checks each by exampl
 | #502 | A card payment in a balance dated ahead of today reaches the card on its day | It never does |
 | #484 | A scheduled charge from after a card's statement closed goes on the next statement | It goes on the closed one |
 | | A card paid from another card is paid on through it | Only when it comes first in the list |
+| | Of two charges of one item on one date, neither's card payment can be moved | One can, when the other is paid already or covered by a credit |
 | | Two extra mortgage payments of one plan on the payoff day each take their own amount | Both take the first one's |
 | | A mortgage with nothing owed is paid off | Payments go on |
 
