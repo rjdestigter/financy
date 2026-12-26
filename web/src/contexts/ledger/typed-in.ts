@@ -217,7 +217,7 @@ export const entryTyped = (ledger: Ledger, given: TypedIn, ids: TypedIds, was?: 
       return entry([{ ...left, ...(filedUnder === undefined ? {} : { filedUnder }), ...(parts ? { parts } : {}) }, ...elsewhere(was.entry)])
     }
     const { filedUnder, parts } = filingOf(typed)
-    const isEdited = was !== undefined && areLinesChanged(registerRows(was.entry)[0]!.parts, parts)
+    const isEdited = areLinesChanged(was ? registerRows(was.entry)[0]!.parts : [], parts)
     return entry([{ ...left, ...(filedUnder === undefined ? {} : { filedUnder }), ...(isEdited ? { hasOwnLines: true } : {}) }, ...parts.map(postingFor)])
   }
   const isSameMove = old?.kind === kind && old.account === account && old.to === to

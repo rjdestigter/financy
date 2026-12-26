@@ -49,7 +49,7 @@ export const partsAddUp = ({ amount, parts }: { readonly amount: Cents; readonly
 export const areLinesChanged = (before: ReadonlyArray<RowPart>, now: ReadonlyArray<RowPart>): boolean => {
   const isSplit = [before, now].some((parts) => parts.length > 1 || parts.some((p) => p.line))
   const told = (parts: ReadonlyArray<RowPart>) => JSON.stringify(parts.map(({ amount, category, line }) =>
-    [amount, line?.name, line?.quantity, line?.unit, line && (line.followsPayment || category === undefined) ? "along" : category]))
+    [amount, line?.name, line?.quantity, line?.unit, line?.billLine, line && (line.followsPayment || category === undefined) ? "along" : category]))
   return isSplit && told(before) !== told(now)
 }
 
