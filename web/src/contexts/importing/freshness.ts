@@ -45,8 +45,10 @@ const leeway = (cycle: number): number => Math.max(3, Math.trunc(cycle / 4))
 export const freshnessOf = ({ balanceDay, importedOn, isSynced, isUnused, newest }: StatementsOf, today: Day): Freshness => {
   const cycle = cycleOf(importedOn), known = balanceDay === undefined ? undefined : Days.earliest(balanceDay, today)
   if (isSynced) return { kind: "synced", through: known, cycle, isLate: false, isQuiet: false }
-  if (newest === undefined) return { kind: "none", through: undefined, cycle, isLate: false, isQuiet: false }
+  // A statement can bring a balance and no rows. A balance that was typed in isn't one.
+  const last = newest ?? (importedOn.length > 0 ? known : undefined)
+  if (last === undefined) return { kind: "none", through: undefined, cycle, isLate: false, isQuiet: false }
   // A balance can be of a later day than the last transaction.
-  const through = known === undefined ? newest : Days.latest(newest, known), isOld = today - through > cycle + leeway(cycle)
+  const through = known === undefined ? last : Days.latest(last, known), isOld = today - through > cycle + leeway(cycle)
   return { kind: "statements", through, cycle, isLate: isOld && !isUnused, isQuiet: isOld && isUnused }
 }
