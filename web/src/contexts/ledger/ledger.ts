@@ -1,12 +1,12 @@
 import { Match, Result, Schema } from "effect"
 import {
-  type AccountId, type CategoryId, type Cents, Day, Days, type EntryId, type Moment, Money, remembered, type RowId
+  type AccountId, type CategoryId, type Cents, Day, Days, type EntryId, type Moment, Money, remembered, type RowId, type ScheduledItemId
 } from "../../shared-kernel/index.ts"
 import { Account, type CardPaymentKey, type CardPaymentMove, type KnownBalance } from "./account.ts"
 import { Category } from "./category.ts"
 import {
   accountPostings, type AccountPosting, type AdjustmentEntry, Entry, isBalanced, movements, type OpeningEntry,
-  partsAddUp, type Posting, postingFor, type RecordedEntry, type RowPart
+  partsAddUp, type Posting, postingFor, type RecordedEntry, type RowPart, type Settles
 } from "./entry.ts"
 import { registerRows } from "./register.ts"
 
@@ -146,6 +146,10 @@ export type LedgerCommand =
     /** What the whole of it is under, where the parts don't say. */
     readonly filedUnder?: CategoryId
   }
+  /** Entries that stood for an item's payment stand for the one due on another date now. */
+  | { readonly kind: "restateSettled"; readonly item: ScheduledItemId; readonly entries: ReadonlyArray<{ readonly entry: EntryId; readonly nominal: Day }> }
+  /** These items are gone: what stood for their payments stays, and stands for nothing. */
+  | { readonly kind: "freeSettled"; readonly items: ReadonlyArray<ScheduledItemId> }
   /** Whether the day fits is for whoever works the card's payments out. No day puts the payment back on its own. */
   | {
     readonly kind: "moveCardPayment"
@@ -351,6 +355,31 @@ const withoutOtherSide = (entry: RecordedEntry, kept: AccountPosting): RecordedE
   }
 }
 
+/** The entry with other words for what its sides settle. The same one when none of them says. */
+const settling = (entry: RecordedEntry, as: (settles: Settles) => Settles | undefined): ReadonlyArray<LedgerEvent> => {
+  const postings = entry.postings.map((p): Posting => {
+    if (p.to !== "account" || !p.settles) return p
+    const { settles, ...posting } = p, now = as(settles)
+    return now === settles ? p : now ? { ...posting, settles: now } : posting
+  })
+  return postings.every((p, i) => p === entry.postings[i]) ? [] : [{ kind: "entryRestated", entry: { ...entry, postings } }]
+}
+
+const recordedIn = (ledger: Ledger): ReadonlyArray<RecordedEntry> => ledger.entries.filter((e) => e.kind === "recorded")
+
+const decideRestateSettled = (ledger: Ledger, { entries, item }: Extract<LedgerCommand, { kind: "restateSettled" }>): Decision => {
+  const to = new Map(entries.map((e) => [e.entry, e.nominal]))
+  return Result.succeed(recordedIn(ledger).flatMap((e) => {
+    const nominal = to.get(e.id)
+    return nominal === undefined ? [] : settling(e, (s) => (s.item === item && s.nominal !== undefined ? { ...s, nominal } : s))
+  }))
+}
+
+const decideFreeSettled = (ledger: Ledger, { items }: Extract<LedgerCommand, { kind: "freeSettled" }>): Decision => {
+  const gone = new Set(items)
+  return Result.succeed(recordedIn(ledger).flatMap((e) => settling(e, (s) => (gone.has(s.item) ? undefined : s))))
+}
+
 const decideRemoveRow = (ledger: Ledger, { adjustments, row }: Extract<LedgerCommand, { kind: "removeRow" }>): Decision => {
   const found = findRow(ledger, row)
   if (!found) return notThere()
@@ -421,6 +450,8 @@ export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
       recordEntry: (c) => decideRecordEntry(ledger, c),
       removeRow: (c) => decideRemoveRow(ledger, c),
       fileRow: (c) => decideFileRow(ledger, c),
+      restateSettled: (c) => decideRestateSettled(ledger, c),
+      freeSettled: (c) => decideFreeSettled(ledger, c),
       setKnownBalance: (c) => decideSetKnownBalance(ledger, c),
       moveCardPayment: (c) => decideMoveCardPayment(ledger, c)
     })

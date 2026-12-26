@@ -6,13 +6,13 @@ import { Budget } from "../budgeting/index.ts"
 import { businessCalendar, DaysOff } from "../calendar/index.ts"
 import { Importing } from "../importing/index.ts"
 import { Investments } from "../investments/index.ts"
-import { handle, Ledger, type LedgerCommand, type LedgerRefusal, RateScenario, settledCount } from "../ledger/index.ts"
+import { handle, Ledger, type LedgerCommand, type LedgerRefusal, RateScenario, settledBy, settledCount } from "../ledger/index.ts"
 import { Mortgage } from "../mortgage/index.ts"
 import { Payroll } from "../payroll/index.ts"
 import { Purchases } from "../purchases/index.ts"
 import { RetirementPlan } from "../retirement/index.ts"
 import {
-  handleScheduling, Scheduling, type SchedulingCommand, type SchedulingFacts, type SchedulingRefusal
+  changeDates, handleScheduling, Scheduling, type SchedulingCommand, type SchedulingFacts, type SchedulingRefusal
 } from "../scheduling/index.ts"
 
 const opt = Schema.optionalKey
@@ -85,19 +85,35 @@ export const paidByJobs = (h: Pick<Household, "payroll">): ReadonlySet<Scheduled
 export const schedulingFacts = (h: Household): SchedulingFacts => {
   const known = facts.get(h)
   if (known) return known
-  const found = { calendar: businessCalendar(h.daysOff), matches: settledCount(h.ledger), paidByJob: paidByJobs(h) }
+  const found: SchedulingFacts = {
+    calendar: businessCalendar(h.daysOff), matches: settledCount(h.ledger), matchesOf: (item) => settledBy(h.ledger, item), paidByJob: paidByJobs(h),
+    paidByMortgage: new Set(h.mortgage ? [h.mortgage.paymentRuleID, ...h.mortgage.extras.map((e) => e.id)] : []),
+    accounts: new Set(h.ledger.accounts.map((a) => a.id)), categories: new Set(h.ledger.categories.map((c) => c.id))
+  }
   facts.set(h, found)
   return found
 }
 /** A household never changes, so what it knows is found once: a list asks for each of its rows. */
 const facts = new WeakMap<Household, SchedulingFacts>()
 
+/** What a change to what's scheduled asks of the ledger: the entries that stood for payments keep up with them. */
+const ledgerAfter = (h: Household, c: SchedulingCommand): Result.Result<Ledger, HouseholdRefusal> => {
+  if (c.kind === "removeItems") return handle(h.ledger, { kind: "freeSettled", items: c.items })
+  const item = c.kind === "changeDates" ? h.scheduling.items.find((i) => i.id === c.item) : undefined
+  return c.kind !== "changeDates" || !item ? Result.succeed(h.ledger)
+    : Result.flatMap(changeDates(item, c, schedulingFacts(h)), ({ restated }): Result.Result<Ledger, HouseholdRefusal> =>
+      handle(h.ledger, { kind: "restateSettled", item: item.id, entries: restated }))
+}
+
+const changeScheduling = (h: Household, c: SchedulingCommand): Result.Result<Household, HouseholdRefusal> =>
+  Result.flatMap(handleScheduling(h.scheduling, c, schedulingFacts(h)), (scheduling) =>
+    Result.map(ledgerAfter(h, c), (ledger): Household => ({ ...h, scheduling, ledger })))
+
 export const change = (h: Household, c: HouseholdCommand): Result.Result<Household, HouseholdRefusal> =>
   Match.value(c).pipe(
     Match.discriminatorsExhaustive("domain")({
       ledger: ({ command }): Result.Result<Household, HouseholdRefusal> => changeLedger(h, command),
-      scheduling: ({ command }) =>
-        Result.map(handleScheduling(h.scheduling, command, schedulingFacts(h)), (scheduling) => ({ ...h, scheduling })),
+      scheduling: ({ command }) => changeScheduling(h, command),
       together: ({ commands }) =>
         commands.reduce<Result.Result<Household, HouseholdRefusal>>((so, one) => Result.flatMap(so, (now) => change(now, one)), Result.succeed(h))
     })

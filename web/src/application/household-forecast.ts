@@ -7,6 +7,9 @@ import { type Day, Days, type ScheduledItemId, type Cents } from "../shared-kern
 /** Prices go up this much a year unless the household's plan says otherwise. */
 const usualInflation = 0.021
 
+/** How much prices go up a year, as far as this household takes it. */
+export const inflationOf = (h: Household): number => h.retirement?.inflation ?? usualInflation
+
 /** What each job last paid on a payday, by its scheduled item. A bonus is for no payday, so it says nothing of the next pay. */
 const lastPays = (h: Household, today: Day): ReadonlyMap<ScheduledItemId, Cents> => {
   const jobs = paidByJobs(h)
@@ -68,7 +71,7 @@ export const householdForecast = (h: Household, today: Day, { scenario, through 
     items: h.scheduling.items,
     mortgage: h.mortgage,
     calendar: businessCalendar(h.daysOff),
-    inflation: h.retirement?.inflation ?? usualInflation,
+    inflation: inflationOf(h),
     scenario: scenario ?? h.preferences.rateScenario ?? "expected",
     sizeOf: likeLastPay(h, today)
   })

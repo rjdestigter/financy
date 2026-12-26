@@ -3,10 +3,11 @@ import { useState } from "react"
 import { Button, Dialog, Heading, Input, Label, Modal, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import { beforeDeleting, changeTransaction, deleteTransaction, openTransaction, recordTransaction, standsFor } from "../application/transactions.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { categoryPath, findAccount, isDebt, problemWith, takesTypedIn, type Told, type TypedIn } from "../contexts/ledger/index.ts"
+import { findAccount, isDebt, problemWith, takesTypedIn, type Told, type TypedIn } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Day, Days, type Moment, Money, type RowId } from "../shared-kernel/index.ts"
 import { AmountField, DayField, fromDateValue, readAmount, Sheet, toDateValue } from "./amount-and-day.tsx"
 import { send } from "./dealing.tsx"
+import { categoryOptions, nowhere } from "./category-options.ts"
 import { showCents } from "./field-number.ts"
 import { Picker } from "./picker.tsx"
 import { Problem } from "./problem.tsx"
@@ -26,22 +27,11 @@ const kinds = [
   { id: "spending", name: "Spending" }, { id: "moneyIn", name: "Money in" }, { id: "transfer", name: "Transfer or payment" }
 ] as const satisfies ReadonlyArray<{ id: TypedIn["kind"]; name: string }>
 const labels = { spending: "Paid from", moneyIn: "Into", transfer: "From" } as const
-const nowhere = "none"
 
 const aboutOne = (h: Household, { isImported, recordedAt, typed }: Told, saidWhen: (at: Moment) => string): string =>
   isImported
     ? `From your ${findAccount(h.ledger, typed.account)?.name ?? "bank"} statement. The amount, date and account stay as the bank reported them.`
     : recordedAt === undefined ? "Not from a statement." : `Typed in ${saidWhen(recordedAt)}.`
-
-/** Categories money can be filed under, in the order of their names. The one it has stays, also when it's not used any more. */
-const categoryOptions = (h: Household, has: CategoryId | undefined) => {
-  const path = categoryPath(h.ledger.categories)
-  return [
-    { id: nowhere, name: "No category" },
-    ...h.ledger.categories.filter((c) => !c.archived || c.id === has).map((c) => ({ id: c.id as string, name: path(c.id) }))
-      .toSorted((a, b) => a.name.localeCompare(b.name))
-  ]
-}
 
 const TransactionSheet = ({ account, household, onClose, onDelete, session, today, was }: SheetProps & {
   /** The account it's for to begin with. */

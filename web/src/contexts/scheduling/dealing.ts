@@ -1,14 +1,15 @@
-import { Match, Result, Schema } from "effect"
+import { Match, Result } from "effect"
 import { type Day, Days, type ScheduledItemId } from "../../shared-kernel/index.ts"
-import type { BusinessCalendar } from "../calendar/index.ts"
 import { type ItemOccurrence, itemOccurrences } from "./payments.ts"
-import { paymentsOn, type Schedule } from "./schedule.ts"
-import type { PaymentMove, ScheduledItem, Scheduling } from "./scheduled-item.ts"
+import { type AddItem, addItem, type ChangeDates, changeDates, type EditItem, editItem, type RemoveItems, removeItems } from "./changing.ts"
+import { paymentsOn, periodDays } from "./schedule.ts"
+import type { ScheduledItem, Scheduling } from "./scheduled-item.ts"
+import { refuse, type SchedulingFacts, type SchedulingRefusal, setMoves, setSkipped } from "./facts.ts"
 import { settlements } from "./settlement.ts"
 
 /*
  * What someone says of one payment, without changing the item it comes from: skip it, put it back, send it out on another
- * day. An item and a nominal date say which payment. A payment that went through is an entry in the ledger instead.
+ * day. (What changes the item is in `changing.ts`.) An item and a nominal date say which payment. A payment that went through is an entry in the ledger instead.
  */
 
 export type SchedulingCommand =
@@ -22,24 +23,11 @@ export type SchedulingCommand =
     readonly payments: ReadonlyArray<{ readonly item: ScheduledItemId; readonly nominal: Day }>
     readonly through: Day
   }
+  | AddItem
+  | EditItem
+  | ChangeDates
+  | RemoveItems
 
-/** What a decision here rests on that others know. */
-export interface SchedulingFacts {
-  readonly calendar: BusinessCalendar
-  /** How many recorded entries stand for an item's payments on a date. */
-  readonly matches: (item: ScheduledItemId, nominal: Day) => number
-  /** Their dates come from a job. */
-  readonly paidByJob: ReadonlySet<ScheduledItemId>
-}
-
-export class SchedulingRefusal extends Schema.TaggedError<SchedulingRefusal>()("SchedulingRefusal", {
-  reason: Schema.Literals([
-    "unknownItem", "nothingToSkip", "notMovable", "noPayment", "recorded", "skipped", "sharedDate", "past", "tooEarly", "tooLate"
-  ]),
-  message: Schema.String
-}) {}
-
-const refuse = (reason: SchedulingRefusal["reason"], message: string) => Result.fail(new SchedulingRefusal({ reason, message }))
 const notThere = () => refuse("unknownItem", "That scheduled item isn't there any more.")
 
 const findItem = ({ items }: Scheduling, id: ScheduledItemId): ScheduledItem | undefined => items.find((i) => i.id === id)
@@ -48,10 +36,6 @@ const withItem = (s: Scheduling, item: ScheduledItem): Scheduling => ({
 })
 
 const inOrder = (a: Day, b: Day): number => a - b
-const setSkipped = ({ skipped: _, ...item }: ScheduledItem, skipped: ReadonlyArray<Day>): ScheduledItem =>
-  skipped.length === 0 ? item : { ...item, skipped: skipped.toSorted(inOrder) }
-const setMoves = ({ moved: _, ...item }: ScheduledItem, moved: ReadonlyArray<PaymentMove>): ScheduledItem =>
-  moved.length === 0 ? item : { ...item, moved }
 
 // ── Skipping ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -91,20 +75,6 @@ export interface MoveRange {
   readonly earliest: Day
   readonly latest: Day
 }
-
-/** Days from one payment to the next, about: how far one can go with no neighbour to stop it. */
-const periodDays = ({ recurrence }: Schedule): number =>
-  Match.value(recurrence).pipe(
-    Match.discriminatorsExhaustive("kind")({
-      once: () => 366,
-      dates: () => 366,
-      yearly: () => 366,
-      monthly: () => 31,
-      twiceMonthly: () => 16,
-      weekly: ({ weeks }) => weeks * 7,
-      everyMonths: ({ months }) => months * 31
-    })
-  )
 
 /** The most a payment moves off weekends and holidays, in days. */
 const shiftReach = 7
@@ -177,6 +147,8 @@ export const handleScheduling = (
   s: Scheduling, command: SchedulingCommand, facts: SchedulingFacts
 ): Result.Result<Scheduling, SchedulingRefusal> => {
   if (command.kind === "noteRecorded") return Result.succeed(noteRecorded(s, command))
+  if (command.kind === "addItem") return addItem(s, command, facts)
+  if (command.kind === "removeItems") return Result.succeed(removeItems(s, command))
   const item = findItem(s, command.item)
   if (!item) return notThere()
   return Result.map(
@@ -184,7 +156,9 @@ export const handleScheduling = (
       Match.discriminatorsExhaustive("kind")({
         skipPayment: ({ nominal }) => skip(item, nominal, facts),
         putBackPayment: ({ nominal }) => Result.succeed(putBack(item, nominal, facts)),
-        movePayment: (c) => move(item, c, facts)
+        movePayment: (c) => move(item, c, facts),
+        editItem: (c) => editItem(item, c, facts),
+        changeDates: (c) => Result.map(changeDates(item, c, facts), (changed) => changed.item)
       })
     ),
     (after) => withItem(s, after)

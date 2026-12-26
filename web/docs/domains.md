@@ -41,6 +41,8 @@ Every domain may use the shared kernel. A domain uses another only through its `
   between two accounts is one entry and two rows.
 - **Known balance / balance.** A known balance is one a statement or the person gave for the end of a day. A balance is always
   added up from postings.
+- **Running / goes on.** A schedule goes on until its last payment is behind it, also before its first. An item is running when it's active, has begun and goes on: only those count in "each month".
+- **Carried.** What was dealt with (recorded, skipped, moved) goes along to the new dates when an item's schedule changes.
 - **Move / transfer.** A move is money that changed accounts. A transfer is a scheduled item that will make one.
 
 ## How a change is made

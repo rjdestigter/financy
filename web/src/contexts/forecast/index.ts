@@ -1,6 +1,7 @@
 export { type Forecast, forecast, type ForecastInput } from "./forecast.ts"
 export type { CardPaymentSlot, ForecastItem, Source } from "./item.ts"
 export { type AccountItem, balanceAt, firstDayBelow, itemsFor, type LowPoint, lowPoint } from "./outlook.ts"
+export { wayOut } from "./money-out.ts"
 export { balanceCounts, type SizeOf, type WorkedOut } from "./scheduled.ts"
 export { isSamePayment, whyNotOn } from "./moving.ts"
 export { canMark, entryFor, type EntryIds, heldFrom, madeOf, settledBy, usualDay, type Verb, verbOf, type WentThrough } from "./went-through.ts"
