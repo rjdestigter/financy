@@ -99,7 +99,7 @@ test("UA-13: the menus follow the sidebar, and what's chosen in them happens", a
     .map((i) => (i.type === "separator" ? "" : `${i.label} ${i.accelerator ?? ""}`.trim())).slice(0, 6))
   await page.locator(".screens .place").nth(1).click({ button: "right" })
   await page.getByRole("menuitem", { name: "Hide from Sidebar" }).click()
-  await expect.poll(view).toEqual(["Overview CmdOrCtrl+1", "Calendar CmdOrCtrl+2", "Scheduled CmdOrCtrl+3", "Import CmdOrCtrl+4", "", "Cash flow"])
+  await expect.poll(view).toEqual(["Overview CmdOrCtrl+1", "Calendar CmdOrCtrl+2", "Scheduled CmdOrCtrl+3", "Items CmdOrCtrl+4", "Import CmdOrCtrl+5", ""])
   const choose = (menu: string, label: string) => app.evaluate(({ Menu }, [menu, label]) =>
     Menu.getApplicationMenu()!.items.find((m) => m.label === menu)!.submenu!.items.find((i) => i.label === label)!.click(), [menu, label])
   await choose("View", "Cash flow")

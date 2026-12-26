@@ -1,6 +1,6 @@
 import { type CatalogueItemId, type CategoryId, type LineId, Money, type ReceiptId, type RowId } from "../../shared-kernel/index.ts"
 import { isFiled, madeUpOf } from "./as-the-bank-has.ts"
-import { accountPostings, type AccountPosting, postingFor, type RecordedEntry, type RowPart } from "./entry.ts"
+import { accountPostings, type AccountPosting, type Line, postingFor, type RecordedEntry, type RowPart } from "./entry.ts"
 import { registerRows } from "./register.ts"
 import { filingOf, type TypedLine } from "./typed-in.ts"
 
@@ -79,4 +79,16 @@ export const withLinks = (entry: RecordedEntry, links: ReadonlyMap<LineId, LineL
     return isOwn ? { amount: p.amount, category: link.category!, line: { ...said, item: link.item } } : { ...p, line: { ...line, item: link.item } }
   })
   return parts.every((p, i) => p === r.parts[i]) ? entry : madeUpOf(entry, r.row, parts)
+}
+
+/** The entry with its lines of one item known as another, or as nothing. The same one when it has none. */
+export const relinked = (entry: RecordedEntry, from: CatalogueItemId, to: CatalogueItemId | undefined): RecordedEntry => {
+  const now = (line: Line): Line => {
+    if (line.item !== from) return line
+    const { item: _, ...rest } = line
+    return to === undefined ? rest : { ...rest, item: to }
+  }
+  const has = entry.postings.some((p) => (p.to === "account" ? p.parts?.some((x) => x.line?.item === from) : p.to !== "equity" && p.line?.item === from))
+  return has ? { ...entry, postings: entry.postings.map((p) =>
+    p.to === "account" ? (p.parts ? { ...p, parts: p.parts.map((x) => (x.line ? { ...x, line: now(x.line) } : x)) } : p) : p.to !== "equity" && p.line ? { ...p, line: now(p.line) } : p) } : entry
 }

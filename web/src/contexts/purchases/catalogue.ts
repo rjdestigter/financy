@@ -45,3 +45,11 @@ export const aheadOf = (catalogue: Catalogue, id: CatalogueItemId, other: Catalo
 }
 export const notWritten = (catalogue: Catalogue, id: CatalogueItemId, text: string): Catalogue =>
   withItem(catalogue, id, (i) => ({ ...i, aliases: i.aliases.filter((a) => nameKey(a) !== nameKey(text)) }))
+
+export const withoutItem = (catalogue: Catalogue, id: CatalogueItemId): Catalogue => catalogue.filter((i) => i.id !== id)
+
+/** One thing that was kept under two names: the first one's name and spellings are other ways the second is written. What something else is called stays with that. */
+export const mergedInto = (catalogue: Catalogue, from: CatalogueItem, into: CatalogueItemId): Catalogue => {
+  const left = withoutItem(catalogue, from.id), others = left.filter((i) => i.id !== into)
+  return [from.name, ...from.aliases].filter((text) => !itemCalled(others, text)).reduce((so, text) => alsoWritten(so, into, text), left)
+}
