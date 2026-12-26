@@ -14,3 +14,5 @@ export const More = icon(<><circle cx="3.5" cy="8" r=".8" fill="currentColor" />
 export const Grid = icon(<><rect x="2" y="2" width="5" height="5" rx="1" /><rect x="9" y="2" width="5" height="5" rx="1" /><rect x="2" y="9" width="5" height="5" rx="1" /><rect x="9" y="9" width="5" height="5" rx="1" /></>)
 export const Lines = icon(<path d="M5.5 4H14M5.5 8H14M5.5 12H14M2 4h.1M2 8h.1M2 12h.1" />)
 export const Eye = icon(<><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" /><circle cx="8" cy="8" r="1.8" /></>)
+export const Month = icon(<><rect x="2" y="3" width="12" height="11" rx="1.5" /><path d="M2 6.5h12M5 1.5V4M11 1.5V4" /></>)
+export const Payday = icon(<><circle cx="8" cy="8" r="6.5" /><path d="M10 6c-.4-.7-1.1-1-2-1-1.2 0-2 .6-2 1.5 0 2 4 1 4 3 0 .9-.8 1.5-2 1.5-1 0-1.7-.4-2-1M8 3.8v8.4" strokeWidth="1.2" /></>, 12)

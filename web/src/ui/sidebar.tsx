@@ -2,11 +2,12 @@ import { Disclosure, DisclosurePanel, Button, Heading, ListBox, ListBoxItem } fr
 import type { AccountGroup } from "../application/account-view.ts"
 import { type AccountId, Money } from "../shared-kernel/index.ts"
 import type { ReactNode } from "react"
-import { Chevron, Grid, Lines } from "./icons.tsx"
+import { Chevron, Grid, Lines, Month } from "./icons.tsx"
 
-export type Screen = "overview" | "cashFlow"
+export type Screen = "overview" | "cashFlow" | "calendar"
 const screens: ReadonlyArray<{ readonly id: Screen; readonly name: string; readonly Icon: () => ReactNode }> = [
-  { id: "overview", name: "Overview", Icon: Grid }, { id: "cashFlow", name: "Cash flow", Icon: Lines }
+  { id: "overview", name: "Overview", Icon: Grid }, { id: "cashFlow", name: "Cash flow", Icon: Lines },
+  { id: "calendar", name: "Calendar", Icon: Month }
 ]
 
 export const Sidebar = ({ groups, onOpen, onSelect, screen, selected }: {

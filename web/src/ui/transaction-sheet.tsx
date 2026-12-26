@@ -1,16 +1,17 @@
 import type { DateValue } from "@internationalized/date"
 import { useState } from "react"
 import { Button, Dialog, Heading, Input, Label, Modal, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components"
-import { beforeDeleting, changeTransaction, deleteTransaction, recordTransaction, standsFor } from "../application/transactions.ts"
+import { beforeDeleting, changeTransaction, deleteTransaction, openTransaction, recordTransaction, standsFor } from "../application/transactions.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { categoryPath, findAccount, isDebt, problemWith, takesTypedIn, type Told, type TypedIn } from "../contexts/ledger/index.ts"
-import { type AccountId, type CategoryId, type Day, Days, type Moment, Money } from "../shared-kernel/index.ts"
+import { type AccountId, type CategoryId, type Day, Days, type Moment, Money, type RowId } from "../shared-kernel/index.ts"
 import { AmountField, DayField, fromDateValue, readAmount, Sheet, toDateValue } from "./amount-and-day.tsx"
 import { send } from "./dealing.tsx"
 import { showCents } from "./field-number.ts"
 import { Picker } from "./picker.tsx"
 import { Problem } from "./problem.tsx"
 import { type Session, useServices } from "./services.ts"
+import { useSheet } from "./use-sheet.ts"
 
 /* A transaction typed in, changed, or taken out. */
 
@@ -42,7 +43,7 @@ const categoryOptions = (h: Household, has: CategoryId | undefined) => {
   ]
 }
 
-export const TransactionSheet = ({ account, household, onClose, onDelete, session, today, was }: SheetProps & {
+const TransactionSheet = ({ account, household, onClose, onDelete, session, today, was }: SheetProps & {
   /** The account it's for to begin with. */
   readonly account?: AccountId | undefined
   /** The one that's changed. A new one without. */
@@ -154,7 +155,7 @@ export const TransactionSheet = ({ account, household, onClose, onDelete, sessio
 }
 
 /** Asks before a transaction is taken out. */
-export const DeleteTransaction = ({ household, onClose, session, was }: Omit<SheetProps, "today"> & { readonly was: Told }) => {
+const DeleteTransaction = ({ household, onClose, session, was }: Omit<SheetProps, "today"> & { readonly was: Told }) => {
   const { fresh } = useServices()
   const [refused, setRefused] = useState<string>()
   return (
@@ -179,4 +180,21 @@ export const DeleteTransaction = ({ household, onClose, session, was }: Omit<She
       </Dialog>
     </Modal>
   )
+}
+
+/** Recording, changing and deleting transactions from a screen: what its rows ask for, and the sheet that's open. */
+export const useTransactions = (screen: Omit<SheetProps, "onClose">, account?: AccountId) => {
+  const [sheet, setSheet] = useSheet<{ readonly kind: "record" } | { readonly kind: "edit" | "delete"; readonly was: Told }>(screen.session)
+  const ask = (kind: "edit" | "delete") => (row: RowId) => {
+    const was = openTransaction(screen.household, row)
+    if (was) setSheet({ kind, was })
+  }
+  const close = () => setSheet(undefined)
+  return {
+    onRecord: () => setSheet({ kind: "record" }), onEdit: ask("edit"), onDelete: ask("delete"),
+    sheet: sheet?.kind === "record" ? <TransactionSheet {...screen} account={account} onClose={close} />
+      : sheet?.kind === "edit" ? <TransactionSheet {...screen} was={sheet.was} onClose={close} onDelete={() => setSheet({ kind: "delete", was: sheet.was })} />
+      : sheet?.kind === "delete" ? <DeleteTransaction {...screen} was={sheet.was} onClose={close} />
+      : null
+  }
 }

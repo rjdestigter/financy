@@ -2,10 +2,11 @@ import {
   balanceAt, canMark, firstDayBelow, type Forecast, type ForecastItem, itemsFor, type LowPoint, lowPoint
 } from "../contexts/forecast/index.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { type Account, type AccountKind, findAccount, lineage, register } from "../contexts/ledger/index.ts"
+import { type Account, type AccountKind, findAccount, register } from "../contexts/ledger/index.ts"
 import { payoffSchedule } from "../contexts/mortgage/index.ts"
 import { businessCalendar } from "../contexts/calendar/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
+import { colourKey } from "./colour.ts"
 import { type Choices, choicesFor } from "./dealing.ts"
 import { notCounted, outlook, usualEnd } from "./household-forecast.ts"
 
@@ -108,16 +109,13 @@ const headline = (f: Forecast, account: Account, days: number, until: Day): Head
 const isToConfirm = (item: ForecastItem): boolean => !item.isEstimate && canMark(item)
 
 const expectedIn = (h: Household, main: Account, today: Day) => {
-  const upFrom = lineage(h.ledger.categories)
-  return (item: ForecastItem): Expected => {
-    const top = item.category === undefined ? undefined : upFrom(item.category).at(-1)
-    return {
-      item,
-      accountName: item.account === main.id ? undefined : findAccount(h.ledger, item.account)?.name,
-      colour: top?.kind === "top" ? top.colorKey : item.isTransfer ? undefined : "",
-      choices: choicesFor(h, item, today)
-    }
-  }
+  const colour = colourKey(h.ledger.categories)
+  return (item: ForecastItem): Expected => ({
+    item,
+    accountName: item.account === main.id ? undefined : findAccount(h.ledger, item.account)?.name,
+    colour: colour(item.category, item.isTransfer),
+    choices: choicesFor(h, item, today)
+  })
 }
 
 const twoWeeks = 14

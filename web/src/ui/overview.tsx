@@ -21,6 +21,7 @@ interface Dealing {
 interface ScreenProps extends Dealing {
   readonly view: Overview
   readonly onOpenAccount: (id: AccountId) => void
+  readonly onOpenDay: (day: Day) => void
 }
 
 const whole = (c: Parameters<typeof Money.formatMoney>[0]) => Money.formatMoney(c, { decimals: false })
@@ -103,7 +104,7 @@ const Today = ({ view: { due, nextDue }, ...dealing }: ScreenProps) => {
   )
 }
 
-const ComingUp = ({ onOpenAccount, view: { account, comingUp }, ...dealing }: ScreenProps) => (
+const ComingUp = ({ onOpenAccount, onOpenDay, view: { account, comingUp }, ...dealing }: ScreenProps) => (
   <section aria-labelledby="coming">
     <div className="section-title">
       <div>
@@ -122,7 +123,7 @@ const ComingUp = ({ onOpenAccount, view: { account, comingUp }, ...dealing }: Sc
             {items.map((row, i) => (
               <li key={`${row.item.id}|${i}`}>
                 <What row={row} detail={row.item.detail} />
-                <RowMenu coming={{ ...row, isSkipped: false }} {...dealing} />
+                <RowMenu coming={{ ...row, isSkipped: false }} {...dealing} links={[{ name: `Show ${Days.shortDate(day)} in Calendar`, onOpen: () => onOpenDay(day) }]} />
               </li>
             ))}
           </ul>
@@ -140,7 +141,7 @@ export const OverviewScreen = (props: ScreenProps) => {
       <p className="subtitle">{Days.longDate(today)}</p>
       <Headline {...props} />
       <Today {...props} />
-      <BalanceChart household={household} account={view.account} today={today} />
+      <BalanceChart household={household} account={view.account} today={today} onOpenDay={props.onOpenDay} />
       <div className="pair">
         <ComingUp {...props} />
         <section aria-labelledby="glance">

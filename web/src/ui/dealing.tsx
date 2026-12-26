@@ -1,7 +1,7 @@
 import type { DateValue } from "@internationalized/date"
 import { Result } from "effect"
 import { useState } from "react"
-import { Button, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components"
+import { Button, Menu, MenuItem, MenuTrigger, Popover, Separator } from "react-aria-components"
 import { type Choices, dontSkip, markAsDone, moveThisOne, type Movable, otherBudget, skipThisOne } from "../application/dealing.ts"
 import { type ForecastItem, usualDay, type Verb } from "../contexts/forecast/index.ts"
 import type { Household } from "../contexts/household/index.ts"
@@ -95,12 +95,19 @@ const MoveThisOne = ({ household, item, move, onClose, session, today }: SheetPr
   )
 }
 
-/** The menu at the end of a row ahead. Nothing is shown for one there's nothing to say of. */
-export const RowMenu = ({ coming: { choices, isSkipped, item }, household, session, today }: Dealing & { readonly coming: { readonly choices: Choices; readonly isSkipped?: boolean; readonly item: ForecastItem } }) => {
+/** Somewhere else to look at what a row is about. */
+export interface Link {
+  readonly name: string
+  readonly onOpen: () => void
+}
+
+/** The menu at the end of a row ahead: what can be said of it, then where else to look. Nothing is shown for one with neither. */
+export const RowMenu = ({ coming: { choices, isSkipped, item }, household, links = [], session, today }: Dealing & { readonly links?: ReadonlyArray<Link> } & { readonly coming: { readonly choices: Choices; readonly isSkipped?: boolean; readonly item: ForecastItem } }) => {
   const { fresh } = useServices()
   const [sheet, setSheet] = useSheet<"mark" | "move">(session)
   const { canSkip, mark, move } = choices
-  if (!isSkipped && !mark && !canSkip && !move) return null
+  const isPlain = !isSkipped && !mark && !canSkip && !move
+  if (isPlain && links.length === 0) return null
   const now = (dealt: ReturnType<typeof dontSkip>) => dealNow(session, dealt)
   const hasRoom = move && move.earliest <= move.latest
   const deal = { household, item, onClose: () => setSheet(undefined), session, today }
@@ -118,6 +125,8 @@ export const RowMenu = ({ coming: { choices, isSkipped, item }, household, sessi
             {item.moved && move?.canPutBack && (
               <MenuItem onAction={() => now(moveThisOne(household, item, move.planned, today))}>Put back on {Days.shortDate(move.planned)}</MenuItem>
             )}
+            {!isPlain && links.length > 0 && <Separator className="separator" />}
+            {links.map((l) => <MenuItem key={l.name} onAction={l.onOpen}>{l.name}</MenuItem>)}
           </Menu>
         </Popover>
       </MenuTrigger>

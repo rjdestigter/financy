@@ -164,7 +164,7 @@ export const entryTyped = (ledger: Ledger, given: TypedIn, ids: TypedIds, was?: 
   // Its category, where the other side was never seen, or the tax a bank kept back.
   const rest = was && isSameMove ? elsewhere(was.entry) : []
   if (to === undefined) {
-    if (isSameAmount && rest.length > 0) return entry([from, ...rest])
+    if (isSameAmount && signed === first?.amount && rest.length > 0) return entry([from, ...rest])
     const known = rest.find((p) => p.to === "transit")
     return entry([from, { ...(known ?? { to: "transit" }), amount: Money.negate(signed) }])
   }

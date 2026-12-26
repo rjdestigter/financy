@@ -13,7 +13,7 @@ export interface AccountGroup {
   readonly accounts: ReadonlyArray<{ readonly account: Account; readonly balance: Cents }>
 }
 
-const groups: ReadonlyArray<{ name: string; owed: boolean; kinds: ReadonlyArray<AccountKind> }> = [
+export const kindGroups: ReadonlyArray<{ name: string; owed: boolean; kinds: ReadonlyArray<AccountKind> }> = [
   { name: "Cash", owed: false, kinds: ["chequing", "savings", "cash"] },
   { name: "Investments", owed: false, kinds: ["investment"] },
   { name: "Home & assets", owed: false, kinds: ["asset"] },
@@ -32,7 +32,7 @@ const balancesToday = (h: Household, today: Day): ReadonlyMap<AccountId, Cents> 
 
 export const accountGroups = (h: Household, today: Day): ReadonlyArray<AccountGroup> => {
   const balances = balancesToday(h, today)
-  return groups.flatMap(({ kinds, name, owed }) => {
+  return kindGroups.flatMap(({ kinds, name, owed }) => {
     const accounts = h.ledger.accounts
       .filter((a) => kinds.includes(a.kind))
       .map((account) => ({ account, balance: balances.get(account.id) ?? Money.zero }))

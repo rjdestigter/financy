@@ -79,6 +79,24 @@ export const balancesOn = (ledger: Ledger, day: Day): ReadonlyMap<AccountId, Cen
   return totals
 }
 
+/**
+ * Each account's balance at the end of every day from one to another. Undefined before its first line, when nobody knows
+ * what it had.
+ */
+export const balancesEachDay = (ledger: Ledger, from: Day, through: Day): ReadonlyMap<AccountId, ReadonlyArray<Cents | undefined>> => {
+  const moved = Map.groupBy(ledger.entries.flatMap(movements), (m) => m.account)
+  return new Map(ledger.accounts.map(({ id }) => {
+    const mine = moved.get(id) ?? [], byDay = Map.groupBy(mine, (m) => m.day)
+    const first = mine.reduce((so, m) => Math.min(so, m.day), Infinity)
+    let balance = Money.sum(mine.filter((m) => m.day < from).map((m) => m.amount))
+    return [id, Array.from({ length: Math.max(0, through - from + 1) }, (_, i) => {
+      const day = Days.addDays(from, i)
+      balance = Money.sum([balance, ...(byDay.get(day) ?? []).map((m) => m.amount)])
+      return day < first ? undefined : balance
+    })] as const
+  }))
+}
+
 /** How long before a known balance something typed in later can still count: a statement can lag a few days. */
 export const typedInWindow = 7
 
@@ -271,7 +289,7 @@ const decideSetKnownBalance = (
     // What made up a later difference was measured from the balance this one replaces.
     { kind: "adjustmentsDropped", account, after: known.day },
     ...(opening && opening.day > known.day
-      ? [{ kind: "openingRestated", opening: { ...opening, day: known.day } } as const]
+      ? [{ kind: "openingRestated", opening: { ...opening, workedBackFrom: opening.workedBackFrom ?? { day: opening.day }, day: known.day } } as const]
       : [])
   ]
   const after = settled.reduce(evolve, ledger)

@@ -4,6 +4,7 @@ import {
   type AccountPosting, type Category, type CategoryRole, findAccount, isDebt, type Ledger, type Posting, type RecordedEntry,
   type RowPart, type Settles
 } from "../ledger/index.ts"
+import type { MortgageSplit } from "../mortgage/index.ts"
 import type { ForecastItem } from "./item.ts"
 import { withTax } from "./money-out.ts"
 
@@ -62,20 +63,15 @@ export interface EntryIds {
 
 const inRole = (categories: ReadonlyArray<Category>, role: CategoryRole) => categories.find((c) => c.role === role)?.id
 
-/** What a mortgage payment was made of, on the row that left. */
-const mortgageParts = (
-  { split }: ForecastItem, categories: ReadonlyArray<Category>, ids: EntryIds
-): ReadonlyArray<RowPart> => {
-  const part = (name: string, role: CategoryRole, amount: Cents, id: LineId): ReadonlyArray<RowPart> => {
-    const category = inRole(categories, role)
-    return amount === 0 ? [] : [{ amount: Money.negate(amount), line: { id, name }, ...(category === undefined ? {} : { category }) }]
-  }
-  return split === undefined ? [] : [
-    ...part("Interest", "mortgageInterest", split.interest, ids.interest),
-    ...part("Principal", "mortgagePrincipal", split.principal, ids.principal),
-    ...part("Property tax", "propertyTax", split.tax, ids.tax)
-  ]
-}
+const mortgageParts = [
+  { name: "Interest", of: "interest", role: "mortgageInterest" }, { name: "Principal", of: "principal", role: "mortgagePrincipal" },
+  { name: "Property tax", of: "tax", role: "propertyTax" }
+] as const satisfies ReadonlyArray<{ name: string; of: keyof MortgageSplit; role: CategoryRole }>
+
+/** What a mortgage payment is made of, signed as the row that leaves. Nothing for any other payment. */
+export const madeOf = ({ split }: ForecastItem, categories: ReadonlyArray<Category>) =>
+  split === undefined ? [] : mortgageParts.flatMap(({ name, of, role }) =>
+    split[of] === 0 ? [] : [{ name, of, amount: Money.negate(split[of]), category: inRole(categories, role) }])
 
 /** The entry for a payment that went through, both sides of it, with the tax a bank kept back. */
 export const entryFor = (
@@ -89,7 +85,8 @@ export const entryFor = (
   const signed = item.amount > 0 ? amount : Money.negate(amount)
   const settles = settledBy(item, mortgagePayment)
   // What it's made of was worked out for the whole of it.
-  const made = amount === Math.abs(item.amount) ? mortgageParts(item, categories, ids) : []
+  const made = amount === Math.abs(item.amount) ? madeOf(item, categories).map(({ amount, category, name, of }): RowPart => (
+    { amount, line: { id: ids[of], name }, ...(category === undefined ? {} : { category }) })) : []
   const incomeTax = inRole(categories, "incomeTax")
   // More left than the payment when the bank kept tax from it.
   const parts = made.length === 0 || held === 0

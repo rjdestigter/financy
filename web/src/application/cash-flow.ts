@@ -4,6 +4,7 @@ import {
   type Account, type Category, categoryPath, findAccount, isCash, isImported, lineage, type RateScenario, register, type RegisterRow, type RowPart, statement
 } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Cents, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
+import { colourKey } from "./colour.ts"
 import { type Choices, choicesFor } from "./dealing.ts"
 import { notCounted, outlook } from "./household-forecast.ts"
 
@@ -168,10 +169,7 @@ const joined = (...words: ReadonlyArray<string | undefined>): string => words.fi
 /** The words and the colour a household gives a row. */
 const describing = (h: Household) => {
   const path = categoryPath(h.ledger.categories), up = lineage(h.ledger.categories)
-  const colour = (category: CategoryId | undefined, isMove: boolean): string | undefined => {
-    const top = category === undefined ? undefined : up(category).at(-1)
-    return top?.kind === "top" ? top.colorKey : isMove ? undefined : ""
-  }
+  const colour = colourKey(h.ledger.categories)
   /** "Split 3 ways: Groceries, Household" */
   const split = (parts: ReadonlyArray<RowPart>): string => {
     const names = [...new Set(parts.map((p) => (p.category === undefined ? "No category" : up(p.category)[0]?.name ?? "No category")))]
@@ -251,7 +249,7 @@ const pastOf = (h: Household, { account: id, filter, from, showsTransfers }: Cas
 
 // ── What's ahead ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const lateWords = (i: ForecastItem): string | undefined =>
+export const lateWords = (i: ForecastItem): string | undefined =>
   i.isLate ? `Expected ${Days.shortDate(i.lateSince ?? i.moved?.to ?? i.nominal)}, not in your statements yet` : undefined
 
 const aheadOf = (h: Household, f: Forecast, account: Account, { showsTransfers, through }: CashFlowChoices, today: Day): ReadonlyArray<AheadRow> => {

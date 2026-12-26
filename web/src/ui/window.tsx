@@ -2,9 +2,11 @@ import { useMemo, useRef, useState } from "react"
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components"
 import { accountGroups } from "../application/account-view.ts"
 import { mainAccount, overview } from "../application/overview.ts"
+import type { Span } from "../application/period.ts"
 import { canUndo, isSaving } from "../application/session.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { type AccountId, Days } from "../shared-kernel/index.ts"
+import { type AccountId, type Day, Days } from "../shared-kernel/index.ts"
+import { CalendarScreen } from "./calendar.tsx"
 import { CashFlowScreen } from "./cash-flow.tsx"
 import { Check, Close, More, Warning } from "./icons.tsx"
 import { download, KeptCopies } from "./kept-copies.tsx"
@@ -94,6 +96,7 @@ export const Window = ({ household, session, state }: {
   const today = useServices().today()
   const [screen, setScreen] = useState<Screen>("overview")
   const [picked, setPicked] = useState<AccountId | "all">()
+  const [looking, setLooking] = useState<{ readonly day: Day; readonly span: Span }>({ day: today, span: "day" })
   const [updating, setUpdating] = useState(false)
   // A balance half typed was for the household that was here. It isn't carried over to another one.
   if (updating && !state.matches("ready")) setUpdating(false)
@@ -105,6 +108,10 @@ export const Window = ({ household, session, state }: {
   const openAccount = (id: AccountId) => {
     setPicked(id)
     setScreen("cashFlow")
+  }
+  const openDay = (day: Day, span: Span = "day") => {
+    setLooking({ day, span })
+    setScreen("calendar")
   }
   const isElsewhere = screen === "cashFlow" && picked !== "all" && selected !== main
 
@@ -126,13 +133,20 @@ export const Window = ({ household, session, state }: {
         <div className="page">
           {screen === "overview"
             ? over
-              ? <OverviewScreen view={over} household={household} session={session} today={today} onOpenAccount={openAccount} />
+              ? <OverviewScreen view={over} household={household} session={session} today={today} onOpenAccount={openAccount} onOpenDay={openDay} />
               : <NoChequing />
+            : screen === "calendar"
+            ? (
+              <CalendarScreen
+                {...looking} household={household} session={session} today={today} onLook={(day, span = looking.span) => setLooking({ day, span })}
+                onOpenAccount={openAccount}
+              />
+            )
             : shown
             ? (
               <CashFlowScreen
                 account={picked === "all" ? undefined : selected} household={household} session={session} today={today}
-                onPickAccount={(id) => setPicked(id ?? "all")} onUpdateBalance={() => setUpdating(true)}
+                onPickAccount={(id) => setPicked(id ?? "all")} onUpdateBalance={() => setUpdating(true)} onOpenDay={openDay}
               />
             )
             : (

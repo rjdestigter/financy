@@ -42,7 +42,8 @@ const Tooltip = ({ at, isPast, items, width, x }: {
   </div>
 )
 
-const Chart = ({ alert, days, line, today, width }: {
+const Chart = ({ alert, days, line, onOpenDay, today, width }: {
+  readonly onOpenDay: (day: Day) => void
   readonly line: BalanceLine; readonly alert: Cents | undefined; readonly today: Day; readonly days: number; readonly width: number
 }) => {
   const [over, setOver] = useState<Day>()
@@ -67,7 +68,7 @@ const Chart = ({ alert, days, line, today, width }: {
       <svg
         width={width} height={height} role="img"
         aria-label={low ? `Balance chart. Lowest ${whole(low.balance)} on ${Days.mediumDate(low.day)}` : "Balance chart"}
-        onPointerMove={follow} onPointerLeave={() => setOver(undefined)}
+        onPointerMove={follow} onPointerLeave={() => setOver(undefined)} onClick={() => over !== undefined && onOpenDay(over)}
       >
         <defs>
           <linearGradient id="ahead" x1="0" x2="0" y1="0" y2="1">
@@ -117,7 +118,8 @@ const Chart = ({ alert, days, line, today, width }: {
   )
 }
 
-export const BalanceChart = ({ account, household, today }: {
+export const BalanceChart = ({ account, household, onOpenDay, today }: {
+  readonly onOpenDay: (day: Day) => void
   readonly household: Household; readonly account: Account; readonly today: Day
 }) => {
   const [days, setDays] = useState<number>(ranges[0].days)
@@ -138,7 +140,7 @@ export const BalanceChart = ({ account, household, today }: {
         </ToggleButtonGroup>
       </div>
       <div ref={box} className="chart-box">
-        {width > 0 && line.ahead.length > 0 && <Chart line={line} alert={account.lowBalanceAlert} today={today} days={days} width={width} />}
+        {width > 0 && line.ahead.length > 0 && <Chart line={line} alert={account.lowBalanceAlert} today={today} days={days} width={width} onOpenDay={onOpenDay} />}
       </div>
     </section>
   )
