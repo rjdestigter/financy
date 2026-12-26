@@ -8,7 +8,7 @@ import {
 } from "../src/application/review.ts"
 import { changeTransaction, openTransaction } from "../src/application/transactions.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
-import { type PayeeRule, textsTyped } from "../src/contexts/importing/index.ts"
+import { type PayeeRule, textsShown, textsTyped } from "../src/contexts/importing/index.ts"
 import { type Account, balancesOn, register, type RegisterRow, type ReviewChoice, unsound } from "../src/contexts/ledger/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
 import { type CategoryId, Days, type Moment, type PartId, type RowId } from "../src/shared-kernel/index.ts"
@@ -172,7 +172,29 @@ describe("rules", () => {
     expect(whyNot(changeRule(added, { ...empty!, contains: ["superstore", "ab"] }))).toBe("“ab” would fit payees you didn't mean. Use 3 letters or more.")
     const old = home(chequing(), [rule("bp")]), [short] = old.importing.payeeRules
     expect(rulesIn(does(old, changeRule(old, { ...short!, categoryID: groceries })).h)).toEqual([["bp", false, groceries, undefined]])
-    expect([textsTyped(" superstore, no frills,, ", false), textsTyped("SMITH, JONES", true)]).toEqual([["superstore", "no frills"], ["SMITH, JONES"]])
+  })
+  it("words are typed with a comma after each, and one with a comma of its own keeps it", () => {
+    const some = rule("a"), whole = rule("a", { whole: true })
+    expect([textsTyped(" superstore, no frills,, ", some), textsTyped("SMITH, JONES", whole)]).toEqual([["superstore", "no frills"], ["SMITH, JONES"]])
+    const card = { contains: ["payment, thank you", "payment - thank you", "\"quoted\" one"] }
+    expect(textsShown(card)).toBe("\"payment, thank you\", payment - thank you, \"\"\"quoted\"\" one\"")
+    expect(textsTyped(textsShown(card), card)).toEqual(card.contains)
+    expect(textsTyped(`${textsShown(card)}, bill paid`, card)).toEqual([...card.contains, "bill paid"])
+    for (const { contains, ...r } of demo().importing.payeeRules) expect(textsTyped(textsShown({ contains, ...r }), { contains, ...r })).toEqual(contains)
+  })
+  it("one for all like a renamed payee goes by what the bank calls it, however that's spaced, and leaves it its name", () => {
+    const naming = rule("sq *corner", { renameTo: "Corner Café" }), h = bring(home(chequing(), [naming]), ["2026-12-05", "SQ  *CORNER 0042", -5], ["2026-12-04", "SQ *CORNER 0042", -4])
+    const { h: now, says } = does(h, fileAllLike(h, called(h, "Corner Café"), { categoryID: coffee, isTransfer: false }, fresh))
+    expect([says, waiting(now)]).toEqual(["Filed 2 transactions containing “sq *corner”. Future imports follow the same rule; you can change it under Rules.", []])
+    const next = bring(now, ["2026-12-06", "SQ   *CORNER 0042", -7])
+    expect(register(next.ledger).filter((r) => r.day === d("2026-12-06")).map((r) => [r.payee, r.category])).toEqual([["Corner Café", coffee]])
+  })
+  it("apply again to one that was renamed, by what the bank calls it or by its name", () => {
+    const naming = rule("sq *corner", { renameTo: "Corner Café" }), h = bring(home(chequing(), [naming]), ["2026-12-05", "SQ *CORNER 0042", -5])
+    for (const words of ["*corner 00", "corner café"]) {
+      const ruled = { ...h, importing: { ...h.importing, payeeRules: [naming, rule(words, { categoryID: coffee })] } }
+      expect(called(does(ruled, reapplyRules(ruled)).h, "Corner Café").category, words).toBe(coffee)
+    }
   })
 })
 
