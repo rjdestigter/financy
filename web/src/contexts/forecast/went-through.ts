@@ -6,7 +6,7 @@ import {
 } from "../ledger/index.ts"
 import type { MortgageSplit } from "../mortgage/index.ts"
 import type { ForecastItem } from "./item.ts"
-import { withTax } from "./money-out.ts"
+import { keepsTax, withTax } from "./money-out.ts"
 
 /*
  * What an expected payment is once it went through: the entry that stands for it, so that nothing expected changes but
@@ -139,6 +139,12 @@ export const entryFor = (
   }
 }
 
+/** What a bank keeps for tax when this much is to be left after it. Undefined where no bank keeps any. */
+export const taxKept = (ledger: Ledger, { account, to: toId }: Pick<ForecastItem, "account" | "to">, amount: Cents): Cents | undefined => {
+  const from = findAccount(ledger, account), to = toId === undefined ? undefined : findAccount(ledger, toId)
+  return from && keepsTax(from, to) ? withTax(amount, from, to).held : undefined
+}
+
 /** Tax kept from a withdrawal: the forecast's own figure, or what the bank would keep from another amount. */
 export const heldFrom = (ledger: Ledger, item: ForecastItem, items: ReadonlyArray<ForecastItem>, amount: Cents): Cents => {
   if (item.amount > 0) return Money.zero
@@ -146,6 +152,5 @@ export const heldFrom = (ledger: Ledger, item: ForecastItem, items: ReadonlyArra
     const held = items.find((i) => i.source.kind === "taxHeldBack" && i.source.from === item.id)
     return held ? Money.negate(held.amount) : Money.zero
   }
-  const from = findAccount(ledger, item.account), to = item.to === undefined ? undefined : findAccount(ledger, item.to)
-  return from ? withTax(amount, from, to).held : Money.zero
+  return taxKept(ledger, item, amount) ?? Money.zero
 }
