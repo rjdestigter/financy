@@ -1,7 +1,7 @@
 import { type AccountId, type Cents, type Day, Days, type RowId, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { BusinessCalendar } from "../calendar/index.ts"
 import type { RegisterRow } from "../ledger/index.ts"
-import { isIn, isNearAmount, occurrences, type Schedule } from "../scheduling/index.ts"
+import { isIn, isNearAmount, itemOccurrences, type Schedule, type ScheduledItem } from "../scheduling/index.ts"
 import { answered } from "./fitting.ts"
 
 /** An item that's scheduled already, as far as its payments can be told by it. */
@@ -11,6 +11,8 @@ export interface Speaker {
   readonly isIncome: boolean
   readonly matchText: ReadonlyArray<string>
   readonly schedule: Schedule
+  /** Payments that were given another day. */
+  readonly moved: ScheduledItem["moved"] | undefined
   /** About what it comes to on a date, or undefined when any amount could be it. */
   readonly amountOn: (nominal: Day) => { readonly amount: Cents; readonly isRough: boolean } | undefined
 }
@@ -37,10 +39,10 @@ export const spokenFor = (
   const taken = new Set<RowId>()
   if (open.length === 0) return taken
   const first = open.map((r) => r.day).reduce(Days.earliest), last = open.map((r) => r.day).reduce(Days.latest)
-  for (const { account, amountOn, isIncome, item, matchText, schedule } of speakers) {
+  for (const { account, amountOn, isIncome, item, matchText, moved, schedule } of speakers) {
     const mine = open.filter((r) => r.account === account && r.amount > 0 === isIncome && !taken.has(r.row) && isIn(`${r.payee} ${r.memo}`, matchText))
     if (mine.length === 0) continue
-    const expected = occurrences(since(schedule, first), Days.addDays(first, -tiedWithin), Days.addDays(last, tiedWithin), calendar).filter((o) => o.turn > settled(item, o.nominal))
+    const expected = itemOccurrences({ schedule: since(schedule, first), ...(moved ? { moved } : {}) }, Days.addDays(first, -tiedWithin), Days.addDays(last, tiedWithin), calendar).filter((o) => o.turn > settled(item, o.nominal))
     const answers = answered(mine.map((r) => r.day), expected, tiedWithin, (i, o) => {
       const asked = amountOn(o.nominal)
       return !asked || isNearAmount(mine[i]!.amount, asked.amount, asked.isRough)
