@@ -133,6 +133,7 @@ describe("on another day", () => {
     const back = moveThisOne(there, find(there, "2026-12-07", "Hydro"), d("2026-12-15"), today)
     expect(Result.getOrThrow(back).says).toBe("Put Hydro back on Dec 15, 2026.")
     expect(after(there, back)).toEqual(h)
+    expect(why(moveThisOne(h, hydro, hydro.day, today))).toBe("Hydro is on that day already.")
     // Skipping a moved payment drops the move.
     const skipped = after(there, skipThisOne(there, find(there, "2026-12-07", "Hydro"), today))
     expect(skipped.scheduling.items[0]!.moved).toBeUndefined()

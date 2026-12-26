@@ -161,6 +161,7 @@ export const moveThisOne = (h: Household, shown: ForecastItem, to: Day, today: D
   if (!item) return goneSince()
   const can = movable(h, item, today)
   if (!can) return refuse("Only a bill, payment or set transfer can be moved: a pay, a transfer worked out on its day and a spending estimate can't.")
+  if (to === item.day && !item.isLate) return refuse(`${item.name} is on that day already.`)
   const says = movedWords(item, can.planned, to)
   if (item.source.kind === "cardPayment" && item.slot) {
     const why = whyNotOn(item.slot, to, today)
