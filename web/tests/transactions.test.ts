@@ -7,7 +7,7 @@ import { change, type Household } from "../src/contexts/household/index.ts"
 import { type Account, accountPostings, balanceOn, type RecordedEntry, tell, type TypedIn, unsound } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
-import { type CategoryId, Days, type EntryId, type LineId, type Moment, type RowId } from "../src/shared-kernel/index.ts"
+import { type CategoryId, Days, type EntryId, type LineId, type Moment, type ReceiptId, type RowId } from "../src/shared-kernel/index.ts"
 import { $, account, bill, d, ledger, monthly, row, transfer } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 
@@ -128,6 +128,16 @@ describe("changing one", () => {
     const now = after(h, changeTransaction(h, was, { ...was.typed, to: b.id }, today, fresh()))
     expect([balances(h, a, b), balances(now, a, b)]).toEqual([[$(3500), $(100)], [$(3500), $(-400)]])
     expect(last(now).payee).toBe("Transfer from Savings")
+  })
+  it("a receipt moves along to another account, and stays with its own side of a transfer turned round", () => {
+    const a = chequing(), b = savings(), receipts = (x: Household) => accountPostings(last(x)).map((p) => [p.account, p.receipt])
+    const side = (of: Account, amount: number, n: number) =>
+      ({ to: "account" as const, account: of.id, amount: $(amount), row: uid(n) as RowId, recordedAt: 5 as Moment, receipt: uid(n + 10) as ReceiptId })
+    const base = { kind: "recorded" as const, id: uid(1) as EntryId, day: d("2026-12-08"), payee: "It", memo: "" }
+    const bought = home([a, b], [], [{ ...base, isMove: false, postings: [side(a, -30, 3), { to: "category", category: food, amount: $(30) }] }])
+    expect(receipts(after(bought, changeTransaction(bought, opened(bought), { ...opened(bought).typed, account: b.id }, today, fresh())))).toEqual([[b.id, uid(13)]])
+    const moved = home([a, b], [], [{ ...base, isMove: true, postings: [side(a, -30, 3), side(b, 30, 4)] }]), was = opened(moved)
+    expect(receipts(after(moved, changeTransaction(moved, was, { ...was.typed, account: b.id, to: a.id }, today, fresh())))).toEqual([[b.id, uid(14)], [a.id, uid(13)]])
   })
   it("nothing is typed in for a mortgage, but what's there can be changed", () => {
     const a = chequing(), owed = account("Mortgage", -900, "2026-12-06", { kind: "mortgage" })

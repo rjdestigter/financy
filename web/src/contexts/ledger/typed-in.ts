@@ -143,7 +143,8 @@ export const entryTyped = (ledger: Ledger, given: TypedIn, ids: TypedIds, was?: 
   const first = before.find((p) => p.account === old?.account)
   const left: AccountPosting = {
     ...side(account, signed, ids.left),
-    ...(first?.receipt === undefined ? {} : { receipt: first.receipt }), ...(was?.settles ? { settles: was.settles } : {})
+    // It moves along to an account that had no side of its own.
+    ...(first?.receipt === undefined || before.some((p) => p.account === account) ? {} : { receipt: first.receipt }), ...(was?.settles ? { settles: was.settles } : {})
   }
   const isSameAmount = old?.kind === kind && old.amount === amount
 
