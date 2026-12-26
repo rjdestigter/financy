@@ -5,7 +5,7 @@ import {
 } from "react-aria-components"
 import { Result } from "effect"
 import {
-  comesFromBills, deleteScheduled, editScheduled, firstAccount, jobOf, newItem, rescheduled, runsWords, scheduledDetails, scheduledList, type ScheduledRow
+  comesFromBills, deleteScheduled, editScheduled, firstAccount, isOfMortgage, jobOf, newItem, rescheduled, runsWords, scheduledDetails, scheduledList, type ScheduledRow
 } from "../application/scheduled.ts"
 import { mainAccount } from "../application/overview.ts"
 import { findAccount } from "../contexts/ledger/index.ts"
@@ -179,7 +179,7 @@ const Editor = ({ focusName, household, item, onDelete, onSend, today }: {
   readonly focusName: boolean
 }) => {
   const { dates, lockedIn, matched, next } = useMemo(() => scheduledDetails(household, item, today), [household, item, today])
-  const box = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null), isMortgages = isOfMortgage(household, item)
   useEffect(() => { if (focusName) box.current?.querySelector("input")?.select() }, [focusName])
   const edit = (e: Edit) => onSend(editScheduled(household, item.id, e, today))
   const name = (id: Parameters<typeof findAccount>[1]) => findAccount(household.ledger, id)?.name ?? "an account"
@@ -190,7 +190,7 @@ const Editor = ({ focusName, household, item, onDelete, onSend, today }: {
           <TextInPlace label="Name" hidesLabel className="hero-input" value={item.name} onSave={(to) => edit({ name: to })} />
           <TextInPlace label="Description" hidesLabel className="quiet-input" placeholder="Add a description" value={item.detail} onSave={(detail) => edit({ detail })} />
         </div>
-        <Switch className="switch" isSelected={item.isActive} onChange={(isActive) => edit({ isActive })}><span className="track" aria-hidden="true" />Active</Switch>
+        {!isMortgages && <Switch className="switch" isSelected={item.isActive} onChange={(isActive) => edit({ isActive })}><span className="track" aria-hidden="true" />Active</Switch>}
         <MenuTrigger>
           <Button className="button icon plain" aria-label={`More for ${item.name}`}><More /></Button>
           <Popover placement="bottom end" className="popover"><Menu><MenuItem onAction={onDelete}>Delete…</MenuItem></Menu></Popover>
@@ -201,23 +201,29 @@ const Editor = ({ focusName, household, item, onDelete, onSend, today }: {
           Next: <span className="now">{Days.shortDate(next.day)}, {Money.formatMoney(next.amount, { sign: true })}</span> {next.amount > 0 ? "into" : "from"} {name(next.account)}
         </p>
       )}
-      <WhatItIs household={household} item={item} edit={edit} />
-      <HowMuch household={household} item={item} edit={edit} today={today} lockedIn={lockedIn} matched={matched} />
-      <section aria-labelledby="when">
-        <h2 id="when">When</h2>
-        <ScheduleEditor schedule={item.schedule} dates={dates} onSave={(s) => onSend(rescheduled(household, item.id, s, today))} />
-      </section>
+      {isMortgages
+        ? <p className="mute note">This stands for a payment of your mortgage, so its amount, its dates and its account are the mortgage's own. They can't be changed here.</p>
+        : (
+          <>
+            <WhatItIs household={household} item={item} edit={edit} />
+            <HowMuch household={household} item={item} edit={edit} today={today} lockedIn={lockedIn} matched={matched} />
+            <section aria-labelledby="when">
+              <h2 id="when">When</h2>
+              <ScheduleEditor schedule={item.schedule} dates={dates} onSave={(s) => onSend(rescheduled(household, item.id, s, today))} />
+            </section>
+          </>
+        )}
       <section aria-labelledby="matching">
         <h2 id="matching">Matching your statements</h2>
-        <p className="subtitle">Imported transactions that contain these words are matched to this item, so they aren't counted twice.</p>
+        <p className="subtitle">{isMortgages ? "Imported transactions are matched by the mortgage's own words." : "Imported transactions that contain these words are matched to this item, so they aren't counted twice."}</p>
         <div className="fields one">
-          <TextInPlace
+          {!isMortgages && <TextInPlace
             label="Description contains" hint="Separate several with commas. Capitals don't matter." placeholder="e.g. enmax" value={item.matchText.join(", ")}
             onSave={(typed) => {
               const matchText = typed.split(",").map((w) => w.trim().toLowerCase()).filter((w) => w)
               return matchText.join() === item.matchText.join() ? undefined : edit({ matchText })
             }}
-          />
+          />}
           <TextInPlace label="Note" isLong placeholder="Anything worth remembering" value={item.note} onSave={(note) => edit({ note })} />
         </div>
         {matched.length > 0 && (
@@ -305,7 +311,10 @@ export const ScheduledScreen = ({ household, onPick, picked, session, today }: S
   const { fresh } = useServices()
   const list = useMemo(() => scheduledList(household, today), [household, today])
   const inOrder = list.groups.flatMap((g) => g.rows.map((r) => r.item))
-  const chosen = inOrder.filter((i) => picked.includes(i.id)), shown = chosen.length > 0 ? chosen : inOrder.slice(0, 1)
+  const chosen = inOrder.filter((i) => picked.includes(i.id)), [first, setFirst] = useState<ScheduledItemId>()
+  // The one that opened by itself stays open when a change puts another at the top.
+  const byItself = inOrder.find((i) => i.id === first) ?? inOrder[0], shown = chosen.length > 0 ? chosen : byItself ? [byItself] : []
+  if (byItself?.id !== first) setFirst(byItself?.id)
   const [added, setAdded] = useState<ScheduledItemId>()
   const [asking, setAsking] = useSheet<ReadonlyArray<ScheduledItem>>(session)
   const [selectionMode] = useState(() => (canPickSeveral() ? "multiple" as const : "single" as const))
