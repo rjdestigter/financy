@@ -125,6 +125,7 @@ const itemFor = (o: ItemOccurrence, { key, ...said }: Expected, on: Pick<Forecas
   isEstimate: said.isEstimate ?? false,
   isTransfer: said.isTransfer ?? false,
   movedReason: o.movedReason,
+  lateSince: on.isLate ? o.actual : undefined,
   moved: o.planned === undefined ? undefined : { planned: o.planned, to: o.actual }
 })
 
@@ -158,7 +159,9 @@ const departure = (
  */
 const arrival = (c: ScheduledContext, o: ItemOccurrence, e: Expected): Outcome | undefined => {
   const sender = c.accounts.get(e.account), receiver = e.to === undefined ? undefined : c.accounts.get(e.to)
-  if (!sender || !receiver || receiver.kind === "mortgage" || e.isEstimate) return undefined
+  if (!sender || !receiver || receiver.kind === "mortgage") return undefined
+  // An estimate only left if a row says so.
+  if (e.isEstimate && !c.settled.isMatched(e.key, o)) return undefined
   const left = departure(c, o, e, sender, receiver)
   if (!left || balanceCounts(receiver, left.day)) return undefined
   // What left is known, so it was there: only the tax a bank keeps from it doesn't arrive.
@@ -166,7 +169,7 @@ const arrival = (c: ScheduledContext, o: ItemOccurrence, e: Expected): Outcome |
   if (arrives === 0) return undefined
   return {
     to: "items",
-    item: itemFor(o, { ...e, amount: Money.negate(arrives) }, { day: Days.latest(left.day, c.today), isLate: false, hasLeft: true }),
+    item: itemFor(o, { ...e, amount: Money.negate(arrives), isEstimate: false }, { day: Days.latest(left.day, c.today), isLate: false, hasLeft: true }),
     arrives: { account: receiver.id, amount: arrives, day: left.day }
   }
 }

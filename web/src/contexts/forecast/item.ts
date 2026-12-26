@@ -46,6 +46,8 @@ export interface ForecastItem {
   readonly isEstimate: boolean
   readonly isTransfer: boolean
   readonly isLate: boolean
+  /** The day a late one should have gone, off weekends and holidays. A late card payment's is its nominal date. */
+  readonly lateSince?: Day | undefined
   /** The balance of the account it leaves has it already, so all that's to come is its arrival in the other. */
   readonly hasLeft?: boolean | undefined
   /** Why it isn't on its nominal date. */

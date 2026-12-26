@@ -157,11 +157,19 @@ const mortgageDaily = (m: Mortgage, { rows }: PayoffSchedule, days: ReadonlyArra
 
 const settledIn = (input: ForecastInput): Settlements => settlements(settledCount(input.ledger), input.items)
 
+/** The mortgage's payments are worked out from its terms, so an item that stands for one isn't counted beside it. */
+const besideMortgage = ({ items, mortgage }: ForecastInput): ReadonlyArray<ScheduledItem> => {
+  const ofMortgage = new Set([mortgage?.paymentRuleID, ...(mortgage?.extras ?? []).map((e) => e.id)])
+  return items.filter((i) => !ofMortgage.has(i.id))
+}
+
 /** The household's money from today through a day. The same input always gives the same forecast. */
-export const forecast = (input: ForecastInput): Forecast => {
+export const forecast = (all: ForecastInput): Forecast => {
+  const input = { ...all, items: besideMortgage(all) }
   const { calendar, items, ledger, mortgage, scenario, through, today } = input
   const accounts = new Map(ledger.accounts.map((a) => [a.id, a]))
-  const settled = settledIn(input)
+  // A skip of the mortgage's payment is kept with the item that stands for it.
+  const settled = settledIn(all)
   const context: ScheduledContext = { today, through, calendar, accounts, settled, rows: register(ledger) }
   const category = (role: CategoryRole) => ledger.categories.find((c) => c.role === role)?.id
 

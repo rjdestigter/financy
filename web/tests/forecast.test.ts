@@ -70,6 +70,10 @@ describe("what's scheduled", () => {
     const at = (today: string) => forecastOf({ today, through: "2026-12-31", accounts: [a], items: [internet] })
     expect(at("2026-12-18").items).toMatchObject([{ day: d("2026-12-18"), nominal: d("2026-12-15"), isLate: true }])
     expect(at("2026-12-21").items).toHaveLength(1)
+    // Due on a Saturday, it should have gone on the Friday.
+    const gym = bill("Gym", 60, monthly(12, { shift: "before" }), a)
+    expect(forecastOf({ today: "2026-12-12", through: "2026-12-31", accounts: [a], items: [gym] }).items)
+      .toMatchObject([{ isLate: true, nominal: d("2026-12-12"), lateSince: d("2026-12-11") }])
     expect(at("2026-12-22").items).toEqual([])
   })
   it("DM-58: late, estimated, skipped or already in the balance, by one order of tests", () => {
@@ -150,8 +154,9 @@ describe("what's scheduled", () => {
     const sent = row(from, -210, "2026-12-10", settling(item, "2026-12-10"))
     expect(at(sent)).toBe(1210)
     // Also when it left long after it was due, and when its own amount says nothing.
+    const guess = transfer("Guess", 200, on("2026-12-10"), from, to, { isEstimate: true })
     const late = transfer("Late", 200, on("2026-11-15"), from, to), open = transfer("Open", 0, on("2026-12-10"), from, to)
-    for (const [i, due] of [[late, "2026-11-15"], [open, "2026-12-10"]] as const) {
+    for (const [i, due] of [[late, "2026-11-15"], [open, "2026-12-10"], [guess, "2026-12-10"]] as const) {
       const f = forecastOf({
         today: "2026-12-11", through: "2026-12-31", accounts: [from, to], items: [i], entries: [row(from, -210, "2026-12-10", settling(i, due))]
       })
@@ -160,6 +165,15 @@ describe("what's scheduled", () => {
     expect(at(sent, row(to, 210, "2026-12-11"))).toBe(1210)
     expect(at(sent, row(to, 210, "2026-12-11", settling(item, "2026-12-10")))).toBe(1210)
     expect(at(row(from, -210, "2026-12-10", settling(item, "2026-12-10"), to))).toBe(1210)
+  })
+  it("a skip of the mortgage's payment, kept with the item that stands for it, holds", () => {
+    const h = demo(), today = d("2026-12-07"), m = h.mortgage!
+    const of = (f: Forecast) => f.items.find((i) => i.source.kind === "mortgagePayment")!
+    const { nominal } = of(householdForecast(h, today))
+    const item = { ...h.scheduling.items[0]!, id: m.paymentRuleID, skipped: [nominal] }
+    const f = householdForecast({ ...h, scheduling: { ...h.scheduling, items: [...h.scheduling.items.filter((i) => i.id !== item.id), item] } }, today)
+    expect(of(f).nominal).toBeGreaterThan(nominal)
+    expect(f.skipped.map((i) => [i.source.kind, i.nominal])).toContainEqual(["mortgagePayment", nominal])
   })
   it("PT-57: an extra that settles interest and leaves a little owed lowers the debt by its principal", () => {
     const h = demo(), today = d("2026-12-07"), m = h.mortgage!

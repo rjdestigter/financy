@@ -12,7 +12,7 @@ const relativeDay = (d: Day, today: Day): string =>
 
 /** The words under a payment ahead: what it is, whether it's late, and why it isn't on its date. */
 const saying = ({ item }: ComingUp): string =>
-  [item.detail, item.isLate ? `Expected ${Days.monthDay(item.moved?.to ?? item.nominal)}, not in your transactions yet` : "", item.movedReason]
+  [item.detail, item.isLate ? `Expected ${Days.monthDay(item.lateSince ?? item.moved?.to ?? item.nominal)}, not in your transactions yet` : "", item.movedReason]
     .filter((x) => x).join(" · ")
 
 const Coming = ({ ahead: { comingUp: all, notCounted, shortDays }, today }: { readonly ahead: Ahead; readonly today: Day }) => {
