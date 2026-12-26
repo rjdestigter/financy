@@ -102,7 +102,7 @@ const Details = ({ household, onEdit, onGone, onMerged, row: { history, item }, 
       <TextInPlace label="Unit" placeholder="each" hint="e.g. jug, kg, roll" value={item.unit ?? ""} onSave={(typed) => send(session, countItemIn(household, item.id, typed))} />
     </div>
     <WrittenAs household={household} session={session} item={item} />
-    <PriceChart bought={history.bought} name={item.name} say={(p) => priceWords(p, item.unit)} />
+    <PriceChart prices={history.prices} name={item.name} say={(p) => priceWords(p, item.unit)} />
     {history.all.length > 0 && (
       <ul className="purchases" aria-label={`Every time ${item.name} was bought`}>
         {history.all.toReversed().map((p) => (
