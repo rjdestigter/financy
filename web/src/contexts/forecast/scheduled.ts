@@ -65,11 +65,11 @@ const firstDay = (c: ScheduledContext): Day => c.from ?? Days.addDays(c.today, -
 
 /**
  * Where a payment is looked for from. One that left an account reaches the other on its day, however long ago that is,
- * unless the other's own balance is from later.
+ * unless the other's own balance is from later. It can have left some days after it was due.
  */
 const firstArrival = (c: ScheduledContext, to: AccountId | undefined): Day => {
   const receiver = to === undefined ? undefined : c.accounts.get(to)
-  return c.from === undefined && receiver ? Days.earliest(firstDay(c), Days.addDays(receiver.known.day, 1)) : firstDay(c)
+  return c.from === undefined && receiver ? Days.earliest(firstDay(c), Days.addDays(receiver.known.day, 1 - lateFor)) : firstDay(c)
 }
 
 interface Outcome {
@@ -125,22 +125,36 @@ const itemFor = (o: ItemOccurrence, { key, ...said }: Expected, on: Pick<Forecas
 })
 
 /**
- * The other side of a transfer that the balance of the account it left already has. It lands on its own day, or today when
- * that has gone by, unless the receiving account's balance has it too. A row there that shows it is looked for once all are known.
+ * What's known to have left for a transfer: the row that stands for it, or with none, what was scheduled when the
+ * account's balance is from then or later. Undefined when it hasn't left, or when the row's entry has where it went.
+ */
+const departure = (c: ScheduledContext, o: ItemOccurrence, e: Expected, sender: Account): Pick<Move, "amount" | "day"> | undefined => {
+  if (!c.settled.isMatched(e.key, o)) {
+    return !c.settled.isSkipped(e.key, o) && balanceCounts(sender, o.actual) ? { amount: Money.negate(e.amount), day: o.actual } : undefined
+  }
+  const row = c.rows
+    .filter((r) => r.account === sender.id && r.amount < 0 && r.posting.settles?.item === e.key && r.posting.settles.nominal === o.nominal)
+    .toSorted((a, b) => a.day - b.day)[o.turn - 1]
+  return !row || c.rows.some((r) => r.entry === row.entry && r.row !== row.row) ? undefined : { amount: Money.negate(row.amount), day: row.day }
+}
+
+/**
+ * The other side of a transfer that has left one account and that the other doesn't show. It lands on its own day, or
+ * today when that has gone by, unless the receiving account's balance has it too. A row there that shows it is looked for
+ * once all are known.
  */
 const arrival = (c: ScheduledContext, o: ItemOccurrence, e: Expected): Outcome | undefined => {
   const sender = c.accounts.get(e.account), receiver = e.to === undefined ? undefined : c.accounts.get(e.to)
   if (!sender || !receiver || receiver.kind === "mortgage" || e.isEstimate) return undefined
-  if (!balanceCounts(sender, o.actual) || balanceCounts(receiver, o.actual)) return undefined
-  if (c.settled.isMatched(e.key, o) || c.settled.isSkipped(e.key, o)) return undefined
+  const left = departure(c, o, e, sender)
+  if (!left || balanceCounts(receiver, left.day)) return undefined
   // What left is known, so it was there: only the tax a bank keeps from it doesn't arrive.
-  const left = Money.negate(e.amount)
-  const arrives = net(take(left, sender, receiver, left))
+  const arrives = net(take(left.amount, sender, receiver, left.amount))
   if (arrives === 0) return undefined
   return {
     to: "items",
-    item: itemFor(o, { ...e, amount: Money.negate(arrives) }, { day: Days.latest(o.actual, c.today), isLate: false, hasLeft: true }),
-    arrives: { account: receiver.id, amount: arrives, day: o.actual }
+    item: itemFor(o, { ...e, amount: Money.negate(arrives) }, { day: Days.latest(left.day, c.today), isLate: false, hasLeft: true }),
+    arrives: { account: receiver.id, amount: arrives, day: left.day }
   }
 }
 
@@ -219,8 +233,8 @@ const ofMortgage = (c: ScheduledContext, m: MortgageInForecast): ReadonlyArray<O
   const extra = terms.extras.filter((p) => p.enabled).flatMap((plan) =>
     occurrences(plan.schedule, from, c.through, c.calendar).map((o) => {
       const amount = extraPaid(plan, schedule, o)
-      // Only one that pays the mortgage off settles interest.
-      const row = o.actual === schedule.payoffDay ? extraRow(plan, schedule, o) : undefined
+      // One that covers all that's owed settles the interest first, even when a little of that is left.
+      const row = extraRow(plan, schedule, o)
       return amount === undefined ? undefined : outcome(c, o, {
         source: { kind: "mortgageExtra", plan: plan.id },
         key: plan.id,

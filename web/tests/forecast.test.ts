@@ -142,6 +142,26 @@ describe("what's scheduled", () => {
     expect(inSavings("2026-12-01", { entries: (to) => [row(to, 200, "2026-12-08")] })).toEqual([1400, 1600, 2800])
     expect(inSavings("2026-12-01", { entries: (to) => [row(to, 200, "2026-12-04"), row(to, 200, "2026-12-11")] })).toEqual([1400, 1600, 2800])
   })
+  it("#485: one matched to a row in the sender's account arrives too, until the other account shows it", () => {
+    const from = chequing("2026-12-11"), to = account("Savings", 1000, "2026-12-05", { kind: "savings" })
+    const item = transfer("To savings", 200, on("2026-12-10"), from, to)
+    const at = (...entries: ReadonlyArray<ReturnType<typeof row>>) =>
+      balance(forecastOf({ today: "2026-12-11", through: "2026-12-31", accounts: [from, to], items: [item], entries }), to, "2026-12-31")
+    const sent = row(from, -210, "2026-12-10", settling(item, "2026-12-10"))
+    expect(at(sent)).toBe(1210)
+    expect(at(sent, row(to, 210, "2026-12-11"))).toBe(1210)
+    expect(at(row(from, -210, "2026-12-10", settling(item, "2026-12-10"), to))).toBe(1210)
+  })
+  it("PT-57: an extra that settles interest and leaves a little owed lowers the debt by its principal", () => {
+    const h = demo(), today = d("2026-12-07"), m = h.mortgage!
+    const extra = { id: h.scheduling.items[0]!.id, name: "Last", amount: { kind: "fixed" as const, amount: $(229) }, schedule: on("2026-12-09"), enabled: true, matchText: [] }
+    const small = { ...m, balance: $(228.99), balanceDate: today, balanceInterest: { owed: 40, balance: $(228.99), day: today }, extras: [extra] }
+    const f = householdForecast({ ...h, mortgage: small }, today, { through: d("2026-12-10") })
+    const paid = itemsFor(f, m.accountID).filter((i) => i.item.source.kind === "mortgageExtra").map((i) => i.amount)
+    expect(paid.length).toBe(1)
+    expect(paid[0]).toBeLessThan($(229))
+    expect(balanceAt(f, m.accountID, d("2026-12-10"))).toBe(-$(228.99) + paid[0]!)
+  })
   it("#485: from an RRSP, what arrives is less the tax the bank keeps, and a row of that much is it", () => {
     const rrsp = account("RRSP", 40_000, "2026-12-11", { kind: "investment", registration: "rrsp" }), to = chequing("2026-12-05")
     const out = transfer("Out", 10_000, on("2026-12-10"), rrsp, to)

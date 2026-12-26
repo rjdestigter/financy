@@ -22,6 +22,7 @@ the golden file leaves those out. `tests/forecast.test.ts` checks each by exampl
 | | Here | Mac |
 |---|---|---|
 | #485 | A transfer that has left one account's balance arrives in the other | It's lost until the other's balance is updated |
+| | One matched to a row that shows only the account it left arrives too | It's lost the same way |
 | #502 | A card payment in a balance dated ahead of today reaches the card on its day | It never does |
 | #484 | A scheduled charge from after a card's statement closed goes on the next statement | It goes on the closed one |
 | | A card paid from another card is paid on through it | Only when it comes first in the list |
