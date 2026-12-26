@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test"
+import { expect, type Page, test } from "./support/test.ts"
 import { bareCard, bareChequing, halfAYear, purchasesPositive } from "../tests/support/setting-up.ts"
 import { cardOfx } from "../tests/support/statements.ts"
 
