@@ -112,11 +112,13 @@ export const addReceipt = (h: Household, receipt: Receipt, fileName: string, fre
   const isLetGo = held !== undefined && !stays, isIts = held?.posting.receipt === undefined || held.posting.receipt === s.id
   const so = isLetGo ? then(start(h), purchases({ kind: "keepReceipt", receipt: waiting }), ...(isIts ? [ledger({ kind: "unsplitRow", row: held.row, note: noteOf(had!.receipt) })] : [])) : start(h)
   const row = stays ? held : paymentOf(copy, known(so.h))
-  const done = link(read(so, s, row?.row, fresh)), what = `${fileName}: receipt from ${copy.store}, ${Money.formatMoney(totalOf(copy))} on ${Days.mediumDate(copy.date)}`
+  // Someone changed the amount since, so what this says doesn't add up to it any more: what's there now is theirs.
+  const isChanged = stays === true && held.amount !== Money.negate(totalOf(copy))
+  const done = isChanged ? then(so, purchases({ kind: "keepReceipt", receipt: s })) : link(read(so, s, row?.row, fresh)), what = `${fileName}: receipt from ${copy.store}, ${Money.formatMoney(totalOf(copy))} on ${Days.mediumDate(copy.date)}`
   const why = row ? undefined : whyWaiting(copy, payersOf(done.h))
   return {
     command: together(done.commands),
-    says: had ? `${what}, read before: updated.${isLetGo ? ` It was on ${dated(held)}, which its card isn't on, so its lines were taken off that.` : ""}${why === undefined ? "" : ` ${why}`}`
+    says: had ? `${what}, read before: updated.${isLetGo ? ` It was on ${dated(held)}, which its card isn't on, so its lines were taken off that.` : isChanged ? ` ${dated(held)} is ${Money.formatMoney(held.amount)} now, so its lines were left as they are.` : ""}${why === undefined ? "" : ` ${why}`}`
       : row ? `${what}, matched to ${dated(row)} and split into ${count(copy.lines.length, "line")}.`
       : `${what}. ${why ?? "It's waiting for the statement with that purchase."}`
   }
