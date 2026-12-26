@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rename, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "@effect/vitest"
@@ -202,5 +202,22 @@ describe("a folder on disk", () => {
     expect((await readdir(path)).toSorted()).toEqual(["a.json", "b.json"])
     await writeFile(join(path, "bad.json"), Uint8Array.of(0x7b, 0xff))
     await expect(folder.read("bad.json")).rejects.toThrow()
+  })
+  it("what couldn't be put back is kept, and said where, while the rest is put back", async () => {
+    const path = await mkdtemp(join(tmpdir(), "financy-"))
+    for (const name of ["a", "b", "c"]) await writeFile(join(path, name), `old ${name}`)
+    let moves = 0
+    // The third file can't be replaced, and then the first can't be put back.
+    const folder = nodeFolder(path, async (from, to) => {
+      if (++moves === 3) throw new Error("The disk went away")
+      if (moves > 3 && to === join(path, "a")) throw new Error("Still away")
+      await rename(from, to)
+    })
+    const failed: unknown = await folder.replace(["a", "b", "c"].map((name) => ({ name, text: `new ${name}` }))).catch((e: unknown) => e)
+    const scraps = (await readdir(path)).filter((n) => n.startsWith("."))
+    expect(scraps).toHaveLength(1)
+    expect(String(failed)).toContain(`The disk went away. What was there before is kept in ${join(path, scraps[0]!)}`)
+    expect(await readFile(join(path, scraps[0]!), "utf8")).toBe("old a")
+    expect(await Promise.all(["a", "b", "c"].map(folder.read))).toEqual(["new a", "old b", "old c"])
   })
 })
