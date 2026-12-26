@@ -1,12 +1,12 @@
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
-import { Button, Checkbox, Input, Menu, MenuItem, MenuTrigger, Popover, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components"
+import { Button, Checkbox, Input, Menu, MenuItem, MenuTrigger, Popover, Separator, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import {
   type AheadRow, type CashFlow, cashFlow, type CashFlowMonth, isFilterOn, noFilter, type PastFilter, type PastRow, type Totals
 } from "../application/cash-flow.ts"
 import { markAsDone } from "../application/dealing.ts"
-import { fileUnder, openTransaction } from "../application/transactions.ts"
+import { fileUnder } from "../application/transactions.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { takesTypedIn, type Told } from "../contexts/ledger/index.ts"
+import { takesTypedIn } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
 import { dotColour } from "./category-colour.ts"
 import { dealNow, RowMenu } from "./dealing.tsx"
@@ -14,8 +14,7 @@ import { Check, Chevron, More } from "./icons.tsx"
 import { MoneyText } from "./money.tsx"
 import { Picker } from "./picker.tsx"
 import { type Session, useServices } from "./services.ts"
-import { DeleteTransaction, TransactionSheet } from "./transaction-sheet.tsx"
-import { useSheet } from "./use-sheet.ts"
+import { useTransactions } from "./transaction-sheet.tsx"
 
 interface Dealing {
   readonly household: Household
@@ -26,6 +25,7 @@ interface Dealing {
 interface Asking {
   readonly onEdit: (row: RowId) => void
   readonly onDelete: (row: RowId) => void
+  readonly onOpenDay: (day: Day) => void
 }
 
 const whole = (c: Parameters<typeof Money.formatMoney>[0]) => Money.formatMoney(c, { decimals: false })
@@ -106,7 +106,7 @@ const ChooseCategory = ({ household, row, session }: Dealing & { readonly row: R
   </MenuTrigger>
 )
 
-const Past = ({ dealing, onDelete, onEdit, row }: Asking & { readonly row: PastRow; readonly dealing: Dealing }) => {
+const Past = ({ dealing, onDelete, onEdit, onOpenDay, row }: Asking & { readonly row: PastRow; readonly dealing: Dealing }) => {
   const [open, setOpen] = useState(false)
   const id = row.row, when = Days.shortDate(row.day)
   return (
@@ -130,6 +130,8 @@ const Past = ({ dealing, onDelete, onEdit, row }: Asking & { readonly row: PastR
               <Popover placement="bottom end" className="popover">
                 <Menu>
                   <MenuItem onAction={() => onEdit(id)}>{row.isImported ? "Edit description and category…" : "Edit…"}</MenuItem>
+                  <MenuItem onAction={() => onOpenDay(row.day)}>Show {when} in Calendar</MenuItem>
+                  <Separator className="separator" />
                   <MenuItem onAction={() => onDelete(id)}>Delete…</MenuItem>
                 </Menu>
               </Popover>
@@ -148,7 +150,7 @@ const Past = ({ dealing, onDelete, onEdit, row }: Asking & { readonly row: PastR
   )
 }
 
-const Expected = ({ dealing, row }: { readonly row: AheadRow; readonly dealing: Dealing }) => {
+const Expected = ({ dealing, onOpenDay, row }: Pick<Asking, "onOpenDay"> & { readonly row: AheadRow; readonly dealing: Dealing }) => {
   const { household, session, today } = dealing, { fresh } = useServices(), { mark } = row.choices
   return (
     <tr className={row.isSkipped ? "expected skipped" : "expected"}>
@@ -161,7 +163,7 @@ const Expected = ({ dealing, row }: { readonly row: AheadRow; readonly dealing: 
             <Check />
           </Button>
         )}
-        <RowMenu coming={row} {...dealing} />
+        <RowMenu coming={row} {...dealing} links={[{ name: `Show ${Days.shortDate(row.day)} in Calendar`, onOpen: () => onOpenDay(row.day) }]} />
       </Cells>
     </tr>
   )
@@ -192,24 +194,25 @@ const Month = ({ balance, dealing, isOpen, month, onToggle, showsAhead, ...askin
       {isOpen && month.past.map((r) => <Past key={r.key} row={r} dealing={dealing} {...asking} />)}
       {isNow && (
         <tr className="today">
-          <th colSpan={3} scope="row">Today · {Days.shortDate(dealing.today)}</th>
+          <th colSpan={3} scope="row"><Button className="open" onPress={() => asking.onOpenDay(dealing.today)}>Today · {Days.shortDate(dealing.today)}</Button></th>
           <td className="amount">{balance !== undefined && Money.formatMoney(balance)}</td><td />
         </tr>
       )}
       {isNow && toCome && <tr className="to-come"><td colSpan={5} className="detail">Still to come this month, not filtered: {inAndOut(toCome)}</td></tr>}
       {/* Two alike on one day have the same key. */}
-      {isOpen && month.ahead.map((r, i) => <Expected key={`${r.key}|${i}`} row={r} dealing={dealing} />)}
+      {isOpen && month.ahead.map((r, i) => <Expected key={`${r.key}|${i}`} row={r} dealing={dealing} onOpenDay={asking.onOpenDay} />)}
     </tbody>
   )
 }
 
 // ── The screen ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const CashFlowScreen = ({ account, onPickAccount, onUpdateBalance, ...dealing }: Dealing & {
+export const CashFlowScreen = ({ account, onOpenDay, onPickAccount, onUpdateBalance, ...dealing }: Dealing & {
   /** Every account without. */
   readonly account: AccountId | undefined
   readonly onPickAccount: (id: AccountId | undefined) => void
   readonly onUpdateBalance: () => void
+  readonly onOpenDay: (day: Day) => void
 }) => {
   const { household, today } = dealing
   const [range, setRange] = useState<Ahead>("60")
@@ -218,7 +221,7 @@ export const CashFlowScreen = ({ account, onPickAccount, onUpdateBalance, ...dea
   const [filter, setFilter] = useState(noFilter)
   // Months opened or closed by hand. The rest are as they start: up to next month open.
   const [toggled, setToggled] = useState<ReadonlyMap<Day, boolean>>(new Map())
-  const [sheet, setSheet] = useSheet<{ readonly kind: "record" } | { readonly kind: "edit" | "delete"; readonly was: Told }>(dealing.session)
+  const { onDelete, onEdit, onRecord, sheet } = useTransactions(dealing, account)
   const span = back.find((b) => b.id === since)!
   const view = useMemo(() => cashFlow(household, {
     account, filter, showsTransfers, from: span.from(today), through: ahead.find((a) => a.id === range)!.through(today)
@@ -236,11 +239,6 @@ export const CashFlowScreen = ({ account, onPickAccount, onUpdateBalance, ...dea
     if (row && page) page.scrollTop = Math.max(0, row.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop - page.clientHeight / 5)
   }, [account])
 
-  const ask = (kind: "edit" | "delete") => (row: RowId) => {
-    const was = openTransaction(household, row)
-    if (was) setSheet({ kind, was })
-  }
-  const close = () => setSheet(undefined)
   const name = view.account?.name
   const nothingPast = view.months.every((m) => m.past.length === 0), nothingAhead = view.months.every((m) => m.ahead.length === 0)
 
@@ -254,7 +252,7 @@ export const CashFlowScreen = ({ account, onPickAccount, onUpdateBalance, ...dea
         <div className="buttons-row">
           {view.account && <Button className="button" onPress={onUpdateBalance}>Update balance…</Button>}
           {household.ledger.accounts.some(takesTypedIn) && (
-            <Button className="button prominent" onPress={() => setSheet({ kind: "record" })}>Record a transaction…</Button>
+            <Button className="button prominent" onPress={onRecord}>Record a transaction…</Button>
           )}
         </div>
       </header>
@@ -317,16 +315,14 @@ export const CashFlowScreen = ({ account, onPickAccount, onUpdateBalance, ...dea
             <Fragment key={m.start}>
               <Month
                 month={m} isOpen={isOpen(m)} onToggle={() => setToggled((now) => new Map(now).set(m.start, !isOpen(m)))} dealing={dealing}
-                balance={view.balance} showsAhead={view.account !== undefined} onEdit={ask("edit")} onDelete={ask("delete")}
+                balance={view.balance} showsAhead={view.account !== undefined} onEdit={onEdit} onDelete={onDelete} onOpenDay={onOpenDay}
               />
             </Fragment>
           ))}
         </table>
       </div>
       {view.account && nothingAhead && <p className="none">Nothing scheduled for {name} in this period.</p>}
-      {sheet?.kind === "record" && <TransactionSheet {...dealing} account={account} onClose={close} />}
-      {sheet?.kind === "edit" && <TransactionSheet {...dealing} was={sheet.was} onClose={close} onDelete={() => setSheet({ kind: "delete", was: sheet.was })} />}
-      {sheet?.kind === "delete" && <DeleteTransaction {...dealing} was={sheet.was} onClose={close} />}
+      {sheet}
     </>
   )
 }

@@ -1,6 +1,6 @@
 import { Match, Result, Schema } from "effect"
 import {
-  type AccountId, type CategoryId, type Cents, Day, Days, type EntryId, type Moment, Money, type RowId
+  type AccountId, type CategoryId, type Cents, Day, Days, type EntryId, type Moment, Money, remembered, type RowId
 } from "../../shared-kernel/index.ts"
 import { Account, type CardPaymentKey, type CardPaymentMove, type KnownBalance } from "./account.ts"
 import { Category } from "./category.ts"
@@ -15,6 +15,12 @@ const repeated = (ids: ReadonlyArray<string>): string | undefined => {
   const seen = new Set<string>()
   return ids.find((id) => seen.size === seen.add(id).size)
 }
+
+/**
+ * Only a move is in two accounts, the one it left and the one it came into. A purchase paid from two is an entry for each,
+ * as each account's bank shows it.
+ */
+const isInTooMany = (e: RecordedEntry): boolean => accountPostings(e).length > (e.isMove ? 2 : 1)
 
 /**
  * What's wrong with a ledger as a whole, in words, or undefined when it's sound. Every balance rests on this, so a file
@@ -32,6 +38,7 @@ export const unsound = ({ accounts, categories, entries }: LedgerParts): string 
     : opened.length !== known.size || opened.some((a) => !known.has(a)) ? "an account has no opening, or an opening has no account"
     : entries.some((e) => e.kind === "adjustment" && !known.has(e.account)) ? "an adjustment has no account"
     : entries.some((e) => e.kind === "recorded" && accountPostings(e).length === 0) ? "an entry is in no account"
+    : entries.some((e) => e.kind === "recorded" && isInTooMany(e)) ? "an entry is in too many accounts"
     : undefined
 }
 
@@ -77,6 +84,27 @@ export const balancesOn = (ledger: Ledger, day: Day): ReadonlyMap<AccountId, Cen
     }
   }
   return totals
+}
+
+/** What changed each account, found once for a ledger: it never changes itself. */
+const movementsOf = remembered((ledger: Ledger) => Map.groupBy(ledger.entries.flatMap(movements), (m) => m.account))
+
+/**
+ * Each account's balance at the end of every day from one to another. Undefined before its first line, when nobody knows
+ * what it had.
+ */
+export const balancesEachDay = (ledger: Ledger, from: Day, through: Day): ReadonlyMap<AccountId, ReadonlyArray<Cents | undefined>> => {
+  const moved = movementsOf(ledger)
+  return new Map(ledger.accounts.map(({ id }) => {
+    const mine = moved.get(id) ?? [], byDay = Map.groupBy(mine, (m) => m.day)
+    const first = mine.reduce((so, m) => Math.min(so, m.day), Infinity)
+    let balance = Money.sum(mine.filter((m) => m.day < from).map((m) => m.amount))
+    return [id, Array.from({ length: Math.max(0, through - from + 1) }, (_, i) => {
+      const day = Days.addDays(from, i)
+      balance = Money.sum([balance, ...(byDay.get(day) ?? []).map((m) => m.amount)])
+      return day < first ? undefined : balance
+    })] as const
+  }))
 }
 
 /** How long before a known balance something typed in later can still count: a statement can lag a few days. */
@@ -145,7 +173,7 @@ export type LedgerEvent =
 
 export class LedgerRefusal extends Schema.TaggedError<LedgerRefusal>()("LedgerRefusal", {
   reason: Schema.Literals([
-    "unbalanced", "noAccount", "unknownRow", "isMove", "unknownAccount", "unknownCategory", "alreadyThere", "missingId", "sameAccount", "notYet"
+    "unbalanced", "tooManyAccounts", "noAccount", "unknownRow", "isMove", "unknownAccount", "unknownCategory", "alreadyThere", "missingId", "sameAccount", "notYet"
   ]),
   message: Schema.String
 }) {}
@@ -249,6 +277,7 @@ const decideRecordEntry = (
   if (new Set(rows.map((r) => r.account)).size < rows.length) {
     return refuse("sameAccount", "A move needs two different accounts.")
   }
+  if (isInTooMany(entry)) return refuse("tooManyAccounts", "Record what each account paid by itself.")
   if (!isBalanced(entry.postings)) return refuse("unbalanced", "The two sides don't add up to the same amount.")
   if (!rows.every(partsAddUp)) return refuse("unbalanced", "The parts of a payment don't add up to it.")
   if (rows.some((r) => !findAccount(ledger, r.account))) return refuse("unknownAccount", "That account isn't there any more.")

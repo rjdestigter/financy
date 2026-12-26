@@ -1,4 +1,4 @@
-import { type PointerEvent, useMemo, useState } from "react"
+import { type MouseEvent, useMemo, useState } from "react"
 import { ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import { type BalanceLine, type BalancePoint, balanceLine } from "../application/overview.ts"
 import type { Household } from "../contexts/household/index.ts"
@@ -42,7 +42,8 @@ const Tooltip = ({ at, isPast, items, width, x }: {
   </div>
 )
 
-const Chart = ({ alert, days, line, today, width }: {
+const Chart = ({ alert, days, line, onOpenDay, today, width }: {
+  readonly onOpenDay: (day: Day) => void
   readonly line: BalanceLine; readonly alert: Cents | undefined; readonly today: Day; readonly days: number; readonly width: number
 }) => {
   const [over, setOver] = useState<Day>()
@@ -55,9 +56,9 @@ const Chart = ({ alert, days, line, today, width }: {
   const points = [...past.slice(0, -1), ...ahead]
   // The balance holds until the next one, so the pointer is on the last change before it.
   const at = over === undefined ? undefined : points.findLast((p) => p.day <= over) ?? points[0]
-  const follow = (e: PointerEvent<SVGSVGElement>) => {
+  const dayAt = (e: MouseEvent<SVGSVGElement>): Day => {
     const along = (e.clientX - e.currentTarget.getBoundingClientRect().left) / inner
-    setOver(Days.addDays(from, Math.round(Math.max(0, Math.min(1, along)) * (to - from))))
+    return Days.addDays(from, Math.round(Math.max(0, Math.min(1, along)) * (to - from)))
   }
   const reading = (day: Day): string => {
     const balance = points.findLast((p) => p.day <= day)?.balance
@@ -69,16 +70,17 @@ const Chart = ({ alert, days, line, today, width }: {
   const nearEnd = low !== undefined && low.day - today > days * 0.85
   return (
     <div className="chart">
-      {/* Reads the chart a day at a time with the arrow keys, and to a screen reader. */}
+      {/* Reads the chart a day at a time with the arrow keys, and to a screen reader. Enter opens the day. */}
       <input
         type="range" className="unseen" aria-label="Balance on a day" min={from} max={to} step={1} value={over ?? today}
         aria-valuetext={reading(over ?? today)}
+        onKeyDown={(e) => { if (e.key === "Enter") onOpenDay(over ?? today) }}
         onFocus={() => setOver((d) => d ?? today)} onBlur={() => setOver(undefined)} onChange={(e) => setOver(Days.addDays(from, Number(e.target.value) - from))}
       />
       <svg
         width={width} height={height} role="img"
         aria-label={low ? `Balance chart. Lowest ${whole(low.balance)} on ${Days.mediumDate(low.day)}` : "Balance chart"}
-        onPointerMove={follow} onPointerLeave={() => setOver(undefined)}
+        onPointerMove={(e) => setOver(dayAt(e))} onPointerLeave={() => setOver(undefined)} onClick={(e) => onOpenDay(dayAt(e))}
       >
         <defs>
           <linearGradient id="ahead" x1="0" x2="0" y1="0" y2="1">
@@ -128,7 +130,8 @@ const Chart = ({ alert, days, line, today, width }: {
   )
 }
 
-export const BalanceChart = ({ account, household, today }: {
+export const BalanceChart = ({ account, household, onOpenDay, today }: {
+  readonly onOpenDay: (day: Day) => void
   readonly household: Household; readonly account: Account; readonly today: Day
 }) => {
   const [days, setDays] = useState<number>(ranges[0].days)
@@ -149,7 +152,7 @@ export const BalanceChart = ({ account, household, today }: {
         </ToggleButtonGroup>
       </div>
       <div ref={box} className="chart-box">
-        {width > 0 && line.ahead.length > 0 && <Chart line={line} alert={account.lowBalanceAlert} today={today} days={days} width={width} />}
+        {width > 0 && line.ahead.length > 0 && <Chart line={line} alert={account.lowBalanceAlert} today={today} days={days} width={width} onOpenDay={onOpenDay} />}
       </div>
     </section>
   )

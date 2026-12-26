@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { AccountId, Cents, Day, PartId, ScheduledItemId } from "../../shared-kernel/index.ts"
+import { AccountId, Cents, Day, Days, PartId, ScheduledItemId } from "../../shared-kernel/index.ts"
 
 const opt = Schema.optionalKey
 
@@ -80,3 +80,7 @@ export const RetirementPlan = Schema.Struct({
   )
 })
 export type RetirementPlan = typeof RetirementPlan.Type
+
+/** The day work ends: the one picked, or the birthday at that age. */
+export const retireDay = ({ birth, retireAge, retireDate }: RetirementPlan): Day =>
+  retireDate ?? Days.addMonths(birth, Math.round(retireAge * 12))

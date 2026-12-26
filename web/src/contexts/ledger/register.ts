@@ -1,4 +1,5 @@
-import { type AccountId, type CategoryId, type Cents, type Day, type EntryId, Money, type RowId, type ScheduledItemId } from "../../shared-kernel/index.ts"
+import { type AccountId, type CategoryId, type Cents, type Day, type EntryId, Money, remembered, type RowId, type ScheduledItemId } from "../../shared-kernel/index.ts"
+import type { Account } from "./account.ts"
 import type { Ledger } from "./ledger.ts"
 import { accountPostings, type AccountPosting, type Line, type Posting, type RecordedEntry, type RowPart } from "./entry.ts"
 
@@ -31,7 +32,8 @@ export const registerRows = (e: RecordedEntry): ReadonlyArray<RegisterRow> => {
   /** With both sides known, each row says its own parts, or is one. What didn't arrive, such as tax kept back, came out of the side that left. */
   const partsOf = ({ amount, filedUnder, parts }: AccountPosting): ReadonlyArray<RowPart> => {
     if (own.length === 1 && others.length > 0) return elsewhere
-    if (parts) return parts
+    // A part that names no category goes with the whole of it.
+    if (parts) return parts.map((p) => (p.category === undefined && filedUnder !== undefined ? { ...p, category: filedUnder } : p))
     return amount < 0
       ? [part(Money.subtract(amount, Money.sum(elsewhere.map((p) => p.amount))), filedUnder), ...elsewhere]
       : [part(amount, filedUnder)]
@@ -54,9 +56,17 @@ export const registerRows = (e: RecordedEntry): ReadonlyArray<RegisterRow> => {
   })
 }
 
-/** Every row in the ledger, in the order recorded. */
-export const register = (ledger: Ledger): ReadonlyArray<RegisterRow> =>
-  ledger.entries.flatMap((e) => (e.kind === "recorded" ? registerRows(e) : []))
+/** Every row in the ledger, in the order recorded. Found once for a ledger. */
+export const register = remembered((ledger: Ledger): ReadonlyArray<RegisterRow> =>
+  ledger.entries.flatMap((e) => (e.kind === "recorded" ? registerRows(e) : [])))
+
+/**
+ * What of a row is money in or out for the household as a whole. All of one that isn't between its own accounts. Of a
+ * transfer, only what's filed, such as a loan's payment, and only once: on the side it left, when both are known.
+ */
+export const moneyInOrOut = (r: RegisterRow, account: Account | undefined, isArrival: boolean): ReadonlyArray<RowPart> =>
+  // A mortgage's own side only says what's still owed.
+  account?.kind === "mortgage" || (r.isMove && isArrival) ? [] : r.isMove ? r.parts.filter((p) => p.category !== undefined) : r.parts
 
 /** One thing that changed an account's balance, and the balance after it. */
 export type StatementLine =
