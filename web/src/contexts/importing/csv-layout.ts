@@ -1,6 +1,6 @@
 import { Result, Schema } from "effect"
 import { type Cents, type Day, Money } from "../../shared-kernel/index.ts"
-import { amountIn, cell, dayIn, figure, hasLetters, namesAMonth, type Row, type Separator, separators, sheetIn, tidy } from "./cells.ts"
+import { amountIn, cell, dayIn, figure, hasLetters, isWrittenAsDay, namesAMonth, type Row, type Separator, separators, sheetIn, tidy } from "./cells.ts"
 import { cutOff, type FileRow, illegible, misdated, oneSpaced, type Read, runningOn } from "./file-row.ts"
 
 const opt = Schema.optionalKey
@@ -110,11 +110,17 @@ const isDateLike = (text: string): boolean => /^[\p{N}/\-. :T]+$/u.test(text)
 const lineOf = (layout: CsvLayout, used: ReadonlySet<number>, row: Row, name: string): Line => {
   const { account, balance, balanceFlipped, date, dateOrder, description, header, width } = layout
   const written = cell(row, date), day = dayIn(written, dateOrder), cents = amountOf(layout, row)
+  const amounts = [layout.amount, layout.debit, layout.credit].filter((c) => c !== undefined)
   // Without names to go by, a row that's wider, or that stops short of a column that's read, says it's another layout.
   const isWidthOff = header === undefined && (row.length > width || row.length <= Math.max(...used))
   if (day === undefined) {
     const isMeant = isDateLike(written) || namesAMonth(written)
     if (isMeant && isWidthOff) return { kind: "other" }
+    // One that was cut off, or says no amount that can be read, is a transaction too.
+    if (isWrittenAsDay(written) && cents === undefined) {
+      if (amounts.some((c) => cell(row, c) !== "")) return { kind: "misdated", name, written }
+      if (row.length <= Math.max(...amounts)) return { kind: "cut", name }
+    }
     // Under its own names, whatever is described and has an amount is a transaction. A total has no description.
     const isDescribed = header !== undefined && description.some((c) => c !== date && cell(row, c) !== "")
     return (written === "" || isMeant || isDescribed) && cents !== undefined && !isWidthOff ? { kind: "misdated", name, written } : { kind: "unread" }
@@ -127,9 +133,9 @@ const lineOf = (layout: CsvLayout, used: ReadonlySet<number>, row: Row, name: st
       return read !== undefined && (used.has(i) ? i !== date && read.cents === undefined && !description.includes(i) && i !== account : read.decimals === 2)
     })
     if (isMissed) return { kind: "other" }
-    const garbled = [layout.amount, layout.debit, layout.credit].map((c) => (c === undefined ? "" : cell(row, c))).find((w) => w !== "" && amountIn(w) === undefined)
+    const garbled = amounts.map((c) => cell(row, c)).find((w) => w !== "" && amountIn(w) === undefined)
     if (garbled !== undefined) return { kind: "garbled", name, written: garbled }
-    return row.length <= Math.max(...[layout.amount, layout.debit, layout.credit].filter((c) => c !== undefined)) ? { kind: "cut", name } : { kind: "unread" }
+    return row.length <= Math.max(...amounts) ? { kind: "cut", name } : { kind: "unread" }
   }
   const after = balance === undefined ? "" : cell(row, balance), left = amountIn(after)
   if (after !== "" && left === undefined) return { kind: "garbled", name, written: after }
@@ -165,7 +171,7 @@ export const readByLayout = (layout: CsvLayout, text: string): Read<ReadonlyArra
   if (header !== undefined && top < 0) return not
   const used = new Set([date, ...description, amount, debit, credit, balance, account].filter((c) => c !== undefined))
   // Rows are called by their place in the file, its names and what's above them included.
-  const lines = all.flatMap((r, i) => (i > top && (r.length >= 3 || dayIn(cell(r, date), layout.dateOrder) !== undefined) ? [lineOf(layout, used, r, `Row ${i + 1}`)] : []))
+  const lines = all.flatMap((r, i) => (i > top && (r.length >= 3 || dayIn(cell(r, date), layout.dateOrder) !== undefined || isWrittenAsDay(cell(r, date))) ? [lineOf(layout, used, r, `Row ${i + 1}`)] : []))
   if (lines.some((l) => l.kind === "other")) return not
   const read = lines.filter((l) => l.kind === "row"), wrong = lines.find((l) => l.kind === "misdated")
   const refused = wrong && misdated(wrong.name, wrong.written)

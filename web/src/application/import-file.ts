@@ -181,6 +181,8 @@ export interface DroppedFile {
 }
 /** Files for an account that isn't here, until the person says whose it is. */
 export interface Waiting {
+  /** Tells apart two that give no name of their own. */
+  readonly id: string
   readonly unknown: UnknownAccount
   readonly files: ReadonlyArray<FileToImport>
 }
@@ -211,7 +213,7 @@ export const waitingWith = (waiting: ReadonlyArray<Waiting>, more: ReadonlyArray
   const again = (f: FileToImport) => w.files.find((n) => n.name === f.name && n.text === f.text)
   const files = had.files.map((f) => again(f) ?? f), more = w.files.filter((f) => !files.includes(f)), [older, newer] = had.unknown.to > w.unknown.to ? [w.unknown, had.unknown] : [had.unknown, w.unknown]
   const both: Waiting = more.length === 0 ? { ...had, files } : {
-    unknown: { ...newer, importKey: had.unknown.importKey, balance: newer.balance ?? older.balance, from: Days.earliest(older.from, newer.from), transactions: older.transactions + newer.transactions },
+    id: had.id, unknown: { ...newer, importKey: had.unknown.importKey, balance: newer.balance ?? older.balance, from: Days.earliest(older.from, newer.from), transactions: older.transactions + newer.transactions },
     files: [...files, ...more]
   }
   return all.map((o) => (o === had ? both : o))
@@ -235,7 +237,7 @@ export const importFiles = (h: Household, files: ReadonlyArray<DroppedFile & Pic
       onFailure: (why) => (why.reason === "whichWayIn" ? { ...so, asks: [...so.asks, file] } : refused(so, name, why)),
       onSuccess: ({ command, h: next, record, says: line, unknown }) => ({
         ...so, h: next, commands: [...so.commands, command], says: [...so.says, line], isRefused: so.isRefused && record.problem !== undefined,
-        waiting: waitingWith(so.waiting, unknown.map((u) => ({ unknown: u, files: [file] })))
+        waiting: waitingWith(so.waiting, unknown.map((u) => ({ id: fresh.id(), unknown: u, files: [file] })))
       })
     })
   }, { h, commands: [], says: [], isRefused: true, asks: [], waiting: [] })
