@@ -226,14 +226,19 @@ const madeUpIn = (ledger: Ledger, { id, known }: Account, entry: RecordedEntry, 
 /**
  * A ledger saved before openings said what they were worked back from. That's the known balance, as far as nothing had to
  * be made up since; with an adjustment there's no telling, so only what comes before the opening goes into it.
+ * One saved a little later can still name a balance that a back-dated one has replaced: it's from that one since.
  */
 export const withOpeningsExplained = (ledger: Ledger): Ledger => {
-  const adjusted = new Set(ledger.entries.flatMap((e) => (e.kind === "adjustment" ? [e.account] : [])))
+  const adjustments = Map.groupBy(ledger.entries.filter((e) => e.kind === "adjustment"), (e) => e.account)
   return {
     ...ledger,
     entries: ledger.entries.map((e) => {
-      const known = e.kind === "opening" && !e.workedBackFrom ? findAccount(ledger, e.account)?.known : undefined
-      return known && e.kind === "opening" ? { ...e, workedBackFrom: adjusted.has(e.account) ? { day: e.day } : whenKnown(known) } : e
+      const known = e.kind === "opening" ? findAccount(ledger, e.account)?.known : undefined
+      if (e.kind !== "opening" || !known) return e
+      const adjusted = adjustments.get(e.account) ?? []
+      const from = e.workedBackFrom ?? (adjusted.length > 0 ? { day: e.day } : whenKnown(known))
+      const first = [...adjusted, known].reduce<Pick<KnownBalance, "day" | "setAt">>((so, k) => (k.day < so.day ? k : so), from)
+      return { ...e, workedBackFrom: whenKnown(first) }
     })
   }
 }
