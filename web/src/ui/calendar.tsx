@@ -162,7 +162,7 @@ const Header = ({ day, firstWeekday, household, onLook, span, today }: Looking &
 
 // ── Days ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const Tile = ({ isChosen, isSmall, onPick, over: { cash, count, day, hasPay, isLow, moneyIn, moneyOut }, today }: {
+const Tile = ({ isChosen, isSmall, onPick, over: { cash, count, day, hasPay, isAllTransfers, isLow, moneyIn, moneyOut }, today }: {
   readonly over: DayOver; readonly today: Day; readonly isChosen: boolean
   /** In a month's grid, whose columns say the weekday. */
   readonly isSmall: boolean
@@ -186,7 +186,7 @@ const Tile = ({ isChosen, isSmall, onPick, over: { cash, count, day, hasPay, isL
       <span className="date">{Days.civil(day).day}</span>
       {moneyIn > 0 && <span className="in">+{Money.compactMoney(moneyIn)}</span>}
       {moneyOut > 0 && <span>−{Money.compactMoney(moneyOut)}</span>}
-      {isQuiet && (count > 0 || !isSmall) && <span className="quiet">{count > 0 ? "Transfers" : "Quiet"}</span>}
+      {isQuiet && (count > 0 || !isSmall) && <span className="quiet">{count === 0 ? "Quiet" : isAllTransfers ? "Transfers" : `${count} item${count === 1 ? "" : "s"}`}</span>}
       {cash !== undefined && <span className={isLow ? "cash low" : "cash"}>{Money.compactMoney(cash)}</span>}
     </Button>
   )
@@ -239,7 +239,7 @@ const Figures = ({ over: { cash, moneyIn, moneyOut, netWorth }, span }: { readon
         <div><dt className="label">Money out</dt><dd className="figure">{whole(moneyOut)}</dd></div>
         {netWorth.closing !== undefined && <div><dt className="label">Net worth</dt><dd className="figure">{whole(netWorth.closing)}</dd>{change(netWorth)}</div>}
       </dl>
-      <p className="hint">Transfers between your own accounts and investment growth aren't in Money in or Money out.</p>
+      <p className="hint">Investment growth and transfers between your own accounts aren't in Money in or Money out, except what's filed under a category, such as a loan payment.</p>
     </>
   )
 }
