@@ -145,7 +145,7 @@ export const unknownAccounts = (rows: ReadonlyArray<FileRow>, accounts: Readonly
     return {
       accountText, kind, importKey: importKey || undefined,
       name: ending ? `${kind ? kindName[kind] : "Account"} ••${ending}` : kind ? kindName[kind] : importKey || "New account",
-      balance: newestBalance(own, today), mayBe: accounts.find((a) => a.importKey && accountText.toLowerCase().includes(a.importKey.toLowerCase()))?.id,
+      balance: newestBalance(own, today), mayBe: accounts.find((a) => carries(accountText, a.importKey ?? ""))?.id,
       transactions: own.filter((r) => !r.isBalanceOnly).length, from: days.reduce(Days.earliest), to: days.reduce(Days.latest)
     }
   })

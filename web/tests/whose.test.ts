@@ -51,6 +51,8 @@ describe("the account a name in a file is for", () => {
     expect(owners(card, visa, "VISA  4500000000007788")).toEqual({ [visa]: "Card", "VISA  4500000000007788": "Card" })
     expect(unknown([row(visa, "2026-12-03", -42), row(master, "2026-12-03", -10)], card).map((u) => [u.accountText, u.mayBe, u.importKey]))
       .toEqual([[visa, "Card", visa], [master, "Card", master]])
+    // A number that's only somewhere inside another card's doesn't make it that card.
+    expect(unknown([row("Card 5200123400005678", "2026-12-03", -42)], [account("Visa", "creditCard", "1234")]).map((u) => u.mayBe)).toEqual([undefined])
   })
 })
 
