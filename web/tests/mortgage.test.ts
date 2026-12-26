@@ -199,6 +199,8 @@ describe("what a mortgage payment was made of", () => {
     expect(kept.every((s) => s && s.interest > 0 && s.interest + s.principal + s.tax === $(1500))).toBe(true)
     expect(splits([])).toEqual(kept)
     expect(splits([off])).toEqual(kept)
+    // Nor does giving a plan another day take back what it already paid.
+    expect(splits([{ ...lump, schedule: on("2027-09-15") }, off])).toEqual(kept)
   })
   it("PT-74, FC-41: two payments due on one date keep their turns by the order recorded", () => {
     const base = { paymentSchedule: twiceMonthly(30, "last"), balanceDate: d("2027-05-15") }

@@ -130,8 +130,9 @@ const placeExtras = (
   const recorded = extras.filter((e) => e.day <= m.balanceDate)
   const parts = (of: ReadonlyArray<PaidExtra>): ReadonlyArray<Extra> =>
     of.map(({ amount, day }) => ({ amount, day, isRecorded: true }))
-  const planned = m.extras.flatMap((plan) =>
-    occurrences(plan.schedule, from, through, calendar).flatMap((o): ReadonlyArray<Extra> => {
+  const due = m.extras.map((plan) => ({ plan, days: occurrences(plan.schedule, from, through, calendar) }))
+  const planned = due.flatMap(({ days, plan }) =>
+    days.flatMap((o): ReadonlyArray<Extra> => {
       const went = recorded.filter((e) => e.plan === plan.id && e.nominal === o.nominal)
       // Two due on one date share what was recorded for it, so it's counted with the first.
       if (went.length > 0) return o.turn === 1 ? parts(went) : []
@@ -141,9 +142,10 @@ const placeExtras = (
         : []
     })
   )
-  const plans = new Set(m.extras.map((p) => p.id))
-  const deleted = recorded.filter((e) => !plans.has(e.plan) && e.nominal >= from && e.nominal <= through)
-  return [...planned, ...parts(deleted)]
+  // One whose plan was deleted since, or is due on other days now, still went through.
+  const isDue = (e: PaidExtra) => due.some(({ days, plan }) => plan.id === e.plan && days.some((o) => o.nominal === e.nominal))
+  const others = recorded.filter((e) => !isDue(e) && e.nominal >= from && e.nominal <= through)
+  return [...planned, ...parts(others)]
 }
 
 /** Where working back starts: a payment, and what was owed right after it. */
