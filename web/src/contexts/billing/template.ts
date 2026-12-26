@@ -37,12 +37,16 @@ const prices: ReadonlyArray<Price> = ["fixed", "perDay", "perUnit", "rate"]
 const problemWith = (d: LineDetails, { lines, meters }: BillTemplate, hasCategory: (c: CategoryId) => boolean): string | undefined =>
   d.name !== undefined && d.name.trim() === "" ? "Give it a name."
     : prices.some((p) => d[p] !== undefined && !Number.isFinite(d[p])) || [d.perDay, d.perUnit, d.rate].some((p) => p !== undefined && p < 0) ? "A price can't be less than zero."
+    : d.rate !== undefined && d.rate > 1 ? "A tax is 100% at most."
     : d.meterID !== undefined && !meters.some((m) => m.id === d.meterID) ? "That meter isn't there any more."
     : d.categoryID !== undefined && !hasCategory(d.categoryID) && !lines.some((l) => l.categoryID === d.categoryID) ? "That category isn't there any more." : undefined
 
 /** Without what was taken away. */
 const edited = (line: BillTemplateLine, { name, ...details }: LineDetails): BillTemplateLine =>
   Object.fromEntries(Object.entries({ ...line, ...details, ...(name === undefined ? {} : { name: name.trim() }) }).filter(([, value]) => value !== undefined)) as unknown as BillTemplateLine
+
+/** The breakdown that was removed, as it was. Undefined when there was none. */
+export const broughtBack = ({ setAside, ...t }: BillTemplate): BillTemplate | undefined => (setAside && setAside.length > 0 ? { ...t, lines: setAside } : undefined)
 
 export const changedTemplate = (t: BillTemplate, change: TemplateChange, hasCategory: (c: CategoryId) => boolean): Decided => {
   const { lines, meters } = t, noLine = () => refuse("That line isn't there any more."), noMeter = () => refuse("That meter isn't there any more.")
@@ -75,6 +79,6 @@ export const changedTemplate = (t: BillTemplate, change: TemplateChange, hasCate
           meters: meters.map((m) => (m.id === meter ? { ...m, usage: Array.from({ length: 12 }, (_, i) => (i === month - 1 ? Math.max(0, used) : m.usage[i] ?? 0)) } : m))
         }),
     follow: ({ follows }): Decided => Result.succeed({ ...t, followsBills: follows }),
-    removeLines: (): Decided => Result.succeed({ ...t, lines: [] })
+    removeLines: (): Decided => Result.succeed(lines.length === 0 ? t : { ...t, lines: [], setAside: lines })
   }))
 }

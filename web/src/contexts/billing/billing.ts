@@ -1,10 +1,10 @@
 import { Match, Result } from "effect"
-import type { CategoryId, Day, PartId, ScheduledItemId } from "../../shared-kernel/index.ts"
+import { type CategoryId, type Day, Days, type PartId, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { BusinessCalendar } from "../calendar/index.ts"
 import type { Schedule } from "../scheduling/index.ts"
 import { type Bill, type Biller, type BillTemplate, hasTemplate } from "./bill.ts"
 import { fitted } from "./fitting.ts"
-import { BillingRefusal, changedTemplate, type TemplateChange } from "./template.ts"
+import { BillingRefusal, broughtBack, changedTemplate, type TemplateChange } from "./template.ts"
 import { byDate } from "./terms.ts"
 
 /* Changing what's known of the bills. Each time one comes or goes, the template is worked out from them again. */
@@ -18,7 +18,7 @@ export type BillingCommand =
    */
   | { readonly kind: "keepBill"; readonly item: ScheduledItemId; readonly bill: Bill; readonly movesPayments?: Day }
   | { readonly kind: "removeBill"; readonly item: ScheduledItemId; readonly bill: PartId }
-  /** Says how an item's bills are made up, when nothing did. Bills it had stay. */
+  /** Says how an item's bills are made up, when nothing did. Bills it had stay, and a breakdown that was removed comes back instead of `template`. */
   | { readonly kind: "setUp"; readonly item: ScheduledItemId; readonly template: BillTemplate }
   | { readonly kind: "changeTemplate"; readonly item: ScheduledItemId; readonly change: TemplateChange }
 
@@ -27,6 +27,15 @@ export interface BillingFacts {
   readonly scheduleOf: (item: ScheduledItemId) => Schedule | undefined
   readonly calendar: BusinessCalendar
   readonly hasCategory: (category: CategoryId) => boolean
+}
+
+/** One bill a day: a file's takes the place of the one with its date, so two would leave it guessing. A bill that shared its date before can. */
+const problemWithBill = (bill: Bill, { received = [] }: Biller): string | undefined => {
+  const was = received.find((b) => b.id === bill.id)
+  return bill.lines.length === 0 ? "A bill has at least one line."
+    : bill.readings.some((r) => r.amount < 0) ? "Use can't be less than zero."
+    : bill.from !== undefined && bill.to !== undefined && bill.to < bill.from ? "Its period ends before it starts."
+    : was?.date !== bill.date && received.some((b) => b.date === bill.date) ? `There's a bill from ${Days.mediumDate(bill.date)} already. Change that one instead.` : undefined
 }
 
 const changed = (biller: Biller, received: ReadonlyArray<Bill>, schedule: Schedule, calendar: BusinessCalendar): Biller => {
@@ -38,7 +47,8 @@ export const handleBilling = (billing: Billing, command: BillingCommand, { calen
   const biller = billing.find((b) => b.item === command.item), schedule = scheduleOf(command.item)
   if (command.kind === "setUp" && schedule) {
     if (hasTemplate(biller)) return Result.fail(new BillingRefusal({ message: "It has a breakdown already." }))
-    return Result.succeed(biller ? billing.map((b) => (b === biller ? { ...b, template: command.template } : b)) : [...billing, { item: command.item, template: command.template }])
+    const back = biller?.template && broughtBack(biller.template)
+    return Result.succeed(biller ? billing.map((b) => (b !== biller ? b : back ? changed({ ...b, template: back }, b.received ?? [], schedule, calendar) : { ...b, template: command.template })) : [...billing, { item: command.item, template: command.template }])
   }
   if (!biller || !schedule || command.kind === "setUp") return Result.fail(new BillingRefusal({ message: "That scheduled item has no bills." }))
   if (command.kind === "changeTemplate") {
@@ -50,6 +60,8 @@ export const handleBilling = (billing: Billing, command: BillingCommand, { calen
     })
   }
   if (command.kind === "removeBill" && !biller.received?.some((b) => b.id === command.bill)) return Result.fail(new BillingRefusal({ message: "That bill isn't there any more." }))
+  const wrong = command.kind === "keepBill" ? problemWithBill(command.bill, biller) : undefined
+  if (wrong !== undefined) return Result.fail(new BillingRefusal({ message: wrong }))
   const others = (id: PartId) => (biller.received ?? []).filter((b) => b.id !== id)
   const received = Match.value(command).pipe(Match.discriminatorsExhaustive("kind")({
     keepBill: ({ bill }) => [...others(bill.id), bill],

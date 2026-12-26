@@ -8,6 +8,7 @@ import { type CategoryId, type Day, Days, type PartId } from "../shared-kernel/i
 import { dotColour } from "./category-colour.ts"
 import { categoryOptions, nowhere } from "./category-options.ts"
 import { dealNow, send } from "./dealing.tsx"
+import { toTheScreen, whenFocusIsLost } from "./focus.ts"
 import { Chevron } from "./icons.tsx"
 import { AmountInPlace, DayInPlace, NumberInPlace, PercentInPlace, TextInPlace, Tick } from "./in-place.tsx"
 import { MoneyText } from "./money.tsx"
@@ -15,6 +16,9 @@ import { Picker } from "./picker.tsx"
 import { type Session, useServices } from "./services.ts"
 
 /* How the next bills are estimated: what's used in each month, and what each line charges. */
+
+/** What's deleted had the keyboard, which goes on with what's under the lines. */
+const goOn = () => whenFocusIsLost(() => document.querySelector<HTMLElement>(".estimate-more button"))
 
 interface Of { readonly household: Household; readonly of: BillerHere; readonly session: Session; readonly today: Day }
 
@@ -48,7 +52,10 @@ const LineEditor = ({ household, line, of, session, today }: Of & { readonly lin
       <Tick label="Ends" isOn={ends !== undefined} onChange={(on) => now({ ends: on ? Days.addMonths(today, 1) : undefined })}>Left off bills paid after this, e.g. a promotion that runs out.</Tick>
       {ends !== undefined && <div className="fields"><DayInPlace label="Last day" value={ends} onSave={(ends) => edit({ ends })} /></div>}
       {!isTax && lines.some((l) => l.basis === "tax") && <Tick label="No tax on this line" isOn={line.untaxed === true} onChange={(on) => now({ untaxed: on ? true : undefined })}>For a charge that already includes its tax, like a phone payment.</Tick>}
-      <Button className="link warn" onPress={() => dealNow(session, removeLine(household, of, line))}>Delete line</Button>
+      <Button className="link warn" onPress={() => {
+        dealNow(session, removeLine(household, of, line))
+        goOn()
+      }}>Delete line</Button>
     </div>
   )
 }
@@ -70,7 +77,10 @@ const MeterUse = ({ highlighted, household, meter, of, session }: Of & { readonl
     <div className="fields">
       <TextInPlace label="Meter" value={meter.name} onSave={(name) => send(session, editMeter(household, of, meter, { name }))} />
       <TextInPlace label="Unit" value={meter.unit} onSave={(unit) => send(session, editMeter(household, of, meter, { unit }))} />
-      <Button className="link warn" aria-label={`Delete the ${meter.name} meter`} onPress={() => dealNow(session, removeMeter(household, of, meter))}>Delete meter</Button>
+      <Button className="link warn" aria-label={`Delete the ${meter.name} meter`} onPress={() => {
+        dealNow(session, removeMeter(household, of, meter))
+        goOn()
+      }}>Delete meter</Button>
     </div>
     <div className="months">
       {Days.monthNames.map((name, i) => (
@@ -107,7 +117,10 @@ export const EstimateSection = (props: Of) => {
           Add a line
         </Button>
         <Button className="link" onPress={() => dealNow(session, addMeter(household, of, fresh()).dealt)}>Add a meter</Button>
-        <Button className="link warn" onPress={() => dealNow(session, removeBreakdown(household, of))}>Remove breakdown</Button>
+        <Button className="link warn" onPress={() => {
+          dealNow(session, removeBreakdown(household, of))
+          toTheScreen()
+        }}>Remove breakdown</Button>
       </div>
       <Switch className="switch" isSelected={template.followsBills} onChange={(follows) => dealNow(session, followBills(household, of, follows))}>
         <span className="track" aria-hidden="true" />Work out rates and use from the bills

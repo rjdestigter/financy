@@ -53,6 +53,7 @@ test("a bill is changed and deleted, and one with no lines can't be added", asyn
   await page.getByRole("button", { name: "Delete the Nov 8, 2026 bill" }).click()
   await expect(banner(page)).toContainText("Deleted the Nov 8, 2026 bill.")
   await expect(table(page).locator("tbody")).toHaveCount(22)
+  await expect(table(page).locator("tbody button").first()).toBeFocused()
   await page.getByRole("button", { name: "Add a bill…" }).click()
   for (let i = 0; i < 9; i++) await sheet.getByRole("button", { name: "Remove line 1", exact: true }).click()
   await expect(sheet.getByRole("button", { name: "Add bill" })).toBeDisabled()

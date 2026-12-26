@@ -1,7 +1,7 @@
 import type { DateValue } from "@internationalized/date"
 import { Result } from "effect"
 import { useRef, useState } from "react"
-import { Button, Input, Label, TextField } from "react-aria-components"
+import { Button, FieldError, Input, Label, TextField } from "react-aria-components"
 import { billToFill, isReadBy, saveBill } from "../application/bills/changing.ts"
 import type { BillerHere } from "../application/bills/history.ts"
 import type { Bill, BillLine } from "../contexts/billing/index.ts"
@@ -68,7 +68,7 @@ export const BillSheet = ({ bill, household, of, onClose, session, today }: {
     const dealt = saveBill(household, of, {
       ...rest, date: day, ...(from === undefined ? {} : { from }), ...(to === undefined ? {} : { to }), note: note.trim(),
       readings: [...kept, ...used.map((r) => ({ meterID: r.meterID, amount: r.amount! }))], lines: (read.lines ?? []).map(asBilled)
-    }, fresh())
+    }, today, fresh())
     if (Result.isFailure(dealt)) return wrong("all", dealt.failure.message)
     session.send({ type: "change", ...dealt.success })
     onClose()
@@ -86,7 +86,7 @@ export const BillSheet = ({ bill, household, of, onClose, session, today }: {
           <TextField key={m.id} value={readings.get(m.id) ?? ""} onChange={(typed) => readMeter(m.id, typed)} isInvalid={at(m.id) !== undefined}>
             <Label>{m.name} used ({m.unit})</Label>
             <Input className="input amount" inputMode="decimal" onFocus={(e) => e.target.select()} />
-            {at(m.id) !== undefined && <p className="field-error" role="alert">{at(m.id)}</p>}
+            <FieldError className="field-error">{at(m.id)}</FieldError>
           </TextField>
         ))}
       </div>

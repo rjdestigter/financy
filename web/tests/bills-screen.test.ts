@@ -79,7 +79,7 @@ describe("the breakdown", () => {
   it("UB-08: a price that's typed stays, until the bills are followed again", () => {
     const h = demo(), typed = does(h, editLine(h, of(h), lineOf(h, "Electricity energy"), { perUnit: 16.2 })).h
     expect(of(typed).biller.template.followsBills).toBe(false)
-    const billed = does(typed, saveBill(typed, of(typed), billToFill(of(typed), today, fresh), fresh)).h
+    const billed = does(typed, saveBill(typed, of(typed), billToFill(of(typed), today, fresh), today, fresh)).h
     expect(lineOf(billed, "Electricity energy").perUnit).toBe(16.2)
     const back = does(typed, followBills(typed, of(typed), true)).h
     expect(of(back).biller.template).toEqual(of(h).biller.template)
@@ -114,12 +114,21 @@ describe("the breakdown", () => {
     const h = demo(), { h: after, says } = does(h, removeBreakdown(h, of(h)))
     expect([says, billersHere(after).length, after.billing.find((b) => b.item === of(h).item.id)!.received!.length]).toEqual(["Removed the breakdown for Enmax; its bills are kept.", 2, 23])
   })
+  it("removed and set up again, it's as it was, with what the bills since say", () => {
+    const h = demo(), { item } = of(h), off = does(h, removeBreakdown(h, of(h))).h, { h: back, says } = does(off, setUpBreakdown(off, off.scheduling.items.find((i) => i.id === item.id)!, today, fresh))
+    expect(says).toBe("Brought back the breakdown for Enmax, as it was before you removed it.")
+    expect([back.billing, amounts(back), figures(back)]).toEqual([h.billing, amounts(h), figures(h)])
+  })
+  it("a tax is no more than all of it", () => {
+    const h = demo(), tax = of(h).biller.template.lines.find((l) => l.basis === "tax")!
+    expect(whyNot(editLine(h, of(h), tax, { rate: 1.01 }))).toBe("A tax is 100% at most.")
+  })
 })
 
 describe("a bill", () => {
   const scaled = (bill: Bill, by: number): Bill => ({ ...bill, lines: bill.lines.map((l) => ({ ...l, amount: Money.rounded(l.amount * by) })) })
   it("UB-05, UB-06: is what its payment comes to, and the ones after follow from it", () => {
-    const h = demo(), next = scaled(billToFill(of(h), today, fresh), 2), { h: after, says } = does(h, saveBill(h, of(h), next, fresh)), total = Money.sum(next.lines.map((l) => l.amount))
+    const h = demo(), next = scaled(billToFill(of(h), today, fresh), 2), { h: after, says } = does(h, saveBill(h, of(h), next, today, fresh)), total = Money.sum(next.lines.map((l) => l.amount))
     expect(says).toBe(`Added the Dec 9, 2026 bill: ${Money.formatMoney(total)}.`)
     expect(amounts(after)[0]).toBe(total)
     expect(amounts(after)[1]).toBeGreaterThan(amounts(h)[1]!)
@@ -128,10 +137,10 @@ describe("a bill", () => {
     expect([deleted, amounts(gone)]).toEqual(["Deleted the Dec 9, 2026 bill.", amounts(h)])
   })
   it("UB-03: saved as it was, nothing of it changes, its file with it", () => {
-    const h = demo(), bill = { ...of(h).biller.received!.at(-1)!, document: "Bills/enmax.pdf" }, kept = does(h, saveBill(h, of(h), bill, fresh)).h
-    const again = does(kept, saveBill(kept, of(kept), of(kept).biller.received!.at(-1)!, fresh))
+    const h = demo(), bill = { ...of(h).biller.received!.at(-1)!, document: "Bills/enmax.pdf" }, kept = does(h, saveBill(h, of(h), bill, today, fresh)).h
+    const again = does(kept, saveBill(kept, of(kept), of(kept).biller.received!.at(-1)!, today, fresh))
     expect([again.says.startsWith("Changed the Nov 8, 2026 bill."), again.h.billing]).toEqual([true, kept.billing])
-    expect(whyNot(saveBill(h, of(h), { ...bill, from: d("2026-11-05"), to: d("2026-11-04") }, fresh))).toBe("Its period ends before it starts.")
+    expect(whyNot(saveBill(h, of(h), { ...bill, from: d("2026-11-05"), to: d("2026-11-04") }, today, fresh))).toBe("Its period ends before it starts.")
   })
   it("UB-07: splits a payment that came before it, which then waits for nothing", () => {
     const h = demo(), { item } = of(h), filled = billToFill(of(h), today, fresh), bill = { ...filled, date: d("2026-12-05"), lines: filled.lines.map((l) => ({ ...l, categoryID: item.category! })) }, total = Money.sum(bill.lines.map((l) => l.amount))
@@ -142,15 +151,21 @@ describe("a bill", () => {
         { to: "account", account: item.flow.account, amount: Money.negate(total), row, bank: { fingerprint: id() }, settles, needsReview: true }, { to: "unfiled", amount: total }]
     } } }))
     expect(reviewList(paid).shown.some((r) => r.row === row)).toBe(true)
-    const { h: after, says } = does(paid, saveBill(paid, of(paid), bill, fresh))
+    const { h: after, says } = does(paid, saveBill(paid, of(paid), bill, today, fresh))
     expect(says).toContain("Also split the Dec 8, 2026 payment from Everyday Chequing into the bill's 9 lines.")
     expect(register(after.ledger).find((r) => r.row === row)!.parts.length).toBe(9)
     expect(reviewList(after).shown.some((r) => r.row === row)).toBe(false)
   })
+  it("one a day, with a line at least, and nothing below zero read", () => {
+    const h = demo(), bill = billToFill(of(h), today, fresh), last = of(h).biller.received!.at(-1)!, why = (some: Partial<Bill>) => whyNot(saveBill(h, of(h), { ...bill, ...some }, today, fresh))
+    expect([why({ date: last.date }), why({ lines: [] }), why({ readings: [{ meterID: bill.readings[0]!.meterID, amount: -1 }] }), why({ date: d("2027-01-10") }), why({ date: d("2027-01-09") })]).toEqual([
+      "There's a bill from Nov 8, 2026 already. Change that one instead.", "A bill has at least one line.", "Use can't be less than zero.", "That's more than a month from now. Check the date on the bill.", undefined
+    ])
+  })
   it("typed in by hand, it leaves the days its payments are on alone", () => {
-    fc.assert(fc.property(fc.integer({ min: -60, max: 60 }), (away) => {
+    fc.assert(fc.property(fc.integer({ min: -30, max: 30 }), (away) => {
       const h = demo(), bill = { ...billToFill(of(h), today, fresh), date: (today + away) as typeof today }
-      expect(does(h, saveBill(h, of(h), bill, fresh)).h.scheduling.items.map((i) => i.schedule)).toEqual(h.scheduling.items.map((i) => i.schedule))
+      expect(does(h, saveBill(h, of(h), bill, today, fresh)).h.scheduling.items.map((i) => i.schedule)).toEqual(h.scheduling.items.map((i) => i.schedule))
     }), { numRuns: 15 })
   })
 })

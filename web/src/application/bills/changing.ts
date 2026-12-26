@@ -15,14 +15,15 @@ const fixedLine = (id: PartId, name: string, fixed = Money.zero): BillTemplateLi
 /** Days a bill covers until the ones that come say. */
 const usualDays = 30.4
 
-/** Breaks its bills down, to start with into one line that's all of it. What has bills isn't an estimate of everyday spending any more. */
+/** Breaks its bills down, to start with into one line that's all of it, or as it was when that was removed. What has bills isn't an estimate of everyday spending any more. */
 export const setUpBreakdown = (h: Household, { amount, id, isEstimate, name }: ScheduledItem, today: Day, fresh: Fresh): Dealing => {
   const line = fixedLine(fresh.id() as PartId, name, typicalAmount(amount))
   const commands: ReadonlyArray<HouseholdCommand> = [
     { domain: "billing", command: { kind: "setUp", item: id, template: { meters: [], lines: [line], days: usualDays, followsBills: true } } },
     ...(isEstimate ? [{ domain: "scheduling", command: { kind: "editItem", item: id, edit: { isEstimate: false, amountVaries: true }, today } } as const] : [])
   ]
-  return doing(h, together(commands), `Set up a breakdown for ${name}.`)
+  const isBack = (h.billing.find((b) => b.item === id)?.template?.setAside?.length ?? 0) > 0
+  return doing(h, together(commands), isBack ? `Brought back the breakdown for ${name}, as it was before you removed it.` : `Set up a breakdown for ${name}.`)
 }
 
 const changing = (h: Household, item: ScheduledItemId, change: TemplateChange, says: string): Dealing => doing(h, { domain: "billing", command: { kind: "changeTemplate", item, change } }, says)
@@ -75,9 +76,9 @@ export const isReadBy = ({ biller: { template } }: BillerHere, line: PartId | un
   template.lines.some((l) => l.id === line && isMetered(l) && l.meterID === meter)
 
 /** Adds a bill, or changes one. Its payments stay on their days: only a file that says when a term starts moves them. */
-export const saveBill = (h: Household, { biller, item }: BillerHere, bill: Bill, fresh: Fresh): Dealing => {
+export const saveBill = (h: Household, { biller, item }: BillerHere, bill: Bill, today: Day, fresh: Fresh): Dealing => {
   const isNew = !biller.received?.some((b) => b.id === bill.id), date = Days.mediumDate(bill.date)
-  if (bill.from !== undefined && bill.to !== undefined && bill.to < bill.from) return Result.fail(new NotDealt({ message: "Its period ends before it starts." }))
+  if (bill.date > Days.addMonths(today, 1)) return Result.fail(new NotDealt({ message: "That's more than a month from now. Check the date on the bill." }))
   return Result.mapBoth(keepingBill(h, item.id, bill, undefined, fresh), {
     onFailure: ({ message }) => new NotDealt({ message }),
     onSuccess: ({ command, paid }) => ({ command, says: [isNew ? `Added the ${date} bill: ${Money.formatMoney(totalOfBill(bill))}.` : `Changed the ${date} bill.`, ...(paid === undefined ? [] : [paid])].join(" ") })

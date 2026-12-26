@@ -11,6 +11,7 @@ import { EstimateSection } from "./bill-estimate.tsx"
 import { BillSheet } from "./bill-sheet.tsx"
 import { dotColour } from "./category-colour.ts"
 import { dealNow } from "./dealing.tsx"
+import { whenFocusIsLost } from "./focus.ts"
 import { Bolt, Chevron, Clip, Down, Up } from "./icons.tsx"
 import { MoneyText } from "./money.tsx"
 import { type Session, useServices } from "./services.ts"
@@ -60,7 +61,11 @@ const BillLines = ({ household, of, onEdit, session, parts: { bill } }: Omit<Of,
       <div className="links">
         {bill.note !== "" && <span className="hint">{bill.note}</span>}
         <Button className="link" aria-label={`Edit the ${date} bill`} onPress={() => onEdit(bill)}>Edit this bill</Button>
-        <Button className="link warn" aria-label={`Delete the ${date} bill`} onPress={() => dealNow(session, deleteBill(household, of, bill))}>Delete</Button>
+        <Button className="link warn" aria-label={`Delete the ${date} bill`} onPress={() => {
+          dealNow(session, deleteBill(household, of, bill))
+          // On with the newest one that's left.
+          whenFocusIsLost(() => document.querySelector<HTMLElement>(".bill-table tbody button") ?? document.querySelector("main"))
+        }}>Delete</Button>
       </div>
     </div>
   )
