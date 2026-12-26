@@ -5,7 +5,7 @@ import {
 import { Account, type CardPaymentKey, type CardPaymentMove, groupOf, type KnownBalance } from "./account.ts"
 import { Category } from "./category.ts"
 import {
-  accountPostings, type AccountPosting, type AdjustmentEntry, Entry, isBalanced, movements, type OpeningEntry,
+  accountPostings, areLinesChanged, type AccountPosting, type AdjustmentEntry, Entry, isBalanced, movements, type OpeningEntry,
   partsAddUp, type Posting, postingFor, type RecordedEntry, type RowPart, type Settles
 } from "./entry.ts"
 import { registerRows } from "./register.ts"
@@ -475,7 +475,8 @@ const decideFileRow = (ledger: Ledger, { filedUnder: under, memo, parts, payee, 
   }
   const said = worded(entry, posting, { memo, payee }), { awaitingReview: _, filedUnder, needsReview, ...rest } = said.posting
   const whole = parts ? under : filedUnder
-  const mine: AccountPosting = { ...rest, ...(whole === undefined ? {} : { filedUnder: whole }) }
+  const isEdited = parts !== undefined && areLinesChanged(registerRows(entry).find((r) => r.row === row)!.parts, parts)
+  const mine: AccountPosting = { ...rest, ...(whole === undefined ? {} : { filedUnder: whole }), ...(isEdited ? { hasOwnLines: true } : {}) }
   const filed = (one: AccountPosting): RecordedEntry =>
     ({ ...said.entry, postings: parts ? [one, ...parts.map(postingFor)] : entry.postings.map((p) => (p === posting ? one : p)) })
   // Looked at, but still without a category: it goes on waiting for one.
