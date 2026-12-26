@@ -56,7 +56,7 @@ test("UA-39: a transfer changes both accounts, and is one row in all of them", a
   await sheet.getByRole("radio", { name: "Transfer or payment" }).click()
   await sheet.getByRole("textbox", { name: "Amount" }).fill("200")
   await sheet.getByRole("button", { name: "Record" }).click()
-  await expect(sheet).toContainText("Pick the account it went to.")
+  await expect(sheet).toContainText("Pick the other account.")
   await pick(page, "To", "Wealthsimple Cash", sheet)
   await sheet.getByRole("button", { name: "Record" }).click()
   await expect(today(page)).toContainText("$2,984.52")

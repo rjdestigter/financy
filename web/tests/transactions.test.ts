@@ -7,7 +7,7 @@ import { change, type Household } from "../src/contexts/household/index.ts"
 import { type Account, accountPostings, balanceOn, type RecordedEntry, tell, type TypedIn, unsound } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
-import { type CategoryId, Days, type EntryId, type Moment, type RowId } from "../src/shared-kernel/index.ts"
+import { type CategoryId, Days, type EntryId, type LineId, type Moment, type RowId } from "../src/shared-kernel/index.ts"
 import { $, account, bill, d, ledger, monthly, row, transfer } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 
@@ -17,6 +17,7 @@ const home = (accounts: ReadonlyArray<Account>, items: ReadonlyArray<ScheduledIt
   const { mortgage: _, retirement: __, ...h } = demo()
   return { ...h, ledger: { ...ledger(accounts, entries), categories: h.ledger.categories }, scheduling: { items }, payroll: { ...h.payroll, others: [] } }
 }
+const uid = (n: number) => `EEEEEEEE-0000-4000-8000-${String(n).padStart(12, "0")}`
 const today = d("2026-12-10")
 const after = (h: Household, doing: ReturnType<typeof deleteTransaction>): Household => {
   const now = Result.getOrThrow(change(h, Result.getOrThrow(doing).command))
@@ -52,7 +53,7 @@ describe("typing one in", () => {
     const a = chequing(), h = home([a])
     const say = (more: Partial<TypedIn>) => why(recordTransaction(h, spent(a, more), today, fresh()))
     expect([say({ amount: $(0) }), say({ day: d("2026-12-11") }), say({ kind: "transfer" }), say({ kind: "transfer", to: a.id })]).toEqual([
-      "The amount should be more than zero.", "That's in the future. Pick today or an earlier day.", "Pick the account it went to.", "Pick two different accounts."
+      "The amount should be more than zero.", "That's in the future. Pick today or an earlier day.", "Pick the other account.", "Pick two different accounts."
     ])
   })
 })
@@ -87,6 +88,53 @@ describe("changing one", () => {
     expect([left!.filedUnder, left!.settles?.item, arrived!.filedUnder]).toEqual([loans, h.scheduling.items[0]!.id, undefined])
     const unlinked = after(paid, changeTransaction(paid, opened, opened.typed, today, fresh(), { unlink: true }))
     expect(householdForecast(unlinked, today).items.some((i) => i.nominal === today)).toBe(true)
+  })
+  it("one changed only in its note is otherwise what it was, whatever it's made of", () => {
+    const a = chequing(), b = savings()
+    const noteOnly = (e: RecordedEntry) => {
+      const h = home([a, b], [], [e]), was = opened(h)
+      const now = after(h, changeTransaction(h, was, { ...was.typed, memo: "new" }, today, fresh()))
+      const { id: _, ...entry } = last(now)
+      expect(balances(now, a, b)).toEqual(balances(h, a, b))
+      return entry
+    }
+    const side = (account: Account, amount: number, more = {}) =>
+      ({ to: "account" as const, account: account.id, amount: $(amount), row: uid(account.name.length) as RowId, recordedAt: 5 as Moment, ...more })
+    const line = (amount: number, name: string) => ({ amount: $(amount), category: food, line: { id: uid(name.length) as LineId, name } })
+    const base = { kind: "recorded" as const, id: uid(1) as EntryId, day: d("2026-12-08"), payee: "It", memo: "old", isMove: false }
+    const all: ReadonlyArray<Omit<RecordedEntry, "id">> = [
+      // Seen only where it came in.
+      { ...base, isMove: true, postings: [side(a, 500), { to: "transit", amount: $(-500) }] },
+      { ...base, isMove: true, postings: [side(a, -500, { filedUnder: loans }), { to: "transit", amount: $(500), category: loans }] },
+      // A receipt, all in lines.
+      { ...base, postings: [side(a, -30, { filedUnder: food, receipt: uid(3) }), { to: "category", ...line(20, "Apples") }, { to: "category", ...line(10, "Milk") }] },
+      { ...base, postings: [side(a, -30, { parts: [line(-20, "Apples"), line(-10, "Milk")] }), { to: "unfiled", amount: $(30) }] },
+      // The two sides on different days, in other words.
+      { ...base, isMove: true, postings: [side(a, -500), side(b, 500, { day: d("2026-12-09"), payee: "From chequing" })] }
+    ]
+    for (const e of all) {
+      const { id: _, ...given } = { ...base, ...e }
+      // The side that arrived had the entry's note too, and keeps it.
+      const expected = { ...given, memo: "new", postings: given.postings.map((p) => p.to === "account" && p.account === b.id ? { ...p } : p) }
+      expect(noteOnly({ ...base, ...e })).toEqual(expected)
+    }
+  })
+  it("a move seen only where it came in gets its other side, the right way round", () => {
+    const a = chequing(), b = savings()
+    const h = home([a, b], [], [{
+      kind: "recorded", id: uid(1) as EntryId, day: d("2026-12-08"), payee: "", memo: "", isMove: true,
+      postings: [{ to: "account", account: a.id, amount: $(500), row: uid(2) as RowId, recordedAt: 5 as Moment }, { to: "transit", amount: $(-500) }]
+    }]), was = opened(h)
+    const now = after(h, changeTransaction(h, was, { ...was.typed, to: b.id }, today, fresh()))
+    expect([balances(h, a, b), balances(now, a, b)]).toEqual([[$(3500), $(100)], [$(3500), $(-400)]])
+    expect(last(now).payee).toBe("Transfer from Savings")
+  })
+  it("nothing is typed in for a mortgage or a house, but what's there can be changed", () => {
+    const a = chequing(), owed = account("Mortgage", -900, "2026-12-06", { kind: "mortgage" })
+    const h = home([a, owed], [], [row(a, -100, "2026-12-08", undefined, owed)]), was = opened(h)
+    expect(why(recordTransaction(h, spent(owed), today, fresh()))).toContain("Pick another account")
+    expect(why(recordTransaction(h, spent(a, { kind: "transfer", to: owed.id }), today, fresh()))).toContain("Pick another account")
+    expect(why(changeTransaction(h, was, { ...was.typed, memo: "x" }, today, fresh()))).toBeUndefined()
   })
   it("UA-78: an imported one keeps its amount, day and account, whatever is asked", () => {
     const a = chequing(), h = home([a], [], [row(a, -84.12, "2026-12-08", undefined, undefined, { bank: { fingerprint: "x", description: "GROCER 12" } })])

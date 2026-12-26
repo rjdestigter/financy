@@ -307,7 +307,7 @@ const monthsOf = (
       ...rows, start, name: Days.monthYear(start), isNow: start === now, isFiltered: narrowed,
       totals: totalsOf(narrowed ? rows.past : [...rows.past, ...rows.ahead]),
       toCome: narrowed && start === now && rows.ahead.length > 0 ? totalsOf(rows.ahead) : undefined,
-      closing: start < now ? rows.past.at(-1)?.balance : closing(Days.lastOfMonth(year, month))
+      closing: closing(Days.lastOfMonth(year, month))
     }
   })
 }
@@ -347,13 +347,13 @@ const spanWords = (from: Day, to: Day): string => {
 
 // ── All of it ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The categories what's recorded here is under, and those above them, in their order. */
-const categoriesIn = (h: Household, account: AccountId | undefined): CashFlow["categories"] => {
+/** The categories what's recorded here is under, those above them, and the one picked, which can be from another account. */
+const categoriesIn = (h: Household, account: AccountId | undefined, picked: PastFilter["category"]): CashFlow["categories"] => {
   const up = lineage(h.ledger.categories), path = categoryPath(h.ledger.categories)
   const used = new Set(register(h.ledger)
     .filter((r) => account === undefined || r.account === account)
     .flatMap((r) => r.parts.flatMap((p) => (p.category === undefined ? [] : [p.category]))))
-  const all = new Set([...used].flatMap((c) => up(c).map((x) => x.id)))
+  const all = new Set([...used, ...(picked === undefined || picked === "none" ? [] : [picked])].flatMap((c) => up(c).map((x) => x.id)))
   return h.ledger.categories.filter((c) => all.has(c.id)).map((c) => ({ id: c.id, name: path(c.id) })).toSorted((a, b) => a.name.localeCompare(b.name))
 }
 
@@ -364,17 +364,18 @@ export const cashFlow = (h: Household, choices: CashFlowChoices, today: Day): Ca
   const past = every.filter((r) => r.day >= choices.from)
   const before = every.filter((r) => r.day < choices.from && r.row !== undefined), first = before[0]
   const older = first && { count: before.length, since: first.day }
-  const shared = { account, older, isFiltered, categories: categoriesIn(h, account?.id) }
+  const shared = { account, older, isFiltered, categories: categoriesIn(h, account?.id, choices.filter.category) }
   if (!account) {
     return { ...shared, stats: [], months: monthsOf(past, [], today, isFiltered, () => undefined), balance: undefined, notCounted: [], shortDays: [] }
   }
-  const near = outlook(h, today)
+  const near = outlook(h, today), lines = statement(h.ledger, account.id)
   const f = choices.through <= near.through ? near : householdForecast(h, today, { through: choices.through })
   const low = isCash(account) ? lowPoint(f, account.id, choices.through - today, account.lowBalanceAlert) : undefined
   return {
     ...shared,
     stats: statsOf(f, account, choices, today, low, h.preferences.rateScenario),
-    months: monthsOf(past, aheadOf(h, f, account, choices, today), today, isFiltered, (last) => balanceAt(f, account.id, Days.earliest(last, choices.through))),
+    months: monthsOf(past, aheadOf(h, f, account, choices, today), today, isFiltered, (last) =>
+      last < today ? lines.findLast((l) => l.day <= last)?.balance : balanceAt(f, account.id, Days.earliest(last, choices.through))),
     balance: balanceAt(f, account.id, today),
     notCounted: notCounted(h, today),
     shortDays: f.shortDays.filter((d) => d <= choices.through)

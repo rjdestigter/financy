@@ -3,7 +3,7 @@ import { useState } from "react"
 import { Button, Dialog, Heading, Input, Label, Modal, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import { beforeDeleting, changeTransaction, deleteTransaction, recordTransaction, standsFor } from "../application/transactions.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { categoryPath, findAccount, isDebt, type Told, type TypedIn } from "../contexts/ledger/index.ts"
+import { categoryPath, findAccount, isDebt, problemWith, takesTypedIn, type Told, type TypedIn } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Day, Days, type Moment, Money } from "../shared-kernel/index.ts"
 import { AmountField, DayField, fromDateValue, readAmount, Sheet, toDateValue } from "./amount-and-day.tsx"
 import { dealNow, send } from "./dealing.tsx"
@@ -50,10 +50,9 @@ export const TransactionSheet = ({ account, household, onClose, onDelete, sessio
   readonly onDelete?: () => void
 }) => {
   const { fresh, sayWhen } = useServices()
-  // A mortgage is paid from another account, and nothing is spent from a house.
-  const accounts = household.ledger.accounts.filter((a) => a.kind !== "asset" || a.id === was?.typed.account || a.id === was?.typed.to)
+  const accounts = household.ledger.accounts.filter((a) => takesTypedIn(a) || a.id === was?.typed.account || a.id === was?.typed.to)
   const first: TypedIn = was?.typed ?? {
-    kind: "spending", account: account ?? accounts[0]!.id, amount: Money.zero, day: today, payee: "", memo: ""
+    kind: "spending", account: accounts.find((a) => a.id === account)?.id ?? accounts[0]!.id, amount: Money.zero, day: today, payee: "", memo: ""
   }
   const [typed, setTyped] = useState(first)
   const [amount, setAmount] = useState(() => (was ? showCents(first.amount) : ""))
@@ -63,24 +62,24 @@ export const TransactionSheet = ({ account, household, onClose, onDelete, sessio
   const [refused, setRefused] = useState<string>()
   const set = (more: Partial<TypedIn>) => setTyped((now) => ({ ...now, ...more }))
 
-  const isFixed = was?.isImported ?? false, isTransfer = typed.kind === "transfer"
+  const isFixed = was?.isImported ?? false, isTransfer = typed.kind === "transfer", isArrival = isTransfer && typed.isArrival
   const read = readAmount(amount)
-  const amountProblem = "problem" in read ? read.problem : read.amount <= 0 ? "The amount should be more than zero." : undefined
-  const dayProblem = day === null ? "Fill in the whole date." : fromDateValue(day) > today ? "That's in the future. Pick today or an earlier day." : undefined
-  const wentNowhereKnown = was?.typed.kind === "transfer" && was.typed.to === undefined
-  const toProblem = !isTransfer || isFixed ? undefined
-    : typed.to === undefined ? (wentNowhereKnown ? undefined : "Pick the account it went to.")
-    : typed.to === typed.account ? "Pick two different accounts." : undefined
+  const now: TypedIn = {
+    ...typed, amount: "amount" in read ? read.amount : first.amount, day: day === null ? first.day : fromDateValue(day),
+    to: isTransfer ? typed.to : undefined, category: isTransfer ? undefined : typed.category
+  }
+  // What can't be read is said first, then what can't be so.
+  const problem = isFixed ? undefined
+    : "problem" in read ? { field: "amount", message: read.problem }
+    : day === null ? { field: "day", message: "Fill in the whole date." }
+    : problemWith(household.ledger, now, today, was)
+  const problemAt = (field: string) => (tried && problem?.field === field ? problem.message : undefined)
   const stands = was && !unlinked ? standsFor(household, was) : undefined
   const isChanged = "amount" in read && (read.amount !== first.amount || typed.category !== first.category || typed.kind !== first.kind)
 
   const save = () => {
     setTried(true)
-    if (!isFixed && (!("amount" in read) || amountProblem || dayProblem || toProblem)) return
-    const now: TypedIn = {
-      ...typed, amount: "amount" in read ? read.amount : first.amount, day: day === null ? first.day : fromDateValue(day),
-      to: isTransfer ? typed.to : undefined, category: isTransfer ? undefined : typed.category
-    }
+    if (problem) return
     const why = send(session, was
       ? changeTransaction(household, was, now, today, fresh(), { unlink: unlinked })
       : recordTransaction(household, now, today, fresh()))
@@ -102,7 +101,7 @@ export const TransactionSheet = ({ account, household, onClose, onDelete, sessio
       {isFixed
         ? (
           <dl className="fixed-facts">
-            <div><dt>Amount</dt><dd>{Money.formatMoney(typed.kind === "moneyIn" ? first.amount : Money.negate(first.amount), { sign: true })}</dd></div>
+            <div><dt>Amount</dt><dd>{Money.formatMoney(first.kind === "moneyIn" || first.isArrival ? first.amount : Money.negate(first.amount), { sign: true })}</dd></div>
             <div><dt>Date</dt><dd>{Days.mediumDate(first.day)}</dd></div>
             <div><dt>Account</dt><dd>{findAccount(household.ledger, first.account)?.name}</dd></div>
           </dl>
@@ -119,10 +118,10 @@ export const TransactionSheet = ({ account, household, onClose, onDelete, sessio
               {kinds.map((k) => <ToggleButton key={k.id} id={k.id}>{k.name}</ToggleButton>)}
             </ToggleButtonGroup>
             <div className="fields">
-              <AmountField label="Amount" value={amount} onChange={setAmount} problem={tried ? amountProblem : undefined} />
-              <DayField label="Date" value={day} onChange={setDay} max={today} problem={tried ? dayProblem : undefined} />
-              <Picker label={labels[typed.kind]} options={picks} value={typed.account} onPick={(id) => set({ account: id })} />
-              {isTransfer && <Picker label="To" options={picks} value={typed.to} onPick={(to) => set({ to })} problem={tried ? toProblem : undefined} />}
+              <AmountField label="Amount" value={amount} onChange={setAmount} problem={problemAt("amount")} />
+              <DayField label="Date" value={day} onChange={setDay} max={today} problem={problemAt("day")} />
+              <Picker label={isArrival ? "To" : labels[typed.kind]} options={picks} value={typed.account} onPick={(id) => set({ account: id })} problem={problemAt("account")} />
+              {isTransfer && <Picker label={isArrival ? "From" : "To"} options={picks} value={typed.to} onPick={(to) => set({ to })} problem={problemAt("to")} />}
             </div>
           </>
         )}
@@ -146,7 +145,7 @@ export const TransactionSheet = ({ account, household, onClose, onDelete, sessio
         </p>
       )}
       {stands && <p className="hint">{stands} {!isFixed && <Button className="link" onPress={() => setUnlinked(true)}>Unlink</Button>}</p>}
-      {isTransfer && !isFixed && typed.to !== undefined && isDebt(findAccount(household.ledger, typed.to)!) && (
+      {isTransfer && !isFixed && !isArrival && typed.to !== undefined && isDebt(findAccount(household.ledger, typed.to)!) && (
         <p className="hint">It lowers what's owed there.</p>
       )}
     </Sheet>

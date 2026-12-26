@@ -154,18 +154,19 @@ const mortgageFree = ({ daysOff, mortgage }: Household): ReadonlyArray<Glance> =
   return [{ label: "Mortgage-free", value: Days.monthYear(day), ...(early > 0 ? { note: `${inYears(early)} early` } : {}) }]
 }
 
-const glance = (h: Household, f: Forecast, main: Account): ReadonlyArray<Glance> => {
+const glance = (h: Household, f: Forecast): ReadonlyArray<Glance> => {
   const of = (...kinds: ReadonlyArray<AccountKind>) =>
     h.ledger.accounts.filter((a) => kinds.includes(a.kind)).map((a) => ({ name: a.name, balance: balanceAt(f, a.id, f.today) ?? Money.zero }))
   const total = (all: ReturnType<typeof of>): Cents => Money.sum(all.map((a) => a.balance))
   const investments = of("investment"), home = of("asset")
+  const payers = [...new Set(h.ledger.accounts.flatMap((a) => (a.kind === "creditCard" && a.paidFrom ? [findAccount(h.ledger, a.paidFrom)?.name] : [])))].filter((n) => n !== undefined)
   return [
     { label: "Cash on hand", value: whole(total(of("chequing", "savings", "cash"))) },
     ...(investments.length === 0 ? [] : [{
       label: "Investments", value: whole(total(investments)), note: investments.map((a) => `${a.name} ${whole(a.balance)}`).join(" · ")
     }]),
     ...(home.length === 0 ? [] : [{ label: "Home & assets", value: whole(total(home)), note: "Your estimate" }]),
-    { label: "Credit cards owed", value: whole(Money.negate(total(of("creditCard")))), note: `Paid from ${main.name}` },
+    { label: "Credit cards owed", value: whole(Money.negate(total(of("creditCard")))), ...(payers.length > 0 ? { note: `Paid from ${payers.join(", ")}` } : {}) },
     ...mortgageFree(h)
   ]
 }
@@ -188,7 +189,7 @@ export const overview = (h: Household, today: Day): Overview | undefined => {
     due: f.items.filter((i) => i.day === today && isToConfirm(i)).map(expected),
     nextDue: f.items.find((i) => i.day > today && isToConfirm(i)),
     comingUp: comingUp(h, f, expected),
-    glance: glance(h, f, account),
+    glance: glance(h, f),
     notCounted: notCounted(h, today)
   }
 }

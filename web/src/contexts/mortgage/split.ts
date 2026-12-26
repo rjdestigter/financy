@@ -89,7 +89,7 @@ const bankInterest = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: B
     const tax = paymentOn(m, row.day)?.taxPortion ?? 0
     return Money.cents(row.amount - tax - (before.owed - owed))
   }
-  return new Map(known.flatMap((k, i) => (isExtra(k.row) ? [] : [[k.row.day, figure(k, i)] as const])))
+  return new Map(known.flatMap((k, i) => (isExtra(k.row) || k.row.amount <= 0 ? [] : [[k.row.day, figure(k, i)] as const])))
 }
 
 const history = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: BusinessCalendar): History => {

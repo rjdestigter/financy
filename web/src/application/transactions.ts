@@ -1,7 +1,7 @@
 import { Result } from "effect"
 import type { Household, HouseholdCommand } from "../contexts/household/index.ts"
 import {
-  accountPostings, entryTyped, entryWith, findAccount, type RecordedEntry, register, registerRows, tell, type Told, type TypedIn
+  accountPostings, entryTyped, entryWith, findAccount, problemWith, type RecordedEntry, register, registerRows, tell, type Told, type TypedIn
 } from "../contexts/ledger/index.ts"
 import { type CategoryId, type Day, Days, type EntryId, Money, type RowId } from "../shared-kernel/index.ts"
 import { type Dealt, type Fresh, NotDealt } from "./dealing.ts"
@@ -20,19 +20,13 @@ const idsFor = (entry: RecordedEntry, fresh: Fresh) => accountPostings(entry).ma
 const recording = (entry: RecordedEntry, fresh: Fresh) => ledger({ kind: "recordEntry", entry, adjustments: idsFor(entry, fresh) })
 const typedIds = ({ id, now }: Fresh) => ({ entry: id() as EntryId, left: id() as RowId, arrived: id() as RowId, recordedAt: now })
 
-/** Why it can't be recorded as it is, or undefined when it can. */
-export const whyNotRecorded = ({ account, amount, day, kind, to }: TypedIn, today: Day, was?: Told): string | undefined =>
-  amount <= 0 ? "The amount should be more than zero."
-    : day > today ? "That's in the future. Pick today or an earlier day."
-    // Where an older one went can be something nobody ever saw.
-    : kind === "transfer" && to === undefined && !(was?.typed.kind === "transfer" && was.typed.to === undefined) ? "Pick the account it went to."
-    : kind === "transfer" && to === account ? "Pick two different accounts."
-    : undefined
+/** A recorded transaction, opened from one of its rows. */
+export const openTransaction = (h: Household, row: RowId): Told | undefined => tell(h.ledger, row)
 
 /** Records something that happened and isn't in a statement yet. */
 export const recordTransaction = (h: Household, typed: TypedIn, today: Day, fresh: Fresh): Doing => {
-  const why = whyNotRecorded(typed, today)
-  if (why !== undefined) return refuse(why)
+  const wrong = problemWith(h.ledger, typed, today)
+  if (wrong) return refuse(wrong.message)
   const entry = entryTyped(h.ledger, typed, typedIds(fresh))
   const amount = typed.kind === "moneyIn" ? typed.amount : Money.negate(typed.amount)
   const name = findAccount(h.ledger, typed.account)?.name ?? "its account"
@@ -68,8 +62,8 @@ export const changeTransaction = (
     return refuse("That transaction was changed somewhere else while this was open. Close this and open it again.")
   }
   if (was.isImported) return fileAgain(was, typed)
-  const why = whyNotRecorded(typed, today, was)
-  if (why !== undefined) return refuse(why)
+  const wrong = problemWith(h.ledger, typed, today, was)
+  if (wrong) return refuse(wrong.message)
   const next = entryTyped(h.ledger, typed, typedIds(fresh), unlink ? { ...was, settles: undefined } : was)
   return Result.succeed({
     command: {

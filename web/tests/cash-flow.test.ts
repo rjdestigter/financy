@@ -61,6 +61,12 @@ describe("one account", () => {
     expect(flow(h, a).older).toEqual({ count: 2, since: d("2026-11-03") })
     expect(flow(h, a, { from: d("2026-01-01") }).older).toBeUndefined()
   })
+  it("a month closes with the account's balance, also with transfers or a filter leaving rows out", () => {
+    const a = chequing(), b = savings(), h = home([a, b], [receipt(a, "2026-11-20", [[50, groceries]]), row(a, -500, "2026-11-28", undefined, b)])
+    for (const more of [{}, { showsTransfers: false }]) expect(month(flow(h, a, more), "Nov 2026").closing).toBe($(4450))
+    // A category picked for another account can still be seen, and cleared.
+    expect(flow(h, b, { filter: filter({ category: groceries }) }).categories.map((c) => c.id)).toContain(groceries)
+  })
   it("the balances past the sample household's look ahead still follow on", () => {
     const h = demo(), a = h.ledger.accounts[0]!
     const far = cashFlow(h, { account: a.id, filter: noFilter, showsTransfers: true, from: today, through: Days.addMonths(today, 60) }, today)

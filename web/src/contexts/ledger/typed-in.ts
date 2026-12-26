@@ -1,4 +1,5 @@
 import { type AccountId, type CategoryId, type Cents, type Day, type EntryId, type Moment, Money, type RowId } from "../../shared-kernel/index.ts"
+import type { Account } from "./account.ts"
 import { findAccount, isImported, type Ledger } from "./ledger.ts"
 import { type AccountPosting, accountPostings, type Posting, type RecordedEntry, type Settles } from "./entry.ts"
 import { registerRows } from "./register.ts"
@@ -14,6 +15,8 @@ export interface TypedIn {
   readonly account: AccountId
   /** Where a transfer went. Missing when that was never seen. */
   readonly to?: AccountId | undefined
+  /** A transfer seen only where it came in: `account` got it, and `to` is where it's from. */
+  readonly isArrival?: boolean | undefined
   /** Never signed. */
   readonly amount: Cents
   readonly day: Day
@@ -53,6 +56,7 @@ export const tell = (ledger: Ledger, row: RowId): Told | undefined => {
     row: it.row,
     typed: {
       kind: entry.isMove ? "transfer" : it.amount > 0 ? "moneyIn" : "spending",
+      ...(entry.isMove && it.amount > 0 ? { isArrival: true } : {}),
       account: it.account, to: rows.find((r) => r !== it)?.account,
       amount: Money.cents(Math.abs(it.amount)), day: it.day, category: it.category, payee: it.payee, memo: it.memo
     },
@@ -64,11 +68,38 @@ export const tell = (ledger: Ledger, row: RowId): Told | undefined => {
 }
 
 /** What it's called when nobody says. */
-const usualPayee = (ledger: Ledger, { category, kind, to }: TypedIn): string => {
+const usualPayee = (ledger: Ledger, { category, isArrival, kind, to }: TypedIn): string => {
   if (kind === "moneyIn") return "Money in"
   if (kind === "spending") return ledger.categories.find((c) => c.id === category)?.name ?? "Spending"
   const there = to && findAccount(ledger, to)
-  return there ? `Transfer to ${there.name}` : "Transfer"
+  if (!there) return "Transfer"
+  return isArrival ? `Transfer from ${there.name}` : `Transfer to ${there.name}`
+}
+
+/** Accounts people type in: a mortgage is paid from another one, on its own terms, and nothing is spent from a house. */
+export const takesTypedIn = ({ kind }: Account): boolean => kind !== "mortgage" && kind !== "asset"
+
+export interface TypedProblem {
+  readonly field: "amount" | "day" | "account" | "to"
+  readonly message: string
+}
+
+/** Why it can't be recorded as it is, or undefined when it can. What it already was in `was` is no problem. */
+export const problemWith = (ledger: Ledger, { account, amount, day, kind, to }: TypedIn, today: Day, was?: Told): TypedProblem | undefined => {
+  const had = was ? [was.typed.account, was.typed.to] : []
+  const takesIt = (id: AccountId): boolean => {
+    const there = findAccount(ledger, id)
+    return there !== undefined && (takesTypedIn(there) || had.includes(id))
+  }
+  const notHere = "Pick another account: transactions aren't typed in for this one."
+  if (amount <= 0) return { field: "amount", message: "The amount should be more than zero." }
+  if (day > today) return { field: "day", message: "That's in the future. Pick today or an earlier day." }
+  if (!takesIt(account)) return { field: "account", message: notHere }
+  if (kind !== "transfer") return undefined
+  if (to === account) return { field: "to", message: "Pick two different accounts." }
+  if (to !== undefined) return takesIt(to) ? undefined : { field: "to", message: notHere }
+  // Where an older one went can be something nobody ever saw.
+  return was?.typed.kind === "transfer" && was.typed.to === undefined ? undefined : { field: "to", message: "Pick the other account." }
 }
 
 export interface TypedIds {
@@ -84,14 +115,26 @@ const elsewhere = ({ postings }: RecordedEntry): ReadonlyArray<Posting> => posti
  * The entry for what was typed. One that changes `was` keeps when it was first recorded, so a balance set since still has
  * it or not, and what it was made of for as long as that fits.
  */
-export const entryTyped = (ledger: Ledger, typed: TypedIn, ids: TypedIds, was?: Told): RecordedEntry => {
+export const entryTyped = (ledger: Ledger, given: TypedIn, ids: TypedIds, was?: Told): RecordedEntry => {
+  // With both sides known it's told from the one that was left.
+  const typed: TypedIn = given.kind === "transfer" && given.isArrival && given.to !== undefined
+    ? { ...given, account: given.to, to: given.account, isArrival: false, payee: given.payee.trim() || usualPayee(ledger, given) } : given
   const { account, amount, category, day, kind, to } = typed, old = was?.typed
-  const signed = kind === "moneyIn" ? amount : Money.negate(amount)
+  const signed = kind === "moneyIn" || (kind === "transfer" && typed.isArrival) ? amount : Money.negate(amount)
   const before = was ? accountPostings(was.entry) : []
   const side = (where: AccountId, cents: Cents, id: RowId): AccountPosting => {
     const same = before.find((p) => p.account === where)
     const recordedAt = same ? same.recordedAt : was?.recordedAt ?? ids.recordedAt
-    return { to: "account", account: where, amount: cents, row: same?.row ?? id, ...(recordedAt === undefined ? {} : { recordedAt }) }
+    // What the other side said in its own way stays, for as long as nobody says otherwise.
+    const said = was && same && where !== old?.account ? { day: same.day ?? was.entry.day, payee: same.payee ?? was.entry.payee, memo: same.memo ?? was.entry.memo } : undefined
+    const own = same && old ? {
+      ...(said && old.day === day && said.day !== day ? { day: said.day } : {}),
+      ...(said && old.payee === typed.payee && said.payee !== typed.payee ? { payee: said.payee } : {}),
+      ...(said && old.memo === typed.memo && said.memo !== typed.memo ? { memo: said.memo } : {}),
+      ...(same.receipt === undefined ? {} : { receipt: same.receipt }),
+      ...(same.bank !== undefined && same.amount === cents ? { bank: same.bank } : {})
+    } : {}
+    return { to: "account", account: where, amount: cents, row: same?.row ?? id, ...(recordedAt === undefined ? {} : { recordedAt }), ...own }
   }
   const entry = (postings: ReadonlyArray<Posting>): RecordedEntry => ({
     kind: "recorded", id: ids.entry, day, payee: typed.payee.trim() || usualPayee(ledger, typed), memo: typed.memo.trim(),
@@ -100,13 +143,17 @@ export const entryTyped = (ledger: Ledger, typed: TypedIn, ids: TypedIds, was?: 
   const left = { ...side(account, signed, ids.left), ...(was?.settles ? { settles: was.settles } : {}) }
   const isSameAmount = old?.kind === kind && old.amount === amount
 
+  const first = before.find((p) => p.account === old?.account)
   if (kind !== "transfer") {
-    if (was && isSameAmount && old.category === category) return entry([left, ...elsewhere(was.entry)])
+    if (was && isSameAmount && old.category === category) {
+      const { filedUnder, parts } = first ?? {}
+      return entry([{ ...left, ...(filedUnder === undefined ? {} : { filedUnder }), ...(parts ? { parts } : {}) }, ...elsewhere(was.entry)])
+    }
     const other = Money.negate(signed)
     return entry([left, category === undefined ? { to: "unfiled", amount: other } : { to: "category", category, amount: other }])
   }
   const isSameMove = old?.kind === kind && old.account === account && old.to === to
-  const { filedUnder, parts } = (isSameMove && before.find((p) => p.account === account)) || {}
+  const { filedUnder, parts } = (isSameMove && first) || {}
   const from: AccountPosting = {
     ...left, ...(filedUnder === undefined ? {} : { filedUnder }), ...(parts && isSameAmount ? { parts } : {})
   }

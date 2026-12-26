@@ -144,6 +144,23 @@ describe("taking out and refiling", () => {
       expect(total(after)).toBe(0)
     }))
   })
+  it("two typed in, in either order: taking one out leaves what the other alone would", () => {
+    const some = fc.record({ on: fc.integer({ min: 0, max: 40 }), amount: fc.integer({ min: -9_000, max: 9_000 }), at: fc.option(fc.integer({ min: 1, max: 300 }), { nil: undefined }) })
+    const then = (l: Ledger, ...all: ReadonlyArray<LedgerCommand>) => all.reduce((x, c) => Result.getOrThrow(handle(x, c)), l)
+    return fc.assert(fc.property(some, some, fc.integer({ min: -3, max: 12 }), fc.boolean(), (one, two, later, isSet) => {
+      const a = account("Chequing", 200_000, d("2026-12-01"))
+      const start = isSet
+        ? then(run(open(a)), { kind: "setKnownBalance", account: a.id, known: { amount: 190_000 as Cents, day: Days.addDays(d("2026-12-01"), later), setAt: at(150) }, adjustment: id<EntryId>(), today: d("2026-12-31") })
+        : run(open(a))
+      const [first, second] = [one, two].map((x) => purchase(a.id, x.amount, Days.addDays(d("2026-11-01"), x.on), x.at))
+      const { row } = (first as Extract<LedgerCommand, { kind: "recordEntry" }>).entry.postings[0] as { row: RowId }
+      const alone = then(start, second!), from = Math.min(one.on, two.on)
+      for (const both of [then(start, first!, second!), then(start, second!, first!)]) {
+        // The days the history grew back over can't be compared: nothing was known of them.
+        expect(onDays(Result.getOrThrow(taken(both, row)), a).slice(Math.max(from, two.on))).toEqual(onDays(alone, a).slice(Math.max(from, two.on)))
+      }
+    }), { numRuns: 300 })
+  })
   it("one taken out after a new balance was set doesn't change that balance", () => {
     const a = account("Chequing", 200_000, d("2026-12-01")), command = purchase(a.id, -3_000, d("2026-12-05"), 10)
     const l = run(open(a), command, { kind: "setKnownBalance", account: a.id, known: { amount: 150_000 as Cents, day: d("2026-12-08"), setAt: at(20) }, adjustment: id<EntryId>(), today: d("2026-12-08") })

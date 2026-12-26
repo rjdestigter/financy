@@ -4,9 +4,9 @@ import {
   type AheadRow, type CashFlow, cashFlow, type CashFlowMonth, isFilterOn, noFilter, type PastFilter, type PastRow, type Totals
 } from "../application/cash-flow.ts"
 import { markAsDone } from "../application/dealing.ts"
-import { fileUnder } from "../application/transactions.ts"
+import { fileUnder, openTransaction } from "../application/transactions.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { tell, type Told } from "../contexts/ledger/index.ts"
+import { takesTypedIn, type Told } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
 import { dotColour } from "./category-colour.ts"
 import { dealNow, RowMenu } from "./dealing.tsx"
@@ -236,13 +236,12 @@ export const CashFlowScreen = ({ account, onPickAccount, onUpdateBalance, ...dea
   }, [account])
 
   const ask = (kind: "edit" | "delete") => (row: RowId) => {
-    const was = tell(household.ledger, row)
+    const was = openTransaction(household, row)
     if (was) setSheet({ kind, was })
   }
   const close = () => setSheet(undefined)
   const name = view.account?.name
   const nothingPast = view.months.every((m) => m.past.length === 0), nothingAhead = view.months.every((m) => m.ahead.length === 0)
-  const isMortgage = view.account?.kind === "mortgage"
 
   return (
     <>
@@ -253,7 +252,9 @@ export const CashFlowScreen = ({ account, onPickAccount, onUpdateBalance, ...dea
         </div>
         <div className="buttons-row">
           {view.account && <Button className="button" onPress={onUpdateBalance}>Update balance…</Button>}
-          <Button className="button prominent" onPress={() => setSheet({ kind: "record" })}>Record a transaction…</Button>
+          {household.ledger.accounts.some(takesTypedIn) && (
+            <Button className="button prominent" onPress={() => setSheet({ kind: "record" })}>Record a transaction…</Button>
+          )}
         </div>
       </header>
       <div className="controls">
@@ -322,7 +323,7 @@ export const CashFlowScreen = ({ account, onPickAccount, onUpdateBalance, ...dea
         </table>
       </div>
       {view.account && nothingAhead && <p className="none">Nothing scheduled for {name} in this period.</p>}
-      {sheet?.kind === "record" && <TransactionSheet {...dealing} account={isMortgage ? undefined : account} onClose={close} />}
+      {sheet?.kind === "record" && <TransactionSheet {...dealing} account={account} onClose={close} />}
       {sheet?.kind === "edit" && <TransactionSheet {...dealing} was={sheet.was} onClose={close} onDelete={() => setSheet({ kind: "delete", was: sheet.was })} />}
       {sheet?.kind === "delete" && <DeleteTransaction {...dealing} was={sheet.was} onClose={close} />}
     </>

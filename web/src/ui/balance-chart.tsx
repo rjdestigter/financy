@@ -18,7 +18,7 @@ const scaleOf = (values: ReadonlyArray<number>) => {
   const raw = Math.max(high - low, 10_000) / 4
   const size = 10 ** Math.floor(Math.log10(raw))
   const step = [1, 2, 2.5, 5, 10].map((n) => n * size).find((n) => n >= raw) ?? raw
-  const from = Math.floor(low / step) * step, to = Math.ceil((high > 0 ? high * 1.04 : high) / step) * step
+  const from = Math.floor(low / step) * step, to = Math.max(Math.ceil((high > 0 ? high * 1.04 : high) / step) * step, from + step)
   return { from, to, lines: Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step) }
 }
 

@@ -132,7 +132,15 @@ const accountAgainstEquity = {
 }
 
 /** What an account held before its first entry. Each account has one. */
-export const OpeningEntry = Schema.Struct({ kind: Schema.Literal("opening"), ...accountAgainstEquity })
+export const OpeningEntry = Schema.Struct({
+  kind: Schema.Literal("opening"),
+  ...accountAgainstEquity,
+  /**
+   * The known balance it was worked back from. What that balance had in it comes out of the opening, whenever it's
+   * recorded, and goes back there when it's taken out. Missing: the opening's own day.
+   */
+  workedBackFrom: opt(Schema.Struct({ day: Day, setAt: opt(Moment) }))
+})
 export type OpeningEntry = typeof OpeningEntry.Type
 
 /** What makes an account agree with a balance it's known to have had, when its entries don't. */

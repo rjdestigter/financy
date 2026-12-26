@@ -86,7 +86,7 @@ export const typedInWindow = 7
  * or was typed in since the balance was set and is dated within a week before it. Anything else was in it already.
  */
 export const countsSinceKnown = (
-  known: KnownBalance,
+  known: Pick<KnownBalance, "day" | "setAt">,
   row: { readonly day: Day; readonly recordedAt?: Moment }
 ): boolean =>
   row.day > known.day ||
@@ -170,6 +170,8 @@ const adjust = (ledger: Ledger, account: AccountId, day: Day, amount: Cents, id:
   }]
 }
 
+const whenKnown = ({ day, setAt }: KnownBalance) => (setAt === undefined ? { day } : { day, setAt })
+
 const decideOpenAccount = (
   ledger: Ledger,
   { account, entry }: Extract<LedgerCommand, { kind: "openAccount" }>
@@ -179,25 +181,33 @@ const decideOpenAccount = (
     : Result.succeed([{
       kind: "accountOpened",
       account,
-      opening: { kind: "opening", id: entry, day: account.known.day, account: account.id, amount: account.known.amount }
+      opening: {
+        kind: "opening", id: entry, day: account.known.day, account: account.id, amount: account.known.amount, workedBackFrom: whenKnown(account.known)
+      }
     }])
 
 /**
- * What a row in an account asks for besides itself. A row the known balance already had in it mustn't move that balance:
- * something before the account's opening comes out of the opening, anything later out of the adjustment for that day.
+ * Where a row an account's known balance already has in it is made up, so that it doesn't move that balance: in the opening
+ * when that was worked back from a balance with the row in it, else in the adjustment for the known balance's day.
  */
+const madeUpIn = ({ known }: Account, opening: OpeningEntry | undefined, entry: RecordedEntry, posting: AccountPosting) => {
+  const day = posting.day ?? entry.day
+  const row = posting.recordedAt === undefined ? { day } : { day, recordedAt: posting.recordedAt }
+  if (countsSinceKnown(known, row)) return "nowhere"
+  return opening && !countsSinceKnown(opening.workedBackFrom ?? { day: opening.day }, row) ? "opening" : "adjustment"
+}
+
+/** What a row in an account asks for besides itself. The opening is always from before the first row. */
 const absorb = (ledger: Ledger, entry: RecordedEntry, posting: AccountPosting, id: EntryId): ReadonlyArray<LedgerEvent> => {
   const account = findAccount(ledger, posting.account)
   if (!account) return []
-  const day = posting.day ?? entry.day
-  const row = posting.recordedAt === undefined ? { day } : { day, recordedAt: posting.recordedAt }
-  const counts = countsSinceKnown(account.known, row)
-  const opening = openingOf(ledger, posting.account)
-  if (opening && day <= opening.day) {
-    const amount = counts ? opening.amount : Money.subtract(opening.amount, posting.amount)
-    return [{ kind: "openingRestated", opening: { ...opening, day: Days.addDays(day, -1), amount } }]
-  }
-  return counts ? [] : adjust(ledger, posting.account, account.known.day, Money.negate(posting.amount), id)
+  const opening = openingOf(ledger, posting.account), where = madeUpIn(account, opening, entry, posting)
+  const day = Days.earliest(opening?.day ?? Infinity as Day, Days.addDays(posting.day ?? entry.day, -1))
+  const restated = opening && { ...opening, day, amount: where === "opening" ? Money.subtract(opening.amount, posting.amount) : opening.amount }
+  return [
+    ...(restated && (restated.day !== opening.day || restated.amount !== opening.amount) ? [{ kind: "openingRestated", opening: restated } as const] : []),
+    ...(where === "adjustment" ? adjust(ledger, posting.account, account.known.day, Money.negate(posting.amount), id) : [])
+  ]
 }
 
 const decideRecordEntry = (
@@ -264,19 +274,14 @@ const notThere = () => refuse("unknownRow", "That transaction isn't there any mo
 /** From a statement, so importing that again would bring it back. */
 export const isImported = ({ bank }: AccountPosting): boolean => bank?.fingerprint !== undefined
 
-/**
- * What taking a row out asks for besides that. A balance known to have been there, with the row in it, still was: what the
- * row took is made up where recording it took it from: the adjustment for that day, or the opening for the first row after it.
- */
+/** What taking a row out asks for besides that. A balance known to have been there, with the row in it, still was. */
 const release = (ledger: Ledger, entry: RecordedEntry, posting: AccountPosting, id: EntryId): ReadonlyArray<LedgerEvent> => {
-  const account = findAccount(ledger, posting.account)
+  const account = findAccount(ledger, posting.account), opening = openingOf(ledger, posting.account)
   if (!account) return []
-  const day = posting.day ?? entry.day
-  if (countsSinceKnown(account.known, posting.recordedAt === undefined ? { day } : { day, recordedAt: posting.recordedAt })) return []
-  const opening = openingOf(ledger, posting.account)
-  return opening && day === Days.addDays(opening.day, 1) && !adjustmentOn(ledger, posting.account, account.known.day)
-    ? [{ kind: "openingRestated", opening: { ...opening, amount: Money.add(opening.amount, posting.amount) } }]
-    : adjust(ledger, posting.account, account.known.day, posting.amount, id)
+  const where = madeUpIn(account, opening, entry, posting)
+  return where === "adjustment" ? adjust(ledger, posting.account, account.known.day, posting.amount, id)
+    : where === "opening" && opening ? [{ kind: "openingRestated", opening: { ...opening, amount: Money.add(opening.amount, posting.amount) } }]
+    : []
 }
 
 const decideRemoveRow = (ledger: Ledger, { adjustments, row }: Extract<LedgerCommand, { kind: "removeRow" }>): Decision => {
