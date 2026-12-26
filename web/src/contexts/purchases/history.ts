@@ -36,8 +36,6 @@ interface LineBought extends Purchase {
   readonly name: string
   readonly item: CatalogueItemId | undefined
   readonly isBill: boolean
-  /** Its own. */
-  readonly category: CategoryId | undefined
   /** Where it goes: its own, or the payment's. */
   readonly filed: CategoryId | undefined
 }
@@ -45,7 +43,7 @@ interface LineBought extends Purchase {
 /** What's moved between the household's own accounts buys nothing. */
 const linesIn = remembered((ledger: Ledger): ReadonlyArray<LineBought> => register(ledger).filter((r) => !r.isMove).flatMap((r) => r.parts.flatMap(({ amount, category, line }) => (line ? [{
   line: line.id, row: r.row, day: r.day, payee: r.payee, name: line.name, cost: Money.negate(amount), quantity: line.quantity, unit: line.unit,
-  item: line.item, isBill: line.billLine !== undefined, category: line.followsPayment ? undefined : category, filed: category ?? r.category
+  item: line.item, isBill: line.billLine !== undefined, filed: category ?? r.category
 }] : []))))
 
 const byItem = remembered((ledger: Ledger) => Map.groupBy(linesIn(ledger).toSorted((a, b) => a.day - b.day), (l) => l.item))
@@ -73,7 +71,7 @@ const taxNames: ReadonlySet<string> = new Set(["gst", "pst", "hst", "qst", "tax"
 /** Whether a line could be a thing that was bought: not a bill's, a tax, or a part of a pay or mortgage payment. */
 const couldBeItem = (categories: ReadonlyArray<Category>) => {
   const parts = new Set(categories.filter((c) => c.role !== undefined).map((c) => c.id))
-  return ({ category, isBill, name }: LineBought): boolean => !isBill && !(category !== undefined && parts.has(category)) && !taxNames.has(nameKey(name))
+  return ({ filed, isBill, name }: LineBought): boolean => !isBill && !(filed !== undefined && parts.has(filed)) && !taxNames.has(nameKey(name))
 }
 
 /** Lines written alike that aren't anything in the catalogue. */

@@ -34,8 +34,8 @@ export const editCatalogue = (catalogue: Catalogue, command: CatalogueCommand): 
   if (!it) return refuse("unknownItem", "That item isn't in the catalogue any more.")
   return Match.value(command).pipe(Match.discriminatorsExhaustive("kind")({
     renameItem: ({ name: typed }): Decision => {
-      const name = typed.trim(), other = itemCalled(catalogue, name)
-      return nameKey(name) === "" ? refuse("noName", "Give it a name.") : other && other.id !== it.id ? taken(other)
+      const name = typed.trim(), other = itemCalled(catalogue.filter((i) => i.id !== it.id), name)
+      return nameKey(name) === "" ? refuse("noName", "Give it a name.") : other ? taken(other)
         // One of the ways it's written that's its name now is said once.
         : Result.succeed(withItem(catalogue, it.id, (i) => ({ ...i, name, aliases: i.aliases.filter((a) => nameKey(a) !== nameKey(name)) })))
     },
