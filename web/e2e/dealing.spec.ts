@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises"
-import { expect, type Locator, type Page, test } from "@playwright/test"
+import { expect, type Locator, type Page, test } from "./support/test.ts"
 
 const cashFlow = async (page: Page) => {
   await page.getByRole("button", { name: "Cash flow", exact: true }).click()

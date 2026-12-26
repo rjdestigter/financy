@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test"
+import { expect, type Page, test } from "./support/test.ts"
 
 const start = async (page: Page) => {
   await page.goto("/?today=2026-12-07")

@@ -1,4 +1,4 @@
-import { expect, type FileChooser, type Page, test } from "@playwright/test"
+import { expect, type FileChooser, type Page, test } from "./support/test.ts"
 
 const row = (id: number, name: string, amount: string, day: number) =>
   `<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>202612${String(day).padStart(2, "0")}<TRNAMT>-${amount}<FITID>T-${id}<NAME>${name}</STMTTRN>`
