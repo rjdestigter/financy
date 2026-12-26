@@ -1,0 +1,44 @@
+{
+  "name": "financy-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "@internationalized/date": "^3.12.4",
+    "@xstate/react": "^6.1.0",
+    "effect": "^4.2.2",
+    "react": "^19.3.1",
+    "react-aria-components": "^1.23.0",
+    "react-dom": "^19.3.1",
+    "xstate": "^5.33.5"
+  },
+  "devDependencies": {
+    "@effect/vitest": "^4.2.2",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "esbuild": "^0.28.2",
+    "fast-check": "^5.0.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "main": "dist/electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc -p . && tsc -p tsconfig.domain.json",
+    "test": "vitest run",
+    "build": "vite build",
+    "build:desktop": "vite build && node electron/build.ts",
+    "desktop": "npm run build:desktop && electron .",
+    "preview": "vite preview --port 4173",
+    "e2e": "npm run build:desktop && playwright test"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "productName": "Financy"
+}

@@ -12,3 +12,9 @@ site/.astro/
 *.jks
 *.keystore
 *.p12
+
+# The web and desktop app: installed packages, the built app and what its checks leave behind.
+web/node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/

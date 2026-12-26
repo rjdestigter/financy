@@ -1,0 +1,256 @@
+[
+  {
+    "facts" : [
+      {
+        "label" : "Opens on",
+        "screen" : "setup",
+        "value" : "the first step of the setup, with no accounts"
+      }
+    ],
+    "hasData" : false,
+    "id" : "firstRun",
+    "launch" : {
+      "FINANCES_DATA" : "/tmp/financy-firstRun.json",
+      "FINANCES_TODAY" : "2026-12-07"
+    },
+    "summary" : "First launch: no data file, so the app opens on the setup.",
+    "today" : "2026-12-07",
+    "write" : null
+  },
+  {
+    "facts" : [
+      {
+        "label" : "Everyday Chequing, Today",
+        "screen" : "cashFlow",
+        "value" : "$3,184.52"
+      },
+      {
+        "label" : "High-Interest Savings, Today",
+        "screen" : "cashFlow",
+        "value" : "$12,640.18"
+      },
+      {
+        "label" : "Rewards Visa, Today",
+        "screen" : "cashFlow",
+        "value" : "−$3,606.88"
+      },
+      {
+        "label" : "Cashback Mastercard, Today",
+        "screen" : "cashFlow",
+        "value" : "$0.00"
+      },
+      {
+        "label" : "Wealthsimple Cash, Today",
+        "screen" : "cashFlow",
+        "value" : "$2,542.49"
+      },
+      {
+        "label" : "Everyday Chequing, lowest balance in the next 45 days",
+        "screen" : "overview",
+        "value" : "$420 on Tue Jan 12"
+      },
+      {
+        "label" : "Paid off, at the current plan",
+        "screen" : "mortgage",
+        "value" : "October 2045"
+      }
+    ],
+    "hasData" : true,
+    "id" : "demo",
+    "launch" : {
+      "FINANCES_DATA" : "/tmp/financy-demo.json",
+      "FINANCES_SCREEN" : "overview",
+      "FINANCES_TODAY" : "2026-12-07"
+    },
+    "summary" : "The demo household: about two years of activity, a mortgage, pay, bills and investments.",
+    "today" : "2026-12-07",
+    "write" : "FINANCES_WRITE_STATE=demo FINANCES_WRITE_DEMO=/tmp/financy-demo.json FINANCES_TODAY=2026-12-07 swift run EngineChecks"
+  },
+  {
+    "facts" : [
+      {
+        "label" : "Everyday Chequing, Today",
+        "screen" : "cashFlow",
+        "value" : "$3,184.52"
+      },
+      {
+        "label" : "High-Interest Savings, Today",
+        "screen" : "cashFlow",
+        "value" : "$12,640.18"
+      },
+      {
+        "label" : "Rewards Visa, Today",
+        "screen" : "cashFlow",
+        "value" : "−$3,606.88"
+      },
+      {
+        "label" : "Cashback Mastercard, Today",
+        "screen" : "cashFlow",
+        "value" : "$0.00"
+      },
+      {
+        "label" : "Wealthsimple Cash, Today",
+        "screen" : "cashFlow",
+        "value" : "$2,542.49"
+      },
+      {
+        "label" : "Everyday Chequing, lowest balance in the next 45 days",
+        "screen" : "overview",
+        "value" : "$420 on Tue Jan 12"
+      },
+      {
+        "label" : "Paid off, at the current plan",
+        "screen" : "mortgage",
+        "value" : "October 2045"
+      },
+      {
+        "label" : "Question about coming up short, at age",
+        "screen" : "retirement",
+        "value" : "62"
+      },
+      {
+        "label" : "Question about coming up short, you need about",
+        "screen" : "retirement",
+        "value" : "$7,150 a month"
+      }
+    ],
+    "hasData" : true,
+    "id" : "playToShort",
+    "launch" : {
+      "FINANCES_DATA" : "/tmp/financy-playToShort.json",
+      "FINANCES_SCREEN" : "retirement",
+      "FINANCES_TODAY" : "2026-12-07"
+    },
+    "summary" : "The demo's plan played over up to its first question about coming up short.",
+    "today" : "2026-12-07",
+    "write" : "FINANCES_WRITE_STATE=playToShort FINANCES_WRITE_DEMO=/tmp/financy-playToShort.json FINANCES_TODAY=2026-12-07 swift run EngineChecks"
+  },
+  {
+    "facts" : [
+      {
+        "label" : "Everyday Chequing, Today",
+        "screen" : "cashFlow",
+        "value" : "$3,184.52"
+      },
+      {
+        "label" : "High-Interest Savings, Today",
+        "screen" : "cashFlow",
+        "value" : "$12,640.18"
+      },
+      {
+        "label" : "Rewards Visa, Today",
+        "screen" : "cashFlow",
+        "value" : "−$3,606.88"
+      },
+      {
+        "label" : "Cashback Mastercard, Today",
+        "screen" : "cashFlow",
+        "value" : "$0.00"
+      },
+      {
+        "label" : "Wealthsimple Cash, Today",
+        "screen" : "cashFlow",
+        "value" : "$2,542.49"
+      },
+      {
+        "label" : "Everyday Chequing, lowest balance in the next 45 days",
+        "screen" : "overview",
+        "value" : "$183 on Tue Jan 12"
+      },
+      {
+        "label" : "Paid off, at the current plan",
+        "screen" : "mortgage",
+        "value" : "October 2045"
+      },
+      {
+        "label" : "Province",
+        "screen" : "settings",
+        "value" : "Quebec"
+      },
+      {
+        "label" : "Notice",
+        "screen" : "pay",
+        "value" : "Income tax is worked out with Alberta's rules for now: Quebec's own tax return isn't built yet, so your real tax will differ, and by more than in other provinces. QPP and EI come off at Quebec's rates; QPIP as on your statements."
+      },
+      {
+        "label" : "Notice",
+        "screen" : "retirement",
+        "value" : "The retirement plan works out tax with Alberta's rules for now. Quebec's own tax return and QPP aren't built into it yet, so its tax figures will differ."
+      }
+    ],
+    "hasData" : true,
+    "id" : "quebec",
+    "launch" : {
+      "FINANCES_DATA" : "/tmp/financy-quebec.json",
+      "FINANCES_SCREEN" : "pay",
+      "FINANCES_TODAY" : "2026-12-07"
+    },
+    "summary" : "The demo household in Quebec, where the screens say which rules aren't built.",
+    "today" : "2026-12-07",
+    "write" : "FINANCES_WRITE_STATE=quebec FINANCES_WRITE_DEMO=/tmp/financy-quebec.json FINANCES_TODAY=2026-12-07 swift run EngineChecks"
+  },
+  {
+    "facts" : [
+      {
+        "label" : "Everyday Chequing, Today",
+        "screen" : "cashFlow",
+        "value" : "$3,184.52"
+      },
+      {
+        "label" : "High-Interest Savings, Today",
+        "screen" : "cashFlow",
+        "value" : "$12,640.18"
+      },
+      {
+        "label" : "Rewards Visa, Today",
+        "screen" : "cashFlow",
+        "value" : "−$3,606.88"
+      },
+      {
+        "label" : "Cashback Mastercard, Today",
+        "screen" : "cashFlow",
+        "value" : "$0.00"
+      },
+      {
+        "label" : "Wealthsimple Cash, Today",
+        "screen" : "cashFlow",
+        "value" : "$2,542.49"
+      },
+      {
+        "label" : "Everyday Chequing, lowest balance in the next 45 days",
+        "screen" : "overview",
+        "value" : "$420 on Tue Jan 12"
+      },
+      {
+        "label" : "Paid off, at the current plan",
+        "screen" : "mortgage",
+        "value" : "October 2045"
+      },
+      {
+        "label" : "To review",
+        "screen" : "overview",
+        "value" : "15"
+      },
+      {
+        "label" : "To review",
+        "screen" : "importRules",
+        "value" : "15"
+      },
+      {
+        "label" : "Filed by your rules",
+        "screen" : "importRules",
+        "value" : "13"
+      }
+    ],
+    "hasData" : true,
+    "id" : "toReview",
+    "launch" : {
+      "FINANCES_DATA" : "/tmp/financy-toReview.json",
+      "FINANCES_SCREEN" : "importRules",
+      "FINANCES_TODAY" : "2026-12-07"
+    },
+    "summary" : "The demo after an import, with two weeks of purchases to review, some filed by a rule.",
+    "today" : "2026-12-07",
+    "write" : "FINANCES_WRITE_STATE=toReview FINANCES_WRITE_DEMO=/tmp/financy-toReview.json FINANCES_TODAY=2026-12-07 swift run EngineChecks"
+  }
+]

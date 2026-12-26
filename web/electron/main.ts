@@ -1,0 +1,155 @@
+import { readFile } from "node:fs/promises"
+import { dirname, extname, join, normalize, sep } from "node:path"
+import { fileURLToPath } from "node:url"
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, Menu, protocol, session } from "electron"
+import type { TextFile } from "../src/infrastructure/household-file/folder.ts"
+import { nodeFolder } from "../src/infrastructure/household-file/node-folder.ts"
+
+const page = "app://financy"
+const web = join(dirname(fileURLToPath(import.meta.url)), "../web")
+
+// A copy for checks runs on a folder and a day of its own, away from anyone's household. The app people install doesn't.
+const testFolder = app.isPackaged ? undefined : process.env.FINANCY_FOLDER
+const testDay = app.isPackaged ? undefined : process.env.FINANCY_TODAY
+if (testFolder) app.setPath("userData", join(testFolder, "browser"))
+
+protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true } }])
+
+const types: Readonly<Record<string, string>> = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"
+}
+
+/** Serves the built page, and nothing outside its folder. */
+const servePage = async (request: Request): Promise<Response> => {
+  try {
+    const { host, pathname } = new URL(request.url)
+    const file = normalize(join(web, pathname === "/" ? "index.html" : decodeURIComponent(pathname)))
+    const type = types[extname(file)]
+    if (host !== "financy" || !file.startsWith(web + sep) || !type) return new Response(null, { status: 404 })
+    return new Response(await readFile(file), { headers: { "content-type": type } })
+  } catch {
+    return new Response(null, { status: 404 })
+  }
+}
+
+/** The names the household's files can have. Anything else the page asks for is refused. */
+const householdFile = /^household(\.backup| \([a-z ]+ \d{4}-\d\d-\d\d \d\d\.\d\d\)( \d{1,4})?)?\.json$/
+
+const handleFolder = (): void => {
+  const folder = nodeFolder(testFolder ? join(testFolder, "household") : join(app.getPath("userData"), "household"))
+  const fromPage = <A>(work: (...asked: ReadonlyArray<unknown>) => Promise<A>) =>
+    (event: IpcMainInvokeEvent, ...asked: ReadonlyArray<unknown>): Promise<A> => {
+      if (!event.senderFrame?.url.startsWith(`${page}/`)) throw new Error("Only Financy's own page can use its folder.")
+      return work(...asked)
+    }
+  const text = (t: unknown): string => {
+    if (typeof t !== "string") throw new Error("That isn't text.")
+    return t
+  }
+  const household = (name: unknown): string => {
+    if (typeof name !== "string" || !householdFile.test(name)) throw new Error("That isn't one of the household's files.")
+    return name
+  }
+  const file = (f: unknown): TextFile => {
+    const { name = undefined, text: holds = undefined } = typeof f === "object" && f !== null ? f as Partial<Record<keyof TextFile, unknown>> : {}
+    return { name: household(name), text: text(holds) }
+  }
+  ipcMain.handle("folder:list", fromPage(async () => (await folder.list()).filter((n) => householdFile.test(n))))
+  ipcMain.handle("folder:read", fromPage(async (name) => folder.read(household(name))))
+  ipcMain.handle("folder:create", fromPage(async (name, holds) => folder.create(household(name), text(holds))))
+  ipcMain.handle("folder:replace", fromPage(async (files) => {
+    if (!Array.isArray(files)) throw new Error("That isn't a list of files.")
+    return folder.replace(files.map(file))
+  }))
+}
+
+/** The longest a closing window waits for its last save before it asks. */
+const lastSaveWait = 5_000
+
+/** Asks the page to save what isn't yet, and gives whether all of it is. */
+const isAllSaved = (window: BrowserWindow): Promise<boolean> =>
+  new Promise((resolve) => {
+    const finish = (isSaved: boolean): void => {
+      clearTimeout(timer)
+      ipcMain.off("closed", answered)
+      resolve(isSaved)
+    }
+    const answered = (event: IpcMainEvent, isSaved: unknown): void => {
+      if (event.sender === window.webContents) finish(isSaved === true)
+    }
+    const timer = setTimeout(() => finish(false), lastSaveWait)
+    ipcMain.on("closed", answered)
+    window.webContents.send("closing")
+  })
+
+/** Lets a window close once its changes are saved, or the person says to lose them. */
+const saveBeforeClosing = (window: BrowserWindow): void => {
+  let state: "open" | "asking" | "closing" = "open"
+  window.on("close", (e) => {
+    if (state === "closing" || window.webContents.isCrashed()) return
+    e.preventDefault()
+    if (state === "asking") return
+    state = "asking"
+    const mayClose = async (): Promise<boolean> => {
+      if (await isAllSaved(window)) return true
+      const { response } = await dialog.showMessageBox(window, {
+        type: "warning",
+        message: "Your last changes aren't saved.",
+        detail: "Financy couldn't write them to the household's file. You can keep it open and try again, or export a copy.",
+        buttons: ["Keep Financy Open", "Close Without Saving"],
+        defaultId: 0,
+        cancelId: 0
+      })
+      return response === 1
+    }
+    void mayClose().then((may) => {
+      state = may ? "closing" : "open"
+      if (may) window.close()
+    })
+  })
+}
+
+const openWindow = (): void => {
+  const window = new BrowserWindow({
+    width: 1360, height: 900, minWidth: 1080, minHeight: 700, title: "Financy", show: false,
+    webPreferences: {
+      preload: join(dirname(fileURLToPath(import.meta.url)), "preload.cjs"),
+      contextIsolation: true, sandbox: true, nodeIntegration: false
+    }
+  })
+  window.once("ready-to-show", () => window.show())
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }))
+  window.webContents.on("will-navigate", (e) => e.preventDefault())
+
+  saveBeforeClosing(window)
+  void window.loadURL(`${page}/${testDay ? `?today=${encodeURIComponent(testDay)}` : ""}`)
+}
+
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on("second-instance", () => {
+    const [window] = BrowserWindow.getAllWindows()
+    if (window?.isMinimized()) window.restore()
+    window?.focus()
+  })
+  app.on("window-all-closed", () => app.quit())
+  void app.whenReady().then(() => {
+    protocol.handle("app", servePage)
+    // Nothing here needs a camera, a location or the network.
+    session.defaultSession.setPermissionRequestHandler((_, __, answer) => answer(false))
+    session.defaultSession.setPermissionCheckHandler(() => false)
+    session.defaultSession.webRequest.onBeforeRequest(({ url }, answer) =>
+      answer({ cancel: !/^(app|blob|data|devtools):/.test(url) }))
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : [{ role: "fileMenu" as const }]),
+      { role: "editMenu" },
+      // Reloading and the developer's tools are for whoever is building it.
+      app.isPackaged
+        ? { label: "View", submenu: [{ role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" }, { role: "togglefullscreen" }] }
+        : { role: "viewMenu" },
+      { role: "windowMenu" }
+    ]))
+    handleFolder()
+    openWindow()
+  })
+}

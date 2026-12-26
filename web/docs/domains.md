@@ -1,0 +1,45 @@
+# Domains
+
+The code uses these words and no others for the same thing. A **household** is the root: it's opened, saved, backed up and
+undone as one, and each part of it belongs to one domain.
+
+| Domain | Decides | Its words |
+|---|---|---|
+| **Ledger** | What the household has, owes, earned and spent | account, category, entry, posting, known balance, opening, adjustment, move, row, statement |
+| **Scheduling** | What's expected, and when | scheduled item, flow, schedule, occurrence, nominal date, turn, skipped, moved |
+| **Calendar** | Which days are business days | province, holiday, day off, bank and payroll calendar |
+| **Billing** | How a utility's next bill is worked out | biller, meter, template, received bill |
+| **Budgeting** | What a category is meant to take | plan, placement, pot, budget book |
+| **Importing** | How a bank's file becomes entries | bank link, payee rule, import record |
+| **Purchases** | What was on a receipt | catalogue item, receipt |
+| **Payroll**, **Mortgage**, **Retirement**, **Investments** | Their own figures | |
+| **Assistance** | What an AI assistant may do, and has done | may read, may change, activity |
+
+In phase 1 only Ledger, Scheduling and Calendar have rules. The others have their place in the file, and get their rules in
+their own phase.
+
+```mermaid
+flowchart TD
+  Household --> Ledger & Scheduling & Mortgage & Others["Billing, Budgeting, Importing, Purchases, Payroll, Retirement, Investments, Assistance"]
+  Mortgage --> Scheduling
+  Scheduling --> Calendar
+  V5["Version 5 file"] -- "translated (anti-corruption layer)" --> Household
+```
+
+Every domain may use the shared kernel. A domain uses another only through its `index.ts`.
+
+## Words that are easy to mix up
+
+- **Nominal date / actual day.** The nominal date is what the schedule gives, and is the payment's identity. The actual day is
+  where it lands after weekends and holidays.
+- **Entry / row.** An entry is what happened. A row is one account's side of it, as that account's bank shows it. A move
+  between two accounts is one entry and two rows.
+- **Known balance / balance.** A known balance is one a statement or the person gave for the end of a day. A balance is always
+  added up from postings.
+- **Move / transfer.** A move is money that changed accounts. A transfer is a scheduled item that will make one.
+
+## How a change is made
+
+A command goes to its domain, which decides: `decide(state, command)` gives the events that carry it out, or a refusal in
+words the person can read. `evolve(state, event)` is the state after one. Neither reads a clock nor makes an id; those come
+in with the command. The household is replaced whole, so undoing is putting the one before back.
