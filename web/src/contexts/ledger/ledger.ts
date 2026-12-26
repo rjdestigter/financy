@@ -10,7 +10,7 @@ import {
 } from "./entry.ts"
 import { registerRows } from "./register.ts"
 import { type ReviewChoice, reviewed } from "./review.ts"
-import { billedAs, type BillSplit, type LineLink, type ReceiptSplit, relinked, splitBy, unsplit, withLinks } from "./splitting.ts"
+import { billedAs, type BillSplit, type LineLink, type ReceiptSplit, relinked, splitBy, unsplit, withLinks, withoutReceipt } from "./splitting.ts"
 
 /** The first thing that comes twice, if any. */
 const repeated = (ids: ReadonlyArray<string>): string | undefined => {
@@ -166,8 +166,8 @@ export type LedgerCommand =
   | { readonly kind: "reviewRows"; readonly rows: ReadonlyArray<RowId>; readonly choice: ReviewChoice }
   /** Puts a payment in the lines of its receipt. They make up the whole of it, or it's refused. */
   | { readonly kind: "splitRow" } & ReceiptSplit
-  /** Takes the lines off that a receipt gave, and its note. A bill's lines stay. */
-  | { readonly kind: "unsplitRow"; readonly row: RowId; readonly note: string }
+  /** Takes a receipt off a payment: the lines it gave, unless they're to stay, and its note. A bill's lines stay. */
+  | { readonly kind: "unsplitRow"; readonly row: RowId; readonly note: string; readonly keepsLines?: boolean }
   /** Says what a payment was for, as its bill has it. `adjustments` has two ids, for when its amount changes. */
   | { readonly kind: "billRow"; readonly adjustments: ReadonlyArray<EntryId> } & BillSplit
   /** Says what lines are. One that had no category of its own gets the item's. */
@@ -510,11 +510,11 @@ const decideBillRow = (ledger: Ledger, { adjustments, kind: _, replaces, row, ..
   return decideRecordStatement(ledger, { added: [], revised: [billedAs(entry, posting, split)], removed: estimate ? [estimate.entry.id] : [], adjustments })
 }
 
-const decideUnsplitRow = (ledger: Ledger, { note, row }: Extract<LedgerCommand, { kind: "unsplitRow" }>): Decision => {
+const decideUnsplitRow = (ledger: Ledger, { keepsLines = false, note, row }: Extract<LedgerCommand, { kind: "unsplitRow" }>): Decision => {
   const found = findRow(ledger, row)
   if (!found) return notThere()
   if (accountPostings(found.entry).length > 1) return refuse("isMove", "Money between your own accounts has no receipt.")
-  return Result.succeed([{ kind: "entryRestated", entry: unsplit(found.entry, found.posting, note) }])
+  return Result.succeed([{ kind: "entryRestated", entry: keepsLines ? withoutReceipt(found.entry, note) : unsplit(found.entry, found.posting, note) }])
 }
 
 const decideLinkLines = (ledger: Ledger, { links }: Extract<LedgerCommand, { kind: "linkLines" }>): Decision => {
