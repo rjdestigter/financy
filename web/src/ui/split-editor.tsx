@@ -50,7 +50,7 @@ const readLine = ({ amount, category, id, name, quantity, unit, was }: LineDraft
   const read = readAmount(amount), had = was?.line.quantity
   if ("problem" in read) return { field: `amount:${id}`, message: read.problem }
   const many = quantity.trim() === "" ? undefined : had === undefined ? readNumber(quantity) : readOpened(quantity, had, decimals)
-  if (many === undefined && quantity.trim() !== "") return { field: `quantity:${id}`, message: "Type a number." }
+  if (quantity.trim() !== "" && !Number.isFinite(many)) return { field: `quantity:${id}`, message: "Type a number." }
   const { quantity: _, unit: __, ...line } = was?.line ?? { id, name: "" }
   return {
     amount: read.amount, category,
@@ -58,8 +58,8 @@ const readLine = ({ amount, category, id, name, quantity, unit, was }: LineDraft
   }
 }
 
-/** Nothing says what it is or how much. */
-const isBlank = ({ amount, name }: LineDraft): boolean => name.trim() === "" && (amount.trim() === "" || readCents(amount) === 0)
+/** Nothing says what it is or how much. What's typed as its quantity or unit is never dropped without a word. */
+const isBlank = ({ amount, name, quantity, unit }: LineDraft): boolean => (name + quantity + unit).trim() === "" && (amount.trim() === "" || readCents(amount) === 0)
 
 /** What was typed, without the blank lines, or what's wrong with the first one that can't be read. */
 export const readLines = (drafts: ReadonlyArray<LineDraft>): { readonly lines: ReadonlyArray<TypedLine> | undefined } | LineProblem => {
