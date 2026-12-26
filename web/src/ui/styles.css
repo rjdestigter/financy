@@ -474,5 +474,5 @@ h2 { font-size: 15px; font-weight: 600; }
 @media (max-width: 760px) {
   .split-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) 28px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
   .split-line.heads { display: none; }
-  .split-line > :nth-child(-n + 2) { grid-column: 1 / -1; }
+  .split-line > :first-child, .split-line > .picker { grid-column: 1 / -1; }
 }
