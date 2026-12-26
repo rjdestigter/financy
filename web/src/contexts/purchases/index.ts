@@ -10,6 +10,7 @@ export * from "./history.ts"
 export * from "./item-list.ts"
 export * from "./matching.ts"
 export { addsUp, isReceiptFile, readReceipt, Receipt, ReceiptRefusal, totalOf } from "./receipt-file.ts"
+export * from "./prices.ts"
 export { type BoughtLine, boughtLines, mainCategory, type Naming } from "./receipt-lines.ts"
 
 const opt = Schema.optionalKey

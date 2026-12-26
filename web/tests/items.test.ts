@@ -119,6 +119,22 @@ describe("what it cost", () => {
     expect(Money.sum([...list.rows.map((r) => r.spent!), list.notInCatalogue!])).toBe($(48.98))
     expect([list.says, here(h, { order: "mostSpent", search: "milk" }).notInCatalogue]).toEqual(["Most spent in December 2026 so far first · $48.98 in all", undefined])
   })
+  it("a tax isn't bought, also when something in the catalogue is called that", () => {
+    const gst = thing("GST"), h = pay(home([gst, thing("Milk")]), "2026-12-02", [[6.99, { name: "Milk" }], [0.35, { name: "GST", item: gst.id }]])
+    expect(find(h, "GST").history).toMatchObject({ all: [], spent: 0 })
+    expect(itemSpending(h.ledger, h.purchases.catalogue!, d("2026-12-01"), d("2026-12-31")).total).toBe($(6.99))
+    expect(unknownLines(h.ledger)).toEqual([])
+  })
+  it("prices are compared for the same amount, and not at all between units that don't go together", () => {
+    const flour = (...paid: ReadonlyArray<readonly [dollars: number, quantity: number | undefined, unit?: string]>) =>
+      find(household([thing("Flour", undefined, { unit: "kg" }), paid.map(([dollars, quantity, unit], i) => [`2026-12-0${i + 1}`, dollars, { ...(quantity && { quantity }), ...(unit && { unit }) }] as const)]), "Flour").history
+    expect(flour([5, 1], [5, 1000, "g"]).change).toBeCloseTo(0, 9)
+    expect(flour([5, 1, "KG"], [3, 500, "g"]).change).toBeCloseTo(0.2, 9)
+    expect(flour([5, 1], [6, 1, "bag"])).toMatchObject({ change: undefined, prices: { length: 1 }, bought: { length: 2 } })
+    // How much of it there was isn't known.
+    expect(flour([5, undefined], [6, 2])).toMatchObject({ change: undefined, prices: { length: 1 } })
+    expect(flour([2, 1, "bag"], [6, 1], [3, 1, "Bags"]).change).toBeCloseTo(0.5, 9)
+  })
   it("lists only lines with a name that cost money to add, the latest first", () => {
     const h = pay(pay(home(), "2026-11-02", [[5, { name: "DESK FAN" }], [3, { name: "Apples", category: groceries }]]), "2026-12-02", [[6, { name: "Desk fan" }], [-1, { name: "Coupon" }], [2, { name: "--" }], [1, { name: "GST" }]])
     expect(unknownLines(h.ledger).map((u) => [u.name, u.count, u.total, u.category])).toEqual([["Desk fan", 2, $(11), undefined], ["Apples", 1, $(3), groceries]])
@@ -230,6 +246,9 @@ describe("changing the catalogue", () => {
     const h = sample(), [bread, milk] = h.purchases.catalogue!, merged = does(h, mergeItems(h, milk!.id, bread!.id))
     expect(merged.purchases.catalogue!.map((i) => [i.name, ...i.aliases])).toEqual([["Bread", "Milk", "KS MLK 2%"], ["Soap"], ["Eggs"], ["Lamp"], ["Rug"]])
     expect(find(merged, "Bread")).toMatchObject({ spent: $(28), history: { bought: { length: 4 } } })
+    // What something else is called stays with that, so nothing's name means two things.
+    const shared = home([thing("Almond", undefined, { aliases: ["So Nice", "Almnd"] }), thing("So Nice"), thing("Milk")]), [almond, soNice, dairy] = shared.purchases.catalogue!
+    expect(does(shared, mergeItems(shared, almond!.id, dairy!.id)).purchases.catalogue!.map((i) => [i.name, ...i.aliases])).toEqual([[soNice!.name], ["Milk", "Almond", "Almnd"]])
     const less = does(merged, deleteItem(merged, bread!.id))
     expect([lines(less).filter((l) => l?.item === undefined).length, lines(less).length]).toEqual([4, lines(h).length])
     expect(unknownLines(less.ledger).map((u) => u.name)).toEqual(["Bread", "Milk"])
