@@ -127,6 +127,12 @@ export const namesAMonth = (written: string): boolean => {
   const parts = written.trim().split(/[ /\-.,]+/).filter((t) => t !== "")
   return parts.length >= 3 && parts.slice(0, 3).filter((t) => /^\d{1,4}$/.test(t)).length === 2 && parts.slice(0, 2).some((t) => monthNamed(t) !== undefined)
 }
+/**
+ * Written the way a day is, whether or not there is such a day: "11/31/2026", "20261131". A row that starts like one is a
+ * transaction, however little is left of it.
+ */
+export const isWrittenAsDay = (written: string): boolean =>
+  /^(\d{4}[/\-. ]\d{1,2}[/\-. ]\d{1,2}|\d{1,2}[/\-. ]\d{1,2}[/\-. ](\d{4}|\d{2}))(?![\d/\-.])/.test(written.trim()) || /^(19|20)\d\d(0\d|1[0-3])[0-3]\d$/.test(written.trim()) || namesAMonth(written)
 export const isDay = (text: string): boolean => dayIn(text, "monthFirst") !== undefined || dayIn(text, "dayFirst") !== undefined
 
 // ── Amounts ─────────────────────────────────────────────────────────────────────────────────────────────────────────
