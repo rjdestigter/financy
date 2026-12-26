@@ -140,7 +140,7 @@ export const ImportScreen = ({ freshness, household, importing: { onChoose, onLe
               <ul>
                 {waiting.map((w) => (
                   <Whose
-                    key={w.unknown.accountText} household={household} waiting={w}
+                    key={w.id} household={household} waiting={w}
                     onLeave={() => {
                       onLeave(w)
                       goOn()

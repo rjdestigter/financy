@@ -1,6 +1,6 @@
 import { Result } from "effect"
 import { type AccountId, type Cents, Days, Money } from "../../shared-kernel/index.ts"
-import { amountIn, cell, dayIn, figure, plainAmount, type Row, sheetIn } from "./cells.ts"
+import { amountIn, cell, dayIn, figure, isWrittenAsDay, plainAmount, type Row, sheetIn } from "./cells.ts"
 import { type CsvGuess, guessLayout } from "./csv-guess.ts"
 import { type CsvLayout, numbered, readByLayout, runOf, type Unnumbered } from "./csv-layout.ts"
 import { cutOff, empty, type FileRow, illegible, misdated, oneSpaced, type Read, runningOn, severalAccounts, unrecognised } from "./file-row.ts"
@@ -32,7 +32,7 @@ const readFullAccount = (all: ReadonlyArray<Row>): Read<ReadonlyArray<FileRow>> 
     const written = cell(row, date).split(" ")[0]!, day = dayIn(written), out = plainAmount(cell(row, debit)), into = plainAmount(cell(row, credit))
     if (row.length <= last) {
       // One that was cut off is still a transaction. Anything else that's short is a remark.
-      if (day !== undefined) return yield* cutOff(`Row ${index + 2}`)
+      if (isWrittenAsDay(cell(row, date))) return yield* cutOff(`Row ${index + 2}`)
       continue
     }
     // Its names once more, as in two files put together, or a remark.
