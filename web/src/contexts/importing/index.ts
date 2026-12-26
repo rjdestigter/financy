@@ -1,10 +1,15 @@
 import { Schema } from "effect"
 import { CsvLayout } from "./csv-layout.ts"
-import { AccountId, CategoryId, Day, Moment, PartId } from "../../shared-kernel/index.ts"
+import { PayeeRule } from "./payee-rule.ts"
+import { AccountId, Day, Moment, PartId } from "../../shared-kernel/index.ts"
 
 export * from "./bank-file.ts"
 export { CsvLayout } from "./csv-layout.ts"
 export { type CsvGuess, guessLayout, readingPositiveAs } from "./csv-guess.ts"
+export * from "./already-here.ts"
+export * from "./pairing.ts"
+export * from "./payee-rule.ts"
+export * from "./placement.ts"
 export * from "./whose.ts"
 export { type Doubt, FileRefusal, type FileRow, type Read, unsure } from "./file-row.ts"
 
@@ -20,19 +25,6 @@ export const BankLink = Schema.Struct({
   downloadPage: opt(Schema.String)
 })
 export type BankLink = typeof BankLink.Type
-
-/** "When the description contains, or is exactly, … file it as …" */
-export const PayeeRule = Schema.Struct({
-  id: PartId,
-  contains: Schema.Array(Schema.String),
-  isTransfer: Schema.Boolean,
-  categoryID: opt(CategoryId),
-  renameTo: opt(Schema.String),
-  accountID: opt(AccountId),
-  /** It must be the entire description. Missing: any part of it. */
-  whole: opt(Schema.Boolean)
-})
-export type PayeeRule = typeof PayeeRule.Type
 
 export const ImportRecord = Schema.Struct({
   id: PartId,
@@ -50,6 +42,7 @@ export const ImportRecord = Schema.Struct({
   replacedManual: opt(Schema.Int),
   receiptsMatched: opt(Schema.Int)
 })
+export type ImportRecord = typeof ImportRecord.Type
 
 export const Importing = Schema.Struct({
   links: Schema.Array(BankLink),
@@ -58,3 +51,15 @@ export const Importing = Schema.Struct({
   history: Schema.Array(ImportRecord)
 })
 export type Importing = typeof Importing.Type
+
+/** What someone can ask of it. */
+export type ImportingCommand =
+  /** What an account's files are known by, from now on. What isn't said stays. */
+  | { readonly kind: "link"; readonly link: BankLink }
+  | { readonly kind: "keepRecord"; readonly record: ImportRecord }
+
+export const handleImporting = (importing: Importing, c: ImportingCommand): Importing => {
+  if (c.kind === "keepRecord") return { ...importing, history: [c.record, ...importing.history] }
+  const { links } = importing, isIts = (l: BankLink) => l.account === c.link.account
+  return { ...importing, links: links.some(isIts) ? links.map((l) => (isIts(l) ? { ...l, ...c.link } : l)) : [...links, c.link] }
+}

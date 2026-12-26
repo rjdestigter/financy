@@ -38,6 +38,8 @@ const either = new Intl.ListFormat("en", { type: "disjunction", style: "long" })
 
 export const unrecognised = () => refuse("unrecognised",
   "This file isn't a format the app knows yet. Supported now: OFX or QFX from any bank (often called a Money, Quicken or Quickbooks download), and CSV downloads.")
+/** One column of amounts, and nothing that says whether the positive ones are money in. */
+export const whichWayIn = () => refuse("whichWayIn", "Financy can't tell whether the positive amounts in this file are money in or money out.")
 export const empty = () => refuse("empty", "The file has no transactions in it.")
 /** `row` names it: "Row 5", or the transaction. `written` is the date as the file has it. */
 export const misdated = (row: string, written: string) => refuse("misdated", written === ""

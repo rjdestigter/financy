@@ -69,7 +69,7 @@ const mortgageParts = [
 ] as const satisfies ReadonlyArray<{ name: string; of: keyof MortgageSplit; role: CategoryRole }>
 
 /** What a mortgage payment is made of, signed as the row that leaves. Nothing for any other payment. */
-export const madeOf = ({ split }: ForecastItem, categories: ReadonlyArray<Category>) =>
+export const madeOf = ({ split }: Pick<ForecastItem, "split">, categories: ReadonlyArray<Category>) =>
   split === undefined ? [] : mortgageParts.flatMap(({ name, of, role }) =>
     split[of] === 0 ? [] : [{ name, of, amount: Money.negate(split[of]), category: inRole(categories, role) }])
 

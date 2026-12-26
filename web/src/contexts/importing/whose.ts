@@ -72,11 +72,14 @@ export interface GivenBalance {
 }
 
 const balanceDay = ({ balanceDay, day, isBalanceOnly }: FileRow, today: Day): Day =>
-  isBalanceOnly ? Days.earliest(day, today) : balanceDay === undefined ? day : Days.latest(day, Days.earliest(balanceDay, today))
+  Days.earliest(today, isBalanceOnly || balanceDay === undefined ? day : Days.latest(day, balanceDay))
 
-/** The newest balance among one account's rows: by the day it's as of, then the row's own, then its place in the file. */
+/**
+ * The newest balance among one account's rows: by the day it's as of, then the row's own, then its place in the file. One
+ * after a row that's still to come has that row in it already, so it's nobody's balance yet.
+ */
 export const newestBalance = (rows: ReadonlyArray<FileRow>, today: Day): GivenBalance | undefined => {
-  const [newest] = rows.flatMap((row) => (row.balance === undefined ? [] : [{ row, amount: row.balance, day: balanceDay(row, today) }]))
+  const [newest] = rows.flatMap((row) => (row.balance === undefined || (row.day > today && !row.isBalanceOnly) ? [] : [{ row, amount: row.balance, day: balanceDay(row, today) }]))
     .toSorted((a, b) => b.day - a.day || b.row.day - a.row.day || a.row.index - b.row.index)
   return newest && { amount: newest.amount, day: newest.day, isAlone: newest.row.isBalanceOnly === true }
 }
