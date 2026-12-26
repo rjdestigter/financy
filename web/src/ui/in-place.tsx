@@ -57,14 +57,14 @@ const Quick = ({ className = "input", hidesLabel = false, hint, isLong = false, 
 
 export const TextInPlace = ({ value, ...rest }: Omit<Parameters<typeof Quick>[0], "read" | "shown"> & { readonly value: string }) => <Quick shown={value} {...rest} />
 
-export const AmountInPlace = ({ hidesLabel = false, hint, label, onSave, value }: {
-  readonly label: string; readonly value: Cents; readonly onSave: Save<Cents>; readonly hidesLabel?: boolean; readonly hint?: string
+export const AmountInPlace = ({ canBeCredit = false, hidesLabel = false, hint, label, onSave, value }: {
+  readonly canBeCredit?: boolean; readonly label: string; readonly value: Cents; readonly onSave: Save<Cents>; readonly hidesLabel?: boolean; readonly hint?: string
 }) => (
   <Quick
     label={label} hidesLabel={hidesLabel} hint={hint} className="input amount" read="decimal" shown={showCents(value)}
     onSave={(typed) => {
       const read = readAmount(typed)
-      return "problem" in read ? read.problem : read.amount < 0 ? "The amount can't be less than zero." : read.amount === value ? undefined : onSave(read.amount)
+      return "problem" in read ? read.problem : read.amount < 0 && !canBeCredit ? "The amount can't be less than zero." : read.amount === value ? undefined : onSave(read.amount)
     }}
   />
 )
@@ -105,8 +105,20 @@ export const CountInPlace = ({ label, most, onSave, value }: { readonly label: s
   />
 )
 
-/** A date is only whole once it's left: 2 is a year too, on the way to 2027. */
-/** With `onNone` it can be left empty: a date that's half there is still refused. */
+/** A number with decimals, shown with as many as `decimals` says. One that's shown the same hasn't changed. */
+export const NumberInPlace = ({ decimals, hidesLabel = false, label, onSave, value }: {
+  readonly label: string; readonly value: number; readonly decimals: number; readonly onSave: Save<number>; readonly hidesLabel?: boolean
+}) => (
+  <Quick
+    label={label} hidesLabel={hidesLabel} className="input amount" read="decimal" shown={showNumber(value, [0, decimals])}
+    onSave={(typed) => {
+      const n = readNumber(typed)
+      return n === undefined ? "Type a number." : showNumber(n, [0, decimals]) === showNumber(value, [0, decimals]) ? undefined : onSave(n)
+    }}
+  />
+)
+
+/** A date is only whole once it's left: 2 is a year too, on the way to 2027. With `onNone` it can be left empty, but not half there. */
 export const DayInPlace = ({ label, onNone, onSave, value }: { readonly label: string; readonly value: Day | undefined; readonly onSave: Save<Day>; readonly onNone?: () => void }) => {
   const typed = useTyped<DateValue | null>(String(value), () => (value === undefined ? null : toDateValue(value))), box = useRef<HTMLDivElement>(null)
   const save = () => {

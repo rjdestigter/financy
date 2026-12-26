@@ -11,7 +11,7 @@ import { knownDay as mortgageKnownDay } from "../contexts/mortgage/index.ts"
 import { type AccountId, type Day, Days, type EntryId, type PartId, type RowId } from "../shared-kernel/index.ts"
 import { isReceiptFile, readReceipt } from "../contexts/purchases/index.ts"
 import type { Dealt, Fresh } from "./dealing.ts"
-import { fileBill } from "./file-bill.ts"
+import { fileBill } from "./bills/file-bill.ts"
 import { addReceipt, receiptsAfter } from "./receipts.ts"
 import { type NewRow, statementEntries } from "./statement-entries.ts"
 

@@ -5,7 +5,7 @@ import { type Household, isRegular, schedulingFacts } from "../../contexts/house
 import { categoryPath, register } from "../../contexts/ledger/index.ts"
 import { itemOccurrences, scheduledAmount, timesAYear } from "../../contexts/scheduling/index.ts"
 import { type CategoryId, type Cents, type Day, Days, Money, type RowId, type ScheduledItemId } from "../../shared-kernel/index.ts"
-import { expectedBefore } from "../expected-bills.ts"
+import { expectedBefore } from "../bills/expected-bills.ts"
 import { outlook } from "../household-forecast.ts"
 import { inflationOf } from "../looking-ahead.ts"
 import { recordedIn, scheduledIn } from "./counting.ts"

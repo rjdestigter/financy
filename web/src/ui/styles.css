@@ -1014,6 +1014,87 @@ button.item[data-hovered] { background: var(--soft); }
   .mortgage { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* Bills */
+.bills > section { margin-top: 32px; container-type: inline-size; }
+.bills-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 16px 0 20px; }
+.bills-top .segments { flex-wrap: wrap; margin-right: auto; }
+.price-changes { display: grid; gap: 6px; margin-top: 20px; padding: 12px 14px; border-radius: 8px; background: var(--side); }
+.price-changes li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-variant-numeric: tabular-nums; }
+.price-changes .up svg { color: var(--warn); }
+.price-changes .down svg { color: var(--acc); }
+.legend .swatch { width: 10px; height: 10px; border-radius: 2px; }
+.bills .legend { margin: 12px 0 8px; }
+.chart-tooltip .item.total { margin-top: 2px; padding-top: 4px; border-top: 1px solid var(--line); font-weight: 600; }
+.usages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 24px 28px; margin-top: 12px; }
+.usage { min-width: 0; margin: 0; }
+.usage figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 12px; color: var(--mute); }
+.usage figcaption strong { font-size: 13px; color: var(--ink); }
+.usage .prices { margin-left: auto; }
+.bill-table { container-type: inline-size; margin-top: 12px; }
+.bill-table table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.bill-table :is(th, td) { padding: 0 0 0 12px; font-weight: 400; text-align: right; white-space: nowrap; }
+.bill-table thead th { padding-bottom: 6px; font-size: 11px; font-weight: 500; color: var(--mute); }
+.bill-table th:first-child { padding-left: 0; text-align: left; }
+.bill-table tbody { border-top: 1px solid var(--line); }
+.bill-table .bill { position: relative; height: 46px; }
+.bill-table .bill .plain { display: grid; text-align: left; }
+/* All of the row opens it. */
+.bill-table .bill .plain::after { content: ""; position: absolute; inset: 0; }
+.bill-table .bill .name { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; }
+.bill-table .bill .name svg { color: var(--mute); }
+.bill-table .total i { display: inline-block; margin-left: 10px; color: var(--mute); }
+.bill-table .turned, .estimate-row .turned { transform: rotate(90deg); }
+.bill-table td[colspan] { padding: 0; white-space: normal; text-align: left; }
+.bill-opened { padding: 0 24px 14px 20px; }
+.bill-opened li { display: flex; align-items: center; gap: 10px; min-height: 26px; font-size: 12px; }
+.bill-opened li .money { margin-left: auto; font-size: 12px; }
+.bill-opened .links { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
+.bill-opened .links .link:first-of-type { margin-left: auto; }
+.bill-opened .links .link:last-child { margin-left: 0; }
+.bill-opened .readings { display: none; margin-bottom: 4px; }
+/* Readings without room for every meter are with the bill's lines instead. */
+@container (max-width: 560px) { .meters-1 .reading { display: none; } .meters-1 .readings { display: block; } }
+@container (max-width: 640px) { .meters-2 .reading { display: none; } .meters-2 .readings { display: block; } }
+@container (max-width: 720px) { .meters-3 .reading { display: none; } .meters-3 .readings { display: block; } }
+@container (max-width: 860px) { .meters-4 .reading { display: none; } .meters-4 .readings { display: block; } }
+@container (max-width: 460px) { .bill-table .part { display: none; } .bill-opened { padding-inline: 12px 0; } }
+.bills h3 { margin: 20px 0 8px; font-size: 12px; font-weight: 500; color: var(--mute); }
+.meter-use + .meter-use { margin-top: 18px; }
+.meter-use .fields { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 12px; margin: 0; }
+.meter-use .fields .react-aria-TextField { width: 150px; }
+.meter-use .fields .link { padding-bottom: 6px; }
+.meter-use :is(label, .react-aria-Label) { font-size: 11px; color: var(--mute); }
+.months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.months .input { width: 100%; min-width: 0; padding-inline: 5px; font-size: 12px; }
+.months .now .react-aria-Label { font-weight: 600; color: var(--acc); }
+@container (max-width: 640px) { .months { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@container (max-width: 380px) { .months { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.lines-title { display: flex; align-items: baseline; justify-content: space-between; padding-right: 23px; }
+.estimate-lines > li + li { border-top: 1px solid var(--line); }
+.estimate-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; text-align: left; }
+.estimate-row .name { overflow-wrap: anywhere; }
+.estimate-row .rate { flex: 1; font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.estimate-row .counts { font-size: 11px; color: var(--mute); }
+.estimate-row .money { min-width: 76px; text-align: right; }
+@container (max-width: 520px) { .estimate-row { flex-wrap: wrap; padding: 6px 0; } .estimate-row .counts { display: none; } .estimate-row .rate { flex: none; } .estimate-row .money { margin-left: auto; } }
+.line-editor { display: grid; gap: 12px; max-width: none; margin: 4px 0 14px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--side); }
+.line-editor .fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); margin: 0; }
+.line-editor > .link { justify-self: end; }
+.estimate-more { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 14px 0; }
+.estimate-more .link.warn { margin-left: auto; }
+.bill-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.bill-line { display: grid; grid-template-columns: minmax(0, 1fr) 90px 64px 110px 28px; gap: 8px; align-items: start; }
+.bill-lines { display: grid; gap: 8px; }
+.bill-lines .heads { font-size: 11px; color: var(--mute); }
+.bill-total { display: flex; align-items: center; justify-content: space-between; padding-right: 36px; }
+@media (max-width: 760px) {
+  .bill-fields { grid-template-columns: minmax(0, 1fr); }
+  .bill-line { grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr) 28px; }
+  .bill-line > :first-child { grid-column: 1 / -1; }
+  .bill-lines .heads { display: none; }
+  .bill-line:not(.heads) { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+}
+
 /* What's opened takes the width its rows have, and never makes them wider. */
 .pays .opened > td { max-width: 0; }
 .opened-pay { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; padding: 16px 12px 24px; }

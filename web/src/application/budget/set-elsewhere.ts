@@ -6,7 +6,7 @@ import { type CategoryRole, register, settledCount } from "../../contexts/ledger
 import { extraPaid, extrasPaid, payoffSchedule, regularPaid, splitter } from "../../contexts/mortgage/index.ts"
 import { itemOccurrences, occurrences, settlements } from "../../contexts/scheduling/index.ts"
 import { type CategoryId, type Cents, type Day, Days, Money, remembered } from "../../shared-kernel/index.ts"
-import { sizeOfBill } from "../expected-bills.ts"
+import { sizeOfBill } from "../bills/expected-bills.ts"
 import { inflationOf, lastDayAhead } from "../looking-ahead.ts"
 import { payCharges, paysThrough } from "../pay/job-pays.ts"
 

@@ -17,6 +17,15 @@ export const Lines = icon(<path d="M5.5 4H14M5.5 8H14M5.5 12H14M2 4h.1M2 8h.1M2 
 export const Eye = icon(<><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" /><circle cx="8" cy="8" r="1.8" /></>)
 export const Month = icon(<><rect x="2" y="3" width="12" height="11" rx="1.5" /><path d="M2 6.5h12M5 1.5V4M11 1.5V4" /></>)
 export const Payday = icon(<><circle cx="8" cy="8" r="6.5" /><path d="M10 6c-.4-.7-1.1-1-2-1-1.2 0-2 .6-2 1.5 0 2 4 1 4 3 0 .9-.8 1.5-2 1.5-1 0-1.7-.4-2-1M8 3.8v8.4" strokeWidth="1.2" /></>, 12)
+export const Bolt = icon(<path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z" />)
+export const Up = icon(<path d="M4 12 12 4M6 4h6v6" />, 11)
+export const Down = icon(<path d="m4 4 8 8M12 6v6H6" />, 11)
+/** Something is kept with it. */
+export const Clip = ({ label }: { readonly label: string }) => (
+  <svg width={11} height={11} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" role="img" aria-label={label}>
+    <path d="m13 7-5.6 5.6a3 3 0 0 1-4.3-4.2l6-6a2 2 0 0 1 2.9 2.8l-6 6a1 1 0 0 1-1.4-1.4L10 4.4" />
+  </svg>
+)
 export const House = icon(<path d="M2 7.5 8 2.5l6 5M3.5 6.5V13.5h9V6.5M6.5 13.5V9.5h3v4" />)
 export const Magnifier = icon(<><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3.5 3.5" /></>)
 export const Tray = icon(<path d="M8 2v7M5 6.5 8 9.5l3-3M2 10v2.5A1.5 1.5 0 0 0 3.5 14h9a1.5 1.5 0 0 0 1.5-1.5V10" />)

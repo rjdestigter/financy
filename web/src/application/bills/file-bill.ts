@@ -1,12 +1,12 @@
 import { Result } from "effect"
-import { type BillFile, billFrom, BillRefusal, type FiledBill, totalOfBill } from "../contexts/billing/index.ts"
-import { change, type Household, type HouseholdCommand, schedulingFacts } from "../contexts/household/index.ts"
-import { afterBill, type BillSplit, findAccount, isImported, register, type RegisterRow } from "../contexts/ledger/index.ts"
-import { dueOn, recognisedFrom, recognisedThrough, type ScheduledItem } from "../contexts/scheduling/index.ts"
-import { type Day, Days, type EntryId, Money } from "../shared-kernel/index.ts"
-import type { Dealt, Fresh } from "./dealing.ts"
+import { type Bill, type BillFile, billFrom, BillRefusal, type FiledBill, totalOfBill } from "../../contexts/billing/index.ts"
+import { change, type Household, type HouseholdCommand, type HouseholdRefusal, schedulingFacts } from "../../contexts/household/index.ts"
+import { afterBill, type BillSplit, findAccount, isImported, register, type RegisterRow } from "../../contexts/ledger/index.ts"
+import { dueOn, recognisedFrom, recognisedThrough, type ScheduledItem } from "../../contexts/scheduling/index.ts"
+import { type Day, Days, type EntryId, Money, type ScheduledItemId } from "../../shared-kernel/index.ts"
+import type { Dealt, Fresh } from "../dealing.ts"
 import { asLines, chargedOn, paymentOfBill } from "./expected-bills.ts"
-import { whatItSettles } from "./statement-entries.ts"
+import { whatItSettles } from "../statement-entries.ts"
 
 /*
  * Filing a bill: the forecast goes by it, the estimates after it are worked out again, and a payment of it that's here already is said to be
@@ -62,24 +62,28 @@ const paidAlready = (h: Household, item: ScheduledItem, nominal: Day, fresh: Fre
   return { split: after.kind === "other" ? undefined : after.split, says }
 }
 
-const words = (file: string, { bill, isReplaced, of, unlinked }: FiledBill, renewed: Day | undefined, paid: Paid | undefined): string => [
+const words = (file: string, { bill, isReplaced, of, unlinked }: FiledBill, renewed: Day | undefined, paid: string | undefined): string => [
   `${file}: ${of.name} bill of ${Money.formatMoney(totalOfBill(bill))} dated ${Days.mediumDate(bill.date)}${isReplaced ? ", replacing the copy with that date" : ""}.`,
   ...(renewed === undefined ? [] : [`It's due on ${Days.mediumDate(renewed)} now, when its term starts, and the ones after it keep to that.`]),
-  ...(paid ? [paid.says] : []), ...(unlinked.length === 0 ? [] : [`Not on the template: ${unlinked.join(", ")}.`])
+  ...(paid === undefined ? [] : [paid]), ...(unlinked.length === 0 ? [] : [`Not on the template: ${unlinked.join(", ")}.`])
 ].join(" ")
+
+/** Keeps a bill, and says what became of its payment when that's here already. As of `movesPayments` the payments keep to a term it starts. */
+export const keepingBill = (h: Household, id: ScheduledItemId, bill: Bill, movesPayments: Day | undefined, fresh: Fresh): Result.Result<{
+  readonly command: HouseholdCommand; readonly isMoved: boolean; readonly paid: string | undefined
+}, HouseholdRefusal> => Result.gen(function*() {
+  const itemIn = (h: Household) => h.scheduling.items.find((i) => i.id === id)!
+  const keep: HouseholdCommand = { domain: "billing", command: { kind: "keepBill", item: id, bill, ...(movesPayments === undefined ? {} : { movesPayments }) } }, now = yield* change(h, keep)
+  const item = itemIn(now), nominal = paymentOfBill(now, id, bill.id), paid = nominal === undefined ? undefined : paidAlready(now, item, nominal, fresh)
+  const pay: HouseholdCommand | undefined = paid?.split && { domain: "ledger", command: { kind: "billRow", ...paid.split, adjustments: [1, 2, 3].map(() => fresh.id() as EntryId) } }
+  if (pay) yield* change(now, pay)
+  return { command: pay ? { domain: "together", commands: [keep, pay] } : keep, isMoved: item.schedule !== itemIn(h).schedule, paid: paid?.says }
+})
 
 /** Files a bill with the scheduled item it's from. One with the same day on it takes its earlier copy's place. */
 export const fileBill = (h: Household, file: BillFile, fileName: string, today: Day, fresh: Fresh): Result.Result<Dealt, BillRefusal> => Result.gen(function*() {
   const billers = new Map(h.billing.map((b) => [b.item, b]))
   const filed = yield* billFrom(file, h.scheduling.items.map(({ id, name }) => ({ item: id, name, biller: billers.get(id) })), fresh.id)
-  const { bill, of: { item: id } } = filed, itemIn = (h: Household) => h.scheduling.items.find((i) => i.id === id)!
-  const refused = Result.mapError(({ message }: { readonly message: string }) => new BillRefusal({ message }))
-  const keep: HouseholdCommand = { domain: "billing", command: { kind: "keepBill", item: id, bill, today } }, now = yield* refused(change(h, keep))
-  const item = itemIn(now), nominal = paymentOfBill(now, id, bill.id), paid = nominal === undefined ? undefined : paidAlready(now, item, nominal, fresh)
-  const pay: HouseholdCommand | undefined = paid?.split && { domain: "ledger", command: { kind: "billRow", ...paid.split, adjustments: [1, 2, 3].map(() => fresh.id() as EntryId) } }
-  if (pay) yield* refused(change(now, pay))
-  return {
-    command: pay ? { domain: "together", commands: [keep, pay] } : keep,
-    says: words(fileName, filed, item.schedule === itemIn(h).schedule ? undefined : bill.from, paid)
-  }
+  const { command, isMoved, paid } = yield* Result.mapError(keepingBill(h, filed.of.item, filed.bill, today, fresh), ({ message }) => new BillRefusal({ message }))
+  return { command, says: words(fileName, filed, isMoved ? filed.bill.from : undefined, paid) }
 })

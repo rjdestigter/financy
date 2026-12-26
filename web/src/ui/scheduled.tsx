@@ -9,7 +9,7 @@ import {
 } from "../application/scheduled.ts"
 import { countedOnTop, type CountedOnTop, dayToDayCategories, letTheBudgetPlan, onTopWords } from "../application/budget/counted-on-top.ts"
 import { keepWithBudget } from "../application/budget/planning.ts"
-import { comesFromBills, typicalOf } from "../application/expected-bills.ts"
+import { comesFromBills, typicalOf } from "../application/bills/expected-bills.ts"
 import { mainAccount } from "../application/account-view.ts"
 import { findAccount } from "../contexts/ledger/index.ts"
 import type { Household } from "../contexts/household/index.ts"
