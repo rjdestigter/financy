@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Button } from "react-aria-components"
-import { type AccountView, type Ahead, type ComingUp, daysAhead } from "../application/account-view.ts"
+import { type AccountView, type Ahead, type ComingUp } from "../application/account-view.ts"
+import { daysAhead } from "../application/household-forecast.ts"
 import type { Household } from "../contexts/household/index.ts"
 import type { StatementLine } from "../contexts/ledger/index.ts"
 import { type Day, Days, Money } from "../shared-kernel/index.ts"

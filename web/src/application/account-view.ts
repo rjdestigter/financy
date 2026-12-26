@@ -5,7 +5,7 @@ import {
 } from "../contexts/ledger/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
 import { type Choices, choicesFor } from "./dealing.ts"
-import { householdForecast, notCounted } from "./household-forecast.ts"
+import { daysAhead, householdForecast, notCounted } from "./household-forecast.ts"
 
 /* What the window shows of the accounts. Worked out from the household each time; nothing here is saved. */
 
@@ -23,9 +23,6 @@ const groups: ReadonlyArray<{ name: string; owed: boolean; kinds: ReadonlyArray<
   { name: "Credit cards owed", owed: true, kinds: ["creditCard"] },
   { name: "Loans owed", owed: true, kinds: ["mortgage", "loan"] }
 ]
-
-/** How far ahead an account is looked at. */
-export const daysAhead = 60
 
 const looked = new WeakMap<Household, { readonly today: Day; readonly forecast: Forecast }>()
 /**

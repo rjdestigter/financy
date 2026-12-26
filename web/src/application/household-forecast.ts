@@ -50,6 +50,9 @@ export const notCounted = (h: Household, today: Day): ReadonlyArray<string> => [
   ...(h.retirement ? ["your retirement plan"] : [])
 ]
 
+/** How far ahead an account is looked at. */
+export const daysAhead = 60
+
 export interface ForecastOptions {
   /** The household's own look ahead when missing. */
   readonly through?: Day

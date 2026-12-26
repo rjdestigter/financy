@@ -6,7 +6,7 @@ import { change, type Household, type HouseholdCommand, schedulingFacts } from "
 import { accountPostings, findAccount, type RecordedEntry } from "../contexts/ledger/index.ts"
 import { canMovePayments, itemOccurrences, moveRange } from "../contexts/scheduling/index.ts"
 import { type Cents, type Day, Days, type EntryId, type LineId, type Moment, Money, type RowId } from "../shared-kernel/index.ts"
-import { householdForecast } from "./household-forecast.ts"
+import { daysAhead, householdForecast } from "./household-forecast.ts"
 
 /*
  * What someone can say of a payment the forecast expects: it went through, not this one, on another day. Each comes to
@@ -93,7 +93,7 @@ const recording = (entry: RecordedEntry, fresh: Fresh): HouseholdCommand => ({
 })
 
 /** One shown a while ago may have been dealt with elsewhere since, so it's looked for again. */
-const stillExpected = (h: Household, shown: ForecastItem, today: Day, through: Day = Days.latest(shown.day, today)) => {
+const stillExpected = (h: Household, shown: ForecastItem, today: Day, through: Day = Days.latest(shown.day, Days.addDays(today, daysAhead))) => {
   const { items } = householdForecast(h, today, { through })
   const item = items.find((i) => i.id === shown.id && i.account === shown.account && !i.hasLeft === !shown.hasLeft)
   return item && { item, items }
