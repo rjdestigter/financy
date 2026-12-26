@@ -79,6 +79,22 @@ const services: Services = {
     return text === undefined ? undefined : new Blob([text], { type: "application/json" })
   },
   sample: async () => Result.getOrThrow(read((await import("./sample/household.json?raw")).default)).household,
+  preferences: {
+    read: (name) => {
+      try {
+        return localStorage.getItem(`financy.${name}`) ?? undefined
+      } catch {
+        return undefined
+      }
+    },
+    write: (name, text) => {
+      try {
+        localStorage.setItem(`financy.${name}`, text)
+      } catch {
+        // A browser can refuse to keep anything. It's only for next time.
+      }
+    }
+  },
   keptIn: desktop ? "in Financy's own folder on this computer" : "in this browser, on this computer"
 }
 

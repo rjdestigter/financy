@@ -43,6 +43,8 @@ Every domain may use the shared kernel. A domain uses another only through its `
   added up from postings.
 - **Running / goes on.** A schedule goes on until its last payment is behind it, also before its first. An item is running when it's active, has begun and goes on: only those count in "each month".
 - **Carried.** What was dealt with (recorded, skipped, moved) goes along to the new dates when an item's schedule changes.
+- **Group.** Accounts are listed in five groups, by kind. An account is moved within its group; the order is the household's, while the order
+  of the groups and screens is a preference of the computer.
 - **Move / transfer.** A move is money that changed accounts. A transfer is a scheduled item that will make one.
 
 ## How a change is made

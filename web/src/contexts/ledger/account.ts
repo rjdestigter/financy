@@ -92,3 +92,21 @@ export const rateFor = (a: Account, scenario: RateScenario): number | undefined 
   }
   return to4(expected + (scenario === "conservative" ? -0.02 : 0.01))
 }
+
+export type AccountGroupId = "cash" | "investments" | "assets" | "cards" | "loans"
+export interface AccountGroup {
+  readonly id: AccountGroupId
+  readonly name: string
+  /** What's in it is owed, so it's shown as a positive amount. */
+  readonly owed: boolean
+  readonly kinds: ReadonlyArray<AccountKind>
+}
+/** The groups accounts are listed in, everywhere. An account's kind says which it's in, so moving it never changes that. */
+export const accountGroups: ReadonlyArray<AccountGroup> = [
+  { id: "cash", name: "Cash", owed: false, kinds: ["chequing", "savings", "cash"] },
+  { id: "investments", name: "Investments", owed: false, kinds: ["investment"] },
+  { id: "assets", name: "Home & assets", owed: false, kinds: ["asset"] },
+  { id: "cards", name: "Credit cards owed", owed: true, kinds: ["creditCard"] },
+  { id: "loans", name: "Loans owed", owed: true, kinds: ["mortgage", "loan"] }
+]
+export const groupOf = ({ kind }: Pick<Account, "kind">): AccountGroup => accountGroups.find((g) => g.kinds.includes(kind))!

@@ -60,7 +60,7 @@ test("UA-39: a transfer changes both accounts, and is one row in all of them", a
   await pick(page, "To", "Wealthsimple Cash", sheet)
   await sheet.getByRole("button", { name: "Record" }).click()
   await expect(today(page)).toContainText("$2,984.52")
-  await expect(page.getByRole("option", { name: "Wealthsimple Cash $" })).toContainText("$2,742.49")
+  await expect(page.locator(".account", { hasText: "Wealthsimple Cash" })).toContainText("$2,742.49")
   await pick(page, "Account", "All accounts")
   await expect(page.getByText("What's already happened in every account, together.")).toBeVisible()
   await expect(page.getByRole("row", { name: /Transfer to Wealthsimple Cash/ })).toHaveCount(1)

@@ -174,15 +174,19 @@ const DeleteTransaction = ({ household, onClose, session, was }: Omit<SheetProps
 
 /** Recording, changing and deleting transactions from a screen: what its rows ask for, and the sheet that's open. */
 export const useTransactions = (screen: Omit<SheetProps, "onClose">, account?: AccountId) => {
-  const [sheet, setSheet] = useSheet<{ readonly kind: "record" } | { readonly kind: "edit" | "delete"; readonly was: Told }>(screen.session)
+  const [sheet, setSheet] = useSheet<{ readonly kind: "record"; readonly account?: AccountId | undefined } | { readonly kind: "edit" | "delete"; readonly was: Told }>(screen.session)
   const ask = (kind: "edit" | "delete") => (row: RowId) => {
     const was = openTransaction(screen.household, row)
     if (was) setSheet({ kind, was })
   }
   const close = () => setSheet(undefined)
   return {
-    onRecord: () => setSheet({ kind: "record" }), onEdit: ask("edit"), onDelete: ask("delete"),
-    sheet: sheet?.kind === "record" ? <TransactionSheet {...screen} account={account} onClose={close} />
+    onRecord: (into?: AccountId) => {
+      if (screen.household.ledger.accounts.some(takesTypedIn)) setSheet({ kind: "record", account: into ?? account })
+      else screen.session.send({ type: "tell", notice: { kind: "problem", text: "There's no account to record a transaction in. A mortgage's payments follow its own terms, so mark them as paid instead." } })
+    },
+    onEdit: ask("edit"), onDelete: ask("delete"),
+    sheet: sheet?.kind === "record" ? <TransactionSheet {...screen} account={sheet.account} onClose={close} />
       : sheet?.kind === "edit" ? <TransactionSheet {...screen} was={sheet.was} onClose={close} onDelete={() => setSheet({ kind: "delete", was: sheet.was })} />
       : sheet?.kind === "delete" ? <DeleteTransaction {...screen} was={sheet.was} onClose={close} />
       : null

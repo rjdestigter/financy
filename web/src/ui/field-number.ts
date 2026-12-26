@@ -3,6 +3,7 @@
  * back the same way.
  */
 
+import type { Sought } from "../application/find.ts"
 import { Money } from "../shared-kernel/index.ts"
 
 interface Marks {
@@ -106,4 +107,28 @@ export const readOpened = (
 export const readCents = (typed: string, locale?: string): number | undefined => {
   const n = readNumber(typed, { locale })
   return n === undefined ? undefined : Money.centsFromDollars(n)
+}
+
+/**
+ * The words typed into a search, each with the amount it may be. A number written with spaces between thousands, where
+ * this computer does ("2 100,50"), is one word, and a lone dollar sign is left out.
+ */
+export const readSought = (typed: string, locale?: string): ReadonlyArray<Sought> => {
+  const { grouping, point } = marksOf(locale), words = typed.split(/\s+/).filter((w) => w !== "" && !/^\$+$/.test(w))
+  const joined = grouping === undefined || !/\s/.test(grouping) ? words : words.reduce<ReadonlyArray<string>>((so, w) => {
+    const last = so.at(-1)
+    const goesOn = last !== undefined && /^[-−+$]*\d{1,3}( \d{3})*$/.test(last) && /^\d{3}([.,]\d*)?\$?$/.test(w)
+    return goesOn ? [...so.slice(0, -1), `${last} ${w}`] : [...so, w]
+  }, [])
+  const marks = grouping === "." ? [point] : [point, "."]
+  /** As results show it, which goes for any computer: "42.17" isn't anything else where a period goes between thousands. */
+  const asShown = (text: string) => (/^[-−+]?\$?(\d+|\d{1,3}(,\d{3})+)\.\d{2}$/.test(text) ? readCents(text, "en-CA") : undefined)
+  return joined.map((text) => {
+    const shown = readCents(text, locale) === undefined ? asShown(text) : undefined
+    if (shown !== undefined) return { text, amount: { exact: Money.cents(Math.abs(shown)) } }
+    const cents = readCents(text, locale)
+    if (cents === undefined) return { text }
+    const amount = Money.cents(Math.abs(cents))
+    return { text, amount: marks.some((m) => text.includes(m)) ? { exact: amount } : { dollars: Math.trunc(amount / 100) } }
+  })
 }

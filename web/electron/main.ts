@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises"
 import { dirname, extname, join, normalize, sep } from "node:path"
 import { fileURLToPath } from "node:url"
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, Menu, protocol, session } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, protocol, session } from "electron"
+import { showMenus } from "./menu.ts"
 import type { TextFile } from "../src/infrastructure/household-file/folder.ts"
 import { nodeFolder } from "../src/infrastructure/household-file/node-folder.ts"
 
@@ -140,15 +141,7 @@ else {
     session.defaultSession.setPermissionCheckHandler(() => false)
     session.defaultSession.webRequest.onBeforeRequest(({ url }, answer) =>
       answer({ cancel: !/^(app|blob|data|devtools):/.test(url) }))
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
-      ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : [{ role: "fileMenu" as const }]),
-      { role: "editMenu" },
-      // Reloading and the developer's tools are for whoever is building it.
-      app.isPackaged
-        ? { label: "View", submenu: [{ role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" }, { role: "togglefullscreen" }] }
-        : { role: "viewMenu" },
-      { role: "windowMenu" }
-    ]))
+    showMenus((url) => url?.startsWith(`${page}/`) ?? false)
     handleFolder()
     openWindow()
   })

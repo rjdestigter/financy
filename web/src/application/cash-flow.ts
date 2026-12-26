@@ -5,6 +5,7 @@ import {
 } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Cents, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
 import { colourKey } from "./colour.ts"
+import { fold } from "./find.ts"
 import { type Choices, choicesFor } from "./dealing.ts"
 import { notCounted, outlook } from "./household-forecast.ts"
 
@@ -129,8 +130,6 @@ export interface CashFlow {
 }
 
 // ── The past ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-const fold = (text: string): string => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
 
 /** What of a payment fits: all of it, or the parts under a category. */
 interface Fit {

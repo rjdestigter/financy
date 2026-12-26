@@ -1,56 +1,95 @@
-import { Disclosure, DisclosurePanel, Button, Heading, ListBox, ListBoxItem } from "react-aria-components"
-import type { AccountGroup } from "../application/account-view.ts"
+import { type ReactNode, useRef } from "react"
+import { Button, Disclosure, DisclosurePanel, Heading } from "react-aria-components"
+import type { GroupView } from "../application/account-view.ts"
+import { type Arrangement, moved, neighbour, ontoPlaceOf, type Screen, screens, shownScreens, toggled } from "../application/arrangement.ts"
+import type { AccountGroupId } from "../contexts/ledger/index.ts"
 import { type AccountId, Money } from "../shared-kernel/index.ts"
-import type { ReactNode } from "react"
 import { Chevron, Grid, Lines, Month, Repeat } from "./icons.tsx"
+import { whenFocusIsLost } from "./focus.ts"
+import { Place } from "./place.tsx"
 
-export type Screen = "overview" | "cashFlow" | "calendar" | "scheduled"
-const screens: ReadonlyArray<{ readonly id: Screen; readonly name: string; readonly Icon: () => ReactNode }> = [
-  { id: "overview", name: "Overview", Icon: Grid }, { id: "cashFlow", name: "Cash flow", Icon: Lines },
-  { id: "calendar", name: "Calendar", Icon: Month }, { id: "scheduled", name: "Scheduled", Icon: Repeat }
-]
+const icons: { readonly [K in Screen]: () => ReactNode } = { overview: Grid, cashFlow: Lines, calendar: Month, scheduled: Repeat }
+export const screenName = (id: Screen): string => screens.find((s) => s.id === id)!.name
 
-export const Sidebar = ({ groups, onOpen, onSelect, screen, selected }: {
-  readonly groups: ReadonlyArray<AccountGroup>
+export interface AccountChoices {
+  readonly onSelect: (id: AccountId) => void
+  readonly onMove: (id: AccountId, to: AccountId | -1 | 1) => void
+  readonly onUpdate: (id: AccountId) => void
+  readonly onRecord: (id: AccountId) => void
+}
+
+const Accounts = ({ group, onMove, onRecord, onSelect, onUpdate, selected }: AccountChoices & { readonly group: GroupView; readonly selected: AccountId | undefined }) => (
+  <ul aria-label={group.name}>
+    {group.accounts.map(({ account: { id, kind, name }, balance }, i) => (
+      <Place
+        key={id} kind={`account-${group.id}`} id={id} name={name} onDropped={(from) => onMove(from as AccountId, id)}
+        choices={[
+          [{ name: "Update balance…", onDo: () => onUpdate(id) }, ...(kind === "mortgage" ? [] : [{ name: "Record a transaction…", onDo: () => onRecord(id) }])],
+          [{ name: "Move up", isOff: i === 0, onDo: () => onMove(id, -1) }, { name: "Move down", isOff: i === group.accounts.length - 1, onDo: () => onMove(id, 1) }]
+        ]}
+      >
+        <Button className="account" {...(selected === id ? { "aria-current": "page" as const } : {})} onPress={() => onSelect(id)}>
+          <span className="name">{name}</span><span className="balance">{Money.formatMoney(balance)}</span>
+        </Button>
+      </Place>
+    ))}
+  </ul>
+)
+
+export const Sidebar = ({ groupOrder, groups, onArrangeGroups, onArrangeScreens, onOpen, screen, screenOrder, selected, ...accounts }: AccountChoices & {
+  readonly groups: ReadonlyArray<GroupView>
+  readonly screenOrder: Arrangement<Screen>; readonly onArrangeScreens: (next: Arrangement<Screen>) => void
+  readonly groupOrder: Arrangement<AccountGroupId>; readonly onArrangeGroups: (next: Arrangement<AccountGroupId>) => void
   /** The open screen. Missing while Cash flow shows an account other than the main one: that one's row is lit instead. */
   readonly screen: Screen | undefined
   readonly onOpen: (screen: Screen) => void
   readonly selected: AccountId | undefined
-  readonly onSelect: (id: AccountId) => void
-}) => (
-  <nav className="sidebar" aria-label="Screens and accounts">
-    <p className="app-name">Financy</p>
-    <ul className="screens">
-      {screens.map(({ Icon, id, name }) => (
-        <li key={id}>
-          <Button {...(screen === id ? { "aria-current": "page" as const } : {})} onPress={() => onOpen(id)}><Icon /><span>{name}</span></Button>
-        </li>
-      ))}
-    </ul>
-    {groups.map((g) => (
-      <Disclosure key={g.name} defaultExpanded className="group">
-        <Heading level={2}>
-          <Button slot="trigger"><Chevron /><span>{g.name}</span><span className="total">{Money.compactMoney(g.total)}</span></Button>
-        </Heading>
-        <DisclosurePanel>
-          <ListBox
-            aria-label={g.name}
-            selectionMode="single"
-            selectedKeys={g.accounts.some((a) => a.account.id === selected) ? [selected!] : []}
-            onSelectionChange={(keys) => {
-              const picked = keys === "all" ? undefined : g.accounts.find((a) => keys.has(a.account.id))
-              if (picked) onSelect(picked.account.id)
-            }}
-          >
-            {g.accounts.map(({ account, balance }) => (
-              <ListBoxItem key={account.id} id={account.id} textValue={account.name} className="account">
-                <span className="name">{account.name}</span>
-                <span className="balance">{Money.formatMoney(balance)}</span>
-              </ListBoxItem>
-            ))}
-          </ListBox>
-        </DisclosurePanel>
-      </Disclosure>
-    ))}
-  </nav>
-)
+}) => {
+  const shown = shownScreens(screenOrder), isShown = (id: Screen) => shown.includes(id)
+  const list = useRef<HTMLUListElement>(null)
+  const hide = (id: Screen) => {
+    const at = Math.min(shown.indexOf(id), shown.length - 2)
+    onArrangeScreens(toggled(screenOrder, id))
+    // The one that takes its place.
+    whenFocusIsLost(() => list.current?.children[at]?.querySelector("button"))
+  }
+  const hasAccounts = (id: AccountGroupId) => groups.some((g) => g.id === id)
+  return (
+    <nav className="sidebar" aria-label="Screens and accounts">
+      <p className="app-name">Financy</p>
+      <ul className="screens" ref={list}>
+        {shown.map((id) => {
+          const Icon = icons[id], to = (by: -1 | 1) => ({ isOff: neighbour(screenOrder, id, by, isShown) === undefined, onDo: () => onArrangeScreens(moved(screenOrder, id, by, isShown)) })
+          return (
+            <Place
+              key={id} kind="screen" id={id} name={screenName(id)} onDropped={(from) => onArrangeScreens(ontoPlaceOf(screenOrder, from as Screen, id))}
+              choices={[
+                [{ name: "Move Up", ...to(-1) }, { name: "Move Down", ...to(1) }],
+                [{ name: "Hide from Sidebar", isOff: shown.length === 1, onDo: () => hide(id) }]
+              ]}
+            >
+              <Button {...(screen === id ? { "aria-current": "page" as const } : {})} onPress={() => onOpen(id)}><Icon /><span>{screenName(id)}</span></Button>
+            </Place>
+          )
+        })}
+      </ul>
+      {groupOrder.order.flatMap((id) => groups.filter((g) => g.id === id)).map((g) => {
+        const isFolded = groupOrder.put.has(g.id), fold = () => onArrangeGroups(toggled(groupOrder, g.id))
+        const to = (by: -1 | 1) => ({ isOff: neighbour(groupOrder, g.id, by, hasAccounts) === undefined, onDo: () => onArrangeGroups(moved(groupOrder, g.id, by, hasAccounts)) })
+        return (
+          <Disclosure key={g.id} isExpanded={!isFolded} onExpandedChange={fold} className="group">
+            <Place
+              as="div" kind="group" id={g.id} name={g.name} onDropped={(from) => onArrangeGroups(ontoPlaceOf(groupOrder, from as AccountGroupId, g.id))}
+              choices={[[{ name: isFolded ? "Unfold" : "Fold", onDo: fold }], [{ name: "Move up", ...to(-1) }, { name: "Move down", ...to(1) }]]}
+            >
+              <Heading level={2}>
+                <Button slot="trigger"><Chevron /><span>{g.name}</span><span className="total">{Money.compactMoney(g.total)}</span></Button>
+              </Heading>
+            </Place>
+            <DisclosurePanel><Accounts group={g} selected={selected} {...accounts} /></DisclosurePanel>
+          </Disclosure>
+        )
+      })}
+    </nav>
+  )
+}

@@ -13,7 +13,7 @@ const openDemo = async (page: Page) => {
   await page.getByRole("button", { name: "Cash flow", exact: true }).click()
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cash flow")
 }
-const account = (page: Page, name: string) => page.getByRole("option", { name })
+const account = (page: Page, name: string) => page.locator(".account", { hasText: name })
 const setBalance = async (page: Page, amount: string) => {
   await page.getByRole("button", { name: "Update balance…" }).click()
   await page.getByRole("dialog").getByRole("textbox").fill(amount)

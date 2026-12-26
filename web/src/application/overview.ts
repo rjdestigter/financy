@@ -6,15 +6,12 @@ import { type Account, type AccountKind, findAccount, register } from "../contex
 import { payoffSchedule } from "../contexts/mortgage/index.ts"
 import { businessCalendar } from "../contexts/calendar/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
-import { groupTotal } from "./account-view.ts"
+import { groupTotal, mainAccount } from "./account-view.ts"
 import { colourKey } from "./colour.ts"
 import { type Choices, choicesFor } from "./dealing.ts"
 import { notCounted, outlook, usualEnd } from "./household-forecast.ts"
 
 /* "Will chequing hold?", then what needs doing today. */
-
-/** The one Overview follows: the first chequing account in the list. */
-export const mainAccount = (h: Household): Account | undefined => h.ledger.accounts.find((a) => a.kind === "chequing")
 
 /** An expected movement as a list across accounts shows it. */
 export interface Expected {
