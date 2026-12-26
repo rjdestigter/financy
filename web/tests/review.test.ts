@@ -163,9 +163,15 @@ describe("rules", () => {
     const { h: now, says } = does(ruled, reapplyRules(ruled))
     expect([says, called(now, "BOOK NOOK").isMove, waiting(now)]).toEqual(["Filed 1 transaction by your rules.", true, ["KIOSK"]])
   })
+  it("one that's a transfer files a transfer, whatever else it says", () => {
+    const h = bring(home(chequing()), ["2026-12-05", "KIOSK", -5]), ruled = { ...h, importing: { ...h.importing, payeeRules: [rule("kiosk", { isTransfer: true, categoryID: coffee })] } }
+    expect(called(does(ruled, reapplyRules(ruled)).h, "KIOSK").isMove).toBe(true)
+  })
   it("are added empty, and changed to words long enough to mean one payee", () => {
     const added = does(home(chequing()), newRule(home(chequing()), fresh)).h, [empty] = added.importing.payeeRules
     expect(whyNot(changeRule(added, { ...empty!, contains: ["superstore", "ab"] }))).toBe("“ab” would fit payees you didn't mean. Use 3 letters or more.")
+    const old = home(chequing(), [rule("bp")]), [short] = old.importing.payeeRules
+    expect(rulesIn(does(old, changeRule(old, { ...short!, categoryID: groceries })).h)).toEqual([["bp", false, groceries, undefined]])
     expect([textsTyped(" superstore, no frills,, ", false), textsTyped("SMITH, JONES", true)]).toEqual([["superstore", "no frills"], ["SMITH, JONES"]])
   })
 })

@@ -24,6 +24,9 @@ interface Ruling {
 
 // ── Suggested ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** The next card, or the rules when it was the last one. */
+const goOn = () => whenFocusIsLost(() => document.querySelector<HTMLElement>("[aria-labelledby=suggested] .buttons button") ?? document.getElementById("show-rules"))
+
 const Suggested = ({ household, onLeave, session, suggestion: { isOnRule, others, suggested } }: Ruling & { readonly suggestion: Suggestion; readonly onLeave: () => void }) => {
   const { fresh } = useServices()
   const [keep, setKeep] = useState<ReadonlySet<RowId>>(new Set())
@@ -53,10 +56,21 @@ const Suggested = ({ household, onLeave, session, suggestion: { isOnRule, others
         </ul>
       )}
       <div className="buttons">
-        <Button className="button" onPress={onLeave}>Not now</Button>
+        <Button
+          className="button"
+          onPress={() => {
+            onLeave()
+            goOn()
+          }}
+        >
+          Not now
+        </Button>
         <Button
           className="button prominent"
-          onPress={() => dealNow(session, takeSuggestion(household, suggested, new Set(others.map((r) => r.row).filter((r) => !keep.has(r))), fresh()))}
+          onPress={() => {
+            dealNow(session, takeSuggestion(household, suggested, new Set(others.map((r) => r.row).filter((r) => !keep.has(r))), fresh()))
+            goOn()
+          }}
         >
           {isOnRule ? "Add this name to the rule" : "Make this rule"}
         </Button>
@@ -136,7 +150,7 @@ export const Rules = ({ household, session }: Ruling) => {
         </div>
         <div className="links">
           {isOpen && <Button className="link" onPress={() => dealNow(session, reapplyRules(household))}>Re-apply to uncategorized</Button>}
-          <Button className="link" aria-expanded={isOpen} onPress={() => setIsOpen(!isOpen)}>{isOpen ? "Hide rules" : "Show rules"}</Button>
+          <Button id="show-rules" className="link" aria-expanded={isOpen} onPress={() => setIsOpen(!isOpen)}>{isOpen ? "Hide rules" : "Show rules"}</Button>
         </div>
       </div>
       <Tick

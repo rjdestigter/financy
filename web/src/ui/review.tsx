@@ -3,7 +3,7 @@ import { Button, Dialog, GridList, GridListHeader, GridListItem, GridListSection
 import { canUndo } from "../application/session.ts"
 import { type Cursor, fileAllLike, keepFiledByRules, type Place, placesNamed, placesToFile, reviewList, reviewRows, settled } from "../application/review.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { findAccount, isFiledByRule, type RegisterRow, type ReviewChoice } from "../contexts/ledger/index.ts"
+import { categoryPath, findAccount, isFiledByRule, type RegisterRow, type ReviewChoice } from "../contexts/ledger/index.ts"
 import { Days, Money, type RowId } from "../shared-kernel/index.ts"
 import { dealNow } from "./dealing.tsx"
 import { Check, Magnifier } from "./icons.tsx"
@@ -100,10 +100,9 @@ const Hint = ({ does, keys }: { readonly keys: string; readonly does: string }) 
 
 const linesIn = (r: RegisterRow): number => r.parts.filter((p) => p.line).length
 
-const Row = ({ household, onEdit, onPick, places, row: r, session }: Reviewing & { readonly row: RegisterRow; readonly places: ReadonlyArray<Place>; readonly onPick: (row: RowId, choice: ReviewChoice) => void }) => {
-  const { fresh } = useServices()
+const Row = ({ household, onEdit, onPick, onPickAll, places, row: r }: Omit<Reviewing, "session"> & { readonly row: RegisterRow; readonly places: ReadonlyArray<Place>; readonly onPick: (row: RowId, choice: ReviewChoice) => void; readonly onPickAll: (row: RegisterRow, choice: ReviewChoice) => void }) => {
   const byRule = isFiledByRule(r), lines = linesIn(r), name = r.payee || "No payee", about = `${name}, ${Days.shortDate(r.day)}, ${Money.formatMoney(r.amount)}`
-  const filed = r.isMove ? "Transfer" : places.find((p) => p.id === r.category)?.name ?? "No category"
+  const filed = r.isMove ? "Transfer" : r.category === undefined ? "No category" : categoryPath(household.ledger.categories)(r.category)
   return (
     <GridListItem id={r.row} textValue={about} className="to-review">
       <span className="when">{Days.shortDate(r.day)}</span>
@@ -120,10 +119,7 @@ const Row = ({ household, onEdit, onPick, places, row: r, session }: Reviewing &
           : (
             <>
               <PlaceMenu label="File as…" leaves="Leave as is" about={about} places={places} onPick={(choice) => onPick(r.row, choice)} />
-              <PlaceMenu
-                label="File all like this…" about={about} places={places}
-                onPick={(choice) => dealNow(session, fileAllLike(household, r, choice.kind === "category" ? { categoryID: choice.category, isTransfer: false } : { isTransfer: true }, fresh()))}
-              />
+              <PlaceMenu label="File all like this…" about={about} places={places} onPick={(choice) => onPickAll(r, choice)} />
             </>
           )}
       </span>
@@ -154,12 +150,8 @@ export const ToReview = (props: Reviewing) => {
   })
 
   const targets = (): ReadonlySet<RowId> => new Set(rows.filter((r) => picked.size > 0 ? picked.has(r) : r === on))
-  const review = (which: ReadonlySet<RowId>, choice: ReviewChoice) => {
-    goesOn.current = true
-    dealNow(session, reviewRows(household, which, choice, fresh(), { learns: learnsRules(preferences) }))
-    // Also when it couldn't be done: the keyboard is wherever a menu or a dialog left it.
-    setCursor((c) => ({ ...c }))
-  }
+  const review = (which: ReadonlySet<RowId>, choice: ReviewChoice) =>
+    dealHere(reviewRows(household, which, choice, fresh(), { learns: learnsRules(preferences) }))
   const choose = () => {
     const which = targets(), [only] = shown.filter((r) => which.has(r.row))
     // Its lines carry its categories.
@@ -168,6 +160,8 @@ export const ToReview = (props: Reviewing) => {
   }
   const onKey = (e: KeyboardEvent) => {
     const isCommand = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), isOnRow = e.target === host.current || (e.target as Element).role === "row"
+    // A menu or a dialog of a row is over the list, not in it, though its keys come by here.
+    if (!host.current?.contains(e.target as Node)) return
     const act = isCommand && !e.shiftKey && !e.altKey && key === "z" ? () => canUndo(session.getSnapshot().context) && undo()
       : isCommand || e.altKey || !isOnRow || rows.length === 0 ? undefined
       : key === "c" || key === "enter" ? choose
@@ -187,14 +181,20 @@ export const ToReview = (props: Reviewing) => {
     session.send({ type: "undo" })
   }
 
-  const keepAll = () => {
+  /** Does what was asked for in the list, then goes on from the row it leaves the keyboard on. */
+  const dealHere = (dealt: Parameters<typeof dealNow>[1]) => {
     goesOn.current = true
-    dealNow(session, keepFiledByRules(household, fresh()))
+    dealNow(session, dealt)
+    // Also when it couldn't be done: the keyboard is wherever a menu or a dialog left it.
+    setCursor((c) => ({ ...c }))
   }
+  const keepAll = () => dealHere(keepFiledByRules(household, fresh()))
+  const pickAll = (r: RegisterRow, choice: ReviewChoice) =>
+    dealHere(fileAllLike(household, r, choice.kind === "category" ? { categoryID: choice.category, isTransfer: false } : { isTransfer: true }, fresh()))
 
   const need = shown.filter((r) => !isFiledByRule(r)), filed = shown.filter(isFiledByRule)
   const isAllByRules = [...targets()].every((id) => filed.some((r) => r.row === id))
-  const row = (r: RegisterRow) => <Row key={r.row} {...props} row={r} places={places} onPick={(id, choice) => review(new Set([id]), choice)} />
+  const row = (r: RegisterRow) => <Row key={r.row} {...props} row={r} places={places} onPick={(id, choice) => review(new Set([id]), choice)} onPickAll={pickAll} />
   return (
     <section aria-labelledby="to-review">
       <div className="section-title">

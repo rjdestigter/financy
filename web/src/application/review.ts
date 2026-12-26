@@ -88,7 +88,7 @@ export const placesNamed = (places: ReadonlyArray<Place>, typed: string): Readon
 
 // ── Rules at work ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-const choiceOf = ({ categoryID }: PayeeRule): ReviewChoice => (categoryID === undefined ? { kind: "transfer" } : { kind: "category", category: categoryID })
+const choiceOf = ({ categoryID, isTransfer }: PayeeRule): ReviewChoice => (isTransfer || categoryID === undefined ? { kind: "transfer" } : { kind: "category", category: categoryID })
 const filing = (found: ReadonlyMap<PayeeRule, ReadonlyArray<RowId>>): ReadonlyArray<HouseholdCommand> =>
   [...found].map(([rule, rows]) => ledger({ kind: "reviewRows", rows, choice: choiceOf(rule) }))
 
@@ -170,7 +170,8 @@ export const reapplyRules = (h: Household): Doing => {
 export const newRule = (h: Household, { id }: Fresh): Doing =>
   doing(h, rules({ kind: "addRule", at: "last", rule: { id: id() as PartId, contains: [], isTransfer: false } }), "Added a rule.")
 export const changeRule = (h: Household, rule: PayeeRule): Doing => {
-  const short = rule.contains.find((t) => t.trim().length < shortestText)
+  // One that came with short words keeps them: only what's typed now is held to it.
+  const had = new Set(h.importing.payeeRules.find((r) => r.id === rule.id)?.contains), short = rule.contains.find((t) => !had.has(t) && t.trim().length < shortestText)
   return short === undefined ? doing(h, rules({ kind: "changeRule", rule }), `Changed the rule for ${ruleWords(rule)}.`)
     : refuse(`“${short}” would fit payees you didn't mean. Use ${shortestText} letters or more.`)
 }
