@@ -104,7 +104,8 @@ export interface UnknownAccount {
   readonly to: Day
 }
 
-const called: { readonly [K in AccountKind]: string } = {
+/** What an account of a kind is called until someone names it. */
+export const kindName: { readonly [K in AccountKind]: string } = {
   chequing: "Chequing", savings: "Savings", cash: "Cash", creditCard: "Credit card", mortgage: "Mortgage", loan: "Loan", investment: "Investment", asset: "Asset"
 }
 
@@ -126,7 +127,7 @@ export const unknownAccounts = (rows: ReadonlyArray<FileRow>, accounts: Readonly
     const importKey = isByEnding ? ending : accountText === unnamedAccount ? "" : accountText.trim()
     return {
       accountText, kind, importKey: importKey || undefined,
-      name: ending ? `${kind ? called[kind] : "Account"} ••${ending}` : kind ? called[kind] : importKey || "New account",
+      name: ending ? `${kind ? kindName[kind] : "Account"} ••${ending}` : kind ? kindName[kind] : importKey || "New account",
       balance: newestBalance(own, today), mayBe: accounts.find((a) => a.importKey && accountText.toLowerCase().includes(a.importKey.toLowerCase()))?.id,
       transactions: own.filter((r) => !r.isBalanceOnly).length, from: days.reduce(Days.earliest), to: days.reduce(Days.latest)
     }

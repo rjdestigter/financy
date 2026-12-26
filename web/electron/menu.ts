@@ -8,7 +8,11 @@ const isMac = process.platform === "darwin"
 /** The page takes the keys itself, so on Windows and Linux the menu only shows them. */
 const item = (label: string, command: string, accelerator?: string): MenuItemConstructorOptions => ({
   label, ...(accelerator ? { accelerator, registerAccelerator: false } : {}),
-  click: () => (BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0])?.webContents.send("menu:chosen", command)
+  click: () => {
+    const page = (BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0])?.webContents
+    // A page may only ask for files right after the person did something in it. Choosing from the menu counts.
+    void page?.executeJavaScript("void 0", true).then(() => page.send("menu:chosen", command))
+  }
 })
 const line: MenuItemConstructorOptions = { type: "separator" }
 
@@ -18,7 +22,8 @@ const build = (shown: ReadonlyArray<Screen>, hidden: ReadonlyArray<Screen>): Men
   return Menu.buildFromTemplate([
     ...(isMac ? [{ role: "appMenu" as const }] : []),
     { label: "File", submenu: [
-      item("Record a Transaction…", "record", "CmdOrCtrl+N"), item("Update Balance…", "updateBalance", "CmdOrCtrl+Shift+B"), line, { role: isMac ? "close" : "quit" }
+      item("Record a Transaction…", "record", "CmdOrCtrl+N"), item("Update Balance…", "updateBalance", "CmdOrCtrl+Shift+B"), line,
+      item("Import Statements…", "import", "CmdOrCtrl+I"), line, { role: isMac ? "close" : "quit" }
     ] },
     { label: "Edit", submenu: [
       item("Find a Transaction…", "find", "CmdOrCtrl+F"), line, { role: "undo" }, { role: "redo" }, line,

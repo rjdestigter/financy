@@ -16,6 +16,8 @@ export interface Services {
   readonly fresh: () => Fresh
   /** Reads a household's file, of this version or an older app's. */
   readonly readFile: (file: Blob) => Promise<Result.Result<Household, { readonly message: string }>>
+  /** The text of a bank's file, however it was saved. Undefined when it can't be opened, or is no statement by its size. */
+  readonly readText: (file: Blob) => Promise<string | undefined>
   readonly writeFile: (household: Household) => Blob
   /** The names of the copies kept: the backup from before the last save, then the others, newest first. */
   readonly copies: () => Promise<ReadonlyArray<string>>

@@ -6,6 +6,7 @@ import { HouseholdRepository } from "./application/household-repository.ts"
 import { FileUnreadable } from "./application/refusals.ts"
 import { finishSaving, hasUnsaved, sessionMachine } from "./application/session.ts"
 import type { Household } from "./contexts/household/index.ts"
+import { textOf } from "./infrastructure/bank-file-text.ts"
 import { browserFolder } from "./infrastructure/household-file/browser-folder.ts"
 import { read, writeHousehold } from "./infrastructure/household-file/codec.ts"
 import { Folder } from "./infrastructure/household-file/folder.ts"
@@ -52,6 +53,9 @@ const chosenDay = isLocal ? Days.fromIso(new URLSearchParams(location.search).ge
 
 const newId = (): string => crypto.randomUUID().toUpperCase()
 
+/** Years of a busy account are a few megabytes. */
+const largestStatement = 30_000_000
+
 const services: Services = {
   today: () => {
     const now = new Date()
@@ -70,6 +74,13 @@ const services: Services = {
       return Result.map(read(text), (r) => r.household)
     } catch {
       return Result.fail(new FileUnreadable({ detail: "it isn't text" }))
+    }
+  },
+  readText: async (file) => {
+    try {
+      return file.size > largestStatement ? undefined : textOf(new Uint8Array(await file.arrayBuffer()))
+    } catch {
+      return undefined
     }
   },
   writeFile: (household) => new Blob([writeHousehold(household)], { type: "application/json" }),

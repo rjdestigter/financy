@@ -3,7 +3,7 @@ import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { markAsDone } from "../src/application/dealing.ts"
 import { householdForecast } from "../src/application/household-forecast.ts"
-import { importFile, tieAccount } from "../src/application/import-file.ts"
+import { importFile, importFiles, importWaiting, type NewAccount, proposedAccount } from "../src/application/import-file.ts"
 import { recordTransaction } from "../src/application/transactions.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
 import { type PayeeRule, typedInPairs, typedInWithin } from "../src/contexts/importing/index.ts"
@@ -105,11 +105,36 @@ describe("a statement", () => {
   it("one for an account that isn't known waits until someone says whose it is", () => {
     const a = account("Everyday", 0, "2026-10-01"), card = account("Visa", 0, "2026-10-01", { kind: "creditCard" })
     const h = home([a, card], { keys: { Everyday: "7781234" } }), first = bringIn(h, cardOfx, { name: "visa.ofx" })
-    expect([first.record.added, first.record.problem, first.h.ledger]).toEqual([0, "No account matched. Say below which account it's for.", h.ledger])
+    expect([first.record.added, first.record.problem, first.h.ledger]).toEqual([0, "No account matched, so nothing was added. Say which account it's for, or import it again to be asked.", h.ledger])
     expect(first.says).toBe("visa.ofx (OFX): 0 added. No account for: Card 4500000000005560.")
-    const [unknown] = first.unknown, tie = (to: AccountId | "new") => bringIn(Result.getOrThrow(change(first.h, tieAccount(unknown!, to, today, fresh()))), cardOfx)
-    expect([tie(card.id).record, known(tie(card.id).h, "Visa")]).toMatchObject([{ added: 3, accountNames: ["Visa"] }, [-1286.44, "2026-12-05"]])
-    expect([tie("new").record, tie("new").h.ledger.accounts.at(-1)]).toMatchObject([{ added: 3, accountNames: ["Credit card ••5560"] }, { kind: "creditCard", includeInCash: false }])
+    const { waiting: [waits] } = importFiles(h, [{ name: "visa.ofx", text: cardOfx }], today, fresh())
+    const say = (to: AccountId | NewAccount) => sound(Result.getOrThrow(change(first.h, Result.getOrThrow(importWaiting(first.h, waits!, to, today, fresh())).command)))
+    const old = say(card.id), made = say(proposedAccount(waits!.unknown))
+    expect([old.importing.history[0], known(old, "Visa")]).toMatchObject([{ added: 3, accountNames: ["Visa"] }, [-1286.44, "2026-12-05"]])
+    expect([made.importing.history[0], made.ledger.accounts.at(-1)]).toMatchObject([{ added: 3, accountNames: ["Credit card ••5560"] }, { kind: "creditCard", includeInCash: false }])
+    for (const then of [old, made]) expect(bringIn(then, cardOfx).record).toMatchObject({ added: 0, duplicates: 3 })
+  })
+  it("several dropped together are one change, and each says what it did", () => {
+    const { card, h } = both()
+    const signless = "Date,Description,Amount\n2026-12-03,COFFEE,4.50\n2026-12-04,SHOES,80.00\n"
+    const files = [{ name: "chequing.qfx", text: qfx }, { name: "notes.txt", text: "hello" }, { name: "gone.csv", text: undefined }, { name: "which.csv", text: signless }, { name: "visa.ofx", text: cardOfx }, { name: "again.ofx", text: cardOfx }]
+    const all = importFiles(h, files, today, fresh()), then = sound(Result.getOrThrow(change(h, all.command)))
+    expect(all.says.split("\n").map((l) => l.slice(0, 40))).toEqual([
+      "chequing.qfx (QFX): 5 added to Everyday,", "notes.txt: This file isn't a format the ", "gone.csv: Financy couldn't open this fil", "visa.ofx (OFX): 3 added to Visa, 3 need ", "again.ofx (OFX): 0 added, 3 already here"
+    ])
+    expect([all.isRefused, all.asks.map((f) => f.name), then.importing.history.length, rowsOf(then, card).length]).toEqual([false, ["which.csv"], 5, 3])
+    const none = importFiles(h, [files[1]!], today, fresh())
+    expect([none.isRefused, importFiles(h, [files[3]!], today, fresh())]).toMatchObject([true, { isRefused: true, says: "", asks: [{ name: "which.csv" }] }])
+    expect(importFiles(h, [{ ...none, ...files[3]!, positiveIs: "moneyOut" }], today, fresh()).asks).toEqual([])
+  })
+  it("files for one unknown account wait together", () => {
+    const h = home([account("Everyday", 0, "2026-10-01")], { keys: { Everyday: "7781234" } })
+    const later = cardOfx.replaceAll("20261205", "20261206").replaceAll("C-", "D-")
+    const { isRefused, waiting } = importFiles(h, [{ name: "b.ofx", text: later }, { name: "a.ofx", text: cardOfx }], today, fresh())
+    expect([isRefused, waiting.length, waiting[0]!.files.map((f) => f.name), Days.toIso(waiting[0]!.unknown.to)]).toEqual([true, 1, ["b.ofx", "a.ofx"], "2026-12-06"])
+    const said = Result.getOrThrow(importWaiting(h, waiting[0]!, { name: "My card", kind: "creditCard" }, today, fresh())), then = sound(Result.getOrThrow(change(h, said.command)))
+    expect([said.waiting, said.isRefused, known(then, "My card")]).toEqual([[], false, [-1286.44, "2026-12-06"]])
+    expect(rowsOf(then, then.ledger.accounts.at(-1)!).length).toBe(6)
   })
   it("IM-08: a quiet month gives its balance alone", () => {
     const { card, h } = both()

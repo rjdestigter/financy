@@ -14,7 +14,10 @@ import { type NewRow, statementEntries } from "./statement-entries.ts"
  * is one change with one Undo, or nothing happens.
  */
 
-export type FileToImport = FileToPlace
+export interface FileToImport extends FileToPlace {
+  /** The person's answer, for what it calls accounts that nothing here says. */
+  readonly whose?: ReadonlyMap<string, AccountId>
+}
 
 export interface Imported {
   readonly command: HouseholdCommand
@@ -91,12 +94,12 @@ const saying = (file: string, format: BankFile["format"], { accountNames, added,
   return `${file} (${format}): ${parts.join(", ")}.${unknown.length > 0 ? ` No account for: ${unknown.join(", ")}.` : ""}`
 }
 
-const noAccount = "No account matched. Say below which account it's for."
+const noAccount = "No account matched, so nothing was added. Say which account it's for, or import it again to be asked."
 /** What a file calls an account, for the person. */
 export const calledInFile = ({ accountText }: Pick<UnknownAccount, "accountText">): string => (accountText === "" || accountText === unnamedAccount ? "an account it doesn't name" : accountText)
 
 const withRows = (h: Household, { format, rows }: PlacedFile, file: FileToImport, made: ReadonlyArray<string>, today: Day, fresh: Fresh): Imported => {
-  const accounts = accountsHere(h), owners = ownersAmong(accounts)(rows)
+  const accounts = accountsHere(h), owners = new Map([...ownersAmong(accounts)(rows), ...(file.whose ?? [])])
   const own = rows.toSorted(oldestFirst).flatMap((row) => {
     const account = findAccount(h.ledger, (row.account ?? owners.get(row.accountText)) as AccountId)
     return account ? [{ account, row }] : []
@@ -120,7 +123,7 @@ const withRows = (h: Household, { format, rows }: PlacedFile, file: FileToImport
     return known ? [{ account, known }] : []
   })
   const touched = new Set([...news, ...balances.map((b) => b.account.id)]), into = h.ledger.accounts.filter((a) => touched.has(a.id)), days = added.map((r) => r.row.day)
-  const unknown = unknownAccounts(rows, accounts, today)
+  const unknown = unknownAccounts(rows, accounts, today).filter((u) => file.whose?.has(u.accountText) !== true)
   const record: ImportRecord = {
     id: fresh.id() as PartId, date: fresh.now, fileName: file.name, accountNames: into.map((a) => a.name), accountIDs: into.map((a) => a.id),
     added: added.length, duplicates: listed.length - added.length, matched, needsReview: needCategory,
@@ -162,13 +165,89 @@ export const keepRefusal = (file: string, { message }: FileRefusal, { id, now }:
 export const couldBe = (h: Household, { kind }: UnknownAccount): ReadonlyArray<Account> =>
   h.ledger.accounts.filter((a) => a.kind !== "asset" && a.kind !== "cash" && (kind === undefined || a.kind === kind || isDebt(a) === (kind === "creditCard" || kind === "loan" || kind === "mortgage")))
 
+/** A new account for what a file calls one, as the person put it. */
+export interface NewAccount {
+  readonly name: string
+  readonly kind: AccountKind
+}
+/** What to start a new one from. */
+export const proposedAccount = ({ kind, name }: UnknownAccount): NewAccount => ({ name, kind: kind ?? kindNamed(name) ?? "chequing" })
+
 /** Ties what a file calls an account to one that's here, or to a new one, so that this file and the next find it. */
-export const tieAccount = (unknown: UnknownAccount, to: AccountId | "new", today: Day, { id, now }: Fresh): HouseholdCommand => {
-  const account = to === "new" ? id() as AccountId : to, kind = unknown.kind ?? kindNamed(unknown.name) ?? "chequing"
-  return to === "new"
-    ? makeAccounts({
-      accounts: [{ id: account, isNew: true, name: unknown.name, kind, balance: unknown.balance, day: Days.earliest(unknown.to, today) }],
-      links: unknown.importKey === undefined ? [] : [{ account, importKey: unknown.importKey }]
-    }, today, { id, now })
-    : together(...(unknown.importKey === undefined ? [] : [{ domain: "importing", command: { kind: "link", link: { account, importKey: unknown.importKey } } } as const]))
+const tieAccount = ({ balance, importKey, to: last }: UnknownAccount, account: AccountId, isNew: NewAccount | undefined, today: Day, fresh: Fresh): HouseholdCommand => makeAccounts({
+  accounts: isNew ? [{ ...isNew, id: account, isNew: true, balance, day: Days.earliest(last, today) }] : [],
+  links: importKey === undefined ? [] : [{ account, importKey }]
+}, today, fresh)
+
+// ── What was dropped ────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface DroppedFile {
+  readonly name: string
+  /** Undefined when it couldn't be opened. */
+  readonly text: string | undefined
+}
+/** Files for an account that isn't here, until the person says whose it is. */
+export interface Waiting {
+  readonly unknown: UnknownAccount
+  readonly files: ReadonlyArray<FileToImport>
+}
+export interface Brought {
+  readonly command: HouseholdCommand
+  /** A line for each file. */
+  readonly says: string
+  /** No file did anything: there's nothing to undo. */
+  readonly isRefused: boolean
+  /** The ones that don't say which way their amounts go. Nothing of them is taken. */
+  readonly asks: ReadonlyArray<FileToImport>
+  readonly waiting: ReadonlyArray<Waiting>
+}
+
+const unopened = new FileRefusal({ reason: "unrecognised", message: "Financy couldn't open this file. It may have moved, or be far larger than a statement." })
+
+/** Files for one account wait together, when the files say it's the same. */
+export const waitingWith = (waiting: ReadonlyArray<Waiting>, more: ReadonlyArray<Waiting>): ReadonlyArray<Waiting> => more.reduce((all, w) => {
+  const isSame = (o: Waiting) => o.unknown.importKey !== undefined && o.unknown.importKey === w.unknown.importKey
+  const had = all.find(isSame)
+  if (!had) return [...all, w]
+  const [older, newer] = had.unknown.to > w.unknown.to ? [w.unknown, had.unknown] : [had.unknown, w.unknown]
+  const names = new Set(w.files.map((f) => f.name))
+  const both: Waiting = {
+    unknown: { ...newer, balance: newer.balance ?? older.balance, from: Days.earliest(older.from, newer.from), transactions: older.transactions + newer.transactions },
+    files: [...had.files.filter((f) => !names.has(f.name)), ...w.files]
+  }
+  return all.map((o) => (o === had ? both : o))
+}, waiting)
+
+/** Brings in what was dropped, one after another, as one change. */
+export const importFiles = (h: Household, files: ReadonlyArray<DroppedFile & Pick<FileToImport, "positiveIs" | "whose">>, today: Day, fresh: Fresh): Brought => {
+  interface So extends Omit<Brought, "command" | "says"> {
+    readonly h: Household
+    readonly commands: ReadonlyArray<HouseholdCommand>
+    readonly says: ReadonlyArray<string>
+  }
+  const refused = (so: So, name: string, why: FileRefusal): So => {
+    const command = keepRefusal(name, why, fresh)
+    return { ...so, h: Result.getOrElse(after(so.h, command), () => so.h), commands: [...so.commands, command], says: [...so.says, `${name}: ${why.message}`] }
+  }
+  const { commands, says, ...rest } = files.reduce<So>((so, { name, text, ...said }) => {
+    if (text === undefined) return refused(so, name, unopened)
+    const file: FileToImport = { name, text, ...said }
+    return Result.match(Result.flatMap(importFile(so.h, file, today, fresh), (i) => Result.map(after(so.h, i.command), (next) => ({ ...i, h: next }))), {
+      onFailure: (why) => (why.reason === "whichWayIn" ? { ...so, asks: [...so.asks, file] } : refused(so, name, why)),
+      onSuccess: ({ command, h: next, record, says: line, unknown }) => ({
+        ...so, h: next, commands: [...so.commands, command], says: [...so.says, line], isRefused: so.isRefused && record.problem !== undefined,
+        waiting: waitingWith(so.waiting, unknown.map((u) => ({ unknown: u, files: [file] })))
+      })
+    })
+  }, { h, commands: [], says: [], isRefused: true, asks: [], waiting: [] })
+  return { ...rest, command: together(...commands), says: says.join("\n") }
+}
+
+/** Brings in the files that waited for an account, now that the person said which it is. Undone together. */
+export const importWaiting = (h: Household, { files, unknown }: Waiting, to: AccountId | NewAccount, today: Day, fresh: Fresh): Result.Result<Brought, FileRefusal> => {
+  const isHere = typeof to === "string", account = isHere ? to : fresh.id() as AccountId, tie = tieAccount(unknown, account, isHere ? undefined : to, today, fresh)
+  return Result.map(after(h, tie), (tied) => {
+    const brought = importFiles(tied, files.map((f) => ({ ...f, whose: new Map([...(f.whose ?? []), [unknown.accountText, account]]) })), today, fresh)
+    return { ...brought, command: together(tie, brought.command) }
+  })
 }

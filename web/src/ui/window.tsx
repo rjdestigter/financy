@@ -10,6 +10,8 @@ import type { Household } from "../contexts/household/index.ts"
 import { type AccountGroupId, accountGroups } from "../contexts/ledger/index.ts"
 import { type AccountId, type Day, Days, type ScheduledItemId } from "../shared-kernel/index.ts"
 import { CalendarScreen } from "./calendar.tsx"
+import { ImportScreen } from "./import.tsx"
+import { useImporting } from "./use-importing.tsx"
 import { CashFlowScreen } from "./cash-flow.tsx"
 import { Check, Close, Magnifier, More, Warning } from "./icons.tsx"
 import { dealNow } from "./dealing.tsx"
@@ -161,9 +163,11 @@ export const Window = ({ household, session, state }: {
     before.current = document.activeElement
     setFinding(true)
   }
+  const importing = useImporting({ onAsk: () => open("import"), session, today })
   const run = (command: Command) => {
     if (command === "find") findNow()
     else if (command === "record") onRecord()
+    else if (command === "import") importing.onChoose()
     else if (command === "updateBalance") setUpdating(screen === "cashFlow" ? selected : main)
     else open(command.slice("open:".length) as Screen)
   }
@@ -210,6 +214,8 @@ export const Window = ({ household, session, state }: {
             )
             : screen === "scheduled"
             ? <ScheduledScreen household={household} session={session} today={today} picked={scheduled} onPick={setScheduled} />
+            : screen === "import"
+            ? <ImportScreen household={household} importing={importing} />
             : shown
             ? (
               <CashFlowScreen
@@ -227,6 +233,7 @@ export const Window = ({ household, session, state }: {
         </OpenScheduled>
       </main>
       {isUpdated && <UpdateBalance account={isUpdated.account} balance={isUpdated.balance} session={session} onClose={() => setUpdating(undefined)} />}
+      {importing.over}
       {finding && (
         <FindTransaction
           household={household} onClose={() => setFinding(undefined)}
