@@ -234,7 +234,7 @@ const awaited = (h: Household, f: Forecast, start: Day, end: Day): ReadonlyArray
     const { account, amount, category, source, to } = item
     const isTransfer = item.isTransfer && category === undefined
     const isGrowth = source.kind === "growth" && valued.has(source.account)
-    const made = madeOf(item, h.ledger.categories), parts = made.length > 0 ? made : [{ amount, category }]
+    const made = madeOf(item, h.ledger.categories), parts = made.length > 0 ? made.map((p) => ({ ...p, category: p.category ?? category })) : [{ amount, category }]
     return {
       kind, item, key: `${kind}|${item.id}`, day: item.day, name: item.name,
       detail: about(account, to, parts, isTransfer, item.detail, lateWords(item)),
@@ -293,7 +293,7 @@ export const period = (h: Household, start: Day, end: Day, today: Day): Period =
     const isMortgage = account.id === h.mortgage?.accountID, closing = at(account, last)
     const told = isMortgage ? h.mortgage.balanceDate : account.known.day
     return {
-      account, opening: at(account, 0), closing, isLow: account.includeInCash && isLow(account, closing),
+      account, opening: at(account, 0), closing, isLow: isLow(account, closing),
       isApproximate: (isMortgage || isValuedByHand(account)) && end < today && end < told
     }
   })
@@ -307,10 +307,11 @@ export const period = (h: Household, start: Day, end: Day, today: Day): Period =
       const day = Days.addDays(start, i), real = (byDay.get(day) ?? []).filter((m) => m.kind !== "skipped")
       return {
         day, ...inAndOut(real), count: real.length, hasPay: real.some((m) => m.isPay),
-        cash: totalOf(cash.map((a) => at(a, i + 1))), isLow: cash.some((a) => isLow(a, at(a, i + 1)))
+        cash: totalOf(cash.map((a) => at(a, i + 1))), isLow: accounts.some((a) => isLow(a, at(a, i + 1)))
       }
     }),
-    lows: cash.flatMap((account): ReadonlyArray<Low> => {
+    // Every account that runs low, also one left out of the total.
+    lows: accounts.flatMap((account): ReadonlyArray<Low> => {
       const low = Array.from({ length: last }, (_, i) => ({ day: Days.addDays(start, i), balance: at(account, i + 1) }))
         .flatMap(({ balance, day }) => (isLow(account, balance) ? [{ account, day, balance }] : []))
       return low.length === 0 ? [] : [low.reduce((so, l) => (l.balance < so.balance ? l : so))]

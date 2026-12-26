@@ -47,7 +47,7 @@ const useFirstWeekday = (): Days.Weekday => {
 
 // ── Picking a date ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-const firstOf = (h: Household): Day => h.ledger.entries.reduce((so, e) => Days.earliest(so, e.day), Infinity as Day)
+const firstOf = (h: Household, today: Day): Day => h.ledger.entries.reduce((so, e) => Days.earliest(so, e.day), today)
 const jumps = [[1, "1 month"], [3, "3 months"], [6, "6 months"], [12, "1 year"], [60, "5 years"], [120, "10 years"]] as const
 
 /** A date, however far: from the menus, typed, from the month, or so long after today. */
@@ -60,7 +60,7 @@ const PickDate = ({ day, household, last, onPick, today }: {
   // What's typed so far, until it's a whole date. It follows the day when that changes in another way.
   const [typed, setTyped] = useState<{ readonly on: DateValue | null; readonly to: Day; readonly seen: Day }>({ on: toDateValue(day), to: day, seen: day })
   if (typed.seen !== day) setTyped({ on: typed.to === day ? typed.on : toDateValue(day), to: day, seen: day })
-  const from = Math.min(Days.civil(firstOf(household)).year, Days.civil(today).year - 1, year)
+  const from = Math.min(Days.civil(firstOf(household, today)).year, Days.civil(today).year - 1, year)
   const years = Array.from({ length: Math.max(Days.civil(last).year, year) - from + 1 }, (_, i) => String(from + i))
   const retiring = household.retirement && retireDay(household.retirement)
   return (

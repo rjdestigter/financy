@@ -98,6 +98,11 @@ test("FC-94: a day clicked on Overview's chart opens here", async ({ page }) => 
   await chart.click({ position: { x: 400, y: 120 } })
   await expect(title(page)).toHaveText(/^\w+day, \w+ \d+(, 2027)?$/)
   await expect(page.locator(".tile.chosen")).toHaveCount(1)
+  await page.getByRole("button", { name: "Overview", exact: true }).click()
+  const byDay = page.getByRole("slider", { name: "Balance on a day" })
+  await byDay.press("ArrowRight")
+  await byDay.press("Enter")
+  await expect(title(page)).toHaveText("Tuesday, December 8")
 })
 
 test("UA-07: nothing is cut off at the smallest window or on a phone", async ({ page }) => {
