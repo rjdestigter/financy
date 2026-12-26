@@ -11,6 +11,7 @@ import { dotColour } from "./category-colour.ts"
 import { dealNow, MarkWithChanges, RowMenu } from "./dealing.tsx"
 import { Check, Clock, Tray, Warning } from "./icons.tsx"
 import { MoneyText } from "./money.tsx"
+import { NextSteps } from "./next-steps.tsx"
 import { type Session, useServices } from "./services.ts"
 import { Statements } from "./statements.tsx"
 import { useSheet } from "./use-sheet.ts"
@@ -28,6 +29,7 @@ interface ScreenProps extends Dealing {
   readonly onReview: () => void
   readonly freshness: ReadonlyArray<AccountFreshness>
   readonly onImport: () => void
+  readonly onScheduled: () => void
   /** Says where an account's statements are downloaded. */
   readonly onPage: (account: AccountId) => void
 }
@@ -164,6 +166,7 @@ export const OverviewScreen = (props: ScreenProps) => {
       <h1>Overview</h1>
       <p className="subtitle">{Days.longDate(today)}</p>
       <Headline {...props} />
+      <NextSteps household={household} session={props.session} onImport={onImport} onScheduled={props.onScheduled} />
       <Today {...props} />
       <ToReviewCard household={household} onReview={props.onReview} />
       <BalanceChart household={household} account={view.account} today={today} onOpenDay={props.onOpenDay} />

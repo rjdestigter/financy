@@ -232,7 +232,7 @@ export const Window = ({ household, session, state }: {
         <div className="page">
           {screen === "overview"
             ? over
-              ? <OverviewScreen view={over} household={household} session={session} today={today} onOpenAccount={openAccount} onOpenDay={openDay} onReview={() => open("import")} freshness={statements} onImport={importing.onChoose} onPage={setPaging} />
+              ? <OverviewScreen view={over} household={household} session={session} today={today} onOpenAccount={openAccount} onOpenDay={openDay} onReview={() => open("import")} freshness={statements} onImport={importing.onChoose} onPage={setPaging} onScheduled={() => open("scheduled")} />
               : <NoChequing />
             : screen === "calendar"
             ? (

@@ -3,7 +3,8 @@ import { useEffect } from "react"
 import { recordWhatsDue } from "../application/dealing.ts"
 import { receiptsAfter } from "../application/receipts.ts"
 import { type Services, ServicesContext, type Session } from "./services.ts"
-import { Refused, Welcome } from "./welcome.tsx"
+import { Refused } from "./refused.tsx"
+import { Setup } from "./setup.tsx"
 import { Window } from "./window.tsx"
 
 /** How often a file that isn't being changed here is checked for changes from elsewhere. */
@@ -76,7 +77,7 @@ export const App = ({ services, session }: { readonly session: Session; readonly
         : household
         ? <Window household={household} session={session} state={state} />
         : state.matches("welcome")
-        ? <Welcome session={session} problem={problem} />
+        ? <Setup session={session} problem={problem} />
         : null}
     </ServicesContext>
   )

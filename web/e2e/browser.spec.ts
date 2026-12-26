@@ -120,7 +120,7 @@ test("the app asks nothing of the network", async ({ page }) => {
   page.on("console", (m) => { if (m.type() === "error") problems.push(m.text()) })
   page.on("pageerror", (e) => problems.push(e.message))
   await page.goto("/?today=2026-12-07")
-  await page.getByRole("button", { name: "Look around a sample household" }).click()
+  await page.getByRole("button", { name: "Try a sample household" }).click()
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Overview")
   expect(elsewhere).toEqual([])
   expect(problems).toEqual([])

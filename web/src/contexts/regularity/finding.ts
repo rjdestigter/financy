@@ -27,7 +27,7 @@ const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 const byDay = (a: RegisterRow, b: RegisterRow): number => a.day - b.day || byText(a.row, b.row)
 
 /** For each row that's one side of a move between accounts, its other side: of the same entry, or the same amount the other way within a few days. */
-const otherSides = (rows: Rows): ReadonlyMap<RowId, RegisterRow> => {
+export const otherSides = (rows: Rows): ReadonlyMap<RowId, RegisterRow> => {
   const sides = new Map<RowId, RegisterRow>(), pair = (a: RegisterRow, b: RegisterRow) => void sides.set(a.row, b).set(b.row, a)
   for (const [a, b] of Map.groupBy(rows, (r) => r.entry).values()) if (a && b) pair(a, b)
   const arriving = Map.groupBy(rows.filter((r) => r.amount > 0 && !sides.has(r.row)), (r) => r.amount as number)

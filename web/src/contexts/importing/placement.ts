@@ -5,7 +5,7 @@ import { type Found, type Here, lookUp } from "./already-here.ts"
 import { type BankFile, isEveryRowWhole, type KeptLayout, readBankFile, unnamedAccount } from "./bank-file.ts"
 import { type CsvGuess, guessLayout, readingPositiveAs } from "./csv-guess.ts"
 import { type CsvLayout, readByLayout } from "./csv-layout.ts"
-import { empty, type FileRow, type Read, severalAccounts, unsure, whichWayIn } from "./file-row.ts"
+import { empty, FileRefusal, type FileRow, type Read, severalAccounts, unsure, whichWayIn } from "./file-row.ts"
 import { type GivenBalance, type KeyedAccount, kindNamed, ownersAmong, type UnknownAccount, unknownAccounts } from "./whose.ts"
 
 /*
@@ -122,14 +122,24 @@ interface ReadAs {
   readonly guess?: CsvGuess | undefined
 }
 
-const readForWhom = (text: string, { accounts, here }: Pick<Among, "accounts" | "here">): Read<ReadAs> => Result.gen(function*() {
-  const kept = accounts.flatMap(({ id, layout, name }): ReadonlyArray<KeptLayout> => (layout ? [{ account: id, name, layout }] : []))
-  const fits: Array<{ readonly account: AccountHere; readonly rows: ReadonlyArray<FileRow> }> = []
+/** An account whose layout reads the file, with its rows as that account's. */
+interface Fit {
+  readonly account: AccountHere
+  readonly rows: ReadonlyArray<FileRow>
+}
+const fitting = (text: string, accounts: ReadonlyArray<AccountHere>): Read<ReadonlyArray<Fit>> => Result.gen(function*() {
+  const fits: Array<Fit> = []
   for (const account of accounts) {
     const rows = account.layout && account.layout.account === undefined ? yield* readByLayout(account.layout, text) : undefined
     if (rows?.length) fits.push({ account, rows: given(rows, account.id) })
   }
-  const read = readBankFile(text, kept, ownersAmong(accounts))
+  return fits
+})
+const keptLayouts = (accounts: ReadonlyArray<AccountHere>): ReadonlyArray<KeptLayout> =>
+  accounts.flatMap(({ id, layout, name }): ReadonlyArray<KeptLayout> => (layout ? [{ account: id, name, layout }] : []))
+
+const readForWhom = (text: string, { accounts, here }: Pick<Among, "accounts" | "here">): Read<ReadAs> => Result.gen(function*() {
+  const fits = yield* fitting(text, accounts), read = readBankFile(text, keptLayouts(accounts), ownersAmong(accounts))
   if (Result.isFailure(read) && (read.failure.reason !== "severalAccounts" || fits.length === 0)) return yield* Result.fail(read.failure)
   const known = Result.getOrUndefined(read)
   if (known && (known.guess !== undefined || !fits.some((f) => f.account.id === known.rows[0]?.account))) return known
@@ -150,15 +160,19 @@ const onlyAccount = (rows: ReadonlyArray<FileRow>, accounts: ReadonlyArray<Accou
   return ids.length === 1 ? accounts.find((a) => a.id === ids[0]) : undefined
 }
 
+const isSaverAmong = (rows: ReadonlyArray<FileRow>, accounts: ReadonlyArray<AccountHere>): boolean => {
+  const into = onlyAccount(rows, accounts)
+  return into !== undefined && !debtKinds.has(into.kind)
+}
+
 /**
  * Settles which way the amounts of a file go when that's all that's in doubt. An account's balance rises with money in, unless
  * it's a debt, which a file can write either way. Otherwise the person says. It's never guessed.
  */
-const settleSign = (read: ReadAs, text: string, { accounts }: Among, answer: FileToPlace["positiveIs"]): Read<ReadAs> => Result.gen(function*() {
-  const { guess, rows } = read
+const settleSign = (read: ReadAs, text: string, isSaver: boolean, answer: FileToPlace["positiveIs"]): Read<ReadAs> => Result.gen(function*() {
+  const { guess } = read
   if (!guess || guess.doubts.size === 0) return read
   if (guess.doubts.size > 1 || !guess.doubts.has("sign") || guess.layout.amount === undefined) return yield* unsure(guess.doubts)
-  const into = onlyAccount(rows, accounts), isSaver = into !== undefined && !debtKinds.has(into.kind)
   const byBalance = isSaver && guess.isBalanceOpposite !== undefined ? (guess.isBalanceOpposite ? "moneyOut" as const : "moneyIn" as const) : undefined
   const positiveIs = byBalance ?? answer
   if (positiveIs === undefined) return yield* whichWayIn()
@@ -223,7 +237,7 @@ const keepLayout = (so: Placing, layout: CsvLayout, fileName: string, among: Amo
 
 /** Reads a file and says where each of its rows goes, or why nothing of it is taken. */
 export const placeFile = (file: FileToPlace, among: Among): Read<PlacedFile> => Result.gen(function*() {
-  const read = yield* settleSign(yield* readForWhom(file.text, among), file.text, among, file.positiveIs)
+  const unsettled = yield* readForWhom(file.text, among), read = yield* settleSign(unsettled, file.text, isSaverAmong(unsettled.rows, among.accounts), file.positiveIs)
   if (read.rows.length === 0) return yield* empty()
   const first = yield* firstAccounts(read.rows, among)
   const { links, made, rows } = read.guess ? keepLayout(first, read.guess.layout, file.name, among) : first
@@ -239,4 +253,60 @@ export const accountsMatched = (text: string, among: Pick<Among, "accounts" | "h
   if (guess || rows.length === 0 || !isEveryRowWhole(text)) return undefined
   const owners = ownersAmong(among.accounts)(rows), of = rows.map((r) => r.account ?? (r.accountText === unnamedAccount ? undefined : owners.get(r.accountText)))
   return of.every((id) => id !== undefined) ? new Set(of) : undefined
+}
+
+// ── While a household is being set up ───────────────────────────────────────────────────────────────────────────────
+
+export interface FileToSetUp extends FileToPlace {
+  /** The person's answer, for a file that could be more of an account: whether it's one of its own. */
+  readonly isApart?: boolean | undefined
+}
+/** An account that a file which names none could be more of, and whether it's taken as one of its own. */
+export interface Alike {
+  readonly account: AccountId
+  readonly isApart: boolean
+}
+export interface ReadToSetUp {
+  readonly format: BankFile["format"]
+  readonly rows: ReadonlyArray<FileRow>
+  /** Worked out from the file, to keep with an account made from it. */
+  readonly layout?: CsvLayout | undefined
+}
+export interface PlacedToSetUp {
+  /** Also there when the file isn't read, as it can still be added to that one. */
+  readonly alike: Alike | undefined
+  readonly read: Read<ReadToSetUp>
+}
+
+const isUnnamed = ({ format, rows }: BankFile): boolean => format === "Bank CSV without headings" && rows.every((r) => r.account === undefined && r.accountText === unnamedAccount)
+
+const readOwn = (text: string, format: BankFile["format"]): Read<ReadAs> => Result.gen(function*() {
+  const guess = guessLayout(text), rows = guess && (yield* readByLayout(guess.layout, text))
+  return rows?.length ? { format, rows, guess } : yield* unsure(new Set(["columns"]))
+})
+
+/**
+ * Whose a file is while the accounts are still being made. Nothing here is final, so what can't be told is taken one way, and
+ * the person is shown it and can have it the other. `isSaver`: the account of these rows is known not to be a debt.
+ */
+export const placeToSetUp = ({ isApart: said, positiveIs, text }: FileToSetUp, { accounts, here }: Pick<Among, "accounts" | "here">, isSaver: (rows: ReadonlyArray<FileRow>) => boolean): PlacedToSetUp => {
+  const refused = (why: FileRefusal): PlacedToSetUp => ({ alike: undefined, read: Result.fail(why) })
+  const settled = (read: ReadAs, alike?: Alike): PlacedToSetUp => ({
+    alike, read: read.rows.length === 0 ? empty() : Result.map(settleSign(read, text, isSaver(read.rows), positiveIs), ({ format, guess, rows }) => ({ format, rows, layout: guess?.layout }))
+  })
+  const laidOut = fitting(text, accounts), read = readBankFile(text, keptLayouts(accounts), ownersAmong(accounts))
+  if (Result.isFailure(laidOut)) return refused(laidOut.failure)
+  if (Result.isFailure(read) && (read.failure.reason !== "severalAccounts" || laidOut.success.length === 0)) return refused(read.failure)
+  const known = Result.getOrUndefined(read), bare = known && isUnnamed(known) ? known : undefined
+  const fits = bare ? accounts.filter((a) => a.takesUnnamed).map((account): Fit => ({ account, rows: given(bare.rows, account.id) })) : laidOut.success
+  // A file that names its account isn't compared with one whose layout happens to read it too.
+  const isKept = !known || bare !== undefined || (known.guess === undefined && fits.some((f) => f.account.id === known.rows[0]?.account))
+  const scored = isKept && known?.rows.length !== 0 ? fits.map((f) => ({ ...f, like: likeness(f.rows, f.account, here, fits.length === 1) })) : []
+  const [first] = scored
+  if (!first) return known ? settled(known) : refused(new FileRefusal({ reason: "unrecognised", message: "" }))
+  const best = scored.reduce((so, f) => (f.like > so.like ? f : so), first), alike: Alike = { account: best.account.id, isApart: said ?? best.like === 0 }
+  if (!alike.isApart) return { alike, read: Result.succeed({ format: known?.format ?? "CSV", rows: best.rows }) }
+  if (bare) return settled(bare, alike)
+  // An account of its own is read by its own layout or not at all.
+  return Result.match(readOwn(text, "CSV"), { onFailure: (why): PlacedToSetUp => ({ alike, read: Result.fail(why) }), onSuccess: (own) => settled(own, alike) })
 }

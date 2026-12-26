@@ -17,7 +17,7 @@ test("the desktop app keeps the household in a file, saves on closing, and refus
   const file = join(folder, "household", "household.json")
 
   const first = await start(folder)
-  await first.page.getByRole("button", { name: "Look around a sample household" }).click()
+  await first.page.getByRole("button", { name: "Try a sample household" }).click()
   await expect(first.page.locator(".account", { hasText: "Everyday Chequing" })).toContainText("$3,184.52")
   await first.page.getByRole("button", { name: "Cash flow", exact: true }).click()
   await first.page.getByRole("button", { name: "Update balance…" }).click()
@@ -75,7 +75,7 @@ test("a household whose file is taken away while it's open can be saved again", 
   const folder = await mkdtemp(join(tmpdir(), "financy-e2e-"))
   const file = join(folder, "household", "household.json")
   const { app, page } = await start(folder)
-  await page.getByRole("button", { name: "Look around a sample household" }).click()
+  await page.getByRole("button", { name: "Try a sample household" }).click()
   await expect(page.locator(".account", { hasText: "Everyday Chequing" })).toBeVisible()
   const text = await readFile(file, "utf8")
   await rm(file)
@@ -93,7 +93,7 @@ test("UA-13: the menus follow the sidebar, and what's chosen in them happens", a
   // Nothing that needs a household can be chosen without one.
   const canFind = () => app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.find((m) => m.label === "Edit")!.submenu!.items[0]!.enabled)
   expect(await canFind()).toBe(false)
-  await page.getByRole("button", { name: "Look around a sample household" }).click()
+  await page.getByRole("button", { name: "Try a sample household" }).click()
   await expect.poll(canFind).toBe(true)
   const view = () => app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.find((m) => m.label === "View")!.submenu!.items
     .map((i) => (i.type === "separator" ? "" : `${i.label} ${i.accelerator ?? ""}`.trim())).slice(0, 6))
@@ -120,7 +120,7 @@ test("IM-115, IM-117, IM-118: a bank file saved to Downloads comes in when that'
   await writeFile(join(downloads, "statement.csv"), text)
   await writeFile(join(downloads, "other.csv"), text.replace("chq-4821", "zzz-0000"))
   const first = await start(folder, more), banner = first.page.locator(".banner .message"), imports = first.page.locator(".imports li")
-  await first.page.getByRole("button", { name: "Look around a sample household" }).click()
+  await first.page.getByRole("button", { name: "Try a sample household" }).click()
   await first.page.locator(".screens button", { hasText: "Import" }).click()
   const tick = first.page.getByRole("checkbox", { name: "Import bank files from Downloads when they match an account" })
   await expect(tick).not.toBeChecked()

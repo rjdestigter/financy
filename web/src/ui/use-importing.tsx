@@ -40,7 +40,7 @@ const isBusy = (): boolean => document.querySelector("[role=dialog], [role=alert
 const hasFiles = (e: DragEvent): boolean => e.dataTransfer?.types.includes("Files") === true
 
 /** Whether files are held over the window. Dropped, they go to `onDrop`; a browser would otherwise open them in place of the app. */
-const useDrop = (onDrop: (files: ReadonlyArray<File>) => void): boolean => {
+export const useDrop = (onDrop: (files: ReadonlyArray<File>) => void): boolean => {
   const [isOver, setIsOver] = useState(false)
   useEffect(() => {
     const over = (e: DragEvent) => {

@@ -57,9 +57,14 @@ export type Household = typeof Household.Type
 
 export type PreferencesCommand =
   /** Whether bank files that match an account are taken from Downloads. */
-  { readonly kind: "setImportFromDownloads"; readonly isOn: boolean }
+  | { readonly kind: "setImportFromDownloads"; readonly isOn: boolean }
+  /** What's left to do after setting up, on Overview or put away. */
+  | { readonly kind: "showNextSteps"; readonly isOn: boolean }
 
-const changePreferences = ({ importFromDownloads: _, ...others }: Preferences, { isOn }: PreferencesCommand): Preferences => ({ ...others, ...(isOn ? { importFromDownloads: true } : {}) })
+const changePreferences = ({ importFromDownloads, nextSteps, ...others }: Preferences, { isOn, kind }: PreferencesCommand): Preferences => {
+  const takes = kind === "setImportFromDownloads" ? isOn : importFromDownloads === true, shows = kind === "showNextSteps" ? isOn : nextSteps === true
+  return { ...others, ...(takes ? { importFromDownloads: true } : {}), ...(shows ? { nextSteps: true } : {}) }
+}
 
 /** What someone can ask of a household. Each part's commands go to that part: one door for screens and assistants. */
 export type HouseholdCommand =
