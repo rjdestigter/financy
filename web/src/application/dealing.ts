@@ -237,7 +237,7 @@ const recordDay = (fresh: Fresh) => (run: Run, day: Day): Run => {
     if (!stands || item.hasLeft) return []
     const of = scheduled.get(stands.item)
     const from = of?.recordsItselfFrom
-    if (!of || from === undefined || of.recordedByApp?.includes(item.nominal)) return []
+    if (!of?.isActive || from === undefined || of.recordedByApp?.includes(item.nominal)) return []
     if (item.nominal < from && (item.isLate || item.day < from)) return []
     // A transfer worked out on its day is in the forecast without a look at what's recorded, or at the balance.
     const isIn = of.sizing !== undefined &&
@@ -274,10 +274,15 @@ export const recordWhatsDue = (h: Household, today: Day, fresh: Fresh): Dealt & 
   const { calendar } = schedulingFacts(h)
   // The day after it still has the late ones from the days before. After that, only a day something's due can have any.
   const next = last === undefined || last >= today ? today : Days.addDays(last, 1)
-  const dueDays = (i: (typeof itself)[number]): ReadonlyArray<Day> =>
-    (i.id === h.mortgage?.paymentRuleID
-      ? occurrences(h.mortgage.paymentSchedule, next, today, calendar)
-      : itemOccurrences(i, next, today, calendar)).map((o) => o.actual)
+  // The mortgage's payments go by its own terms, whatever the item that stands for one says.
+  const ownTerms = new Map(h.mortgage && [
+    ...h.mortgage.extras.map((plan) => [plan.id, plan.schedule] as const),
+    [h.mortgage.paymentRuleID, h.mortgage.paymentSchedule] as const
+  ])
+  const dueDays = (i: (typeof itself)[number]): ReadonlyArray<Day> => {
+    const terms = ownTerms.get(i.id)
+    return (terms ? occurrences(terms, next, today, calendar) : itemOccurrences(i, next, today, calendar)).map((o) => o.actual)
+  }
   const days = new Set([next, ...itself.flatMap(dueDays), today])
   const { commands, recorded } = [...days].toSorted((a, b) => a - b).reduce(recordDay(fresh), { h, commands: [], recorded: [] })
   if (recorded.length === 0 && last !== undefined && last >= today) return undefined
