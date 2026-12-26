@@ -13,10 +13,10 @@ const kept = (text: string | undefined): ReadonlyArray<string> => {
     return []
   }
 }
-/** Someone is in the middle of something. */
-const isBusy = (): boolean => document.querySelector("[role=dialog], [role=alertdialog]") !== null
+/** Someone is in the middle of something: a question of ours, or picking files in the system's own window. */
+const isBusy = (): boolean => document.querySelector("[role=dialog], [role=alertdialog], [data-choosing]") !== null
 
-export const useDownloads = (session: Session, folder: DownloadsFolder | undefined, isOn: boolean): void => {
+export const useDownloads = (session: Session, folder: DownloadsFolder | undefined, isOn: boolean, opened: number): void => {
   const { fresh, preferences, today } = useServices(), watch = useRef<DownloadsWatch>(undefined), isLooking = useRef(false)
   const now = (): DownloadsWatch => (watch.current ??= newWatch(kept(preferences.read(name))))
   const set = (next: DownloadsWatch) => {
@@ -32,7 +32,7 @@ export const useDownloads = (session: Session, folder: DownloadsFolder | undefin
       const files = await folder.list()
       if (!files) return
       const before = now(), { ready, watch: seen } = readyIn(before, files, Date.now())
-      const opened = await Promise.all(ready.map(async (file) => ({ file, text: await folder.read(file.name) })))
+      const opened = await Promise.all(ready.map(async (file) => ({ file, text: await folder.read(file) })))
       const read = opened.flatMap(({ file, text }) => (text === undefined ? [] : [{ file, text }])), unread = opened.flatMap(({ file, text }) => (text === undefined ? [file] : []))
       const { household } = session.getSnapshot().context
       // Reading took a moment. If something else began in it, these are for the next look.
@@ -57,8 +57,8 @@ export const useDownloads = (session: Session, folder: DownloadsFolder | undefin
       clearInterval(timer)
       removeEventListener("focus", go)
       undone.unsubscribe()
-      // Turned on again, everything that's there is looked at as new, but for what was undone.
+      // Turned on again, or for another household, everything that's there is looked at as new, but for what was undone.
       watch.current = newWatch(now().undone)
     }
-  }, [folder, isOn, session])
+  }, [folder, isOn, opened, session])
 }

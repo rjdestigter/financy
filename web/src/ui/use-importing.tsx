@@ -77,6 +77,19 @@ export const useImporting = ({ onAsk, session, today }: { readonly session: Sess
   const [waiting = [], setWaiting] = useSheet<ReadonlyArray<Waiting>>(session)
   const tell = (kind: "news" | "problem", text: string) => session.send({ type: "tell", notice: { kind, text } })
 
+  /** While the system's own window for picking files is open, nothing else is brought in. */
+  useEffect(() => {
+    const input = picker.current
+    if (!input) return
+    const chosen = () => input.removeAttribute("data-choosing")
+    input.addEventListener("cancel", chosen)
+    input.addEventListener("change", chosen)
+    return () => {
+      input.removeEventListener("cancel", chosen)
+      input.removeEventListener("change", chosen)
+    }
+  }, [])
+
   /** Works from the household as it is by now: reading a file takes a moment. */
   const take = (work: (h: Household) => Result.Result<Brought, { readonly message: string }>): string | undefined => {
     const now = session.getSnapshot(), { household } = now.context
@@ -120,7 +133,10 @@ export const useImporting = ({ onAsk, session, today }: { readonly session: Sess
   const leave = (w: Waiting) => setWaiting((before = []) => before.filter((o) => o !== w))
 
   return {
-    waiting, onLeave: leave, onChoose: () => picker.current?.click(),
+    waiting, onLeave: leave, onChoose: () => {
+      picker.current?.setAttribute("data-choosing", "")
+      picker.current?.click()
+    },
     onSay: (w, to) => {
       const why = take((h) => importWaiting(h, w, to, today, fresh()))
       if (why === undefined) leave(w)

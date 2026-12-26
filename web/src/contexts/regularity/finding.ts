@@ -1,6 +1,6 @@
 import { type AccountId, type Cents, type Day, Days, Money, type RowId } from "../../shared-kernel/index.ts"
 import type { BusinessCalendar } from "../calendar/index.ts"
-import { type Account, clearsWithin, isCash, type RegisterRow } from "../ledger/index.ts"
+import { type Account, clearsWithin, isCash, isFiled, type RegisterRow } from "../ledger/index.ts"
 import { type Flow, isIn, timesAYear } from "../scheduling/index.ts"
 import { fitted } from "./fitting.ts"
 import { matchTextFor, nameOf, steadyWords } from "./payee-words.ts"
@@ -26,12 +26,15 @@ type Rows = ReadonlyArray<RegisterRow>
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 const byDay = (a: RegisterRow, b: RegisterRow): number => a.day - b.day || byText(a.row, b.row)
 
-/** For each row that's one side of a move between accounts, its other side: of the same entry, or the same amount the other way within a few days. */
+/**
+ * For each row that's one side of a move between accounts, its other side: of the same entry, or the same amount the other way within a few days. One
+ * that was given a category isn't: rent and a pension can be as much as each other.
+ */
 const otherSides = (rows: Rows): ReadonlyMap<RowId, RegisterRow> => {
   const sides = new Map<RowId, RegisterRow>(), pair = (a: RegisterRow, b: RegisterRow) => void sides.set(a.row, b).set(b.row, a)
   for (const [a, b] of Map.groupBy(rows, (r) => r.entry).values()) if (a && b) pair(a, b)
-  const arriving = Map.groupBy(rows.filter((r) => r.amount > 0 && !sides.has(r.row)), (r) => r.amount as number)
-  for (const left of rows.filter((r) => r.amount < 0 && !sides.has(r.row)).toSorted(byDay)) {
+  const couldBe = rows.filter((r) => !sides.has(r.row) && (r.isMove || !isFiled(r))), arriving = Map.groupBy(couldBe.filter((r) => r.amount > 0), (r) => r.amount as number)
+  for (const left of couldBe.filter((r) => r.amount < 0).toSorted(byDay)) {
     const away = (r: RegisterRow) => Math.abs(r.day - left.day)
     const [side] = (arriving.get(-left.amount) ?? []).filter((r) => r.account !== left.account && !sides.has(r.row) && away(r) <= clearsWithin).toSorted((a, b) => away(a) - away(b) || byDay(a, b))
     if (side) pair(left, side)
