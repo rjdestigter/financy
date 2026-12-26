@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Button, Checkbox } from "react-aria-components"
 import { changeRule, newRule, reapplyRules, removeRule, type Suggestion, suggestions, takeSuggestion } from "../application/review.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { isSameSuggestion, type PayeeRule, type SuggestedName, textsTyped } from "../contexts/importing/index.ts"
+import { isSameSuggestion, type PayeeRule, type SuggestedName, textsShown, textsTyped } from "../contexts/importing/index.ts"
 import { findAccount } from "../contexts/ledger/index.ts"
 import { type CategoryId, Days, type RowId } from "../shared-kernel/index.ts"
 import { categoryOptions } from "./category-options.ts"
@@ -103,7 +103,7 @@ const Rule = ({ household, n, onGone, rule, session }: Ruling & { readonly rule:
     const { categoryID: _, ...rest } = rule
     return send(session, changeRule(household, id === unchosen || id === transfer ? { ...rest, isTransfer: id === transfer } : { ...rest, isTransfer: false, categoryID: id as CategoryId }))
   }
-  const [none, ...categories] = categoryOptions(household, rule.categoryID, "Choose…"), account = rule.accountID && findAccount(household.ledger, rule.accountID)?.name
+  const [none, ...categories] = categoryOptions(household, rule.isTransfer ? undefined : rule.categoryID, "Choose…"), account = rule.accountID && findAccount(household.ledger, rule.accountID)?.name
   return (
     <li className="rule" role="group" aria-label={`Rule ${n}`}>
       <Picker
@@ -114,13 +114,13 @@ const Rule = ({ household, n, onGone, rule, session }: Ruling & { readonly rule:
         }}
       />
       <TextInPlace
-        label="When the description" hidesLabel placeholder="e.g. superstore, no frills" value={rule.contains.join(", ")}
+        label="When the description" hidesLabel placeholder="e.g. superstore, no frills" value={textsShown(rule)}
         hint={[...(rule.renameTo === undefined ? [] : [`Calls it ${rule.renameTo}`]), ...(account === undefined ? [] : [`Only in ${account}`])].join(". ") || undefined}
-        onSave={(typed) => change({ contains: textsTyped(typed, rule.whole === true && rule.contains.length <= 1) })}
+        onSave={(typed) => change({ contains: textsTyped(typed, rule) })}
       />
       <Picker
         label="File it as" hidesLabel options={[none!, { id: transfer, name: "Transfer between my accounts" }, ...categories]}
-        value={rule.categoryID ?? (rule.isTransfer ? transfer : unchosen)} onPick={place}
+        value={rule.isTransfer ? transfer : rule.categoryID ?? unchosen} onPick={place}
       />
       <Button
         className="button icon plain" aria-label={`Remove rule ${n}`}
