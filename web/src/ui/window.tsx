@@ -1,8 +1,8 @@
 import { Result } from "effect"
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Button, Menu, MenuItem, MenuTrigger, Popover, Separator } from "react-aria-components"
 import { groupsToday, mainAccount, moveAccount } from "../application/account-view.ts"
-import { type Arrangement, hiddenScreens, isUsual, type Screen, shownScreens, toggled, usualArrangement, usualScreens } from "../application/arrangement.ts"
+import { type Arrangement, hiddenScreens, isUsual, type Screen, shownScreens, toggled, usualArrangement, usualScreens, withAScreen } from "../application/arrangement.ts"
 import { overview } from "../application/overview.ts"
 import type { Span } from "../application/period.ts"
 import { canUndo, isSaving } from "../application/session.ts"
@@ -14,6 +14,7 @@ import { CashFlowScreen } from "./cash-flow.tsx"
 import { Check, Close, Magnifier, More, Warning } from "./icons.tsx"
 import { dealNow } from "./dealing.tsx"
 import { FindTransaction } from "./find.tsx"
+import { whenFocusIsLost } from "./focus.ts"
 import { download, KeptCopies } from "./kept-copies.tsx"
 import { useOpenFile } from "./open-file.ts"
 import { type Session, type SessionSnapshot, useServices } from "./services.ts"
@@ -119,8 +120,11 @@ export const Window = ({ household, session, state }: {
   const [looking, setLooking] = useState<{ readonly day: Day; readonly span: Span }>({ day: today, span: "day" })
   const [scheduled, setScheduled] = useState<ReadonlyArray<ScheduledItemId>>([])
   const [updating, setUpdating] = useState<AccountId>()
-  const [screenOrder, arrangeScreens] = useArrangement("screens", usualScreens), [groupOrder, arrangeGroups] = useArrangement("groups", usualGroups)
+  const [keptScreens, arrangeScreens] = useArrangement("screens", usualScreens), screenOrder = withAScreen(keptScreens)
+  const [groupOrder, arrangeGroups] = useArrangement("groups", usualGroups)
   const [finding, setFinding] = useSheet<true>(session)
+  /** Where the keyboard was before finding, to go back to when what was found is closed. */
+  const before = useRef<Element>(null)
   // A balance half typed was for the household that was here. It isn't carried over to another one.
   if (updating && !state.matches("ready")) setUpdating(undefined)
   const groups = useMemo(() => groupsToday(household, today), [household, today])
@@ -146,8 +150,19 @@ export const Window = ({ household, session, state }: {
     setScreen(to)
     setPicked(undefined)
   }
+  const isDealing = finding !== undefined || sheet !== null
+  useEffect(() => {
+    if (isDealing || !(before.current instanceof HTMLElement)) return
+    const back = before.current
+    before.current = null
+    whenFocusIsLost(() => back)
+  }, [isDealing])
+  const findNow = () => {
+    before.current = document.activeElement
+    setFinding(true)
+  }
   const run = (command: Command) => {
-    if (command === "find") setFinding(true)
+    if (command === "find") findNow()
     else if (command === "record") onRecord()
     else if (command === "updateBalance") setUpdating(screen === "cashFlow" ? selected : main)
     else open(command.slice("open:".length) as Screen)
@@ -169,7 +184,7 @@ export const Window = ({ household, session, state }: {
       <main>
         <div className="toolbar">
           {isSaving(state) && <span className="saving">Saving…</span>}
-          <Button className="button icon" aria-label="Find a transaction" onPress={() => setFinding(true)}><Magnifier /></Button>
+          <Button className="button icon" aria-label="Find a transaction" onPress={findNow}><Magnifier /></Button>
           <HouseholdMenu
             household={household} session={session} state={state} screenOrder={screenOrder} onArrange={arrangeScreens}
             isUsualOrder={isUsual(screenOrder, usualScreens) && isUsual(groupOrder, usualGroups)}

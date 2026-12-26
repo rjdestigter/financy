@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   type Arrangement, hiddenScreens, isUsual, moved, neighbour, ontoPlaceOf, readArrangement, type Screen, shownScreens, toggled, usualArrangement,
-  usualScreens, writeArrangement
+  usualScreens, withAScreen, writeArrangement
 } from "../src/application/arrangement.ts"
 import { householdForecast } from "../src/application/household-forecast.ts"
 import { groupsToday, mainAccount, moveAccount } from "../src/application/account-view.ts"
@@ -42,6 +42,8 @@ describe("the sidebar's order", () => {
     expect([shownScreens(a), hiddenScreens(a)]).toEqual([["overview", "calendar", "scheduled"], ["cashFlow"]])
     const none = { order: usualScreens, put: new Set(usualScreens) }
     expect([shownScreens(none), hiddenScreens(none)]).toEqual([usualScreens, []])
+    // The next one hidden is the only one.
+    expect(hiddenScreens(toggled(withAScreen(none), "calendar"))).toEqual(["calendar"])
   })
 })
 

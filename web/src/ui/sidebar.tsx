@@ -1,10 +1,11 @@
-import type { ReactNode } from "react"
+import { type ReactNode, useRef } from "react"
 import { Button, Disclosure, DisclosurePanel, Heading } from "react-aria-components"
 import type { GroupView } from "../application/account-view.ts"
 import { type Arrangement, moved, neighbour, ontoPlaceOf, type Screen, screens, shownScreens, toggled } from "../application/arrangement.ts"
 import type { AccountGroupId } from "../contexts/ledger/index.ts"
 import { type AccountId, Money } from "../shared-kernel/index.ts"
 import { Chevron, Grid, Lines, Month, Repeat } from "./icons.tsx"
+import { whenFocusIsLost } from "./focus.ts"
 import { Place } from "./place.tsx"
 
 const icons: { readonly [K in Screen]: () => ReactNode } = { overview: Grid, cashFlow: Lines, calendar: Month, scheduled: Repeat }
@@ -45,11 +46,18 @@ export const Sidebar = ({ groupOrder, groups, onArrangeGroups, onArrangeScreens,
   readonly selected: AccountId | undefined
 }) => {
   const shown = shownScreens(screenOrder), isShown = (id: Screen) => shown.includes(id)
+  const list = useRef<HTMLUListElement>(null)
+  const hide = (id: Screen) => {
+    const at = Math.min(shown.indexOf(id), shown.length - 2)
+    onArrangeScreens(toggled(screenOrder, id))
+    // The one that takes its place.
+    whenFocusIsLost(() => list.current?.children[at]?.querySelector("button"))
+  }
   const hasAccounts = (id: AccountGroupId) => groups.some((g) => g.id === id)
   return (
     <nav className="sidebar" aria-label="Screens and accounts">
       <p className="app-name">Financy</p>
-      <ul className="screens">
+      <ul className="screens" ref={list}>
         {shown.map((id) => {
           const Icon = icons[id], to = (by: -1 | 1) => ({ isOff: neighbour(screenOrder, id, by, isShown) === undefined, onDo: () => onArrangeScreens(moved(screenOrder, id, by, isShown)) })
           return (
@@ -57,7 +65,7 @@ export const Sidebar = ({ groupOrder, groups, onArrangeGroups, onArrangeScreens,
               key={id} kind="screen" id={id} name={screenName(id)} onDropped={(from) => onArrangeScreens(ontoPlaceOf(screenOrder, from as Screen, id))}
               choices={[
                 [{ name: "Move Up", ...to(-1) }, { name: "Move Down", ...to(1) }],
-                [{ name: "Hide from Sidebar", isOff: shown.length === 1, onDo: () => onArrangeScreens(toggled(screenOrder, id)) }]
+                [{ name: "Hide from Sidebar", isOff: shown.length === 1, onDo: () => hide(id) }]
               ]}
             >
               <Button {...(screen === id ? { "aria-current": "page" as const } : {})} onPress={() => onOpen(id)}><Icon /><span>{screenName(id)}</span></Button>

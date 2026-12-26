@@ -63,12 +63,14 @@ export const screens = [
 export type Screen = (typeof screens)[number]["id"]
 export const usualScreens: ReadonlyArray<Screen> = screens.map((s) => s.id)
 
-/** The ones the sidebar has. Never none: if every one was hidden, none is. */
-export const shownScreens = ({ order, put }: Arrangement<Screen>): ReadonlyArray<Screen> => {
-  const shown = order.filter((id) => !put.has(id))
-  return shown.length === 0 ? order : shown
+/** The sidebar never has none: if every one was hidden, none is. */
+export const withAScreen = (a: Arrangement<Screen>): Arrangement<Screen> => (a.order.every((id) => a.put.has(id)) ? { ...a, put: new Set() } : a)
+/** The ones the sidebar has. */
+export const shownScreens = (a: Arrangement<Screen>): ReadonlyArray<Screen> => {
+  const { order, put } = withAScreen(a)
+  return order.filter((id) => !put.has(id))
 }
 export const hiddenScreens = (a: Arrangement<Screen>): ReadonlyArray<Screen> => {
-  const shown = shownScreens(a)
-  return a.order.filter((id) => !shown.includes(id))
+  const { order, put } = withAScreen(a)
+  return order.filter((id) => put.has(id))
 }

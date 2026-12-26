@@ -22,7 +22,7 @@ export interface Found {
 }
 
 /** Lower case and without accents, so "Café" and "CAFE" are both "cafe". */
-export const fold = (text: string): string => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
+export const fold = (text: string): string => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
 
 /** What there is to find in each, latest first. Within a day the one recorded last comes first. */
 const texts = remembered((ledger: Ledger) => register(ledger).map((row, i) => ({
@@ -36,8 +36,9 @@ const isAmount = ({ amount: sought }: Sought, amount: Cents): boolean =>
 export const mostFound = 200
 
 export const find = (h: Household, words: ReadonlyArray<Sought>): { readonly count: number; readonly found: ReadonlyArray<Found> } => {
-  if (words.length === 0) return { count: 0, found: [] }
-  const sought = words.map((w) => ({ ...w, text: fold(w.text) }))
+  // A lone accent is no word, and would be in everything.
+  const sought = words.map((w) => ({ ...w, text: fold(w.text) })).filter((w) => w.text !== "")
+  if (sought.length === 0) return { count: 0, found: [] }
   const hits = texts(h.ledger).flatMap(({ lines, own, row }): ReadonlyArray<{ readonly row: RegisterRow; readonly part?: RowPart }> => {
     // The words the payment itself has not, each in one of its lines.
     const inLines = sought.filter((w) => !own.includes(w.text) && !isAmount(w, row.amount))

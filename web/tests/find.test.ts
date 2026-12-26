@@ -35,6 +35,10 @@ describe("finding a transaction", () => {
     expect(names(h, "$60 olive")).toEqual(["Superstore"])
     expect(names(h, "60.01")).toEqual([])
   })
+  it("an accent or a sign by itself isn't in everything", () => {
+    const h = home(paid("2026-12-01", 5, "Café"))
+    for (const typed of ["^", "`", "\u0301"]) expect(names(h, typed)).toEqual([])
+  })
   it("UA-25: capitals and accents don't matter, and every word has to be somewhere", () => {
     const h = home(paid("2026-12-01", 5, "Café Aurora", { memo: "with Sam", bank: "SQ *AURORA 0142" }))
     for (const typed of ["cafe", "CAFÉ sam", "sq *aurora", "aur 5.00", "$ cafe"]) expect(names(h, typed)).toEqual(["Café Aurora"])
