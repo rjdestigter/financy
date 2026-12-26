@@ -1,4 +1,4 @@
-import { Days, Money, type PartId } from "../../shared-kernel/index.ts"
+import { type Day, Days, Money, type PartId } from "../../shared-kernel/index.ts"
 import type { BusinessCalendar } from "../calendar/index.ts"
 import type { Schedule } from "../scheduling/index.ts"
 import { type Bill, type Biller, type BillTemplate, type BillTemplateLine, chargedFor, daysCovered, type Meter, readingOf, toDecimals } from "./bill.ts"
@@ -66,6 +66,11 @@ const taxFrom = (tax: BillTemplateLine, charged: number, bill: Bill, { lines, me
   const rate = (of: number) => (of > 0 ? toDecimals(charged / of, 3) : undefined)
   return taxRate(tax.rate, rate(base), oneOff === 0 ? undefined : rate(base + oneOff))
 }
+
+/** The day of the latest bill that a price on the template is from. One with nothing but fees of its own, or a tax, says no price. */
+export const pricedOn = ({ received = [], template }: Biller): Day | undefined => !template?.followsBills ? undefined
+  : received.toSorted(byDate).findLast((b) => template.lines.some(({ basis, id, meterID }) =>
+    basis !== "tax" && chargedFor(b, id) !== undefined && (basis !== "usage" || (meterID !== undefined && (readingOf(b, meterID) ?? 0) > 0))))?.date
 
 const recentBills = 12
 

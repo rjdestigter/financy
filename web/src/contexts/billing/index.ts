@@ -4,7 +4,7 @@ export { type Billing, type BillingCommand, type BillingFacts, handleBilling, wi
 export { type Charge, chargesOn, estimate, isMetered, totalOfCharges, typicalBill } from "./estimate.ts"
 export { type ExpectedBill, expectedBills } from "./expected.ts"
 export { billFrom, type FiledBill, type Named } from "./filing.ts"
-export { fitted, taxRate } from "./fitting.ts"
+export { fitted, pricedOn, taxRate } from "./fitting.ts"
 export { billHistory, type BillHistory, type BillParts, changeOf, type MeterHistory, type PriceChange } from "./history.ts"
 export { BillingRefusal, type LineDetails, type TemplateChange } from "./template.ts"
 export { billsByPayment, isPaidForATerm, renewedBy } from "./terms.ts"
