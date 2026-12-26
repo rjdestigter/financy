@@ -62,6 +62,8 @@ export interface WorkIncome {
   readonly kind: "pay" | "other"
   readonly amount: Cents
   readonly owner?: Owner | undefined
+  /** Only what arrives is known: pay with no job behind it. */
+  readonly isTaxedAlready?: boolean | undefined
 }
 /** From the year you retire other income is billed in April, also with nothing else in it. */
 export const ofWork = (plan: RetirementPlan, { amount, kind, owner }: WorkIncome, day: Day): Counted => {

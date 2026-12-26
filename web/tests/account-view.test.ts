@@ -83,7 +83,7 @@ describe("what the window shows of an account", () => {
     const moved = comingUp.reduce((n, c) => n + c.amount, 0)
     expect(end).toBe(balance + moved)
     expect(flow.stats.find((x) => x.label === "Lowest")!.value).toBeLessThanOrEqual(end)
-    expect(flow.notCounted).toEqual(["transfers made as needed", "your retirement plan"])
+    expect(flow.notCounted).toEqual([])
   })
   it("FC-06: what an account has today is one figure everywhere, with what's due today in it", () => {
     const day = Days.fromIso("2026-12-11")!!

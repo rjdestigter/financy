@@ -37,7 +37,8 @@ const worked = () => {
       closed: []
     }
   })
-  return { h: { ...h, retirement: { ...h.retirement, inflation: 0 } } as typeof h, chequing, savings, items, rent, hydro, phone, gym, hobbies, groceries, fun, home, supplies, restaurants, insurance, gifts }
+  const planned = { birth: d("1990-01-01"), retireAge: 65, lifeExpectancy: 90, cppStartAge: 65, oasStartAge: 65, yearsInCanada: 40, pensions: [], inflation: 0, retirementReturn: 0.045 }
+  return { h: { ...h, retirement: planned }, chequing, savings, items, rent, hydro, phone, gym, hobbies, groceries, fun, home, supplies, restaurants, insurance, gifts }
 }
 
 describe("the worked month", () => {

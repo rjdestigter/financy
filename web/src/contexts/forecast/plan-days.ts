@@ -133,7 +133,7 @@ export const moveAsNeeded = (ahead: ReadonlyArray<Step>, makeOpenTransfer: MakeO
   const lowest = (from: Known): Cents => {
     let low = held(from, everyday), so = from
     for (let next = Days.addDays(day, 1); next <= monthAhead; next = Days.addDays(next, 1)) {
-      so = ahead.reduce((x, step) => step(plan, next, x), { ...so, items: [], skipped: [] })
+      so = ahead.reduce<Known>((x, step) => step(plan, next, x), { ...so, items: [], skipped: [] })
       low = Money.cents(Math.min(low, held(so, everyday)))
     }
     return low

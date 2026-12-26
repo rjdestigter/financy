@@ -15,6 +15,8 @@ export interface PlanAhead {
   readonly benefits: ReadonlyArray<Benefits>
   /** Where income lands and spending comes from. Without one the plan pays nothing in. */
   readonly everyday?: Account | undefined
+  /** Where what's above the comfortable amount goes, if that's chosen. */
+  readonly extraInto?: Account | undefined
   /** Where the money from selling the home goes. */
   readonly proceedsInto?: Account | undefined
   readonly taxOn: TaxRules["taxOn"]
