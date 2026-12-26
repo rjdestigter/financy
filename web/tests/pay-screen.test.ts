@@ -9,7 +9,7 @@ import {
 import { depositOf, paysThrough } from "../src/application/pay/job-pays.ts"
 import { boxOf, mathGroups, mathNotes, taxMath } from "../src/application/pay/math-words.ts"
 import { payStory } from "../src/application/pay/story.ts"
-import { yearsTax } from "../src/application/pay/year-tax.ts"
+import { heldFigures, yearsTax } from "../src/application/pay/year-tax.ts"
 import { countedWords, quebecNotice, roomLeftWords, taxRows, taxSubtitle, taxYears } from "../src/application/pay/year-tax-words.ts"
 import { change, type Household, jobsOf } from "../src/contexts/household/index.ts"
 import { deductionsOf, grossOf, grossOn, type Job } from "../src/contexts/payroll/index.ts"
@@ -66,7 +66,7 @@ describe("coming pays", () => {
   })
   it("are summed up at the top", () => {
     expect(jobFigures(theDemo, theJob, coming, today).map((f) => [f.label, f.value, f.note])).toEqual([
-      ["Next pay", "$3,023.39", "Dec 15, 2026"], ["Gross a pay", "$3,958.33", "$95,000 a year"], ["Deposited in 2026", "$60,422", "22 statements"], ["2026 refund, estimated", "$0", "See the estimate below"]
+      ["Next pay", "$3,023.39", "Dec 15, 2026"], ["Gross a pay", "$3,958.33", "$95,000 a year"], ["Deposited in 2026", "$60,422", "22 statements"], ["2026 owing, estimated", "$22", "See the estimate below"]
     ])
   })
   it("of a job that hasn't begun say when it does, and nothing of this year's tax", () => {
@@ -166,6 +166,10 @@ describe("the year's tax", () => {
     expect(amount("Employment income") + amount("Other income") + amount("RRSP deduction") + amount("Enhanced CPP and CPP2")).toBe(amount("Taxable income"))
     expect(amount("Taken off your pay") + e.overpaid - amount("Tax for the year")).toBe(e.refund)
     expect(countedWords(e)).toContain("and Alberta's supplemental credit. Other credits")
+    // What Wealthsimple says is a line of its own.
+    const held = taxRows(e, heldFigures(theDemo, 2026)), of = (name: string) => held.find((r) => r.name === name)!
+    expect(of("Wealthsimple income")).toEqual({ name: "Wealthsimple income", amount: $(73.73), note: "Interest $73.73 and dividends $0.00 outside registered accounts, so far" })
+    expect(of("Wealthsimple income").amount + of("Other income").amount).toBe(amount("Other income"))
   })
   it("takes what's typed for it, and says what's left of the RRSP limit", () => {
     const { h } = does(theDemo, setYearEnd(theDemo, { extraRRSP: $(12_000) })), left = (x: Household) => roomLeftWords(x, yearsTax(x, 2026)!)

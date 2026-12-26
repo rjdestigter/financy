@@ -1,0 +1,31 @@
+import { type InOnePlace, otherKind, type PeriodReturn } from "../../contexts/investments/index.ts"
+import { type Cents, Days, Money } from "../../shared-kernel/index.ts"
+
+/* What the Investments screen says. */
+
+export const wholeMoney = (c: Cents): string => Money.formatMoney(c, { decimals: false })
+/** "15.0%", or "−4.3%" with a real minus sign. */
+export const percent = (rate: number, places = 1): string => {
+  const size = Math.abs(rate * 100).toFixed(places)
+  return `${rate < 0 && Number(size) !== 0 ? "−" : ""}${size}%`
+}
+
+export const byAccountSays = "Growth is value less what you put in. Your return counts when you put money in or took it out; Investments is how the investments themselves did, leaving out what you put in. Both are about the past and don't say what comes next."
+export const feesSay = "Fees a year: management fees less rebates over the last 12 months, against the account's average value. For an account open less than a year, what it's paid so far is scaled up to a year. What you've put in covers the life of each account. Accounts under $100 aren't listed but count in the total."
+export const untaxedSays = "Dividends and interest inside RRSPs and TFSAs aren't taxed; only the Cash account's interest goes to the tax estimate on Pay."
+export const gainSays = "Gain is what a holding is worth less what was paid for it; for a managed portfolio, its value less what you've put in. Wealthsimple doesn't list the funds inside managed portfolios, so they're named from the dividends they paid. Holdings in US dollars are shown in Canadian dollars."
+
+/** Behind a return: how much it was, and between which days. */
+export const returnSays = (r: PeriodReturn, isInvestments = false): string => {
+  const days = `from ${Days.mediumDate(r.from)} to ${Days.mediumDate(r.to)}`
+  return isInvestments ? `How the investments did ${days}, leaving out what you put in` : `${Money.formatMoney(r.gain)} ${days}`
+}
+
+const currencyNames: Readonly<Record<string, string>> = { USD: "US dollars" }
+/** A fact about one thing that's a lot of the whole. */
+export const inOnePlaceSays = ({ name, of, share }: InOnePlace): string =>
+  `${percent(share)} of the total here is ${of === "holding" ? `in one holding: ${name}` : of === "currency" ? `priced in ${currencyNames[name] ?? name}` : `in ${name === otherKind ? "holdings of other kinds" : name.toLowerCase()}`}.`
+export const aLot = {
+  title: "A lot in one place", means: "When a lot rests on one thing, a drop in that one thing moves your whole total more.",
+  limits: "Financy can't see inside funds or managed portfolios, so this doesn't count what they hold."
+} as const

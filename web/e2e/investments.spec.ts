@@ -1,0 +1,45 @@
+import { expect, type Page, test } from "./support/test.ts"
+
+const open = async (page: Page) => {
+  await page.goto("/?today=2026-12-09")
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open a Financy file…" }).click()])
+  await chooser.setFiles("src/sample/household.json")
+  await page.locator(".screens").getByRole("button", { name: "Investments", exact: true }).click()
+}
+
+test("how the investments have done, by account and over time", async ({ page }) => {
+  await open(page)
+  await expect(page.locator(".investments > .stats")).toContainText("Worth now$123,602")
+  await expect(page.getByRole("row", { name: /^All accounts/ })).toContainText("+$3,035")
+  const day = page.getByRole("slider", { name: "Value and what you put in, on a day" })
+  await expect(day).toHaveAttribute("aria-valuetext", /worth \$123,602, put in \$120,567, growth \$3,035$/)
+  await day.focus()
+  await page.keyboard.press("ArrowLeft")
+  await expect(page.locator(".investments .chart-tooltip")).toContainText("Growth")
+  await page.getByRole("radio", { name: "1 year" }).click()
+  await day.focus()
+  await page.keyboard.press("Home")
+  await expect(day).toHaveAttribute("aria-valuetext", /^Dec \d+, 2025/)
+  await page.getByRole("radio", { name: "2025" }).click()
+  await expect(page.getByRole("img", { name: /2025, Dividends/ }).first()).toBeAttached()
+})
+
+test("contribution room is what's typed less what's used, and can be undone", async ({ page }) => {
+  await open(page)
+  const tfsa = page.locator(".room").filter({ hasText: "TFSA" })
+  await expect(tfsa).toContainText("$26,000 left")
+  await tfsa.getByRole("textbox").fill("5000")
+  await page.keyboard.press("Enter")
+  await expect(tfsa).toContainText("$500 over")
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await expect(tfsa).toContainText("$26,000 left")
+})
+
+test("which account first opens and folds", async ({ page }) => {
+  await open(page)
+  const fold = page.getByRole("button", { name: /^Which account first\?/ })
+  await expect(page.getByText("How people often choose", { exact: true })).toHaveCount(0)
+  await fold.click()
+  await expect(fold).toHaveAttribute("aria-expanded", "true")
+  await expect(page.getByRole("heading", { name: "How people often choose" })).toBeVisible()
+})

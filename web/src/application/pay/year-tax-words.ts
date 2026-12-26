@@ -1,5 +1,6 @@
 import { type Province, provinceNames } from "../../contexts/calendar/index.ts"
 import { type Household, jobsOf } from "../../contexts/household/index.ts"
+import type { TaxFigures } from "../../contexts/investments/index.ts"
 import { type Job, jobsIn, type YearEnd } from "../../contexts/payroll/index.ts"
 import { type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
 import { startOf } from "./coming.ts"
@@ -14,12 +15,14 @@ export interface TaxRow {
   readonly note?: string
 }
 
-export const taxRows = (e: YearEnd): ReadonlyArray<TaxRow> => {
+export const taxRows = (e: YearEnd, held?: TaxFigures): ReadonlyArray<TaxRow> => {
+  const fromHeld = held ? Money.add(held.interest, held.dividends) : Money.zero
   const several = e.jobs > 1, by = provinceNames[e.taxedBy], count = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`
   return [
     { name: "Employment income", amount: e.employment, note: `Pay and taxable benefits${several ? ` from ${e.jobs} jobs` : ""}: ${count(e.fromStatements, "statement")}, ${count(e.workedOut, "pay")} forecast` },
-    { name: "Other income", amount: e.otherIncome, note: `Interest and other income outside ${several ? "your jobs" : "this job"}, set below` },
-    { name: "RRSP deduction", amount: Money.negate(e.rrsp), note: "Through payroll (yours and your employer's) and on your own" },
+    ...(held ? [{ name: "Wealthsimple income", amount: fromHeld, note: `Interest ${Money.formatMoney(held.interest)} and dividends ${Money.formatMoney(held.dividends)} outside registered accounts, so far` }] : []),
+    { name: "Other income", amount: Money.subtract(e.otherIncome, fromHeld), note: `${held ? "Outside" : "Interest and other income outside"} ${several ? "your jobs" : "this job"}${held ? " and Wealthsimple" : ""}, set below` },
+    { name: "RRSP deduction", amount: Money.negate(e.rrsp), note: held ? `Through payroll, ${Money.formatMoney(held.rrspContributions)} deposited at Wealthsimple, and other, set below` : "Through payroll (yours and your employer's) and on your own" },
     { name: "Enhanced CPP and CPP2", amount: Money.negate(e.enhanced), note: "Deducted from income" },
     { name: "Taxable income", amount: e.taxable }, { name: "Federal tax", amount: e.federal }, { name: `${by} tax`, amount: e.provincial },
     { name: "Tax for the year", amount: Money.add(e.federal, e.provincial) }, { name: "Taken off your pay", amount: e.withheld },
@@ -34,6 +37,15 @@ const extras: { readonly [K in Province]?: string } = {
 export const taxExtras = (p: Province): string => extras[p] ?? ""
 export const countedWords = ({ taxedBy }: YearEnd): string =>
   `Federal and ${provinceNames[taxedBy]} tax with the basic personal amounts, CPP, EI and Canada employment credits${taxExtras(taxedBy)}. Other credits (donations, medical, tuition) aren't counted, so a real return may come out a little better.`
+
+/** The two fields for what isn't in any pay, and that Wealthsimple doesn't say. */
+export const outsideWords = (year: number, isConnected: boolean) => isConnected ? {
+  income: { label: "Other income outside Wealthsimple", hint: "Interest elsewhere, say, or side income. Wealthsimple's is counted above." },
+  rrsp: { label: "Other RRSP contributions", hint: `Beyond payroll and Wealthsimple deposits in ${year}, including any made in the first 60 days of ${year + 1} for ${year}.` }
+} : {
+  income: { label: "Other income for the year", hint: "Interest, dividends, side income. Last year's return is a good guide." },
+  rrsp: { label: "RRSP contributions on your own", hint: "Beyond payroll, made for this tax year (including the first 60 days of next year)." }
+}
 
 /** What's left of the RRSP limit that was typed for the year. */
 export const roomLeftWords = (h: Household, e: YearEnd): { readonly text: string; readonly isOver: boolean } | undefined => {

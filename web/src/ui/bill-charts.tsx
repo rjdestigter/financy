@@ -15,7 +15,7 @@ const unitColours: Readonly<Record<string, string>> = { kwh: "light-dark(#b07d12
 const colourOf = (unit: string): string => unitColours[unit.toLowerCase()] ?? "light-dark(#2f8c9e, #62c3d6)"
 
 /** A bar between two heights, rounded at its far end when nothing goes on from there. */
-const barPath = (x: number, thick: number, near: number, far: number, isLast: boolean): string => {
+export const barPath = (x: number, thick: number, near: number, far: number, isLast: boolean): string => {
   const up = far < near ? 1 : -1, round = isLast ? Math.min(corner, Math.abs(near - far), thick / 2) : 0
   return `M${x},${near}V${far + up * round}Q${x},${far} ${x + round},${far}H${x + thick - round}Q${x + thick},${far} ${x + thick},${far + up * round}V${near}Z`
 }

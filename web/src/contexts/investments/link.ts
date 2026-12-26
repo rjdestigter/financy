@@ -1,0 +1,87 @@
+import { Schema } from "effect"
+import { AccountId, Cents, Day, Moment } from "../../shared-kernel/index.ts"
+
+const opt = Schema.optionalKey
+
+/** An account at Wealthsimple, as last seen. */
+export const HeldAccount = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  /** As Wealthsimple's own app shows it. */
+  number: opt(Schema.String),
+  /** In Wealthsimple's words, such as "SELF_DIRECTED_RRSP". */
+  type: Schema.String,
+  currency: Schema.String,
+  status: Schema.String,
+  /** Missing when it isn't known, which isn't the same as nothing. */
+  value: opt(Cents),
+  /** Everything put in, less everything taken out. */
+  netDeposits: opt(Cents)
+})
+export type HeldAccount = typeof HeldAccount.Type
+
+/** What an account was worth one day of the week, and what had been put in by then, less what was taken out. */
+export const HistoryPoint = Schema.Struct({ date: Day, value: Cents, netDeposits: Cents })
+export type HistoryPoint = typeof HistoryPoint.Type
+export const AccountHistory = Schema.Struct({ accountID: Schema.String, points: Schema.Array(HistoryPoint) })
+export type AccountHistory = typeof AccountHistory.Type
+
+export const Holding = Schema.Struct({
+  accountID: Schema.String,
+  securityID: Schema.String,
+  symbol: Schema.String,
+  name: Schema.String,
+  /** In Wealthsimple's words, such as "EXCHANGE_TRADED_FUND". */
+  securityType: Schema.String,
+  quantity: Schema.Finite,
+  /** In Canadian dollars, as what was paid for it is. */
+  value: Cents,
+  bookValue: opt(Cents),
+  /** What it's traded in. */
+  currency: Schema.String
+})
+export type Holding = typeof Holding.Type
+
+/** What a year's activity comes to for the year's tax. */
+export const TaxFigures = Schema.Struct({
+  year: Schema.Int,
+  /** On the person's own: not what came off pay. */
+  rrspContributions: Cents,
+  /** Outside registered accounts, as the dividends are. */
+  interest: Cents,
+  dividends: Cents,
+  tfsaContributions: opt(Cents),
+  tfsaWithdrawals: opt(Cents)
+})
+export type TaxFigures = typeof TaxFigures.Type
+
+/** What the read-only Wealthsimple sync last saw. It never holds the sign-in. */
+export const WealthsimpleLink = Schema.Struct({
+  accounts: Schema.Array(HeldAccount),
+  /** The ones whose deposits come off pay, so they're in the pays already. */
+  throughPayroll: Schema.Array(Schema.String),
+  tax: Schema.Array(TaxFigures),
+  email: opt(Schema.String),
+  /** Activity from this day on is brought in. */
+  importFrom: opt(Day),
+  lastSync: opt(Moment),
+  lastResult: opt(Schema.String),
+  /** The other income typed on Pay stood for this investment income, and has been put to zero once. */
+  clearedOtherIncome: opt(Schema.Boolean),
+  history: opt(Schema.Array(AccountHistory)),
+  holdings: opt(Schema.Array(Holding)),
+  holdingsAsOf: opt(Moment),
+  /** As the year began, from CRA. */
+  tfsaRoom: opt(Cents),
+  tfsaRoomYear: opt(Schema.Int),
+  /** Every account ever listed, so a move from one that's gone is still told apart. */
+  seen: opt(Schema.Array(Schema.Struct({ id: Schema.String, type: Schema.String })))
+})
+export type WealthsimpleLink = typeof WealthsimpleLink.Type
+
+export const Investments = Schema.Struct({
+  wealthsimple: opt(WealthsimpleLink),
+  /** Which of the household's accounts each Wealthsimple one keeps up to date. */
+  links: Schema.Array(Schema.Struct({ account: AccountId, wealthsimple: Schema.String }))
+})
+export type Investments = typeof Investments.Type

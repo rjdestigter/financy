@@ -15,6 +15,7 @@ import { type AccountId, type Day, Days, type ScheduledItemId } from "../shared-
 import { BudgetScreen } from "./budget.tsx"
 import { CalendarScreen } from "./calendar.tsx"
 import { ImportScreen } from "./import.tsx"
+import { InvestmentsScreen } from "./investments.tsx"
 import { ItemsScreen } from "./items.tsx"
 import { WhereItWentScreen } from "./where-it-went.tsx"
 import { useImporting } from "./use-importing.tsx"
@@ -273,6 +274,8 @@ export const Window = ({ household, session, state }: {
             ? <BillsScreen household={household} session={session} today={today} />
             : screen === "mortgage"
             ? <MortgageScreen household={household} session={session} today={today} />
+            : screen === "investments"
+            ? <InvestmentsScreen household={household} session={session} today={today} />
             : screen === "plan"
             ? <PlanScreen household={household} session={session} today={today} onOpen={open} />
             : screen === "items"

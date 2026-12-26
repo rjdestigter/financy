@@ -5,7 +5,7 @@ import { Biller, type BillingCommand, type BillingRefusal, handleBilling, renewe
 import { Budget, type BudgetingCommand, type BudgetingRefusal, handleBudgeting } from "../budgeting/index.ts"
 import { businessCalendar, DaysOff } from "../calendar/index.ts"
 import { handleImporting, Importing, type ImportingCommand } from "../importing/index.ts"
-import { Investments } from "../investments/index.ts"
+import { handleInvestments, Investments, type InvestmentsCommand, type InvestmentsRefusal } from "../investments/index.ts"
 import { findAccount, handle, Ledger, type LedgerCommand, type LedgerRefusal, RateScenario, register, settledBy, settledCount, type SettledRow, settledRows } from "../ledger/index.ts"
 import { handleMortgage, Mortgage, type MortgageCommand, type MortgageRefusal, withBalance } from "../mortgage/index.ts"
 import { handlePayroll, type Job, jobsIn, Payroll, type PayrollCommand, type PayrollRefusal } from "../payroll/index.ts"
@@ -83,6 +83,7 @@ export type HouseholdCommand =
   | { readonly domain: "payroll"; readonly command: PayrollCommand }
   | { readonly domain: "mortgage"; readonly command: MortgageCommand }
   | { readonly domain: "retirement"; readonly command: RetirementCommand }
+  | { readonly domain: "investments"; readonly command: InvestmentsCommand }
   | { readonly domain: "importing"; readonly command: ImportingCommand }
   | { readonly domain: "purchases"; readonly command: PurchasesCommand }
   | { readonly domain: "preferences"; readonly command: PreferencesCommand }
@@ -91,7 +92,7 @@ export type HouseholdCommand =
   /** All of them in order, or none. */
   | { readonly domain: "together"; readonly commands: ReadonlyArray<HouseholdCommand> }
 
-export type HouseholdRefusal = LedgerRefusal | SchedulingRefusal | CatalogueRefusal | BillingRefusal | BudgetingRefusal | PayrollRefusal | MortgageRefusal | RetirementRefusal
+export type HouseholdRefusal = LedgerRefusal | SchedulingRefusal | CatalogueRefusal | BillingRefusal | BudgetingRefusal | PayrollRefusal | MortgageRefusal | RetirementRefusal | InvestmentsRefusal
 
 /** The mortgage keeps what's owed as of a day to work its payments out from, so a new balance for its account is its too. */
 const mortgageAfter = (h: Household, mortgage: Mortgage, c: LedgerCommand): Mortgage =>
@@ -206,6 +207,7 @@ export const change = (h: Household, c: HouseholdCommand): Result.Result<Househo
       payroll: ({ command }) => Result.map(handlePayroll(h.payroll, command), (payroll) => ({ ...h, payroll })),
       mortgage: ({ command }) => changeMortgage(h, command),
       retirement: ({ command }) => changeRetirement(h, command),
+      investments: ({ command }) => Result.map(handleInvestments(h.investments, command), (investments) => ({ ...h, investments })),
       planned: ({ was }) => backTo(h, was),
       importing: ({ command }) => Result.succeed({ ...h, importing: handleImporting(h.importing, command) }),
       purchases: ({ command }) => changePurchases(h, command),
