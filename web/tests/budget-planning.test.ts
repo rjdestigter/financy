@@ -47,8 +47,12 @@ describe("the forecast spends the plans", () => {
     expect([s.leftOfPlans, s.paceExtra]).toEqual([45_500, Math.trunc(82_500 * 22 / 9) - 45_500])
   })
   it("BU-62, BU-63: the rest of the estimate still counts, and all of it where nothing's planned", () => {
-    const { fun, h, groceries, hobbies } = smallHome({ estimate: true }), only = [groceries, hobbies].reduce((so, c) => after(so, planned(so, c, 0)), after(h, planned(h, fun, 20)))
+    const home = smallHome({ estimate: true }), { fun, h, groceries, hobbies } = home, only = [groceries, hobbies].reduce((so, c) => after(so, planned(so, c, 0)), after(h, planned(h, fun, 20)))
     expect([outlook(only, today).dayToDay!.notPlanned, spentIn(only, "2027-02")]).toEqual([63_000, 650 - 45])
+    // A refund leaves as much more to spend, once.
+    const left = (h: Household) => ((s) => s.leftOfPlans + s.notPlannedNow)(outlook(h, today).dayToDay!)
+    const { chequing } = home, bought = withEntries(only, paid(chequing, -40, "2026-12-07", hobbies))
+    expect(left(withEntries(bought, paid(chequing, 10, "2026-12-08", fun))) - left(bought)).toBe(1_000)
     expect(spendingLines(only, today).map((l) => l.text)).toEqual([
       "Day-to-day spending follows your budget: the $20 left of December's $20 plan, then each month's plan, from Chequing.",
       "Your plans cover $20 of your $650-a-month estimate, so the other $630 is still counted. Plan more on the Budget, or lower the estimate on Scheduled."])

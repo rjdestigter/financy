@@ -56,6 +56,14 @@ export const readyIn = (watch: DownloadsWatch, files: ReadonlyArray<FileSeen>, n
   return { ready, watch: { firstSeen, undone, copies: still(watch.copies), taken: new Set([...taken, ...ready.map(keyOf)]), imported: new Map([...watch.imported].filter(([k]) => here.has(k))) } }
 }
 
+/** One that couldn't be opened may only be in use, so it's tried again in a while. It doesn't hold up the others until then. */
+const triedAgainAfter = 60_000
+export const notOpened = (watch: DownloadsWatch, files: ReadonlyArray<FileSeen>, now: number): DownloadsWatch => {
+  const keys = files.map(keyOf), taken = new Set(watch.taken)
+  for (const key of keys) taken.delete(key)
+  return { ...watch, taken, firstSeen: new Map([...watch.firstSeen, ...keys.map((key) => [key, now + triedAgainAfter] as const)]) }
+}
+
 /** Brings in the ones that match, as one change, and keeps what became of each. Nothing to say means nothing was done. */
 export const importReady = (h: Household, watch: DownloadsWatch, files: ReadonlyArray<{ readonly file: FileSeen; readonly text: string }>, today: Day, fresh: () => Fresh): { readonly watch: DownloadsWatch; readonly dealt: Dealt | undefined } => {
   interface So {

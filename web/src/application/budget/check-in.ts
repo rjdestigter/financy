@@ -123,13 +123,18 @@ export const whyExtra = ({ account, keep }: CheckIn): string =>
   `That's what ${account.name} won't need for bills or everyday spending${keep > 0 ? `, on top of the ${whole(keep)} you keep there` : ""}.`
 export const saysLeft = ({ account, extra }: CheckIn): string => `The ${whole(extra)} stays in ${account.name}.`
 
-/** Plans the move once. The person makes it at the bank: nothing here moves money. */
-export const moveExtra = (h: Household, { account, extra, today }: CheckIn, to: Account, { id }: Fresh): Result.Result<Dealt, NotDealt> => {
+/** Plans the move once, and tells which item it is. The person makes it at the bank: nothing here moves money. */
+export const moveExtra = (h: Household, { account, extra, today }: CheckIn, to: Account, { id }: Fresh): Result.Result<Dealt & { readonly planned: ScheduledItemId }, NotDealt> => {
   const on = moveDay(today, account.known.day, to.known.day)
   const item: ScheduledItem = {
     id: id() as ScheduledItemId, name: `Extra to ${to.name}`, detail: "", note: "", flow: { kind: "transfer", from: account.id, to: to.id }, amount: { kind: "fixed", amount: extra },
     schedule: { recurrence: { kind: "once", on }, shift: "keep", calendar: "bank", start: on, end: { kind: "never" } }, matchText: [], isEstimate: false, isActive: true
   }
   const command: HouseholdCommand = { domain: "scheduling", command: { kind: "addItem", item } }, says = `Planned: ${whole(extra)} to ${to.name} ${on === today ? "today" : `on ${Days.shortDate(on)}`}. Make the same transfer at your bank.`
-  return Result.match(change(h, command), { onFailure: ({ message }) => refuse(message), onSuccess: () => Result.succeed({ command, says }) })
+  return Result.match(change(h, command), { onFailure: ({ message }) => refuse(message), onSuccess: () => Result.succeed({ command, says, planned: item.id }) })
+}
+/** Whether going back from one household to the other took the planned move with it, so the question is open again. */
+export const isMoveUndone = (planned: ScheduledItemId, from: Household, to: Household): boolean => {
+  const has = (h: Household) => h.scheduling.items.some((i) => i.id === planned)
+  return has(from) && !has(to)
 }
