@@ -1,4 +1,4 @@
-import { expect, type FileChooser, type Page, test } from "@playwright/test"
+import { expect, type FileChooser, type Page, test } from "./support/test.ts"
 
 const file = (name: string, text: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from(text) })
 const pick = async (page: Page, open: () => Promise<void>, files: Parameters<FileChooser["setFiles"]>[0]) => {
