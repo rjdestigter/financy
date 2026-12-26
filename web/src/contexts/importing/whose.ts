@@ -126,6 +126,12 @@ const lastFour = (name: string): string | undefined => {
   return (runs.find((r) => r.length >= 4) ?? runs.toSorted((a, b) => b.length - a.length)[0])?.slice(-4)
 }
 
+/** Whether two names can be of one account: not when each has all of its number, and they differ. */
+export const couldBeSameNumber = (a: string, b: string): boolean => {
+  const [x, y] = [a, b].map((name) => (name.replace(/(\d)[ -](?=\d)/g, "$1").match(/\d+/g) ?? []).toSorted((s, t) => t.length - s.length)[0] ?? "") as [string, string]
+  return x === y || x.length < 9 || y.length < 9
+}
+
 /** The accounts these rows are for that none here answers to, in the order the file has them. */
 export const unknownAccounts = (rows: ReadonlyArray<FileRow>, accounts: ReadonlyArray<KeyedAccount>, today: Day): ReadonlyArray<UnknownAccount> => {
   const owners = ownersAmong(accounts)(rows), names = new Set(rows.map((r) => r.accountText))

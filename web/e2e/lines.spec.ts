@@ -39,7 +39,12 @@ test("UA-79: a payment is split into lines, never into more than it is", async (
   await sheet.getByRole("button", { name: "Add the rest as a line" }).click()
   await expect(line(2).getByLabel("Amount")).toHaveValue("25.00")
   await expect(line(2).getByLabel("Description")).toBeFocused()
+  await line(2).getByRole("button", { name: "Remove line 2" }).click()
+  // One that's named and waits for its amount takes the rest.
+  await sheet.getByRole("button", { name: "Add a line" }).click()
   await page.keyboard.type("Lamp")
+  await sheet.getByRole("button", { name: "Add the rest as a line" }).click()
+  await expect(line(2).getByLabel("Amount")).toHaveValue("25.00")
   await expect(says).toHaveText("The lines add up to the full $80.00. Lines set to As above are filed under Home.")
   await record.click()
   await expect(sheet).toHaveCount(0)
