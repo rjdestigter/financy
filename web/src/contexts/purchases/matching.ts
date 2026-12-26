@@ -75,10 +75,10 @@ const noteBegins = `Receipt from `
 /** The note it leaves on a payment that has none. */
 export const noteOf = (r: Receipt): string => `${noteBegins}${r.store}`
 
-/** Its lines came from a receipt that was removed since, so another can take their place. Older ones are known by their note. */
+/** Its lines came from a receipt that was removed since, so another can take their place. Older ones are known by their note. A bill's are its own. */
 const isFreed = (row: RegisterRow, receipts: ReadonlyArray<StoredReceipt>): boolean =>
-  row.posting.receipt !== undefined ? !receipts.some((s) => s.id === row.posting.receipt)
-    : row.memo.startsWith(noteBegins) && !row.parts.some((p) => p.line?.billLine !== undefined)
+  !row.parts.some((p) => p.line?.billLine !== undefined) &&
+  (row.posting.receipt !== undefined ? !receipts.some((s) => s.id === row.posting.receipt) : row.memo.startsWith(noteBegins))
 
 const taken = ({ receipts }: Known): ReadonlySet<RowId> => new Set(receipts.flatMap((s) => (s.transactionID === undefined ? [] : [s.transactionID])))
 
@@ -160,7 +160,8 @@ export const receiptsFitting = (rows: ReadonlyArray<RegisterRow>, known: Known):
 /** Why it can't find a payment by itself, when what it was paid with is why. */
 export const whyWaiting = (r: Receipt, payers: ReadonlyArray<Payer>): string | undefined => {
   const card = paidWith(r, payers)
-  return card.kind === "unknownCard" ? `No account has a card ending ${card.ending}, so it can't be matched until one does.`
+  return !addsUp(r) ? "Its lines and taxes don't add up to its total, so it can't be matched. Add it again once they do."
+    : card.kind === "unknownCard" ? `No account has a card ending ${card.ending}, so it can't be matched until one does.`
     : card.kind === "cash" ? "It was paid in cash, so no statement will have it."
     : card.kind === "accounts" && card.ids.size === 0 ? "It was paid by debit, and there's no chequing or savings account to match it in." : undefined
 }
@@ -171,10 +172,12 @@ export const copyOf = (r: Receipt, receipts: ReadonlyArray<StoredReceipt>): Stor
   return same.find((s) => r.time !== undefined && s.receipt.time === r.time) ?? same[0]
 }
 
-/** The same receipt read again: the same store, day and total, and time where both have one, else the same printed lines. */
+/** The same receipt read again: the same store, day and total, and time where both have one, else the same printed lines on no other card. */
 export const isSameReceipt = (a: Receipt, b: Receipt): boolean => {
   if (nameKey(a.store) !== nameKey(b.store) || a.date !== b.date || totalOf(a) !== totalOf(b)) return false
   if (a.time !== undefined && b.time !== undefined) return a.time === b.time
+  const [one, other] = [endingOf(a), endingOf(b)]
+  if (one !== undefined && other !== undefined && one !== other) return false
   const printed = (r: Receipt) => r.lines.map((l) => nameKey(l.text)).toSorted().join("\n")
   return printed(a) === printed(b)
 }

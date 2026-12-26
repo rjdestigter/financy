@@ -1,5 +1,5 @@
 import { type CatalogueItemId, type CategoryId, type Cents, Money, nameKey } from "../../shared-kernel/index.ts"
-import { alsoWritten, type Catalogue, type CatalogueItem, itemCalled, notWritten, withItem } from "./catalogue.ts"
+import { aheadOf, alsoWritten, type Catalogue, type CatalogueItem, itemCalled, notWritten, withItem } from "./catalogue.ts"
 import { inCents, type Receipt, totalOf } from "./receipt-file.ts"
 
 /* What a receipt's lines are: each with its item, and where it goes. */
@@ -61,14 +61,16 @@ export const boughtLines = (before: Catalogue, receipt: Receipt, { categoryCalle
       }
       if (!buys || given === undefined || nameKey(given) === "" || nameKey(found.name) === nameKey(given)) return [alsoWritten(catalogue, found.id, l.text), found.id]
       const other = itemCalled(catalogue, given)
-      if (other && other.id !== found.id) return [alsoWritten(notWritten(catalogue, found.id, l.text), other.id, l.text), other.id]
+      // What's printed can be the name of the one that was found, which keeps it: from now on the text means the other.
+      const now = (so: Catalogue, id: CatalogueItemId): readonly [Catalogue, CatalogueItemId] => [nameKey(found.name) === nameKey(l.text) ? aheadOf(so, id, found.id) : so, id]
+      if (other && other.id !== found.id) return now(alsoWritten(notWritten(catalogue, found.id, l.text), other.id, l.text), other.id)
       // This receipt's own lines count too: two printed alike and called something else aren't one thing.
       const used = uses(found.id) + lines.filter((x) => x.item === found.id).length
       if (naming === "rename" || (naming === "auto" && used === 0)) {
         return [alsoWritten(withItem(catalogue, found.id, (i) => ({ ...i, name: given, aliases: i.aliases.filter((a) => nameKey(a) !== nameKey(given)) })), found.id, l.text), found.id]
       }
       const one = made(found)
-      return [[...notWritten(notWritten(catalogue, found.id, l.text), found.id, given), one], one.id]
+      return now([...notWritten(notWritten(catalogue, found.id, l.text), found.id, given), one], one.id)
     })()
     const its = next.find((i) => i.id === item)
     return {
