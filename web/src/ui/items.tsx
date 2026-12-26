@@ -1,10 +1,11 @@
+import { Result } from "effect"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Button, Form, Input, Menu, MenuItem, MenuTrigger, Popover, SearchField, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import {
-  addItem, countItemIn, deleteItem, dontWriteItemAs, fileItem, type ItemCategory, type ItemOrder, type ItemPeriod, type ItemRow, type ItemsHere, itemsHere, mergeItems, priceWords, quantityWords, renameItem, writeItemAs
+  addItem, countItemIn, deleteItem, dontWriteItemAs, fileItem, type ItemPeriod, type ItemRow, type ItemsHere, itemsHere, mergeItems, priceWords, quantityWords, renameItem, writeItemAs
 } from "../application/items.ts"
 import type { Household } from "../contexts/household/index.ts"
-import type { CatalogueItem } from "../contexts/purchases/index.ts"
+import type { CatalogueItem, ItemCategory, ItemOrder } from "../contexts/purchases/index.ts"
 import { type CatalogueItemId, type CategoryId, type Day, Days, type RowId } from "../shared-kernel/index.ts"
 import { dotColour } from "./category-colour.ts"
 import { categoryOptions, nowhere } from "./category-options.ts"
@@ -118,8 +119,9 @@ const Details = ({ household, onEdit, onGone, onMerged, row: { history, item }, 
       <PickItem
         title="Merge into…" label={`Merge ${item.name} into`} items={(household.purchases.catalogue ?? []).filter((i) => i.id !== item.id)}
         onPick={(into) => {
-          dealNow(session, mergeItems(household, item.id, into.id))
-          onMerged(into.id)
+          const merged = mergeItems(household, item.id, into.id)
+          dealNow(session, merged)
+          if (Result.isSuccess(merged)) onMerged(into.id)
         }}
       />
       <Button
@@ -221,14 +223,16 @@ export const ItemsScreen = ({ household, onEdit, session, today }: Shared & { re
     if (!goTo) return
     const row = document.getElementById(`item-${goTo.item}`), field = goTo.isNew ? row?.parentElement?.querySelector("input") : undefined
     // A menu that closes gives the focus back first.
-    if (field) field.select()
-    else whenFocusIsLost(() => row)
+    if (field) {
+      field.focus()
+      field.select()
+    } else whenFocusIsLost(() => row)
     row?.scrollIntoView({ block: "nearest" })
     setGoTo(undefined)
   }, [goTo])
   const add = (name: string, category: CategoryId | undefined) => {
-    const { dealt, item } = addItem(household, name, category, fresh())
-    if (dealt) session.send({ type: "change", command: dealt.command, says: dealt.says })
+    const { doing, item } = addItem(household, name, category, fresh())
+    if (doing) dealNow(session, doing)
     return item
   }
   const step = (by: -1 | 1) => setPeriod({ ...period, back: period.back - by })

@@ -9,7 +9,7 @@ import { Investments } from "../investments/index.ts"
 import { handle, Ledger, type LedgerCommand, type LedgerRefusal, RateScenario, settledBy, settledCount } from "../ledger/index.ts"
 import { Mortgage } from "../mortgage/index.ts"
 import { Payroll } from "../payroll/index.ts"
-import { handlePurchases, Purchases, type PurchasesCommand } from "../purchases/index.ts"
+import { type CatalogueRefusal, handlePurchases, Purchases, type PurchasesCommand } from "../purchases/index.ts"
 import { RetirementPlan } from "../retirement/index.ts"
 import {
   changeDates, handleScheduling, Scheduling, type SchedulingCommand, type SchedulingFacts, type SchedulingRefusal
@@ -64,7 +64,7 @@ export type HouseholdCommand =
   /** All of them in order, or none. */
   | { readonly domain: "together"; readonly commands: ReadonlyArray<HouseholdCommand> }
 
-export type HouseholdRefusal = LedgerRefusal | SchedulingRefusal
+export type HouseholdRefusal = LedgerRefusal | SchedulingRefusal | CatalogueRefusal
 
 /** The mortgage keeps what's owed as of a day to work its payments out from, so a new balance for its account is its too. */
 const mortgageAfter = (mortgage: Mortgage, c: LedgerCommand): Mortgage =>
@@ -111,13 +111,19 @@ const changeScheduling = (h: Household, c: SchedulingCommand): Result.Result<Hou
   Result.flatMap(handleScheduling(h.scheduling, c, schedulingFacts(h)), (scheduling) =>
     Result.map(ledgerAfter(h, c), (ledger): Household => ({ ...h, scheduling, ledger })))
 
+/** The lines of something that's merged into another, or removed, keep up with it. */
+const changePurchases = (h: Household, c: PurchasesCommand): Result.Result<Household, HouseholdRefusal> =>
+  Result.flatMap(handlePurchases(h.purchases, c), (purchases): Result.Result<Household, HouseholdRefusal> =>
+    c.kind !== "mergeItem" && c.kind !== "removeItem" ? Result.succeed({ ...h, purchases })
+      : Result.map(handle(h.ledger, { kind: "relinkLines", from: c.item, to: c.kind === "mergeItem" ? c.into : undefined }), (ledger) => ({ ...h, purchases, ledger })))
+
 export const change = (h: Household, c: HouseholdCommand): Result.Result<Household, HouseholdRefusal> =>
   Match.value(c).pipe(
     Match.discriminatorsExhaustive("domain")({
       ledger: ({ command }): Result.Result<Household, HouseholdRefusal> => changeLedger(h, command),
       scheduling: ({ command }) => changeScheduling(h, command),
       importing: ({ command }) => Result.succeed({ ...h, importing: handleImporting(h.importing, command) }),
-      purchases: ({ command }) => Result.succeed({ ...h, purchases: handlePurchases(h.purchases, command) }),
+      purchases: ({ command }) => changePurchases(h, command),
       together: ({ commands }) =>
         commands.reduce<Result.Result<Household, HouseholdRefusal>>((so, one) => Result.flatMap(so, (now) => change(now, one)), Result.succeed(h))
     })

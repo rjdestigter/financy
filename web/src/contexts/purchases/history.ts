@@ -42,7 +42,8 @@ interface LineBought extends Purchase {
   readonly filed: CategoryId | undefined
 }
 
-const linesIn = remembered((ledger: Ledger): ReadonlyArray<LineBought> => register(ledger).flatMap((r) => r.parts.flatMap(({ amount, category, line }) => (line ? [{
+/** What's moved between the household's own accounts buys nothing. */
+const linesIn = remembered((ledger: Ledger): ReadonlyArray<LineBought> => register(ledger).filter((r) => !r.isMove).flatMap((r) => r.parts.flatMap(({ amount, category, line }) => (line ? [{
   line: line.id, row: r.row, day: r.day, payee: r.payee, name: line.name, cost: Money.negate(amount), quantity: line.quantity, unit: line.unit,
   item: line.item, isBill: line.billLine !== undefined, category: line.followsPayment ? undefined : category, filed: category ?? r.category
 }] : []))))

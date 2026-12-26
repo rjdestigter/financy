@@ -164,19 +164,27 @@ describe("the list", () => {
     expect(why({ search: "pizza", category: groceries })).toEqual(["Nothing under Food › Groceries matches “pizza”", "Clear the search and category"])
     expect(why({ category: takeout })).toEqual(["Nothing is under Food › Takeout", "Show all categories"])
     expect(why({ category: takeout, order: "mostSpent" })).toEqual(["Nothing you bought in December 2026 so far is under Food › Takeout", "Show all categories"])
-    expect(why({ category: groceries, order: "mostSpent", period: { kind: "year", back: 3 } })).toEqual(["None of your items were bought in 2023", "Show all categories"])
+    expect(why({ category: groceries, order: "mostSpent", period: { kind: "year", back: 3 } })).toEqual(["None of your items were bought in 2023", undefined])
     expect(here(home())).toMatchObject({ isEmpty: true, says: "Items are added from receipts, or by you", clears: undefined })
   })
 })
 
 describe("changing the catalogue", () => {
   it("adding one links the lines called that, and what's there already isn't added twice", () => {
-    const h = pay(home(), "2026-12-02", [[4, { name: "RYE LOAF" }], [2, { name: "Usage", bill: true }]]), { dealt, item } = addItem(h, " Rye loaf ", groceries, fresh)
-    const now = done(h, dealt!.command)
+    const h = pay(home(), "2026-12-02", [[4, { name: "RYE LOAF" }], [2, { name: "Usage", bill: true }]]), { doing, item } = addItem(h, " Rye loaf ", groceries, fresh)
+    const now = does(h, doing!)
     expect(lines(now).map((l) => l?.item)).toEqual([item, undefined])
     expect(find(now, "Rye loaf").detail).toBe("Food › Groceries · Bought 1×, last Dec 2, 2026 at Corner store")
-    expect(addItem(now, "rye-loaf", undefined, fresh)).toEqual({ item, dealt: undefined })
-    expect(addItem(now, " ", undefined, fresh).dealt?.says).toBe("Added New item to the catalogue.")
+    expect(addItem(now, "rye-loaf", undefined, fresh)).toEqual({ item, doing: undefined })
+    expect(Result.getOrThrow(addItem(now, " ", undefined, fresh).doing!).says).toBe("Added New item to the catalogue.")
+  })
+  it("what's on a move between accounts buys nothing", () => {
+    const h = home(), now = done(h, { domain: "ledger", command: { kind: "recordEntry", adjustments: [id() as EntryId], entry: {
+      kind: "recorded", id: id() as EntryId, day: d("2026-12-02"), payee: "To savings", memo: "", isMove: true, postings: [
+        { to: "account", account: visa.id, amount: $(-5), row: id() as RowId }, { to: "transit", amount: $(5), line: { id: id() as LineId, name: "Gift card" } }
+      ]
+    } } })
+    expect([unknownLines(now.ledger), here(now, { order: "mostSpent" }).notInCatalogue]).toEqual([[], undefined])
   })
   it("another way it's written links the lines that say so, and keeps them when it's taken away", () => {
     const bread = thing("Rye bread"), h = pay(home([bread]), "2026-12-02", [[4, { name: "RYE LOAF" }]]), now = does(h, writeItemAs(h, bread.id, "rye loaf"))
