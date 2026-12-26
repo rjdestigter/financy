@@ -209,7 +209,9 @@ export const recordReceipt = (h: Household, id: ReceiptId, account: AccountId, t
   const typed: TypedIn = { kind: total < 0 ? "moneyIn" : "spending", account, amount: Money.cents(Math.abs(total)), day: receipt.date, payee: receipt.store, memo: noteOf(receipt) }
   const wrong = problemWith(h.ledger, typed, today)
   if (wrong) return refuse(wrong.message)
-  const entry = entryTyped(h.ledger, typed, { entry: fresh.id() as EntryId, left: row, arrived: fresh.id() as RowId, recordedAt: fresh.now })
+  const plain = entryTyped(h.ledger, typed, { entry: fresh.id() as EntryId, left: row, arrived: fresh.id() as RowId, recordedAt: fresh.now })
+  // Nobody has looked at it yet, so it's in To review unless its lines say where all of it goes.
+  const entry = { ...plain, postings: plain.postings.map((p) => (p.to === "account" ? { ...p, needsReview: true as const } : p)) }
   const recorded = then(start(h), ledger({ kind: "recordEntry", entry, adjustments: [fresh.id() as EntryId] }))
   return Result.succeed({ command: together(link(read(recorded, s, row, fresh)).commands), says: `Recorded the ${receipt.store} receipt ${total < 0 ? "into" : "from"} ${there.name}.` })
 }
