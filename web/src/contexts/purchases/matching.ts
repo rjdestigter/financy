@@ -88,7 +88,7 @@ const taken = ({ receipts }: Known): ReadonlySet<RowId> => new Set(receipts.flat
  */
 export const paymentWith = (s: StoredReceipt, { receipts, rows }: Known): RegisterRow | undefined => {
   const row = rows.find((r) => r.row === s.transactionID) ??
-    (s.transactionID === undefined ? undefined : rows.find((r) => r.posting.receipt === s.id && !receipts.some((o) => o.transactionID === r.row)))
+    (s.transactionID === undefined ? undefined : rows.find((r) => !r.isMove && r.posting.receipt === s.id && !receipts.some((o) => o.transactionID === r.row)))
   return row?.isMove === true ? undefined : row
 }
 
@@ -132,15 +132,19 @@ export const waitingReceipts = (known: Known): ReadonlyArray<StoredReceipt> => {
   return known.receipts.filter((s) => s.transactionID === undefined || (!here.has(s.transactionID) && paymentWith(s, known) === undefined)).toSorted((a, b) => a.added - b.added)
 }
 
-/** Which receipt splits each of these rows, so two never share one: the likeliest pairs first, then by the order of the rows. */
-export const receiptsFor = (rows: ReadonlyArray<RegisterRow>, known: Known): ReadonlyMap<RowId, StoredReceipt> => {
+/** The waiting receipts with the rows among these that they fit: the likeliest pairs first, then by the order of the rows. */
+const pairsAmong = (rows: ReadonlyArray<RegisterRow>, known: Known): ReadonlyArray<{ readonly row: RegisterRow; readonly s: StoredReceipt }> => {
   const at = new Map(rows.map((r, i) => [r.row, i]))
-  const pairs = waitingReceipts(known).flatMap((s) => fitting(s.receipt, known).flatMap((row) => {
+  return waitingReceipts(known).flatMap((s) => fitting(s.receipt, known).flatMap((row) => {
     const place = at.get(row.row)
     return place === undefined ? [] : [{ row, s, place, rank: rankOf(s.receipt, row, known.payers) }]
   })).toSorted((a, b) => compare(a.rank, b.rank) || a.place - b.place || a.s.added - b.s.added)
+}
+
+/** Which receipt splits each of these rows, so two never share one. */
+export const receiptsFor = (rows: ReadonlyArray<RegisterRow>, known: Known): ReadonlyMap<RowId, StoredReceipt> => {
   const used = new Set<string>(), found = new Map<RowId, StoredReceipt>()
-  for (const { row, s } of pairs) {
+  for (const { row, s } of pairsAmong(rows, known)) {
     if (found.has(row.row) || used.has(s.id)) continue
     used.add(s.id)
     found.set(row.row, s)
@@ -149,10 +153,9 @@ export const receiptsFor = (rows: ReadonlyArray<RegisterRow>, known: Known): Rea
 }
 
 /** The receipt each of these could be split with. One can fit several. */
-export const receiptsFitting = (rows: ReadonlyArray<RegisterRow>, known: Known): ReadonlyMap<RowId, StoredReceipt> => {
-  const waiting = waitingReceipts(known)
-  return waiting.length === 0 ? new Map() : new Map(rows.flatMap((r) => [...receiptsFor([r], known)]))
-}
+export const receiptsFitting = (rows: ReadonlyArray<RegisterRow>, known: Known): ReadonlyMap<RowId, StoredReceipt> =>
+  // The likeliest is set last, so it's the one that stays.
+  new Map(pairsAmong(rows, known).toReversed().map(({ row, s }) => [row.row, s]))
 
 /** Why it can't find a payment by itself, when what it was paid with is why. */
 export const whyWaiting = (r: Receipt, payers: ReadonlyArray<Payer>): string | undefined => {
