@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import type { Dealt, NotDealt } from "../src/application/dealing.ts"
 import { importFiles } from "../src/application/import-file.ts"
 import { addReceipt, receiptsAfter, receiptsHere, receiptsOffered, recordReceipt, removeReceipt, splitWithReceipts } from "../src/application/receipts.ts"
-import { reviewList } from "../src/application/review.ts"
+import { reviewList, reviewRows } from "../src/application/review.ts"
 import { changeTransaction, deleteTransaction, openTransaction, recordTransaction } from "../src/application/transactions.ts"
 import { change, type Household, type HouseholdCommand } from "../src/contexts/household/index.ts"
 import { cardEndings } from "../src/contexts/importing/index.ts"
@@ -282,6 +282,19 @@ describe("waiting", () => {
     // Read again, one that was recorded for cash stays where it is.
     expect(matchedTo(add(paid.h, { ...grocer(), payment: { method: "Cash" } }).h)).toEqual([0])
   })
+  it("follows its payment past one that became a transfer before", () => {
+    const wants = add(home(), { ...grocer(), payment: { method: "Cash" } }).h, id = wants.purchases.receipts![0]!.id
+    const first = does(wants, recordReceipt(wants, id, visa.id, today, fresh)).h, was = openTransaction(first, last(first).row)!, { category: _, lines: __, ...typed } = was.typed
+    const transfer = does(first, changeTransaction(first, was, { ...typed, kind: "transfer", to: mastercard.id }, today, fresh)).h, transferred = new Set(rows(transfer).map((r) => r.row))
+    const second = does(transfer, recordReceipt(transfer, id, visa.id, today, fresh)).h, paid = openTransaction(second, rows(second).find((r) => !transferred.has(r.row))!.row)!
+    const moved = follow(does(second, changeTransaction(second, paid, { ...paid.typed, account: mastercard.id }, today, fresh)).h).h
+    expect(receiptsHere(moved)!.waiting).toEqual([])
+    expect(rows(moved).find((r) => r.row === moved.purchases.receipts![0]!.transactionID)).toMatchObject({ isMove: false, account: mastercard.id })
+  })
+  it("one that's recorded with nothing to file it under is in To review", () => {
+    const h = add(home(), receipt("Corner Shop", "2026-12-10", 6, [line("THING", 6)])).h, paid = does(h, recordReceipt(h, h.purchases.receipts![0]!.id, visa.id, today, fresh)).h
+    expect(reviewList(paid).shown.map((r) => r.payee)).toEqual(["Corner Shop"])
+  })
   it("the statement's copy of one that was recorded keeps its receipt", () => {
     const h = add(home(), grocer()).h, paid = does(h, recordReceipt(h, h.purchases.receipts![0]!.id, visa.id, today, fresh)).h
     const after = done(paid, importFiles(paid, [{ name: "card.csv", text: statement }], today, fresh).command)
@@ -334,6 +347,11 @@ describe("splitting what waits to be looked at", () => {
   it("one receipt goes to one row, and the rest is still there", () => {
     const h = queue(), { h: after, says } = does(h, splitWithReceipts(h, which(h, 0, 1), fresh))
     expect([says, matchedTo(after)]).toEqual(["Split 1 purchase using its receipt. 1 has no receipt and is still here.", [0]])
+  })
+  it("one that was left without a category isn't asked about again", () => {
+    const paid = row(home(), "CORNER SHOP", -6, "2026-12-10"), left = does(paid, reviewRows(paid, new Set([last(paid).row]), { kind: "leaveAsIs" }, fresh, { learns: false })).h
+    const after = add(left, receipt("Corner Shop", "2026-12-10", 6, [line("THING", 6)])).h
+    expect([matchedTo(after), reviewList(after).left]).toEqual([[0], 0])
   })
   it("with no category on any line it's still there", () => {
     const h = queue([line("THING", 123.45)]), { h: after, says } = does(h, splitWithReceipts(h, which(h, 0), fresh))
