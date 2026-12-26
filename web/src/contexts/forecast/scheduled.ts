@@ -130,16 +130,25 @@ const itemFor = (o: ItemOccurrence, { key, ...said }: Expected, on: Pick<Forecas
 
 /**
  * What's known to have left for a transfer: the row that stands for it, or with none, what was scheduled when the
- * account's balance is from then or later. Undefined when it hasn't left, or when the row's entry has where it went.
+ * account's balance is from then or later. Undefined when it hasn't left, or when its arrival is
+ * recorded too.
  */
-const departure = (c: ScheduledContext, o: ItemOccurrence, e: Expected, sender: Account): Pick<Move, "amount" | "day"> | undefined => {
+const departure = (
+  c: ScheduledContext, o: ItemOccurrence, e: Expected, sender: Account, receiver: Account
+): Pick<Move, "amount" | "day"> | undefined => {
   if (!c.settled.isMatched(e.key, o)) {
     return !c.settled.isSkipped(e.key, o) && balanceCounts(sender, o.actual) ? { amount: Money.negate(e.amount), day: o.actual } : undefined
   }
-  const row = c.rows
-    .filter((r) => r.account === sender.id && r.amount < 0 && r.posting.settles?.item === e.key && r.posting.settles.nominal === o.nominal)
-    .toSorted((a, b) => a.day - b.day)[o.turn - 1]
-  return !row || c.rows.some((r) => r.entry === row.entry && r.row !== row.row) ? undefined : { amount: Money.negate(row.amount), day: row.day }
+  const standIn = c.rows
+    .filter((r) => r.posting.settles?.item === e.key && r.posting.settles.nominal === o.nominal)
+    .toSorted((a, b) => a.day - b.day)
+  const isWhole = (r: RegisterRow): boolean => c.rows.some((other) => other.entry === r.entry && other.row !== r.row)
+  const left = standIn.filter((r) => r.account === sender.id && r.amount < 0)
+  const row = left[o.turn - 1]
+  if (!row || isWhole(row)) return undefined
+  // An entry of its own can show it arriving: the first that left goes with the first that came.
+  const arrived = standIn.filter((r) => r.account === receiver.id && r.amount > 0 && !isWhole(r))
+  return left.filter((r) => !isWhole(r)).indexOf(row) < arrived.length ? undefined : { amount: Money.negate(row.amount), day: row.day }
 }
 
 /**
@@ -150,7 +159,7 @@ const departure = (c: ScheduledContext, o: ItemOccurrence, e: Expected, sender: 
 const arrival = (c: ScheduledContext, o: ItemOccurrence, e: Expected): Outcome | undefined => {
   const sender = c.accounts.get(e.account), receiver = e.to === undefined ? undefined : c.accounts.get(e.to)
   if (!sender || !receiver || receiver.kind === "mortgage" || e.isEstimate) return undefined
-  const left = departure(c, o, e, sender)
+  const left = departure(c, o, e, sender, receiver)
   if (!left || balanceCounts(receiver, left.day)) return undefined
   // What left is known, so it was there: only the tax a bank keeps from it doesn't arrive.
   const arrives = net(take(left.amount, sender, receiver, left.amount))

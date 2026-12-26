@@ -158,6 +158,7 @@ describe("what's scheduled", () => {
       expect(balance(f, to, "2026-12-31")).toBe(1210)
     }
     expect(at(sent, row(to, 210, "2026-12-11"))).toBe(1210)
+    expect(at(sent, row(to, 210, "2026-12-11", settling(item, "2026-12-10")))).toBe(1210)
     expect(at(row(from, -210, "2026-12-10", settling(item, "2026-12-10"), to))).toBe(1210)
   })
   it("PT-57: an extra that settles interest and leaves a little owed lowers the debt by its principal", () => {
@@ -256,6 +257,13 @@ describe("what only the day can say", () => {
     const f = forecastOf({ today, months: 6, accounts: [a, loan], items: [transfer("Car", 500, monthly(1), a, loan)] })
     expect(f.items.map((i) => [i.amount / 100, i.detail])).toEqual([[-500, ""], [-500, ""], [-200, "Final payment"]])
     expect([balance(f, loan, "2027-06-07"), balance(f, a, "2027-06-07")]).toEqual([0, 3800])
+  })
+  it("FC-23, #485: nor when what left for it is more than what's owed", () => {
+    const a = chequing(5000), loan = account("Car loan", -300, "2026-10-01", { kind: "loan" })
+    const f = forecastOf({ today, accounts: [a, loan], items: [transfer("Car", 200, days("2026-10-05", "2026-11-05", "2026-12-04"), a, loan)] })
+    expect(f.items.map((i) => i.amount / 100)).toEqual([-200, -100])
+    expect([balance(f, loan, "2026-12-31"), balance(f, a, "2026-12-31")]).toEqual([0, 5000])
+    addsUp(f, [a.id, loan.id])
   })
   it.each([["rrsp", 8000], ["rrif", 8000], ["lif", 8000], ["fhsa", 8000], ["tfsa", 10_000], [undefined, 10_000]] as const)(
     "FC-25: $10,000 out of a fund (%s) brings $%d", (registration, arrives) => {
@@ -406,6 +414,23 @@ describe("credit cards", () => {
     const f = forecastOf({ today: "2026-12-11", accounts: older })
     expect([payments(f), balance(f, card, "2026-12-11"), balance(f, chequing, "2026-12-11")]).toEqual([[], 0, 5000])
     expect(f.inBalance).toMatchObject([{ amount: $(-1798.83), day: d("2026-12-11") }])
+  })
+  it("FC-56: nor over the weekend its due date is on, once the balance had it that Friday", () => {
+    const at = (today: string) => {
+      const { accounts, card, chequing } = made("2026-12-11", -1798.83, statement(18, 12))
+      const older = accounts.map((a) => (a === card ? { ...a, known: { ...a.known, day: d("2026-12-07") } } : a))
+      const f = forecastOf({ today, through: "2026-12-31", accounts: older })
+      return [payments(f), balance(f, card, today), balance(f, chequing, today)]
+    }
+    for (const today of ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"]) expect(at(today)).toEqual([[], 0, 5000])
+  })
+  it("#485: what has left for a card comes off today's balance, not off a later charge", () => {
+    const { accounts, card, chequing } = made("2026-12-11", -210, lag(2))
+    const older = accounts.map((a) => (a === card ? { ...a, known: { ...a.known, day: d("2026-12-05") } } : a))
+    const items = [transfer("Pay Visa", 150, on("2026-12-10"), chequing, card), bill("Phone", 60, on("2026-12-21"), card)]
+    const f = forecastOf({ today: "2026-12-11", through: "2026-12-31", accounts: older, items })
+    expect(payments(f)).toEqual([["2026-12-14", 60], ["2026-12-23", 60]])
+    expect(balance(f, card, "2026-12-31")).toBe(0)
   })
   it("#502: one in a balance dated ahead of today reaches the card on its own day", () => {
     const { accounts, card, chequing } = made("2026-12-10", -800, statement(18, 14))

@@ -122,7 +122,7 @@ const slotDay = (moves: HandMoves, slot: CardPaymentSlot): Day | undefined => {
 
 const payment = (
   { card, payer }: PaidCard, day: Day, amount: Cents, detail: string,
-  { due, suffix = "" }: { readonly due?: Day | undefined; readonly suffix?: string } = {}
+  { due, isLate = false, suffix = "" }: { readonly due?: Day; readonly isLate?: boolean; readonly suffix?: string } = {}
 ): ForecastItem => ({
   id: `card|${card.id}|${toIso(day)}|${detail}|${amount}${suffix}`,
   day,
@@ -135,7 +135,7 @@ const payment = (
   source: { kind: "cardPayment", card: card.id },
   isEstimate: false,
   isTransfer: true,
-  isLate: due !== undefined
+  isLate
 })
 
 // ── Each charge a few days later ────────────────────────────────────────────────────────────────────────────────────
@@ -148,8 +148,12 @@ interface ChargePayment {
 }
 
 const payAsYouGo = (
-  paid: PaidCard, lag: number, balance: Cents, moves: ReadonlyArray<CardMove>, c: CardContext
+  paid: PaidCard, lag: number, known: Cents, all: ReadonlyArray<CardMove>, c: CardContext
 ): ReadonlyArray<ForecastItem> => {
+  // What has left another account for the card is as good as on it: it comes off today's balance, not off a later charge.
+  const hasLanded = (m: CardMove): boolean => m.amount > 0 && m.item.hasLeft === true && m.day <= c.today
+  const balance = Money.add(known, Money.sum(all.filter(hasLanded).map((m) => m.amount)))
+  const moves = all.filter((m) => !hasLanded(m))
   const hand = handMoves(paid.card, c.today)
   const dayFor = (d: Day): Day => adjusted(c.calendar, addDays(d, lag), "after", "bank")
 
@@ -197,8 +201,8 @@ const payAsYouGo = (
     }
   }, { credit: least(balance), done: [] })
 
-  const all = [...posted.done, ...today, ...ahead.done]
-  const runs = Map.groupBy(all.filter((p) => p.covers), (p) => p.covers?.key.item)
+  const payments = [...posted.done, ...today, ...ahead.done]
+  const runs = Map.groupBy(payments.filter((p) => p.covers), (p) => p.covers?.key.item)
   const placed = new Map([...runs.values()].flatMap((run) => {
     const alone = run
       .filter((p) => p.covers !== undefined && isAlone(p.covers.key))
@@ -207,7 +211,7 @@ const payAsYouGo = (
       covers ? [{ item, key: covers.key, floor: covers.on, floorIs: "charge", ceilingIs: "nextPayment" } as const] : []), hand)
     return alone.map((p, i) => [p, items[i]] as const)
   }))
-  return all.map((p) => placed.get(p) ?? p.item)
+  return payments.map((p) => placed.get(p) ?? p.item)
 }
 
 // ── Each statement in full ──────────────────────────────────────────────────────────────────────────────────────────
@@ -256,7 +260,7 @@ const statementInFull = (
   // Late once the due date itself has gone by, not when it only moved back to a business day before today.
   const isLate = days.dueAfter(last) < c.today
   const now: ReadonlyArray<Planned> = current === 0 ? [] : [{
-    item: payment(paid, currentDay, current, "Pays the current statement", { due: isLate ? paidOn(last) : undefined }),
+    item: payment(paid, currentDay, current, "Pays the current statement", { due: paidOn(last), isLate }),
     key: { kind: "statement", closing: last },
     floor: last,
     floorIs: "close",
@@ -306,7 +310,7 @@ export const paymentsOf = (
  * says it wasn't paid.
  */
 export const alreadyPaidOn = (p: ForecastItem, card: Account, payer: Account | undefined, today: Day): Day | undefined => {
-  const day = (p.slot && slotDay(handMoves(card), p.slot)) ?? (p.isLate ? p.nominal : p.day)
+  const day = (p.slot && slotDay(handMoves(card), p.slot)) ?? p.nominal
   const isCounted = day < today ? payer?.known.day === day : balanceCounts(payer, day)
   return isCounted ? day : undefined
 }

@@ -182,7 +182,7 @@ export const forecast = (input: ForecastInput): Forecast => {
 
   // Then a day at a time. The mortgage follows its own schedule.
   const followed = new Map(ledger.accounts.filter((a) => a.kind !== "mortgage").map((a) => [a.id, a]))
-  const isWaiting = (i: ForecastItem): boolean => !i.hasLeft && isSetAside(i, followed)
+  const isWaiting = (i: ForecastItem): boolean => isSetAside(i, followed)
   const growing = growingAmong([...followed.values()], scenario)
   const plan: Plan = {
     accounts: followed,

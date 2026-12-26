@@ -14,15 +14,15 @@ const jobsOf = (h: Household) => [h.payroll.main, ...(h.payroll.others ?? [])].f
 const paidByJobs = (h: Household): ReadonlySet<ScheduledItemId> =>
   new Set(jobsOf(h).flatMap((job) => (job.ruleID ? [job.ruleID] : [])))
 
-/** What each job last paid, by its scheduled item. */
+/** What each job last paid on a payday, by its scheduled item. A bonus is for no payday, so it says nothing of the next pay. */
 const lastPays = (h: Household, today: Day): ReadonlyMap<ScheduledItemId, Cents> => {
   const jobs = paidByJobs(h)
   return new Map(
     register(h.ledger)
       .toSorted((a, b) => a.day - b.day)
       .flatMap((r) => {
-        const item = r.posting.settles?.item
-        return item !== undefined && jobs.has(item) && r.amount > 0 && r.day <= today ? [[item, r.amount] as const] : []
+        const { item, nominal } = r.posting.settles ?? {}
+        return item !== undefined && nominal !== undefined && jobs.has(item) && r.amount > 0 && r.day <= today ? [[item, r.amount] as const] : []
       })
   )
 }

@@ -41,6 +41,21 @@ describe("what the window shows of an account", () => {
     expect(pays.length).toBeGreaterThan(2)
     for (const p of pays) expect([p.amount, p.item.detail]).toEqual([last.amount, "Taken to be the same as your last pay"])
   })
+  it("a bonus isn't taken for the last pay", () => {
+    const { entries } = household.ledger
+    const job = household.payroll.main!.ruleID!
+    const paid = entries.findLast((e) => e.kind === "recorded" && e.postings.some((p) => p.to === "account" && p.settles?.item === job))!
+    if (paid.kind !== "recorded") return
+    const bonus = {
+      ...paid, id: "B0" as typeof paid.id, day: today,
+      postings: paid.postings.map((p) => ({
+        ...p, amount: Money.cents(p.amount * 3), ...(p.to === "account" ? { row: "B1" as typeof p.row, settles: { item: job } } : {})
+      }))
+    }
+    const pays = view({ ...household, ledger: { ...household.ledger, entries: [...entries, bonus] } })
+      .ahead!.comingUp.filter((c) => c.item.name === "Prairie Ridge Engineering").map((c) => c.amount)
+    expect(pays).toEqual(view().ahead!.comingUp.filter((c) => c.item.name === "Prairie Ridge Engineering").map((c) => c.amount))
+  })
   it("each line ahead carries the balance at the end of its day, and says what isn't counted", () => {
     const { ahead, balance } = view()
     const moved = ahead!.comingUp.reduce((n, c) => n + c.amount, 0)

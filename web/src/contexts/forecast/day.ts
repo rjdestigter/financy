@@ -119,6 +119,15 @@ const settleTransfer = (plan: Plan, k: Known, item: ForecastItem, from: Account,
   return withItems(passed(k, taken, from, to), settled, taxItem(plan, taken, settled))
 }
 
+/** What has left another account already. A loan takes no more of it than what's owed. */
+const land = (k: Known, item: ForecastItem, to: Account): Known => {
+  const amount = Money.cents(Math.min(-item.amount, Math.max(0, -held(k, to))))
+  return amount === 0 ? k : withItems(
+    { ...k, balances: changed(k.balances, [[to.id, amount]]) },
+    { ...item, amount: Money.negate(amount) }
+  )
+}
+
 /** A bill, a card or the mortgage has to be paid in full: by another account when its own can't, all of it. */
 const settleBill = (plan: Plan, k: Known, item: ForecastItem, from: Account, to: Account | undefined): Known => {
   const wanted = Money.negate(item.amount)
@@ -139,6 +148,7 @@ const settleSetAside: Step = (plan, day, k) =>
   (plan.setAside.get(day) ?? []).reduce((so, item) => {
     const from = plan.accounts.get(item.account)
     const to = item.to === undefined ? undefined : plan.accounts.get(item.to)
+    if (item.hasLeft) return to ? land(so, item, to) : so
     if (!from) return so
     return item.isTransfer && item.source.kind === "scheduled"
       ? settleTransfer(plan, so, item, from, to)
@@ -207,7 +217,7 @@ export const runDay: Step = (plan, day, k) =>
 export const isSetAside = (item: ForecastItem, accounts: ReadonlyMap<AccountId, Account>): boolean => {
   const from = accounts.get(item.account)
   const to = item.to === undefined ? undefined : accounts.get(item.to)
-  return item.amount < 0 && from !== undefined && (stopsAtZero(from) || to?.kind === "loan")
+  return item.amount < 0 && from !== undefined && ((stopsAtZero(from) && !item.hasLeft) || to?.kind === "loan")
 }
 
 /** Who pays a bill another account can't: a chequing account first, else any cash that can go below zero. */
