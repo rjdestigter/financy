@@ -17,11 +17,12 @@ export const PayeeRule = Schema.Struct({
 export type PayeeRule = typeof PayeeRule.Type
 
 /** Banks pad their descriptions, so runs of spaces are one, and those at the ends are nothing. */
-export const plain = (text: string): string => text.trim().replace(/\s+/g, " ").toLowerCase()
+const evenlySpaced = (text: string): string => text.replace(/\s+/g, " ").toLowerCase()
+export const plain = (text: string): string => evenlySpaced(text.trim())
 
 export const ruleFits = ({ accountID, contains, whole }: PayeeRule, description: string, account: AccountId): boolean =>
   (accountID === undefined || accountID === account) &&
-  contains.some((t) => (whole ? plain(t) === plain(description) : description.toLowerCase().includes(t.toLowerCase())))
+  contains.some((t) => (whole ? plain(t) === plain(description) : evenlySpaced(description).includes(evenlySpaced(t))))
 
 /** The fewest letters a rule's words may have. Fewer would file payees nobody meant. */
 export const shortestText = 3
@@ -31,19 +32,28 @@ export const filesPayees = (r: PayeeRule): boolean => r.isTransfer || r.category
 
 /** The same words on every account, matched the same way: a second one would add nothing. */
 export const hasSameText = (r: PayeeRule, { contains, whole = false }: Pick<PayeeRule, "contains" | "whole">): boolean => {
-  const key = (t: string) => (whole ? plain(t) : t.toLowerCase()), words = new Set(contains.map(key)), its = new Set(r.contains.map(key))
+  const key = (t: string) => (whole ? plain(t) : evenlySpaced(t)), words = new Set(contains.map(key)), its = new Set(r.contains.map(key))
   return (r.whole ?? false) === whole && r.accountID === undefined && words.size === its.size && [...words].every((w) => its.has(w))
 }
 
-/** A rule for payees like this one: those with its first two words in them. Undefined when that's too little to go by. */
-export const ruleLike = (payee: string, id: PartId, to: Pick<PayeeRule, "categoryID" | "isTransfer">): PayeeRule | undefined => {
-  const text = payee.trim().split(/\s+/).slice(0, 2).join(" ").toLowerCase()
+/** A rule for payees like the one with these words: those with the first two in them. Undefined when that's too little to go by. */
+export const ruleLike = (words: string, id: PartId, to: Pick<PayeeRule, "categoryID" | "isTransfer">): PayeeRule | undefined => {
+  const text = words.trim().split(/\s+/).slice(0, 2).join(" ").toLowerCase()
   return text.length < shortestText ? undefined : { id, contains: [text], ...to }
 }
 
-/** A rule's words as they're typed: one after each comma, unless it's one whole description, which may have a comma in it. */
-export const textsTyped = (typed: string, isOneWhole: boolean): ReadonlyArray<string> =>
-  (isOneWhole ? [typed] : typed.split(",")).map((t) => t.trim()).filter((t) => t !== "")
+/** One whole description is written as it is, with any commas it has. */
+const isOneWhole = ({ contains, whole = false }: Pick<PayeeRule, "contains" | "whole">): boolean => whole && contains.length <= 1
+
+/** A rule's words to type over: a comma after each. One with a comma of its own is in quotes, or it would come back as two. */
+export const textsShown = (rule: Pick<PayeeRule, "contains" | "whole">): string =>
+  rule.contains.map((t) => (isOneWhole(rule) || !/,|^\s*"/.test(t) ? t : `"${t.replaceAll('"', '""')}"`)).join(", ")
+
+/** The words typed for a rule. */
+export const textsTyped = (typed: string, rule: Pick<PayeeRule, "contains" | "whole">): ReadonlyArray<string> => {
+  const texts = isOneWhole(rule) ? [typed] : [...typed.matchAll(/\s*"((?:[^"]|"")*)"\s*(?:,|$)|([^,]+)/g)].map(([, quoted, bare]) => quoted?.replaceAll('""', '"') ?? bare ?? "")
+  return texts.map((t) => t.trim()).filter((t) => t !== "")
+}
 
 /** What the rules make of a row. */
 export interface ByRules {
