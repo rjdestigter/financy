@@ -9,7 +9,7 @@ import { alreadyPaidOn, movesOnto, type PaidCard, paidCard, paymentsOf, statemen
 import { type Balances, growingAmong, isSetAside, type Known, type Plan, runDay, standInAmong, type WholeTransfer } from "./day.ts"
 import { growthSoFar } from "./growth.ts"
 import { type ForecastItem, inForecastOrder } from "./item.ts"
-import { balanceCounts, isRecordedLoose, type Scheduled, scheduled, type ScheduledContext, type SizeOf } from "./scheduled.ts"
+import { balanceCounts, type Scheduled, scheduled, type ScheduledContext, type SizeOf, unrecorded } from "./scheduled.ts"
 
 export interface ForecastInput {
   readonly today: Day
@@ -54,7 +54,7 @@ const withCardPayments = (
   input: ForecastInput, c: ScheduledContext, known: Scheduled, start: Balances
 ): { readonly items: ReadonlyArray<ForecastItem>; readonly inBalance: ReadonlyArray<ForecastItem>; readonly start: Balances } => {
   const { ledger, through, today } = input
-  const cards = inPaymentOrder(ledger.accounts.flatMap((a) => paidCard(a) ?? []))
+  const cards = inPaymentOrder(ledger.accounts.flatMap((a) => paidCard(a) ?? []).filter((p) => c.accounts.has(p.payer)))
   if (cards.length === 0) return { items: known.items, inBalance: known.inBalance, start }
   const later = creditsPastEnd(input, c)
   const charges = countedCharges(input, c, cards)
@@ -93,12 +93,13 @@ const countedCharges = (input: ForecastInput, c: ScheduledContext, cards: Readon
   }))
   if (closes.size === 0) return []
   const from = Days.addDays(Math.min(...closes.values()) as Day, 1)
-  return scheduled({ ...c, from, through: input.today }, {
+  const charges = scheduled({ ...c, from, through: input.today }, {
     items: input.items.filter(({ flow }) => closes.has(flow.kind === "transfer" ? flow.from : flow.account)),
     inflation: input.inflation,
     sizeOf: input.sizeOf
   }).inBalance.filter((i) =>
-    i.amount < 0 && !i.isEstimate && i.day > (closes.get(i.account) ?? Infinity) && !isRecordedLoose(c.rows, i.account, i.amount, i.day))
+    i.amount < 0 && !i.isEstimate && i.day > (closes.get(i.account) ?? Infinity))
+  return unrecorded(c.rows, charges, (i) => i)
 }
 
 /**

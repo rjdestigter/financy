@@ -36,9 +36,29 @@ export interface ScheduledContext {
 export const balanceCounts = (account: Account | undefined, day: Day): boolean =>
   account !== undefined && day <= account.known.day
 
-/** Whether a row that could be this payment is recorded without saying which it is. It's taken to be it, not counted twice. */
-export const isRecordedLoose = (rows: ReadonlyArray<RegisterRow>, account: AccountId, amount: Cents, day: Day): boolean =>
-  rows.some((r) => r.account === account && r.amount === amount && r.posting.settles === undefined && Math.abs(r.day - day) <= lateFor)
+/** What a payment does to one account on its own day. */
+export interface Move {
+  readonly account: AccountId
+  readonly amount: Cents
+  readonly day: Day
+}
+
+/**
+ * The payments that no row shows, going by rows that don't say which payment they are. A row that could be one is taken to
+ * be it, not counted twice, and is only ever one: the earliest payment takes the earliest row.
+ */
+export const unrecorded = <A>(rows: ReadonlyArray<RegisterRow>, payments: ReadonlyArray<A>, moveOf: (payment: A) => Move): ReadonlyArray<A> => {
+  const inOrder = payments.map((payment) => ({ payment, move: moveOf(payment) })).toSorted((a, b) => a.move.day - b.move.day)
+  const loose = rows.filter((r) => r.posting.settles === undefined).toSorted((a, b) => a.day - b.day)
+  const { missing } = inOrder.reduce<{ readonly left: ReadonlyArray<RegisterRow>; readonly missing: ReadonlySet<A> }>((so, { move, payment }) => {
+    const at = so.left.findIndex((r) =>
+      r.account === move.account && r.amount === move.amount && Math.abs(r.day - move.day) <= lateFor)
+    return at < 0
+      ? { ...so, missing: new Set([...so.missing, payment]) }
+      : { ...so, left: so.left.toSpliced(at, 1) }
+  }, { left: loose, missing: new Set() })
+  return payments.filter((p) => missing.has(p))
+}
 
 const firstDay = (c: ScheduledContext): Day => c.from ?? Days.addDays(c.today, -lateFor)
 
@@ -51,7 +71,12 @@ const firstArrival = (c: ScheduledContext, to: AccountId | undefined): Day => {
   return c.from === undefined && receiver ? Days.earliest(firstDay(c), Days.addDays(receiver.known.day, 1)) : firstDay(c)
 }
 
-type Outcome = { readonly to: keyof Scheduled; readonly item: ForecastItem }
+interface Outcome {
+  readonly to: keyof Scheduled
+  readonly item: ForecastItem
+  /** What the receiving account gets, for the other side of a transfer: a row there may show it already. */
+  readonly arrives?: Move
+}
 
 interface Expected {
   readonly source: Source
@@ -100,15 +125,18 @@ const itemFor = (o: ItemOccurrence, { key, ...said }: Expected, on: Pick<Forecas
 
 /**
  * The other side of a transfer that the balance of the account it left already has. It lands on its own day, or today when
- * that has gone by, unless the receiving account's balance has it too or shows it as a row.
+ * that has gone by, unless the receiving account's balance has it too. A row there that shows it is looked for once all are known.
  */
 const arrival = (c: ScheduledContext, o: ItemOccurrence, e: Expected): Outcome | undefined => {
   const receiver = e.to === undefined ? undefined : c.accounts.get(e.to)
   if (!receiver || receiver.kind === "mortgage" || e.isEstimate) return undefined
   if (!balanceCounts(c.accounts.get(e.account), o.actual) || balanceCounts(receiver, o.actual)) return undefined
   if (c.settled.isMatched(e.key, o) || c.settled.isSkipped(e.key, o)) return undefined
-  if (isRecordedLoose(c.rows, receiver.id, Money.negate(e.amount), o.actual)) return undefined
-  return { to: "items", item: itemFor(o, e, { day: Days.latest(o.actual, c.today), isLate: false, hasLeft: true }) }
+  return {
+    to: "items",
+    item: itemFor(o, e, { day: Days.latest(o.actual, c.today), isLate: false, hasLeft: true }),
+    arrives: { account: receiver.id, amount: Money.negate(e.amount), day: o.actual }
+  }
 }
 
 /** What each payment of an item comes to, when something else than the item's own amount says so. */
@@ -213,8 +241,10 @@ export const scheduled = (
     readonly sizeOf?: SizeOf | undefined
   }
 ): Scheduled => {
-  const all = [...ofItems(c, items, inflation, sizeOf), ...(mortgage ? ofMortgage(c, mortgage) : [])]
+  const found = [...ofItems(c, items, inflation, sizeOf), ...(mortgage ? ofMortgage(c, mortgage) : [])].filter((x) => x !== undefined)
+  const arrivals = found.flatMap((x) => (x.arrives ? [{ outcome: x, move: x.arrives }] : []))
+  const landing = new Set(unrecorded(c.rows, arrivals, (a) => a.move).map((a) => a.outcome))
   const kept = (to: keyof Scheduled): ReadonlyArray<ForecastItem> =>
-    all.flatMap((x) => (x?.to === to ? [x.item] : []))
+    found.flatMap((x) => (x.to === to && (!x.arrives || landing.has(x)) ? [x.item] : []))
   return { items: kept("items"), skipped: kept("skipped"), inBalance: kept("inBalance") }
 }

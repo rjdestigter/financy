@@ -138,6 +138,9 @@ describe("what's scheduled", () => {
     expect(inSavings("2026-12-11")).toEqual([1000, 1200, 2800])
     expect(inSavings("2026-12-05", { skipped: [d("2026-12-11")] })).toEqual([1000, 1200, 2800])
     expect(inSavings("2026-12-05", { entries: (to) => [row(to, 200, "2026-12-11")] })).toEqual([1200, 1400, 2800])
+    // One row is one arrival: the week before's, not both.
+    expect(inSavings("2026-12-01", { entries: (to) => [row(to, 200, "2026-12-08")] })).toEqual([1400, 1600, 2800])
+    expect(inSavings("2026-12-01", { entries: (to) => [row(to, 200, "2026-12-04"), row(to, 200, "2026-12-11")] })).toEqual([1400, 1600, 2800])
   })
   it("FC-68: skipping one changes later balances by exactly its amount", () => {
     const a = chequing(), internet = bill("Internet", 90, monthly(15), a)
@@ -225,7 +228,7 @@ describe("what only the day can say", () => {
     expect(seen(f)).toEqual(["2026-12-11 Roof -900", "2026-12-12 Move -3000"])
     expect([balance(f, a, "2026-12-12"), balance(f, lira, "2026-12-12"), balance(f, lif, "2026-12-12")]).toEqual([4100, 17_000, 3000])
   })
-  it("the smallest withdrawal that leaves an amount is found, and one that isn't enough is no more than there is", () => {
+  it("a withdrawal that leaves an amount is the smallest, give or take a cent, and one that isn't enough is no more than there is", () => {
     for (const wanted of [99, 449_999, 450_000, 450_001, 1_199_999, 1_200_001, 5_000_000].map((n) => n as Cents)) {
       const gross = grossFor(wanted)
       expect(gross - withholding(gross)).toBeGreaterThanOrEqual(wanted)
@@ -375,9 +378,17 @@ describe("credit cards", () => {
       expect(payments(forecastOf({ ...m, items: [phone], entries: [row(card, -60, "2026-12-08", settles)] })))
         .toEqual([["2026-12-24", 500], ["2027-01-22", 60]])
     }
+    // One row is one charge: of two the same, the other still goes on the next statement.
+    const again = bill("Phone", 60, days("2026-12-08", "2026-12-10"), card)
+    expect(payments(forecastOf({ ...m, items: [again], entries: [row(card, -60, "2026-12-08")] }))).toEqual([["2026-12-24", 440], ["2027-01-22", 120]])
     // One from before the close is on the closed statement, and so is a guess that didn't happen.
     expect(payments(forecastOf({ ...m, items: [bill("Phone", 60, on("2026-12-04"), card)] }))).toEqual([["2026-12-24", 560]])
     expect(payments(forecastOf({ ...m, items: [bill("Food", 60, on("2026-12-08"), card, { isEstimate: true })] }))).toEqual([["2026-12-24", 560]])
+  })
+  it("FC-55: a card paid from an account that isn't there has no payments", () => {
+    const { accounts, card } = made("2026-12-07", -300, statement(18, 12))
+    const f = forecastOf({ today: "2026-12-07", months: 2, accounts: accounts.filter((a) => a === card) })
+    expect([f.items, balance(f, card, "2027-02-01")]).toEqual([[], -300])
   })
   it("FC-57: a balance set after the due date, with the card still owing, says it wasn't paid", () => {
     const f = forecastOf(made("2026-12-12", -1798.83, statement(18, 11)))

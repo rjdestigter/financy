@@ -27,3 +27,6 @@ the golden file leaves those out. `tests/forecast.test.ts` checks each by exampl
 | | A card paid from another card is paid on through it | Only when it comes first in the list |
 | | Two extra mortgage payments of one plan on the payoff day each take their own amount | Both take the first one's |
 | | A mortgage with nothing owed is paid off | Payments go on |
+
+One is copied from the Mac though the specification says otherwise: a withdrawal that has to leave a set amount after tax
+can be a cent more than the least that would do. It would make twice as many households differ, and hide what matters.

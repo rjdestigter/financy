@@ -44,7 +44,10 @@ const brackets = [
 export const withholding = (gross: Cents): Cents =>
   Money.rounded(gross * (brackets.find((b) => gross <= b.most) ?? brackets[2]).rate)
 
-/** The withdrawal that leaves `wanted` after the tax kept from it: no more than that takes, to the cent. */
+/**
+ * The withdrawal that leaves `wanted` after the tax kept from it. Like the Mac app's, it can be a cent more than the least
+ * that does, where the tax rounds down: the bank's own rounding isn't known, and the two forecasts stay comparable.
+ */
 export const grossFor = (wanted: Cents): Cents => {
   if (wanted <= 0) return Money.zero
   for (const { most, rate } of brackets) {
