@@ -133,6 +133,7 @@ describe("what it cost", () => {
     expect(flour([5, 1], [6, 1, "bag"])).toMatchObject({ change: undefined, prices: { length: 1 }, bought: { length: 2 } })
     // How much of it there was isn't known.
     expect(flour([5, undefined], [6, 2])).toMatchObject({ change: undefined, prices: { length: 1 } })
+    expect(flour([5, 1], [6, 1], [7, undefined])).toMatchObject({ change: undefined, prices: [], bought: { length: 3 } })
     expect(flour([2, 1, "bag"], [6, 1], [3, 1, "Bags"]).change).toBeCloseTo(0.5, 9)
   })
   it("lists only lines with a name that cost money to add, the latest first", () => {
