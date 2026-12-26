@@ -230,6 +230,14 @@ describe("split into lines", () => {
     expect(readLines(odd.map(draftOf))).toEqual({ lines: odd })
     expect(readLines([{ ...draftOf(odd[0]!), amount: "4" }])).toMatchObject({ lines: [{ amount: $(4), line: { name: "Milk", quantity: 1.23456 } }] })
   })
+  it("a quantity that can't be kept is said, on a line with nothing else too", () => {
+    const typed = { ...draftOf(part(0, "")), was: undefined, amount: "" }, field = (more: object) => readLines([{ ...typed, ...more }] as never)
+    expect(field({})).toEqual({ lines: undefined })
+    expect(field({ amount: "0", quantity: "lots" })).toMatchObject({ message: "Type a number." })
+    expect(field({ quantity: "lots" })).toMatchObject({ field: expect.stringMatching(/^amount:/) })
+    expect(field({ unit: "kg" })).toMatchObject({ field: expect.stringMatching(/^amount:/) })
+    expect(field({ name: "Milk", amount: "4", quantity: "9".repeat(309) })).toMatchObject({ message: "Type a number." })
+  })
   it("a line by another name isn't the item it was", () => {
     const line = { ...part(1, "Oat milk").line, item: uid(77) as CatalogueItemId, quantity: 2 }
     expect(lineCalled(line, " oat  MILK").item).toBe(line.item)
