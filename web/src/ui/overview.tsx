@@ -1,13 +1,14 @@
 import { Button } from "react-aria-components"
 import { markAllAsDone, markAsDone } from "../application/dealing.ts"
 import type { Expected, Overview } from "../application/overview.ts"
+import { reviewList } from "../application/review.ts"
 import type { Verb } from "../contexts/forecast/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { type AccountId, type Day, Days, Money } from "../shared-kernel/index.ts"
 import { BalanceChart } from "./balance-chart.tsx"
 import { dotColour } from "./category-colour.ts"
 import { dealNow, MarkWithChanges, RowMenu } from "./dealing.tsx"
-import { Check, Warning } from "./icons.tsx"
+import { Check, Tray, Warning } from "./icons.tsx"
 import { MoneyText } from "./money.tsx"
 import { type Session, useServices } from "./services.ts"
 import { useSheet } from "./use-sheet.ts"
@@ -22,6 +23,7 @@ interface ScreenProps extends Dealing {
   readonly view: Overview
   readonly onOpenAccount: (id: AccountId) => void
   readonly onOpenDay: (day: Day) => void
+  readonly onReview: () => void
 }
 
 const whole = (c: Parameters<typeof Money.formatMoney>[0]) => Money.formatMoney(c, { decimals: false })
@@ -133,6 +135,18 @@ const ComingUp = ({ onOpenAccount, onOpenDay, view: { account, comingUp }, ...de
   </section>
 )
 
+const ToReviewCard = ({ household, onReview }: { readonly household: Household; readonly onReview: () => void }) => {
+  const { left, says } = reviewList(household)
+  if (says === undefined) return null
+  return (
+    <section className="to-review-card" aria-labelledby="to-review">
+      <Tray />
+      <div><h2 id="to-review">{left} to review</h2><p className="subtitle">{says}</p></div>
+      <Button className="button" onPress={onReview}>Review</Button>
+    </section>
+  )
+}
+
 export const OverviewScreen = (props: ScreenProps) => {
   const { household, today, view } = props
   return (
@@ -141,6 +155,7 @@ export const OverviewScreen = (props: ScreenProps) => {
       <p className="subtitle">{Days.longDate(today)}</p>
       <Headline {...props} />
       <Today {...props} />
+      <ToReviewCard household={household} onReview={props.onReview} />
       <BalanceChart household={household} account={view.account} today={today} onOpenDay={props.onOpenDay} />
       <div className="pair">
         <ComingUp {...props} />

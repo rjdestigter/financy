@@ -1,20 +1,24 @@
+import { Result } from "effect"
 import type { DateValue } from "@internationalized/date"
 import { useState } from "react"
 import { Button, Dialog, Heading, Input, Label, Modal, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import {
   beforeDeleting, changeTransaction, deleteTransaction, losesParts, openTransaction, recordTransaction, standsFor
 } from "../application/transactions.ts"
+import { teaching } from "../application/review.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { findAccount, isDebt, problemWith, problemWithLines, takesTypedIn, type Told, type TypedIn } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Day, Days, type Moment, Money, type RowId } from "../shared-kernel/index.ts"
 import { AmountField, DayField, fromDateValue, readAmount, Sheet, toDateValue } from "./amount-and-day.tsx"
 import { send } from "./dealing.tsx"
 import { categoryOptions, nowhere } from "./category-options.ts"
+import { learnsRules } from "./learns-rules.ts"
 import { showCents } from "./field-number.ts"
 import { Picker } from "./picker.tsx"
 import { Problem } from "./problem.tsx"
 import { type Session, useServices } from "./services.ts"
 import { draftOf, type LineDraft, readLines, SplitEditor } from "./split-editor.tsx"
+import { useSuggestName } from "./suggest-name.ts"
 import { useSheet } from "./use-sheet.ts"
 
 /* A transaction typed in, changed, or taken out. */
@@ -43,7 +47,7 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
   readonly was?: Told
   readonly onDelete?: () => void
 }) => {
-  const { fresh, sayWhen } = useServices()
+  const { fresh, sayWhen, preferences } = useServices(), suggest = useSuggestName()
   const accounts = household.ledger.accounts.filter((a) => takesTypedIn(a) || a.id === was?.typed.account || a.id === was?.typed.to)
   const first: TypedIn = was?.typed ?? {
     kind: "spending", account: accounts.find((a) => a.id === account)?.id ?? accounts[0]!.id, amount: Money.zero, day: today, payee: "", memo: ""
@@ -77,11 +81,13 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
   const save = () => {
     setTried(true)
     if (problem) return
-    const why = send(session, was
-      ? changeTransaction(household, was, now, today, fresh(), { unlink: unlinked })
-      : recordTransaction(household, now, today, fresh()))
-    if (why === undefined) onClose()
-    else setRefused(why)
+    const saved = was
+      ? Result.map(changeTransaction(household, was, now, today, fresh(), { unlink: unlinked }), (dealt) => teaching(household, was, dealt, fresh(), { learns: learnsRules(preferences) }))
+      : Result.map(recordTransaction(household, now, today, fresh()), (dealt) => ({ ...dealt, suggests: undefined }))
+    const why = send(session, saved)
+    if (why !== undefined) return setRefused(why)
+    if (Result.isSuccess(saved) && saved.success.suggests) suggest(saved.success.suggests)
+    onClose()
   }
 
   const other = typed.to === undefined ? undefined : findAccount(household.ledger, typed.to)

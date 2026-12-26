@@ -9,6 +9,7 @@ import {
   partsAddUp, type Posting, postingFor, type RecordedEntry, type RowPart, type Settles
 } from "./entry.ts"
 import { registerRows } from "./register.ts"
+import { type ReviewChoice, reviewed } from "./review.ts"
 
 /** The first thing that comes twice, if any. */
 const repeated = (ids: ReadonlyArray<string>): string | undefined => {
@@ -158,6 +159,10 @@ export type LedgerCommand =
     /** What the whole of it is under, where the parts don't say. */
     readonly filedUnder?: CategoryId
   }
+  /** Other words for rows. Nothing else about them changes: one that waits to be looked at still does. */
+  | { readonly kind: "renameRows"; readonly rows: ReadonlyArray<{ readonly row: RowId; readonly payee: string; readonly memo: string }> }
+  /** Takes rows off the list to review, each group as chosen. What doesn't wait is left alone. */
+  | { readonly kind: "reviewRows"; readonly rows: ReadonlyArray<RowId>; readonly choice: ReviewChoice }
   /** Entries that stood for an item's payment stand for the one due on another date now. */
   | { readonly kind: "restateSettled"; readonly item: ScheduledItemId; readonly entries: ReadonlyArray<{ readonly entry: EntryId; readonly nominal: Day }> }
   /** These items are gone: what stood for their payments stays, and stands for nothing. */
@@ -431,6 +436,23 @@ const decideRemoveRow = (ledger: Ledger, { adjustments, row }: Extract<LedgerCom
   ])
 }
 
+/** An entry's own words are its row's, unless it's in two accounts: then each side has its own where they differ. */
+const worded = (entry: RecordedEntry, posting: AccountPosting, { memo, payee }: Pick<RecordedEntry, "memo" | "payee">): { readonly entry: RecordedEntry; readonly posting: AccountPosting } => {
+  const { memo: _, payee: __, ...rest } = posting
+  if (accountPostings(entry).length === 1) return { entry: { ...entry, payee, memo }, posting: rest }
+  return { entry, posting: { ...rest, ...(payee === entry.payee ? {} : { payee }), ...(memo === entry.memo ? {} : { memo }) } }
+}
+
+const decideRenameRows = (ledger: Ledger, { rows }: Extract<LedgerCommand, { kind: "renameRows" }>): Decision => {
+  const renamed = rows.reduce<ReadonlyMap<EntryId, RecordedEntry> | undefined>((so, { row, ...words }) => {
+    const found = findRow(ledger, row)
+    if (!so || !found) return undefined
+    const before = so.get(found.entry.id) ?? found.entry, { entry, posting } = worded(before, accountPostings(before).find((p) => p.row === row)!, words)
+    return new Map([...so, [entry.id, { ...entry, postings: entry.postings.map((p) => (p.to === "account" && p.row === row ? posting : p)) }]])
+  }, new Map())
+  return renamed ? Result.succeed([...renamed.values()].map((entry): LedgerEvent => ({ kind: "entryRestated", entry }))) : notThere()
+}
+
 const decideFileRow = (ledger: Ledger, { filedUnder: under, memo, parts, payee, row }: Extract<LedgerCommand, { kind: "fileRow" }>): Decision => {
   const found = findRow(ledger, row)
   if (!found) return notThere()
@@ -444,18 +466,14 @@ const decideFileRow = (ledger: Ledger, { filedUnder: under, memo, parts, payee, 
   if (parts && [under, ...parts.map((p) => p.category)].some((c) => c !== undefined && !categories.has(c))) {
     return refuse("unknownCategory", "That category isn't there any more.")
   }
-  const { awaitingReview: _, filedUnder, memo: __, needsReview: ___, payee: ____, ...rest } = posting
-  const words = own.length === 1 ? {} : { ...(payee === entry.payee ? {} : { payee }), ...(memo === entry.memo ? {} : { memo }) }
+  const said = worded(entry, posting, { memo, payee }), { awaitingReview: _, filedUnder, needsReview, ...rest } = said.posting
   const whole = parts ? under : filedUnder
-  const mine: AccountPosting = { ...rest, ...words, ...(whole === undefined ? {} : { filedUnder: whole }) }
-  return Result.succeed([{
-    kind: "entryRestated",
-    entry: {
-      ...entry,
-      ...(own.length === 1 ? { payee, memo } : {}),
-      postings: parts ? [mine, ...parts.map(postingFor)] : entry.postings.map((p) => (p === posting ? mine : p))
-    }
-  }])
+  const mine: AccountPosting = { ...rest, ...(whole === undefined ? {} : { filedUnder: whole }) }
+  const filed = (one: AccountPosting): RecordedEntry =>
+    ({ ...said.entry, postings: parts ? [one, ...parts.map(postingFor)] : entry.postings.map((p) => (p === posting ? one : p)) })
+  // Looked at, but still without a category: it goes on waiting for one.
+  const isFiled = entry.isMove || (registerRows(filed(mine)).find((r) => r.row === row)?.parts.every((p) => p.category !== undefined) ?? true)
+  return Result.succeed([{ kind: "entryRestated", entry: filed(needsReview && !isFiled ? { ...mine, needsReview } : mine) }])
 }
 
 const isFor = (move: CardPaymentMove, key: CardPaymentKey): boolean =>
@@ -498,6 +516,10 @@ export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
       recordStatement: (c) => decideRecordStatement(ledger, c),
       removeRow: (c) => decideRemoveRow(ledger, c),
       fileRow: (c) => decideFileRow(ledger, c),
+      renameRows: (c) => decideRenameRows(ledger, c),
+      reviewRows: ({ choice, rows }) => (choice.kind === "category" && !ledger.categories.some((c) => c.id === choice.category)
+        ? refuse("unknownCategory", "That category isn't there any more.")
+        : Result.succeed(reviewed(ledger, new Set(rows), choice).map((entry): LedgerEvent => ({ kind: "entryRestated", entry })))),
       restateSettled: (c) => decideRestateSettled(ledger, c),
       freeSettled: (c) => decideFreeSettled(ledger, c),
       setKnownBalance: (c) => decideSetKnownBalance(ledger, c),

@@ -1,9 +1,9 @@
 import { Result } from "effect"
 import type { Household, HouseholdCommand } from "../contexts/household/index.ts"
 import {
-  accountPostings, entryTyped, filedAs, filingOf, findAccount, isFiledAlike, problemWith, problemWithLines, type RecordedEntry, register, tell, type Told, type TypedIn
+  accountPostings, entryTyped, filingOf, findAccount, isFiledAlike, problemWith, problemWithLines, type RecordedEntry, tell, type Told, type TypedIn
 } from "../contexts/ledger/index.ts"
-import { type CategoryId, type Day, Days, type EntryId, Money, type RowId } from "../shared-kernel/index.ts"
+import { type Day, Days, type EntryId, Money, type RowId } from "../shared-kernel/index.ts"
 import { type Dealt, type Fresh, NotDealt } from "./dealing.ts"
 
 /*
@@ -76,15 +76,6 @@ export const changeTransaction = (
     },
     says: `Saved ${next.payee}.`
   })
-}
-
-/** Files a transaction under a category, from its row. */
-export const fileUnder = (h: Household, row: RowId, category: CategoryId): Doing => {
-  const it = register(h.ledger).find((r) => r.row === row)
-  return it ? Result.succeed({
-    command: ledger({ kind: "fileRow", row, payee: it.payee, memo: it.memo, ...filedAs(it.parts, category) }),
-    says: `Filed ${it.payee || "it"} under ${h.ledger.categories.find((c) => c.id === category)?.name ?? "that category"}.`
-  }) : goneSince()
 }
 
 export const deleteTransaction = (h: Household, was: Told, fresh: Fresh): Doing => {

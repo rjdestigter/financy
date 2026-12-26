@@ -1,5 +1,5 @@
 import { type CategoryId, type Cents, type Day, Money, type RowId } from "../../shared-kernel/index.ts"
-import { type AccountPosting, accountPostings, type Posting, postingFor, type RecordedEntry, type RowPart } from "./entry.ts"
+import { type AccountPosting, accountPostings, filedAs, type Posting, postingFor, type RecordedEntry, type RowPart } from "./entry.ts"
 import { isImported, withoutOtherSide } from "./ledger.ts"
 import { type RegisterRow, registerRows } from "./register.ts"
 
@@ -19,6 +19,17 @@ export const madeUpOf = (entry: RecordedEntry, row: RowId, parts: ReadonlyArray<
   return own.length > 1
     ? { ...entry, postings: entry.postings.map((p) => (p.to === "account" && p.row === row ? { ...p, parts } : p)) }
     : { ...entry, isMove, postings: [...own, ...parts.map(isMove ? onItsWay : postingFor)] }
+}
+
+/** The entry with one of its rows filed: under a category, as a move between accounts, or as neither. Its lines stay. */
+export const refiled = (entry: RecordedEntry, row: RowId, { category, isMove }: { readonly category: CategoryId | undefined; readonly isMove: boolean }): RecordedEntry => {
+  const { filedUnder, parts } = filedAs(registerRows(entry).find((r) => r.row === row)!.parts, category)
+  const filed = madeUpOf(entry, row, parts, isMove)
+  return { ...filed, postings: filed.postings.map((p) => {
+    if (p.to !== "account" || p.row !== row) return p
+    const { filedUnder: _, ...posting } = p
+    return filedUnder === undefined ? posting : { ...posting, filedUnder }
+  }) }
 }
 
 /** The entry with what the bank says of one of its rows. The other side of a move keeps its own day and words. */

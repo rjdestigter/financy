@@ -2,7 +2,8 @@ import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { markAsDone } from "../src/application/dealing.ts"
 import { householdForecast } from "../src/application/household-forecast.ts"
-import { beforeDeleting, changeTransaction, deleteTransaction, fileUnder, losesParts, recordTransaction, standsFor } from "../src/application/transactions.ts"
+import { beforeDeleting, changeTransaction, deleteTransaction, losesParts, recordTransaction, standsFor } from "../src/application/transactions.ts"
+import { fileUnder } from "../src/application/review.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
 import { type Account, accountPostings, balanceOn, lineCalled, postingFor, type RecordedEntry, registerRows, type RowPart, tell, type TypedIn, unsound } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
@@ -178,7 +179,7 @@ describe("changing one", () => {
     const now = after(h, changeTransaction(h, opened(h), spent(a, { amount: $(1), day: d("2026-12-01"), payee: "Grocer" }), today, fresh()))
     expect(balances(now, a)).toEqual(balances(h, a))
     expect(tell(now.ledger, rowOf(now))!.typed).toMatchObject({ amount: $(84.12), day: d("2026-12-08"), payee: "Grocer", category: food })
-    expect(tell(after(h, fileUnder(h, rowOf(h), food)).ledger, rowOf(h))!.typed.category).toBe(food)
+    expect(tell(after(h, fileUnder(h, rowOf(h), food, fresh(), { learns: false })).ledger, rowOf(h))!.typed.category).toBe(food)
   })
 })
 
@@ -274,13 +275,13 @@ describe("deleting one", () => {
     for (const bank of [{ bank: { fingerprint: "x" } }, {}]) {
       const h = home([a], [], [made($(-30), bank, [milk, soap, { amount: $(-5) }])]), id = rowOf(h)
       const filed = [{ ...milk, category: food }, soap, { amount: $(-5), category: food }]
-      expect(registerRows(last(after(h, fileUnder(h, id, food))))[0]!.parts).toEqual(filed)
+      expect(registerRows(last(after(h, fileUnder(h, id, food, fresh(), { learns: false }))))[0]!.parts).toEqual(filed)
       const was = opened(h), changed = after(h, changeTransaction(h, was, { ...was.typed, category: food }, today, fresh()))
       expect(registerRows(last(changed))[0]!.parts).toEqual(filed)
     }
     // Lines that are all of it: the payment's own category stays known.
     const whole = home([a], [], [made($(-25), {}, [milk, soap])])
-    expect(opened(after(whole, fileUnder(whole, rowOf(whole), food))).typed.category).toBe(food)
+    expect(opened(after(whole, fileUnder(whole, rowOf(whole), food, fresh(), { learns: false }))).typed.category).toBe(food)
   })
   it("a transfer whose imported side stays keeps what that was for", () => {
     const a = chequing(), b = savings(), parts = [{ amount: $(-20), category: loans }, { amount: $(-10), category: food }]

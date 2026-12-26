@@ -3,8 +3,8 @@ import { madeOf, mortgageLines } from "../contexts/forecast/index.ts"
 import { type Household, paidByJobs, schedulingFacts } from "../contexts/household/index.ts"
 import { byRules, type FileRow, typedInPairs } from "../contexts/importing/index.ts"
 import {
-  type Account, accountPostings, asTheBankHas, type BankFacts, type Category, type CategoryRole, clearsWithin, filedAs, isFiled, isImported, joined, type Ledger, madeUpOf, onItsWay, otherSideOf,
-  postingFor, type RecordedEntry, register, registerRows, type RowPart, type Settles, withAmount, withTheBanksSide, withoutOtherSide
+  type Account, accountPostings, asTheBankHas, type BankFacts, type Category, type CategoryRole, clearsWithin, isFiled, isImported, joined, type Ledger, madeUpOf, onItsWay, otherSideOf,
+  postingFor, refiled, type RecordedEntry, register, registerRows, type RowPart, type Settles, withAmount, withTheBanksSide, withoutOtherSide
 } from "../contexts/ledger/index.ts"
 import { paymentOn, splitter } from "../contexts/mortgage/index.ts"
 import { amountOn, occurrences, paymentsNear, type Recognisable, recognise, recognisedFrom, recognisedThrough, scheduledAmount } from "../contexts/scheduling/index.ts"
@@ -129,9 +129,7 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
         const posting = accountPostings(entry).find((p) => p.row === stood.row)!
         const told = asTheBankHas(entry, posting, { day, payee, memo: stood.memo || note }, { bank, ...(settles ? { settles } : {}) })
         if (keeps) return { entry: told, row: stood.row }
-        const mine = registerRows(told).find((r) => r.row === stood.row)!, { filedUnder, parts } = filedAs(mine.parts, category)
-        const filed = madeUpOf(told, stood.row, parts, isMove)
-        return { entry: filedUnder === undefined ? filed : { ...filed, postings: filed.postings.map((p) => (p.to === "account" ? { ...p, filedUnder } : p)) }, row: stood.row }
+        return { entry: refiled(told, stood.row, { category, isMove }), row: stood.row }
       }
       const part: RowPart = { amount: row.amount, ...under(category) }, own = id() as RowId
       return {
