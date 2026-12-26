@@ -13,7 +13,7 @@ undone as one, and each part of it belongs to one domain.
 | **Billing** | What a bill says, which payment it's for, and what the next one is likely to be | biller, meter, reading, template, template line, bill, bill file, charge, estimate, term, renewal |
 | **Regularity** | What repeats in what's recorded and isn't scheduled yet | regular item, steady words, sure, spoken for, everyday spending |
 | **Budgeting** | What a category is meant to take | plan, placement, pot, budget book |
-| **Importing** | How a bank's file becomes entries | statement, file row, bank link, import key, layout, doubt, placement, fingerprint, payee rule, learned rule, suggested name, bank's words, import record |
+| **Importing** | How a bank's file becomes entries | statement, file row, bank link, import key, layout, doubt, placement, fingerprint, payee rule, learned rule, suggested name, bank's words, import record, cycle, late, quiet, download page |
 | **Purchases** | What was on a receipt, and which payment it is of | catalogue item, receipt |
 | **Payroll**, **Retirement**, **Investments** | Their own figures | |
 | **Assistance** | What an AI assistant may do, and has done | may read, may change, activity |
@@ -56,6 +56,8 @@ Every domain may use the shared kernel. A domain uses another only through its `
 - **Template / estimate / bill.** A template says how a biller's bills are made up. An estimate is what a payment is likely to be by it. A bill is one that
   came: its payment is what it charged, and the template is worked out from it again.
 - **Term.** What's paid once for longer than a month, such as a year's insurance. Its bill is paid when the term starts, not after the day on it.
+- **Late / quiet.** An account is late when its statements are older than they usually get (its cycle, and a bit more). A card nothing is owing or
+  scheduled on is quiet instead: an old statement can't change its forecast.
 - **Move / transfer.** A move is money that changed accounts. A transfer is a scheduled item that will make one.
 
 ## How a change is made

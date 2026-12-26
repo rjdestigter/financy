@@ -2,7 +2,7 @@ import { Result } from "effect"
 import { type AccountId, type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
 import { type AccountKind, debtKinds } from "../ledger/index.ts"
 import { type Found, type Here, lookUp } from "./already-here.ts"
-import { type BankFile, type KeptLayout, readBankFile, unnamedAccount } from "./bank-file.ts"
+import { type BankFile, isEveryRowWhole, type KeptLayout, readBankFile, unnamedAccount } from "./bank-file.ts"
 import { type CsvGuess, guessLayout, readingPositiveAs } from "./csv-guess.ts"
 import { type CsvLayout, readByLayout } from "./csv-layout.ts"
 import { empty, type FileRow, type Read, severalAccounts, unsure, whichWayIn } from "./file-row.ts"
@@ -122,7 +122,7 @@ interface ReadAs {
   readonly guess?: CsvGuess | undefined
 }
 
-const readForWhom = (text: string, { accounts, here }: Among): Read<ReadAs> => Result.gen(function*() {
+const readForWhom = (text: string, { accounts, here }: Pick<Among, "accounts" | "here">): Read<ReadAs> => Result.gen(function*() {
   const kept = accounts.flatMap(({ id, layout, name }): ReadonlyArray<KeptLayout> => (layout ? [{ account: id, name, layout }] : []))
   const fits: Array<{ readonly account: AccountHere; readonly rows: ReadonlyArray<FileRow> }> = []
   for (const account of accounts) {
@@ -229,3 +229,14 @@ export const placeFile = (file: FileToPlace, among: Among): Read<PlacedFile> => 
   const { links, made, rows } = read.guess ? keepLayout(first, read.guess.layout, file.name, among) : first
   return { format: read.format, rows, accounts: made, links }
 })
+
+/**
+ * The accounts a file's rows all go to, when each goes to one that's here by the number it gives or the layout an account
+ * keeps. Undefined for any other, and for one that has to be placed by what it's like or asked about.
+ */
+export const accountsMatched = (text: string, among: Pick<Among, "accounts" | "here">): ReadonlySet<AccountId> | undefined => {
+  const { guess, rows } = Result.getOrElse(readForWhom(text, among), (): ReadAs => ({ format: "CSV", rows: [] }))
+  if (guess || rows.length === 0 || !isEveryRowWhole(text)) return undefined
+  const owners = ownersAmong(among.accounts)(rows), of = rows.map((r) => r.account ?? (r.accountText === unnamedAccount ? undefined : owners.get(r.accountText)))
+  return of.every((id) => id !== undefined) ? new Set(of) : undefined
+}

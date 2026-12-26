@@ -2,6 +2,7 @@ import type { Result } from "effect"
 import { createContext, useContext } from "react"
 export type { Session, SessionSnapshot } from "../application/session.ts"
 import type { Fresh } from "../application/dealing.ts"
+import type { DownloadsFolder } from "../application/downloads.ts"
 import type { Household } from "../contexts/household/index.ts"
 import type { Day, EntryId, Moment } from "../shared-kernel/index.ts"
 
@@ -28,6 +29,8 @@ export interface Services {
   readonly sample: () => Promise<Household>
   /** What the person chose for this computer, kept outside the household. Only ever a convenience: it can be gone. */
   readonly preferences: { readonly read: (name: string) => string | undefined; readonly write: (name: string, text: string) => void }
+  /** Where the computer puts what a browser downloads. Only the desktop app can look there. */
+  readonly downloads?: DownloadsFolder
   /** Where the household is kept, in words for the person. */
   readonly keptIn: string
 }

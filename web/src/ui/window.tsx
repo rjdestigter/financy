@@ -33,6 +33,7 @@ import { DownloadPage, pageChoices } from "./statements.tsx"
 import { SuggestName } from "./suggest-name.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
 import { useSheet } from "./use-sheet.ts"
+import { useDownloads } from "./use-downloads.ts"
 import { useArrangement } from "./use-arrangement.ts"
 import { type Command, useCommands } from "./use-commands.ts"
 import { UpdateBalance } from "./update-balance.tsx"
@@ -129,6 +130,7 @@ export const Window = ({ household, session, state }: {
   const [looking, setLooking] = useState<{ readonly day: Day; readonly span: Span }>({ day: today, span: "day" })
   const [scheduled, setScheduled] = useState<ReadonlyArray<ScheduledItemId>>([])
   const [updating, setUpdating] = useState<AccountId>()
+  useDownloads(session, services.downloads, household.preferences.importFromDownloads === true)
   const [paging, setPaging] = useSheet<AccountId>(session)
   const [keptScreens, arrangeScreens] = useArrangement("screens", usualScreens), screenOrder = withAScreen(keptScreens)
   const [groupOrder, arrangeGroups] = useArrangement("groups", usualGroups)

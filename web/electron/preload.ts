@@ -1,13 +1,17 @@
 import { contextBridge, ipcRenderer } from "electron"
 import type { Desktop } from "../src/desktop.d.ts"
 
-/** The only door between the page and the computer: what to do with the household's own folder, the menus, and closing. */
+/** The only door between the page and the computer: what to do with the household's own folder, the bank files in Downloads, the menus, and closing. */
 const desktop: Desktop = {
   folder: {
     read: (name) => ipcRenderer.invoke("folder:read", name),
     list: () => ipcRenderer.invoke("folder:list"),
     replace: (files) => ipcRenderer.invoke("folder:replace", files),
     create: (name, text) => ipcRenderer.invoke("folder:create", name, text)
+  },
+  downloads: {
+    list: () => ipcRenderer.invoke("downloads:list"),
+    read: (name) => ipcRenderer.invoke("downloads:read", name)
   },
   menu: {
     show: (screens) => ipcRenderer.send("menu:show", screens),

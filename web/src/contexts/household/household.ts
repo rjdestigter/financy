@@ -55,6 +55,12 @@ export const Household = Schema.Struct({
 })
 export type Household = typeof Household.Type
 
+export type PreferencesCommand =
+  /** Whether bank files that match an account are taken from Downloads. */
+  { readonly kind: "setImportFromDownloads"; readonly isOn: boolean }
+
+const changePreferences = ({ importFromDownloads: _, ...others }: Preferences, { isOn }: PreferencesCommand): Preferences => ({ ...others, ...(isOn ? { importFromDownloads: true } : {}) })
+
 /** What someone can ask of a household. Each part's commands go to that part: one door for screens and assistants. */
 export type HouseholdCommand =
   | { readonly domain: "ledger"; readonly command: LedgerCommand }
@@ -62,6 +68,7 @@ export type HouseholdCommand =
   | { readonly domain: "billing"; readonly command: BillingCommand }
   | { readonly domain: "importing"; readonly command: ImportingCommand }
   | { readonly domain: "purchases"; readonly command: PurchasesCommand }
+  | { readonly domain: "preferences"; readonly command: PreferencesCommand }
   /** All of them in order, or none. */
   | { readonly domain: "together"; readonly commands: ReadonlyArray<HouseholdCommand> }
 
@@ -139,6 +146,7 @@ export const change = (h: Household, c: HouseholdCommand): Result.Result<Househo
       billing: ({ command }) => changeBilling(h, command),
       importing: ({ command }) => Result.succeed({ ...h, importing: handleImporting(h.importing, command) }),
       purchases: ({ command }) => changePurchases(h, command),
+      preferences: ({ command }) => Result.succeed({ ...h, preferences: changePreferences(h.preferences, command) }),
       together: ({ commands }) =>
         commands.reduce<Result.Result<Household, HouseholdRefusal>>((so, one) => Result.flatMap(so, (now) => change(now, one)), Result.succeed(h))
     })

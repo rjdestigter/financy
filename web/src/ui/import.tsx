@@ -1,6 +1,7 @@
 import { useRef, useState } from "react"
 import { Button, Input, Label, TextField } from "react-aria-components"
 import type { AccountFreshness } from "../application/freshness.ts"
+import { setImportFromDownloads } from "../application/downloads.ts"
 import { calledInFile, couldBe, type NewAccount, proposedAccount, type Waiting } from "../application/import-file.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { type ImportRecord, kindName, type SuggestedName } from "../contexts/importing/index.ts"
@@ -8,6 +9,7 @@ import type { AccountKind } from "../contexts/ledger/index.ts"
 import { type AccountId, Days, Money, type RowId } from "../shared-kernel/index.ts"
 import { whenFocusIsLost } from "./focus.ts"
 import { Check, Tray, Warning } from "./icons.tsx"
+import { Tick } from "./in-place.tsx"
 import { Picker } from "./picker.tsx"
 import { Problem } from "./problem.tsx"
 import { ToReview } from "./review.tsx"
@@ -103,7 +105,7 @@ const Imported = ({ record: r }: { readonly record: ImportRecord }) => {
 // ── The screen ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const ImportScreen = ({ freshness, household, importing: { onChoose, onLeave, onSay, waiting }, onEdit, onLeaveSuggestion, onPage, session, suggested, today }: ScreenProps) => {
-  const choose = useRef<HTMLButtonElement>(null), { history } = household.importing
+  const { downloads } = useServices(), choose = useRef<HTMLButtonElement>(null), { history } = household.importing
   /** The one that was answered goes, and the keyboard with it. */
   const goOn = () => whenFocusIsLost(() => choose.current)
   return (
@@ -123,6 +125,14 @@ export const ImportScreen = ({ freshness, household, importing: { onChoose, onLe
             </div>
             <Button ref={choose} className="button prominent" onPress={onChoose}>Choose files…</Button>
           </div>
+          {downloads && (
+            <Tick
+              label="Import bank files from Downloads when they match an account" isOn={household.preferences.importFromDownloads === true}
+              onChange={(isOn) => session.send({ type: "change", ...setImportFromDownloads(isOn) })}
+            >
+              When a bank file you download belongs to one of your accounts, Financy adds its transactions for you. The file stays in Downloads; Financy never moves or deletes it. Your computer may ask you to let Financy read the Downloads folder.
+            </Tick>
+          )}
           {waiting.length > 0 && (
             <section aria-labelledby="whose">
               <h2 id="whose">Which account is this?</h2>

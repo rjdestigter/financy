@@ -1,5 +1,5 @@
 import { Result } from "effect"
-import { type ActorRefFrom, and, assertEvent, assign, fromPromise, setup, type SnapshotFrom, waitFor } from "xstate"
+import { type ActorRefFrom, and, assertEvent, assign, enqueueActions, fromPromise, setup, type SnapshotFrom, waitFor } from "xstate"
 import { change, type Household, type HouseholdCommand, isSafe, type Undo, undoOf } from "../contexts/household/index.ts"
 import type { FileNow } from "./household-repository.ts"
 
@@ -45,6 +45,13 @@ export type SessionEvent =
   | { readonly type: "saveNow" }
   | { readonly type: "tryAgain" }
 
+/** Told once, when a change is taken back: `from` is how it was with it, `to` without. */
+export interface Undone {
+  readonly type: "undone"
+  readonly from: Household
+  readonly to: Household
+}
+
 /** How long after the last change it's saved, so a run of typing is one save. */
 export const saveAfter = 400
 
@@ -80,6 +87,7 @@ export const sessionMachine = setup({
   types: {
     context: {} as SessionContext,
     events: {} as SessionEvent,
+    emitted: {} as Undone,
     input: {} as SessionPorts
   },
   actors: {
@@ -132,7 +140,10 @@ export const sessionMachine = setup({
     sayNotNow: assign({
       notice: { kind: "problem", text: "Financy was still opening or saving the household's file, so that wasn't done. Try it again." }
     }),
-    undo: assign(({ context }) => ({ household: context.undo?.change.before, undo: undefined }))
+    undo: enqueueActions(({ context: { household, undo }, enqueue }) => {
+      if (household && undo) enqueue.emit({ type: "undone", from: household, to: undo.change.before })
+      enqueue.assign({ household: undo?.change.before, undo: undefined })
+    })
   },
   delays: { saveAfter }
 }).createMachine({

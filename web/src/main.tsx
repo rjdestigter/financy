@@ -109,6 +109,7 @@ const services: Services = {
       }
     }
   },
+  ...(desktop ? { downloads: desktop.downloads } : {}),
   keptIn: desktop ? "in Financy's own folder on this computer" : "in this browser, on this computer"
 }
 
