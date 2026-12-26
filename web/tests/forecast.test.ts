@@ -339,6 +339,13 @@ describe("credit cards", () => {
     expect(balance(f, chequing, "2027-06-15")).toBe(4000)
     addsUp(f, [...accounts, other].map((a) => a.id))
   })
+  it("a card paid from another card is paid on through it, whichever comes first", () => {
+    const { accounts, card, today } = made("2027-05-27", 0, statement(20, 15))
+    const other = account("Mastercard", -200, today, { kind: "creditCard", paidFrom: card.id, cardHabit: lag(3) })
+    for (const order of [[...accounts, other], [other, ...accounts]]) {
+      expect(payments(forecastOf({ today, accounts: order }))).toEqual([["2027-05-31", 200], ["2027-07-15", 200]])
+    }
+  })
   it("FC-55: a card with no habit, or no account to pay it, has no payments", () => {
     const none = made("2027-05-27", -800, undefined)
     expect(paidCard(none.card)).toBeUndefined()

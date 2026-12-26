@@ -52,7 +52,7 @@ export const notCounted = (h: Household, today: Day): ReadonlyArray<string> => [
   ...(h.budget.plans.some((p) => p.monthly > 0) ? ["your budget's plan for day-to-day spending"] : []),
   ...(unpaidJobs(h, today).length > 0 ? ["pay from a job that has none recorded yet"] : []),
   ...(jobsOf(h).some((j) => j.rrspRate + j.employerRRSPRate > 0) ? ["RRSP contributions taken from your pay"] : []),
-  ...(h.billing.length > 0 ? ["what your utility bills come to, only their usual amounts"] : []),
+  ...(h.billing.length > 0 ? ["utility bills beyond their usual amounts"] : []),
   ...(h.retirement ? ["your retirement plan"] : [])
 ]
 

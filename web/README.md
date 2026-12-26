@@ -57,4 +57,5 @@ of it, Base UI and Radix, it's the only one with date fields, a calendar and dra
 
 `tests/golden` holds answers from the Swift engine for made-up schedules, every province's holidays from 2024 to 2040 and
 the sample household, so the two can be compared. Checks are named by the specification's criterion ids (DM-22). Made-up
-data only.
+data only. [tools/mac-engine](tools/mac-engine/README.md) says how
+forecasts are compared with the Mac app's, and where they differ on purpose.

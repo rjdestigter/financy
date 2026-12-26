@@ -39,12 +39,22 @@ export interface Forecast {
   readonly payoff: PayoffSchedule | undefined
 }
 
+/** A card before the card it's paid from, whose own payments then cover that too. Two that pay each other stay as they are. */
+const inPaymentOrder = (cards: ReadonlyArray<PaidCard>): ReadonlyArray<PaidCard> => {
+  const byId = new Map(cards.map((c) => [c.card.id, c]))
+  const cardsBehind = (c: PaidCard, seen: ReadonlyArray<PaidCard> = []): number => {
+    const payer = byId.get(c.payer)
+    return payer === undefined || seen.includes(payer) ? seen.length : cardsBehind(payer, [...seen, c])
+  }
+  return cards.toSorted((a, b) => cardsBehind(b) - cardsBehind(a))
+}
+
 /** Every card's payments, one card after another: a card paid from another card sees that card's payments too. */
 const withCardPayments = (
   input: ForecastInput, c: ScheduledContext, known: Scheduled, start: Balances
 ): { readonly items: ReadonlyArray<ForecastItem>; readonly inBalance: ReadonlyArray<ForecastItem>; readonly start: Balances } => {
   const { ledger, through, today } = input
-  const cards = ledger.accounts.flatMap((a) => paidCard(a) ?? [])
+  const cards = inPaymentOrder(ledger.accounts.flatMap((a) => paidCard(a) ?? []))
   if (cards.length === 0) return { items: known.items, inBalance: known.inBalance, start }
   const later = creditsPastEnd(input, c)
   const charges = countedCharges(input, c, cards)

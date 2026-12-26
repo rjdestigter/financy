@@ -48,7 +48,7 @@ describe("what the window shows of an account", () => {
     expect(ahead!.low!.balance).toBeLessThanOrEqual(ahead!.end)
     expect(ahead!.notCounted).toEqual([
       "transfers made as needed", "your budget's plan for day-to-day spending", "RRSP contributions taken from your pay",
-      "what your utility bills come to, only their usual amounts", "your retirement plan"
+      "utility bills beyond their usual amounts", "your retirement plan"
     ])
   })
   it("FC-06: what an account has today is one figure everywhere, with what's due today in it", () => {
