@@ -13,7 +13,7 @@ const today = (page: Page) => page.getByRole("region", { name: "Today" })
 test("Overview says how low chequing gets, and why", async ({ page }) => {
   await open(page, "2026-12-07")
   await expect(page.getByText("Everyday Chequing, lowest balance in the next 45 days")).toBeVisible()
-  await expect(page.getByText("above your $500 alert. It reaches that after")).toBeVisible()
+  await expect(page.getByText("That's $80 under your $500 alert. It reaches that after")).toBeVisible()
   await expect(today(page)).toContainText("Nothing due today. Next:")
   await expect(page.getByRole("img", { name: /^Balance chart\. Lowest \$[\d,]+ on / })).toBeVisible()
   await page.getByRole("radio", { name: "1 year" }).click()
