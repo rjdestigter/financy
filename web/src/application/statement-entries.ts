@@ -206,7 +206,7 @@ const joinTransfers = (h: Household, before: ReadonlyMap<EntryId, RecordedEntry>
   for (const e of [...now.values()]) {
     const own = e ? registerRows(e) : [], seen = own.find((r) => fresh.has(r.row)), other = own.find((r) => r !== seen)
     if (!e || !seen || !other || isImported(other.posting)) continue
-    const side = otherSideOf(seen, alone.filter((x) => x.r.account === other.account && isImported(x.r.posting) && !used.has(x.entry.id)))
+    const side = otherSideOf(seen, alone.filter((x) => x.r.account === other.account && isImported(x.r.posting) && !used.has(x.entry.id)), other.amount)
     if (!side) continue
     now.set(e.id, withTheBanksSide(e, other.posting, side))
     take(side.entry.id)
