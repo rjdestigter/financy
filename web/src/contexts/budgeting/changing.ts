@@ -131,10 +131,10 @@ const setPlan = (budget: Budget, { action, amount: typed, category, ids, month: 
 
 const replacePlans = (budget: Budget, { month: day, plans }: Extract<BudgetingCommand, { kind: "replacePlans" }>, facts: BudgetFacts): Budget => {
   const month = monthOf(day), key = monthKey(month)
-  /** It shares a plan above it: a start the app gave it before stays, unless this one is earlier. */
+  /** It shares a plan above it from this month on, or from when it began to if that's earlier: what's behind stays where it was. */
   const shared = (budget: Budget, category: CategoryId): Budget => {
     const plan = planOf(planFromNothing(budget, category), category), { placementSince, ...rest } = plan
-    const was = planOf(budget, category), since = was.placement === "dayToDay" ? was.placementSince : undefined
+    const was = planOf(budget, category), since = was.placement === "dayToDay" ? was.placementSince : key
     return withPlan(planFromNothing(budget, category), { ...rest, placement: "dayToDay", ...(since === undefined ? {} : { placementSince: since < key ? since : key }) })
   }
   const planFromNothing = (budget: Budget, category: CategoryId): Budget => planFrom(budget, category, Money.zero, month, facts, true)

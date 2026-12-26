@@ -1,10 +1,10 @@
 import { Result } from "effect"
 import {
   type BudgetingCommand, type BudgetMonth, type CloseTo, coverAmount, coverSources, cushionOf, firstOpenMonth, hasPlanFrom, historyBefore, isClosed, lastThreeAverage, monthKey, type MonthSpent, monthOf, nextMonth, placeOf,
-  type Pot, type PlanRow, plannedIn, planOf, potsIn, type Section, sectionName, type Suggestion, suggestionsFor, cushionFor, upToTen
+  type Pot, type PlanRow, plannedIn, planOf, potsIn, type Section, sectionIn, sectionName, type Suggestion, suggestionsFor, cushionFor, topsOf, upToTen
 } from "../../contexts/budgeting/index.ts"
 import { budgetFacts, change, type Household, type HouseholdCommand } from "../../contexts/household/index.ts"
-import { canSpendFrom, findAccount, lineage, problemWithNewCategory } from "../../contexts/ledger/index.ts"
+import { canSpendFrom, type Category, findAccount, lineage, problemWithNewCategory } from "../../contexts/ledger/index.ts"
 import type { ScheduledItem } from "../../contexts/scheduling/index.ts"
 import { type AccountId, type CategoryId, type Cents, type Day, Days, Money, type PartId } from "../../shared-kernel/index.ts"
 import { type Dealt, type Fresh, NotDealt, refuse } from "../dealing.ts"
@@ -144,8 +144,11 @@ export const addCategory = (h: Household, typed: CategoryTyped, today: Day, fres
 
 /** Day-to-day categories with a plan from a month on, those that are archived too. */
 export const dayToDayPlans = (h: Household, month: Day, today: Day): ReadonlyArray<CategoryId> => {
-  const b = budgetFor(h, today)(month), shown = new Set(b.nodes.map((n) => n.category.id))
-  return h.ledger.categories.filter((c) => (shown.has(c.id) ? b.nodes.some((n) => n.category.id === c.id && n.section === "dayToDay") : c.archived === true && planOf(h.budget, c.id).placement === "dayToDay") && hasPlanFrom(h.budget, c.id, month)).map((c) => c.id)
+  const section = new Map(budgetFor(h, today)(month).nodes.map((n) => [n.category.id, n.section])), { isIncome, isIrregular } = topsOf(h.ledger.categories)
+  // One that's archived isn't in every month, and can still have a plan for a later one.
+  const isDaily = ({ id }: Category): boolean =>
+    (section.get(id) ?? (isIncome(id) ? undefined : sectionIn(planOf(h.budget, id), { isIrregular: isIrregular(id), isSet: false, regular: Money.zero }))) === "dayToDay"
+  return h.ledger.categories.filter((c) => isDaily(c) && hasPlanFrom(h.budget, c.id, month)).map((c) => c.id)
 }
 
 export interface Clearing {

@@ -136,12 +136,29 @@ describe("planning", () => {
     expect([november, december, january].map((m) => plannedIn(built.budget, c.id, m))).toEqual([0, 15_000, 15_000])
     expect([plannedIn(built.budget, groceries.id, november), plannedIn(built.budget, groceries.id, december), rowFor(built, food).spent]).toEqual([60_000, 0, 15_000])
   })
+  it("BU-23: building one leaves what's inside a group where it was in the months behind", () => {
+    const chequing = account("Chequing", 2000, "2026-12-09"), fun = top("Fun"), classes = inside(fun, "Classes"), item = bill("Class", 45, { ...monthly(2), start: d("2026-09-01") }, chequing, { category: classes.id })
+    const h = homeWith({
+      accounts: [chequing], categories: [fun, classes], items: [item], entries: [paid(chequing, -45, "2026-11-02", classes, { item: item.id, nominal: d("2026-11-02") }), paid(chequing, -150, "2026-11-10", fun)],
+      plans: [plan(fun, 200), plan(classes, 300, { since: "2026-12", history: { "0000-00": $(50) } })]
+    })
+    const inNovember = (x: Household) => budgetFor(x, today)(november).nodes.map((n) => [n.category.name, n.section, n.planned]), was = inNovember(h)
+    const built = after(h, useBudget(h, budgetToBuild(h, today, today).suggestions.map((s) => ({ ...s, category: s.category.id })), Money.zero, today, today, fresh()))
+    expect([was, inNovember(built)]).toEqual([[["Fun", "dayToDay", 20_000], ["Classes", "fixed", 5000]], was])
+  })
   it("BU-60: clearing takes the day-to-day plans and nothing else", () => {
     const { gym, h, insurance } = smallHome({ estimate: true }), clearing = Result.getOrThrow(clearBudget(h, today, today)), now = after(h, Result.succeed(clearing.dealt)), b = budgetFor(now, today)(today)
     expect([b.planned, plannedIn(now.budget, gym.id, december), plannedIn(now.budget, insurance.id, december), outlook(now, today).dayToDay, budgetFor(now, today)(november).planned]).toEqual([0, 5000, 10_000, undefined, 110_000])
     expect(clearing.dealt.says).toBe("Cleared 3 day-to-day plans from December on. Cash flow and the Calendar go back to your $650-a-month spending estimate on Scheduled.")
     const { h: bare } = smallHome()
     expect(Result.getOrThrow(clearBudget(bare, today, today)).after).toContain("look better than they should")
+    // One that's archived, with a plan only for February.
+    const { fun, h: base } = smallHome(), february = d("2027-02-01"), archived: Household = {
+      ...base, budget: { plans: base.budget.plans.map((p) => (p.category === fun.id ? { category: fun.id, monthly: $(0), only: { "2027-02": $(100) } } : p)) },
+      ledger: { ...base.ledger, categories: base.ledger.categories.map((c) => (c.id === fun.id ? { ...c, archived: true } : c)) }
+    }
+    const inFebruary = (x: Household) => budgetFor(x, today)(february).nodes.find((n) => n.category.id === fun.id)?.planned
+    expect([inFebruary(archived), inFebruary(after(archived, Result.map(clearBudget(archived, today, today), (c) => c.dealt))) ?? 0]).toEqual([10_000, 0])
   })
   it("BU-79: a new category goes where it says, by a name that's free", () => {
     const { food, fun, h, insurance } = smallHome(), add = (name: string, parent?: Category, dollars = 0) => addCategory(h, { name, parent: parent?.id, plan: $(dollars), month: december }, today, fresh())

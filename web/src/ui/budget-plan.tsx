@@ -9,7 +9,7 @@ import {
 import { addChoices } from "../application/budget/rows.ts"
 import { effectWords } from "../application/budget/words.ts"
 import type { Dealt, NotDealt } from "../application/dealing.ts"
-import { type BudgetMonth, lastThreeAverage, type MonthSpent, nextMonth, plannedIn, planOf, type PlanRow, type Section, sectionName, typicalMonth, upToTen } from "../contexts/budgeting/index.ts"
+import { type BudgetMonth, isPlannedAlone, lastThreeAverage, type MonthSpent, nextMonth, plannedIn, planOf, type PlanRow, type Section, sectionName, typicalMonth, upToTen } from "../contexts/budgeting/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import type { Category } from "../contexts/ledger/index.ts"
 import { type CategoryId, type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
@@ -80,7 +80,7 @@ const PlanEditor = ({ b, category, close, household, session, start, title, toda
   readonly start?: Cents | undefined
 }) => {
   const { fresh } = useServices(), { act, refused } = useDoing(session, close), { month } = b, { id, name } = category
-  const now = plannedIn(household.budget, id, month), [typed, setTyped] = useState(() => showCents(start ?? now)), [onlyThisMonth, setOnly] = useState(false), [tried, setTried] = useState(false)
+  const now = plannedIn(household.budget, id, month), [typed, setTyped] = useState(() => showCents(start ?? now)), [onlyThisMonth, setOnly] = useState(() => start === undefined && isPlannedAlone(household.budget, id, month)), [tried, setTried] = useState(false)
   const past = useMemo(() => spentBefore(household, id, month, today), [household, id, month, today]), lastYear = past.find((m) => m.month === nextMonth(month, -12))
   const read = readPlan(typed), amount = "amount" in read ? read.amount : undefined, section = b.nodes.find((n) => n.category.id === id)?.section, isPot = section === "setAside"
   const plan = amount === undefined ? undefined : { category: id, amount, month, onlyThisMonth }, estimate = plan && !isPot ? estimateStillSpent(household, b, plan, today) : undefined

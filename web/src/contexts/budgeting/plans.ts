@@ -15,6 +15,9 @@ export const standingPlan = ({ history = {}, monthly, since }: CategoryPlan, key
   return history[began.findLast((k) => k <= key) ?? began[0]!] ?? monthly
 }
 
+/** Whether a month has a plan of its own, beside the one for every month. */
+export const isPlannedAlone = (budget: Budget, category: CategoryId, month: Day): boolean => planOf(budget, category).only?.[monthKey(month)] !== undefined
+
 /** What was planned for a month, before covering moved anything. */
 export const basePlan = (plan: CategoryPlan, key: string): Cents => plan.only?.[key] ?? standingPlan(plan, key)
 
