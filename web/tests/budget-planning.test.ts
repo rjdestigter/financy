@@ -52,7 +52,7 @@ describe("the forecast spends the plans", () => {
     expect(spendingLines(only, today).map((l) => l.text)).toEqual([
       "Day-to-day spending follows your budget: the $20 left of December's $20 plan, then each month's plan, from Chequing.",
       "Your plans cover $20 of your $650-a-month estimate, so the other $630 is still counted. Plan more on the Budget, or lower the estimate on Scheduled."])
-    const none = [fun, groceries, hobbies].reduce((so, c) => after(so, removeFromBudget(so, c.id, january)), h)
+    const none = [fun, groceries, hobbies].reduce((so, c) => after(so, removeFromBudget(so, c.id, january, today)), h)
     expect([spentIn(none, "2027-01"), spendingLines(none, today).at(-1)!.text]).toEqual([0, "January has no day-to-day plan yet, so it spends your estimate, as does any later month with none."])
   })
   it("BU-64: a month planned at nothing on purpose spends nothing", () => {

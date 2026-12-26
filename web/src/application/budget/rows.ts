@@ -161,6 +161,8 @@ export const addChoices = (h: Household, b: BudgetMonth, pots: ReadonlySet<Categ
 
 export interface BillOver {
   readonly item: ScheduledItemId
+  /** The fixed category it's under. */
+  readonly category: CategoryId | undefined
   readonly name: string
   readonly paid: Cents
   readonly expected: Cents
@@ -183,6 +185,6 @@ export const billsOver = (h: Household, b: BudgetMonth): ReadonlyArray<BillOver>
     const each = expectedBefore(h, item, nominal, inflationOf(h)) ?? scheduledAmount(item, nominal, inflationOf(h))
     // Two that are due on one day are held to what both were to be.
     const expected = Money.cents(each * Math.min(rows.length, Math.max(due, 1))), went = Money.negate(Money.sum(rows.map((r) => r.amount)))
-    return expected > 0 && went - expected >= leastOver ? [{ item: id, name: item.name, paid: went, expected }] : []
+    return expected > 0 && went - expected >= leastOver ? [{ item: id, category: filed.find((c) => fixed.has(c)), name: item.name, paid: went, expected }] : []
   }).toSorted((x, y) => (y.paid - y.expected) - (x.paid - x.expected) || (x.name < y.name ? -1 : 1))
 }

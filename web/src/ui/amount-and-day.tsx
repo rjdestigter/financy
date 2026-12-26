@@ -22,12 +22,13 @@ export const readAmount = (typed: string): { readonly amount: Cents } | { readon
   return amount === undefined ? { problem: "That's more than Financy can keep: a billion dollars at most." } : { amount }
 }
 
-export const AmountField = ({ hint, label, onChange, problem, value }: {
+export const AmountField = ({ autoFocus = true, hidesLabel = false, hint, label, onChange, problem, value }: {
+  readonly autoFocus?: boolean; readonly hidesLabel?: boolean
   readonly label: string; readonly value: string; readonly onChange: (typed: string) => void
   readonly problem?: string | undefined; readonly hint?: string | undefined
 }) => (
-  <TextField value={value} onChange={onChange} isInvalid={problem !== undefined} autoFocus>
-    <Label>{label}</Label>
+  <TextField value={value} onChange={onChange} isInvalid={problem !== undefined} autoFocus={autoFocus} {...(hidesLabel ? { "aria-label": label } : {})}>
+    {!hidesLabel && <Label>{label}</Label>}
     <Input className="input amount" inputMode="decimal" placeholder="0.00" onFocus={(e) => e.target.select()} />
     {hint && <Text slot="description" className="hint">{hint}</Text>}
     <FieldError className="field-error">{problem}</FieldError>

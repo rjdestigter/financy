@@ -1,10 +1,10 @@
 import { Result } from "effect"
 import {
-  type BudgetingCommand, type BudgetMonth, type CloseTo, coverAmount, coverSources, cushionOf, firstOpenMonth, hasPlanFrom, historyBefore, isClosed, lastThreeAverage, monthKey, monthOf, nextMonth,
+  type BudgetingCommand, type BudgetMonth, type CloseTo, coverAmount, coverSources, cushionOf, firstOpenMonth, hasPlanFrom, historyBefore, isClosed, lastThreeAverage, monthKey, type MonthSpent, monthOf, nextMonth, placeOf,
   type Pot, type PlanRow, plannedIn, planOf, potsIn, type Section, sectionName, type Suggestion, suggestionsFor, cushionFor, upToTen
 } from "../../contexts/budgeting/index.ts"
 import { budgetFacts, change, type Household, type HouseholdCommand } from "../../contexts/household/index.ts"
-import { canSpendFrom, findAccount, problemWithNewCategory } from "../../contexts/ledger/index.ts"
+import { canSpendFrom, findAccount, lineage, problemWithNewCategory } from "../../contexts/ledger/index.ts"
 import type { ScheduledItem } from "../../contexts/scheduling/index.ts"
 import { type AccountId, type CategoryId, type Cents, type Day, Days, Money, type PartId } from "../../shared-kernel/index.ts"
 import { type Dealt, type Fresh, NotDealt, refuse } from "../dealing.ts"
@@ -65,11 +65,26 @@ export const planAsTyped = (typed: PlanTyped): HouseholdCommand => settingPlan(t
 const goneFrom = (categories: ReadonlyArray<CategoryId>, month: Day): HouseholdCommand =>
   budgeting({ kind: "replacePlans", month, plans: categories.map((category) => ({ category, amount: Money.zero })) })
 
-export const removeFromBudget = (h: Household, category: CategoryId, month: Day): Doing =>
-  tried(h, goneFrom([category], month), `Took ${named(h, category)} out of the budget from ${Days.monthName(month)} on.`)
+const placeIn = (h: Household, category: CategoryId, month: Day, today: Day) => placeOf(budgetFor(h, today)(month), category)
+
+export const removeFromBudget = (h: Household, category: CategoryId, month: Day, today: Day): Doing => {
+  const name = named(h, category)
+  return tried(h, goneFrom([category], month), (after) => {
+    const place = placeIn(after, category, month, today), gone = `Took ${name} out of your budget from ${Days.monthName(month)} on.`
+    return place.kind === "shares" ? `${gone} It shares ${place.holder}'s plan now.`
+      : place.kind === "ownRow" ? `${gone} What covering or closing moved into it for ${Days.monthName(month)} keeps it on the list this month.`
+      : `${gone} It's under Not in your budget, and what's spent in it still counts against what's left.`
+  })
+}
 
 export const showUnder = (h: Household, category: CategoryId, section: Section | undefined): Doing =>
   tried(h, budgeting({ kind: "placeCategory", category, section }), section === undefined ? `${named(h, category)} is back where Financy puts it.` : `Moved ${named(h, category)} to ${sectionName(section)}.`)
+
+/** What was spent under a category and everything inside it, in up to a year of months before one. */
+export const spentBefore = (h: Household, category: CategoryId, month: Day, today: Day): ReadonlyArray<MonthSpent> => {
+  const up = lineage(h.ledger.categories)
+  return historyBefore(pastSpending(h), h.ledger.categories.map((c) => c.id).filter((id) => up(id).some((c) => c.id === category)), month, today)
+}
 
 /** For a category with no plan: what the last three months came to on average, as someone would plan it. */
 export const suggestedPlan = (h: Household, category: CategoryId, month: Day, today: Day): Cents =>
@@ -81,14 +96,48 @@ export const planLess = (h: Household, month: Day, cuts: ReadonlyArray<Cut>): Do
     : tried(h, planningLess(h, month, cuts), `Planned ${whole(Money.sum(cuts.map((c) => c.amount)))} less for ${Days.monthName(month)}: ${shown}${cuts.length > 3 ? " and others" : ""}.`)
 }
 
+export interface CategoryTyped {
+  readonly name: string
+  readonly parent: CategoryId | undefined
+  readonly plan: Cents
+  readonly month: Day
+}
+
+const adding = ({ month, name, parent, plan }: CategoryTyped, id: CategoryId, fresh: Pick<Fresh, "id">): HouseholdCommand => {
+  const add: HouseholdCommand = { domain: "ledger", command: { kind: "addCategory", category: { id, name, parent } } }
+  return plan === 0 ? add : { domain: "together", commands: [add, settingPlan({ category: id, amount: plan, month, onlyThisMonth: false }, fresh)] }
+}
+
+/** Why a category can't be added as it's typed. */
+export const problemWithCategory = (h: Household, { name, parent, plan }: CategoryTyped): string | undefined =>
+  problemWithNewCategory(h.ledger.categories, { name, parent }) ?? (plan < 0 ? "A plan can't be less than $0." : undefined)
+
+const startUpper = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
+
+/** Where it would go, when that isn't a day-to-day row of its own. */
+export const whereItGoes = (h: Household, { month, parent, plan }: Omit<CategoryTyped, "name">, today: Day): ((name: string) => string) | undefined => {
+  const id = "typed" as CategoryId, group = h.ledger.categories.find((c) => c.id === parent)
+  // No other can have this name, so it never says what's wrong with one.
+  const after = Result.getOrUndefined(change(h, adding({ name: "\u0000", parent, plan: Money.cents(Math.max(plan, 0)), month }, id, { id: () => "typed" })))
+  if (!after) return undefined
+  const place = placeIn(after, id, month, today)
+  if (place.kind === "ownRow") return undefined
+  return (name) => place.kind === "shares" ? `With no plan, ${name} shares ${place.holder}'s plan.`
+    : place.kind === "notInBudget" ? group ? `${group.name} has no plan of its own to share, so ${name} goes under Not in your budget until you give it a plan.` : `With no plan, ${name} goes under Not in your budget until you give it one.`
+    : place.section !== "setAside" ? `${startUpper(name)} goes under ${sectionName(place.section)}.`
+    : `${group?.kind === "top" && group.isIrregular ? `${group.name} holds irregular costs, so ${name}` : startUpper(name)} goes under Set aside${plan > 0 ? ", saved for a little each month." : ". Give it a plan there when you're ready."}`
+}
+
 /** A category with a plan of its own, when it's more than nothing. */
-export const addCategory = (h: Household, { month, name, parent, plan }: { readonly name: string; readonly parent: CategoryId | undefined; readonly plan: Cents; readonly month: Day }, today: Day, fresh: Fresh): Doing => {
-  if (plan < 0) return refuse("A plan can't be less than $0.")
-  const problem = problemWithNewCategory(h.ledger.categories, { name, parent }), id = fresh.id() as CategoryId
-  if (problem !== undefined) return refuse(problem)
-  const add: HouseholdCommand = { domain: "ledger", command: { kind: "addCategory", category: { id, name, parent } } }, follows = nowFollows(h, today)
-  return tried(h, plan === 0 ? add : { domain: "together", commands: [add, settingPlan({ category: id, amount: plan, month, onlyThisMonth: false }, fresh)] },
-    (after) => `Added ${name.trim()}${plan === 0 ? "" : `, planned at ${whole(plan)} a month from ${Days.monthName(month)}`}.${follows(after)}`)
+export const addCategory = (h: Household, typed: CategoryTyped, today: Day, fresh: Fresh): Doing => {
+  const problem = problemWithCategory(h, typed), id = fresh.id() as CategoryId, name = typed.name.trim(), { month, plan } = typed, follows = nowFollows(h, today)
+  return problem !== undefined ? refuse(problem) : tried(h, adding(typed, id, fresh), (after) => {
+    const place = placeIn(after, id, month, today), section = place.kind === "elsewhere" ? place.section : undefined
+    return plan > 0 ? `Added ${name} with ${whole(plan)} a month${section === "setAside" ? " set aside" : ""} from ${Days.monthName(month)}.${follows(after)}`
+      : place.kind === "shares" ? `Added ${name}. It shares ${place.holder}'s plan until you give it one.`
+      : place.kind === "notInBudget" ? `Added ${name} under Not in your budget. Add it to the budget from there when you're ready.`
+      : section ? `Added ${name} under ${sectionName(section)}.` : `Added ${name}.`
+  })
 }
 
 // ── All of them at once ─────────────────────────────────────────────────────────────────────────────────────────────

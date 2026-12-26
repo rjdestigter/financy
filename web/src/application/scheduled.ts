@@ -7,6 +7,7 @@ import {
   riseFactor, scheduledAmount, scheduleLabel, type Schedule, type ScheduledItem, typicalAmount
 } from "../contexts/scheduling/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money, type ScheduledItemId } from "../shared-kernel/index.ts"
+import { type CountedOnTop, countedOnTop } from "./budget/counted-on-top.ts"
 import { colourKey } from "./colour.ts"
 import { type Dealt, type Fresh, NotDealt } from "./dealing.ts"
 import { comesFromBills, sizeOfBill, typicalOf } from "./expected-bills.ts"
@@ -22,7 +23,9 @@ export interface ScheduledRow {
   /** "Monthly on the 1st · rises with inflation" */
   readonly summary: string
   /** Signed: what comes in is positive. Words where there's no one amount. */
-  readonly amount: Cents | "Everything in it" | "As needed"
+  readonly amount: Cents | string
+  /** Why the forecast counts it beside the budget's plans, when it looks like something they could plan. */
+  readonly onTop?: CountedOnTop
   /** Its next payment in the forecast. */
   readonly next: ForecastItem | undefined
   readonly colour: string | undefined
@@ -114,6 +117,7 @@ export const scheduledList = (h: Household, today: Day): ScheduledList => {
   // The mortgage's payment is counted once, from the forecast, whether or not an item stands for it.
   const running = items.filter((i) => isRunning(i, today, calendar) && !isOfMortgage(h, i))
   const eachMonth = (some: ReadonlyArray<ScheduledItem>): Cents => Money.sum(some.map((i) => perMonth(i.schedule, eachOf(h, i, next.get(i.id), today))))
+  const onTop = countedOnTop(h, today), spending = outlook(h, today).dayToDay
   const { mortgage: terms } = h, due = terms && next.get(terms.paymentRuleID)
   const forecast = (s: Schedule, i: ForecastItem | undefined): Cents => (i ? perMonth(s, Money.cents(Math.abs(i.amount))) : Money.zero)
   // Nothing once it's paid off, but for the property tax that goes on.
@@ -129,10 +133,11 @@ export const scheduledList = (h: Household, today: Day): ScheduledList => {
     groups: groupsOf(items).map(({ items, name }) => ({
       name,
       rows: items.map((item): ScheduledRow => {
-        const each = eachOf(h, item, next.get(item.id), today)
+        const each = eachOf(h, item, next.get(item.id), today), why = onTop.get(item.id)
         return {
-          item, summary: summaryOf(h, item, today), next: next.get(item.id), colour: colour(item.category, item.flow.kind === "transfer"),
-          amount: item.sizing === "wholeBalance" ? "Everything in it" : item.sizing === "asNeeded" ? "As needed"
+          ...(why ? { onTop: why } : {}), item, summary: summaryOf(h, item, today), next: next.get(item.id), colour: colour(item.category, item.flow.kind === "transfer"),
+          amount: spending?.replaced.has(item.id) ? `Your budget plans ${spending.notPlanned > 0 ? "part of " : ""}this`
+            : item.sizing === "wholeBalance" ? "Everything in it" : item.sizing === "asNeeded" ? "As needed"
             : item.flow.kind === "income" ? each : Money.negate(each)
         }
       })

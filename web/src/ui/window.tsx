@@ -12,6 +12,7 @@ import type { Household } from "../contexts/household/index.ts"
 import type { SuggestedName } from "../contexts/importing/index.ts"
 import { type AccountGroupId, accountGroups, findAccount } from "../contexts/ledger/index.ts"
 import { type AccountId, type Day, Days, type ScheduledItemId } from "../shared-kernel/index.ts"
+import { BudgetScreen } from "./budget.tsx"
 import { CalendarScreen } from "./calendar.tsx"
 import { ImportScreen } from "./import.tsx"
 import { ItemsScreen } from "./items.tsx"
@@ -128,6 +129,8 @@ export const Window = ({ household, session, state }: {
   const [screen, setScreen] = useState<Screen>("overview")
   const [picked, setPicked] = useState<AccountId | "all">()
   const [looking, setLooking] = useState<{ readonly day: Day; readonly span: Span }>({ day: today, span: "day" })
+  /** Sent to the budget to build one. */
+  const [builds, setBuilds] = useState(false)
   const [scheduled, setScheduled] = useState<ReadonlyArray<ScheduledItemId>>([])
   const [updating, setUpdating] = useState<AccountId>()
   useDownloads(session, services.downloads, household.preferences.importFromDownloads === true)
@@ -163,6 +166,7 @@ export const Window = ({ household, session, state }: {
   }
   const open = (to: Screen) => {
     setScreen(to)
+    setBuilds(false)
     setPicked(undefined)
   }
   // Each screen opens at its top, whatever the last one was scrolled to.
@@ -232,7 +236,7 @@ export const Window = ({ household, session, state }: {
         <div className="page">
           {screen === "overview"
             ? over
-              ? <OverviewScreen view={over} household={household} session={session} today={today} onOpenAccount={openAccount} onOpenDay={openDay} onReview={() => open("import")} freshness={statements} onImport={importing.onChoose} onPage={setPaging} onScheduled={() => open("scheduled")} />
+              ? <OverviewScreen view={over} household={household} session={session} today={today} onOpenAccount={openAccount} onOpenDay={openDay} onReview={() => open("import")} freshness={statements} onImport={importing.onChoose} onPage={setPaging} onOpen={open} onBuild={() => { open("budget"); setBuilds(true) }} />
               : <NoChequing />
             : screen === "calendar"
             ? (
@@ -243,6 +247,8 @@ export const Window = ({ household, session, state }: {
             )
             : screen === "scheduled"
             ? <ScheduledScreen household={household} session={session} today={today} picked={scheduled} onPick={setScheduled} />
+            : screen === "budget"
+            ? <BudgetScreen household={household} session={session} today={today} startsBuilding={builds} onEdit={onEdit} onOpen={open} onOpenAccount={openAccount} />
             : screen === "items"
             ? <ItemsScreen household={household} session={session} today={today} onEdit={onEdit} />
             : screen === "import"
@@ -256,7 +262,7 @@ export const Window = ({ household, session, state }: {
             ? (
               <CashFlowScreen
                 account={picked === "all" ? undefined : selected} household={household} session={session} today={today}
-                onPickAccount={(id) => setPicked(id ?? "all")} onUpdateBalance={() => setUpdating(selected)} onOpenDay={openDay}
+                onPickAccount={(id) => setPicked(id ?? "all")} onUpdateBalance={() => setUpdating(selected)} onOpenDay={openDay} onOpen={open}
               />
             )
             : (

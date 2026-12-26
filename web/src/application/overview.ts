@@ -7,6 +7,7 @@ import { payoffSchedule } from "../contexts/mortgage/index.ts"
 import { businessCalendar } from "../contexts/calendar/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
 import { groupTotal, mainAccount } from "./account-view.ts"
+import { estimatedAMonth } from "./budget/forecast-lines.ts"
 import { colourKey } from "./colour.ts"
 import { type Choices, choicesFor } from "./dealing.ts"
 import { notCounted, outlook } from "./household-forecast.ts"
@@ -155,7 +156,7 @@ const glance = (h: Household, f: Forecast): ReadonlyArray<Glance> => {
   const of = (...kinds: ReadonlyArray<AccountKind>) =>
     h.ledger.accounts.filter((a) => kinds.includes(a.kind)).map((a) => ({ name: a.name, balance: balanceAt(f, a.id, f.today) ?? Money.zero }))
   const total = (all: ReturnType<typeof of>): Cents => Money.sum(all.map((a) => a.balance))
-  const investments = of("investment"), home = of("asset")
+  const investments = of("investment"), home = of("asset"), spending = f.dayToDay
   const payers = [...new Set(h.ledger.accounts.flatMap((a) => (a.kind === "creditCard" && a.paidFrom ? [findAccount(h.ledger, a.paidFrom)?.name] : [])))].filter((n) => n !== undefined)
   return [
     { label: "Cash on hand", value: whole(total(of("chequing", "savings", "cash"))) },
@@ -164,6 +165,8 @@ const glance = (h: Household, f: Forecast): ReadonlyArray<Glance> => {
     }]),
     ...(home.length === 0 ? [] : [{ label: "Home & assets", value: whole(total(home)), note: "Your estimate" }]),
     { label: "Credit cards owed", value: whole(groupTotal(true, of("creditCard"))), ...(payers.length > 0 ? { note: `Paid from ${payers.join(", ")}` } : {}) },
+    spending ? { label: "Day-to-day spending", value: `${whole(Money.add(spending.planned, spending.notPlanned))}/mo`, note: spending.notPlanned > 0 ? "Your plan, and the rest of your estimate" : "Your budget's plan" }
+      : { label: "Day-to-day spending", value: `≈ ${whole(estimatedAMonth(h, f.today))}/mo`, note: "Your estimate" },
     ...mortgageFree(h)
   ]
 }

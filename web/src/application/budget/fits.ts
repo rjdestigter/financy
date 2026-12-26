@@ -124,8 +124,9 @@ export const fitOf = (h: Household, account: Account, through: Day, today: Day):
 export interface PlanEffect {
   readonly before: LowestDay
   readonly after: LowestDay
-  /** The last day looked at. */
+  /** The last day looked at, and the balance then. */
   readonly by: Day
+  readonly ends: { readonly before: Cents; readonly after: Cents }
 }
 
 /** What a plan that's being typed does to an account by the end of the month after: a card is only paid off then. Undefined when nothing. */
@@ -133,5 +134,7 @@ export const effectOf = (h: Household, command: HouseholdCommand, account: Accou
   const from = Days.latest(today, monthOf(month)), by = lastDayOf(nextMonth(month)), changed = Result.getOrUndefined(change(h, command))
   if (!changed || from > by || monthsBetween(today, month) < 0) return undefined
   const was = balancesFrom(outlook(h, today), account, from, by), is = balancesFrom(householdForecast(changed, today, { through: by }), account, from, by), before = lowestOf(was), after = lowestOf(is)
-  return !before || !after || (before.day === after.day && before.balance === after.balance && was.at(-1)?.balance === is.at(-1)?.balance) ? undefined : { before, after, by }
+  if (!before || !after) return undefined
+  const ends = { before: was.at(-1)!.balance, after: is.at(-1)!.balance }
+  return before.day === after.day && before.balance === after.balance && ends.before === ends.after ? undefined : { before, after, by, ends }
 }

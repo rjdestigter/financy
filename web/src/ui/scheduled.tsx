@@ -7,6 +7,8 @@ import { Result } from "effect"
 import {
   deleteScheduled, editScheduled, firstAccount, isOfMortgage, jobOf, newItem, rescheduled, runsWords, scheduledDetails, scheduledList, type ScheduledRow
 } from "../application/scheduled.ts"
+import { countedOnTop, type CountedOnTop, dayToDayCategories, letTheBudgetPlan, onTopWords } from "../application/budget/counted-on-top.ts"
+import { keepWithBudget } from "../application/budget/planning.ts"
 import { comesFromBills, typicalOf } from "../application/expected-bills.ts"
 import { mainAccount } from "../application/account-view.ts"
 import { findAccount } from "../contexts/ledger/index.ts"
@@ -25,7 +27,7 @@ import { Problem } from "./problem.tsx"
 import { ScheduleEditor } from "./schedule-editor.tsx"
 import { type Session, useServices } from "./services.ts"
 import { useSheet } from "./use-sheet.ts"
-import { relativeDay } from "./words.ts"
+import { relativeDay } from "../application/relative-day.ts"
 
 /* Scheduled: the list of what the forecast expects on the left, and the one that's picked on the right. */
 
@@ -41,11 +43,11 @@ type Send = (dealt: Parameters<typeof send>[1]) => string | undefined
 const whenWords = ({ item, next }: ScheduledRow, today: Day): string => (!item.isActive ? "Paused" : next ? relativeDay(next.day, today) : "—")
 
 const Row = ({ row, today }: { readonly row: ScheduledRow; readonly today: Day }) => {
-  const { amount, colour, item, summary } = row
+  const { amount, colour, item, onTop, summary } = row
   return (
     <ListBoxItem id={item.id} textValue={item.name} className={item.isActive ? "scheduled-row" : "scheduled-row paused"}>
       <span className="dot" style={{ background: dotColour(colour) }} aria-hidden="true" />
-      <span className="what"><span className="name">{item.name}</span><span className="detail">{summary}</span></span>
+      <span className="what"><span className="name">{item.name}</span><span className="detail">{summary}</span>{onTop && <span className="detail warn">{onTopWords(onTop, today)}</span>}</span>
       <span className="figures">
         {typeof amount === "string" ? <span className="mute">{amount}</span> : <MoneyText cents={amount} sign quiet={!item.isActive} />}
         <span className="hint">{whenWords(row, today)}</span>
@@ -125,6 +127,11 @@ const WhatItIs = ({ edit, household, item }: { readonly household: Household; re
         {`A rough amount for everyday spending, not a bill.${flow.kind === "expense" && timesAYear(item.schedule) !== undefined
           ? " Once your Budget plans your everyday spending, Cash flow counts that instead, so the money isn't counted twice." : ""}`}
       </Tick>
+      {item.keptWithBudget && (
+        <Tick label="Count it on top of my budget without asking" isOn onChange={() => edit({ keptWithBudget: undefined })}>
+          It looks like day-to-day spending, which your budget plans too. You chose to count both.
+        </Tick>
+      )}
       <Tick label="Record it automatically when it's due" isOn={recordsItselfFrom !== undefined} onChange={(on) => edit({ recordsItselfFrom: on ? today() : undefined })}>
         {recordsItselfFrom === undefined
           ? "Saves marking it as paid each time. Best for amounts that don't change, like a subscription or a transfer between your accounts."
@@ -173,6 +180,23 @@ const HowMuch = ({ edit, household, item, lockedIn, matched, today }: {
   )
 }
 
+/** One that could be counted twice: once in the budget's plans, and once by itself. */
+const CountedTwice = ({ household, item, onSend, today, why }: { readonly household: Household; readonly item: ScheduledItem; readonly today: Day; readonly why: CountedOnTop; readonly onSend: Send }) => {
+  const daily = useMemo(() => new Set<string>(dayToDayCategories(household, today)), [household, today]), [category, setCategory] = useState<CategoryId>(), asks = why.filedUnder !== undefined
+  return (
+    <div className="problem counted-twice">
+      <div>
+        <p>{onTopWords(why, today)}</p>
+        {asks && <Picker label="File it under" value={category} options={categoryOptions(household, undefined).filter((o) => daily.has(o.id))} onPick={(id) => setCategory(id as CategoryId)} />}
+        <div className="choices">
+          <Button className="button" isDisabled={asks && category === undefined} onPress={() => onSend(Result.succeed(letTheBudgetPlan(household, item, why, category, today)))}>Let the Budget Plan This</Button>
+          <Button className="button" onPress={() => onSend(keepWithBudget(household, item, true, today))}>Keep Both</Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 const matchedShown = 6
 
 const Editor = ({ focusName, household, item, onDelete, onSend, today }: {
@@ -181,7 +205,7 @@ const Editor = ({ focusName, household, item, onDelete, onSend, today }: {
   readonly focusName: boolean
 }) => {
   const { dates, lockedIn, matched, next } = useMemo(() => scheduledDetails(household, item, today), [household, item, today])
-  const box = useRef<HTMLDivElement>(null), isMortgages = isOfMortgage(household, item)
+  const box = useRef<HTMLDivElement>(null), isMortgages = isOfMortgage(household, item), onTop = useMemo(() => countedOnTop(household, today), [household, today]).get(item.id)
   useEffect(() => { if (focusName) box.current?.querySelector("input")?.select() }, [focusName])
   const edit = (e: Edit) => onSend(editScheduled(household, item.id, e, today))
   const name = (id: Parameters<typeof findAccount>[1]) => findAccount(household.ledger, id)?.name ?? "an account"
@@ -203,6 +227,7 @@ const Editor = ({ focusName, household, item, onDelete, onSend, today }: {
           Next: <span className="now">{Days.shortDate(next.day)}, {Money.formatMoney(next.amount, { sign: true })}</span> {next.amount > 0 ? "into" : "from"} {name(next.account)}
         </p>
       )}
+      {onTop && <CountedTwice key={onTopWords(onTop, today)} household={household} item={item} today={today} why={onTop} onSend={onSend} />}
       {isMortgages
         ? <p className="mute note">This stands for a payment of your mortgage, so its amount, its dates and its account are the mortgage's own. They can't be changed here.</p>
         : (

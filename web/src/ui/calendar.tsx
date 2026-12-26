@@ -20,7 +20,7 @@ import { Picker } from "./picker.tsx"
 import type { Session } from "./services.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
 import { isCommandKey } from "./use-commands.ts"
-import { relativeDay, relativeDayInline } from "./words.ts"
+import { relativeDay, relativeDayInline } from "../application/relative-day.ts"
 
 /* A day, a week or a month at a glance, past or ahead. */
 
