@@ -57,13 +57,12 @@ export const categoryPath = (categories: ReadonlyArray<Category>) => {
   return (id: CategoryId): string => up(id).map((c) => c.name).toReversed().join(" › ")
 }
 
-/** The category in use that text names: by its path, "Food › Groceries" or "Food > Groceries", or by its name when only one has it. */
+/** The category in use that text names, when only one does: by its path, "Food › Groceries" or "Food > Groceries", or by its name. */
 export const categoryCalled = (categories: ReadonlyArray<Category>) => {
   const active = categories.filter((c) => !c.archived), path = categoryPath(categories)
   return (text: string): CategoryId | undefined => {
-    const said = text.split(/[›>]/).map((part) => part.trim().toLowerCase()).filter((part) => part !== "").join(" › ")
-    if (said === "") return undefined
-    const named = active.filter((c) => c.name.trim().toLowerCase() === said)
-    return active.find((c) => path(c.id).toLowerCase() === said)?.id ?? (named.length === 1 ? named[0]!.id : undefined)
+    const parts = text.split(/[›>]/).map((part) => part.trim().toLowerCase()).filter((part) => part !== ""), said = parts.join(" › ")
+    const [one, ...others] = active.filter((c) => (parts.length > 1 ? path(c.id) : c.name.trim()).toLowerCase() === said)
+    return others.length === 0 ? one?.id : undefined
   }
 }
