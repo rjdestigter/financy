@@ -107,6 +107,11 @@ describe("which payment", () => {
     const odd = done(h, { domain: "purchases", command: { kind: "keepReceipt", receipt: { id: id() as never, receipt: { ...grocer(), lines: [line("BREAD", 3.49)] }, fileName: "odd.json", added: fresh.now } } })
     expect(receiptsAfter(odd, fresh)).toBeUndefined()
   })
+  it("a store is named by whole words, or the start of a longer one", () => {
+    const ace = receipt("Ace Hardware", "2026-12-10", 6, [line("NAILS", 6)])
+    const pick = (...payees: ReadonlyArray<string>) => matchedTo(add(payees.reduce((h, p, i) => row(h, p, -6, `2026-12-1${i}`), home()), ace).h)
+    expect([pick("FACEBOOK", "ACE HARDWARE #12"), pick("SOMEWHERE", "HARDWAR 0012"), pick("PLACE", "FACEBOOK")]).toEqual([[1], [1], [-1]])
+  })
   it("IM-74: the card decides, before the name and the day", () => {
     const coffee = receipt("Tim Hortons #4410", "2026-12-07", 5.78, [line("LG COFFEE", 5.78)], { payment: { method: "Visa", last4: "4021" } }), { payment: _, ...noCard } = coffee
     const two = row(row(home(), "TIM HORTONS #4410", -5.78, "2026-12-07", { on: mastercard.id }), "TIM HORTONS #4410", -5.78, "2026-12-08")
@@ -335,6 +340,20 @@ describe("waiting", () => {
     const again = add(other, { ...grocer(), lines: grocer().lines.map((l, i) => (i === 0 ? { ...l, name: "Bread" } : l)) }, "again.json")
     expect([last(again.h).parts, again.says.endsWith("was changed since, so its lines were left as they are.")]).toEqual([last(other).parts, true])
     expect(lines(last(add(paid, { ...grocer(), lines: grocer().lines.map((l, i) => (i === 0 ? { ...l, name: "Bread" } : l)) }).h))[0]).toBe("Bread -349")
+  })
+  it("a line that's filed where the rest goes, by name, isn't one that follows it any more", () => {
+    const paid = add(row(home(), "PRAIRIE GROCER", -14, "2026-12-10"), grocer()).h, was = last(paid), tax = was.parts.length - 1
+    const { followsPayment: _, ...line } = was.parts[tax]!.line!
+    const own = done(paid, { domain: "ledger", command: { kind: "fileRow", row: was.row, payee: was.payee, memo: was.memo, parts: was.parts.with(tax, { ...was.parts[tax]!, line }) } })
+    expect(was.parts[tax]!.line!.followsPayment).toBe(true)
+    expect(last(add(own, grocer()).h).parts).toEqual(last(own).parts)
+  })
+  it("read again for another card, lines someone changed stay on the payment, which is its no more", () => {
+    const paid = add(row(home(), "PRAIRIE GROCER", -14, "2026-12-10", { on: mastercard.id }), { ...grocer(), time: "10:00" }).h, was = last(paid)
+    const own = done(paid, { domain: "ledger", command: { kind: "fileRow", row: was.row, payee: was.payee, memo: was.memo, parts: was.parts.map((p, i) => (i === 0 ? { ...p, category: supplies } : p)) } })
+    const { h, says } = add(row(own, "SQ *12", -14, "2026-12-10"), { ...grocer("2026-12-10", "4021"), time: "10:00" })
+    expect([matchedTo(h), rows(h)[0]!.parts, rows(h)[0]!.memo, rows(h)[0]!.posting.receipt]).toEqual([[1], last(own).parts, "", undefined])
+    expect(says).toContain("but that was changed since, so the lines stay on it.")
   })
   it("one from a file that doesn't add up isn't recorded, and says why", () => {
     const h = add(home(), grocer()).h, s = h.purchases.receipts![0]!, off = done(h, { domain: "purchases", command: { kind: "keepReceipt", receipt: { ...s, receipt: { ...s.receipt, total: 15 } } } })

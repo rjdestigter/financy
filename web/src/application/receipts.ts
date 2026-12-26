@@ -104,7 +104,7 @@ const dated = (r: RegisterRow): string => `${r.payee || "a payment"} on ${Days.m
 /** Whether a payment's lines are what its receipt gave it, so reading that again would change nothing. */
 const isAsRead = (h: Household, s: StoredReceipt, row: RegisterRow, fresh: Fresh): boolean => {
   if (!addsUp(s.receipt) || row.amount !== Money.negate(totalOf(s.receipt))) return false
-  const told = (r: RegisterRow | undefined) => JSON.stringify(r?.parts.map(({ amount, category, line }) => [amount, category, line?.name, line?.quantity, line?.unit]))
+  const told = (r: RegisterRow | undefined) => JSON.stringify(r?.parts.map(({ amount, category, line }) => [amount, category, line?.name, line?.quantity, line?.unit, line?.followsPayment]))
   return told(row) === told(register(link(read(start(h), s, row.row, fresh)).h.ledger).find((r) => r.row === row.row))
 }
 
@@ -116,16 +116,16 @@ export const addReceipt = (h: Household, receipt: Receipt, fileName: string, fre
   const s: StoredReceipt = had ? { ...had, receipt: copy, fileName } : { id: fresh.id() as ReceiptId, receipt: copy, fileName, added: fresh.now }
   const { transactionID: _, ...waiting } = s
   // It was matched where its card isn't, which only a file from before can have: that payment is let go of.
-  const isLetGo = held !== undefined && !stays, isIts = held?.posting.receipt === undefined || held.posting.receipt === s.id
-  const so = isLetGo ? then(start(h), purchases({ kind: "keepReceipt", receipt: waiting }), ...(isIts ? [ledger({ kind: "unsplitRow", row: held.row, note: noteOf(had!.receipt) })] : [])) : start(h)
+  // Lines someone changed since stay on it, as theirs.
+  const isEdited = had !== undefined && held !== undefined && !isAsRead(h, had, held, fresh), isLetGo = held !== undefined && !stays, isIts = held?.posting.receipt === undefined || held.posting.receipt === s.id
+  const so = isLetGo ? then(start(h), purchases({ kind: "keepReceipt", receipt: waiting }), ...(isIts ? [ledger({ kind: "unsplitRow", row: held.row, note: noteOf(had!.receipt), keepsLines: isEdited })] : [])) : start(h)
   const row = stays ? held : paymentOf(copy, known(so.h))
-  // Someone changed the amount or the lines since: what's there now is theirs.
-  const isChanged = had !== undefined && stays === true && !isAsRead(h, had, held, fresh)
+  const isChanged = stays === true && isEdited
   const done = isChanged ? then(so, purchases({ kind: "keepReceipt", receipt: s })) : link(read(so, s, row?.row, fresh)), what = `${fileName}: receipt from ${copy.store}, ${Money.formatMoney(totalOf(copy))} on ${Days.mediumDate(copy.date)}`
   const why = row ? undefined : whyWaiting(copy, payersOf(done.h))
   return {
     command: together(done.commands),
-    says: had ? `${what}, read before: updated.${isLetGo ? ` It was on ${dated(held)}, which its card isn't on, so its lines were taken off that.` : isChanged ? ` ${dated(held)} was changed since, so its lines were left as they are.` : ""}${why === undefined ? "" : ` ${why}`}`
+    says: had ? `${what}, read before: updated.${isLetGo ? ` It was on ${dated(held)}, which its card isn't on, ${isEdited ? "but that was changed since, so the lines stay on it" : "so its lines were taken off that"}.` : isChanged ? ` ${dated(held)} was changed since, so its lines were left as they are.` : ""}${why === undefined ? "" : ` ${why}`}`
       : row ? `${what}, matched to ${dated(row)} and split into ${count(copy.lines.length, "line")}.`
       : `${what}. ${why ?? "It's waiting for the statement with that purchase."}`
   }
