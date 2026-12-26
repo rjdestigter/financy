@@ -155,6 +155,12 @@ export const sessionMachine = setup({
           }))
         },
         onError: [
+          // Another tab was first: what it put there is opened, and this one is in a copy.
+          {
+            guard: ({ event }) => isTagged(event.error, "ChangedElsewhere"),
+            target: "opening",
+            actions: assign({ notice: ({ event }) => ({ ...problem(event.error), kind: "news" }) })
+          },
           {
             guard: ({ context }) => context.household === undefined,
             target: "welcome",

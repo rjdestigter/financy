@@ -80,7 +80,7 @@ h2 { font-size: 15px; font-weight: 600; }
 .marker.scheduled { border: 1.25px dashed var(--mute); }
 
 .register { width: 100%; margin-top: 12px; border-collapse: collapse; }
-.register th { font-size: 11px; font-weight: 500; color: var(--faint); text-align: left; padding: 0 0 6px; }
+.register th { font-size: 11px; font-weight: 500; color: var(--mute); text-align: left; padding: 0 0 6px; }
 .register td { height: 44px; border-top: 1px solid var(--line); padding: 4px 0; }
 .register .what { padding-right: 16px; }
 .register .what > span { display: block; }

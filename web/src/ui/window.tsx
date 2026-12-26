@@ -82,6 +82,8 @@ export const Window = ({ household, session, state }: {
   const today = useServices().today()
   const [picked, setPicked] = useState<AccountId>()
   const [updating, setUpdating] = useState(false)
+  // A balance half typed was for the household that was here. It isn't carried over to another one.
+  if (updating && !state.matches("ready")) setUpdating(false)
   const groups = useMemo(() => accountGroups(household, today), [household, today])
   const first = groups[0]?.accounts[0]?.account.id
   const selected = household.ledger.accounts.some((a) => a.id === picked) ? picked : first

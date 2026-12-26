@@ -8,10 +8,12 @@ import { describe, expect, it } from "vitest"
  */
 
 const src = join(import.meta.dirname, "../src")
-const files = globSync("**/*.{ts,tsx}", { cwd: src }).filter((f) => !f.endsWith(".d.ts"))
+/** With forward slashes, on Windows too. */
+const plain = (path: string): string => path.replaceAll("\\", "/")
+const files = globSync("**/*.{ts,tsx}", { cwd: src }).map(plain).filter((f) => !f.endsWith(".d.ts"))
 const importsOf = (file: string) =>
   [...readFileSync(join(src, file), "utf8").matchAll(/(?:from|import\()\s*"([^"]+)"/g)].map(([, to = ""]) =>
-    to.startsWith(".") ? relative(src, join(src, dirname(file), to)) : `npm:${to}`)
+    to.startsWith(".") ? plain(relative(src, join(src, dirname(file), to))) : `npm:${to}`)
 
 const within = (folder: string) => files.filter((f) => f.startsWith(`${folder}/`)).flatMap((f) => importsOf(f).map((to) => ({ file: f, to })))
 const layer = (path: string) => path.split("/")[0]!

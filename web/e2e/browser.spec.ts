@@ -50,6 +50,8 @@ test("something that isn't an amount isn't saved", async ({ page }) => {
   await openDemo(page)
   await setBalance(page, "lots")
   await expect(page.getByText("Type an amount, such as 1,250.00.")).toBeVisible()
+  await page.getByRole("textbox").fill("1,000,000,000.01")
+  await expect(page.getByText("a billion dollars at most")).toBeVisible()
 })
 
 test("a change in one tab shows in another, and neither writes over the other", async ({ context, page }) => {
