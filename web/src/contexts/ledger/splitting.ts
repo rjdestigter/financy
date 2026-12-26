@@ -85,6 +85,16 @@ export const billedAs = (entry: RecordedEntry, posting: AccountPosting, { amount
   return needsReview && !isFiled(one(now)) ? { ...now, postings: now.postings.map((p) => (p.to === "account" ? { ...p, needsReview } : p)) } : now
 }
 
+/** Its lines as they are, someone's own now, and nothing of the receipt they came from. */
+export const withoutReceipt = (entry: RecordedEntry, note: string): RecordedEntry => ({
+  ...entry, memo: entry.memo === note ? "" : entry.memo,
+  postings: entry.postings.map((p) => {
+    if (p.to !== "account") return p
+    const { receipt: _, ...posting } = p
+    return posting
+  })
+})
+
 /** What a line is, and where it goes when it doesn't say. */
 export interface LineLink {
   readonly line: LineId
