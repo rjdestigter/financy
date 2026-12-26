@@ -63,9 +63,12 @@ export type PreferencesCommand =
   | { readonly kind: "showNextSteps"; readonly isOn: boolean }
   /** The account day-to-day spending leaves from. */
   | { readonly kind: "setBudgetAccount"; readonly account: AccountId }
+  /** Which returns every forecast uses. */
+  | { readonly kind: "chooseReturns"; readonly scenario: RateScenario }
 
 const changePreferences = (preferences: Preferences, command: PreferencesCommand): Preferences => {
   if (command.kind === "setBudgetAccount") return { ...preferences, budgetAccount: command.account }
+  if (command.kind === "chooseReturns") return { ...preferences, rateScenario: command.scenario }
   const { importFromDownloads, nextSteps, ...others } = preferences, { isOn, kind } = command
   const takes = kind === "setImportFromDownloads" ? isOn : importFromDownloads === true, shows = kind === "showNextSteps" ? isOn : nextSteps === true
   return { ...others, ...(takes ? { importFromDownloads: true } : {}), ...(shows ? { nextSteps: true } : {}) }

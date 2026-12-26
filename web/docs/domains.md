@@ -16,21 +16,23 @@ undone as one, and each part of it belongs to one domain.
 | **Importing** | How a bank's file becomes entries | statement, file row, bank link, import key, layout, doubt, placement, fingerprint, payee rule, learned rule, suggested name, bank's words, import record, cycle, late, quiet, download page |
 | **Purchases** | What was on a receipt, and which payment it is of | catalogue item, receipt |
 | **Payroll** | What a job's pays come to, before and after they're paid, and the year's tax on them | job, main job, pay, payday, pay statement, regular pay, one-time pay, salary, raise, recorded raise, withholding, pension contribution, insurance, what if, tax step, year end |
-| **Retirement**, **Investments** | Their own figures | |
+| **Retirement** | What life after work is meant to be like, and the government's rules on it | retirement plan, stop age, life expectancy, CPP, OAS, pension, partner, supplement, clawback, room, home sale, comfortable amount, drawdown |
+| **Investments** | Their own figures | |
 | **Assistance** | What an AI assistant may do, and has done | may read, may change, activity |
 
-Ledger, Scheduling, Calendar, Mortgage, Forecast, Importing, Purchases, Billing, Regularity, Budgeting and Payroll have rules so far. The others have their place in the file, and get their rules in
+Ledger, Scheduling, Calendar, Mortgage, Forecast, Importing, Purchases, Billing, Regularity, Budgeting, Payroll and Retirement have rules so far. The others have their place in the file, and get their rules in
 their own phase.
 
 ```mermaid
 flowchart TD
-  Household --> Ledger & Scheduling & Mortgage & Importing & Purchases & Billing & Budgeting & Payroll & Others["Retirement, Investments, Assistance"]
+  Household --> Ledger & Scheduling & Mortgage & Importing & Purchases & Billing & Budgeting & Payroll & Retirement & Others["Investments, Assistance"]
   Importing --> Ledger
   Purchases --> Ledger
   Mortgage --> Scheduling & Ledger & Calendar
   Budgeting --> Ledger
   Payroll --> Scheduling & Calendar
-  Forecast --> Budgeting & Mortgage & Scheduling & Ledger & Calendar
+  Retirement --> Calendar & Ledger
+  Forecast --> Budgeting & Mortgage & Retirement & Scheduling & Ledger & Calendar
   Scheduling --> Calendar
   Billing --> Scheduling & Calendar
   Regularity["Regularity (keeps nothing)"] --> Ledger & Scheduling & Calendar
@@ -82,6 +84,14 @@ Every domain may use the shared kernel. A domain uses another only through its `
   the person's own choice of one, and wins.
 - **Plan / estimate.** A plan is what a category is meant to take in a month. A scheduled item can be a spending estimate, a guess at everyday
   spending: the forecast spends the plans in its place, and only what the plans don't cover of it as well.
+- **Budget plan / retirement plan.** A budget plan is a category's month. The retirement plan is the household's one plan for life after work, and is
+  what the Plan screen is about.
+- **Play / question.** Playing the plan runs the forecast until money has to move and no scheduled transfer moves it. That's a question: which account
+  gives or gets it. An answer is a scheduled transfer the app made, so there's no second list of answers.
+- **As needed / fixed.** A transfer made as needed is as large as brings the everyday account to its comfortable amount. A fixed one is what was typed.
+- **Gap.** A stretch of the plan in which an account that nothing asks about has too little, or more than it needs, and no transfer sees to it.
+- **Trying / keeping.** A change that's tried on the plan is looked at in the household as it would be. It's saved once it's kept; putting it back leaves
+  what else happened meanwhile.
 - **Cover / close.** Covering moves room between categories, or from next month, while a month goes on. Closing decides once where a finished
   month's leftover goes.
 - **Move / transfer.** A move is money that changed accounts. A transfer is a scheduled item that will make one.

@@ -32,6 +32,7 @@ import { withoutSuggestion } from "./rules.tsx"
 import { BillsScreen } from "./bills.tsx"
 import { MortgageScreen } from "./mortgage.tsx"
 import { PayScreen } from "./pay.tsx"
+import { PlanScreen } from "./plan.tsx"
 import { ScheduledScreen } from "./scheduled.tsx"
 import { screenName, Sidebar } from "./sidebar.tsx"
 import { DownloadPage, pageChoices } from "./statements.tsx"
@@ -272,6 +273,8 @@ export const Window = ({ household, session, state }: {
             ? <BillsScreen household={household} session={session} today={today} />
             : screen === "mortgage"
             ? <MortgageScreen household={household} session={session} today={today} />
+            : screen === "plan"
+            ? <PlanScreen household={household} session={session} today={today} onOpen={open} />
             : screen === "items"
             ? <ItemsScreen household={household} session={session} today={today} onEdit={onEdit} />
             : screen === "import"

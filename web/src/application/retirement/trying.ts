@@ -68,6 +68,17 @@ export const movedTo = (h: Household, { name, of }: Pick<PlanBar, "name" | "of">
   }
 }
 
+/** What the jobs pay into that has no last day, so it counts for life. */
+export const openEndedJobs = (h: Household): ReadonlyArray<ScheduledItem> => {
+  const jobs = paidByJobs(h)
+  return h.scheduling.items.filter((i) => jobs.has(i.id) && i.isActive && i.flow.kind === "income" && i.schedule.end.kind === "never" && timesAYear(i.schedule) !== undefined)
+}
+/** Items ended the day before a birthday. */
+export const endedAt = (h: Household, items: ReadonlyArray<ScheduledItem>, age: number, today: Day): Tried | undefined => {
+  const day = h.retirement && Days.addDays(birthday(h.retirement.birth, age), -1)
+  return day === undefined || items.length === 0 ? undefined : { what: "when your jobs end", command: all(items.map((i) => withDates(i, { end: endsOn(Days.latest(day, i.schedule.start)) }, today))) }
+}
+
 /** Every job ended by the day before a birthday. One that ends sooner stays, and one that would only start later is paused. */
 export const jobsEndedAt = (h: Household, age: number, today: Day): Tried | undefined => {
   const plan = h.retirement
