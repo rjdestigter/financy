@@ -55,7 +55,7 @@ export const percent = (rate: number): string => `${(rate * 100).toFixed(3).repl
 
 /** When it runs, for one that hasn't begun or has an end: several can share a name. */
 const runsWhen = ({ end, start }: Schedule, today: Day): string | undefined =>
-  end.kind === "on" ? (start > today ? `${Days.monthYear(start)} to ${Days.monthYear(end.day)}` : `To ${Days.monthYear(end.day)}`)
+  end.kind === "on" ? (start > today ? (Days.monthYear(start) === Days.monthYear(end.day) ? `In ${Days.monthYear(start)}` : `${Days.monthYear(start)} to ${Days.monthYear(end.day)}`) : `To ${Days.monthYear(end.day)}`)
     : start > today ? `From ${Days.monthYear(start)}` : undefined
 
 const summaryOf = (h: Household, item: ScheduledItem, today: Day): string => {

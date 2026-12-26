@@ -11,8 +11,9 @@ export const goesOn = (s: Schedule, today: Day, calendar: BusinessCalendar): boo
   return s.start > today || occurrences(s, Days.addDays(s.start, -14), Days.addDays(today, -1), calendar).length < s.end.count
 }
 
+/** It's begun and not over: what starts in twenty years is no part of a month now. */
 export const isRunning = (item: Pick<ScheduledItem, "isActive" | "schedule">, today: Day, calendar: BusinessCalendar): boolean =>
-  item.isActive && goesOn(item.schedule, today, calendar)
+  item.isActive && item.schedule.start <= today && goesOn(item.schedule, today, calendar)
 
 /** About what payments of an amount come to a month. Nothing for a schedule that doesn't go on. */
 export const perMonth = (s: Schedule, each: Cents): Cents => Money.rounded(each * (timesAYear(s) ?? 0) / 12)

@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
-  Button, Dialog, Header, Heading, ListBox, ListBoxItem, ListBoxSection, Menu, MenuItem, MenuTrigger, Modal, Popover, Separator, Switch, ToggleButton,
+  Button, Dialog, Header, Heading, type Key, ListBox, ListBoxItem, ListBoxSection, Menu, MenuItem, MenuTrigger, Modal, Popover, Separator, Switch, ToggleButton,
   ToggleButtonGroup
 } from "react-aria-components"
 import { Result } from "effect"
@@ -165,10 +165,12 @@ const Editor = ({ focusName, household, item, onDelete, onSend, today }: {
   readonly focusName: boolean
 }) => {
   const { dates, lockedIn, matched, next } = useMemo(() => scheduledDetails(household, item, today), [household, item, today])
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (focusName) box.current?.querySelector("input")?.select() }, [focusName])
   const edit = (e: Edit) => onSend(editScheduled(household, item.id, e, today))
   const name = (id: Parameters<typeof findAccount>[1]) => findAccount(household.ledger, id)?.name ?? "an account"
   return (
-    <div className="editor" ref={(box) => { if (focusName) box?.querySelector("input")?.select() }}>
+    <div className="editor" ref={box}>
       <div className="editor-top">
         <div className="names">
           <TextInPlace label="Name" hidesLabel className="hero-input" value={item.name} onSave={(to) => edit({ name: to })} />
@@ -286,6 +288,9 @@ export const ScheduledScreen = ({ household, onPick, picked, session, today }: S
   const [selectionMode] = useState(() => (canPickSeveral() ? "multiple" as const : "single" as const))
   const main = mainAccount(household)?.id ?? household.ledger.accounts[0]?.id
   const [only] = shown
+  // The list's own set, for as long as it's what's shown: it also knows where a run picked with ⇧ begins.
+  const [ofList, setOfList] = useState<Iterable<Key>>([])
+  const keys = [...ofList], isOfList = keys.length === shown.length && shown.every((i) => keys.includes(i.id))
 
   const add = (kind: (typeof kindsOfNew)[number]) => {
     if (main === undefined) return
@@ -320,9 +325,10 @@ export const ScheduledScreen = ({ household, onPick, picked, session, today }: S
           <div onKeyDown={(e) => { if (e.key === "Delete" || e.key === "Backspace") setAsking(shown) }}>
           <ListBox
             aria-label="Scheduled items" selectionMode={selectionMode} selectionBehavior="replace" disallowEmptySelection
-            selectedKeys={shown.map((i) => i.id)}
+            selectedKeys={isOfList ? ofList : shown.map((i) => i.id)}
             onSelectionChange={(keys) => {
               setAdded(undefined)
+              if (keys !== "all") setOfList(keys)
               onPick(keys === "all" ? inOrder.map((i) => i.id) : inOrder.filter((i) => keys.has(i.id)).map((i) => i.id))
             }}
           >
