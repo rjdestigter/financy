@@ -223,6 +223,14 @@ describe("money between the accounts", () => {
     expect([tied(both).length, register(both.ledger).filter((r) => r.day === d("2026-12-16") as Day).every((r) => r.isMove && accountPostings(both.ledger.entries.find((e) => e.id === r.entry) as never).length === 2)]).toEqual([7, true])
   })
 
+  it("rent and a pension that are as much aren't a transfer, once they've a category", () => {
+    const rows = months.flatMap((m): ReadonlyArray<Row> => [[chequing, `2026-${pad(m)}-02`, "MAPLE PROPERTY RENT", -1000], [savings, `2026-${pad(m)}-02`, "MADE-UP PENSION", 1000]]), h = home(rows)
+    expect(found(h).map((i) => i.flow.kind)).toEqual(["transfer"])
+    const [anyCategory] = h.ledger.categories
+    const filed: Household = { ...h, ledger: { ...h.ledger, entries: h.ledger.entries.map((e) => (e.kind !== "recorded" ? e : { ...e, postings: e.postings.map((p) => (p.to === "account" ? p : { to: "category" as const, amount: p.amount, category: anyCategory!.id })) })) } }
+    expect(found(filed).map((i) => i.flow.kind).toSorted()).toEqual(["expense", "income"])
+  })
+
   it("the same words for two of the accounts are two transfers", () => {
     const holiday = account("Holiday Fund", 0, "2026-01-01", { kind: "savings" })
     const h = home(months.flatMap((m): ReadonlyArray<Row> => [
