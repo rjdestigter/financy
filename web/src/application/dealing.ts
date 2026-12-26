@@ -1,10 +1,10 @@
 import { Result, Schema } from "effect"
 import {
-  balanceCounts, canMark, entryFor, type ForecastItem, heldFrom, usualDay, type Verb, verbOf, type WentThrough, whyNotOn
+  balanceCounts, canMark, entryFor, type ForecastItem, heldFrom, settledBy, usualDay, type Verb, verbOf, type WentThrough, whyNotOn
 } from "../contexts/forecast/index.ts"
 import { change, type Household, type HouseholdCommand, schedulingFacts } from "../contexts/household/index.ts"
 import { accountPostings, findAccount, type RecordedEntry } from "../contexts/ledger/index.ts"
-import { canMovePayments, itemOccurrences, moveRange } from "../contexts/scheduling/index.ts"
+import { canMovePayments, itemOccurrences, moveRange, occurrences } from "../contexts/scheduling/index.ts"
 import { type Cents, type Day, Days, type EntryId, type LineId, type Moment, Money, type RowId } from "../shared-kernel/index.ts"
 import { householdForecast, outlook } from "./household-forecast.ts"
 
@@ -232,8 +232,10 @@ const recordDay = (fresh: Fresh) => (run: Run, day: Day): Run => {
   // Payments due on one date are recorded together, so what's been recorded is what was before this day's.
   const scheduled = new Map(run.h.scheduling.items.map((i) => [i.id, i]))
   const due = items.flatMap((item) => {
-    if (item.source.kind !== "scheduled" || item.hasLeft) return []
-    const of = scheduled.get(item.source.item)
+    // The mortgage's regular payment is in the forecast from its terms, and the item that stands for it says this of it.
+    const stands = settledBy(item, run.h.mortgage?.paymentRuleID)
+    if (!stands || item.hasLeft) return []
+    const of = scheduled.get(stands.item)
     const from = of?.recordsItselfFrom
     if (!of || from === undefined || of.recordedByApp?.includes(item.nominal)) return []
     if (item.nominal < from && (item.isLate || item.day < from)) return []
@@ -272,7 +274,11 @@ export const recordWhatsDue = (h: Household, today: Day, fresh: Fresh): Dealt & 
   const { calendar } = schedulingFacts(h)
   // The day after it still has the late ones from the days before. After that, only a day something's due can have any.
   const next = last === undefined || last >= today ? today : Days.addDays(last, 1)
-  const days = new Set([next, ...itself.flatMap((i) => itemOccurrences(i, next, today, calendar).map((o) => o.actual)), today])
+  const dueDays = (i: (typeof itself)[number]): ReadonlyArray<Day> =>
+    (i.id === h.mortgage?.paymentRuleID
+      ? occurrences(h.mortgage.paymentSchedule, next, today, calendar)
+      : itemOccurrences(i, next, today, calendar)).map((o) => o.actual)
+  const days = new Set([next, ...itself.flatMap(dueDays), today])
   const { commands, recorded } = [...days].toSorted((a, b) => a - b).reduce(recordDay(fresh), { h, commands: [], recorded: [] })
   if (recorded.length === 0 && last !== undefined && last >= today) return undefined
   return {

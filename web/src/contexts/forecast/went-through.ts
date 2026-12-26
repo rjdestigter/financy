@@ -30,7 +30,7 @@ export const usualDay = (item: ForecastItem, today: Day): Day =>
   item.isLate && item.source.kind !== "cardPayment" ? Days.earliest(item.lateSince ?? item.nominal, today) : today
 
 /** The scheduled payment an entry for it stands for. What a card owes has no schedule: its payment is a plain transfer. */
-const settledBy = ({ nominal, source }: ForecastItem, regular: ScheduledItemId | undefined): Settles | undefined =>
+export const settledBy = ({ nominal, source }: ForecastItem, regular: ScheduledItemId | undefined): Settles | undefined =>
   Match.value(source).pipe(
     Match.discriminators("kind")({
       scheduled: ({ item }): Settles | undefined => ({ item, nominal }),
@@ -89,7 +89,12 @@ export const entryFor = (
   const signed = item.amount > 0 ? amount : Money.negate(amount)
   const settles = settledBy(item, mortgagePayment)
   // What it's made of was worked out for the whole of it.
-  const parts = amount === Math.abs(item.amount) ? mortgageParts(item, categories, ids) : []
+  const made = amount === Math.abs(item.amount) ? mortgageParts(item, categories, ids) : []
+  const incomeTax = inRole(categories, "incomeTax")
+  // More left than the payment when the bank kept tax from it.
+  const parts = made.length === 0 || held === 0
+    ? made
+    : [...made, { amount: Money.negate(held), ...(incomeTax === undefined ? {} : { category: incomeTax }) }]
   const row = (account: AccountPosting["account"], cents: Cents, id: RowId): AccountPosting => ({
     to: "account", account, amount: cents, row: id, recordedAt: ids.recordedAt
   })
@@ -116,7 +121,7 @@ export const entryFor = (
         ...(parts.length > 0 ? { parts } : {})
       },
       other,
-      ...(held === 0 ? [] : [filed(inRole(categories, "incomeTax"), held)])
+      ...(held === 0 ? [] : [filed(incomeTax, held)])
     ]
   }
 }

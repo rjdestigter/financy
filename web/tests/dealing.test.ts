@@ -65,6 +65,16 @@ describe("it went through", () => {
     const left = householdForecast(marked, d(today)).items.filter((i) => i.source.kind === "mortgagePayment")
     expect(left[0]!.nominal).toBeGreaterThan(payment.nominal)
   })
+  it("one paid from an RRSP says the tax the bank kept too", () => {
+    const h = demo(), today = "2026-12-07", from = h.mortgage!.payFromAccountID
+    const taxed: Household = { ...h, ledger: { ...h.ledger, accounts: h.ledger.accounts.map((a) =>
+      (a.id === from ? { ...a, kind: "investment", registration: "rrsp" } : a)) } }
+    const payment = householdForecast(taxed, d(today)).items.find((i) => i.source.kind === "mortgagePayment")!
+    const entry = after(taxed, markAsDone(taxed, payment, d(today), fresh())).ledger.entries.at(-1)!
+    if (entry.kind !== "recorded" || entry.postings[0]?.to !== "account") throw new Error("no entry")
+    expect(entry.postings).toHaveLength(3)
+    expect(entry.postings[0].parts?.at(-1)?.amount).toBe(-entry.postings[2]!.amount)
+  })
   it("a card's payment is a plain transfer, dated today, and what's owed goes down by it", () => {
     const a = chequing(5000), card = account("Visa", -200, "2026-12-06", { kind: "creditCard", paidFrom: a.id, cardHabit: { kind: "payAsYouGo", lagDays: 2 } })
     const h = home([a, card], []), today = "2026-12-07"
@@ -105,6 +115,11 @@ describe("not this one", () => {
     const skipped = after(h, skipThisOne(h, find(h, today, "Gym"), d(today)))
     expect(balanceAt(ahead(skipped, today), a.id, d("2026-12-31"))).toBe($(3000))
     expect(after(skipped, dontSkip(ahead(skipped, today).skipped[0]!))).toEqual(h)
+  })
+  it("a date it isn't due on can't be skipped", () => {
+    const a = chequing(), rent = bill("Rent", 1500, monthly(15), a)
+    const skipOn = (day: string) => change(home([a], [rent]), { domain: "scheduling", command: { kind: "skipPayment", item: rent.id, nominal: d(day) } })
+    expect([Result.isSuccess(skipOn("2026-12-15")), Result.isSuccess(skipOn("2026-12-16"))]).toEqual([true, false])
   })
   it("a late one can't be skipped, and neither can what the app works out", () => {
     const h = demo(), today = d("2026-12-07")
@@ -232,6 +247,20 @@ describe("by itself", () => {
     const known = { ...a, known: { ...a.known, day: d("2026-12-04") } }
     const later = home([known], [rent!])
     expect(recorded(open({ ...later, scheduling: { ...later.scheduling, recordedThrough: d("2026-12-02") } }, "2026-12-05"))).toEqual([])
+  })
+  it("the mortgage's payment too, when the item that stands for it is set to", () => {
+    const h = demo(), regular = h.mortgage!.paymentRuleID
+    const from = h.ledger.accounts.find((a) => a.id === h.mortgage!.payFromAccountID)!, to = h.ledger.accounts.find((a) => a.id === h.mortgage!.accountID)!
+    const items = [
+      ...h.scheduling.items.map(({ recordsItselfFrom: _, ...i }) => i),
+      { ...transfer("Mortgage", 2148.6, monthly(20), from, to, { recordsItselfFrom: d("2026-12-01") }), id: regular }
+    ]
+    const due = householdForecast(h, d("2026-12-07")).items.find((i) => i.source.kind === "mortgagePayment")!
+    const set: Household = { ...h, scheduling: { ...h.scheduling, items, recordedThrough: d("2026-12-07") } }
+    const later = Days.addDays(due.day, 12), now = open(set, Days.toIso(later))
+    const paid = now.ledger.entries.filter((e) => e.kind === "recorded" && e.postings.some((p) => p.to === "account" && p.settles?.item === regular && p.settles.nominal === due.nominal))
+    expect(paid).toMatchObject([{ day: due.day, memo: "Recorded automatically" }])
+    expect(recordWhatsDue(now, later, fresh())).toBeUndefined()
   })
   it("says what it did, the first three by name", () => {
     const a = chequing(5000, "2026-12-01")
