@@ -84,3 +84,12 @@ test("one paid in cash is recorded, and one that isn't wanted is removed", async
   await expect(banner(page)).toHaveText("Removed the Hill Bakery receipt.")
   await expect(receipts(page)).toContainText("All matched to their transactions.")
 })
+
+test("removing the only one hands the keyboard on, as all of Receipts goes", async ({ page }) => {
+  await start(page)
+  await bring(page, bakery)
+  await page.locator(".screens button", { hasText: "Import" }).click()
+  await page.getByRole("button", { name: /^Remove the Hill Bakery receipt/ }).click()
+  await expect(page.getByRole("heading", { name: "Receipts", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Choose files…" })).toBeFocused()
+})

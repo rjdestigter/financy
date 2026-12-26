@@ -19,13 +19,13 @@ export interface ReceiptSplit {
   readonly isLookedAt: boolean
 }
 
-/** With what waits for someone: whatever has no category. */
-const awaiting = (entry: RecordedEntry): RecordedEntry => {
-  const isDone = isFiled(registerRows(entry)[0]!)
+/** What has a category waits for no one, and what lost it waits again. One that was looked at and left without stays that way. */
+const awaiting = (before: RecordedEntry, entry: RecordedEntry): RecordedEntry => {
+  const isDone = isFiled(registerRows(entry)[0]!), wasDone = isFiled(registerRows(before)[0]!)
   return { ...entry, postings: entry.postings.map((p) => {
     if (p.to !== "account") return p
     const { needsReview: _, ...posting } = p
-    return isDone ? posting : { ...posting, needsReview: true }
+    return isDone ? posting : wasDone ? { ...posting, needsReview: true } : p
   }) }
 }
 
@@ -37,7 +37,7 @@ export const splitBy = (entry: RecordedEntry, posting: AccountPosting, { categor
   })
   const { awaitingReview, filedUnder: _, parts: __, ...rest } = posting
   const mine: AccountPosting = { ...rest, receipt, ...(filedUnder === undefined ? {} : { filedUnder }), ...(awaitingReview && !isLookedAt ? { awaitingReview } : {}) }
-  return awaiting({ ...entry, memo: entry.memo || note, postings: [mine, ...parts.map(postingFor)] })
+  return awaiting(entry, { ...entry, memo: entry.memo || note, postings: [mine, ...parts.map(postingFor)] })
 }
 
 /** Without the lines a receipt gave it, and the note: it stays under the category it has. A bill's lines aren't the receipt's to take off. */
@@ -45,7 +45,7 @@ export const unsplit = (entry: RecordedEntry, posting: AccountPosting, note: str
   const r = registerRows(entry)[0]!
   if (r.parts.some((p) => p.line?.billLine !== undefined)) return entry
   const { filedUnder: _, receipt: __, ...mine } = posting
-  return awaiting({
+  return awaiting(entry, {
     ...entry, memo: entry.memo === note ? "" : entry.memo,
     postings: [mine, postingFor({ amount: r.amount, ...(r.category === undefined ? {} : { category: r.category }) })]
   })
