@@ -124,7 +124,7 @@ export const Window = ({ household, session, state }: {
   const [groupOrder, arrangeGroups] = useArrangement("groups", usualGroups)
   const [finding, setFinding] = useSheet<true>(session)
   /** Where the keyboard was before finding, to go back to when what was found is closed. */
-  const before = useRef<Element>(null)
+  const before = useRef<Element>(null), page = useRef<HTMLElement>(null)
   // A balance half typed was for the household that was here. It isn't carried over to another one.
   if (updating && !state.matches("ready")) setUpdating(undefined)
   const groups = useMemo(() => groupsToday(household, today), [household, today])
@@ -155,7 +155,7 @@ export const Window = ({ household, session, state }: {
     if (isDealing || !(before.current instanceof HTMLElement)) return
     const back = before.current
     before.current = null
-    whenFocusIsLost(() => back)
+    whenFocusIsLost(() => (back.isConnected ? back : page.current))
   }, [isDealing])
   const findNow = () => {
     before.current = document.activeElement
@@ -181,7 +181,7 @@ export const Window = ({ household, session, state }: {
           if (dealt) dealNow(session, Result.succeed(dealt))
         }}
       />
-      <main>
+      <main ref={page} tabIndex={-1}>
         <div className="toolbar">
           {isSaving(state) && <span className="saving">Saving…</span>}
           <Button className="button icon" aria-label="Find a transaction" onPress={findNow}><Magnifier /></Button>
