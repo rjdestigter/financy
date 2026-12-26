@@ -197,6 +197,21 @@ const madeUpIn = ({ known }: Account, opening: OpeningEntry | undefined, entry: 
   return opening && !countsSinceKnown(opening.workedBackFrom ?? { day: opening.day }, row) ? "opening" : "adjustment"
 }
 
+/**
+ * A ledger saved before openings said what they were worked back from. That's the known balance, as far as nothing had to
+ * be made up since; with an adjustment there's no telling, so only what comes before the opening goes into it.
+ */
+export const withOpeningsExplained = (ledger: Ledger): Ledger => {
+  const adjusted = new Set(ledger.entries.flatMap((e) => (e.kind === "adjustment" ? [e.account] : [])))
+  return {
+    ...ledger,
+    entries: ledger.entries.map((e) => {
+      const known = e.kind === "opening" && !e.workedBackFrom ? findAccount(ledger, e.account)?.known : undefined
+      return known && e.kind === "opening" ? { ...e, workedBackFrom: adjusted.has(e.account) ? { day: e.day } : whenKnown(known) } : e
+    })
+  }
+}
+
 /** What a row in an account asks for besides itself. The opening is always from before the first row. */
 const absorb = (ledger: Ledger, entry: RecordedEntry, posting: AccountPosting, id: EntryId): ReadonlyArray<LedgerEvent> => {
   const account = findAccount(ledger, posting.account)

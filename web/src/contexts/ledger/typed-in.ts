@@ -76,8 +76,8 @@ const usualPayee = (ledger: Ledger, { category, isArrival, kind, to }: TypedIn):
   return isArrival ? `Transfer from ${there.name}` : `Transfer to ${there.name}`
 }
 
-/** Accounts people type in: a mortgage is paid from another one, on its own terms, and nothing is spent from a house. */
-export const takesTypedIn = ({ kind }: Account): boolean => kind !== "mortgage" && kind !== "asset"
+/** Accounts people type in: a mortgage follows its own terms, so its payments are marked as paid instead. */
+export const takesTypedIn = ({ kind }: Account): boolean => kind !== "mortgage"
 
 export interface TypedProblem {
   readonly field: "amount" | "day" | "account" | "to"
@@ -91,7 +91,7 @@ export const problemWith = (ledger: Ledger, { account, amount, day, kind, to }: 
     const there = findAccount(ledger, id)
     return there !== undefined && (takesTypedIn(there) || had.includes(id))
   }
-  const notHere = "Pick another account: transactions aren't typed in for this one."
+  const notHere = "Pick another account: a mortgage's payments follow its own terms, so mark them as paid instead."
   if (amount <= 0) return { field: "amount", message: "The amount should be more than zero." }
   if (day > today) return { field: "day", message: "That's in the future. Pick today or an earlier day." }
   if (!takesIt(account)) return { field: "account", message: notHere }
@@ -140,10 +140,13 @@ export const entryTyped = (ledger: Ledger, given: TypedIn, ids: TypedIds, was?: 
     kind: "recorded", id: ids.entry, day, payee: typed.payee.trim() || usualPayee(ledger, typed), memo: typed.memo.trim(),
     isMove: kind === "transfer", postings
   })
-  const left = { ...side(account, signed, ids.left), ...(was?.settles ? { settles: was.settles } : {}) }
+  const first = before.find((p) => p.account === old?.account)
+  const left: AccountPosting = {
+    ...side(account, signed, ids.left),
+    ...(first?.receipt === undefined ? {} : { receipt: first.receipt }), ...(was?.settles ? { settles: was.settles } : {})
+  }
   const isSameAmount = old?.kind === kind && old.amount === amount
 
-  const first = before.find((p) => p.account === old?.account)
   if (kind !== "transfer") {
     if (was && isSameAmount && old.category === category) {
       const { filedUnder, parts } = first ?? {}

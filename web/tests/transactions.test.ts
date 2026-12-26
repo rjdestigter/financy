@@ -129,7 +129,7 @@ describe("changing one", () => {
     expect([balances(h, a, b), balances(now, a, b)]).toEqual([[$(3500), $(100)], [$(3500), $(-400)]])
     expect(last(now).payee).toBe("Transfer from Savings")
   })
-  it("nothing is typed in for a mortgage or a house, but what's there can be changed", () => {
+  it("nothing is typed in for a mortgage, but what's there can be changed", () => {
     const a = chequing(), owed = account("Mortgage", -900, "2026-12-06", { kind: "mortgage" })
     const h = home([a, owed], [], [row(a, -100, "2026-12-08", undefined, owed)]), was = opened(h)
     expect(why(recordTransaction(h, spent(owed), today, fresh()))).toContain("Pick another account")
@@ -156,6 +156,15 @@ describe("changed elsewhere", () => {
 })
 
 describe("deleting one", () => {
+  it("puts earlier balances back in a file saved before openings said where they're from", () => {
+    const a = chequing(), h = home([a], [], [row(a, -30, "2026-11-10")])
+    const old = JSON.parse(writeHousehold(h)) as { ledger: { entries: Array<Record<string, unknown>> } }
+    for (const e of old.ledger.entries) delete e["workedBackFrom"]
+    const read_ = Result.getOrThrow(read(JSON.stringify(old))).household
+    expect(read_).toEqual(h)
+    const now = after(read_, deleteTransaction(read_, rowOf(read_), fresh()))
+    expect(["2026-11-10", "2026-11-30", "2026-12-06"].map((x) => balanceOn(now.ledger, a.id, d(x)))).toEqual([$(3000), $(3000), $(3000)])
+  })
   it("FC-67: marked and then deleted, everything is what it was", () => {
     const a = chequing(), b = savings()
     const h = home([a, b], [bill("Rent", 1500, monthly(10), a), transfer("Save", 200, monthly(10), a, b)])
