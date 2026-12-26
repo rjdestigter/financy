@@ -1,4 +1,4 @@
-import { type Cents, Money } from "../../shared-kernel/index.ts"
+import { type CategoryId, type Cents, Money } from "../../shared-kernel/index.ts"
 import type { Settles } from "./entry.ts"
 import type { RegisterRow } from "./register.ts"
 import type { BillSplit } from "./splitting.ts"
@@ -10,6 +10,14 @@ import type { TypedLine } from "./typed-in.ts"
 export interface Charged {
   readonly amount: Cents
   readonly lines: ReadonlyArray<TypedLine>
+  /** What the bank keeps for tax on top of it, when it's paid from an account like an RRSP. */
+  readonly tax?: KeptForTax | undefined
+}
+
+/** Tax a bank kept from a withdrawal: more left the account than the bill was paid with. */
+export interface KeptForTax {
+  readonly amount: Cents
+  readonly category: CategoryId | undefined
 }
 
 export interface PaymentOfBill {
@@ -39,24 +47,31 @@ export type AfterBill =
 /** Whether it paid just what the bill charged. Only then were its lines what the money went to. */
 export const paysInFull = (paid: Cents, charged: Cents): boolean => Money.negate(paid) === charged
 
-/** Whether a payment has these lines already, whatever their ids. */
-const hasLines = (r: RegisterRow, lines: ReadonlyArray<TypedLine>): boolean => {
+/** The tax kept from a payment that the app wrote down: its last part, and never a line of its bill. */
+const keptFrom = ({ parts }: RegisterRow, tax: KeptForTax | undefined): KeptForTax | undefined => {
+  const last = parts.at(-1)
+  return tax && tax.amount > 0 && last && parts.length > 1 && !last.line && last.category === tax.category ? { ...tax, amount: Money.negate(last.amount) } : undefined
+}
+
+/** Whether what was paid has these lines already, whatever their ids. */
+const hasLines = (paidFor: RegisterRow["parts"], lines: ReadonlyArray<TypedLine>): boolean => {
   const facts = (amount: Cents, category: unknown, line: TypedLine["line"]) => [amount, category ?? null, line.name, line.quantity ?? null, line.unit ?? null, line.billLine ?? null]
-  return JSON.stringify(r.parts.map((p) => p.line && facts(Money.negate(p.amount), p.line.followsPayment ? undefined : p.category, p.line)))
+  return JSON.stringify(paidFor.map((p) => p.line && facts(Money.negate(p.amount), p.line.followsPayment ? undefined : p.category, p.line)))
     === JSON.stringify(lines.map((l) => facts(l.amount, l.category, l.line)))
 }
 
-export const afterBill = ({ amount, lines }: Charged, { found, isEstimate, known }: PaymentOfBill, as: { readonly settles: Settles } & Pick<BillSplit, "category">): AfterBill | undefined => {
+export const afterBill = ({ amount, lines, tax }: Charged, { found, isEstimate, known }: PaymentOfBill, as: { readonly settles: Settles } & Pick<BillSplit, "category">): AfterBill | undefined => {
   if (known && isEstimate && found && amount > 0) {
     return { kind: "replaced", row: found, estimate: known, split: { row: found.row, ...as, ...(paysInFull(found.amount, amount) && !found.posting.hasOwnLines ? { lines } : {}), replaces: known.row } }
   }
   if (known) {
-    if (paysInFull(known.amount, amount)) {
-      return hasLines(known, lines) ? { kind: "same" } : known.posting.hasOwnLines ? { kind: "kept", row: known, split: undefined } : { kind: "split", row: known, split: { row: known.row, lines } }
+    const kept = keptFrom(known, tax), paid = Money.add(known.amount, kept?.amount ?? Money.zero)
+    if (paysInFull(paid, amount)) {
+      return hasLines(kept ? known.parts.slice(0, -1) : known.parts, lines) ? { kind: "same" } : known.posting.hasOwnLines ? { kind: "kept", row: known, split: undefined } : { kind: "split", row: known, split: { row: known.row, lines, ...(kept ? { amount, tax: kept } : {}) } }
     }
     // Credits can leave nothing to pay, but a bill that gives money back is another payment.
     if (!isEstimate || amount < 0) return { kind: "other", row: known }
-    return { kind: "corrected", row: known, split: { row: known.row, amount, lines } }
+    return { kind: "corrected", row: known, split: { row: known.row, amount, lines, ...(kept && tax ? { tax } : {}) } }
   }
   if (!found) return undefined
   if (found.posting.hasOwnLines) return { kind: "kept", row: found, split: { row: found.row, ...as } }

@@ -139,6 +139,12 @@ export const entryFor = (
   }
 }
 
+/** What a bank keeps for tax when this much is to be left after it. */
+export const taxKept = (ledger: Ledger, { account, to: toId }: Pick<ForecastItem, "account" | "to">, amount: Cents): Cents => {
+  const from = findAccount(ledger, account), to = toId === undefined ? undefined : findAccount(ledger, toId)
+  return from ? withTax(amount, from, to).held : Money.zero
+}
+
 /** Tax kept from a withdrawal: the forecast's own figure, or what the bank would keep from another amount. */
 export const heldFrom = (ledger: Ledger, item: ForecastItem, items: ReadonlyArray<ForecastItem>, amount: Cents): Cents => {
   if (item.amount > 0) return Money.zero
@@ -146,6 +152,5 @@ export const heldFrom = (ledger: Ledger, item: ForecastItem, items: ReadonlyArra
     const held = items.find((i) => i.source.kind === "taxHeldBack" && i.source.from === item.id)
     return held ? Money.negate(held.amount) : Money.zero
   }
-  const from = findAccount(ledger, item.account), to = item.to === undefined ? undefined : findAccount(ledger, item.to)
-  return from ? withTax(amount, from, to).held : Money.zero
+  return taxKept(ledger, item, amount)
 }
