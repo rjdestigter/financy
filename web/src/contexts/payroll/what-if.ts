@@ -1,4 +1,4 @@
-import { incomeTax, inDollars } from "./income-tax.ts"
+import { type IncomeTax, incomeTax, inDollars } from "./income-tax.ts"
 import { employerRRSPOf, grossOf, totalOf } from "./pay.ts"
 import type { PayTables } from "./tables/index.ts"
 import type { PayAhead } from "./years-pays.ts"
@@ -8,14 +8,26 @@ import type { PayAhead } from "./years-pays.ts"
  * year, not rounded.
  */
 
-/** Federal and provincial tax on a year with this much taxable income, and the contributions that earn a credit. */
-const taxOn = (t: PayTables, taxable: number, credits: { readonly base: number; readonly ei: number }): number => {
-  const { federal, provincial } = incomeTax(t, { taxable, baseContributions: credits.base, ei: credits.ei, employment: taxable })
+interface Credits {
+  readonly base: number
+  readonly ei: number
+}
+/** Tax on a year with this much taxable income, and the contributions that earn a credit. */
+const taxesOn = (t: PayTables, taxable: number, credits: Credits): IncomeTax => incomeTax(t, { taxable, baseContributions: credits.base, ei: credits.ei, employment: taxable })
+/** Federal and provincial together. */
+const taxOn = (t: PayTables, taxable: number, credits: Credits): number => {
+  const { federal, provincial } = taxesOn(t, taxable, credits)
   return federal + provincial
 }
 
 /** The tax on another taxable income with the same credits. */
 export const yearsTaxAt = ({ working: { tables, withholding } }: PayAhead, taxable: number): number => taxOn(tables, taxable, withholding.credits)
+
+/** What each part takes of the next dollar of the year, credits and a province's own rules included. */
+export const nextDollar = ({ working: { tables, withholding: { credits, taxable } } }: PayAhead): IncomeTax => {
+  const now = taxesOn(tables, taxable, credits), then = taxesOn(tables, taxable + 100, credits)
+  return { federal: (then.federal - now.federal) / 100, provincial: (then.provincial - now.provincial) / 100 }
+}
 
 const yearsContributions = ({ ceiling, contributions: c, exemption, secondCeiling }: PayTables, pensionable: number, insurable: number) => ({
   cpp: Math.min(Math.max(0, c.rate * (pensionable - exemption)), c.most),
@@ -72,11 +84,15 @@ export const reachOf = ({ working: { withholding: { taxable } } }: PayAhead, roo
   return { raise, rrsp: room === undefined ? raise : Math.min(Math.max(0, Math.floor(room)), Math.max(0, Math.floor(taxable))) }
 }
 
+/** How far apart a slider's stops are on the side of an amount: a raise, or below zero more RRSP. */
+export const stopsApart = ({ raise, rrsp }: Reach, at: number): number => ((at < 0 ? rrsp : raise) >= 10_000 ? 500 : 100)
+
 /** Where a slider stops: at round amounts, and at each end exactly. */
-export const settledAt = ({ raise, rrsp }: Reach, at: number): number => {
+export const settledAt = (reach: Reach, at: number): number => {
+  const { raise, rrsp } = reach
   if (at <= -rrsp) return rrsp === 0 ? 0 : -rrsp
   if (at >= raise) return raise
-  const step = (at < 0 ? rrsp : raise) >= 10_000 ? 500 : 100, near = Math.sign(at) * Math.round(Math.abs(at) / step) * step
+  const step = stopsApart(reach, at), near = Math.sign(at) * Math.round(Math.abs(at) / step) * step
   return Math.min(Math.max(near, -rrsp), raise) || 0
 }
 

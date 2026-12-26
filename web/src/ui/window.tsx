@@ -29,6 +29,7 @@ import { type Session, type SessionSnapshot, useServices, useToday } from "./ser
 import { OpenScheduled } from "./open-scheduled.ts"
 import { OverviewScreen } from "./overview.tsx"
 import { withoutSuggestion } from "./rules.tsx"
+import { PayScreen } from "./pay.tsx"
 import { ScheduledScreen } from "./scheduled.tsx"
 import { screenName, Sidebar } from "./sidebar.tsx"
 import { DownloadPage, pageChoices } from "./statements.tsx"
@@ -263,6 +264,8 @@ export const Window = ({ household, session, state }: {
             ? <BudgetScreen household={household} session={session} today={today} startsBuilding={builds} onEdit={onEdit} onOpen={open} onOpenAccount={openAccount} />
             : screen === "whereItWent"
             ? <WhereItWentScreen groups={groups} household={household} session={session} today={today} onEdit={onEdit} />
+            : screen === "pay"
+            ? <PayScreen household={household} session={session} today={today} />
             : screen === "items"
             ? <ItemsScreen household={household} session={session} today={today} onEdit={onEdit} />
             : screen === "import"

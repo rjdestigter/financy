@@ -88,7 +88,7 @@ export const lastDayHint = (h: Household, job: Job, today: Day): string => {
     last === undefined ? "None: the pay carries on." : `Pay stops after this day${birth === undefined ? "" : `, at ${ageOn(birth, last)}`}. Other income follows its own dates.`}`
 }
 export const raiseHint = (h: Household, job: Job, today: Day): string => {
-  const month = Days.monthNames[raiseMonthOf(job) - 1]!, last = raisesOf(job).at(-1), starts = startOf(h, job, today)
+  const month = fullMonth(raiseMonthOf(job)), last = raisesOf(job).at(-1), starts = startOf(h, job, today)
   if (!job.yearlyRaise) return `None: forecast pays stay at today's amount. Inflation in your plan is ${percent(inflationOf(h))}.`
   if (last) return `From ${month} each year after the raise you've recorded from ${Days.mediumDate(last.from)}; none before it.`
   if (job.statements.length > 0) return `From ${month} each year, on the pay after your last statement. A new statement resets it.`

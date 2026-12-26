@@ -236,7 +236,7 @@ export const ToReview = (props: Reviewing) => {
                 <GridListSection id="filed">
                   <GridListHeader className="filed-by-rules">
                     Filed by your rules ({byRules})
-                    <Button className="button" onPress={keepAll}>{byRules === 1 ? "Looks right" : "All look right"}</Button>
+                    <Button className="button" onPress={keepAll}>{filed.length === 1 ? "Looks right" : "All look right"}</Button>
                   </GridListHeader>
                   {filed.map(row)}
                 </GridListSection>

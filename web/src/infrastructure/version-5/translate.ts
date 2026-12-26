@@ -8,6 +8,7 @@ import {
   type Account, type AccountPosting, type BankFacts, type CardPaymentMove, type Category, countsSinceKnown, type Line,
   type OpeningEntry, type Posting, type RecordedEntry, type RowPart
 } from "../../contexts/ledger/index.ts"
+import { withoutBonusInSalary } from "../../contexts/payroll/index.ts"
 import type { Flow, ScheduledItem } from "../../contexts/scheduling/index.ts"
 import { type CategoryId, type Cents, Days, type EntryId, Money } from "../../shared-kernel/index.ts"
 import type { Account5, Category5, File5, Line5, Rule5, Transaction5 } from "./file.ts"
@@ -281,7 +282,7 @@ export const translate = (f: File5): Household => {
     budget: { plans: f.categories.map(plan), ...present({ book: f.budgetBook }) },
     importing: { links: f.accounts.flatMap(bankLink), payeeRules: f.payeeRules, history: f.imports },
     purchases: present({ catalogue: f.items, receipts: f.receipts }),
-    payroll: present({ main: f.payroll, others: f.otherJobs }),
+    payroll: present({ main: f.payroll && withoutBonusInSalary(f.payroll), others: f.otherJobs?.map(withoutBonusInSalary) }),
     investments: {
       links: f.accounts.flatMap((a) =>
         a.wealthsimpleID === undefined ? [] : [{ account: a.id, wealthsimple: a.wealthsimpleID }]

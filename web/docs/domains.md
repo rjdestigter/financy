@@ -15,19 +15,21 @@ undone as one, and each part of it belongs to one domain.
 | **Budgeting** | What a category is meant to take | plan, placement, section, pot, budget book, pace, cover, close, carried over, cushion, day-to-day spending |
 | **Importing** | How a bank's file becomes entries | statement, file row, bank link, import key, layout, doubt, placement, fingerprint, payee rule, learned rule, suggested name, bank's words, import record, cycle, late, quiet, download page |
 | **Purchases** | What was on a receipt, and which payment it is of | catalogue item, receipt |
-| **Payroll**, **Retirement**, **Investments** | Their own figures | |
+| **Payroll** | What a job's pays come to, before and after they're paid, and the year's tax on them | job, main job, pay, payday, pay statement, regular pay, one-time pay, salary, raise, recorded raise, withholding, pension contribution, insurance, what if, tax step, year end |
+| **Retirement**, **Investments** | Their own figures | |
 | **Assistance** | What an AI assistant may do, and has done | may read, may change, activity |
 
-Ledger, Scheduling, Calendar, Mortgage, Forecast, Importing, Purchases, Billing, Regularity and Budgeting have rules so far. The others have their place in the file, and get their rules in
+Ledger, Scheduling, Calendar, Mortgage, Forecast, Importing, Purchases, Billing, Regularity, Budgeting and Payroll have rules so far. The others have their place in the file, and get their rules in
 their own phase.
 
 ```mermaid
 flowchart TD
-  Household --> Ledger & Scheduling & Mortgage & Importing & Purchases & Billing & Budgeting & Others["Payroll, Retirement, Investments, Assistance"]
+  Household --> Ledger & Scheduling & Mortgage & Importing & Purchases & Billing & Budgeting & Payroll & Others["Retirement, Investments, Assistance"]
   Importing --> Ledger
   Purchases --> Ledger
   Mortgage --> Scheduling & Ledger & Calendar
   Budgeting --> Ledger
+  Payroll --> Scheduling & Calendar
   Forecast --> Budgeting & Mortgage & Scheduling & Ledger & Calendar
   Scheduling --> Calendar
   Billing --> Scheduling & Calendar
@@ -56,6 +58,13 @@ Every domain may use the shared kernel. A domain uses another only through its `
 - **Doubt.** What a file leaves open, such as which way its amounts go. A doubt is asked or refused, never guessed.
 - **Template / estimate / bill.** A template says how a biller's bills are made up. An estimate is what a payment is likely to be by it. A bill is one that
   came: its payment is what it charged, and the template is worked out from it again.
+- **Payday / pay date.** A payday is the day a job's schedule gives. The pay date is the day it's paid, after weekends and holidays, or the one printed on
+  its statement.
+- **Pay / pay statement.** A pay is what a payday brings, worked out ahead or as it was. A pay statement is the proof of one, and takes the place of the
+  worked-out pay.
+- **Regular / one-time pay.** Regular pay is what comes again and sets the salary. A bonus or back pay is one-time: it's taxed, and never becomes the salary.
+- **Yearly raise / recorded raise.** A yearly raise is what's expected each year, in a month. A recorded raise is one that's known, from a day, and takes the
+  place of the yearly ones until then.
 - **Term.** What's paid once for longer than a month, such as a year's insurance. Its bill is paid when the term starts, not after the day on it.
 - **Late / quiet.** An account is late when its statements are older than they usually get (its cycle, and a bit more). A card nothing is owing or
   scheduled on is quiet instead: an old statement can't change its forecast.
