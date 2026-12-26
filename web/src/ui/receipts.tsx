@@ -1,4 +1,4 @@
-import { useRef } from "react"
+import { type RefObject, useRef } from "react"
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components"
 import { receiptsHere, recordReceipt, removeReceipt } from "../application/receipts.ts"
 import type { Household } from "../contexts/household/index.ts"
@@ -23,13 +23,17 @@ const Told = ({ stored: { fileName, receipt: r }, why }: { readonly stored: Stor
   </>
 )
 
-export const Receipts = ({ household, onEdit, session, today }: { readonly household: Household; readonly session: Session; readonly today: Day; readonly onEdit: (row: RowId) => void }) => {
+export const Receipts = ({ household, next, onEdit, session, today }: {
+  readonly household: Household; readonly session: Session; readonly today: Day; readonly onEdit: (row: RowId) => void
+  /** Where the keyboard goes when the last one is gone, and all of this with it. */
+  readonly next: RefObject<HTMLElement | null>
+}) => {
   const { fresh } = useServices(), here = receiptsHere(household), title = useRef<HTMLHeadingElement>(null)
   if (!here) return null
   /** The one that was dealt with goes, and the keyboard with it. */
   const deal = (dealt: Parameters<typeof dealNow>[1]) => {
     dealNow(session, dealt)
-    whenFocusIsLost(() => title.current)
+    whenFocusIsLost(() => title.current ?? next.current)
   }
   return (
     <section aria-labelledby="receipts">
