@@ -136,7 +136,7 @@ export const linkAccount = (h: Household, wealthsimple: string, account: Account
   return doing(h, investments({ kind: "linkAccount", wealthsimple, account }), to === undefined ? `${nameOfHeld(h, wealthsimple)} isn't linked any more.` : `${nameOfHeld(h, wealthsimple)} keeps ${to} up to date from the next sync.`)
 }
 export const setThroughPayroll = (h: Household, wealthsimple: string, isOn: boolean): Dealing =>
-  doing(h, investments({ kind: "setThroughPayroll", wealthsimple, isOn }), isOn ? `${nameOfHeld(h, wealthsimple)}'s deposits come off your pay.` : `${nameOfHeld(h, wealthsimple)}'s deposits don't come off your pay.`)
+  doing(h, investments({ kind: "setThroughPayroll", wealthsimple, isOn }), isOn ? `${nameOfHeld(h, wealthsimple)}'s deposits come off your pay. The tax estimate goes by that from the next sync.` : `${nameOfHeld(h, wealthsimple)}'s deposits don't come off your pay. The tax estimate goes by that from the next sync.`)
 export const bringInFrom = (h: Household, day: Day): Dealing => doing(h, investments({ kind: "bringInFrom", day }), `Brings in activity from ${Days.mediumDate(day)}, at the next sync.`)
 /** The accounts here that one at Wealthsimple can keep up to date. */
 export const linkable = (h: Household) => h.ledger.accounts.filter((a) => a.kind !== "asset")

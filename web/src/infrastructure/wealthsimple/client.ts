@@ -40,21 +40,26 @@ export const isSession = (v: unknown): v is Session =>
 /** Why something didn't come of it, in words for the person. */
 export class Problem extends Error {
   readonly why: Extract<Answer<never>, { isDone: false }>["why"]
-  constructor(why: Problem["why"], message: string) {
+  /** What went wrong underneath, for the log. */
+  readonly detail: string | undefined
+  constructor(why: Problem["why"], message: string, detail?: string) {
     super(message)
     this.why = why
+    this.detail = detail
   }
 }
 const failed = (message: string): Problem => new Problem("failed", message)
 const notSignedIn = (message = "Not signed in to Wealthsimple."): Problem => new Problem("signedOut", message)
 const didntSignIn = (why: string): Problem => failed(`Wealthsimple didn't sign you in: ${why}`)
-const unexpected = (what: string): Problem => failed(`Wealthsimple sent something unexpected: ${what}`)
+const unexpected = (what: string): Problem => new Problem("failed", "Wealthsimple sent something Financy didn't expect. Try again in a little while.", what)
 export const hasEnded = (e: unknown): boolean => e instanceof Problem && e.why === "signedOut"
 
 export interface Outside {
   readonly fetch: (address: string, init: RequestInit) => Promise<Response>
   /** A cookie that Wealthsimple's pages left. */
   readonly cookie: (name: string) => Promise<string | undefined>
+  /** Lets go of those cookies. */
+  readonly forget: () => Promise<void>
   readonly newId: () => string
   readonly localDay: LocalDay
   readonly wait: (milliseconds: number) => Promise<void>
@@ -68,6 +73,12 @@ interface Reply { readonly status: number; readonly body: Json }
 /** Who's asking, for one sign-in from its first request to its last. */
 interface Asker { readonly client: string; readonly device: string; readonly session: string }
 const idsOf = ({ device, session }: Asker) => ({ "x-ws-session-id": session, "x-ws-device-id": device })
+/** Whether a session can do no more than read. One that doesn't say what it can do got what was asked for, which is only that. */
+const onlyReads = ({ scope }: Json): boolean => {
+  if (scope === undefined || scope === null) return true
+  const all: ReadonlyArray<unknown> | undefined = typeof scope === "string" ? scope.split(/\s+/).filter((s) => s !== "") : Array.isArray(scope) ? scope : undefined
+  return all?.every((s) => typeof s === "string" && readOnly.includes(s)) ?? false
+}
 const bearer = (token: string) => ({ authorization: `Bearer ${token}` })
 
 const errorIn = (body: Json): string | undefined => listAt(body, "errors").map((e) => textAt(e, "message")).find((m) => m !== undefined) ?? textAt(body, "message")
@@ -92,7 +103,7 @@ export interface Client extends AtWealthsimple {
   readonly signOut: () => Promise<void>
 }
 
-export const wealthsimpleClient = (kept: Session | undefined, { cookie, fetch, keep, localDay, log, newId, wait }: Outside): Client => {
+export const wealthsimpleClient = (kept: Session | undefined, { cookie, fetch, forget, keep, localDay, log, newId, wait }: Outside): Client => {
   let session = kept
   /** The sign-in under way. Another one, or stopping it, takes its place, and nothing comes of it after that. */
   let current: { readonly stop: AbortController; readonly asker?: Asker; readonly challenge?: string } | undefined
@@ -143,7 +154,7 @@ export const wealthsimpleClient = (kept: Session | undefined, { cookie, fetch, k
   const keepNew = async ({ body, status }: Reply, asker: Asker, email: string | undefined, stop: AbortSignal): Promise<SignedIn> => {
     const accessToken = textAt(body, "access_token"), refreshToken = textAt(body, "refresh_token")
     if (status >= 300 || accessToken === undefined || refreshToken === undefined) throw unexpected(errorIn(body) ?? "no session")
-    if ((textAt(body, "scope") ?? "").split(" ").some((s) => s !== "" && !readOnly.includes(s))) throw didntSignIn("it gave more than read-only access, so the session wasn't kept.")
+    if (!onlyReads(body)) throw didntSignIn("it gave more than read-only access, so the session wasn't kept.")
     const who = await ask(addresses.whoIs, { method: "GET", headers: { ...idsOf(asker), ...web, ...bearer(accessToken) }, stop }), identity = textAt(who.body, "identity_canonical_id")
     if (identity === undefined) throw unexpected("no identity")
     if (stop.aborted) throw failed("The sign-in was stopped.")
@@ -220,11 +231,13 @@ export const wealthsimpleClient = (kept: Session | undefined, { cookie, fetch, k
     })
     if (session !== was) throw notSignedIn()
     const accessToken = textAt(body, "access_token"), refreshToken = textAt(body, "refresh_token")
-    if (status === 400 || status === 401) {
+    const end = async (why: string) => {
       session = undefined
       await keep(undefined)
-      throw notSignedIn("The Wealthsimple session has ended. Sign in again.")
+      return notSignedIn(why)
     }
+    if (status === 400 || status === 401) throw await end("The Wealthsimple session has ended. Sign in again.")
+    if (!onlyReads(body)) throw await end("Wealthsimple gave more than read-only access, so Financy signed out. Sign in again.")
     if (accessToken === undefined || refreshToken === undefined) throw failed("Wealthsimple isn't answering as it should. Try again in a little while.")
     const next: Session = { ...was, accessToken, refreshToken }
     session = next
@@ -269,6 +282,7 @@ export const wealthsimpleClient = (kept: Session | undefined, { cookie, fetch, k
     signOut: async () => {
       session = undefined
       await keep(undefined)
+      await forget()
     },
     accounts: async () => readable(readAccount)(await query(accountsQuery, { identityId: identity(), pageSize: 25 })),
     feed: async (accounts, from, through) => accounts.length === 0 ? [] : readable(readFeedItem(accounts, localDay))(await query(feedQuery, {

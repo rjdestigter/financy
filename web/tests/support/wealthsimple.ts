@@ -36,7 +36,7 @@ export interface World {
   code?: string
   password?: string
   /** What a sign-in gives, when that isn't what was asked for. */
-  grants?: string
+  grants?: unknown
   /** What the approval in Wealthsimple's app says each time it's asked, the last one from then on. */
   approvals?: Array<string>
   /** The tokens that still open something. */
@@ -91,7 +91,7 @@ export const standIn = (world: World) => {
     if (hostname === "my.wealthsimple.com" && pathname === "/app/login") return reply(`<script src="https://cdn.wealthsimple.com/app-0a1b.js"></script>`)
     if (pathname === "/app-0a1b.js") return reply(`{"production":{x:1,clientId:"abc123"}}`)
     if (pathname.endsWith("/token/info")) return reply({ identity_canonical_id: "identity-1" })
-    if (pathname.endsWith("/authentication/options")) return reply({ options: { challenge: "sign-this", rpId: "wealthsimple.com" }, challenge_key: "key-1" })
+    if (pathname.endsWith("/authentication/options")) return reply({ options: { challenge: "sign-this", allowCredentials: [{ type: "public-key", id: "a" }], rpId: "wealthsimple.com" }, challenge_key: "key-1" })
     if (pathname.endsWith("/login_challenge")) return reply({ status: (world.approvals?.length ?? 0) > 1 ? world.approvals!.shift() : world.approvals?.[0] })
     if (pathname.endsWith("/token")) {
       if (body.grant_type === "client_credentials") return reply({ access_token: "app-token" })

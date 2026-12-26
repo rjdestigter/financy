@@ -30,7 +30,7 @@ const reaching = (world: World, kept?: Session, more: Partial<Outside> = {}) => 
   const server = standIn(world), saved: Array<Session | undefined> = [], lines: Array<string> = []
   const client = wealthsimpleClient(kept, {
     fetch: server.fetch, cookie: async () => "device-1", newId: () => fresh.id(), localDay: utcDay, wait: async () => undefined,
-    keep: async (s) => { saved.push(s) }, log: (line) => { lines.push(line) }, ...more
+    forget: async () => undefined, keep: async (s) => { saved.push(s) }, log: (line) => { lines.push(line) }, ...more
   })
   return { ...server, client, saved, lines }
 }
@@ -94,8 +94,8 @@ describe("signing in", () => {
     expect(await why(signedIn({ accounts: [], feed: [], approvals: ["pending"] }))).toBe("The sign-in wasn't approved in the Wealthsimple app within two minutes.")
     expect(await why(signedIn({ accounts: [], feed: [], approvals: ["denied"] }))).toBe("Wealthsimple didn't sign you in: the sign-in was denied.")
   })
-  it("one that gives more than reading isn't kept (RI-84)", async () => {
-    const at = reaching({ accounts: [], feed: [], grants: "invest.read trade.read tax.read trade.write" })
+  it.each(["invest.read trade.read tax.read trade.write", ["invest.read", "trade.write"], { "trade.write": true }, 7])("one that gives more than reading isn't kept (RI-84): %j", async (grants) => {
+    const at = reaching({ accounts: [], feed: [], grants })
     expect(await why(at.client.signIn({ email: "sam@example.org", password: "right" }))).toContain("more than read-only access")
     await at.client.startPasskey()
     expect(await why(at.client.finishPasskey(signed))).toContain("more than read-only access")
@@ -131,6 +131,23 @@ describe("a session", () => {
     expect((await at.client.accounts()).map((a) => a.id)).toEqual(["cash"])
     expect(at.saved.map((s) => s?.accessToken)).toEqual(["access-1", "access-2"])
     expect(at.saved[1]?.signIn).toBe(at.saved[0]?.signIn)
+  })
+  it("ends when it's renewed with more than reading, and can say what it reads as a list", async () => {
+    const mine: World = { ...world, grants: ["invest.read", "trade.read"] }, at = await signedIn(mine)
+    mine.grants = "invest.read trade.write"
+    at.expire()
+    expect(await why(at.client.accounts())).toBe("Wealthsimple gave more than read-only access, so Financy signed out. Sign in again.")
+    expect([at.client.signedIn(), at.saved.at(-1)]).toEqual([undefined, undefined])
+  })
+  it("says in plain words that an answer was odd, and keeps what it was for the log", async () => {
+    const kept = (await signedIn(world)).saved[0]!, odd = reaching(world, kept, { fetch: async () => new Response(`{"data":{}}`) }), problem = await odd.client.accounts().catch((e: unknown) => e)
+    expect(problem).toMatchObject({ message: "Wealthsimple sent something Financy didn't expect. Try again in a little while.", detail: expect.stringContaining("without its data") })
+  })
+  it("takes Wealthsimple's cookies along when it's signed out", async () => {
+    let forgot = 0
+    const at = await signedIn(world, { forget: async () => { forgot += 1 } })
+    await at.client.signOut()
+    expect([forgot, at.saved.at(-1)]).toEqual([1, undefined])
   })
   it("ends when it can't be renewed, but not for want of a connection", async () => {
     const at = await signedIn({ ...world, isRefreshable: false })

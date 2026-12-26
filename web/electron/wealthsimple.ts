@@ -5,6 +5,7 @@ import { Schema } from "effect"
 import { type Answer, readEverything, ToRead, type Wealthsimple } from "../src/application/investments/wealthsimple.ts"
 import { type Client, hasEnded, type Outside, Problem, wealthsimpleClient } from "../src/infrastructure/wealthsimple/client.ts"
 import { isWealthsimple } from "../src/infrastructure/wealthsimple/hosts.ts"
+import { readSigned } from "../src/infrastructure/wealthsimple/passkey.ts"
 import { sessionFile } from "../src/infrastructure/wealthsimple/session-file.ts"
 import { Days } from "../src/shared-kernel/index.ts"
 
@@ -31,17 +32,18 @@ const sessionFor = (name: string, isAllowed: (address: string) => boolean): Sess
   own.webRequest.onBeforeRequest(({ url }, answer) => answer({ cancel: !isAllowed(url) }))
   return own
 }
-const toWealthsimple = (): Pick<Outside, "fetch" | "cookie"> => {
+const toWealthsimple = (): Pick<Outside, "fetch" | "cookie" | "forget"> => {
   const own = sessionFor("wealthsimple", isWealthsimple)
   return {
     fetch: (address, init) => own.fetch(address, init),
-    cookie: async (name) => (await own.cookies.get({ domain: "wealthsimple.com", name }))[0]?.value
+    cookie: async (name) => (await own.cookies.get({ domain: "wealthsimple.com", name }))[0]?.value,
+    forget: () => own.clearStorageData()
   }
 }
 /** A copy for checks talks to what stands in for Wealthsimple, or to nobody. */
-const toStandIn = (standIn: string | undefined): Pick<Outside, "fetch" | "cookie"> => {
+const toStandIn = (standIn: string | undefined): Pick<Outside, "fetch" | "cookie" | "forget"> => {
   const own = sessionFor("stand-in", (address) => standIn !== undefined && address.startsWith(`${standIn}/`))
-  return { fetch: (address, init) => own.fetch(`${standIn ?? "http://nobody.invalid"}/?to=${encodeURIComponent(address)}`, init), cookie: async () => undefined }
+  return { fetch: (address, init) => own.fetch(`${standIn ?? "http://nobody.invalid"}/?to=${encodeURIComponent(address)}`, init), cookie: async () => undefined, forget: async () => undefined }
 }
 
 const text = (v: unknown): string => {
@@ -70,7 +72,7 @@ export const handleWealthsimple = (
       return { isDone: true, value: await work(await client) }
     } catch (e) {
       const message = e instanceof Error ? e.message : "Something went wrong."
-      log(`${e instanceof Problem ? e.why : "failed"}: ${message}`)
+      log(`${e instanceof Problem ? e.why : "failed"}: ${message}${e instanceof Problem && e.detail !== undefined ? ` (${e.detail})` : ""}`)
       return { isDone: false, why: e instanceof Problem ? e.why : "failed", message }
     }
   }
@@ -86,7 +88,8 @@ export const handleWealthsimple = (
     }),
     finishPasskey: () => answer(async ({ finishPasskey }) => {
       const pasted = await clipboard.readText()
-      if (!pasted.includes('"public-key"')) throw new Problem("notYet", "The clipboard doesn't hold the passkey's answer yet. Run the snippet in the browser's console, then click the page.")
+      // The snippet itself can still be on it.
+      if (!readSigned(pasted)) throw new Problem("notYet", "The clipboard doesn't hold the passkey's answer yet. Run the snippet in the browser's console, then click the page.")
       await clipboard.clear()
       return finishPasskey(pasted)
     }),
