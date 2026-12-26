@@ -52,8 +52,9 @@ const wrongIn = (x: WrittenFile.Fields): string | undefined =>
 export const readBill = (text: string): Result.Result<BillFile, BillRefusal> => {
   const x = fieldsOf(text, formatName)
   if (!x) return refuseBill("It isn't a bill file.")
-  if (x["version"] !== undefined && x["version"] !== versionRead) return refuseBill(`It's bill format version ${String(x["version"])}; this app reads version ${versionRead}.`)
-  const wrong = x["version"] === undefined ? "“version” is missing." : wrongIn(x)
+  const version = wrongWith(x, "", { version: "number" })
+  if (!version && x["version"] !== versionRead) return refuseBill(`It's bill format version ${String(x["version"])}; this app reads version ${versionRead}.`)
+  const wrong = version ?? wrongIn(x)
   if (wrong) return refuseBill(`It couldn't be read: ${wrong}`)
   const odd = [x["date"], x["from"], x["to"]].find((d) => d !== undefined && Days.fromIso(d as string) === undefined)
   if (odd !== undefined) return refuseBill(`It couldn't be read: ${String(odd)} isn't a day.`)

@@ -209,7 +209,7 @@ export type LedgerEvent =
 export class LedgerRefusal extends Schema.TaggedError<LedgerRefusal>()("LedgerRefusal", {
   reason: Schema.Literals([
     "unbalanced", "tooManyAccounts", "noAccount", "unknownRow", "isMove", "unknownAccount", "unknownCategory", "alreadyThere", "missingId", "sameAccount", "otherGroup",
-    "notYet"
+    "notYet", "isImported"
   ]),
   message: Schema.String
 }) {}
@@ -497,13 +497,14 @@ const decideSplitRow = (ledger: Ledger, { kind: _, ...split }: Extract<LedgerCom
   return wrong ? refuse(...wrong) : Result.succeed([{ kind: "entryRestated", entry: now }])
 }
 
-const decideBillRow = (ledger: Ledger, { adjustments, kind: _, row, ...split }: Extract<LedgerCommand, { kind: "billRow" }>): Decision => {
-  const found = findRow(ledger, row)
-  if (!found) return notThere()
+const decideBillRow = (ledger: Ledger, { adjustments, kind: _, replaces, row, ...split }: Extract<LedgerCommand, { kind: "billRow" }>): Decision => {
+  const found = findRow(ledger, row), estimate = replaces === undefined ? undefined : findRow(ledger, replaces)
+  if (!found || (replaces !== undefined && !estimate)) return notThere()
   const { entry, posting } = found
   if (entry.isMove || accountPostings(entry).length > 1) return refuse("isMove", "Money between your own accounts isn't a bill's payment.")
+  if (estimate && (isImported(estimate.posting) || estimate.entry.id === entry.id)) return refuse("isImported", "That payment is from a statement, so it stays.")
   if (split.lines && !Money.addUpTo(split.lines.map((l) => l.amount), split.amount ?? Money.negate(posting.amount))) return refuse("unbalanced", "The bill's lines don't add up to the payment.")
-  return decideRecordStatement(ledger, { added: [], revised: [billedAs(entry, posting, split)], removed: [], adjustments })
+  return decideRecordStatement(ledger, { added: [], revised: [billedAs(entry, posting, split)], removed: estimate ? [estimate.entry.id] : [], adjustments })
 }
 
 const decideUnsplitRow = (ledger: Ledger, { note, row }: Extract<LedgerCommand, { kind: "unsplitRow" }>): Decision => {

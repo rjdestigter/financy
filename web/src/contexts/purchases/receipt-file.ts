@@ -64,8 +64,9 @@ const wrongIn = (x: WrittenFile.Fields): string | undefined =>
 export const readReceipt = (text: string): Result.Result<Receipt, ReceiptRefusal> => {
   const x = fieldsOf(text, formatName)
   if (!x) return refuse("It isn't a receipt file.")
-  if (x["version"] !== undefined && x["version"] !== versionRead) return refuse(`It's receipt format version ${String(x["version"])}; this app reads version ${versionRead}.`)
-  const wrong = x["version"] === undefined ? "“version” is missing." : wrongIn(x)
+  const version = wrongWith(x, "", { version: "number" })
+  if (!version && x["version"] !== versionRead) return refuse(`It's receipt format version ${String(x["version"])}; this app reads version ${versionRead}.`)
+  const wrong = version ?? wrongIn(x)
   if (wrong) return refuse(`It couldn't be read: ${wrong}`)
   const date = x["date"] as string
   if (Days.fromIso(date) === undefined) return refuse(`It couldn't be read: ${date} isn't a day.`)

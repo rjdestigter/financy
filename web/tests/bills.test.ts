@@ -9,7 +9,7 @@ import { change, type Household, type HouseholdCommand } from "../src/contexts/h
 import { balanceOn, register, unsound } from "../src/contexts/ledger/index.ts"
 import type { Recurrence, ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
-import { type CategoryId, Days, type Moment, Money, type PartId } from "../src/shared-kernel/index.ts"
+import { type CategoryId, Days, type EntryId, type Moment, Money, type PartId } from "../src/shared-kernel/index.ts"
 import { $, account, bill, d, ledger, monthly } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 
@@ -79,6 +79,7 @@ describe("reading a bill", () => {
   const bad = (more: object) => whyNot(brightPower(), november(more))
   it("says why one can't be", () => {
     expect(bad({ version: 2 })).toBe("It's bill format version 2; this app reads version 1.")
+    expect(bad({ version: "1" })).toBe("It couldn't be read: “version” has the wrong kind of value.")
     expect(bad({ biller: " " })).toBe("It has no biller.")
     expect(bad({ lines: [], total: 0 })).toBe("It has no lines.")
     expect(bad({ total: 97.6 })).toBe("Its lines add up to $97.65, not the total of $97.60.")
@@ -258,6 +259,40 @@ describe("a payment that's here already when its bill comes", () => {
     expect(matched(move(base), ["2027-01-08", 157.5])).toEqual(["2027-01-08"])
     expect(matched(base, ["2027-01-08", 157.5])).toEqual([])
     expect(matched(move(base), ["2026-12-11", 157.5], ["2027-01-09", 157.5])).toEqual(["2027-01-09"])
+  })
+})
+
+describe("a payment that's here twice when its bill comes", () => {
+  const twice = () => {
+    const h = power({ category: utilities, recordsItselfFrom: d("2026-12-01") })
+    const recorded = then(h, recordWhatsDue(h, d("2026-12-15"), fresh())!.command)
+    return bringIn(recorded, statement(["2026-12-16", 157.5]), "2026-12-17").h
+  }
+  it("keeps the bank's, and the estimate it was recorded from goes", () => {
+    const h = twice()
+    expect(register(h.ledger)).toHaveLength(2)
+    const { h: after, says } = bringIn(h, powerBill(150, 7.5), "2026-12-17")
+    expect(says).toBe("bill.json: Power bill of $157.50 dated Nov 20, 2026. Also matched the Dec 16, 2026 payment from Chq to this bill and split it into the bill's 2 lines. It takes the place of the $105.00 recorded from the estimate.")
+    expect(register(after.ledger)).toHaveLength(1)
+    expect(about(after)).toEqual({ amount: -157.5, for: "2026-12-15", isFiled: true, waits: false, lines: [["Energy", -150], ["GST", -7.5]] })
+    expect(balanceOn(after.ledger, paidRow(after).account, d("2026-12-17"))).toBe($(4842.5))
+    expect(expected(after, "2026-12-17", "2026-12-31")).toEqual([])
+    expect(recordWhatsDue(after, d("2026-12-17"), fresh())?.recorded).toBe(0)
+  })
+  it("a bank's own is never taken away for another", () => {
+    const h = twice(), [a, b] = register(h.ledger).toSorted((a, b) => a.day - b.day)
+    const adjustments = [1, 2, 3].map(() => id() as EntryId)
+    expect(Result.isFailure(change(h, { domain: "ledger", command: { kind: "billRow", row: a!.row, replaces: b!.row, adjustments } }))).toBe(true)
+  })
+})
+
+describe("taking a bill off again", () => {
+  it("works the template out from the others, and refuses one that isn't there", () => {
+    const h = filed(brightPower(), november(), december()), [first, second] = billerOf(h).received!, item = billerOf(h).item
+    const without = then(h, { domain: "billing", command: { kind: "removeBill", item, bill: second!.id } })
+    expect([billerOf(without).received, lineOf(without, "Energy").perUnit]).toEqual([[first], 10])
+    const again = change(without, { domain: "billing", command: { kind: "removeBill", item, bill: second!.id } })
+    expect(Result.isFailure(again) && again.failure.message).toBe("That bill isn't there any more.")
   })
 })
 

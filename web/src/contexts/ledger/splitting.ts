@@ -61,10 +61,12 @@ export interface BillSplit {
   readonly amount?: Cents | undefined
   /** What the bill charged. They make up the whole of it. Missing: it was paid with another amount, so it stays whole. */
   readonly lines?: ReadonlyArray<TypedLine> | undefined
+  /** The payment that was written down from an estimate, which this one is. */
+  readonly replaces?: RowId | undefined
 }
 
 /** What a payment is once its bill is here. The bill's lines aren't a receipt's, so none of those is on it any more. */
-export const billedAs = (entry: RecordedEntry, posting: AccountPosting, { amount, category, lines, settles }: Omit<BillSplit, "row">): RecordedEntry => {
+export const billedAs = (entry: RecordedEntry, posting: AccountPosting, { amount, category, lines, settles }: Omit<BillSplit, "row" | "replaces">): RecordedEntry => {
   const one = (e: RecordedEntry) => registerRows(e).find((r) => r.row === posting.row)!
   const paid = amount === undefined ? entry : withAmount(entry, one(entry), Money.negate(amount)).entry
   const own = one(paid).category, whole = own ?? category

@@ -1,9 +1,9 @@
 import { Result } from "effect"
 import { type BillFile, billFrom, BillRefusal, type FiledBill, totalOfBill } from "../contexts/billing/index.ts"
 import { change, type Household, type HouseholdCommand, schedulingFacts } from "../contexts/household/index.ts"
-import { type BillSplit, findAccount, isImported, register, type RegisterRow } from "../contexts/ledger/index.ts"
+import { afterBill, type BillSplit, findAccount, isImported, register, type RegisterRow } from "../contexts/ledger/index.ts"
 import { dueOn, recognisedFrom, recognisedThrough, type ScheduledItem } from "../contexts/scheduling/index.ts"
-import { type Cents, type Day, Days, type EntryId, Money } from "../shared-kernel/index.ts"
+import { type Day, Days, type EntryId, Money } from "../shared-kernel/index.ts"
 import type { Dealt, Fresh } from "./dealing.ts"
 import { asLines, chargedOn, paymentOfBill } from "./expected-bills.ts"
 import { whatItSettles } from "./statement-entries.ts"
@@ -36,33 +36,30 @@ interface Paid {
   readonly says: string
 }
 
-/** Whether a payment has these lines already, whatever their ids. */
-const hasLines = (r: RegisterRow, lines: NonNullable<BillSplit["lines"]>): boolean => {
-  const facts = (amount: Cents, category: unknown, line: (typeof lines)[number]["line"]) => [amount, category ?? null, line.name, line.quantity ?? null, line.unit ?? null, line.billLine ?? null]
-  return JSON.stringify(r.parts.map((p) => p.line && facts(Money.negate(p.amount), p.line.followsPayment ? undefined : p.category, p.line)))
-    === JSON.stringify(lines.map((l) => facts(l.amount, l.category, l.line)))
-}
-
 /** What becomes of a payment that's here already, or undefined when there's none or nothing changes. */
 const paidAlready = (h: Household, item: ScheduledItem, nominal: Day, fresh: Fresh): Paid | undefined => {
   const bill = chargedOn(h, item.id, nominal)
   if (!bill) return undefined
-  const settled = register(h.ledger).find((r) => !r.isMove && r.posting.settles?.item === item.id && r.posting.settles.nominal === nominal)
-  const r = settled ?? unmatched(h, item, nominal)
-  if (!r) return undefined
-  const paid = Money.negate(r.amount), lines = asLines(bill.charges, fresh.id), money = Money.formatMoney
-  const which = `the ${Days.mediumDate(r.day)} payment from ${findAccount(h.ledger, r.account)?.name ?? "the account"}`
-  const into = `split ${settled ? which : "it"} into the bill's ${count(lines.length, "line")}`
-  if (!settled) {
-    const split: BillSplit = { row: r.row, settles: { item: item.id, nominal }, category: item.category }
-    return paid === bill.amount ? { split: { ...split, lines }, says: `Also matched ${which} to this bill and ${into}.` }
-      : { split, says: `Also matched ${which} to this bill. It was ${money(paid)}, not the bill's ${money(bill.amount)}, so it's left as it is.` }
-  }
-  if (paid === bill.amount) return hasLines(r, lines) ? undefined : { split: { row: r.row, lines }, says: `Also ${into}.` }
-  // Only what the app wrote down from an estimate was never what was paid.
-  return !isImported(r.posting) && item.recordedByApp?.includes(nominal) && bill.amount > 0
-    ? { split: { row: r.row, amount: bill.amount, lines }, says: `Also corrected ${which}, which was recorded from the estimate: ${money(paid)} → ${money(bill.amount)}, split into the bill's lines.` }
-    : { split: undefined, says: `T${which.slice(1)} was ${money(paid)}, not the bill's ${money(bill.amount)}, so it's left as it is.` }
+  const known = register(h.ledger).find((r) => !r.isMove && r.posting.settles?.item === item.id && r.posting.settles.nominal === nominal)
+  const isEstimate = known !== undefined && !isImported(known.posting) && item.recordedByApp?.includes(nominal) === true
+  // What the bank has is looked for as if the estimate had never been written down.
+  const found = known === undefined ? unmatched(h, item, nominal)
+    : isEstimate ? unmatched({ ...h, ledger: { ...h.ledger, entries: h.ledger.entries.filter((e) => e.id !== known.entry) } }, item, nominal) : undefined
+  const lines = asLines(bill.charges, fresh.id), money = Money.formatMoney
+  const after = afterBill({ amount: bill.amount, lines }, { known, isEstimate, found }, { settles: { item: item.id, nominal }, category: item.category })
+  if (!after || after.kind === "same") return undefined
+  const { row } = after, paid = money(Money.negate(row.amount)), which = `the ${Days.mediumDate(row.day)} payment from ${findAccount(h.ledger, row.account)?.name ?? "the account"}`
+  const into = `into the bill's ${count(lines.length, "line")}`, other = `${paid}, not the bill's ${money(bill.amount)}, so it's left as it is.`
+  const says = ((): string => {
+    switch (after.kind) {
+      case "other": return `T${which.slice(1)} was ${other}`
+      case "split": return known ? `Also split ${which} ${into}.` : `Also matched ${which} to this bill and split it ${into}.`
+      case "matched": return `Also matched ${which} to this bill. It was ${other}`
+      case "corrected": return `Also corrected ${which}, which was recorded from the estimate: ${paid} → ${money(bill.amount)}, split into the bill's lines.`
+      case "replaced": return `Also matched ${which} to this bill and split it ${into}. It takes the place of the ${money(Money.negate(after.estimate.amount))} recorded from the estimate.`
+    }
+  })()
+  return { split: after.kind === "other" ? undefined : after.split, says }
 }
 
 const words = (file: string, { bill, isReplaced, of, unlinked }: FiledBill, renewed: Day | undefined, paid: Paid | undefined): string => [
@@ -79,7 +76,7 @@ export const fileBill = (h: Household, file: BillFile, fileName: string, today: 
   const refused = Result.mapError(({ message }: { readonly message: string }) => new BillRefusal({ message }))
   const keep: HouseholdCommand = { domain: "billing", command: { kind: "keepBill", item: id, bill, today } }, now = yield* refused(change(h, keep))
   const item = itemIn(now), nominal = paymentOfBill(now, id, bill.id), paid = nominal === undefined ? undefined : paidAlready(now, item, nominal, fresh)
-  const pay: HouseholdCommand | undefined = paid?.split && { domain: "ledger", command: { kind: "billRow", ...paid.split, adjustments: [fresh.id() as EntryId, fresh.id() as EntryId] } }
+  const pay: HouseholdCommand | undefined = paid?.split && { domain: "ledger", command: { kind: "billRow", ...paid.split, adjustments: [1, 2, 3].map(() => fresh.id() as EntryId) } }
   if (pay) yield* refused(change(now, pay))
   return {
     command: pay ? { domain: "together", commands: [keep, pay] } : keep,

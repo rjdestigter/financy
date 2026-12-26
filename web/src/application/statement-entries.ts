@@ -3,7 +3,7 @@ import { madeOf, mortgageLines } from "../contexts/forecast/index.ts"
 import { type Household, paidByJobs, schedulingFacts } from "../contexts/household/index.ts"
 import { byRules, type FileRow, typedInPairs } from "../contexts/importing/index.ts"
 import {
-  type Account, accountPostings, asTheBankHas, type BankFacts, billedAs, type Category, type CategoryRole, clearsWithin, isFiled, isImported, joined, type Ledger, madeUpOf, onItsWay, otherSideOf,
+  type Account, accountPostings, asTheBankHas, type BankFacts, billedAs, type Category, type CategoryRole, clearsWithin, isFiled, isImported, joined, type Ledger, madeUpOf, onItsWay, otherSideOf, paysInFull,
   postingFor, refiled, type RecordedEntry, register, type RegisterRow, registerRows, type RowPart, type Settles, withAmount, withTheBanksSide, withoutOtherSide
 } from "../contexts/ledger/index.ts"
 import { paymentOn, splitter } from "../contexts/mortgage/index.ts"
@@ -150,7 +150,7 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
     })()
     // One that pays a bill to the cent was for what that charged.
     const bill = settles?.nominal === undefined ? undefined : chargedOn(h, settles.item, settles.nominal), own = registerRows(stands.entry).find((r) => r.row === stands.row)!
-    const base = !bill || own.isMove || Money.negate(bill.amount) !== row.amount || own.parts.some((p) => p.line) ? stands
+    const base = !bill || own.isMove || !paysInFull(row.amount, bill.amount) || own.parts.some((p) => p.line) ? stands
       : { ...stands, entry: billedAs(stands.entry, own.posting, { lines: asLines(bill.charges, id) }) }
     const needsReview = !isFiled(registerRows(base.entry).find((r) => r.row === base.row)!)
     // What a rule filed waits for a look, unless a person had filed it or it was settled when it was scheduled.

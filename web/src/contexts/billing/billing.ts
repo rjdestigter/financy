@@ -34,6 +34,7 @@ const changed = (biller: Biller, received: ReadonlyArray<Bill>, schedule: Schedu
 export const handleBilling = (billing: Billing, command: BillingCommand, { calendar, scheduleOf }: BillingFacts): Result.Result<Billing, BillingRefusal> => {
   const biller = billing.find((b) => b.item === command.item), schedule = scheduleOf(command.item)
   if (!biller || !schedule) return Result.fail(new BillingRefusal({ message: "That scheduled item has no bills." }))
+  if (command.kind === "removeBill" && !biller.received?.some((b) => b.id === command.bill)) return Result.fail(new BillingRefusal({ message: "That bill isn't there any more." }))
   const others = (id: PartId) => (biller.received ?? []).filter((b) => b.id !== id)
   const received = Match.value(command).pipe(Match.discriminatorsExhaustive("kind")({
     keepBill: ({ bill }) => [...others(bill.id), bill],
