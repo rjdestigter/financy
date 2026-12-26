@@ -168,7 +168,11 @@ export const Window = ({ household, session, state }: {
     if (command === "find") findNow()
     else if (command === "record") onRecord()
     else if (command === "import") importing.onChoose()
-    else if (command === "updateBalance") setUpdating(screen === "cashFlow" ? selected : main)
+    else if (command === "updateBalance") {
+      const id = screen === "cashFlow" ? selected : main
+      if (id) setUpdating(id)
+      else session.send({ type: "tell", notice: { kind: "problem", text: "There's no account to update the balance of yet." } })
+    }
     else {
       open(command.slice("open:".length) as Screen)
       whenFocusIsLost(() => page.current)
