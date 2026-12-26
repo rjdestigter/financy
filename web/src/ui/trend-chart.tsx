@@ -29,7 +29,7 @@ export const TrendChart = ({ trend }: { readonly trend: Trend }) => {
                   <rect x={left + slot * i} y={top} width={slot} height={foot - top} fill="transparent" />
                   {tall > 0 && <path className="mark" d={`M${x},${foot}V${at + round}q0,${-round} ${round},${-round}H${x + thick - round}q${round},0 ${round},${round}V${foot}Z`} fill={m.isGoingOn ? "var(--faint)" : "var(--acc)"} opacity={m.isGoingOn ? 0.45 : 0.7} />}
                   {m.isGoingOn && <text x={x + thick / 2} y={Math.min(at, foot) - 4} className="axis" textAnchor="middle">so far</text>}
-                  <text x={x + thick / 2} y={height - 4} className="axis" textAnchor="middle">{Days.monthNames[Days.civil(m.month).month - 1]}</text>
+                  <text x={x + thick / 2} y={height - 4} className="axis" textAnchor="middle">{Days.monthNames[Days.civil(m.month).month - 1]!.slice(0, slot < 26 ? 1 : 3)}</text>
                 </g>
               )
             })}

@@ -26,19 +26,21 @@ interface Table {
   /** The largest there is, which has a whole bar. */
   readonly largest: number
   readonly open: ReadonlySet<string>
+  /** Something in it opens, so every name is after a space for that. */
+  readonly hasFolds: boolean
   readonly onFold: (id: string) => void
   readonly onShow: (row: PeriodRow) => void
 }
 
 const Row = ({ depth = 0, row, ...table }: Table & { readonly row: PeriodRow; readonly depth?: number }) => {
-  const { amount, before, id, inside, name, of } = row, { largest, onFold, onShow, open, side } = table, isOpen = open.has(id)
+  const { amount, before, id, inside, name, of } = row, { hasFolds, largest, onFold, onShow, open, side } = table, isOpen = open.has(id)
   return (
     <>
       <tr className={depth === 0 ? "top" : ""}>
         <th scope="row" style={{ paddingLeft: depth * 20 }}>
           <span className="row-name">
             {inside.length > 0
-              ? <Button className={isOpen ? "fold open" : "fold"} aria-expanded={isOpen} aria-label={`What's inside ${name}`} onPress={() => onFold(id)}><Chevron /></Button> : <span className="fold" />}
+              ? <Button className={isOpen ? "fold open" : "fold"} aria-expanded={isOpen} aria-label={`What's inside ${name}`} onPress={() => onFold(id)}><Chevron /></Button> : hasFolds && <span className="fold" />}
             <Button className={of.kind === "notFiled" ? "open-list mute" : "open-list"} onPress={() => onShow(row)}>{name}</Button>
           </span>
         </th>
@@ -52,7 +54,7 @@ const Row = ({ depth = 0, row, ...table }: Table & { readonly row: PeriodRow; re
   )
 }
 
-const Rows = ({ first, rows, ...table }: Omit<Table, "largest"> & { readonly rows: ReadonlyArray<PeriodRow>; readonly first: string }) => {
+const Rows = ({ first, rows, ...table }: Omit<Table, "hasFolds" | "largest"> & { readonly rows: ReadonlyArray<PeriodRow>; readonly first: string }) => {
   const { side, today, w: { against, period } } = table
   if (rows.length === 0) return <p className="none">{side === "in" ? "Nothing came in." : "Nothing went out."}</p>
   // Every level counts: a refund can leave a category smaller than one inside it.
@@ -60,7 +62,7 @@ const Rows = ({ first, rows, ...table }: Omit<Table, "largest"> & { readonly row
   return (
     <table className="went">
       <thead><tr><th scope="col">{first}</th><td className="bar" /><th scope="col">{head(columnWords(period, today))}</th>{against && <th scope="col">{head(columnWords(against, today))}</th>}{against && <th scope="col" className="change">Change</th>}</tr></thead>
-      <tbody>{rows.map((r) => <Row key={r.id} {...table} largest={largest} row={r} />)}</tbody>
+      <tbody>{rows.map((r) => <Row key={r.id} {...table} largest={largest} hasFolds={rows.some((x) => x.inside.length > 0)} row={r} />)}</tbody>
     </table>
   )
 }

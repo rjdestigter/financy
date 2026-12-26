@@ -543,14 +543,16 @@ main:focus { outline: none; }
 .went .bar > span > span { display: block; height: 100%; border-radius: 3px; background: var(--acc); opacity: 0.7; }
 .went :is(td:nth-child(3), .then) { min-width: 104px; }
 .went .then, .went .change { color: var(--mute); }
-.went .change { min-width: 118px; font-size: 12px; }
+.went .change { min-width: 118px; }
+.went tbody .change { font-size: 12px; }
+.went-screen .section-title .segments { flex: none; }
 .went-list ul { margin-top: 8px; }
 .went-list li + li { border-top: 1px solid var(--line); }
 .went-list li button { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 44px; border-radius: 4px; text-align: left; }
 .went-list li button[data-hovered] { background: var(--hover); }
 .went-list .when { font-size: 12px; color: var(--mute); }
 .went-list .what > span { display: block; overflow-wrap: anywhere; }
-.trend { margin-top: 16px; }
+.trend { margin: 16px 0 0; }
 .trend h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
 .trend .mark { transition: opacity 0.1s; }
 .trend .slot:hover .mark { opacity: 1; }
