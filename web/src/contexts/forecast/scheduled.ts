@@ -6,6 +6,7 @@ import {
   type ItemOccurrence, itemOccurrences, occurrenceKey, occurrences, type ScheduledItem, scheduledAmount, type Settlements
 } from "../scheduling/index.ts"
 import type { ForecastItem, Source } from "./item.ts"
+import { net, take } from "./money-out.ts"
 
 /** How long after its day a payment that hasn't been seen is still expected: a statement can lag. */
 export const lateFor = 6
@@ -128,14 +129,18 @@ const itemFor = (o: ItemOccurrence, { key, ...said }: Expected, on: Pick<Forecas
  * that has gone by, unless the receiving account's balance has it too. A row there that shows it is looked for once all are known.
  */
 const arrival = (c: ScheduledContext, o: ItemOccurrence, e: Expected): Outcome | undefined => {
-  const receiver = e.to === undefined ? undefined : c.accounts.get(e.to)
-  if (!receiver || receiver.kind === "mortgage" || e.isEstimate) return undefined
-  if (!balanceCounts(c.accounts.get(e.account), o.actual) || balanceCounts(receiver, o.actual)) return undefined
+  const sender = c.accounts.get(e.account), receiver = e.to === undefined ? undefined : c.accounts.get(e.to)
+  if (!sender || !receiver || receiver.kind === "mortgage" || e.isEstimate) return undefined
+  if (!balanceCounts(sender, o.actual) || balanceCounts(receiver, o.actual)) return undefined
   if (c.settled.isMatched(e.key, o) || c.settled.isSkipped(e.key, o)) return undefined
+  // What left is known, so it was there: only the tax a bank keeps from it doesn't arrive.
+  const left = Money.negate(e.amount)
+  const arrives = net(take(left, sender, receiver, left))
+  if (arrives === 0) return undefined
   return {
     to: "items",
-    item: itemFor(o, e, { day: Days.latest(o.actual, c.today), isLate: false, hasLeft: true }),
-    arrives: { account: receiver.id, amount: Money.negate(e.amount), day: o.actual }
+    item: itemFor(o, { ...e, amount: Money.negate(arrives) }, { day: Days.latest(o.actual, c.today), isLate: false, hasLeft: true }),
+    arrives: { account: receiver.id, amount: arrives, day: o.actual }
   }
 }
 

@@ -33,7 +33,10 @@ export interface CardContext {
   readonly nameOf: (key: Extract<CardPaymentKey, { kind: "charge" }>) => string | undefined
 }
 
-/** A charge (negative) or credit (positive) still to come on a card. A transfer into it is a credit. */
+/**
+ * A charge (negative) or credit (positive) still to come on a card. A transfer into it is a credit. One out of it that its
+ * balance already has isn't still to come.
+ */
 export interface CardMove {
   readonly item: ForecastItem
   readonly day: Day
@@ -41,7 +44,7 @@ export interface CardMove {
 }
 export const movesOnto = (card: AccountId, items: ReadonlyArray<ForecastItem>): ReadonlyArray<CardMove> =>
   items.flatMap((item): ReadonlyArray<CardMove> =>
-    item.amount === 0
+    item.amount === 0 || (item.hasLeft && item.account === card)
       ? []
       : item.account === card
       ? [{ item, day: item.day, amount: item.amount }]

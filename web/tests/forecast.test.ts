@@ -142,6 +142,24 @@ describe("what's scheduled", () => {
     expect(inSavings("2026-12-01", { entries: (to) => [row(to, 200, "2026-12-08")] })).toEqual([1400, 1600, 2800])
     expect(inSavings("2026-12-01", { entries: (to) => [row(to, 200, "2026-12-04"), row(to, 200, "2026-12-11")] })).toEqual([1400, 1600, 2800])
   })
+  it("#485: from an RRSP, what arrives is less the tax the bank keeps, and a row of that much is it", () => {
+    const rrsp = account("RRSP", 40_000, "2026-12-11", { kind: "investment", registration: "rrsp" }), to = chequing("2026-12-05")
+    const out = transfer("Out", 10_000, on("2026-12-10"), rrsp, to)
+    const at = (entries: ReadonlyArray<ReturnType<typeof row>>) => {
+      const f = forecastOf({ today: "2026-12-11", through: "2026-12-31", accounts: [rrsp, to], items: [out], entries })
+      return [balance(f, to, "2026-12-31"), balance(f, rrsp, "2026-12-31")]
+    }
+    expect(at([])).toEqual([11_000, 40_000])
+    expect(at([row(to, 8000, "2026-12-10")])).toEqual([11_000, 40_000])
+  })
+  it("#485: one out of a card that its balance has isn't paid for twice", () => {
+    const to = chequing("2026-12-05")
+    const card = account("Visa", -100, "2026-12-11", { kind: "creditCard", paidFrom: to.id, cardHabit: { kind: "payAsYouGo", lagDays: 2 } })
+    const f = forecastOf({
+      today: "2026-12-11", through: "2026-12-31", accounts: [to, card], items: [transfer("Advance", 100, on("2026-12-10"), card, to)]
+    })
+    expect([balance(f, card, "2026-12-31"), balance(f, to, "2026-12-31")]).toEqual([0, 3000])
+  })
   it("FC-68: skipping one changes later balances by exactly its amount", () => {
     const a = chequing(), internet = bill("Internet", 90, monthly(15), a)
     const [with_, without] = [[], [d("2026-12-15")]].map((skipped) =>
