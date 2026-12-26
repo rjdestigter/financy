@@ -1,10 +1,10 @@
 import { type Cents, Days, Money } from "../../shared-kernel/index.ts"
 import type { Province } from "../calendar/index.ts"
 import { employmentIn, type Job } from "./job.ts"
-import { benefitsOf, employerRRSPOf, grossOf, hasQPIP, insurableBenefitsOf, type Pay, type PayLineKind, type PayStatement, totalOf } from "./pay.ts"
+import { hasQPIP, type Pay, type PayLineKind, type PayStatement, totalOf } from "./pay.ts"
 import { afterPay, employmentOf } from "./pays.ts"
 import { withholdingTables } from "./tables/index.ts"
-import { newYear, withhold } from "./withholding.ts"
+import { newYear, taxedPart, withhold } from "./withholding.ts"
 
 /* A statement held against the calculator: how sure coming pays can be. */
 
@@ -27,7 +27,7 @@ export const comparedWithCalculator = (s: PayStatement, job: Job, before: Readon
   const less = (toDate: Cents, own: Cents): Cents => Money.subtract(toDate, own)
   const at = employmentOn(s, job, home)
   const made = withhold(
-    { gross: grossOf(s), benefits: benefitsOf(s), insurableBenefits: insurableBenefitsOf(s), rrsp: Money.add(totalOf(s, "rrsp"), employerRRSPOf(s)) },
+    taxedPart(s),
     {
       cpp: less(through.cpp, totalOf(s, "cpp")), cpp2: less(through.cpp2, totalOf(s, "cpp2")), ei: less(through.ei, totalOf(s, "ei")),
       pensionable: less(through.pensionable, employmentOf(s))

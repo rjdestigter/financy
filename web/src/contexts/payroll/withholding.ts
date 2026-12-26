@@ -1,5 +1,6 @@
 import { type Cents, Money } from "../../shared-kernel/index.ts"
 import { incomeTax, inDollars, toCents } from "./income-tax.ts"
+import { benefitsOf, employerRRSPOf, grossOf, insurableBenefitsOf, type Pay, totalOf } from "./pay.ts"
 import type { PayTables } from "./tables/index.ts"
 
 /** What a job has taken and paid so far in a calendar year. */
@@ -22,6 +23,9 @@ export interface TaxedPay {
   /** RRSP contributions, the employer's too. They come off taxable income. */
   readonly rrsp: Cents
 }
+
+export const taxedPart = (pay: Pick<Pay, "items">): TaxedPay =>
+  ({ gross: grossOf(pay), benefits: benefitsOf(pay), insurableBenefits: insurableBenefitsOf(pay), rrsp: Money.add(totalOf(pay, "rrsp"), employerRRSPOf(pay)) })
 
 /**
  * Income tax, CPP, CPP2 and EI on one pay, and the figures on the way there, which explain it. The amounts are money; the

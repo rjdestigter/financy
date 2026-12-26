@@ -35,7 +35,8 @@ export interface IncomeTax {
 /** The bracket an income is in. One exactly on a threshold is in the higher. */
 export const bracketAt = (brackets: ReadonlyArray<Bracket>, income: number): Bracket => brackets.findLast((b) => income >= b.from) ?? brackets[0]!
 
-const onBrackets = (brackets: ReadonlyArray<Bracket>, income: number): number => {
+/** Tax on the brackets alone, before credits. */
+export const onBrackets = (brackets: ReadonlyArray<Bracket>, income: number): number => {
   const { less, rate } = bracketAt(brackets, income)
   return rate * income - less
 }

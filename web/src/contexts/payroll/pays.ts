@@ -5,11 +5,11 @@ import { occurrences, type Schedule } from "../scheduling/index.ts"
 import { inDollars, toCents } from "./income-tax.ts"
 import { employmentIn, type ExpectedSalary, expectedSalary, type Job, paydayStatement, regularPaydays } from "./job.ts"
 import {
-  benefitsOf, employerRRSPOf, grossOf, insurableBenefitsOf, isEmployerRRSP, isMonthEnd, isOneTime, isOnlyOneTime, lineOrder, netOf, type Pay, type PayLine,
+  benefitsOf, grossOf, isEmployerRRSP, isMonthEnd, isOneTime, isOnlyOneTime, lineOrder, netOf, type Pay, type PayLine,
   type PayLineKind, type PayStatement, totalOf
 } from "./pay.ts"
 import { type PayTables, withholdingTables } from "./tables/index.ts"
-import { newYear, withhold, type Withholding, type YearSoFar } from "./withholding.ts"
+import { newYear, taxedPart, withhold, type Withholding, type YearSoFar } from "./withholding.ts"
 
 /** Where a job's pays are deposited, and when. */
 export interface PaidBy {
@@ -26,6 +26,8 @@ export interface PayWorking {
   readonly pattern: ReadonlyArray<PayStatement>
   readonly soFar: YearSoFar
   readonly withholding: Withholding
+  /** Where the job is, whose CPP and EI these are. */
+  readonly employment: Province
   readonly tables: PayTables
 }
 
@@ -112,10 +114,8 @@ const payAhead = (job: Job, past: Past, { home, schedule }: PaidBy, payDate: Day
     ...carriedQPIP(past, payDate),
     ...lineIf(named("Employer RRSP", isEmployerRRSP), "benefit", toCents(gross * job.employerRRSPRate))
   ]
-  const lines = { items: known }, tables = withholdingTables(payDate, employmentIn(job, home))
-  const withholding = withhold({
-    gross: salary.gross, benefits: benefitsOf(lines), insurableBenefits: insurableBenefitsOf(lines), rrsp: Money.add(totalOf(lines, "rrsp"), employerRRSPOf(lines))
-  }, soFar, job.periodsPerYear, tables)
+  const employment = employmentIn(job, home), tables = withholdingTables(payDate, employment)
+  const withholding = withhold(taxedPart({ items: known }), soFar, job.periodsPerYear, tables)
   const items = [
     ...known,
     ...lineIf(named("Income tax", ofKind("incomeTax")), "incomeTax", withholding.incomeTax),
@@ -123,7 +123,7 @@ const payAhead = (job: Job, past: Past, { home, schedule }: PaidBy, payDate: Day
     ...lineIf(named("CPP2", ofKind("cpp2")), "cpp2", withholding.cpp2),
     ...lineIf(named("EI", ofKind("ei")), "ei", withholding.ei)
   ].toSorted((a, b) => lineOrder.indexOf(a.kind) - lineOrder.indexOf(b.kind))
-  return { pay: { payDate, items, net: netOf({ items }) }, working: { salary, pattern, soFar, withholding, tables } }
+  return { pay: { payDate, items, net: netOf({ items }) }, working: { salary, pattern, soFar, withholding, employment, tables } }
 }
 
 // ── Every pay ───────────────────────────────────────────────────────────────────────────────────────────────────────
