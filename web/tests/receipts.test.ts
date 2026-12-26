@@ -239,6 +239,10 @@ describe("names and things", () => {
     expect(["food › groceries", "Food>Groceries", " groceries ", "Garden", "", "Food > Garden"].map(named)).toEqual([groceries, groceries, groceries, undefined, undefined, undefined])
     const twice = categoryCalled([...h.ledger.categories, { kind: "inside", id: id() as CategoryId, name: "Groceries", parent: supplies }])
     expect([twice("Groceries"), twice("Food > Groceries")]).toEqual([undefined, groceries])
+    const top = { kind: "top", isIncome: false, isIrregular: false, colorKey: "blue" } as const, onTop = categoryCalled([...h.ledger.categories, { ...top, id: id() as CategoryId, name: "Groceries" }])
+    expect([onTop("Groceries"), onTop("Food > Groceries")]).toEqual([undefined, groceries])
+    const samePath = categoryCalled([...h.ledger.categories, { kind: "inside", id: id() as CategoryId, name: "Groceries", parent: food }])
+    expect(samePath("Food > Groceries")).toBeUndefined()
   })
 })
 
@@ -282,6 +286,13 @@ describe("waiting", () => {
     const h = add(home(), grocer()).h, paid = does(h, recordReceipt(h, h.purchases.receipts![0]!.id, visa.id, today, fresh)).h
     const after = done(paid, importFiles(paid, [{ name: "card.csv", text: statement }], today, fresh).command)
     expect([rows(after).length, matchedTo(after), lines(last(after)).length, last(after).posting.bank !== undefined]).toEqual([1, [0], 4, true])
+  })
+  it("read again, it leaves alone what someone changed the amount of", () => {
+    const h = add(home(), grocer()).h, paid = does(h, recordReceipt(h, h.purchases.receipts![0]!.id, visa.id, today, fresh)).h, last = rows(paid).at(-1)!
+    const was = openTransaction(paid, last.row)!, changed = does(paid, changeTransaction(paid, was, { ...was.typed, amount: $(15) }, today, fresh)).h, before = lines(rows(changed).at(-1)!)
+    const again = add(changed, grocer(), "again.json")
+    expect([lines(rows(again.h).at(-1)!), again.h.purchases.receipts!.length]).toEqual([before, 1])
+    expect(again.says).toMatch(/read before: updated\. .* is \$?.*15\.00 now, so its lines were left as they are\.$/)
   })
   it("UB-41: it can only be recorded where its card is", () => {
     const h = add(home(), grocer("2026-12-10", "4021")).h, { payable, stored } = receiptsHere(h)!.waiting[0]!
