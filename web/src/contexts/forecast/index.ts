@@ -6,7 +6,7 @@ export { type AccountItem, balanceAt, firstDayBelow, itemsFor, type LowPoint, lo
 export { wayOut } from "./money-out.ts"
 export { balanceCounts, type SizeOf, type WorkedOut } from "./scheduled.ts"
 export { isSamePayment, whyNotOn } from "./moving.ts"
-export { canMark, entryFor, type EntryIds, heldFrom, madeOf, mortgageLines, settledBy, usualDay, type Verb, verbOf, type WentThrough } from "./went-through.ts"
+export { canMark, entryFor, type EntryIds, heldFrom, madeOf, mortgageLines, settledBy, taxKept, usualDay, type Verb, verbOf, type WentThrough } from "./went-through.ts"
 export { type PlanYear, planYears } from "./plan-years.ts"
 export { accountsFor, draftedTransfer, extraCouldGoTo, planEnd, type PlanGap, planGaps } from "./plan-gaps.ts"
 export { answerTo, type Asked, type Drawn, firstShort, nextQuestion, type Outcome, outcomeOf, type Question } from "./plan-questions.ts"

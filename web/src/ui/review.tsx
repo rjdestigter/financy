@@ -1,4 +1,4 @@
-import { type FocusEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
+import { type FocusEvent, type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Button, Dialog, GridList, GridListHeader, GridListItem, GridListSection, Input, Menu, MenuItem, MenuTrigger, Modal, ModalOverlay, Popover, Separator } from "react-aria-components"
 import { canUndo } from "../application/session.ts"
 import { type Cursor, fileAllLike, keepFiledByRules, type Place, placesNamed, placesToFile, reviewList, reviewRows, settled } from "../application/review.ts"
@@ -152,6 +152,10 @@ export const ToReview = (props: Reviewing) => {
   const { on, picked } = cursor
   /** Whether the keyboard is to go to the row it's on, once it's there. */
   const goesOn = useRef(true)
+  // The row that had the focus can be gone. Until the keyboard is on the next one the list takes its keys, so none is lost.
+  useLayoutEffect(() => {
+    if (goesOn.current && !filing && document.activeElement === document.body) host.current?.focus({ preventScroll: true })
+  })
   useEffect(() => {
     if (!goesOn.current || filing) return
     goesOn.current = false
