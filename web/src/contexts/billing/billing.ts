@@ -3,6 +3,7 @@ import type { Day, PartId, ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { BusinessCalendar } from "../calendar/index.ts"
 import type { Schedule } from "../scheduling/index.ts"
 import { Bill, type Biller } from "./bill.ts"
+import { isEstimable } from "./estimate.ts"
 import { fitted } from "./fitting.ts"
 import { byDate } from "./terms.ts"
 
@@ -40,7 +41,11 @@ export const handleBilling = (billing: Billing, command: BillingCommand, { calen
     keepBill: ({ bill }) => [...others(bill.id), bill],
     removeBill: ({ bill }) => others(bill)
   }))
-  return Result.succeed(billing.map((b) => (b === biller ? changed(b, received, schedule, calendar) : b)))
+  const now = changed(biller, received, schedule, calendar)
+  if (command.kind === "keepBill" && now.template && !isEstimable(now.template)) {
+    return Result.fail(new BillingRefusal({ message: "The bills after it can't be estimated from this one. Check how much it says was used." }))
+  }
+  return Result.succeed(billing.map((b) => (b === biller ? now : b)))
 }
 
 /** Without the bills of items that aren't there any more. */
