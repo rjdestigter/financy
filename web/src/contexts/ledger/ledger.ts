@@ -17,6 +17,12 @@ const repeated = (ids: ReadonlyArray<string>): string | undefined => {
 }
 
 /**
+ * Only a move is in two accounts, the one it left and the one it came into. A purchase paid from two is an entry for each,
+ * as each account's bank shows it.
+ */
+const isInTooMany = (e: RecordedEntry): boolean => accountPostings(e).length > (e.isMove ? 2 : 1)
+
+/**
  * What's wrong with a ledger as a whole, in words, or undefined when it's sound. Every balance rests on this, so a file
  * is held to it as much as a command is. A row can name an account that isn't there any more: it counts nowhere.
  */
@@ -32,6 +38,7 @@ export const unsound = ({ accounts, categories, entries }: LedgerParts): string 
     : opened.length !== known.size || opened.some((a) => !known.has(a)) ? "an account has no opening, or an opening has no account"
     : entries.some((e) => e.kind === "adjustment" && !known.has(e.account)) ? "an adjustment has no account"
     : entries.some((e) => e.kind === "recorded" && accountPostings(e).length === 0) ? "an entry is in no account"
+    : entries.some((e) => e.kind === "recorded" && isInTooMany(e)) ? "an entry is in too many accounts"
     : undefined
 }
 
@@ -166,7 +173,7 @@ export type LedgerEvent =
 
 export class LedgerRefusal extends Schema.TaggedError<LedgerRefusal>()("LedgerRefusal", {
   reason: Schema.Literals([
-    "unbalanced", "noAccount", "unknownRow", "isMove", "unknownAccount", "unknownCategory", "alreadyThere", "missingId", "sameAccount", "notYet"
+    "unbalanced", "tooManyAccounts", "noAccount", "unknownRow", "isMove", "unknownAccount", "unknownCategory", "alreadyThere", "missingId", "sameAccount", "notYet"
   ]),
   message: Schema.String
 }) {}
@@ -270,6 +277,7 @@ const decideRecordEntry = (
   if (new Set(rows.map((r) => r.account)).size < rows.length) {
     return refuse("sameAccount", "A move needs two different accounts.")
   }
+  if (isInTooMany(entry)) return refuse("tooManyAccounts", "Record what each account paid by itself.")
   if (!isBalanced(entry.postings)) return refuse("unbalanced", "The two sides don't add up to the same amount.")
   if (!rows.every(partsAddUp)) return refuse("unbalanced", "The parts of a payment don't add up to it.")
   if (rows.some((r) => !findAccount(ledger, r.account))) return refuse("unknownAccount", "That account isn't there any more.")

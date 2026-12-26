@@ -3,7 +3,7 @@ import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import {
   type Account, balanceOn, countsSinceKnown, emptyLedger, handle, type Ledger, type LedgerCommand, postingsOf, rateFor,
-  type RecordedEntry, register, type RowPart, withOpeningsExplained
+  type RecordedEntry, register, type RowPart, unsound, withOpeningsExplained
 } from "../src/contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Cents, Days, type EntryId, type Moment, Money, type RowId } from "../src/shared-kernel/index.ts"
 
@@ -44,6 +44,13 @@ describe("the ledger", () => {
     expect(balanceOn(ledger, chequing.id, d("2026-12-11"))).toBe(200_000)
     // It still happened: the day before it, there was that much more.
     expect(balanceOn(ledger, chequing.id, d("2026-11-11"))).toBe(203_800)
+  })
+  it("only a move is in two accounts: a purchase paid from two is an entry for each", () => {
+    const [a, b] = [account("Chequing", 200_000, d("2026-12-10")), account("Cash", 5_000, d("2026-12-10"))], ledger = run(open(a), open(b))
+    const entry = { kind: "recorded" as const, id: id<EntryId>(), day: d("2026-12-08"), payee: "Corner Store", memo: "", isMove: false,
+      postings: [row(a.id, -3_000), row(b.id, -2_000), { to: "unfiled" as const, amount: 5_000 as Cents }] }
+    expect(refusal(ledger, { kind: "recordEntry", adjustments: [id<EntryId>(), id<EntryId>()], entry })).toBe("tooManyAccounts")
+    expect(unsound({ ...ledger, entries: [...ledger.entries, entry] })).toBe("an entry is in too many accounts")
   })
   it("a purchase typed in within a week of the balance does", () => {
     const chequing = account("Chequing", 200_000, d("2026-12-10"))
