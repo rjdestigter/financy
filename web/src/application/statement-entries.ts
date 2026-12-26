@@ -148,9 +148,9 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
         }
       }
     })()
-    // One that pays a bill to the cent was for what that charged.
+    // One that pays a bill to the cent was for what that charged, unless someone said what it was for.
     const bill = settles?.nominal === undefined ? undefined : chargedOn(h, settles.item, settles.nominal), own = registerRows(stands.entry).find((r) => r.row === stands.row)!
-    const base = !bill || own.isMove || !paysInFull(row.amount, bill.amount) || own.parts.some((p) => p.line) ? stands
+    const base = !bill || own.isMove || !paysInFull(row.amount, bill.amount) || own.parts.some((p) => p.line) || own.posting.hasOwnLines ? stands
       : { ...stands, entry: billedAs(stands.entry, own.posting, { lines: asLines(bill.charges, id) }) }
     const needsReview = !isFiled(registerRows(base.entry).find((r) => r.row === base.row)!)
     // What a rule filed waits for a look, unless a person had filed it or it was settled when it was scheduled.
