@@ -1,5 +1,6 @@
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
+import { balanceAt, itemsFor } from "../src/contexts/forecast/index.ts"
 import { type Entry, register } from "../src/contexts/ledger/index.ts"
 import { dailyRate, type Mortgage, owedOn, payoffSchedule, type RegularPaymentMade, splitter } from "../src/contexts/mortgage/index.ts"
 import { Days, Money } from "../src/shared-kernel/index.ts"
@@ -81,6 +82,19 @@ describe("the mortgage's schedule", () => {
         expect(sooner.totalInterest <= later.totalInterest).toBe(true)
       }
     ), { numRuns: 60 }))
+  it("two extra payments of one plan on the payoff day each take their own amount, and settle the interest", () => {
+    const chequing = account("Chequing", 20_000, "2027-04-01"), home = account("Mortgage", -3000, "2027-04-01", { kind: "mortgage" })
+    const m = mortgageOf(home, chequing, { extras: [extra("Lump", 2500, twiceMonthly(30, "last"))] })
+    const f = forecastOf({ today: "2027-04-02", through: "2027-05-15", accounts: [chequing, home], mortgage: m })
+    const extras = f.items.filter((i) => i.source.kind === "mortgageExtra")
+    const paid = extras.reduce((n, i) => n - i.amount, 0)
+    expect(extras).toHaveLength(2)
+    expect(paid).toBe(run(m).rows.reduce((n, r) => n + r.payment, 0))
+    expect(paid).toBeGreaterThan($(3000))
+    // What each takes off the mortgage is its principal, so the lines add up to what was owed.
+    expect(itemsFor(f, home.id).reduce((n, i) => n + i.amount, 0)).toBe($(3000))
+    expect(balanceAt(f, home.id, d("2027-05-15"))).toBe(0)
+  })
   it("PT-59: two payments moved onto the payoff day take what each has left to pay", () => {
     // Sat 1 and Sun 2 May 2027 both go to Mon 3 May.
     const m = terms({

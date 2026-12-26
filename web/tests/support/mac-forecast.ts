@@ -13,7 +13,8 @@ const item = (i: ForecastItem) => JSON.parse(JSON.stringify({
   id: i.source.kind === "taxHeldBack" ? `retire|${i.id}` : i.id,
   date: iso(i.day), nominal: iso(i.nominal), name: i.name, detail: i.detail, account: i.account, amount: i.amount,
   to: i.to, category: i.category, estimate: i.isEstimate, transfer: i.isTransfer, late: i.isLate, reason: i.movedReason,
-  lines: i.split && [i.split.interest, i.split.principal, i.split.tax].filter((n) => n !== 0),
+  // The Mac app doesn't split an extra payment.
+  lines: i.source.kind === "mortgageExtra" || !i.split ? undefined : [i.split.interest, i.split.principal, i.split.tax].filter((n) => n !== 0),
   slot: i.slot && [iso(i.slot.planned), iso(i.slot.earliest), iso(i.slot.latest), floors[i.slot.earliestIs], i.slot.latestIs]
 }))
 

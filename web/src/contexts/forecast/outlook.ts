@@ -17,9 +17,10 @@ export interface AccountItem {
 export const itemsFor = (f: Forecast, account: AccountId): ReadonlyArray<AccountItem> =>
   f.items.flatMap((item): ReadonlyArray<AccountItem> =>
     item.account === account
-      ? [{ item, amount: item.amount, other: item.to }]
+      ? (item.hasLeft ? [] : [{ item, amount: item.amount, other: item.to }])
       : item.to === account
-      ? [{ item, amount: Money.negate(item.amount), other: item.account }]
+      // Only the principal in a mortgage payment lowers what's owed.
+      ? [{ item, amount: item.split?.principal ?? Money.negate(item.amount), other: item.account }]
       : [])
 
 /** An account's balance at the end of a day. A day outside the forecast gives its nearest one. */

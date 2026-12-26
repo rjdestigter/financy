@@ -23,8 +23,17 @@ const groups: ReadonlyArray<{ name: string; owed: boolean; kinds: ReadonlyArray<
   { name: "Loans owed", owed: true, kinds: ["mortgage", "loan"] }
 ]
 
+/**
+ * What each account has today, everywhere it's shown: the forecast's first day. That's what's recorded, with what's due
+ * today or late taken as gone through.
+ */
+const balancesToday = (h: Household, today: Day): ReadonlyMap<AccountId, Cents> => {
+  const f = householdForecast(h, today, { through: today })
+  return new Map([...balancesOn(h.ledger, today)].map(([id, recorded]) => [id, balanceAt(f, id, today) ?? recorded]))
+}
+
 export const accountGroups = (h: Household, today: Day): ReadonlyArray<AccountGroup> => {
-  const balances = balancesOn(h.ledger, today)
+  const balances = balancesToday(h, today)
   return groups.flatMap(({ kinds, name, owed }) => {
     const accounts = h.ledger.accounts
       .filter((a) => kinds.includes(a.kind))
@@ -51,6 +60,8 @@ export interface Ahead {
   readonly low: LowPoint | undefined
   /** What the household has that isn't counted yet. */
   readonly notCounted: ReadonlyArray<string>
+  /** Days something has to be paid that no account of the household can. */
+  readonly shortDays: ReadonlyArray<Day>
 }
 
 export interface AccountView {
@@ -75,11 +86,11 @@ const aheadOf = (h: Household, account: Account, today: Day): Ahead | undefined 
     low: isCash(account) ? lowPoint(f, account.id, daysAhead, account.lowBalanceAlert) : undefined,
     comingUp: itemsFor(f, account.id).map(({ amount, item }) => ({
       item,
-      // Only the principal in a payment lowers what's owed on the mortgage.
-      amount: account.kind === "mortgage" ? item.split?.principal ?? amount : amount,
+      amount,
       balance: balanceAt(f, account.id, item.day) ?? end
     })),
-    notCounted: notCounted(h)
+    notCounted: notCounted(h, today),
+    shortDays: f.shortDays
   }
 }
 
@@ -87,7 +98,7 @@ export const accountView = (h: Household, id: AccountId, today: Day): AccountVie
   const account = findAccount(h.ledger, id)
   return account && {
     account,
-    balance: balancesOn(h.ledger, today).get(id) ?? Money.zero,
+    balance: balancesToday(h, today).get(id) ?? Money.zero,
     past: statement(h.ledger, id).filter((l) => l.day <= today).toReversed(),
     ahead: aheadOf(h, account, today),
     categoryName: categoryPath(h.ledger.categories)

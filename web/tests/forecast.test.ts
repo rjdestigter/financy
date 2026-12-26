@@ -1,9 +1,9 @@
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { householdForecast } from "../src/application/household-forecast.ts"
-import {
-  balanceAt, firstDayBelow, type Forecast, grossFor, itemsFor, lowPoint, net, paidCard, take, withholding
-} from "../src/contexts/forecast/index.ts"
+import { paidCard } from "../src/contexts/forecast/card-payments.ts"
+import { balanceAt, firstDayBelow, type Forecast, itemsFor, lowPoint } from "../src/contexts/forecast/index.ts"
+import { grossFor, net, take, withholding } from "../src/contexts/forecast/money-out.ts"
 import type { Account, CardHabit, Registration } from "../src/contexts/ledger/index.ts"
 import { read } from "../src/infrastructure/household-file/codec.ts"
 import { type Cents, Days, Money } from "../src/shared-kernel/index.ts"
@@ -119,6 +119,25 @@ describe("what's scheduled", () => {
       entries: [row(a, -90, "2026-12-14", settling(internet, "2026-12-15"))]
     })
     expect([f.items, f.skipped, balance(f, a, "2026-12-31")]).toEqual([[], [], 2910])
+  })
+  it("RM-02, #485: a transfer in the sender's balance arrives in the other, once", () => {
+    const fridays = days("2026-11-27", "2026-12-04", "2026-12-11", "2026-12-18")
+    const from = chequing("2026-12-11"), savings = (asOf: string) => account("Savings", 1000, asOf, { kind: "savings" })
+    const inSavings = (asOf: string, more: { skipped?: ReadonlyArray<Days.Day>; entries?: (to: Account) => ReadonlyArray<ReturnType<typeof row>> } = {}, today = "2026-12-11") => {
+      const to = savings(asOf)
+      const item = transfer("To savings", 200, fridays, from, to, more.skipped ? { skipped: more.skipped } : {})
+      const f = forecastOf({ today, through: "2026-12-31", accounts: [from, to], items: [item], entries: more.entries?.(to) ?? [] })
+      addsUp(f, [from.id, to.id])
+      return [balance(f, to, today), balance(f, to, "2026-12-31"), balance(f, from, "2026-12-31")]
+    }
+    expect(inSavings("2026-12-05")).toEqual([1200, 1400, 2800])
+    // However long ago it left, and it doesn't go away again after a week.
+    expect(inSavings("2026-12-01")).toEqual([1400, 1600, 2800])
+    expect(inSavings("2026-12-05", {}, "2026-12-17")).toEqual([1200, 1400, 2800])
+    // Not when Savings has it already, when it was skipped, or when a row in Savings shows it.
+    expect(inSavings("2026-12-11")).toEqual([1000, 1200, 2800])
+    expect(inSavings("2026-12-05", { skipped: [d("2026-12-11")] })).toEqual([1000, 1200, 2800])
+    expect(inSavings("2026-12-05", { entries: (to) => [row(to, 200, "2026-12-11")] })).toEqual([1200, 1400, 2800])
   })
   it("FC-68: skipping one changes later balances by exactly its amount", () => {
     const a = chequing(), internet = bill("Internet", 90, monthly(15), a)
@@ -331,6 +350,27 @@ describe("credit cards", () => {
     const f = forecastOf({ today: "2026-12-11", accounts: older })
     expect([payments(f), balance(f, card, "2026-12-11"), balance(f, chequing, "2026-12-11")]).toEqual([[], 0, 5000])
     expect(f.inBalance).toMatchObject([{ amount: $(-1798.83), day: d("2026-12-11") }])
+  })
+  it("#502: one in a balance dated ahead of today reaches the card on its own day", () => {
+    const { accounts, card, chequing } = made("2026-12-10", -800, statement(18, 14))
+    const ahead = accounts.map((a) => (a === chequing ? { ...a, known: { ...a.known, day: d("2026-12-15") } } : a))
+    const f = forecastOf({ today: "2026-12-10", accounts: ahead })
+    expect(["2026-12-13", "2026-12-14", "2027-02-28"].map((day) => balance(f, card, day))).toEqual([-800, 0, 0])
+    expect([balance(f, chequing, "2026-12-14"), itemsFor(f, chequing.id), itemsFor(f, card.id).length]).toEqual([5000, [], 1])
+    addsUp(f, accounts.map((a) => a.id))
+  })
+  it("RM-04, #484: a charge scheduled since the close, and in the card's balance, goes on the next statement", () => {
+    const { card, ...m } = made("2026-12-11", -560, statement(5, 24))
+    const phone = bill("Phone", 60, on("2026-12-08"), card)
+    expect(payments(forecastOf({ ...m, items: [phone] }))).toEqual([["2026-12-24", 500], ["2027-01-22", 60]])
+    // Recorded, matched to its item or not, it's the same: it counts once.
+    for (const settles of [undefined, settling(phone, "2026-12-08")]) {
+      expect(payments(forecastOf({ ...m, items: [phone], entries: [row(card, -60, "2026-12-08", settles)] })))
+        .toEqual([["2026-12-24", 500], ["2027-01-22", 60]])
+    }
+    // One from before the close is on the closed statement, and so is a guess that didn't happen.
+    expect(payments(forecastOf({ ...m, items: [bill("Phone", 60, on("2026-12-04"), card)] }))).toEqual([["2026-12-24", 560]])
+    expect(payments(forecastOf({ ...m, items: [bill("Food", 60, on("2026-12-08"), card, { isEstimate: true })] }))).toEqual([["2026-12-24", 560]])
   })
   it("FC-57: a balance set after the due date, with the card still owing, says it wasn't paid", () => {
     const f = forecastOf(made("2026-12-12", -1798.83, statement(18, 11)))

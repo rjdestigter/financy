@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { accountGroups, accountView, daysAhead } from "../src/application/account-view.ts"
 import type { Household } from "../src/contexts/household/index.ts"
+import { accountPostings, balancesOn } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import { Days, Money } from "../src/shared-kernel/index.ts"
 import { demo } from "./support/fixtures.ts"
@@ -45,7 +46,26 @@ describe("what the window shows of an account", () => {
     const moved = ahead!.comingUp.reduce((n, c) => n + c.amount, 0)
     expect(ahead!.end).toBe(balance + moved)
     expect(ahead!.low!.balance).toBeLessThanOrEqual(ahead!.end)
-    expect(ahead!.notCounted).toEqual(["transfers made as needed", "your budget's plan for day-to-day spending", "your retirement plan"])
+    expect(ahead!.notCounted).toEqual([
+      "transfers made as needed", "your budget's plan for day-to-day spending", "RRSP contributions taken from your pay",
+      "what your utility bills come to, only their usual amounts", "your retirement plan"
+    ])
+  })
+  it("FC-06: what an account has today is one figure everywhere, with what's due today in it", () => {
+    const day = Days.fromIso("2026-12-11")!
+    const chequing = household.ledger.accounts[0]!
+    const { ahead, balance } = accountView(household, chequing.id, day)!
+    const inSidebar = accountGroups(household, day).flatMap((g) => g.accounts).find((a) => a.account.id === chequing.id)!.balance
+    const dueToday = ahead!.comingUp.filter((c) => c.item.day === day)
+    expect(dueToday.length).toBeGreaterThan(0)
+    expect([inSidebar, ...dueToday.map((c) => c.balance)]).toEqual(Array(dueToday.length + 1).fill(balance))
+    expect(balance).not.toBe(balancesOn(household.ledger, day).get(chequing.id))
+  })
+  it("a job with no pay recorded yet is said, not left out without a word", () => {
+    const job = household.payroll.main!.ruleID!
+    const entries = household.ledger.entries.filter((e) => !(e.kind === "recorded" && accountPostings(e).some((p) => p.settles?.item === job)))
+    const h = { ...household, ledger: { ...household.ledger, entries } }
+    expect(accountView(h, household.ledger.accounts[0]!.id, today)!.ahead!.notCounted).toContain("pay from a job that has none recorded yet")
   })
   it("a mortgage payment lowers what's owed by its principal", () => {
     const { ahead, balance } = accountView(household, household.mortgage!.accountID, today)!

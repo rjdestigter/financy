@@ -1,7 +1,7 @@
 import { type AccountId, type CategoryId, type Cents, type Day, Days, Money, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { BusinessCalendar } from "../calendar/index.ts"
-import type { Account } from "../ledger/index.ts"
-import { extraPaid, type Mortgage, type MortgageSplit, paymentOn, type PayoffSchedule, regularPaid, type RegularPaymentMade } from "../mortgage/index.ts"
+import type { Account, RegisterRow } from "../ledger/index.ts"
+import { extraPaid, extraRow, type Mortgage, type MortgageSplit, paymentOn, type PayoffSchedule, regularPaid, type RegularPaymentMade } from "../mortgage/index.ts"
 import {
   type ItemOccurrence, itemOccurrences, occurrenceKey, occurrences, type ScheduledItem, scheduledAmount, type Settlements
 } from "../scheduling/index.ts"
@@ -28,13 +28,28 @@ export interface ScheduledContext {
   readonly calendar: BusinessCalendar
   readonly accounts: ReadonlyMap<AccountId, Account>
   readonly settled: Settlements
+  /** What's recorded in the accounts. */
+  readonly rows: ReadonlyArray<RegisterRow>
 }
 
 /** Whether an account's known balance already has what happens on a day in it: it's as of the end of its own. */
 export const balanceCounts = (account: Account | undefined, day: Day): boolean =>
   account !== undefined && day <= account.known.day
 
+/** Whether a row that could be this payment is recorded without saying which it is. It's taken to be it, not counted twice. */
+export const isRecordedLoose = (rows: ReadonlyArray<RegisterRow>, account: AccountId, amount: Cents, day: Day): boolean =>
+  rows.some((r) => r.account === account && r.amount === amount && r.posting.settles === undefined && Math.abs(r.day - day) <= lateFor)
+
 const firstDay = (c: ScheduledContext): Day => c.from ?? Days.addDays(c.today, -lateFor)
+
+/**
+ * Where a payment is looked for from. One that left an account reaches the other on its day, however long ago that is,
+ * unless the other's own balance is from later.
+ */
+const firstArrival = (c: ScheduledContext, to: AccountId | undefined): Day => {
+  const receiver = to === undefined ? undefined : c.accounts.get(to)
+  return c.from === undefined && receiver ? Days.earliest(firstDay(c), Days.addDays(receiver.known.day, 1)) : firstDay(c)
+}
 
 type Outcome = { readonly to: keyof Scheduled; readonly item: ForecastItem }
 
@@ -58,6 +73,7 @@ interface Expected {
  * estimate: that one just didn't happen.
  */
 const outcome = (c: ScheduledContext, o: ItemOccurrence, e: Expected): Outcome | undefined => {
+  if (o.actual < firstDay(c)) return undefined
   if (c.settled.isMatched(e.key, o)) return undefined
   const isEstimate = e.isEstimate ?? false
   const isLate = o.actual < c.today
@@ -65,21 +81,34 @@ const outcome = (c: ScheduledContext, o: ItemOccurrence, e: Expected): Outcome |
   if (isLate && (isEstimate || isSkipped)) return undefined
   const isCounted = balanceCounts(c.accounts.get(e.account), o.actual)
   if (isCounted && (isSkipped || o.actual > c.today)) return undefined
-  const { key, ...said } = e
   return {
     to: isCounted ? "inBalance" : isSkipped ? "skipped" : "items",
-    item: {
-      ...said,
-      id: `${key}|${occurrenceKey(o)}`,
-      day: isLate && !isCounted ? c.today : o.actual,
-      nominal: o.nominal,
-      isEstimate,
-      isTransfer: e.isTransfer ?? false,
-      isLate: isLate && !isCounted,
-      movedReason: o.movedReason,
-      moved: o.planned === undefined ? undefined : { planned: o.planned, to: o.actual }
-    }
+    item: itemFor(o, e, { day: isLate && !isCounted ? c.today : o.actual, isLate: isLate && !isCounted })
   }
+}
+
+const itemFor = (o: ItemOccurrence, { key, ...said }: Expected, on: Pick<ForecastItem, "day" | "isLate" | "hasLeft">): ForecastItem => ({
+  ...said,
+  ...on,
+  id: `${key}|${occurrenceKey(o)}`,
+  nominal: o.nominal,
+  isEstimate: said.isEstimate ?? false,
+  isTransfer: said.isTransfer ?? false,
+  movedReason: o.movedReason,
+  moved: o.planned === undefined ? undefined : { planned: o.planned, to: o.actual }
+})
+
+/**
+ * The other side of a transfer that the balance of the account it left already has. It lands on its own day, or today when
+ * that has gone by, unless the receiving account's balance has it too or shows it as a row.
+ */
+const arrival = (c: ScheduledContext, o: ItemOccurrence, e: Expected): Outcome | undefined => {
+  const receiver = e.to === undefined ? undefined : c.accounts.get(e.to)
+  if (!receiver || receiver.kind === "mortgage" || e.isEstimate) return undefined
+  if (!balanceCounts(c.accounts.get(e.account), o.actual) || balanceCounts(receiver, o.actual)) return undefined
+  if (c.settled.isMatched(e.key, o) || c.settled.isSkipped(e.key, o)) return undefined
+  if (isRecordedLoose(c.rows, receiver.id, Money.negate(e.amount), o.actual)) return undefined
+  return { to: "items", item: itemFor(o, e, { day: Days.latest(o.actual, c.today), isLate: false, hasLeft: true }) }
 }
 
 /** What each payment of an item comes to, when something else than the item's own amount says so. */
@@ -103,10 +132,11 @@ const ofItems = (
   c: ScheduledContext, items: ReadonlyArray<ScheduledItem>, inflation: number, sizeOf: SizeOf
 ): ReadonlyArray<Outcome | undefined> =>
   items.filter((i) => i.isActive && i.sizing === undefined).flatMap((item) =>
-    itemOccurrences(item, firstDay(c), c.through, c.calendar).map((o) => {
+    itemOccurrences(item, firstArrival(c, item.flow.kind === "transfer" ? item.flow.to : undefined), c.through, c.calendar).flatMap((o) => {
       const own = sizeOf(item, o.nominal)
       const size = own?.amount ?? scheduledAmount(item, o.nominal, inflation)
-      return size === 0 ? undefined : outcome(c, o, {
+      if (size === 0) return []
+      const expected: Expected = {
         source: { kind: "scheduled", item: item.id },
         key: item.id,
         name: item.name,
@@ -115,7 +145,8 @@ const ofItems = (
         // What something else worked out is no guess at everyday spending.
         isEstimate: item.isEstimate && own === undefined,
         ...flowOf(item, size)
-      })
+      }
+      return [outcome(c, o, expected), arrival(c, o, expected)]
     }))
 
 export interface MortgageInForecast {
@@ -155,6 +186,8 @@ const ofMortgage = (c: ScheduledContext, m: MortgageInForecast): ReadonlyArray<O
   const extra = terms.extras.filter((p) => p.enabled).flatMap((plan) =>
     occurrences(plan.schedule, from, c.through, c.calendar).map((o) => {
       const amount = extraPaid(plan, schedule, o)
+      // Only one that pays the mortgage off settles interest.
+      const row = o.actual === schedule.payoffDay ? extraRow(plan, schedule, o) : undefined
       return amount === undefined ? undefined : outcome(c, o, {
         source: { kind: "mortgageExtra", plan: plan.id },
         key: plan.id,
@@ -164,7 +197,8 @@ const ofMortgage = (c: ScheduledContext, m: MortgageInForecast): ReadonlyArray<O
         amount: Money.negate(amount),
         to: terms.accountID,
         category: m.extraCategory,
-        isTransfer: true
+        isTransfer: true,
+        split: row && row.interest > 0 ? { interest: row.interest, principal: row.principal, tax: row.tax } : undefined
       })
     }))
   return [...regular, ...extra]

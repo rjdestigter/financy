@@ -46,6 +46,8 @@ export interface ForecastItem {
   readonly isEstimate: boolean
   readonly isTransfer: boolean
   readonly isLate: boolean
+  /** The balance of the account it leaves has it already, so all that's to come is its arrival in the other. */
+  readonly hasLeft?: boolean | undefined
   /** Why it isn't on its nominal date. */
   readonly movedReason?: string | undefined
   /** When it was moved by hand: the day it was due before, and the one picked. */

@@ -146,10 +146,14 @@ const until = (
 export const regularRow = (s: PayoffSchedule, { nominal, turn }: Pick<Occurrence, "nominal" | "turn">) =>
   s.rows.filter((r) => r.kind === "regular" && r.nominal === nominal)[turn - 1]
 
+/** The same for an extra payment. */
+export const extraRow = (plan: ExtraPlan, s: PayoffSchedule, { nominal, turn }: Pick<Occurrence, "nominal" | "turn">) =>
+  s.rows.filter((r) => r.plan === plan.id && r.nominal === nominal)[turn - 1]
+
 /** What leaves the paying account for a regular payment, or undefined once there's none to make. */
 export const regularPaid = (m: Mortgage, s: PayoffSchedule, o: Occurrence): Cents | undefined =>
   until(s, o, paymentOn(m, o.actual)?.amount ?? Money.zero, () => regularRow(s, o))
 
 /** What leaves the paying account for an extra payment, or undefined once nothing's left to pay. */
 export const extraPaid = (plan: ExtraPlan, s: PayoffSchedule, o: Occurrence): Cents | undefined =>
-  until(s, o, amountOn(plan.amount, o.nominal), () => s.rows.find((r) => r.day === o.actual && r.plan === plan.id))
+  until(s, o, amountOn(plan.amount, o.nominal), () => extraRow(plan, s, o))

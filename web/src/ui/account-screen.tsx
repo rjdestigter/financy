@@ -15,7 +15,7 @@ const saying = ({ item }: ComingUp): string =>
   [item.detail, item.isLate ? `Expected ${Days.monthDay(item.moved?.to ?? item.nominal)}, not in your transactions yet` : "", item.movedReason]
     .filter((x) => x).join(" · ")
 
-const Coming = ({ ahead: { comingUp: all, notCounted }, today }: { readonly ahead: Ahead; readonly today: Day }) => {
+const Coming = ({ ahead: { comingUp: all, notCounted, shortDays }, today }: { readonly ahead: Ahead; readonly today: Day }) => {
   const [open, setOpen] = useState(false)
   const shown = open ? all : all.slice(0, 6)
   return (
@@ -25,13 +25,17 @@ const Coming = ({ ahead: { comingUp: all, notCounted }, today }: { readonly ahea
         The next {daysAhead} days, with the balance at the end of each day.
         {notCounted.length > 0 && ` Not counted yet: ${new Intl.ListFormat("en").format(notCounted)}.`}
       </p>
+      {shortDays[0] !== undefined && (
+        <p className="detail warn">On {Days.shortDate(shortDays[0])} something is due that none of your accounts can pay, so it's left out.</p>
+      )}
       {all.length === 0 && <p className="none">Nothing is expected in this account.</p>}
       {all.length > 0 && (
         <table className="register ahead">
           <thead><tr><th>Date</th><th>Description</th><th className="amount">Amount</th><th className="amount">Balance</th></tr></thead>
           <tbody>
-            {shown.map((c) => (
-              <tr key={c.item.id}>
+            {shown.map((c, i) => (
+              // Two equal charges paid on one day have the same id.
+              <tr key={`${c.item.id}|${i}`}>
                 <td className="when">{relativeDay(c.item.day, today)}</td>
                 <td className="what"><span>{c.item.name}</span><span className={`detail${c.item.isLate ? " warn" : ""}`}>{saying(c)}</span></td>
                 <td className="amount"><MoneyText cents={c.amount} sign /></td>

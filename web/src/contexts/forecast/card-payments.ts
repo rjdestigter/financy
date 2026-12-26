@@ -28,6 +28,8 @@ export interface CardContext {
   readonly calendar: BusinessCalendar
   /** The card's rows recorded so far. */
   readonly recorded: ReadonlyArray<RegisterRow>
+  /** Scheduled charges its known balance has in it that aren't recorded. */
+  readonly counted: ReadonlyArray<ForecastItem>
   readonly nameOf: (key: Extract<CardPaymentKey, { kind: "charge" }>) => string | undefined
 }
 
@@ -238,8 +240,8 @@ const statementInFull = (
     moves.reduce((n, m) => (m.day > after && m.day <= through ? n + Math.max(m.amount, 0) : n), 0)
 
   // What's owed today splits at the last close: that statement, less what's been paid or credited since, and what was
-  // bought since, which goes on the next one.
-  const since = c.recorded.filter((r) => r.day > last && r.day <= c.today)
+  // bought since, recorded or only scheduled, which goes on the next one.
+  const since = [...c.recorded, ...c.counted].filter((r) => r.day > last && r.day <= c.today)
   const atClose = balance - since.reduce((n, r) => n + r.amount, 0)
   const creditedSince = since.reduce((n, r) => n + Math.max(r.amount, 0), 0)
   const currentDay = latest(paidOn(last), c.today)
