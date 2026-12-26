@@ -30,6 +30,7 @@ describe("the account a name in a file is for", () => {
     for (const written of ["5200123400005678", "5200 1234 0000 5678", "5200-1234-0000-5678"]) {
       expect([owners(cards, written), owners([visa], written)]).toEqual([{ [written]: "Mastercard" }, {}])
     }
+    for (const written of ["5200 1234  0000 5678", "5200 1234 - 0000 5678"]) expect(owners([visa], written)).toEqual({})
     expect(owners([visa], "Visa 1234 (joint)")).toEqual({ "Visa 1234 (joint)": "Visa" })
   })
   it("is found by the key as it's written", () => {
@@ -50,6 +51,8 @@ describe("the account a name in a file is for", () => {
     expect(owners(card, visa, "VISA  4500000000007788")).toEqual({ [visa]: "Card", "VISA  4500000000007788": "Card" })
     expect(unknown([row(visa, "2026-12-03", -42), row(master, "2026-12-03", -10)], card).map((u) => [u.accountText, u.mayBe, u.importKey]))
       .toEqual([[visa, "Card", visa], [master, "Card", master]])
+    // A number that's only somewhere inside another card's doesn't make it that card.
+    expect(unknown([row("Card 5200123400005678", "2026-12-03", -42)], [account("Visa", "creditCard", "1234")]).map((u) => u.mayBe)).toEqual([undefined])
   })
 })
 
