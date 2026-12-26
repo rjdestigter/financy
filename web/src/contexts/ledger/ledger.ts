@@ -6,7 +6,7 @@ import { Account, type KnownBalance } from "./account.ts"
 import { Category } from "./category.ts"
 import {
   accountPostings, type AccountPosting, type AdjustmentEntry, Entry, isBalanced, movements, type OpeningEntry,
-  type RecordedEntry
+  partsAddUp, type RecordedEntry
 } from "./entry.ts"
 
 /** The first thing that comes twice, if any. */
@@ -185,6 +185,7 @@ const decideRecordEntry = (
     return refuse("sameAccount", "A move needs two different accounts.")
   }
   if (!isBalanced(entry.postings)) return refuse("unbalanced", "The two sides don't add up to the same amount.")
+  if (!rows.every(partsAddUp)) return refuse("unbalanced", "The parts of a payment don't add up to it.")
   if (rows.some((r) => !findAccount(ledger, r.account))) return refuse("unknownAccount", "That account isn't there any more.")
   if (entry.postings.some((p) => p.to === "category" && !categories.has(p.category))) {
     return refuse("unknownCategory", "That category isn't there any more.")

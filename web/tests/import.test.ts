@@ -56,6 +56,23 @@ describe("bringing over a version 5 file", () => {
     f.transactions = f.transactions.filter((t: { amount: number; pairID?: string }) => !(t.pairID && t.amount > 0))
     expect(moves(JSON.stringify(f))).toBe(0)
   })
+  it("a scheduled transfer's other side is only looked for in the account it goes to", () => {
+    const moves = (...into: ReadonlyArray<number>) => {
+      const f = JSON.parse(everyShapeText)
+      const { id: ruleID } = f.rules.find((r: { accountID: string; toAccountID?: string }) => r.accountID === f.accounts[1].id && r.toAccountID === f.accounts[0].id)
+      const side = (n: number, account: number, amount: number, more: object = {}) => ({
+        id: `0000001F-0000-4000-8000-00000000000${n}`, accountID: f.accounts[account].id, amount, date: "2026-12-02", payee: "Transfer", memo: "",
+        isTransfer: true, needsReview: false, ...more
+      })
+      f.transactions = [side(1, 1, -7_777, { ruleID }), ...into.map((account, i) => side(i + 2, account, 7_777))]
+      return Result.getOrThrow(read(JSON.stringify(f))).household.ledger.entries.flatMap((e) =>
+        e.kind === "recorded" && accountPostings(e).length === 2 ? [accountPostings(e).map((p) => f.accounts.findIndex((a: { id: string }) => a.id === p.account))] : [])
+    }
+    expect(moves(4)).toEqual([])
+    expect(moves(0)).toEqual([[1, 0]])
+    // Another of the same amount elsewhere doesn't make it unsure.
+    expect(moves(4, 0)).toEqual([[1, 0]])
+  })
   it("one with lines, such as a mortgage payment, is one entry too, and keeps them", () => {
     const f = JSON.parse(everyShapeText)
     const from = f.transactions.find((t: { amount: number; pairID?: string }) => t.pairID && t.amount < 0)

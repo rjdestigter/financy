@@ -20,7 +20,7 @@ const marksOf = (locale: string | undefined): Marks => {
 
 /** The sizes of the groups between thousands marks, from the right: the last, then every one before it. */
 const groupSizes = (locale: string | undefined): readonly [last: number, others: number] => {
-  const groups = new Intl.NumberFormat(locale).formatToParts(1_234_567_890_123).filter((p) => p.type === "integer").map((p) => p.value.length)
+  const groups = new Intl.NumberFormat(locale).formatToParts(1_234_567_890_123).filter((p) => p.type === "integer").map((p) => [...p.value].length)
   const last = groups.at(-1) ?? 3
   return [last, groups.at(-2) ?? last]
 }
@@ -42,10 +42,10 @@ const digits = (s: string): string | undefined => {
   let out = ""
   for (const c of s) {
     if (!/\p{Nd}/u.test(c)) return undefined
-    // Each script's digits run from its zero, ten in a row.
-    let zero = c.codePointAt(0)!
-    while (/\p{Nd}/u.test(String.fromCodePoint(zero - 1)) && c.codePointAt(0)! - zero < 9) zero--
-    out += String(c.codePointAt(0)! - zero)
+    // Each script's digits run from its zero, ten in a row, and one script's can follow right after another's.
+    let first = c.codePointAt(0)!
+    while (/\p{Nd}/u.test(String.fromCodePoint(first - 1))) first--
+    out += String((c.codePointAt(0)! - first) % 10)
   }
   return out
 }

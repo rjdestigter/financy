@@ -81,6 +81,7 @@ describe("the ledger", () => {
     expect(refusal(ledger, open(a))).toBe("alreadyThere")
     expect(refusal(ledger, purchase(id<AccountId>(), -100, d("2026-12-02")))).toBe("unknownAccount")
     expect(refusal(ledger, withPostings([row(a.id, -100), { to: "unfiled", amount: 99 as Cents }]))).toBe("unbalanced")
+    expect(refusal(ledger, withPostings([row(a.id, -100, { parts: [{ amount: -90 as Cents }] }), { to: "unfiled", amount: 100 as Cents }]))).toBe("unbalanced")
     expect(refusal(ledger, withPostings([{ to: "unfiled", amount: 0 as Cents }]))).toBe("noAccount")
     expect(refusal(ledger, withPostings([row(a.id, -100), row(a.id, 100)]))).toBe("sameAccount")
     expect(refusal(run(open(a), good), good)).toBe("alreadyThere")

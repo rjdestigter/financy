@@ -12,11 +12,15 @@ export const zero = cents(0)
 export const add = (a: Cents, b: Cents): Cents => cents(a + b)
 export const subtract = (a: Cents, b: Cents): Cents => cents(a - b)
 export const negate = (a: Cents): Cents => cents(-a)
-export const sum = (all: Iterable<Cents>): Cents => {
-  let total = 0
-  for (const c of all) total += c
-  return cents(total)
+/** Exact on the way too: figures that are each a safe number can pass through one that isn't. */
+const exactSum = (all: Iterable<Cents>): bigint => {
+  let total = 0n
+  for (const c of all) total += BigInt(c)
+  return total
 }
+export const sum = (all: Iterable<Cents>): Cents => cents(Number(exactSum(all)))
+/** Whether figures add up to a total, whatever they are. */
+export const addUpTo = (all: Iterable<Cents>, total: Cents): boolean => exactSum(all) === BigInt(total)
 
 /** The most a figure from outside the app may be, either way: $1,000,000,000. */
 export const largestDollars = 1_000_000_000

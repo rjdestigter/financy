@@ -34,6 +34,8 @@ describe("money", () => {
     expect(Money.centsFromDollars(1_000_000_000)).toBe(100_000_000_000)
     expect(Money.centsFromDollars(1_000_000_000.01)).toBeUndefined()
     expect(Money.centsFromDollars(1e17)).toBeUndefined()
+    const [most, ...rest] = [Number.MAX_SAFE_INTEGER, 2, -Number.MAX_SAFE_INTEGER, -1].map(Money.cents)
+    expect([Money.sum([most!, ...rest]), Money.addUpTo([most!, ...rest], Money.zero), Money.addUpTo([most!, most!], Money.zero)]).toEqual([1, false, false])
   })
 })
 
