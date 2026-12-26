@@ -110,3 +110,37 @@ test("⌘F finds a transaction in any account, and opens it", async ({ page }) =
   await page.keyboard.press("ControlOrMeta+n")
   await expect(page.getByRole("dialog", { name: "Record a transaction" })).toBeVisible()
 })
+
+test("what's found is in reach on a small window, down to the last of it", async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 220 })
+  await open(page)
+  await page.keyboard.press("ControlOrMeta+f")
+  const find = page.getByRole("dialog", { name: "Find a transaction" })
+  await find.getByRole("combobox").fill("netflix")
+  const last = find.getByRole("option").last()
+  await last.scrollIntoViewIfNeeded()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: "test-results/small.png" })
+  await expect(last).toBeInViewport({ ratio: 1 })
+})
+
+test("a screen opens by the digit a key writes, wherever it is", async ({ page }) => {
+  await open(page)
+  await page.evaluate(() => {
+    const onMac = navigator.platform.startsWith("Mac")
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "2", code: "Digit7", shiftKey: true, metaKey: onMac, ctrlKey: !onMac, bubbles: true, cancelable: true }))
+  })
+  await expect(title(page)).toHaveText("Cash flow")
+})
+
+test("without an account there's no balance to update, and it says so", async ({ page }) => {
+  await page.goto("/?today=2026-12-07")
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open a Financy file…" }).click()])
+  await chooser.setFiles({ name: "new.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({
+    version: 5, accounts: [], categories: [], imports: [], items: [], payeeRules: [], rules: [], transactions: [],
+    settings: { extraDaysOff: [], holidayOverrides: {}, lookAheadDays: 45, projectionMonths: 12, province: "AB" }
+  })) })
+  await expect(title(page)).toHaveText("Overview")
+  await page.keyboard.press("ControlOrMeta+Shift+b")
+  await expect(page.locator(".banner")).toContainText("There's no account to update the balance of yet.")
+})

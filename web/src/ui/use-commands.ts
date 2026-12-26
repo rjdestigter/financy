@@ -4,8 +4,9 @@ import type { Screen } from "../application/arrangement.ts"
 /** What can be asked from the keyboard anywhere, and from the desktop app's menus. */
 export type Command = "find" | "record" | "updateBalance" | `open:${Screen}`
 
-/** What a key is, whatever layout it's on: a digit may take Shift there, and a letter may be of another alphabet. */
+/** What a key is, whatever layout it's on: a digit may be elsewhere or take Shift there, and a letter may be of another alphabet. */
 const keyOf = ({ code, key }: KeyboardEvent): string => {
+  if (/^\d$/.test(key)) return key
   const digit = /^Digit(\d)$/.exec(code)?.[1], letter = /^Key([A-Z])$/.exec(code)?.[1]
   return digit ?? (key > "\x7f" && letter ? letter : key).toLowerCase()
 }
