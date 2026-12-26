@@ -1,6 +1,8 @@
 import type { Result } from "effect"
 import { createContext, useContext, useEffect, useState } from "react"
 export type { Session, SessionSnapshot } from "../application/session.ts"
+import type { ConnectingApps } from "../application/assistant/connecting.ts"
+import type { Desk } from "../application/assistant/desk.ts"
 import type { Fresh } from "../application/dealing.ts"
 import type { DownloadsFolder } from "../application/downloads.ts"
 import type { Wealthsimple } from "../application/investments/wealthsimple.ts"
@@ -17,6 +19,8 @@ export interface Services {
   readonly dayOf: (at: Moment) => Day
   /** A moment in words, where the person is: "Dec 5, 2026 at 6:12 PM". */
   readonly sayWhen: (at: Moment) => string
+  /** The time of day of one: "6:12 PM". */
+  readonly sayTime: (at: Moment) => string
   readonly newEntryId: () => EntryId
   /** The time and new ids, for what an entry is made of. */
   readonly fresh: () => Fresh
@@ -36,6 +40,8 @@ export interface Services {
   readonly downloads?: DownloadsFolder
   /** Signs in to Wealthsimple and reads there. Only the desktop app can. */
   readonly wealthsimple?: Wealthsimple
+  /** Where assistants are answered, and what connects them. Only the desktop app has these. */
+  readonly assistants?: { readonly desk: Desk; readonly connecting: ConnectingApps }
   /** Works out what a retirement plan does, away from the window. */
   readonly planner: Planner
   /** Where this computer's clock says it is, for a new household. */

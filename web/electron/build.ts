@@ -7,4 +7,4 @@ await build({ ...shared, entryPoints: ["electron/main.ts"], outfile: "dist/elect
 // A page's sandbox only takes the older kind of module.
 await build({ ...shared, entryPoints: ["electron/preload.ts"], outfile: "dist/electron/preload.cjs", format: "cjs" })
 // What an AI app starts. It takes along the list of tools, for while the app itself isn't running.
-await build({ ...shared, entryPoints: ["electron/connector.ts"], outfile: "dist/electron/connector.js", format: "esm", define: { builtInCatalogue: JSON.stringify(catalogue) } })
+await build({ ...shared, entryPoints: ["electron/connector.ts"], outfile: "dist/electron/financy-mcp.js", format: "esm", define: { builtInCatalogue: JSON.stringify(catalogue) } })

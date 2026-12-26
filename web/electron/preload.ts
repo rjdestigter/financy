@@ -46,6 +46,10 @@ const desktop: Desktop = {
     },
     callForAttention: () => ipcRenderer.send("assistant:attention")
   },
+  connecting: {
+    look: () => ipcRenderer.invoke("connecting:look"),
+    connectClaude: (shown) => ipcRenderer.invoke("connecting:claude", shown)
+  },
   beforeClosing: (work) => {
     ipcRenderer.on("closing", () => void work().then((isSaved) => ipcRenderer.send("closed", isSaved), () => ipcRenderer.send("closed", false)))
   }

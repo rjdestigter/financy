@@ -107,10 +107,10 @@ h2 { font-size: 15px; font-weight: 600; }
 
 /* The sidebar */
 .screens { margin-bottom: 24px; }
-.screens .place > :first-child { display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; margin-bottom: 2px; padding: 0 8px; border-radius: 7px; }
-.screens .place > :first-child[data-hovered] { background: var(--hover); }
-.screens .place > :first-child[aria-current] { background: var(--accSoft); font-weight: 600; }
-.screens .place > :first-child[aria-current] svg { color: var(--acc); }
+.screens :is(.place, .settled) > :first-child { display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; margin-bottom: 2px; padding: 0 8px; border-radius: 7px; }
+.screens :is(.place, .settled) > :first-child[data-hovered] { background: var(--hover); }
+.screens :is(.place, .settled) > :first-child[aria-current] { background: var(--accSoft); font-weight: 600; }
+.screens :is(.place, .settled) > :first-child[aria-current] svg { color: var(--acc); }
 .sidebar { background: var(--side); border-right: 1px solid var(--line); padding: 16px 10px; overflow-y: auto; }
 .app-name { font-size: 15px; font-weight: 600; padding: 0 8px 14px; }
 .group + .group { margin-top: 18px; }
@@ -1389,3 +1389,49 @@ button.item-row[data-hovered] { background: var(--soft); }
 .sign-in-steps { display: grid; gap: 10px; padding-left: 20px; list-style: decimal; }
 .sign-in-steps .done { color: var(--mute); }
 @media (max-width: 1080px) { .paid-and-charged { grid-template-columns: minmax(0, 1fr); } .charged { max-width: 320px; } }
+
+/* Settings */
+.settings { display: grid; grid-template-columns: 212px minmax(0, 820px); gap: 32px; }
+.settings > nav h1 { padding: 0 8px 14px; }
+.settings > nav button { width: 100%; height: 30px; padding: 0 8px; border-radius: 7px; text-align: left; }
+.settings > nav button[data-hovered] { background: var(--hover); }
+.settings > nav button[aria-current] { background: var(--accSoft); font-weight: 600; }
+.settings-group > .group-title { font-size: 17px; line-height: 28px; }
+.settings-group section { margin-top: 28px; }
+.settings-group section > h2 { margin-bottom: 8px; }
+
+/* Assistants */
+.allow { max-width: 620px; }
+.allow + .allow { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.allow .switch { font-size: 13px; font-weight: 500; white-space: normal; }
+.allow .link { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; }
+.allow .link svg { transition: transform 0.15s; }
+.allow [data-expanded] .link svg { transform: rotate(90deg); }
+.allow ul { margin: 6px 0 0 15px; columns: 2; column-gap: 24px; font-size: 12px; color: var(--mute); }
+.allow li { break-inside: avoid; padding: 2px 0; }
+.did { max-width: 620px; margin-top: 14px; }
+.did h3 { margin-bottom: 2px; font-size: 11px; font-weight: 500; color: var(--mute); }
+.did li { display: flex; align-items: center; gap: 9px; min-height: 30px; }
+.did li + li { border-top: 1px solid var(--line); }
+.did svg { flex: none; color: var(--mute); }
+.did .says { flex: 1; min-width: 0; }
+.did .time { font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.banner.asks { align-items: center; }
+.banner.asks > svg { align-self: flex-start; }
+.banner.asks .message { white-space: normal; user-select: none; }
+.banner.asks .asked { font-weight: 600; }
+.banner.asks .hint { max-width: 90ch; margin-top: 2px; }
+.connect section { margin-top: 18px; }
+.connect h3 { margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.connect .path { overflow-wrap: anywhere; }
+.connect .done { display: flex; align-items: center; gap: 7px; }
+.connect .done svg { flex: none; color: var(--acc); }
+.code { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; }
+.code pre { flex: 1; min-width: 0; margin: 0; padding: 8px 10px; border-radius: 6px; background: var(--side); font: 11px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+@media (max-width: 900px) {
+  .settings { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .settings > nav ul { display: flex; flex-wrap: wrap; gap: 4px; }
+  .banner.asks { flex-wrap: wrap; }
+  .banner.asks .message { flex-basis: 80%; }
+  .allow ul { columns: 1; }
+}

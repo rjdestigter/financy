@@ -1,5 +1,5 @@
 export { Assistance, AssistantActivity, mostKept } from "./activity.ts"
-export { askedFor, askedToDelete, type DeleteQuestion, deleteAnswered, isQuiet, noQuestions, notNow, type Questions, questionWords, standing, type SwitchQuestion } from "./asking.ts"
+export { askedFor, askedToDelete, type DeleteQuestion, deleteAnswered, isQuiet, noQuestions, notNow, type Questions, questionMeans, questionWords, standing, type SwitchQuestion } from "./asking.ts"
 export { type AssistanceCommand, handleAssistance } from "./changing.ts"
 export { allowedBy, alwaysAllowed, isOn, type Switch, switchFor, switchMeans, switchNames } from "./switches.ts"
 export { didWords, isTool, onlyLooks, type ToolKind, type ToolName, toolNames, wordsOf } from "./tools.ts"

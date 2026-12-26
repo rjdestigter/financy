@@ -2,13 +2,14 @@ import { readFile } from "node:fs/promises"
 import { dirname, extname, join, normalize, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, protocol, session, shell } from "electron"
-import { letAssistantsIn } from "./assistants.ts"
+import { handleConnecting, letAssistantsIn } from "./assistants.ts"
 import { showMenus } from "./menu.ts"
 import { type MenuBarItem, showInMenuBar } from "./menu-bar.ts"
 import { handleWealthsimple } from "./wealthsimple.ts"
 import type { TextFile } from "../src/infrastructure/household-file/folder.ts"
 import type { FileSeen } from "../src/application/downloads.ts"
 import { downloadsFolder } from "../src/infrastructure/downloads-folder.ts"
+import { Days } from "../src/shared-kernel/index.ts"
 import { nodeFolder } from "../src/infrastructure/household-file/node-folder.ts"
 
 const page = "app://financy"
@@ -190,12 +191,14 @@ else {
   app.on("window-all-closed", () => app.quit())
   void app.whenReady().then(() => {
     protocol.handle("app", servePage)
+    const isOwnPage = (url: string | undefined): boolean => url?.startsWith(`${page}/`) ?? false
     // The page needs no camera, location or network. What's read at Wealthsimple is asked for by the app, in a session of its own.
-    session.defaultSession.setPermissionRequestHandler((_, __, answer) => answer(false))
-    session.defaultSession.setPermissionCheckHandler(() => false)
+    // It may put text on the clipboard, when someone presses Copy.
+    const copying = "clipboard-sanitized-write"
+    session.defaultSession.setPermissionRequestHandler((page, what, answer) => answer(what === copying && isOwnPage(page.getURL())))
+    session.defaultSession.setPermissionCheckHandler((_, what, from) => what === copying && isOwnPage(`${from}/`))
     session.defaultSession.webRequest.onBeforeRequest(({ url }, answer) =>
       answer({ cancel: !/^(app|blob|data|devtools):/.test(url) }))
-    const isOwnPage = (url: string | undefined): boolean => url?.startsWith(`${page}/`) ?? false
     showMenus(isOwnPage)
     if (showsMenuBar) menuBar = showInMenuBar(isOwnPage, bringForward)
     handleFolder()
@@ -203,6 +206,7 @@ else {
     // A copy for checks never comes near anyone's sign-in.
     handleWealthsimple(app.getPath("userData"), testFolder ? { standIn: process.env.FINANCY_WEALTHSIMPLE } : undefined, fromPage)
     letAssistantsIn({ household, isOwnPage, isQuitting: () => isQuitting, window: () => BrowserWindow.getAllWindows()[0] })
+    handleConnecting(testFolder !== undefined, () => testDay ?? Days.toIso(Days.day(new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate())), fromPage)
     openWindow()
     app.on("activate", () => void bringForward())
   })

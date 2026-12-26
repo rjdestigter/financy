@@ -1,10 +1,30 @@
 import { randomUUID } from "node:crypto"
-import { app, type BrowserWindow, ipcMain, type WebContents } from "electron"
+import { homedir } from "node:os"
+import { join } from "node:path"
+import { app, type BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents } from "electron"
 import { no } from "../src/application/assistant/relay.ts"
+import type { ToClaude } from "../src/application/assistant/connecting.ts"
+import { claudeSettingsPath, connectClaude, type Started, toConnect } from "../src/infrastructure/connector/claude-settings.ts"
 import { type Listening, listenAt } from "../src/infrastructure/connector/listening.ts"
 import { socketPath } from "../src/infrastructure/connector/places.ts"
 
 /* Passes on what a connector asks to the page, which has the household, and the page's answer back. */
+
+/**
+ * Lets the page connect an AI app to this copy, whose program runs the connector beside this file. A copy for checks only touches the settings file
+ * it's given.
+ */
+export const handleConnecting = (isForChecks: boolean, today: () => string, fromPage: <A>(work: (...asked: ReadonlyArray<unknown>) => Promise<A>) => (event: IpcMainInvokeEvent, ...asked: ReadonlyArray<unknown>) => Promise<A>): void => {
+  const { env, execPath, platform } = process, started: Started = { command: execPath, args: [join(import.meta.dirname, "financy-mcp.js")], env: { ELECTRON_RUN_AS_NODE: "1" } }
+  const file = isForChecks ? env.FINANCES_CLAUDE_CONFIG || undefined : claudeSettingsPath({ platform, home: homedir(), env })
+  ipcMain.handle("connecting:look", fromPage(() => toConnect(file, started, platform)))
+  ipcMain.handle("connecting:claude", fromPage(async (shown) => {
+    const { name, replaces } = (shown ?? {}) as Partial<Record<keyof ToClaude, unknown>>
+    if (file === undefined) return "A test copy doesn't change Claude's settings."
+    if (typeof name !== "string" || (replaces !== undefined && typeof replaces !== "string")) return "That isn't a change to make."
+    return connectClaude(file, started, today(), { name, ...(replaces === undefined ? {} : { replaces }) }).then(() => undefined, (e: unknown) => (e instanceof Error ? e.message : String(e)))
+  }))
+}
 
 interface AssistantsOver {
   readonly household: string

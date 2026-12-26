@@ -10,7 +10,7 @@ const electron = createRequire(import.meta.url)("electron") as unknown as string
 
 /** The connector as an AI app starts it. */
 const connector = (folder: string) => {
-  const server = spawn(electron, ["dist/electron/connector.js"], {
+  const server = spawn(electron, ["dist/electron/financy-mcp.js"], {
     // A container has no user for Chromium's own sandbox to drop to. This is for the app it opens.
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", ...(process.getuid?.() === 0 ? { ELECTRON_DISABLE_SANDBOX: "1" } : {}), FINANCY_FOLDER: folder, FINANCY_TODAY: "2026-12-07" }, stdio: ["pipe", "pipe", "ignore"]
   })

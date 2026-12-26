@@ -1,4 +1,5 @@
 import type { AssistantLine } from "./application/assistant/desk.ts"
+import type { ConnectingApps } from "./application/assistant/connecting.ts"
 import type { DownloadsFolder } from "./application/downloads.ts"
 import type { Wealthsimple } from "./application/investments/wealthsimple.ts"
 import type { RawFolder } from "./infrastructure/household-file/folder.ts"
@@ -36,6 +37,8 @@ export interface Desktop {
   readonly menuBar: { readonly show: (now: InMenuBar | undefined) => void }
   /** What an assistant asks, through its connector. */
   readonly assistant: AssistantLine
+  /** Tells an AI app on this computer how to start that connector. */
+  readonly connecting: ConnectingApps
   /** `work` says whether everything is saved. */
   readonly beforeClosing: (work: () => Promise<boolean>) => void
 }

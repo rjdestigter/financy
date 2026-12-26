@@ -5,7 +5,7 @@ import { type Arrangement, moved, neighbour, ontoPlaceOf, type Screen, screens, 
 import type { AccountFreshness } from "../application/freshness.ts"
 import type { AccountGroupId } from "../contexts/ledger/index.ts"
 import { type AccountId, Money } from "../shared-kernel/index.ts"
-import { Bars, Cart, Chevron, Bolt, Grid, Growth, House, Lines, Month, Payday, Pie, Repeat, Sunset, Tray } from "./icons.tsx"
+import { Bars, Cart, Chevron, Bolt, Gear, Grid, Growth, House, Lines, Month, Payday, Pie, Repeat, Sunset, Tray } from "./icons.tsx"
 import { whenFocusIsLost } from "./focus.ts"
 import { type Choice, Place } from "./place.tsx"
 import { LateDot } from "./statements.tsx"
@@ -50,8 +50,8 @@ export const Sidebar = ({ groupOrder, groups, onArrangeGroups, onArrangeScreens,
   readonly screenOrder: Arrangement<Screen>; readonly onArrangeScreens: (next: Arrangement<Screen>) => void
   readonly groupOrder: Arrangement<AccountGroupId>; readonly onArrangeGroups: (next: Arrangement<AccountGroupId>) => void
   /** The open screen. Missing while Cash flow shows an account other than the main one: that one's row is lit instead. */
-  readonly screen: Screen | undefined
-  readonly onOpen: (screen: Screen) => void
+  readonly screen: Screen | "settings" | undefined
+  readonly onOpen: (screen: Screen | "settings") => void
   readonly selected: AccountId | undefined
 }) => {
   const shown = shownScreens(screenOrder), isShown = (id: Screen) => shown.includes(id)
@@ -81,6 +81,8 @@ export const Sidebar = ({ groupOrder, groups, onArrangeGroups, onArrangeScreens,
             </Place>
           )
         })}
+        {/* Always the last, where it can't be moved or hidden. */}
+        <li className="settled"><Button {...(screen === "settings" ? { "aria-current": "page" as const } : {})} onPress={() => onOpen("settings")}><Gear /><span>Settings</span></Button></li>
       </ul>
       {groupOrder.order.flatMap((id) => groups.filter((g) => g.id === id)).map((g) => {
         const isFolded = groupOrder.put.has(g.id), fold = () => onArrangeGroups(toggled(groupOrder, g.id))

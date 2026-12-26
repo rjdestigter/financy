@@ -1,6 +1,6 @@
 import type { Moment } from "../../shared-kernel/index.ts"
 import { type Assistance } from "./activity.ts"
-import { isOn, type Switch, switchFor } from "./switches.ts"
+import { allowedBy, isOn, type Switch, switchFor, switchNames } from "./switches.ts"
 import { type ToolName, wordsOf } from "./tools.ts"
 import { nameOf } from "./who.ts"
 
@@ -58,3 +58,11 @@ export const deleteAnswered = <T>(q: Questions<T>, about: string): Questions<T> 
 
 /** "Claude asked to see your balances." From the tool alone, so an assistant can't put words in the app's question. */
 export const questionWords = ({ assistant, tool }: SwitchQuestion): string => `${nameOf(assistant)} asked to ${wordsOf(tool).askedTo ?? "use Financy"}.`
+
+/** What turning the switch on allows. The name an assistant gives can't be checked, and the switch is for all of them, so it says so. */
+export const questionMeans = ({ which }: SwitchQuestion): string => {
+  const all = allowedBy(which), what = which === "reading"
+    ? "see them. What it sees becomes part of your conversation with it, so it goes to its provider."
+    : `${all.slice(0, -1).join(", ")} and ${all.at(-1)} when you ask. Each change shows here with Undo, and nothing is paid or moved at your bank.`
+  return `Turning on “${switchNames[which]}” lets any assistant you connect ${what}`
+}
