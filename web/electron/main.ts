@@ -130,7 +130,8 @@ const openWindow = (): void => {
   window.once("ready-to-show", () => window.show())
   // Nothing opens in here. A bank's page goes to the person's own browser.
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("https://")) void shell.openExternal(url)
+    const to = URL.canParse(url) ? new URL(url) : undefined
+    if (to?.protocol === "https:" && to.username === "" && to.password === "") void shell.openExternal(to.href)
     return { action: "deny" }
   })
   window.webContents.on("will-navigate", (e) => e.preventDefault())

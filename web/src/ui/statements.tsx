@@ -1,6 +1,6 @@
 import { Result } from "effect"
 import { useState } from "react"
-import { Button, FieldError, Input, Label, Text, TextField } from "react-aria-components"
+import { Button, FieldError, Input, Label, Text, TextField, VisuallyHidden } from "react-aria-components"
 import { type AccountFreshness, quietReason, setDownloadPage } from "../application/freshness.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { downloadPage, readDownloadPage } from "../contexts/importing/index.ts"
@@ -16,6 +16,8 @@ import type { Session } from "./services.ts"
 export const LateDot = () => <span className="late-dot" role="img" aria-label="Out of date" />
 
 const newTab = { target: "_blank", rel: "noopener noreferrer" } as const
+
+const lateHelp = (cycle: number): string => `Its statements usually come every ${cycle} days. Download the latest one from your bank and import it.`
 
 /** An account's page, in its menu. */
 export const pageChoices = (kept: string | undefined, onChange: () => void): ReadonlyArray<Choice> => {
@@ -34,15 +36,17 @@ export const Statements = ({ about, all, id, onImport, onPage, title }: {
   <section className="statements" aria-labelledby={id}>
     <div className="section-title">
       <div><h2 id={id}>{title}</h2>{about && <p className="subtitle">{about}</p>}</div>
-      {all.some((f) => f.isLate) && <Button className="link" onPress={onImport}>Import</Button>}
+      {all.some((f) => f.isLate) && <Button className="link" onPress={onImport}>Import statements</Button>}
     </div>
     <ul className="rows">
       {all.map(({ account, cycle, isLate, isQuiet, name, page, says, through }) => (
-        <li key={account} title={isLate ? `Its statements usually come every ${cycle} days. Download the latest one from your bank and import it.` : isQuiet ? quietReason : undefined}>
+        <li key={account} title={isLate ? lateHelp(cycle) : undefined}>
           <span className="name">{name}</span>
           <span className={isLate ? "says warn" : through === undefined ? "says faint" : "says"}>{isLate && <LateDot />}{says}</span>
+          {isLate && <VisuallyHidden>{lateHelp(cycle)}</VisuallyHidden>}
+          {isQuiet && <p className="hint">{quietReason}</p>}
           {isLate && (page
-            ? <a className="link" href={page.url} {...newTab}>Download from {page.site}</a>
+            ? <a className="link" href={page.url} {...newTab} aria-label={`Download from ${page.site}, for ${name}, in your browser`}>Download from {page.site}</a>
             : <Button className="link" aria-label={`Add the download page of ${name}…`} onPress={() => onPage(account)}>Add the download page…</Button>)}
         </li>
       ))}

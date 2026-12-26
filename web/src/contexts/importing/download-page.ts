@@ -17,7 +17,7 @@ const isSite = (text: string): boolean => /^[\p{L}\p{N}](?:[\p{L}\p{N}.-]*[\p{L}
 /** The link that what's typed stands for, or why it can't be kept. A site alone is taken as https. */
 export const readDownloadPage = (typed: string): Result.Result<string, string> => {
   const text = typed.trim(), whole = hasScheme(text) ? text : `https://${text}`
-  if (text === "" || /\s/.test(text)) return refused(unreadable)
+  if (text === "" || /[\s\p{C}]/u.test(text)) return refused(unreadable)
   if (!/^https:/i.test(whole)) return refused("The link must start with https://.")
   const [, site = "", rest = ""] = /^https:\/\/([^/?#]*)(.*)$/i.exec(whole) ?? []
   if (site.includes("@")) return refused("Leave your sign-in details out of the link.")

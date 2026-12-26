@@ -47,11 +47,11 @@ test("the page an account's statements are on is kept, offered, opened outside a
     expect(await other.evaluate(() => window.opener)).toBeNull()
     await other.close()
   }
-  await opens(() => page.getByRole("region", { name: "Statements" }).getByRole("link", { name: "Download from bank.example.com" }).click())
+  await opens(() => page.getByRole("region", { name: "Statements" }).getByRole("link", { name: /^Download from bank.example.com/ }).click())
   await page.locator(".screens button", { hasText: "Import" }).click()
-  await opens(() => page.getByRole("region", { name: "Your accounts" }).getByRole("link", { name: "Download from bank.example.com" }).click())
+  await opens(() => page.getByRole("region", { name: "Your accounts" }).getByRole("link", { name: /^Download from bank.example.com/ }).click())
   await account(page, "Everyday Chequing").click({ button: "right" })
-  await opens(() => page.getByRole("menuitem", { name: "Download from bank.example.com" }).click())
+  await opens(() => page.getByRole("menuitem", { name: /^Download from bank.example.com/ }).click())
 
   await account(page, "Everyday Chequing").click({ button: "right" })
   await page.getByRole("menuitem", { name: "Change the download page…" }).click()
@@ -59,5 +59,5 @@ test("the page an account's statements are on is kept, offered, opened outside a
   await field.fill("")
   await field.press("Enter")
   await expect(page.locator(".banner .message")).toHaveText("Removed Everyday Chequing's download page.")
-  await expect(page.getByRole("link", { name: "Download from bank.example.com" })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: /^Download from bank.example.com/ })).toHaveCount(0)
 })

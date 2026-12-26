@@ -53,6 +53,7 @@ test("the list is cleared from the keyboard, and undone from it after the last",
   await expect(page.locator(".to-review[data-selected]")).toHaveCount(2)
   await page.keyboard.press("r")
   await expect(page.getByText("All caught up. What your next import brings in shows up here.")).toBeVisible()
+  await expect(page.getByRole("group", { name: "To review" })).toBeFocused()
   await page.keyboard.press("Control+z")
   await expect(waiting(page)).toHaveCount(2)
   await expect(named(page, "KIOSK")).toBeFocused()

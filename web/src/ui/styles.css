@@ -626,7 +626,8 @@ button.item[data-hovered] { background: var(--soft); }
 .statements .says { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
 .statements .says.warn { color: var(--warn); }
 .statements .says.faint { color: var(--faint); }
-.statements .link { flex-basis: 100%; text-align: left; }
+.statements li .hint { flex-basis: 100%; }
+.statements li .link { flex-basis: 100%; text-align: left; }
 .glance + .statements { margin-top: 28px; }
 .import aside .statements { margin-bottom: 28px; }
 .statements .section-title > div { flex: 1; }

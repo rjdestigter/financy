@@ -11,7 +11,7 @@ const open = async (page: Page) => {
 }
 const file = (name: string, text: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from(text) })
 const banner = (page: Page) => page.locator(".banner")
-const imports = (page: Page) => page.getByRole("complementary", { name: "Recent imports" }).getByRole("listitem")
+const imports = (page: Page) => page.locator(".imports").getByRole("listitem")
 /** With the keys, from any screen. */
 const choose = async (page: Page, ...files: ReadonlyArray<ReturnType<typeof file>>) => {
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Control+i")])

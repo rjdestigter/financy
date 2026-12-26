@@ -39,6 +39,8 @@ export const useDownloads = (session: Session, folder: DownloadsFolder | undefin
       const { dealt, watch: after } = importReady(household, seen, read, today(), fresh)
       set(after)
       if (dealt) session.send({ type: "change", ...dealt })
+    } catch {
+      // It couldn't be read. The next look tries again.
     } finally {
       isLooking.current = false
     }

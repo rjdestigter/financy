@@ -87,6 +87,8 @@ describe("bank files in Downloads", () => {
     expect(later.record.added).toBe(0)
     expect(balanceOn(later.household.ledger, visa, today)).toBe($(-1234.56))
     expect(register(later.household.ledger)).toHaveLength(register(first.household.ledger).length)
+    const none = taken(start, ofx({ rows: [], balance: ["-1234.56", "20261207"] }))
+    expect(none.kind === "imported" && none.record).toMatchObject({ added: 0, accountIDs: [visa] })
     expect(taken(later.household, ofx({ balance: ["-1234.56", "20261207"] })).kind).toBe("alreadyHere")
   })
 

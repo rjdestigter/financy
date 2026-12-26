@@ -201,7 +201,7 @@ describe("the page a bank's statements are on", () => {
   it("IM-114, UB-44: refuses any other, and offers none that's kept but wouldn't be now", () => {
     for (const text of ["http://example.com/statements", "ftp://example.com", "file:///Users/made-up/statement.csv", "javascript:alert(1)", "localhost:8000"]) expect(link(text), text).toBe("The link must start with https://.")
     for (const text of ["https://made-up:secret@example.com/statements", "https://example.com@evil.example/statements", "me@example.com"]) expect(link(text), text).toBe("Leave your sign-in details out of the link.")
-    for (const text of ["https://", "https:example.com", "", "   ", "example .com", "https://example.com\\evil.example", "https:///example.com"]) expect(link(text), text).toBe("That isn't a web address.")
+    for (const text of ["https://", "https:example.com", "", "   ", "example .com", "https://example.com/\u202Egpj", "https://example.com\\evil.example", "https:///example.com"]) expect(link(text), text).toBe("That isn't a web address.")
     expect(downloadPage("http://example.com/statements")).toBeUndefined()
   })
 

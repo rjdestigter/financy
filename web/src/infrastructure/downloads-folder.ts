@@ -1,4 +1,5 @@
-import { lstat, readdir, readFile } from "node:fs/promises"
+import { constants } from "node:fs"
+import { lstat, open, readdir } from "node:fs/promises"
 import { extname, join } from "node:path"
 import type { DownloadsFolder, FileSeen } from "../application/downloads.ts"
 import { textOf } from "./bank-file-text.ts"
@@ -24,8 +25,19 @@ export const downloadsFolder = (path: string | undefined): DownloadsFolder => {
     },
     read: async (name) => {
       if (path === undefined || !(await seen(name))) return undefined
-      const bytes = await readFile(join(path, name)).catch(() => undefined)
-      return bytes && bytes.length <= largest ? textOf(bytes) : undefined
+      // It can have become a link, or grown, since it was looked at. Windows has no such flag.
+      const file = await open(join(path, name), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)).catch(() => undefined)
+      if (!file) return undefined
+      try {
+        const s = await file.stat()
+        if (!s.isFile() || s.size > largest) return undefined
+        const { buffer, bytesRead } = await file.read(Buffer.alloc(s.size), 0, s.size, 0)
+        return textOf(buffer.subarray(0, bytesRead))
+      } catch {
+        return undefined
+      } finally {
+        await file.close()
+      }
     }
   }
 }
