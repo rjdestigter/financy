@@ -191,10 +191,10 @@ const Editor = ({ focusName, household, item, onDelete, onSend, today }: {
           <TextInPlace label="Description" hidesLabel className="quiet-input" placeholder="Add a description" value={item.detail} onSave={(detail) => edit({ detail })} />
         </div>
         {!isMortgages && <Switch className="switch" isSelected={item.isActive} onChange={(isActive) => edit({ isActive })}><span className="track" aria-hidden="true" />Active</Switch>}
-        <MenuTrigger>
+        {!isMortgages && <MenuTrigger>
           <Button className="button icon plain" aria-label={`More for ${item.name}`}><More /></Button>
           <Popover placement="bottom end" className="popover"><Menu><MenuItem onAction={onDelete}>Delete…</MenuItem></Menu></Popover>
-        </MenuTrigger>
+        </MenuTrigger>}
       </div>
       {!item.isActive ? <p className="detail warn">Paused. It isn't part of the projection.</p> : next && (
         <p className="detail">
