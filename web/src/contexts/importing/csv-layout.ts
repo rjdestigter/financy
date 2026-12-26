@@ -1,7 +1,7 @@
 import { Result, Schema } from "effect"
 import { type Cents, type Day, Money } from "../../shared-kernel/index.ts"
-import { amountIn, cell, dayIn, figure, hasLetters, namesAMonth, type Row, type Separator, separators, table, tidy } from "./cells.ts"
-import { cutOff, type FileRow, illegible, misdated, oneSpaced, type Read } from "./file-row.ts"
+import { amountIn, cell, dayIn, figure, hasLetters, namesAMonth, type Row, type Separator, separators, sheetIn, tidy } from "./cells.ts"
+import { cutOff, type FileRow, illegible, misdated, oneSpaced, type Read, runningOn } from "./file-row.ts"
 
 const opt = Schema.optionalKey
 const Column = Schema.Int
@@ -115,7 +115,9 @@ const lineOf = (layout: CsvLayout, used: ReadonlySet<number>, row: Row, name: st
   if (day === undefined) {
     const isMeant = isDateLike(written) || namesAMonth(written)
     if (isMeant && isWidthOff) return { kind: "other" }
-    return (written === "" || isMeant) && cents !== undefined && !isWidthOff ? { kind: "misdated", name, written } : { kind: "unread" }
+    // Under its own names, whatever is described and has an amount is a transaction. A total has no description.
+    const isDescribed = header !== undefined && description.some((c) => c !== date && cell(row, c) !== "")
+    return (written === "" || isMeant || isDescribed) && cents !== undefined && !isWidthOff ? { kind: "misdated", name, written } : { kind: "unread" }
   }
   if (isWidthOff) return { kind: "other" }
   if (cents === undefined) {
@@ -158,7 +160,7 @@ export const numbered = (rows: ReadonlyArray<Unnumbered>): ReadonlyArray<FileRow
 export const readByLayout = (layout: CsvLayout, text: string): Read<ReadonlyArray<FileRow> | undefined> => {
   const { account, amount, balance, credit, date, debit, description, header, width } = layout, not = Result.succeed(undefined)
   if (!(separators as ReadonlyArray<string>).includes(layout.separator)) return not
-  const all = table(text, layout.separator as Separator)
+  const { rows: all, runsOn } = sheetIn(text, layout.separator as Separator)
   const top = header === undefined ? -1 : all.slice(0, 30).findIndex((r) => r.length === header.length && r.every((c, i) => tidy(c) === header[i]))
   if (header !== undefined && top < 0) return not
   const used = new Set([date, ...description, amount, debit, credit, balance, account].filter((c) => c !== undefined))
@@ -172,6 +174,7 @@ export const readByLayout = (layout: CsvLayout, text: string): Read<ReadonlyArra
   const looked = lines.length - lines.filter((l) => l.kind === "misdated").length
   if (read.length === 0 || read.length * 5 < looked * 4) return not
   if (header === undefined && Math.max(...read.map((l) => l.width)) !== width) return not
+  if (runsOn !== undefined) return runningOn(`row ${runsOn}`)
   // Left out, it would be money gone without a word.
   const garbled = lines.find((l) => l.kind === "garbled")
   if (garbled) return illegible(garbled.name, garbled.written)

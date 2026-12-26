@@ -93,6 +93,26 @@ const purchasesPositive = `Date,Date Processed,Description,Amount
 03 Dec 2026,04 Dec 2026,FURNITURE BARN,"1,234.56"
 20 Nov 2026,20 Nov 2026,PAYMENT RECEIVED - THANK YOU,-500.00`
 
+describe("nothing is left out without a word", () => {
+  const known5 = '"FullAccount",Date,"Description","ChequeNumber","DebitAmount","CreditAmount","Balance"\n"c-0",12/04/2026,"COFFEE",,4.50,,\n'
+  it("a row whose day and amount are both unreadable stops the file, and an empty one or the names again don't", () => {
+    expect(whyNot(`${known5}"c-0",11/31/2026,"SHOES",,n/a,,\n`)).toBe("Row 3's date, 11/31/2026, isn't a real date, so nothing was imported from this file.")
+    expect(file(`${known5}"c-0",,"Pending",,,,\n${known5}`).rows).toHaveLength(2)
+  })
+  it("a described row with an amount and no day stops a file with names, and a total doesn't", () => {
+    const rows = "Date,Description,Amount\n2026-12-01,RENT,-900.00\n2026-12-02,BOOKS,-20.00\n2026-12-03,COFFEE,-4.50\n2026-12-04,PAY,1200.00\n"
+    expect(whyNot(`${rows}n/a,SHOES,-25.00\n`)).toBe("Row 6's date, n/a, isn't a real date, so nothing was imported from this file.")
+    expect(file(`${rows}Total,,275.50\n`).rows).toHaveLength(4)
+  })
+  it("a quote that never closes stops the file, and one inside a name doesn't", () => {
+    const head = "Date,Amount,Description\n2026-12-01,-900.00,RENT\n2026-12-02,-20.00,", why = "A quote opens in row 3 and doesn't close, so nothing was imported from this file."
+    expect(whyNot(`${head}"BOOKS\n2026-12-03,-4.50,COFFEE\n`)).toBe(why)
+    expect(whyNot(`${head}"BOOKS\n2026-12-03,-4.50,"COFFEE"\n2026-12-04,-5.50,TEA\n`)).toBe(why)
+    expect(file(`${head}"12" PIPE"\n2026-12-03,-4.50,12" PIPE\n`).rows.map((r) => r.description)).toEqual(["RENT", '12" PIPE', '12" PIPE'])
+    expect(whyNot(`${known5}"c-0",12/05/2026,"SHOES,,20.00,,\n"c-0",12/06/2026,"TEA",,2.00,,\n`)).toBe(why)
+  })
+})
+
 describe("working out how a CSV is laid out", () => {
   it("from what's in the columns, where they have no names", () => {
     const c = guessed(chequing)

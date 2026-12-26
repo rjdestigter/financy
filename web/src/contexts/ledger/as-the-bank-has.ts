@@ -51,13 +51,18 @@ export const withAmount = (entry: RecordedEntry, r: RegisterRow, amount: Cents):
 /** The two sides of a transfer, each seen by its own bank, as the one move they are. */
 export const joined = (left: RecordedEntry, arrived: RecordedEntry): RecordedEntry => {
   const [mine] = accountPostings(left), [theirs] = accountPostings(arrived), [r] = registerRows(left), [seen] = registerRows(arrived)
-  const { awaitingReview: _, needsReview: __, filedUnder, ...from } = mine!, { awaitingReview: ___, day: ____, filedUnder: _____, memo: ______, needsReview: _______, parts: ________, payee: _________, ...to } = theirs!
-  const category = filedUnder ?? r!.category, isSplit = r!.parts.length > 1 || r!.parts.some((p) => p.line)
+  const { awaitingReview: _, needsReview: __, ...from } = mine!, { awaitingReview: ___, day: ____, memo: _____, needsReview: ______, payee: _______, ...to } = theirs!
+  /** What each side was said to be for, which it keeps. */
+  const saidOf = ({ filedUnder }: AccountPosting, { category, parts }: RegisterRow) => {
+    // Each of its parts says its own. One that says nothing isn't filed yet.
+    const isSplit = parts.length > 1 || parts.some((p) => p.line), under = filedUnder ?? (isSplit ? undefined : category)
+    return { ...(under === undefined ? {} : { filedUnder: under }), ...(isSplit ? { parts } : {}) }
+  }
   return {
     ...left, isMove: true,
     postings: [
-      { ...from, ...(category === undefined ? {} : { filedUnder: category }), ...(isSplit ? { parts: r!.parts } : {}) },
-      { ...to, ...(seen!.day === left.day ? {} : { day: seen!.day }), ...(seen!.payee === left.payee ? {} : { payee: seen!.payee }), ...(seen!.memo === left.memo ? {} : { memo: seen!.memo }) }
+      { ...from, ...saidOf(mine!, r!) },
+      { ...to, ...saidOf(theirs!, seen!), ...(seen!.day === left.day ? {} : { day: seen!.day }), ...(seen!.payee === left.payee ? {} : { payee: seen!.payee }), ...(seen!.memo === left.memo ? {} : { memo: seen!.memo }) }
     ]
   }
 }

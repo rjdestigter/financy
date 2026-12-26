@@ -10,7 +10,7 @@ import { type PayeeRule, typedInPairs, typedInWithin } from "../src/contexts/imp
 import { type Account, balanceOn, filingOf, madeUpOf, register, type RegisterRow, type TypedIn, unsound } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
-import { type AccountId, type CategoryId, type Day, Days, type Moment, Money, type PartId } from "../src/shared-kernel/index.ts"
+import { type AccountId, type CategoryId, type Day, Days, type LineId, type Moment, Money, type PartId } from "../src/shared-kernel/index.ts"
 import { $, account, bill, d, ledger, monthly, mortgageOf, transfer } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 import { cardOfx, itsSavings, otherBank, qfx } from "./support/statements.ts"
@@ -282,6 +282,19 @@ describe("a file and what's scheduled", () => {
       expect([balance(now, a, on), balance(now, b, on), register(now.ledger).some((r) => r.posting.needsReview)]).toEqual([2800, 300, false])
       expect(files.map((f) => bringIn(now, f, { on }).record.duplicates)).toEqual([1, 1])
     }
+  })
+  it("what the side that arrived was said to be for stays when its other side comes", () => {
+    const a = chequing(), b = account("Savings", 100, "2026-12-06", { kind: "savings" }), item = transfer("Save", 200, monthly(8), a, b, { matchText: ["tfr-to"] }), on = d("2026-12-12")
+    const h = home([a, b], { keys: { Chequing: "cheq-0", Savings: "sav-0" }, items: [item] }), first = bringIn(h, csv(["2026-12-10", "TFR-FROM CHEQUING", 200]).replace("cheq-0", "sav-0"), { on }).h
+    const said = [{ amount: $(150), category: groceries, line: { id: fresh().id() as PartId, name: "For the shop" } }, { amount: $(50) }]
+    const split = { ...first, ledger: { ...first.ledger, entries: first.ledger.entries.map((e) => (e.kind === "recorded" ? madeUpOf(e, rowsOf(first, b)[0]!.row, said) : e)) } }
+    const now = bringIn(split, csv(["2026-12-08", "TFR-TO SAVINGS", -200]), { on }).h
+    expect([now.ledger.entries.filter((e) => e.kind === "recorded").length, rowsOf(now, b)[0]!.parts]).toEqual([1, said])
+  })
+  it("a row of nothing pays nothing", () => {
+    const a = chequing(), item = bill("Parking", 15, monthly(10), a, { isEstimate: true, matchText: ["parking"] }), on = d("2026-12-12")
+    const now = bringIn(home([a], { ...cheq, items: [item] }), csv(["2026-12-10", "PARKING NOTE", 0], ["2026-12-11", "SHOES", -20]), { on }).h
+    expect(rowsOf(now, a).map((r) => r.posting.settles)).toEqual([undefined, undefined])
   })
   it("two moves that no schedule knows become one when they fit only each other", () => {
     const a = chequing(), b = account("Savings", 100, "2026-12-06", { kind: "savings" }), c = account("Holidays", 100, "2026-12-06", { kind: "savings" }), on = d("2026-12-14")

@@ -55,6 +55,8 @@ const dayWeighs = 1_000
 export const recognise = (
   row: StatementRow, among: ReadonlyArray<Recognisable>, isDealtWith: (key: ScheduledItemId, payment: Expected) => boolean
 ): { readonly item: ScheduledItemId; readonly nominal: Day } | undefined => {
+  // Nothing moved, so nothing was paid.
+  if (row.amount === 0) return undefined
   const could = among.flatMap(({ isRough, key, matchText, payments }) => {
     if (matchText.length > 0 && !isIn(row.words, matchText)) return []
     return payments.flatMap((p) => {
