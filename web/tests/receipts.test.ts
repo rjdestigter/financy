@@ -11,7 +11,7 @@ import { cardEndings } from "../src/contexts/importing/index.ts"
 import { type Account, categoryCalled, register, type RegisterRow, unsound } from "../src/contexts/ledger/index.ts"
 import { isReceiptFile, itemCalled, readReceipt, type Receipt } from "../src/contexts/purchases/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
-import { type AccountId, type CategoryId, Days, type EntryId, type LineId, type Moment, Money, type RowId } from "../src/shared-kernel/index.ts"
+import { type AccountId, type CategoryId, Days, type EntryId, type LineId, type PartId, type Moment, Money, type RowId } from "../src/shared-kernel/index.ts"
 import { $, account, d, ledger } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 
@@ -210,6 +210,11 @@ describe("the same receipt again", () => {
     // A copy that says which card it was fills that in.
     expect(matchedTo(add(add(h, grocer()).h, from("4021")).h)).toEqual([0])
   })
+  it("a bill shared over two cards in one minute is two purchases", () => {
+    const from = (last4: string) => ({ ...grocer("2026-12-10", last4), time: "08:12" }), h = row(row(home(), "PRAIRIE GROCER", -14, "2026-12-10"), "PRAIRIE GROCER", -14, "2026-12-10", { on: mastercard.id })
+    const both = add(add(h, from("4021")).h, from("7788")).h
+    expect([matchedTo(both), rows(both).map((r) => r.parts.length)]).toEqual([[0, 1], [4, 4]])
+  })
   it("lets go of a payment on another card than its own, and finds the right one", () => {
     const h = add(row(home(), "PRAIRIE GROCER", -14, "2026-12-10", { on: mastercard.id }), { ...grocer(), time: "10:00" }).h
     const { h: after, says } = add(row(h, "SQ *12", -14, "2026-12-10"), { ...grocer("2026-12-10", "4021"), time: "10:00" })
@@ -356,6 +361,18 @@ describe("waiting", () => {
     const own = done(paid, { domain: "ledger", command: { kind: "fileRow", row: was.row, payee: was.payee, memo: was.memo, parts: was.parts.with(tax, { ...was.parts[tax]!, line }) } })
     expect(was.parts[tax]!.line!.followsPayment).toBe(true)
     expect(last(add(own, grocer()).h).parts).toEqual(last(own).parts)
+  })
+  it("a bill's lines put on the payment since are someone's own", () => {
+    const paid = add(row(home(), "PRAIRIE GROCER", -14, "2026-12-10"), grocer()).h, was = last(paid)
+    const billed = done(paid, { domain: "ledger", command: { kind: "fileRow", row: was.row, payee: was.payee, memo: was.memo, parts: was.parts.map((p) => ({ ...p, line: { ...p.line!, billLine: id() as PartId } })) } })
+    expect(last(add(billed, grocer()).h).parts).toEqual(last(billed).parts)
+  })
+  it("lines typed in with a payment are never taken for a receipt's, whatever its note says", () => {
+    const typed = does(home(), recordTransaction(home(), {
+      kind: "spending", account: visa.id, amount: $(14), day: d("2026-12-10"), payee: "Prairie Grocer", memo: "Receipt from Prairie Grocer #12", lines: [{ line: { id: id() as LineId, name: "Picnic" }, amount: $(14) }]
+    }, today, fresh)).h
+    const after = add(typed, grocer()).h
+    expect([lines(last(after)), last(after).posting.receipt]).toEqual([["Picnic -1400"], undefined])
   })
   it("read again for another card, lines someone changed stay on the payment, which is its no more", () => {
     const paid = add(row(home(), "PRAIRIE GROCER", -14, "2026-12-10", { on: mastercard.id }), { ...grocer(), time: "10:00" }).h, was = last(paid)
