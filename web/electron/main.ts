@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, protocol, session, shell } from "electron"
 import { showMenus } from "./menu.ts"
 import type { TextFile } from "../src/infrastructure/household-file/folder.ts"
+import type { FileSeen } from "../src/application/downloads.ts"
 import { downloadsFolder } from "../src/infrastructure/downloads-folder.ts"
 import { nodeFolder } from "../src/infrastructure/household-file/node-folder.ts"
 
@@ -47,7 +48,10 @@ const fromPage = <A>(work: (...asked: ReadonlyArray<unknown>) => Promise<A>) =>
 const handleDownloads = (): void => {
   const downloads = downloadsFolder(app.isPackaged ? app.getPath("downloads") : process.env.FINANCES_DOWNLOADS || undefined)
   ipcMain.handle("downloads:list", fromPage(downloads.list))
-  ipcMain.handle("downloads:read", fromPage(async (name) => (typeof name === "string" ? downloads.read(name) : undefined)))
+  ipcMain.handle("downloads:read", fromPage(async (asked) => {
+    const { modified, name, size } = (asked ?? {}) as Partial<Record<keyof FileSeen, unknown>>
+    return typeof name === "string" && typeof modified === "number" && typeof size === "number" ? downloads.read({ name, modified, size }) : undefined
+  }))
 }
 
 const handleFolder = (): void => {
