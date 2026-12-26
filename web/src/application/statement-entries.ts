@@ -176,7 +176,12 @@ type Working = Map<EntryId, RecordedEntry | undefined>
  * between accounts already, or not filed yet: one that was given a category keeps it.
  */
 const joinTransfers = (h: Household, before: ReadonlyMap<EntryId, RecordedEntry>, now: Working, fresh: ReadonlySet<RowId>, days: ReadonlyArray<Day>): void => {
-  const goesTo = new Map(h.scheduling.items.flatMap(({ flow, id }) => (flow.kind === "transfer" && flow.to !== undefined ? [[id, flow.to] as const] : [])))
+  const { mortgage } = h
+  // The mortgage's payments go to its own account, by terms that aren't on the schedule.
+  const goesTo = new Map<ScheduledItemId, AccountId>([
+    ...h.scheduling.items.flatMap(({ flow, id }) => (flow.kind === "transfer" && flow.to !== undefined ? [[id, flow.to] as const] : [])),
+    ...(mortgage ? [mortgage.paymentRuleID, ...mortgage.extras.map((x) => x.id)].map((id) => [id, mortgage.accountID] as const) : [])
+  ])
   const from = Days.addDays(days.reduce(Days.earliest), -2 * clearsWithin), through = Days.addDays(days.reduce(Days.latest), 2 * clearsWithin)
   const alone = [...new Set([...before.keys(), ...now.keys()])].flatMap((id) => {
     const e = now.has(id) ? now.get(id) : before.get(id), own = e ? registerRows(e) : []
