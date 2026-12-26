@@ -306,11 +306,12 @@ export const paymentsOf = (
 
 /**
  * The day a payment counts as made because the paying account's balance already has it, or undefined when it's still to
- * come. Once its day has gone by, only a balance as of that very day has it: one set later, with the card still owing,
- * says it wasn't paid.
+ * come. Once it's late, or a day it was moved to has gone by, only a balance as of that very day has it: one set later,
+ * with the card still owing, says it wasn't paid.
  */
 export const alreadyPaidOn = (p: ForecastItem, card: Account, payer: Account | undefined, today: Day): Day | undefined => {
-  const day = (p.slot && slotDay(handMoves(card), p.slot)) ?? p.nominal
-  const isCounted = day < today ? payer?.known.day === day : balanceCounts(payer, day)
+  const moved = p.slot && slotDay(handMoves(card), p.slot)
+  const day = moved ?? p.nominal
+  const isCounted = day < today && (p.isLate || moved !== undefined) ? payer?.known.day === day : balanceCounts(payer, day)
   return isCounted ? day : undefined
 }

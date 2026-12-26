@@ -415,14 +415,17 @@ describe("credit cards", () => {
     expect([payments(f), balance(f, card, "2026-12-11"), balance(f, chequing, "2026-12-11")]).toEqual([[], 0, 5000])
     expect(f.inBalance).toMatchObject([{ amount: $(-1798.83), day: d("2026-12-11") }])
   })
-  it("FC-56: nor over the weekend its due date is on, once the balance had it that Friday", () => {
-    const at = (today: string) => {
-      const { accounts, card, chequing } = made("2026-12-11", -1798.83, statement(18, 12))
+  it("FC-56: nor over the weekend its due date is on, once a balance from that Friday on has it", () => {
+    const at = (today: string, asOf = "2026-12-11") => {
+      const { accounts, card, chequing } = made(asOf, -1798.83, statement(18, 12))
       const older = accounts.map((a) => (a === card ? { ...a, known: { ...a.known, day: d("2026-12-07") } } : a))
       const f = forecastOf({ today, through: "2026-12-31", accounts: older })
       return [payments(f), balance(f, card, today), balance(f, chequing, today)]
     }
     for (const today of ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"]) expect(at(today)).toEqual([[], 0, 5000])
+    expect(at("2026-12-12", "2026-12-12")).toEqual([[], 0, 5000])
+    // Once it's late, a balance set after it with the card still owing says it wasn't paid.
+    expect(at("2026-12-14", "2026-12-12")[0]).toEqual([["2026-12-14", 1798.83]])
   })
   it("#485: what has left for a card comes off today's balance, not off a later charge", () => {
     const { accounts, card, chequing } = made("2026-12-11", -210, lag(2))
