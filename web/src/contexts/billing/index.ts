@@ -4,5 +4,5 @@ export { type Billing, type BillingCommand, type BillingFacts, BillingRefusal, h
 export { type Charge, estimate, typicalBill } from "./estimate.ts"
 export { type ExpectedBill, expectedBills } from "./expected.ts"
 export { billFrom, type FiledBill, type Named } from "./filing.ts"
-export { fitted, taxRate } from "./fitting.ts"
+export { fitted, pricedOn, taxRate } from "./fitting.ts"
 export { billsByPayment, isPaidForATerm, renewedBy } from "./terms.ts"

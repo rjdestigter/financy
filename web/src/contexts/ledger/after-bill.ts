@@ -24,6 +24,8 @@ export interface PaymentOfBill {
 export type AfterBill =
   /** It says what the bill does. */
   | { readonly kind: "same" }
+  /** Someone wrote its lines, and they stay. It's known now, if it wasn't. */
+  | { readonly kind: "kept"; readonly row: RegisterRow; readonly split: BillSplit | undefined }
   /** Another amount was paid. */
   | { readonly kind: "other"; readonly row: RegisterRow }
   /** It takes the bill's lines, now it's known or already was. */
@@ -46,15 +48,18 @@ const hasLines = (r: RegisterRow, lines: ReadonlyArray<TypedLine>): boolean => {
 
 export const afterBill = ({ amount, lines }: Charged, { found, isEstimate, known }: PaymentOfBill, as: { readonly settles: Settles } & Pick<BillSplit, "category">): AfterBill | undefined => {
   if (known) {
-    // A bill in the household's favour isn't what an estimate of money out was for, and the other way around.
-    const isPutRight = isEstimate && amount !== 0 && amount > 0 !== known.amount > 0
-    if (isPutRight && found) {
-      return { kind: "replaced", row: found, estimate: known, split: { row: found.row, ...as, ...(paysInFull(found.amount, amount) ? { lines } : {}), replaces: known.row } }
+    // A bill in the household's favour isn't what an estimate of money out was for, and the other way around. Credits can leave nothing to pay.
+    const isPutRight = isEstimate && (amount === 0 || amount > 0 !== known.amount > 0)
+    if (isPutRight && found && amount !== 0) {
+      return { kind: "replaced", row: found, estimate: known, split: { row: found.row, ...as, ...(paysInFull(found.amount, amount) && !found.posting.hasOwnLines ? { lines } : {}), replaces: known.row } }
     }
-    if (paysInFull(known.amount, amount)) return hasLines(known, lines) ? { kind: "same" } : { kind: "split", row: known, split: { row: known.row, lines } }
+    if (paysInFull(known.amount, amount)) {
+      return hasLines(known, lines) ? { kind: "same" } : known.posting.hasOwnLines ? { kind: "kept", row: known, split: undefined } : { kind: "split", row: known, split: { row: known.row, lines } }
+    }
     return isPutRight ? { kind: "corrected", row: known, split: { row: known.row, amount, lines } } : { kind: "other", row: known }
   }
   if (!found) return undefined
+  if (found.posting.hasOwnLines) return { kind: "kept", row: found, split: { row: found.row, ...as } }
   return paysInFull(found.amount, amount)
     ? { kind: "split", row: found, split: { row: found.row, ...as, lines } }
     : { kind: "matched", row: found, split: { row: found.row, ...as } }
