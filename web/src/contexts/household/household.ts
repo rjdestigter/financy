@@ -10,7 +10,7 @@ import { findAccount, handle, Ledger, type LedgerCommand, type LedgerRefusal, Ra
 import { handleMortgage, Mortgage, type MortgageCommand, type MortgageRefusal, withBalance } from "../mortgage/index.ts"
 import { handlePayroll, type Job, jobsIn, Payroll, type PayrollCommand, type PayrollRefusal } from "../payroll/index.ts"
 import { type CatalogueRefusal, handlePurchases, Purchases, type PurchasesCommand } from "../purchases/index.ts"
-import { RetirementPlan } from "../retirement/index.ts"
+import { handleRetirement, type RetirementCommand, RetirementPlan, type RetirementRefusal } from "../retirement/index.ts"
 import {
   changeDates, handleScheduling, Scheduling, type SchedulingCommand, type SchedulingFacts, type SchedulingRefusal
 } from "../scheduling/index.ts"
@@ -79,13 +79,14 @@ export type HouseholdCommand =
   | { readonly domain: "budgeting"; readonly command: BudgetingCommand }
   | { readonly domain: "payroll"; readonly command: PayrollCommand }
   | { readonly domain: "mortgage"; readonly command: MortgageCommand }
+  | { readonly domain: "retirement"; readonly command: RetirementCommand }
   | { readonly domain: "importing"; readonly command: ImportingCommand }
   | { readonly domain: "purchases"; readonly command: PurchasesCommand }
   | { readonly domain: "preferences"; readonly command: PreferencesCommand }
   /** All of them in order, or none. */
   | { readonly domain: "together"; readonly commands: ReadonlyArray<HouseholdCommand> }
 
-export type HouseholdRefusal = LedgerRefusal | SchedulingRefusal | CatalogueRefusal | BillingRefusal | BudgetingRefusal | PayrollRefusal | MortgageRefusal
+export type HouseholdRefusal = LedgerRefusal | SchedulingRefusal | CatalogueRefusal | BillingRefusal | BudgetingRefusal | PayrollRefusal | MortgageRefusal | RetirementRefusal
 
 /** The mortgage keeps what's owed as of a day to work its payments out from, so a new balance for its account is its too. */
 const mortgageAfter = (h: Household, mortgage: Mortgage, c: LedgerCommand): Mortgage =>
@@ -120,8 +121,8 @@ export const schedulingFacts = (h: Household): SchedulingFacts => {
 const facts = new WeakMap<Household, SchedulingFacts>()
 
 /** What a change to what's scheduled asks of the ledger: the entries that stood for payments keep up with them. */
-const ledgerAfter = (h: Household, c: SchedulingCommand): Result.Result<Ledger, HouseholdRefusal> => {
-  if (c.kind === "removeItems") return handle(h.ledger, { kind: "freeSettled", items: c.items })
+const ledgerAfter = (h: Household, c: SchedulingCommand, gone: ReadonlyArray<ScheduledItemId>): Result.Result<Ledger, HouseholdRefusal> => {
+  if (gone.length > 0) return handle(h.ledger, { kind: "freeSettled", items: gone })
   const item = c.kind === "changeDates" ? h.scheduling.items.find((i) => i.id === c.item) : undefined
   return c.kind !== "changeDates" || !item ? Result.succeed(h.ledger)
     : Result.flatMap(changeDates(item, c, schedulingFacts(h)), ({ restated }): Result.Result<Ledger, HouseholdRefusal> =>
@@ -129,8 +130,10 @@ const ledgerAfter = (h: Household, c: SchedulingCommand): Result.Result<Ledger, 
 }
 
 const changeScheduling = (h: Household, c: SchedulingCommand): Result.Result<Household, HouseholdRefusal> =>
-  Result.flatMap(handleScheduling(h.scheduling, c, schedulingFacts(h)), (scheduling) =>
-    Result.map(ledgerAfter(h, c), (ledger): Household => ({ ...h, scheduling, ledger, billing: c.kind === "removeItems" ? withoutBillers(h.billing, c.items) : h.billing })))
+  Result.flatMap(handleScheduling(h.scheduling, c, schedulingFacts(h)), (scheduling) => {
+    const left = new Set(scheduling.items.map((i) => i.id)), gone = h.scheduling.items.flatMap((i) => (left.has(i.id) ? [] : [i.id]))
+    return Result.map(ledgerAfter(h, c, gone), (ledger): Household => ({ ...h, scheduling, ledger, billing: gone.length > 0 ? withoutBillers(h.billing, gone) : h.billing }))
+  })
 
 /** The household with an item's payments on the day its newest bill says a term starts. */
 const withRenewal = (h: Household, c: BillingCommand): Result.Result<Household, HouseholdRefusal> => {
@@ -153,6 +156,9 @@ const changeMortgage = (h: Household, c: MortgageCommand): Result.Result<Househo
     return Result.map(handle(h.ledger, { kind: "setKnownBalance", account: mortgage.accountID, known: { amount, day, setAt: c.setAt }, adjustment: c.adjustment, today: c.today }), (ledger) => ({ ...now, ledger }))
   })
 
+const changeRetirement = ({ retirement: _, ...h }: Household, c: RetirementCommand): Result.Result<Household, RetirementRefusal> =>
+  Result.map(handleRetirement(c), (retirement) => ({ ...h, ...(retirement ? { retirement } : {}) }))
+
 /** The lines of something that's merged into another, or removed, keep up with it. */
 const changePurchases = (h: Household, c: PurchasesCommand): Result.Result<Household, HouseholdRefusal> =>
   Result.flatMap(handlePurchases(h.purchases, c), (purchases): Result.Result<Household, HouseholdRefusal> =>
@@ -168,6 +174,7 @@ export const change = (h: Household, c: HouseholdCommand): Result.Result<Househo
       budgeting: ({ command }) => Result.map(handleBudgeting(h.budget, command, budgetFacts(h)), (budget) => ({ ...h, budget })),
       payroll: ({ command }) => Result.map(handlePayroll(h.payroll, command), (payroll) => ({ ...h, payroll })),
       mortgage: ({ command }) => changeMortgage(h, command),
+      retirement: ({ command }) => changeRetirement(h, command),
       importing: ({ command }) => Result.succeed({ ...h, importing: handleImporting(h.importing, command) }),
       purchases: ({ command }) => changePurchases(h, command),
       preferences: ({ command }) => Result.succeed({ ...h, preferences: changePreferences(h.preferences, command) }),

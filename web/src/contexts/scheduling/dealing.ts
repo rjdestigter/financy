@@ -2,6 +2,7 @@ import { Match, Result } from "effect"
 import { type Day, Days, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import { type ItemOccurrence, itemOccurrences } from "./payments.ts"
 import { type AddItem, addItem, type ChangeDates, changeDates, type EditItem, editItem, type RemoveItems, removeItems } from "./changing.ts"
+import { type TakeBack, takeBack, type TakeOver, takeOver } from "./plan-transfers.ts"
 import { paymentsOn, periodDays } from "./schedule.ts"
 import type { ScheduledItem, Scheduling } from "./scheduled-item.ts"
 import { refuse, type SchedulingFacts, type SchedulingRefusal, setMoves, setSkipped } from "./facts.ts"
@@ -27,6 +28,8 @@ export type SchedulingCommand =
   | EditItem
   | ChangeDates
   | RemoveItems
+  | TakeOver
+  | TakeBack
 
 const notThere = () => refuse("unknownItem", "That scheduled item isn't there any more.")
 
@@ -149,6 +152,8 @@ export const handleScheduling = (
   if (command.kind === "noteRecorded") return Result.succeed(noteRecorded(s, command))
   if (command.kind === "addItem") return addItem(s, command, facts)
   if (command.kind === "removeItems") return Result.succeed(removeItems(s, command))
+  if (command.kind === "takeOver") return takeOver(s, command, facts)
+  if (command.kind === "takeBack") return Result.succeed(takeBack(s, command))
   const item = findItem(s, command.item)
   if (!item) return notThere()
   return Result.map(

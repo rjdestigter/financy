@@ -33,3 +33,9 @@ export const topUpAccounts = (plan: Pick<RetirementPlan, "moves">, accounts: Rea
     .toSorted((a, b) => usualTurn(a) - usualTurn(b) || b.known.amount - a.known.amount || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
   return [...order.flatMap((id) => byId(usual, id) ?? []), ...usual.filter((a) => !order.includes(a.id))]
 }
+
+/** Where what's extra can go: savings and investments outside a plan. How much room there is in a TFSA or an RRSP isn't known here. */
+export const extraChoices = (plan: Pick<RetirementPlan, "moves">, accounts: ReadonlyArray<Account>): ReadonlyArray<Account> => {
+  const everyday = everydayAccountOf(plan, accounts)?.id
+  return accounts.filter((a) => (a.kind === "savings" || a.kind === "investment") && a.registration === undefined && a.id !== everyday)
+}
