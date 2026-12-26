@@ -1,7 +1,7 @@
 import { type AccountId, Days, Money, type RowId } from "../../shared-kernel/index.ts"
 import type { AccountKind, RegisterRow } from "../ledger/index.ts"
 import { nameKey } from "./catalogue.ts"
-import { type Receipt, totalOf } from "./receipt-file.ts"
+import { addsUp, type Receipt, totalOf } from "./receipt-file.ts"
 import type { StoredReceipt } from "./index.ts"
 
 /* Which payment a receipt is of. */
@@ -70,7 +70,8 @@ export interface Known {
   readonly receipts: ReadonlyArray<StoredReceipt>
 }
 
-const isSplit = (r: RegisterRow): boolean => r.parts.some((p) => p.line)
+/** In lines, or in parts with categories of their own that a receipt would hide. */
+const isSplit = (r: RegisterRow): boolean => r.parts.length > 1 || r.parts.some((p) => p.line)
 const noteBegins = `Receipt from `
 /** The note it leaves on a payment that has none. */
 export const noteOf = (r: Receipt): string => `${noteBegins}${r.store}`
@@ -94,6 +95,8 @@ export const paymentWith = (s: StoredReceipt, { receipts, rows }: Known): Regist
 
 /** The payments that could be this receipt's. */
 const fitting = (r: Receipt, known: Known): ReadonlyArray<RegisterRow> => {
+  // A file from elsewhere can hold one that was never checked.
+  if (!addsUp(r)) return []
   const card = paidWith(r, known.payers), amount = Money.negate(totalOf(r)), has = taken(known)
   return known.rows.filter((row) => {
     if (row.amount !== amount) return false

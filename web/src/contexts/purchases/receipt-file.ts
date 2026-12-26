@@ -46,6 +46,10 @@ export const inCents = (dollars: number): Cents => Money.cents(Money.centsFromDo
 /** What was paid. Below zero for a refund. */
 export const totalOf = (r: Receipt): Cents => inCents(r.total)
 
+const linesAndTaxes = (r: Receipt): Cents => Money.sum([...r.lines, ...(r.taxes ?? [])].map((l) => inCents(l.amount)))
+/** Whether its lines and taxes make up its total, to the cent. */
+export const addsUp = (r: Receipt): boolean => linesAndTaxes(r) === totalOf(r)
+
 type Fields = Readonly<Record<string, unknown>>
 const isFields = (x: unknown): x is Fields => typeof x === "object" && x !== null && !Array.isArray(x)
 const parsed = (text: string): unknown => {
@@ -99,7 +103,7 @@ export const readReceipt = (text: string): Result.Result<Receipt, ReceiptRefusal
   if (amounts.some((a) => Money.centsFromDollars(a) === undefined)) {
     return refuse(`It couldn't be read: an amount is past ${Money.formatMoney(inCents(Money.largestDollars), { decimals: false })}.`)
   }
-  const sum = Money.sum([...r.lines, ...(r.taxes ?? [])].map((l) => inCents(l.amount)))
+  const sum = linesAndTaxes(r)
   const problems = [
     ...(r.store.trim() === "" ? ["It has no store."] : []), ...(r.lines.length === 0 ? ["It has no lines."] : []),
     ...(sum === totalOf(r) ? [] : [`Its lines and taxes add up to ${Money.formatMoney(sum)}, not the total of ${Money.formatMoney(totalOf(r))}.`])

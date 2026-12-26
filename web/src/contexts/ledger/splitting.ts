@@ -58,7 +58,7 @@ export interface LineLink {
   readonly category: CategoryId | undefined
 }
 
-/** The entry with some of its lines known as what they are. The same one when none of them is in it. */
+/** The entry with some of its lines known as what they are. The same one when none of them is in it. What waits to be looked at still does. */
 export const withLinks = (entry: RecordedEntry, links: ReadonlyMap<LineId, LineLink>): RecordedEntry => {
   if (entry.isMove || accountPostings(entry).length !== 1) return entry
   const r = registerRows(entry)[0]!
@@ -68,5 +68,5 @@ export const withLinks = (entry: RecordedEntry, links: ReadonlyMap<LineId, LineL
     const { followsPayment, ...said } = line, isOwn = link.category !== undefined && link.category !== r.category && (followsPayment || p.category === undefined)
     return isOwn ? { amount: p.amount, category: link.category!, line: { ...said, item: link.item } } : { ...p, line: { ...line, item: link.item } }
   })
-  return parts.every((p, i) => p === r.parts[i]) ? entry : awaiting(madeUpOf(entry, r.row, parts))
+  return parts.every((p, i) => p === r.parts[i]) ? entry : madeUpOf(entry, r.row, parts)
 }

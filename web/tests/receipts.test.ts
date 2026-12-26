@@ -100,6 +100,13 @@ describe("which payment", () => {
     expect(matchedTo(add(row(row(h, "CO-OP GAS BAR", -14, day), "PETROL", -14, day), grocer()).h)).toEqual([-1])
     expect(matchedTo(add(row(h, "PRAIRIE GROCER", -14, day, { isMove: true }), grocer()).h)).toEqual([-1])
   })
+  it("never one that's in parts already, nor by a receipt from a file that doesn't add up", () => {
+    const h = row(home(), "PRAIRIE GROCER", -14, "2026-12-10"), r = last(h)
+    const parts = done(h, { domain: "ledger", command: { kind: "fileRow", row: r.row, payee: r.payee, memo: "", parts: [{ amount: $(-10), category: groceries }, { amount: $(-4), category: supplies }] } })
+    expect(matchedTo(add(parts, grocer()).h)).toEqual([-1])
+    const odd = done(h, { domain: "purchases", command: { kind: "keepReceipt", receipt: { id: id() as never, receipt: { ...grocer(), lines: [line("BREAD", 3.49)] }, fileName: "odd.json", added: fresh.now } } })
+    expect(receiptsAfter(odd, fresh)).toBeUndefined()
+  })
   it("IM-74: the card decides, before the name and the day", () => {
     const coffee = receipt("Tim Hortons #4410", "2026-12-07", 5.78, [line("LG COFFEE", 5.78)], { payment: { method: "Visa", last4: "4021" } }), { payment: _, ...noCard } = coffee
     const two = row(row(home(), "TIM HORTONS #4410", -5.78, "2026-12-07", { on: mastercard.id }), "TIM HORTONS #4410", -5.78, "2026-12-08")
@@ -219,6 +226,13 @@ describe("names and things", () => {
     const after = follow(does(h, typed).h).h, [soap] = last(after).parts
     expect([soap!.line!.item, soap!.category, last(after).category]).toEqual([itemCalled(h.purchases.catalogue!, "dish soap")!.id, supplies, groceries])
     expect(receiptsAfter(after, fresh)).toBeUndefined()
+  })
+  it("linking a line leaves what waits, and what doesn't, as it was", () => {
+    const typed = does(home(), recordTransaction(home(), {
+      kind: "spending", account: visa.id, amount: $(8), day: d("2026-12-19"), payee: "Corner store", memo: "", lines: [{ line: { id: id() as LineId, name: "Dish soap" }, amount: $(5) }]
+    }, today, fresh)).h
+    const after = add(typed, grocer()).h
+    expect([last(after).parts[0]!.category, last(after).posting.needsReview, reviewList(after).left]).toEqual([supplies, undefined, 0])
   })
   it("a category is known by its path, or by a name only one has", () => {
     const h = home(), named = categoryCalled(h.ledger.categories)
