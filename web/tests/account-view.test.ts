@@ -34,6 +34,11 @@ describe("what the window shows of an account", () => {
     expect(days).toEqual(days.toSorted((a, b) => a - b))
     expect(days.every((d) => d >= today && d <= today + daysAhead)).toBe(true)
   })
+  it("an item that stands for the mortgage's payment isn't listed as a payment of its own", () => {
+    const [item] = household.scheduling.items
+    const h = { ...household, mortgage: { ...household.mortgage!, paymentRuleID: item!.id } }
+    expect([daysOf(household, item!.name).length > 0, daysOf(h, item!.name)]).toEqual([true, []])
+  })
   it("a pay worked out from a job shows no made-up amount", () => {
     expect(view().comingUp.find((c) => c.payment.item.name === "Prairie Ridge Engineering")?.amount).toBe("fromPay")
   })

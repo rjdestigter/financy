@@ -103,6 +103,8 @@ export const readOpened = (
 
 export const readCents = (typed: string, locale?: string): number | undefined => {
   const n = readNumber(typed, { locale })
-  // Half cents go away from zero, as on the Mac.
-  return n === undefined ? undefined : Math.sign(n) * Math.round(Math.abs(n) * 100) || 0
+  if (n === undefined) return undefined
+  // Half cents go away from zero. The point is moved in the digits: 1.005 times 100 is a little under 100.5.
+  const size = String(Math.abs(n))
+  return Math.sign(n) * Math.round(size.includes("e") ? Math.abs(n) * 100 : Number(`${size}e2`)) || 0
 }

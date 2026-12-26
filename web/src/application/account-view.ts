@@ -67,11 +67,14 @@ export const accountView = (h: Household, id: AccountId, today: Day): AccountVie
   }
   // Pay sets what these come to; the item's own amount isn't used while it does.
   const paidByJob = new Set([h.payroll.main, ...(h.payroll.others ?? [])].map((job) => job?.ruleID))
+  // The mortgage's payments are worked out from its terms, which this doesn't do yet.
+  const ofMortgage = new Set([h.mortgage?.paymentRuleID, ...(h.mortgage?.extras ?? []).map((e) => e.id)])
   return {
     account,
     balance: balancesOn(h.ledger, today).get(id) ?? Money.zero,
     past: statement(h.ledger, id).filter((l) => l.day <= today).toReversed(),
     comingUp: h.scheduling.items
+      .filter((item) => !ofMortgage.has(item.id))
       .flatMap((item): ReadonlyArray<ComingUp> => {
         const way = directionIn(item, id)
         return way === undefined ? [] : expectedPayments(item, expecting).map((payment) => ({

@@ -7,7 +7,7 @@ export const clearingWindow = 3
 /** The leaving side first. */
 export type Move = readonly [from: Transaction5, to: Transaction5]
 
-const canBeASide = (t: Transaction5): boolean => t.isTransfer && !t.lines?.length && t.amount !== 0
+const canBeASide = (t: Transaction5): boolean => t.isTransfer && t.amount !== 0
 
 const areTwoSides = (a: Transaction5, b: Transaction5): boolean =>
   a.accountID !== b.accountID && a.amount + b.amount === 0
@@ -29,7 +29,7 @@ export const findMoves = (transactions: ReadonlyArray<Transaction5>, accounts: R
     a && b && sides.includes(a) && sides.includes(b) && areTwoSides(a, b) ? [leavingFirst(a, b)] : [])
 
   // One whose other side was deleted since can still be a match for an imported one.
-  const loose = sides.filter((t) => !paired.has(t.id))
+  const loose = sides.filter((t) => !paired.has(t.id) && !t.lines?.length)
   const byAmountAndDay = Map.groupBy(loose, (t) => `${t.amount}@${t.date}`)
   const candidates = (t: Transaction5): ReadonlyArray<Transaction5> =>
     Array.from({ length: 2 * clearingWindow + 1 }, (_, i): Day => Days.addDays(t.date, i - clearingWindow))

@@ -20,12 +20,15 @@ const Banner = ({ session, state }: { readonly session: Session; readonly state:
   // The words stay after Undo is withdrawn, until something replaces them.
   if (state.context.undo && state.context.undo !== last) setLast(state.context.undo)
   if (notice) {
+    // A change that isn't saved keeps its notice, which has the only way to try again.
+    const isUnsaved = state.matches({ ready: "unsaved" })
     return (
       <div className={`banner ${notice.kind}`} role="status">
         {notice.kind === "problem" ? <Warning /> : <Check />}
         <span className="message">{notice.text}</span>
-        {state.matches({ ready: "unsaved" }) && <Button className="link" onPress={() => session.send({ type: "tryAgain" })}>Try again</Button>}
-        <Button className="close" aria-label="Dismiss" onPress={() => session.send({ type: "putNoticeAway" })}><Close /></Button>
+        {isUnsaved
+          ? <Button className="link" onPress={() => session.send({ type: "tryAgain" })}>Try again</Button>
+          : <Button className="close" aria-label="Dismiss" onPress={() => session.send({ type: "putNoticeAway" })}><Close /></Button>}
       </div>
     )
   }

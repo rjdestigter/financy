@@ -35,6 +35,10 @@ export const BankFacts = Schema.Struct({
 })
 export type BankFacts = typeof BankFacts.Type
 
+/** Where part of a row's money went, signed like the row. */
+export const RowPart = Schema.Struct({ amount: Cents, category: opt(CategoryId), line: opt(Line) })
+export type RowPart = typeof RowPart.Type
+
 /**
  * Money into (positive) or out of (negative) one of the household's own accounts: the row a bank shows for it. The two
  * sides of a move can carry different words and clear on different days, so each keeps its own.
@@ -58,8 +62,11 @@ export const AccountPosting = Schema.Struct({
   /** Filed by a payee rule and not looked at yet. */
   awaitingReview: opt(Schema.Boolean),
   /** What the whole payment is filed under, where the other postings don't already say: a split, or a loan payment. */
-  filedUnder: opt(CategoryId)
-})
+  filedUnder: opt(CategoryId),
+  /** What it was made of, when the entry's other side is an account and can't say: a mortgage payment's interest, say. */
+  parts: opt(Schema.Array(RowPart).check(Schema.isMinLength(1)))
+}).check(Schema.makeFilter((p: { readonly amount: Cents; readonly parts?: ReadonlyArray<RowPart> }) =>
+  p.parts === undefined || Money.sum(p.parts.map((x) => x.amount)) === p.amount || "the parts of a payment should add up to it"))
 export type AccountPosting = typeof AccountPosting.Type
 
 /** Spending (positive) or income (negative) under a category. */

@@ -36,7 +36,8 @@ const session = createActor(sessionMachine, {
 /** The desktop app waits for this before it closes the window, and asks first when something couldn't be saved. */
 desktop?.beforeClosing(() => finishSaving(session))
 
-// A browser won't wait for a save, so it asks. By the time that's answered, the save is done.
+// A browser won't wait for a save, so it's started and the person is asked. It's usually done before they answer, but
+// nothing says so: leaving anyway can lose the last change.
 if (!desktop) {
   addEventListener("beforeunload", (e) => {
     if (!hasUnsaved(session.getSnapshot())) return

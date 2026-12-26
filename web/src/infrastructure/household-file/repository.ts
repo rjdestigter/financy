@@ -63,6 +63,12 @@ export const fileRepository = Layer.effect(
     /** Whether there's a backup this app can't read. It could be a newer app's, so it's not this one's to replace. */
     const cannotReadBackup = Effect.map(folder.read(backupName), (b) => b !== null && Result.isFailure(readText(b)))
 
+    /** Refuses while what couldn't be read still can't be. A backup is looked at again: it may have been repaired or taken away. */
+    const refuseUnread = ({ unread }: Seen) =>
+      Effect.gen(function*() {
+        if (unread === "file" || (unread === "backup" && (yield* cannotReadBackup))) return yield* new NotSaved({ unread })
+      })
+
     // Each opening starts afresh: what's refused is what's in the folder now, not what was there before.
     const open = Effect.gen(function*() {
       yield* Ref.set(seen, nothingSeen)
@@ -82,7 +88,7 @@ export const fileRepository = Layer.effect(
     const save = (household: Household): Effect.Effect<void, SaveRefusal> =>
       folder.alone(Effect.gen(function*() {
         const last = yield* Ref.get(seen)
-        if (last.unread) return yield* new NotSaved({ unread: last.unread })
+        yield* refuseUnread(last)
         const text = writeHousehold(household)
         const now = yield* folder.read(fileName)
         if (now === null) {
@@ -106,9 +112,9 @@ export const fileRepository = Layer.effect(
       save,
       putInPlace: (household) =>
         Effect.gen(function*() {
-          const { text, unread } = yield* Ref.get(seen)
-          if (unread) return yield* new NotSaved({ unread })
-          const copy = text === null ? undefined : yield* writeCopy("before opening another", text)
+          const last = yield* Ref.get(seen)
+          yield* refuseUnread(last)
+          const copy = last.text === null ? undefined : yield* writeCopy("before opening another", last.text)
           yield* save(household)
           return copy
         }),

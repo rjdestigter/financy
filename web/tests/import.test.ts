@@ -1,6 +1,6 @@
 import { Result, Schema } from "effect"
 import { describe, expect, it } from "vitest"
-import { accountPostings, balancesOn, countsSinceKnown, isBalanced, postingsOf } from "../src/contexts/ledger/index.ts"
+import { accountPostings, balancesOn, countsSinceKnown, isBalanced, postingsOf, register } from "../src/contexts/ledger/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
 import { write } from "../src/infrastructure/household-file/json.ts"
 import { File5 } from "../src/infrastructure/version-5/index.ts"
@@ -56,6 +56,32 @@ describe("bringing over a version 5 file", () => {
     f.transactions = f.transactions.filter((t: { amount: number; pairID?: string }) => !(t.pairID && t.amount > 0))
     expect(moves(JSON.stringify(f))).toBe(0)
   })
+  it("one with lines, such as a mortgage payment, is one entry too, and keeps them", () => {
+    const f = JSON.parse(everyShapeText)
+    const from = f.transactions.find((t: { amount: number; pairID?: string }) => t.pairID && t.amount < 0)
+    from.lines = [
+      { id: "0000001F-0000-4000-8000-000000000001", name: "Interest", amount: 100, categoryID: f.categories[0].id },
+      { id: "0000001F-0000-4000-8000-000000000002", name: "Principal", amount: -from.amount - 100 }
+    ]
+    const h = Result.getOrThrow(read(JSON.stringify(f))).household
+    const rows = register(h.ledger).filter((r) => r.entry as string === from.id)
+    expect(rows.map((r) => [r.amount, r.parts.map((p) => [p.amount, p.line?.name])])).toEqual([
+      [from.amount, [[-100, "Interest"], [from.amount + 100, "Principal"]]],
+      [-from.amount, [[-from.amount, undefined]]]
+    ])
+    const back = asVersion5(h, new Map([[from.id, from.pairID]])).transactions.find((t) => t.id === from.id)
+    expect(back?.lines).toEqual(from.lines)
+    expect(Result.getOrThrow(read(writeHousehold(h))).household).toEqual(h)
+    // What the parts come to is held to the payment.
+    expect(Result.isFailure(read(writeHousehold(h).replace('"amount" : -100,', '"amount" : -101,')))).toBe(true)
+  })
+  it("two transactions with one id are refused, not left out", () => {
+    const f = JSON.parse(everyShapeText)
+    const to = f.transactions.find((t: { amount: number; pairID?: string }) => t.pairID && t.amount > 0)
+    const { pairID: _, ...plain } = to
+    f.transactions.push({ ...plain, amount: 5, isTransfer: false })
+    expect(Result.isFailure(read(JSON.stringify(f)))).toBe(true)
+  })
   it.each([
     ["8 days before, typed in later", "2026-12-02", 200, 10_000],
     ["7 days before, typed in later", "2026-12-03", 200, 9_000],
@@ -90,6 +116,10 @@ describe("the household's file", () => {
   it("is laid out the way the Mac app lays its own out", () => {
     expect(write(JSON.parse(demoText))).toBe(demoText)
     expect(write(JSON.parse(goldenText("json-layout")))).toBe(goldenText("json-layout"))
+  })
+
+  it("writes half a character as its number, and whole ones as they are", () => {
+    expect(write("a\ud83d 😀")).toBe('"a\\ud83d 😀"')
   })
 
   const refusal = (text: string) => {

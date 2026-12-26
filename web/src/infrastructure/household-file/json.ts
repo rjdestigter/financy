@@ -7,9 +7,10 @@ const short: Readonly<Record<string, string>> = {
   "\"": "\\\"", "\\": "\\\\", "/": "\\/", "\b": "\\b", "\f": "\\f", "\n": "\\n", "\r": "\\r", "\t": "\\t"
 }
 
+/** Half of a two-part character can't be written in UTF-8, so it's written as its number. */
 const text = (s: string): string =>
   // eslint-disable-next-line no-control-regex
-  `"${s.replace(/["\\/\u0000-\u001f]/g, (c) => short[c] ?? `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)}"`
+  `"${s.replace(/["\\/\u0000-\u001f]|\p{Surrogate}/gu, (c) => short[c] ?? `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)}"`
 
 /** The shortest digits that read back the same, with an exponent only for the very small and the very large. */
 const number = (n: number): string => {
