@@ -44,6 +44,16 @@ test("UB-16: the balance is the mortgage's and its account's", async ({ page }) 
   await expect(terms(page).getByLabel("Balance", { exact: true })).toHaveValue("318,642.77")
 })
 
+test("a balance's day that's held as an earlier one says so, and keeps the keyboard", async ({ page }) => {
+  await open(page)
+  const day = terms(page).getByRole("group", { name: "As of" }).getByRole("spinbutton", { name: /^day/ })
+  await day.focus()
+  await page.keyboard.type("05")
+  await page.keyboard.press("Enter")
+  await expect(terms(page)).toContainText("Dated Dec 1, 2026, your last payment day.")
+  await expect(terms(page).getByRole("group", { name: "As of" }).getByRole("spinbutton").first()).toBeFocused()
+})
+
 test("UB-18: a schedule that's switched off changes everything at once and is kept", async ({ page }) => {
   await open(page)
   await extras(page).getByRole("switch", { name: "Leave Year-end lump sum out of the projection" }).focus()

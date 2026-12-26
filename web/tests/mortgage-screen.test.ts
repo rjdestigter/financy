@@ -122,6 +122,18 @@ describe("its terms, its payment and the extra ones", () => {
     // One from the same day corrects it.
     expect(of(does(h, editPayment(h, { ...added!.payment, id: id() as PartId, amount: $(2300) }, fresh)).h).payments).toHaveLength(3)
   })
+  it("one to come stays between the ones around it", () => {
+    const one = does(demo(), addPayment(demo(), today, fresh)).h, h = does(one, addPayment(one, today, fresh)).h, [last, next, now] = paymentsOf(of(h), today).map((p) => p.payment)
+    const move = (p: typeof last, day: string) => editPayment(h, { ...p!, from: d(day) }, fresh)
+    expect([move(next, "2027-02-01"), move(next, "2027-03-01"), move(last, "2027-01-01"), move({ ...next!, from: next!.from }, "2020-01-01")].map(whyNot)).toEqual([
+      "Another payment starts on Feb 1, 2027. Pick a day that's before it.", "Another payment starts on Feb 1, 2027. Pick a day that's before it.",
+      "Another payment starts on Jan 1, 2027. Pick a day that's after it.", expect.stringMatching(/^Another payment starts on .* Pick a day that's after it\.$/)
+    ])
+    expect(iso(paymentsOf(of(does(h, move(next, "2027-01-15")).h), today)[1]!.payment.from)).toBe("2027-01-15")
+    // It turned out to have begun already.
+    expect(paymentsOf(of(does(h, move(next, "2026-12-05")).h), today).map((p) => p.when).slice(0, 3)).toEqual(["ahead", "now", "past"])
+    expect(now!.from).toBeLessThan(d("2026-12-05"))
+  })
   it("splits the payments that are here again, all in one change", () => {
     const h = demo(), m = of(h), now = paymentsOf(m, today).find((p) => p.when === "now")!.payment, { h: after } = does(h, editPayment(h, { ...now, taxPortion: $(400) }, fresh))
     const taxOf = (x: Household) => register(x.ledger).filter((r) => r.posting.settles?.item === m.paymentRuleID && r.day === d("2026-12-01")).flatMap((r) => r.parts.map((p) => p.amount))

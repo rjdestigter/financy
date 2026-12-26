@@ -22,7 +22,7 @@ export type MortgageCommand =
     readonly today: Day; readonly setAt: Moment; readonly adjustment: EntryId
   }
   | { readonly kind: "editTerms"; readonly details: TermDetails }
-  /** The regular payment from a day on. One that's from that day already is corrected, and so is the one with its id. */
+  /** The regular payment from a day on. One that's from that day already is corrected, and so is the one with its id, which stays in its place among the others. */
   | { readonly kind: "setPayment"; readonly payment: RegularPayment }
   | { readonly kind: "removePayment"; readonly payment: PartId }
   | { readonly kind: "addExtra"; readonly extra: ExtraPlan }
@@ -111,10 +111,13 @@ export const handle = (m: Mortgage | undefined, command: MortgageCommand, calend
         : Result.succeed(withBalance(m, { balance: owed, day: heldDay(m, known, calendar), known }, calendar, since))
     },
     editTerms: ({ details }) => checkedTerms(edited(m, details)),
-    setPayment: ({ payment }) => Result.map(checkedPayment(payment), (p) => {
-      const at = m.payments.findIndex((x) => x.id === p.id), same = at >= 0 ? at : m.payments.findLastIndex((x) => x.from === p.from), was = m.payments[same]
-      return { ...m, payments: was ? m.payments.with(same, { ...p, id: was.id }) : [...m.payments, p] }
-    }),
+    setPayment: ({ payment }): Decided<Mortgage> => {
+      const at = m.payments.findIndex((x) => x.id === payment.id), same = at >= 0 ? at : m.payments.findLastIndex((x) => x.from === payment.from), was = m.payments[same]
+      // One that's moved onto or past another would leave two for the same time, or change what was paid before.
+      const passed = was && m.payments.find((x) => x.from !== was.from && Math.sign(x.from - was.from) !== Math.sign(x.from - payment.from))
+      return passed ? refuse("badDates", `Another payment starts on ${Days.mediumDate(passed.from)}. Pick a day that's ${passed.from < was.from ? "after" : "before"} it.`)
+        : Result.map(checkedPayment(payment), (p) => ({ ...m, payments: was ? m.payments.with(same, { ...p, id: was.id }) : [...m.payments, p] }))
+    },
     removePayment: ({ payment }): Decided<Mortgage> =>
       !m.payments.some((p) => p.id === payment) ? refuse("unknownPayment", "That payment isn't there any more.")
         : m.payments.length === 1 ? refuse("unknownPayment", "A mortgage needs its regular payment.")
