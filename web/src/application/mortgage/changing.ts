@@ -52,6 +52,9 @@ const termWords = (d: TermDetails): string =>
 
 export const editTerms = (h: Household, details: TermDetails, fresh: Fresh): Dealing => mortgage(h, { kind: "editTerms", details }, fresh, termWords(details))
 
+/** What can be paid extra in a year. Nothing, or zero, goes by the usual limit. */
+export const setPrepaymentLimit = (h: Household, limit: Cents | undefined, fresh: Fresh): Dealing => editTerms(h, { prepaymentLimitPerYear: limit !== undefined && limit > 0 ? limit : undefined }, fresh)
+
 /** The payments, the newest first, and which one is paid now. */
 export const paymentsOf = (m: Mortgage, today: Day): ReadonlyArray<{ readonly payment: RegularPayment; readonly when: "past" | "now" | "ahead" }> => {
   const now = paymentOn(m, today)

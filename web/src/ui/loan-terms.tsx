@@ -1,11 +1,12 @@
 import { useRef, useState } from "react"
 import { Button } from "react-aria-components"
-import { addPayment, compoundings, editPayment, editTerms, heldWords, paidFrom, paymentsOf, removePayment, setOwed, setOwedOn } from "../application/mortgage/changing.ts"
+import { addPayment, compoundings, editPayment, editTerms, heldWords, paidFrom, paymentsOf, removePayment, setOwed, setOwedOn, setPrepaymentLimit } from "../application/mortgage/changing.ts"
 import { rateRows } from "../application/mortgage/payoff.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { type HeldBalance, heldBalance, type Mortgage, type RegularPayment, type TermDetails } from "../contexts/mortgage/index.ts"
+import { type HeldBalance, heldBalance, type Mortgage, type RegularPayment, type TermDetails, usualPrepaymentLimit } from "../contexts/mortgage/index.ts"
 import { type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
 import { dealNow, send } from "./dealing.tsx"
+import { whenFocusIsLost } from "./focus.ts"
 import { Close } from "./icons.tsx"
 import { AmountInPlace, AmountOrNone, CountInPlace, DayInPlace, PercentInPlace, TextInPlace } from "./in-place.tsx"
 import { MoneyText } from "./money.tsx"
@@ -19,7 +20,7 @@ interface Of { readonly household: Household; readonly mortgage: Mortgage; reado
 const Owed = ({ household, mortgage: m, session, today }: Of) => {
   const { fresh } = useServices(), [picked, setPicked] = useState<Day>()
   /** The balance from before this visit's first change: the amount and its day are changed one after the other. */
-  const start = useRef<HeldBalance>(undefined), since = () => (start.current ??= heldBalance(m))
+  const start = useRef<HeldBalance>(undefined), asOfBox = useRef<HTMLDivElement>(null), since = () => (start.current ??= heldBalance(m))
   const owed = (amount: Cents) => {
     setPicked(undefined)
     return send(session, setOwed(household, amount, since(), today, fresh()))
@@ -27,12 +28,14 @@ const Owed = ({ household, mortgage: m, session, today }: Of) => {
   const asOf = (day: Day) => {
     const why = send(session, setOwedOn(household, day, since(), today, fresh()))
     setPicked(why === undefined ? day : undefined)
+    // The field starts afresh with the day it's held as of. Someone who's still in it goes on there.
+    whenFocusIsLost(() => asOfBox.current?.querySelector<HTMLElement>("[role=spinbutton]"))
     return why
   }
   return (
     <>
       <AmountInPlace label="Balance" value={m.balance} onSave={owed} />
-      <div>
+      <div ref={asOfBox}>
         {/* What was picked can be a later day than the one it's held as of, which is what's shown then. */}
         <DayInPlace key={`${m.balanceDate}|${picked}`} label="As of" value={m.balanceDate} onSave={asOf} />
         {picked !== undefined && picked !== m.balanceDate && <p className="hint" role="status">{heldWords(m.balanceDate)}</p>}
@@ -85,7 +88,7 @@ export const LoanTerms = (of: Of) => {
         <AmountInPlace label="Original amount" value={m.originalAmount} onSave={(originalAmount) => edit({ originalAmount })} />
         <TextInPlace label="Term" value={m.termName} placeholder="e.g. 2-year closed" onSave={(termName) => edit({ termName })} />
         <DayInPlace label="Renews" value={m.renewalDate} onSave={(renewalDate) => edit({ renewalDate })} onNone={() => { edit({ renewalDate: undefined }) }} />
-        <AmountOrNone showsLabel label="Prepay limit a year" value={m.prepaymentLimitPerYear} placeholder={`Usual: ${Money.formatMoney(Money.cents(Math.round(m.originalAmount / 5)), { decimals: false })}`} onSave={(limit) => { edit({ prepaymentLimitPerYear: limit === undefined || limit <= 0 ? undefined : limit }) }} />
+        <AmountOrNone showsLabel label="Prepay limit a year" value={m.prepaymentLimitPerYear} placeholder={`Usual: ${Money.formatMoney(usualPrepaymentLimit(m), { decimals: false })}`} onSave={(limit) => { send(session, setPrepaymentLimit(household, limit, fresh())) }} />
       </div>
     </aside>
   )
