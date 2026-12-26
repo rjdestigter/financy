@@ -1,25 +1,13 @@
 import { Schema } from "effect"
+import { CsvLayout } from "./csv-layout.ts"
 import { AccountId, CategoryId, Day, Moment, PartId } from "../../shared-kernel/index.ts"
 
-const opt = Schema.optionalKey
-const Column = Schema.Int
+export * from "./bank-file.ts"
+export { CsvLayout } from "./csv-layout.ts"
+export { type CsvGuess, guessLayout, readingPositiveAs } from "./csv-guess.ts"
+export { type Doubt, FileRefusal, type FileRow, type Read, unsure } from "./file-row.ts"
 
-/** How a bank lays out its CSV. Columns count from 0. */
-export const CsvLayout = Schema.Struct({
-  separator: Schema.String,
-  header: opt(Schema.Array(Schema.String)),
-  width: Schema.Int,
-  date: Column,
-  dateOrder: Schema.String,
-  description: Schema.Array(Column),
-  amount: opt(Column),
-  debit: opt(Column),
-  credit: opt(Column),
-  balance: opt(Column),
-  account: opt(Column),
-  amountFlipped: opt(Schema.Boolean),
-  balanceFlipped: opt(Schema.Boolean)
-})
+const opt = Schema.optionalKey
 
 /** How an account is known to its bank's files. */
 export const BankLink = Schema.Struct({
