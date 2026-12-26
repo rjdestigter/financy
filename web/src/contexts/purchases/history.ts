@@ -1,24 +1,9 @@
-import { type CatalogueItemId, type CategoryId, type Cents, type Day, type LineId, Money, nameKey, remembered, type RowId } from "../../shared-kernel/index.ts"
+import { type CatalogueItemId, type CategoryId, type Cents, type Day, Money, nameKey, remembered } from "../../shared-kernel/index.ts"
 import { type Category, type Ledger, register } from "../ledger/index.ts"
 import { type Catalogue, type CatalogueItem } from "./catalogue.ts"
+import { changeOf, isReturn, type Price, pricesOf, type Purchase } from "./prices.ts"
 
 /* What was paid for the things in the catalogue, and for what isn't in it, from the lines payments are in. */
-
-/** One time something was bought, or went back. */
-export interface Purchase {
-  readonly line: LineId
-  readonly row: RowId
-  readonly day: Day
-  readonly payee: string
-  /** What it added to what was spent: below zero when money came back. */
-  readonly cost: Cents
-  readonly quantity: number | undefined
-  readonly unit: string | undefined
-}
-export const isReturn = ({ cost }: Purchase): boolean => cost < 0
-
-/** In cents for one, or for all of it when nothing says how many. A return's too. */
-export const unitPrice = ({ cost, quantity }: Purchase): number => Math.abs(cost) / (quantity ? Math.abs(quantity) : 1)
 
 export interface ItemHistory {
   readonly item: CatalogueItem
@@ -28,7 +13,9 @@ export interface ItemHistory {
   readonly returned: number
   /** Less what came back. */
   readonly spent: Cents
-  /** The last price against the first, 0.1 for 10% more. Missing until there are two to compare. */
+  /** What one cost each time, where the units can be compared with the latest. */
+  readonly prices: ReadonlyArray<Price>
+  /** The last of those against the first, 0.1 for 10% more. Missing until there are two. */
   readonly change: number | undefined
 }
 
@@ -40,32 +27,6 @@ interface LineBought extends Purchase {
   readonly filed: CategoryId | undefined
 }
 
-/** What's moved between the household's own accounts buys nothing. */
-const linesIn = remembered((ledger: Ledger): ReadonlyArray<LineBought> => register(ledger).filter((r) => !r.isMove).flatMap((r) => r.parts.flatMap(({ amount, category, line }) => (line ? [{
-  line: line.id, row: r.row, day: r.day, payee: r.payee, name: line.name, cost: Money.negate(amount), quantity: line.quantity, unit: line.unit,
-  item: line.item, isBill: line.billLine !== undefined, filed: category ?? r.category
-}] : []))))
-
-const byItem = remembered((ledger: Ledger) => Map.groupBy(linesIn(ledger).toSorted((a, b) => a.day - b.day), (l) => l.item))
-
-const changeOf = (bought: ReadonlyArray<Purchase>): number | undefined => {
-  const [first] = bought, last = bought.at(-1)
-  if (bought.length < 2 || !first || !last || unitPrice(first) === 0) return undefined
-  // Not last / first - 1, which rounds a rise and a drop of the same size differently.
-  return (unitPrice(last) - unitPrice(first)) / unitPrice(first)
-}
-
-/** Everything in the catalogue with what was paid for it, in the catalogue's order. */
-export const itemHistories = (ledger: Ledger, catalogue: Catalogue): ReadonlyArray<ItemHistory> => {
-  const lines = byItem(ledger)
-  return catalogue.map((item) => {
-    const all = lines.get(item.id) ?? [], bought = all.filter((p) => !isReturn(p))
-    return { item, all, bought, returned: all.length - bought.length, spent: Money.sum(all.map((p) => p.cost)), change: changeOf(bought) }
-  })
-}
-
-// ── Not in the catalogue ────────────────────────────────────────────────────────────────────────────────────────────
-
 const taxNames: ReadonlySet<string> = new Set(["gst", "pst", "hst", "qst", "tax", "taxes", "sales tax", "gst hst", "gst pst"])
 
 /** Whether a line could be a thing that was bought: not a bill's, a tax, or a part of a pay or mortgage payment. */
@@ -73,6 +34,32 @@ const couldBeItem = (categories: ReadonlyArray<Category>) => {
   const parts = new Set(categories.filter((c) => c.role !== undefined).map((c) => c.id))
   return ({ filed, isBill, name }: LineBought): boolean => !isBill && !(filed !== undefined && parts.has(filed)) && !taxNames.has(nameKey(name))
 }
+
+/** What's moved between the household's own accounts buys nothing. A tax isn't a thing that was bought, also when something in the catalogue is called that. */
+const linesIn = remembered((ledger: Ledger): ReadonlyArray<LineBought> => {
+  const could = couldBeItem(ledger.categories)
+  return register(ledger).filter((r) => !r.isMove).flatMap((r) => r.parts.flatMap(({ amount, category, line }) => {
+    if (!line) return []
+    const its = {
+      line: line.id, row: r.row, day: r.day, payee: r.payee, name: line.name, cost: Money.negate(amount), quantity: line.quantity, unit: line.unit,
+      item: line.item, isBill: line.billLine !== undefined, filed: category ?? r.category
+    }
+    return [could(its) ? its : { ...its, item: undefined }]
+  }))
+})
+
+const byItem = remembered((ledger: Ledger) => Map.groupBy(linesIn(ledger).toSorted((a, b) => a.day - b.day), (l) => l.item))
+
+/** Everything in the catalogue with what was paid for it, in the catalogue's order. */
+export const itemHistories = (ledger: Ledger, catalogue: Catalogue): ReadonlyArray<ItemHistory> => {
+  const lines = byItem(ledger)
+  return catalogue.map((item) => {
+    const all = lines.get(item.id) ?? [], bought = all.filter((p) => !isReturn(p)), prices = pricesOf(item, bought)
+    return { item, all, bought, returned: all.length - bought.length, spent: Money.sum(all.map((p) => p.cost)), prices, change: changeOf(prices) }
+  })
+}
+
+// ── Not in the catalogue ────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Lines written alike that aren't anything in the catalogue. */
 export interface UnknownLine {
