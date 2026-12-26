@@ -135,7 +135,8 @@ export const findRegular = (searched: Searched): ReadonlyArray<RegularItem> => {
     if (!isOpen(r) || r.amount === 0) return false
     // From another account, such as an investment, only money that moved out into one of these. Its side stands for the move, unless what arrives is scheduled already.
     const side = sides.get(r.row)
-    return isLookedThrough(r.account) || (r.amount < 0 && side !== undefined && isLookedThrough(side.account) && isOpen(side))
+    if (r.amount < 0 && side && !isOpen(side)) return false
+    return isLookedThrough(r.account) || (r.amount < 0 && side !== undefined && isLookedThrough(side.account))
   }), (r) => `${r.account}|${r.amount > 0 ? "in" : "out"}|${steadyWords(r.payee).join(" ")}`)
 
   const found = [...groups].flatMap(([key, unsorted]): ReadonlyArray<RegularItem> => {
