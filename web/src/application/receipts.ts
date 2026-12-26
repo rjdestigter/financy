@@ -2,7 +2,7 @@ import { Result } from "effect"
 import { change, type Household, type HouseholdCommand } from "../contexts/household/index.ts"
 import { cardEndings } from "../contexts/importing/index.ts"
 import {
-  type Account, categoryCalled, entryTyped, isCash, isImported, type LineLink, register, type RegisterRow, toReview, type TypedIn, type TypedLine, waits, problemWith
+  type Account, areLinesChanged, categoryCalled, entryTyped, isCash, isImported, type LineLink, register, type RegisterRow, toReview, type TypedIn, type TypedLine, waits, problemWith
 } from "../contexts/ledger/index.ts"
 import {
   addsUp, belongsOn, boughtLines, canRecordIn, copyOf, itemCalled, type Known, mainCategory, noteOf, type Payer, paymentOf, paymentWith, type Receipt, receiptsFitting, receiptsFor, type StoredReceipt, totalOf,
@@ -104,8 +104,8 @@ const dated = (r: RegisterRow): string => `${r.payee || "a payment"} on ${Days.m
 /** Whether a payment's lines are what its receipt gave it, so reading that again would change nothing. */
 const isAsRead = (h: Household, s: StoredReceipt, row: RegisterRow, fresh: Fresh): boolean => {
   if (!addsUp(s.receipt) || row.amount !== Money.negate(totalOf(s.receipt))) return false
-  const told = (r: RegisterRow | undefined) => JSON.stringify(r?.parts.map(({ amount, category, line }) => [amount, category, line?.name, line?.quantity, line?.unit, line?.followsPayment]))
-  return told(row) === told(register(link(read(start(h), s, row.row, fresh)).h.ledger).find((r) => r.row === row.row))
+  const again = register(link(read(start(h), s, row.row, fresh)).h.ledger).find((r) => r.row === row.row)
+  return again !== undefined && !areLinesChanged(row.parts, again.parts)
 }
 
 /** Adds a receipt. The same one read again takes its earlier copy's place, and its payment's lines are what this copy says. */
