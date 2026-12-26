@@ -34,7 +34,7 @@ export const KeptCopies = ({ onClose }: { readonly onClose: () => void }) => {
     <Modal className="sheet" isOpen isDismissable onOpenChange={(open) => !open && onClose()}>
       <Dialog>
         <Heading slot="title">Kept copies</Heading>
-        <p className="subtitle">Financy keeps the household as it was when its file changes somewhere else, or when you open another one.</p>
+        <p className="subtitle">Financy keeps the household as it was when its file changes somewhere else, or when you open another one. The backup is from before the last save.</p>
         {problem && <Problem text={problem} />}
         {names?.length === 0 && <p className="none">There are none.</p>}
         {names && names.length > 0 && (

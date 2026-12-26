@@ -9,7 +9,7 @@ export interface HouseholdRepositoryShape {
   readonly save: (household: Household) => Effect.Effect<void, SaveRefusal>
   /** Saves another household in this one's place. The one that was here stays, in a copy under the name it gives. */
   readonly putInPlace: (household: Household) => Effect.Effect<string | undefined, SaveRefusal>
-  /** The names of the copies kept, newest first. */
+  /** The names of the copies kept: the backup from before the last save, then the others, newest first. */
   readonly copies: Effect.Effect<ReadonlyArray<string>, StoreFailed>
   /** What a copy holds, or undefined when it isn't there. */
   readonly readCopy: (name: string) => Effect.Effect<string | undefined, StoreFailed>

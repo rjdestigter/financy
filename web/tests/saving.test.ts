@@ -122,7 +122,8 @@ describe("saving", () => {
       yield* at("2026-12-07T19:42:10")
       yield* r.open
       for (const n of [1, 2, 3]) yield* r.save(nth(n))
-      expect(yield* r.copies).toEqual(["household (original 2026-12-07 19.42).json"])
+      expect(yield* r.copies).toEqual([backup, "household (original 2026-12-07 19.42).json"])
+      expect(yield* r.readCopy(backup)).toBe(files.get(backup))
       expect(yield* r.readCopy("household (original 2026-12-07 19.42).json")).toBe(everyShapeText)
       expect(yield* r.readCopy(main)).toBeUndefined()
     }))

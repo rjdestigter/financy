@@ -84,4 +84,14 @@ describe("what the window shows of an account", () => {
       .toEqual(["2026-12-23", "2027-01-20"])
     expect(daysOf(withItem((i) => ({ ...i, skipped: [nominal] }), "Enmax"), "Enmax")).toEqual(["2027-01-20"])
   })
+  it("a payment moved in from further ahead is listed, for what it comes to on its own date", () => {
+    const from = Days.fromIso("2027-03-20")!, to = Days.fromIso("2027-01-25")!
+    const h = withItem((i) => ({
+      ...i, moved: [{ from, to }],
+      amount: { kind: "steps", steps: [{ from: today, amount: Money.cents(100) }, { from, amount: Money.cents(300) }] }
+    }), "Enmax")
+    expect(view(h).ahead!.comingUp.filter((c) => c.item.name === "Enmax").map((c) => [iso(c.item.day), c.amount]))
+      // It also rises 2.1% each January.
+      .toEqual([["2026-12-20", -100], ["2027-01-20", -102], ["2027-01-25", -306]])
+  })
 })

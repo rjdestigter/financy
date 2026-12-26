@@ -21,10 +21,16 @@ export const sum = (all: Iterable<Cents>): Cents => {
 /** The most a figure from outside the app may be, either way: $1,000,000,000. */
 export const largestDollars = 1_000_000_000
 
+/** Dollars to the nearest cent, halves away from zero. The point is moved in the digits: 1.005 times 100 is under 100.5. */
+const nearestCent = (dollars: number): number => {
+  const size = String(Math.abs(dollars))
+  return Math.sign(dollars) * Math.round(size.includes("e") ? Math.abs(dollars) * 100 : Number(`${size}e2`))
+}
+
 /** Dollars to cents, halves away from zero. Undefined when it isn't a number, or is past `largestDollars`. */
 export const centsFromDollars = (dollars: number): Cents | undefined =>
   Number.isFinite(dollars) && Math.abs(dollars) <= largestDollars
-    ? cents(Math.sign(dollars) * Math.round(Math.abs(dollars) * 100))
+    ? cents(nearestCent(dollars))
     : undefined
 
 /** `toFixed`, with an exact half going to the even digit, as the Mac app's figures do. */

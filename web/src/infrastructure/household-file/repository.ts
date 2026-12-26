@@ -118,9 +118,10 @@ export const fileRepository = Layer.effect(
           yield* save(household)
           return copy
         }),
-      copies: Effect.map(folder.list, (names) => names.filter((n) => copyName.test(n)).toSorted(newestFirst)),
+      copies: Effect.map(folder.list, (names) =>
+        [...names.filter((n) => n === backupName), ...names.filter((n) => copyName.test(n)).toSorted(newestFirst)]),
       readCopy: (name) =>
-        copyName.test(name) ? Effect.map(folder.read(name), (text) => text ?? undefined) : Effect.succeed(undefined),
+        name === backupName || copyName.test(name) ? Effect.map(folder.read(name), (text) => text ?? undefined) : Effect.succeed(undefined),
       changedElsewhere: Effect.gen(function*() {
         const { text, unread } = yield* Ref.get(seen)
         return !unread && (yield* folder.read(fileName)) !== text
