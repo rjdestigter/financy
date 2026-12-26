@@ -38,8 +38,8 @@ describe("finding a transaction", () => {
   it("an accent or a sign by itself isn't in everything", () => {
     const h = home(paid("2026-12-01", 5, "Café"))
     for (const typed of ["^", "`", "\u0301"]) expect(names(h, typed)).toEqual([])
-    const shops = home(paid("2026-12-01", 5, "がま"), paid("2026-12-02", 5, "Ǘber"), paid("2026-12-03", 5, "Καφές"))
-    expect(["か", "が", "uber", "καφες"].map((typed) => names(shops, typed))).toEqual([[], ["がま"], ["Ǘber"], ["Καφές"]])
+    const shops = home(paid("2026-12-01", 5, "がま"), paid("2026-12-02", 5, "Ǘber"), paid("2026-12-03", 5, "Καφές"), paid("2026-12-04", 5, "ΟΣΤΡΑΚΟ"))
+    expect(["か", "が", "uber", "καφες", "ΟΣ", "ος"].map((typed) => names(shops, typed))).toEqual([[], ["がま"], ["Ǘber"], ["Καφές"], ["ΟΣΤΡΑΚΟ"], ["ΟΣΤΡΑΚΟ"]])
   })
   it("UA-25: capitals and accents don't matter, and every word has to be somewhere", () => {
     const h = home(paid("2026-12-01", 5, "Café Aurora", { memo: "with Sam", bank: "SQ *AURORA 0142" }))
