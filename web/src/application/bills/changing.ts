@@ -77,8 +77,8 @@ export const isReadBy = ({ biller: { template } }: BillerHere, line: PartId | un
 
 /** Adds a bill, or changes one. Its payments stay on their days: only a file that says when a term starts moves them. */
 export const saveBill = (h: Household, { biller, item }: BillerHere, bill: Bill, today: Day, fresh: Fresh): Dealing => {
-  const isNew = !biller.received?.some((b) => b.id === bill.id), date = Days.mediumDate(bill.date)
-  if (bill.date > Days.addMonths(today, 1)) return Result.fail(new NotDealt({ message: "That's more than a month from now. Check the date on the bill." }))
+  const was = biller.received?.find((b) => b.id === bill.id), isNew = was === undefined, date = Days.mediumDate(bill.date)
+  if (bill.date !== was?.date && bill.date > Days.addMonths(today, 1)) return Result.fail(new NotDealt({ message: "That's more than a month from now. Check the date on the bill." }))
   return Result.mapBoth(keepingBill(h, item.id, bill, undefined, fresh), {
     onFailure: ({ message }) => new NotDealt({ message }),
     onSuccess: ({ command, paid }) => ({ command, says: [isNew ? `Added the ${date} bill: ${Money.formatMoney(totalOfBill(bill))}.` : `Changed the ${date} bill.`, ...(paid === undefined ? [] : [paid])].join(" ") })
