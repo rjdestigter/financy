@@ -102,7 +102,10 @@ export const useImporting = ({ onAsk, session, today }: { readonly session: Sess
   }
   const bring = async (files: ReadonlyArray<File>) => {
     if (files.length === 0) return
+    // They're picked for the household that's here now, not for one that's opened while they're read.
+    const { opened } = session.getSnapshot().context
     const read = await Promise.all(files.map(async (f) => ({ name: f.name, text: await readText(f) })))
+    if (session.getSnapshot().context.opened !== opened) return tell("problem", "Another file was opened while those were being read, so nothing was imported. Try it again.")
     const why = take((h) => Result.succeed(importFiles(h, read, today, fresh())))
     if (why !== undefined) tell("problem", why)
   }

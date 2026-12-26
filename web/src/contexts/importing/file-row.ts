@@ -49,6 +49,7 @@ export const illegible = (row: string, written: string) => refuse("illegible", w
   ? `${row} has no amount, so nothing was imported from this file.`
   : `${row}'s amount, ${written}, isn't one Financy can read, so nothing was imported from this file.`)
 export const cutOff = (row: string) => refuse("illegible", `${row} stops before its last column, so nothing was imported from this file.`)
+export const runningOn = (row: string) => refuse("illegible", `A quote opens in ${row} and doesn't close, so nothing was imported from this file.`)
 export const severalAccounts = (names: ReadonlyArray<string>) => refuse("severalAccounts",
   `This file could be for ${names.join(" or ")}: their statements are laid out the same way, and it doesn't say which account it's from.`)
 
