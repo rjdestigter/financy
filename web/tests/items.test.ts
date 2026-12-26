@@ -192,6 +192,24 @@ describe("changing the catalogue", () => {
     const off = does(now, dontWriteItemAs(now, bread.id, "rye loaf"))
     expect([off.purchases.catalogue![0]!.aliases, lines(off)[0]?.item]).toEqual([[], bread.id])
   })
+  it("a category given to one fills its lines that have none, and leaves the others", () => {
+    const soap = thing("Dish soap"), h = pay(home([soap]), "2026-12-02", [[4, { name: "Dish soap", item: soap.id }], [5, { name: "Dish soap", item: soap.id, category: takeout }], [2, { name: "Card" }]])
+    const now = does(h, fileItem(h, soap.id, supplies)), categories = (x: Household) => register(x.ledger)[0]!.parts.map((p) => p.category)
+    expect(categories(now)).toEqual([supplies, takeout, undefined])
+    expect(categories(does(now, fileItem(now, soap.id, groceries)))).toEqual([supplies, takeout, undefined])
+  })
+  it("a name another has is taken, also when it's one of the ways this one is written", () => {
+    const almond = thing("Oat Hill Almond", undefined, { aliases: ["So Nice"] }), h = home([almond, thing("So Nice")])
+    expect(whyNot(renameItem(h, almond.id, "So Nice"))).toBe("So Nice is already called that. Merge them if they're the same thing.")
+  })
+  it("a part of a pay or mortgage payment that says so on the payment isn't a thing to buy", () => {
+    const h = done(home(), { domain: "ledger", command: { kind: "recordEntry", adjustments: [id() as EntryId], entry: {
+      kind: "recorded", id: id() as EntryId, day: d("2026-12-02"), payee: "Lender", memo: "", isMove: false, postings: [
+        { to: "account", account: visa.id, amount: $(-90), row: id() as RowId }, { to: "category", category: interest, amount: $(90), line: { id: id() as LineId, name: "December", followsPayment: true } }
+      ]
+    } } })
+    expect([register(h.ledger)[0]!.parts[0]!.category, unknownLines(h.ledger), itemSpending(h.ledger, [], d("2026-12-01"), d("2026-12-31")).total]).toEqual([interest, [], 0])
+  })
   it("a name or a spelling is one thing's only", () => {
     const h = sample(), [bread, milk] = h.purchases.catalogue!
     expect(whyNot(renameItem(h, bread!.id, "ks mlk 2%"))).toBe("Milk is already called that. Merge them if they're the same thing.")
