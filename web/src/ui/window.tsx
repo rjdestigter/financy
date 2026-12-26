@@ -141,7 +141,7 @@ export const Window = ({ household, session, state }: {
   const isUpdated = groups.flatMap((g) => g.accounts).find((a) => a.account.id === updating)
   /** Offered for as long as the app is open. */
   const [suggested = [], setSuggested] = useSheet<ReadonlyArray<SuggestedName>>(session)
-  const { onEdit, onRecord, sheet } = useTransactions({ household, session, today }, screen === "cashFlow" ? selected : main)
+  const { onEdit, onRecord, sheet } = useTransactions({ household, session, today }, screen !== "cashFlow" ? main : picked === "all" ? undefined : selected)
   const over = useMemo(() => overview(household, today), [household, today])
   const openAccount = (id: AccountId) => {
     setPicked(id)
@@ -180,7 +180,10 @@ export const Window = ({ household, session, state }: {
     else if (command === "record") onRecord()
     else if (command === "import") importing.onChoose()
     else if (command === "updateBalance") setUpdating(screen === "cashFlow" ? selected : main)
-    else open(command.slice("open:".length) as Screen)
+    else {
+      open(command.slice("open:".length) as Screen)
+      whenFocusIsLost(() => page.current)
+    }
   }
   useCommands(shownScreens(screenOrder), hiddenScreens(screenOrder), run)
   const isElsewhere = screen === "cashFlow" && picked !== "all" && selected !== main
