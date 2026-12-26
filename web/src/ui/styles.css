@@ -498,6 +498,7 @@ main:focus { outline: none; }
 .imports .file { margin-top: 0; font-size: 12px; font-weight: 500; color: var(--ink); }
 .imports .faint { color: var(--faint); }
 @media (max-width: 760px) {
+  .import aside { margin-top: 32px; }
   .drop-zone { flex-wrap: wrap; }
   .drop-zone > div { flex-basis: 60%; }
 }
