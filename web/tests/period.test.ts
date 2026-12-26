@@ -116,6 +116,7 @@ describe("what moved", () => {
     const two = e.kind === "recorded" ? { ...e, postings: e.postings.map((p) => (p.to === "account" && p.account === b.id ? { ...p, day: d("2026-12-03") } : p)) } : e
     const h = home([a, b], [], [two]), at = (from: string, to: string) => period(h, d(from), d(to), today)
     expect(at("2026-12-01", "2026-12-04").movements).toHaveLength(1)
+    expect(at("2026-12-01", "2026-12-04").days.map((x) => x.count)).toEqual([1, 0, 1, 0])
     expect(at("2026-12-03", "2026-12-03").movements).toMatchObject([{ account: b.id, amount: $(200), counted: [], detail: "Savings · Transfer" }])
     for (const p of [at("2026-12-01", "2026-12-02"), at("2026-12-03", "2026-12-04"), at("2026-11-30", "2026-12-05")]) expect(astray(h, p)).toEqual([])
   })
@@ -139,6 +140,15 @@ describe("what moved", () => {
     expect(after.movements.find((m) => m.name === due.name)).toMatchObject({ kind: "recorded", isTransfer: false })
     expect([after.moneyOut, after.spending]).toEqual([ahead.moneyOut, ahead.spending])
     expect(ahead.spending.find((s) => s.name === "Mortgage")!.amount).toBe(Money.negate(due.amount))
+  })
+  it("the filed parts of a mortgage's payment count without a category for all of it", () => {
+    const all = demo(), h = { ...all, ledger: { ...all.ledger, categories: all.ledger.categories.map(({ role, ...c }) => (role === undefined || role === "mortgage" ? c : { ...c, role })) } }
+    const due = outlook(h, today).items.find((i) => i.source.kind === "mortgagePayment")!, day = due.day
+    const ahead = period(h, day, day, day), paid = Result.getOrThrow(change(h, Result.getOrThrow(markAsDone(h, due, day, fresh)).command))
+    const after = period(paid, day, day, day)
+    expect(ahead.movements.find((m) => m.name === due.name)).toMatchObject({ isTransfer: false })
+    expect(ahead.moneyOut).toBeGreaterThan(0)
+    expect([after.moneyOut, after.spending]).toEqual([ahead.moneyOut, ahead.spending])
   })
   it("the days add up to the whole, in a month past, now and ahead", () => {
     const h = demo()
@@ -181,6 +191,19 @@ describe("what moved", () => {
     const a = account("Chequing", 700, "2026-12-06"), b = account("Side", 40, "2026-12-06", { includeInCash: false, lowBalanceAlert: $(100) })
     const p = period(home([a, b]), today, today, today)
     expect([p.lows.map((l) => l.account.name), of(p, b.id).isLow, p.days[0]!.isLow, p.cash.closing]).toEqual([["Side"], true, true, $(700)])
+  })
+  it("a day something is due that nobody can pay is told, and what the forecast leaves out where there is one", () => {
+    const fund = account("Fund", 200, "2026-12-06", { kind: "investment" }), h = home([fund], [bill("Roof", 900, on("2026-12-20"), fund)])
+    const [due, week] = [period(h, d("2026-12-20"), d("2026-12-20"), today), period(h, d("2026-12-06"), d("2026-12-12"), today)]
+    expect([due.movements, due.shortDays, week.shortDays]).toEqual([[], [d("2026-12-20")], []])
+    expect([period(demo(), d("2026-12-07"), d("2026-12-09"), today).notCounted.length > 0, period(demo(), d("2026-12-01"), d("2026-12-02"), today).notCounted]).toEqual([true, []])
+  })
+  it("what was in an account that's gone counts nowhere", () => {
+    const a = account("Chequing", 700, "2026-12-01"), gone = account("Gone", 40, "2026-12-01"), spent = row(gone, -20, "2026-12-05")
+    const h = home([a], [], [spent])
+    expect(h.ledger.accounts).toHaveLength(1)
+    const p = period(h, d("2026-12-05"), d("2026-12-05"), today)
+    expect([p.movements, p.moneyOut, p.spending]).toEqual([[], 0, []])
   })
   it("a late one says so, and sits on today", () => {
     const a = account("Chequing", 700, "2026-12-01"), b = account("Savings", 5, "2026-12-01", { kind: "savings" })

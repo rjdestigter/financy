@@ -422,6 +422,10 @@ export const CalendarScreen = ({ day, household, onLook, onOpenAccount, session,
       <Header day={day} span={span} onLook={onLook} household={household} today={today} firstWeekday={firstWeekday} />
       <DaysOver days={days} today={today} chosen={span === "day" ? day : undefined} isMonth={span === "month"} firstWeekday={firstWeekday} onPick={openDay} />
       <Lows lows={over.lows} today={today} onOpenAccount={onOpenAccount} />
+      {over.shortDays[0] !== undefined && (
+        <p className="detail warn note">On {Days.mediumDate(over.shortDays[0])} something is due that none of your accounts can pay, so it's left out.</p>
+      )}
+      {over.notCounted.length > 0 && <p className="hint note">Not counted yet: {new Intl.ListFormat("en").format(over.notCounted)}.</p>}
       {over.forecastEnds !== undefined && <p className="hint note">The forecast goes as far as {Days.mediumDate(over.forecastEnds)}, so there are no balances past that.</p>}
       <Figures over={over} span={span} />
       <div className="pair wide">

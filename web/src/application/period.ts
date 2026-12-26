@@ -10,7 +10,7 @@ import { groupTotal, kindGroups } from "./account-view.ts"
 import { lateWords } from "./cash-flow.ts"
 import { colourKey } from "./colour.ts"
 import { type Choices, choicesFor } from "./dealing.ts"
-import { outlook } from "./household-forecast.ts"
+import { notCounted, outlook } from "./household-forecast.ts"
 
 /*
  * A stretch of days at a glance, past or ahead: what each account goes in and comes out with, what moved it, and where the
@@ -56,6 +56,8 @@ interface Moved {
   /** What of it is money in or out: nothing for a move between accounts or growth, only what's filed for a transfer. */
   readonly counted: ReadonlyArray<{ readonly amount: Cents; readonly category: CategoryId | undefined }>
   readonly isTransfer: boolean
+  /** The other side's day, where that's another one. */
+  readonly arrivesOn?: Day
   readonly isPay: boolean
   /** The colour key of what it's for: missing for a transfer, "" when nothing says. */
   readonly colour: string | undefined
@@ -116,6 +118,10 @@ export interface Period {
   readonly spending: ReadonlyArray<Spent>
   readonly cash: TotalOver
   readonly netWorth: TotalOver
+  /** Days something has to be paid that no account of the household can. */
+  readonly shortDays: ReadonlyArray<Day>
+  /** What its forecast leaves out so far, when some of it is forecast. */
+  readonly notCounted: ReadonlyArray<string>
   /** Where the forecast ends, when that's before this does. */
   readonly forecastEnds: Day | undefined
 }
@@ -196,7 +202,8 @@ const departuresOf = remembered((ledger: Household["ledger"]): ReadonlyMap<Entry
 const happened = (h: Household, start: Day, end: Day): ReadonlyArray<Movement> => {
   const { about, colour } = describing(h), jobs = paidByJobs(h)
   const accounts = new Map(h.ledger.accounts.map((a) => [a.id, a])), departures = departuresOf(h.ledger)
-  const recorded = [...Map.groupBy(register(h.ledger).filter((r) => r.day >= start && r.day <= end), (r) => r.entry).values()].flatMap((rows) => {
+  // What was in an account that's gone counts nowhere, as in the balances.
+  const recorded = [...Map.groupBy(register(h.ledger).filter((r) => r.day >= start && r.day <= end && accounts.has(r.account)), (r) => r.entry).values()].flatMap((rows) => {
     // A transfer with both sides here is one, told from where the money left.
     const [r, other] = rows.toSorted((a, b) => a.amount - b.amount)
     if (!r) return []
@@ -207,6 +214,7 @@ const happened = (h: Household, start: Day, end: Day): ReadonlyArray<Movement> =
       kind: "recorded" as const, key: r.row, row: r.row, isImported: isImported(r.posting), day: r.day, name: r.payee || "No name",
       detail: about(r.account, other?.account, r.parts, isTransfer, r.memo),
       account: r.account, amount: r.amount, changes: rows.map(({ account, amount }) => ({ account, amount })),
+      ...(other && other.day !== r.day ? { arrivesOn: other.day } : {}),
       counted: counted.map(({ amount, category }) => ({ amount, category })), isTransfer,
       isPay: r.posting.settles !== undefined && jobs.has(r.posting.settles.item), colour: colour(r.category ?? filed[0]?.category, isTransfer)
     }]
@@ -232,9 +240,10 @@ const awaited = (h: Household, f: Forecast, start: Day, end: Day): ReadonlyArray
   const valued = new Set(h.ledger.accounts.filter(isValuedByHand).map((a) => a.id))
   const movement = (kind: "expected" | "skipped") => (item: ForecastItem): Movement => {
     const { account, amount, category, source, to } = item
-    const isTransfer = item.isTransfer && category === undefined
     const isGrowth = source.kind === "growth" && valued.has(source.account)
     const made = madeOf(item, h.ledger.categories), parts = made.length > 0 ? made.map((p) => ({ ...p, category: p.category ?? category })) : [{ amount, category }]
+    // Of a transfer only what's filed counts, the same as once it's recorded.
+    const filed = item.isTransfer ? parts.filter((p) => p.category !== undefined) : parts, isTransfer = item.isTransfer && filed.length === 0
     return {
       kind, item, key: `${kind}|${item.id}`, day: item.day, name: item.name,
       detail: about(account, to, parts, isTransfer, item.detail, lateWords(item)),
@@ -246,8 +255,8 @@ const awaited = (h: Household, f: Forecast, start: Day, end: Day): ReadonlyArray
         ...(to === undefined ? [] : [{ account: to, amount: item.split?.principal ?? Money.negate(amount) }])
       ],
       // What has left already was money out on that day.
-      counted: kind === "skipped" || item.hasLeft || isTransfer || isGrowth ? [] : parts.map(({ amount, category }) => ({ amount, category })),
-      isTransfer, isPay: source.kind === "scheduled" && jobs.has(source.item), colour: colour(category, item.isTransfer || isGrowth)
+      counted: kind === "skipped" || item.hasLeft || isTransfer || isGrowth ? [] : filed.map(({ amount, category }) => ({ amount, category })),
+      isTransfer, isPay: source.kind === "scheduled" && jobs.has(source.item), colour: colour(category ?? filed[0]?.category, item.isTransfer || isGrowth)
     }
   }
   const isHere = (i: ForecastItem): boolean => i.day >= start && i.day <= end
@@ -304,9 +313,9 @@ export const period = (h: Household, start: Day, end: Day, today: Day): Period =
       return mine.length === 0 ? [] : [{ name, isOwed: owed, accounts: mine, total: known.length < mine.length ? undefined : groupTotal(owed, known) }]
     }),
     days: Array.from({ length: last }, (_, i) => {
-      const day = Days.addDays(start, i), real = (byDay.get(day) ?? []).filter((m) => m.kind !== "skipped")
+      const day = Days.addDays(start, i), real = (byDay.get(day) ?? []).filter((m) => m.kind !== "skipped"), arriving = movements.filter((m) => m.arrivesOn === day)
       return {
-        day, ...inAndOut(real), count: real.length, hasPay: real.some((m) => m.isPay),
+        day, ...inAndOut(real), count: real.length + arriving.length, hasPay: real.some((m) => m.isPay),
         cash: totalOf(cash.map((a) => at(a, i + 1))), isLow: accounts.some((a) => isLow(a, at(a, i + 1)))
       }
     }),
@@ -317,6 +326,7 @@ export const period = (h: Household, start: Day, end: Day, today: Day): Period =
       return low.length === 0 ? [] : [low.reduce((so, l) => (l.balance < so.balance ? l : so))]
     }),
     ...inAndOut(movements), spending: spendingOf(h, movements), cash: over(cash), netWorth: over(accounts),
+    shortDays: f.shortDays.filter((d) => d >= start && d <= end), notCounted: end < today ? [] : notCounted(h, today),
     forecastEnds: end > f.through ? f.through : undefined
   }
 }
