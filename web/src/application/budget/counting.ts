@@ -1,8 +1,8 @@
 import { type Forecast, type ForecastItem, madeOf } from "../../contexts/forecast/index.ts"
 import { type Counted, type CountedPart, monthOf, nothingCounted, type PastSpending, type SavingsMove } from "../../contexts/budgeting/index.ts"
 import { type Household, isRegular, savingsTransfers } from "../../contexts/household/index.ts"
-import { departuresOf, moneyInOrOut, register } from "../../contexts/ledger/index.ts"
-import { type CategoryId, type Cents, type Day, Days, Money, remembered } from "../../shared-kernel/index.ts"
+import { departuresOf, moneyInOrOut, register, type RegisterRow, type RowPart } from "../../contexts/ledger/index.ts"
+import { type AccountId, type CategoryId, type Cents, type Day, Days, Money, remembered } from "../../shared-kernel/index.ts"
 
 /*
  * What a budget counts of the household's money: what's recorded, and what the forecast still expects. Everything counts once, where the
@@ -19,20 +19,30 @@ const byMonth = (parts: ReadonlyArray<CountedPart>, savings: ReadonlyArray<Savin
 /** Payments that are made for a bill or another item at least once a month. */
 const regularItems = remembered((h: Household) => new Set(h.scheduling.items.filter(isRegular).map((i) => i.id)))
 
-const recorded = remembered((h: Household): ReadonlyMap<Day, Counted> => {
-  const accounts = new Map(h.ledger.accounts.map((a) => [a.id, a])), departures = departuresOf(h.ledger), savings = savingsTransfers(h), regular = regularItems(h)
+export interface CountedRow {
+  readonly row: RegisterRow
+  /** What counts of it, signed as the row is. None for money that only moved. */
+  readonly parts: ReadonlyArray<RowPart>
+}
+
+/** Every row of the accounts that are here, with what counts of it as spending or money in. */
+export const countedRows = remembered((h: Household): ReadonlyArray<CountedRow> => {
+  const accounts = new Map(h.ledger.accounts.map((a) => [a.id, a])), departures = departuresOf(h.ledger), savings = savingsTransfers(h)
   // What was in an account that's gone counts nowhere, as in the balances.
-  const rows = register(h.ledger).filter((r) => accounts.has(r.account)), savedBy = (r: (typeof rows)[number]) => (r.posting.settles ? savings.get(r.posting.settles.item) : undefined)
+  return register(h.ledger).filter((r) => accounts.has(r.account)).map((row) => {
+    const left = departures.get(row.entry), { settles } = row.posting
+    return { row, parts: settles && savings.has(settles.item) ? [] : moneyInOrOut(row, accounts.get(row.account), left !== undefined && left !== row.row) }
+  })
+})
+
+const recorded = remembered((h: Household): ReadonlyMap<Day, Counted> => {
+  const savings = savingsTransfers(h), regular = regularItems(h), rows = countedRows(h)
   return byMonth(
-    rows.filter((r) => !savedBy(r)).flatMap((r) => {
-      const left = departures.get(r.entry), { settles } = r.posting
-      return moneyInOrOut(r, accounts.get(r.account), left !== undefined && left !== r.row).map((p): CountedPart => ({
-        payment: r.row, day: r.day, out: Money.negate(p.amount), category: p.category, isRegular: settles !== undefined && regular.has(settles.item)
-      }))
-    }),
+    rows.flatMap(({ parts, row: { day, posting: { settles }, row } }) => parts.map((p): CountedPart => (
+      { payment: row, day, out: Money.negate(p.amount), category: p.category, isRegular: settles !== undefined && regular.has(settles.item) }))),
     // Once, from the side it left.
-    rows.flatMap((r) => {
-      const item = savedBy(r)
+    rows.flatMap(({ row: r }) => {
+      const item = r.posting.settles && savings.get(r.posting.settles.item)
       return item && r.amount < 0 ? [{ payment: r.row, name: item.name, day: r.day, amount: Money.negate(r.amount), to: item.flow.kind === "transfer" ? item.flow.to : undefined }] : []
     })
   )
@@ -68,13 +78,17 @@ export const scheduledIn = (h: Household, items: Forecast["items"]): ByMonth => 
   return (month) => months.get(month) ?? nothingCounted
 }
 
-/** What was spent under each category, by month. Money in lowers it. */
-export const pastSpending = remembered((h: Household): PastSpending => {
-  const months = new Map([...recorded(h)].map(([month, { parts }]) => {
-    const spent = new Map<CategoryId, Cents>()
-    for (const { category, out } of parts) if (category !== undefined) spent.set(category, Money.add(spent.get(category) ?? Money.zero, out))
-    return [month, spent] as const
-  }))
+/** What was spent under each category, by month, in one account or all of them. Money in lowers it. */
+const spendingIn = (h: Household, account?: AccountId): PastSpending => {
+  const spent = new Map<Day, Map<CategoryId, Cents>>()
+  for (const { parts, row } of countedRows(h)) {
+    if (account !== undefined && row.account !== account) continue
+    const key = monthOf(row.day), month = spent.get(key) ?? new Map<CategoryId, Cents>()
+    spent.set(key, month)
+    for (const { amount, category } of parts) if (category !== undefined) month.set(category, Money.subtract(month.get(category) ?? Money.zero, amount))
+  }
   const none: ReadonlyMap<CategoryId, Cents> = new Map(), days = register(h.ledger).map((r) => r.day)
-  return { firstDay: days.length === 0 ? undefined : days.reduce(Days.earliest), spentIn: (month) => months.get(monthOf(month)) ?? none }
-})
+  return { firstDay: days.length === 0 ? undefined : days.reduce(Days.earliest), spentIn: (month) => spent.get(monthOf(month)) ?? none }
+}
+export const pastSpending = remembered((h: Household) => spendingIn(h))
+export const pastSpendingOf = (h: Household, account: AccountId | undefined): PastSpending => (account === undefined ? pastSpending(h) : spendingIn(h, account))

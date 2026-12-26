@@ -56,6 +56,9 @@ export const nameOf = (payee: string): string => {
   return shown(letters(named.join("")) >= 3 ? named : words)
 }
 
+/** All of its words, without a code a card joined to one. */
+export const withoutCodes = (payee: string): string => merchant(payee).words.join(" ")
+
 // ── Finding the next one ────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Letters it takes to tell one payee from another. */

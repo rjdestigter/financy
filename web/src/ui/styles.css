@@ -418,7 +418,7 @@ main:focus { outline: none; }
 .after-line { margin: 4px 0 0 16px; }
 .where-from { margin-top: 16px; }
 .pace-chart { min-height: 150px; }
-.pace-chart .on-pace { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+.on-pace { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
 .stats.sum { justify-content: space-between; padding: 12px 0; border-block: 1px solid var(--line); }
 .stats.sum .figure { line-height: 28px; }
 .to-close { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 10px 14px; border-radius: 10px; background: var(--accSoft); }
@@ -517,6 +517,44 @@ main:focus { outline: none; }
 .budget-glance li .progress-bar { grid-column: 1 / -1; }
 .budget-glance .hint { margin-top: 12px; }
 
+/* Where it went */
+.went-screen > section { margin-top: 28px; }
+.went-screen .buttons-row { flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; }
+.went-screen .buttons-row .picker .input, .intro .picker .input { width: auto; min-width: 130px; }
+.intro { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-top: 16px; color: var(--mute); }
+.intro p { max-width: 640px; }
+.went { width: 100%; margin-top: 12px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.went :is(th, td) { padding: 0 0 0 12px; font-weight: 400; text-align: right; white-space: nowrap; }
+.went th:first-child { padding-left: 0; text-align: left; }
+.went thead :is(th, td) { padding-bottom: 6px; vertical-align: bottom; font-size: 11px; font-weight: 500; color: var(--mute); }
+.went thead span { display: block; }
+.went tbody tr { height: 32px; }
+.went tbody tr.top { height: 40px; border-top: 1px solid var(--line); }
+.went .top th { font-weight: 500; }
+.went .row-name { gap: 4px; }
+.went .fold { flex: none; display: grid; place-items: center; width: 18px; height: 24px; border-radius: 4px; color: var(--mute); }
+.went .fold svg { transition: transform 0.15s; }
+.went .fold.open svg { transform: rotate(90deg); }
+.went .open-list { min-width: 0; overflow: hidden; text-overflow: ellipsis; border-radius: 4px; }
+.went .open-list[data-hovered] { text-decoration: underline; }
+.went tbody th { width: 100%; max-width: 0; }
+.went .bar { min-width: 132px; }
+.went .bar > span { display: block; height: 6px; overflow: hidden; border-radius: 3px; background: var(--soft); }
+.went .bar > span > span { display: block; height: 100%; border-radius: 3px; background: var(--acc); opacity: 0.7; }
+.went :is(td:nth-child(3), .then) { min-width: 104px; }
+.went .then, .went .change { color: var(--mute); }
+.went .change { min-width: 118px; font-size: 12px; }
+.went-list ul { margin-top: 8px; }
+.went-list li + li { border-top: 1px solid var(--line); }
+.went-list li button { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 44px; border-radius: 4px; text-align: left; }
+.went-list li button[data-hovered] { background: var(--hover); }
+.went-list .when { font-size: 12px; color: var(--mute); }
+.went-list .what > span { display: block; overflow-wrap: anywhere; }
+.trend { margin-top: 16px; }
+.trend h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.trend .mark { transition: opacity 0.1s; }
+.trend .slot:hover .mark { opacity: 1; }
+
 /* Next steps */
 .next-steps .progress { height: 4px; margin-bottom: 6px; border-radius: 2px; background: var(--soft); }
 .next-steps .progress span { display: block; height: 100%; border-radius: 2px; background: var(--acc); }
@@ -524,6 +562,12 @@ main:focus { outline: none; }
 .next-steps .step.done { border: 0; color: var(--acc); }
 
 @media (max-width: 760px) {
+  .went :is(.bar, .then), .went thead tr > :nth-child(4) { display: none; }
+  .went :is(td:nth-child(3), .change) { min-width: 0; }
+  .intro { flex-direction: column; }
+  .went-screen .buttons-row { justify-content: flex-start; }
+  .went-list li button { grid-template-columns: minmax(0, 1fr) auto; padding: 6px 0; }
+  .went-list .when { grid-column: 1 / -1; }
   .budget { --first: 76px; --second: 84px; }
   .budget-row { grid-template-columns: minmax(0, 1fr) var(--first) var(--second); gap: 4px 8px; padding: 6px 0; }
   .budget-row > :nth-child(2) { grid-row: 2; grid-column: 1 / -1; margin: 4px 0 4px 18px; }

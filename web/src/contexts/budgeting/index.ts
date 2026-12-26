@@ -9,5 +9,7 @@ export { basePlan, isPlannedAlone, plannedIn, planOf, standingPlan } from "./pla
 export { coverAmount, coverSources, elsewhereIn, notInBudget, type Place, placeOf, type PlanRow, planRows, takesCovering } from "./rows.ts"
 export { type BudgetFacts, type Section, sectionIn, sectionName, type SetBy, topsOf } from "./section.ts"
 export { type DayToDay, dayToDay, type Estimate, replacedBy, type SpendingPart, type SpendingWeek } from "./spending.ts"
-export { cushionFor, cushionOf, firstFullMonth, historyBefore, lastThreeAverage, type MonthSpent, type PastSpending, type Suggestion, suggestionsFor, typicalMonth, upToTen } from "./history.ts"
+export { cushionFor, cushionOf, firstFullMonth, historyBefore, lastThreeAverage, type MonthSpent, type PastSpending, type Suggestion, suggestionsFor, type Trend, trendTo, typicalMonth, upToTen } from "./history.ts"
 export { type Pot, type PotDue, potsIn, type PotsInput } from "./pots.ts"
+export { type Change, changeFrom, largestFirst, type Moved, type PeriodRow, type RowOf, rowsByCategory, type Side, sideOf } from "./looking-back.ts"
+export { type Against, comparedWith, daysFrom, isWithin, lastDays, lengthOf, monthWith, type Period, periodMoved, yearToDate, yearWith } from "./period.ts"
