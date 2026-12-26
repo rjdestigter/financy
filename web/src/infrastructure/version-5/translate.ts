@@ -1,5 +1,6 @@
 import { Match } from "effect"
 import type { CategoryPlan } from "../../contexts/budgeting/index.ts"
+import { mortgageLines } from "../../contexts/forecast/index.ts"
 import type { BankLink } from "../../contexts/importing/index.ts"
 import type { Household } from "../../contexts/household/index.ts"
 import { fileVersion } from "../../contexts/household/index.ts"
@@ -87,6 +88,12 @@ const opening = (a: Account5, rows: ReadonlyArray<Transaction5>): OpeningEntry =
 
 type Known = (id: CategoryId | undefined) => CategoryId | undefined
 
+interface Telling {
+  readonly known: Known
+  /** One of the mortgage's regular payments: version 5 worked out what it was made of again each time it saved. */
+  readonly isPayment: (t: Transaction5) => boolean
+}
+
 const accountPosting = (t: Transaction5): AccountPosting => {
   const bank: BankFacts = present({
     fingerprint: t.importHash,
@@ -117,32 +124,33 @@ const counterpart = (t: Transaction5, { amount, category, line }: RowPart): Post
   return category ? { to: "category", category, ...side } : { to: "unfiled", ...side }
 }
 
-const line = (l: Line5, follows: boolean): Line => ({
+const line = (l: Line5, follows: boolean, workedOut: boolean): Line => ({
   id: l.id,
   name: l.name,
   ...present({
-    quantity: l.quantity, unit: l.unit, billLine: l.billLineID, item: l.itemID, followsPayment: follows || undefined
+    quantity: l.quantity, unit: l.unit, billLine: l.billLineID, item: l.itemID, followsPayment: follows || undefined,
+    workedOut: workedOut || undefined
   })
 })
 
 /** What a row was made of: its lines, and what they leave of it. */
-const partsOf = (t: Transaction5, known: Known): ReadonlyArray<RowPart> => {
+const partsOf = (t: Transaction5, { isPayment, known }: Telling): ReadonlyArray<RowPart> => {
   const filedUnder = known(t.categoryID)
   // A line's amount is positive in its transaction's direction.
   const signed = (l: Line5): Cents => (t.amount < 0 ? Money.negate(l.amount) : l.amount)
-  const lines = t.lines ?? []
+  const lines = t.lines ?? [], isWorkedOut = isPayment(t) && lines.every((l) => l.quantity === undefined && l.unit === undefined && mortgageLines.has(l.name))
   const rest = Money.subtract(t.amount, Money.sum(lines.map(signed)))
   return [
     ...lines.map((l) => {
       const own = known(l.categoryID)
-      return { amount: signed(l), line: line(l, own === undefined), ...present({ category: own ?? filedUnder }) }
+      return { amount: signed(l), line: line(l, own === undefined, isWorkedOut), ...present({ category: own ?? filedUnder }) }
     }),
     ...(lines.length === 0 || rest !== 0 ? [{ amount: rest, ...present({ category: filedUnder }) }] : [])
   ]
 }
 
-const singleSided = (t: Transaction5, known: Known): RecordedEntry => {
-  const parts = partsOf(t, known)
+const singleSided = (t: Transaction5, telling: Telling): RecordedEntry => {
+  const parts = partsOf(t, telling), { known } = telling
   const showsRest = parts.some((p) => p.line === undefined)
   return {
     kind: "recorded",
@@ -158,14 +166,15 @@ const singleSided = (t: Transaction5, known: Known): RecordedEntry => {
   }
 }
 
-const move = ([from, to]: Move, known: Known): RecordedEntry => {
+const move = ([from, to]: Move, telling: Telling): RecordedEntry => {
+  const { known } = telling
   const differing = (t: Transaction5) =>
     present({
       day: t.date === from.date ? undefined : t.date,
       payee: t.payee === from.payee ? undefined : t.payee,
       memo: t.memo === from.memo ? undefined : t.memo,
       filedUnder: known(t.categoryID),
-      parts: t.lines?.length ? partsOf(t, known) : undefined
+      parts: t.lines?.length ? partsOf(t, telling) : undefined
     })
   return {
     kind: "recorded",
@@ -243,6 +252,7 @@ const scheduledItem = (r: Rule5): ScheduledItem => ({
 const recordedEntries = (f: File5): ReadonlyArray<RecordedEntry> => {
   const ids = new Set(f.categories.map((c) => c.id))
   const known: Known = (id) => (id !== undefined && ids.has(id) ? id : undefined)
+  const telling: Telling = { known, isPayment: (t) => t.ruleID !== undefined && t.ruleID === f.mortgage?.paymentRuleID && t.accountID === f.mortgage.payFromAccountID && t.amount < 0 }
   const accounts = new Set(f.accounts.map((a) => a.id))
   const destinations = new Map(f.rules.flatMap((r) => (r.toAccountID && accounts.has(r.toAccountID) ? [[r.id, r.toAccountID] as const] : [])))
   const moves = findMoves(f.transactions, accounts, (t) => t.ruleID && destinations.get(t.ruleID))
@@ -250,7 +260,7 @@ const recordedEntries = (f: File5): ReadonlyArray<RecordedEntry> => {
   const arriving = new Set(moves.map((m) => m[1].id))
   return f.transactions.filter((t) => !arriving.has(t.id)).map((t) => {
     const joined = byLeaving.get(t.id)
-    return joined ? move(joined, known) : singleSided(t, known)
+    return joined ? move(joined, telling) : singleSided(t, telling)
   })
 }
 

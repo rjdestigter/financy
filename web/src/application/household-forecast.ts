@@ -35,7 +35,7 @@ const unpaidJobs = (h: Household, today: Day): ReadonlyArray<ScheduledItemId> =>
  * What a job pays comes from working out its pay, which isn't built yet. Until it is, each pay is taken to be the same as
  * the last one that came in.
  */
-const likeLastPay = (h: Household, today: Day): SizeOf => {
+export const sizeOfPay = (h: Household, today: Day): SizeOf => {
   const last = lastPays(h, today)
   return (item) => {
     const amount = last.get(item.id)
@@ -73,7 +73,7 @@ export const householdForecast = (h: Household, today: Day, { scenario, through 
     calendar: businessCalendar(h.daysOff),
     inflation: inflationOf(h),
     scenario: scenario ?? h.preferences.rateScenario ?? "expected",
-    sizeOf: likeLastPay(h, today)
+    sizeOf: sizeOfPay(h, today)
   })
 
 const aYear = 366

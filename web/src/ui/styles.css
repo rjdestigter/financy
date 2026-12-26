@@ -319,7 +319,7 @@ main:focus { outline: none; }
 /* What just happened */
 .banner { display: flex; align-items: flex-start; gap: 10px; margin: 8px 24px 8px; padding: 10px 14px; border-radius: 8px; background: var(--accSoft); }
 .banner > svg { flex: none; margin-top: 2px; color: var(--acc); }
-.banner .message { flex: 1; user-select: text; overflow-wrap: anywhere; }
+.banner .message { flex: 1; white-space: pre-line; user-select: text; overflow-wrap: anywhere; }
 .banner .link { line-height: 18px; }
 .banner .close { display: grid; place-items: center; width: 20px; height: 20px; margin-top: -1px; border-radius: 4px; }
 .banner.problem, .problem { background: var(--warnSoft); }
@@ -485,4 +485,30 @@ main:focus { outline: none; }
   .split-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) 28px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
   .split-line.heads { display: none; }
   .split-line > :first-child, .split-line > .picker { grid-column: 1 / -1; }
+}
+
+/* Import */
+.import .pair { margin-top: 20px; }
+.drop-zone { display: flex; align-items: center; gap: 16px; padding: 20px; border: 1.25px dashed var(--field); border-radius: 12px; background: var(--side); }
+.drop-zone > svg { flex: none; width: 44px; height: 44px; padding: 13px; border-radius: 50%; color: var(--acc); background: var(--accSoft); }
+.drop-zone > div { flex: 1; min-width: 0; }
+.drop-zone h2, .whose h3 { font-size: 13px; font-weight: 600; }
+.drop-here { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgb(0 0 0 / 0.15); pointer-events: none; }
+.drop-here p { display: flex; align-items: center; gap: 10px; padding: 18px 28px; border: 1.5px dashed var(--acc); border-radius: 12px; background: var(--accSoft); font-size: 15px; font-weight: 600; }
+.drop-here svg { color: var(--acc); }
+.import section { margin-top: 32px; }
+.whose { margin-top: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
+.whose h3 { margin: 0; overflow-wrap: anywhere; }
+.import aside h2 { margin-bottom: 4px; }
+.imports li { display: flex; gap: 10px; padding: 10px 0; }
+.imports li + li { border-top: 1px solid var(--line); }
+.imports svg { flex: none; margin-top: 2px; color: var(--acc); }
+.imports .problematic svg, .imports .why { color: var(--warn); }
+.imports p { font-size: 11px; color: var(--mute); margin-top: 3px; overflow-wrap: anywhere; }
+.imports .file { margin-top: 0; font-size: 12px; font-weight: 500; color: var(--ink); }
+.imports .faint { color: var(--faint); }
+@media (max-width: 760px) {
+  .import aside { margin-top: 32px; }
+  .drop-zone { flex-wrap: wrap; }
+  .drop-zone > div { flex-basis: 60%; }
 }

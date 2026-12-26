@@ -1,4 +1,5 @@
 export * from "./account.ts"
+export * from "./as-the-bank-has.ts"
 export * from "./category.ts"
 export * from "./entry.ts"
 export * from "./ledger.ts"

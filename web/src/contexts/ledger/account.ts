@@ -68,7 +68,7 @@ export const Account = Schema.Struct({
 export type Account = typeof Account.Type
 
 const cashKinds: ReadonlySet<AccountKind> = new Set(["chequing", "savings", "cash"])
-const debtKinds: ReadonlySet<AccountKind> = new Set(["creditCard", "mortgage", "loan"])
+export const debtKinds: ReadonlySet<AccountKind> = new Set(["creditCard", "mortgage", "loan"])
 export const isCash = (a: Account): boolean => cashKinds.has(a.kind)
 /** Worth what someone last said it was, and changing between those times. */
 export const isValuedByHand = (a: Account): boolean => a.kind === "investment" || a.kind === "asset"

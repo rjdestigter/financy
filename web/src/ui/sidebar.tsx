@@ -4,11 +4,11 @@ import type { GroupView } from "../application/account-view.ts"
 import { type Arrangement, moved, neighbour, ontoPlaceOf, type Screen, screens, shownScreens, toggled } from "../application/arrangement.ts"
 import type { AccountGroupId } from "../contexts/ledger/index.ts"
 import { type AccountId, Money } from "../shared-kernel/index.ts"
-import { Chevron, Grid, Lines, Month, Repeat } from "./icons.tsx"
+import { Chevron, Grid, Lines, Month, Repeat, Tray } from "./icons.tsx"
 import { whenFocusIsLost } from "./focus.ts"
 import { Place } from "./place.tsx"
 
-const icons: { readonly [K in Screen]: () => ReactNode } = { overview: Grid, cashFlow: Lines, calendar: Month, scheduled: Repeat }
+const icons: { readonly [K in Screen]: () => ReactNode } = { overview: Grid, cashFlow: Lines, calendar: Month, scheduled: Repeat, import: Tray }
 export const screenName = (id: Screen): string => screens.find((s) => s.id === id)!.name
 
 export interface AccountChoices {

@@ -4,7 +4,7 @@ import { Assistance } from "../assistance/index.ts"
 import { Biller } from "../billing/index.ts"
 import { Budget } from "../budgeting/index.ts"
 import { businessCalendar, DaysOff } from "../calendar/index.ts"
-import { Importing } from "../importing/index.ts"
+import { handleImporting, Importing, type ImportingCommand } from "../importing/index.ts"
 import { Investments } from "../investments/index.ts"
 import { handle, Ledger, type LedgerCommand, type LedgerRefusal, RateScenario, settledBy, settledCount } from "../ledger/index.ts"
 import { Mortgage } from "../mortgage/index.ts"
@@ -59,6 +59,7 @@ export type Household = typeof Household.Type
 export type HouseholdCommand =
   | { readonly domain: "ledger"; readonly command: LedgerCommand }
   | { readonly domain: "scheduling"; readonly command: SchedulingCommand }
+  | { readonly domain: "importing"; readonly command: ImportingCommand }
   /** All of them in order, or none. */
   | { readonly domain: "together"; readonly commands: ReadonlyArray<HouseholdCommand> }
 
@@ -114,6 +115,7 @@ export const change = (h: Household, c: HouseholdCommand): Result.Result<Househo
     Match.discriminatorsExhaustive("domain")({
       ledger: ({ command }): Result.Result<Household, HouseholdRefusal> => changeLedger(h, command),
       scheduling: ({ command }) => changeScheduling(h, command),
+      importing: ({ command }) => Result.succeed({ ...h, importing: handleImporting(h.importing, command) }),
       together: ({ commands }) =>
         commands.reduce<Result.Result<Household, HouseholdRefusal>>((so, one) => Result.flatMap(so, (now) => change(now, one)), Result.succeed(h))
     })

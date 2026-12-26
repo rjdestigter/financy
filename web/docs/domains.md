@@ -12,17 +12,18 @@ undone as one, and each part of it belongs to one domain.
 | **Forecast** | What each account will have, day by day | forecast item, late, went through, short day, low point, set aside |
 | **Billing** | How a utility's next bill is worked out | biller, meter, template, received bill |
 | **Budgeting** | What a category is meant to take | plan, placement, pot, budget book |
-| **Importing** | How a bank's file becomes entries | bank link, payee rule, import record |
+| **Importing** | How a bank's file becomes entries | statement, file row, bank link, import key, layout, doubt, placement, fingerprint, payee rule, import record |
 | **Purchases** | What was on a receipt | catalogue item, receipt |
 | **Payroll**, **Retirement**, **Investments** | Their own figures | |
 | **Assistance** | What an AI assistant may do, and has done | may read, may change, activity |
 
-Ledger, Scheduling, Calendar, Mortgage and Forecast have rules so far. The others have their place in the file, and get their rules in
+Ledger, Scheduling, Calendar, Mortgage, Forecast and Importing have rules so far. The others have their place in the file, and get their rules in
 their own phase.
 
 ```mermaid
 flowchart TD
-  Household --> Ledger & Scheduling & Mortgage & Others["Billing, Budgeting, Importing, Purchases, Payroll, Retirement, Investments, Assistance"]
+  Household --> Ledger & Scheduling & Mortgage & Importing & Others["Billing, Budgeting, Purchases, Payroll, Retirement, Investments, Assistance"]
+  Importing --> Ledger
   Mortgage --> Scheduling & Ledger & Calendar
   Forecast --> Mortgage & Scheduling & Ledger & Calendar
   Scheduling --> Calendar
@@ -45,6 +46,9 @@ Every domain may use the shared kernel. A domain uses another only through its `
 - **Carried.** What was dealt with (recorded, skipped, moved) goes along to the new dates when an item's schedule changes.
 - **Group.** Accounts are listed in five groups, by kind. An account is moved within its group; the order is the household's, while the order
   of the groups and screens is a preference of the computer.
+- **File row / entry.** A file row is a line of a bank's file. It becomes an entry only when it's new: its fingerprint (account, day, amount, words, and which
+  one of its like it is) says whether it's here already.
+- **Doubt.** What a file leaves open, such as which way its amounts go. A doubt is asked or refused, never guessed.
 - **Move / transfer.** A move is money that changed accounts. A transfer is a scheduled item that will make one.
 
 ## How a change is made

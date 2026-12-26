@@ -58,7 +58,8 @@ export const toggled = <Id extends string>(a: Arrangement<Id>, id: Id): Arrangem
 
 /** In the usual order. */
 export const screens = [
-  { id: "overview", name: "Overview" }, { id: "cashFlow", name: "Cash flow" }, { id: "calendar", name: "Calendar" }, { id: "scheduled", name: "Scheduled" }
+  { id: "overview", name: "Overview" }, { id: "cashFlow", name: "Cash flow" }, { id: "calendar", name: "Calendar" }, { id: "scheduled", name: "Scheduled" },
+  { id: "import", name: "Import" }
 ] as const
 export type Screen = (typeof screens)[number]["id"]
 export const usualScreens: ReadonlyArray<Screen> = screens.map((s) => s.id)
