@@ -3,7 +3,7 @@ import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import {
   type Account, balanceOn, countsSinceKnown, emptyLedger, handle, type Ledger, type LedgerCommand, postingsOf, rateFor,
-  type RecordedEntry, register, type RowPart
+  type RecordedEntry, register, type RowPart, withOpeningsExplained
 } from "../src/contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Cents, Days, type EntryId, type Moment, Money, type RowId } from "../src/shared-kernel/index.ts"
 
@@ -147,6 +147,18 @@ describe("taking out and refiling", () => {
     const spent = purchase(a.id, -3000, d("2026-10-20")), one = Result.getOrThrow(handle(before, spent))
     const none = Result.getOrThrow(handle(one, { kind: "removeRow", row: register(one)[0]!.row, adjustments: [id<EntryId>()] }))
     for (const day of ["2026-11-01", "2026-11-30", "2026-12-01"]) expect(balanceOn(none, a.id, d(day))).toBe(200_000)
+  })
+  it("a file whose opening still names a balance that a back-dated one replaced keeps that one", () => {
+    const a = account("Chequing", 100_000, d("2026-11-29"))
+    const now = run(
+      open(a), purchase(a.id, -10_000, d("2026-11-03")),
+      { kind: "setKnownBalance", account: a.id, known: { amount: 50_000 as Cents, day: d("2026-11-08"), setAt: at(5) }, adjustment: id<EntryId>(), today: d("2026-11-30") }
+    )
+    const saved: Ledger = { ...now, entries: now.entries.map((e) => (e.kind === "opening" ? { ...e, workedBackFrom: { day: d("2026-11-29") } } : e)) }
+    const read = withOpeningsExplained(saved)
+    expect(read).toEqual({ ...now, entries: now.entries.map((e) => (e.kind === "opening" ? { ...e, workedBackFrom: { day: d("2026-11-08"), setAt: at(5) } } : e)) })
+    const spent = Result.getOrThrow(handle(read, purchase(a.id, -5_000, d("2026-11-20"))))
+    expect(["2026-11-08", "2026-11-19", "2026-11-20"].map((x) => balanceOn(spent, a.id, d(x)))).toEqual([50_000, 50_000, 45_000])
   })
   const taken = (l: Ledger, row: RowId) => handle(l, { kind: "removeRow", row, adjustments: [id<EntryId>(), id<EntryId>()] })
   const onDays = (l: Ledger, a: Account) => Array.from({ length: 60 }, (_, i) => balanceOn(l, a.id, Days.addDays(d("2026-11-01"), i)))
