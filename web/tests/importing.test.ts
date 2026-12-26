@@ -259,6 +259,12 @@ describe("a file and what's scheduled", () => {
         .toEqual(["2026-12-04 -1500 TRANSFER OUT TO LOAN", replaced, true, ["Interest", "Principal", "Property tax"], -150_000, true])
     }
   })
+  it("an item that stands for the mortgage's payment doesn't match in its place", () => {
+    const a = chequing(5000, "2026-11-25"), house = account("Mortgage", -200_000, "2026-11-25", { kind: "mortgage", includeInCash: false })
+    const terms = mortgageOf(house, a, { paymentMatchText: ["loan"] }), standsIn: ScheduledItem = { ...bill("Old mortgage", 42, monthly(3), a), id: terms.paymentRuleID, matchText: ["bakery"] }
+    const { h, record } = bringIn({ ...home([a, house], { ...cheq, items: [standsIn] }), mortgage: terms }, csv(["2026-12-03", "BAKERY", -42]), { on: d("2026-12-05") })
+    expect([record.matched, rowsOf(h, a)[0]!.isMove]).toEqual([0, false])
+  })
 })
 
 describe("filing as it comes in", () => {

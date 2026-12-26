@@ -1,6 +1,6 @@
 import { businessCalendar } from "../contexts/calendar/index.ts"
 import { madeOf, mortgageLines } from "../contexts/forecast/index.ts"
-import { type Household, paidByJobs } from "../contexts/household/index.ts"
+import { type Household, paidByJobs, schedulingFacts } from "../contexts/household/index.ts"
 import { byRules, type FileRow, typedInPairs } from "../contexts/importing/index.ts"
 import {
   type Account, accountPostings, asTheBankHas, type BankFacts, type Category, type CategoryRole, clearsWithin, filedAs, isFiled, isImported, joined, type Ledger, madeUpOf, onItsWay, otherSideOf,
@@ -44,8 +44,9 @@ const under = (category: CategoryId | undefined) => (category === undefined ? {}
 /** What's paid from or into an account on a schedule, with the payments due around some days. */
 const recognisables = (h: Household, account: AccountId, first: Day, last: Day): ReadonlyArray<Recognisable> => {
   const calendar = businessCalendar(h.daysOff), inflation = inflationOf(h), jobs = paidByJobs(h), billers = new Set(h.billing.map((b) => b.item))
-  const pay = sizeOfPay(h, last), { mortgage } = h
-  const items = h.scheduling.items.filter(({ flow, isActive }) => isActive && (flow.kind === "transfer" ? flow.from : flow.account) === account).map((item): Recognisable => ({
+  // The mortgage's payments go by its own terms, whatever an item that stands for them says.
+  const pay = sizeOfPay(h, last), { mortgage } = h, { paidByMortgage } = schedulingFacts(h)
+  const items = h.scheduling.items.filter(({ flow, id, isActive }) => isActive && !paidByMortgage.has(id) && (flow.kind === "transfer" ? flow.from : flow.account) === account).map((item): Recognisable => ({
     key: item.id, matchText: item.matchText,
     // Pay is only taken to be like the last one, and a bill isn't worked out from what came, until those are built.
     isRough: item.isEstimate || item.amountVaries === true || item.amount.kind !== "fixed" || jobs.has(item.id) || billers.has(item.id),
@@ -64,8 +65,8 @@ const recognisables = (h: Household, account: AccountId, first: Day, last: Day):
 
 /** What a scheduled item, the mortgage's payment or an extra one is known by on a statement. */
 const matchTextOf = (h: Household, item: ScheduledItemId | undefined): ReadonlyArray<string> =>
-  item === undefined ? [] : h.scheduling.items.find((i) => i.id === item)?.matchText ??
-    (h.mortgage?.paymentRuleID === item ? h.mortgage.paymentMatchText : h.mortgage?.extras.find((x) => x.id === item)?.matchText) ?? []
+  item === undefined ? [] : (h.mortgage?.paymentRuleID === item ? h.mortgage.paymentMatchText : h.mortgage?.extras.find((x) => x.id === item)?.matchText)
+    ?? h.scheduling.items.find((i) => i.id === item)?.matchText ?? []
 
 // ── All of a statement ──────────────────────────────────────────────────────────────────────────────────────────────
 
