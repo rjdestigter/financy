@@ -88,6 +88,8 @@ export const AccountPosting = Schema.Struct({
   /** When it was typed in, or recorded by the app. */
   recordedAt: opt(Moment),
   receipt: opt(ReceiptId),
+  /** The app wrote it down on its day for what was expected, and nobody has said since what it came to. */
+  isEstimated: opt(Schema.Literal(true)),
   /** Someone wrote its lines, or changed what a receipt gave it, so no receipt takes their place by itself. */
   hasOwnLines: opt(Schema.Literal(true)),
   /** Import couldn't file it. */
