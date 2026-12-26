@@ -355,9 +355,9 @@ describe("a bill paid from an RRSP, which the bank keeps tax from", () => {
   it.each(both)("keeps what left the fund when the bill is what was expected, or comes again, %s", (_, category) => {
     const h = recorded(category), before = partsOf(h)
     expect(paidRow(h).amount).toBe($(-116.67))
-    expect(before.at(-1)).toEqual([undefined, -11.67, "Income tax"])
+    expect(before.at(-1)).toEqual(["Tax withheld", -11.67, "Income tax"])
     const { h: after } = bringIn(h, powerBill(100, 5), "2026-12-16"), again = bringIn(after, powerBill(100, 5), "2026-12-16")
-    expect(partsOf(after).map(([name, amount]) => [name, amount])).toEqual([["Energy", -100], ["GST", -5], [undefined, -11.67]])
+    expect(partsOf(after).map(([name, amount]) => [name, amount])).toEqual([["Energy", -100], ["GST", -5], ["Tax withheld", -11.67]])
     expect(partsOf(after).at(-1)).toEqual(before.at(-1))
     expect(again.says).toBe("bill.json: Power bill of $105.00 dated Nov 20, 2026, replacing the copy with that date.")
     expect([paidRow(again.h).amount, partsOf(again.h)]).toEqual([$(-116.67), partsOf(after)])
@@ -367,15 +367,25 @@ describe("a bill paid from an RRSP, which the bank keeps tax from", () => {
     const { h: after, says } = bringIn(recorded(category), powerBill(171, 9), "2026-12-16")
     expect(says).toContain("$116.67 → $200.00 with the tax kept from it, split into the bill's lines.")
     const under = category === undefined ? undefined : "Utilities"
-    expect(partsOf(after)).toEqual([["Energy", -171, under], ["GST", -9, under], [undefined, -20, "Income tax"]])
+    expect(partsOf(after)).toEqual([["Energy", -171, under], ["GST", -9, under], ["Tax withheld", -20, "Income tax"]])
     expect(balanceOn(after.ledger, paidRow(after).account, d("2026-12-16"))).toBe($(4800))
+  })
+  it.each(both)("keeps its tax under income tax when someone changes the other lines, %s", (_, category) => {
+    const h = bringIn(recorded(category), powerBill(100, 5), "2026-12-16").h, told = openTransaction(h, paidRow(h).row)!
+    expect(told.typed.category).toBe(category)
+    const lines = told.typed.lines!.map((l) => (l.line.name === "Energy" ? { ...l, line: { ...l.line, name: "Heating" } } : l))
+    const edited = then(h, Result.getOrThrow(changeTransaction(h, told, { ...told.typed, lines }, d("2026-12-16"), fresh())).command), under = category === undefined ? undefined : "Utilities"
+    expect(partsOf(edited)).toEqual([["Heating", -100, under], ["GST", -5, under], ["Tax withheld", -11.67, "Income tax"]])
+    const { h: after, says } = bringIn(edited, powerBill(100, 5), "2026-12-17")
+    expect(says).toContain("What you wrote for the Dec 15, 2026 payment from Chq is left as it is.")
+    expect(partsOf(after)).toEqual(partsOf(edited))
   })
   it.each(both)("has nothing kept from it when credits left nothing to pay, and has again when a new copy charges after all, %s", (_, category) => {
     const { h: none } = bringIn(recorded(category), powerBill(100, 5, [["Rebate", -105]]), "2026-12-16")
     expect([paidRow(none).amount, partsOf(none).length]).toEqual([0, 3])
     const { h: after } = bringIn(none, powerBill(100, 5), "2026-12-16"), under = category === undefined ? undefined : "Utilities"
     expect(paidRow(after).amount).toBe($(-116.67))
-    expect(partsOf(after)).toEqual([["Energy", -100, under], ["GST", -5, under], [undefined, -11.67, "Income tax"]])
+    expect(partsOf(after)).toEqual([["Energy", -100, under], ["GST", -5, under], ["Tax withheld", -11.67, "Income tax"]])
   })
 })
 

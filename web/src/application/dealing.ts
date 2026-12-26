@@ -90,7 +90,7 @@ export const choicesFor = (h: Household, item: ForecastItem, today: Day): Choice
 const entryIn = (h: Household, item: ForecastItem, items: ReadonlyArray<ForecastItem>, went: Omit<WentThrough, "held">, { id, now }: Fresh) =>
   entryFor(item, { ...went, held: heldFrom(h.ledger, item, items, went.amount) }, {
     entry: id() as EntryId, left: id() as RowId, arrived: id() as RowId,
-    lines: madeOf(item, h.ledger.categories).map(() => id() as LineId), recordedAt: now
+    lines: madeOf(item, h.ledger.categories).map(() => id() as LineId), kept: id() as LineId, recordedAt: now
   }, { categories: h.ledger.categories, mortgagePayment: h.mortgage?.paymentRuleID })
 
 const recording = (entry: RecordedEntry, fresh: Fresh): HouseholdCommand => ({

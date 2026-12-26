@@ -1,5 +1,5 @@
-import { type CategoryId, type Cents, Money } from "../../shared-kernel/index.ts"
-import type { Settles } from "./entry.ts"
+import { type CategoryId, type Cents, type LineId, Money } from "../../shared-kernel/index.ts"
+import type { RowPart, Settles } from "./entry.ts"
 import type { RegisterRow } from "./register.ts"
 import type { BillSplit } from "./splitting.ts"
 import type { TypedLine } from "./typed-in.ts"
@@ -18,7 +18,14 @@ export interface Charged {
 export interface KeptForTax {
   readonly amount: Cents
   readonly category: CategoryId | undefined
+  /** The line that says so. */
+  readonly line: LineId
 }
+
+const taxLine = "Tax withheld"
+/** The part of a payment that a bank kept for tax: a line of its own, so it stays what it is when someone changes the others. */
+export const partKept = ({ amount, category, line }: KeptForTax): RowPart =>
+  ({ amount: Money.negate(amount), ...(category === undefined ? {} : { category }), line: { id: line, name: taxLine, workedOut: true } })
 
 export interface PaymentOfBill {
   /** The payment known as this bill's. */
@@ -47,10 +54,10 @@ export type AfterBill =
 /** Whether it paid just what the bill charged. Only then were its lines what the money went to. */
 export const paysInFull = (paid: Cents, charged: Cents): boolean => Money.negate(paid) === charged
 
-/** The tax kept from a payment that the app wrote down: its last part, and never a line of its bill. */
+/** The tax kept from a payment that the app wrote down: its last part. */
 const keptFrom = ({ parts }: RegisterRow, tax: KeptForTax | undefined): KeptForTax | undefined => {
   const last = parts.at(-1)
-  return tax && last && parts.length > 1 && !last.line && last.category === tax.category ? { ...tax, amount: Money.negate(last.amount) } : undefined
+  return tax && last?.line && parts.length > 1 && last.line.name === taxLine ? { amount: Money.negate(last.amount), category: last.category, line: last.line.id } : undefined
 }
 
 /** Whether what was paid has these lines already, whatever their ids. */

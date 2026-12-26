@@ -4,7 +4,7 @@ import { change, type Household, type HouseholdCommand, type HouseholdRefusal, s
 import { taxKept } from "../../contexts/forecast/index.ts"
 import { afterBill, type BillSplit, findAccount, isImported, paysInFull, register, type RegisterRow } from "../../contexts/ledger/index.ts"
 import { dueOn, recognisedFrom, recognisedThrough, type ScheduledItem } from "../../contexts/scheduling/index.ts"
-import { type Day, Days, type EntryId, Money, type ScheduledItemId } from "../../shared-kernel/index.ts"
+import { type Day, Days, type EntryId, type LineId, Money, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { Dealt, Fresh } from "../dealing.ts"
 import { asLines, chargedOn, paymentOfBill } from "./expected-bills.ts"
 import { whatItSettles } from "../statement-entries.ts"
@@ -49,7 +49,7 @@ const paidAlready = (h: Household, item: ScheduledItem, nominal: Day, fresh: Fre
   const lines = asLines(bill.charges, fresh.id), money = Money.formatMoney
   // Paid from an account like an RRSP, more left it than the bill: the bank keeps tax from it.
   const keeps = known && taxKept(h.ledger, { account: known.account }, bill.amount)
-  const tax = keeps === undefined ? undefined : { amount: keeps, category: h.ledger.categories.find((c) => c.role === "incomeTax")?.id }
+  const tax = keeps === undefined ? undefined : { amount: keeps, line: fresh.id() as LineId, category: h.ledger.categories.find((c) => c.role === "incomeTax")?.id }
   const after = afterBill({ amount: bill.amount, lines, tax }, { known, isEstimate, found }, { settles: { item: item.id, nominal }, category: item.category })
   if (!after || after.kind === "same") return undefined
   const { row } = after, paid = money(Money.negate(row.amount)), which = `the ${Days.mediumDate(row.day)} payment from ${findAccount(h.ledger, row.account)?.name ?? "the account"}`
