@@ -46,7 +46,6 @@ test("from two downloads to the next six weeks, and then to what's left to do", 
   await expect(next).toHaveCount(0)
   await press(page, "Undo")
   await expect(next).toBeVisible()
-  await page.keyboard.press("Control+i").catch(() => undefined)
   await expect(page.locator(".saving")).toHaveCount(0)
   await page.reload()
   await expect(heading(page)).toHaveText("Overview")

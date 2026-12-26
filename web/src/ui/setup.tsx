@@ -120,6 +120,8 @@ export const Setup = ({ problem, session }: { readonly session: Session; readonl
     }
   }), [draft, fresh, ids, today])
   const found = useMemo(() => foundItems(household, looked), [household, looked])
+  /** As it will be opened: with what they kept scheduled. */
+  const ready = useMemo(() => (step === "forecast" ? finish(household, found, { fresh, today }) : undefined), [step, household, found, fresh, today])
   const unseen = found.filter((f) => !f.isSeen).length
 
   const go = (to: Step) => {
@@ -157,7 +159,7 @@ export const Setup = ({ problem, session }: { readonly session: Session; readonl
             : step === "accounts" ? <SetupAccounts draft={draft} built={{ accounts, files, household }} onChange={setDraft} onFiles={(some) => void add(some)} />
             : step === "regular"
             ? <SetupRegular found={found} household={household} hasFiles={accounts.some((a) => a.transactions > 0)} onTurn={(one, isOn) => setLooked(lookedAt(looked, turned(found, one, isOn)))} />
-            : <SetupForecast household={household} accounts={accounts} draft={draft} unseen={unseen} onChange={setDraft} today={today} onProvince={(province: Province) => setDraft({ ...draft, province })} />}
+            : ready && <SetupForecast household={ready} accounts={accounts} draft={draft} unseen={unseen} onChange={setDraft} today={today} onProvince={(province: Province) => setDraft({ ...draft, province })} />}
         </div>
         {step !== "welcome" && (
           <footer className="setup-footer">
@@ -165,7 +167,7 @@ export const Setup = ({ problem, session }: { readonly session: Session; readonl
             {step === "accounts" ? <Button className={accounts.length === 0 ? "button" : "button prominent"} onPress={() => go("regular")}>{accounts.length === 0 ? "Skip for now" : "Continue"}</Button>
               : step === "regular" ? <Button className="button prominent" onPress={() => go("forecast")}>Show my forecast</Button>
               : unseen > 0 ? <Button className="button prominent" onPress={() => go("regular")}>Check what repeats</Button>
-              : <Button className="button prominent" onPress={() => session.send({ type: "adopt", household: finish(household, found, { fresh, today }) })}>Open Financy</Button>}
+              : <Button className="button prominent" onPress={() => ready && session.send({ type: "adopt", household: ready })}>Open Financy</Button>}
           </footer>
         )}
       </main>

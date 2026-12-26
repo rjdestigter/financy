@@ -16,6 +16,6 @@ export const DropZone = ({ detail, isLarge = false, onFiles, title }: {
   readonly title: string; readonly detail: string; readonly isLarge?: boolean; readonly onFiles: (files: ReadonlyArray<File>) => void
 }) => (
   <FileTrigger allowsMultiple onSelect={(files) => files && onFiles([...files])}>
-    <Button className={`drop-zone${isLarge ? " large" : ""}`}><Tray /><strong>{title}</strong><span>{detail}</span></Button>
+    <Button className={`setup-drop${isLarge ? " large" : ""}`}><Tray /><strong>{title}</strong><span>{detail}</span></Button>
   </FileTrigger>
 )
