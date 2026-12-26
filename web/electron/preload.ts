@@ -11,7 +11,7 @@ const desktop: Desktop = {
   },
   downloads: {
     list: () => ipcRenderer.invoke("downloads:list"),
-    read: (name) => ipcRenderer.invoke("downloads:read", name)
+    read: (seen) => ipcRenderer.invoke("downloads:read", seen)
   },
   wealthsimple: {
     signedIn: () => ipcRenderer.invoke("wealthsimple:signedIn"),
