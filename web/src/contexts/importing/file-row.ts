@@ -1,5 +1,5 @@
 import { Result, Schema } from "effect"
-import type { AccountId, Cents, Day } from "../../shared-kernel/index.ts"
+import type { AccountId, CategoryId, Cents, Day } from "../../shared-kernel/index.ts"
 
 /** One transaction as a bank's file has it, before it's in an account here. Money in is above zero. */
 export interface FileRow {
@@ -20,6 +20,8 @@ export interface FileRow {
   readonly externalId?: string
   /** A statement of a quiet month: a closing balance and no transaction. */
   readonly isBalanceOnly?: true
+  /** What it is by itself, whatever it's called. What the household says of it goes before this. */
+  readonly filedAs?: { readonly kind: "move" } | { readonly kind: "category"; readonly category: CategoryId }
 }
 
 /** What a file's columns leave open. */

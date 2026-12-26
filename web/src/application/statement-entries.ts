@@ -128,8 +128,11 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
     const isExtra = settles !== undefined && mortgage?.extras.some((x) => x.id === settles.item), isRegular = settles !== undefined && settles.item === mortgage?.paymentRuleID
     // The statement's copy of something filed stays filed that way, whatever a rule says.
     const keeps = stood !== undefined && isFiled(stood)
-    const isMove = keeps ? stood.isMove : isDebtOfHome || (filedBy?.isTransfer ?? false) || item?.flow.kind === "transfer" || isExtra || isRegular
-    const category = filedBy?.categoryID ?? item?.category ?? (isExtra ? categoryIn(categories, "extraMortgage") : isRegular ? categoryIn(categories, "mortgage") : undefined)
+    const isPlannedMove = item?.flow.kind === "transfer" || isExtra || isRegular, planned = item?.category ?? (isExtra ? categoryIn(categories, "extraMortgage") : isRegular ? categoryIn(categories, "mortgage") : undefined)
+    // What it is by itself counts when neither a rule nor the schedule says.
+    const byItself = filedBy || isPlannedMove || planned !== undefined ? undefined : row.filedAs
+    const isMove = keeps ? stood.isMove : isDebtOfHome || (filedBy?.isTransfer ?? false) || isPlannedMove || byItself?.kind === "move"
+    const category = filedBy?.categoryID ?? planned ?? (byItself?.kind === "category" ? byItself.category : undefined)
     const bank: BankFacts = { fingerprint, description, ...(balance === undefined ? {} : { balance }) }
 
     const stands = ((): { readonly entry: RecordedEntry; readonly row: RowId } => {

@@ -62,6 +62,8 @@ export const WealthsimpleLink = Schema.Struct({
   throughPayroll: Schema.Array(Schema.String),
   tax: Schema.Array(TaxFigures),
   email: opt(Schema.String),
+  /** Marks which sign-in, kept by the computer it was made on, is this household's. It opens nothing by itself. */
+  signIn: opt(Schema.String),
   /** Activity from this day on is brought in. */
   importFrom: opt(Day),
   lastSync: opt(Moment),
