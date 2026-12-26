@@ -75,6 +75,31 @@ export const whatItSettles = (h: Household, r: RegisterRow): Settles | undefined
   return recognise({ day: r.day, amount: r.amount, words: `${r.payee} ${r.memo}` }, recognisables(h, r.account, r.day, r.day), (key, p) => p.turn <= paid(key, p.nominal))
 }
 
+/** One that pays a bill to the cent was for what that charged, and a deposit that's what a pay statement left is made of its lines. Unless someone said what it was for. */
+const itemised = (h: Household, entry: RecordedEntry, row: RowId, settles: Settles, id: Fresh["id"]): RecordedEntry => {
+  const own = registerRows(entry).find((r) => r.row === row)!, { item, nominal } = settles, bill = statedOn(h, settles, own) ?? (nominal === undefined ? undefined : chargedOn(h, item, nominal))
+  return !bill || own.isMove || !paysInFull(own.amount, bill.amount) || own.parts.some((p) => p.line) || own.posting.hasOwnLines ? entry
+    : billedAs(entry, own.posting, { category: h.scheduling.items.find((i) => i.id === item)?.category, lines: asLines(bill.charges, id) })
+}
+
+/**
+ * What someone typed in, as the scheduled payment it turns out to be, which then isn't expected any more. Only one of its own kind: a transfer
+ * goes to the account the schedule says. It's filed like the scheduled one when nobody said where it goes.
+ */
+export const asScheduled = (h: Household, entry: RecordedEntry, { id }: Fresh): RecordedEntry => {
+  const rows = registerRows(entry), r = rows[0]!, to = rows[1]?.account
+  const flows = new Map(h.scheduling.items.map((i) => [i.id, i.flow])), isAlike = ({ key }: Recognisable): boolean => {
+    const flow = flows.get(key)
+    return flow !== undefined && (flow.kind === "transfer" ? entry.isMove && flow.to === to : !entry.isMove)
+  }
+  const done = register(h.ledger).flatMap((x) => x.posting.settles ?? []), times = (key: ScheduledItemId, nominal: Day) => done.filter((s) => s.item === key && s.nominal === nominal).length
+  const settles = betweenPaydays(h, r) ?? recognise({ day: r.day, amount: r.amount, words: `${r.payee} ${r.memo}` }, recognisables(h, r.account, r.day, r.day).filter(isAlike), (key, p) => p.turn <= times(key, p.nominal))
+  if (!settles) return entry
+  const category = h.scheduling.items.find((i) => i.id === settles.item)?.category
+  const filed = entry.isMove || r.category !== undefined || r.parts.some((p) => p.category !== undefined) || category === undefined ? entry : refiled(entry, r.row, { category, isMove: false })
+  return itemised(h, { ...filed, postings: filed.postings.map((p) => (p.to === "account" && p.row === r.row ? { ...p, settles } : p)) }, r.row, settles, id)
+}
+
 /** What a scheduled item, the mortgage's payment or an extra one is known by on a statement. */
 const matchTextOf = (h: Household, item: ScheduledItemId | undefined): ReadonlyArray<string> =>
   item === undefined ? [] : (h.mortgage?.paymentRuleID === item ? h.mortgage.paymentMatchText : h.mortgage?.extras.find((x) => x.id === item)?.matchText)
@@ -155,10 +180,7 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
         }
       }
     })()
-    // One that pays a bill to the cent was for what that charged, and a deposit that's what a pay statement left is made of its lines. Unless someone said what it was for.
-    const bill = settles === undefined ? undefined : statedOn(h, settles, { account: account.id, amount: row.amount, day: row.day }) ?? (settles.nominal === undefined ? undefined : chargedOn(h, settles.item, settles.nominal)), own = registerRows(stands.entry).find((r) => r.row === stands.row)!
-    const base = !bill || own.isMove || !paysInFull(row.amount, bill.amount) || own.parts.some((p) => p.line) || own.posting.hasOwnLines ? stands
-      : { ...stands, entry: billedAs(stands.entry, own.posting, { category: item?.category, lines: asLines(bill.charges, id) }) }
+    const base = settles === undefined ? stands : { ...stands, entry: itemised(h, stands.entry, stands.row, settles, id) }
     const needsReview = !isFiled(registerRows(base.entry).find((r) => r.row === base.row)!)
     // What a rule filed waits for a look, unless a person had filed it or it was settled when it was scheduled.
     const awaitingReview = !needsReview && filedBy !== undefined && settles === undefined && !isDebtOfHome && !keeps
