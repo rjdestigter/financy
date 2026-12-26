@@ -141,9 +141,9 @@ export const reviewRows = (h: Household, rows: ReadonlySet<RowId>, choice: Revie
   return Result.succeed({ command: all, says: `Filed ${what} as ${categoryName(h, choice.category) ?? "that category"}.${says}${passedOver}` })
 }
 
-/** Everything a rule filed is right. */
+/** What a rule filed is right, as far as it's shown: the ones that come up next haven't been looked at. */
 export const keepFiledByRules = (h: Household, fresh: Fresh): Doing =>
-  reviewRows(h, new Set(toReview(h.ledger).filter(isFiledByRule).map((r) => r.row)), { kind: "leaveAsIs" }, fresh, { learns: false })
+  reviewRows(h, new Set(reviewList(h).shown.filter(isFiledByRule).map((r) => r.row)), { kind: "leaveAsIs" }, fresh, { learns: false })
 
 const count = (n: number): string => `${n} transaction${n === 1 ? "" : "s"}`
 
