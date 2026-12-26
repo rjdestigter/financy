@@ -54,6 +54,7 @@ describe("the list", () => {
     const beside = { ...h, scheduling: { items: [...h.scheduling.items, standsIn] } }, also = scheduledList(beside, today)
     expect([list.hasMortgage, also.outEachMonth, isOfMortgage(beside, standsIn)]).toEqual([true, list.outEachMonth, true])
     expect(also.groups.flatMap((g) => g.rows).find((r) => r.item === standsIn)!.amount).toBe(-pays)
+    expect(says(deleteScheduled(beside, [h.scheduling.items[0]!.id, standsIn.id]))).toBe("No: “Mortgage” stands for a payment of your mortgage, so it stays for as long as the mortgage does.")
     const paidOff = (taxPortion: number) => scheduledList({ ...h, mortgage: { ...terms, balance: $(0), payments: terms.payments.map((p) => ({ ...p, taxPortion: $(taxPortion) })) } }, today)
     expect([paidOff(0).hasMortgage, paidOff(200).hasMortgage, paidOff(200).outEachMonth > paidOff(0).outEachMonth]).toEqual([false, true, true])
     expect(paidOff(0).outEachMonth).toBeLessThan(list.outEachMonth)
