@@ -86,7 +86,7 @@ const depositAlready = (h: Household, job: Job, s: PayStatement, { id }: Fresh):
   const nominal = occurrences(item.schedule, Days.addDays(s.payDate, -2 * nearDays), Days.addDays(s.payDate, 2 * nearDays), businessCalendar(h.daysOff))
     .filter((o) => paydayStatement(job, o.actual) === s).toSorted((a, b) => Math.abs(a.actual - s.payDate) - Math.abs(b.actual - s.payDate))[0]?.nominal
   const known = near.find((r) => isWhole(r) && r.posting.settles?.nominal !== undefined) ?? near.find((r) => nominal !== undefined && r.posting.settles?.nominal === nominal)
-  const by = known?.posting.settles?.nominal, isEstimate = known !== undefined && !isImported(known.posting) && by !== undefined && item.recordedByApp?.includes(by) === true
+  const by = known?.posting.settles?.nominal, isEstimate = known !== undefined && !isImported(known.posting) && by !== undefined && known.posting.isEstimated === true
   return afterBill(charged, { known, isEstimate, found: near.find((r) => isWhole(r) && !r.posting.settles && (!known || isImported(r.posting))) }, {
     settles: { item: item.id, ...(nominal === undefined ? {} : { nominal }) }, category
   })

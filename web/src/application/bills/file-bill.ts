@@ -41,7 +41,7 @@ const paidAlready = (h: Household, item: ScheduledItem, nominal: Day, fresh: Fre
   const bill = chargedOn(h, item.id, nominal)
   if (!bill) return undefined
   const known = register(h.ledger).find((r) => !r.isMove && r.posting.settles?.item === item.id && r.posting.settles.nominal === nominal)
-  const isEstimate = known !== undefined && !isImported(known.posting) && item.recordedByApp?.includes(nominal) === true
+  const isEstimate = known !== undefined && !isImported(known.posting) && known.posting.isEstimated === true
   // What the bank has is looked for as if the estimate had never been written down.
   const found = known === undefined ? unmatched(h, item, nominal)
     : isEstimate ? unmatched({ ...h, ledger: { ...h.ledger, entries: h.ledger.entries.filter((e) => e.id !== known.entry) } }, item, nominal) : undefined
@@ -56,7 +56,7 @@ const paidAlready = (h: Household, item: ScheduledItem, nominal: Day, fresh: Fre
       case "split": return known ? `Also split ${which} ${into}.` : `Also matched ${which} to this bill and split it ${into}.`
       case "matched": return `Also matched ${which} to this bill. It was ${other}`
       case "corrected": return `Also corrected ${which}, which was recorded from the estimate: ${paid} → ${money(bill.amount)}, split into the bill's lines.`
-      case "replaced": return `Also matched ${which} to this bill and split it ${into}. It takes the place of the ${money(Money.negate(after.estimate.amount))} recorded from the estimate.`
+      case "replaced": return `Also matched ${which} to this bill${after.split.lines ? ` and split it ${into}` : `. It was ${other.replace(/\.$/, "")}`}. It takes the place of the ${money(Money.negate(after.estimate.amount))} recorded from the estimate.`
     }
   })()
   return { split: after.kind === "other" ? undefined : after.split, says }

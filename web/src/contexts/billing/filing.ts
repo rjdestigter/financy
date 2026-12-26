@@ -15,22 +15,36 @@ export interface Named {
 
 const quoted = (name: string): string => `“${name}”`
 
-/** The one a bill is from: called the same, or else the only one with bills whose name has the bill's in it, or the other way round. */
-const billerCalled = (called: string, among: ReadonlyArray<Named>): Named | undefined => {
+/**
+ * The one a bill is from: called the same, or else the only one with bills whose name has the bill's in it, or the other way round.
+ * All of them when several are called the same.
+ */
+const billersCalled = (called: string, among: ReadonlyArray<Named>): ReadonlyArray<Named> => {
   const key = nameKey(called)
-  if (key === "") return undefined
-  const same = among.find((n) => nameKey(n.name) === key)
-  if (same) return same
+  if (key === "") return []
+  const same = among.filter((n) => nameKey(n.name) === key), withBills = same.filter((n) => hasTemplate(n.biller))
+  if (same.length > 0) return withBills.length > 0 ? withBills : same.slice(0, 1)
   const near = among.filter((n) => hasTemplate(n.biller) && nameKey(n.name) !== "" && (nameKey(n.name).includes(key) || key.includes(nameKey(n.name))))
-  return near.length === 1 ? near[0] : undefined
+  return near.length === 1 ? near : []
 }
 
 type Reading = NonNullable<BillFile["readings"]>[number]
 /** By its name or its unit. It can be left out when there's one. */
-const meterFor = ({ meter }: Reading, { meters }: BillTemplate): Meter | undefined => {
-  if (!meter) return meters.length === 1 ? meters[0] : undefined
-  const key = nameKey(meter)
-  return meters.find((m) => nameKey(m.name) === key || nameKey(m.unit) === key)
+const metersFor = ({ meter }: Reading, { meters }: BillTemplate): ReadonlyArray<Meter> => {
+  if (!meter) return meters.length === 1 ? meters : []
+  const key = nameKey(meter), called = meters.filter((m) => nameKey(m.name) === key)
+  return called.length > 0 ? called : meters.filter((m) => nameKey(m.unit) === key)
+}
+
+/** The meter a reading is of, or why it can't be told. A use in another unit would spoil the prices worked out from it. */
+const meterRead = (r: Reading, of: string, template: BillTemplate): Result.Result<{ readonly meterID: PartId; readonly amount: number }, string> => {
+  const [meter, another] = metersFor(r, template), names = (meters: ReadonlyArray<Meter>) => meters.map((m) => m.name).join(", ") || "none"
+  if (!meter) return Result.fail(`${of} has no meter called ${quoted(r.meter ?? "")} (it has ${names(template.meters)}).`)
+  if (another) return Result.fail(`${of} has more than one meter that ${quoted(r.meter ?? "")} could be (${names(metersFor(r, template))}). Say which by its name.`)
+  if (r.unit !== undefined && nameKey(r.unit) !== "" && nameKey(meter.unit) !== "" && nameKey(r.unit) !== nameKey(meter.unit)) {
+    return Result.fail(`${of}'s ${meter.name} is in ${meter.unit}, and the bill's reading is in ${r.unit}. Give it in ${meter.unit}.`)
+  }
+  return Result.succeed({ meterID: meter.id, amount: r.amount })
 }
 
 /** By what it says it is, then by its own name. Undefined when two are called that. */
@@ -74,18 +88,16 @@ export interface FiledBill {
 
 /** The bill a file is, or why it can't be filed. */
 export const billFrom = (file: BillFile, among: ReadonlyArray<Named>, newId: () => string): Result.Result<FiledBill, BillRefusal> => {
-  const of = billerCalled(file.biller, among)
+  const [of, another] = billersCalled(file.biller, among)
   if (!of) {
     const billers = among.filter((n) => hasTemplate(n.biller)).map((n) => n.name)
     return refuseBill(`No scheduled item is called ${quoted(file.biller)}.${billers.length === 0 ? "" : ` Items with a bill template: ${billers.join(", ")}.`}`)
   }
+  if (another) return refuseBill(`More than one scheduled item with a bill template is called ${quoted(file.biller)}. Give them different names first.`)
   if (!hasTemplate(of.biller)) return refuseBill(`${of.name} has no bill template yet; set one up on the Bills screen first.`)
   const { template } = of.biller, had = of.biller.received?.find((b) => b.date === file.date)
-  const read = (file.readings ?? []).map((r) => ({ r, meter: meterFor(r, template) })), unread = read.filter((x) => !x.meter)
-  if (unread.length > 0) {
-    const meters = template.meters.map((m) => m.name).join(", ")
-    return refuseBill(unread.map(({ r }) => `${of.name} has no meter called ${quoted(r.meter ?? "")} (it has ${meters || "none"}).`).join(" "))
-  }
+  const read = (file.readings ?? []).map((r) => meterRead(r, of.name, template)), unread = read.filter(Result.isFailure)
+  if (unread.length > 0) return refuseBill(unread.map((r) => r.failure).join(" "))
   const matched = file.lines.map((l) => ({ l, to: templateLineFor(l, template) }))
   const lines = matched.map(({ l, to }): BillLine => {
     const unit = l.unit ?? (l.quantity === undefined ? undefined : template.meters.find((m) => m.id === to?.meterID)?.unit)
@@ -94,7 +106,7 @@ export const billFrom = (file: BillFile, among: ReadonlyArray<Named>, newId: () 
       ...(l.quantity === undefined ? {} : { quantity: l.quantity }), ...(unit === undefined ? {} : { unit }), ...(to ? { billLineID: to.id } : {})
     }
   })
-  const readings = read.map(({ meter, r }) => ({ meterID: meter!.id, amount: r.amount }))
+  const readings = read.filter(Result.isSuccess).map((r) => r.success)
   const byLines = template.meters.flatMap((m) => {
     const used = readings.some((r) => r.meterID === m.id) ? undefined : usedByLines(m, lines, template)
     return used === undefined ? [] : [{ meterID: m.id, amount: used }]

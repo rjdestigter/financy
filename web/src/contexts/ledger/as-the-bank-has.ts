@@ -34,7 +34,7 @@ export const refiled = (entry: RecordedEntry, row: RowId, { category, isMove }: 
 
 /** The entry with what the bank says of one of its rows. The other side of a move keeps its own day and words. */
 export const asTheBankHas = (entry: RecordedEntry, posting: AccountPosting, { day, memo, payee }: { readonly day: Day; readonly payee: string; readonly memo: string }, said: Partial<AccountPosting>): RecordedEntry => {
-  const isAlone = accountPostings(entry).length === 1, { day: _, memo: __, payee: ___, ...rest } = posting
+  const isAlone = accountPostings(entry).length === 1, { day: _, isEstimated: ____, memo: __, payee: ___, ...rest } = posting
   const own = isAlone ? {} : { ...(day === entry.day ? {} : { day }), ...(payee === entry.payee ? {} : { payee }), ...(memo === entry.memo ? {} : { memo }) }
   const mine: AccountPosting = { ...rest, ...own, ...said }
   return { ...entry, ...(isAlone ? { day, memo, payee } : {}), postings: entry.postings.map((p) => (p === posting ? mine : p)) }
