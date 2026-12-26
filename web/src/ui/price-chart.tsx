@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { isReturn, type Purchase, unitPrice } from "../contexts/purchases/index.ts"
+import type { Price, Purchase } from "../contexts/purchases/index.ts"
 import { type Day, Days, Money } from "../shared-kernel/index.ts"
 import { useWidth } from "./use-width.ts"
 
@@ -20,17 +20,14 @@ const named = (days: ReadonlyArray<Day>, x: (d: Day) => number): ReadonlyArray<D
     ((so.length === 0 || x(d) - x(so.at(-1)!) >= 56) && x(last) - x(d) >= 56 ? [...so, d] : so), []), last]
 }
 
-interface Its { readonly bought: ReadonlyArray<Purchase>; readonly name: string; readonly say: (p: Purchase) => string }
+interface Its { readonly prices: ReadonlyArray<Price>; readonly name: string; readonly say: (p: Purchase) => string }
 
 /** Nothing until there are two prices to compare. */
-export const PriceChart = ({ bought, ...rest }: Its) => {
-  const points = bought.filter((p) => !isReturn(p))
-  return points.length < 2 ? null : <Plot bought={points} {...rest} />
-}
+export const PriceChart = (its: Its) => (its.prices.length < 2 ? null : <Plot {...its} />)
 
-const Plot = ({ bought: points, name, say }: Its) => {
-  const [box, width] = useWidth(), [over, setOver] = useState<Purchase>(), first = points[0]!, last = points.at(-1)!
-  const { from, to } = rangeOf(points.map(unitPrice)), inner = Math.max(1, width - left - right), span = last.day - first.day
+const Plot = ({ name, prices, say }: Its) => {
+  const [box, width] = useWidth(), [over, setOver] = useState<Purchase>(), points = prices.map((p) => p.purchase), first = points[0]!, last = points.at(-1)!
+  const { from, to } = rangeOf(prices.map((p) => p.each)), inner = Math.max(1, width - left - right), span = last.day - first.day
   const x = (d: Day) => left + (span === 0 ? inner / 2 : ((d - first.day) / span) * inner)
   const y = (price: number) => top + (1 - (price - from) / (to - from)) * (height - top - bottom)
   const lines = [from + (to - from) * 0.1, (from + to) / 2, to - (to - from) * 0.1]
@@ -52,8 +49,8 @@ const Plot = ({ bought: points, name, say }: Its) => {
             <text key={d} x={x(d)} y={height - 4} className="axis" textAnchor={x(d) < 24 ? "start" : "middle"}>{Days.monthDay(d)}</text>
           ))}
           {/* A price holds until the next one. */}
-          <path className="line" stroke="var(--acc)" d={points.map((p, i) => (i === 0 ? `M${x(p.day)},${y(unitPrice(p))}` : `H${x(p.day)}V${y(unitPrice(p))}`)).join("")} />
-          {points.map((p) => <circle key={p.line} cx={x(p.day)} cy={y(unitPrice(p))} r={over?.line === p.line ? 5 : points.length > 40 ? 2.5 : 3.5} fill="var(--acc)" stroke="var(--bg)" strokeWidth={points.length > 40 ? 0.5 : 1.5} />)}
+          <path className="line" stroke="var(--acc)" d={prices.map(({ each, purchase: p }, i) => (i === 0 ? `M${x(p.day)},${y(each)}` : `H${x(p.day)}V${y(each)}`)).join("")} />
+          {prices.map(({ each, purchase: p }) => <circle key={p.line} cx={x(p.day)} cy={y(each)} r={over?.line === p.line ? 5 : points.length > 40 ? 2.5 : 3.5} fill="var(--acc)" stroke="var(--bg)" strokeWidth={points.length > 40 ? 0.5 : 1.5} />)}
         </svg>
       )}
       {over && (
