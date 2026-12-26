@@ -1,0 +1,103 @@
+import { type AccountId, type CategoryId, type Cents, type Day, type EntryId, Money, type RowId, type ScheduledItemId } from "../../shared-kernel/index.ts"
+import type { Ledger } from "./ledger.ts"
+import { accountPostings, type AccountPosting, type Line, type Posting, type RecordedEntry } from "./entry.ts"
+
+/** Where part of a row's money went, signed like the row. */
+export interface RowPart {
+  readonly amount: Cents
+  readonly category: CategoryId | undefined
+  readonly line: Line | undefined
+}
+
+/** A row of an account's register: one account's side of an entry, read the way its statement shows it. */
+export interface RegisterRow {
+  readonly row: RowId
+  readonly entry: EntryId
+  readonly account: AccountId
+  readonly day: Day
+  readonly payee: string
+  readonly memo: string
+  readonly amount: Cents
+  readonly isMove: boolean
+  /** What the whole payment is filed under. */
+  readonly category: CategoryId | undefined
+  readonly parts: ReadonlyArray<RowPart>
+  readonly posting: AccountPosting
+}
+
+const categoryOf = (p: Posting): CategoryId | undefined =>
+  p.to === "category" || p.to === "transit" ? p.category : undefined
+
+export const registerRows = (e: RecordedEntry): ReadonlyArray<RegisterRow> => {
+  const own = accountPostings(e)
+  const others = e.postings.filter((p) => p.to !== "account")
+  return own.map((posting) => {
+    // With both sides known, each row is one part: the whole of it.
+    const parts: ReadonlyArray<RowPart> = others.length === 0
+      ? [{ amount: posting.amount, category: posting.filedUnder, line: undefined }]
+      : others.map((p) => ({
+        amount: Money.negate(p.amount),
+        category: categoryOf(p),
+        line: "line" in p ? p.line : undefined
+      }))
+    return {
+      row: posting.row,
+      entry: e.id,
+      account: posting.account,
+      day: posting.day ?? e.day,
+      payee: posting.payee ?? e.payee,
+      memo: posting.memo ?? e.memo,
+      amount: posting.amount,
+      isMove: e.isMove,
+      category: posting.filedUnder ?? parts.find((p) => p.line === undefined)?.category,
+      parts,
+      posting
+    }
+  })
+}
+
+/** Every row in the ledger, in the order recorded. */
+export const register = (ledger: Ledger): ReadonlyArray<RegisterRow> =>
+  ledger.entries.flatMap((e) => (e.kind === "recorded" ? registerRows(e) : []))
+
+/** One thing that changed an account's balance, and the balance after it. */
+export type StatementLine =
+  & { readonly day: Day; readonly amount: Cents; readonly balance: Cents }
+  & (
+    | { readonly kind: "row"; readonly row: RegisterRow }
+    /** What was there before the ledger began. */
+    | { readonly kind: "opening"; readonly id: EntryId }
+    /** What made up a difference with a balance set by hand. */
+    | { readonly kind: "adjustment"; readonly id: EntryId }
+  )
+
+type WithoutBalance<T> = T extends unknown ? Omit<T, "balance"> : never
+
+/** An account's lines, oldest first, each with the balance after it. The opening is the first. */
+export const statement = (ledger: Ledger, account: AccountId): ReadonlyArray<StatementLine> => {
+  const lines = ledger.entries.flatMap((e): ReadonlyArray<WithoutBalance<StatementLine>> =>
+    e.kind === "recorded"
+      ? registerRows(e).filter((r) => r.account === account).map((row) => ({ kind: "row", row, day: row.day, amount: row.amount }))
+      : e.account === account
+      ? [{ kind: e.kind, id: e.id, day: e.day, amount: e.amount }]
+      : []
+  )
+  const place = { opening: 0, row: 1, adjustment: 2 } as const
+  let balance = Money.zero
+  return lines
+    .toSorted((a, b) => a.day - b.day || place[a.kind] - place[b.kind])
+    .map((l): StatementLine => ({ ...l, balance: (balance = Money.add(balance, l.amount)) }))
+}
+
+/** How many rows stand for each payment of a scheduled item: `settledCount(item, nominal)`. */
+export const settledCount = (ledger: Ledger) => {
+  const counts = new Map<string, number>()
+  for (const r of register(ledger)) {
+    const s = r.posting.settles
+    if (s?.nominal === undefined) continue
+    // A move between two accounts settles its payment once, on the side that leaves.
+    if (r.isMove && r.amount > 0) continue
+    counts.set(`${s.item}|${s.nominal}`, (counts.get(`${s.item}|${s.nominal}`) ?? 0) + 1)
+  }
+  return (item: ScheduledItemId, nominal: Day): number => counts.get(`${item}|${nominal}`) ?? 0
+}

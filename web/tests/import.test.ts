@@ -1,0 +1,110 @@
+import { Result, Schema } from "effect"
+import { describe, expect, it } from "vitest"
+import { balancesOn, countsSinceKnown, isBalanced, postingsOf } from "../src/contexts/ledger/index.ts"
+import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
+import { write } from "../src/infrastructure/household-file/json.ts"
+import { File5 } from "../src/infrastructure/version-5/index.ts"
+import { type AccountId, Days } from "../src/shared-kernel/index.ts"
+import { asVersion5 } from "./support/as-version-5.ts"
+import { demo, demoText, everyShapeText, golden, goldenText } from "./support/fixtures.ts"
+
+const file = Schema.decodeUnknownSync(File5)(JSON.parse(demoText))
+const household = demo()
+
+describe("bringing over a version 5 file", () => {
+  it("every account has the same balance on every day from its known one", () => {
+    const first = Math.min(...file.accounts.map((a) => a.balanceDate)) as Days.Day
+    const last = Math.max(...file.transactions.map((t) => t.date)) + 2
+    for (let day = first; day <= last; day = Days.addDays(day, 1)) {
+      const ours = balancesOn(household.ledger, day)
+      for (const a of file.accounts) {
+        if (day < a.balanceDate) continue
+        const known = { amount: a.balance, day: a.balanceDate, ...(a.balanceSetAt === undefined ? {} : { setAt: a.balanceSetAt }) }
+        const theirs = file.transactions
+          .filter((t) => t.accountID === a.id && t.date <= day &&
+            countsSinceKnown(known, { day: t.date, ...(t.recordedAt === undefined ? {} : { recordedAt: t.recordedAt }) }))
+          .reduce((sum, t) => sum + t.amount, a.balance as number)
+        expect([a.name, Days.toIso(day), ours.get(a.id)]).toEqual([a.name, Days.toIso(day), theirs])
+      }
+    }
+  })
+  it("gives the balances the Mac app shows on 7 December 2026", () => {
+    const ours = balancesOn(household.ledger, Days.fromIso("2026-12-07")!)
+    const theirs = golden<Record<AccountId, number>>("demo-balances")
+    expect(Object.fromEntries(ours)).toEqual(theirs)
+  })
+  it("every entry adds up to zero", () => {
+    expect(household.ledger.entries.every((e) =>
+      e.kind === "recorded" ? isBalanced(e.postings) : postingsOf(e).reduce((s, p) => s + p.amount, 0) === 0)).toBe(true)
+  })
+  it.each([["the demo", demoText], ["a file with every shape", everyShapeText]])("loses nothing: %s, said back in version 5's words, is the same", (_, text) => {
+    const file = Schema.decodeUnknownSync(File5)(JSON.parse(text))
+    const household = Result.getOrThrow(read(text)).household
+    const linked = new Set<string>(file.transactions.flatMap((t) => (t.pairID ? [t.id] : [])))
+    const back = Schema.encodeSync(File5)(asVersion5(household, linked))
+    const byId = <T extends { transactions: ReadonlyArray<{ id: string }> }>(f: T) => ({
+      ...f, transactions: f.transactions.toSorted((a, b) => (a.id < b.id ? -1 : 1))
+    })
+    expect(byId(back)).toEqual(byId(JSON.parse(text)))
+  })
+  it("gives the same household each time", () => {
+    expect(writeHousehold(demo())).toBe(writeHousehold(household))
+  })
+})
+
+describe("the household's file", () => {
+  it("DM-10: opened and saved with no change, it's the same bytes", () => {
+    const text = writeHousehold(household)
+    const again = Result.getOrThrow(read(text))
+    expect(again.version).toBe(6)
+    expect(writeHousehold(again.household)).toBe(text)
+  })
+  it("is laid out the way the Mac app lays its own out", () => {
+    expect(write(JSON.parse(demoText))).toBe(demoText)
+    expect(write(JSON.parse(goldenText("json-layout")))).toBe(goldenText("json-layout"))
+  })
+
+  const refusal = (text: string) => {
+    const r = read(text)
+    return Result.isFailure(r) ? { tag: r.failure._tag, message: r.failure.message } : undefined
+  }
+  const changed = (change: (f: Record<string, any>) => void): string => {
+    const f = JSON.parse(demoText)
+    change(f)
+    return JSON.stringify(f)
+  }
+  it("DM-11: a newer version is refused by name, whatever else is in it", () => {
+    expect(refusal(`{"version": 99}`)).toEqual({
+      tag: "FileNewer",
+      message: "This data file was made by a newer Financy (file version 99; this one reads up to 6). Update the app to open it."
+    })
+  })
+  it("a damaged file is refused, and says so", () => {
+    for (const text of ["", "{", "[]", demoText.slice(0, 5000), changed((f) => delete f.accounts), changed((f) => { f.accounts[0].kind = "pension" })]) {
+      expect(refusal(text)?.tag).toBe("FileUnreadable")
+    }
+  })
+  it("a file from before version 5 is refused with what to do", () => {
+    expect(refusal(changed((f) => { f.version = 3 }))?.tag).toBe("FileTooOld")
+  })
+  it("DM-08: a day that doesn't exist rolls over, as on the Mac", () => {
+    const text = changed((f) => { f.accounts[0].balanceDate = "2026-11-31" })
+    const h = Result.getOrThrow(read(text)).household
+    expect(Days.toIso(h.ledger.accounts[0]!.known.day)).toBe("2026-12-01")
+    expect(writeHousehold(h)).toContain("2026-12-01")
+  })
+  it("DM-12: null reads as missing, and unknown keys are left out", () => {
+    const h = Result.getOrThrow(read(changed((f) => { f.mortgage = null; f.somethingNew = 1; f.accounts[0].owner = null }))).household
+    expect(h.mortgage).toBeUndefined()
+    expect(writeHousehold(h)).not.toContain("somethingNew")
+  })
+  it("DM-27: a file with no province is Alberta's, and says so", () => {
+    expect(Result.getOrThrow(read(changed((f) => delete f.settings.province))).household.daysOff.province).toBe("AB")
+    expect(Result.getOrThrow(read(changed((f) => { f.settings.province = "ON" }))).household.daysOff.province).toBe("ON")
+  })
+  it("refuses an entry whose sides don't add up to zero", () => {
+    const h = JSON.parse(writeHousehold(household))
+    h.ledger.entries.find((e: { kind: string }) => e.kind === "recorded").postings[0].amount += 1
+    expect(refusal(JSON.stringify(h))?.tag).toBe("FileUnreadable")
+  })
+})

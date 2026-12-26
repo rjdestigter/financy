@@ -1,0 +1,145 @@
+import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { describe, expect, it } from "@effect/vitest"
+import { Effect, Layer, Result } from "effect"
+import { TestClock } from "effect/testing"
+import { HouseholdRepository } from "../src/application/household-repository.ts"
+import type { Household } from "../src/contexts/household/index.ts"
+import { writeHousehold } from "../src/infrastructure/household-file/codec.ts"
+import { Folder } from "../src/infrastructure/household-file/folder.ts"
+import { memoryFolder } from "../src/infrastructure/household-file/memory-folder.ts"
+import { nodeFolder } from "../src/infrastructure/household-file/node-folder.ts"
+import { fileRepository } from "../src/infrastructure/household-file/repository.ts"
+import { everyShapeText } from "./support/fixtures.ts"
+import { read } from "../src/infrastructure/household-file/codec.ts"
+
+const main = "household.json", backup = "household.backup.json"
+const household = Result.getOrThrow(read(everyShapeText)).household
+/** The household after its nth change. */
+const nth = (n: number): Household => ({ ...household, preferences: { ...household.preferences, lookAheadDays: n } })
+const at = (day: string) => TestClock.setTime(new Date(`${day}`).getTime())
+
+const using = (files: Map<string, string>) => {
+  const layer = fileRepository.pipe(Layer.provide(Folder.from(memoryFolder(files))))
+  return <A, E>(work: (r: HouseholdRepository["Service"]) => Effect.Effect<A, E>) =>
+    Effect.gen(function*() { return yield* work(yield* HouseholdRepository) }).pipe(Effect.provide(layer))
+}
+const refusalOf = <A, E extends { readonly message: string }>(work: Effect.Effect<A, E>) =>
+  Effect.flip(work).pipe(Effect.map((e) => e.message))
+const notSaved =
+  "Not saved: Financy couldn't read this data file when it opened it, so it doesn't change the file or its backup."
+
+describe("saving", () => {
+  it.effect("DM-23: with no file, the first save makes it, and there's no backup yet", () => {
+    const files = new Map<string, string>()
+    return using(files)((r) => Effect.gen(function*() {
+      expect(yield* r.open).toBeUndefined()
+      yield* r.save(nth(1))
+      expect([...files]).toEqual([[main, writeHousehold(nth(1))]])
+    }))
+  })
+  it.effect("DM-22, DM-29: the backup holds the version before the last save, and no copies are made", () => {
+    const files = new Map([[main, writeHousehold(nth(0))]])
+    return using(files)((r) => Effect.gen(function*() {
+      yield* r.open
+      for (const n of [1, 2, 3]) yield* r.save(nth(n))
+      expect(files.get(main)).toBe(writeHousehold(nth(3)))
+      expect(files.get(backup)).toBe(writeHousehold(nth(2)))
+      expect(files.size).toBe(2)
+    }))
+  })
+  it.effect("DM-20: a damaged file and its backup are never written", () => {
+    const files = new Map([[main, "{ damaged"], [backup, writeHousehold(nth(0))]])
+    const before = new Map(files)
+    return using(files)((r) => Effect.gen(function*() {
+      expect(yield* refusalOf(r.open)).toBe("Financy couldn't read this data file. It may be damaged, or edited by hand. (it isn't whole)")
+      for (const n of [1, 2, 3, 4, 5]) expect(yield* refusalOf(r.save(nth(n)))).toBe(notSaved)
+      expect(yield* refusalOf(r.putInPlace(nth(6)))).toBe(notSaved)
+      expect(files).toEqual(before)
+    }))
+  })
+  it.effect("DM-11: a newer file stays as it is, with no backup made", () => {
+    const files = new Map([[main, `{"version": 99}`]])
+    return using(files)((r) => Effect.gen(function*() {
+      expect(yield* refusalOf(r.open)).toContain("made by a newer Financy (file version 99")
+      yield* refusalOf(r.save(nth(1)))
+      expect([...files]).toEqual([[main, `{"version": 99}`]])
+    }))
+  })
+  it.effect("DM-21: a backup from a newer version isn't replaced", () => {
+    const files = new Map([[main, writeHousehold(nth(0))], [backup, `{"version": 99}`]])
+    const before = new Map(files)
+    return using(files)((r) => Effect.gen(function*() {
+      expect(yield* r.open).toEqual(nth(0))
+      expect(yield* refusalOf(r.save(nth(1)))).toBe(notSaved)
+      expect(files).toEqual(before)
+    }))
+  })
+  it.effect("DM-24: a save that only notes what an assistant looked at keeps the backup", () => {
+    const files = new Map([[main, writeHousehold(nth(0))]])
+    return using(files)((r) => Effect.gen(function*() {
+      yield* r.open
+      yield* r.save(nth(1))
+      yield* r.save({ ...nth(1), assistance: { ...household.assistance, activity: [] } })
+      expect(files.get(backup)).toBe(writeHousehold(nth(0)))
+    }))
+  })
+  it.effect("DM-28, DM-30: a file changed elsewhere is left alone, and each copy gets a name of its own", () => {
+    const theirs = writeHousehold(nth(50))
+    const taken = "household (copy 2026-12-07 19.42).json"
+    const files = new Map([[main, writeHousehold(nth(0))], [taken, "mine"]])
+    return using(files)((r) => Effect.gen(function*() {
+      yield* at("2026-12-07T19:42:10")
+      yield* r.open
+      expect(yield* r.changedElsewhere).toBe(false)
+      files.set(main, theirs)
+      expect(yield* r.changedElsewhere).toBe(true)
+      for (const n of [2, 3, 4]) {
+        const copy = `household (copy 2026-12-07 19.42) ${n}.json`
+        expect(yield* refusalOf(r.save(nth(n)))).toContain(`kept in a copy in the same folder: ${copy}.`)
+        expect(files.get(copy)).toBe(writeHousehold(nth(n)))
+      }
+      expect([files.get(main), files.get(taken), files.has(backup)]).toEqual([theirs, "mine", false])
+      expect(yield* r.open).toEqual(nth(50))
+      yield* r.save(nth(51))
+      expect(files.get(main)).toBe(writeHousehold(nth(51)))
+    }))
+  })
+  it.effect("a file deleted elsewhere is made again", () => {
+    const files = new Map([[main, writeHousehold(nth(0))]])
+    return using(files)((r) => Effect.gen(function*() {
+      yield* r.open
+      files.clear()
+      yield* r.save(nth(1))
+      expect(files.get(main)).toBe(writeHousehold(nth(1)))
+    }))
+  })
+  it.effect("opening another household keeps the one that was here", () => {
+    const files = new Map([[main, writeHousehold(nth(0))]])
+    return using(files)((r) => Effect.gen(function*() {
+      yield* r.open
+      const copy = yield* r.putInPlace(nth(1))
+      expect(files.get(copy!)).toBe(writeHousehold(nth(0)))
+      expect(files.get(main)).toBe(writeHousehold(nth(1)))
+    }))
+  })
+})
+
+describe("a folder on disk", () => {
+  it("only its owner can open it, a taken name isn't written over, and no scraps are left", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "financy-")), "Financy")
+    const folder = nodeFolder(path)
+    expect(await folder.read("a.json")).toBeNull()
+    expect(await folder.create("a.json", "one")).toBe(true)
+    expect(await folder.create("a.json", "two")).toBe(false)
+    expect(await folder.read("a.json")).toBe("one")
+    await folder.replace("a.json", "é 😀")
+    expect(await readFile(join(path, "a.json"), "utf8")).toBe("é 😀")
+    expect((await stat(path)).mode & 0o777).toBe(0o700)
+    expect((await stat(join(path, "a.json"))).mode & 0o777).toBe(0o600)
+    expect(await readdir(path)).toEqual(["a.json"])
+    await writeFile(join(path, "bad.json"), Uint8Array.of(0x7b, 0xff))
+    await expect(folder.read("bad.json")).rejects.toThrow()
+  })
+})

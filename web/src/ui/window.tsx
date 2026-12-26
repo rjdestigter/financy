@@ -1,0 +1,109 @@
+import { useMemo, useRef, useState } from "react"
+import { Button, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components"
+import { accountGroups, accountView } from "../application/account-view.ts"
+import { canUndo } from "../application/session.ts"
+import type { Household } from "../contexts/household/index.ts"
+import { type AccountId, Days } from "../shared-kernel/index.ts"
+import { AccountScreen } from "./account-screen.tsx"
+import { Check, Close, More, Warning } from "./icons.tsx"
+import { useOpenFile } from "./open-file.ts"
+import { type Session, type SessionSnapshot, useServices } from "./services.ts"
+import { Sidebar } from "./sidebar.tsx"
+import { UpdateBalance } from "./update-balance.tsx"
+
+/** One place that says what just happened, with the way back while there is one. */
+const Banner = ({ session, state }: { readonly session: Session; readonly state: SessionSnapshot }) => {
+  const { notice } = state.context
+  const [hidden, setHidden] = useState<object>()
+  const [last, setLast] = useState(state.context.undo)
+  // The words stay after Undo is withdrawn, until something replaces them.
+  if (state.context.undo && state.context.undo !== last) setLast(state.context.undo)
+  if (notice) {
+    return (
+      <div className={`banner ${notice.kind}`} role="status">
+        {notice.kind === "problem" ? <Warning /> : <Check />}
+        <span className="message">{notice.text}</span>
+        {state.matches({ ready: "unsaved" }) && <Button className="link" onPress={() => session.send({ type: "tryAgain" })}>Try again</Button>}
+        <Button className="close" aria-label="Dismiss" onPress={() => session.send({ type: "putNoticeAway" })}><Close /></Button>
+      </div>
+    )
+  }
+  if (!last || last === hidden) return null
+  // Undone: there's nothing left to say.
+  if (state.context.household === last.change.before) return null
+  return (
+    <div className="banner" role="status">
+      <Check />
+      <span className="message">{last.of}</span>
+      {canUndo(state.context) && <Button className="link" onPress={() => session.send({ type: "undo" })}>Undo</Button>}
+      <Button className="close" aria-label="Dismiss" onPress={() => setHidden(last)}><Close /></Button>
+    </div>
+  )
+}
+
+const HouseholdMenu = ({ household, session, state }: {
+  readonly household: Household; readonly session: Session; readonly state: SessionSnapshot
+}) => {
+  const { today, writeFile } = useServices()
+  const openFile = useOpenFile(session)
+  const picker = useRef<HTMLInputElement>(null)
+
+  const exportCopy = () => {
+    const url = URL.createObjectURL(writeFile(household))
+    const a = Object.assign(document.createElement("a"), { href: url, download: `Financy ${Days.toIso(today())}.json` })
+    a.click()
+    // The download has its own hold on the file by the next turn.
+    setTimeout(() => URL.revokeObjectURL(url), 1_000)
+  }
+
+  return (
+    <>
+      <input
+        ref={picker} type="file" accept=".json,application/json" hidden aria-label="Financy file"
+        onChange={(e) => {
+          void openFile(e.target.files?.[0])
+          e.target.value = ""
+        }}
+      />
+      <MenuTrigger>
+        <Button className="button icon" aria-label="Household"><More /></Button>
+        <Popover placement="bottom end" className="popover">
+          <Menu disabledKeys={state.matches({ ready: "saved" }) ? [] : ["open"]}>
+            <MenuItem id="open" onAction={() => picker.current?.click()}>Open another file…</MenuItem>
+            <MenuItem id="export" onAction={exportCopy}>Export a copy…</MenuItem>
+          </Menu>
+        </Popover>
+      </MenuTrigger>
+    </>
+  )
+}
+
+export const Window = ({ household, session, state }: {
+  readonly household: Household; readonly session: Session; readonly state: SessionSnapshot
+}) => {
+  const today = useServices().today()
+  const [picked, setPicked] = useState<AccountId>()
+  const [updating, setUpdating] = useState(false)
+  const groups = useMemo(() => accountGroups(household, today), [household, today])
+  const first = groups[0]?.accounts[0]?.account.id
+  const selected = household.ledger.accounts.some((a) => a.id === picked) ? picked : first
+  const view = useMemo(() => selected && accountView(household, selected, today), [household, selected, today])
+
+  return (
+    <div className="window">
+      <Sidebar groups={groups} selected={selected} onSelect={setPicked} />
+      <main>
+        <div className="toolbar"><HouseholdMenu household={household} session={session} state={state} /></div>
+        <Banner session={session} state={state} />
+        <div className="page">
+          {view
+            ? <AccountScreen key={view.account.id} view={view} today={today} onUpdateBalance={() => setUpdating(true)} />
+            : <p className="none">This household has no accounts yet.</p>}
+        </div>
+      </main>
+      {updating && view && (
+        <UpdateBalance account={view.account} balance={view.balance} session={session} onClose={() => setUpdating(false)} />
+      )}
+    </div>
+  )
+}

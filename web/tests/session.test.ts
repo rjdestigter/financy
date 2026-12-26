@@ -1,0 +1,130 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { createActor } from "xstate"
+import { ChangedElsewhere, FileNewer, StoreFailed } from "../src/application/refusals.ts"
+import { canUndo, type SessionEvent, sessionMachine, type SessionPorts } from "../src/application/session.ts"
+import type { Household } from "../src/contexts/household/index.ts"
+import { type Cents, Days, type EntryId } from "../src/shared-kernel/index.ts"
+import { demo } from "./support/fixtures.ts"
+
+const household = demo()
+const chequing = household.ledger.accounts[0]!
+const setBalance = (amount: number): SessionEvent => ({
+  type: "change",
+  says: "balance",
+  command: {
+    domain: "ledger",
+    command: {
+      kind: "setKnownBalance", account: chequing.id, adjustment: crypto.randomUUID().toUpperCase() as EntryId,
+      known: { amount: amount as Cents, day: Days.fromIso("2026-12-08")! }
+    }
+  }
+})
+const knownIn = (h: Household | undefined) => h?.ledger.accounts[0]?.known.amount
+
+const start = async (ports: Partial<SessionPorts> = {}) => {
+  const saved: Array<number | undefined> = []
+  const actor = createActor(sessionMachine, {
+    input: {
+      open: async () => household,
+      save: async (h) => void saved.push(knownIn(h)),
+      putInPlace: async () => undefined,
+      changedElsewhere: async () => false,
+      ...ports
+    }
+  }).start()
+  await vi.advanceTimersByTimeAsync(0)
+  return { actor, saved, now: () => actor.getSnapshot() }
+}
+
+beforeEach(() => void vi.useFakeTimers())
+afterEach(() => void vi.useRealTimers())
+
+describe("a session", () => {
+  it("saves once, 400 ms after the last of a run of changes", async () => {
+    const { actor, saved, now } = await start()
+    for (const n of [1, 2, 3]) {
+      actor.send(setBalance(n))
+      await vi.advanceTimersByTimeAsync(300)
+    }
+    expect(saved).toEqual([])
+    await vi.advanceTimersByTimeAsync(100)
+    expect(saved).toEqual([3])
+    expect(now().matches({ ready: "saved" })).toBe(true)
+  })
+  it("saves at once when the window goes away", async () => {
+    const { actor, saved } = await start()
+    actor.send(setBalance(5))
+    actor.send({ type: "saveNow" })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(saved).toEqual([5])
+  })
+  it("a change made during a save is saved after it", async () => {
+    const saved: Array<number | undefined> = []
+    const { actor } = await start({
+      save: async (h) => { await new Promise((r) => setTimeout(r, 1000)); saved.push(knownIn(h)) }
+    })
+    actor.send(setBalance(1))
+    await vi.advanceTimersByTimeAsync(500)
+    actor.send(setBalance(2))
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(saved).toEqual([1, 2])
+  })
+  it("DM-37: Undo takes back one change, and goes once something else changed", async () => {
+    const { actor, now } = await start()
+    actor.send(setBalance(1))
+    expect(canUndo(now().context)).toBe(true)
+    actor.send({ type: "undo" })
+    expect(now().context.household).toBe(household)
+    expect(canUndo(now().context)).toBe(false)
+  })
+  it("changed elsewhere: opens those changes, says where the copy is, and drops Undo", async () => {
+    const theirs = { ...household, preferences: { ...household.preferences, lookAheadDays: 9 } }
+    let file: Household = household
+    const { actor, now } = await start({
+      open: async () => file,
+      save: async () => { throw new ChangedElsewhere({ copy: "household (copy 2026-12-07 19.42).json" }) }
+    })
+    actor.send(setBalance(1))
+    file = theirs
+    await vi.advanceTimersByTimeAsync(400)
+    expect(now().context.household).toBe(theirs)
+    expect(now().context.undo).toBeUndefined()
+    expect(now().context.notice).toEqual({
+      kind: "news",
+      text: "This file was changed somewhere else, so Financy opened those changes. What you just did here is kept in a copy in the same folder: household (copy 2026-12-07 19.42).json."
+    })
+  })
+  it("a save that fails keeps what's shown, says so, and can be tried again", async () => {
+    let full = true
+    const { actor, now } = await start({ save: async () => { if (full) throw new StoreFailed({ detail: "disk full" }) } })
+    actor.send(setBalance(1))
+    await vi.advanceTimersByTimeAsync(400)
+    expect(now().matches({ ready: "unsaved" })).toBe(true)
+    expect(knownIn(now().context.household)).toBe(1)
+    expect(now().context.notice?.kind).toBe("problem")
+    full = false
+    actor.send({ type: "tryAgain" })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(now().matches({ ready: "saved" })).toBe(true)
+    expect(now().context.notice).toBeUndefined()
+  })
+  it("a file that can't be read shows why, and no change gets through", async () => {
+    const { actor, now, saved } = await start({ open: async () => { throw new FileNewer({ version: 99, reads: 6 }) } })
+    actor.send(setBalance(1))
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(now().matches("refused")).toBe(true)
+    expect(now().context.household).toBeUndefined()
+    expect(saved).toEqual([])
+  })
+  it("with no file, it waits for one; taking another in later can be undone", async () => {
+    const { actor, now } = await start({ open: async () => undefined })
+    expect(now().matches("welcome")).toBe(true)
+    actor.send({ type: "adopt", household })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(now().matches({ ready: "saved" })).toBe(true)
+    expect(canUndo(now().context)).toBe(false)
+    actor.send({ type: "adopt", household: { ...household, preferences: { ...household.preferences, lookAheadDays: 9 } } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(canUndo(now().context)).toBe(true)
+  })
+})

@@ -1,0 +1,808 @@
+{
+  "accounts": [
+    {
+      "balance": 300000,
+      "balanceDate": "2026-12-06",
+      "balanceSetAt": 818334000,
+      "id": "0000000A-0000-4000-8000-000000000001",
+      "importKey": "CHQ-1",
+      "includeInCash": true,
+      "kind": "chequing",
+      "lowBalanceAlert": 50000,
+      "name": "Chequing"
+    },
+    {
+      "balance": 500000,
+      "balanceDate": "2026-12-06",
+      "id": "0000000A-0000-4000-8000-000000000002",
+      "includeInCash": true,
+      "interestRate": 0.02,
+      "kind": "savings",
+      "name": "Savings"
+    },
+    {
+      "balance": -20000,
+      "balanceDate": "2026-12-06",
+      "cardHabit": {
+        "statementInFull": {
+          "dueDay": 12,
+          "statementDay": 18
+        }
+      },
+      "id": "0000000A-0000-4000-8000-000000000003",
+      "includeInCash": false,
+      "kind": "creditCard",
+      "movedCardPayments": [
+        {
+          "statement": "2026-11-18",
+          "to": "2026-12-14"
+        }
+      ],
+      "name": "Visa",
+      "paidFrom": "0000000A-0000-4000-8000-000000000001"
+    },
+    {
+      "balance": -15000000,
+      "balanceDate": "2026-12-01",
+      "id": "0000000A-0000-4000-8000-000000000004",
+      "includeInCash": false,
+      "kind": "mortgage",
+      "name": "Mortgage"
+    },
+    {
+      "balance": 2500000,
+      "balanceDate": "2026-12-06",
+      "id": "0000000A-0000-4000-8000-000000000005",
+      "includeInCash": false,
+      "interestRate": 0.05,
+      "interestRateHigh": 0.07,
+      "interestRateLow": 0.02,
+      "kind": "investment",
+      "name": "RRSP",
+      "owner": "you",
+      "registration": "rrsp"
+    }
+  ],
+  "assistantActivity": [
+    {
+      "assistant": "Claude",
+      "at": 818334000,
+      "changed": false,
+      "id": "00000001-0000-4000-8000-00000000000D",
+      "since": 818333900,
+      "times": 2,
+      "tool": "get_budget"
+    }
+  ],
+  "autoRecordedThrough": "2026-12-06",
+  "budgetBook": {
+    "adjustments": [
+      {
+        "action": "00000001-0000-4000-8000-00000000000B",
+        "amount": -2000,
+        "id": "00000001-0000-4000-8000-00000000000A",
+        "month": "2026-12-01",
+        "target": {
+          "plan": {
+            "_0": "0000000C-0000-4000-8000-000000000006"
+          }
+        }
+      },
+      {
+        "action": "00000001-0000-4000-8000-00000000000B",
+        "amount": 2000,
+        "id": "00000001-0000-4000-8000-00000000000C",
+        "month": "2026-12-01",
+        "target": {
+          "room": {}
+        }
+      }
+    ],
+    "closed": [
+      {
+        "destination": "Left as it is",
+        "leftover": 4000,
+        "month": "2026-11-01"
+      }
+    ]
+  },
+  "categories": [
+    {
+      "colorKey": "Mortgage",
+      "group": "Mortgage",
+      "id": "0000000C-0000-4000-8000-000000000001",
+      "isIncome": false,
+      "isIrregular": false,
+      "monthlyBudget": 0,
+      "name": "Mortgage",
+      "role": "mortgage"
+    },
+    {
+      "colorKey": "Mortgage",
+      "group": "Mortgage",
+      "id": "0000000C-0000-4000-8000-000000000002",
+      "isIncome": false,
+      "isIrregular": false,
+      "monthlyBudget": 0,
+      "name": "Interest",
+      "parentID": "0000000C-0000-4000-8000-000000000001",
+      "role": "mortgageInterest"
+    },
+    {
+      "colorKey": "Mortgage",
+      "group": "Mortgage",
+      "id": "0000000C-0000-4000-8000-000000000003",
+      "isIncome": false,
+      "isIrregular": false,
+      "monthlyBudget": 0,
+      "name": "Principal",
+      "parentID": "0000000C-0000-4000-8000-000000000001",
+      "role": "mortgagePrincipal"
+    },
+    {
+      "colorKey": "Mortgage",
+      "group": "Mortgage",
+      "id": "0000000C-0000-4000-8000-000000000004",
+      "isIncome": false,
+      "isIrregular": false,
+      "monthlyBudget": 0,
+      "name": "Property tax",
+      "parentID": "0000000C-0000-4000-8000-000000000001",
+      "role": "propertyTax"
+    },
+    {
+      "colorKey": "Food",
+      "group": "Food",
+      "id": "0000000C-0000-4000-8000-000000000005",
+      "isIncome": false,
+      "isIrregular": false,
+      "monthlyBudget": 0,
+      "name": "Food"
+    },
+    {
+      "budgetKind": "dayToDay",
+      "budgetKindSince": "2026-11",
+      "colorKey": "Food",
+      "group": "Food",
+      "id": "0000000C-0000-4000-8000-000000000006",
+      "isIncome": false,
+      "isIrregular": false,
+      "monthPlans": {
+        "2026-12": 65000
+      },
+      "monthlyBudget": 60000,
+      "name": "Groceries",
+      "parentID": "0000000C-0000-4000-8000-000000000005",
+      "planHistory": {
+        "0000-00": 55000
+      },
+      "planSince": "2026-11"
+    },
+    {
+      "colorKey": "Utilities",
+      "group": "Utilities",
+      "id": "0000000C-0000-4000-8000-000000000007",
+      "isIncome": false,
+      "isIrregular": false,
+      "monthlyBudget": 0,
+      "name": "Utilities"
+    },
+    {
+      "colorKey": "Irregular",
+      "group": "Travel",
+      "id": "0000000C-0000-4000-8000-000000000008",
+      "isIncome": false,
+      "isIrregular": true,
+      "monthlyBudget": 10000,
+      "name": "Travel",
+      "potOpening": 25000,
+      "potStart": "2026-11-01"
+    },
+    {
+      "colorKey": "Income",
+      "group": "Income",
+      "id": "0000000C-0000-4000-8000-000000000009",
+      "isIncome": true,
+      "isIrregular": false,
+      "monthlyBudget": 0,
+      "name": "Income"
+    },
+    {
+      "colorKey": "Income",
+      "group": "Income",
+      "id": "0000000C-0000-4000-8000-00000000000A",
+      "isIncome": true,
+      "isIrregular": false,
+      "monthlyBudget": 0,
+      "name": "Salary",
+      "parentID": "0000000C-0000-4000-8000-000000000009",
+      "role": "salary"
+    }
+  ],
+  "imports": [
+    {
+      "accountIDs": [
+        "0000000A-0000-4000-8000-000000000001"
+      ],
+      "accountNames": [
+        "Chequing"
+      ],
+      "added": 1,
+      "date": 818334000,
+      "duplicates": 0,
+      "fileName": "december.csv",
+      "firstDay": "2026-11-15",
+      "id": "00000001-0000-4000-8000-000000000007",
+      "lastDay": "2026-11-15",
+      "matched": 1,
+      "needsReview": 0
+    }
+  ],
+  "items": [
+    {
+      "aliases": [
+        "MILK 2 PCT"
+      ],
+      "categoryID": "0000000C-0000-4000-8000-000000000006",
+      "id": "00000001-0000-4000-8000-000000000009",
+      "name": "Milk 2% 4L",
+      "note": "",
+      "unit": "carton"
+    }
+  ],
+  "mortgage": {
+    "accountID": "0000000A-0000-4000-8000-000000000004",
+    "annualRate": 0.044,
+    "balance": 15000000,
+    "balanceDate": "2026-12-01",
+    "compounding": "semiAnnual",
+    "daysPerYear": 365,
+    "extras": [
+      {
+        "amount": {
+          "fixed": {
+            "_0": 100000
+          }
+        },
+        "enabled": true,
+        "id": "00000001-0000-4000-8000-000000000006",
+        "matchText": [
+          "prepayment"
+        ],
+        "name": "Lump sum",
+        "schedule": {
+          "calendar": "bank",
+          "end": {
+            "never": {}
+          },
+          "recurrence": {
+            "yearly": {
+              "_1": {
+                "day": {
+                  "_0": 20
+                }
+              },
+              "month": 12
+            }
+          },
+          "shift": "before",
+          "start": "2026-01-01"
+        }
+      }
+    ],
+    "originalAmount": 16000000,
+    "payFromAccountID": "0000000A-0000-4000-8000-000000000001",
+    "paymentMatchText": [
+      "mortgage payment"
+    ],
+    "paymentRuleID": "0000000E-0000-4000-8000-000000000005",
+    "paymentSchedule": {
+      "calendar": "bank",
+      "end": {
+        "never": {}
+      },
+      "recurrence": {
+        "monthly": {
+          "_0": {
+            "day": {
+              "_0": 1
+            }
+          }
+        }
+      },
+      "shift": "keep",
+      "start": "2024-01-01"
+    },
+    "payments": [
+      {
+        "amount": 160000,
+        "from": "2024-01-01",
+        "id": "00000001-0000-4000-8000-000000000005",
+        "note": "First payment",
+        "taxPortion": 25000
+      }
+    ],
+    "prepaymentLimitPerYear": 3200000,
+    "renewalDate": "2029-01-01",
+    "termName": "5-year fixed",
+    "termStart": "2024-01-01"
+  },
+  "payeeRules": [
+    {
+      "categoryID": "0000000C-0000-4000-8000-000000000006",
+      "contains": [
+        "corner grocer"
+      ],
+      "id": "00000001-0000-4000-8000-000000000004",
+      "isTransfer": false,
+      "renameTo": "Corner Grocer",
+      "whole": true
+    }
+  ],
+  "receipts": [
+    {
+      "added": 818300000,
+      "fileName": "corner-grocer.json",
+      "id": "00000001-0000-4000-8000-000000000003",
+      "receipt": {
+        "date": "2026-12-03",
+        "format": "finances-receipt",
+        "lines": [
+          {
+            "amount": 6.5,
+            "name": "Milk 2% 4L",
+            "quantity": 1,
+            "text": "MILK 2 PCT",
+            "unit": "carton",
+            "unitPrice": 6.5
+          },
+          {
+            "amount": 4.25,
+            "text": "SOAP"
+          }
+        ],
+        "store": "Corner Grocer",
+        "subtotal": 10.75,
+        "total": 10.75,
+        "version": 1
+      },
+      "transactionID": "0000000F-0000-4000-8000-000000000002"
+    }
+  ],
+  "rules": [
+    {
+      "accountID": "0000000A-0000-4000-8000-000000000001",
+      "amount": {
+        "fixed": {
+          "_0": 250000
+        }
+      },
+      "categoryID": "0000000C-0000-4000-8000-00000000000A",
+      "detail": "",
+      "direction": "income",
+      "id": "0000000E-0000-4000-8000-000000000001",
+      "isActive": true,
+      "isEstimate": false,
+      "matchText": [
+        "acme payroll"
+      ],
+      "name": "Pay",
+      "note": "",
+      "owner": "you",
+      "schedule": {
+        "calendar": "payroll",
+        "end": {
+          "never": {}
+        },
+        "recurrence": {
+          "twiceMonthly": {
+            "_0": {
+              "day": {
+                "_0": 15
+              }
+            },
+            "_1": {
+              "lastBusinessDay": {}
+            }
+          }
+        },
+        "shift": "before",
+        "start": "2026-01-01"
+      }
+    },
+    {
+      "accountID": "0000000A-0000-4000-8000-000000000001",
+      "amount": {
+        "fixed": {
+          "_0": 9000
+        }
+      },
+      "autoRecordFrom": "2026-11-01",
+      "autoRecorded": [
+        "2026-11-15"
+      ],
+      "categoryID": "0000000C-0000-4000-8000-000000000007",
+      "detail": "",
+      "direction": "expense",
+      "id": "0000000E-0000-4000-8000-000000000002",
+      "isActive": true,
+      "isEstimate": false,
+      "matchText": [
+        "internet"
+      ],
+      "moved": [
+        {
+          "from": "2027-01-15",
+          "to": "2027-01-18"
+        }
+      ],
+      "name": "Internet",
+      "note": "",
+      "schedule": {
+        "calendar": "bank",
+        "end": {
+          "on": {
+            "_0": "2027-12-31"
+          }
+        },
+        "recurrence": {
+          "monthly": {
+            "_0": {
+              "day": {
+                "_0": 15
+              }
+            }
+          }
+        },
+        "shift": "keep",
+        "start": "2026-01-15"
+      },
+      "skipped": [
+        "2027-02-15"
+      ]
+    },
+    {
+      "accountID": "0000000A-0000-4000-8000-000000000001",
+      "amount": {
+        "seasonal": {
+          "_0": [
+            {
+              "amount": 6000,
+              "fromMonth": 11,
+              "toMonth": 7
+            },
+            {
+              "amount": 12000,
+              "fromMonth": 8,
+              "toMonth": 10
+            }
+          ]
+        }
+      },
+      "amountVaries": true,
+      "categoryID": "0000000C-0000-4000-8000-000000000007",
+      "detail": "",
+      "direction": "expense",
+      "id": "0000000E-0000-4000-8000-000000000003",
+      "isActive": true,
+      "isEstimate": false,
+      "matchText": [],
+      "name": "Water",
+      "note": "",
+      "schedule": {
+        "calendar": "bank",
+        "end": {
+          "never": {}
+        },
+        "recurrence": {
+          "everyMonths": {
+            "anchor": "2026-11-20",
+            "months": 3
+          }
+        },
+        "shift": "keep",
+        "start": "2026-11-20"
+      }
+    },
+    {
+      "accountID": "0000000A-0000-4000-8000-000000000001",
+      "amount": {
+        "steps": {
+          "_0": [
+            {
+              "amount": 2000,
+              "from": "2026-01-02"
+            },
+            {
+              "amount": 2200,
+              "from": "2027-01-01"
+            }
+          ]
+        }
+      },
+      "categoryID": "0000000C-0000-4000-8000-000000000005",
+      "detail": "",
+      "direction": "expense",
+      "id": "0000000E-0000-4000-8000-000000000004",
+      "isActive": true,
+      "isEstimate": false,
+      "matchText": [],
+      "name": "Gym",
+      "note": "",
+      "schedule": {
+        "calendar": "bank",
+        "end": {
+          "after": {
+            "count": 40
+          }
+        },
+        "recurrence": {
+          "weekly": {
+            "anchor": "2026-01-02",
+            "weeks": 2
+          }
+        },
+        "shift": "keep",
+        "start": "2026-01-02"
+      }
+    },
+    {
+      "accountID": "0000000A-0000-4000-8000-000000000001",
+      "amount": {
+        "fixed": {
+          "_0": 160000
+        }
+      },
+      "categoryID": "0000000C-0000-4000-8000-000000000001",
+      "detail": "",
+      "direction": "transfer",
+      "id": "0000000E-0000-4000-8000-000000000005",
+      "isActive": true,
+      "isEstimate": false,
+      "matchText": [],
+      "name": "Mortgage payment",
+      "note": "",
+      "schedule": {
+        "calendar": "bank",
+        "end": {
+          "never": {}
+        },
+        "recurrence": {
+          "monthly": {
+            "_0": {
+              "day": {
+                "_0": 1
+              }
+            }
+          }
+        },
+        "shift": "keep",
+        "start": "2024-01-01"
+      },
+      "toAccountID": "0000000A-0000-4000-8000-000000000004"
+    },
+    {
+      "accountID": "0000000A-0000-4000-8000-000000000002",
+      "amount": {
+        "fixed": {
+          "_0": 100000
+        }
+      },
+      "asNeeded": true,
+      "detail": "",
+      "direction": "transfer",
+      "id": "0000000E-0000-4000-8000-000000000006",
+      "isActive": true,
+      "isEstimate": false,
+      "matchText": [],
+      "name": "Top up chequing",
+      "note": "",
+      "schedule": {
+        "calendar": "bank",
+        "end": {
+          "never": {}
+        },
+        "recurrence": {
+          "monthly": {
+            "_0": {
+              "last": {}
+            }
+          }
+        },
+        "shift": "keep",
+        "start": "2026-12-01"
+      },
+      "toAccountID": "0000000A-0000-4000-8000-000000000001"
+    },
+    {
+      "accountID": "0000000A-0000-4000-8000-000000000001",
+      "amount": {
+        "fixed": {
+          "_0": 120000
+        }
+      },
+      "categoryID": "0000000C-0000-4000-8000-000000000007",
+      "detail": "",
+      "direction": "expense",
+      "id": "0000000E-0000-4000-8000-000000000007",
+      "isActive": true,
+      "isEstimate": false,
+      "matchText": [],
+      "name": "Property insurance",
+      "note": "",
+      "rises": {
+        "from": "2026-03-10",
+        "rate": 0.03
+      },
+      "schedule": {
+        "calendar": "bank",
+        "end": {
+          "never": {}
+        },
+        "recurrence": {
+          "yearly": {
+            "_1": {
+              "day": {
+                "_0": 10
+              }
+            },
+            "month": 3
+          }
+        },
+        "shift": "keep",
+        "start": "2026-03-10"
+      }
+    },
+    {
+      "accountID": "0000000A-0000-4000-8000-000000000001",
+      "amount": {
+        "fixed": {
+          "_0": 80000
+        }
+      },
+      "categoryID": "0000000C-0000-4000-8000-000000000008",
+      "detail": "",
+      "direction": "expense",
+      "id": "0000000E-0000-4000-8000-000000000008",
+      "isActive": true,
+      "isEstimate": false,
+      "matchText": [],
+      "name": "New tires",
+      "note": "",
+      "schedule": {
+        "calendar": "bank",
+        "end": {
+          "never": {}
+        },
+        "recurrence": {
+          "once": {
+            "_0": "2027-04-10"
+          }
+        },
+        "shift": "keep",
+        "start": "2027-04-10"
+      }
+    },
+    {
+      "accountID": "0000000A-0000-4000-8000-000000000001",
+      "amount": {
+        "fixed": {
+          "_0": 15000
+        }
+      },
+      "categoryID": "0000000C-0000-4000-8000-000000000008",
+      "detail": "",
+      "direction": "expense",
+      "id": "0000000E-0000-4000-8000-000000000009",
+      "isActive": true,
+      "isEstimate": false,
+      "matchText": [],
+      "name": "Camp",
+      "note": "",
+      "schedule": {
+        "calendar": "bank",
+        "end": {
+          "never": {}
+        },
+        "recurrence": {
+          "dates": {
+            "_0": [
+              "2027-06-01",
+              "2027-07-01"
+            ]
+          }
+        },
+        "shift": "keep",
+        "start": "2027-06-01"
+      }
+    }
+  ],
+  "settings": {
+    "claudeReads": true,
+    "extraDaysOff": [
+      "2026-12-24"
+    ],
+    "holidayOverrides": {
+      "heritage-day": {
+        "payroll": true
+      }
+    },
+    "lookAheadDays": 45,
+    "projectionMonths": 12,
+    "province": "AB",
+    "rateScenario": "expected"
+  },
+  "transactions": [
+    {
+      "accountID": "0000000A-0000-4000-8000-000000000001",
+      "amount": -9000,
+      "bankDescription": "INTERNET CO",
+      "categoryID": "0000000C-0000-4000-8000-000000000007",
+      "date": "2026-11-15",
+      "fulfills": "2026-11-15",
+      "id": "0000000F-0000-4000-8000-000000000001",
+      "importHash": "CHQ-1|2026-11-15|INTERNET CO|-9000|-|1",
+      "isTransfer": false,
+      "memo": "",
+      "needsReview": false,
+      "payee": "Internet",
+      "ruleID": "0000000E-0000-4000-8000-000000000002"
+    },
+    {
+      "accountID": "0000000A-0000-4000-8000-000000000003",
+      "amount": -1075,
+      "awaitingReview": true,
+      "bankDescription": "CORNER GROCER",
+      "categoryID": "0000000C-0000-4000-8000-000000000006",
+      "date": "2026-12-03",
+      "id": "0000000F-0000-4000-8000-000000000002",
+      "importHash": "VISA-1|2026-12-03|CORNER GROCER|-1075|-|1",
+      "isTransfer": false,
+      "lines": [
+        {
+          "amount": 650,
+          "id": "00000001-0000-4000-8000-000000000001",
+          "itemID": "00000001-0000-4000-8000-000000000009",
+          "name": "Milk 2% 4L",
+          "quantity": 1,
+          "unit": "carton"
+        },
+        {
+          "amount": 425,
+          "categoryID": "0000000C-0000-4000-8000-000000000005",
+          "id": "00000001-0000-4000-8000-000000000002",
+          "name": "Soap"
+        }
+      ],
+      "memo": "",
+      "needsReview": false,
+      "payee": "Corner Grocer",
+      "receiptID": "00000001-0000-4000-8000-000000000003"
+    },
+    {
+      "accountID": "0000000A-0000-4000-8000-000000000001",
+      "amount": -20000,
+      "date": "2026-12-05",
+      "id": "0000000F-0000-4000-8000-000000000003",
+      "isTransfer": true,
+      "memo": "",
+      "needsReview": false,
+      "pairID": "0000000F-0000-4000-8000-000000000004",
+      "payee": "Transfer to Savings",
+      "recordedAt": 818300000
+    },
+    {
+      "accountID": "0000000A-0000-4000-8000-000000000002",
+      "amount": 20000,
+      "date": "2026-12-05",
+      "id": "0000000F-0000-4000-8000-000000000004",
+      "isTransfer": true,
+      "memo": "",
+      "needsReview": false,
+      "pairID": "0000000F-0000-4000-8000-000000000003",
+      "payee": "Transfer from Chequing",
+      "recordedAt": 818300000
+    }
+  ],
+  "version": 5
+}
