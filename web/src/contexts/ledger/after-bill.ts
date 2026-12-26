@@ -10,7 +10,7 @@ import type { TypedLine } from "./typed-in.ts"
 export interface Charged {
   readonly amount: Cents
   readonly lines: ReadonlyArray<TypedLine>
-  /** What the bank keeps for tax on top of it, when it's paid from an account like an RRSP. */
+  /** What the bank keeps for tax on top of it, when it's paid from an account like an RRSP. Undefined where none is kept. */
   readonly tax?: KeptForTax | undefined
 }
 
@@ -50,7 +50,7 @@ export const paysInFull = (paid: Cents, charged: Cents): boolean => Money.negate
 /** The tax kept from a payment that the app wrote down: its last part, and never a line of its bill. */
 const keptFrom = ({ parts }: RegisterRow, tax: KeptForTax | undefined): KeptForTax | undefined => {
   const last = parts.at(-1)
-  return tax && tax.amount > 0 && last && parts.length > 1 && !last.line && last.category === tax.category ? { ...tax, amount: Money.negate(last.amount) } : undefined
+  return tax && last && parts.length > 1 && !last.line && last.category === tax.category ? { ...tax, amount: Money.negate(last.amount) } : undefined
 }
 
 /** Whether what was paid has these lines already, whatever their ids. */
@@ -67,11 +67,11 @@ export const afterBill = ({ amount, lines, tax }: Charged, { found, isEstimate, 
   if (known) {
     const kept = keptFrom(known, tax), paid = Money.add(known.amount, kept?.amount ?? Money.zero)
     if (paysInFull(paid, amount)) {
-      return hasLines(kept ? known.parts.slice(0, -1) : known.parts, lines) ? { kind: "same" } : known.posting.hasOwnLines ? { kind: "kept", row: known, split: undefined } : { kind: "split", row: known, split: { row: known.row, lines, ...(kept ? { amount, tax: kept } : {}) } }
+      return hasLines(kept ? known.parts.slice(0, -1) : known.parts, lines) ? { kind: "same" } : known.posting.hasOwnLines ? { kind: "kept", row: known, split: undefined } : { kind: "split", row: known, split: { row: known.row, lines, ...(kept ? { amount, tax: kept, hadTax: true } : {}) } }
     }
     // Credits can leave nothing to pay, but a bill that gives money back is another payment.
     if (!isEstimate || amount < 0) return { kind: "other", row: known }
-    return { kind: "corrected", row: known, split: { row: known.row, amount, lines, ...(kept && tax ? { tax } : {}) } }
+    return { kind: "corrected", row: known, split: { row: known.row, amount, lines, ...(tax ? { tax, hadTax: kept !== undefined } : {}) } }
   }
   if (!found) return undefined
   if (found.posting.hasOwnLines) return { kind: "kept", row: found, split: { row: found.row, ...as } }
