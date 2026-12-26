@@ -55,10 +55,10 @@ export interface Told {
 export const entryWith = (ledger: Ledger, row: RowId): RecordedEntry | undefined =>
   ledger.entries.find((e): e is RecordedEntry => e.kind === "recorded" && accountPostings(e).some((p) => p.row === row))
 
-const typedLine = ({ amount, category, line }: RowPart, sign: Cents): ReadonlyArray<TypedLine> => {
+const typedLine = ({ amount, category, line }: RowPart, isMoneyIn: boolean): ReadonlyArray<TypedLine> => {
   if (!line) return []
   const { followsPayment, ...said } = line
-  return [{ line: said, amount: sign < 0 ? Money.negate(amount) : amount, category: followsPayment ? undefined : category }]
+  return [{ line: said, amount: isMoneyIn ? amount : Money.negate(amount), category: followsPayment ? undefined : category }]
 }
 
 /** The entry a row is in, told from that row. A transfer that was typed in is told from the side it left. */
@@ -68,7 +68,7 @@ export const tell = (ledger: Ledger, row: RowId): Told | undefined => {
   const rows = registerRows(entry)
   const fromBank = rows.some((r) => isImported(r.posting))
   const it = (fromBank ? undefined : rows.find((r) => r.amount < 0)) ?? rows.find((r) => r.row === row)!
-  const lines = entry.isMove ? [] : it.parts.flatMap((p) => typedLine(p, it.amount))
+  const lines = entry.isMove ? [] : it.parts.flatMap((p) => typedLine(p, it.amount > 0))
   return {
     entry,
     row: it.row,
