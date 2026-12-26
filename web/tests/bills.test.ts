@@ -92,6 +92,17 @@ describe("reading a bill", () => {
     expect(bad({ readings: [{ meter: "Gas", amount: 3 }] })).toBe("Bright Power has no meter called “Gas” (it has Electricity).")
     expect(whyNot(home(bill("Bright Power", 100, monthly(25), chq), undefined), november())).toBe("Bright Power has no bill template yet; set one up on the Bills screen first.")
   })
+  it("refuses use that no home has, on a meter or on a line", () => {
+    const past = "It couldn't be read: something used is past 1,000,000,000."
+    expect(bad({ readings: [{ amount: 1e308 }] })).toBe(past)
+    expect(whyNot(brightPower(), file("Bright Power", "2026-11-05", [["Energy", 64, { quantity: 1e308 }]]))).toBe(past)
+    expect(bad({ readings: [{ amount: 1_000_000 }] })).toContain("dated")
+  })
+  it("refuses one that puts the estimates after it past any bill", () => {
+    const h = filed(brightPower(), november({ readings: [{ amount: 1e9 }] }))
+    expect(whyNot(h, file("Bright Power", "2026-12-05", [["Energy", 1e8, { quantity: 1 }]], { readings: [{ amount: 1 }] })))
+      .toBe("The bills after it can't be estimated from this one. Check how much it says was used.")
+  })
   it("names a meter that two could be, a unit that isn't the meter's, and two billers called the same", () => {
     const second = { ...meter, id: id() as PartId, name: "Night" }, base = brightPower(), [item] = base.scheduling.items, [biller] = base.billing
     const two: Household = { ...base, billing: [{ ...biller!, template: { ...biller!.template!, meters: [meter, second] } }] }
@@ -303,6 +314,15 @@ describe("what someone said of a payment", () => {
     const { h: after, says } = bringIn(edited, powerBill(104, 6.25))
     expect(says).toContain("What you wrote for the Dec 11, 2026 payment from Chq is left as it is.")
     expect(about(after).lines).toEqual([["Heating", -105], ["Tax", -5.25]])
+  })
+  it("stays whole when the bank has it too, once its lines were taken off", () => {
+    const h = filed(power(), powerBill(100, 5)), [item] = householdForecast(h, d("2026-12-12"), { through: d("2026-12-31") }).items.filter((i) => i.source.kind === "scheduled")
+    const paid = then(h, Result.getOrThrow(markAsDone(h, item!, d("2026-12-15"), fresh())).command), told = openTransaction(paid, paidRow(paid).row)!
+    expect(about(paid).lines).toHaveLength(2)
+    const whole = then(paid, Result.getOrThrow(changeTransaction(paid, told, { ...told.typed, lines: [] }, d("2026-12-15"), fresh())).command)
+    const { h: after } = bringIn(whole, statement(["2026-12-16", 105]), "2026-12-17")
+    expect(register(after.ledger)).toHaveLength(1)
+    expect(about(after)).toEqual({ amount: -105, for: "2026-12-15", isFiled: true, waits: false, lines: [] })
   })
   it("doesn't matter to one from an estimate that credits left nothing to pay of", () => {
     const { h, on } = itself(), { h: after, says } = bringIn(h, powerBill(100, 5, [["Rebate", -105]]), "2026-12-16")
