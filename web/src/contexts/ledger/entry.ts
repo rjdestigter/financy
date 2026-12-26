@@ -143,8 +143,16 @@ export const OpeningEntry = Schema.Struct({
 })
 export type OpeningEntry = typeof OpeningEntry.Type
 
-/** What makes an account agree with a balance it's known to have had, when its entries don't. */
-export const AdjustmentEntry = Schema.Struct({ kind: Schema.Literal("adjustment"), ...accountAgainstEquity })
+/**
+ * What makes an account agree with a balance it's known to have had, for as far as its entries don't. One of nothing says
+ * that they do. What's recorded or taken out later, and was in that balance already, is made up here.
+ */
+export const AdjustmentEntry = Schema.Struct({
+  kind: Schema.Literal("adjustment"),
+  ...accountAgainstEquity,
+  /** When that balance was set. */
+  setAt: opt(Moment)
+})
 export type AdjustmentEntry = typeof AdjustmentEntry.Type
 
 export const Entry = Schema.Union([RecordedEntry, OpeningEntry, AdjustmentEntry])

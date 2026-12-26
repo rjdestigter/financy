@@ -84,6 +84,10 @@ export interface TypedProblem {
   readonly message: string
 }
 
+const elsewhere = ({ postings }: RecordedEntry): ReadonlyArray<Posting> => postings.filter((p) => p.to !== "account")
+/** What of a transfer never arrived, such as the tax a bank kept from a withdrawal. It stays when anything else changes. */
+const keptBack = ({ entry }: Told): ReadonlyArray<Posting> => (entry.isMove && accountPostings(entry).length > 1 ? elsewhere(entry) : [])
+
 /** Why it can't be recorded as it is, or undefined when it can. What it already was in `was` is no problem. */
 export const problemWith = (ledger: Ledger, { account, amount, day, kind, to }: TypedIn, today: Day, was?: Told): TypedProblem | undefined => {
   const had = was ? [was.typed.account, was.typed.to] : []
@@ -97,6 +101,10 @@ export const problemWith = (ledger: Ledger, { account, amount, day, kind, to }: 
   if (!takesIt(account)) return { field: "account", message: notHere }
   if (kind !== "transfer") return undefined
   if (to === account) return { field: "to", message: "Pick two different accounts." }
+  const kept = was ? Money.sum(keptBack(was).map((p) => p.amount)) : Money.zero
+  if (kept > 0 && to !== undefined && amount <= kept) {
+    return { field: "amount", message: `${Money.formatMoney(kept)} of it was kept back, so it should be more than that.` }
+  }
   if (to !== undefined) return takesIt(to) ? undefined : { field: "to", message: notHere }
   // Where an older one went can be something nobody ever saw.
   return was?.typed.kind === "transfer" && was.typed.to === undefined ? undefined : { field: "to", message: "Pick the other account." }
@@ -108,8 +116,6 @@ export interface TypedIds {
   readonly arrived: RowId
   readonly recordedAt: Moment
 }
-
-const elsewhere = ({ postings }: RecordedEntry): ReadonlyArray<Posting> => postings.filter((p) => p.to !== "account")
 
 /**
  * The entry for what was typed. One that changes `was` keeps when it was first recorded, so a balance set since still has
@@ -168,7 +174,7 @@ export const entryTyped = (ledger: Ledger, given: TypedIn, ids: TypedIds, was?: 
     const known = rest.find((p) => p.to === "transit")
     return entry([from, { ...(known ?? { to: "transit" }), amount: Money.negate(signed) }])
   }
-  const held = isSameAmount ? rest : []
+  const held = was ? keptBack(was) : []
   const arrived = side(to, Money.subtract(amount, Money.sum(held.map((p) => p.amount))), ids.arrived)
   // What the side it arrives on was filed under stays with it, and what it was made of while that still fits.
   const there = isSameMove ? before.find((p) => p.account === to) : undefined

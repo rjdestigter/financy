@@ -135,7 +135,7 @@ export type LedgerEvent =
   | { readonly kind: "balanceKnown"; readonly account: AccountId; readonly known: KnownBalance }
   /** The account's opening is this now. */
   | { readonly kind: "openingRestated"; readonly opening: OpeningEntry }
-  /** The account's adjustment for that day is this now; an adjustment of nothing goes away. */
+  /** The account's adjustment for that day is this now. */
   | { readonly kind: "balanceAdjusted"; readonly adjustment: AdjustmentEntry }
   | { readonly kind: "adjustmentsDropped"; readonly account: AccountId; readonly after: Day }
   /** The card's moved payments are these now. */
@@ -159,19 +159,19 @@ const openingOf = (ledger: Ledger, account: AccountId): OpeningEntry | undefined
 const adjustmentOn = (ledger: Ledger, account: AccountId, day: Day): AdjustmentEntry | undefined =>
   ledger.entries.find((e): e is AdjustmentEntry => e.kind === "adjustment" && e.account === account && e.day === day)
 
-/** Adds `amount` to what the account's adjustment for a day makes up. */
-const adjust = (ledger: Ledger, account: AccountId, day: Day, amount: Cents, id: EntryId): ReadonlyArray<LedgerEvent> => {
-  if (amount === 0) return []
-  const now = adjustmentOn(ledger, account, day)
+/** Adds `amount` to what the account's adjustment for a day makes up. `setAt` is for a balance that was set just now. */
+const adjust = (ledger: Ledger, account: AccountId, day: Day, amount: Cents, id: EntryId, setAt?: Moment): ReadonlyArray<LedgerEvent> => {
+  const now = adjustmentOn(ledger, account, day), at = setAt ?? now?.setAt
   return [{
     kind: "balanceAdjusted",
     adjustment: {
-      kind: "adjustment", id: now?.id ?? id, day, account, amount: Money.add(now?.amount ?? Money.zero, amount)
+      kind: "adjustment", id: now?.id ?? id, day, account, amount: Money.add(now?.amount ?? Money.zero, amount),
+      ...(at === undefined ? {} : { setAt: at })
     }
   }]
 }
 
-const whenKnown = ({ day, setAt }: KnownBalance) => (setAt === undefined ? { day } : { day, setAt })
+const whenKnown = ({ day, setAt }: Pick<KnownBalance, "day" | "setAt">) => (setAt === undefined ? { day } : { day, setAt })
 
 const decideOpenAccount = (
   ledger: Ledger,
@@ -188,14 +188,18 @@ const decideOpenAccount = (
     }])
 
 /**
- * Where a row an account's known balance already has in it is made up, so that it doesn't move that balance: in the opening
- * when that was worked back from a balance with the row in it, else in the adjustment for the known balance's day.
+ * Where a row that a known balance already has in it is made up, so that it doesn't move that balance or any after it: in
+ * the opening when that was worked back from a balance with the row in it, else on the day of the first one that has it.
+ * Undefined when none has.
  */
-const madeUpIn = ({ known }: Account, opening: OpeningEntry | undefined, entry: RecordedEntry, posting: AccountPosting) => {
-  const day = posting.day ?? entry.day
+const madeUpIn = (ledger: Ledger, { id, known }: Account, entry: RecordedEntry, posting: AccountPosting): "opening" | Day | undefined => {
+  const day = posting.day ?? entry.day, opening = openingOf(ledger, id)
   const row = posting.recordedAt === undefined ? { day } : { day, recordedAt: posting.recordedAt }
-  if (countsSinceKnown(known, row)) return "nowhere"
-  return opening && !countsSinceKnown(opening.workedBackFrom ?? { day: opening.day }, row) ? "opening" : "adjustment"
+  if (opening && !countsSinceKnown(opening.workedBackFrom ?? { day: opening.day }, row)) return "opening"
+  const adjusted = ledger.entries
+    .flatMap((e) => (e.kind === "adjustment" && e.account === id && e.day < known.day ? [whenKnown(e)] : []))
+    .toSorted((a, b) => a.day - b.day)
+  return [...adjusted, known].find((k) => !countsSinceKnown(k, row))?.day
 }
 
 /**
@@ -217,13 +221,13 @@ export const withOpeningsExplained = (ledger: Ledger): Ledger => {
 const absorb = (ledger: Ledger, entry: RecordedEntry, posting: AccountPosting, id: EntryId): ReadonlyArray<LedgerEvent> => {
   const account = findAccount(ledger, posting.account)
   if (!account) return []
-  const opening = openingOf(ledger, posting.account), where = madeUpIn(account, opening, entry, posting)
+  const opening = openingOf(ledger, posting.account), where = madeUpIn(ledger, account, entry, posting)
   const day = Days.earliest(opening?.day ?? Infinity as Day, Days.addDays(posting.day ?? entry.day, -1))
   // Its day can change here; what it was worked back from can't.
   const restated = opening && { ...opening, workedBackFrom: opening.workedBackFrom ?? { day: opening.day }, day, amount: where === "opening" ? Money.subtract(opening.amount, posting.amount) : opening.amount }
   return [
     ...(restated && (restated.day !== opening.day || restated.amount !== opening.amount) ? [{ kind: "openingRestated", opening: restated } as const] : []),
-    ...(where === "adjustment" ? adjust(ledger, posting.account, account.known.day, Money.negate(posting.amount), id) : [])
+    ...(typeof where === "number" ? adjust(ledger, posting.account, where, Money.negate(posting.amount), id) : [])
   ]
 }
 
@@ -270,13 +274,14 @@ const decideSetKnownBalance = (
     { kind: "balanceKnown", account, known },
     // What made up a later difference was measured from the balance this one replaces.
     { kind: "adjustmentsDropped", account, after: known.day },
-    ...(opening && opening.day > known.day
-      ? [{ kind: "openingRestated", opening: { ...opening, day: known.day } } as const]
+    // It's worked back from this one too when the balance it came from was a later one.
+    ...(opening && (opening.day > known.day || (opening.workedBackFrom ?? opening).day > known.day)
+      ? [{ kind: "openingRestated", opening: { ...opening, day: Days.earliest(opening.day, known.day), workedBackFrom: whenKnown(known) } } as const]
       : [])
   ]
   const after = settled.reduce(evolve, ledger)
   const difference = Money.subtract(known.amount, balanceOn(after, account, known.day))
-  return Result.succeed([...settled, ...adjust(after, account, known.day, difference, adjustment)])
+  return Result.succeed([...settled, ...adjust(after, account, known.day, difference, adjustment, known.setAt)])
 }
 
 const findRow = (ledger: Ledger, row: RowId) => {
@@ -295,8 +300,8 @@ export const isImported = ({ bank }: AccountPosting): boolean => bank?.fingerpri
 const release = (ledger: Ledger, entry: RecordedEntry, posting: AccountPosting, id: EntryId): ReadonlyArray<LedgerEvent> => {
   const account = findAccount(ledger, posting.account), opening = openingOf(ledger, posting.account)
   if (!account) return []
-  const where = madeUpIn(account, opening, entry, posting)
-  return where === "adjustment" ? adjust(ledger, posting.account, account.known.day, posting.amount, id)
+  const where = madeUpIn(ledger, account, entry, posting)
+  return typeof where === "number" ? adjust(ledger, posting.account, where, posting.amount, id)
     : where === "opening" && opening ? [{ kind: "openingRestated", opening: { ...opening, amount: Money.add(opening.amount, posting.amount) } }]
     : []
 }
@@ -415,7 +420,7 @@ const evolve = (ledger: Ledger, event: LedgerEvent): Ledger =>
       }),
       balanceAdjusted: (e) => {
         const others = ledger.entries.filter((x) => !(x.kind === "adjustment" && x.id === e.adjustment.id))
-        return { ...ledger, entries: e.adjustment.amount === 0 ? others : [...others, e.adjustment] }
+        return { ...ledger, entries: [...others, e.adjustment] }
       },
       adjustmentsDropped: (e) => ({
         ...ledger,

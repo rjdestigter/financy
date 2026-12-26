@@ -76,7 +76,8 @@ export const statement = (ledger: Ledger, account: AccountId): ReadonlyArray<Sta
   const lines = ledger.entries.flatMap((e): ReadonlyArray<WithoutBalance<StatementLine>> =>
     e.kind === "recorded"
       ? registerRows(e).filter((r) => r.account === account).map((row) => ({ kind: "row", row, day: row.day, amount: row.amount }))
-      : e.account === account
+      // A balance that agreed changed nothing.
+      : e.account === account && !(e.kind === "adjustment" && e.amount === 0)
       ? [{ kind: e.kind, id: e.id, day: e.day, amount: e.amount }]
       : []
   )
