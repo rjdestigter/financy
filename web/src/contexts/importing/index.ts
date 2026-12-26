@@ -59,9 +59,7 @@ export type ImportingCommand =
   | { readonly kind: "link"; readonly link: BankLink }
   | { readonly kind: "keepRecord"; readonly record: ImportRecord }
   /** Rules are looked at from the first to the last. */
-  | { readonly kind: "addRule"; readonly rule: PayeeRule; readonly at: "first" | "last"
-      /** Those that stay before it where it goes first. */
-      readonly behind?: ReadonlyArray<PartId> }
+  | { readonly kind: "addRule"; readonly rule: PayeeRule; readonly at: "first" | "last" }
   | { readonly kind: "changeRule"; readonly rule: PayeeRule }
   | { readonly kind: "removeRule"; readonly rule: PartId }
 
@@ -75,10 +73,7 @@ export const handleImporting = (importing: Importing, command: ImportingCommand)
   return Match.value(command).pipe(Match.discriminatorsExhaustive("kind")({
     keepRecord: ({ record }) => ({ ...importing, history: [record, ...history] }),
     link: ({ link }) => ({ ...importing, links: linked(links, link) }),
-    addRule: ({ at, behind = [], rule }) => {
-      const before = payeeRules.filter((r) => behind.includes(r.id))
-      return ruled(at === "first" ? [...before, rule, ...payeeRules.filter((r) => !before.includes(r))] : [...payeeRules, rule])
-    },
+    addRule: ({ at, rule }) => ruled(at === "first" ? [rule, ...payeeRules] : [...payeeRules, rule]),
     changeRule: ({ rule }) => ruled(payeeRules.map((r) => (r.id === rule.id ? rule : r))),
     removeRule: ({ rule }) => ruled(payeeRules.filter((r) => r.id !== rule))
   }))

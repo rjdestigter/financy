@@ -1,6 +1,6 @@
 import type { CategoryId, PartId, RowId } from "../../shared-kernel/index.ts"
 import { isImported, type RegisterRow } from "../ledger/index.ts"
-import { filesPayees, hasSameText, type PayeeRule, plain, ruleFits, shortestText } from "./payee-rule.ts"
+import { filesPayees, hasSameText, namingOf, type PayeeRule, plain, ruleFits, shortestText } from "./payee-rule.ts"
 
 /* Filing what waits by the rules, and the rules that come of filing: picking a category for a payee makes one, and so does a new name. */
 
@@ -107,14 +107,14 @@ export interface NameRule {
 export const nameRule = (rules: ReadonlyArray<PayeeRule>, rows: ReadonlyArray<RegisterRow>, s: SuggestedName): NameRule | undefined => {
   const renamed = rows.find((r) => r.row === s.row)
   if (renamed?.payee !== s.name) return undefined
-  const first = rules.find((r) => ruleFits(r, s.words, renamed.account)), same = rules.filter((r) => hasSameText(r, wholeOf(s)))
-  if (first?.renameTo !== undefined || same.length > 1 || (same[0] && same[0] !== first)) return undefined
+  const same = rules.filter((r) => hasSameText(r, wholeOf(s)))
+  if (namingOf(rules, s.words, renamed.account) || same.length > 1 || (same[0] && !ruleFits(same[0], s.words, renamed.account))) return undefined
   const [on] = same
   const others = rows.filter((r) => {
     if (r.row === s.row || !isImported(r.posting) || r.payee === s.name) return false
     const words = bankWords(rules, r)
     if (words === undefined || plain(words) !== plain(s.words)) return false
-    return on === undefined || rules.find((x) => ruleFits(x, words, r.account)) === on
+    return on === undefined || ruleFits(on, words, r.account)
   })
   return { on, others: others.toSorted((a, b) => b.day - a.day) }
 }
