@@ -1,5 +1,6 @@
 import { type DragEvent, type ReactNode, useRef, useState } from "react"
-import { Menu, MenuItem, Popover, Separator } from "react-aria-components"
+import { Button, Menu, MenuItem, Popover, Separator } from "react-aria-components"
+import { More } from "./icons.tsx"
 
 export interface Choice {
   readonly name: string
@@ -9,7 +10,7 @@ export interface Choice {
 
 /**
  * Something in the sidebar that has a place among others of its `kind`: it's dragged onto another to take its place, and
- * its menu, by right-click or the keyboard's menu key, does the same a step at a time. A line goes before each list of
+ * its menu, by its button, a right-click or the keyboard's menu key, does the same a step at a time. A line goes before each list of
  * choices but the first.
  */
 export const Place = ({ as: Tag = "li", children, choices, id, kind, name, onDropped }: {
@@ -48,6 +49,7 @@ export const Place = ({ as: Tag = "li", children, choices, id, kind, name, onDro
       }}
     >
       {children}
+      <Button className="place-menu" aria-label={`Move or change ${name}`} aria-haspopup="menu" aria-expanded={isOpen} onPress={() => setIsOpen(true)}><More /></Button>
       <Popover className="popover" triggerRef={box} isOpen={isOpen} onOpenChange={setIsOpen} placement="bottom start">
         <Menu aria-label={name} autoFocus="first" onClose={() => setIsOpen(false)}>
           {choices.filter((c) => c.length > 0).flatMap((some, i) => [

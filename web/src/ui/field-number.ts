@@ -121,7 +121,11 @@ export const readSought = (typed: string, locale?: string): ReadonlyArray<Sought
     return goesOn ? [...so.slice(0, -1), `${last} ${w}`] : [...so, w]
   }, [])
   const marks = grouping === "." ? [point] : [point, "."]
+  /** As results show it, which goes for any computer: "42.17" isn't anything else where a period goes between thousands. */
+  const asShown = (text: string) => (/^[-−+]?\$?(\d+|\d{1,3}(,\d{3})+)\.\d{2}$/.test(text) ? readCents(text, "en-CA") : undefined)
   return joined.map((text) => {
+    const shown = readCents(text, locale) === undefined ? asShown(text) : undefined
+    if (shown !== undefined) return { text, amount: { exact: Money.cents(Math.abs(shown)) } }
     const cents = readCents(text, locale)
     if (cents === undefined) return { text }
     const amount = Money.cents(Math.abs(cents))

@@ -22,7 +22,7 @@ test("UA-11, UA-13, UA-15: a screen is moved and hidden by its menu, stays so, a
   await menu(page, screens(page).nth(2), "Move Down")
   await expect(screens(page)).toHaveText(["Overview", "Cash flow", "Scheduled", "Calendar"])
   await menu(page, screens(page).nth(1), "Hide from Sidebar")
-  await expect(screens(page).nth(1).getByRole("button")).toBeFocused()
+  await expect(screens(page).nth(1).getByRole("button").first()).toBeFocused()
   await menu(page, groups(page).filter({ hasText: "Cash" }), "Fold")
   await expect(page.getByRole("list", { name: "Cash", exact: true })).toBeHidden()
   await expect(groups(page).first()).toContainText("$18.4k")
@@ -67,6 +67,13 @@ test("an account's menu updates its balance and records in it, by keyboard too",
   await expect(page.getByRole("menuitem", { name: "Move up" })).toBeDisabled()
   await page.getByRole("menuitem", { name: "Record a transaction…" }).click()
   await expect(page.getByRole("dialog", { name: "Record a transaction" })).toContainText("Rewards Visa")
+  await page.keyboard.press("Escape")
+  const button = page.getByRole("button", { name: "Move or change Calendar" })
+  await button.focus()
+  await page.keyboard.press("Enter")
+  await page.getByRole("menuitem", { name: "Move Up", exact: true }).click()
+  await expect(screens(page)).toHaveText(["Overview", "Calendar", "Cash flow", "Scheduled"])
+  await expect(button).toBeFocused()
 })
 
 test("⌘F finds a transaction in any account, and opens it", async ({ page }) => {

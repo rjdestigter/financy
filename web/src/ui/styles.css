@@ -107,10 +107,10 @@ h2 { font-size: 15px; font-weight: 600; }
 
 /* The sidebar */
 .screens { margin-bottom: 24px; }
-.screens button { display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; margin-bottom: 2px; padding: 0 8px; border-radius: 7px; }
-.screens button[data-hovered] { background: var(--hover); }
-.screens button[aria-current] { background: var(--accSoft); font-weight: 600; }
-.screens button[aria-current] svg { color: var(--acc); }
+.screens .place > :first-child { display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; margin-bottom: 2px; padding: 0 8px; border-radius: 7px; }
+.screens .place > :first-child[data-hovered] { background: var(--hover); }
+.screens .place > :first-child[aria-current] { background: var(--accSoft); font-weight: 600; }
+.screens .place > :first-child[aria-current] svg { color: var(--acc); }
 .sidebar { background: var(--side); border-right: 1px solid var(--line); padding: 16px 10px; overflow-y: auto; }
 .app-name { font-size: 15px; font-weight: 600; padding: 0 8px 14px; }
 .group + .group { margin-top: 18px; }
@@ -125,6 +125,14 @@ h2 { font-size: 15px; font-weight: 600; }
 .account[data-hovered] { background: var(--hover); }
 .account[aria-current] { background: var(--accSoft); font-weight: 600; }
 .account[aria-current] .balance { font-weight: 400; }
+.place { position: relative; }
+.place-menu { position: absolute; top: 50%; right: 4px; display: flex; padding: 3px; border-radius: 6px; color: var(--mute); background: var(--side); opacity: 0; transform: translateY(-50%); }
+.place:hover > .place-menu, .place-menu[data-focus-visible], .place-menu[aria-expanded=true] { opacity: 1; }
+.place-menu[data-hovered] { color: var(--ink); }
+@media (hover: none) {
+  .place { padding-right: 26px; }
+  .place-menu { opacity: 1; }
+}
 .place.over { border-radius: 7px; background: var(--accSoft); outline: 1.5px solid var(--acc); outline-offset: -1.5px; }
 .account[data-focus-visible] { outline-offset: -2px; }
 

@@ -181,7 +181,11 @@ export const useTransactions = (screen: Omit<SheetProps, "onClose">, account?: A
   }
   const close = () => setSheet(undefined)
   return {
-    onRecord: (into?: AccountId) => setSheet({ kind: "record", account: into ?? account }), onEdit: ask("edit"), onDelete: ask("delete"),
+    onRecord: (into?: AccountId) => {
+      if (screen.household.ledger.accounts.some(takesTypedIn)) setSheet({ kind: "record", account: into ?? account })
+      else screen.session.send({ type: "tell", notice: { kind: "problem", text: "There's no account to record a transaction in. A mortgage's payments follow its own terms, so mark them as paid instead." } })
+    },
+    onEdit: ask("edit"), onDelete: ask("delete"),
     sheet: sheet?.kind === "record" ? <TransactionSheet {...screen} account={sheet.account} onClose={close} />
       : sheet?.kind === "edit" ? <TransactionSheet {...screen} was={sheet.was} onClose={close} onDelete={() => setSheet({ kind: "delete", was: sheet.was })} />
       : sheet?.kind === "delete" ? <DeleteTransaction {...screen} was={sheet.was} onClose={close} />
