@@ -67,6 +67,16 @@ describe("balances", () => {
     expect(of(p, a.id).closing).toBe($(1000))
     expect(p.movements.filter((m) => m.kind === "corrected")).toMatchObject([{ day: d("2026-12-05"), counted: [] }])
   })
+  it("a day with only a corrected balance has no money in or out, and no transfers either", () => {
+    const a = account("Chequing", 3000, "2026-12-01"), b = account("Savings", 100, "2026-12-01", { kind: "savings" })
+    const correcting = (h: Household) => Result.getOrThrow(change(h, {
+      domain: "ledger",
+      command: { kind: "setKnownBalance", account: a.id, known: { amount: $(1000), day: d("2026-12-05"), setAt: 5 as Moment }, adjustment: fresh.id() as EntryId, today }
+    }))
+    const on5 = (h: Household) => period(h, d("2026-12-05"), d("2026-12-05"), today).days[0]
+    expect(on5(correcting(home([a, b])))).toMatchObject({ count: 1, isAllTransfers: false, moneyIn: 0, moneyOut: 0 })
+    expect(on5(home([a, b], [], [row(a, -40, "2026-12-05", undefined, b)]))).toMatchObject({ count: 1, isAllTransfers: true, moneyIn: 0, moneyOut: 0 })
+  })
   it("UA-45: before an account's history it isn't known, and neither are the totals it's in", () => {
     const a = account("Chequing", 3000, "2026-12-06"), other = account("Savings", 100, "2026-12-06", { kind: "savings" }), fund = account("Fund", 900, "2026-12-01", { kind: "investment" })
     const base = home([a, other, fund])

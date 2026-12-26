@@ -31,12 +31,14 @@ export const amountOn = (a: Amount, day: Day): Cents =>
     })
   )
 
-/** One figure for it: what it is, about what the seasons come to, or what it is in the end. */
+const months = Array.from({ length: 12 }, (_, i) => Days.day(2001, i + 1, 1))
+
+/** One figure for it: what it is, what a month of the year comes to on average, or what it is in the end. */
 export const typicalAmount = (a: Amount): Cents =>
   Match.value(a).pipe(
     Match.discriminatorsExhaustive("kind")({
       fixed: (x) => x.amount,
-      seasonal: ({ seasons }) => (seasons.length === 0 ? Money.zero : Money.rounded(Money.sum(seasons.map((s) => s.amount)) / seasons.length)),
+      seasonal: (x) => Money.rounded(Money.sum(months.map((m) => amountOn(x, m))) / months.length),
       steps: (x) => x.steps.toSorted((p, q) => p.from - q.from).at(-1)?.amount ?? Money.zero
     })
   )

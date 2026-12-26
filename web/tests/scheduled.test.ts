@@ -1,6 +1,7 @@
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
-import { deleteScheduled, editScheduled, newItem, rescheduled, scheduledDetails, scheduledList } from "../src/application/scheduled.ts"
+import { deleteScheduled, editScheduled, isOfMortgage, newItem, rescheduled, scheduledDetails, scheduledList } from "../src/application/scheduled.ts"
+import { outlook } from "../src/application/household-forecast.ts"
 import type { Household } from "../src/contexts/household/index.ts"
 import type { Account } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
@@ -41,6 +42,22 @@ describe("the list", () => {
     ])
     expect(scheduledList(h, today).groups[0]!.rows[0]!.summary).toMatch(/to Savings/)
   })
+  it("a seasonal bill is its average over the year, however few months a season has", () => {
+    const a = chequing(), gas = bill("Gas", 0, monthly(1), a), season = (name: string, fromMonth: number, toMonth: number, dollars: number) => ({ name, fromMonth, toMonth, amount: $(dollars) })
+    const list = scheduledList(home([a], [{ ...gas, amount: { kind: "seasonal", seasons: [season("January", 1, 1, 1100), season("The rest", 2, 12, 100)] } }]), today)
+    expect([list.outEachMonth, list.groups[0]!.rows[0]!.amount]).toEqual([$(183.33), $(-183.33)])
+  })
+  it("the mortgage's payment counts once, and only while there's one to make", () => {
+    const h = demo(), terms = h.mortgage!, from = h.ledger.accounts.find((a) => a.id === terms.payFromAccountID)!
+    const list = scheduledList(h, today), pays = Math.abs(outlook(h, today).items.find((i) => i.source.kind === "mortgagePayment")!.amount)
+    const standsIn: ScheduledItem = { ...bill("Mortgage", 9999, monthly(1), from), id: terms.paymentRuleID }
+    const beside = { ...h, scheduling: { items: [...h.scheduling.items, standsIn] } }, also = scheduledList(beside, today)
+    expect([list.hasMortgage, also.outEachMonth, isOfMortgage(beside, standsIn)]).toEqual([true, list.outEachMonth, true])
+    expect(also.groups.flatMap((g) => g.rows).find((r) => r.item === standsIn)!.amount).toBe(-pays)
+    const paidOff = (taxPortion: number) => scheduledList({ ...h, mortgage: { ...terms, balance: $(0), payments: terms.payments.map((p) => ({ ...p, taxPortion: $(taxPortion) })) } }, today)
+    expect([paidOff(0).hasMortgage, paidOff(200).hasMortgage, paidOff(200).outEachMonth > paidOff(0).outEachMonth]).toEqual([false, true, true])
+    expect(paidOff(0).outEachMonth).toBeLessThan(list.outEachMonth)
+  })
 })
 
 describe("one item", () => {
@@ -62,5 +79,10 @@ describe("one item", () => {
     const rent = bill("Rent", 1500, monthly(1), a), move = transfer("Out", 100, monthly(1), locked, a), h = home([a, locked], [rent, move])
     expect(scheduledDetails(h, rent, today).dates).toHaveLength(6)
     expect(scheduledDetails(h, rent, today).lockedIn).toBeUndefined()
+  })
+  it("has a payment that's moved on the day it was moved to, and says so", () => {
+    const a = chequing(), rent: ScheduledItem = { ...bill("Rent", 1500, monthly(15), a), moved: [{ from: d("2026-12-15"), to: d("2026-12-18") }] }
+    const { dates, next } = scheduledDetails(home([a], [rent]), rent, today)
+    expect([dates[0]!.actual, next!.day, dates.length, dates[0]!.movedReason]).toEqual([d("2026-12-18"), d("2026-12-18"), 6, expect.stringMatching(/Dec 15/)])
   })
 })
