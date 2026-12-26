@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { Button, Radio, RadioGroup } from "react-aria-components"
 import { type MadeAccount, saying, type SetupDraft } from "../application/setup/draft.ts"
 import { type FirstForecast, firstForecast } from "../application/setup/first-forecast.ts"
@@ -8,6 +8,7 @@ import type { Household } from "../contexts/household/index.ts"
 import { isCash } from "../contexts/ledger/index.ts"
 import { ordinal } from "../contexts/scheduling/index.ts"
 import { type Day, Days, Money } from "../shared-kernel/index.ts"
+import { whenFocusIsLost } from "./focus.ts"
 import { Picker } from "./picker.tsx"
 import { Problem } from "./problem.tsx"
 import { StepHeading } from "./setup-parts.tsx"
@@ -90,14 +91,17 @@ const CardQuestion = ({ card, household, onSay }: { readonly card: MadeAccount; 
 }
 
 const Holidays = ({ onProvince, province }: { readonly province: Province; readonly onProvince: (p: Province) => void }) => {
-  const [isChanging, setIsChanging] = useState(false)
+  const [isChanging, setIsChanging] = useState(false), field = useRef<HTMLDivElement>(null)
   return isChanging
     ? (
-      <div className="fields">
+      <div ref={field} className="fields">
         <Picker label="Province or territory" value={province} options={(Object.keys(provinceNames) as Array<Province>).map((id) => ({ id, name: provinceNames[id] }))} onPick={onProvince} />
       </div>
     )
-    : <p className="mute">Holidays and pay dates follow {nameInASentence(province)}. <Button className="link" aria-label="Change the province" onPress={() => setIsChanging(true)}>Change</Button></p>
+    : <p className="mute">Holidays and pay dates follow {nameInASentence(province)}. <Button className="link" aria-label="Change the province" onPress={() => {
+      setIsChanging(true)
+      whenFocusIsLost(() => field.current?.querySelector("button"))
+    }}>Change</Button></p>
 }
 
 /** Step 3: the next six weeks of the everyday account, and the day it's lowest. */

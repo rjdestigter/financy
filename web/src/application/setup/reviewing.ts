@@ -3,8 +3,10 @@ import { change, type Household } from "../../contexts/household/index.ts"
 import { type Account, register } from "../../contexts/ledger/index.ts"
 import { isSure, type RegularItem } from "../../contexts/regularity/index.ts"
 import { type AccountId, type Day, type EntryId, Money, type RowId } from "../../shared-kernel/index.ts"
+import { mainAccount } from "../account-view.ts"
 import type { Fresh } from "../dealing.ts"
 import { regularItems, scheduleRegular } from "../regular-items.ts"
+import { everydayAccount } from "./first-forecast.ts"
 
 /* What repeats, as the person has gone through it. A tick belongs to the transactions it was put on, as items are found again after each change. */
 
@@ -53,7 +55,13 @@ export const turned = (found: ReadonlyArray<FoundItem>, one: FoundItem, isOn: bo
 /** The household as setting up leaves it, with what was kept scheduled. With no account made, it starts with an empty one. */
 export const finish = (h: Household, found: ReadonlyArray<FoundItem>, { fresh, today }: { readonly today: Day; readonly fresh: () => Fresh }): Household => {
   const { setupPending: _, ...preferences } = h.preferences, ready: Household = { ...h, preferences: { ...preferences, nextSteps: true } }
-  if (h.ledger.accounts.length > 0) return found.filter((f) => f.isOn).reduce((so, { item }) => Result.getOrThrow(change(so, scheduleRegular(so, item, fresh()).command)), ready)
+  if (h.ledger.accounts.length > 0) {
+    // Overview follows the first chequing account, so that's the one they were just shown.
+    const main = mainAccount(ready), everyday = everydayAccount(ready)
+    const first = main && everyday?.kind === "chequing" && everyday.id !== main.id
+      ? Result.getOrThrow(change(ready, { domain: "ledger", command: { kind: "moveAccount", account: everyday.id, onto: main.id } })) : ready
+    return found.filter((f) => f.isOn).reduce((so, { item }) => Result.getOrThrow(change(so, scheduleRegular(so, item, fresh()).command)), first)
+  }
   const account: Account = { id: fresh().id() as AccountId, name: "Chequing", kind: "chequing", known: { amount: Money.zero, day: today }, includeInCash: true, waitingForBalance: true }
   return Result.getOrThrow(change(ready, { domain: "ledger", command: { kind: "openAccount", account, entry: fresh().id() as EntryId } }))
 }

@@ -1,5 +1,6 @@
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
+import { mainAccount } from "../src/application/account-view.ts"
 import { importFiles } from "../src/application/import-file.ts"
 import { answering, type Built, dropped, saying, type SetupDraft, withoutAccount, withoutFile } from "../src/application/setup/draft.ts"
 import { firstForecast } from "../src/application/setup/first-forecast.ts"
@@ -257,6 +258,10 @@ describe("what repeats, and the first forecast", () => {
     const nothing = finish(made(draftWith()).household, [], { today, fresh })
     expect(nothing.ledger.accounts.map((a) => a.name)).toEqual(["Chequing"])
     expect(firstForecast(made(draftWith()).household, today)).toBeUndefined()
+  })
+  it("puts the account the forecast was about first, where Overview follows it", () => {
+    const h = made(draftWith(["b.csv", bareChequing], ["chequing.qfx", halfAYear])).household, done = finished(h, () => false)
+    expect([h, done].map((x) => [mainAccount(x)!.name, firstForecast(x, today)!.account.name])).toEqual([["New account", "Chequing ••1234"], ["Chequing ••1234", "Chequing ••1234"]])
   })
   it("ticks stay with the transactions they were put on, and what's found later waits to be seen", () => {
     const first = made(draftWith(["chequing.qfx", halfAYear])).household, seen = foundItems(first, [])

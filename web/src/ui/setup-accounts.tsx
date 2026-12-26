@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Button, Input, Label, TextField } from "react-aria-components"
 import { answering, type Built, type MadeAccount, type ReadFile, saying, type SetupDraft, withoutAccount, withoutFile } from "../application/setup/draft.ts"
 import { daysCoveredBy, isShort } from "../application/setup/words.ts"
@@ -6,6 +6,7 @@ import { kindName } from "../contexts/importing/index.ts"
 import { type AccountKind, debtKinds } from "../contexts/ledger/index.ts"
 import { type AccountId, Money } from "../shared-kernel/index.ts"
 import { readAmount } from "./amount-and-day.tsx"
+import { whenFocusIsLost } from "./focus.ts"
 import { Close, Warning } from "./icons.tsx"
 import { AmountOrNone, TextInPlace } from "./in-place.tsx"
 import { MoneyText } from "./money.tsx"
@@ -20,7 +21,11 @@ interface Editing {
 }
 
 const someKinds: ReadonlyArray<AccountKind> = ["chequing", "savings", "cash", "creditCard", "loan", "mortgage", "investment"]
+/** What was pressed is gone with what it took out, so the keyboard goes on from the top of the step. */
+const toTheTop = () => whenFocusIsLost(() => document.querySelector<HTMLElement>(".setup-page h1"))
 const names = new Intl.ListFormat("en", { type: "conjunction", style: "long" })
+
+const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`
 
 const AccountRow = ({ account, built, draft, onChange }: Editing & { readonly account: MadeAccount }) => {
   const { balance, files, from, hasBalance, isKindKnown, kind, name, to } = account, owes = debtKinds.has(kind), isByHand = files.length === 0
@@ -52,14 +57,17 @@ const AccountRow = ({ account, built, draft, onChange }: Editing & { readonly ac
             <p className={balance === undefined ? "hint warn" : "hint"}>{missing}: not in the file</p>
           </div>
         )}
-      <Button className="button icon plain" aria-label={isByHand ? `Take out ${name}` : `Take out ${names.format(files)}`} onPress={() => onChange(withoutAccount(draft, built, account))}><Close /></Button>
+      <Button className="button icon plain" aria-label={isByHand ? `Take out ${name}` : `Take out ${names.format(files)}`} onPress={() => {
+        onChange(withoutAccount(draft, built, account))
+        toTheTop()
+      }}><Close /></Button>
     </li>
   )
 }
 
 /** A file that asks something, or that wasn't read. */
 const FileNote = ({ built, draft, file, onChange }: Editing & { readonly file: ReadFile }) => {
-  const { alike, asksWhichWayIn, name, problem } = file, other = alike && built.accounts.find((a) => a.id === alike.account)
+  const { alike, name, problem } = file, said = draft.drops.find((d) => d.id === file.id)?.positiveIs, asksWhichWayIn = file.asksWhichWayIn || said !== undefined, other = alike && built.accounts.find((a) => a.id === alike.account)
   return (
     <li className={problem ? "setup-note warn" : "setup-note"} aria-label={name}>
       {problem && <Warning />}
@@ -75,14 +83,17 @@ const FileNote = ({ built, draft, file, onChange }: Editing & { readonly file: R
         )}
         {problem && <p>{other ? "As its own account: " : <><strong>{name}</strong>: </>}{problem}</p>}
         {asksWhichWayIn && (
-          <div className="choices">
-            <span>Are the positive amounts money in?</span>
-            <Button className="button" onPress={() => onChange(answering(draft, file.id, { positiveIs: "moneyIn" }))}>Yes, money in</Button>
-            <Button className="button" onPress={() => onChange(answering(draft, file.id, { positiveIs: "moneyOut" }))}>No, money out</Button>
+          <div className="choices" role="group" aria-label={`Are the positive amounts in ${name} money in?`}>
+            <span>{problem ? "" : <><strong>{name}</strong>: </>}Are the positive amounts money in?</span>
+            <Button className="button" aria-pressed={said === "moneyIn"} onPress={() => onChange(answering(draft, file.id, { positiveIs: "moneyIn" }))}>Yes, money in</Button>
+            <Button className="button" aria-pressed={said === "moneyOut"} onPress={() => onChange(answering(draft, file.id, { positiveIs: "moneyOut" }))}>No, money out</Button>
           </div>
         )}
       </div>
-      <Button className="button icon plain" aria-label={`Take out ${name}`} onPress={() => onChange(withoutFile(draft, file.id))}><Close /></Button>
+      <Button className="button icon plain" aria-label={`Take out ${name}`} onPress={() => {
+        onChange(withoutFile(draft, file.id))
+        toTheTop()
+      }}><Close /></Button>
     </li>
   )
 }
@@ -117,24 +128,30 @@ const ByHand = ({ onAdd, onClose }: { readonly onAdd: (name: string, kind: Accou
 export const SetupAccounts = ({ onFiles, ...editing }: Editing & { readonly onFiles: (files: ReadonlyArray<File>) => void }) => {
   const { fresh } = useServices(), { built: { accounts, files }, draft, onChange } = editing
   const [isAdding, setIsAdding] = useState(false)
-  const asking = files.filter((f) => f.problem !== undefined || f.alike !== undefined)
+  const asking = files.filter((f) => f.problem !== undefined || f.alike !== undefined || draft.drops.some((d) => d.id === f.id && d.positiveIs !== undefined)), unread = files.filter((f) => f.problem !== undefined).length
+  const byHand = useRef<HTMLButtonElement>(null)
+  const close = () => {
+    setIsAdding(false)
+    whenFocusIsLost(() => byHand.current)
+  }
   return (
     <>
       <StepHeading step={1} lead="Each download becomes its account. Three months is the least that shows monthly bills.">Add 6 months from each account</StepHeading>
       <DropZone title={files.length === 0 ? "Drag your downloads here" : "Drag more here"} detail="or click to choose them" onFiles={onFiles} />
+      <p className="unseen" role="status">{files.length === 0 && accounts.length === 0 ? "" : `${count(accounts.length, "account")}${unread > 0 ? `, and ${count(unread, "file")} that couldn't be read yet` : ""}.`}</p>
       {accounts.length > 0 && <ul className="setup-rows" aria-label="Accounts">{accounts.map((a) => <AccountRow key={a.id} account={a} {...editing} />)}</ul>}
       {asking.length > 0 && <ul className="setup-notes" aria-label="Files to look at">{asking.map((f) => <FileNote key={f.id} file={f} {...editing} />)}</ul>}
       {isAdding
         ? (
           <ByHand
-            onClose={() => setIsAdding(false)}
+            onClose={close}
             onAdd={(name, kind, amount) => {
               onChange({ ...draft, byHand: [...draft.byHand, { id: fresh().id() as AccountId, name, kind, amount }] })
-              setIsAdding(false)
+              close()
             }}
           />
         )
-        : <p className="mute">No download for an account? <Button className="link" onPress={() => setIsAdding(true)}>Add it by hand</Button></p>}
+        : <p className="mute">No download for an account? <Button ref={byHand} className="link" onPress={() => setIsAdding(true)}>Add it by hand</Button></p>}
     </>
   )
 }

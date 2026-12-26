@@ -71,6 +71,7 @@ test("files that ask something, that can't be read, or that don't say what's in 
   await expect(notes.getByRole("listitem", { name: "statement.pdf" })).toContainText("A PDF needs an AI assistant to read it.")
   await press(page, "Take out statement.pdf")
   await expect(notes.getByRole("listitem")).toHaveCount(1)
+  await expect(heading(page)).toBeFocused()
   await expect(accounts).toHaveCount(2)
   await expect(accounts.first()).toContainText("Check the kind: the file doesn't say.")
   await press(page, "More of New account")
@@ -83,6 +84,8 @@ test("files that ask something, that can't be read, or that don't say what's in 
   await press(page, "No, money out")
   await expect(accounts).toHaveCount(3)
   await expect(accounts.last()).toContainText("not in the file")
+  // The answer can be changed.
+  await expect(page.getByRole("button", { name: "No, money out" })).toHaveAttribute("aria-pressed", "true")
   await accounts.last().getByPlaceholder("Type it in").fill("250")
   await press(page, "Add it by hand")
   await page.getByLabel("Name", { exact: true }).fill("Cash jar")
