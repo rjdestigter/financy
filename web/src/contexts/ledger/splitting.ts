@@ -60,8 +60,10 @@ export interface BillSplit {
   readonly category?: CategoryId | undefined
   /** What the bill was paid with after all, for one that was recorded from an estimate. */
   readonly amount?: Cents | undefined
-  /** What the bank kept for tax, which left the account on top of that. It takes the place of what the payment says was kept: its last part. */
+  /** What the bank kept for tax, which left the account on top of that. */
   readonly tax?: KeptForTax | undefined
+  /** The payment's last part says already what was kept. The new one takes its place. */
+  readonly hadTax?: boolean | undefined
   /** What the bill charged. They make up the whole of it. Missing: it was paid with another amount, so it stays whole. */
   readonly lines?: ReadonlyArray<TypedLine> | undefined
   /** The payment that was written down from an estimate, which this one is. */
@@ -75,9 +77,9 @@ const withoutLast = (entry: RecordedEntry): RecordedEntry => {
 }
 
 /** What a payment is once its bill is here. The bill's lines aren't a receipt's, so none of those is on it any more. */
-export const billedAs = (written: RecordedEntry, posting: AccountPosting, { amount, category, lines, settles, tax }: Omit<BillSplit, "row" | "replaces">): RecordedEntry => {
+export const billedAs = (written: RecordedEntry, posting: AccountPosting, { amount, category, hadTax, lines, settles, tax }: Omit<BillSplit, "row" | "replaces">): RecordedEntry => {
   const one = (e: RecordedEntry) => registerRows(e).find((r) => r.row === posting.row)!
-  const entry = tax === undefined ? written : withoutLast(written)
+  const entry = hadTax ? withoutLast(written) : written
   const paid = amount === undefined ? entry : withAmount(entry, one(entry), Money.negate(amount)).entry
   const own = one(paid).category, whole = own ?? category
   const filed = own === undefined && whole !== undefined && !isFiled(one(paid)) ? refiled(paid, posting.row, { category: whole, isMove: false }) : paid

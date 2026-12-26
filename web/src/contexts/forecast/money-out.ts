@@ -59,6 +59,9 @@ export const grossFor = (wanted: Cents): Cents => {
   return wanted
 }
 
+/** Whether a bank keeps tax from what leaves one account for another, or pays for something. */
+export const keepsTax = (from: Account, to: Account | undefined): boolean => isTaxed(from) && wayOut(from, to) === "withdrawal"
+
 /** Takes `wanted` out, or as much of it as there is. */
 export const take = (wanted: Cents, from: Account, to: Account | undefined, holding: Cents): Taken => {
   const way = wayOut(from, to)
@@ -66,13 +69,12 @@ export const take = (wanted: Cents, from: Account, to: Account | undefined, hold
   const there = Money.cents(Math.max(0, holding))
   const isCut = stopsAtZero(from) && wanted > there
   const gross = isCut ? there : wanted
-  return { gross, isCut, held: way === "withdrawal" && isTaxed(from) ? withholding(gross) : Money.zero }
+  return { gross, isCut, held: keepsTax(from, to) ? withholding(gross) : Money.zero }
 }
 
 /** Takes what `wanted` needs to arrive, the tax on top. Less arrives when there isn't enough. */
 export const pay = (wanted: Cents, from: Account, to: Account | undefined, holding: Cents): Taken => {
-  const isWithheld = isTaxed(from) && wayOut(from, to) === "withdrawal"
-  const taken = take(isWithheld ? grossFor(wanted) : wanted, from, to, holding)
+  const taken = take(keepsTax(from, to) ? grossFor(wanted) : wanted, from, to, holding)
   // What a round amount takes can come out a few cents over.
   return net(taken) > wanted ? { ...taken, held: Money.subtract(taken.gross, wanted) } : taken
 }
