@@ -8,23 +8,28 @@ undone as one, and each part of it belongs to one domain.
 | **Ledger** | What the household has, owes, earned and spent | account, category, entry, posting, known balance, opening, adjustment, move, row, statement |
 | **Scheduling** | What's expected, and when | scheduled item, flow, schedule, occurrence, nominal date, turn, skipped, moved |
 | **Calendar** | Which days are business days | province, holiday, day off, bank and payroll calendar |
+| **Mortgage** | What's owed on the home, and when it's paid off | term, principal, interest, extra payment, payoff schedule |
+| **Forecast** | What each account will have, day by day | forecast item, late, short day, low point, set aside |
 | **Billing** | How a utility's next bill is worked out | biller, meter, template, received bill |
 | **Budgeting** | What a category is meant to take | plan, placement, pot, budget book |
 | **Importing** | How a bank's file becomes entries | bank link, payee rule, import record |
 | **Purchases** | What was on a receipt | catalogue item, receipt |
-| **Payroll**, **Mortgage**, **Retirement**, **Investments** | Their own figures | |
+| **Payroll**, **Retirement**, **Investments** | Their own figures | |
 | **Assistance** | What an AI assistant may do, and has done | may read, may change, activity |
 
-In phase 1 only Ledger, Scheduling and Calendar have rules. The others have their place in the file, and get their rules in
+Ledger, Scheduling, Calendar, Mortgage and Forecast have rules so far. The others have their place in the file, and get their rules in
 their own phase.
 
 ```mermaid
 flowchart TD
   Household --> Ledger & Scheduling & Mortgage & Others["Billing, Budgeting, Importing, Purchases, Payroll, Retirement, Investments, Assistance"]
-  Mortgage --> Scheduling
+  Mortgage --> Scheduling & Ledger & Calendar
+  Forecast --> Mortgage & Scheduling & Ledger & Calendar
   Scheduling --> Calendar
   V5["Version 5 file"] -- "translated (anti-corruption layer)" --> Household
 ```
+
+Forecast isn't part of the household: it's worked out from it, and never saved.
 
 Every domain may use the shared kernel. A domain uses another only through its `index.ts`.
 

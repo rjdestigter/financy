@@ -67,6 +67,7 @@ export const nthWeekday = (n: number, on: Weekday, month: number, year: number):
 }
 
 export const earliest = (a: Day, b: Day): Day => (a <= b ? a : b)
+export const latest = (a: Day, b: Day): Day => (a >= b ? a : b)
 
 /** One year, wherever years are worked out from days. */
 export const daysPerYear = 365.25

@@ -3,9 +3,13 @@
 The rebuild of Financy in TypeScript: one app that runs in a browser and, unchanged, in Electron. The Mac and Android
 apps beside it don't depend on it, and it doesn't touch their files.
 
-**Built so far (phase 1):** money, days, holidays and schedules; a double-entry ledger; reading a version 5 file from the
+**Built so far (phases 1 and 2):** money, days, holidays and schedules; a double-entry ledger; reading a version 5 file from the
 Mac app; saving with a backup, and refusing to write over what it couldn't read or didn't know had changed; one window
-with every account, its transactions and what's scheduled, where a balance can be set and undone. The forecast is next.
+with every account, its transactions and what's scheduled, where a balance can be set and undone. Each account shows
+what's coming, its balance after each day, and how low it gets.
+
+The forecast doesn't count these yet, and says so: transfers made as needed, the budget's plan for day-to-day spending, and the
+retirement plan. A pay from a job is taken to be the same as the last one. Each comes with its own phase.
 
 ```bash
 npm install                                 # Node 22.18 or later
@@ -53,4 +57,5 @@ of it, Base UI and Radix, it's the only one with date fields, a calendar and dra
 
 `tests/golden` holds answers from the Swift engine for made-up schedules, every province's holidays from 2024 to 2040 and
 the sample household, so the two can be compared. Checks are named by the specification's criterion ids (DM-22). Made-up
-data only.
+data only. [tools/mac-engine](tools/mac-engine/README.md) says how
+forecasts are compared with the Mac app's, and where they differ on purpose.

@@ -100,7 +100,7 @@ describe("the ledger", () => {
       fc.record({ kind: fc.constant("purchase" as const), day: fc.integer({ min: -40, max: 60 }), amount: fc.integer({ min: -50_000, max: 50_000 }), typed: fc.boolean() }),
       fc.record({ kind: fc.constant("balance" as const), day: fc.integer({ min: -20, max: 50 }), amount: fc.integer({ min: -100_000, max: 100_000 }) })
     )
-    fc.assert(
+    return fc.assert(
       fc.property(fc.array(step, { maxLength: 14 }), (steps) => {
         const a = account("Chequing", 10_000, start)
         let known = a.known

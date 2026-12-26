@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Button } from "react-aria-components"
-import { type AccountView, type ComingUp, daysAhead } from "../application/account-view.ts"
+import { type AccountView, type Ahead, type ComingUp, daysAhead } from "../application/account-view.ts"
 import type { StatementLine } from "../contexts/ledger/index.ts"
 import { type Day, Days, Money } from "../shared-kernel/index.ts"
 import { MoneyText } from "./money.tsx"
@@ -10,33 +10,65 @@ const monthsShown = 3
 const relativeDay = (d: Day, today: Day): string =>
   d === today ? "Today" : d === today + 1 ? "Tomorrow" : d === today - 1 ? "Yesterday" : Days.shortDate(d)
 
-const noAmount = { asNeeded: "As needed", fromPay: "From your pay" }
+/** The words under a payment ahead: what it is, whether it's late, and why it isn't on its date. */
+const saying = ({ item }: ComingUp): string =>
+  [item.detail, item.isLate ? `Expected ${Days.monthDay(item.lateSince ?? item.moved?.to ?? item.nominal)}, not in your transactions yet` : "", item.movedReason]
+    .filter((x) => x).join(" · ")
 
-const Coming = ({ all, today }: { readonly all: ReadonlyArray<ComingUp>; readonly today: Day }) => {
+const Coming = ({ ahead: { comingUp: all, notCounted, shortDays }, today }: { readonly ahead: Ahead; readonly today: Day }) => {
   const [open, setOpen] = useState(false)
   const shown = open ? all : all.slice(0, 6)
   return (
     <section aria-labelledby="coming">
       <h2 id="coming">Coming up</h2>
-      <p className="subtitle">Scheduled payments in the next {daysAhead} days. Card and mortgage payments, and what all of it does to the balance, come with the forecast, which isn't built yet.</p>
-      {all.length === 0 && <p className="none">Nothing is scheduled in this account.</p>}
-      <ul className="rows">
-        {shown.map(({ amount, payment: p }, i) => (
-          <li className="row" key={`${p.item.id}|${p.occurrence.nominal}|${p.occurrence.turn}|${i}`}>
-            <span className="marker scheduled" title="Scheduled" />
-            <span className="when" title={p.occurrence.movedReason}>{relativeDay(p.day, today)}</span>
-            <span className="what">
-              <span>{p.item.name}</span>
-              {(p.item.detail || p.occurrence.movedReason) && <span className="detail">{p.item.detail || p.occurrence.movedReason}</span>}
-            </span>
-            <span className="amount">{typeof amount === "string" ? <span className="mute">{noAmount[amount]}</span> : <MoneyText cents={amount} sign />}</span>
-          </li>
-        ))}
-      </ul>
+      <p className="subtitle">
+        The next {daysAhead} days, with the balance at the end of each day.
+        {notCounted.length > 0 && ` Not counted yet: ${new Intl.ListFormat("en").format(notCounted)}.`}
+      </p>
+      {shortDays[0] !== undefined && (
+        <p className="detail warn">On {Days.shortDate(shortDays[0])} something is due that none of your accounts can pay, so it's left out.</p>
+      )}
+      {all.length === 0 && <p className="none">Nothing is expected in this account.</p>}
+      {all.length > 0 && (
+        <table className="register ahead">
+          <thead><tr><th>Date</th><th>Description</th><th className="amount">Amount</th><th className="amount">Balance</th></tr></thead>
+          <tbody>
+            {shown.map((c, i) => (
+              // Two equal charges paid on one day have the same id.
+              <tr key={`${c.item.id}|${i}`}>
+                <td className="when">{relativeDay(c.item.day, today)}</td>
+                <td className="what"><span>{c.item.name}</span><span className={`detail${c.item.isLate ? " warn" : ""}`}>{saying(c)}</span></td>
+                <td className="amount"><MoneyText cents={c.amount} sign /></td>
+                <td className="amount"><MoneyText cents={c.balance} quiet /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {all.length > shown.length && <Button className="link" onPress={() => setOpen(true)}>Show all {all.length}</Button>}
     </section>
   )
 }
+
+const Heading = ({ ahead, balance, today }: AccountView & { readonly today: Day }) => (
+  <dl className="stats">
+    <div className="hero"><dt className="label">Today</dt><dd className="figure">{Money.formatMoney(balance)}</dd></div>
+    {ahead?.low && (
+      <div className={ahead.low.isBelowAlert || ahead.low.balance < 0 ? "low" : undefined}>
+        <dt className="label">Lowest in {daysAhead} days</dt>
+        <dd className="figure">{Money.formatMoney(ahead.low.balance)}</dd>
+        <dd className="label">{ahead.low.day === today ? "Today" : `On ${Days.shortDate(ahead.low.day)}`}{ahead.low.isBelowAlert && ", under your alert"}</dd>
+      </div>
+    )}
+    {ahead && (
+      <div>
+        <dt className="label">In {daysAhead} days</dt>
+        <dd className="figure">{Money.formatMoney(ahead.end)}</dd>
+        <dd className="label">On {Days.shortDate(Days.addDays(today, daysAhead))}</dd>
+      </div>
+    )}
+  </dl>
+)
 
 /** What a line says it was: where it was filed, or that it's still to be. */
 const filing = (line: Extract<StatementLine, { kind: "row" }>, view: AccountView): string => {
@@ -105,8 +137,8 @@ export const AccountScreen = ({ onUpdateBalance, today, view }: {
       </div>
       <Button className="button" onPress={onUpdateBalance}>Update balance…</Button>
     </header>
-    <p className="hero"><span className="label">Today</span><span className="figure">{Money.formatMoney(view.balance)}</span></p>
-    <Coming all={view.comingUp} today={today} />
+    <Heading {...view} today={today} />
+    {view.ahead && <Coming ahead={view.ahead} today={today} />}
     <Past view={view} today={today} />
   </>
 )

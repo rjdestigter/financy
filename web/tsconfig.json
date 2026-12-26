@@ -6,5 +6,5 @@
     "verbatimModuleSyntax": true, "allowImportingTsExtensions": true, "skipLibCheck": true, "noEmit": true,
     "resolveJsonModule": true, "types": ["node", "vite/client"]
   },
-  "include": ["src", "electron", "tests", "e2e", "*.ts"]
+  "include": ["src", "electron", "tests", "tools", "e2e", "*.ts"]
 }

@@ -1,10 +1,10 @@
-import { businessCalendar } from "../contexts/calendar/index.ts"
+import { balanceAt, type Forecast, type ForecastItem, itemsFor, type LowPoint, lowPoint } from "../contexts/forecast/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import {
-  type Account, type AccountKind, balancesOn, categoryPath, findAccount, settledCount, statement, type StatementLine
+  type Account, type AccountKind, balancesOn, categoryPath, findAccount, isCash, statement, type StatementLine
 } from "../contexts/ledger/index.ts"
-import { directionIn, expectedPayments, type ExpectedPayment } from "../contexts/scheduling/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
+import { householdForecast, notCounted } from "./household-forecast.ts"
 
 /* What the window shows of the accounts. Worked out from the household each time; nothing here is saved. */
 
@@ -23,8 +23,33 @@ const groups: ReadonlyArray<{ name: string; owed: boolean; kinds: ReadonlyArray<
   { name: "Loans owed", owed: true, kinds: ["mortgage", "loan"] }
 ]
 
+/** How far ahead an account is looked at. */
+export const daysAhead = 60
+
+const looked = new WeakMap<Household, { readonly today: Day; readonly forecast: Forecast }>()
+/**
+ * The one forecast every figure here comes from. How far it goes can change where a moved card payment fits, so another
+ * length could show another balance for the same day.
+ */
+const outlook = (h: Household, today: Day): Forecast => {
+  const known = looked.get(h)
+  if (known?.today === today) return known.forecast
+  const forecast = householdForecast(h, today, { through: Days.addDays(today, daysAhead) })
+  looked.set(h, { today, forecast })
+  return forecast
+}
+
+/**
+ * What each account has today, everywhere it's shown: the forecast's first day. That's what's recorded, with what's due
+ * today or late taken as gone through.
+ */
+const balancesToday = (h: Household, today: Day): ReadonlyMap<AccountId, Cents> => {
+  const f = outlook(h, today)
+  return new Map([...balancesOn(h.ledger, today)].map(([id, recorded]) => [id, balanceAt(f, id, today) ?? recorded]))
+}
+
 export const accountGroups = (h: Household, today: Day): ReadonlyArray<AccountGroup> => {
-  const balances = balancesOn(h.ledger, today)
+  const balances = balancesToday(h, today)
   return groups.flatMap(({ kinds, name, owed }) => {
     const accounts = h.ledger.accounts
       .filter((a) => kinds.includes(a.kind))
@@ -35,9 +60,24 @@ export const accountGroups = (h: Household, today: Day): ReadonlyArray<AccountGr
 }
 
 export interface ComingUp {
-  readonly payment: ExpectedPayment
-  /** Signed for this account, or why there's none yet: it's worked out on its day, or from the household's pay. */
-  readonly amount: Cents | "asNeeded" | "fromPay"
+  readonly item: ForecastItem
+  /** Signed for this account. */
+  readonly amount: Cents
+  /** What the account has at the end of that day. */
+  readonly balance: Cents
+}
+
+/** Where the balance is heading. */
+export interface Ahead {
+  readonly comingUp: ReadonlyArray<ComingUp>
+  /** The balance on the last day looked at. */
+  readonly end: Cents
+  /** For an account money is spent from. */
+  readonly low: LowPoint | undefined
+  /** What the household has that isn't counted yet. */
+  readonly notCounted: ReadonlyArray<string>
+  /** Days something has to be paid that no account of the household can. */
+  readonly shortDays: ReadonlyArray<Day>
 }
 
 export interface AccountView {
@@ -45,48 +85,35 @@ export interface AccountView {
   readonly balance: Cents
   /** Newest first, up to today. */
   readonly past: ReadonlyArray<StatementLine>
-  /** Scheduled payments, soonest first. */
-  readonly comingUp: ReadonlyArray<ComingUp>
+  /** Missing for an account nothing is forecast for. */
+  readonly ahead: Ahead | undefined
   readonly categoryName: (id: Parameters<ReturnType<typeof categoryPath>>[0]) => string
 }
 
-/** How far ahead scheduled payments are listed. */
-export const daysAhead = 60
-/** Prices go up this much a year unless the household's plan says otherwise. */
-const usualInflation = 0.021
+const aheadOf = (h: Household, account: Account, today: Day): Ahead | undefined => {
+  const f = outlook(h, today)
+  const end = balanceAt(f, account.id, f.through)
+  if (end === undefined) return undefined
+  return {
+    end,
+    low: isCash(account) ? lowPoint(f, account.id, daysAhead, account.lowBalanceAlert) : undefined,
+    comingUp: itemsFor(f, account.id).map(({ amount, item }) => ({
+      item,
+      amount,
+      balance: balanceAt(f, account.id, item.day) ?? end
+    })),
+    notCounted: notCounted(h, today),
+    shortDays: f.shortDays
+  }
+}
 
 export const accountView = (h: Household, id: AccountId, today: Day): AccountView | undefined => {
   const account = findAccount(h.ledger, id)
-  if (!account) return undefined
-  const expecting = {
-    from: today,
-    through: Days.addDays(today, daysAhead),
-    calendar: businessCalendar(h.daysOff),
-    settled: settledCount(h.ledger),
-    inflation: h.retirement?.inflation ?? usualInflation
-  }
-  // Pay sets what these come to; the item's own amount isn't used while it does.
-  const paidByJob = new Set([h.payroll.main, ...(h.payroll.others ?? [])].map((job) => job?.ruleID))
-  // The mortgage's payments are worked out from its terms, which this doesn't do yet.
-  const ofMortgage = new Set([h.mortgage?.paymentRuleID, ...(h.mortgage?.extras ?? []).map((e) => e.id)])
-  return {
+  return account && {
     account,
-    balance: balancesOn(h.ledger, today).get(id) ?? Money.zero,
+    balance: balancesToday(h, today).get(id) ?? Money.zero,
     past: statement(h.ledger, id).filter((l) => l.day <= today).toReversed(),
-    comingUp: h.scheduling.items
-      .filter((item) => !ofMortgage.has(item.id))
-      .flatMap((item): ReadonlyArray<ComingUp> => {
-        const way = directionIn(item, id)
-        return way === undefined ? [] : expectedPayments(item, expecting).map((payment) => ({
-          payment,
-          amount: paidByJob.has(item.id)
-            ? "fromPay"
-            : payment.amount === undefined
-            ? "asNeeded"
-            : way === "in" ? payment.amount : Money.negate(payment.amount)
-        }))
-      })
-      .toSorted((a, b) => a.payment.day - b.payment.day),
+    ahead: aheadOf(h, account, today),
     categoryName: categoryPath(h.ledger.categories)
   }
 }

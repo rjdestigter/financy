@@ -5,7 +5,7 @@ import {
 import { AssistantActivity } from "../../contexts/assistance/index.ts"
 import { Bill, BillTemplate } from "../../contexts/billing/index.ts"
 import { AdjustmentTarget, budgetBook } from "../../contexts/budgeting/index.ts"
-import { CalendarKind, Province } from "../../contexts/calendar/index.ts"
+import { CalendarKind, Province, Shift } from "../../contexts/calendar/index.ts"
 import { CsvLayout, ImportRecord, PayeeRule } from "../../contexts/importing/index.ts"
 import { WealthsimpleLink } from "../../contexts/investments/index.ts"
 import { AccountKind, CardHabit, CategoryRole, RateScenario, Registration } from "../../contexts/ledger/index.ts"
@@ -13,7 +13,7 @@ import { mortgage } from "../../contexts/mortgage/index.ts"
 import { Job } from "../../contexts/payroll/index.ts"
 import { CatalogueItem, StoredReceipt } from "../../contexts/purchases/index.ts"
 import { RetirementPlan } from "../../contexts/retirement/index.ts"
-import { Amount, AmountStep, Ends, MonthDay, PaymentMove, Recurrence, Rise, Season, Shift } from "../../contexts/scheduling/index.ts"
+import { Amount, AmountStep, Ends, MonthDay, PaymentMove, Recurrence, Rise, Season } from "../../contexts/scheduling/index.ts"
 
 /*
  * The shape of a version 5 file: what the Mac and Android apps write. Nothing past this folder knows it.

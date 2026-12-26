@@ -1,6 +1,6 @@
 import { Match, Schema } from "effect"
 import { Day, Days } from "../../shared-kernel/index.ts"
-import { type BusinessCalendar, CalendarKind, lastBusinessDay, nearestBusinessDay } from "../calendar/index.ts"
+import { adjusted, type BusinessCalendar, CalendarKind, lastBusinessDay, Shift } from "../calendar/index.ts"
 
 const { addDays, addMonths, civil, clampedDay, daysBetween, lastOfMonth, mediumDate, monthNames, weekday } = Days
 
@@ -33,10 +33,6 @@ export const Ends = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("after"), count: Schema.Int })
 ])
 export type Ends = typeof Ends.Type
-
-/** What to do when a date lands on a weekend or holiday. */
-export const Shift = Schema.Literals(["keep", "before", "after"])
-export type Shift = typeof Shift.Type
 
 export const Schedule = Schema.Struct({
   recurrence: Recurrence,
@@ -120,9 +116,6 @@ export const nominalDates = (s: Schedule, through: Day, calendar: BusinessCalend
 /** The most days a payment is looked for past the end of a range, in case it moves back into it. */
 const lookPast = 7
 
-const moved = (d: Day, s: Schedule, calendar: BusinessCalendar): Day =>
-  s.shift === "keep" ? d : nearestBusinessDay(calendar, d, s.shift === "before" ? -1 : 1, s.calendar)
-
 /** The payments whose actual day falls from `from` through `through`. */
 export const occurrences = (
   s: Schedule,
@@ -138,7 +131,7 @@ export const occurrences = (
     return turn
   })
   return dates.flatMap((nominal, i) => {
-    const actual = moved(nominal, s, calendar)
+    const actual = adjusted(calendar, nominal, s.shift, s.calendar)
     if (actual < from || actual > through) return []
     return [{
       nominal,

@@ -1,0 +1,67 @@
+import type { AccountId, CategoryId, Cents, Day, ScheduledItemId } from "../../shared-kernel/index.ts"
+import type { MortgageSplit } from "../mortgage/index.ts"
+
+/** What makes the forecast expect something. */
+export type Source =
+  | { readonly kind: "scheduled"; readonly item: ScheduledItemId }
+  | { readonly kind: "mortgagePayment" }
+  | { readonly kind: "mortgageExtra"; readonly plan: ScheduledItemId }
+  | { readonly kind: "cardPayment"; readonly card: AccountId }
+  /** Interest on savings, growth on an investment, or a change in what something's worth. */
+  | { readonly kind: "growth"; readonly account: AccountId }
+  /** Tax the bank keeps from a withdrawal: which one, by its id. */
+  | { readonly kind: "taxHeldBack"; readonly from: string }
+
+/** Which card payment it is, whatever becomes of its day or amount. */
+export type CardPaymentKey =
+  | { readonly kind: "statement"; readonly closing: Day }
+  | { readonly kind: "charge"; readonly item: ScheduledItemId; readonly nominal: Day }
+
+/** The days a card payment can go on, and what sets them. */
+export interface CardPaymentSlot {
+  readonly key: CardPaymentKey
+  /** The day it's paid with no move. */
+  readonly planned: Day
+  readonly earliest: Day
+  readonly latest: Day
+  readonly earliestIs: "charge" | "close" | "previousPayment"
+  readonly latestIs: "due" | "nextStatement" | "nextPayment"
+}
+
+/** One movement of money the forecast expects. */
+export interface ForecastItem {
+  readonly id: string
+  /** The day it's counted on: today when it's late. */
+  readonly day: Day
+  /** The date its schedule gives, which it's known by. */
+  readonly nominal: Day
+  readonly name: string
+  readonly detail: string
+  readonly account: AccountId
+  /** Signed for `account`. */
+  readonly amount: Cents
+  readonly to?: AccountId | undefined
+  readonly category?: CategoryId | undefined
+  readonly source: Source
+  readonly isEstimate: boolean
+  readonly isTransfer: boolean
+  readonly isLate: boolean
+  /** The day a late one should have gone, off weekends and holidays. A late card payment's is its nominal date. */
+  readonly lateSince?: Day | undefined
+  /** The balance of the account it leaves has it already, so all that's to come is its arrival in the other. */
+  readonly hasLeft?: boolean | undefined
+  /** Why it isn't on its nominal date. */
+  readonly movedReason?: string | undefined
+  /** When it was moved by hand: the day it was due before, and the one picked. */
+  readonly moved?: { readonly planned: Day; readonly to: Day } | undefined
+  /** What a mortgage payment is made of. */
+  readonly split?: MortgageSplit | undefined
+  readonly slot?: CardPaymentSlot | undefined
+}
+
+/** The forecast's order: by day, money in first, then by name. */
+export const inForecastOrder = (a: ForecastItem, b: ForecastItem): number =>
+  a.day - b.day || Number(a.amount <= 0) - Number(b.amount <= 0) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+
+/** "Final payment · What's left in Savings", without the parts there's nothing to say about. */
+export const joined = (...parts: ReadonlyArray<string | undefined>): string => parts.filter((p) => p).join(" · ")
