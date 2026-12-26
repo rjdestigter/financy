@@ -129,6 +129,18 @@ export const countsSinceKnown = (
 export type LedgerCommand =
   | { readonly kind: "openAccount"; readonly account: Account; readonly entry: EntryId }
   | { readonly kind: "recordEntry"; readonly entry: RecordedEntry; readonly adjustments: ReadonlyArray<EntryId> }
+  /**
+   * Records what a statement has, all of it or nothing: entries that weren't here, ones that are something else now that the
+   * bank has said its part, and ones another has in it since. `adjustments` has an id for each account of each of those, and
+   * for what each was before.
+   */
+  | {
+    readonly kind: "recordStatement"
+    readonly added: ReadonlyArray<RecordedEntry>
+    readonly revised: ReadonlyArray<RecordedEntry>
+    readonly removed: ReadonlyArray<EntryId>
+    readonly adjustments: ReadonlyArray<EntryId>
+  }
   | { readonly kind: "setKnownBalance"; readonly account: AccountId; readonly known: KnownBalance; readonly adjustment: EntryId; readonly today: Day }
   /**
    * Takes a row out, and the other side of its move when that was typed in too: a side that came from a statement stays, on
@@ -274,37 +286,58 @@ const absorb = (ledger: Ledger, entry: RecordedEntry, posting: AccountPosting, i
   ]
 }
 
-const decideRecordEntry = (
-  ledger: Ledger,
-  { adjustments, entry }: Extract<LedgerCommand, { kind: "recordEntry" }>
-): Decision => {
+/** Why an entry can't be in the ledger, whatever else is. */
+const problemWithEntry = (ledger: Ledger, categories: ReadonlySet<CategoryId>, entry: RecordedEntry): readonly [LedgerRefusal["reason"], string] | undefined => {
   const rows = accountPostings(entry)
-  const categories = new Set(ledger.categories.map((c) => c.id))
-  if (ledger.entries.some((e) => e.id === entry.id)) return refuse("alreadyThere", "That's already recorded.")
-  if (rows.length === 0) return refuse("noAccount", "Pick the account it's in.")
-  if (new Set(rows.map((r) => r.account)).size < rows.length) {
-    return refuse("sameAccount", "A move needs two different accounts.")
+  return rows.length === 0 ? ["noAccount", "Pick the account it's in."]
+    : new Set(rows.map((r) => r.account)).size < rows.length ? ["sameAccount", "A move needs two different accounts."]
+    : isInTooMany(entry) ? ["tooManyAccounts", "Record what each account paid by itself."]
+    : !isBalanced(entry.postings) ? ["unbalanced", "The two sides don't add up to the same amount."]
+    : !rows.every(partsAddUp) ? ["unbalanced", "The parts of a payment don't add up to it."]
+    : rows.some((r) => !findAccount(ledger, r.account)) ? ["unknownAccount", "That account isn't there any more."]
+    : entry.postings.some((p) => p.to === "category" && !categories.has(p.category)) ? ["unknownCategory", "That category isn't there any more."]
+    : undefined
+}
+
+const decideRecordStatement = (
+  ledger: Ledger,
+  { added, adjustments, removed, revised }: Omit<Extract<LedgerCommand, { kind: "recordStatement" }>, "kind">
+): Decision => {
+  const recorded = new Map(recordedIn(ledger).map((e) => [e.id, e])), going = new Set([...removed, ...revised.map((e) => e.id)])
+  const before = [...going].map((id) => recorded.get(id)).filter((e) => e !== undefined)
+  if (before.length < going.size || going.size < removed.length + revised.length) return notThere()
+  const now = [...revised, ...added], categories = new Set(ledger.categories.map((c) => c.id))
+  for (const entry of now) {
+    const wrong = problemWithEntry(ledger, categories, entry)
+    if (wrong) return refuse(...wrong)
   }
-  if (isInTooMany(entry)) return refuse("tooManyAccounts", "Record what each account paid by itself.")
-  if (!isBalanced(entry.postings)) return refuse("unbalanced", "The two sides don't add up to the same amount.")
-  if (!rows.every(partsAddUp)) return refuse("unbalanced", "The parts of a payment don't add up to it.")
-  if (rows.some((r) => !findAccount(ledger, r.account))) return refuse("unknownAccount", "That account isn't there any more.")
-  if (entry.postings.some((p) => p.to === "category" && !categories.has(p.category))) {
-    return refuse("unknownCategory", "That category isn't there any more.")
-  }
-  const rowIds = rows.map((r) => r.row)
-  if (repeated([...rowIds, ...ledger.entries.flatMap((e) => (e.kind === "recorded" ? accountPostings(e).map((p) => p.row) : []))])) {
+  const stays = ledger.entries.filter((e) => !going.has(e.id as EntryId))
+  if (repeated([...stays, ...now].map((e) => e.id)) || repeated([...stays, ...now].flatMap((e) => (e.kind === "recorded" ? accountPostings(e).map((p) => p.row) : [])))) {
     return refuse("alreadyThere", "That's already recorded.")
   }
-  if (repeated([entry.id, ...adjustments, ...ledger.entries.map((e) => e.id)])) {
-    return refuse("alreadyThere", "The id for an adjustment is taken.")
+  if (repeated([...adjustments, ...ledger.entries.map((e) => e.id), ...added.map((e) => e.id)])) return refuse("alreadyThere", "The id for an adjustment is taken.")
+  const sides = (some: ReadonlyArray<RecordedEntry>) => some.flatMap((entry) => accountPostings(entry).map((posting) => ({ entry, posting })))
+  if (adjustments.length < sides([...before, ...now]).length) return refuse("missingId", "Each account in the entry needs an id for its adjustment.")
+  const ids = adjustments.values(), next = () => ids.next().value as EntryId
+  // What one side asks for can depend on what the one before it did, so each is worked out from there.
+  const events: Array<LedgerEvent> = []
+  let so = ledger
+  const carryOut = (some: ReadonlyArray<LedgerEvent>) => {
+    for (const e of some) {
+      events.push(e)
+      so = evolve(so, e)
+    }
   }
-  if (adjustments.length < rows.length) return refuse("missingId", "Each account in the entry needs an id for its adjustment.")
-  return Result.succeed([
-    { kind: "entryRecorded", entry },
-    ...rows.flatMap((row, i) => absorb(ledger, entry, row, adjustments[i] as EntryId))
-  ])
+  carryOut(removed.map((entry) => ({ kind: "entryRemoved", entry })))
+  carryOut(revised.map((entry) => ({ kind: "entryRestated", entry })))
+  for (const { entry, posting } of sides(before)) carryOut(release(so, entry, posting, next()))
+  carryOut(added.map((entry) => ({ kind: "entryRecorded", entry })))
+  for (const { entry, posting } of sides(now)) carryOut(absorb(so, entry, posting, next()))
+  return Result.succeed(events)
 }
+
+const decideRecordEntry = (ledger: Ledger, { adjustments, entry }: Extract<LedgerCommand, { kind: "recordEntry" }>): Decision =>
+  decideRecordStatement(ledger, { added: [entry], revised: [], removed: [], adjustments })
 
 const decideSetKnownBalance = (
   ledger: Ledger,
@@ -351,7 +384,7 @@ const release = (ledger: Ledger, entry: RecordedEntry, posting: AccountPosting, 
 }
 
 /** What's left of a transfer when its other side is taken out: what it was for stays with it. */
-const withoutOtherSide = (entry: RecordedEntry, kept: AccountPosting): RecordedEntry => {
+export const withoutOtherSide = (entry: RecordedEntry, kept: AccountPosting): RecordedEntry => {
   const { parts: _, ...mine } = kept, was = registerRows(entry).find((r) => r.row === kept.row)
   return {
     ...entry,
@@ -462,6 +495,7 @@ export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
     Match.discriminatorsExhaustive("kind")({
       openAccount: (c) => decideOpenAccount(ledger, c),
       recordEntry: (c) => decideRecordEntry(ledger, c),
+      recordStatement: (c) => decideRecordStatement(ledger, c),
       removeRow: (c) => decideRemoveRow(ledger, c),
       fileRow: (c) => decideFileRow(ledger, c),
       restateSettled: (c) => decideRestateSettled(ledger, c),

@@ -68,8 +68,11 @@ const mortgageParts = [
   { name: "Property tax", of: "tax", role: "propertyTax" }
 ] as const satisfies ReadonlyArray<{ name: string; of: keyof MortgageSplit; role: CategoryRole }>
 
+/** What those parts are called on its lines. */
+export const mortgageLines: ReadonlySet<string> = new Set(mortgageParts.map((p) => p.name))
+
 /** What a mortgage payment is made of, signed as the row that leaves. Nothing for any other payment. */
-export const madeOf = ({ split }: ForecastItem, categories: ReadonlyArray<Category>) =>
+export const madeOf = ({ split }: Pick<ForecastItem, "split">, categories: ReadonlyArray<Category>) =>
   split === undefined ? [] : mortgageParts.flatMap(({ name, of, role }) =>
     split[of] === 0 ? [] : [{ name, of, amount: Money.negate(split[of]), category: inRole(categories, role) }])
 
@@ -86,7 +89,7 @@ export const entryFor = (
   const settles = settledBy(item, mortgagePayment)
   // What it's made of was worked out for the whole of it.
   const made = amount === Math.abs(item.amount) ? madeOf(item, categories).map(({ amount, category, name, of }): RowPart => (
-    { amount, line: { id: ids[of], name }, ...(category === undefined ? {} : { category }) })) : []
+    { amount, line: { id: ids[of], name, workedOut: true }, ...(category === undefined ? {} : { category }) })) : []
   const incomeTax = inRole(categories, "incomeTax")
   // More left than the payment when the bank kept tax from it.
   const parts = made.length === 0 || held === 0

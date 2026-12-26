@@ -20,11 +20,13 @@ export interface Notice {
 export interface SessionContext {
   readonly ports: SessionPorts
   readonly household: Household | undefined
+  /** Counts each household that takes the place of the one before, so what was begun for one isn't finished in another. */
+  readonly opened: number
   /** What's in the file, as far as this session knows. */
   readonly saved: Household | undefined
   /** What the save that's running, or the last one that ran, was given. */
   readonly saving: Household | undefined
-  readonly undo: { readonly of: string; readonly change: Undo } | undefined
+  readonly undo: { readonly of: string; readonly change: Undo; readonly opensAnother?: true } | undefined
   readonly notice: Notice | undefined
 }
 
@@ -59,7 +61,7 @@ export const canUndo = ({ household, undo }: Pick<SessionContext, "household" | 
 const undoAfter = ({ household, undo }: SessionContext, command: HouseholdCommand, after: Household): SessionContext["undo"] =>
   undo === undefined || !canUndo({ household, undo }) ? undefined : Result.match(change(undo.change.before, command), {
     onFailure: () => undefined,
-    onSuccess: (before) => ({ of: undo.of, change: undoOf(before, after) })
+    onSuccess: (before) => ({ ...undo, change: undoOf(before, after) })
   })
 
 const isTagged = (e: unknown, tag: string): boolean => typeof e === "object" && e !== null && "_tag" in e && e._tag === tag
@@ -122,12 +124,12 @@ export const sessionMachine = setup({
     sayNotNow: assign({
       notice: { kind: "problem", text: "Financy was still opening or saving the household's file, so that wasn't done. Try it again." }
     }),
-    undo: assign(({ context }) => ({ household: context.undo?.change.before, undo: undefined }))
+    undo: assign(({ context: { opened, undo } }) => ({ household: undo?.change.before, undo: undefined, opened: undo?.opensAnother ? opened + 1 : opened }))
   },
   delays: { saveAfter }
 }).createMachine({
   id: "session",
-  context: ({ input }) => ({ ports: input, household: undefined, saved: undefined, saving: undefined, undo: undefined, notice: undefined }),
+  context: ({ input }) => ({ ports: input, household: undefined, opened: 0, saved: undefined, saving: undefined, undo: undefined, notice: undefined }),
   initial: "opening",
   on: {
     tell: { actions: assign({ notice: ({ event }) => event.notice }) },
@@ -144,7 +146,7 @@ export const sessionMachine = setup({
             guard: ({ event }) => event.output !== undefined,
             target: "ready",
             // Undo goes: it was made from what the file held before.
-            actions: assign(({ event }) => ({ household: event.output, saved: event.output, undo: undefined }))
+            actions: assign(({ context, event }) => ({ household: event.output, opened: context.opened + 1, saved: event.output, undo: undefined }))
           },
           { target: "welcome" }
         ],
@@ -169,11 +171,12 @@ export const sessionMachine = setup({
           target: "ready",
           actions: assign(({ context, event }) => ({
             household: event.output.household,
+            opened: context.opened + 1,
             saved: event.output.household,
             notice: undefined,
             undo: context.household && {
               of: `Opened another household.${event.output.copy ? " The one before is under Kept copies, in the menu." : ""}`,
-              change: undoOf(context.household, event.output.household)
+              change: undoOf(context.household, event.output.household), opensAnother: true
             }
           }))
         },

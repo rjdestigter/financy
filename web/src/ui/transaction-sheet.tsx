@@ -65,7 +65,7 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
     to: isTransfer ? typed.to : undefined, category: isTransfer ? undefined : typed.category
   }
   // What can't be read is said first, then what can't be so.
-  const over = "lines" in readIn && "amount" in read ? problemWithLines(now) : undefined
+  const over = "lines" in readIn && "amount" in read && (isFixed || read.amount >= 0) ? problemWithLines(now) : undefined
   const problem = isFixed ? "field" in readIn ? readIn : over
     : "problem" in read ? { field: "amount", message: read.problem }
     : day === null ? { field: "day", message: "Fill in the whole date." }

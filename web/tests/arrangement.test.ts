@@ -39,7 +39,7 @@ describe("the sidebar's order", () => {
   })
   it("UA-13: hidden ones are apart, and all of them can't be", () => {
     const a = toggled(usualArrangement<Screen>(usualScreens), "cashFlow")
-    expect([shownScreens(a), hiddenScreens(a)]).toEqual([["overview", "calendar", "scheduled"], ["cashFlow"]])
+    expect([shownScreens(a), hiddenScreens(a)]).toEqual([["overview", "calendar", "scheduled", "import"], ["cashFlow"]])
     const none = { order: usualScreens, put: new Set(usualScreens) }
     expect([shownScreens(none), hiddenScreens(none)]).toEqual([usualScreens, []])
     // The next one hidden is the only one.
