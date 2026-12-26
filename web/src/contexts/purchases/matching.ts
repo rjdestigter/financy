@@ -178,12 +178,13 @@ export const copyOf = (r: Receipt, receipts: ReadonlyArray<StoredReceipt>): Stor
   return same.find((s) => r.time !== undefined && s.receipt.time === r.time) ?? same[0]
 }
 
-/** The same receipt read again: the same store, day and total, and time where both have one, else the same printed lines on no other card. */
+/** The same receipt read again: the same store, day and total, on no other card, and the same time where both have one, else the same printed lines. */
 export const isSameReceipt = (a: Receipt, b: Receipt): boolean => {
   if (nameKey(a.store) !== nameKey(b.store) || a.date !== b.date || totalOf(a) !== totalOf(b)) return false
-  if (a.time !== undefined && b.time !== undefined) return a.time === b.time
+  // A bill that two people share is paid by two cards in one minute.
   const [one, other] = [endingOf(a), endingOf(b)]
   if (one !== undefined && other !== undefined && one !== other) return false
+  if (a.time !== undefined && b.time !== undefined) return a.time === b.time
   const printed = (r: Receipt) => r.lines.map((l) => nameKey(l.text)).toSorted().join("\n")
   return printed(a) === printed(b)
 }
