@@ -1,16 +1,16 @@
 import { type ReactNode, useMemo, useState } from "react"
-import { Button } from "react-aria-components"
+import { Button, Tooltip, TooltipTrigger } from "react-aria-components"
 import { activitySince, contributionRoom, incomeYears, investmentIncome, investmentReport, type InvestmentReport, type PerformanceRow, type Room, setTfsaRoom } from "../application/investments/report.ts"
 import { whichAccountFirst } from "../application/investments/which-account-first.ts"
 import { aLot, byAccountSays, feesSay, gainSays, inOnePlaceSays, percent, returnSays, untaxedSays, wholeMoney } from "../application/investments/words.ts"
 import { setYearEnd } from "../application/pay/job-changes.ts"
 import { howLongAgo } from "../application/relative-day.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { cashKind, managedKind, type PeriodReturn } from "../contexts/investments/index.ts"
+import { cashKind, managedKind, type Performance, type PeriodReturn, shareOf, weeksOf } from "../contexts/investments/index.ts"
 import { type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
-import { send } from "./dealing.tsx"
+import { dealNow, send } from "./dealing.tsx"
 import { Chevron, Info } from "./icons.tsx"
-import { AmountInPlace } from "./in-place.tsx"
+import { AmountInPlace, AmountOrNone } from "./in-place.tsx"
 import { IncomeChart, ValueChart } from "./investment-charts.tsx"
 import { MoneyText } from "./money.tsx"
 import { Segments } from "./plan-parts.tsx"
@@ -21,7 +21,7 @@ import { type Session, useServices } from "./services.ts"
 interface Of { readonly household: Household; readonly session: Session; readonly today: Day }
 
 const toneOf = (n: number): string => (n >= 0 ? "in" : "warn")
-const Missing = () => <span className="faint" aria-label="Not known">—</span>
+const Missing = () => <span className="faint" role="img" aria-label="Not known">—</span>
 const Section = ({ children, controls, id, says, title }: { readonly id: string; readonly title: string; readonly says: string; readonly controls?: ReactNode; readonly children: ReactNode }) => (
   <section aria-labelledby={id}>
     <div className="section-title"><div><h2 id={id}>{title}</h2><p className="subtitle">{says}</p></div>{controls}</div>
@@ -31,7 +31,7 @@ const Section = ({ children, controls, id, says, title }: { readonly id: string;
 
 // ── At the top ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const Figures = ({ household, today, whole: { growth, growthRate, netDeposits, thisYear, value } }: Pick<Of, "household" | "today"> & Pick<InvestmentReport, "whole">) => {
+const Figures = ({ household, today, whole: { growth, growthRate, netDeposits, thisYear, value } }: Pick<Of, "household" | "today"> & { readonly whole: Performance }) => {
   const { now } = useServices(), synced = household.investments.wealthsimple?.lastSync
   const figure = (label: string, amount: Cents, note: string | undefined, tone = "") => <div className={tone}><dt className="label">{label}</dt><dd className="figure">{wholeMoney(amount)}</dd>{note !== undefined && <dd className="label">{note}</dd>}</div>
   return (
@@ -44,9 +44,9 @@ const Figures = ({ household, today, whole: { growth, growthRate, netDeposits, t
   )
 }
 
-const ranges = [{ id: "1", name: "1 year" }, { id: "3", name: "3 years" }, { id: "5", name: "5 years" }, { id: "all", name: "All" }] as const
+const ranges = [{ id: "1", name: "1 year", years: 1 }, { id: "3", name: "3 years", years: 3 }, { id: "5", name: "5 years", years: 5 }, { id: "all", name: "All", years: undefined }] as const
 const OverTime = ({ history, today }: Pick<InvestmentReport, "history"> & Pick<Of, "today">) => {
-  const [range, setRange] = useState<(typeof ranges)[number]["id"]>("3"), from = range === "all" ? undefined : Days.addDays(today, -365 * Number(range)), points = history.filter((p) => from === undefined || p.date >= from)
+  const [range, setRange] = useState<(typeof ranges)[number]["id"]>("3"), points = weeksOf(history, ranges.find((r) => r.id === range)?.years, today)
   return (
     <Section id="over-time" title="Value and what you put in" says="Week by week, across your Wealthsimple accounts. The gap between the lines is growth." controls={<Segments label="Range" options={ranges} value={range} onPick={setRange} />}>
       {points.length < 2 ? <p className="none">The history comes in with the next sync.</p> : <ValueChart key={range} points={points} />}
@@ -58,11 +58,11 @@ const OverTime = ({ history, today }: Pick<InvestmentReport, "history"> & Pick<O
 
 const Rate = ({ isInvestments = false, of }: { readonly of: PeriodReturn | undefined; readonly isInvestments?: boolean }) => {
   const rate = isInvestments ? of?.timeWeighted : of?.rate
-  return <td>{of && rate !== undefined ? <span className={toneOf(rate)} title={returnSays(of, isInvestments)}>{percent(rate)}</span> : <Missing />}</td>
+  return <td>{of && rate !== undefined ? <span className={toneOf(rate)} title={returnSays(of, isInvestments)}>{percent(rate)}<span className="unseen">, {returnSays(of, isInvestments)}</span></span> : <Missing />}</td>
 }
 const ByAccount = ({ rows, today }: { readonly rows: ReadonlyArray<PerformanceRow>; readonly today: Day }) => (
   <Section id="by-account" title="By account" says={byAccountSays}>
-    <div className="wide-table">
+    <div className="wide-table" tabIndex={0} role="region" aria-labelledby="by-account">
       <table className="invested">
         <thead>
           <tr>
@@ -132,9 +132,12 @@ const WhichFirst = () => {
   const [isOpen, setIsOpen] = useState(false), w = whichAccountFirst
   return (
     <div className="which-first">
-      <Button aria-expanded={isOpen} aria-controls="which-first" onPress={() => setIsOpen(!isOpen)}>
-        <span className={isOpen ? "turned" : ""}><Chevron /></span><strong>{w.title}</strong><span className="detail">{w.summary}</span>
-      </Button>
+      <TooltipTrigger delay={500}>
+        <Button aria-expanded={isOpen} aria-controls="which-first" onPress={() => setIsOpen(!isOpen)}>
+          <span className={isOpen ? "turned" : ""}><Chevron /></span><strong>{w.title}</strong><span className="detail">{w.summary}</span>
+        </Button>
+        <Tooltip className="tooltip" placement="top start">{isOpen ? w.folds : w.opens}</Tooltip>
+      </TooltipTrigger>
       {isOpen && (
         <div id="which-first" className="which-says">
           {w.accounts.map((a) => <p key={a.name}><strong>{a.name}</strong> <span className="detail">{a.fullName}</span><br />{a.purpose}</p>)}
@@ -162,7 +165,7 @@ const ContributionRoom = ({ household, session, today }: Of) => {
           ) : <p className="hint">Set up Pay to keep your RRSP limit; it's counted against your payroll contributions.</p>}
         </RoomCard>
         <RoomCard name="TFSA" of={r.tfsa} usedSays="Put into your TFSAs this year" missing={`Enter your TFSA room for ${year} from CRA My Account (it's on your TFSA room statement).`}>
-          <AmountInPlace label={`TFSA room on January 1, ${year}`} value={r.tfsa.room ?? Money.zero} onSave={(room) => send(session, setTfsaRoom(household, year, room > 0 ? room : undefined))} />
+          <AmountOrNone showsLabel label={`TFSA room on January 1, ${year}`} value={r.tfsa.room} placeholder="Not known" onSave={(room) => dealNow(session, setTfsaRoom(household, year, room))} />
           {r.takenOut > 0 && <p className="detail">{Money.formatMoney(r.takenOut)} taken out this year comes back as room on January 1.</p>}
         </RoomCard>
       </div>
@@ -181,7 +184,7 @@ const units = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 4 })
 const Gain = ({ of }: { readonly of: Cents | undefined }) => (of === undefined ? <Missing /> : <span className={toneOf(of)}>{Money.formatMoney(of, { sign: true, decimals: false })}</span>)
 
 const HoldingsSection = ({ holdings: { cash, each, managed, mix, total }, household, inOnePlace }: Pick<InvestmentReport, "holdings" | "inOnePlace"> & Pick<Of, "household">) => {
-  const { now } = useServices(), asOf = household.investments.wealthsimple?.holdingsAsOf, share = (value: Cents) => (total > 0 ? percent(value / total) : "—")
+  const { now } = useServices(), asOf = household.investments.wealthsimple?.holdingsAsOf, share = (value: Cents) => { const of = shareOf(value, { total }); return of === undefined ? "—" : percent(of) }
   return (
     <Section id="holdings" title="Holdings" says={asOf === undefined ? "These come in with the next sync." : `As of the sync ${howLongAgo(asOf, now())}, added up across accounts.`}>
       {total > 0 && (
@@ -193,7 +196,7 @@ const HoldingsSection = ({ holdings: { cash, each, managed, mix, total }, househ
       {inOnePlace.length > 0 && (
         <div className="plan-notice"><Info /><div className="words one-place"><strong>{aLot.title}</strong>{inOnePlace.map((l) => <p key={`${l.of} ${l.name}`}>{inOnePlaceSays(l)}</p>)}<p className="detail">{aLot.means}</p><p className="detail">{aLot.limits}</p></div></div>
       )}
-      <div className="wide-table">
+      <div className="wide-table" tabIndex={0} role="region" aria-labelledby="holdings">
         <table className="invested held">
           <thead><tr><th scope="col">Holding</th><th scope="col">In</th><th scope="col">Units</th><th scope="col">Worth</th><th scope="col">Share</th><th scope="col">Gain</th></tr></thead>
           <tbody>
@@ -206,7 +209,7 @@ const HoldingsSection = ({ holdings: { cash, each, managed, mix, total }, househ
             {managed.map(({ account, funds, growth, name }) => (
               <tr key={account.id}>
                 <th scope="row"><strong>Managed portfolio</strong><span className="hint">{funds.length === 0 ? "Wealthsimple chooses the funds" : `Funds paying dividends: ${funds.join(", ")}`}</span></th>
-                <td>{name}</td><td><Missing /></td><td>{wholeMoney(account.value ?? Money.zero)}</td><td className="mute">{share(account.value ?? Money.zero)}</td><td title="Growth: value less what's been put in"><Gain of={growth} /></td>
+                <td>{name}</td><td><Missing /></td><td>{wholeMoney(account.value ?? Money.zero)}</td><td className="mute">{share(account.value ?? Money.zero)}</td><td title="Growth: value less what's been put in"><Gain of={growth} />{growth !== undefined && <span className="unseen">, growth: value less what's been put in</span>}</td>
               </tr>
             ))}
             {cash > 0 && <tr><th scope="row">{cashKind}</th><td colSpan={2}>Not in a holding: savings accounts and uninvested cash</td><td>{wholeMoney(cash)}</td><td className="mute">{share(cash)}</td><td /></tr>}
@@ -230,7 +233,7 @@ export const InvestmentsScreen = ({ household, session, today }: Of) => {
         </div>
       ) : (
         <>
-          <Figures household={household} today={today} whole={report.whole} />
+          {report.whole && <Figures household={household} today={today} whole={report.whole} />}
           <OverTime history={report.history} today={today} />
           <ByAccount rows={report.rows} today={today} />
           <PaidAndCharged household={household} today={today} />

@@ -6,6 +6,8 @@
 export const whichAccountFirst = {
   title: "Which account first?",
   summary: "What each account is for, and how people often choose between them.",
+  opens: "Show what each account is for",
+  folds: "Hide the explainer",
   accounts: [
     {
       name: "FHSA", fullName: "First Home Savings Account",

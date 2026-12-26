@@ -69,4 +69,9 @@ export const performances = (link: WealthsimpleLink, today: Day, syncedOn: Day |
 }
 
 /** One worth less isn't shown on its own, where its percentages would say nothing. */
-export const leastListed = Money.cents(100_00)
+const leastListed = Money.cents(100_00)
+export const isListed = ({ value }: Pick<Performance, "value">): boolean => value >= leastListed
+
+/** The weeks of so many years back, or all of them. */
+export const weeksOf = (history: ReadonlyArray<HistoryPoint>, years: number | undefined, today: Day): ReadonlyArray<HistoryPoint> =>
+  years === undefined ? history : history.filter((p) => p.date >= Days.addDays(today, -reportYear * years))

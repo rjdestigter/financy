@@ -35,6 +35,9 @@ export interface Holdings {
   readonly mix: ReadonlyArray<{ readonly kind: string; readonly value: Cents }>
 }
 
+/** Its share of all that's held. Undefined with nothing in it. */
+export const shareOf = (value: Cents, { total }: Pick<Holdings, "total">): number | undefined => (total > 0 ? value / total : undefined)
+
 const combined = (held: ReadonlyArray<Holding>): CombinedHolding => {
   const [first] = held, value = Money.sum(held.map((h) => h.value)), paid = held.flatMap((h) => h.bookValue ?? [])
   const { bookValue: _paid, accountID: _account, ...one } = first!
@@ -47,7 +50,7 @@ const combined = (held: ReadonlyArray<Holding>): CombinedHolding => {
 export const holdingsOf = ({ accounts, holdings = [] }: WealthsimpleLink): Holdings => {
   const each = [...Map.groupBy(holdings, (h) => h.securityID).values()].map(combined).toSorted((a, b) => b.value - a.value)
   const heldIn = Map.groupBy(holdings, (h) => h.accountID)
-  const managed = accounts.filter((a) => (a.value ?? 0) > 0 && !heldIn.has(a.id) && isManaged(a)).toSorted((a, b) => (b.value ?? 0) - (a.value ?? 0))
+  const managed = accounts.filter((a) => (a.value ?? 0) > 0 && !heldIn.has(a.id) && isInvested(a) && isManaged(a)).toSorted((a, b) => (b.value ?? 0) - (a.value ?? 0))
   const cash = Money.sum(accounts.filter((a) => isInvested(a) && !managed.includes(a)).map((a) => Money.cents(Math.max(0, (a.value ?? 0) - Money.sum((heldIn.get(a.id) ?? []).map((h) => h.value))))))
   const worth = Money.sum(managed.map((a) => a.value ?? Money.zero)), sumOf = (all: ReadonlyArray<{ readonly value: Cents }>) => Money.sum(all.map((h) => h.value))
   return {

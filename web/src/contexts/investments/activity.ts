@@ -29,6 +29,12 @@ export const readWords = (words: string): PaidOrCharged | undefined => {
 /** A row the sync brought in. */
 export interface ActivityRow { readonly day: Day; readonly amount: Cents; readonly words: string }
 
+/** The funds that paid a dividend over the last year: all that's known of what a managed portfolio holds. */
+export const fundsPaying = (rows: ReadonlyArray<ActivityRow>, today: Day): ReadonlyArray<string> => [...new Set(rows.flatMap(({ day, words }) => {
+  const was = day > Days.addDays(today, -reportYear) ? readWords(words) : undefined
+  return was?.kind === "dividend" && was.fund !== undefined ? [was.fund] : []
+}))].toSorted()
+
 export interface YearsIncome {
   /** January first. */
   readonly dividends: ReadonlyArray<Cents>

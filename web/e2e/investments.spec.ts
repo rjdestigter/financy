@@ -31,7 +31,15 @@ test("contribution room is what's typed less what's used, and can be undone", as
   await tfsa.getByRole("textbox").fill("5000")
   await page.keyboard.press("Enter")
   await expect(tfsa).toContainText("$500 over")
-  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  // None at all is a limit too, and left empty it isn't known.
+  await tfsa.getByRole("textbox").fill("0")
+  await page.keyboard.press("Enter")
+  await expect(tfsa).toContainText("$5,500 over")
+  await tfsa.getByRole("textbox").fill("")
+  await page.keyboard.press("Enter")
+  await expect(tfsa).toContainText("Enter your TFSA room for 2026")
+  await tfsa.getByRole("textbox").fill("31500")
+  await page.keyboard.press("Enter")
   await expect(tfsa).toContainText("$26,000 left")
 })
 

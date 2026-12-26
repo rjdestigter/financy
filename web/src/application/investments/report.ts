@@ -1,7 +1,6 @@
 import type { Household } from "../../contexts/household/index.ts"
 import {
-  type ActivityRow, type CombinedHolding, type HeldAccount, type HistoryPoint, type Holdings, holdingsOf, inOnePlace, type InOnePlace, leastListed, type Performance, performances, readWords,
-  reportYear, taxFiguresOf, typeName, type WealthsimpleLink, wholeHistory, yearlyFeeRate, yearsIncome, type YearsIncome
+  type ActivityRow, type CombinedHolding, fundsPaying, type HeldAccount, type HistoryPoint, type Holdings, holdingsOf, inOnePlace, type InOnePlace, isListed, type Performance, performances, taxFiguresOf, typeName, type WealthsimpleLink, wholeHistory, yearlyFeeRate, yearsIncome, type YearsIncome
 } from "../../contexts/investments/index.ts"
 import { findAccount, register, type RegisterRow } from "../../contexts/ledger/index.ts"
 import { jobsIn } from "../../contexts/payroll/index.ts"
@@ -27,11 +26,11 @@ export interface PerformanceRow {
   readonly fees?: number | undefined
 }
 
-export interface ManagedRow { readonly account: HeldAccount; readonly name: string; readonly funds: ReadonlyArray<string>; readonly growth: Cents }
+export interface ManagedRow { readonly account: HeldAccount; readonly name: string; readonly funds: ReadonlyArray<string>; readonly growth: Cents | undefined }
 
 export interface InvestmentReport {
-  /** Everything together. */
-  readonly whole: Performance
+  /** Everything together. Missing when there's nothing in Canadian dollars. */
+  readonly whole: Performance | undefined
   /** Everything first, where that's more than one account, then each that's worth listing. */
   readonly rows: ReadonlyArray<PerformanceRow>
   readonly history: ReadonlyArray<HistoryPoint>
@@ -39,17 +38,14 @@ export interface InvestmentReport {
   readonly inOnePlace: ReadonlyArray<InOnePlace>
 }
 
-const nothing: Performance = { value: Money.zero, netDeposits: Money.zero, growth: Money.zero, growthRate: undefined, thisYear: undefined, lastYear: undefined }
-
 const reportOf = (h: Household, link: WealthsimpleLink, today: Day, syncedOn: Day | undefined): InvestmentReport => {
   const { each, together } = performances(link, today, syncedOn), holdings = holdingsOf(link), named = new Map(link.accounts.map((a) => [a.id, nameOf(h, a)]))
   const byAccount = Map.groupBy(register(h.ledger), (r) => r.account), rowsOf = (a: HeldAccount) => { const id = keptBy(h, a); return ((id && byAccount.get(id)) ?? []).map(activity) }
-  const fundsOf = (a: HeldAccount) => [...new Set(rowsOf(a).flatMap((r) => { const was = r.day > Days.addDays(today, -reportYear) ? readWords(r.words) : undefined; return was?.kind === "dividend" && was.fund !== undefined ? [was.fund] : [] }))].toSorted()
   return {
-    whole: together ?? each[0] ?? nothing,
+    whole: together ?? each[0],
     rows: [
       ...(together ? [{ id: "all", name: "All accounts", performance: together }] : []),
-      ...each.filter((p) => p.value >= leastListed).map(({ account, ...performance }) => ({
+      ...each.filter(isListed).map(({ account, ...performance }) => ({
         id: account.id, name: nameOf(h, account), note: typeName(account.type), performance,
         fees: yearlyFeeRate(account, link.history?.find((x) => x.accountID === account.id), rowsOf(account), today)
       }))
@@ -57,7 +53,7 @@ const reportOf = (h: Household, link: WealthsimpleLink, today: Day, syncedOn: Da
     history: wholeHistory(link, syncedOn),
     holdings: {
       ...holdings, each: holdings.each.map((x) => ({ ...x, accounts: x.accounts.map((id) => named.get(id) ?? id).toSorted() })),
-      managed: holdings.managed.map((account) => ({ account, name: nameOf(h, account), funds: fundsOf(account), growth: each.find((p) => p.account.id === account.id)?.growth ?? Money.zero }))
+      managed: holdings.managed.map((account) => ({ account, name: nameOf(h, account), funds: fundsPaying(rowsOf(account), today), growth: each.find((p) => p.account.id === account.id)?.growth }))
     },
     inOnePlace: inOnePlace(holdings)
   }
@@ -77,7 +73,7 @@ export const investmentIncome = (h: Household, year: number): YearsIncome => {
 /** The years to pick from: the first with activity, last year and this one. */
 export const incomeYears = (h: Household, today: Day): ReadonlyArray<number> => {
   const { year } = Days.civil(today), from = h.investments.wealthsimple?.importFrom, first = from === undefined ? year : Days.civil(from).year
-  return [...new Set([first, year - 1, year])].filter((y) => y >= first && y <= year).toSorted((a, b) => a - b)
+  return [...new Set([first, year - 1, year])].filter((y) => y === year || (y >= first && y < year)).toSorted((a, b) => a - b)
 }
 /** The day a year's activity begins, when the year isn't whole. */
 export const activitySince = (h: Household, year: number): Day | undefined => {

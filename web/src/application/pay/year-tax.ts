@@ -20,8 +20,8 @@ export const yearsTax = (h: Household, year: number): YearEnd | undefined => {
   })
 }
 
-/** What the year takes of the RRSP room, through payroll and besides. */
-export const rrspUsed = (h: Household, year: number): Cents => yearsTax(h, year)?.rrsp ?? rrspOutsidePay(h, year)
+/** What the year takes of the RRSP room: all that lowers its tax, or without any pay in it what's known to have been put in. */
+export const rrspUsed = (h: Household, year: number): Cents => yearsTax(h, year)?.rrsp ?? heldFigures(h, year)?.rrspContributions ?? Money.zero
 /** What's left of the year's RRSP deduction limit after what goes in, below zero when that's too much. Undefined when no limit is known for the year. */
 export const roomLeft = (h: Household, year: number): Cents | undefined => {
   const [main] = jobsIn(h.payroll)

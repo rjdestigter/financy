@@ -173,6 +173,7 @@ describe("which account first", () => {
   it("holds no figures and tells nobody what to do (RI-81, UB-29)", () => {
     const words = JSON.stringify(whichAccountFirst)
     expect(words).not.toMatch(/[\d$%]|you should/i)
+    expect(whichAccountFirst).toMatchSnapshot()
   })
 })
 
@@ -182,17 +183,19 @@ describe("the household's investments", () => {
   it("says everything by the names the household uses, and the parts add up", () => {
     const r = investmentReport(h, on, dayOf)!
     expect(r.rows.map((x) => [x.name, x.note])).toEqual([["All accounts", undefined], ["RRSP", "RRSP: self-directed"], ["TFSA", "TFSA: managed"], ["Group RRSP", "Group RRSP"], ["Wealthsimple Cash", "Cash"]])
-    expect(r.history.at(-1)!.value).toBe(r.whole.value)
+    expect(r.history.at(-1)!.value).toBe(r.whole!.value)
     // Its RRSP's holdings come to a cent more than it's worth, each being rounded.
-    expect(r.holdings.total).toBe(r.whole.value + 1)
+    expect(r.holdings.total).toBe(r.whole!.value + 1)
     expect([Money.sum(r.holdings.mix.map((m) => m.value)), Money.sum([...r.holdings.each.map((x) => x.value), ...r.holdings.managed.map((m) => m.account.value!), r.holdings.cash])]).toEqual([r.holdings.total, r.holdings.total])
-    expect(r.holdings.managed.map((m) => m.name)).toEqual(["TFSA"])
+    expect(r.holdings.managed.map((m) => [m.name, m.funds, m.growth])).toEqual([["TFSA", ["VCN", "VEQT", "ZAG"], $(5893.73)]])
+    expect(r.rows.map((x) => x.fees && percent(x.fees, 2))).toEqual([undefined, undefined, "0.48%", undefined, undefined])
+    expect([r.whole!.thisYear!.gain, percent(r.whole!.thisYear!.rate!)].join()).toMatch(/^5642\d\d,5\.1%$/)
     expect(investmentReport({ ...h, investments: { links: [] } }, on, dayOf)).toBeUndefined()
   })
   it("leaves out an account worth less than $100, but counts it", () => {
     const small = given({ accounts: [...h.investments.wealthsimple!.accounts, account("tiny", "CASH", 99.99, 90)] }), r = investmentReport(small, on, dayOf)!
     expect(r.rows).toHaveLength(5)
-    expect(r.whole.value).toBe(investmentReport(h, on, dayOf)!.whole.value + 9999)
+    expect(r.whole!.value).toBe(investmentReport(h, on, dayOf)!.whole!.value + 9999)
   })
   it("counts only what a sync brought in", () => {
     const income = investmentIncome(h, 2026)
@@ -200,6 +203,9 @@ describe("the household's investments", () => {
     const typed = { ...h, ledger: { ...h.ledger, entries: h.ledger.entries.map((e) => ({ ...e, postings: "postings" in e ? e.postings.map((p) => { if (p.to !== "account" || !p.bank) return p; const { bank: _, ...own } = p; return own }) : [] })) } } as Household
     expect(investmentIncome(typed, 2026).allInterest).toBe(0)
     expect(incomeYears(h, on)).toEqual([2025, 2026])
+    // An account that nothing links is somebody's own business.
+    expect(investmentIncome({ ...h, investments: { ...h.investments, links: [] } }, 2026).allInterest).toBe(0)
+    expect(incomeYears(given({ importFrom: d("2027-02-01") }), on)).toEqual([2026])
     expect([incomeYears(given({ importFrom: d("2023-05-01") }), on), incomeYears(given({ importFrom: d("2026-05-01") }), on)]).toEqual([[2023, 2025, 2026], [2026]])
   })
   it("tells the room that's left (RI-76)", () => {
@@ -208,12 +214,23 @@ describe("the household's investments", () => {
     const one = given({ tax: [figures], tfsaRoom: $(7000), tfsaRoomYear: 2026 }, { ...without, payroll: { main: { ...h.payroll.main!, statements: [], rrspRate: 0, employerRRSPRate: 0, gross: Money.zero, rrspRoom: $(18_450), rrspRoomYear: 2026 } } } as Household)
     const r = contributionRoom(one, 2026)
     expect([r.rrsp.left, r.tfsa.left, r.takenOut]).toEqual([$(16_950), $(3500), $(500)])
+    // With pays, what comes off them counts as well.
+    const paying = contributionRoom(given({ tax: [figures] }), 2026).rrsp
+    expect(paying.used).toBe(yearsTax(given({ tax: [figures] }), 2026)!.rrsp)
+    expect(paying.used).toBeGreaterThan($(1500))
+    // What was typed for a year without any isn't known to have gone in.
+    const { ruleID: _rule, ...unpaid } = one.payroll.main!, typed: Household = { ...one, payroll: { main: { ...unpaid, extraRRSP: $(2000) } } }
+    expect(contributionRoom(typed, 2026).rrsp.used).toBe($(1500))
     expect(contributionRoom(given({ tax: [], tfsaRoom: $(7000), tfsaRoomYear: 2025 }), 2026).tfsa).toEqual({ room: undefined, used: 0, left: undefined })
   })
   it("counts what's at Wealthsimple in the year's tax and the room it takes", () => {
     const none = given({ tax: [] }), some = given({ tax: [{ year: 2026, rrspContributions: $(1000), interest: $(300), dividends: $(200) }] }), before = yearsTax(none, 2026)!, after = yearsTax(some, 2026)!
     expect([after.rrsp - before.rrsp, after.otherIncome - before.otherIncome, after.taxable - before.taxable]).toEqual([$(1000), $(500), $(-500)])
     expect(rrspUsed(some, 2026) - rrspUsed(none, 2026)).toBe($(1000))
+  })
+  it("says nothing of accounts that aren't in Canadian dollars, or are owed", () => {
+    const r = investmentReport(given({ accounts: [account("card", "CREDIT_CARD", -450), account("usd", "MANAGED_NON_REGISTERED", 5000, 4000, { currency: "USD" })], history: [], holdings: [] }), on, dayOf)!
+    expect([r.whole, r.rows, r.history, r.holdings.managed, r.holdings.total]).toEqual([undefined, [], [], [], 0])
   })
   it("keeps the TFSA room with its year, and forgets it", () => {
     const set = Result.getOrThrow(setTfsaRoom(h, 2027, $(7000))), after = Result.getOrThrow(change(h, set.command))
