@@ -50,6 +50,9 @@ test("UA-79: a payment is split into lines, never into more than it is", async (
   const opened = page.getByRole("dialog", { name: "Edit transaction" })
   await expect(opened.getByLabel("Quantity of line 1")).toHaveValue("2")
   await expect(opened.getByLabel("Amount of line 2")).toHaveValue("25.00")
+  await opened.getByRole("button", { name: "Remove line 2" }).click()
+  await opened.getByRole("button", { name: "Remove line 1" }).click()
+  await expect(opened.getByRole("button", { name: "Split into lines" })).toBeFocused()
 })
 
 test("UA-07: nothing of the lines is cut off on a phone", async ({ page }) => {

@@ -1,7 +1,9 @@
 import type { DateValue } from "@internationalized/date"
 import { useState } from "react"
 import { Button, Dialog, Heading, Input, Label, Modal, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components"
-import { beforeDeleting, changeTransaction, deleteTransaction, openTransaction, recordTransaction, standsFor } from "../application/transactions.ts"
+import {
+  beforeDeleting, changeTransaction, deleteTransaction, losesParts, openTransaction, recordTransaction, standsFor
+} from "../application/transactions.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { findAccount, isDebt, problemWith, problemWithLines, takesTypedIn, type Told, type TypedIn } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Day, Days, type Moment, Money, type RowId } from "../shared-kernel/index.ts"
@@ -140,6 +142,11 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
           household={household} lines={lines} onChange={setLines} total={"amount" in read ? read.amount : undefined} category={typed.category}
           problem={tried ? problem : undefined} over={over?.message}
         />
+      )}
+      {was?.isInParts && (
+        <p className={losesParts(was, now) ? "hint warn" : "hint"}>
+          {losesParts(was, now) ? "Saving this puts the parts it's in together into one." : "It's in parts under more than one category, which stay as they are."}
+        </p>
       )}
       {stands && <p className="hint">{stands} {!isFixed && <Button className="link" onPress={() => setUnlinked(true)}>Unlink</Button>}</p>}
       {isTransfer && !isFixed && !isArrival && other && isDebt(other) && (

@@ -46,6 +46,8 @@ export interface Told {
   /** From a statement, on either side, so what the bank said stays. */
   readonly isImported: boolean
   readonly recordedAt: Moment | undefined
+  /** It has parts that aren't lines, such as the tax a bank kept from a bill paid out of savings. Filed another way they become one. */
+  readonly isInParts: boolean
   /** The scheduled payment it stands for. */
   readonly settles: Settles | undefined
 }
@@ -79,6 +81,7 @@ export const tell = (ledger: Ledger, row: RowId): Told | undefined => {
     },
     isImported: fromBank,
     recordedAt: it.posting.recordedAt,
+    isInParts: !entry.isMove && it.parts.filter((p) => p.line === undefined).length > 1,
     settles: accountPostings(entry).find((p) => p.settles)?.settles
   }
 }

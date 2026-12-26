@@ -2,12 +2,13 @@ import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { markAsDone } from "../src/application/dealing.ts"
 import { householdForecast } from "../src/application/household-forecast.ts"
-import { beforeDeleting, changeTransaction, deleteTransaction, fileUnder, recordTransaction, standsFor } from "../src/application/transactions.ts"
+import { beforeDeleting, changeTransaction, deleteTransaction, fileUnder, losesParts, recordTransaction, standsFor } from "../src/application/transactions.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
 import { type Account, accountPostings, balanceOn, lineCalled, postingFor, type RecordedEntry, registerRows, type RowPart, tell, type TypedIn, unsound } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
 import { type CatalogueItemId, type CategoryId, type Cents, Days, type EntryId, type LineId, type Moment, type ReceiptId, type RowId } from "../src/shared-kernel/index.ts"
+import { draftOf, readLines } from "../src/ui/split-editor.tsx"
 import { $, account, bill, d, ledger, monthly, row, transfer } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 
@@ -214,6 +215,20 @@ describe("split into lines", () => {
     const split = after(h, changeTransaction(h, was, { ...was.typed, category: food, lines: [part(55, "TV", loans)] }, today, fresh()))
     expect(partsOf(split)).toEqual([[-55, loans, "TV"], [-25, food, undefined]])
     expect(accountPostings(last(split))[0]).toMatchObject({ bank: { fingerprint: "x" }, amount: $(-80) })
+  })
+  it("parts that aren't lines stay with a note, and saving them another way says they become one", () => {
+    const a = chequing(), base = { kind: "recorded" as const, id: uid(1) as EntryId, day: d("2026-12-08"), payee: "Roof", memo: "", isMove: false }
+    const h = home([a], [], [{ ...base, postings: [
+      { to: "account", account: a.id, amount: $(-30), row: uid(2) as RowId }, { to: "category", category: food, amount: $(20) }, { to: "category", category: loans, amount: $(10) }
+    ] }]), was = opened(h)
+    const loses = (more: Partial<TypedIn>) => losesParts(was, { ...was.typed, ...more })
+    expect([was.isInParts, loses({ memo: "x" }), loses({ amount: $(31) }), loses({ category: loans }), loses({ lines: [part(5, "Nails")] })]).toEqual([true, false, true, true, true])
+    expect(partsOf(after(h, changeTransaction(h, was, { ...was.typed, memo: "x" }, today, fresh())))).toEqual([[-20, food, undefined], [-10, loans, undefined]])
+  })
+  it("a line nobody touched is kept to the letter, however it was written", () => {
+    const odd = [{ ...part(3, "Milk "), line: { ...part(3, "Milk ").line, unit: "", quantity: 1.23456 } }, part(0, "")]
+    expect(readLines(odd.map(draftOf))).toEqual({ lines: odd })
+    expect(readLines([{ ...draftOf(odd[0]!), amount: "4" }])).toMatchObject({ lines: [{ amount: $(4), line: { name: "Milk", quantity: 1.23456 } }] })
   })
   it("a line by another name isn't the item it was", () => {
     const line = { ...part(1, "Oat milk").line, item: uid(77) as CatalogueItemId, quantity: 2 }

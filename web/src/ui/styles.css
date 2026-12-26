@@ -293,8 +293,7 @@ h2 { font-size: 15px; font-weight: 600; }
 .sheet:is(.wide, .wider) { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .split { margin: 16px 0 12px; display: grid; gap: 8px; }
 .split h3 { margin: 0; font-size: 13px; font-weight: 600; }
-.split-head, .split-more { display: flex; justify-content: space-between; gap: 16px; }
-.split-more { justify-content: flex-start; }
+.split-more { display: flex; gap: 16px; }
 .split-line { display: grid; grid-template-columns: minmax(0, 1fr) 190px 58px 58px 104px 28px; gap: 8px; align-items: start; }
 .split-line.heads { font-size: 12px; color: var(--mute); }
 .split-line.heads span:nth-child(5) { text-align: right; }

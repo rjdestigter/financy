@@ -97,6 +97,10 @@ export const deleteTransaction = (h: Household, was: Told, fresh: Fresh): Doing 
   })
 }
 
+/** Whether saving it like this puts the parts it's in, which aren't lines, together into one. */
+export const losesParts = ({ isImported, isInParts, typed: was }: Told, now: TypedIn): boolean =>
+  isInParts && (!isFiledAlike(was, now) || (!isImported && (now.kind !== was.kind || now.amount !== was.amount)))
+
 /** What to know before one is deleted. */
 export const beforeDeleting = ({ entry, isImported }: Told): string =>
   isImported
