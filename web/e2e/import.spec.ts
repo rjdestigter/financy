@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test"
+import { expect, type Page, test } from "./support/test.ts"
 import { cardOfx, qfx } from "../tests/support/statements.ts"
 
 const open = async (page: Page) => {

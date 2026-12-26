@@ -1,7 +1,7 @@
 import { Result } from "effect"
 import { change, type Household, type HouseholdCommand } from "../contexts/household/index.ts"
 import {
-  bankWords, filedBy, filedByLearned, isSameSuggestion, learned, nameRule, namingRule, type PayeeRule, ruleLike, shortestText, type SuggestedName, suggestedName, type Taught
+  bankWords, byRules, filedBy, filedByLearned, isSameSuggestion, learned, nameRule, namingRule, type PayeeRule, ruleLike, shortestText, type SuggestedName, suggestedName, type Taught
 } from "../contexts/importing/index.ts"
 import { categoryPath, filedAs, isFiledByRule, register, type RegisterRow, type ReviewChoice, type Told, toReview, waits } from "../contexts/ledger/index.ts"
 import type { CategoryId, PartId, RowId } from "../shared-kernel/index.ts"
@@ -147,13 +147,15 @@ export const keepFiledByRules = (h: Household, fresh: Fresh): Doing =>
 
 const count = (n: number): string => `${n} transaction${n === 1 ? "" : "s"}`
 
-/** A rule for payees like this one, before all others, and everything waiting that it fits. */
+/** A rule for payees like this one, by what the bank calls it, and everything waiting that it fits. It comes before the others that file. */
 export const fileAllLike = (h: Household, row: RegisterRow, to: Pick<PayeeRule, "categoryID" | "isTransfer">, { id }: Fresh): Doing => {
-  const rule = ruleLike(row.payee, id() as PartId, to)
+  const { payeeRules } = h.importing, words = bankWords(payeeRules, row) ?? row.payee, rule = ruleLike(words, id() as PartId, to)
   if (!rule) return refuse(`“${row.payee}” is too short to go by. File it on its own.`)
-  const found = filedBy([rule], [rule, ...h.importing.payeeRules], register(h.ledger))
+  const found = filedBy([rule], [rule, ...payeeRules], register(h.ledger))
+  // The first rule that fits gives the name, so one that names it stays before this one, unless another would then file it.
+  const others = byRules(payeeRules, words, row.account), at = others.name !== undefined && !others.filedBy ? "last" : "first"
   return doing(
-    h, together([rules({ kind: "addRule", rule, at: "first" }), ...filing(found)]),
+    h, together([rules({ kind: "addRule", rule, at }), ...filing(found)]),
     `Filed ${count(found.get(rule)?.length ?? 0)} containing “${rule.contains[0]}”. Future imports follow the same rule; you can change it under Rules.`
   )
 }
@@ -176,7 +178,7 @@ export const changeRule = (h: Household, rule: PayeeRule): Doing => {
     : refuse(`“${short}” would fit payees you didn't mean. Use ${shortestText} letters or more.`)
 }
 export const removeRule = (h: Household, rule: PayeeRule): Doing => doing(h, rules({ kind: "removeRule", rule: rule.id }), `Removed the rule for ${ruleWords(rule)}. What it filed stays filed.`)
-const ruleWords = ({ contains }: PayeeRule): string => (contains.length === 0 ? "nothing yet" : `“${contains.join(", ")}”`)
+const ruleWords = ({ contains }: PayeeRule): string => (contains.length === 0 ? "nothing yet" : `“${contains.join("”, “")}”`)
 
 // ── Filing elsewhere ────────────────────────────────────────────────────────────────────────────────────────────────
 
