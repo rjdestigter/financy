@@ -58,6 +58,9 @@ Every domain may use the shared kernel. A domain uses another only through its `
 - **Term.** What's paid once for longer than a month, such as a year's insurance. Its bill is paid when the term starts, not after the day on it.
 - **Late / quiet.** An account is late when its statements are older than they usually get (its cycle, and a bit more). A card nothing is owing or
   scheduled on is quiet instead: an old statement can't change its forecast.
+- **Set up / draft / looked at.** Setting up makes a household from its statements. Until it's opened there's only a draft: the files and what was
+  answered. The household is worked out from it anew after each change. A regular item is looked at once the person has had it in front of them.
+- **Everyday account.** The chequing account with the most transactions. It's the one the first forecast is about, and that cards are taken to be paid from.
 - **Move / transfer.** A move is money that changed accounts. A transfer is a scheduled item that will make one.
 
 ## How a change is made

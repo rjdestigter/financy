@@ -1,5 +1,6 @@
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
+import { importFiles } from "../src/application/import-file.ts"
 import { answering, type Built, dropped, saying, type SetupDraft, withoutAccount, withoutFile } from "../src/application/setup/draft.ts"
 import { firstForecast } from "../src/application/setup/first-forecast.ts"
 import { nextSteps } from "../src/application/setup/next-steps.ts"
@@ -287,5 +288,19 @@ describe("what repeats, and the first forecast", () => {
     const f = firstForecast(h, today)!
     expect(f).toMatchObject({ isFlat: false, nextPay: undefined, goingOut: 0, current: 94_580, hasMovedSince: true, unpaidCards: ["Rewards Visa"] })
     expect(f.daily.at(-1)).toBe(100_000 - 5_420 + 30_000)
+  })
+
+  it("UB-55, UB-56: a later file finds the account its layout made, and another account's never lands in it without a word", () => {
+    const h = finish(made(draftWith(["chequing.csv", bareChequing])).household, [], { today, fresh }), on = day("2026-12-10")
+    const later = importFiles(h, [{ name: "later.csv", text: `${bareChequing}\n12/08/2026,HYDRO,96.10,,1512.53` }], on, fresh())
+    const after = Result.getOrThrow(change(h, later.command))
+    expect([after.ledger.accounts.length, after.importing.history[0]]).toMatchObject([1, { added: 1, duplicates: 5 }])
+    expect(after.ledger.accounts[0]!.known.amount).toBe(151_253)
+    const other = importFiles(h, [{ name: "card.csv", text: bareCard }], on, fresh())
+    expect(other.waiting.length + other.asks.length + (other.isRefused ? 1 : 0)).toBeGreaterThan(0)
+    // The same for a statement that names its account.
+    const named = finish(made(both()).household, [], { today, fresh }), again = importFiles(named, [{ name: "chequing.qfx", text: halfAYear }], on, fresh())
+    expect(Result.getOrThrow(change(named, again.command)).importing.history[0]).toMatchObject({ added: 0 })
+    expect(again.waiting).toEqual([])
   })
 })
